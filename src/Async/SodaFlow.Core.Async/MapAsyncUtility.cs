@@ -4171,20 +4171,23 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput> 
     private sealed class ItemsView(in Entry[] entries) : AsyncItemsSnapshot<TInput>
     {
         // The entry array, until the first build. The build sets the items first and then
-        // releases this. Volatile.Read below, thus a read of the items that comes after a read
-        // of null here finds them.
-        private Entry[]? entries = entries;
+        // releases this. A reader that finds null here must then find the items. Thus, each read
+        // of this field must come before the read of the items after it. The field is volatile
+        // because each access needs that order. A plain access with no Volatile.Read does not
+        // keep it. The items of the base class have plain reads on the fast path, thus they stay
+        // a plain field.
+        private volatile Entry[]? entries = entries;
 
-        private protected override int? CountOfTheSource() => Volatile.Read(ref this.entries)?.Length;
+        private protected override int? CountOfTheSource() => this.entries?.Length;
 
         private protected override AsyncItem<TInput>[]? MakeItems() =>
-            Volatile.Read(ref this.entries) is { } source
+            this.entries is { } source
                 ? Array.ConvertAll(
                     array: source,
                     converter: static entry => new AsyncItem<TInput>(value: entry.Value, status: entry.Status))
                 : null;
 
-        private protected override void ReleaseTheSource() => Volatile.Write(location: ref this.entries, value: null);
+        private protected override void ReleaseTheSource() => this.entries = null;
     }
 
     private sealed class Mutation(in Guid[] remove, in Guid[] promote, in Entry[] add)
