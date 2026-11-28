@@ -141,6 +141,12 @@ or a Map of the same shape allocates. Measured in StreamSendBenchmarks on .NET 1
 saves the same 96 bytes, and the time does not change measurably on either. They no longer call MatchSome, which also
 stopped allocating in SodaFlow.Functional 4.0.0; the Functional notes have that measurement.
 
+With SodaFlow.Core 6.0.0, a derived stream or cell that nothing observes disconnects from its inputs, so a send no
+longer reaches it, and a sample computes its value from its inputs when asked. The function given to Map, Lift, or a
+switch on a cell that nothing observes then runs when the value is read, once for each change of its inputs, and not on
+each update. A send into a cell with a hundred such maps measures 25.6 µs and 56,288 bytes to 175 ns and 536 bytes on .NET 10;
+the core notes have the rest.
+
 This release also raises the dependency floor, so that a new install gets SodaFlow.Core 6.0.0. That release has fixes
 that reach this package, and its notes have the details of each:
 
@@ -164,6 +170,10 @@ that reach this package, and its notes have the details of each:
 - A posted action, or an element of Operational.Split, whose transaction fails no longer leaves behind what it deferred.
   The actions it posted do not run, the release of each one does, and the values it sent through Defer or Split do not
   arrive.
+- The release that Transaction.Post takes runs after the transaction lock is free, with no transaction open, so a send
+  or a Post from it opens a transaction of its own and arrives; before, a send from it went nowhere. It now runs after
+  the other posted actions of that transaction, a transaction on another thread can run before it, and the core notes
+  give the order of the exceptions.
 - A chain of deferred work that has no end throws DeferredChainLimitException, where before the call that started it
   never returned. A value that finds its way back to its own source through Operational.Defer, Operational.Split, or a
   posted action that posts again made a new transaction for every lap, forever. The chain is cut when it is 100,000
