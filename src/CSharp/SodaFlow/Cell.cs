@@ -1,5 +1,4 @@
 ﻿using System;
-using System.Runtime.CompilerServices;
 using JetBrains.Annotations;
 
 namespace SodaFlow;
@@ -16,7 +15,6 @@ public static class Cell
     /// <typeparam name="T">The type of the value of the cell.</typeparam>
     /// <param name="value">The value of the cell.</param>
     /// <returns>A cell with a constant value.</returns>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static Cell<T> Constant<T>(T value) => CellInternal.ConstantImpl(value);
 
     /// <summary>
@@ -25,7 +23,6 @@ public static class Cell
     /// <typeparam name="T">The type of the value of the cell.</typeparam>
     /// <param name="value">The lazy value of the cell.</param>
     /// <returns>A cell with a lazy constant value.</returns>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static Cell<T> ConstantLazy<T>(LazySample<T> value) => CellInternal.ConstantLazyImpl(value);
 
     /// <summary>
@@ -35,7 +32,6 @@ public static class Cell
     /// </summary>
     /// <typeparam name="T">The type of the value in the cell sink.</typeparam>
     /// <param name="initialValue">The initial value of the cell.</param>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static CellSink<T> CreateSink<T>(T initialValue) => CellInternal.CreateSinkImpl(initialValue);
 
     /// <summary>
@@ -51,7 +47,6 @@ public static class Cell
     ///     <see cref="CellSinkExtensionMethods.Send{T}(CellSink{T}, T)" /> gets more
     ///     than one call in each transaction.
     /// </param>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static CellSink<T> CreateSink<T>(T initialValue, Func<T, T, T> coalesce) =>
         CellInternal.CreateSinkImpl(initialValue: initialValue, coalesce: coalesce);
 
@@ -63,7 +58,6 @@ public static class Cell
     ///     <see cref="StreamExtensionMethods.Hold{T}(Stream{T}, T)" />.
     /// </summary>
     /// <typeparam name="T">The type of the value in the cell stream sink.</typeparam>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static CellStreamSink<T> CreateStreamSink<T>() => CellInternal.CreateStreamSinkImpl<T>();
 
     /// <summary>
@@ -80,7 +74,6 @@ public static class Cell
     ///     <see cref="StreamSinkExtensionMethods.Send{T}(StreamSink{T}, T)" /> gets
     ///     more than one call in each transaction.
     /// </param>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static CellStreamSink<T> CreateStreamSink<T>(Func<T, T, T> coalesce) =>
         CellInternal.CreateStreamSinkImpl(coalesce);
 
@@ -110,7 +103,6 @@ public struct CellLooper<T>
     /// </param>
     /// <returns>A value tuple containing the resulting cell and captures.</returns>
     [Pure]
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public (Cell<T> Cell, TCaptures Captures) WithCaptures<TCaptures>(
         [InstantHandle] Func<LoopedCell<T>, (Cell<T> Cell, TCaptures Captures)> f) =>
         TransactionInternal.Apply(code: static (trans, _, f) => WithCaptures(trans: trans, f: f), state: f);

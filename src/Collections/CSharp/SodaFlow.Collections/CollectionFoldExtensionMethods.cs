@@ -1,5 +1,4 @@
 using System;
-using System.Runtime.CompilerServices;
 using JetBrains.Annotations;
 
 namespace SodaFlow.Collections;
@@ -78,7 +77,6 @@ public static class CollectionFoldExtensionMethods
     ///         the Accounts sample holds a balance in cents for this cause.
     ///     </para>
     /// </remarks>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static Cell<TAccumulate> Fold<TKey, TIdentity, TState, TAccumulate>(
         this ReactiveCollection<TKey, TIdentity, TState> collection,
         Func<TIdentity, TState, TAccumulate> select,
@@ -138,7 +136,6 @@ public static class CollectionFoldExtensionMethods
     ///         The cell then sends a value that is equal to its previous value.
     ///     </para>
     /// </remarks>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static Cell<TAccumulate> FoldByIdentity<TKey, TIdentity, TState, TAccumulate>(
         this ReactiveCollection<TKey, TIdentity, TState> collection,
         Func<TIdentity, TAccumulate> select,

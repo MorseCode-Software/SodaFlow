@@ -1,5 +1,4 @@
 using System;
-using System.Runtime.CompilerServices;
 using JetBrains.Annotations;
 
 namespace SodaFlow;
@@ -26,7 +25,6 @@ public static class StreamSinkExtensionMethods
     /// <typeparam name="T">The type of the stream sink.</typeparam>
     /// <param name="s">The stream sink.</param>
     /// <param name="a">The value to send.</param>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static void Send<T>(this StreamSink<T> s, T a) => s.SendImpl(a);
 
     /// <summary>

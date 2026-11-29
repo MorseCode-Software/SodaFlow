@@ -1,6 +1,5 @@
 ﻿using System;
 using System.Collections.Generic;
-using System.Runtime.CompilerServices;
 using JetBrains.Annotations;
 
 namespace SodaFlow;
@@ -50,7 +49,6 @@ public static class BehaviorExtensionMethods
     ///         between the two.
     ///     </para>
     /// </remarks>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static T Sample<T>(this Behavior<T> b) => b.SampleImpl();
 
     /// <summary>
@@ -84,7 +82,6 @@ public static class BehaviorExtensionMethods
     ///     <see
     ///         cref="StreamExtensionMethods.HoldLazy{T}(Stream{T}, LazySample{T})" />.
     /// </remarks>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static LazySample<T> SampleLazy<T>(this Behavior<T> b) => b.SampleLazyImpl();
 
     /// <summary>
@@ -102,7 +99,6 @@ public static class BehaviorExtensionMethods
     ///     A behavior which fires values transformed by <paramref name="f" /> for each
     ///     value fired by this behavior.
     /// </returns>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static Behavior<TResult> Map<T, TResult>(this Behavior<T> b, Func<T, TResult> f) => b.MapImpl(f);
 
     /// <summary>
@@ -119,7 +115,6 @@ public static class BehaviorExtensionMethods
     ///     A behavior containing values resulting from the binary function applied to
     ///     the input behaviors' values.
     /// </returns>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static Behavior<TResult> Lift<T, T2, TResult>(
         this Behavior<T> b,
         Behavior<T2> b2,
@@ -142,7 +137,6 @@ public static class BehaviorExtensionMethods
     ///     A behavior containing values resulting from the ternary function applied to
     ///     the input behaviors' values.
     /// </returns>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static Behavior<TResult> Lift<T, T2, T3, TResult>(
         this Behavior<T> b,
         Behavior<T2> b2,
@@ -168,7 +162,6 @@ public static class BehaviorExtensionMethods
     ///     A behavior containing values resulting from the quaternary function applied
     ///     to the input behaviors' values.
     /// </returns>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static Behavior<TResult> Lift<T, T2, T3, T4, TResult>(
         this Behavior<T> b,
         Behavior<T2> b2,
@@ -197,7 +190,6 @@ public static class BehaviorExtensionMethods
     ///     A behavior containing values resulting from the 5-argument function applied
     ///     to the input behaviors' values.
     /// </returns>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static Behavior<TResult> Lift<T, T2, T3, T4, T5, TResult>(
         this Behavior<T> b,
         Behavior<T2> b2,
@@ -229,7 +221,6 @@ public static class BehaviorExtensionMethods
     ///     A behavior containing values resulting from the 6-argument function applied
     ///     to the input behaviors' values.
     /// </returns>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static Behavior<TResult> Lift<T, T2, T3, T4, T5, T6, TResult>(
         this Behavior<T> b,
         Behavior<T2> b2,
@@ -268,7 +259,6 @@ public static class BehaviorExtensionMethods
     ///     A behavior with the value of <paramref name="f" /> on the values of the
     ///     input behaviors.
     /// </returns>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static Behavior<TResult> Lift<T, T2, T3, T4, T5, T6, T7, TResult>(
         this Behavior<T> b,
         Behavior<T2> b2,
@@ -310,7 +300,6 @@ public static class BehaviorExtensionMethods
     ///     A behavior with the value of <paramref name="f" /> on the values of the
     ///     input behaviors.
     /// </returns>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static Behavior<TResult> Lift<T, T2, T3, T4, T5, T6, T7, T8, TResult>(
         this Behavior<T> b,
         Behavior<T2> b2,
@@ -335,7 +324,6 @@ public static class BehaviorExtensionMethods
     ///     A behavior whose value is the result of applying the current function in
     ///     behavior <paramref name="bf" /> to this behavior's current value.
     /// </returns>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static Behavior<TResult> Apply<T, TResult>(this Behavior<T> b, Behavior<Func<T, TResult>> bf) =>
         b.ApplyImpl(bf);
 
@@ -346,7 +334,6 @@ public static class BehaviorExtensionMethods
     /// <typeparam name="T">The type of the behavior.</typeparam>
     /// <param name="bba">The behavior that holds a second behavior.</param>
     /// <returns>The unwrapped behavior.</returns>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static Behavior<T> SwitchB<T>(this Behavior<Behavior<T>> bba) => bba.SwitchBImpl<T, Behavior<T>>();
 
     /// <summary>
@@ -355,7 +342,6 @@ public static class BehaviorExtensionMethods
     /// <typeparam name="T">The type of the cell.</typeparam>
     /// <param name="bca">The behavior containing a cell.</param>
     /// <returns>The unwrapped cell.</returns>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static Cell<T> SwitchC<T>(this Behavior<Cell<T>> bca) => bca.SwitchCImpl<T, Cell<T>>();
 
     /// <summary>
@@ -367,7 +353,6 @@ public static class BehaviorExtensionMethods
     /// <typeparam name="T">The type of the stream.</typeparam>
     /// <param name="bsa">The behavior containing the stream.</param>
     /// <returns>The unwrapped stream.</returns>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static Stream<T> SwitchS<T>(this Behavior<Stream<T>> bsa) => bsa.SwitchSImpl<T, Stream<T>>();
 
     /// <summary>
@@ -383,7 +368,6 @@ public static class BehaviorExtensionMethods
     ///     A behavior containing values resulting from the function applied to the
     ///     input behaviors' values.
     /// </returns>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static Behavior<TResult> Lift<T, TResult>(
         this IEnumerable<Behavior<T>> b,
         Func<IReadOnlyList<T>, TResult> f) =>
@@ -402,7 +386,6 @@ public static class BehaviorExtensionMethods
     ///     A behavior containing values resulting from the function applied to the
     ///     input behaviors' values.
     /// </returns>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static Behavior<TResult> Lift<T, TResult>(
         this IReadOnlyCollection<Behavior<T>> b,
         Func<IReadOnlyList<T>, TResult> f) =>
@@ -415,7 +398,6 @@ public static class BehaviorExtensionMethods
     /// <typeparam name="T">The type of the behaviors.</typeparam>
     /// <param name="b">The collection of behaviors.</param>
     /// <returns>A behavior containing a list of the input behaviors' values.</returns>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static Behavior<IReadOnlyList<T>> Lift<T>(this IEnumerable<Behavior<T>> b) =>
         b.LiftBehaviorsImpl<T, Behavior<T>, IReadOnlyList<T>>(static v => v);
 
@@ -426,7 +408,6 @@ public static class BehaviorExtensionMethods
     /// <typeparam name="T">The type of the behaviors.</typeparam>
     /// <param name="b">The collection of behaviors.</param>
     /// <returns>A behavior containing a list of the input behaviors' values.</returns>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static Behavior<IReadOnlyList<T>> Lift<T>(this IReadOnlyCollection<Behavior<T>> b) =>
         b.LiftBehaviorsImpl<T, Behavior<T>, IReadOnlyList<T>>(static v => v);
 }

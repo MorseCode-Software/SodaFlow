@@ -1,5 +1,4 @@
 using System;
-using System.Runtime.CompilerServices;
 using JetBrains.Annotations;
 
 namespace SodaFlow;
@@ -46,7 +45,6 @@ public static class Transaction
     ///     <code>true</code> if there is a current transaction,
     ///     <code>false</code> otherwise.
     /// </returns>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static bool IsActive() => TransactionInternal.HasCurrentTransaction();
 
     /// <summary>
@@ -63,7 +61,6 @@ public static class Transaction
     ///     open transaction, the throw reaches the code that opened it, with the
     ///     same result.
     /// </remarks>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static void RunVoid([InstantHandle] Action action) => TransactionInternal.RunVoidImpl(action);
 
     /// <summary>
@@ -82,7 +79,6 @@ public static class Transaction
     ///     transaction, the throw reaches the code that opened it, with the same
     ///     result.
     /// </remarks>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static T Run<T>([InstantHandle] Func<T> f) => TransactionInternal.RunImpl(f);
 
     /// <summary>
@@ -99,7 +95,6 @@ public static class Transaction
     ///     system. <see cref="SodaFlow.Time.TimerSystem{T}" /> removes its action when
     ///     code disposes it.
     /// </remarks>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static IDisposable OnStart(Action action) => TransactionInternal.OnStartImpl(action);
 
     /// <summary>
@@ -131,7 +126,6 @@ public static class Transaction
     ///     The action to run after the current transaction closes or immediately if
     ///     there is no current transaction.
     /// </param>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static void Post(Action action) => TransactionInternal.PostImpl(action);
 
     /// <summary>
@@ -189,7 +183,6 @@ public static class Transaction
     ///     The action to run where <paramref name="action" /> does not complete, with
     ///     the exception that is the cause.
     /// </param>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static void Post(Action action, Action<Exception> onFailure) =>
         TransactionInternal.PostImpl(action: action, onFailure: onFailure);
 }

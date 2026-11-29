@@ -1,5 +1,4 @@
 using System;
-using System.Runtime.CompilerServices;
 using JetBrains.Annotations;
 
 namespace SodaFlow;
@@ -21,6 +20,5 @@ public static class LazySample
     ///     it must not send into the graph.
     /// </param>
     /// <returns>The lazy sample.</returns>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static LazySample<T> Defer<T>(Func<T> f) => LazySampleInternal.DeferImpl(f);
 }

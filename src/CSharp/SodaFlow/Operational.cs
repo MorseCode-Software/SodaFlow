@@ -1,5 +1,4 @@
 ﻿using System.Collections.Generic;
-using System.Runtime.CompilerServices;
 using JetBrains.Annotations;
 
 namespace SodaFlow;
@@ -26,7 +25,6 @@ public static class Operational
     ///     The rule with this primitive is to use it only in functions that do not let
     ///     the caller see the behavior updates.
     /// </remarks>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static Stream<T> Updates<T>(Behavior<T> b) => OperationalInternal.UpdatesImpl(b);
 
     /// <summary>
@@ -47,7 +45,6 @@ public static class Operational
     ///     The rule with this primitive is to use it only in functions that do not let
     ///     the caller see the behavior updates.
     /// </remarks>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static Stream<T> Value<T>(Behavior<T> b) => OperationalInternal.ValueImpl(b);
 
     /// <summary>
@@ -66,7 +63,6 @@ public static class Operational
     ///     <see cref="DeferredChainLimitException" /> from the call that started the
     ///     first transaction.
     /// </remarks>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static Stream<T> Defer<T>(Stream<T> s) => OperationalInternal.DeferImpl(s);
 
     /// <summary>
@@ -88,7 +84,6 @@ public static class Operational
     ///     <see cref="DeferredChainLimitException" /> from the call that started the
     ///     first transaction.
     /// </remarks>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static Stream<T> Split<T, TCollection>(Stream<TCollection> s)
         where TCollection : IEnumerable<T> =>
         OperationalInternal.SplitImpl<T, TCollection>(s);

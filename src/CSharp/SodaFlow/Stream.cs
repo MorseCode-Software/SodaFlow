@@ -1,5 +1,4 @@
 ﻿using System;
-using System.Runtime.CompilerServices;
 using JetBrains.Annotations;
 
 namespace SodaFlow;
@@ -18,7 +17,6 @@ public static class Stream
     ///     values.
     /// </typeparam>
     /// <returns>A stream that never fires.</returns>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static Stream<T> Never<T>() => StreamInternal.NeverImpl<T>();
 
     /// <summary>
@@ -26,7 +24,6 @@ public static class Stream
     ///     <see cref="Stream{T}.Send" /> gets more than one time per transaction.
     /// </summary>
     /// <typeparam name="T">The type of values fired by the stream sink.</typeparam>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static StreamSink<T> CreateSink<T>() => StreamInternal.CreateSinkImpl<T>();
 
     /// <summary>
@@ -39,7 +36,6 @@ public static class Stream
     ///     more than one call per transaction.
     /// </param>
     /// <typeparam name="T">The type of values fired by the stream sink.</typeparam>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static StreamSink<T> CreateSink<T>(Func<T, T, T> coalesce) => StreamInternal.CreateSinkImpl(coalesce);
 
     /// <summary>
@@ -68,7 +64,6 @@ public struct StreamLooper<T>
     /// </param>
     /// <returns>A value tuple containing the resulting stream and captures.</returns>
     [Pure]
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public (Stream<T> Stream, TCaptures Captures) WithCaptures<TCaptures>(
         [InstantHandle] Func<LoopedStream<T>, (Stream<T> Stream, TCaptures Captures)> f) =>
         TransactionInternal.Apply(code: static (trans, _, f) => WithCaptures(trans: trans, f: f), state: f);
