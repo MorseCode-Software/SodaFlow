@@ -1523,6 +1523,432 @@ public sealed class EitherTests
             };
     }
 
+    // MatchAsync for each count of cases, on the typed Either and on its interface. Each one forwards
+    // to Match. Thus, these tests check the forward: each case gives the task of its own function, with
+    // its own value.
+    [Test]
+    public async Task Either2MatchAsyncGivesTheTaskOfTheCase()
+    {
+        Either<int, int>[] cases =
+        [
+            Either<int, int>.First(1),
+            Either<int, int>.Second(2)
+        ];
+
+        List<string> results = [];
+
+        foreach (Either<int, int> e in cases)
+        {
+            results.Add(await e.MatchAsync(onFirst: Name<int>("first"), onSecond: Name<int>("second")));
+        }
+
+        foreach (IEitherOfTwo e in cases)
+        {
+            results.Add(await e.MatchAsync(onFirst: Name<object?>("first"), onSecond: Name<object?>("second")));
+        }
+
+        string[] once = ["first 1", "second 2"];
+
+        await Assert.That(results).IsEquivalentTo(expected: [.. once, .. once], ordering: CollectionOrdering.Matching);
+
+        await Assert.That(static Task () =>
+                default(Either<int, int>).MatchAsync(
+                    onFirst: Name<int>("first"),
+                    onSecond: Name<int>("second")))
+            .ThrowsExactly<InvalidOperationException>();
+
+        await Assert.That(static Task () =>
+                default(Either<int, int>).Upcast<IEitherOfTwo>().MatchAsync(
+                    onFirst: Name<object?>("first"),
+                    onSecond: Name<object?>("second")))
+            .ThrowsExactly<InvalidOperationException>();
+
+        return;
+
+        static Func<T, Task<string>> Name<T>(string name) => v => Task.FromResult($"{name} {v}");
+    }
+
+    [Test]
+    public async Task Either3MatchAsyncGivesTheTaskOfTheCase()
+    {
+        Either3[] cases =
+        [
+            Either3.First(1),
+            Either3.Second(2),
+            Either3.Third(3)
+        ];
+
+        List<string> results = [];
+
+        foreach (Either3 e in cases)
+        {
+            results.Add(await e.MatchAsync(
+                onFirst: Name<int>("first"),
+                onSecond: Name<int>("second"),
+                onThird: Name<int>("third")));
+        }
+
+        foreach (IEitherOfThree e in cases)
+        {
+            results.Add(await e.MatchAsync(
+                onFirst: Name<object?>("first"),
+                onSecond: Name<object?>("second"),
+                onThird: Name<object?>("third")));
+        }
+
+        string[] once = ["first 1", "second 2", "third 3"];
+
+        await Assert.That(results).IsEquivalentTo(expected: [.. once, .. once], ordering: CollectionOrdering.Matching);
+
+        await Assert.That(static Task () =>
+                default(Either3).MatchAsync(
+                    onFirst: Name<int>("first"),
+                    onSecond: Name<int>("second"),
+                    onThird: Name<int>("third")))
+            .ThrowsExactly<InvalidOperationException>();
+
+        await Assert.That(static Task () =>
+                default(Either3).Upcast<IEitherOfThree>().MatchAsync(
+                    onFirst: Name<object?>("first"),
+                    onSecond: Name<object?>("second"),
+                    onThird: Name<object?>("third")))
+            .ThrowsExactly<InvalidOperationException>();
+
+        return;
+
+        static Func<T, Task<string>> Name<T>(string name) => v => Task.FromResult($"{name} {v}");
+    }
+
+    [Test]
+    public async Task Either4MatchAsyncGivesTheTaskOfTheCase()
+    {
+        Either4[] cases =
+        [
+            Either4.First(1),
+            Either4.Second(2),
+            Either4.Third(3),
+            Either4.Fourth(4)
+        ];
+
+        List<string> results = [];
+
+        foreach (Either4 e in cases)
+        {
+            results.Add(await e.MatchAsync(
+                onFirst: Name<int>("first"),
+                onSecond: Name<int>("second"),
+                onThird: Name<int>("third"),
+                onFourth: Name<int>("fourth")));
+        }
+
+        foreach (IEitherOfFour e in cases)
+        {
+            results.Add(await e.MatchAsync(
+                onFirst: Name<object?>("first"),
+                onSecond: Name<object?>("second"),
+                onThird: Name<object?>("third"),
+                onFourth: Name<object?>("fourth")));
+        }
+
+        string[] once = ["first 1", "second 2", "third 3", "fourth 4"];
+
+        await Assert.That(results).IsEquivalentTo(expected: [.. once, .. once], ordering: CollectionOrdering.Matching);
+
+        await Assert.That(static Task () =>
+                default(Either4).MatchAsync(
+                    onFirst: Name<int>("first"),
+                    onSecond: Name<int>("second"),
+                    onThird: Name<int>("third"),
+                    onFourth: Name<int>("fourth")))
+            .ThrowsExactly<InvalidOperationException>();
+
+        await Assert.That(static Task () =>
+                default(Either4).Upcast<IEitherOfFour>().MatchAsync(
+                    onFirst: Name<object?>("first"),
+                    onSecond: Name<object?>("second"),
+                    onThird: Name<object?>("third"),
+                    onFourth: Name<object?>("fourth")))
+            .ThrowsExactly<InvalidOperationException>();
+
+        return;
+
+        static Func<T, Task<string>> Name<T>(string name) => v => Task.FromResult($"{name} {v}");
+    }
+
+    [Test]
+    public async Task Either5MatchAsyncGivesTheTaskOfTheCase()
+    {
+        Either5[] cases =
+        [
+            Either5.First(1),
+            Either5.Second(2),
+            Either5.Third(3),
+            Either5.Fourth(4),
+            Either5.Fifth(5)
+        ];
+
+        List<string> results = [];
+
+        foreach (Either5 e in cases)
+        {
+            results.Add(await e.MatchAsync(
+                onFirst: Name<int>("first"),
+                onSecond: Name<int>("second"),
+                onThird: Name<int>("third"),
+                onFourth: Name<int>("fourth"),
+                onFifth: Name<int>("fifth")));
+        }
+
+        foreach (IEitherOfFive e in cases)
+        {
+            results.Add(await e.MatchAsync(
+                onFirst: Name<object?>("first"),
+                onSecond: Name<object?>("second"),
+                onThird: Name<object?>("third"),
+                onFourth: Name<object?>("fourth"),
+                onFifth: Name<object?>("fifth")));
+        }
+
+        string[] once = ["first 1", "second 2", "third 3", "fourth 4", "fifth 5"];
+
+        await Assert.That(results).IsEquivalentTo(expected: [.. once, .. once], ordering: CollectionOrdering.Matching);
+
+        await Assert.That(static Task () =>
+                default(Either5).MatchAsync(
+                    onFirst: Name<int>("first"),
+                    onSecond: Name<int>("second"),
+                    onThird: Name<int>("third"),
+                    onFourth: Name<int>("fourth"),
+                    onFifth: Name<int>("fifth")))
+            .ThrowsExactly<InvalidOperationException>();
+
+        await Assert.That(static Task () =>
+                default(Either5).Upcast<IEitherOfFive>().MatchAsync(
+                    onFirst: Name<object?>("first"),
+                    onSecond: Name<object?>("second"),
+                    onThird: Name<object?>("third"),
+                    onFourth: Name<object?>("fourth"),
+                    onFifth: Name<object?>("fifth")))
+            .ThrowsExactly<InvalidOperationException>();
+
+        return;
+
+        static Func<T, Task<string>> Name<T>(string name) => v => Task.FromResult($"{name} {v}");
+    }
+
+    [Test]
+    public async Task Either6MatchAsyncGivesTheTaskOfTheCase()
+    {
+        Either6[] cases =
+        [
+            Either6.First(1),
+            Either6.Second(2),
+            Either6.Third(3),
+            Either6.Fourth(4),
+            Either6.Fifth(5),
+            Either6.Sixth(6)
+        ];
+
+        List<string> results = [];
+
+        foreach (Either6 e in cases)
+        {
+            results.Add(await e.MatchAsync(
+                onFirst: Name<int>("first"),
+                onSecond: Name<int>("second"),
+                onThird: Name<int>("third"),
+                onFourth: Name<int>("fourth"),
+                onFifth: Name<int>("fifth"),
+                onSixth: Name<int>("sixth")));
+        }
+
+        foreach (IEitherOfSix e in cases)
+        {
+            results.Add(await e.MatchAsync(
+                onFirst: Name<object?>("first"),
+                onSecond: Name<object?>("second"),
+                onThird: Name<object?>("third"),
+                onFourth: Name<object?>("fourth"),
+                onFifth: Name<object?>("fifth"),
+                onSixth: Name<object?>("sixth")));
+        }
+
+        string[] once = ["first 1", "second 2", "third 3", "fourth 4", "fifth 5", "sixth 6"];
+
+        await Assert.That(results).IsEquivalentTo(expected: [.. once, .. once], ordering: CollectionOrdering.Matching);
+
+        await Assert.That(static Task () =>
+                default(Either6).MatchAsync(
+                    onFirst: Name<int>("first"),
+                    onSecond: Name<int>("second"),
+                    onThird: Name<int>("third"),
+                    onFourth: Name<int>("fourth"),
+                    onFifth: Name<int>("fifth"),
+                    onSixth: Name<int>("sixth")))
+            .ThrowsExactly<InvalidOperationException>();
+
+        await Assert.That(static Task () =>
+                default(Either6).Upcast<IEitherOfSix>().MatchAsync(
+                    onFirst: Name<object?>("first"),
+                    onSecond: Name<object?>("second"),
+                    onThird: Name<object?>("third"),
+                    onFourth: Name<object?>("fourth"),
+                    onFifth: Name<object?>("fifth"),
+                    onSixth: Name<object?>("sixth")))
+            .ThrowsExactly<InvalidOperationException>();
+
+        return;
+
+        static Func<T, Task<string>> Name<T>(string name) => v => Task.FromResult($"{name} {v}");
+    }
+
+    [Test]
+    public async Task Either7MatchAsyncGivesTheTaskOfTheCase()
+    {
+        Either7[] cases =
+        [
+            Either7.First(1),
+            Either7.Second(2),
+            Either7.Third(3),
+            Either7.Fourth(4),
+            Either7.Fifth(5),
+            Either7.Sixth(6),
+            Either7.Seventh(7)
+        ];
+
+        List<string> results = [];
+
+        foreach (Either7 e in cases)
+        {
+            results.Add(await e.MatchAsync(
+                onFirst: Name<int>("first"),
+                onSecond: Name<int>("second"),
+                onThird: Name<int>("third"),
+                onFourth: Name<int>("fourth"),
+                onFifth: Name<int>("fifth"),
+                onSixth: Name<int>("sixth"),
+                onSeventh: Name<int>("seventh")));
+        }
+
+        foreach (IEitherOfSeven e in cases)
+        {
+            results.Add(await e.MatchAsync(
+                onFirst: Name<object?>("first"),
+                onSecond: Name<object?>("second"),
+                onThird: Name<object?>("third"),
+                onFourth: Name<object?>("fourth"),
+                onFifth: Name<object?>("fifth"),
+                onSixth: Name<object?>("sixth"),
+                onSeventh: Name<object?>("seventh")));
+        }
+
+        string[] once = ["first 1", "second 2", "third 3", "fourth 4", "fifth 5", "sixth 6", "seventh 7"];
+
+        await Assert.That(results).IsEquivalentTo(expected: [.. once, .. once], ordering: CollectionOrdering.Matching);
+
+        await Assert.That(static Task () =>
+                default(Either7).MatchAsync(
+                    onFirst: Name<int>("first"),
+                    onSecond: Name<int>("second"),
+                    onThird: Name<int>("third"),
+                    onFourth: Name<int>("fourth"),
+                    onFifth: Name<int>("fifth"),
+                    onSixth: Name<int>("sixth"),
+                    onSeventh: Name<int>("seventh")))
+            .ThrowsExactly<InvalidOperationException>();
+
+        await Assert.That(static Task () =>
+                default(Either7).Upcast<IEitherOfSeven>().MatchAsync(
+                    onFirst: Name<object?>("first"),
+                    onSecond: Name<object?>("second"),
+                    onThird: Name<object?>("third"),
+                    onFourth: Name<object?>("fourth"),
+                    onFifth: Name<object?>("fifth"),
+                    onSixth: Name<object?>("sixth"),
+                    onSeventh: Name<object?>("seventh")))
+            .ThrowsExactly<InvalidOperationException>();
+
+        return;
+
+        static Func<T, Task<string>> Name<T>(string name) => v => Task.FromResult($"{name} {v}");
+    }
+
+    [Test]
+    public async Task Either8MatchAsyncGivesTheTaskOfTheCase()
+    {
+        Either8[] cases =
+        [
+            Either8.First(1),
+            Either8.Second(2),
+            Either8.Third(3),
+            Either8.Fourth(4),
+            Either8.Fifth(5),
+            Either8.Sixth(6),
+            Either8.Seventh(7),
+            Either8.Eighth(8)
+        ];
+
+        List<string> results = [];
+
+        foreach (Either8 e in cases)
+        {
+            results.Add(await e.MatchAsync(
+                onFirst: Name<int>("first"),
+                onSecond: Name<int>("second"),
+                onThird: Name<int>("third"),
+                onFourth: Name<int>("fourth"),
+                onFifth: Name<int>("fifth"),
+                onSixth: Name<int>("sixth"),
+                onSeventh: Name<int>("seventh"),
+                onEighth: Name<int>("eighth")));
+        }
+
+        foreach (IEitherOfEight e in cases)
+        {
+            results.Add(await e.MatchAsync(
+                onFirst: Name<object?>("first"),
+                onSecond: Name<object?>("second"),
+                onThird: Name<object?>("third"),
+                onFourth: Name<object?>("fourth"),
+                onFifth: Name<object?>("fifth"),
+                onSixth: Name<object?>("sixth"),
+                onSeventh: Name<object?>("seventh"),
+                onEighth: Name<object?>("eighth")));
+        }
+
+        string[] once = ["first 1", "second 2", "third 3", "fourth 4", "fifth 5", "sixth 6", "seventh 7", "eighth 8"];
+
+        await Assert.That(results).IsEquivalentTo(expected: [.. once, .. once], ordering: CollectionOrdering.Matching);
+
+        await Assert.That(static Task () =>
+                default(Either8).MatchAsync(
+                    onFirst: Name<int>("first"),
+                    onSecond: Name<int>("second"),
+                    onThird: Name<int>("third"),
+                    onFourth: Name<int>("fourth"),
+                    onFifth: Name<int>("fifth"),
+                    onSixth: Name<int>("sixth"),
+                    onSeventh: Name<int>("seventh"),
+                    onEighth: Name<int>("eighth")))
+            .ThrowsExactly<InvalidOperationException>();
+
+        await Assert.That(static Task () =>
+                default(Either8).Upcast<IEitherOfEight>().MatchAsync(
+                    onFirst: Name<object?>("first"),
+                    onSecond: Name<object?>("second"),
+                    onThird: Name<object?>("third"),
+                    onFourth: Name<object?>("fourth"),
+                    onFifth: Name<object?>("fifth"),
+                    onSixth: Name<object?>("sixth"),
+                    onSeventh: Name<object?>("seventh"),
+                    onEighth: Name<object?>("eighth")))
+            .ThrowsExactly<InvalidOperationException>();
+
+        return;
+
+        static Func<T, Task<string>> Name<T>(string name) => v => Task.FromResult($"{name} {v}");
+    }
+
 #if NET
     // See TheOverloadsWithAStateAllocateNothing in MaybeTests for the guard, the purpose, and the
     // argument.
