@@ -20,7 +20,7 @@ public sealed class AsyncQueuedItemTests
     public async Task Cancel_WithNoTransactionOpen_CancelsTheTokenNow()
     {
         using AsyncItemCancellationSource cancellation = new();
-        AsyncMapBase.AsyncQueuedItem<int> item = NewItem(cancellation: cancellation, report: TestUtil.Unexpected);
+        AsyncQueuedItem<int> item = NewItem(cancellation: cancellation, report: TestUtil.Unexpected);
 
         item.Cancel();
 
@@ -31,7 +31,7 @@ public sealed class AsyncQueuedItemTests
     public async Task Cancel_InATransaction_CancelsTheTokenAtTheCommit()
     {
         using AsyncItemCancellationSource cancellation = new();
-        AsyncMapBase.AsyncQueuedItem<int> item = NewItem(cancellation: cancellation, report: TestUtil.Unexpected);
+        AsyncQueuedItem<int> item = NewItem(cancellation: cancellation, report: TestUtil.Unexpected);
 
         bool canceledInTheTransaction =
             TransactionInternal.Apply((_, _) =>
@@ -53,7 +53,7 @@ public sealed class AsyncQueuedItemTests
     public async Task Cancel_InATransaction_RecordsTheCancelWithTheLockAndCancelsTheTokenAfterTheRelease()
     {
         using AsyncItemCancellationSource cancellation = new();
-        AsyncMapBase.AsyncQueuedItem<int> item = NewItem(cancellation: cancellation, report: TestUtil.Unexpected);
+        AsyncQueuedItem<int> item = NewItem(cancellation: cancellation, report: TestUtil.Unexpected);
         List<bool> inACallback = [];
 
         // The registration lives as long as the source, which this test disposes.
@@ -90,7 +90,7 @@ public sealed class AsyncQueuedItemTests
     public async Task DisposeAtTheEnd_DuringTheCancel_DisposesTheSourceAfterTheCancel()
     {
         AsyncItemCancellationSource cancellation = new();
-        AsyncMapBase.AsyncQueuedItem<int> item = NewItem(cancellation: cancellation, report: TestUtil.Unexpected);
+        AsyncQueuedItem<int> item = NewItem(cancellation: cancellation, report: TestUtil.Unexpected);
         List<bool> tokenReadsInTheCallback = [];
 
         _ = cancellation.Token.Register(() =>
@@ -110,7 +110,7 @@ public sealed class AsyncQueuedItemTests
     public async Task Cancel_InATransactionThatFails_CancelsNothing()
     {
         using AsyncItemCancellationSource cancellation = new();
-        AsyncMapBase.AsyncQueuedItem<int> item = NewItem(cancellation: cancellation, report: TestUtil.Unexpected);
+        AsyncQueuedItem<int> item = NewItem(cancellation: cancellation, report: TestUtil.Unexpected);
 
         await Assert.That(() =>
                 TransactionInternal.Apply<UnitInternal>((_, _) =>
@@ -131,7 +131,7 @@ public sealed class AsyncQueuedItemTests
     public async Task Cancel_WhileADifferentThreadHoldsATransactionOpen_CancelsTheTokenNow()
     {
         using AsyncItemCancellationSource cancellation = new();
-        AsyncMapBase.AsyncQueuedItem<int> item = NewItem(cancellation: cancellation, report: TestUtil.Unexpected);
+        AsyncQueuedItem<int> item = NewItem(cancellation: cancellation, report: TestUtil.Unexpected);
         using ManualResetEventSlim otherOpened = new(false);
         using ManualResetEventSlim otherCanEnd = new(false);
         using ManualResetEventSlim otherEnded = new(false);
@@ -179,7 +179,7 @@ public sealed class AsyncQueuedItemTests
     public async Task IsCancelAsked_IsTrueOnlyInTheTransactionThatAskedUntilTheCancelCommits()
     {
         using AsyncItemCancellationSource cancellation = new();
-        AsyncMapBase.AsyncQueuedItem<int> item = NewItem(cancellation: cancellation, report: TestUtil.Unexpected);
+        AsyncQueuedItem<int> item = NewItem(cancellation: cancellation, report: TestUtil.Unexpected);
         List<bool> asked = [TransactionInternal.Apply((_, _) => item.IsCancelAsked())];
 
         try
@@ -218,7 +218,7 @@ public sealed class AsyncQueuedItemTests
         using AsyncItemCancellationSource cancellation = new();
         List<Exception> reported = [];
         InvalidOperationException fromCallback = new("The callback of the token throws.");
-        AsyncMapBase.AsyncQueuedItem<int> item = NewItem(cancellation: cancellation, report: reported.Add);
+        AsyncQueuedItem<int> item = NewItem(cancellation: cancellation, report: reported.Add);
 
         // The registration lives as long as the source, which this test disposes.
         _ = cancellation.Token.Register(() => throw fromCallback);
@@ -243,7 +243,7 @@ public sealed class AsyncQueuedItemTests
     {
         using AsyncItemCancellationSource cancellation = new();
         InvalidOperationException fromCallback = new("The callback of the token throws.");
-        AsyncMapBase.AsyncQueuedItem<int> item = NewItem(cancellation: cancellation, report: TestUtil.Unexpected);
+        AsyncQueuedItem<int> item = NewItem(cancellation: cancellation, report: TestUtil.Unexpected);
 
         // The registration lives as long as the source, which this test disposes.
         _ = cancellation.Token.Register(() => throw fromCallback);
@@ -257,7 +257,7 @@ public sealed class AsyncQueuedItemTests
     public async Task Cancel_AfterTheDisposalOfTheSource_DoesNothing()
     {
         AsyncItemCancellationSource cancellation = new();
-        AsyncMapBase.AsyncQueuedItem<int> item = NewItem(cancellation: cancellation, report: TestUtil.Unexpected);
+        AsyncQueuedItem<int> item = NewItem(cancellation: cancellation, report: TestUtil.Unexpected);
 
         cancellation.DisposeAtTheEnd();
 
@@ -287,7 +287,7 @@ public sealed class AsyncQueuedItemTests
         }
     }
 
-    private static AsyncMapBase.AsyncQueuedItem<int> NewItem(
+    private static AsyncQueuedItem<int> NewItem(
         AsyncItemCancellationSource cancellation,
         Action<Exception> report) =>
         new(id: Guid.NewGuid(), value: 1, cancellation: cancellation, reportCancelFailure: report);

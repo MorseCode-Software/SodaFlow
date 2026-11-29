@@ -931,7 +931,7 @@ public sealed class AsyncConcurrencyStrategyTests
     /// <summary>The state of <see cref="LatestWaitingStrategy" />.</summary>
     /// <param name="Running">True while an item runs.</param>
     /// <param name="Waiting">The item that starts when the running item ends.</param>
-    private sealed record LatestWaitingState(bool Running, Maybe<AsyncMapBase.AsyncQueuedItem<Unit>> Waiting);
+    private sealed record LatestWaitingState(bool Running, Maybe<AsyncQueuedItem<Unit>> Waiting);
 
     /// <summary>
     ///     Runs one item at a time and keeps one item to start next, the latest.

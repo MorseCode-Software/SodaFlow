@@ -16,7 +16,7 @@ open TUnit.Core
 // OnCanceled, and CreateState. A previous version of this file said that F# cannot do this. That
 // was incorrect, and the causes were more simple than a limit of the compiler:
 //   - This project had no ProjectReference to SodaFlow.Core.Async, and had only a
-//     reference through SodaFlow.FSharp.Async. The nested types of AsyncMapBase, such as
+//     reference through SodaFlow.FSharp.Async. The data types of a strategy, such as
 //     AsyncQueuedItem and AsyncToStart, need that reference, and a reference through a second
 //     project is not sufficient.
 //   - AsyncToStart<'T>, AsyncOutcome<'T>, and AsyncStrategyResult<'T> were readonly structs. Each
@@ -29,7 +29,7 @@ open TUnit.Core
 //     the short `type X = inherit Y` class syntax. That syntax did not always make a constructor
 //     that code out of the module can call. The three now use an explicit
 //     `type X() = inherit Y()`.
-//   - The nested types of AsyncMapBase are public. F# refuses the construction of a protected
+//   - The data types of a strategy are public. F# refuses the construction of a protected
 //     type directly in an array literal, such as `[| Ctor(...) |]`, as if that literal were a
 //     closure. Also, an F# strategy cannot name a protected type in its base type.
 
@@ -50,22 +50,22 @@ type private AlwaysStartStrategy<'TStrategyInput>() =
     override _.Admit
         (
             state: EmptyState,
-            incoming: AsyncMapBase.AsyncQueuedItem<'TStrategyInput>,
-            _tracked: IReadOnlyList<AsyncMapBase.AsyncTrackedItem<'TStrategyInput>>
+            incoming: AsyncQueuedItem<'TStrategyInput>,
+            _tracked: IReadOnlyList<AsyncTrackedItem<'TStrategyInput>>
         ) =
         // A closure cannot read the members of the protected-internal item. Read the value into a
         // local first, and then use that local in the closure.
         let v = incoming.Value
         lock admittedValues (fun () -> admittedValues.Add(v))
-        let toStart = AsyncMapBase.AsyncToStart<'TStrategyInput>(incoming)
-        AsyncMapBase.AsyncStrategyStep<'TStrategyInput, EmptyState>(state, ([| toStart |] :> IReadOnlyList<_>))
+        let toStart = AsyncToStart<'TStrategyInput>(incoming)
+        AsyncStrategyStep<'TStrategyInput, EmptyState>(state, ([| toStart |] :> IReadOnlyList<_>))
 
     override _.OnCompleted
         (
             state: EmptyState,
-            _item: AsyncMapBase.AsyncQueuedItem<'TStrategyInput>,
-            completion: AsyncMapBase.AsyncCompletion,
-            _tracked: IReadOnlyList<AsyncMapBase.AsyncTrackedItem<'TStrategyInput>>
+            _item: AsyncQueuedItem<'TStrategyInput>,
+            completion: AsyncCompletion,
+            _tracked: IReadOnlyList<AsyncTrackedItem<'TStrategyInput>>
         ) =
         let mutable how = ""
 
@@ -73,25 +73,25 @@ type private AlwaysStartStrategy<'TStrategyInput>() =
 
         lock completions (fun () -> completions.Add(how))
 
-        AsyncMapBase.AsyncStrategyResult<'TStrategyInput, EmptyState>(
+        AsyncStrategyResult<'TStrategyInput, EmptyState>(
             state,
             true,
-            AsyncMapBase.AsyncToStart<'TStrategyInput>.None
+            AsyncToStart<'TStrategyInput>.None
         )
 
     override _.OnCanceled
         (
             state: EmptyState,
-            canceled: IReadOnlyList<AsyncMapBase.AsyncQueuedItem<'TStrategyInput>>,
-            _tracked: IReadOnlyList<AsyncMapBase.AsyncTrackedItem<'TStrategyInput>>
+            canceled: IReadOnlyList<AsyncQueuedItem<'TStrategyInput>>,
+            _tracked: IReadOnlyList<AsyncTrackedItem<'TStrategyInput>>
         ) =
         // A for loop and not Seq.iter: F# refuses a protected member in a lambda.
         for _ in 0 .. canceled.Count - 1 do
             lock completions (fun () -> completions.Add("canceled"))
 
-        AsyncMapBase.AsyncStrategyStep<'TStrategyInput, EmptyState>(
+        AsyncStrategyStep<'TStrategyInput, EmptyState>(
             state,
-            AsyncMapBase.AsyncToStart<'TStrategyInput>.None
+            AsyncToStart<'TStrategyInput>.None
         )
 
 /// A small custom strategy that uses EmptyState directly. The input type and the result type are
@@ -110,29 +110,29 @@ type private CountingStrategy() =
     override _.Admit
         (
             state: EmptyState,
-            incoming: AsyncMapBase.AsyncQueuedItem<unit>,
-            _tracked: IReadOnlyList<AsyncMapBase.AsyncTrackedItem<unit>>
+            incoming: AsyncQueuedItem<unit>,
+            _tracked: IReadOnlyList<AsyncTrackedItem<unit>>
         ) =
         count <- count + 1
-        let toStart = AsyncMapBase.AsyncToStart<unit>(incoming)
-        AsyncMapBase.AsyncStrategyStep<unit, EmptyState>(state, ([| toStart |] :> IReadOnlyList<_>))
+        let toStart = AsyncToStart<unit>(incoming)
+        AsyncStrategyStep<unit, EmptyState>(state, ([| toStart |] :> IReadOnlyList<_>))
 
     override _.OnCompleted
         (
             state: EmptyState,
-            _item: AsyncMapBase.AsyncQueuedItem<unit>,
-            _completion: AsyncMapBase.AsyncCompletion,
-            _tracked: IReadOnlyList<AsyncMapBase.AsyncTrackedItem<unit>>
+            _item: AsyncQueuedItem<unit>,
+            _completion: AsyncCompletion,
+            _tracked: IReadOnlyList<AsyncTrackedItem<unit>>
         ) =
-        AsyncMapBase.AsyncStrategyResult<unit, EmptyState>(state, true, AsyncMapBase.AsyncToStart<unit>.None)
+        AsyncStrategyResult<unit, EmptyState>(state, true, AsyncToStart<unit>.None)
 
     override _.OnCanceled
         (
             state: EmptyState,
-            _canceled: IReadOnlyList<AsyncMapBase.AsyncQueuedItem<unit>>,
-            _tracked: IReadOnlyList<AsyncMapBase.AsyncTrackedItem<unit>>
+            _canceled: IReadOnlyList<AsyncQueuedItem<unit>>,
+            _tracked: IReadOnlyList<AsyncTrackedItem<unit>>
         ) =
-        AsyncMapBase.AsyncStrategyStep<unit, EmptyState>(state, AsyncMapBase.AsyncToStart<unit>.None)
+        AsyncStrategyStep<unit, EmptyState>(state, AsyncToStart<unit>.None)
 
 /// Counts the admissions in its state, through the short AsyncConcurrencyStrategy<'TState> of the
 /// F# module, and records the state that each call gets. Each method returns the next state and
@@ -149,37 +149,37 @@ type private StateCountingStrategy() =
     override _.Admit
         (
             state: int,
-            incoming: AsyncMapBase.AsyncQueuedItem<unit>,
-            _tracked: IReadOnlyList<AsyncMapBase.AsyncTrackedItem<unit>>
+            incoming: AsyncQueuedItem<unit>,
+            _tracked: IReadOnlyList<AsyncTrackedItem<unit>>
         ) =
         lock calls (fun () -> calls.Add(sprintf "admit:%d" state))
-        let toStart = AsyncMapBase.AsyncToStart<unit>(incoming)
-        AsyncMapBase.AsyncStrategyStep<unit, int>(state + 1, ([| toStart |] :> IReadOnlyList<_>))
+        let toStart = AsyncToStart<unit>(incoming)
+        AsyncStrategyStep<unit, int>(state + 1, ([| toStart |] :> IReadOnlyList<_>))
 
     override _.OnCompleted
         (
             state: int,
-            _item: AsyncMapBase.AsyncQueuedItem<unit>,
-            _completion: AsyncMapBase.AsyncCompletion,
-            _tracked: IReadOnlyList<AsyncMapBase.AsyncTrackedItem<unit>>
+            _item: AsyncQueuedItem<unit>,
+            _completion: AsyncCompletion,
+            _tracked: IReadOnlyList<AsyncTrackedItem<unit>>
         ) =
         lock calls (fun () -> calls.Add(sprintf "completed:%d" state))
-        AsyncMapBase.AsyncStrategyResult<unit, int>(state + 10, true, AsyncMapBase.AsyncToStart<unit>.None)
+        AsyncStrategyResult<unit, int>(state + 10, true, AsyncToStart<unit>.None)
 
     override _.OnCanceled
         (
             state: int,
-            _canceled: IReadOnlyList<AsyncMapBase.AsyncQueuedItem<unit>>,
-            _tracked: IReadOnlyList<AsyncMapBase.AsyncTrackedItem<unit>>
+            _canceled: IReadOnlyList<AsyncQueuedItem<unit>>,
+            _tracked: IReadOnlyList<AsyncTrackedItem<unit>>
         ) =
         lock calls (fun () -> calls.Add(sprintf "canceled:%d" state))
-        AsyncMapBase.AsyncStrategyStep<unit, int>(state + 100, AsyncMapBase.AsyncToStart<unit>.None)
+        AsyncStrategyStep<unit, int>(state + 100, AsyncToStart<unit>.None)
 
 /// The state of LatestWaitingStrategy: true while an item runs, and the item that starts when the
 /// running item ends.
 type private LatestWaitingState =
     { Running: bool
-      Waiting: AsyncMapBase.AsyncQueuedItem<unit> voption }
+      Waiting: AsyncQueuedItem<unit> voption }
 
 /// Runs one item at a time and keeps one item to start next, the latest. A new value cancels the
 /// item that waits and takes its place. Its state names AsyncQueuedItem in its base type and in a
@@ -193,41 +193,41 @@ type private LatestWaitingStrategy() =
     override _.Admit
         (
             state: LatestWaitingState,
-            incoming: AsyncMapBase.AsyncQueuedItem<unit>,
-            _tracked: IReadOnlyList<AsyncMapBase.AsyncTrackedItem<unit>>
+            incoming: AsyncQueuedItem<unit>,
+            _tracked: IReadOnlyList<AsyncTrackedItem<unit>>
         ) =
         if not state.Running then
-            AsyncMapBase.AsyncStrategyStep<unit, LatestWaitingState>(
+            AsyncStrategyStep<unit, LatestWaitingState>(
                 { state with Running = true },
-                [| AsyncMapBase.AsyncToStart<unit>(incoming) |]
+                [| AsyncToStart<unit>(incoming) |]
             )
         else
             state.Waiting |> ValueOption.iter (fun waiting -> waiting.Cancel())
 
-            AsyncMapBase.AsyncStrategyStep<unit, LatestWaitingState>(
+            AsyncStrategyStep<unit, LatestWaitingState>(
                 { state with Waiting = ValueSome incoming },
-                AsyncMapBase.AsyncToStart<unit>.None
+                AsyncToStart<unit>.None
             )
 
     override _.OnCompleted
         (
             state: LatestWaitingState,
-            _item: AsyncMapBase.AsyncQueuedItem<unit>,
-            _completion: AsyncMapBase.AsyncCompletion,
-            _tracked: IReadOnlyList<AsyncMapBase.AsyncTrackedItem<unit>>
+            _item: AsyncQueuedItem<unit>,
+            _completion: AsyncCompletion,
+            _tracked: IReadOnlyList<AsyncTrackedItem<unit>>
         ) =
         match state.Waiting with
         | ValueSome waiting ->
-            AsyncMapBase.AsyncStrategyResult<unit, LatestWaitingState>(
+            AsyncStrategyResult<unit, LatestWaitingState>(
                 { Running = true; Waiting = ValueNone },
                 true,
-                [| AsyncMapBase.AsyncToStart<unit>(waiting) |]
+                [| AsyncToStart<unit>(waiting) |]
             )
         | ValueNone ->
-            AsyncMapBase.AsyncStrategyResult<unit, LatestWaitingState>(
+            AsyncStrategyResult<unit, LatestWaitingState>(
                 { state with Running = false },
                 true,
-                AsyncMapBase.AsyncToStart<unit>.None
+                AsyncToStart<unit>.None
             )
 
     // An item that waits and that a new value canceled is no longer in the state. Thus, a
@@ -235,10 +235,10 @@ type private LatestWaitingStrategy() =
     override _.OnCanceled
         (
             state: LatestWaitingState,
-            _canceled: IReadOnlyList<AsyncMapBase.AsyncQueuedItem<unit>>,
-            _tracked: IReadOnlyList<AsyncMapBase.AsyncTrackedItem<unit>>
+            _canceled: IReadOnlyList<AsyncQueuedItem<unit>>,
+            _tracked: IReadOnlyList<AsyncTrackedItem<unit>>
         ) =
-        AsyncMapBase.AsyncStrategyStep<unit, LatestWaitingState>(state, AsyncMapBase.AsyncToStart<unit>.None)
+        AsyncStrategyStep<unit, LatestWaitingState>(state, AsyncToStart<unit>.None)
 
 type ``MapAsync Tests``() =
 

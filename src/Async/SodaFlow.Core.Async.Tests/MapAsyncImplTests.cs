@@ -536,9 +536,9 @@ public sealed class MapAsyncImplTests
     /// <summary>
     ///     A test for a defect that came from
     ///     <see cref="CustomStrategyCanRejectAnIncomingValueOutright" />. A strategy
-    ///     can call <see cref="AsyncMapBase.AsyncQueuedItem{TInput}.Cancel" /> on
+    ///     can call <see cref="AsyncQueuedItem{TInput}.Cancel" /> on
     ///     <c>incoming</c> and also return it as an
-    ///     <see cref="AsyncMapBase.AsyncToStart{TInput}" /> in the same <c>Admit</c>
+    ///     <see cref="AsyncToStart{TInput}" /> in the same <c>Admit</c>
     ///     call. The contract of that method permits this, and the method to refuse a
     ///     value above is different, because it cancels the item and never promotes
     ///     it. This sequence stopped the process. The branch in
@@ -2017,7 +2017,7 @@ public sealed class MapAsyncImplTests
     ///     That is the method that the base class documents to refuse a value, and it
     ///     leaves the item with the Queued status permanently. The other method
     ///     cancels the value and also returns it as an
-    ///     <see cref="AsyncMapBase.AsyncToStart{TInput}" /> to start in the same call.
+    ///     <see cref="AsyncToStart{TInput}" /> to start in the same call.
     /// </summary>
     // ReSharper disable once InheritdocConsiderUsage
     private sealed class RejectNegativeStrategy : AsyncConcurrencyStrategy<int, object?>
@@ -2103,7 +2103,7 @@ public sealed class MapAsyncImplTests
 
     /// <summary>
     ///     Cancels each incoming value and returns it as an
-    ///     <see cref="AsyncMapBase.AsyncToStart{TInput}" /> to promote in the same
+    ///     <see cref="AsyncToStart{TInput}" /> to promote in the same
     ///     call.
     ///     <see cref="RejectNegativeStrategy" /> does not return it. This test thus
     ///     runs the branch in <c>PromoteAndLaunch</c> for an item that a cancellation
