@@ -71,6 +71,12 @@ NuGet resolves the lowest version a range allows, so a fresh install of SodaFlow
 this one, goes on resolving SodaFlow.Async.Core 5.0.1. Its range also stops below SodaFlow.Async.Core 6.0.0, so the
 changes reach a consumer of this package only through this release.
 
+Changed, through SodaFlow.Async.Core 6.0.0: a custom strategy can keep an AsyncQueuedItem in its state, as the async
+guide tells it to, with a state such as AsyncQueuedItem<unit> voption. The types that a strategy reads and returns are
+public types of the SodaFlow.Async namespace now, where they were protected internal types nested in AsyncMapBase;
+before, a strategy outside SodaFlow.Async.Core could not name them in its state type. That package's notes have the
+details.
+
 Changed: a function of this package that reaches only public members no longer carries
 [<MethodImpl(MethodImplOptions.NoInlining)>], so the F# compiler and the JIT can inline it into your code. A function
 that reaches a member your code cannot see keeps the attribute, so that the F# compiler never inlines it into your code.
