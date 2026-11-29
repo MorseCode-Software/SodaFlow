@@ -193,9 +193,9 @@ public sealed class MaybeExtensionMethodsTests
         }
     }
 
-    // A source that has no end, with an entry that has no value. AllSomeOrNone stops at that entry,
-    // thus the call returns. The source throws after many reads, thus the test fails and does not
-    // hang if the call reads past the entry.
+    // A source that has no end, with an entry that has no value. AllSomeOrNone stops at that entry.
+    // Thus, the call returns. The source throws after many reads. Thus, if the call reads the
+    // entries after that entry, the test fails and does not hang.
     [Test]
     public async Task TestAllSomeOrNoneStopsOnASourceWithNoEndThatHasAnEntryWithNoValue()
     {
@@ -222,7 +222,7 @@ public sealed class MaybeExtensionMethodsTests
 
                 if (reads > 1000)
                 {
-                    throw new InvalidOperationException("AllSomeOrNone read past the entry with no value.");
+                    throw new InvalidOperationException("AllSomeOrNone read after the entry with no value.");
                 }
 
                 yield return Maybe.Some(reads);
