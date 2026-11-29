@@ -85,12 +85,14 @@ public sealed class WrapperInliningTests
                     | BindingFlags.DeclaredOnly))
             .Where(static m => !m.IsDefined(attributeType: typeof(CompilerGeneratedAttribute), inherit: false));
 
+    // MethodImplAttributes holds flags, though it has no Flags attribute.
+    // ReSharper disable once BitwiseOperatorOnEnumWithoutFlags
     private static bool IsNotToBeInlined(MethodBase method) =>
         (method.MethodImplementationFlags & MethodImplAttributes.NoInlining) != 0;
 
     private static string Name(MethodBase method) => method.DeclaringType?.FullName + "." + method.Name;
 
-    private static bool ReachesAHiddenMemberOfAnotherAssembly(MethodInfo method)
+    private static bool ReachesAHiddenMemberOfAnotherAssembly(MethodBase method)
     {
         HashSet<Type> closures = [];
         Queue<MethodBase> bodies = new([method]);
@@ -140,7 +142,7 @@ public sealed class WrapperInliningTests
     }
 
     // F# names each closure class with an @ and the line of the lambda.
-    private static bool IsClosure(Type type) => type.Name.Contains('@');
+    private static bool IsClosure(MemberInfo type) => type.Name.Contains('@');
 
     private static bool IsVisibleToACaller(MemberInfo member) =>
         member switch
@@ -201,7 +203,7 @@ public sealed class WrapperInliningTests
                 OpCode code = il[position] == 0xfe ? TwoByte[il[position + 1]] : OneByte[il[position]];
                 position += code.Size;
 
-                int size = OperandSize(code.OperandType, il, position);
+                int size = OperandSize(type: code.OperandType, il: il, position: position);
 
                 if (code.OperandType is OperandType.InlineMethod
                     or OperandType.InlineField
@@ -209,6 +211,7 @@ public sealed class WrapperInliningTests
                     or OperandType.InlineTok)
                 {
                     int token = BitConverter.ToInt32(value: il, startIndex: position);
+
                     MemberInfo? member = Resolve(
                         module: method.Module,
                         token: token,
@@ -247,7 +250,7 @@ public sealed class WrapperInliningTests
                 OperandType.ShortInlineBrTarget or OperandType.ShortInlineI or OperandType.ShortInlineVar => 1,
                 OperandType.InlineVar => 2,
                 OperandType.InlineI8 or OperandType.InlineR => 8,
-                OperandType.InlineSwitch => 4 + (4 * BitConverter.ToInt32(value: il, startIndex: position)),
+                OperandType.InlineSwitch => 4 + 4 * BitConverter.ToInt32(value: il, startIndex: position),
                 _ => 4
             };
     }
