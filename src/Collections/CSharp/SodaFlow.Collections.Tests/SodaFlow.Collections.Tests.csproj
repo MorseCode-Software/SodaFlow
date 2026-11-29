@@ -63,6 +63,7 @@
         <Compile Include="PerKeyRoutingTests.cs"/>
         <Compile Include="SortOrderChangeTests.cs"/>
         <Compile Include="TestUtil.cs"/>
+        <Compile Include="WrapperInliningTests.cs"/>
     </ItemGroup>
 
     <ItemGroup>
@@ -71,6 +72,17 @@
         <ProjectReference Include="..\..\..\CSharp\SodaFlow.Functional\SodaFlow.Functional.csproj"/>
         <ProjectReference Include="..\SodaFlow.Collections\SodaFlow.Collections.csproj"/>
         <ProjectReference Include="..\..\SodaFlow.Core.Collections\SodaFlow.Core.Collections.csproj"/>
+    </ItemGroup>
+
+    <!--
+        The three F# packages, for WrapperInliningTests, which loads each one by name and reads its
+        IL. Their modules have the names of the C# classes, such as SodaFlow.Stream. Thus, each one
+        is under an alias, and no test here sees its types.
+    -->
+    <ItemGroup>
+        <ProjectReference Include="..\..\..\FSharp\SodaFlow.FSharp\SodaFlow.FSharp.fsproj" Aliases="fsharp"/>
+        <ProjectReference Include="..\..\FSharp\SodaFlow.FSharp.Collections\SodaFlow.FSharp.Collections.fsproj" Aliases="fsharp"/>
+        <ProjectReference Include="..\..\..\Async\FSharp\SodaFlow.FSharp.Async\SodaFlow.FSharp.Async.fsproj" Aliases="fsharp"/>
     </ItemGroup>
 
 </Project>
