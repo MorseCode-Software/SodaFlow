@@ -765,13 +765,13 @@ internal sealed class TransactionInternal
             // after-last action. This loop runs each of them, until the two queues are empty. The
             // outcome stays committed. Before, a last action that an after-last action queued
             // did not commit and did not discard: no drain came after it, and the check below
-            // does not read the last queue. In the usual condition, the after-last queue empties
-            // and the last queue is empty, thus the loop costs one more test of each count.
-            // The largest count of each queue includes this loop, because an action in it can add
-            // to either queue.
+            // does not read the last queue. The last queue is empty at each test of the loop. The
+            // drain above empties it, and each cycle of the loop ends with a drain of it. Thus, the
+            // loop tests only the after-last queue. The largest count of each queue includes this
+            // loop, because an action in it can add to either queue.
             int afterLastPeak = 0;
 
-            while (this.afterLastQueue?.Count > 0 || this.lastQueue?.Count > 0)
+            while (this.afterLastQueue?.Count > 0)
             {
                 while (this.afterLastQueue?.Count > 0)
                 {
