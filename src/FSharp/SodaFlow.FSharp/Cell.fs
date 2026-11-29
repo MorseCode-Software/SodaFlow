@@ -142,7 +142,6 @@ let values (cell: Cell<_>) = cell.ValuesImpl
 ///     This creates nothing and changes nothing. A cell is a behavior, and this is an upcast. Use
 ///     this to give a cell to code that takes a <c>Behavior</c>.
 /// </remarks>
-[<MethodImpl(MethodImplOptions.NoInlining)>]
 let asBehavior (cell: Cell<_>) = cell :> Behavior<_>
 
 /// <summary>

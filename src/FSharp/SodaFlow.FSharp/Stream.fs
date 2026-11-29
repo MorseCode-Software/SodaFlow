@@ -153,6 +153,7 @@ let private awaitValueOrCancellation (token: CancellationToken) (task: Task<_>) 
 ///     waits for the next one. The body of a transaction and each operator above the stream come
 ///     before the firing.
 /// </remarks>
+[<MethodImpl(MethodImplOptions.NoInlining)>]
 let listenOnceAsync (stream: Stream<_>) =
     let tcs = TaskCompletionSource<_> TaskCreationOptions.RunContinuationsAsynchronously
 
