@@ -21,8 +21,8 @@ namespace SodaFlow.Collections.Tests;
 // wrapper has it.
 //
 // The tests read the IL, and not the source. A lambda of an F# function compiles to a closure
-// class of the same assembly, and an inline of the function makes that closure again in the
-// caller. Thus, the reads go into each closure that a method makes.
+// class of the same assembly. An inline of the function makes that closure again in the caller.
+// Thus, the reads go into each closure that a method makes.
 //
 // This project references the two C# wrapper packages. It references the three F# packages with
 // an alias, because their modules have the names of the C# classes. It loads each package by name.

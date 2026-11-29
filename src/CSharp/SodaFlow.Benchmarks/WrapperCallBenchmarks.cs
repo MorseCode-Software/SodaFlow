@@ -16,9 +16,9 @@ namespace SodaFlow.Benchmarks;
 ///         builds the graph runs one time, thus no case here measures one.
 ///     </para>
 ///     <para>
-///         A sample from outside a transaction opens a transaction, as a send
+///         A sample when no transaction is open opens a transaction, as a send
 ///         does. Thus, a sample of a cell and an empty transaction cost about the
-///         same, and the cost of the wrapper is a small part of each.
+///         same. The cost of the wrapper is a small part of each.
 ///     </para>
 ///     <para>
 ///         The case of 100 samples in one transaction measures the sample alone.
@@ -71,7 +71,7 @@ public class WrapperCallBenchmarks
     [GlobalCleanup]
     public void Cleanup() => this.listener?.Dispose();
 
-    /// <summary>Samples a cell sink from outside a transaction. The sample opens a transaction.</summary>
+    /// <summary>Samples a cell sink when no transaction is open. The sample opens a transaction.</summary>
     [Benchmark(Baseline = true, Description = "sample of a cell")]
     public int SampleOfACell() => this.cell.Sample();
 
@@ -84,7 +84,7 @@ public class WrapperCallBenchmarks
         return this.total;
     }
 
-    /// <summary>Samples a behavior sink from outside a transaction. The sample opens a transaction.</summary>
+    /// <summary>Samples a behavior sink when no transaction is open. The sample opens a transaction.</summary>
     [Benchmark(Description = "sample of a behavior")]
     public int SampleOfABehavior() => this.behavior.Sample();
 
