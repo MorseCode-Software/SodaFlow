@@ -187,7 +187,8 @@ IEnumerable<int> numbers = lines.Choose(l => l.TryParseInt32());
 ```
 
 `Choose` keeps whatever it can get; `AllSomeOrNone` fails the whole result if any element
-produces nothing. Which you want depends on whether one bad line invalidates the rest.
+produces nothing, and stops reading at the first such element. Which you want depends on
+whether one bad line invalidates the rest.
 
 The `OrNone` operators exist because `FirstOrDefault` over an `IEnumerable<int>` returns zero
 both for an empty sequence and for one whose first element is zero, and because `Min` and

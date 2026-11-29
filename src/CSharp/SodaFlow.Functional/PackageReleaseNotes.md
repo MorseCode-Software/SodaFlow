@@ -68,6 +68,12 @@ with a where clause between two from clauses 39.7 ns and 344 bytes to 9.6 ns and
 delegate the query expression itself makes for a lambda that reads an instance field, which no library change can
 remove; a query over locals or statics has none.
 
+Changed: AllSomeOrNone stops at the first entry with no value, and does not read the entries after it. The overload with
+a function stops in the same way, so the function does not run on the elements after the first one for which it gives no
+value. In 3.0.2 both read the whole source. They ran the function on each element and kept values that the result then
+discarded, and on a source with no end they never returned, also after an entry with no value. The result is the same. A
+source or a function with side effects now sees only the entries up to the first that has no value.
+
 Fixed: the action and map members of every Either allocated on every call, and the untyped interface members did too.
 MatchVoid wrapped each action in a closure, one per case, so a call on an Either of eight allocated eight; each
 MapFirst through MapEighth captured its function in a closure; and IEitherOfTwo.Match through IEitherOfEight.MatchVoid
