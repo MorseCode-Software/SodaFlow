@@ -1,3 +1,4 @@
+using System;
 using BenchmarkDotNet.Attributes;
 using BenchmarkDotNet.Jobs;
 
@@ -10,15 +11,19 @@ namespace SodaFlow.Benchmarks;
 /// <remarks>
 ///     <para>
 ///         Each case is one call of a wrapper whose body is one call of the core.
-///         Thus, it measures the wrapper and what it calls, and the cost of the
-///         call into the wrapper shows when the JIT can inline the wrapper. A
-///         wrapper that builds the graph runs one time, thus no case here measures
-///         one.
+///         Thus, it measures the wrapper and what it calls. When the JIT inlines
+///         the wrapper, the call into it has no cost of its own. A wrapper that
+///         builds the graph runs one time, thus no case here measures one.
 ///     </para>
 ///     <para>
-///         The sample of a cell sink is the shortest path: it reads the value and
-///         opens no transaction. Each send opens a transaction, thus the cost of
-///         the wrapper is a smaller part of it.
+///         A sample from outside a transaction opens a transaction, as a send
+///         does. Thus, a sample of a cell and an empty transaction cost about the
+///         same, and the cost of the wrapper is a small part of each.
+///     </para>
+///     <para>
+///         The case of 100 samples in one transaction measures the sample alone.
+///         Each sample runs in the open transaction, and has a hundredth of the
+///         cost of that transaction.
 ///     </para>
 /// </remarks>
 [MemoryDiagnoser]
@@ -30,12 +35,29 @@ namespace SodaFlow.Benchmarks;
 // ReSharper disable once MemberCanBeFileLocal
 public class WrapperCallBenchmarks
 {
+    private const int SamplesInOneTransaction = 100;
+
     private readonly CellSink<int> cell = Cell.CreateSink(1);
     private readonly BehaviorSink<int> behavior = Behavior.CreateSink(1);
     private readonly StreamSink<int> stream = Stream.CreateSink<int>();
     private readonly CellSink<int> cellToSend = Cell.CreateSink(1);
 
+    private readonly Action sampleInTheOpenTransaction;
+
     private IListener? listener;
+
+    private int total;
+
+    /// <summary>Makes the action that samples the cell sink in the open transaction.</summary>
+    public WrapperCallBenchmarks() =>
+        // One delegate for each object, thus a run of the transaction allocates no delegate.
+        this.sampleInTheOpenTransaction = () =>
+        {
+            for (int i = 0; i < SamplesInOneTransaction; i++)
+            {
+                this.total += this.cell.Sample();
+            }
+        };
 
     /// <summary>Gives the stream sink one listener.</summary>
     [GlobalSetup]
@@ -49,11 +71,20 @@ public class WrapperCallBenchmarks
     [GlobalCleanup]
     public void Cleanup() => this.listener?.Dispose();
 
-    /// <summary>Samples a cell sink, with no transaction open.</summary>
+    /// <summary>Samples a cell sink from outside a transaction. The sample opens a transaction.</summary>
     [Benchmark(Baseline = true, Description = "sample of a cell")]
     public int SampleOfACell() => this.cell.Sample();
 
-    /// <summary>Samples a behavior sink, with no transaction open.</summary>
+    /// <summary>Samples a cell sink 100 times in one transaction, and gives the cost of one sample.</summary>
+    [Benchmark(OperationsPerInvoke = SamplesInOneTransaction, Description = "sample of a cell in an open transaction")]
+    public int SampleOfACellInAnOpenTransaction()
+    {
+        Transaction.RunVoid(this.sampleInTheOpenTransaction);
+
+        return this.total;
+    }
+
+    /// <summary>Samples a behavior sink from outside a transaction. The sample opens a transaction.</summary>
     [Benchmark(Description = "sample of a behavior")]
     public int SampleOfABehavior() => this.behavior.Sample();
 

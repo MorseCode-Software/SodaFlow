@@ -12,18 +12,20 @@ using TUnit.Core;
 namespace SodaFlow.Collections.Tests;
 
 // The rule for MethodImplOptions.NoInlining on the public wrappers, which CONTRIBUTING.md states.
-// The F# compiler can inline a function of a different assembly from its optimization data. A
-// wrapper whose body reaches a member that a caller cannot see would then call that member from
-// the caller, and the runtime throws MethodAccessException. Thus, such an F# wrapper keeps the
-// attribute, and each other public method has none. The C# compiler never inlines, and the JIT
-// checks access in the context of the method that it inlines. Thus, no C# wrapper has it.
+// The F# compiler can inline a function of a different assembly from its optimization data. If
+// the compiler inlines a wrapper whose body reaches a member that a caller cannot see, the caller
+// calls that member. Then the runtime throws MethodAccessException. The F# compiler of the .NET 10
+// SDK does not inline such a wrapper, but the attribute is a guard for each compiler. Thus, such
+// an F# wrapper keeps the attribute, and each other public method has none. The C# compiler never
+// inlines, and the JIT checks access in the context of the method that it inlines. Thus, no C#
+// wrapper has it.
 //
 // The tests read the IL, and not the source. A lambda of an F# function compiles to a closure
 // class of the same assembly, and an inline of the function makes that closure again in the
 // caller. Thus, the reads go into each closure that a method makes.
 //
-// This project references both C# wrapper packages. It references the three F# packages under an
-// alias, because their modules have the names of the C# classes, and it loads them by name.
+// This project references the two C# wrapper packages. It references the three F# packages with
+// an alias, because their modules have the names of the C# classes. It loads each package by name.
 public sealed class WrapperInliningTests
 {
     private static readonly string[] CSharpPackages = ["SodaFlow", "SodaFlow.Collections"];
