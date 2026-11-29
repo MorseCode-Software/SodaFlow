@@ -207,6 +207,15 @@ counts with a Stopwatch, which only measures time going by.
 Changed: the timer thread reads the next timer due with the set's own Min rather than LINQ's First, which allocated an
 enumerator every time the thread woke to see what was due. Which timer it finds, and when it fires, are unchanged.
 
+Changed: a function of this package carries [<MethodImpl(MethodImplOptions.NoInlining)>] only when it reaches an
+internal member of SodaFlow.Core, or another member that your code cannot see. The F# compiler can inline a short
+function into the code that calls it, and code in your assembly cannot reach such a member. Cell.asBehavior and
+ForwardReference.create reach only public members and no longer carry the attribute, so the F# compiler and the JIT can
+inline them. Stream.listenOnceAsync reaches an internal member and now carries it, where before it did not. The F#
+compiler of the .NET 10 SDK does not inline a function that reaches a member its caller cannot see, so listenOnceAsync
+worked without the attribute; the attribute makes this certain for each compiler. The behavior of each function does not
+change.
+
 Added: a net8.0 build, beside the net472, net6.0, and netstandard2.0 builds. It compiles the same source. A project on
 .NET 8 or later now takes it in place of the net6.0 build, and a project on .NET 6 or .NET 7 still takes the net6.0
 build. Unlike the net8.0 builds of the C# packages, it is not marked as compatible with trimming and native AOT. The

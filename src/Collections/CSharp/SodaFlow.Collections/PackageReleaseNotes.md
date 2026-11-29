@@ -24,6 +24,11 @@ the transaction of the Dispose, or in the one just after it for a Dispose inside
 transaction, so it can no longer clear the caches while a transaction on another thread changes them. That package's
 notes have the details.
 
+Changed: the public methods of this package no longer carry [MethodImpl(MethodImplOptions.NoInlining)], so the JIT can
+inline them into your code. Each is a short method that calls SodaFlow.Collections.Core. The JIT checks the access of an
+inlined method as that method sees it, so an internal member that a method reaches does not need the attribute. The
+behavior of each method does not change.
+
 Added: a net8.0 build, beside the net472, net6.0, and netstandard2.0 builds. It compiles the same source. A project on
 .NET 8 or later now takes it in place of the net6.0 build, and a project on .NET 6 or .NET 7 still takes the net6.0
 build.

@@ -240,6 +240,13 @@ counts with a Stopwatch, which only measures time going by.
 Changed: the timer thread reads the next timer due with the set's own Min rather than LINQ's First, which allocated an
 enumerator every time the thread woke to see what was due. Which timer it finds, and when it fires, are unchanged.
 
+Changed: the public methods of this package no longer carry [MethodImpl(MethodImplOptions.NoInlining)], so the JIT can
+inline them into your code. Each is a short method that calls SodaFlow.Core, and many reach its internal members. The
+JIT checks the access of an inlined method as that method sees it, so an internal member that a method reaches does not
+need the attribute. On .NET 10, a sample of a cell, a send to a stream with one listener, and an empty transaction took
+the same time with the attribute and without it, within the noise: about 50 ns, 190 ns, and 50 ns. The behavior of each
+method does not change.
+
 Added: a net8.0 build, beside the net472, net6.0, and netstandard2.0 builds. It compiles the same source. A project on
 .NET 8 or later now takes it in place of the net6.0 build, and a project on .NET 6 or .NET 7 still takes the net6.0
 build.
