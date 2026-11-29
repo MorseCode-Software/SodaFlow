@@ -122,6 +122,131 @@ public sealed class MaybeExtensionMethodsTests
         await Assert.That(m.WhereSome()).IsEquivalentTo(expected: [0, 0], ordering: CollectionOrdering.Matching);
     }
 
+    // WhereSome reads its source only when a caller enumerates the result.
+    [Test]
+    public async Task TestWhereSomeIsLazy()
+    {
+        int reads = 0;
+
+        IEnumerable<int> result = Source().WhereSome();
+
+        await Assert.That(reads).IsEqualTo(0);
+        await Assert.That(result).IsEquivalentTo(expected: [1, 3], ordering: CollectionOrdering.Matching);
+        await Assert.That(reads).IsEqualTo(3);
+
+        return;
+
+        IEnumerable<Maybe<int>> Source()
+        {
+            reads++;
+            yield return Maybe.Some(1);
+
+            reads++;
+            yield return Maybe<int>.None;
+
+            reads++;
+            yield return Maybe.Some(3);
+        }
+    }
+
+    // AllSomeOrNone reads its source in the call, up to the first entry with no value, and does not
+    // read the entries after it. When each entry has a value, it reads the source one time, to the
+    // end. A read of the result does not read the source again.
+    [Test]
+    public async Task TestAllSomeOrNoneReadsUpToTheFirstEntryWithNoValue()
+    {
+        int reads = 0;
+
+        Maybe<IEnumerable<int>> none = Source(withANone: true).AllSomeOrNone();
+
+        await Assert.That(reads).IsEqualTo(2);
+        await Assert.That(none).IsEqualTo(Maybe<IEnumerable<int>>.None);
+
+        reads = 0;
+
+        Maybe<IEnumerable<int>> all = Source(withANone: false).AllSomeOrNone();
+
+        await Assert.That(reads).IsEqualTo(3);
+
+        IEnumerable<int> values = all.Match<IEnumerable<int>>(onSome: static v => v, onNone: static () => []);
+
+        // The test reads the result two times on purpose: a second read must not read the source.
+        // ReSharper disable PossibleMultipleEnumeration
+        await Assert.That(values).IsEquivalentTo(expected: [1, 2, 3], ordering: CollectionOrdering.Matching);
+        await Assert.That(values).IsEquivalentTo(expected: [1, 2, 3], ordering: CollectionOrdering.Matching);
+        // ReSharper restore PossibleMultipleEnumeration
+        await Assert.That(reads).IsEqualTo(3);
+
+        return;
+
+        IEnumerable<Maybe<int>> Source(bool withANone)
+        {
+            // ReSharper disable once AccessToModifiedClosure - The test sets the count to zero between the two calls.
+            reads++;
+            yield return Maybe.Some(1);
+
+            reads++;
+            yield return withANone ? Maybe<int>.None : Maybe.Some(2);
+
+            reads++;
+            yield return Maybe.Some(3);
+        }
+    }
+
+    // A source that has no end, with an entry that has no value. AllSomeOrNone stops at that entry.
+    // Thus, the call returns. The source throws after many reads. Thus, if the call reads the
+    // entries after that entry, the test fails and does not hang.
+    [Test]
+    public async Task TestAllSomeOrNoneStopsOnASourceWithNoEndThatHasAnEntryWithNoValue()
+    {
+        int reads = 0;
+
+        Maybe<IEnumerable<int>> result = Source().AllSomeOrNone();
+
+        await Assert.That(result).IsEqualTo(Maybe<IEnumerable<int>>.None);
+        await Assert.That(reads).IsEqualTo(2);
+
+        return;
+
+        IEnumerable<Maybe<int>> Source()
+        {
+            reads++;
+            yield return Maybe.Some(1);
+
+            reads++;
+            yield return Maybe<int>.None;
+
+            while (true)
+            {
+                reads++;
+
+                if (reads > 1000)
+                {
+                    throw new InvalidOperationException("AllSomeOrNone read after the entry with no value.");
+                }
+
+                yield return Maybe.Some(reads);
+            }
+        }
+    }
+
+    // A Maybe of a nullable reference type can hold null as its value. That is a value, and
+    // WhereSome and AllSomeOrNone keep it.
+    [Test]
+    public async Task TestWhereSomeAndAllSomeOrNoneKeepAValueThatIsNull()
+    {
+        Maybe<string?>[] withANone = [Maybe.Some<string?>(null), Maybe<string?>.None, Maybe.Some<string?>("a")];
+        Maybe<string?>[] each = [Maybe.Some<string?>(null), Maybe.Some<string?>("a")];
+
+        await Assert.That(withANone.WhereSome())
+            .IsEquivalentTo(expected: [null, "a"], ordering: CollectionOrdering.Matching);
+
+        IEnumerable<string?> values =
+            each.AllSomeOrNone().Match<IEnumerable<string?>>(onSome: static v => v, onNone: static () => ["none"]);
+
+        await Assert.That(values).IsEquivalentTo(expected: [null, "a"], ordering: CollectionOrdering.Matching);
+    }
+
     [Test]
     public async Task TestAllSomeOrNoneWithSelectorAll()
     {
@@ -141,6 +266,26 @@ public sealed class MaybeExtensionMethodsTests
         Maybe<IEnumerable<int>> result = source.AllSomeOrNone(static s => s.TryParseInt32());
 
         await Assert.That(result).IsEqualTo(Maybe<IEnumerable<int>>.None);
+    }
+
+    // The function runs on each element up to the first for which it gives no value, and not on
+    // the elements after it.
+    [Test]
+    public async Task TestAllSomeOrNoneWithSelectorDoesNotRunTheFunctionAfterTheFirstNoValue()
+    {
+        string[] source = ["1", "x", "3", "4"];
+        List<string> mapped = [];
+
+        Maybe<IEnumerable<int>> result =
+            source.AllSomeOrNone(s =>
+            {
+                mapped.Add(s);
+
+                return s.TryParseInt32();
+            });
+
+        await Assert.That(result).IsEqualTo(Maybe<IEnumerable<int>>.None);
+        await Assert.That(mapped).IsEquivalentTo(expected: ["1", "x"], ordering: CollectionOrdering.Matching);
     }
 
     [Test]
