@@ -61,15 +61,13 @@ public static class MaybeExtensionMethods
     /// </returns>
     /// <remarks>
     ///     Unlike <see cref="WhereSome{T}" />, this enumerates the source immediately.
-    ///     No code can know if the result has a value without a read to the end of it.
+    ///     It stops at the first entry with no value, and does not read the entries
+    ///     after it. When each entry has a value, it reads to the end of the source.
     /// </remarks>
     [Pure]
     public static Maybe<IEnumerable<T>> AllSomeOrNone<T>(this IEnumerable<Maybe<T>>? o)
     {
-        // The loop reads each entry, also after an entry with no value, as the code before did.
-        // Thus, a source with side effects sees one full enumeration in each case.
         List<T> values = [];
-        bool each = true;
 
         foreach (Maybe<T> m in o ?? [])
         {
@@ -79,11 +77,13 @@ public static class MaybeExtensionMethods
             }
             else
             {
-                each = false;
+                // The first entry with no value gives the result. Thus, the loop stops at that
+                // entry, and does not read the entries after it.
+                return Maybe.None;
             }
         }
 
-        return each ? Maybe.Some<IEnumerable<T>>(values) : Maybe.None;
+        return Maybe.Some<IEnumerable<T>>(values);
     }
 
     /// <summary>
@@ -110,10 +110,9 @@ public static class MaybeExtensionMethods
     ///     where one element that fails makes the full result meaningless. An example
     ///     is a parse of a file of numbers, and not a selection of the numbers in a
     ///     file of mixed lines.
-    ///     Like the other overload this enumerates the source immediately.
-    ///     <paramref name="f" /> runs on each element, and a value of none from one
-    ///     element does not stop it. Thus, it must not be dependent on a stop before
-    ///     the end.
+    ///     Like the other overload, this enumerates the source immediately. It stops
+    ///     at the first element for which <paramref name="f" /> gives no value. Thus,
+    ///     <paramref name="f" /> does not run on the elements after that element.
     /// </remarks>
     [Pure]
     public static Maybe<IEnumerable<TResult>> AllSomeOrNone<T, TResult>(
