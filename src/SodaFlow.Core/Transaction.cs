@@ -163,7 +163,9 @@ internal sealed class TransactionInternal
     // The first transaction always dropped the work that it deferred, thus the two paths did not
     // agree.
     private Queue<PostEntry>? postQueue;
-    private HashSet<Entry>? rerankEntriesSet;
+
+    // The nodes whose rank changed while they had entries in the queue. See CheckRegen.
+    private List<Node>? rerankNodes;
 
     private List<SampleEntry>? sampleQueue;
 
@@ -516,7 +518,11 @@ internal sealed class TransactionInternal
     internal void AddTargetToActivate(Node.Target target) =>
         (this.targetsToActivate ??= TakeSpare(ref spareTargets)).Add(target);
 
-    internal void AddRerankEntry(Entry entry) => (this.rerankEntriesSet ??= []).Add(entry);
+    // A node can come here two times before the next CheckRegen, when two links change its rank.
+    // CheckRegen then moves its entries two times, in the same sequence, which changes no result.
+    // A flag on the node cannot prevent this. A child transaction keeps a list of its own, and
+    // must move the entries in its own drain.
+    internal void AddRerankNode(Node node) => (this.rerankNodes ??= []).Add(node);
 
     internal void Prioritized(Node node, Action<TransactionInternal> action) =>
         this.Prioritized(new ActionEntry(node: node, action: action));
@@ -708,20 +714,48 @@ internal sealed class TransactionInternal
     internal static void PostImpl(Action action, Action<Exception>? onFailure = null) =>
         PostImpl(action: static a => a(), state: action, onFailure: onFailure);
 
-    // If the priority queue holds entries when SodaFlow changes the rank of a node, SodaFlow must build the queue again to keep it correct.
+    // If the priority queue holds entries when SodaFlow changes the rank of a node, SodaFlow must
+    // build the queue again to keep it correct.
+    //
+    // The entries of one node must keep their sequence. An operator that sends one time for each
+    // transaction queues its send when its first input entry runs. That send must run after each
+    // input entry of the node. See OnceGate. Thus, this moves each entry of the node. That
+    // includes an entry that the node got after the change of rank. Such an entry is already at
+    // the new rank, and the earlier entries must not go behind it.
+    //
+    // Node.Entries is in the sequence of the queue until a removal moves an entry in it. After
+    // that, the queue gives the sequence.
     private void CheckRegen()
     {
-        if (this.rerankEntriesSet == null)
+        if (this.rerankNodes is not { Count: > 0 } nodes)
         {
             return;
         }
 
-        foreach (Entry entry in this.rerankEntriesSet)
+        // ReSharper disable once ForCanBeConvertedToForeach - A for loop makes no enumerator.
+        for (int i = 0; i < nodes.Count; i++)
         {
-            PrioritizedQueue.ChangeRank(e: entry, newRank: entry.Node.Rank);
+            Node node = nodes[i];
+
+            if (node.Entries is not { Count: > 0 } entries)
+            {
+                continue;
+            }
+
+            if (node.EntriesMoved && entries.Count > 1)
+            {
+                PrioritizedQueue.ChangeRankInSequence(node: node, nodeEntries: entries);
+                continue;
+            }
+
+            // ReSharper disable once ForCanBeConvertedToForeach - A for loop makes no enumerator.
+            for (int j = 0; j < entries.Count; j++)
+            {
+                PrioritizedQueue.ChangeRank(e: entries[j], newRank: node.Rank);
+            }
         }
 
-        this.rerankEntriesSet.Clear();
+        nodes.Clear();
     }
 
     private void Close()
@@ -1522,12 +1556,15 @@ internal sealed class TransactionInternal
 
             this.nodeEntryIndex = -1;
 
-            // Move the last entry into this position and do not move the entries after it.
-            // SodaFlow reads Node.Entries only to put entries into rerankEntriesSet, which
-            // is a HashSet. Thus, no code depends on the sequence. A wide fan-in also makes the
-            // repeated RemoveAt(0) that this code replaces quadratic in the number of entries.
-            // Cell.Lift on N cells is such a fan-in, because it links all N cells to one
-            // node.
+            // Move the last entry into this position and do not move the entries after it. A wide
+            // fan-in makes the repeated RemoveAt(0) that this code replaces quadratic in the
+            // number of entries. Cell.Lift on N cells is such a fan-in, because it links all N
+            // cells to one node.
+            //
+            // The move changes the sequence of the list, and a change of rank must keep the
+            // sequence of the entries of a node. Thus, the node records the move, and CheckRegen
+            // then reads the sequence from the queue. The record costs one write here, and only
+            // for a node that has two or more entries.
             // ReSharper disable once NullableWarningSuppressionIsUsed - Node.AddEntry() was called in the constructor
             // so this.Node.Entries cannot be null here.
             List<Entry> entries = this.Node.Entries!;
@@ -1538,9 +1575,18 @@ internal sealed class TransactionInternal
                 Entry moved = entries[last];
                 entries[index] = moved;
                 moved.nodeEntryIndex = index;
+                this.Node.EntriesMoved = true;
             }
 
             entries.RemoveAt(last);
+        }
+
+        // Puts this entry at a position of Node.Entries. EntryPriorityQueue.ChangeRankInSequence
+        // writes the list again in the sequence of the queue.
+        internal void MoveInNode(List<Entry> entries, int index)
+        {
+            entries[index] = this;
+            this.nodeEntryIndex = index;
         }
 
         // A subclass holds the state that the queued work needs, as fields. Thus, a caller on a
