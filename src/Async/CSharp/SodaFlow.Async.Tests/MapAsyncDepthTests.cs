@@ -9,11 +9,11 @@ using TUnit.Core;
 namespace SodaFlow.Async.Tests;
 
 // An operation starts in an action after the release of a transaction. Thus, a call to Execute in
-// the synchronous part of the operation opens a transaction one level deeper, and that transaction
+// the synchronous part of the operation opens a transaction one level deeper. That transaction
 // starts the next operation one more level deeper. The core refuses a new transaction at a depth of
-// 32 such levels. These tests hold that the pipeline then continues on the thread pool and does
-// not lose an end. Each test waits for its result with a timeout, because a lost end makes a
-// pending Task, and not a throw.
+// 32 such levels. These tests hold that the pipeline then continues on the thread pool, and that
+// the end of each item comes. Each test waits for its result with a timeout, because an end that
+// does not come makes a pending Task, and not a throw.
 public sealed class MapAsyncDepthTests
 {
     private static readonly TimeSpan Wait = TimeSpan.FromSeconds(30);
@@ -30,8 +30,8 @@ public sealed class MapAsyncDepthTests
     {
         ConcurrentQueue<Exception> unhandled = [];
 
-        // The operation calls Execute on its own pipeline, which does not exist before the call
-        // that makes it. Thus, the operation reads it from this array.
+        // The operation calls Execute on its own pipeline, which is not there before the call that
+        // makes it. Thus, the operation reads it from this array.
         AsyncMapStatus<int, int>[] self = new AsyncMapStatus<int, int>[1];
 
         AsyncMapStatus<int, int> status =
@@ -86,9 +86,9 @@ public sealed class MapAsyncDepthTests
                 handleException: unhandled.Enqueue,
                 operation: async (n, factory, token) =>
                 {
-                    // The disposal cancels the token, thus the delay throws. A registration on the token
-                    // is not the signal: the token runs the callback of the delay first, and the
-                    // continuation can remove the registration before its callback runs.
+                    // The disposal cancels the token, thus Task.Delay throws. A registration on the
+                    // token is not the signal. The token runs the callback of Task.Delay first, and
+                    // the continuation can remove the registration before its callback runs.
                     try
                     {
                         await Task.Delay(millisecondsDelay: Timeout.Infinite, cancellationToken: token)
@@ -146,8 +146,8 @@ public sealed class MapAsyncDepthTests
         status.Dispose();
     }
 
-    // True when the task ends before the wait of a test runs out. A task whose end the pipeline
-    // lost does not end.
+    // True when the task ends before the wait of a test runs out. Where the end of an item does not
+    // come, its task does not end.
     private static async Task<bool> EndsInTime(Task task) =>
         await Task.WhenAny(tasks: [task, Task.Delay(delay: Wait)]) == task;
 }
