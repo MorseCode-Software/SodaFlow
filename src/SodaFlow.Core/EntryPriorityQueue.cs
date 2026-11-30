@@ -1,10 +1,15 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 
 namespace SodaFlow;
 
 internal sealed class EntryPriorityQueue
 {
+    // The entries of one node in the sequence of the queue, for ChangeRankInSequence. Only the
+    // thread that holds the transaction lock uses the queue, thus one list serves each call.
+    private readonly List<TransactionInternal.Entry> inSequence = [];
+
     private readonly HeadAndTail last = new(head: null, tail: null);
 
     private HeadAndTail?[] entries = new HeadAndTail?[1000];
@@ -339,6 +344,88 @@ internal sealed class EntryPriorityQueue
         this.Remove(e);
         e.PqRank = newRank;
         this.Enqueue(e);
+    }
+
+    /// <summary>
+    ///     Gives each entry of a node the rank of the node, and keeps the sequence
+    ///     that the entries have in the queue.
+    /// </summary>
+    /// <remarks>
+    ///     Use this when <paramref name="nodeEntries" /> is not in the sequence of the
+    ///     queue. An entry of the node with a lower rank came into the queue before
+    ///     one with a higher rank, because a rank only increases. Thus, this reads
+    ///     the bucket of each rank that an entry has, from the lowest rank, and
+    ///     takes the entries of the node from it. A bucket also holds the entries
+    ///     of each other node of that rank, thus the read costs time for all of
+    ///     them. The list of the node is in the sequence of the queue after this.
+    /// </remarks>
+    /// <param name="node">The node whose rank changed.</param>
+    /// <param name="nodeEntries">The entries of the node, which is its own list.</param>
+    public void ChangeRankInSequence(Node node, List<TransactionInternal.Entry> nodeEntries)
+    {
+        int rank = -1;
+
+        while (true)
+        {
+            // The next rank above the previous one that an entry of the node has in the queue.
+            int next = int.MaxValue;
+
+            // ReSharper disable once ForCanBeConvertedToForeach - A for loop makes no enumerator.
+            for (int i = 0; i < nodeEntries.Count; i++)
+            {
+                TransactionInternal.Entry e = nodeEntries[i];
+
+                if (e.InPq && e.PqRank > rank && e.PqRank < next)
+                {
+                    next = e.PqRank;
+                }
+            }
+
+            if (next == int.MaxValue)
+            {
+                break;
+            }
+
+            for (TransactionInternal.Entry? e = this.entries[next]?.Head; e != null; e = e.PqNext)
+            {
+                if (ReferenceEquals(objA: e.Node, objB: node))
+                {
+                    this.inSequence.Add(e);
+                }
+            }
+
+            rank = next;
+        }
+
+        // An entry that is not in the queue has no position in it. It goes after the others, in
+        // the sequence of the list, and ChangeRank puts it in the queue as before.
+        if (this.inSequence.Count < nodeEntries.Count)
+        {
+            // ReSharper disable once ForCanBeConvertedToForeach - A for loop makes no enumerator.
+            // ReSharper disable once LoopCanBeConvertedToQuery - A query makes an enumerator and a delegate.
+            for (int i = 0; i < nodeEntries.Count; i++)
+            {
+                if (!nodeEntries[i].InPq)
+                {
+                    this.inSequence.Add(nodeEntries[i]);
+                }
+            }
+        }
+
+        for (int i = 0; i < this.inSequence.Count; i++)
+        {
+            TransactionInternal.Entry e = this.inSequence[i];
+            e.MoveInNode(entries: nodeEntries, index: i);
+            this.ChangeRank(e: e, newRank: node.Rank);
+        }
+
+        node.EntriesMoved = false;
+        this.inSequence.Clear();
+
+        if (this.inSequence.Capacity > 1024)
+        {
+            this.inSequence.Capacity = 0;
+        }
     }
 
     private sealed class HeadAndTail(TransactionInternal.Entry? head, TransactionInternal.Entry? tail)
