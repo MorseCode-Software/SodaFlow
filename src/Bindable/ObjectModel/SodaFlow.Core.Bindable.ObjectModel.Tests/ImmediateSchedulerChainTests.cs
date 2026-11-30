@@ -9,7 +9,7 @@ using TUnit.Core;
 namespace SodaFlow.Bindable.ObjectModel.Tests;
 
 /// <summary>
-///     Tests a chain of notifications on the immediate scheduler, where each
+///     Tests a chain of notifications on BindingScheduler.Immediate, where each
 ///     handler sends the value that causes the next notification. A chain of 32
 ///     ran before, and a chain of 33 threw DeferredChainLimitException.
 /// </summary>
@@ -94,7 +94,7 @@ public sealed class ImmediateSchedulerChainTests
     }
 
     // The notification of a send in a handler comes after that handler returns, as on a
-    // dispatcher. Before, it came inside the send.
+    // dispatcher. Before, it came in the send.
     [Test]
     public async Task TheNotificationOfASendInAHandlerComesAfterThatHandler()
     {
@@ -127,7 +127,7 @@ public sealed class ImmediateSchedulerChainTests
 
     // A post from an action waits for the end of that action. A throw from one of the posts stops
     // no post after it, and it comes out of the first post, after each post ran. The next post
-    // then runs at once, thus the queue is empty.
+    // then runs immediately, thus the queue is empty.
     [Test]
     public async Task AThrowFromAPostInTheQueueStopsNoPostAfterIt()
     {

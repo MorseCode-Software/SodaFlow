@@ -342,7 +342,7 @@ public sealed class ImmediateBindingScheduler : IBindingScheduler
 
     // True while an action of this scheduler runs on this thread. A post from that action goes to
     // `waiting`, and the run that is on the stack runs it after the action. Thus, a chain of
-    // notifications, where each handler sends, does not nest. Before, each notification ran inside
+    // notifications, where each handler sends, does not nest. Before, each notification ran in
     // the transaction of the send before it, one level deeper, and at 32 levels the core refused
     // the next transaction.
     //
@@ -389,8 +389,8 @@ public sealed class ImmediateBindingScheduler : IBindingScheduler
     ///     </para>
     ///     <para>
     ///         A post while an action of this scheduler runs on this thread waits for
-    ///         the end of that action, as a post to a dispatcher waits for the end of
-    ///         the current job. Thus, the notification of a send in a handler comes after
+    ///         the end of that action. A post to a dispatcher also waits for the end of
+    ///         the action that runs. Thus, the notification of a send in a handler comes after
     ///         that handler returns, and not before that send returns. The first action
     ///         runs each action that waits, in sequence, before it returns. A chain of
     ///         notifications, where each handler sends, thus has no limit of depth.
@@ -420,8 +420,8 @@ public sealed class ImmediateBindingScheduler : IBindingScheduler
         TransactionInternal.AfterReleaseImpl(() => RunWithTheWaitingActions(action));
     }
 
-    // Runs the action, and then each action that a post put in the queue while this run was on the
-    // stack. Each action runs at the depth of the first one. A throw does not stop the actions
+    // Runs the action, and then each action that a post added to the queue while this run was on
+    // the stack. Each action runs at the depth of the first one. A throw does not stop the actions
     // after it.
     private static void RunWithTheWaitingActions(Action action)
     {
