@@ -328,14 +328,34 @@ public sealed class SynchronizationContextBindingScheduler : IBindingScheduler
 ///     the graph. A scheduler on a dispatcher cannot do that. A test scheduler
 ///     that can do it tests a sequence that the true scheduler never makes. A wait
 ///     for the end of the current transaction costs a test nothing, because the
-///     action in the queue runs before the <c>Send</c> that made it returns.
+///     action in the queue runs before the <c>Send</c> that made it returns. A
+///     <c>Send</c> in a handler that this scheduler runs is different. Its action
+///     waits for the end of that handler, as on a dispatcher, and runs before the
+///     first <c>Send</c> returns.
 /// </remarks>
 [PublicAPI]
 // ReSharper disable once InheritdocConsiderUsage
 public sealed class ImmediateBindingScheduler : IBindingScheduler
 {
-    /// <summary>The one instance. This type holds no state.</summary>
+    /// <summary>The one instance. The instance holds no state.</summary>
     public static readonly ImmediateBindingScheduler Instance = new();
+
+    // True while an action of this scheduler runs on this thread. A post from that action goes to
+    // `waiting`, and the run that is on the stack runs it after the action. Thus, a chain of
+    // notifications, where each handler sends, does not nest. Before, each notification ran inside
+    // the transaction of the send before it, one level deeper, and at 32 levels the core refused
+    // the next transaction.
+    //
+    // The state is per thread, because this scheduler runs each action on the thread that posts
+    // it. One queue for each thread keeps each action on its thread, and needs no lock.
+    [ThreadStatic]
+    private static bool running;
+
+    // The posts that wait for the action that runs now, in the sequence of the posts. The run
+    // makes the queue at the first such post, and sets it to null at its end, on each path. Thus,
+    // a thread keeps no queue between runs.
+    [ThreadStatic]
+    private static Queue<Action>? waiting;
 
     private ImmediateBindingScheduler()
     {
@@ -367,17 +387,86 @@ public sealed class ImmediateBindingScheduler : IBindingScheduler
     ///         does not open a transaction for the action. Thus, a send from the action
     ///         goes into a transaction of its own, as it does on a dispatcher.
     ///     </para>
+    ///     <para>
+    ///         A post while an action of this scheduler runs on this thread waits for
+    ///         the end of that action, as a post to a dispatcher waits for the end of
+    ///         the current job. Thus, the notification of a send in a handler comes after
+    ///         that handler returns, and not before that send returns. The first action
+    ///         runs each action that waits, in sequence, before it returns. A chain of
+    ///         notifications, where each handler sends, thus has no limit of depth.
+    ///     </para>
+    ///     <para>
+    ///         An action in that sequence that throws does not stop the actions after
+    ///         it. After the last one, the throw comes out of the first action, and two
+    ///         throws or more come out together in an AggregateException.
+    ///     </para>
     /// </remarks>
     // ReSharper disable once InheritdocConsiderUsage
     public void Post(Action action)
     {
         ThrowHelper.ThrowIfNull(argument: action, paramName: nameof(action));
 
+        if (running)
+        {
+            (waiting ??= new Queue<Action>()).Enqueue(action);
+
+            return;
+        }
+
         // The action runs on this thread with no transaction open, also when a transaction fails. The
         // post queue of a transaction discards its actions at a failure, and a bindable value then
         // kept its refresh flag set and did not refresh again. A transaction around the action holds
         // the lock while a handler runs, and puts each send of the handler into one transaction.
-        TransactionInternal.AfterReleaseImpl(action);
+        TransactionInternal.AfterReleaseImpl(() => RunWithTheWaitingActions(action));
+    }
+
+    // Runs the action, and then each action that a post put in the queue while this run was on the
+    // stack. Each action runs at the depth of the first one. A throw does not stop the actions
+    // after it.
+    private static void RunWithTheWaitingActions(Action action)
+    {
+        List<Exception>? failures = null;
+
+        running = true;
+
+        try
+        {
+            Run(action: action, failures: ref failures);
+
+            while (waiting is { Count: > 0 } queue)
+            {
+                Run(action: queue.Dequeue(), failures: ref failures);
+            }
+        }
+        finally
+        {
+            waiting = null;
+            running = false;
+        }
+
+        if (failures is null)
+        {
+            return;
+        }
+
+        if (failures.Count == 1)
+        {
+            ExceptionDispatchInfo.Capture(failures[0]).Throw();
+        }
+
+        throw new AggregateException(failures);
+    }
+
+    private static void Run(Action action, ref List<Exception>? failures)
+    {
+        try
+        {
+            action();
+        }
+        catch (Exception failure)
+        {
+            (failures ??= []).Add(failure);
+        }
     }
 }
 
