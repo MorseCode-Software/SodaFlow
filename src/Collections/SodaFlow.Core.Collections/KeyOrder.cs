@@ -111,23 +111,31 @@ public abstract class KeyOrder<TKey, TIdentity, TState>
     /// <typeparam name="TSortKey">The type of the projected sort value.</typeparam>
     /// <param name="selector">Projects the sort value from an item.</param>
     /// <returns>The order.</returns>
+    /// <remarks>
+    ///     With no comparer, a string compares by ordinal, and not by the culture of
+    ///     the thread. Each other type compares with its default comparer.
+    /// </remarks>
     public static KeyOrder<TKey, TIdentity, TState> By<TSortKey>(Func<TIdentity, TState, TSortKey> selector) =>
         By(
             selector: selector,
-            sortComparer: Comparer<TSortKey>.Default,
-            keyComparer: Comparer<TKey>.Default,
+            sortComparer: DefaultOrderComparer<TSortKey>.Instance,
+            keyComparer: DefaultOrderComparer<TKey>.Instance,
             isDescending: false);
 
     /// <summary>Orders, descending, by a value projected from each item.</summary>
     /// <typeparam name="TSortKey">The type of the projected sort value.</typeparam>
     /// <param name="selector">Projects the sort value from an item.</param>
     /// <returns>The order.</returns>
+    /// <remarks>
+    ///     With no comparer, a string compares by ordinal, and not by the culture of
+    ///     the thread. Each other type compares with its default comparer.
+    /// </remarks>
     public static KeyOrder<TKey, TIdentity, TState>
         ByDescending<TSortKey>(Func<TIdentity, TState, TSortKey> selector) =>
         By(
             selector: selector,
-            sortComparer: Comparer<TSortKey>.Default,
-            keyComparer: Comparer<TKey>.Default,
+            sortComparer: DefaultOrderComparer<TSortKey>.Instance,
+            keyComparer: DefaultOrderComparer<TKey>.Instance,
             isDescending: true);
 
     /// <summary>
@@ -169,12 +177,14 @@ public abstract class KeyOrder<TKey, TIdentity, TState>
     ///     and the construction of a stage never reads the state map. The selector
     ///     does not receive the state, thus a reader can test this property and does
     ///     not use a statement.
+    ///     With no comparer, a string compares by ordinal, and not by the culture of
+    ///     the thread. Each other type compares with its default comparer.
     /// </remarks>
     public static KeyOrder<TKey, TIdentity, TState> ByIdentity<TSortKey>(Func<TIdentity, TSortKey> selector) =>
         ByIdentity(
             selector: selector,
-            sortComparer: Comparer<TSortKey>.Default,
-            keyComparer: Comparer<TKey>.Default,
+            sortComparer: DefaultOrderComparer<TSortKey>.Instance,
+            keyComparer: DefaultOrderComparer<TKey>.Instance,
             isDescending: false);
 
     /// <summary>
@@ -183,12 +193,16 @@ public abstract class KeyOrder<TKey, TIdentity, TState>
     /// <typeparam name="TSortKey">The type of the projected sort value.</typeparam>
     /// <param name="selector">Projects the sort value from an identity.</param>
     /// <returns>The order.</returns>
+    /// <remarks>
+    ///     With no comparer, a string compares by ordinal, and not by the culture of
+    ///     the thread. Each other type compares with its default comparer.
+    /// </remarks>
     public static KeyOrder<TKey, TIdentity, TState>
         ByIdentityDescending<TSortKey>(Func<TIdentity, TSortKey> selector) =>
         ByIdentity(
             selector: selector,
-            sortComparer: Comparer<TSortKey>.Default,
-            keyComparer: Comparer<TKey>.Default,
+            sortComparer: DefaultOrderComparer<TSortKey>.Instance,
+            keyComparer: DefaultOrderComparer<TKey>.Instance,
             isDescending: true);
 
     /// <summary>
@@ -218,13 +232,21 @@ public abstract class KeyOrder<TKey, TIdentity, TState>
 
     /// <summary>Orders by key, over any stage.</summary>
     /// <returns>The order.</returns>
+    /// <remarks>
+    ///     With no comparer, a string compares by ordinal, and not by the culture of
+    ///     the thread. Each other type compares with its default comparer.
+    /// </remarks>
     public static KeyOrder<TKey, TIdentity, TState> ByKey() =>
-        ByKey(keyComparer: Comparer<TKey>.Default, isDescending: false);
+        ByKey(keyComparer: DefaultOrderComparer<TKey>.Instance, isDescending: false);
 
     /// <summary>Orders by key, descending, over any stage.</summary>
     /// <returns>The order.</returns>
+    /// <remarks>
+    ///     With no comparer, a string compares by ordinal, and not by the culture of
+    ///     the thread. Each other type compares with its default comparer.
+    /// </remarks>
     public static KeyOrder<TKey, TIdentity, TState> ByKeyDescending() =>
-        ByKey(keyComparer: Comparer<TKey>.Default, isDescending: true);
+        ByKey(keyComparer: DefaultOrderComparer<TKey>.Instance, isDescending: true);
 
     /// <summary>Orders by key, over any stage, with an explicit comparer.</summary>
     /// <param name="keyComparer">The comparer to order keys by.</param>
@@ -281,9 +303,11 @@ public abstract class KeyOrder<TKey, TIdentity, TState>
     ///     sort value as an object. Thus, a level whose sort value is a value type
     ///     boxes it one time for each key that the order sorts. A comparison allocates
     ///     nothing. The key is the last level, with the comparer of the first level.
+    ///     With no comparer, a string compares by ordinal, and not by the culture of
+    ///     the thread. Each other type compares with its default comparer.
     /// </remarks>
     public KeyOrder<TKey, TIdentity, TState> ThenBy<TSortKey>(Func<TIdentity, TState, TSortKey> selector) =>
-        this.ThenBy(selector: selector, sortComparer: Comparer<TSortKey>.Default, isDescending: false);
+        this.ThenBy(selector: selector, sortComparer: DefaultOrderComparer<TSortKey>.Instance, isDescending: false);
 
     /// <summary>
     ///     This order, with its ties broken, descending, by a value projected
@@ -295,8 +319,12 @@ public abstract class KeyOrder<TKey, TIdentity, TState>
     ///     The refined order. This order does not change, and other code can use
     ///     it alone.
     /// </returns>
+    /// <remarks>
+    ///     With no comparer, a string compares by ordinal, and not by the culture of
+    ///     the thread. Each other type compares with its default comparer.
+    /// </remarks>
     public KeyOrder<TKey, TIdentity, TState> ThenByDescending<TSortKey>(Func<TIdentity, TState, TSortKey> selector) =>
-        this.ThenBy(selector: selector, sortComparer: Comparer<TSortKey>.Default, isDescending: true);
+        this.ThenBy(selector: selector, sortComparer: DefaultOrderComparer<TSortKey>.Instance, isDescending: true);
 
     /// <summary>This order, with its ties broken by a value projected from each item.</summary>
     /// <typeparam name="TSortKey">The type of the projected sort value.</typeparam>
@@ -342,9 +370,11 @@ public abstract class KeyOrder<TKey, TIdentity, TState>
     ///     identity only.
     ///     One level that reads the state is sufficient to let a state edit move a
     ///     key.
+    ///     With no comparer, a string compares by ordinal, and not by the culture of
+    ///     the thread. Each other type compares with its default comparer.
     /// </remarks>
     public KeyOrder<TKey, TIdentity, TState> ThenByIdentity<TSortKey>(Func<TIdentity, TSortKey> selector) =>
-        this.ThenByIdentity(selector: selector, sortComparer: Comparer<TSortKey>.Default, isDescending: false);
+        this.ThenByIdentity(selector: selector, sortComparer: DefaultOrderComparer<TSortKey>.Instance, isDescending: false);
 
     /// <summary>
     ///     This order, with a second level for keys with equal sort values,
@@ -356,8 +386,12 @@ public abstract class KeyOrder<TKey, TIdentity, TState>
     ///     The refined order. This order does not change, and other code can use
     ///     it alone.
     /// </returns>
+    /// <remarks>
+    ///     With no comparer, a string compares by ordinal, and not by the culture of
+    ///     the thread. Each other type compares with its default comparer.
+    /// </remarks>
     public KeyOrder<TKey, TIdentity, TState> ThenByIdentityDescending<TSortKey>(Func<TIdentity, TSortKey> selector) =>
-        this.ThenByIdentity(selector: selector, sortComparer: Comparer<TSortKey>.Default, isDescending: true);
+        this.ThenByIdentity(selector: selector, sortComparer: DefaultOrderComparer<TSortKey>.Instance, isDescending: true);
 
     /// <summary>
     ///     This order, with a second level for keys with equal sort values, by a value
