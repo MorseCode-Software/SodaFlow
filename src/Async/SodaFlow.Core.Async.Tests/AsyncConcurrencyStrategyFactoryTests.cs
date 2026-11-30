@@ -8,8 +8,8 @@ using TUnit.Assertions;
 using TUnit.Assertions.Enums;
 using TUnit.Assertions.Extensions;
 using TUnit.Core;
-using QueuedItem = SodaFlow.Async.AsyncMapBase.AsyncQueuedItem<int>;
-using TrackedItem = SodaFlow.Async.AsyncMapBase.AsyncTrackedItem<int>;
+using QueuedItem = SodaFlow.Async.AsyncQueuedItem<int>;
+using TrackedItem = SodaFlow.Async.AsyncTrackedItem<int>;
 
 namespace SodaFlow.Async.Tests;
 
@@ -251,7 +251,7 @@ public sealed class AsyncConcurrencyStrategyFactoryTests
 
             reads.Value = 0;
 
-            IReadOnlyList<AsyncMapBase.AsyncToStart<int>> starts =
+            IReadOnlyList<AsyncToStart<int>> starts =
                 Transaction.Run(() => manager.OnCanceled(canceled: canceled, tracked: tracked));
 
             if (!starts.Select(static s => s.Item).SequenceEqual(Expected(canceled: canceled, tracked: tracked)))

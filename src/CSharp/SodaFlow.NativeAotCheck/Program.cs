@@ -350,7 +350,7 @@ internal static class Program
                 strategy: strategy,
                 inputConverter: inputConverter);
 
-        Cell<IReadOnlyList<AsyncItem<string>>> items = status.Items;
+        Cell<AsyncItemsSnapshot<string>> items = status.Items;
 
         foreach (string input in inputs)
         {
@@ -358,7 +358,7 @@ internal static class Program
         }
 
         bool ended = SpinWait.SpinUntil(
-            condition: () => !Transaction.Run(items.Sample).Any(),
+            condition: () => Transaction.Run(items.Sample).Count == 0,
             timeout: TimeSpan.FromSeconds(30));
 
         status.Dispose();
