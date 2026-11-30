@@ -7,6 +7,20 @@ failure discarded, which the cache of per-key cells made visible: the cell staye
 the phantom item until that key changed again. The seed of the root snapshot now builds its state inside the function
 that SodaFlow can run again after such a failure.
 
+BREAKING: the eviction callback of a projection (MappedItems, from Map) runs after the transaction that evicted the
+object, with no transaction open, where it ran inside the projection, in a function of the graph. A transaction that
+failed after its projection had already evicted: the items kept the list from before, with an object that the callback
+had released, until the keys changed again. Now a failed transaction evicts no object that the items hold. The callback
+can send, and each send is a transaction of its own, where a send at an eviction threw and failed the edit. A callback
+that throws no longer fails the edit that evicted the object: the edit commits, the callbacks after it still run, and
+the exception comes out of the call that opened the transaction. At a disposal the callbacks also run after the
+transaction of the disposal, where they ran inside it and a send from one joined it.
+
+Fixed: a disposal of a projection whose eviction callback throws releases every object once and leaves the projection
+released. Before, the throw left every object in the cache, the projection ran again at the next change of the keys,
+and a second disposal called the callback again for the first objects. The exception comes out of Dispose after the
+last callback, and two or more come out in an AggregateException.
+
 BREAKING: Take(int) and Slice(int, int) throw ArgumentOutOfRangeException for a negative count or offset, where
 before they clamped it to zero and gave an empty or shifted view with nothing to show for the error. A negative
 constant is almost always an arithmetic slip in the caller, and the view is built where the slip is. The Cell<int>
