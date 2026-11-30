@@ -648,9 +648,9 @@ public sealed class CollectionFoldTests
     }
 
     // A collection that a cell seeds samples that cell at the close of the transaction that builds
-    // it. A fold that the same transaction builds must not read the store before that close. An
-    // early read gives the value of the cell from before the transaction, and the collection then
-    // keeps that value as its content.
+    // it. A fold that the same transaction builds must not read the store before that close. A read
+    // before that close gives the value of the cell from before the transaction, and the collection
+    // then keeps that value as its content.
     [Test]
     public async Task AFoldBuiltWithACollectionFromACellStartsFromTheValueOfTheCellAtTheClose()
     {
@@ -703,7 +703,7 @@ public sealed class CollectionFoldTests
     }
 
     // A loop can seed a collection, as each other reader of the snapshot allows. The cell of the
-    // loop has no value before the loop closes. Thus, an early read of the store throws.
+    // loop has no value before the loop closes. Thus, a read of the store before the close throws.
     [Test]
     public async Task AFoldBuiltInTheLoopThatSeedsTheCollectionStartsFromTheItemsOfTheLoop()
     {
