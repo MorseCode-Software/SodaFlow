@@ -42,9 +42,9 @@ internal static class BehaviorExtensionMethodsInternal
 
         // The first selection queues on the shared rank-zero node, and the outer link gets a new
         // node. The output node, which SwitchB links its outer behavior to, is not one of them.
-        // The action does its work in trans2.Last, after each prioritized action of the transaction.
-        // Thus, the outer update needs no rank below the output, and the first selection samples
-        // the outer behavior out of the rank order too. A link from the outer
+        // The action links the output in trans2.Last, after each prioritized action of the
+        // transaction. Thus, the outer update needs no rank below the output, and the first
+        // selection samples the outer behavior out of the rank order too. A link from the outer
         // behavior to the output node puts the output in the rank graph of its own selector. A
         // selector that holds the output through a loop is a legal graph. The hold breaks the
         // dependency in time and not in the links. With that link, TestCellLoopSwitchS throws
@@ -72,22 +72,31 @@ internal static class BehaviorExtensionMethodsInternal
         private readonly Stream<T> @out = @out;
         private readonly Behavior<T2> outer = outer;
 
+        // The node of the link that each subsequent selection makes in the drain. Nothing links
+        // from it, thus a change of its rank moves no other node.
+        private Node<T>? selectionNode;
+
         internal MutableListener Current { get; } = new();
 
-        // An unlink in the last phase sometimes comes before this selection. A selection after the
-        // unlink links an inner stream to a switch with no listener, and nothing unlinks it after
-        // that. Thus, the selection stops here, and the next link of the switch selects from the
-        // outer behavior.
-        public override void Fire(TransactionInternal trans, T2 value) =>
-            trans.Last(() =>
-            {
-                if (this.@out.Node is DemandStreamNode<T> { IsUnlinked: true })
-                {
-                    return;
-                }
+        // The new stream gets a link here, in the drain, and that link sends nothing. A stream that
+        // disconnected links its inputs again when it gets its first link. That code reads
+        // committed values and queues a replay, thus it is correct only in the drain. A function
+        // that throws there fails the full transaction. The link into the output stays in the last
+        // phase, because it can increase the rank of the output and of each node after it. A node
+        // that ran some of its entries must not change rank: the change loses the sequence of the
+        // entries that stay.
+        public override void Fire(TransactionInternal trans, T2 value)
+        {
+            Selection selection = new(transaction: trans, owner: this, selected: value);
 
-                this.Select(trans: trans, sa: value, suppressEarlierFirings: true);
-            });
+            value.Listen(
+                target: this.selectionNode ??= new Node<T>(),
+                trans: trans,
+                action: selection,
+                suppressEarlierFirings: true);
+
+            trans.Last(selection);
+        }
 
         // The switch selects from the value of the outer behavior immediately, and not at rank zero
         // as the first selection does. A transaction that fails discards a queued step, but it keeps
@@ -113,6 +122,42 @@ internal static class BehaviorExtensionMethodsInternal
                     suppressEarlierFirings: suppressEarlierFirings));
 
             this.keepListenersAlive.SetInner(sa.KeepListenersAlive);
+        }
+
+        // A selection after the first: the action of its link in the drain, and the last action
+        // that links the output. The selected stream has this link at the commit. Thus, the link
+        // into the output is not its first link, and links no input again.
+        private sealed class Selection(
+            in TransactionInternal transaction,
+            in SwitchSAction<T, T2> owner,
+            in Stream<T> selected)
+            : StreamAction<T>, ILastAction
+        {
+            private readonly SwitchSAction<T, T2> owner = owner;
+            private readonly Stream<T> selected = selected;
+            private readonly TransactionInternal transaction = transaction;
+
+            public override void Fire(TransactionInternal trans, T value)
+            {
+            }
+
+            // An unlink in the last phase sometimes comes before this commit. A selection after the
+            // unlink links an inner stream to a switch with no listener, and nothing unlinks it
+            // after that. Thus, the selection stops here, and the next link of the switch selects
+            // from the outer behavior.
+            void ILastAction.Commit()
+            {
+                if (this.owner.@out.Node is not DemandStreamNode<T> { IsUnlinked: true })
+                {
+                    this.owner.Select(trans: this.transaction, sa: this.selected, suppressEarlierFirings: true);
+                }
+
+                this.Dispose();
+            }
+
+            // A transaction that fails discards the update of the outer behavior. Thus, the switch
+            // keeps its stream, and the new stream loses this link.
+            void ILastAction.Discard() => this.Dispose();
         }
     }
 
