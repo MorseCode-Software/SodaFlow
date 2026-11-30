@@ -34,6 +34,7 @@
         <Compile Include="AssemblyInfo.fs"/>
         <Compile Include="..\..\..\..\TestUnobservedTaskExceptions.fs" Link="TestUnobservedTaskExceptions.fs"/>
         <Compile Include="ObjectModelTests.fs"/>
+        <Compile Include="WrapperInliningTests.fs"/>
     </ItemGroup>
 
     <ItemGroup>
