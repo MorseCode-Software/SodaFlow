@@ -2653,9 +2653,9 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput> 
     // set.
     private const int LinearSearchLimit = 8;
 
-    // The number of failures of one failed end that go to handleException: the failure of its two
-    // transactions, and the first two failures of its retries. Each retry after these fails with no
-    // report. Thus, an end that fails at each retry does not fill the handler.
+    // The number of failures of one kept end that go to handleException. These are the failure of
+    // its two transactions and the first two failures of its retries. See Keep. Each retry after
+    // these fails with no report. Thus, an end that fails at each retry does not fill the handler.
     private const int ReportsForAFailedEnd = 3;
 
     private readonly Stream<UnitInternal>? cancelAll;
@@ -3421,7 +3421,7 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput> 
             {
                 self.disposed = true;
 
-                // The last retry of each failed end. See Keep.
+                // The last retry of each kept end. See Keep.
                 self.TryFailedEndsAfterThisTransaction();
 
                 if (!self.cancelOnDispose)
@@ -3700,7 +3700,7 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput> 
         }
 
         // A cancel is a transaction of this pipeline. The retry comes after the record of the
-        // cancel, thus a failed end of a canceled item goes to OnCanceled. See Keep.
+        // cancel, thus a kept end of a canceled item goes to OnCanceled. See Keep.
         this.TryFailedEndsAfterThisTransaction();
 
         foreach (Entry e in entries)
@@ -4016,6 +4016,7 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput> 
     }
 
     // Answers the Task of each end whose two transactions failed, and keeps the ends for a retry.
+    // Such an end is a kept end.
     // Each Task answers as a second end that commits answers it. Before, the item stayed Running,
     // and the Task did not end. The retry runs after the next transaction of this pipeline: an
     // admission, a cancel, a disposal, or the end of a different item. A failure that stops thus
@@ -4057,7 +4058,7 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput> 
         }
     }
 
-    // Asks for a retry of the failed ends after the transaction that this thread runs. Where no
+    // Asks for a retry of the kept ends after the transaction that this thread runs. Where no
     // transaction is open, the retry runs now. A transaction that fails also gets its retry.
     private void TryFailedEndsAfterThisTransaction()
     {
@@ -4076,7 +4077,7 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput> 
                 report: static (self, failure) => self.Report(failure)));
     }
 
-    // Tries each failed end again, in a transaction of its own, with the report of its first
+    // Tries each kept end again, in a transaction of its own, with the report of its first
     // failure. Thus, that transaction sends nothing, as the second end sends nothing. An end that
     // fails again goes back to the list, and its failure goes to handleException. After a
     // disposal, the end does not go back.
