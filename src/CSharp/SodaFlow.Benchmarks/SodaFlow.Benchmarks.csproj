@@ -74,6 +74,7 @@
         <Compile Include="SortLevelsBenchmarks.cs"/>
         <Compile Include="SortReverseBenchmarks.cs"/>
         <Compile Include="StreamSendBenchmarks.cs"/>
+        <Compile Include="SwitchSelectionBenchmarks.cs"/>
         <Compile Include="TimerSchedulingBenchmarks.cs"/>
         <Compile Include="TimerSystemBenchmarks.cs"/>
         <Compile Include="TransactionBenchmarks.cs"/>

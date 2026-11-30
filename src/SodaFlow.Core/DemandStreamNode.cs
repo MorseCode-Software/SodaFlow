@@ -27,6 +27,9 @@ namespace SodaFlow;
 /// <typeparam name="T">The type of the values of the stream.</typeparam>
 internal sealed class DemandStreamNode<T> : StreamNode<T>, ILastAction
 {
+    // The count of the pins on this node. See Pin.
+    private int pins;
+
     private bool unlinkQueued;
 
     internal DemandStreamNode() => this.UnlinksOnDemand = true;
@@ -79,6 +82,28 @@ internal sealed class DemandStreamNode<T> : StreamNode<T>, ILastAction
         }
     }
 
+    /// <summary>
+    ///     Links this node to its inputs when it is unlinked, and keeps it linked
+    ///     until <see cref="Unpin" />, also while it has no listener.
+    /// </summary>
+    /// <remarks>
+    ///     A caller that links this node in the last phase pins it in the drain.
+    ///     The inputs then link again in the drain, where that code is correct. No
+    ///     unlink in the last phase then comes before the link of the caller. A
+    ///     throw from the link of the inputs adds no pin.
+    /// </remarks>
+    internal void Pin(TransactionInternal trans)
+    {
+        this.FirstListenerLinked(trans);
+        this.pins++;
+    }
+
+    /// <summary>
+    ///     Removes one pin. A node with no listener stays linked until an input
+    ///     fires, as after an unlisten.
+    /// </summary>
+    internal void Unpin() => this.pins--;
+
     // Only an unlink above this node, in the last phase on this thread, unlinks it here. An
     // unlisten by a caller keeps the links until an input fires.
     private protected override void LastListenerRemoved()
@@ -96,7 +121,7 @@ internal sealed class DemandStreamNode<T> : StreamNode<T>, ILastAction
     {
         this.unlinkQueued = false;
 
-        if (this.HasListeners || this.IsUnlinked)
+        if (this.HasListeners || this.IsUnlinked || this.pins > 0)
         {
             return;
         }

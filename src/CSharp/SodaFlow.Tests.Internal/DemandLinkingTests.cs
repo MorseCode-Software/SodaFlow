@@ -670,6 +670,337 @@ public sealed class DemandLinkingTests
         await Assert.That(second.Node.GetListenersCopy().Count).IsEqualTo(0);
     }
 
+    // The switch selects the updates of a cell that nothing listens to, in a transaction that also
+    // changes the source of that cell. The cell must then hold the value of this transaction, in each
+    // sequence of the two sends. A cell that disconnected before links again at the selection. A cell
+    // that is linked fires with no listener before the selection, which queues its unlink before the
+    // commit of the selection. The pin must stop that unlink.
+    [Test]
+    [Arguments(false, false)]
+    [Arguments(false, true)]
+    [Arguments(true, false)]
+    [Arguments(true, true)]
+    public async Task ASelectionOfACellWithNoListenerGivesTheCellTheValueOfItsTransaction(
+        bool disconnectedBefore,
+        bool sourceFirst)
+    {
+        CellSink<int> source = Cell.CreateSink(1);
+        Cell<int> mapped = source.Map(static x => x * 10);
+        Stream<int> updates = mapped.Updates();
+        CellSink<Stream<int>> outer = Cell.CreateSink(Stream.Never<int>());
+        List<int> received = [];
+        using IListener listener = outer.SwitchS().Listen(received.Add);
+
+        if (disconnectedBefore)
+        {
+            source.Send(2);
+        }
+
+        bool unlinkedBefore = IsUnlinked(updates);
+
+        Transaction.RunVoid(() =>
+        {
+            if (sourceFirst)
+            {
+                source.Send(3);
+            }
+
+            outer.Send(updates);
+
+            if (!sourceFirst)
+            {
+                source.Send(3);
+            }
+        });
+
+        int afterTheSelection = mapped.Sample();
+        source.Send(4);
+
+        await Assert.That(unlinkedBefore).IsEqualTo(disconnectedBefore);
+        await Assert.That(afterTheSelection).IsEqualTo(30);
+        await Assert.That(mapped.Sample()).IsEqualTo(40);
+        await Assert.That(received).IsEquivalentTo(expected: [40], ordering: CollectionOrdering.Matching);
+    }
+
+    // The same for a stream whose source fires in the transaction of the selection. The link must
+    // queue nothing after the drain. Otherwise, the transaction throws after its values committed, and
+    // its posts do not run.
+    [Test]
+    public async Task ASelectionOfADisconnectedStreamKeepsTheWorkOfItsTransaction()
+    {
+        StreamSink<int> trigger = Stream.CreateSink<int>();
+        Stream<int> source = trigger.Map(static x => x + 1);
+        using IListener keep = source.Listen(static _ => { });
+        Cell<int> held = source.Hold(0);
+        Stream<int> mapped = source.Map(static x => x * 2);
+        CellSink<Stream<int>> outer = Cell.CreateSink(Stream.Never<int>());
+        List<int> received = [];
+        using IListener listener = outer.SwitchS().Listen(received.Add);
+        List<int> deferred = [];
+        using IListener deferredListener = Operational.Defer(source).Listen(deferred.Add);
+        bool posted = false;
+
+        trigger.Send(1);
+        bool unlinkedBefore = IsUnlinked(mapped);
+        deferred.Clear();
+
+        Transaction.RunVoid(() =>
+        {
+            outer.Send(mapped);
+            trigger.Send(2);
+            Transaction.Post(() => posted = true);
+        });
+
+        int heldAfterTheSelection = held.Sample();
+        trigger.Send(3);
+
+        await Assert.That(unlinkedBefore).IsTrue();
+        await Assert.That(heldAfterTheSelection).IsEqualTo(3);
+        await Assert.That(posted).IsTrue();
+        await Assert.That(deferred).IsEquivalentTo(expected: [3, 4], ordering: CollectionOrdering.Matching);
+        await Assert.That(received).IsEquivalentTo(expected: [8], ordering: CollectionOrdering.Matching);
+    }
+
+    // The link of a selection runs the function of a cell that disconnected. A function that throws
+    // there must fail the full transaction. Each cell then keeps its value, no post runs, and the
+    // switch keeps its stream.
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task ASelectionWhoseLinkThrowsFailsItsTransactionAsAWhole(bool sourceFirst)
+    {
+        CellSink<int> source = Cell.CreateSink(1);
+        Cell<int> mapped = source.Map(static x => 10 / x);
+        Stream<int> updates = mapped.Updates();
+        StreamSink<int> first = Stream.CreateSink<int>();
+        CellSink<Stream<int>> outer = Cell.CreateSink<Stream<int>>(first);
+        List<int> received = [];
+        using IListener listener = outer.SwitchS().Listen(received.Add);
+        bool posted = false;
+        bool threw = false;
+
+        source.Send(2);
+        int sourceAfterTheFailure = 0;
+
+        try
+        {
+            Transaction.RunVoid(() =>
+            {
+                if (sourceFirst)
+                {
+                    source.Send(0);
+                }
+
+                outer.Send(updates);
+
+                if (!sourceFirst)
+                {
+                    source.Send(0);
+                }
+
+                Transaction.Post(() => posted = true);
+            });
+        }
+        catch (DivideByZeroException)
+        {
+            threw = true;
+            sourceAfterTheFailure = source.Sample();
+        }
+
+        first.Send(7);
+
+        // The selection that threw added no pin. Thus, the cell disconnects again when nothing listens.
+        updates.Listen(static _ => { }).Dispose();
+        source.Send(5);
+
+        await Assert.That(threw).IsTrue();
+        await Assert.That(sourceAfterTheFailure).IsEqualTo(2);
+        await Assert.That(ReferenceEquals(objA: outer.Sample(), objB: first)).IsTrue();
+        await Assert.That(posted).IsFalse();
+        await Assert.That(received).IsEquivalentTo(expected: [7], ordering: CollectionOrdering.Matching);
+        await Assert.That(IsUnlinked(updates)).IsTrue();
+        await Assert.That(mapped.Sample()).IsEqualTo(2);
+    }
+
+    // The pin links the inputs of a cell that disconnected, which runs the function of the cell on
+    // the committed value of its source. A function that throws there must add no pin. Thus, the cell
+    // disconnects again when it fires with no listener.
+    [Test]
+    public async Task ASelectionWhoseLinkOfTheInputsThrowsLeavesNoPin()
+    {
+        CellSink<int> source = Cell.CreateSink(1);
+        Cell<int> mapped = source.Map(static x => 10 / x);
+        Stream<int> updates = mapped.Updates();
+        StreamSink<int> first = Stream.CreateSink<int>();
+        CellSink<Stream<int>> outer = Cell.CreateSink<Stream<int>>(first);
+        using IListener listener = outer.SwitchS().Listen(static _ => { });
+        bool threw = false;
+
+        source.Send(2);
+        source.Send(0);
+
+        try
+        {
+            outer.Send(updates);
+        }
+        catch (DivideByZeroException)
+        {
+            threw = true;
+        }
+
+        source.Send(4);
+        updates.Listen(static _ => { }).Dispose();
+        source.Send(5);
+
+        await Assert.That(threw).IsTrue();
+        await Assert.That(ReferenceEquals(objA: outer.Sample(), objB: first)).IsTrue();
+        await Assert.That(IsUnlinked(updates)).IsTrue();
+        await Assert.That(mapped.Sample()).IsEqualTo(2);
+    }
+
+    // The new stream can fire after its selection in the same transaction. The output must get the
+    // firings of that transaction from the previous stream only.
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task ASelectedStreamSendsNothingInTheTransactionOfItsSelection(bool selectionFirst)
+    {
+        StreamSink<int> first = Stream.CreateSink<int>();
+        StreamSink<int> sink = Stream.CreateSink<int>();
+        Stream<int> second = sink.Map(static x => x + 1).Map(static x => x + 1).Map(static x => x + 1);
+        CellSink<Stream<int>> outer = Cell.CreateSink<Stream<int>>(first);
+        List<int> received = [];
+        using IListener listener = outer.SwitchS().Listen(received.Add);
+
+        Transaction.RunVoid(() =>
+        {
+            if (selectionFirst)
+            {
+                outer.Send(second);
+            }
+
+            sink.Send(1);
+            first.Send(7);
+
+            if (!selectionFirst)
+            {
+                outer.Send(second);
+            }
+        });
+
+        sink.Send(10);
+        first.Send(8);
+
+        await Assert.That(received).IsEquivalentTo(expected: [7, 13], ordering: CollectionOrdering.Matching);
+    }
+
+    // A transaction that fails in the drain, after the selection pinned the new stream, removes the
+    // pin. The switch keeps the previous stream, and the new stream disconnects when it fires with no
+    // listener.
+    [Test]
+    public async Task ASelectionInATransactionThatFailsKeepsThePreviousStream()
+    {
+        StreamSink<int> first = Stream.CreateSink<int>();
+        StreamSink<int> source = Stream.CreateSink<int>();
+        Stream<int> second = source.Map(static x => x + 1);
+        StreamSink<int> failing = Stream.CreateSink<int>();
+        CellSink<Stream<int>> outer = Cell.CreateSink<Stream<int>>(first);
+        List<int> received = [];
+        using IListener listener = outer.SwitchS().Listen(received.Add);
+
+        using IListener thrower = failing.Map(static x => x + 1)
+            .Map(static x => x + 1)
+            .Map(static x => x + 1)
+            .Listen(static _ => throw new InvalidOperationException("fail"));
+
+        bool threw = false;
+
+        try
+        {
+            Transaction.RunVoid(() =>
+            {
+                outer.Send(second);
+                failing.Send(1);
+            });
+        }
+        catch (InvalidOperationException)
+        {
+            threw = true;
+        }
+
+        source.Send(1);
+        first.Send(2);
+
+        await Assert.That(threw).IsTrue();
+        await Assert.That(ReferenceEquals(objA: outer.Sample(), objB: first)).IsTrue();
+        await Assert.That(received).IsEquivalentTo(expected: [2], ordering: CollectionOrdering.Matching);
+        await Assert.That(IsUnlinked(second)).IsTrue();
+        await Assert.That(source.Node.GetListenersCopy().Count).IsEqualTo(0);
+    }
+
+    // The pin of a selection stops at the commit. The new stream then has one link, which is the link
+    // into the output. A stream that the switch leaves disconnects when it fires with no listener.
+    [Test]
+    public async Task ASelectionLeavesOneLinkAndNoPinOnTheNewStream()
+    {
+        StreamSink<int> first = Stream.CreateSink<int>();
+        StreamSink<int> source = Stream.CreateSink<int>();
+        Stream<int> second = source.Map(static x => x + 1);
+        CellSink<Stream<int>> outer = Cell.CreateSink<Stream<int>>(first);
+        using IListener listener = outer.SwitchS().Listen(static _ => { });
+
+        outer.Send(second);
+        int linksOfTheFirst = first.Node.GetListenersCopy().Count;
+        int linksOfTheSecond = second.Node.GetListenersCopy().Count;
+        outer.Send(first);
+        source.Send(1);
+
+        await Assert.That(linksOfTheFirst).IsEqualTo(0);
+        await Assert.That(linksOfTheSecond).IsEqualTo(1);
+        await Assert.That(IsUnlinked(second)).IsTrue();
+    }
+
+    // The selection links the output in the last phase, and not in the drain. The new stream here
+    // has a higher rank than the output. Thus, the link increases the rank of the output and of the
+    // merge after it. In the drain, the merge can be in the middle of its entries at that time. The
+    // change of rank then loses their sequence, and the merge sent 62 and then 826. The graph is
+    // from a seed of a random test, and its ranks cause the condition.
+    [Test]
+    public async Task ASelectionOfAStreamOfHigherRankDoesNotFireAMergeAfterTheSwitchTwoTimes()
+    {
+        StreamSink<int> s0 = Stream.CreateSink<int>();
+        StreamSink<int> s1 = Stream.CreateSink<int>();
+        StreamSink<int> s2 = Stream.CreateSink<int>();
+        StreamSink<int> s3 = Stream.CreateSink<int>();
+        Stream<int> three = s1.Merge(s2: s2, s3: s0).Map(static p => Sum(a: p.Item1, b: p.Item2, c: p.Item3));
+        Stream<int> two = s3.Merge(s2: s1, f: static (x, y) => (x + 2 * y) % 1009);
+        Stream<int> mapped = three.Map(static x => (x * 3 + 1) % 1009);
+        Stream<int> high = new List<Stream<int>> { three, s3, two, s3 }.OrElse();
+        Cell<int> sum = two.Accum(initialState: 0, f: static (x, s) => (s + x) % 1009);
+        Stream<int>[] pool = [s1, three, high];
+        Stream<int> switched = sum.Map(v => pool[v % pool.Length]).SwitchS();
+
+        Stream<int> other = s3.Filter(static x => x % 2 != 0)
+            .Merge(s2: s3, s3: s0)
+            .Map(static p => Sum(a: p.Item1, b: p.Item2, c: p.Item3));
+
+        Stream<int> merged = new List<Stream<int>> { two, mapped, s3, switched, other }.OrElse();
+        List<int> received = [];
+        IListener? listener = null;
+
+        Transaction.RunVoid(() =>
+        {
+            s3.Send(16);
+            s1.Send(23);
+            s0.Send(34);
+            listener = merged.Listen(received.Add);
+        });
+
+        listener?.Dispose();
+
+        await Assert.That(received).IsEquivalentTo(expected: [62], ordering: CollectionOrdering.Matching);
+    }
+
     // A switch of cells is a derivation. With no listener, it unlinks from the outer cell and from
     // the selection after one value. A read then selects from the outer cell as it is now.
     // The initial value of a new switch is such a value. Thus, the counts are from before the switch.
@@ -980,4 +1311,9 @@ public sealed class DemandLinkingTests
     }
 
     private static bool IsUnlinked<T>(Stream<T> s) => ((DemandStreamNode<T>)s.Node).IsUnlinked;
+
+    private static int Sum(Maybe<int> a, Maybe<int> b, Maybe<int> c) =>
+        (a.Match(onSome: static v => v, onNone: static () => 500) +
+         3 * b.Match(onSome: static v => v, onNone: static () => 700) +
+         5 * c.Match(onSome: static v => v, onNone: static () => 900)) % 1009;
 }
