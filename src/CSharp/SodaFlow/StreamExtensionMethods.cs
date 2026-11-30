@@ -1946,10 +1946,14 @@ public static class StreamExtensionMethods
     private static Maybe<T> ToMaybe<T>(MaybeInternal<T> m) =>
         m.TryGetValue(out T value) ? Maybe.Some(value) : Maybe<T>.None;
 
-    // The two lambdas capture nothing. Thus, the compiler makes each delegate one time, and a call
-    // allocates nothing. SodaFlow.Functional does not show its own TryGetValue to this assembly.
+    // HasValue and ValueOrDefault are public, and the JIT can inline each one. Thus, a call goes
+    // through no delegate. Match calls a delegate, and SodaFlow.Functional does not show its
+    // own TryGetValue to this assembly.
     private static MaybeInternal<T> ToMaybeInternal<T>(Maybe<T> m) =>
-        m.Match(onSome: static value => MaybeInternal.Some(value), onNone: static () => MaybeInternal<T>.None);
+        m.HasValue()
+            // ReSharper disable once NullableWarningSuppressionIsUsed - The value is null only when the Maybe holds no value, and this reads it only when it holds one.
+            ? MaybeInternal.Some(m.ValueOrDefault()!)
+            : MaybeInternal<T>.None;
 
     /// <summary>
     ///     Return a stream that only outputs events for which the predicate returns
