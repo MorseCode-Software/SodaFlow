@@ -1,7 +1,7 @@
 // The public methods of a wrapper package, and the check of NoInlining on one method, for the rule
 // that CONTRIBUTING.md gives. SodaFlow.Tests, SodaFlow.Collections.Tests, and
 // SodaFlow.FSharp.Tests.Assertions each link this file. Thus, the C# check and the F# check read
-// each package in the same way.
+// each package with the same methods.
 
 using System.Collections.Generic;
 using System.Linq;
