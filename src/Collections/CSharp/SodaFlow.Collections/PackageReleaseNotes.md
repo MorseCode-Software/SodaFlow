@@ -1,5 +1,12 @@
 3.0.0
 
+BREAKING: SortBy, SortByDescending, SortByIdentity, SortByIdentityDescending, SortByKey, and SortByKeyDescending with
+no comparer compare a string by ordinal, through SodaFlow.Collections.Core 3.0.0, where they used
+Comparer<string>.Default, which reads the culture of the calling thread at each call. This holds for the sort value and
+for the key. A view built on a thread with one culture and edited from a thread with another could throw on the edit,
+or list a key twice. For the order of a culture, use the overload that takes sortComparer and keyComparer, with one
+comparer instance kept in a field.
+
 BREAKING: the onEvicted of Map runs after the transaction that evicted the object, with no transaction open,
 through SodaFlow.Collections.Core 3.0.0, where it ran inside that transaction. A transaction that fails evicts no
 object that Items holds. onEvicted can send, and each send is a transaction of its own; at a Dispose a send from it no

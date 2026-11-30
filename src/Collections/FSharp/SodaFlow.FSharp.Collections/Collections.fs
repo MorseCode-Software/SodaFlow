@@ -383,16 +383,24 @@ let itemChangesStream (collection: ReactiveCollection<'TKey, 'TIdentity, 'TState
 /// <summary>Reorders by key, over any stage.</summary>
 /// <param name="upstream">The collection or view to reorder.</param>
 /// <returns>A view ordered by key.</returns>
+/// <remarks>
+///     With no comparer, a string compares by ordinal, and not by the culture of the thread. Each
+///     other type compares with its default comparer.
+/// </remarks>
 [<MethodImpl(MethodImplOptions.NoInlining)>]
 let sortByKey (upstream: ReactiveCollection<'TKey, 'TIdentity, 'TState>) =
-    CollectionViewUtility.SortByKeyImpl(upstream, Comparer<'TKey>.Default, false)
+    CollectionViewUtility.SortByKeyImpl(upstream, DefaultOrderComparer<'TKey>.Instance, false)
 
 /// <summary>Reorders by key, descending, over any stage.</summary>
 /// <param name="upstream">The collection or view to reorder.</param>
 /// <returns>A view ordered by key, descending.</returns>
+/// <remarks>
+///     With no comparer, a string compares by ordinal, and not by the culture of the thread. Each
+///     other type compares with its default comparer.
+/// </remarks>
 [<MethodImpl(MethodImplOptions.NoInlining)>]
 let sortByKeyDescending (upstream: ReactiveCollection<'TKey, 'TIdentity, 'TState>) =
-    CollectionViewUtility.SortByKeyImpl(upstream, Comparer<'TKey>.Default, true)
+    CollectionViewUtility.SortByKeyImpl(upstream, DefaultOrderComparer<'TKey>.Instance, true)
 
 /// <summary>Reorders by key, over any stage, with an explicit comparer.</summary>
 /// <param name="keyComparer">The comparer to order keys by.</param>
@@ -447,13 +455,17 @@ let filterC
 /// <param name="selector">Projects the sort value from an item.</param>
 /// <param name="upstream">The collection or view to reorder.</param>
 /// <returns>A view ordered by that value.</returns>
+/// <remarks>
+///     With no comparer, a string compares by ordinal, and not by the culture of the thread. Each
+///     other type compares with its default comparer.
+/// </remarks>
 [<MethodImpl(MethodImplOptions.NoInlining)>]
 let sortBy (selector: 'TIdentity -> 'TState -> 'TSortKey) (upstream: ReactiveCollection<'TKey, 'TIdentity, 'TState>) =
     CollectionViewUtility.SortByImpl(
         upstream,
         Func<_, _, _> selector,
-        Comparer<'TSortKey>.Default,
-        Comparer<'TKey>.Default,
+        DefaultOrderComparer<'TSortKey>.Instance,
+        DefaultOrderComparer<'TKey>.Instance,
         false
     )
 
@@ -461,6 +473,10 @@ let sortBy (selector: 'TIdentity -> 'TState -> 'TSortKey) (upstream: ReactiveCol
 /// <param name="selector">Projects the sort value from an item.</param>
 /// <param name="upstream">The collection or view to reorder.</param>
 /// <returns>A view ordered by that value, descending.</returns>
+/// <remarks>
+///     With no comparer, a string compares by ordinal, and not by the culture of the thread. Each
+///     other type compares with its default comparer.
+/// </remarks>
 [<MethodImpl(MethodImplOptions.NoInlining)>]
 let sortByDescending
     (selector: 'TIdentity -> 'TState -> 'TSortKey)
@@ -469,8 +485,8 @@ let sortByDescending
     CollectionViewUtility.SortByImpl(
         upstream,
         Func<_, _, _> selector,
-        Comparer<'TSortKey>.Default,
-        Comparer<'TKey>.Default,
+        DefaultOrderComparer<'TSortKey>.Instance,
+        DefaultOrderComparer<'TKey>.Instance,
         true
     )
 
@@ -526,14 +542,16 @@ let filterByIdentityC
 ///     it hears only that the key changed, and the construction of the stage never reads the state
 ///     map. The selector receives the identity and not the state, thus it cannot read the state
 ///     that it says it does not read.
+///     With no comparer, a string compares by ordinal, and not by the culture of
+///     the thread. Each other type compares with its default comparer.
 /// </remarks>
 [<MethodImpl(MethodImplOptions.NoInlining)>]
 let sortByIdentity (selector: 'TIdentity -> 'TSortKey) (upstream: ReactiveCollection<'TKey, 'TIdentity, 'TState>) =
     CollectionViewUtility.SortByIdentityImpl(
         upstream,
         Func<_, _> selector,
-        Comparer<'TSortKey>.Default,
-        Comparer<'TKey>.Default,
+        DefaultOrderComparer<'TSortKey>.Instance,
+        DefaultOrderComparer<'TKey>.Instance,
         false
     )
 
@@ -543,6 +561,10 @@ let sortByIdentity (selector: 'TIdentity -> 'TSortKey) (upstream: ReactiveCollec
 /// <param name="selector">Projects the sort value from an item's identity.</param>
 /// <param name="upstream">The collection or view to reorder.</param>
 /// <returns>A view ordered by that value, descending.</returns>
+/// <remarks>
+///     With no comparer, a string compares by ordinal, and not by the culture of the thread. Each
+///     other type compares with its default comparer.
+/// </remarks>
 [<MethodImpl(MethodImplOptions.NoInlining)>]
 let sortByIdentityDescending
     (selector: 'TIdentity -> 'TSortKey)
@@ -551,8 +573,8 @@ let sortByIdentityDescending
     CollectionViewUtility.SortByIdentityImpl(
         upstream,
         Func<_, _> selector,
-        Comparer<'TSortKey>.Default,
-        Comparer<'TKey>.Default,
+        DefaultOrderComparer<'TSortKey>.Instance,
+        DefaultOrderComparer<'TKey>.Instance,
         true
     )
 
@@ -638,16 +660,24 @@ let sortByOrderC
 /// <summary>An order by a value projected from each item.</summary>
 /// <param name="selector">Projects the sort value from an item.</param>
 /// <returns>The order.</returns>
+/// <remarks>
+///     With no comparer, a string compares by ordinal, and not by the culture of the thread. Each
+///     other type compares with its default comparer.
+/// </remarks>
 let orderBy (selector: 'TIdentity -> 'TState -> 'TSortKey) : KeyOrder<'TKey, 'TIdentity, 'TState> =
     KeyOrder<'TKey, 'TIdentity, 'TState>
-        .By(Func<_, _, _> selector, Comparer<'TSortKey>.Default, Comparer<'TKey>.Default, false)
+        .By(Func<_, _, _> selector)
 
 /// <summary>An order, descending, by a value projected from each item.</summary>
 /// <param name="selector">Projects the sort value from an item.</param>
 /// <returns>The order.</returns>
+/// <remarks>
+///     With no comparer, a string compares by ordinal, and not by the culture of the thread. Each
+///     other type compares with its default comparer.
+/// </remarks>
 let orderByDescending (selector: 'TIdentity -> 'TState -> 'TSortKey) : KeyOrder<'TKey, 'TIdentity, 'TState> =
     KeyOrder<'TKey, 'TIdentity, 'TState>
-        .By(Func<_, _, _> selector, Comparer<'TSortKey>.Default, Comparer<'TKey>.Default, true)
+        .ByDescending(Func<_, _, _> selector)
 
 /// <summary>
 ///     An order by a value from each item, with explicit comparers. The sort key type stays a
@@ -678,19 +708,25 @@ let orderByWith
 ///     does not sort a key again when it hears only that the key changed, and the construction of
 ///     a stage never reads the state map. The selector does not receive the state, thus it cannot
 ///     read the state that it says it does not read.
+///     With no comparer, a string compares by ordinal, and not by the culture of
+///     the thread. Each other type compares with its default comparer.
 /// </remarks>
 let orderByIdentity (selector: 'TIdentity -> 'TSortKey) : KeyOrder<'TKey, 'TIdentity, 'TState> =
     KeyOrder<'TKey, 'TIdentity, 'TState>
-        .ByIdentity(Func<_, _> selector, Comparer<'TSortKey>.Default, Comparer<'TKey>.Default, false)
+        .ByIdentity(Func<_, _> selector)
 
 /// <summary>
 ///     An order, descending, by a value from the immutable part of each item only.
 /// </summary>
 /// <param name="selector">Projects the sort value from an identity.</param>
 /// <returns>The order.</returns>
+/// <remarks>
+///     With no comparer, a string compares by ordinal, and not by the culture of the thread. Each
+///     other type compares with its default comparer.
+/// </remarks>
 let orderByIdentityDescending (selector: 'TIdentity -> 'TSortKey) : KeyOrder<'TKey, 'TIdentity, 'TState> =
     KeyOrder<'TKey, 'TIdentity, 'TState>
-        .ByIdentity(Func<_, _> selector, Comparer<'TSortKey>.Default, Comparer<'TKey>.Default, true)
+        .ByIdentityDescending(Func<_, _> selector)
 
 /// <summary>
 ///     An order by a value from the immutable part of each item only, with explicit
@@ -748,23 +784,29 @@ let orderByArrival () : KeyOrder<'TKey, 'TIdentity, 'TState> =
 ///     with three levels or more holds each sort value as an object. Thus, a level whose sort
 ///     value is a value type boxes it one time for each key that the order sorts. A comparison
 ///     allocates nothing. The key is the last level in each order.
+///     With no comparer, a string compares by ordinal, and not by the culture of
+///     the thread. Each other type compares with its default comparer.
 /// </remarks>
 let thenBy
     (selector: 'TIdentity -> 'TState -> 'TSortKey)
     (order: KeyOrder<'TKey, 'TIdentity, 'TState>)
     : KeyOrder<'TKey, 'TIdentity, 'TState> =
-    order.ThenBy(Func<_, _, _> selector, Comparer<'TSortKey>.Default, false)
+    order.ThenBy(Func<_, _, _> selector)
 
 /// <summary>An order with a second level, descending, by a value from each item, for keys with
 /// equal sort values.</summary>
 /// <param name="selector">Projects the next level's sort value from an item.</param>
 /// <param name="order">The order to refine. It does not change.</param>
 /// <returns>The refined order.</returns>
+/// <remarks>
+///     With no comparer, a string compares by ordinal, and not by the culture of the thread. Each
+///     other type compares with its default comparer.
+/// </remarks>
 let thenByDescending
     (selector: 'TIdentity -> 'TState -> 'TSortKey)
     (order: KeyOrder<'TKey, 'TIdentity, 'TState>)
     : KeyOrder<'TKey, 'TIdentity, 'TState> =
-    order.ThenBy(Func<_, _, _> selector, Comparer<'TSortKey>.Default, true)
+    order.ThenByDescending(Func<_, _, _> selector)
 
 /// <summary>An order with a second level, by a value from each item, for keys with equal sort
 /// values, with a comparer.</summary>
@@ -798,12 +840,14 @@ let thenByWith
 ///     The refined order uses the identity only when the order that it refines also uses the
 ///     identity only. One level that reads the state is sufficient to let a state edit move a
 ///     key.
+///     With no comparer, a string compares by ordinal, and not by the culture of
+///     the thread. Each other type compares with its default comparer.
 /// </remarks>
 let thenByIdentity
     (selector: 'TIdentity -> 'TSortKey)
     (order: KeyOrder<'TKey, 'TIdentity, 'TState>)
     : KeyOrder<'TKey, 'TIdentity, 'TState> =
-    order.ThenByIdentity(Func<_, _> selector, Comparer<'TSortKey>.Default, false)
+    order.ThenByIdentity(Func<_, _> selector)
 
 /// <summary>
 ///     An order with a second level, descending, by a value from the immutable part of each item
@@ -812,11 +856,15 @@ let thenByIdentity
 /// <param name="selector">Projects the next level's sort value from an identity.</param>
 /// <param name="order">The order to refine. It does not change.</param>
 /// <returns>The refined order.</returns>
+/// <remarks>
+///     With no comparer, a string compares by ordinal, and not by the culture of the thread. Each
+///     other type compares with its default comparer.
+/// </remarks>
 let thenByIdentityDescending
     (selector: 'TIdentity -> 'TSortKey)
     (order: KeyOrder<'TKey, 'TIdentity, 'TState>)
     : KeyOrder<'TKey, 'TIdentity, 'TState> =
-    order.ThenByIdentity(Func<_, _> selector, Comparer<'TSortKey>.Default, true)
+    order.ThenByIdentityDescending(Func<_, _> selector)
 
 /// <summary>
 ///     An order with a second level, by a value from the immutable part of each item only, for

@@ -758,3 +758,25 @@ type ``Collections Tests``() =
             do! Expect.Sequence(([]: int list), keysOf window)
             do! Expect.Sequence([ 1 ], keysOf page)
         }
+
+    [<Test>]
+    member _.``a sort with no comparer orders a string by ordinal``() =
+        task {
+            let edits = sinkS<CollectionEdit<int, ItemIdentity, ItemState>> ()
+
+            // In ordinal order an uppercase letter comes before each lowercase letter. In the order
+            // of a culture, "a" and "b" come before "C".
+            let collection = create keyOf [ item 1 "b" 0; item 2 "C" 0; item 3 "a" 0 ] [ edits ]
+
+            let byName = collection |> sortBy (fun _ (state: ItemState) -> state.Name)
+
+            let byNameDescending =
+                collection |> sortByDescending (fun _ (state: ItemState) -> state.Name)
+
+            let byOrder =
+                collection |> sortByOrder (orderBy (fun _ (state: ItemState) -> state.Name))
+
+            do! Expect.Sequence([ 2; 3; 1 ], keysOf byName)
+            do! Expect.Sequence([ 1; 3; 2 ], keysOf byNameDescending)
+            do! Expect.Sequence([ 2; 3; 1 ], keysOf byOrder)
+        }
