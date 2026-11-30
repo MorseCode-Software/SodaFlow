@@ -30,6 +30,22 @@ namespace SodaFlow.Tests;
 ///         each closure that a method makes.
 ///     </para>
 ///     <para>
+///         The first rule reads only the public methods that the source declares on
+///         a public type. Other methods also reach a hidden member with no
+///         attribute: constructors, and methods that a caller cannot name. An F#
+///         interface implementation is a private method in the IL, thus it is of the
+///         second kind. Thus, the second rule reads each method of the package, of
+///         each kind and each visibility. Each method that reaches a hidden member
+///         and has no attribute must be a constructor or a method that a caller
+///         cannot name. A probe with the F# compilers of the .NET 10 SDK and the
+///         .NET 11 SDK showed that neither inlines a constructor into a caller.
+///     </para>
+///     <para>
+///         The check also asserts that it finds a method of the package that reaches
+///         a hidden member. Each package that wraps a core has one. Without that
+///         assertion, a reader that reads nothing makes each rule pass.
+///     </para>
+///     <para>
 ///         Each F# test project calls this for its own package. The check is in C#,
 ///         because the reader of the IL is shorter in C#.
 ///     </para>
@@ -42,13 +58,18 @@ public static class WrapperInlining
     /// <summary>
     ///     Asserts that each public method of <paramref name="assembly" /> has
     ///     NoInlining if, and only if, it reaches a member that a caller in a
-    ///     different assembly cannot see.
+    ///     different assembly cannot see. Also asserts that each other method that
+    ///     reaches such a member with no attribute is one that a caller cannot
+    ///     inline.
     /// </summary>
     /// <param name="assembly">The F# package to check.</param>
     /// <returns>
-    ///     The task of the two assertions. The first names each method that must
-    ///     have the attribute and has none. The second names each method that has
-    ///     the attribute and must have none.
+    ///     The task of the four assertions. The first fails when no method of the
+    ///     package reaches a hidden member. The second names each public method
+    ///     that must have the attribute and has none. The third names each public
+    ///     method that has the attribute and must have none. The fourth names each
+    ///     method that reaches a hidden member, has no attribute, and is not of a
+    ///     kind that a caller cannot inline.
     /// </returns>
     public static async Task EachMethodHasNoInliningIfAndOnlyIfItReachesAHiddenMember(Assembly assembly)
     {
@@ -70,9 +91,52 @@ public static class WrapperInlining
             }
         }
 
+        List<string> unexplained = [];
+        int reaching = 0;
+
+        foreach (MethodBase method in EachMethodWithABody(assembly).Where(ReachesAHiddenMemberOfAnotherAssembly))
+        {
+            reaching++;
+
+            if (!WrapperMethods.IsNotToBeInlined(method) && !IsNotInlinedIntoACaller(method))
+            {
+                unexplained.Add(WrapperMethods.Name(method));
+            }
+        }
+
+        await Assert.That(reaching)
+            .IsGreaterThan(0)
+            .Because("the reader must find the members of the core that the package reaches");
+
         await Assert.That(string.Join(separator: "\n", values: missing)).IsEmpty();
         await Assert.That(string.Join(separator: "\n", values: stray)).IsEmpty();
+        await Assert.That(string.Join(separator: "\n", values: unexplained)).IsEmpty();
     }
+
+    // Each method and each constructor of each type of the package, of each visibility, that has a
+    // body. A closure is not one: its methods count in the method that makes it.
+    private static IEnumerable<MethodBase> EachMethodWithABody(Assembly assembly)
+    {
+        const BindingFlags each =
+            BindingFlags.Public
+            | BindingFlags.NonPublic
+            | BindingFlags.Static
+            | BindingFlags.Instance
+            | BindingFlags.DeclaredOnly;
+
+        return assembly.GetTypes()
+            .Where(static t => !IsClosure(t))
+            .SelectMany(static t => t.GetMethods(each).Cast<MethodBase>().Concat(t.GetConstructors(each)))
+            .Where(static m => !m.IsAbstract);
+    }
+
+    // A constructor or a static constructor. Also a method that a caller in a different assembly
+    // cannot name: one that is not public and not protected, or one of a type that is not visible.
+    // An F# interface implementation is a private method, thus it is one of these.
+    private static bool IsNotInlinedIntoACaller(MethodBase method) =>
+        method is ConstructorInfo
+        || !(method.DeclaringType?.IsVisible ?? false)
+        || !(method.IsPublic || method.IsFamily || method.IsFamilyOrAssembly);
 
     private static bool ReachesAHiddenMemberOfAnotherAssembly(MethodBase method)
     {
