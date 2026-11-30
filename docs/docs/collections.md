@@ -504,8 +504,10 @@ It takes a group rather than one combining function — `zero`, `add`, and its i
 and that is the whole design. An edit replaces the value of a key, so the fold subtracts what the
 key contributed before and adds what it contributes now. The cost of an edit is the number of keys
 *in that edit*, whatever the size of the collection. The first value comes from reading the store
-once, at construction, so nothing has to supply a seed. `select` receives the identity and the state
-of each item, as the predicate of `Filter` and the selector of `SortBy` do.
+once, when the transaction that builds the fold closes, so nothing has to supply a seed. A collection
+made from a cell in that same transaction already has the cell's items by then, and so does one that a
+loop seeds. `select` receives the identity and the state of each item, as the predicate of `Filter` and
+the selector of `SortBy` do.
 
 The group is also the limit. A maximum is not one — nothing subtracts a value from a maximum — so
 `Fold` cannot express it. Sort the view and read its first key instead. Neither can it express

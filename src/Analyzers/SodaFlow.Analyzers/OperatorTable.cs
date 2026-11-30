@@ -176,8 +176,10 @@ internal enum OperatorRule
     DeferLazy,
 
     /// <summary>
-    ///     A fold of a collection. It reads the snapshot of the receiver at
-    ///     construction. The result keeps the state of the inputs, as with
+    ///     A fold of a collection. It samples the snapshot of the receiver lazily,
+    ///     at the close of the transaction, and runs its functions there and at
+    ///     each change after it. Thus, it reads nothing and runs nothing in the
+    ///     call. The result keeps the state of the inputs, as with
     ///     <see cref="Default" />.
     /// </summary>
     FoldCollection,
@@ -462,9 +464,6 @@ internal static class OperatorTable
     ///     empty set is all of them.
     /// </summary>
     /// <remarks>
-    ///     <c>Fold</c> and <c>FoldByIdentity</c> of a collection run <c>select</c>
-    ///     and <c>add</c> over the items that the collection has at construction.
-    ///     They keep <c>subtract</c> for an edit after the close.
     ///     Each <c>Match</c> and <c>MatchVoid</c> of the library runs the function
     ///     of the case that occurred, in the call. The public ones are of the end
     ///     of a MapAsync item.
@@ -475,8 +474,6 @@ internal static class OperatorTable
             .Add(key: "RunVoid", value: ImmutableHashSet<string>.Empty)
             .Add(key: "WithCaptures", value: ImmutableHashSet<string>.Empty)
             .Add(key: "WithoutCaptures", value: ImmutableHashSet<string>.Empty)
-            .Add(key: "Fold", value: ImmutableHashSet.Create("select", "add"))
-            .Add(key: "FoldByIdentity", value: ImmutableHashSet.Create("select", "add"))
             .Add(key: "Match", value: ImmutableHashSet<string>.Empty)
             .Add(key: "MatchVoid", value: ImmutableHashSet<string>.Empty);
 
@@ -487,13 +484,6 @@ internal static class OperatorTable
     /// </summary>
     public static bool RunsFunctionOneTime(IMethodSymbol method) =>
         LoopStateEvaluator.OperatorName(method) is "Run" or "RunVoid" or "WithCaptures" or "WithoutCaptures";
-
-    /// <summary>
-    ///     True for the name of a library method that reads the current value of
-    ///     its receiver at construction, as a read member does. A fold of a
-    ///     collection samples the snapshot of the collection.
-    /// </summary>
-    public static bool ReadsReceiverAtConstruction(string name) => name is "Fold" or "FoldByIdentity";
 
     /// <summary>
     ///     True for a library method that does not enumerate a sequence that it
@@ -541,6 +531,8 @@ internal static class OperatorTable
             "Defer",
             "Filter",
             "FilterByIdentity",
+            "Fold",
+            "FoldByIdentity",
             "Lift",
             "Listen",
             "ListenOnce",
@@ -570,7 +562,9 @@ internal static class OperatorTable
     /// <remarks>
     ///     <c>Map</c>, <c>Lift</c>, and <c>Defer</c> are for a cell, a behavior,
     ///     and a lazy sample. <c>Apply</c> runs the function that its cell holds.
-    ///     The filters and the sorts are the views of a collection. The
+    ///     The filters and the sorts are the views of a collection. A fold of a
+    ///     collection runs <c>select</c> and <c>add</c> over its items in a lazy
+    ///     sample, for its first value. It keeps <c>subtract</c> for a change. The
     ///     <c>By</c> and <c>ThenBy</c> operators make a sort order. A view that
     ///     sorts by that order runs the function of the order, and the pending
     ///     state of the order tells the view so. A comparer and the key selector
@@ -587,6 +581,8 @@ internal static class OperatorTable
             .Add(key: "Defer", value: ImmutableHashSet.Create("f"))
             .Add(key: "Filter", value: ImmutableHashSet.Create("predicate", "predicateCell"))
             .Add(key: "FilterByIdentity", value: ImmutableHashSet.Create("predicate", "predicateCell"))
+            .Add(key: "Fold", value: ImmutableHashSet.Create("select", "add"))
+            .Add(key: "FoldByIdentity", value: ImmutableHashSet.Create("select", "add"))
             .Add(key: "SortBy", value: ImmutableHashSet.Create("selector", "sortComparer", "keyComparer"))
             .Add(key: "SortByDescending", value: ImmutableHashSet.Create("selector"))
             .Add(key: "SortByIdentity", value: ImmutableHashSet.Create("selector", "sortComparer", "keyComparer"))
@@ -612,11 +608,14 @@ internal static class OperatorTable
     /// <remarks>
     ///     The map of a collection runs <c>onEvicted</c> when a key leaves the view
     ///     or at <c>Dispose</c>. A queue per group runs <c>getGroup</c> and
-    ///     compares the groups at each admission of an item.
+    ///     compares the groups at each admission of an item. A fold of a
+    ///     collection runs <c>subtract</c> at each change after its first value.
     /// </remarks>
     public static readonly ImmutableDictionary<string, ImmutableHashSet<string>> KeptBesideTheValue =
         ImmutableDictionary<string, ImmutableHashSet<string>>.Empty
             .Add(key: "Map", value: ImmutableHashSet.Create("onEvicted"))
+            .Add(key: "Fold", value: ImmutableHashSet.Create("subtract"))
+            .Add(key: "FoldByIdentity", value: ImmutableHashSet.Create("subtract"))
             .Add(key: "Create", value: ImmutableHashSet.Create("getGroup", "groupComparer"));
 
     /// <summary>
