@@ -702,6 +702,28 @@ public sealed class CollectionFoldTests
         await Assert.That(Transaction.Run(total.Sample)).IsEqualTo(30);
     }
 
+    // A loop can seed a collection, as each other reader of the snapshot allows. The cell of the
+    // loop has no value before the loop closes. Thus, an early read of the store throws.
+    [Test]
+    public async Task AFoldBuiltInTheLoopThatSeedsTheCollectionStartsFromTheItemsOfTheLoop()
+    {
+        (_, Cell<int> total) =
+            Cell.Loop<IEnumerable<Item<ItemIdentity, ItemState>>>()
+                .WithCaptures(static l => (Cell: Cell.Constant(TwoItems()), Captures: Total(CreateFrom(l))));
+
+        await Assert.That(Transaction.Run(total.Sample)).IsEqualTo(30);
+    }
+
+    [Test]
+    public async Task AFoldByIdentityBuiltInTheLoopThatSeedsTheCollectionStartsFromTheItemsOfTheLoop()
+    {
+        (_, Cell<int> count) =
+            Cell.Loop<IEnumerable<Item<ItemIdentity, ItemState>>>()
+                .WithCaptures(static l => (Cell: Cell.Constant(TwoItems()), Captures: CountByIdentity(CreateFrom(l))));
+
+        await Assert.That(Transaction.Run(count.Sample)).IsEqualTo(2);
+    }
+
     // The first value of the fold comes from the store at the close of the transaction. A change
     // in that transaction is in the store then, and the fold also reads it from the changes. These
     // tests hold that the fold counts such a change one time, with the edit after the build and

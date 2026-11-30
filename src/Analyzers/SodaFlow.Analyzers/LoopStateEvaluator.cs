@@ -2827,10 +2827,21 @@ internal sealed partial class LoopStateEvaluator
                 OperatorRule.Later => LoopState.None.WithContent(source.Content.AsOneOfItsElements),
                 // A timer, a listener, and a send: no state.
                 OperatorRule.Break => LoopState.None,
-                OperatorRule.Default or OperatorRule.FoldCollection => DefaultLibraryResult(
+                OperatorRule.Default => DefaultLibraryResult(
                     symbols: this.region.Symbols,
                     method: method,
                     inputs: inputs),
+                // A fold of a collection holds what select returns for the items, as a map holds what
+                // its function returns. Each item has the content of the collection.
+                OperatorRule.FoldCollection => DefaultLibraryResult(
+                        symbols: this.region.Symbols,
+                        method: method,
+                        inputs: inputs)
+                    .WithContent(
+                        inputs.Content.Join(
+                            this.HoldsContent(method)
+                                ? this.MappedContent(invocation: invocation, parameterState: receiverState.Content)
+                                : LoopState.None)),
                 OperatorRule.BindableAction => DefaultLibraryResult(
                         symbols: this.region.Symbols,
                         method: method,

@@ -1204,7 +1204,7 @@ public static class Shapes
             return S.Snapshot(l, (a, b) => a + b + x).Hold(0);
         });
 
-    // S149. Fold of a collection runs select over the items that it has at construction.
+    // S149. Fold of a collection runs select over its items in a lazy sample, for its first value. The fold closes the loop, thus that sample reads the fold itself.
     public static Cell<int> FoldSelectReads() =>
         Cell.Loop<int>().WithoutCaptures(l =>
             Items().Fold(select: (_, state) => state + l.Sample(), zero: 0, add: (a, b) => a + b, subtract: (a, b) => a - b));
@@ -13368,11 +13368,11 @@ public static class Shapes
     public static Cell<int> Ab99GotoBackFromANestedBlock() =>
         Cell.Loop<int>().WithoutCaptures(l => { Cell<int> c = Plain; int n = 0; again: Kept.Add(c.Sample()); { c = l.Map(v => v); n++; if (n < 2) { goto again; } } return S.Hold(0); });
 
-    // S3013. Fold samples the snapshot of its collection at construction, and the snapshot of a view with a pending limit reads the placeholder.
+    // S3013. Fold samples the snapshot of its collection lazily, at the close of the transaction. Thus, the snapshot of a view with a pending limit reads the placeholder after the loop closes.
     public static Cell<int> R2ApiFoldOfAViewWithAPendingLimit() =>
         Cell.Loop<int>().WithoutCaptures(l => { Cell<int> total = Items().Take(limitCell: l).Fold(select: (_, state) => state, zero: 0, add: (a, b) => a + b, subtract: (a, b) => a - b); return S.Snapshot(total, (a, b) => a + b).Hold(0); });
 
-    // S3014. FoldByIdentity samples the snapshot at construction, which forces the initial items of a collection made from a pending cell.
+    // S3014. FoldByIdentity samples the snapshot lazily, at the close of the transaction. Thus, the initial items of a collection made from a pending cell come after the loop closes.
     public static Cell<int> R2ApiFoldByIdentityOfACollectionFromAPendingCell() =>
         Cell.Loop<int>().WithoutCaptures(l => { Cell<int> count = ReactiveCollection.Create<int, ItemId, int>(initialEntries: l.Map<int, IEnumerable<Item<ItemId, int>>>(v => [new Item<ItemId, int>(identity: new ItemId(v), state: v)]), Stream.Never<CollectionEdit<int, ItemId, int>>()).FoldByIdentity(select: id => id.Number, zero: 0, add: (a, b) => a + b, subtract: (a, b) => a - b); return S.Snapshot(count, (a, b) => a + b).Hold(0); });
 
@@ -20972,7 +20972,7 @@ public static class Shapes
     public static Cell<int> R4ApiDisposeOfAOneWayBindableThroughIDisposable() =>
         Cell.Loop<int>().WithoutCaptures(l => { IDisposable d = R2ApiFactory.CreateOneWay(l.Map(v => v)); d.Dispose(); return S.Hold(0); });
 
-    // S4757. The select of a fold returns a linked cell for each item at construction. The switch of the fold as the close selects it.
+    // S4757. The select of a fold returns a linked cell for each item, for the first value of the fold. The switch of the fold as the close selects it.
     public static Cell<int> R4ApiFoldSelectReturnsALinkedCell() =>
         Cell.Loop<int>().WithoutCaptures(l => Items().Fold(select: (_, s) => l.Map(v => v + s), zero: Plain, add: (_, b) => b, subtract: (a, _) => a).SwitchC());
 
@@ -27800,7 +27800,7 @@ public static class Shapes
     public static Cell<int> R4ApiStateCellOfACollectionWithAPendingCellAsStateSampled() =>
         Cell.Loop<int>().WithoutCaptures(l => { bool has = ReactiveCollection.Create<int, ItemId, Cell<int>>(initialEntries: [new Item<ItemId, Cell<int>>(identity: new ItemId(1), state: l.Map(v => v))], Stream.Never<CollectionEdit<int, ItemId, Cell<int>>>()).StateCell(1).Sample().HasValue(); return S.Hold(has ? 1 : 0); });
 
-    // S6464. The select of a fold samples the state of each item at construction. The state is a pending cell, thus the sample throws.
+    // S6464. The select of a fold samples the state of each item in a lazy sample, for its first value. The state is a map of the placeholder, and the fold closes the loop, thus that sample reads the fold itself.
     public static Cell<int> Ab240FoldThatSamplesAPendingState() =>
         Cell.Loop<int>().WithoutCaptures(l => ReactiveCollection.Create<int, ItemId, Cell<int>>(initialEntries: [new Item<ItemId, Cell<int>>(identity: new ItemId(1), state: l.Map(v => v))], Stream.Never<CollectionEdit<int, ItemId, Cell<int>>>()).Fold(select: (_, c) => c.Sample(), zero: 0, add: (a, b) => a + b, subtract: (a, b) => a - b));
 

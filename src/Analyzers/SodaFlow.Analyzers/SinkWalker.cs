@@ -3340,15 +3340,11 @@ internal sealed partial class SinkWalker(in LoopRegion region, in LoopStateEvalu
         {
             // An operator keeps its function for a firing after the close, but for the few that
             // run it in the block.
-            // A fold of a collection runs its functions over the items, whose states are the content
-            // of the collection.
             case CalleeKind.Library:
                 this.VisitArguments(
                     arguments: arguments,
                     runs: Runs,
-                    given: OperatorTable.ReadsReceiverAtConstruction(LoopStateEvaluator.OperatorName(method))
-                        ? this.evaluator.Eval(receiver).Content
-                        : LoopState.None,
+                    given: LoopState.None,
                     oneTime: OperatorTable.RunsFunctionOneTime(method));
 
                 if (!OperatorTable.EnumeratesAfterTheClose(method))
@@ -3724,11 +3720,9 @@ internal sealed partial class SinkWalker(in LoopRegion region, in LoopStateEvalu
             // CanExecute is an ICommand member, which a bindable action implements. Thus, the read
             // members count on a callee with no body to read, and not only on a library method. The
             // receiver can be of any type, as ICommand is, and its state tells if it holds a
-            // pending value. A fold of a collection reads the collection at construction. Execute
-            // and Dispose of a bindable action read the enablement cell, as CanExecute does. The
-            // Execute of a library method reads nothing in the call.
+            // pending value. Execute and Dispose of a bindable action read the enablement cell, as
+            // CanExecute does. The Execute of a library method reads nothing in the call.
             if ((SodaFlowSymbols.ReadMembers.Contains(operatorName) && kind != CalleeKind.Body)
-                || (kind == CalleeKind.Library && OperatorTable.ReadsReceiverAtConstruction(operatorName))
                 || (operatorName == "Execute" && kind is CalleeKind.Mover or CalleeKind.Unknown)
                 || (operatorName == "Dispose"
                     && kind != CalleeKind.Body
