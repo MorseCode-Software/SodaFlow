@@ -1,8 +1,11 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using System.Runtime.ExceptionServices;
+using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
 using JetBrains.Annotations;
@@ -85,6 +88,125 @@ public readonly struct AsyncItem<TInput>
 }
 
 /// <summary>
+///     The items that a MapAsync pipeline tracks at one update, Queued or Running.
+///     <see cref="AsyncMapStatus{TInput}.Items" /> gives one snapshot for each update.
+/// </summary>
+/// <remarks>
+///     <para>
+///         The snapshot makes its array of items at the first read that needs them,
+///         and keeps that array for each read after it. Thus, an update that no code
+///         reads costs no copy of the queue.
+///     </para>
+///     <para>
+///         Read the items through this type where you can. A foreach on a variable of
+///         this type uses a struct enumerator: it allocates nothing, and it costs what a
+///         foreach on an array costs. The index and <see cref="Count" /> do not go
+///         through an interface. A read through <see cref="IReadOnlyList{T}" /> gives
+///         the same items, but each call goes through the interface, and a foreach
+///         allocates an enumerator.
+///     </para>
+///     <para>
+///         The contents of a snapshot do not change after its update. A snapshot that
+///         you keep after a read holds only its items. One that you keep and never read
+///         also holds the internal records of the pipeline at that update.
+///     </para>
+/// </remarks>
+/// <typeparam name="TInput">The type of the input values.</typeparam>
+[PublicAPI]
+// ReSharper disable once InheritdocConsiderUsage
+public abstract class AsyncItemsSnapshot<TInput> : IReadOnlyList<AsyncItem<TInput>>
+{
+    // The items, from the first read that needs them. A read uses a plain read of this field,
+    // and not Volatile.Read. That is safe:
+    // - The exchange in Build puts the array here with a full fence, and the array does not
+    //   change after that. .NET does not move a read through a reference before the read of
+    //   that reference. Thus, a reader that gets the array also gets its items.
+    // - A reader that gets null calls Build. Build makes an equal array, or gives the array
+    //   that another build kept. Two threads can make an array at the same time. The exchange
+    //   keeps only the first array, and each reader then uses that one.
+    private AsyncItem<TInput>[]? items;
+
+    // private protected, and not protected: the execution manager in this assembly makes the
+    // one subclass. External code cannot make a snapshot.
+    private protected AsyncItemsSnapshot()
+    {
+    }
+
+    /// <summary>The number of items. This makes no copy of the items.</summary>
+    // ReSharper disable once InheritdocConsiderUsage
+    public int Count => this.items?.Length ?? this.CountBeforeTheBuild();
+
+    /// <summary>The item at <paramref name="index" />.</summary>
+    /// <param name="index">The position of the item, from 0.</param>
+    /// <exception cref="ArgumentOutOfRangeException">
+    ///     <paramref name="index" /> is not a position in the snapshot. The index of an
+    ///     array through <see cref="IReadOnlyList{T}" /> throws the same exception.
+    /// </exception>
+    // ReSharper disable once InheritdocConsiderUsage
+    public AsyncItem<TInput> this[int index]
+    {
+        get
+        {
+            AsyncItem<TInput>[] all = this.items ?? this.Build();
+
+            return (uint)index < (uint)all.Length
+                ? all[index]
+                : throw new ArgumentOutOfRangeException(paramName: nameof(index));
+        }
+    }
+
+    /// <summary>
+    ///     Gives an enumerator of the items. It is a struct, thus a foreach on this
+    ///     type allocates nothing.
+    /// </summary>
+    /// <returns>The enumerator.</returns>
+    public ImmutableArray<AsyncItem<TInput>>.Enumerator GetEnumerator() =>
+        ImmutableCollectionsMarshal.AsImmutableArray(this.items ?? this.Build()).GetEnumerator();
+
+    IEnumerator<AsyncItem<TInput>> IEnumerable<AsyncItem<TInput>>.GetEnumerator() =>
+        ((IEnumerable<AsyncItem<TInput>>)(this.items ?? this.Build())).GetEnumerator();
+
+    IEnumerator IEnumerable.GetEnumerator() => ((IEnumerable<AsyncItem<TInput>>)this).GetEnumerator();
+
+    // The count of the source before the first build. Null after the release of the source.
+    private protected abstract int? CountOfTheSource();
+
+    // Makes the items from the source. Null after the release of the source.
+    private protected abstract AsyncItem<TInput>[]? MakeItems();
+
+    // Releases the source. Build calls this only after it set the items.
+    private protected abstract void ReleaseTheSource();
+
+    // Count before the first build. Where the source is gone, a build already set the items.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private int CountBeforeTheBuild() =>
+        // ReSharper disable once NullableWarningSuppressionIsUsed - A build sets the items before it releases the source.
+        this.CountOfTheSource() ?? Volatile.Read(ref this.items)!.Length;
+
+    // Not inlined. Thus, the read of the field in the index and in GetEnumerator stays small
+    // enough to inline into the caller, and only the first read calls this.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private AsyncItem<TInput>[] Build()
+    {
+        if (this.MakeItems() is not { } built)
+        {
+            // Another build kept its array, and then released the source.
+            // ReSharper disable once NullableWarningSuppressionIsUsed - A build sets the items before it releases the source.
+            return Volatile.Read(ref this.items)!;
+        }
+
+        AsyncItem<TInput>[] kept =
+            Interlocked.CompareExchange(location1: ref this.items, value: built, comparand: null) ?? built;
+
+        // The items are in place. Release the source, thus a snapshot that a caller keeps does
+        // not keep the internal records of the pipeline.
+        this.ReleaseTheSource();
+
+        return kept;
+    }
+}
+
+/// <summary>
 ///     The answer of a <see cref="MapAsyncOperation{TInput,TResult}" />: a result,
 ///     or a function that makes one. The pipeline calls such a function in the
 ///     transaction that sends the result. Make one with
@@ -163,7 +285,7 @@ public class AsyncMapStatus<TInput> : AsyncMapStatus
     // and it is in this assembly. This prevents a subclass by external code, as the base does.
     private protected AsyncMapStatus(
         Cell<bool> isRunning,
-        Cell<IReadOnlyList<AsyncItem<TInput>>> items,
+        Cell<AsyncItemsSnapshot<TInput>> items,
         Action dispose)
         : base(isRunning: isRunning, dispose: dispose) =>
         this.Items = items;
@@ -171,6 +293,7 @@ public class AsyncMapStatus<TInput> : AsyncMapStatus
     /// <summary>
     ///     Each value that the pipeline tracks now, Queued or Running. The sequence is
     ///     not specified, but each update is one snapshot that agrees with itself.
+    ///     See <see cref="AsyncItemsSnapshot{TInput}" /> for the cost of a read.
     /// </summary>
     /// <remarks>
     ///     An item enters this list in the transaction of the value that the pipeline
@@ -179,7 +302,7 @@ public class AsyncMapStatus<TInput> : AsyncMapStatus
     ///     cancellation stream. A Queued item leaves immediately after that
     ///     transaction. A Running item leaves when its operation ends.
     /// </remarks>
-    public Cell<IReadOnlyList<AsyncItem<TInput>>> Items { get; }
+    public Cell<AsyncItemsSnapshot<TInput>> Items { get; }
 }
 
 /// <summary>
@@ -209,7 +332,7 @@ public sealed class AsyncMapStatus<TInput, TResult> : AsyncMapStatus<TInput>
 
     internal AsyncMapStatus(
         Cell<bool> isRunning,
-        Cell<IReadOnlyList<AsyncItem<TInput>>> items,
+        Cell<AsyncItemsSnapshot<TInput>> items,
         Action dispose,
         Func<TInput, Task<TResult>> execute,
         Func<Cell<TInput>, Task<TResult>> executeCell,
@@ -446,7 +569,7 @@ internal delegate MapAsyncDeliveryExceptionBase MapAsyncDeliveryExceptionFactory
 
 /// <summary>
 ///     The cancellation source of one tracked item, with a record of a cancel that
-///     committed. The <see cref="AsyncMapBase.AsyncQueuedItem{TInput}" /> of one
+///     committed. The <see cref="AsyncQueuedItem{TInput}" /> of one
 ///     admitted value holds it.
 /// </summary>
 /// <remarks>
@@ -561,22 +684,31 @@ internal sealed class AsyncItemCancellationSource : CancellationTokenSource
 ///     <see cref="AsyncConcurrencyStrategy{TInput,TState}" />) and the engine that
 ///     runs it (
 ///     <see cref="AsyncMapExecutionManager{TInput,TResult,TStrategyInput}" />).
-///     Its only purpose is to hold the small data types that the two parts send to
-///     each other:
-///     <see cref="AsyncQueuedItem{TInput}" />, <see cref="AsyncToStart{TInput}" />
-///     , <see cref="AsyncOutcome{TResult}" />,
-///     <see cref="AsyncStrategyStep{TInput,TState}" />, and
-///     <see cref="AsyncStrategyResult{TInput,TState}" />. They are nested types here, and
-///     not public top-level types. One class is not a subtype of the other.
-///     Without this shared base, one part or the two parts must make these types
-///     fully public to name them. With this base, the two parts get them through
-///     usual inheritance, and the types stay off the public surface of the
-///     library. Only code in this assembly, and code that subclasses
-///     <see cref="AsyncConcurrencyStrategy{TInput,TState}" /> to write a custom
-///     strategy, can see them. This base is not generic, because TInput and
-///     TResult belong to the nested types that use them, and not to each user of
-///     this base.
+///     It holds <see cref="IStateManager{TInput}" />, <c>AsyncOutcome</c>, and the
+///     other internal types that the two parts share.
 /// </summary>
+/// <remarks>
+///     <para>
+///         The data types that a strategy reads and returns are public types of
+///         this namespace, and are not in this class:
+///         <see cref="AsyncQueuedItem{TInput}" />, <see cref="AsyncToStart{TInput}" />,
+///         <see cref="AsyncTrackedItem{TInput}" />, <see cref="AsyncCompletion" />,
+///         <see cref="AsyncStrategyStep{TInput,TState}" />, and
+///         <see cref="AsyncStrategyResult{TInput,TState}" />. A custom strategy
+///         keeps an item in its state, and its state type is a type argument of
+///         the base class of the strategy. A type argument in a base clause must
+///         be visible where the subclass is declared, and a protected type is not
+///         visible there. Thus, a protected type gives CS0122 for a state that
+///         holds an item.
+///     </para>
+///     <para>
+///         Only this assembly can make an item or a tracked item, because their
+///         constructors are internal. A strategy makes the steps, the results, and
+///         the values to start. This base is not generic, because
+///         TInput and TResult belong to the nested types that use them, and not to
+///         each user of this base.
+///     </para>
+/// </remarks>
 [PublicAPI]
 public abstract class AsyncMapBase
 {
@@ -586,345 +718,6 @@ public abstract class AsyncMapBase
     // external subclass of that type does not call this constructor.
     internal AsyncMapBase()
     {
-    }
-
-    /// <summary>
-    ///     A value that a MapAsync pipeline tracks, from its admission until its
-    ///     promotion, its end, or its cancellation. It is also the one object that
-    ///     identifies the value in <see cref="AsyncToStart{TInput}" /> and in
-    ///     <see cref="AsyncConcurrencyStrategy{TInput,TState}.OnCompleted" />. It is
-    ///     opaque. A strategy can keep one, usually in the state of its call, to
-    ///     promote it after this or to identify it again at its end, and can read its
-    ///     Value. A strategy cannot make one, because the constructor is internal and
-    ///     the class is sealed. Thus, each instance comes from an
-    ///     <see cref="AsyncConcurrencyStrategy{TInput,TState}.Admit" /> call. A
-    ///     strategy always receives the same instance that it got before. Thus,
-    ///     ReferenceEquals, or ==, is sufficient to identify an admitted value in its
-    ///     state. An equal <see cref="Id" /> gives the same answer. The SwitchLatest
-    ///     strategy in the library compares the Id.
-    /// </summary>
-    [PublicAPI]
-    protected internal sealed class AsyncQueuedItem<TInput>
-    {
-        private readonly Action<Exception> reportCancelFailure;
-
-        // The id of the transaction that asked for a cancel of this item, and zero for none. That
-        // cancel is a posted action of the transaction, thus the record of the source does not show
-        // it before the commit. The pipeline reads this field in that transaction. A transaction
-        // that fails keeps its id here, and no subsequent transaction has that id.
-        private long cancelAskedIn;
-
-        internal AsyncQueuedItem(
-            Guid id,
-            TInput value,
-            AsyncItemCancellationSource cancellation,
-            Action<Exception> reportCancelFailure)
-        {
-            this.Id = id;
-            this.Value = value;
-            this.Cancellation = cancellation;
-            this.reportCancelFailure = reportCancelFailure;
-        }
-
-        /// <summary>
-        ///     The identity of this item. The pipeline assigns it at the admission, and no
-        ///     other admitted value has it. An equal ID means the same tracked value.
-        /// </summary>
-        public Guid Id { get; }
-
-        /// <summary>The value of this item at its admission.</summary>
-        public TInput Value { get; }
-
-        /// <summary>
-        ///     The source of the cancellation of this item, with the record of a cancel
-        ///     that committed. <see cref="Cancel" /> cancels this source, and the
-        ///     execution engine gives its token to the operation. A token from the
-        ///     strategy is linked with it. It is
-        ///     internal, because a strategy cancels through <see cref="Cancel" /> and
-        ///     does not use this field.
-        /// </summary>
-        internal AsyncItemCancellationSource Cancellation { get; }
-
-        /// <summary>
-        ///     Cancels this tracked item. It is the mechanism of a cancelAll stream and of
-        ///     a cancelMatching stream, and a strategy can use it for its own schedule.
-        ///     For example, SwitchLatest replaces its previous run with it. It operates on
-        ///     an item with the Queued status and on an item with the Running status. The
-        ///     pipeline does not start a Queued item at its turn, and a Running operation
-        ///     stops only if it monitors the CancellationToken that it got. In each
-        ///     condition the item ends as Canceled, thus
-        ///     <see cref="AsyncConcurrencyStrategy{TInput,TState}.OnCanceled" /> runs for
-        ///     it and can start the next operation.
-        ///     A call on an item that ended, on an item that a previous call canceled, or
-        ///     on an item at its end is safe. Those calls do nothing and are not errors,
-        ///     thus a strategy with a stale reference does not monitor the time when an
-        ///     item stops being cancellable.
-        /// </summary>
-        /// <remarks>
-        ///     <para>
-        ///         A cancellation is an effect out of the graph. Thus, where a transaction
-        ///         is open on this thread, the cancel waits for the commit of that
-        ///         transaction, and a transaction that fails cancels nothing. A strategy
-        ///         calls this from Admit, OnCompleted, or OnCanceled, and each of those
-        ///         runs in a transaction. The pipeline records the cancel after the
-        ///         commit, before a transaction on a different thread can start. From
-        ///         that transaction, the item does not start and does not publish. The
-        ///         token of the item changes after the release of the lock. Thus, the
-        ///         code that the callbacks of the token run has no transaction open.
-        ///     </para>
-        ///     <para>
-        ///         A callback on the token can throw. After a commit, that throw has no
-        ///         caller, and it goes to handleException. With no transaction open, the
-        ///         cancel runs immediately, and the throw goes to the caller.
-        ///     </para>
-        /// </remarks>
-        public void Cancel()
-        {
-            TransactionInternal? current = TransactionInternal.GetCurrentTransaction();
-
-            if (current is null)
-            {
-                this.CancelNow();
-
-                return;
-            }
-
-            this.cancelAskedIn = current.Id;
-            TransactionInternal.PostImpl(action: static item => item.CommitTheCancel(), state: this);
-        }
-
-        /// <summary>
-        ///     Tells you if a cancellation holds this item: one that committed, or one
-        ///     that the transaction on this thread asked for.
-        /// </summary>
-        internal bool IsCancelAsked()
-        {
-            if (this.Cancellation.IsCancelCommitted)
-            {
-                return true;
-            }
-
-            if (this.cancelAskedIn == 0)
-            {
-                return false;
-            }
-
-            TransactionInternal? current = TransactionInternal.GetCurrentTransaction();
-
-            return current != null && current.Id == this.cancelAskedIn;
-        }
-
-        // The cancel with no transaction open. It does not get the lock, because it must not wait
-        // for a transaction on a different thread. A flush on a different thread reads the record
-        // before this write or after it. Thus, the item publishes, or it ends as Canceled.
-        //
-        // The execution engine disposes the source of an item at its end, thus a stale reference
-        // can come here after that disposal. CancelOnce does nothing then.
-        private void CancelNow()
-        {
-            this.Cancellation.CommitCancel();
-            this.Cancellation.CancelOnce();
-        }
-
-        // The posted action of Cancel. It runs after the commit, while the transaction holds the
-        // lock, thus no transaction on a different thread comes between the commit and the record.
-        // The source cancels after the release of the lock. See AsyncItemCancellationSource.
-        private void CommitTheCancel()
-        {
-            this.Cancellation.CommitCancel();
-            TransactionInternal.AfterReleaseImpl(this.CancelAfterTheRelease);
-        }
-
-        // The transaction that asked for the cancel is complete, thus a throw from a callback of the
-        // token has no caller. The callbacks are the code of a user. See RunUserCode.
-        private void CancelAfterTheRelease()
-        {
-            try
-            {
-                AsyncMapTrampoline.RunUserCode(
-                    code: static cancellation =>
-                    {
-                        cancellation.CancelOnce();
-
-                        return UnitInternal.Value;
-                    },
-                    state: this.Cancellation);
-            }
-            catch (Exception failure)
-            {
-                this.reportCancelFailure(failure);
-            }
-        }
-    }
-
-    /// <summary>A tracked item to start now, or to promote now from Queued to Running.</summary>
-    /// <remarks>
-    ///     A list of these names each item one time at the most, and only an item
-    ///     that the pipeline tracks with the Queued status. The engine throws
-    ///     InvalidOperationException for a list that does not obey this rule. The
-    ///     transaction of that call then fails, and no item of that list starts.
-    /// </remarks>
-    [PublicAPI]
-    protected internal sealed class AsyncToStart<TInput>
-    {
-        /// <summary>An empty list of items to start, for a decision that starts no items.</summary>
-        public static readonly IReadOnlyList<AsyncToStart<TInput>> None = [];
-
-        /// <exception cref="ArgumentNullException"><paramref name="item" /> is null.</exception>
-        public AsyncToStart(AsyncQueuedItem<TInput> item, CancellationToken strategyToken = default)
-        {
-            this.Item = item ?? throw new ArgumentNullException(nameof(item));
-            this.StrategyToken = strategyToken;
-        }
-
-        /// <summary>
-        ///     The admitted item to start or to promote. It comes from a previous Admit
-        ///     call.
-        /// </summary>
-        public AsyncQueuedItem<TInput> Item { get; }
-
-        /// <summary>
-        ///     An optional second cancellation source to link into this run, with the
-        ///     source of the item. It is not necessary to cancel an item that the strategy
-        ///     controls, because <see cref="AsyncQueuedItem{TInput}.Cancel" /> does that.
-        ///     Use this to attach a run to an external source: a timeout for one
-        ///     operation, an ambient operation token, or a shared token for a batch of
-        ///     work. At each other time, keep the default.
-        /// </summary>
-        public CancellationToken StrategyToken { get; }
-    }
-
-    /// <summary>
-    ///     One item that a MapAsync pipeline tracks now, with its status. A strategy
-    ///     reads a list of these for the queue of the pipeline. See
-    ///     <see cref="AsyncConcurrencyStrategy{TInput,TState}.Admit" /> and
-    ///     <see cref="AsyncConcurrencyStrategy{TInput,TState}.OnCompleted" />.
-    /// </summary>
-    /// <typeparam name="TInput">The input type of the strategy.</typeparam>
-    [PublicAPI]
-    protected internal sealed class AsyncTrackedItem<TInput>
-    {
-        internal AsyncTrackedItem(AsyncQueuedItem<TInput> item, AsyncItemStatus status)
-        {
-            this.Item = item;
-            this.Status = status;
-        }
-
-        /// <summary>
-        ///     The item, as the strategy received it at its admission. It is the same
-        ///     instance, thus ReferenceEquals recognizes it, Id recognizes it, and Cancel
-        ///     on it cancels this item.
-        /// </summary>
-        public AsyncQueuedItem<TInput> Item { get; }
-
-        /// <summary>The status of this item now: Queued, or Running.</summary>
-        public AsyncItemStatus Status { get; }
-
-        internal AsyncTrackedItem<TInput> WithStatus(AsyncItemStatus status) => new(item: this.Item, status: status);
-    }
-
-    /// <summary>
-    ///     How an item ended, which is what a strategy reads. It carries no result
-    ///     value: the pipeline makes the result of a MapAsync operation after the
-    ///     strategy decides, and only for an item that it publishes. See
-    ///     <see cref="ResultFactory{TResult}.Construct" />. A value here thus obliges
-    ///     the pipeline to make each result, also the results that no code reads.
-    ///     <para>
-    ///         Succeeded says that the operation returned. The pipeline publishes an
-    ///         error for such an item when the function that makes the result throws.
-    ///     </para>
-    ///     <para>
-    ///         A cancellation is not one of these ends. It goes to
-    ///         <see cref="AsyncConcurrencyStrategy{TInput,TState}.OnCanceled" />,
-    ///         which reads the items alone, because a canceled end carries nothing to
-    ///         read.
-    ///     </para>
-    /// </summary>
-    [PublicAPI]
-    protected internal sealed class AsyncCompletion
-    {
-        /// <summary>
-        ///     The exception from the operation when <see cref="kind" /> is Failed, and
-        ///     null at each other time.
-        /// </summary>
-        private readonly Exception? error;
-
-        // Match is the only path to the data, as it is for AsyncOutcome below. Thus, a strategy
-        // cannot read the error and also ignore the end that has none.
-        private readonly AsyncCompletionKind kind;
-
-        private AsyncCompletion(AsyncCompletionKind kind, Exception? error)
-        {
-            this.kind = kind;
-            this.error = error;
-        }
-
-        /// <summary>Runs the handler for the end of this item, and returns its value.</summary>
-        /// <typeparam name="T">The type that each handler returns.</typeparam>
-        /// <param name="onSucceeded">Handles an operation that returned.</param>
-        /// <param name="onFailed">
-        ///     Handles a run with an error, with the exception from the
-        ///     operation.
-        /// </param>
-        /// <returns>The value that the handler returned.</returns>
-        public T Match<T>(
-            [InstantHandle] Func<T> onSucceeded,
-            [InstantHandle] Func<Exception, T> onFailed) =>
-            this.kind switch
-            {
-                AsyncCompletionKind.Succeeded => onSucceeded(),
-                // ReSharper disable once NullableWarningSuppressionIsUsed - This object can only be constructed with
-                // kind being AsyncCompletionKind.Failed when it sets this.error to a non-null value.
-                AsyncCompletionKind.Failed => onFailed(this.error!),
-                _ => throw new InvalidOperationException("Unknown value for kind.")
-            };
-
-        /// <summary>
-        ///     Runs the handler for the end of this item. The two handlers are
-        ///     necessary, as they are for <see cref="Match{T}" />. Thus, a strategy
-        ///     cannot read one end and ignore the other.
-        /// </summary>
-        /// <param name="onSucceeded">Handles an operation that returned.</param>
-        /// <param name="onFailed">
-        ///     Handles a run with an error, with the exception from the operation.
-        /// </param>
-        public void MatchVoid(
-            [InstantHandle] Action onSucceeded,
-            [InstantHandle] Action<Exception> onFailed)
-        {
-            switch (this.kind)
-            {
-                case AsyncCompletionKind.Succeeded:
-                    onSucceeded();
-                    break;
-                case AsyncCompletionKind.Failed:
-                    // ReSharper disable once NullableWarningSuppressionIsUsed - This object can only be constructed with
-                    // kind being AsyncCompletionKind.Failed when it sets this.error to a non-null value.
-                    onFailed(this.error!);
-                    break;
-                default:
-                    throw new InvalidOperationException("Unknown value for kind.");
-            }
-        }
-
-        /// <summary>Builds a Succeeded end, for an operation that returned.</summary>
-        public static AsyncCompletion Succeeded() => new(kind: AsyncCompletionKind.Succeeded, error: null);
-
-        /// <summary>Builds a Failed end with the exception from the operation.</summary>
-        public static AsyncCompletion Failed(Exception error) => new(kind: AsyncCompletionKind.Failed, error: error);
-
-        /// <summary>The two ends that a strategy can publish.</summary>
-        private enum AsyncCompletionKind
-        {
-            /// <summary>The operation returned.</summary>
-            Succeeded,
-
-            /// <summary>
-            ///     The operation threw an exception. See
-            ///     <see cref="AsyncCompletion.error" />.
-            /// </summary>
-            Failed
-        }
     }
 
     /// <summary>
@@ -1024,92 +817,6 @@ public abstract class AsyncMapBase
             /// </summary>
             Canceled
         }
-    }
-
-    /// <summary>
-    ///     The answer of a strategy for a new value, or for a cancellation. It holds
-    ///     the state of the strategy after the call and the items to start. It has no
-    ///     publish decision, because an admission and a cancellation publish nothing. See
-    ///     <see cref="AsyncConcurrencyStrategy{TInput,TState}.Admit" /> and
-    ///     <see cref="AsyncConcurrencyStrategy{TInput,TState}.OnCanceled" />.
-    /// </summary>
-    [PublicAPI]
-    protected internal sealed class AsyncStrategyStep<TInput, TState>
-    {
-        /// <summary>Builds the answer of a strategy from its next state and the items to start.</summary>
-        /// <param name="state">
-        ///     The state of the strategy after this call. The pipeline gives it to the
-        ///     next call. Give the state that this call got where nothing changes.
-        /// </param>
-        /// <param name="start">
-        ///     Tracked items to start now, or to promote now. Give
-        ///     <see cref="AsyncToStart{TInput}.None" /> for no items.
-        /// </param>
-        /// <exception cref="ArgumentNullException"><paramref name="start" /> is null.</exception>
-        public AsyncStrategyStep(TState state, IReadOnlyList<AsyncToStart<TInput>> start)
-        {
-            // A custom strategy makes this object. A null here fails in the engine, and the
-            // message there names nothing that the author of that strategy can act on.
-            this.State = state;
-            this.Start = start ?? throw new ArgumentNullException(nameof(start));
-        }
-
-        /// <summary>The state of the strategy after this call.</summary>
-        public TState State { get; }
-
-        /// <summary>
-        ///     Tracked items to start now, or to promote now, because of this
-        ///     decision.
-        /// </summary>
-        public IReadOnlyList<AsyncToStart<TInput>> Start { get; }
-    }
-
-    /// <summary>
-    ///     The answer of a strategy for one end that can send. It holds the state of
-    ///     the strategy after the call, the publish decision for that outcome, and the
-    ///     items to start next. A cancellation has no such answer, because it
-    ///     publishes nothing. See
-    ///     <see cref="AsyncConcurrencyStrategy{TInput,TState}.OnCanceled" />, which
-    ///     gives an <see cref="AsyncStrategyStep{TInput,TState}" />.
-    /// </summary>
-    [PublicAPI]
-    protected internal sealed class AsyncStrategyResult<TInput, TState>
-    {
-        /// <summary>Builds the answer of a strategy from its next state and its two decisions.</summary>
-        /// <param name="state">
-        ///     The state of the strategy after this call. The pipeline gives it to the
-        ///     next call. Give the state that this call got where nothing changes.
-        /// </param>
-        /// <param name="publish">
-        ///     True when the pipeline sends the outcome that ended now to the results or
-        ///     to the errors. False is the same as a cancellation for a caller: the
-        ///     pipeline sends nothing for that item.
-        /// </param>
-        /// <param name="next">
-        ///     Tracked items to start now, or to promote now. Give
-        ///     <see cref="AsyncToStart{TInput}.None" /> for no items.
-        /// </param>
-        /// <exception cref="ArgumentNullException"><paramref name="next" /> is null.</exception>
-        public AsyncStrategyResult(TState state, bool publish, IReadOnlyList<AsyncToStart<TInput>> next)
-        {
-            // A custom strategy makes this object. A null here fails in the engine, and the
-            // message there names nothing that the author of that strategy can act on.
-            this.State = state;
-            this.Publish = publish;
-            this.Next = next ?? throw new ArgumentNullException(nameof(next));
-        }
-
-        /// <summary>The state of the strategy after this call.</summary>
-        public TState State { get; }
-
-        /// <summary>True when the pipeline sends the outcome that ended now.</summary>
-        public bool Publish { get; }
-
-        /// <summary>
-        ///     Tracked items to start now, or to promote now, because of this
-        ///     decision.
-        /// </summary>
-        public IReadOnlyList<AsyncToStart<TInput>> Next { get; }
     }
 
     /// <summary>
@@ -1277,6 +984,431 @@ public abstract class AsyncMapBase
 }
 
 /// <summary>
+///     A value that a MapAsync pipeline tracks, from its admission until its
+///     promotion, its end, or its cancellation. It is also the one object that
+///     identifies the value in <see cref="AsyncToStart{TInput}" /> and in
+///     <see cref="AsyncConcurrencyStrategy{TInput,TState}.OnCompleted" />. It is
+///     opaque. A strategy can keep one, usually in the state of its call, to
+///     promote it after this or to identify it again at its end, and can read its
+///     Value. A strategy cannot make one, because the constructor is internal and
+///     the class is sealed. Thus, each instance comes from an
+///     <see cref="AsyncConcurrencyStrategy{TInput,TState}.Admit" /> call. A
+///     strategy always receives the same instance that it got before. Thus,
+///     ReferenceEquals, or ==, is sufficient to identify an admitted value in its
+///     state. An equal <see cref="Id" /> gives the same answer. The SwitchLatest
+///     strategy in the library compares the Id.
+/// </summary>
+[PublicAPI]
+public sealed class AsyncQueuedItem<TInput>
+{
+    private readonly Action<Exception> reportCancelFailure;
+
+    // The id of the transaction that asked for a cancel of this item, and zero for none. That
+    // cancel is a posted action of the transaction, thus the record of the source does not show
+    // it before the commit. The pipeline reads this field in that transaction. A transaction
+    // that fails keeps its id here, and no subsequent transaction has that id.
+    private long cancelAskedIn;
+
+    internal AsyncQueuedItem(
+        Guid id,
+        TInput value,
+        AsyncItemCancellationSource cancellation,
+        Action<Exception> reportCancelFailure)
+    {
+        this.Id = id;
+        this.Value = value;
+        this.Cancellation = cancellation;
+        this.reportCancelFailure = reportCancelFailure;
+    }
+
+    /// <summary>
+    ///     The identity of this item. The pipeline assigns it at the admission, and no
+    ///     other admitted value has it. An equal ID means the same tracked value.
+    /// </summary>
+    public Guid Id { get; }
+
+    /// <summary>The value of this item at its admission.</summary>
+    public TInput Value { get; }
+
+    /// <summary>
+    ///     The source of the cancellation of this item, with the record of a cancel
+    ///     that committed. <see cref="Cancel" /> cancels this source, and the
+    ///     execution engine gives its token to the operation. A token from the
+    ///     strategy is linked with it. It is
+    ///     internal, because a strategy cancels through <see cref="Cancel" /> and
+    ///     does not use this field.
+    /// </summary>
+    internal AsyncItemCancellationSource Cancellation { get; }
+
+    /// <summary>
+    ///     Cancels this tracked item. It is the mechanism of a cancelAll stream and of
+    ///     a cancelMatching stream, and a strategy can use it for its own schedule.
+    ///     For example, SwitchLatest replaces its previous run with it. It operates on
+    ///     an item with the Queued status and on an item with the Running status. The
+    ///     pipeline does not start a Queued item at its turn, and a Running operation
+    ///     stops only if it monitors the CancellationToken that it got. In each
+    ///     condition the item ends as Canceled, thus
+    ///     <see cref="AsyncConcurrencyStrategy{TInput,TState}.OnCanceled" /> runs for
+    ///     it and can start the next operation.
+    ///     A call on an item that ended, on an item that a previous call canceled, or
+    ///     on an item at its end is safe. Those calls do nothing and are not errors,
+    ///     thus a strategy with a stale reference does not monitor the time when an
+    ///     item stops being cancellable.
+    /// </summary>
+    /// <remarks>
+    ///     <para>
+    ///         A cancellation is an effect out of the graph. Thus, where a transaction
+    ///         is open on this thread, the cancel waits for the commit of that
+    ///         transaction, and a transaction that fails cancels nothing. A strategy
+    ///         calls this from Admit, OnCompleted, or OnCanceled, and each of those
+    ///         runs in a transaction. The pipeline records the cancel after the
+    ///         commit, before a transaction on a different thread can start. From
+    ///         that transaction, the item does not start and does not publish. The
+    ///         token of the item changes after the release of the lock. Thus, the
+    ///         code that the callbacks of the token run has no transaction open.
+    ///     </para>
+    ///     <para>
+    ///         A callback on the token can throw. After a commit, that throw has no
+    ///         caller, and it goes to handleException. With no transaction open, the
+    ///         cancel runs immediately, and the throw goes to the caller.
+    ///     </para>
+    /// </remarks>
+    public void Cancel()
+    {
+        TransactionInternal? current = TransactionInternal.GetCurrentTransaction();
+
+        if (current is null)
+        {
+            this.CancelNow();
+
+            return;
+        }
+
+        this.cancelAskedIn = current.Id;
+        TransactionInternal.PostImpl(action: static item => item.CommitTheCancel(), state: this);
+    }
+
+    /// <summary>
+    ///     Tells you if a cancellation holds this item: one that committed, or one
+    ///     that the transaction on this thread asked for.
+    /// </summary>
+    internal bool IsCancelAsked()
+    {
+        if (this.Cancellation.IsCancelCommitted)
+        {
+            return true;
+        }
+
+        if (this.cancelAskedIn == 0)
+        {
+            return false;
+        }
+
+        TransactionInternal? current = TransactionInternal.GetCurrentTransaction();
+
+        return current != null && current.Id == this.cancelAskedIn;
+    }
+
+    // The cancel with no transaction open. It does not get the lock, because it must not wait
+    // for a transaction on a different thread. A flush on a different thread reads the record
+    // before this write or after it. Thus, the item publishes, or it ends as Canceled.
+    //
+    // The execution engine disposes the source of an item at its end, thus a stale reference
+    // can come here after that disposal. CancelOnce does nothing then.
+    private void CancelNow()
+    {
+        this.Cancellation.CommitCancel();
+        this.Cancellation.CancelOnce();
+    }
+
+    // The posted action of Cancel. It runs after the commit, while the transaction holds the
+    // lock, thus no transaction on a different thread comes between the commit and the record.
+    // The source cancels after the release of the lock. See AsyncItemCancellationSource.
+    private void CommitTheCancel()
+    {
+        this.Cancellation.CommitCancel();
+        TransactionInternal.AfterReleaseImpl(this.CancelAfterTheRelease);
+    }
+
+    // The transaction that asked for the cancel is complete, thus a throw from a callback of the
+    // token has no caller. The callbacks are the code of a user. See RunUserCode.
+    private void CancelAfterTheRelease()
+    {
+        try
+        {
+            AsyncMapTrampoline.RunUserCode(
+                code: static cancellation =>
+                {
+                    cancellation.CancelOnce();
+
+                    return UnitInternal.Value;
+                },
+                state: this.Cancellation);
+        }
+        catch (Exception failure)
+        {
+            this.reportCancelFailure(failure);
+        }
+    }
+}
+
+/// <summary>A tracked item to start now, or to promote now from Queued to Running.</summary>
+/// <remarks>
+///     A list of these names each item one time at the most, and only an item
+///     that the pipeline tracks with the Queued status. The engine throws
+///     InvalidOperationException for a list that does not obey this rule. The
+///     transaction of that call then fails, and no item of that list starts.
+/// </remarks>
+[PublicAPI]
+public sealed class AsyncToStart<TInput>
+{
+    /// <summary>An empty list of items to start, for a decision that starts no items.</summary>
+    public static readonly IReadOnlyList<AsyncToStart<TInput>> None = [];
+
+    /// <exception cref="ArgumentNullException"><paramref name="item" /> is null.</exception>
+    public AsyncToStart(AsyncQueuedItem<TInput> item, CancellationToken strategyToken = default)
+    {
+        this.Item = item ?? throw new ArgumentNullException(nameof(item));
+        this.StrategyToken = strategyToken;
+    }
+
+    /// <summary>
+    ///     The admitted item to start or to promote. It comes from a previous Admit
+    ///     call.
+    /// </summary>
+    public AsyncQueuedItem<TInput> Item { get; }
+
+    /// <summary>
+    ///     An optional second cancellation source to link into this run, with the
+    ///     source of the item. It is not necessary to cancel an item that the strategy
+    ///     controls, because <see cref="AsyncQueuedItem{TInput}.Cancel" /> does that.
+    ///     Use this to attach a run to an external source: a timeout for one
+    ///     operation, an ambient operation token, or a shared token for a batch of
+    ///     work. At each other time, keep the default.
+    /// </summary>
+    public CancellationToken StrategyToken { get; }
+}
+
+/// <summary>
+///     One item that a MapAsync pipeline tracks now, with its status. A strategy
+///     reads a list of these for the queue of the pipeline. See
+///     <see cref="AsyncConcurrencyStrategy{TInput,TState}.Admit" /> and
+///     <see cref="AsyncConcurrencyStrategy{TInput,TState}.OnCompleted" />.
+/// </summary>
+/// <typeparam name="TInput">The input type of the strategy.</typeparam>
+[PublicAPI]
+public sealed class AsyncTrackedItem<TInput>
+{
+    internal AsyncTrackedItem(AsyncQueuedItem<TInput> item, AsyncItemStatus status)
+    {
+        this.Item = item;
+        this.Status = status;
+    }
+
+    /// <summary>
+    ///     The item, as the strategy received it at its admission. It is the same
+    ///     instance, thus ReferenceEquals recognizes it, Id recognizes it, and Cancel
+    ///     on it cancels this item.
+    /// </summary>
+    public AsyncQueuedItem<TInput> Item { get; }
+
+    /// <summary>The status of this item now: Queued, or Running.</summary>
+    public AsyncItemStatus Status { get; }
+
+    internal AsyncTrackedItem<TInput> WithStatus(AsyncItemStatus status) => new(item: this.Item, status: status);
+}
+
+/// <summary>
+///     How an item ended, which is what a strategy reads. It carries no result
+///     value: the pipeline makes the result of a MapAsync operation after the
+///     strategy decides, and only for an item that it publishes. See
+///     <see cref="ResultFactory{TResult}.Construct" />. A value here thus obliges
+///     the pipeline to make each result, also the results that no code reads.
+///     <para>
+///         Succeeded says that the operation returned. The pipeline publishes an
+///         error for such an item when the function that makes the result throws.
+///     </para>
+///     <para>
+///         A cancellation is not one of these ends. It goes to
+///         <see cref="AsyncConcurrencyStrategy{TInput,TState}.OnCanceled" />,
+///         which reads the items alone, because a canceled end carries nothing to
+///         read.
+///     </para>
+/// </summary>
+[PublicAPI]
+public sealed class AsyncCompletion
+{
+    /// <summary>
+    ///     The exception from the operation when <see cref="kind" /> is Failed, and
+    ///     null at each other time.
+    /// </summary>
+    private readonly Exception? error;
+
+    // Match is the only path to the data, as it is for AsyncOutcome below. Thus, a strategy
+    // cannot read the error and also ignore the end that has none.
+    private readonly AsyncCompletionKind kind;
+
+    private AsyncCompletion(AsyncCompletionKind kind, Exception? error)
+    {
+        this.kind = kind;
+        this.error = error;
+    }
+
+    /// <summary>Runs the handler for the end of this item, and returns its value.</summary>
+    /// <typeparam name="T">The type that each handler returns.</typeparam>
+    /// <param name="onSucceeded">Handles an operation that returned.</param>
+    /// <param name="onFailed">
+    ///     Handles a run with an error, with the exception from the
+    ///     operation.
+    /// </param>
+    /// <returns>The value that the handler returned.</returns>
+    public T Match<T>(
+        [InstantHandle] Func<T> onSucceeded,
+        [InstantHandle] Func<Exception, T> onFailed) =>
+        this.kind switch
+        {
+            AsyncCompletionKind.Succeeded => onSucceeded(),
+            // ReSharper disable once NullableWarningSuppressionIsUsed - This object can only be constructed with
+            // kind being AsyncCompletionKind.Failed when it sets this.error to a non-null value.
+            AsyncCompletionKind.Failed => onFailed(this.error!),
+            _ => throw new InvalidOperationException("Unknown value for kind.")
+        };
+
+    /// <summary>
+    ///     Runs the handler for the end of this item. The two handlers are
+    ///     necessary, as they are for <see cref="Match{T}" />. Thus, a strategy
+    ///     cannot read one end and ignore the other.
+    /// </summary>
+    /// <param name="onSucceeded">Handles an operation that returned.</param>
+    /// <param name="onFailed">
+    ///     Handles a run with an error, with the exception from the operation.
+    /// </param>
+    public void MatchVoid(
+        [InstantHandle] Action onSucceeded,
+        [InstantHandle] Action<Exception> onFailed)
+    {
+        switch (this.kind)
+        {
+            case AsyncCompletionKind.Succeeded:
+                onSucceeded();
+                break;
+            case AsyncCompletionKind.Failed:
+                // ReSharper disable once NullableWarningSuppressionIsUsed - This object can only be constructed with
+                // kind being AsyncCompletionKind.Failed when it sets this.error to a non-null value.
+                onFailed(this.error!);
+                break;
+            default:
+                throw new InvalidOperationException("Unknown value for kind.");
+        }
+    }
+
+    /// <summary>Builds a Succeeded end, for an operation that returned.</summary>
+    public static AsyncCompletion Succeeded() => new(kind: AsyncCompletionKind.Succeeded, error: null);
+
+    /// <summary>Builds a Failed end with the exception from the operation.</summary>
+    public static AsyncCompletion Failed(Exception error) => new(kind: AsyncCompletionKind.Failed, error: error);
+
+    /// <summary>The two ends that a strategy can publish.</summary>
+    private enum AsyncCompletionKind
+    {
+        /// <summary>The operation returned.</summary>
+        Succeeded,
+
+        /// <summary>
+        ///     The operation threw an exception. See
+        ///     <see cref="AsyncCompletion.error" />.
+        /// </summary>
+        Failed
+    }
+}
+
+/// <summary>
+///     The answer of a strategy for a new value, or for a cancellation. It holds
+///     the state of the strategy after the call and the items to start. It has no
+///     publish decision, because an admission and a cancellation publish nothing. See
+///     <see cref="AsyncConcurrencyStrategy{TInput,TState}.Admit" /> and
+///     <see cref="AsyncConcurrencyStrategy{TInput,TState}.OnCanceled" />.
+/// </summary>
+[PublicAPI]
+public sealed class AsyncStrategyStep<TInput, TState>
+{
+    /// <summary>Builds the answer of a strategy from its next state and the items to start.</summary>
+    /// <param name="state">
+    ///     The state of the strategy after this call. The pipeline gives it to the
+    ///     next call. Give the state that this call got where nothing changes.
+    /// </param>
+    /// <param name="start">
+    ///     Tracked items to start now, or to promote now. Give
+    ///     <see cref="AsyncToStart{TInput}.None" /> for no items.
+    /// </param>
+    /// <exception cref="ArgumentNullException"><paramref name="start" /> is null.</exception>
+    public AsyncStrategyStep(TState state, IReadOnlyList<AsyncToStart<TInput>> start)
+    {
+        // A custom strategy makes this object. A null here fails in the engine, and the
+        // message there names nothing that the author of that strategy can act on.
+        this.State = state;
+        this.Start = start ?? throw new ArgumentNullException(nameof(start));
+    }
+
+    /// <summary>The state of the strategy after this call.</summary>
+    public TState State { get; }
+
+    /// <summary>
+    ///     Tracked items to start now, or to promote now, because of this
+    ///     decision.
+    /// </summary>
+    public IReadOnlyList<AsyncToStart<TInput>> Start { get; }
+}
+
+/// <summary>
+///     The answer of a strategy for one end that can send. It holds the state of
+///     the strategy after the call, the publish decision for that outcome, and the
+///     items to start next. A cancellation has no such answer, because it
+///     publishes nothing. See
+///     <see cref="AsyncConcurrencyStrategy{TInput,TState}.OnCanceled" />, which
+///     gives an <see cref="AsyncStrategyStep{TInput,TState}" />.
+/// </summary>
+[PublicAPI]
+public sealed class AsyncStrategyResult<TInput, TState>
+{
+    /// <summary>Builds the answer of a strategy from its next state and its two decisions.</summary>
+    /// <param name="state">
+    ///     The state of the strategy after this call. The pipeline gives it to the
+    ///     next call. Give the state that this call got where nothing changes.
+    /// </param>
+    /// <param name="publish">
+    ///     True when the pipeline sends the outcome that ended now to the results or
+    ///     to the errors. False is the same as a cancellation for a caller: the
+    ///     pipeline sends nothing for that item.
+    /// </param>
+    /// <param name="next">
+    ///     Tracked items to start now, or to promote now. Give
+    ///     <see cref="AsyncToStart{TInput}.None" /> for no items.
+    /// </param>
+    /// <exception cref="ArgumentNullException"><paramref name="next" /> is null.</exception>
+    public AsyncStrategyResult(TState state, bool publish, IReadOnlyList<AsyncToStart<TInput>> next)
+    {
+        // A custom strategy makes this object. A null here fails in the engine, and the
+        // message there names nothing that the author of that strategy can act on.
+        this.State = state;
+        this.Publish = publish;
+        this.Next = next ?? throw new ArgumentNullException(nameof(next));
+    }
+
+    /// <summary>The state of the strategy after this call.</summary>
+    public TState State { get; }
+
+    /// <summary>True when the pipeline sends the outcome that ended now.</summary>
+    public bool Publish { get; }
+
+    /// <summary>
+    ///     Tracked items to start now, or to promote now, because of this
+    ///     decision.
+    /// </summary>
+    public IReadOnlyList<AsyncToStart<TInput>> Next { get; }
+}
+
+/// <summary>
 ///     The one internal entry point for the public MapAsync surface of each
 ///     language wrapper. It connects an impure asynchronous operation to the FRP
 ///     graph. It listens on a Stream&lt;TInput&gt;, runs an async operation for
@@ -1361,6 +1493,11 @@ internal static class AsyncStreamUtility
     ///     <paramref name="cancelOnDispose" /> stop work that started. An operation
     ///     that ignores the token continues to its end, and the cancellation then only
     ///     stops the publication of its result. There is no overload with no token.
+    ///     An item that starts at its admission starts on the thread that sent its
+    ///     input. An item that waits starts on the thread that ended an earlier item,
+    ///     usually a thread of the pool. Thus, the operation must not depend on a
+    ///     synchronization context that it captured, and must move work to a different
+    ///     thread itself.
     /// </param>
     /// <param name="strategy">
     ///     The control of requests that overlap. A strategy instance holds no state of
@@ -1382,8 +1519,8 @@ internal static class AsyncStreamUtility
     /// </param>
     /// <param name="cancelMatching">
     ///     This is optional. Each send cancels the tracked operations, Queued or
-    ///     Running, whose input value is in the collection of that send. This uses the
-    ///     default equality comparer for TInput. The limits of
+    ///     Running, whose input value is in the collection of that send, as
+    ///     <paramref name="cancelMatchingComparer" /> compares them. The limits of
     ///     <paramref name="cancelAll" /> also apply here.
     /// </param>
     /// <param name="cancelOnDispose">
@@ -1399,6 +1536,13 @@ internal static class AsyncStreamUtility
     ///     usually not important, because the pipeline never publishes a canceled
     ///     outcome and an operation that obeys its token makes none. An operation that
     ///     ignores its token makes one, and with false that output is the purpose.
+    /// </param>
+    /// <param name="cancelMatchingComparer">
+    ///     This is optional. It compares a value of
+    ///     <paramref name="cancelMatching" /> with the input of each tracked
+    ///     operation. The default is <see cref="EqualityComparer{TInput}.Default" />.
+    ///     It is code of the caller, and it runs in the transaction of the send. A
+    ///     throw from it fails that transaction and cancels nothing.
     /// </param>
     /// <returns>
     ///     An <see cref="AsyncMapStatus{TInput}" />. IsRunning is a Cell&lt;bool&gt;
@@ -1425,7 +1569,8 @@ internal static class AsyncStreamUtility
         Func<TInput, TStrategyInput> inputConverter,
         Stream<UnitInternal>? cancelAll = null,
         Stream<IReadOnlyCollection<TInput>>? cancelMatching = null,
-        bool cancelOnDispose = true)
+        bool cancelOnDispose = true,
+        IEqualityComparer<TInput>? cancelMatchingComparer = null)
     {
         ThrowHelper.ThrowIfNull(argument: source, paramName: nameof(source));
         ThrowHelper.ThrowIfNull(argument: results, paramName: nameof(results));
@@ -1445,7 +1590,8 @@ internal static class AsyncStreamUtility
             operation: operation,
             cancelAll: cancelAll,
             cancelMatching: cancelMatching,
-            cancelOnDispose: cancelOnDispose).Attach(source);
+            cancelOnDispose: cancelOnDispose,
+            cancelMatchingComparer: cancelMatchingComparer ?? EqualityComparer<TInput>.Default).Attach(source);
     }
 }
 
@@ -1453,7 +1599,7 @@ internal static class AsyncStreamUtility
 ///     The face of a strategy that is not generic over <c>TState</c>. It is the
 ///     type that
 ///     <see
-///         cref="AsyncStreamUtility.MapAsyncImpl{TInput,TResult,TStrategyInput}(Stream{TInput},StreamSink{TResult},StreamSink{Exception},Action{Exception},MapAsyncDeliveryExceptionFactory,MapAsyncOperation{TInput,TResult},AsyncConcurrencyStrategyBase{TStrategyInput},Func{TInput,TStrategyInput},Stream{UnitInternal},Stream{IReadOnlyCollection{TInput}},bool)" />
+///         cref="AsyncStreamUtility.MapAsyncImpl{TInput,TResult,TStrategyInput}(Stream{TInput},StreamSink{TResult},StreamSink{Exception},Action{Exception},MapAsyncDeliveryExceptionFactory,MapAsyncOperation{TInput,TResult},AsyncConcurrencyStrategyBase{TStrategyInput},Func{TInput,TStrategyInput},Stream{UnitInternal},Stream{IReadOnlyCollection{TInput}},bool,IEqualityComparer{TInput})" />
 ///     and its overloads accept. This keeps the <c>TState</c> of a strategy out of
 ///     each MapAsync signature. A caller and the execution engine see only
 ///     <see cref="AsyncConcurrencyStrategyBase{TInput}" />, and never
@@ -1493,14 +1639,14 @@ public abstract class AsyncConcurrencyStrategyBase<TInput>
 ///     safely, at the same time. The
 ///     execution engine (see
 ///     <see
-///         cref="AsyncStreamUtility.MapAsyncImpl{TInput,TResult,TStrategyInput}(Stream{TInput},StreamSink{TResult},StreamSink{Exception},Action{Exception},MapAsyncDeliveryExceptionFactory,MapAsyncOperation{TInput,TResult},AsyncConcurrencyStrategyBase{TStrategyInput},Func{TInput,TStrategyInput},Stream{UnitInternal},Stream{IReadOnlyCollection{TInput}},bool)" />
+///         cref="AsyncStreamUtility.MapAsyncImpl{TInput,TResult,TStrategyInput}(Stream{TInput},StreamSink{TResult},StreamSink{Exception},Action{Exception},MapAsyncDeliveryExceptionFactory,MapAsyncOperation{TInput,TResult},AsyncConcurrencyStrategyBase{TStrategyInput},Func{TInput,TStrategyInput},Stream{UnitInternal},Stream{IReadOnlyCollection{TInput}},bool,IEqualityComparer{TInput})" />
 ///     ) holds the <typeparamref name="TState" /> of each call, and it is the only
 ///     code that gives that state back to the strategy. <see cref="Admit" /> and
 ///     <see cref="OnCompleted" /> cannot use the result sink, the error sink, or a
 ///     Task, and cannot start a Task. The two methods give a description of the
 ///     necessary operations, and the execution engine does them. The one
 ///     imperative operation is
-///     <see cref="AsyncMapBase.AsyncQueuedItem{TInput}.Cancel" />, which cancels
+///     <see cref="AsyncQueuedItem{TInput}.Cancel" />, which cancels
 ///     an item that the strategy controls. It publishes nothing and starts
 ///     nothing. It goes to the cancellation path of an external cancelAll stream,
 ///     thus the item ends through <see cref="OnCanceled" /> as each other
@@ -1529,7 +1675,7 @@ public abstract class AsyncConcurrencyStrategy<TInput, TState>
     ///     Makes the first scheduling state of one MapAsync call. The engine calls this
     ///     one time for each call. See
     ///     <see
-    ///         cref="AsyncStreamUtility.MapAsyncImpl{TInput,TResult,TStrategyInput}(Stream{TInput},StreamSink{TResult},StreamSink{Exception},Action{Exception},MapAsyncDeliveryExceptionFactory,MapAsyncOperation{TInput,TResult},AsyncConcurrencyStrategyBase{TStrategyInput},Func{TInput,TStrategyInput},Stream{UnitInternal},Stream{IReadOnlyCollection{TInput}},bool)" />
+    ///         cref="AsyncStreamUtility.MapAsyncImpl{TInput,TResult,TStrategyInput}(Stream{TInput},StreamSink{TResult},StreamSink{Exception},Action{Exception},MapAsyncDeliveryExceptionFactory,MapAsyncOperation{TInput,TResult},AsyncConcurrencyStrategyBase{TStrategyInput},Func{TInput,TStrategyInput},Stream{UnitInternal},Stream{IReadOnlyCollection{TInput}},bool,IEqualityComparer{TInput})" />
     ///     Thus, two pipelines with the same strategy instance never read the state of
     ///     the other, also when the two run at the same time.
     /// </summary>
@@ -1539,10 +1685,10 @@ public abstract class AsyncConcurrencyStrategy<TInput, TState>
     ///     Gives the items to start now for a new admitted value, and the state of
     ///     the strategy after that admission. The pipeline tracks that value with the
     ///     Queued status. See
-    ///     <see cref="AsyncMapBase.AsyncQueuedItem{TInput}" />. The engine always
+    ///     <see cref="AsyncQueuedItem{TInput}" />. The engine always
     ///     calls this in a SodaFlow transaction, thus one call at a time reads the
     ///     state. Return an
-    ///     <see cref="AsyncMapBase.AsyncToStart{TInput}" /> with
+    ///     <see cref="AsyncToStart{TInput}" /> with
     ///     <paramref name="incoming" /> to start it immediately. Without that, the
     ///     item keeps the Queued status. To start a Queued item after this, keep
     ///     <paramref name="incoming" /> in the state that this call returns, and not
@@ -1557,7 +1703,7 @@ public abstract class AsyncConcurrencyStrategy<TInput, TState>
     ///         this call returned goes with that transaction, and the next call gets
     ///         the state from before it. A cancel from this call waits for the
     ///         commit, thus a transaction that fails cancels nothing. See
-    ///         <see cref="AsyncMapBase.AsyncQueuedItem{TInput}.Cancel" />.
+    ///         <see cref="AsyncQueuedItem{TInput}.Cancel" />.
     ///     </para>
     /// </summary>
     /// <param name="state">
@@ -1587,9 +1733,9 @@ public abstract class AsyncConcurrencyStrategy<TInput, TState>
     ///     for that outcome, and the tracked items to start. For
     ///     example, the next Queued item can start because of that end. The engine
     ///     always calls this in a SodaFlow transaction, as it calls
-    ///     <see cref="Admit" />. Each <see cref="AsyncMapBase.AsyncToStart{TInput}" />
+    ///     <see cref="Admit" />. Each <see cref="AsyncToStart{TInput}" />
     ///     from this method must contain an
-    ///     <see cref="AsyncMapBase.AsyncQueuedItem{TInput}" /> from a previous
+    ///     <see cref="AsyncQueuedItem{TInput}" /> from a previous
     ///     <see cref="Admit" /> call. There is no path for a value with no admission.
     ///     <para>
     ///         One item, and never two. A stream carries one value for each
@@ -1681,7 +1827,7 @@ public abstract class AsyncConcurrencyStrategy<TInput, TState>
     /// </param>
     /// <returns>
     ///     The state for the next call, and the tracked items to start now, or to
-    ///     promote now. Give <see cref="AsyncMapBase.AsyncToStart{TInput}.None" />
+    ///     promote now. Give <see cref="AsyncToStart{TInput}.None" />
     ///     for no items.
     /// </returns>
     protected internal abstract AsyncStrategyStep<TInput, TState> OnCanceled(
@@ -1974,36 +2120,81 @@ internal static class AsyncConcurrencyStrategyFactory
             IReadOnlyList<AsyncQueuedItem<TInput>> canceled,
             IReadOnlyList<AsyncTrackedItem<TInput>> tracked)
         {
-            // One item starts for each group that becomes free. The items of one call can be in
-            // more than one group, thus this reads the group of each one. A group with two of them
-            // gives one start, because the second test finds the first start in `started`.
-            List<AsyncToStart<TInput>> next = [];
-            List<TGroup> started = [];
+            // One item starts for each group of the canceled items that becomes free. With no
+            // tracked item, no item can start.
+            if (tracked.Count == 0)
+            {
+                return new AsyncStrategyStep<TInput, State>(state: state, start: AsyncToStart<TInput>.None);
+            }
+
+            // Each group of the canceled items, one time each, in the sequence of the canceled
+            // items. The starts keep that sequence.
+            GroupScans scans = new(capacity: canceled.Count, comparer: state.GroupComparer);
 
             // ReSharper disable once ForCanBeConvertedToForeach - Done for performance reasons.
             for (int i = 0; i < canceled.Count; i++)
             {
-                TGroup group = this.getGroup(canceled[i].Value);
-
-                if (started.Exists(other => state.GroupComparer.Equals(x: other, y: group))
-                    || this.IsBusy(tracked: tracked, state: state, group: group))
-                {
-                    continue;
-                }
-
-                AsyncTrackedItem<TInput>? first =
-                    this.FirstQueued(tracked: tracked, state: state, group: group);
-
-                if (first is null)
-                {
-                    continue;
-                }
-
-                started.Add(group);
-                next.Add(new AsyncToStart<TInput>(first.Item));
+                scans.Add(this.getGroup(canceled[i].Value));
             }
 
-            return new AsyncStrategyStep<TInput, State>(state: state, start: next);
+            // One walk of the queue finds, for each of these groups, a running item and the first
+            // item that waits. Before, each canceled item walked the queue two times. Each running
+            // item gives its group, because a running item makes its group busy. An item that
+            // waits gives its group only while a group has no answer. A busy group is a final
+            // answer, thus the walk stops when each group is busy.
+            int open = scans.Count;
+            int free = scans.Count;
+
+            for (int i = 0; i < tracked.Count && free > 0; i++)
+            {
+                AsyncTrackedItem<TInput> item = tracked[i];
+                bool running = item.Status == AsyncItemStatus.Running;
+
+                if (!running && (open == 0 || item.Status != AsyncItemStatus.Queued))
+                {
+                    continue;
+                }
+
+                int index = scans.IndexOf(this.getGroup(item.Item.Value));
+
+                if (index < 0)
+                {
+                    continue;
+                }
+
+                ref GroupScan scan = ref scans[index];
+                bool answered = scan.Busy || scan.First is not null;
+
+                if (running)
+                {
+                    if (!scan.Busy)
+                    {
+                        scan.Busy = true;
+                        free--;
+                    }
+                }
+                else if (scan.First is null)
+                {
+                    scan.First = item;
+                }
+
+                if (!answered)
+                {
+                    open--;
+                }
+            }
+
+            List<AsyncToStart<TInput>>? next = null;
+
+            for (int i = 0; i < scans.Count; i++)
+            {
+                if (scans[i] is { Busy: false, First: { } first })
+                {
+                    (next ??= []).Add(new AsyncToStart<TInput>(first.Item));
+                }
+            }
+
+            return new AsyncStrategyStep<TInput, State>(state: state, start: next ?? AsyncToStart<TInput>.None);
         }
 
         private bool IsBusy(IReadOnlyList<AsyncTrackedItem<TInput>> tracked, State state, TGroup group)
@@ -2041,6 +2232,74 @@ internal static class AsyncConcurrencyStrategyFactory
             return null;
         }
 
+        // What the walk of the queue in OnCanceled found for one group: a running item, and the
+        // first item that waits.
+        private struct GroupScan(in TGroup group)
+        {
+            public readonly TGroup Group = group;
+            public bool Busy;
+            public AsyncTrackedItem<TInput>? First;
+        }
+
+        // The groups of the canceled items of one OnCanceled call, one time each, in the sequence
+        // of their addition. A linear search of a large set of groups costs the square of the
+        // number of groups. Thus, above a small number, a dictionary with the comparer of the
+        // groups finds them.
+        private sealed class GroupScans(in int capacity, in IEqualityComparer<TGroup> comparer)
+        {
+            private const int LinearSearchLimit = 8;
+
+            private readonly IEqualityComparer<TGroup> comparer = comparer;
+            private readonly GroupScan[] scans = new GroupScan[capacity];
+            private Dictionary<TGroup, int>? indexes;
+
+            public int Count { get; private set; }
+
+            public ref GroupScan this[int index] => ref this.scans[index];
+
+            public void Add(TGroup group)
+            {
+                if (this.IndexOf(group) >= 0)
+                {
+                    return;
+                }
+
+                if (this.indexes is null && this.Count == LinearSearchLimit)
+                {
+                    this.indexes = new Dictionary<TGroup, int>(capacity: this.scans.Length, comparer: this.comparer);
+
+                    for (int i = 0; i < this.Count; i++)
+                    {
+                        this.indexes.Add(key: this.scans[i].Group, value: i);
+                    }
+                }
+
+                this.indexes?.Add(key: group, value: this.Count);
+                this.scans[this.Count] = new GroupScan(group);
+                this.Count++;
+            }
+
+            public int IndexOf(TGroup group)
+            {
+                if (this.indexes is not null)
+                {
+                    // ReSharper disable once CanSimplifyDictionaryTryGetValueWithGetValueOrDefault - GetValueOrDefault
+                    // does not exist on net472 and netstandard2.0, and this compiles for them as well.
+                    return this.indexes.TryGetValue(key: group, value: out int index) ? index : -1;
+                }
+
+                for (int i = 0; i < this.Count; i++)
+                {
+                    if (this.comparer.Equals(x: this.scans[i].Group, y: group))
+                    {
+                        return i;
+                    }
+                }
+
+                return -1;
+            }
+        }
+
         /// <summary>
         ///     The comparer for the group keys. This strategy holds no queue: the queue of
         ///     the pipeline holds each item, and a group is a test on that queue. Thus,
@@ -2058,7 +2317,7 @@ internal static class AsyncConcurrencyStrategyFactory
     // transaction fails. Before, the state was an object that this strategy changed, and the
     // strategy registered with the transaction to put its own change back.
     private sealed class SwitchLatestStrategy<TUnit>
-        : AsyncConcurrencyStrategy<TUnit, MaybeInternal<AsyncMapBase.AsyncQueuedItem<TUnit>>>
+        : AsyncConcurrencyStrategy<TUnit, MaybeInternal<AsyncQueuedItem<TUnit>>>
     {
         internal static readonly SwitchLatestStrategy<TUnit> Instance = new();
 
@@ -2346,13 +2605,13 @@ internal static class AsyncMapTrampoline
 ///     and this class does the operations in that answer. This code makes one
 ///     instance for each MapAsync call (see
 ///     <see
-///         cref="AsyncStreamUtility.MapAsyncImpl{TInput,TResult,TStrategyInput}(Stream{TInput},StreamSink{TResult},StreamSink{Exception},Action{Exception},MapAsyncDeliveryExceptionFactory,MapAsyncOperation{TInput,TResult},AsyncConcurrencyStrategyBase{TStrategyInput},Func{TInput,TStrategyInput},Stream{UnitInternal},Stream{IReadOnlyCollection{TInput}},bool)" />
+///         cref="AsyncStreamUtility.MapAsyncImpl{TInput,TResult,TStrategyInput}(Stream{TInput},StreamSink{TResult},StreamSink{Exception},Action{Exception},MapAsyncDeliveryExceptionFactory,MapAsyncOperation{TInput,TResult},AsyncConcurrencyStrategyBase{TStrategyInput},Func{TInput,TStrategyInput},Stream{UnitInternal},Stream{IReadOnlyCollection{TInput}},bool,IEqualityComparer{TInput})" />
 ///     ), and that instance holds the one state of the call. This code makes that
 ///     state at the start and never shares it between two calls. Thus, more than
 ///     one call can use the same strategy instance safely, at the same time. This
 ///     class and <see cref="AsyncConcurrencyStrategy{TInput,TState}" /> share
-///     <see cref="AsyncMapBase" /> only to get the nested data types of that base,
-///     such as <see cref="AsyncMapBase.AsyncQueuedItem{TInput}" />. This class is
+///     <see cref="AsyncMapBase" /> only to get the internal types nested in that
+///     base, such as <see cref="AsyncMapBase.IStateManager{TInput}" />. This class is
 ///     not a subtype of the strategy, and the two have no other relation.
 ///     In this class, each value that the strategy reads has the type
 ///     <typeparamref name="TStrategyInput" /> and not
@@ -2367,7 +2626,7 @@ internal static class AsyncMapTrampoline
 ///     <c>value</c> parameter that goes through <see cref="PromoteAndLaunch" />
 ///     into <see cref="StartOperation" />.
 ///     The strategy reads no result at all. It reads
-///     <see cref="AsyncMapBase.AsyncCompletion" />, which says how the operation
+///     <see cref="AsyncCompletion" />, which says how the operation
 ///     ended, and <see cref="Flush" /> asks it before this class makes the result.
 ///     See <see cref="Publish" />.
 /// </summary>
@@ -2381,6 +2640,7 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput> 
     private readonly Stream<UnitInternal>? cancelAll;
 
     private readonly Stream<IReadOnlyCollection<TInput>>? cancelMatching;
+    private readonly IEqualityComparer<TInput> cancelMatchingComparer;
 
     // This code sets this at the setup, and only Dispose reads it. See the cancelOnDispose
     // parameter of MapAsync. No code changes it after Attach, thus it needs no transaction and no
@@ -2507,7 +2767,8 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput> 
         MapAsyncOperation<TInput, TResult> operation,
         Stream<UnitInternal>? cancelAll,
         Stream<IReadOnlyCollection<TInput>>? cancelMatching,
-        bool cancelOnDispose)
+        bool cancelOnDispose,
+        IEqualityComparer<TInput> cancelMatchingComparer)
     {
         this.inputConverter = inputConverter;
         this.stateManager = strategy.CreateStateManager();
@@ -2519,6 +2780,7 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput> 
         this.cancelAll = cancelAll;
         this.cancelMatching = cancelMatching;
         this.cancelOnDispose = cancelOnDispose;
+        this.cancelMatchingComparer = cancelMatchingComparer;
         this.reportCancelFailure = this.Report;
     }
 
@@ -2577,15 +2839,14 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput> 
                         }
 
                         // This compares against the initial TInput value of each tracked Entry,
-                        // which is Entry.Value, with the default equality comparer for TInput.
+                        // which is Entry.Value, with the comparer that the caller gave.
                         // cancelMatching uses TInput and not TStrategyInput, thus this code needs
                         // no conversion.
                         //
                         // The selection runs here, in the transaction, and not with the cancel
-                        // after it. It calls the equality of TInput, which is code of the caller.
+                        // after it. It calls the comparer, which is code of the caller.
                         // A throw from that code here fails the transaction and cancels nothing.
-                        HashSet<TInput> targets =
-                            new(collection: pair.ToCancel, comparer: EqualityComparer<TInput>.Default);
+                        HashSet<TInput> targets = new(collection: pair.ToCancel, comparer: this.cancelMatchingComparer);
 
                         this.CancelAfterCommit(
                             entries: Array.FindAll(array: pair.Entries, match: e => targets.Contains(e.Value)),
@@ -2615,11 +2876,10 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput> 
             trackedCell.MapImpl(static entries =>
                 Array.Exists(array: entries, match: static e => e.Status == AsyncItemStatus.Running));
 
-        Cell<IReadOnlyList<AsyncItem<TInput>>> items =
-            trackedCell.MapImpl<IReadOnlyList<AsyncItem<TInput>>>(static entries =>
-                Array.ConvertAll(
-                    array: entries,
-                    converter: static e => new AsyncItem<TInput>(value: e.Value, status: e.Status)));
+        // A view of the entry array, and not a copy. Each update of the queue made a new array of
+        // AsyncItem here, also when no code read Items. See ItemsView.
+        Cell<AsyncItemsSnapshot<TInput>> items =
+            trackedCell.MapImpl<AsyncItemsSnapshot<TInput>>(static entries => new ItemsView(entries));
 
         return new AsyncMapStatus<TInput, TResult>(
             isRunning: isRunning,
@@ -4031,6 +4291,41 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput> 
             this.entries.Select(static entry => entry.Tracked).GetEnumerator();
 
         IEnumerator IEnumerable.GetEnumerator() => this.GetEnumerator();
+    }
+
+    /// <summary>
+    ///     The queue of the pipeline, as a caller reads it through Items. It holds the
+    ///     entry array that the tracked cell has now, until the first build of the items.
+    ///     Then it releases the entry array. Thus, a snapshot that a caller keeps after a
+    ///     read holds only its items, and not the entries, with their cancellation
+    ///     sources and completions. See <see cref="AsyncItemsSnapshot{TInput}" />.
+    /// </summary>
+    /// <remarks>
+    ///     The entry array is immutable after the transaction that made it, as for
+    ///     <see cref="TrackedItems" />. Thus, a snapshot that a caller got earlier keeps
+    ///     its contents after a subsequent update.
+    /// </remarks>
+    // ReSharper disable once InheritdocConsiderUsage
+    private sealed class ItemsView(in Entry[] entries) : AsyncItemsSnapshot<TInput>
+    {
+        // The entry array, until the first build. The build sets the items first and then
+        // releases this. A reader that finds null here must then find the items. Thus, each read
+        // of this field must come before the read of the items after it. The field is volatile
+        // because each access needs that order. A plain access with no Volatile.Read does not
+        // keep it. The items of the base class have plain reads on the fast path, thus they stay
+        // a plain field.
+        private volatile Entry[]? entries = entries;
+
+        private protected override int? CountOfTheSource() => this.entries?.Length;
+
+        private protected override AsyncItem<TInput>[]? MakeItems() =>
+            this.entries is { } source
+                ? Array.ConvertAll(
+                    array: source,
+                    converter: static entry => new AsyncItem<TInput>(value: entry.Value, status: entry.Status))
+                : null;
+
+        private protected override void ReleaseTheSource() => this.entries = null;
     }
 
     private sealed class Mutation(in Guid[] remove, in Guid[] promote, in Entry[] add)

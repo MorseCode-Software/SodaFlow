@@ -123,15 +123,29 @@ internal sealed class BehaviorSwitch<T, T2>
             trans: trans,
             @switch: this,
             source: this.select(this.Source.SampleNoTransaction()),
-            giveInitial: false);
+            giveInitial: false,
+            initial: false);
 
         this.Use(selection);
     }
 
     void IDemandOwner.Unlinked(TransactionInternal trans) => this.core.Unlinked(trans);
 
-    protected override void Consume(TransactionInternal trans, T2 value) =>
-        trans.Last(new Selection(trans: trans, @switch: this, source: this.select(value), giveInitial: true));
+    // The first selection, from the initial value of the outer behavior, is the initial
+    // selection. Its initial value is the initial value of the switch, which Initial already
+    // gives. Thus, it does not give that value to the core, and Updates of the switch does not
+    // fire in the transaction that builds it, as Updates of each other cell does not. Before, it
+    // gave the value. An update in that transaction, of the outer behavior or of the selected one,
+    // still arrives, as does each later selection. A selection after a new link gives no initial
+    // value at all.
+    protected override void Consume(TransactionInternal trans, T2 value, bool onlyTheInitialValue) =>
+        trans.Last(
+            new Selection(
+                trans: trans,
+                @switch: this,
+                source: this.select(value),
+                giveInitial: true,
+                initial: onlyTheInitialValue));
 
     // The set stops the previous listener, which the mutable listener holds. The keep-alive set
     // moves its listeners to the root of the new behavior at the same time.
@@ -154,10 +168,12 @@ internal sealed class BehaviorSwitch<T, T2>
         in TransactionInternal trans,
         in BehaviorSwitch<T, T2> @switch,
         in Behavior<T> source,
-        in bool giveInitial)
+        in bool giveInitial,
+        in bool initial)
         : ValueListener<T>(trans: trans, source: source, target: @switch.core.Node, giveInitial: giveInitial),
             ILastAction
     {
+        private readonly bool initial = initial;
         private readonly BehaviorSwitch<T, T2> @switch = @switch;
 
         internal Behavior<T> Selected => this.Source;
@@ -178,7 +194,14 @@ internal sealed class BehaviorSwitch<T, T2>
 
         void ILastAction.Discard() => this.Dispose();
 
-        protected override void Consume(TransactionInternal trans, T value) =>
+        protected override void Consume(TransactionInternal trans, T value, bool onlyTheInitialValue)
+        {
+            if (this.initial && onlyTheInitialValue)
+            {
+                return;
+            }
+
             this.@switch.core.Arrive(trans: trans, value: value);
+        }
     }
 }

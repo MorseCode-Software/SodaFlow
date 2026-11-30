@@ -15,6 +15,7 @@
         <Compile Include="ISearchViewModel.cs"/>
         <Compile Include="SearchViewModel.cs"/>
         <Compile Include="Catalog.cs"/>
+        <Compile Include="CatalogSearch.cs"/>
     </ItemGroup>
 
     <ItemGroup>
@@ -26,7 +27,7 @@
         -->
         <PackageReference Include="SodaFlow" Version="5.0.1"/>
         <PackageReference Include="SodaFlow.Async" Version="5.0.0"/>
-        <PackageReference Include="SodaFlow.Bindable.ObjectModel" Version="4.0.3"/>
+        <PackageReference Include="SodaFlow.Bindable.ObjectModel" Version="4.0.4"/>
     </ItemGroup>
 
 </Project>

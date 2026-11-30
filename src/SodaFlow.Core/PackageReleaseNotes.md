@@ -191,6 +191,16 @@ does: Dispose marks the link stopped before it removes it, and a queued firing, 
 new listener gets, checks the mark first. ListenOnce and Once, which kept flags of their own to stop a second value, now
 rely on the same mark.
 
+Fixed: the updates of a switch no longer fire for its initial value. SwitchC and SwitchB listen to the value of the
+outer behavior and then to the value of the behavior that it selects, and the first selection sent the current value of
+that behavior on the output, in the transaction that built the switch. So Updates() of a SwitchC, and
+Operational.Updates of a SwitchB, gave that value to a listener in the same transaction, where the updates of each other
+cell give nothing for its initial value. A view model that builds its graph in one transaction saw one extra event, for
+example in a Merge or an Accum over those updates. The switch now keeps that value as its initial value only, and the
+first selection sends nothing more for it. An update in that transaction, of the outer behavior or of the selected one,
+still fires, and so does each later selection. Values() of a SwitchC, and Operational.Value of a SwitchB, still give the
+initial value one time. A switch built in one transaction and listened to in a later one behaves as before.
+
 Added: DependencyCycleException, an InvalidOperationException, is what a loop that closes on itself without a delay
 throws, where before it threw a bare System.Exception with the same message, which a caller could not catch apart from
 anything else and a test could only match by its text. The message is unchanged. The internal priority queue's
@@ -401,6 +411,14 @@ SodaFlow.Core now holds the timer system that the C# and F# packages give: the h
 the start of each transaction, the scheduling with its timer thread, and the clocks. All of it is internal. Each package
 keeps its public types and passes their members to it, with its own optional type for At, as Debounce already did.
 Before, each package had a copy, and the two drifted.
+
+Changed: the start hook of a timer system allocates nothing in a transaction with no alarm due while the clock has not
+moved, as the C# and F# notes say. Two functions in the hook kept a variable of the hook, and C# makes the object that
+holds such a variable when the code reaches the variable, not when the function runs. Thus, the hook allocated 56 bytes
+at the start of every transaction in the process, also with no alarm due. A clock that moved makes the hook send the new
+time, and that send allocates, as before. Measured on .NET 10, an empty transaction with a SecondsTimerSystem alive,
+whose clock moves at each transaction: 343 to 321 ns and 448 to 392 bytes. On .NET Framework 4.7.2, 597 to 584 ns and
+449 to 393 bytes. Of the 392 bytes, 104 are the empty transaction itself and 288 are the send of the new time.
 
 Fixed: a transaction that fails no longer moves an alarm. The timer system's At listens to the cell that holds the
 deadline, and its listener canceled the timer of the old deadline and set one for the new deadline while the transaction

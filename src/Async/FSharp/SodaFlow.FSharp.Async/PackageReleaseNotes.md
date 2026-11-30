@@ -11,11 +11,24 @@ failure. AsyncConcurrencyStrategy<TState> and AsyncConcurrencyStrategy, the shor
 signatures with them. AsyncCompletion.MatchVoid now requires its two handlers, where it accepted null for an end to
 skip. The notes of SodaFlow.Async.Core have the reasoning.
 
+BREAKING, and the break is in SodaFlow.Async.Core 6.0.0: the Items of the status that mapAsync returns is a
+Cell<AsyncItemsSnapshot<'TInput>>, where it was a Cell<IReadOnlyList<AsyncItem<'TInput>>>. The snapshot implements
+IReadOnlyList<AsyncItem<'TInput>>, so code that reads the list compiles as it is, and code that names the type of the
+cell has to change. An update of the queue that no code reads no longer copies the list. The notes of
+SodaFlow.Async.Core have the details.
+
 Changed: mapAsync and mapAsyncWithInputConverter take a required handleException, an exn -> unit after errors. The
 pipeline gives it each exception that has no caller and that errors cannot take: a report of a failed delivery that
 throws as well, an item that cannot be ended, and a bug in the pipeline. It must not throw; a throw from it ends the
 process, as a throw from the handler of a timer system does. Before, those exceptions became unobserved task exceptions,
 or came out of an unrelated transaction. Every mapAsync and mapAsyncWithInputConverter call needs the new argument.
+
+Added: mapAsyncWithCancelMatchingComparer and mapAsyncWithInputConverterAndCancelMatchingComparer, which are mapAsync
+and mapAsyncWithInputConverter with an IEqualityComparer<'TInput> first. It decides which tracked operations a send of
+cancelMatching cancels, where before the pipeline always compared with EqualityComparer.Default, as mapAsync and
+mapAsyncWithInputConverter still do: StringComparer.OrdinalIgnoreCase for a query string, or a comparer on the key of a
+request record that also holds a time. It runs in the transaction of the send, and a throw from it fails that
+transaction and cancels nothing.
 
 Added: MapAsyncDeliveryException, the exception that errors gets when a listener stops the delivery of an outcome. It
 derives from MapAsyncDeliveryExceptionBase in SodaFlow.Async.Core, and its UndeliveredError is an exn option: Some with
@@ -64,6 +77,12 @@ package, and its notes have the details of each:
 NuGet resolves the lowest version a range allows, so a fresh install of SodaFlow.FSharp.Async 5.1.0, the release before
 this one, goes on resolving SodaFlow.Async.Core 5.0.1. Its range also stops below SodaFlow.Async.Core 6.0.0, so the
 changes reach a consumer of this package only through this release.
+
+Changed, through SodaFlow.Async.Core 6.0.0: a custom strategy can keep an AsyncQueuedItem in its state, as the async
+guide tells it to, with a state such as AsyncQueuedItem<unit> voption. The types that a strategy reads and returns are
+public types of the SodaFlow.Async namespace now, where they were protected internal types nested in AsyncMapBase;
+before, a strategy outside SodaFlow.Async.Core could not name them in its state type. That package's notes have the
+details.
 
 Added: a net8.0 build, beside the net472, net6.0, and netstandard2.0 builds. It compiles the same source. A project on
 .NET 8 or later now takes it in place of the net6.0 build, and a project on .NET 6 or .NET 7 still takes the net6.0

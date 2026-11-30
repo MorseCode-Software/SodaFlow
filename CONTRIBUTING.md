@@ -37,11 +37,8 @@ public surface.
 ### Verifying it
 
 These invariants are enforced by `SodaFlow.Tests.Memory`, which asserts them using weak references, the listener set
-of the node, and the registry count of the manager, with no profiler required for most of them. If you change cleanup
-behavior, those tests are the specification.
-
-A separate set in the same project counts live objects with dotMemory. Those carry `[Skip("Requires dotMemory.")]`, so
-every run skips them, CI included. Remove the attribute locally to run one with dotMemory installed.
+of the node, and the registry count of the manager, with no profiler. If you change cleanup behavior, those tests are
+the specification.
 
 ## Conformance with the denotational semantics
 
@@ -93,6 +90,10 @@ Each stage keeps its own ordered key set and applies the operations from above.
 | `Filter` | Test, add or drop | May enter, leave, or move | May enter, leave, or move |
 | `SortBy` | Add or drop | Re-file, O(log n) | Re-file, O(log n) |
 | `Take` | Re-window | Forwarded if inside the window | Re-window |
+
+A re-file is one add of the key at its new sort value, with no removal first. When the comparer finds the new value
+equal to the one filed, the add returns the key set it was given, so the usual update, one that leaves the sort value
+alone, copies neither tree and needs no second position lookup.
 
 `ViewUpdate` is what makes chaining work. A stage that saw no positional consequence still has to tell the stage below
 that an item changed, because that stage may sort or filter on exactly the state that just moved.

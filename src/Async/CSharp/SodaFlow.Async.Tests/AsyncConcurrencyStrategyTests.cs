@@ -2,6 +2,7 @@ using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Threading.Tasks;
 using SodaFlow.Functional;
@@ -222,6 +223,124 @@ public sealed class AsyncConcurrencyStrategyTests
         l.Dispose();
     }
 
+    // One cancel in many groups. Group 0 loses its running item and the item after it, thus its
+    // third item starts. Group 1 loses an item that waits, and its running item stays, thus
+    // nothing starts there. Each other group loses its running item, thus its second item starts.
+    [Test]
+    public async Task QueuePerGroup_ACancellationInManyGroupsStartsTheNextItemOfEachFreeGroup()
+    {
+        StreamSink<string> source = Stream.CreateSink<string>();
+        StreamSink<string> results = Stream.CreateSink<string>();
+        StreamSink<Exception> errors = Stream.CreateSink<Exception>();
+        StreamSink<IReadOnlyCollection<string>> cancelMatching = Stream.CreateSink<IReadOnlyCollection<string>>();
+        ControlledOperation<string, string> op = new();
+
+        AsyncConcurrencyStrategyBase<string> strategy =
+            AsyncConcurrencyStrategy.QueuePerGroup<string>().Create(static v => v.Split('-')[0]);
+
+        using AsyncMapStatus<string> status =
+            source.MapAsync(
+                results: results,
+                errors: errors,
+                handleException: TestUtil.Unexpected,
+                operation: op.Operation,
+                strategy: strategy,
+                cancelMatching: cancelMatching);
+
+        string[] groups = ["g0", "g1", "g2", "g3"];
+        string[] suffixes = ["a", "b", "c"];
+
+        // The items of the groups alternate in the queue: each first item, then each second
+        // item, and then each third item.
+        foreach (string suffix in suffixes)
+        {
+            foreach (string group in groups)
+            {
+                source.Send(group + "-" + suffix);
+            }
+        }
+
+        TestUtil.WaitUntil(() => groups.All(g => op.HasStarted(g + "-a")));
+
+        cancelMatching.Send(["g0-a", "g0-b", "g1-b", "g2-a", "g3-a"]);
+
+        TestUtil.WaitUntil(() => op.HasStarted("g0-c") && op.HasStarted("g2-b") && op.HasStarted("g3-b"));
+
+        await Assert.That(op.HasStarted("g0-b")).IsFalse().Because("a canceled item does not start");
+        await Assert.That(op.HasStarted("g1-c")).IsFalse().Because("the running item of group 1 stays");
+
+        await Assert.That(op.HasStarted("g2-c") || op.HasStarted("g3-c"))
+            .IsFalse()
+            .Because("one item starts in each free group");
+    }
+
+    // The engine gives the canceled items that wait to OnCanceled in one call. Each group of
+    // them still runs an item, thus nothing starts. The call reads the group of each canceled
+    // item one time, and of each running item at most one time. Before, each canceled item
+    // walked the queue again. With 3 groups the strategy finds them with a linear search, and
+    // with 12 through a dictionary.
+    [Test]
+    [Arguments(3)]
+    [Arguments(12)]
+    public async Task QueuePerGroup_ACancelOfTheWaitingItemOfEachGroupReadsEachGroupOnce(int groupCount)
+    {
+        StreamSink<string> source = Stream.CreateSink<string>();
+        StreamSink<string> results = Stream.CreateSink<string>();
+        StreamSink<Exception> errors = Stream.CreateSink<Exception>();
+        StreamSink<IReadOnlyCollection<string>> cancelMatching = Stream.CreateSink<IReadOnlyCollection<string>>();
+        ControlledOperation<string, string> op = new();
+        List<string> received = [];
+        using IListener l = results.Listen(received.Add);
+        StrongBox<int> groupReads = new(0);
+
+        AsyncConcurrencyStrategyBase<string> strategy =
+            AsyncConcurrencyStrategy.QueuePerGroup<string>()
+                .Create(v =>
+                {
+                    Interlocked.Increment(ref groupReads.Value);
+                    return v.Split('-')[0];
+                });
+
+        using AsyncMapStatus<string> status =
+            source.MapAsync(
+                results: results,
+                errors: errors,
+                handleException: TestUtil.Unexpected,
+                operation: op.Operation,
+                strategy: strategy,
+                cancelMatching: cancelMatching);
+
+        string[] groups = [..Enumerable.Range(start: 0, count: groupCount).Select(static g => "g" + g)];
+        string[] suffixes = ["a", "b"];
+
+        foreach (string suffix in suffixes)
+        {
+            foreach (string group in groups)
+            {
+                source.Send(group + "-" + suffix);
+            }
+        }
+
+        TestUtil.WaitUntil(() => groups.All(g => op.HasStarted(g + "-a")));
+
+        Volatile.Write(location: ref groupReads.Value, value: 0);
+        cancelMatching.Send([..groups.Select(static g => g + "-b")]);
+        int readsInTheCancel = Volatile.Read(ref groupReads.Value);
+
+        await Assert.That(readsInTheCancel).IsLessThanOrEqualTo(groupCount * 2);
+
+        foreach (string group in groups)
+        {
+            op.Release(input: group + "-a", result: group);
+        }
+
+        TestUtil.WaitUntil(() => received.Count == groupCount);
+
+        await Assert.That(groups.Any(g => op.HasStarted(g + "-b")))
+            .IsFalse()
+            .Because("each item that waited was canceled");
+    }
+
     [Test]
     public async Task SwitchLatest_SupersededRunIsNeverPublished()
     {
@@ -280,7 +399,7 @@ public sealed class AsyncConcurrencyStrategyTests
         // no value here holds such an item, and a cancellation starts nothing.
         // The closure below reads this cell and not `status`. A closure over `status` reads it after
         // the disposal at the end of this method.
-        Cell<IReadOnlyList<AsyncItem<string>>> tracked = status.Items;
+        Cell<AsyncItemsSnapshot<string>> tracked = status.Items;
 
         IListener probe =
             Transaction.Run(() =>
@@ -353,7 +472,7 @@ public sealed class AsyncConcurrencyStrategyTests
                 operation: op.Operation,
                 strategy: AsyncConcurrencyStrategy.SwitchLatest());
 
-        Cell<IReadOnlyList<AsyncItem<string>>> tracked = status.Items;
+        Cell<AsyncItemsSnapshot<string>> tracked = status.Items;
 
         source.Send("a");
         TestUtil.WaitUntil(() => op.HasStarted("a"));
@@ -398,7 +517,7 @@ public sealed class AsyncConcurrencyStrategyTests
                 operation: op.Operation,
                 strategy: AsyncConcurrencyStrategy.SwitchLatest());
 
-        Cell<IReadOnlyList<AsyncItem<string>>> tracked = status.Items;
+        Cell<AsyncItemsSnapshot<string>> tracked = status.Items;
 
         source.Send("a");
         TestUtil.WaitUntil(() => op.HasStarted("a"));
@@ -533,7 +652,7 @@ public sealed class AsyncConcurrencyStrategyTests
                 operation: op.Operation,
                 strategy: new CancelAndStartStrategy());
 
-        Cell<IReadOnlyList<AsyncItem<string>>> tracked = status.Items;
+        Cell<AsyncItemsSnapshot<string>> tracked = status.Items;
 
         Task<string> task = status.Execute("a");
 
@@ -544,6 +663,47 @@ public sealed class AsyncConcurrencyStrategyTests
         await Assert.That(Transaction.Run(tracked.Sample)).IsEmpty();
 
         status.Dispose();
+    }
+
+    // The documentation tells a strategy to keep an item in its state. This assembly is not a friend
+    // of SodaFlow.Core.Async, as the assembly of a user is not. The state type of the strategy below
+    // names AsyncQueuedItem in its base clause and in a record. Thus, this file compiles only where
+    // the item type is public.
+    [Test]
+    public async Task CustomStrategy_AStrategyThatKeepsAnItemInItsState_StartsItLater()
+    {
+        StreamSink<string> source = Stream.CreateSink<string>();
+        StreamSink<string> results = Stream.CreateSink<string>();
+        StreamSink<Exception> errors = Stream.CreateSink<Exception>();
+        ControlledOperation<string, string> op = new();
+        List<string> received = [];
+        IListener l = results.Listen(received.Add);
+
+        AsyncMapStatus<string> status =
+            source.MapAsync(
+                results: results,
+                errors: errors,
+                handleException: TestUtil.Unexpected,
+                operation: op.Operation,
+                strategy: new LatestWaitingStrategy());
+
+        source.Send("a");
+        TestUtil.WaitUntil(() => op.HasStarted("a"));
+
+        // b waits in the state, and c takes its place.
+        source.Send("b");
+        source.Send("c");
+
+        op.Release(input: "a", result: "A");
+        TestUtil.WaitUntil(() => op.HasStarted("c"));
+        op.Release(input: "c", result: "C");
+
+        TestUtil.WaitUntil(() => received.Count == 2);
+        await Assert.That(received).IsEquivalentTo(expected: ["A", "C"], ordering: CollectionOrdering.Matching);
+        await Assert.That(op.HasStarted("b")).IsFalse().Because("c took the place of b before b started");
+
+        status.Dispose();
+        l.Dispose();
     }
 
     [Test]
@@ -616,7 +776,7 @@ public sealed class AsyncConcurrencyStrategyTests
                 strategy: strategy,
                 cancelAll: cancelAll);
 
-        Cell<IReadOnlyList<AsyncItem<string>>> tracked = status.Items;
+        Cell<AsyncItemsSnapshot<string>> tracked = status.Items;
 
         source.Send("a");
         source.Send("b");
@@ -882,6 +1042,64 @@ public sealed class AsyncConcurrencyStrategyTests
 
         protected override AsyncStrategyStep<Unit, Unit> OnCanceled(
             Unit state,
+            IReadOnlyList<AsyncQueuedItem<Unit>> canceled,
+            IReadOnlyList<AsyncTrackedItem<Unit>> tracked) =>
+            new(state: state, start: AsyncToStart<Unit>.None);
+    }
+
+    /// <summary>The state of <see cref="LatestWaitingStrategy" />.</summary>
+    /// <param name="Running">True while an item runs.</param>
+    /// <param name="Waiting">The item that starts when the running item ends.</param>
+    private sealed record LatestWaitingState(bool Running, Maybe<AsyncQueuedItem<Unit>> Waiting);
+
+    /// <summary>
+    ///     Runs one item at a time and keeps one item to start next, the latest.
+    ///     A new value cancels the item that waits and takes its place.
+    /// </summary>
+    // ReSharper disable once InheritdocConsiderUsage
+    private sealed class LatestWaitingStrategy : AsyncConcurrencyStrategy<LatestWaitingState>
+    {
+        protected override LatestWaitingState CreateState() =>
+            new(Running: false, Waiting: Maybe<AsyncQueuedItem<Unit>>.None);
+
+        protected override AsyncStrategyStep<Unit, LatestWaitingState> Admit(
+            LatestWaitingState state,
+            AsyncQueuedItem<Unit> incoming,
+            IReadOnlyList<AsyncTrackedItem<Unit>> tracked)
+        {
+            if (!state.Running)
+            {
+                return new AsyncStrategyStep<Unit, LatestWaitingState>(
+                    state: state with { Running = true },
+                    start: [new AsyncToStart<Unit>(incoming)]);
+            }
+
+            state.Waiting.MatchSome(static waiting => waiting.Cancel());
+
+            return new AsyncStrategyStep<Unit, LatestWaitingState>(
+                state: state with { Waiting = Maybe.Some(incoming) },
+                start: AsyncToStart<Unit>.None);
+        }
+
+        protected override AsyncStrategyResult<Unit, LatestWaitingState> OnCompleted(
+            LatestWaitingState state,
+            AsyncQueuedItem<Unit> item,
+            AsyncCompletion completion,
+            IReadOnlyList<AsyncTrackedItem<Unit>> tracked) =>
+            state.Waiting.Match(
+                onSome: static waiting => new AsyncStrategyResult<Unit, LatestWaitingState>(
+                    state: new LatestWaitingState(Running: true, Waiting: Maybe<AsyncQueuedItem<Unit>>.None),
+                    publish: true,
+                    next: [new AsyncToStart<Unit>(waiting)]),
+                onNone: () => new AsyncStrategyResult<Unit, LatestWaitingState>(
+                    state: state with { Running = false },
+                    publish: true,
+                    next: AsyncToStart<Unit>.None));
+
+        // An item that waits and that a new value canceled is no longer in the state. Thus, a
+        // cancellation changes nothing here.
+        protected override AsyncStrategyStep<Unit, LatestWaitingState> OnCanceled(
+            LatestWaitingState state,
             IReadOnlyList<AsyncQueuedItem<Unit>> canceled,
             IReadOnlyList<AsyncTrackedItem<Unit>> tracked) =>
             new(state: state, start: AsyncToStart<Unit>.None);

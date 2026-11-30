@@ -115,9 +115,10 @@ TimerSchedulingBenchmarks, with 1,000 timers waiting: setting a timer and cancel
 600 bytes and takes 313 ns and 96 bytes. On .NET Framework 4.7.2 the same arms go from 571 ns to 496 ns and from
 762 ns to 708 ns.
 
-The timer system's hook also allocates nothing in a transaction with no alarm due, where before it allocated a list
-and an enumerator on every transaction in the process, and it no longer takes the implementation's lock when no timer
-is set. With the cheaper send in SodaFlow.Core 6.0.0, an empty transaction with a SecondsTimerSystem alive measures
+The timer system's hook also allocates nothing in a transaction with no alarm due while the clock has not moved, where
+before it allocated a list and an enumerator on every transaction in the process, and it no longer takes the
+implementation's lock when no timer is set. A clock that moved makes the hook send the new time, and that send
+allocates. With the cheaper send in SodaFlow.Core 6.0.0, an empty transaction with a SecondsTimerSystem alive measures
 350 to 296 ns and 1157 to 880 bytes on .NET 10. What remains is mostly the committed send that moves Time, which every
 behavior derived from it depends on.
 
@@ -161,6 +162,9 @@ that reach this package, and its notes have the details of each:
   and the result was wrong until the first input updated again.
 - SwitchB and SwitchC no longer keep a switch that a failed transaction made. Before, the output went on following the
   behavior the transaction had switched to, although the outer cell still held the one from before the failure.
+- Updates() of a SwitchC, and Operational.Updates of a SwitchB, no longer fire for the initial value of the switch in
+  the transaction that builds it. Before, a listener in that transaction got the current value of the selected cell or
+  behavior, as no other cell's updates do. Values() still gives the initial value.
 - ListenOnce no longer calls the handler twice when the stream fires on another thread at the moment the listener is
   attached.
 - A step of the graph that threw in a failed transaction no longer runs again in a later one. The same fix stops a

@@ -238,6 +238,34 @@ public sealed class DemandLinkingTests
         await Assert.That(doubled.Sample()).IsEqualTo(12);
     }
 
+    // A switch with no listener unlinks when its inner cell fires. A listener in a later
+    // transaction links it again, and that link selects with no initial value. Thus, the listen
+    // gives nothing, as the updates of a switch give nothing for its value in the transaction that
+    // builds it, and the next update fires.
+    [Test]
+    public async Task ASwitchThatLinksAgainGivesNoUpdateForItsValue()
+    {
+        CellSink<int> inner = Cell.CreateSink(1);
+        Cell<int> @switch = Cell.Constant<Cell<int>>(inner).SwitchC();
+        List<int> received = [];
+
+        @switch.UpdatesImpl.Listen(static _ => { }).Dispose();
+        inner.Send(5);
+        bool unlinked = ((DemandStreamNode<int>)@switch.Updates().Node).IsUnlinked;
+
+        using IListener listener = Transaction.Run(() => @switch.UpdatesImpl.Listen(received.Add));
+        bool linked = !((DemandStreamNode<int>)@switch.Updates().Node).IsUnlinked;
+
+        await Assert.That(received).IsEmpty();
+
+        inner.Send(6);
+
+        await Assert.That(unlinked).IsTrue();
+        await Assert.That(linked).IsTrue();
+        await Assert.That(received).IsEquivalentTo(expected: [6], ordering: CollectionOrdering.Matching);
+        await Assert.That(@switch.Sample()).IsEqualTo(6);
+    }
+
     // A link again in a transaction after the source fired gives the map that firing, and the
     // listener gets the new value one time.
     [Test]

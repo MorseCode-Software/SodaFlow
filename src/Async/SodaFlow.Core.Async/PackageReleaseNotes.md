@@ -1,8 +1,9 @@
 6.0.0
 
 Requires SodaFlow.Core 6.x, which ships in the same release. This package's API adds one type,
-MapAsyncDeliveryExceptionBase, and changes what the methods of a custom strategy return, both described below. A
-consumer that moves to this version moves to that SodaFlow.Core, whose SampleLazy and HoldLazy changed shape.
+MapAsyncDeliveryExceptionBase, changes what the methods of a custom strategy return, and moves the types that a strategy
+reads and returns out of AsyncMapBase, each described below. A consumer that moves to this version moves to that
+SodaFlow.Core, whose SampleLazy and HoldLazy changed shape.
 
 BREAKING: a strategy returns its next state, where it changed its state in place. Admit and OnCanceled return an
 AsyncStrategyStep<TInput, TState>, which holds the state for the next call and the items to start, where each returned
@@ -25,6 +26,35 @@ Two warnings in the documentation go away with it. A second call for the same en
 gets the state that the first call got, where it used to get a state that the first call had changed. And an Admit whose
 transaction fails leaves nothing behind in the state. A strategy that only reads its arguments needs no handling for
 either. The cost is one small object for each call of a strategy method.
+
+BREAKING: AsyncMapStatus<TInput>.Items is a Cell<AsyncItemsSnapshot<TInput>>, where it was a
+Cell<IReadOnlyList<AsyncItem<TInput>>>. AsyncItemsSnapshot<TInput> is a new type, and it implements
+IReadOnlyList<AsyncItem<TInput>>, so code that samples Items, or listens to it and reads the list, compiles as it is.
+Code that names the type of the cell has to change: a variable, field, or parameter of type
+Cell<IReadOnlyList<AsyncItem<TInput>>> becomes Cell<AsyncItemsSnapshot<TInput>>, because a cell of one type does not
+convert to a cell of another.
+
+The reason is the cost of keeping Items current. Each update of the queue copied the whole list into a new array for
+Items, whether or not any code read it, so a pipeline that read only IsRunning paid for the copy too. A snapshot now
+makes its array at the first read and keeps it for the reads after that, so an update that nothing reads copies nothing.
+With the Queue strategy and 1,000 waiting items, an update and its cancel allocate 30,784 bytes where they allocated
+46,776, and filling such a queue allocates 6.5 MB where it allocated 10.5 MB, measured on .NET 10. A queue of a few
+items sees no difference, and a first read costs about what the copy did.
+
+Read the snapshot through its own type where you can. A foreach on a variable of type AsyncItemsSnapshot<TInput> uses a
+struct enumerator, allocates nothing, and costs what a foreach on an array costs. A loop over the index of the snapshot
+type allocates nothing either, but it costs more than that foreach, and more than such a loop over the old array did. A
+read through
+IReadOnlyList<AsyncItem<TInput>> gives the same items, but each call goes through the interface. On .NET 10, a second
+read of one snapshot that way costs more than a read of the old array did: a foreach allocates an enumerator, and a
+foreach or a loop over the index takes longer. A bad index throws ArgumentOutOfRangeException either way, as the old
+array did through IReadOnlyList.
+
+A snapshot that you keep after you read it holds only its items. One that you keep and never read also holds the
+pipeline's own record of each item at that update, with the item's cancellation source, until you read it or let it go.
+
+This package now depends on System.Collections.Immutable 8.0.0, for that enumerator. SodaFlow.Collections.Core already
+depends on the same version.
 
 AsyncCompletion.MatchVoid also changes while this surface is open: its two handlers are required, as the handlers of
 Match are. It accepted null for an end with no handler, which let a strategy read one end and skip the other, and Match
@@ -53,6 +83,14 @@ for each. A cancelAll or cancelMatching on a long queue ends every item in it to
 more than a few items now builds one dictionary or set and looks each item up in it, and a search for a few still reads
 the queue directly and allocates nothing, so the same cancellation takes 271 us and 543 us. AsyncQueueBenchmarks in
 SodaFlow.Benchmarks measures it. Item ids are still Guids, so nothing about AsyncQueuedItem changes.
+
+Fixed: with QueuePerGroup, a cancellation that ends many waiting items at once cost time that grew with the square of
+the number of groups. For each canceled item, the strategy searched the queue again for a running item of its group and
+for the next item to start, and it allocated a closure for each item. It now finds each group once and makes one pass
+over the queue, with a dictionary when the cancellation covers more than a few groups. With 1,000 groups, each running
+one item with one more waiting, a cancelMatching of the 1,000 waiting items read the group of an item 501,500 times and
+took 5.3 to 7.1 ms on .NET 10; it now reads 2,000 and takes 0.5 to 1.1 ms. Which items start does not change. A
+cancellation of a running item reaches the strategy on its own, and it still reads the group of each running item.
 
 Each value that MapAsync admits allocates less: 6,160 bytes where it allocated 6,736, measured on .NET 10 with an
 operation that returns a Task that has already completed, for the Parallel strategy and the Queue strategy alike. Four
@@ -127,6 +165,11 @@ when the transaction of its admission commits, as every other answer of such a T
 that transaction, so a listener in the same transaction could find the Task complete before the commit. The outcome is
 the same. Where that transaction fails, the release of the admission cancels the Task, as it already did for a value
 that the strategy starts.
+
+Added: MapAsyncImpl takes an optional cancelMatchingComparer, which the pipeline gives to the set it builds from each
+send of cancelMatching, where it always used EqualityComparer<TInput>.Default. Null keeps that default. SodaFlow.Async
+gives it as the last parameter of each MapAsync overload, and SodaFlow.FSharp.Async as
+mapAsyncWithCancelMatchingComparer and mapAsyncWithInputConverterAndCancelMatchingComparer.
 
 Changed: an Execute in a transaction whose body throws now cancels its Task and admits nothing. Execute defers its value
 into the post queue of the open transaction, with a release that cancels the Task. SodaFlow.Core 6.0.0 makes a throw
@@ -214,6 +257,16 @@ discards the queue edit and the state that Admit returned, and the exception com
 OnCompleted or OnCanceled has no caller to throw to: it fails the delivery, the second attempt asks the strategy again,
 and when that fails too, both exceptions go to handleException in an AggregateException and the item stays in Items.
 Naming a queued item that a cancellation holds is still allowed, and its start still ends it as canceled.
+
+BREAKING: AsyncQueuedItem, AsyncToStart, AsyncTrackedItem, AsyncCompletion, AsyncStrategyStep, and AsyncStrategyResult,
+the types that a strategy reads and returns, are public types of the SodaFlow.Async namespace, where they were protected
+internal types nested in AsyncMapBase. A custom strategy in another assembly can now keep an item in its state, as the
+documentation of Admit and the async guide tell it to. The state type is a type argument of the base class of the
+strategy, and a protected type cannot appear there, so a strategy over Maybe<AsyncQueuedItem<Unit>> failed with CS0122,
+and an F# strategy could not name the type in its base type at all. Only this package can make an item or a tracked
+item, because their constructors stay internal. A strategy that names the types without a qualifier, as a subclass of
+AsyncMapBase could, compiles the same. One that wrote AsyncMapBase.AsyncQueuedItem<T>, or the same for another of the
+types, drops the AsyncMapBase qualifier.
 
 Added: a net8.0 build, beside the net472, net6.0, and netstandard2.0 builds. It compiles the same source. A project on
 .NET 8 or later now takes it in place of the net6.0 build, and a project on .NET 6 or .NET 7 still takes the net6.0

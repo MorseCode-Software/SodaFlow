@@ -239,6 +239,84 @@ public sealed class MapAsyncExtensionsTests
         l.Dispose();
     }
 
+    // A comparer that ignores case finds "b" equal to the input "B", and the send cancels that item.
+    [Test]
+    public async Task CancelMatching_WithAComparer_CancelsTheInputsThatTheComparerFindsEqual()
+    {
+        StreamSink<string> source = Stream.CreateSink<string>();
+        StreamSink<string> results = Stream.CreateSink<string>();
+        StreamSink<Exception> errors = Stream.CreateSink<Exception>();
+        StreamSink<IReadOnlyCollection<string>> cancelMatching = Stream.CreateSink<IReadOnlyCollection<string>>();
+        ControlledOperation<string, string> op = new();
+        List<string> received = [];
+        IListener l = results.Listen(received.Add);
+
+        AsyncMapStatus<string> status =
+            source.MapAsync(
+                results: results,
+                errors: errors,
+                handleException: TestUtil.Unexpected,
+                operation: op.Operation,
+                strategy: AsyncConcurrencyStrategy.Parallel(),
+                cancelMatching: cancelMatching,
+                cancelMatchingComparer: StringComparer.OrdinalIgnoreCase);
+
+        source.Send("a");
+        source.Send("B");
+        TestUtil.WaitUntil(() => op.HasStarted("a") && op.HasStarted("B"));
+
+        cancelMatching.Send(["b"]);
+        TestUtil.WaitUntil(() => !Transaction.Run(status.Items.Sample).Any(static item => item.Value == "B"));
+
+        op.Release(input: "a", result: "A");
+        op.Release(input: "B", result: "B");
+        TestUtil.WaitUntil(() => Transaction.Run(status.Items.Sample).Count == 0);
+
+        await Assert.That(received).IsEquivalentTo(expected: ["A"], ordering: CollectionOrdering.Matching);
+
+        status.Dispose();
+        l.Dispose();
+    }
+
+    // With no comparer, the default comparer of string finds "b" and "B" different, and the send
+    // cancels nothing.
+    [Test]
+    public async Task CancelMatching_WithNoComparer_UsesTheDefaultComparer()
+    {
+        StreamSink<string> source = Stream.CreateSink<string>();
+        StreamSink<string> results = Stream.CreateSink<string>();
+        StreamSink<Exception> errors = Stream.CreateSink<Exception>();
+        StreamSink<IReadOnlyCollection<string>> cancelMatching = Stream.CreateSink<IReadOnlyCollection<string>>();
+        ControlledOperation<string, string> op = new();
+        List<string> received = [];
+        IListener l = results.Listen(received.Add);
+
+        AsyncMapStatus<string> status =
+            source.MapAsync(
+                results: results,
+                errors: errors,
+                handleException: TestUtil.Unexpected,
+                operation: op.Operation,
+                strategy: AsyncConcurrencyStrategy.Parallel(),
+                cancelMatching: cancelMatching);
+
+        source.Send("a");
+        source.Send("B");
+        TestUtil.WaitUntil(() => op.HasStarted("a") && op.HasStarted("B"));
+
+        cancelMatching.Send(["b"]);
+
+        op.Release(input: "a", result: "A");
+        TestUtil.WaitUntil(() => received.Count == 1);
+        op.Release(input: "B", result: "B");
+        TestUtil.WaitUntil(() => received.Count == 2);
+
+        await Assert.That(received).IsEquivalentTo(expected: ["A", "B"], ordering: CollectionOrdering.Matching);
+
+        status.Dispose();
+        l.Dispose();
+    }
+
     [Test]
     public async Task CancelAll_EndsARunningItemAndStopsTrackingIt()
     {
@@ -257,7 +335,7 @@ public sealed class MapAsyncExtensionsTests
                 strategy: AsyncConcurrencyStrategy.Parallel(),
                 cancelAll: cancelAll);
 
-        Cell<IReadOnlyList<AsyncItem<string>>> tracked = status.Items;
+        Cell<AsyncItemsSnapshot<string>> tracked = status.Items;
 
         source.Send("a");
         TestUtil.WaitUntil(() => op.HasStarted("a"));
@@ -296,7 +374,7 @@ public sealed class MapAsyncExtensionsTests
                 strategy: AsyncConcurrencyStrategy.Queue(),
                 cancelMatching: cancelMatching);
 
-        Cell<IReadOnlyList<AsyncItem<string>>> tracked = status.Items;
+        Cell<AsyncItemsSnapshot<string>> tracked = status.Items;
 
         source.Send("a");
         TestUtil.WaitUntil(() => op.HasStarted("a"));
@@ -469,7 +547,7 @@ public sealed class MapAsyncExtensionsTests
                 strategy: AsyncConcurrencyStrategy.Queue(),
                 cancelMatching: cancelMatching);
 
-        Cell<IReadOnlyList<AsyncItem<string>>> tracked = status.Items;
+        Cell<AsyncItemsSnapshot<string>> tracked = status.Items;
         IListener thrower = TestUtil.ThrowAfterThePipeline(cancelMatching);
 
         source.Send("a");
@@ -519,7 +597,7 @@ public sealed class MapAsyncExtensionsTests
                 strategy: AsyncConcurrencyStrategy.Parallel(),
                 cancelAll: results.Map(static _ => Unit.Value));
 
-        Cell<IReadOnlyList<AsyncItem<string>>> tracked = status.Items;
+        Cell<AsyncItemsSnapshot<string>> tracked = status.Items;
 
         source.Send("a");
         source.Send("b");
@@ -570,7 +648,7 @@ public sealed class MapAsyncExtensionsTests
                 strategy: AsyncConcurrencyStrategy.Parallel(),
                 cancelAll: cancelAll);
 
-        Cell<IReadOnlyList<AsyncItem<string>>> tracked = status.Items;
+        Cell<AsyncItemsSnapshot<string>> tracked = status.Items;
 
         source.Send("a");
         source.Send("b");
@@ -631,7 +709,7 @@ public sealed class MapAsyncExtensionsTests
                 strategy: AsyncConcurrencyStrategy.Parallel(),
                 cancelAll: cancelAll);
 
-        Cell<IReadOnlyList<AsyncItem<string>>> tracked = status.Items;
+        Cell<AsyncItemsSnapshot<string>> tracked = status.Items;
 
         source.Send("a");
         source.Send("b");
@@ -673,7 +751,7 @@ public sealed class MapAsyncExtensionsTests
                 strategy: AsyncConcurrencyStrategy.Queue(),
                 cancelAll: results.Map(static _ => Unit.Value));
 
-        Cell<IReadOnlyList<AsyncItem<string>>> tracked = status.Items;
+        Cell<AsyncItemsSnapshot<string>> tracked = status.Items;
 
         source.Send("a");
         source.Send("b");
@@ -707,7 +785,7 @@ public sealed class MapAsyncExtensionsTests
                 strategy: AsyncConcurrencyStrategy.Queue(),
                 cancelMatching: cancelMatching);
 
-        Cell<IReadOnlyList<AsyncItem<string>>> tracked = status.Items;
+        Cell<AsyncItemsSnapshot<string>> tracked = status.Items;
 
         source.Send("a");
         TestUtil.WaitUntil(() => op.HasStarted("a"));
@@ -843,7 +921,7 @@ public sealed class MapAsyncExtensionsTests
                 strategy: strategy,
                 cancelMatching: cancelMatching);
 
-        Cell<IReadOnlyList<AsyncItem<string>>> tracked = status.Items;
+        Cell<AsyncItemsSnapshot<string>> tracked = status.Items;
 
         source.Send("a");
         TestUtil.WaitUntil(() => op.HasStarted("a"));
@@ -969,7 +1047,7 @@ public sealed class MapAsyncExtensionsTests
                 strategy: AsyncConcurrencyStrategy.Queue(),
                 cancelOnDispose: true);
 
-        Cell<IReadOnlyList<AsyncItem<string>>> tracked = status.Items;
+        Cell<AsyncItemsSnapshot<string>> tracked = status.Items;
 
         source.Send("a");
         source.Send("b");
@@ -1005,7 +1083,7 @@ public sealed class MapAsyncExtensionsTests
                 strategy: AsyncConcurrencyStrategy.Queue(),
                 cancelOnDispose: true);
 
-        Cell<IReadOnlyList<AsyncItem<string>>> tracked = status.Items;
+        Cell<AsyncItemsSnapshot<string>> tracked = status.Items;
 
         source.Send("a");
         source.Send("b");
@@ -1187,7 +1265,7 @@ public sealed class MapAsyncExtensionsTests
                 strategy: AsyncConcurrencyStrategy.Queue(),
                 cancelOnDispose: true);
 
-        Cell<IReadOnlyList<AsyncItem<string>>> tracked = status.Items;
+        Cell<AsyncItemsSnapshot<string>> tracked = status.Items;
 
         using IListener disposes = other.Listen(_ => status.Dispose());
 
@@ -1336,7 +1414,7 @@ public sealed class MapAsyncExtensionsTests
         TestUtil.WaitUntil(() => op.HasStarted("a"));
         TestUtil.WaitUntil(() => status.IsRunning.Sample());
 
-        IReadOnlyList<AsyncItem<string>> items = status.Items.Sample();
+        AsyncItemsSnapshot<string> items = status.Items.Sample();
         await Assert.That(items.Count).IsEqualTo(2);
 
         op.Release(input: "a", result: "A");
@@ -1686,7 +1764,7 @@ public sealed class MapAsyncExtensionsTests
 
         // The closure below reads this cell and not `status`. A closure over `status` reads it
         // after the disposal at the end of this method.
-        Cell<IReadOnlyList<AsyncItem<string>>> tracked = status.Items;
+        Cell<AsyncItemsSnapshot<string>> tracked = status.Items;
 
         IListener probe =
             Transaction.Run(() =>
@@ -1958,7 +2036,7 @@ public sealed class MapAsyncExtensionsTests
                 operation: op.Operation,
                 strategy: new RefuseEverythingStrategy());
 
-        Cell<IReadOnlyList<AsyncItem<string>>> tracked = status.Items;
+        Cell<AsyncItemsSnapshot<string>> tracked = status.Items;
         Func<string, Task<string>> execute = status.Execute;
         Task<string>? task = null;
         List<bool> completedInTheAdmission = [];
@@ -2008,7 +2086,7 @@ public sealed class MapAsyncExtensionsTests
                     operation: op.Operation,
                     strategy: refuses ? new RefuseEverythingStrategy() : AsyncConcurrencyStrategy.Parallel());
 
-            Cell<IReadOnlyList<AsyncItem<string>>> tracked = status.Items;
+            Cell<AsyncItemsSnapshot<string>> tracked = status.Items;
             Func<string, Task<string>> execute = status.Execute;
             Task<string>? task = null;
 
@@ -2082,7 +2160,7 @@ public sealed class MapAsyncExtensionsTests
                 operation: op.Operation,
                 strategy: AsyncConcurrencyStrategy.Parallel());
 
-        Cell<IReadOnlyList<AsyncItem<string>>> tracked = status.Items;
+        Cell<AsyncItemsSnapshot<string>> tracked = status.Items;
         IListener thrower = TestUtil.ThrowAfterThePipeline(source);
 
         await Assert.That(() => Transaction.RunVoid(() => Transaction.Post(() => source.Send("a"))))
@@ -2114,7 +2192,7 @@ public sealed class MapAsyncExtensionsTests
                 operation: op.Operation,
                 strategy: AsyncConcurrencyStrategy.Parallel());
 
-        Cell<IReadOnlyList<AsyncItem<string>>> tracked = status.Items;
+        Cell<AsyncItemsSnapshot<string>> tracked = status.Items;
         List<Task<string>> tasks = [];
 
         await Assert.That(() =>
@@ -2194,7 +2272,7 @@ public sealed class MapAsyncExtensionsTests
                 operation: op.Operation,
                 strategy: AsyncConcurrencyStrategy.Queue());
 
-        Cell<IReadOnlyList<AsyncItem<string>>> tracked = status.Items;
+        Cell<AsyncItemsSnapshot<string>> tracked = status.Items;
 
         // A value from the source stream starts, and an Execute value is second in the queue. The
         // two use one stream, thus this shows that the merge of the two keeps each value.
@@ -2938,7 +3016,7 @@ public sealed class MapAsyncExtensionsTests
                 operation: op.Operation,
                 strategy: AsyncConcurrencyStrategy.Parallel());
 
-        Cell<IReadOnlyList<AsyncItem<string>>> tracked = status.Items;
+        Cell<AsyncItemsSnapshot<string>> tracked = status.Items;
         List<Task<string>> tasks = [];
 
         await Assert.That(() =>
@@ -3081,7 +3159,7 @@ public sealed class MapAsyncExtensionsTests
                 operation: op.Operation,
                 strategy: AsyncConcurrencyStrategy.Queue());
 
-        Cell<IReadOnlyList<AsyncItem<string>>> tracked = status.Items;
+        Cell<AsyncItemsSnapshot<string>> tracked = status.Items;
 
         trigger.Send("a");
         TestUtil.WaitUntil(() => op.HasStarted("a"));
@@ -3131,7 +3209,7 @@ public sealed class MapAsyncExtensionsTests
                 operation: op.Operation,
                 strategy: AsyncConcurrencyStrategy.Queue());
 
-        Cell<IReadOnlyList<AsyncItem<string>>> tracked = status.Items;
+        Cell<AsyncItemsSnapshot<string>> tracked = status.Items;
 
         source.Send("a");
         TestUtil.WaitUntil(() => op.HasStarted("a"));
