@@ -33,6 +33,10 @@ the transaction of the Dispose, or in the one just after it for a Dispose inside
 transaction, so it can no longer clear the caches while a transaction on another thread changes them. That package's
 notes have the details.
 
+Fixed, through SodaFlow.Collections.Core 3.0.0: Fold and FoldByIdentity built in the same transaction as a collection
+made from a cell no longer read the cell early. Before, the collection kept the value of the cell from before the
+transaction, and inside a loop that seeded the collection the call threw. That package's notes have the details.
+
 Changed: the public methods of this package no longer carry [MethodImpl(MethodImplOptions.NoInlining)], so the JIT can
 inline them into your code. Each is a short method that calls SodaFlow.Collections.Core. The JIT checks the access of an
 inlined method as that method sees it, so an internal member that a method reaches does not need the attribute. The

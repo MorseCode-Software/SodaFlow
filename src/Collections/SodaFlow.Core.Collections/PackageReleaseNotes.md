@@ -89,6 +89,14 @@ In a benchmark that makes a state cell for each key of a collection and keeps ev
 took 127 ms where they took 449 ms on .NET 10, and 149 ms where they took 726 ms on .NET Framework 4.7.2.
 PerKeyCellBenchmarks in SodaFlow.Benchmarks measures it.
 
+Fixed: Fold and FoldByIdentity read the store when they were built. A collection made from a cell takes its first items
+when the transaction that builds it closes. A fold built in that same transaction forced those items early, with the
+value that the cell had before the transaction, and the collection kept that stale value as its content. In a loop,
+where the cell has no value until the loop closes, the call threw InvalidOperationException. The first value of a fold
+is now a lazy sample of the store, as each other reader of the store already was. The fold and the collection get the
+items of the cell at the close, and a fold built in a loop that seeds the collection works. A fold built from a
+collection that already has its items gives the same values as before, also with an edit in the same transaction.
+
 Changed: each per-key cell, from StateCell, IdentityCell, and ItemCell on a collection or a view, builds one node
 fewer. The cell was a map that projects the change for its key, a filter that drops the changes for other keys, and a
 hold; the map and the filter are now one node. A cell allocates about 930 bytes less, which is 23 percent of what it

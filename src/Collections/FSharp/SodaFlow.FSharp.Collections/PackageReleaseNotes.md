@@ -34,6 +34,10 @@ the transaction of the Dispose, or in the one just after it for a Dispose inside
 transaction, so it can no longer clear the caches while a transaction on another thread changes them. That package's
 notes have the details.
 
+Fixed, through SodaFlow.Collections.Core 3.0.0: fold and foldByIdentity built in the same transaction as a collection
+made from a cell no longer read the cell early. Before, the collection kept the value of the cell from before the
+transaction, and inside a loop that seeded the collection the call threw. That package's notes have the details.
+
 Changed: a function of this package that reaches only public members no longer carries
 [<MethodImpl(MethodImplOptions.NoInlining)>], so the F# compiler and the JIT can inline it into your code. A function
 that reaches a member your code cannot see keeps the attribute, so that the F# compiler never inlines it into your code.
