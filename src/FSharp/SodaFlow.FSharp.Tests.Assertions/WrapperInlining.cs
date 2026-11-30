@@ -37,9 +37,9 @@ namespace SodaFlow.Tests;
 ///         those methods. Thus, the second rule reads each method and each
 ///         constructor of the package, of each visibility. Each method that reaches a
 ///         hidden member and has no attribute must be a constructor or a method that
-///         a caller cannot name. A test with the F# compilers of the .NET 10 SDK and
-///         the .NET 11 SDK showed that the two do not inline a constructor into a
-///         caller.
+///         a caller cannot name. A test used the F# compilers of the .NET 10 SDK and
+///         the .NET 11 SDK. It showed that the two do not inline a constructor into
+///         a caller.
 ///     </para>
 ///     <para>
 ///         The check also asserts that it finds a method of the package that reaches
