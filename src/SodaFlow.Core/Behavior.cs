@@ -54,7 +54,8 @@ public class Behavior<T> : ISampleSource<T>, ILastAction, IStreamAction<T>, ISam
 
     // Three transaction ids: the last change of the committed value, the pending update, and the
     // force of the initial value. A derived behavior that is unlinked keeps its value for one version
-    // of its inputs. Ids only increase, thus a new version is never an earlier one.
+    // of its inputs. Ids only increase, thus a new version is never an earlier one. The count stops
+    // at its largest value and does not go back to a smaller one. See TransactionIdSequence.
     private long version;
     private long pendingVersion;
     private long forcedVersion;
