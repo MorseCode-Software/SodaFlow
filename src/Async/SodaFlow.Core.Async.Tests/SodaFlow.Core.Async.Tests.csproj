@@ -56,6 +56,7 @@
         <Compile Include="AsyncConcurrencyStrategyFactoryTests.cs"/>
         <Compile Include="AsyncQueuedItemTests.cs"/>
         <Compile Include="MapAsyncCancellationTests.cs"/>
+        <Compile Include="MapAsyncFailedEndTests.cs"/>
         <Compile Include="MapAsyncImplTests.cs"/>
         <Compile Include="TestDeliveryException.cs"/>
         <Compile Include="TestUtil.cs"/>
