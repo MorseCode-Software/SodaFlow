@@ -58,8 +58,9 @@ internal static class CollectionFoldUtility
         where TKey : notnull
         where TIdentity : notnull =>
         TransactionInternal.Apply(
-            code: static (_, _, state) =>
+            code: static (trans, _, state) =>
                 Fold(
+                    trans: trans,
                     collection: state.Collection,
                     select: state.Select,
                     zero: state.Zero,
@@ -68,6 +69,7 @@ internal static class CollectionFoldUtility
             state: (Collection: collection, Select: select, Zero: zero, Add: add, Subtract: subtract));
 
     private static Cell<TAccumulate> Fold<TKey, TIdentity, TState, TAccumulate>(
+        TransactionInternal trans,
         ReactiveCollection<TKey, TIdentity, TState> collection,
         Func<TIdentity, TState, TAccumulate> select,
         TAccumulate zero,
@@ -77,19 +79,26 @@ internal static class CollectionFoldUtility
         where TIdentity : notnull
     {
         // The first value comes from the store, because a fold of no changes is a fold of the
-        // items that the collection holds now. A view gives its own items here: the States of a
-        // scoped snapshot hold the keys of that view alone.
-        CollectionSnapshot<TKey, TIdentity, TState> snapshot = collection.SnapshotCell.SampleImpl();
+        // items that the collection holds. A view gives its own items here: the States of a
+        // scoped snapshot hold the keys of that view alone. The sample is lazy, as each other
+        // reader of the snapshot is. The store of a root that a cell seeds gets its first items
+        // at the close of the transaction that builds it. An early read takes the value of the
+        // cell from before that transaction, and keeps it as the content of the collection. With
+        // a loop, an early read throws, because the cell has no value yet.
+        LazySample<TAccumulate> initial =
+            collection.SnapshotCell.SampleLazyMapped(
+                trans: trans,
+                f: snapshot =>
+                    snapshot.States.Pairs.Aggregate(
+                        seed: zero,
+                        func: (running, pair) =>
+                            add(
+                                arg1: running,
+                                arg2: select(
+                                    arg1: IdentityOf(snapshot: snapshot, key: pair.Key),
+                                    arg2: pair.Value))));
 
-        TAccumulate initial =
-            snapshot.States.Pairs.Aggregate(
-                seed: zero,
-                func: (running, pair) =>
-                    add(
-                        arg1: running,
-                        arg2: select(arg1: IdentityOf(snapshot: snapshot, key: pair.Key), arg2: pair.Value)));
-
-        return collection.ItemChangesStream.AccumImpl(
+        return collection.ItemChangesStream.AccumLazyImpl(
             initialState: initial,
             f: (change, running) =>
                 Apply(
@@ -143,8 +152,9 @@ internal static class CollectionFoldUtility
         where TKey : notnull
         where TIdentity : notnull =>
         TransactionInternal.Apply(
-            code: static (_, _, state) =>
+            code: static (trans, _, state) =>
                 FoldByIdentity(
+                    trans: trans,
                     collection: state.Collection,
                     select: state.Select,
                     zero: state.Zero,
@@ -153,6 +163,7 @@ internal static class CollectionFoldUtility
             state: (Collection: collection, Select: select, Zero: zero, Add: add, Subtract: subtract));
 
     private static Cell<TAccumulate> FoldByIdentity<TKey, TIdentity, TState, TAccumulate>(
+        TransactionInternal trans,
         ReactiveCollection<TKey, TIdentity, TState> collection,
         Func<TIdentity, TAccumulate> select,
         TAccumulate zero,
@@ -162,16 +173,18 @@ internal static class CollectionFoldUtility
         where TIdentity : notnull
     {
         // The Identities of a scoped snapshot hold the keys of the view alone, as its States
-        // do in FoldImpl.
-        TAccumulate initial =
-            collection.SnapshotCell.SampleImpl()
-                .Identities.Aggregate(
-                    seed: zero,
-                    func: (running, pair) => add(arg1: running, arg2: select(pair.Value)));
+        // do in FoldImpl. The sample is lazy for the same cause as in Fold.
+        LazySample<TAccumulate> initial =
+            collection.SnapshotCell.SampleLazyMapped(
+                trans: trans,
+                f: snapshot =>
+                    snapshot.Identities.Aggregate(
+                        seed: zero,
+                        func: (running, pair) => add(arg1: running, arg2: select(pair.Value))));
 
         return collection.ItemChangesStream
             .FilterImpl(static change => change.IsStructural || change.IsReset)
-            .AccumImpl(
+            .AccumLazyImpl(
                 initialState: initial,
                 f: (change, running) =>
                     ApplyIdentities(

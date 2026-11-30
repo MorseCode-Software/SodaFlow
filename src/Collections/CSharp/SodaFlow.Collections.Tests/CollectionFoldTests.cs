@@ -647,6 +647,149 @@ public sealed class CollectionFoldTests
         }
     }
 
+    // A collection that a cell seeds samples that cell at the close of the transaction that builds
+    // it. A fold that the same transaction builds must not read the store before that close. An
+    // early read gives the value of the cell from before the transaction, and the collection then
+    // keeps that value as its content.
+    [Test]
+    public async Task AFoldBuiltWithACollectionFromACellStartsFromTheValueOfTheCellAtTheClose()
+    {
+        CellSink<IEnumerable<Item<ItemIdentity, ItemState>>> seed = OneItemSeed();
+
+        (ReactiveCollection<int, ItemIdentity, ItemState> collection, Cell<int> total) =
+            Transaction.Run(() =>
+            {
+                seed.Send(TwoItems());
+                ReactiveCollection<int, ItemIdentity, ItemState> c = CreateFrom(seed);
+                return (c, Total(c));
+            });
+
+        await Assert.That(KeysOf(collection)).IsEquivalentTo(expected: [1, 2], ordering: CollectionOrdering.Matching);
+        await Assert.That(Transaction.Run(total.Sample)).IsEqualTo(30);
+    }
+
+    [Test]
+    public async Task AFoldByIdentityBuiltWithACollectionFromACellStartsFromTheValueOfTheCellAtTheClose()
+    {
+        CellSink<IEnumerable<Item<ItemIdentity, ItemState>>> seed = OneItemSeed();
+
+        (ReactiveCollection<int, ItemIdentity, ItemState> collection, Cell<int> count) =
+            Transaction.Run(() =>
+            {
+                seed.Send(TwoItems());
+                ReactiveCollection<int, ItemIdentity, ItemState> c = CreateFrom(seed);
+                return (c, CountByIdentity(c));
+            });
+
+        await Assert.That(KeysOf(collection)).IsEquivalentTo(expected: [1, 2], ordering: CollectionOrdering.Matching);
+        await Assert.That(Transaction.Run(count.Sample)).IsEqualTo(2);
+    }
+
+    [Test]
+    public async Task AFoldOfAViewBuiltWithACollectionFromACellStartsFromTheValueOfTheCellAtTheClose()
+    {
+        CellSink<IEnumerable<Item<ItemIdentity, ItemState>>> seed = OneItemSeed();
+
+        (ReactiveCollection<int, ItemIdentity, ItemState> collection, Cell<int> total) =
+            Transaction.Run(() =>
+            {
+                seed.Send(TwoItems());
+                ReactiveCollection<int, ItemIdentity, ItemState> c = CreateFrom(seed);
+                return (c, Total(c.Filter(static (_, state) => state.Score >= 5)));
+            });
+
+        await Assert.That(KeysOf(collection)).IsEquivalentTo(expected: [1, 2], ordering: CollectionOrdering.Matching);
+        await Assert.That(Transaction.Run(total.Sample)).IsEqualTo(30);
+    }
+
+    // The first value of the fold comes from the store at the close of the transaction. A change
+    // in that transaction is in the store then, and the fold also reads it from the changes. These
+    // tests hold that the fold counts such a change one time, with the edit after the build and
+    // before it.
+    [Test]
+    public async Task AFoldBuiltBeforeAnEditInTheSameTransactionCountsTheEditOneTime()
+    {
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+            Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
+
+        ReactiveCollection<int, ItemIdentity, ItemState> collection =
+            Create(edits: edits, initial: [TestUtil.Item(number: 1, name: "a", score: 10)]);
+
+        Cell<int> total =
+            Transaction.Run(() =>
+            {
+                Cell<int> t = Total(collection);
+                edits.Send(TestUtil.Add(TestUtil.Item(number: 2, name: "b", score: 20)));
+                return t;
+            });
+
+        await Assert.That(Transaction.Run(total.Sample)).IsEqualTo(30);
+    }
+
+    [Test]
+    public async Task AFoldBuiltAfterAnEditInTheSameTransactionCountsTheEditOneTime()
+    {
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+            Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
+
+        ReactiveCollection<int, ItemIdentity, ItemState> collection =
+            Create(edits: edits, initial: [TestUtil.Item(number: 1, name: "a", score: 10)]);
+
+        Cell<int> total =
+            Transaction.Run(() =>
+            {
+                edits.Send(TestUtil.Add(TestUtil.Item(number: 2, name: "b", score: 20)));
+                return Total(collection);
+            });
+
+        await Assert.That(Transaction.Run(total.Sample)).IsEqualTo(30);
+    }
+
+    [Test]
+    public async Task AFoldByIdentityBuiltBeforeAnAddInTheSameTransactionCountsTheAddOneTime()
+    {
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+            Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
+
+        ReactiveCollection<int, ItemIdentity, ItemState> collection =
+            Create(edits: edits, initial: [TestUtil.Item(number: 1, name: "a", score: 10)]);
+
+        Cell<int> count =
+            Transaction.Run(() =>
+            {
+                Cell<int> c = CountByIdentity(collection);
+                edits.Send(TestUtil.Add(TestUtil.Item(number: 2, name: "b", score: 20)));
+                return c;
+            });
+
+        await Assert.That(Transaction.Run(count.Sample)).IsEqualTo(2);
+    }
+
+    private static CellSink<IEnumerable<Item<ItemIdentity, ItemState>>> OneItemSeed() =>
+        Cell.CreateSink<IEnumerable<Item<ItemIdentity, ItemState>>>([TestUtil.Item(number: 1, name: "a", score: 10)]);
+
+    private static IEnumerable<Item<ItemIdentity, ItemState>> TwoItems() =>
+        [TestUtil.Item(number: 1, name: "a", score: 10), TestUtil.Item(number: 2, name: "b", score: 20)];
+
+    private static ReactiveCollection<int, ItemIdentity, ItemState> CreateFrom(
+        Cell<IEnumerable<Item<ItemIdentity, ItemState>>> seed) =>
+        ReactiveCollection<int, ItemIdentity, ItemState>.Create(
+            keySelector: TestUtil.KeyOf,
+            initialItems: seed,
+            Stream.Never<CollectionEdit<int, ItemIdentity, ItemState>>());
+
+    private static Cell<int> CountByIdentity(ReactiveCollection<int, ItemIdentity, ItemState> collection) =>
+        collection.FoldByIdentity(
+            select: static _ => 1,
+            zero: 0,
+            add: static (a, b) => a + b,
+            subtract: static (a, b) => a - b);
+
+    private static List<int> KeysOf(ReactiveCollection<int, ItemIdentity, ItemState> collection) =>
+    [
+        .. Transaction.Run(() => collection.KeysCell.Sample())
+    ];
+
     private static ReactiveCollection<int, ItemIdentity, ItemState> Create(
         Stream<CollectionEdit<int, ItemIdentity, ItemState>> edits,
         params Item<ItemIdentity, ItemState>[] initial) =>
