@@ -1,5 +1,4 @@
 ﻿using System;
-using System.Runtime.CompilerServices;
 using JetBrains.Annotations;
 
 namespace SodaFlow;
@@ -16,7 +15,6 @@ public static class Behavior
     /// <typeparam name="T">The type of the value of the behavior.</typeparam>
     /// <param name="value">The value of the behavior.</param>
     /// <returns>A behavior with a constant value.</returns>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static Behavior<T> Constant<T>(T value) => BehaviorInternal.ConstantImpl(value);
 
     /// <summary>
@@ -25,7 +23,6 @@ public static class Behavior
     /// <typeparam name="T">The type of the value of the behavior.</typeparam>
     /// <param name="value">The lazily computed value of the behavior.</param>
     /// <returns>A behavior with a lazily computed constant value.</returns>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static Behavior<T> ConstantLazy<T>(LazySample<T> value) => BehaviorInternal.ConstantLazyImpl(value);
 
     /// <summary>
@@ -35,7 +32,6 @@ public static class Behavior
     /// </summary>
     /// <param name="initialValue">The initial value of the behavior.</param>
     /// <typeparam name="T">The type of values in the behavior sink.</typeparam>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static BehaviorSink<T> CreateSink<T>(T initialValue) => BehaviorInternal.CreateSinkImpl(initialValue);
 
     /// <summary>
@@ -50,7 +46,6 @@ public static class Behavior
     ///     one time per transaction.
     /// </param>
     /// <typeparam name="T">The type of values in the behavior sink.</typeparam>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static BehaviorSink<T> CreateSink<T>(T initialValue, Func<T, T, T> coalesce) =>
         BehaviorInternal.CreateSinkImpl(initialValue: initialValue, coalesce: coalesce);
 
@@ -80,7 +75,6 @@ public struct BehaviorLooper<T>
     /// </param>
     /// <returns>A value tuple containing the resulting behavior and captures.</returns>
     [Pure]
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public (Behavior<T> Behavior, TCaptures Captures) WithCaptures<TCaptures>(
         [InstantHandle] Func<LoopedBehavior<T>, (Behavior<T> Behavior, TCaptures Captures)> f) =>
         TransactionInternal.Apply(code: static (trans, _, f) => WithCaptures(trans: trans, f: f), state: f);

@@ -146,7 +146,6 @@ let private switchLatestInstance = AsyncConcurrencyStrategyFactory.SwitchLatest(
 ///     <c>mapAsync</c> calls can use the same instance safely, at the same time. Each call gets
 ///     its own scheduling state.
 /// </returns>
-[<MethodImpl(MethodImplOptions.NoInlining)>]
 let parallelStrategy () : AsyncConcurrencyStrategyBase<unit> = parallelInstance
 
 /// <summary>
@@ -157,7 +156,6 @@ let parallelStrategy () : AsyncConcurrencyStrategyBase<unit> = parallelInstance
 ///     A strategy for <c>mapAsync</c>. More than one call can use it, on the conditions of
 ///     <c>parallelStrategy</c>.
 /// </returns>
-[<MethodImpl(MethodImplOptions.NoInlining)>]
 let queueStrategy () : AsyncConcurrencyStrategyBase<unit> = queueInstance
 
 /// <summary>
@@ -169,7 +167,6 @@ let queueStrategy () : AsyncConcurrencyStrategyBase<unit> = queueInstance
 ///     A strategy for <c>mapAsync</c>. More than one call can use it, on the conditions of
 ///     <c>parallelStrategy</c>.
 /// </returns>
-[<MethodImpl(MethodImplOptions.NoInlining)>]
 let switchLatestStrategy () : AsyncConcurrencyStrategyBase<unit> = switchLatestInstance
 
 /// <summary>
@@ -206,7 +203,6 @@ let queuePerGroupStrategyWithComparer (groupComparer: IEqualityComparer<'TGroup>
 ///     give it to <c>mapAsync</c>. More than one call can use it, on the conditions of
 ///     <c>parallelStrategy</c>.
 /// </returns>
-[<MethodImpl(MethodImplOptions.NoInlining)>]
 let queuePerGroupStrategy (getGroup: 'TInput -> 'TGroup) =
     getGroup |> queuePerGroupStrategyWithComparer EqualityComparer<'TGroup>.Default
 
@@ -416,7 +412,6 @@ let mapAsyncWithInputConverterAndCancelMatchingComparer
 ///     <c>Execute</c> puts one value in, for an operation that drives a second pipeline. A
 ///     disposal of it stops the pipeline.
 /// </returns>
-[<MethodImpl(MethodImplOptions.NoInlining)>]
 let mapAsync
     (results: StreamSink<'TResult>)
     (errors: StreamSink<exn>)
@@ -479,7 +474,6 @@ let mapAsync
 ///     An <c>AsyncMapStatus&lt;'TInput, 'TResult&gt;</c> that gives the Queued items, the Running
 ///     items, and <c>Execute</c>. A disposal of it stops the pipeline.
 /// </returns>
-[<MethodImpl(MethodImplOptions.NoInlining)>]
 let mapAsyncWithInputConverter
     (results: StreamSink<'TResult>)
     (errors: StreamSink<exn>)

@@ -43,6 +43,7 @@
         <Compile Include="..\..\TestPolyfills.cs" Link="TestPolyfills.cs"/>
         <Compile Include="..\..\TestParallelism.cs" Link="TestParallelism.cs"/>
         <Compile Include="..\..\TestUnobservedTaskExceptions.cs" Link="TestUnobservedTaskExceptions.cs"/>
+        <Compile Include="..\..\TestWrapperMethods.cs" Link="TestWrapperMethods.cs"/>
         <Compile Include="BehaviorTests.cs"/>
         <Compile Include="CellTests.cs"/>
         <Compile Include="CommonTests.cs"/>
@@ -68,6 +69,7 @@
         <Compile Include="TimerTests.cs"/>
         <Compile Include="TransactionTests.cs"/>
         <Compile Include="UnitExtensionMethodsTests.cs"/>
+        <Compile Include="WrapperInliningTests.cs"/>
     </ItemGroup>
 
     <ItemGroup>

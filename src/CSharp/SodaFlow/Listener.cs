@@ -1,5 +1,4 @@
 ﻿using System.Collections.Generic;
-using System.Runtime.CompilerServices;
 using JetBrains.Annotations;
 
 namespace SodaFlow;
@@ -37,7 +36,6 @@ public static class Listener
     ///     This code reads the list at the construction of the composite. A subsequent
     ///     change to the list has no effect.
     /// </remarks>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static IListener CreateComposite(IReadOnlyList<IListener> listeners) =>
         ListenerInternal.CreateCompositeImpl(listeners);
 

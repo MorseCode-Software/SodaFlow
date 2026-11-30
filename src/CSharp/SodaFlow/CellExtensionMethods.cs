@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Runtime.CompilerServices;
 using JetBrains.Annotations;
 
 namespace SodaFlow;
@@ -55,7 +54,6 @@ public static class CellExtensionMethods
     ///         between the two.
     ///     </para>
     /// </remarks>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static T Sample<T>(this Cell<T> c) => c.SampleImpl();
 
     /// <summary>
@@ -74,7 +72,6 @@ public static class CellExtensionMethods
     ///     <see
     ///         cref="StreamExtensionMethods.HoldLazy{T}(Stream{T}, LazySample{T})" />.
     /// </remarks>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static LazySample<T> SampleLazy<T>(this Cell<T> c) => c.SampleLazyImpl();
 
     /// <summary>
@@ -85,7 +82,6 @@ public static class CellExtensionMethods
     /// <returns>
     ///     The stream of discrete updates to this cell.
     /// </returns>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static Stream<T> Updates<T>(this Cell<T> c) => c.UpdatesImpl;
 
     /// <summary>
@@ -103,7 +99,6 @@ public static class CellExtensionMethods
     ///     To see the first value, read this property and use it in the same explicit
     ///     transaction.
     /// </remarks>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static Stream<T> Values<T>(this Cell<T> c) => c.ValuesImpl;
 
     /// <summary>
@@ -116,7 +111,6 @@ public static class CellExtensionMethods
     ///     A reference to this <see cref="Cell{T}" /> as a
     ///     <see cref="Behavior{T}" />.
     /// </returns>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static Behavior<T> AsBehavior<T>(this Cell<T> c) => c;
 
     /// <summary>
@@ -165,7 +159,6 @@ public static class CellExtensionMethods
     ///         handler then stops with no message when a GC collects the listener.
     ///     </para>
     /// </remarks>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static IListener Listen<T>(this Cell<T> c, Action<T> handler) => c.ListenImpl(handler);
 
     /// <summary>
@@ -182,7 +175,6 @@ public static class CellExtensionMethods
     ///     A cell which fires values transformed by <paramref name="f" /> for each
     ///     value fired by this cell.
     /// </returns>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static Cell<TResult> Map<T, TResult>(this Cell<T> c, Func<T, TResult> f) => c.MapImpl(f);
 
     /// <summary>
@@ -199,7 +191,6 @@ public static class CellExtensionMethods
     ///     A cell containing values resulting from the binary function applied to the
     ///     input cells' values.
     /// </returns>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static Cell<TResult> Lift<T, T2, TResult>(this Cell<T> c, Cell<T2> c2, Func<T, T2, TResult> f) =>
         c.LiftImpl(b2: c2, f: f);
 
@@ -219,7 +210,6 @@ public static class CellExtensionMethods
     ///     A cell containing values resulting from the ternary function applied to the
     ///     input cells' values.
     /// </returns>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static Cell<TResult> Lift<T, T2, T3, TResult>(
         this Cell<T> c,
         Cell<T2> c2,
@@ -245,7 +235,6 @@ public static class CellExtensionMethods
     ///     A cell containing values resulting from the quaternary function applied to
     ///     the input cells' values.
     /// </returns>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static Cell<TResult> Lift<T, T2, T3, T4, TResult>(
         this Cell<T> c,
         Cell<T2> c2,
@@ -274,7 +263,6 @@ public static class CellExtensionMethods
     ///     A cell containing values resulting from the 5-argument function applied to
     ///     the input cells' values.
     /// </returns>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static Cell<TResult> Lift<T, T2, T3, T4, T5, TResult>(
         this Cell<T> c,
         Cell<T2> c2,
@@ -306,7 +294,6 @@ public static class CellExtensionMethods
     ///     A cell containing values resulting from the 6-argument function applied to
     ///     the input cells' values.
     /// </returns>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static Cell<TResult> Lift<T, T2, T3, T4, T5, T6, TResult>(
         this Cell<T> c,
         Cell<T2> c2,
@@ -344,7 +331,6 @@ public static class CellExtensionMethods
     ///     A cell with the value of <paramref name="f" /> on the values of the input
     ///     cells.
     /// </returns>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static Cell<TResult> Lift<T, T2, T3, T4, T5, T6, T7, TResult>(
         this Cell<T> c,
         Cell<T2> c2,
@@ -385,7 +371,6 @@ public static class CellExtensionMethods
     ///     A cell with the value of <paramref name="f" /> on the values of the input
     ///     cells.
     /// </returns>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static Cell<TResult> Lift<T, T2, T3, T4, T5, T6, T7, T8, TResult>(
         this Cell<T> c,
         Cell<T2> c2,
@@ -410,7 +395,6 @@ public static class CellExtensionMethods
     ///     A cell whose value is the result of applying the current function in cell
     ///     <paramref name="cf" /> to this cell's current value.
     /// </returns>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static Cell<TResult> Apply<T, TResult>(this Cell<T> c, Cell<Func<T, TResult>> cf) => c.ApplyImpl(cf);
 
     /// <summary>
@@ -423,7 +407,6 @@ public static class CellExtensionMethods
     ///     A cell that updates only to a value that is different from the last value
     ///     that it sent.
     /// </returns>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static Cell<T> Calm<T>(this Cell<T> c) => c.CalmImpl(EqualityComparer<T>.Default.Equals);
 
     /// <summary>
@@ -440,7 +423,6 @@ public static class CellExtensionMethods
     ///     A cell that updates only to a value that is different from the last value
     ///     that it sent.
     /// </returns>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static Cell<T> Calm<T>(this Cell<T> c, IEqualityComparer<T> comparer) => c.CalmImpl(comparer.Equals);
 
     /// <summary>
@@ -454,7 +436,6 @@ public static class CellExtensionMethods
     ///     A cell that updates only to a value that is different from the last value
     ///     that it sent.
     /// </returns>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static Cell<T> Calm<T>(this Cell<T> c, Func<T, T, bool> areEqual) => c.CalmImpl(areEqual);
 
     /// <summary>
@@ -463,7 +444,6 @@ public static class CellExtensionMethods
     /// <typeparam name="T">The type of the behavior.</typeparam>
     /// <param name="cba">The cell containing a behavior.</param>
     /// <returns>The unwrapped behavior.</returns>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static Behavior<T> SwitchB<T>(this Cell<Behavior<T>> cba) => cba.SwitchBImpl<T, Behavior<T>>();
 
     /// <summary>
@@ -472,7 +452,6 @@ public static class CellExtensionMethods
     /// <typeparam name="T">The type of the cell.</typeparam>
     /// <param name="cca">The cell that holds a second cell.</param>
     /// <returns>The unwrapped cell.</returns>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static Cell<T> SwitchC<T>(this Cell<Cell<T>> cca) => cca.SwitchCImpl<T, Cell<T>>();
 
     /// <summary>
@@ -484,7 +463,6 @@ public static class CellExtensionMethods
     /// <typeparam name="T">The type of the stream.</typeparam>
     /// <param name="csa">The cell containing the stream.</param>
     /// <returns>The unwrapped stream.</returns>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static Stream<T> SwitchS<T>(this Cell<Stream<T>> csa) => csa.SwitchSImpl<T, Stream<T>>();
 
     /// <summary>
@@ -499,7 +477,6 @@ public static class CellExtensionMethods
     ///     A cell containing values resulting from the function applied to the
     ///     input cells' values.
     /// </returns>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static Cell<TResult> Lift<T, TResult>(
         this IEnumerable<Cell<T>> c,
         Func<IReadOnlyList<T>, TResult> f) =>
@@ -517,7 +494,6 @@ public static class CellExtensionMethods
     ///     A cell containing values resulting from the function applied to the
     ///     input cells' values.
     /// </returns>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static Cell<TResult> Lift<T, TResult>(
         this IReadOnlyCollection<Cell<T>> c,
         Func<IReadOnlyList<T>, TResult> f) =>
@@ -530,7 +506,6 @@ public static class CellExtensionMethods
     /// <typeparam name="T">The type of the cells.</typeparam>
     /// <param name="c">The collection of cells.</param>
     /// <returns>A cell containing a list of the input cells' values.</returns>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static Cell<IReadOnlyList<T>> Lift<T>(this IEnumerable<Cell<T>> c) =>
         c.LiftCellsImpl<T, Cell<T>, IReadOnlyList<T>>(static v => v);
 
@@ -541,7 +516,6 @@ public static class CellExtensionMethods
     /// <typeparam name="T">The type of the cells.</typeparam>
     /// <param name="c">The collection of cells.</param>
     /// <returns>A cell containing a list of the input cells' values.</returns>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static Cell<IReadOnlyList<T>> Lift<T>(this IReadOnlyCollection<Cell<T>> c) =>
         c.LiftCellsImpl<T, Cell<T>, IReadOnlyList<T>>(static v => v);
 }

@@ -47,6 +47,7 @@
         <Compile Include="CalmTests.fs"/>
         <Compile Include="TimerTests.fs"/>
         <Compile Include="TransactionTests.fs"/>
+        <Compile Include="WrapperInliningTests.fs"/>
     </ItemGroup>
 
     <ItemGroup>

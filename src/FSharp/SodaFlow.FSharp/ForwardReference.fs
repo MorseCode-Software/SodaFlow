@@ -17,8 +17,6 @@
 /// </remarks>
 module SodaFlow.ForwardReference
 
-open System.Runtime.CompilerServices
-
 /// <summary>
 ///     Builds a value which can refer to itself, along with anything else worth keeping from its
 ///     construction.
@@ -41,7 +39,6 @@ open System.Runtime.CompilerServices
 ///
 ///     Use <c>createWithNoCaptures</c> where the caller needs only the value.
 /// </remarks>
-[<MethodImpl(MethodImplOptions.NoInlining)>]
 let create f =
     let struct (_, result) =
         Cell.loop (fun reference ->

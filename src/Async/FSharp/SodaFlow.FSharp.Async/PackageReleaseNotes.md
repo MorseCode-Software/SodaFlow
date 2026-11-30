@@ -84,6 +84,11 @@ public types of the SodaFlow.Async namespace now, where they were protected inte
 before, a strategy outside SodaFlow.Async.Core could not name them in its state type. That package's notes have the
 details.
 
+Changed: a function of this package that reaches only public members no longer carries
+[<MethodImpl(MethodImplOptions.NoInlining)>], so the F# compiler and the JIT can inline it into your code. A function
+that reaches a member your code cannot see keeps the attribute, so that the F# compiler never inlines it into your code.
+The behavior of each function does not change.
+
 Added: a net8.0 build, beside the net472, net6.0, and netstandard2.0 builds. It compiles the same source. A project on
 .NET 8 or later now takes it in place of the net6.0 build, and a project on .NET 6 or .NET 7 still takes the net6.0
 build. Unlike the net8.0 builds of the C# packages, it is not marked as compatible with trimming and native AOT. The

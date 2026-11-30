@@ -1,4 +1,3 @@
-using System.Runtime.CompilerServices;
 using JetBrains.Annotations;
 using SodaFlow.Functional;
 
@@ -66,7 +65,6 @@ public static class CollectionExtensionMethods
     ///         gives the members in their order.
     ///     </para>
     /// </remarks>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static Cell<Maybe<TState>> StateCell<TKey, TIdentity, TState>(
         this ReactiveCollection<TKey, TIdentity, TState> collection,
         TKey key)
@@ -85,7 +83,6 @@ public static class CollectionExtensionMethods
     /// <param name="key">The key to monitor.</param>
     /// <returns>A cell tracking that key's identity.</returns>
     /// <remarks>Fires only on structural change, so it is near-free to hold.</remarks>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static Cell<Maybe<TIdentity>> IdentityCell<TKey, TIdentity, TState>(
         this ReactiveCollection<TKey, TIdentity, TState> collection,
         TKey key)
@@ -123,7 +120,6 @@ public static class CollectionExtensionMethods
     ///         those of <see cref="StateCell{TKey,TIdentity,TState}" />.
     ///     </para>
     /// </remarks>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static Cell<Maybe<Item<TIdentity, TState>>> ItemCell<TKey, TIdentity, TState>(
         this ReactiveCollection<TKey, TIdentity, TState> collection,
         TKey key)
@@ -139,7 +135,6 @@ public static class CollectionExtensionMethods
     /// <param name="key">The key to look up.</param>
     /// <returns>The item, or no value when the key is missing.</returns>
     [Pure]
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static Maybe<Item<TIdentity, TState>> Lookup<TKey, TIdentity, TState>(
         this CollectionSnapshot<TKey, TIdentity, TState> snapshot,
         TKey key)
@@ -156,7 +151,6 @@ public static class CollectionExtensionMethods
     /// <param name="key">The key to look up.</param>
     /// <returns>The state, or no value when the key is missing.</returns>
     [Pure]
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static Maybe<TState> Lookup<TKey, TState>(
         this StateMap<TKey, TState> states,
         TKey key)
@@ -177,7 +171,6 @@ public static class CollectionExtensionMethods
     /// <param name="key">The key to read.</param>
     /// <returns>The change to that key, when there is one.</returns>
     [Pure]
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static Maybe<Maybe<TState>> ChangeFor<TKey, TIdentity, TState>(
         this ItemChange<TKey, TIdentity, TState> change,
         TKey key)
@@ -208,7 +201,6 @@ public static class CollectionExtensionMethods
     ///     other parts of the C# API do.
     /// </remarks>
     [Pure]
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static Maybe<int> IndexOf<TKey, TIdentity, TState>(
         this OrderedKeys<TKey, TIdentity, TState> keys,
         TKey key)

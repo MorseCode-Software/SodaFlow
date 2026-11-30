@@ -1,6 +1,5 @@
 ﻿using System;
 using System.Collections.Generic;
-using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Threading.Tasks;
 using JetBrains.Annotations;
@@ -68,7 +67,6 @@ public static class StreamExtensionMethods
     ///         handler then stops with no message when a GC collects the listener.
     ///     </para>
     /// </remarks>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static IListener Listen<T>(this Stream<T> s, Action<T> handler) => s.ListenImpl(handler);
 
     /// <summary>
@@ -93,7 +91,6 @@ public static class StreamExtensionMethods
     ///     Use <see cref="ListenOnceAsync{T}(Stream{T})" /> where the caller cannot
     ///     keep a listener.
     /// </remarks>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static IListener ListenOnce<T>(this Stream<T> s, Action<T> handler) => s.ListenOnceImpl(handler);
 
     /// <summary>
@@ -198,7 +195,6 @@ public static class StreamExtensionMethods
     ///     A stream which fires values transformed by <paramref name="f" /> for each
     ///     value fired by this stream.
     /// </returns>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static Stream<TResult> Map<T, TResult>(this Stream<T> s, Func<T, TResult> f) => s.MapImpl(f);
 
     /// <summary>
@@ -217,7 +213,6 @@ public static class StreamExtensionMethods
     ///     A stream which fires the constant value for each value fired by this
     ///     stream.
     /// </returns>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static Stream<TResult> MapTo<T, TResult>(this Stream<T> s, TResult value) => s.MapToImpl(value);
 
     /// <summary>
@@ -242,7 +237,6 @@ public static class StreamExtensionMethods
     ///     always sees the value of a cell as it was before any state changes from the
     ///     current transaction.
     /// </remarks>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static Cell<T> Hold<T>(this Stream<T> s, T initialValue) => s.HoldImpl(initialValue);
 
     /// <summary>
@@ -260,7 +254,6 @@ public static class StreamExtensionMethods
     ///     A cell with the given lazy initial value, which the values of this
     ///     stream update.
     /// </returns>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static Cell<T> HoldLazy<T>(this Stream<T> s, LazySample<T> initialValue) =>
         s.HoldLazyImpl(initialValue);
 
@@ -276,7 +269,6 @@ public static class StreamExtensionMethods
     ///     A stream that fires the value of the cell at the moment of each
     ///     firing.
     /// </returns>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static Stream<TResult> Snapshot<T, TResult>(this Stream<T> s, Cell<TResult> c) => s.SnapshotImpl(c);
 
     /// <summary>
@@ -291,7 +283,6 @@ public static class StreamExtensionMethods
     ///     A stream that fires the value of the behavior at the moment of each
     ///     firing.
     /// </returns>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static Stream<TResult> Snapshot<T, TResult>(this Stream<T> s, Behavior<TResult> b) => s.SnapshotImpl(b);
 
     /// <summary>
@@ -311,7 +302,6 @@ public static class StreamExtensionMethods
     ///     A stream that fires the result of the given function on the fired value and
     ///     the value of the cell.
     /// </returns>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static Stream<TResult> Snapshot<T, T1, TResult>(this Stream<T> s, Cell<T1> c, Func<T, T1, TResult> f) =>
         s.SnapshotImpl(b: c, f: f);
 
@@ -332,7 +322,6 @@ public static class StreamExtensionMethods
     ///     A stream that fires the result of the given function on the fired value and
     ///     the value of the behavior.
     /// </returns>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static Stream<TResult> Snapshot<T, T1, TResult>(
         this Stream<T> s,
         Behavior<T1> b,
@@ -358,7 +347,6 @@ public static class StreamExtensionMethods
     ///     A stream that fires the result of the given function on the fired value and
     ///     the values of the cells.
     /// </returns>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static Stream<TResult> Snapshot<T, T1, T2, TResult>(
         this Stream<T> s,
         Cell<T1> c1,
@@ -385,7 +373,6 @@ public static class StreamExtensionMethods
     ///     A stream that fires the result of the given function on the fired value and
     ///     the values of the behaviors.
     /// </returns>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static Stream<TResult> Snapshot<T, T1, T2, TResult>(
         this Stream<T> s,
         Behavior<T1> b1,
@@ -414,7 +401,6 @@ public static class StreamExtensionMethods
     ///     A stream that fires the result of the given function on the fired value and
     ///     the values of the cells.
     /// </returns>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static Stream<TResult> Snapshot<T, T1, T2, T3, TResult>(
         this Stream<T> s,
         Cell<T1> c1,
@@ -444,7 +430,6 @@ public static class StreamExtensionMethods
     ///     A stream that fires the result of the given function on the fired value and
     ///     the values of the behaviors.
     /// </returns>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static Stream<TResult> Snapshot<T, T1, T2, T3, TResult>(
         this Stream<T> s,
         Behavior<T1> b1,
@@ -476,7 +461,6 @@ public static class StreamExtensionMethods
     ///     A stream that fires the result of the given function on the fired value and
     ///     the values of the cells.
     /// </returns>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static Stream<TResult> Snapshot<T, T1, T2, T3, T4, TResult>(
         this Stream<T> s,
         Cell<T1> c1,
@@ -509,7 +493,6 @@ public static class StreamExtensionMethods
     ///     A stream that fires the result of the given function on the fired value and
     ///     the values of the behaviors.
     /// </returns>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static Stream<TResult> Snapshot<T, T1, T2, T3, T4, TResult>(
         this Stream<T> s,
         Behavior<T1> b1,
@@ -544,7 +527,6 @@ public static class StreamExtensionMethods
     ///     A stream that fires the result of the given function on the fired value and
     ///     the values of the cells.
     /// </returns>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static Stream<TResult> Snapshot<T, T1, T2, T3, T4, T5, TResult>(
         this Stream<T> s,
         Cell<T1> c1,
@@ -580,7 +562,6 @@ public static class StreamExtensionMethods
     ///     A stream that fires the result of the given function on the fired value and
     ///     the values of the behaviors.
     /// </returns>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static Stream<TResult> Snapshot<T, T1, T2, T3, T4, T5, TResult>(
         this Stream<T> s,
         Behavior<T1> b1,
@@ -618,7 +599,6 @@ public static class StreamExtensionMethods
     ///     A stream that fires the result of the given function on the fired value and
     ///     the values of the cells.
     /// </returns>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static Stream<TResult> Snapshot<T, T1, T2, T3, T4, T5, T6, TResult>(
         this Stream<T> s,
         Cell<T1> c1,
@@ -657,7 +637,6 @@ public static class StreamExtensionMethods
     ///     A stream that fires the result of the given function on the fired value and
     ///     the values of the behaviors.
     /// </returns>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static Stream<TResult> Snapshot<T, T1, T2, T3, T4, T5, T6, TResult>(
         this Stream<T> s,
         Behavior<T1> b1,
@@ -698,7 +677,6 @@ public static class StreamExtensionMethods
     ///     A stream that fires the result of the given function on the fired value and
     ///     the values of the cells.
     /// </returns>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static Stream<TResult> Snapshot<T, T1, T2, T3, T4, T5, T6, T7, TResult>(
         this Stream<T> s,
         Cell<T1> c1,
@@ -740,7 +718,6 @@ public static class StreamExtensionMethods
     ///     A stream that fires the result of the given function on the fired value and
     ///     the values of the behaviors.
     /// </returns>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static Stream<TResult> Snapshot<T, T1, T2, T3, T4, T5, T6, T7, TResult>(
         this Stream<T> s,
         Behavior<T1> b1,
@@ -784,7 +761,6 @@ public static class StreamExtensionMethods
     ///     A stream that fires the result of the given function on the fired value and
     ///     the values of the cells.
     /// </returns>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static Stream<TResult> Snapshot<T, T1, T2, T3, T4, T5, T6, T7, T8, TResult>(
         this Stream<T> s,
         Cell<T1> c1,
@@ -829,7 +805,6 @@ public static class StreamExtensionMethods
     ///     A stream that fires the result of the given function on the fired value and
     ///     the values of the behaviors.
     /// </returns>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static Stream<TResult> Snapshot<T, T1, T2, T3, T4, T5, T6, T7, T8, TResult>(
         this Stream<T> s,
         Behavior<T1> b1,
@@ -870,7 +845,6 @@ public static class StreamExtensionMethods
     ///         cref="CellExtensionMethods.Lift{T, T2, TResult}(Cell{T}, Cell{T2}, Func{T, T2, TResult})" />
     ///     .
     /// </remarks>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static Stream<TResult> SnapshotLatest<T, TResult>(this Stream<T> s, Cell<TResult> c) =>
         s.SnapshotLatestImpl(c);
 
@@ -896,7 +870,6 @@ public static class StreamExtensionMethods
     ///     this cannot close a loop. Do not give a behavior that the stream from this
     ///     call updates in the same transaction.
     /// </remarks>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static Stream<TResult> SnapshotLatest<T, TResult>(this Stream<T> s, Behavior<TResult> b) =>
         s.SnapshotLatestImpl(b);
 
@@ -937,7 +910,6 @@ public static class StreamExtensionMethods
     ///         cref="CellExtensionMethods.Lift{T, T2, TResult}(Cell{T}, Cell{T2}, Func{T, T2, TResult})" />
     ///     .
     /// </remarks>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static Stream<TResult> SnapshotLatest<T, T1, TResult>(
         this Stream<T> s,
         Cell<T1> c,
@@ -974,7 +946,6 @@ public static class StreamExtensionMethods
     ///     , this cannot close a loop. Do not give a behavior that the stream from
     ///     this call updates in the same transaction.
     /// </remarks>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static Stream<TResult> SnapshotLatest<T, T1, TResult>(
         this Stream<T> s,
         Behavior<T1> b,
@@ -1008,7 +979,6 @@ public static class StreamExtensionMethods
     ///     cannot close a loop, as <c>Snapshot</c> can. Do not give a cell that the
     ///     stream from this call updates in the same transaction.
     /// </remarks>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static Stream<TResult> SnapshotLatest<T, T1, T2, TResult>(
         this Stream<T> s,
         Cell<T1> c1,
@@ -1044,7 +1014,6 @@ public static class StreamExtensionMethods
     ///     give a behavior that the stream from this call updates in the same
     ///     transaction.
     /// </remarks>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static Stream<TResult> SnapshotLatest<T, T1, T2, TResult>(
         this Stream<T> s,
         Behavior<T1> b1,
@@ -1081,7 +1050,6 @@ public static class StreamExtensionMethods
     ///     cannot close a loop, as <c>Snapshot</c> can. Do not give a cell that the
     ///     stream from this call updates in the same transaction.
     /// </remarks>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static Stream<TResult> SnapshotLatest<T, T1, T2, T3, TResult>(
         this Stream<T> s,
         Cell<T1> c1,
@@ -1120,7 +1088,6 @@ public static class StreamExtensionMethods
     ///     give a behavior that the stream from this call updates in the same
     ///     transaction.
     /// </remarks>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static Stream<TResult> SnapshotLatest<T, T1, T2, T3, TResult>(
         this Stream<T> s,
         Behavior<T1> b1,
@@ -1160,7 +1127,6 @@ public static class StreamExtensionMethods
     ///     cannot close a loop, as <c>Snapshot</c> can. Do not give a cell that the
     ///     stream from this call updates in the same transaction.
     /// </remarks>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static Stream<TResult> SnapshotLatest<T, T1, T2, T3, T4, TResult>(
         this Stream<T> s,
         Cell<T1> c1,
@@ -1202,7 +1168,6 @@ public static class StreamExtensionMethods
     ///     give a behavior that the stream from this call updates in the same
     ///     transaction.
     /// </remarks>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static Stream<TResult> SnapshotLatest<T, T1, T2, T3, T4, TResult>(
         this Stream<T> s,
         Behavior<T1> b1,
@@ -1245,7 +1210,6 @@ public static class StreamExtensionMethods
     ///     cannot close a loop, as <c>Snapshot</c> can. Do not give a cell that the
     ///     stream from this call updates in the same transaction.
     /// </remarks>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static Stream<TResult> SnapshotLatest<T, T1, T2, T3, T4, T5, TResult>(
         this Stream<T> s,
         Cell<T1> c1,
@@ -1290,7 +1254,6 @@ public static class StreamExtensionMethods
     ///     give a behavior that the stream from this call updates in the same
     ///     transaction.
     /// </remarks>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static Stream<TResult> SnapshotLatest<T, T1, T2, T3, T4, T5, TResult>(
         this Stream<T> s,
         Behavior<T1> b1,
@@ -1336,7 +1299,6 @@ public static class StreamExtensionMethods
     ///     cannot close a loop, as <c>Snapshot</c> can. Do not give a cell that the
     ///     stream from this call updates in the same transaction.
     /// </remarks>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static Stream<TResult> SnapshotLatest<T, T1, T2, T3, T4, T5, T6, TResult>(
         this Stream<T> s,
         Cell<T1> c1,
@@ -1384,7 +1346,6 @@ public static class StreamExtensionMethods
     ///     give a behavior that the stream from this call updates in the same
     ///     transaction.
     /// </remarks>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static Stream<TResult> SnapshotLatest<T, T1, T2, T3, T4, T5, T6, TResult>(
         this Stream<T> s,
         Behavior<T1> b1,
@@ -1433,7 +1394,6 @@ public static class StreamExtensionMethods
     ///     cannot close a loop, as <c>Snapshot</c> can. Do not give a cell that the
     ///     stream from this call updates in the same transaction.
     /// </remarks>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static Stream<TResult> SnapshotLatest<T, T1, T2, T3, T4, T5, T6, T7, TResult>(
         this Stream<T> s,
         Cell<T1> c1,
@@ -1484,7 +1444,6 @@ public static class StreamExtensionMethods
     ///     give a behavior that the stream from this call updates in the same
     ///     transaction.
     /// </remarks>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static Stream<TResult> SnapshotLatest<T, T1, T2, T3, T4, T5, T6, T7, TResult>(
         this Stream<T> s,
         Behavior<T1> b1,
@@ -1536,7 +1495,6 @@ public static class StreamExtensionMethods
     ///     cannot close a loop, as <c>Snapshot</c> can. Do not give a cell that the
     ///     stream from this call updates in the same transaction.
     /// </remarks>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static Stream<TResult> SnapshotLatest<T, T1, T2, T3, T4, T5, T6, T7, T8, TResult>(
         this Stream<T> s,
         Cell<T1> c1,
@@ -1590,7 +1548,6 @@ public static class StreamExtensionMethods
     ///     give a behavior that the stream from this call updates in the same
     ///     transaction.
     /// </remarks>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static Stream<TResult> SnapshotLatest<T, T1, T2, T3, T4, T5, T6, T7, T8, TResult>(
         this Stream<T> s,
         Behavior<T1> b1,
@@ -1630,7 +1587,6 @@ public static class StreamExtensionMethods
     ///         precaution is necessary, because the result can drop a stream event.
     ///     </para>
     /// </remarks>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static Stream<T> OrElse<T>(this Stream<T> s, Stream<T> s2) => s.OrElseImpl(s2);
 
     /// <summary>
@@ -1657,7 +1613,6 @@ public static class StreamExtensionMethods
     ///     stream goes to the left input of that function. The event from
     ///     <paramref name="s2" /> goes to the right.
     /// </remarks>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static Stream<T> Merge<T>(this Stream<T> s, Stream<T> s2, Func<T, T, T> f) => s.MergeImpl(s: s2, f: f);
 
     /// <summary>
@@ -1678,7 +1633,6 @@ public static class StreamExtensionMethods
     ///     the other inputs. Thus, the sequence of the parameters changes only the
     ///     sequence of the elements.
     /// </remarks>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static Stream<(Maybe<T>, Maybe<T2>)> Merge<T, T2>(this Stream<T> s, Stream<T2> s2) =>
         s.MergeMaybesImpl(s2: s2, f: static (m1, m2) => (ToMaybe(m1), ToMaybe(m2)));
 
@@ -1703,7 +1657,6 @@ public static class StreamExtensionMethods
     ///     the other inputs. Thus, the sequence of the parameters changes only the
     ///     sequence of the elements.
     /// </remarks>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static Stream<(Maybe<T>, Maybe<T2>, Maybe<T3>)> Merge<T, T2, T3>(
         this Stream<T> s,
         Stream<T2> s2,
@@ -1736,7 +1689,6 @@ public static class StreamExtensionMethods
     ///     the other inputs. Thus, the sequence of the parameters changes only the
     ///     sequence of the elements.
     /// </remarks>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static Stream<(Maybe<T>, Maybe<T2>, Maybe<T3>, Maybe<T4>)> Merge<T, T2, T3, T4>(
         this Stream<T> s,
         Stream<T2> s2,
@@ -1773,7 +1725,6 @@ public static class StreamExtensionMethods
     ///     the other inputs. Thus, the sequence of the parameters changes only the
     ///     sequence of the elements.
     /// </remarks>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static Stream<(Maybe<T>, Maybe<T2>, Maybe<T3>, Maybe<T4>, Maybe<T5>)> Merge<T, T2, T3, T4, T5>(
         this Stream<T> s,
         Stream<T2> s2,
@@ -1815,7 +1766,6 @@ public static class StreamExtensionMethods
     ///     the other inputs. Thus, the sequence of the parameters changes only the
     ///     sequence of the elements.
     /// </remarks>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static Stream<(Maybe<T>, Maybe<T2>, Maybe<T3>, Maybe<T4>, Maybe<T5>, Maybe<T6>)>
         Merge<T, T2, T3, T4, T5, T6>(
             this Stream<T> s,
@@ -1862,7 +1812,6 @@ public static class StreamExtensionMethods
     ///     the other inputs. Thus, the sequence of the parameters changes only the
     ///     sequence of the elements.
     /// </remarks>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static Stream<(Maybe<T>, Maybe<T2>, Maybe<T3>, Maybe<T4>, Maybe<T5>, Maybe<T6>, Maybe<T7>)>
         Merge<T, T2, T3, T4, T5, T6, T7>(
             this Stream<T> s,
@@ -1913,7 +1862,6 @@ public static class StreamExtensionMethods
     ///     the other inputs. Thus, the sequence of the parameters changes only the
     ///     sequence of the elements.
     /// </remarks>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static Stream<(Maybe<T>, Maybe<T2>, Maybe<T3>, Maybe<T4>, Maybe<T5>, Maybe<T6>, Maybe<T7>, Maybe<T8>)>
         Merge<T, T2, T3, T4, T5, T6, T7, T8>(
             this Stream<T> s,
@@ -1966,7 +1914,6 @@ public static class StreamExtensionMethods
     ///     A stream that only outputs events for which the predicate returns
     ///     <code>true</code>.
     /// </returns>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static Stream<T> Filter<T>(this Stream<T> s, Func<T, bool> predicate) => s.FilterImpl(predicate);
 
     /// <summary>
@@ -1982,7 +1929,6 @@ public static class StreamExtensionMethods
     ///     cell's value is
     ///     <code>true</code>.
     /// </returns>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static Stream<T> Gate<T>(this Stream<T> s, Cell<bool> c) => s.GateImpl(c);
 
     /// <summary>
@@ -1999,7 +1945,6 @@ public static class StreamExtensionMethods
     ///     behavior's value is
     ///     <code>true</code>.
     /// </returns>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static Stream<T> Gate<T>(this Stream<T> s, Behavior<bool> b) => s.GateImpl(b);
 
     /// <summary>
@@ -2012,7 +1957,6 @@ public static class StreamExtensionMethods
     ///     A stream that sends only the events whose value is different from the
     ///     last value that it sent.
     /// </returns>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static Stream<T> Calm<T>(this Stream<T> s) => s.CalmImpl(EqualityComparer<T>.Default.Equals);
 
     /// <summary>
@@ -2029,7 +1973,6 @@ public static class StreamExtensionMethods
     ///     A stream that sends only the events whose value is different from the
     ///     last value that it sent.
     /// </returns>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static Stream<T> Calm<T>(this Stream<T> s, IEqualityComparer<T> comparer) => s.CalmImpl(comparer.Equals);
 
     /// <summary>
@@ -2043,7 +1986,6 @@ public static class StreamExtensionMethods
     ///     A stream that sends only the events whose value is different from the
     ///     last value that it sent.
     /// </returns>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static Stream<T> Calm<T>(this Stream<T> s, Func<T, T, bool> areEqual) => s.CalmImpl(areEqual);
 
     /// <summary>
@@ -2067,7 +2009,6 @@ public static class StreamExtensionMethods
     ///     A stream resulting from the transformation of this stream by the Mealy
     ///     machine.
     /// </returns>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static Stream<TReturn> Collect<T, TState, TReturn>(
         this Stream<T> s,
         TState initialState,
@@ -2099,7 +2040,6 @@ public static class StreamExtensionMethods
     ///     A stream resulting from the transformation of this stream by the Mealy
     ///     machine.
     /// </returns>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static Stream<TReturn> CollectLazy<T, TState, TReturn>(
         this Stream<T> s,
         LazySample<TState> initialState,
@@ -2122,7 +2062,6 @@ public static class StreamExtensionMethods
     ///     this, the function must be pure.
     /// </param>
     /// <returns>A cell holding the accumulated state of this stream.</returns>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static Cell<TReturn> Accum<T, TReturn>(
         this Stream<T> s,
         TReturn initialState,
@@ -2145,7 +2084,6 @@ public static class StreamExtensionMethods
     ///     this, the function must be pure.
     /// </param>
     /// <returns>A cell holding the accumulated state of this stream.</returns>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static Cell<TReturn> AccumLazy<T, TReturn>(
         this Stream<T> s,
         LazySample<TReturn> initialState,
@@ -2162,7 +2100,6 @@ public static class StreamExtensionMethods
     ///     A stream that outputs only one value: the next event of the input stream
     ///     starting from the transaction of this call.
     /// </returns>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static Stream<T> Once<T>(this Stream<T> s) => s.OnceImpl();
 
     /// <summary>
@@ -2174,7 +2111,6 @@ public static class StreamExtensionMethods
     ///     A stream from a merge of the collection of streams. It drops the value of
     ///     the stream earlier in the collection when the two are simultaneous.
     /// </returns>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static Stream<T> OrElse<T>(this IEnumerable<Stream<T>> s) => s.OrElseImpl<T, Stream<T>>();
 
     /// <summary>
@@ -2199,7 +2135,6 @@ public static class StreamExtensionMethods
     ///     the left input of that function. The event from the stream after it goes to
     ///     the right.
     /// </remarks>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static Stream<T> Merge<T>(this IEnumerable<Stream<T>> s, Func<T, T, T> f) => s.MergeImpl(f);
 
     /// <summary>
@@ -2213,7 +2148,6 @@ public static class StreamExtensionMethods
     ///     <see cref="Maybe{T}" /> wrapper, and discarding <see cref="Maybe.None" />
     ///     values.
     /// </returns>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static Stream<T> FilterSome<T>(this Stream<Maybe<T>> s) => s.ChooseInternal(ToMaybeInternal);
 
     /// <summary>
@@ -2239,7 +2173,6 @@ public static class StreamExtensionMethods
     ///     parse, a lookup, and a narrower type. This is <c>s.Map(f).FilterSome()</c>,
     ///     with the same transaction semantics.
     /// </remarks>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static Stream<TResult> Choose<T, TResult>(this Stream<T> s, Func<T, Maybe<TResult>> f) =>
         s.ChooseInternal<T, TResult>(value => ToMaybeInternal(f(value)));
 
@@ -2288,7 +2221,6 @@ public static class StreamExtensionMethods
     ///         at the next transaction.
     ///     </para>
     /// </remarks>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static Stream<T> Debounce<T, TTime>(
         this Stream<T> s,
         ITimerSystem<TTime> timers,

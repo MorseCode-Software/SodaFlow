@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Runtime.CompilerServices;
 using JetBrains.Annotations;
 
 namespace SodaFlow.Collections;
@@ -54,7 +53,6 @@ public static class CollectionViewExtensionMethods
     /// <typeparam name="TState">The type of the mutable part of an item.</typeparam>
     /// <param name="upstream">The collection or view to reorder.</param>
     /// <returns>A view of <paramref name="upstream" /> ordered by key.</returns>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static ReactiveCollection<TKey, TIdentity, TState> SortByKey<TKey, TIdentity, TState>(
         this ReactiveCollection<TKey, TIdentity, TState> upstream)
         where TKey : notnull
@@ -67,7 +65,6 @@ public static class CollectionViewExtensionMethods
     /// <typeparam name="TState">The type of the mutable part of an item.</typeparam>
     /// <param name="upstream">The collection or view to reorder.</param>
     /// <returns>A view of <paramref name="upstream" /> ordered by key, descending.</returns>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static ReactiveCollection<TKey, TIdentity, TState> SortByKeyDescending<TKey, TIdentity, TState>(
         this ReactiveCollection<TKey, TIdentity, TState> upstream)
         where TKey : notnull
@@ -82,7 +79,6 @@ public static class CollectionViewExtensionMethods
     /// <param name="keyComparer">The comparer to order keys by.</param>
     /// <param name="isDescending">True when the sort uses the opposite direction.</param>
     /// <returns>A view of <paramref name="upstream" /> ordered by key.</returns>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static ReactiveCollection<TKey, TIdentity, TState> SortByKey<TKey, TIdentity, TState>(
         this ReactiveCollection<TKey, TIdentity, TState> upstream,
         IComparer<TKey> keyComparer,
@@ -100,7 +96,6 @@ public static class CollectionViewExtensionMethods
     /// <typeparam name="TState">The type of the mutable part of an item.</typeparam>
     /// <param name="upstream">The collection or view to reorder.</param>
     /// <returns>A view of <paramref name="upstream" /> in the order its items arrived.</returns>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static ReactiveCollection<TKey, TIdentity, TState> SortByArrival<TKey, TIdentity, TState>(
         this ReactiveCollection<TKey, TIdentity, TState> upstream)
         where TKey : notnull
@@ -114,7 +109,6 @@ public static class CollectionViewExtensionMethods
     /// <param name="upstream">The collection or view to narrow.</param>
     /// <param name="predicate">True when an item is in the view.</param>
     /// <returns>A view with the items that the predicate accepts.</returns>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static ReactiveCollection<TKey, TIdentity, TState> Filter<TKey, TIdentity, TState>(
         this ReactiveCollection<TKey, TIdentity, TState> upstream,
         Func<TIdentity, TState, bool> predicate)
@@ -138,7 +132,6 @@ public static class CollectionViewExtensionMethods
     ///     at a cost of <c>O(m log m)</c> in the size of the upstream, and reports a
     ///     reset.
     /// </remarks>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static ReactiveCollection<TKey, TIdentity, TState> Filter<TKey, TIdentity, TState>(
         this ReactiveCollection<TKey, TIdentity, TState> upstream,
         Cell<Func<TIdentity, TState, bool>> predicateCell)
@@ -169,7 +162,6 @@ public static class CollectionViewExtensionMethods
     ///     worth, this stage builds again, at a cost of <c>O(m log m)</c> in the size
     ///     of the upstream, and reports a reset.
     /// </remarks>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static ReactiveCollection<TKey, TIdentity, TState> Filter<TKey, TIdentity, TState, TCriteria>(
         this ReactiveCollection<TKey, TIdentity, TState> upstream,
         Cell<TCriteria> criteriaCell,
@@ -190,7 +182,6 @@ public static class CollectionViewExtensionMethods
     /// <param name="upstream">The collection or view to reorder.</param>
     /// <param name="selector">Projects the sort value from an item.</param>
     /// <returns>A view ordered by that value.</returns>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static ReactiveCollection<TKey, TIdentity, TState> SortBy<TKey, TIdentity, TState, TSortKey>(
         this ReactiveCollection<TKey, TIdentity, TState> upstream,
         Func<TIdentity, TState, TSortKey> selector)
@@ -210,7 +201,6 @@ public static class CollectionViewExtensionMethods
     /// <param name="upstream">The collection or view to reorder.</param>
     /// <param name="selector">Projects the sort value from an item.</param>
     /// <returns>A view ordered by that value, descending.</returns>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static ReactiveCollection<TKey, TIdentity, TState> SortByDescending<TKey, TIdentity, TState, TSortKey>(
         this ReactiveCollection<TKey, TIdentity, TState> upstream,
         Func<TIdentity, TState, TSortKey> selector)
@@ -240,7 +230,6 @@ public static class CollectionViewExtensionMethods
     /// </param>
     /// <param name="isDescending">True when the sort uses the opposite direction.</param>
     /// <returns>A view in that order.</returns>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static ReactiveCollection<TKey, TIdentity, TState> SortBy<TKey, TIdentity, TState, TSortKey>(
         this ReactiveCollection<TKey, TIdentity, TState> upstream,
         Func<TIdentity, TState, TSortKey> selector,
@@ -283,7 +272,6 @@ public static class CollectionViewExtensionMethods
     ///         change of value moved.
     ///     </para>
     /// </remarks>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static ReactiveCollection<TKey, TIdentity, TState> SortBy<TKey, TIdentity, TState>(
         this ReactiveCollection<TKey, TIdentity, TState> upstream,
         Cell<KeyOrder<TKey, TIdentity, TState>> orderCell)
@@ -305,7 +293,6 @@ public static class CollectionViewExtensionMethods
     ///     give it here. An order that changes goes in a cell. See the overload that
     ///     takes one.
     /// </remarks>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static ReactiveCollection<TKey, TIdentity, TState> SortBy<TKey, TIdentity, TState>(
         this ReactiveCollection<TKey, TIdentity, TState> upstream,
         KeyOrder<TKey, TIdentity, TState> order)
@@ -335,7 +322,6 @@ public static class CollectionViewExtensionMethods
     ///     the identity and not the state, thus it cannot read the state that it says
     ///     it does not read.
     /// </remarks>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static ReactiveCollection<TKey, TIdentity, TState> FilterByIdentity<TKey, TIdentity, TState>(
         this ReactiveCollection<TKey, TIdentity, TState> upstream,
         Func<TIdentity, bool> predicate)
@@ -364,7 +350,6 @@ public static class CollectionViewExtensionMethods
     ///     again, at a cost of <c>O(m log m)</c> in the size of the upstream, and
     ///     reports a reset.
     /// </remarks>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static ReactiveCollection<TKey, TIdentity, TState> FilterByIdentity<TKey, TIdentity, TState>(
         this ReactiveCollection<TKey, TIdentity, TState> upstream,
         Cell<Func<TIdentity, bool>> predicateCell)
@@ -399,7 +384,6 @@ public static class CollectionViewExtensionMethods
     ///     builds again, at a cost of <c>O(m log m)</c> in the size of the upstream,
     ///     and reports a reset.
     /// </remarks>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static ReactiveCollection<TKey, TIdentity, TState> FilterByIdentity<TKey, TIdentity, TState, TCriteria>(
         this ReactiveCollection<TKey, TIdentity, TState> upstream,
         Cell<TCriteria> criteriaCell,
@@ -431,7 +415,6 @@ public static class CollectionViewExtensionMethods
     ///     the identity and not the state, thus it cannot read the state that it says
     ///     it does not read.
     /// </remarks>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static ReactiveCollection<TKey, TIdentity, TState> SortByIdentity<TKey, TIdentity, TState, TSortKey>(
         this ReactiveCollection<TKey, TIdentity, TState> upstream,
         Func<TIdentity, TSortKey> selector)
@@ -459,7 +442,6 @@ public static class CollectionViewExtensionMethods
     ///         cref="SortByIdentity{TKey,TIdentity,TState,TSortKey}(ReactiveCollection{TKey,TIdentity,TState},Func{TIdentity,TSortKey})" />
     ///     .
     /// </remarks>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static ReactiveCollection<TKey, TIdentity, TState> SortByIdentityDescending<TKey, TIdentity, TState,
         TSortKey>(
         this ReactiveCollection<TKey, TIdentity, TState> upstream,
@@ -489,7 +471,6 @@ public static class CollectionViewExtensionMethods
     /// </param>
     /// <param name="isDescending">True when the sort uses the opposite direction.</param>
     /// <returns>A view in that order.</returns>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static ReactiveCollection<TKey, TIdentity, TState> SortByIdentity<TKey, TIdentity, TState, TSortKey>(
         this ReactiveCollection<TKey, TIdentity, TState> upstream,
         Func<TIdentity, TSortKey> selector,
@@ -519,7 +500,6 @@ public static class CollectionViewExtensionMethods
     ///     <paramref name="limit" /> is negative. The overload that takes a cell
     ///     counts a negative value as zero instead.
     /// </exception>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static ReactiveCollection<TKey, TIdentity, TState> Take<TKey, TIdentity, TState>(
         this ReactiveCollection<TKey, TIdentity, TState> upstream,
         int limit)
@@ -539,7 +519,6 @@ public static class CollectionViewExtensionMethods
     /// <param name="upstream">The collection or view to window.</param>
     /// <param name="limitCell">How many keys to keep.</param>
     /// <returns>A view of that window.</returns>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static ReactiveCollection<TKey, TIdentity, TState> Take<TKey, TIdentity, TState>(
         this ReactiveCollection<TKey, TIdentity, TState> upstream,
         Cell<int> limitCell)
@@ -569,7 +548,6 @@ public static class CollectionViewExtensionMethods
     ///     <paramref name="offset" /> or <paramref name="limit" /> is negative. The
     ///     overload that takes cells counts a negative value as zero instead.
     /// </exception>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static ReactiveCollection<TKey, TIdentity, TState> Slice<TKey, TIdentity, TState>(
         this ReactiveCollection<TKey, TIdentity, TState> upstream,
         int offset,
@@ -594,7 +572,6 @@ public static class CollectionViewExtensionMethods
     /// <param name="offsetCell">The number of keys before the start of the window.</param>
     /// <param name="limitCell">How many keys to keep.</param>
     /// <returns>A view of that window.</returns>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static ReactiveCollection<TKey, TIdentity, TState> Slice<TKey, TIdentity, TState>(
         this ReactiveCollection<TKey, TIdentity, TState> upstream,
         Cell<int> offsetCell,
@@ -631,7 +608,6 @@ public static class CollectionViewExtensionMethods
     ///     The projected objects and the path to release them. Bind to <c>Items</c>,
     ///     and dispose this object with the other resources of the caller.
     /// </returns>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static MappedItems<TResult> Map<TKey, TIdentity, TState, TResult>(
         this ReactiveCollection<TKey, TIdentity, TState> collection,
         Func<TKey, TResult> project,
@@ -703,7 +679,6 @@ public static class CollectionViewExtensionMethods
     ///     The projected objects and the path to release them. Bind to <c>Items</c>,
     ///     and dispose this object with the other resources of the caller.
     /// </returns>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static MappedItems<TResult> Map<TKey, TIdentity, TState, TResult>(
         this ReactiveCollection<TKey, TIdentity, TState> collection,
         Func<TKey, TResult> project,

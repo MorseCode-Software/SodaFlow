@@ -1,5 +1,4 @@
 using System;
-using System.Runtime.CompilerServices;
 using JetBrains.Annotations;
 
 namespace SodaFlow;
@@ -22,7 +21,6 @@ public static class LazySampleExtensionMethods
     ///     must be pure, and it must not send into the graph.
     /// </param>
     /// <returns>A lazy sample of the result.</returns>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static LazySample<TResult> Map<T, TResult>(this LazySample<T> sample, Func<T, TResult> f) =>
         sample.MapImpl(f);
 
@@ -39,7 +37,6 @@ public static class LazySampleExtensionMethods
     ///     thus it must be pure, and it must not send into the graph.
     /// </param>
     /// <returns>A lazy sample of the result.</returns>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static LazySample<TResult> Lift<T1, T2, TResult>(
         this LazySample<T1> sample1,
         LazySample<T2> sample2,
@@ -61,7 +58,6 @@ public static class LazySampleExtensionMethods
     ///     thus it must be pure, and it must not send into the graph.
     /// </param>
     /// <returns>A lazy sample of the result.</returns>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static LazySample<TResult> Lift<T1, T2, T3, TResult>(
         this LazySample<T1> sample1,
         LazySample<T2> sample2,
@@ -86,7 +82,6 @@ public static class LazySampleExtensionMethods
     ///     thus it must be pure, and it must not send into the graph.
     /// </param>
     /// <returns>A lazy sample of the result.</returns>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static LazySample<TResult> Lift<T1, T2, T3, T4, TResult>(
         this LazySample<T1> sample1,
         LazySample<T2> sample2,
@@ -114,7 +109,6 @@ public static class LazySampleExtensionMethods
     ///     thus it must be pure, and it must not send into the graph.
     /// </param>
     /// <returns>A lazy sample of the result.</returns>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static LazySample<TResult> Lift<T1, T2, T3, T4, T5, TResult>(
         this LazySample<T1> sample1,
         LazySample<T2> sample2,
@@ -151,7 +145,6 @@ public static class LazySampleExtensionMethods
     ///     thus it must be pure, and it must not send into the graph.
     /// </param>
     /// <returns>A lazy sample of the result.</returns>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static LazySample<TResult> Lift<T1, T2, T3, T4, T5, T6, TResult>(
         this LazySample<T1> sample1,
         LazySample<T2> sample2,
@@ -192,7 +185,6 @@ public static class LazySampleExtensionMethods
     ///     thus it must be pure, and it must not send into the graph.
     /// </param>
     /// <returns>A lazy sample of the result.</returns>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static LazySample<TResult> Lift<T1, T2, T3, T4, T5, T6, T7, TResult>(
         this LazySample<T1> sample1,
         LazySample<T2> sample2,
@@ -237,7 +229,6 @@ public static class LazySampleExtensionMethods
     ///     thus it must be pure, and it must not send into the graph.
     /// </param>
     /// <returns>A lazy sample of the result.</returns>
-    [MethodImpl(MethodImplOptions.NoInlining)]
     public static LazySample<TResult> Lift<T1, T2, T3, T4, T5, T6, T7, T8, TResult>(
         this LazySample<T1> sample1,
         LazySample<T2> sample2,

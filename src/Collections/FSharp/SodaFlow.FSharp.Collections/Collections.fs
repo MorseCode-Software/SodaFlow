@@ -53,7 +53,6 @@ type private Projection<'T> private () =
 /// <param name="initialEntries">The collection's initial contents.</param>
 /// <param name="editStreams">Each stream that edits the collection.</param>
 /// <returns>The collection.</returns>
-[<MethodImpl(MethodImplOptions.NoInlining)>]
 let create
     (keySelector: 'TIdentity -> 'TKey)
     (initialEntries: seq<Item<'TIdentity, 'TState>>)
@@ -70,7 +69,6 @@ let create
 /// <param name="initialEntries">The collection's initial contents.</param>
 /// <param name="editStreams">Each stream that edits the collection.</param>
 /// <returns>The collection.</returns>
-[<MethodImpl(MethodImplOptions.NoInlining)>]
 let createWith
     (keyEqualityComparer: IEqualityComparer<'TKey>)
     (keySelector: 'TIdentity -> 'TKey)
@@ -87,7 +85,6 @@ let createWith
 /// <param name="initialEntries">The collection's initial contents.</param>
 /// <param name="editStreams">Each stream that edits the collection.</param>
 /// <returns>The collection.</returns>
-[<MethodImpl(MethodImplOptions.NoInlining)>]
 let createByIdentity
     (initialEntries: seq<Item<'TIdentity, 'TState>>)
     (editStreams: seq<Stream<CollectionEdit<'TKey, 'TIdentity, 'TState>>>)
@@ -102,7 +99,6 @@ let createByIdentity
 /// <param name="initialEntries">The collection's initial contents.</param>
 /// <param name="editStreams">Each stream that edits the collection.</param>
 /// <returns>The collection.</returns>
-[<MethodImpl(MethodImplOptions.NoInlining)>]
 let createByIdentityWith
     (keyEqualityComparer: IEqualityComparer<'TKey>)
     (initialEntries: seq<Item<'TIdentity, 'TState>>)
@@ -122,7 +118,6 @@ let createByIdentityWith
 /// <param name="initialEntries">The collection's initial contents, sampled lazily.</param>
 /// <param name="editStreams">Each stream that edits the collection.</param>
 /// <returns>The collection.</returns>
-[<MethodImpl(MethodImplOptions.NoInlining)>]
 let createC
     (keySelector: 'TIdentity -> 'TKey)
     (initialEntries: Cell<seq<Item<'TIdentity, 'TState>>>)
@@ -139,7 +134,6 @@ let createC
 /// <param name="initialEntries">The collection's initial contents, sampled lazily.</param>
 /// <param name="editStreams">Each stream that edits the collection.</param>
 /// <returns>The collection.</returns>
-[<MethodImpl(MethodImplOptions.NoInlining)>]
 let createWithC
     (keyEqualityComparer: IEqualityComparer<'TKey>)
     (keySelector: 'TIdentity -> 'TKey)
@@ -156,7 +150,6 @@ let createWithC
 /// <param name="initialEntries">The collection's initial contents, sampled lazily.</param>
 /// <param name="editStreams">Each stream that edits the collection.</param>
 /// <returns>The collection.</returns>
-[<MethodImpl(MethodImplOptions.NoInlining)>]
 let createByIdentityC
     (initialEntries: Cell<seq<Item<'TIdentity, 'TState>>>)
     (editStreams: seq<Stream<CollectionEdit<'TKey, 'TIdentity, 'TState>>>)
@@ -171,7 +164,6 @@ let createByIdentityC
 /// <param name="initialEntries">The collection's initial contents, sampled lazily.</param>
 /// <param name="editStreams">Each stream that edits the collection.</param>
 /// <returns>The collection.</returns>
-[<MethodImpl(MethodImplOptions.NoInlining)>]
 let createByIdentityWithC
     (keyEqualityComparer: IEqualityComparer<'TKey>)
     (initialEntries: Cell<seq<Item<'TIdentity, 'TState>>>)
@@ -187,7 +179,6 @@ let createByIdentityWithC
 /// <param name="identity">The immutable part, which gives the key.</param>
 /// <param name="state">The mutable part.</param>
 /// <returns>The item.</returns>
-[<MethodImpl(MethodImplOptions.NoInlining)>]
 let item (identity: 'TIdentity) (state: 'TState) =
     Item<'TIdentity, 'TState>(identity, state)
 
@@ -197,28 +188,24 @@ let item (identity: 'TIdentity) (state: 'TState) =
 /// <param name="key">The key to transform.</param>
 /// <param name="transform">The transform to apply to that key's state.</param>
 /// <returns>The edit.</returns>
-[<MethodImpl(MethodImplOptions.NoInlining)>]
 let updateEdit (key: 'TKey) (transform: 'TState -> 'TState) : CollectionEdit<'TKey, 'TIdentity, 'TState> =
     CollectionEdit<'TKey, 'TIdentity, 'TState>.Update(key, Func<_, _> transform)
 
 /// <summary>An edit adding items.</summary>
 /// <param name="items">The items to add.</param>
 /// <returns>The edit.</returns>
-[<MethodImpl(MethodImplOptions.NoInlining)>]
 let addEdit (items: seq<Item<'TIdentity, 'TState>>) : CollectionEdit<'TKey, 'TIdentity, 'TState> =
     CollectionEdit<'TKey, 'TIdentity, 'TState>.Add(Array.ofSeq items)
 
 /// <summary>An edit removing keys.</summary>
 /// <param name="keys">The keys to remove.</param>
 /// <returns>The edit.</returns>
-[<MethodImpl(MethodImplOptions.NoInlining)>]
 let removeEdit (keys: seq<'TKey>) : CollectionEdit<'TKey, 'TIdentity, 'TState> =
     CollectionEdit<'TKey, 'TIdentity, 'TState>.Remove(Array.ofSeq keys)
 
 /// <summary>Lifts a stream of keyed transforms into edits.</summary>
 /// <param name="updatesStream">The stream of keyed transforms.</param>
 /// <returns>The stream of edits.</returns>
-[<MethodImpl(MethodImplOptions.NoInlining)>]
 let fromUpdates
     (updatesStream: Stream<'TKey * ('TState -> 'TState)>)
     : Stream<CollectionEdit<'TKey, 'TIdentity, 'TState>> =
@@ -229,7 +216,6 @@ let fromUpdates
 /// <param name="key">The key the transforms apply to.</param>
 /// <param name="transformsStream">The stream of transforms.</param>
 /// <returns>The stream of edits.</returns>
-[<MethodImpl(MethodImplOptions.NoInlining)>]
 let fromUpdatesFor
     (key: 'TKey)
     (transformsStream: Stream<'TState -> 'TState>)
@@ -241,7 +227,6 @@ let fromUpdatesFor
 /// <param name="key">The key the states apply to.</param>
 /// <param name="statesStream">The stream of new states.</param>
 /// <returns>The stream of edits.</returns>
-[<MethodImpl(MethodImplOptions.NoInlining)>]
 let fromStates (key: 'TKey) (statesStream: Stream<'TState>) : Stream<CollectionEdit<'TKey, 'TIdentity, 'TState>> =
     statesStream
     |> mapS (fun state -> CollectionEdit<'TKey, 'TIdentity, 'TState>.Update(key, Func<_, _>(fun _ -> state)))
@@ -249,7 +234,6 @@ let fromStates (key: 'TKey) (statesStream: Stream<'TState>) : Stream<CollectionE
 /// <summary>Lifts a stream of items into edits which add them.</summary>
 /// <param name="addsStream">The stream of items to add.</param>
 /// <returns>The stream of edits.</returns>
-[<MethodImpl(MethodImplOptions.NoInlining)>]
 let fromAdds (addsStream: Stream<Item<'TIdentity, 'TState>>) : Stream<CollectionEdit<'TKey, 'TIdentity, 'TState>> =
     addsStream
     |> mapS (fun e -> CollectionEdit<'TKey, 'TIdentity, 'TState>.Add [| e |])
@@ -257,7 +241,6 @@ let fromAdds (addsStream: Stream<Item<'TIdentity, 'TState>>) : Stream<Collection
 /// <summary>Lifts a stream of keys into edits which remove them.</summary>
 /// <param name="removesStream">The stream of keys to remove.</param>
 /// <returns>The stream of edits.</returns>
-[<MethodImpl(MethodImplOptions.NoInlining)>]
 let fromRemoves (removesStream: Stream<'TKey>) : Stream<CollectionEdit<'TKey, 'TIdentity, 'TState>> =
     removesStream
     |> mapS (fun key -> CollectionEdit<'TKey, 'TIdentity, 'TState>.Remove [| key |])
@@ -316,7 +299,6 @@ let itemCell (key: 'TKey) (collection: ReactiveCollection<'TKey, 'TIdentity, 'TS
 /// <param name="key">The key to look up.</param>
 /// <param name="snapshot">The snapshot to look in.</param>
 /// <returns>The item, or <c>None</c> when the key is missing.</returns>
-[<MethodImpl(MethodImplOptions.NoInlining)>]
 let lookup (key: 'TKey) (snapshot: CollectionSnapshot<'TKey, 'TIdentity, 'TState>) =
     match snapshot.TryGetItem key with
     | true, item -> Some item
@@ -326,7 +308,6 @@ let lookup (key: 'TKey) (snapshot: CollectionSnapshot<'TKey, 'TIdentity, 'TState
 /// <param name="key">The key to look up.</param>
 /// <param name="states">The state map to look in.</param>
 /// <returns>The state, or <c>None</c> when the key is missing.</returns>
-[<MethodImpl(MethodImplOptions.NoInlining)>]
 let lookupState (key: 'TKey) (states: StateMap<'TKey, 'TState>) =
     match states.TryGetState key with
     | true, state -> Some state
@@ -341,7 +322,6 @@ let lookupState (key: 'TKey) (states: StateMap<'TKey, 'TState>) =
 /// <param name="key">The key to read.</param>
 /// <param name="change">The change to read.</param>
 /// <returns>The change to that key, when there is one.</returns>
-[<MethodImpl(MethodImplOptions.NoInlining)>]
 let changeFor (key: 'TKey) (change: ItemChange<'TKey, 'TIdentity, 'TState>) =
     match change.TryGetNewState key with
     | true, state -> Some(Some state)
@@ -365,13 +345,11 @@ let indexOf (key: 'TKey) (keys: OrderedKeys<'TKey, 'TIdentity, 'TState>) =
 /// <summary>The shared item store. Each view of the same root has it.</summary>
 /// <param name="collection">The collection or view to read.</param>
 /// <returns>A cell that holds the full store.</returns>
-[<MethodImpl(MethodImplOptions.NoInlining)>]
 let snapshotCell (collection: ReactiveCollection<'TKey, 'TIdentity, 'TState>) = collection.SnapshotCell
 
 /// <summary>This collection's keys, in order.</summary>
 /// <param name="collection">The collection or view to read.</param>
 /// <returns>A cell holding the ordered keys.</returns>
-[<MethodImpl(MethodImplOptions.NoInlining)>]
 let keysCell (collection: ReactiveCollection<'TKey, 'TIdentity, 'TState>) = collection.KeysCell
 
 /// <summary>
@@ -381,14 +359,12 @@ let keysCell (collection: ReactiveCollection<'TKey, 'TIdentity, 'TState>) = coll
 /// </summary>
 /// <param name="collection">The collection or view to read.</param>
 /// <returns>The stream of changes.</returns>
-[<MethodImpl(MethodImplOptions.NoInlining)>]
 let keyChangesStream (collection: ReactiveCollection<'TKey, 'TIdentity, 'TState>) = collection.KeyChangesStream
 
 /// <summary>The outer view. It sends a value only at a change of the item count or a change of a
 /// key.</summary>
 /// <param name="collection">The collection to read.</param>
 /// <returns>A cell holding the identity map.</returns>
-[<MethodImpl(MethodImplOptions.NoInlining)>]
 let shapeCell (collection: ReactiveCollection<'TKey, 'TIdentity, 'TState>) = collection.ShapeCell
 
 /// <summary>
@@ -400,7 +376,6 @@ let shapeCell (collection: ReactiveCollection<'TKey, 'TIdentity, 'TState>) = col
 /// </summary>
 /// <param name="collection">The root collection to read.</param>
 /// <returns>The stream of keyed changes.</returns>
-[<MethodImpl(MethodImplOptions.NoInlining)>]
 let itemChangesStream (collection: ReactiveCollection<'TKey, 'TIdentity, 'TState>) = collection.ItemChangesStream
 
 // --- views --------------------------------------------------------------------------------
@@ -663,7 +638,6 @@ let sortByOrderC
 /// <summary>An order by a value projected from each item.</summary>
 /// <param name="selector">Projects the sort value from an item.</param>
 /// <returns>The order.</returns>
-[<MethodImpl(MethodImplOptions.NoInlining)>]
 let orderBy (selector: 'TIdentity -> 'TState -> 'TSortKey) : KeyOrder<'TKey, 'TIdentity, 'TState> =
     KeyOrder<'TKey, 'TIdentity, 'TState>
         .By(Func<_, _, _> selector, Comparer<'TSortKey>.Default, Comparer<'TKey>.Default, false)
@@ -671,7 +645,6 @@ let orderBy (selector: 'TIdentity -> 'TState -> 'TSortKey) : KeyOrder<'TKey, 'TI
 /// <summary>An order, descending, by a value projected from each item.</summary>
 /// <param name="selector">Projects the sort value from an item.</param>
 /// <returns>The order.</returns>
-[<MethodImpl(MethodImplOptions.NoInlining)>]
 let orderByDescending (selector: 'TIdentity -> 'TState -> 'TSortKey) : KeyOrder<'TKey, 'TIdentity, 'TState> =
     KeyOrder<'TKey, 'TIdentity, 'TState>
         .By(Func<_, _, _> selector, Comparer<'TSortKey>.Default, Comparer<'TKey>.Default, true)
@@ -686,7 +659,6 @@ let orderByDescending (selector: 'TIdentity -> 'TState -> 'TSortKey) : KeyOrder<
 /// <param name="keyComparer">Compares two keys with equal sort values, thus the order is total.</param>
 /// <param name="isDescending">True when the sort uses the opposite direction.</param>
 /// <returns>The order.</returns>
-[<MethodImpl(MethodImplOptions.NoInlining)>]
 let orderByWith
     (selector: 'TIdentity -> 'TState -> 'TSortKey)
     (sortComparer: IComparer<'TSortKey>)
@@ -707,7 +679,6 @@ let orderByWith
 ///     a stage never reads the state map. The selector does not receive the state, thus it cannot
 ///     read the state that it says it does not read.
 /// </remarks>
-[<MethodImpl(MethodImplOptions.NoInlining)>]
 let orderByIdentity (selector: 'TIdentity -> 'TSortKey) : KeyOrder<'TKey, 'TIdentity, 'TState> =
     KeyOrder<'TKey, 'TIdentity, 'TState>
         .ByIdentity(Func<_, _> selector, Comparer<'TSortKey>.Default, Comparer<'TKey>.Default, false)
@@ -717,7 +688,6 @@ let orderByIdentity (selector: 'TIdentity -> 'TSortKey) : KeyOrder<'TKey, 'TIden
 /// </summary>
 /// <param name="selector">Projects the sort value from an identity.</param>
 /// <returns>The order.</returns>
-[<MethodImpl(MethodImplOptions.NoInlining)>]
 let orderByIdentityDescending (selector: 'TIdentity -> 'TSortKey) : KeyOrder<'TKey, 'TIdentity, 'TState> =
     KeyOrder<'TKey, 'TIdentity, 'TState>
         .ByIdentity(Func<_, _> selector, Comparer<'TSortKey>.Default, Comparer<'TKey>.Default, true)
@@ -731,7 +701,6 @@ let orderByIdentityDescending (selector: 'TIdentity -> 'TSortKey) : KeyOrder<'TK
 /// <param name="keyComparer">Compares two keys with equal sort values, thus the order is total.</param>
 /// <param name="isDescending">True when the sort uses the opposite direction.</param>
 /// <returns>The order.</returns>
-[<MethodImpl(MethodImplOptions.NoInlining)>]
 let orderByIdentityWith
     (selector: 'TIdentity -> 'TSortKey)
     (sortComparer: IComparer<'TSortKey>)
@@ -742,13 +711,11 @@ let orderByIdentityWith
 
 /// <summary>An order by key, over any stage.</summary>
 /// <returns>The order.</returns>
-[<MethodImpl(MethodImplOptions.NoInlining)>]
 let orderByKey () : KeyOrder<'TKey, 'TIdentity, 'TState> =
     KeyOrder<'TKey, 'TIdentity, 'TState>.ByKey()
 
 /// <summary>An order by key, descending, over any stage.</summary>
 /// <returns>The order.</returns>
-[<MethodImpl(MethodImplOptions.NoInlining)>]
 let orderByKeyDescending () : KeyOrder<'TKey, 'TIdentity, 'TState> =
     KeyOrder<'TKey, 'TIdentity, 'TState>.ByKeyDescending()
 
@@ -756,7 +723,6 @@ let orderByKeyDescending () : KeyOrder<'TKey, 'TIdentity, 'TState> =
 /// <param name="keyComparer">The comparer to order keys by.</param>
 /// <param name="isDescending">True when the sort uses the opposite direction.</param>
 /// <returns>The order.</returns>
-[<MethodImpl(MethodImplOptions.NoInlining)>]
 let orderByKeyWith (keyComparer: IComparer<'TKey>) (isDescending: bool) : KeyOrder<'TKey, 'TIdentity, 'TState> =
     KeyOrder<'TKey, 'TIdentity, 'TState>.ByKey(keyComparer, isDescending)
 
@@ -767,7 +733,6 @@ let orderByKeyWith (keyComparer: IComparer<'TKey>) (isDescending: bool) : KeyOrd
 ///     With a sort, this is the path from a cell back to no sort. It is the third state of a
 ///     column header that moves between ascending, descending, and off.
 /// </remarks>
-[<MethodImpl(MethodImplOptions.NoInlining)>]
 let orderByArrival () : KeyOrder<'TKey, 'TIdentity, 'TState> =
     KeyOrder<'TKey, 'TIdentity, 'TState>.ByArrival()
 
@@ -784,7 +749,6 @@ let orderByArrival () : KeyOrder<'TKey, 'TIdentity, 'TState> =
 ///     value is a value type boxes it one time for each key that the order sorts. A comparison
 ///     allocates nothing. The key is the last level in each order.
 /// </remarks>
-[<MethodImpl(MethodImplOptions.NoInlining)>]
 let thenBy
     (selector: 'TIdentity -> 'TState -> 'TSortKey)
     (order: KeyOrder<'TKey, 'TIdentity, 'TState>)
@@ -796,7 +760,6 @@ let thenBy
 /// <param name="selector">Projects the next level's sort value from an item.</param>
 /// <param name="order">The order to refine. It does not change.</param>
 /// <returns>The refined order.</returns>
-[<MethodImpl(MethodImplOptions.NoInlining)>]
 let thenByDescending
     (selector: 'TIdentity -> 'TState -> 'TSortKey)
     (order: KeyOrder<'TKey, 'TIdentity, 'TState>)
@@ -816,7 +779,6 @@ let thenByDescending
 ///     There is no key comparer for this call. The key is the last level in each order, and the
 ///     construction of the first level selected the comparer for it.
 /// </remarks>
-[<MethodImpl(MethodImplOptions.NoInlining)>]
 let thenByWith
     (selector: 'TIdentity -> 'TState -> 'TSortKey)
     (sortComparer: IComparer<'TSortKey>)
@@ -837,7 +799,6 @@ let thenByWith
 ///     identity only. One level that reads the state is sufficient to let a state edit move a
 ///     key.
 /// </remarks>
-[<MethodImpl(MethodImplOptions.NoInlining)>]
 let thenByIdentity
     (selector: 'TIdentity -> 'TSortKey)
     (order: KeyOrder<'TKey, 'TIdentity, 'TState>)
@@ -851,7 +812,6 @@ let thenByIdentity
 /// <param name="selector">Projects the next level's sort value from an identity.</param>
 /// <param name="order">The order to refine. It does not change.</param>
 /// <returns>The refined order.</returns>
-[<MethodImpl(MethodImplOptions.NoInlining)>]
 let thenByIdentityDescending
     (selector: 'TIdentity -> 'TSortKey)
     (order: KeyOrder<'TKey, 'TIdentity, 'TState>)
@@ -869,7 +829,6 @@ let thenByIdentityDescending
 /// </param>
 /// <param name="order">The order to refine. It does not change.</param>
 /// <returns>The refined order.</returns>
-[<MethodImpl(MethodImplOptions.NoInlining)>]
 let thenByIdentityWith
     (selector: 'TIdentity -> 'TSortKey)
     (sortComparer: IComparer<'TSortKey>)
