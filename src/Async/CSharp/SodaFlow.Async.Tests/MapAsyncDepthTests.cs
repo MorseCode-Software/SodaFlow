@@ -19,7 +19,9 @@ public sealed class MapAsyncDepthTests
     private static readonly TimeSpan Wait = TimeSpan.FromSeconds(30);
 
     // Each operation calls Execute for the value below its own value, and then waits for that
-    // result. Thus, the depth of the chain is the value that the test sends.
+    // result. Thus, the depth of the chain is the value that the test sends. With 31 calls, the
+    // innermost operation starts at depth 32. It ends with no await, thus its end needs a
+    // transaction at that depth. With a first await in that operation, the limit comes at 32 calls.
     [Test]
     [Arguments(30)]
     [Arguments(31)]
