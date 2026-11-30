@@ -74,8 +74,12 @@ internal sealed class TransactionInternal
     ///         runs.
     ///     </para>
     ///     <para>
-    ///         The number is a decision and not a measurement. The library nests two
-    ///         levels at most, and a retry from a timer starts again at no depth. Thus, only a chain with no end comes to the limit.
+    ///         The number is a decision and not a measurement. Most of the library
+    ///         nests two levels at most, and a retry from a timer starts again at no
+    ///         depth. The pipeline of MapAsync nests one level for each call of
+    ///         Execute before the first await of an operation. At this limit, it does
+    ///         that work on the thread pool. See
+    ///         <see cref="IsAtTheAfterReleaseDepthLimit" />.
     ///     </para>
     /// </remarks>
     internal const int AfterReleaseDepthLimit = 32;
@@ -216,6 +220,19 @@ internal sealed class TransactionInternal
     internal static bool HasCurrentTransaction() => localTransaction != null;
 
     /// <summary>
+    ///     True when this thread is at <see cref="AfterReleaseDepthLimit" />. A new
+    ///     root transaction then throws <see cref="DeferredChainLimitException" />.
+    /// </summary>
+    /// <remarks>
+    ///     The pipeline of MapAsync reads this before it opens a transaction for an
+    ///     admission, an end, or a disposal. At the limit, it does that work on the
+    ///     thread pool, where the depth is zero. An end that it cannot send leaves a
+    ///     Task with no result.
+    /// </remarks>
+    internal static bool IsAtTheAfterReleaseDepthLimit() =>
+        threadsInAfterRelease != 0 && afterReleaseDepth >= AfterReleaseDepthLimit;
+
+    /// <summary>
     ///     Gives the current transaction, or <code>null</code>.
     /// </summary>
     /// <returns>The current transaction, or <code>null</code>.</returns>
@@ -286,7 +303,7 @@ internal sealed class TransactionInternal
     {
         TransactionInternal? transaction = localTransaction;
 
-        if (transaction == null && threadsInAfterRelease != 0 && afterReleaseDepth >= AfterReleaseDepthLimit)
+        if (transaction == null && IsAtTheAfterReleaseDepthLimit())
         {
             throw new DeferredChainLimitException(
                 DeferredChainLimitException.MessageForDepth(AfterReleaseDepthLimit));
