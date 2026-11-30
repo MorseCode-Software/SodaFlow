@@ -33,12 +33,13 @@ namespace SodaFlow.Tests;
 ///         The first rule reads only the public methods that the source declares on
 ///         a public type. Other methods also reach a hidden member with no
 ///         attribute: constructors, and methods that a caller cannot name. An F#
-///         interface implementation is a private method in the IL, thus it is of the
-///         second kind. Thus, the second rule reads each method of the package, of
-///         each kind and each visibility. Each method that reaches a hidden member
-///         and has no attribute must be a constructor or a method that a caller
-///         cannot name. A probe with the F# compilers of the .NET 10 SDK and the
-///         .NET 11 SDK showed that neither inlines a constructor into a caller.
+///         interface implementation is a private method in the IL, thus it is one of
+///         those methods. Thus, the second rule reads each method and each
+///         constructor of the package, of each visibility. Each method that reaches a
+///         hidden member and has no attribute must be a constructor or a method that
+///         a caller cannot name. A test with the F# compilers of the .NET 10 SDK and
+///         the .NET 11 SDK showed that the two do not inline a constructor into a
+///         caller.
 ///     </para>
 ///     <para>
 ///         The check also asserts that it finds a method of the package that reaches
@@ -68,8 +69,8 @@ public static class WrapperInlining
     ///     package reaches a hidden member. The second names each public method
     ///     that must have the attribute and has none. The third names each public
     ///     method that has the attribute and must have none. The fourth names each
-    ///     method that reaches a hidden member, has no attribute, and is not of a
-    ///     kind that a caller cannot inline.
+    ///     method that reaches a hidden member, has no attribute, and is not a
+    ///     method that a caller cannot inline.
     /// </returns>
     public static async Task EachMethodHasNoInliningIfAndOnlyIfItReachesAHiddenMember(Assembly assembly)
     {
@@ -131,7 +132,8 @@ public static class WrapperInlining
     }
 
     // A constructor or a static constructor. Also a method that a caller in a different assembly
-    // cannot name: one that is not public and not protected, or one of a type that is not visible.
+    // cannot name. That is a method that is not public and not protected, or a method of a type
+    // that is not visible.
     // An F# interface implementation is a private method, thus it is one of these.
     private static bool IsNotInlinedIntoACaller(MethodBase method) =>
         method is ConstructorInfo
