@@ -153,6 +153,13 @@ in admission order, as `IReadOnlyList<AsyncTrackedItem<TInput>>`. Each entry car
 works and `Cancel()` on it cancels that item — plus its current status. A strategy that schedules
 on order alone needs no queue in its own state.
 
+`Cancel()` on a `Queued` item ends it: after the transaction of the call, the item leaves the queue,
+`OnCanceled` runs for it, and the task of its `Execute` call is canceled. The queued items that one
+hook cancels arrive in one `OnCanceled` call. A `Running` item keeps its status until its operation
+stops. `IsCancelRequested` on the item is true once a cancel holds it, including a cancel made
+earlier in the same hook, so a strategy that picks from the queue can skip the items it has already
+canceled.
+
 Two boundaries worth knowing, because they decide what "next" means:
 
 - In `Admit`, the list does **not** include the value being admitted; the pipeline adds it after
