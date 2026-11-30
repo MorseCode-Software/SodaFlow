@@ -182,10 +182,12 @@ comment gives the reason.
 
 An F# function that reaches one of those internal members, or any other member a caller cannot see, carries
 `[<MethodImpl(MethodImplOptions.NoInlining)>]` so that the F# compiler never inlines it into code that cannot see that
-member, and no other public method of a wrapper, F# or C#, carries it. `WrapperInliningTests` holds this rule for these
-packages, each in that package's own test project: `SodaFlow`, `SodaFlow.Collections`, `SodaFlow.FSharp`,
-`SodaFlow.FSharp.Collections`, and `SodaFlow.FSharp.Async`. The F# test projects share the IL reader in
-`WrapperInlining`, in `SodaFlow.FSharp.Tests.Assertions`. No test checks the other wrapper packages yet.
+member, and no other public method of a wrapper, F# or C#, carries it. Any other method of an F# wrapper that reaches
+such a member without the attribute must be one that a caller cannot inline: a constructor, or a method that a caller
+cannot name, such as an interface implementation. `WrapperInliningTests` holds these rules for each wrapper package, in
+that package's own test project: `SodaFlow`, `SodaFlow.Collections`, `SodaFlow.Async`, `SodaFlow.Bindable.ObjectModel`,
+`SodaFlow.FSharp`, `SodaFlow.FSharp.Collections`, `SodaFlow.FSharp.Async`, and `SodaFlow.FSharp.Bindable.ObjectModel`.
+The F# test projects share the IL reader in `WrapperInlining`, in `SodaFlow.FSharp.Tests.Assertions`.
 
 ### Versions and tags
 
