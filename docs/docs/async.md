@@ -59,6 +59,14 @@ The pipeline keeps running after each one. Log it, or fail fast if that is your 
 throw from it: a throw there ends the process, the same as a throw from the handler you give a
 timer system. The pipeline never leaves an exception in a task that nobody observes.
 
+When ending the item fails too, `errors` still gets the report, and an `Execute` task still ends
+the same way. The item, though, stays in `Items`, and the pipeline tries to end it again after each
+later transaction of the pipeline: an admission, a cancellation, the end of another item, or
+`Dispose`. A retry publishes nothing, so once the failure clears, the next retry simply frees the
+item. `handleException` gets at most three exceptions for one such item, the first failure and the
+first two failed retries, so an item that never ends does not flood it. `Dispose` makes one last
+attempt and then drops the item.
+
 The operation gets three arguments, not two: the input, a factory for its answer, and a
 cancellation token. `factory.FromValue(value)` is the answer when you have a plain value, which
 is most of the time. The other answer, `factory.Construct(() => ...)`, is for a result that
@@ -175,13 +183,15 @@ and, when items end, starts the first item still `Queued` — but only if nothin
 since a cancellation can end queued items while another is still going. `QueuePerGroup` does the
 same test per group, once for each group an end leaves free.
 
-A strategy can hear about the same end twice. When a listener throws while the pipeline delivers
-an outcome, the transaction that called `OnCompleted` or `OnCanceled` fails, and the pipeline
-calls it again for the same item in a new transaction, publishing nothing from that second call.
-The first call's decision and its state both went with the failed transaction, so the second call
-gets exactly what the first one got. A strategy that only reads its arguments gives the same
-answer and needs no special handling. One that does something else in a hook, such as counting
-calls in a field of its own, should not assume each item arrives once.
+A strategy can hear about the same end more than once. When a listener throws while the pipeline
+delivers an outcome, the transaction that called `OnCompleted` or `OnCanceled` fails, and the
+pipeline calls it again for the same item in a new transaction, publishing nothing from that second
+call. The first call's decision and its state both went with the failed transaction, so the second
+call gets exactly what the first one got. If that second transaction fails as well, the pipeline
+calls the hook again after each later transaction of the pipeline until one commits, each time
+with the state of the last transaction that did. A strategy that only reads its arguments gives
+the same answer and needs no special handling. One that does something else in a hook, such as
+counting calls in a field of its own, should not assume each item arrives once.
 
 `Admit` is covered the same way. It runs in the input stream's transaction, before that
 transaction commits. If a listener throws later in the same transaction, the value is not admitted
@@ -352,8 +362,9 @@ difference between it and a value that arrived on the source stream. The result 
 one and the strategy publishes it; it carries the operation's exception when it throws and the
 strategy publishes that, and `errors` gets the same exception; it carries the
 `MapAsyncDeliveryException` that `errors` gets when a listener throws while the pipeline delivers
-the outcome; and it is canceled when a cancellation stops the value, when the strategy refuses it,
-when the strategy declines to publish the outcome, or when the pipeline was already disposed.
+the outcome, even when ending the item then fails too; and it is canceled when a cancellation
+stops the value, when the strategy refuses it, when the strategy declines to publish the outcome,
+or when the pipeline was already disposed.
 Declining to publish means nobody wants the result any more, which is a cancellation that arrived
 late, so the task treats it as one.
 

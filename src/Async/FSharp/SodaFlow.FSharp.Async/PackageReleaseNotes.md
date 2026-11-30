@@ -90,6 +90,12 @@ depth stayed Running, and each operation above it waited for good. Past that dep
 and ends the item on the thread pool, so the inner operation starts on a thread of the pool. That package's notes have
 the details.
 
+Fixed, through SodaFlow.Async.Core 6.0.0: an item whose end fails twice, because a listener throws on both attempts, no
+longer stays Running for good. Its Execute task on the status now ends, errors gets the MapAsyncDeliveryException, and
+the pipeline tries the end again after each later transaction of the pipeline, so a failure that clears frees the item.
+handleException gets at most three exceptions for one such end, and Dispose makes one last attempt. That package's notes
+have the details.
+
 Changed: a function of this package that reaches only public members no longer carries
 [<MethodImpl(MethodImplOptions.NoInlining)>], so the F# compiler and the JIT can inline it into your code. A function
 that reaches a member your code cannot see keeps the attribute, so that the F# compiler never inlines it into your code.

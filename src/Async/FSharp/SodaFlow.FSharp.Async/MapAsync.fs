@@ -247,7 +247,8 @@ let private toUnitInternalStream (cancelAll: Stream<unit> option) : Stream<UnitI
 /// <param name="errors">The destination of each operation with an error.</param>
 /// <param name="handleException">
 ///     Gets each exception that has no caller and that <paramref name="errors" /> cannot receive.
-///     A throw from it ends the process.
+///     For one end of an item, it gets three exceptions at the most. A throw from it ends the
+///     process.
 /// </param>
 /// <param name="operation">The asynchronous work for each input.</param>
 /// <param name="strategy">The control of operations that overlap.</param>
@@ -300,7 +301,8 @@ let mapAsyncWithCancelMatchingComparer
 /// <param name="errors">The destination of each operation with an error.</param>
 /// <param name="handleException">
 ///     Gets each exception that has no caller and that <paramref name="errors" /> cannot receive.
-///     A throw from it ends the process.
+///     For one end of an item, it gets three exceptions at the most. A throw from it ends the
+///     process.
 /// </param>
 /// <param name="operation">The asynchronous work for each input.</param>
 /// <param name="strategy">The control of operations that overlap.</param>
@@ -362,9 +364,10 @@ let mapAsyncWithInputConverterAndCancelMatchingComparer
 /// <param name="handleException">
 ///     The pipeline gives it each exception that has no caller and that <paramref name="errors" />
 ///     cannot receive. A listener can stop a send, and the pipeline can then fail to end the item or
-///     to report that failure. A defect in the pipeline also comes here. The pipeline continues
-///     after each call. A throw from this function ends the process, as a throw from the handler
-///     of a timer system does.
+///     to report that failure. The pipeline tries such an end again after each subsequent
+///     transaction, and gives this function three failures of one end at the most. A defect in the
+///     pipeline also comes here. The pipeline continues after each call. A throw from this function
+///     ends the process, as a throw from the handler of a timer system does.
 /// </param>
 /// <param name="operation">
 ///     The asynchronous work for each input. The pipeline calls it inline, thus it does not go to
@@ -449,7 +452,8 @@ let mapAsync
 /// </param>
 /// <param name="handleException">
 ///     Gets each exception that has no caller and that <paramref name="errors" /> cannot receive.
-///     A throw from it ends the process.
+///     For one end of an item, it gets three exceptions at the most. A throw from it ends the
+///     process.
 /// </param>
 /// <param name="operation">
 ///     The asynchronous work for each input. It can start on a thread other than the thread of

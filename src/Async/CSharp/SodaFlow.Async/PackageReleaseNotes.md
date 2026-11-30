@@ -88,6 +88,12 @@ pipeline when such calls nest deep enough to reach the depth limit of the core, 
 Running, and each operation above it waited for good. Past that depth, the pipeline now admits the value and ends the
 item on the thread pool, so the inner operation starts on a thread of the pool. That package's notes have the details.
 
+Fixed, through SodaFlow.Async.Core 6.0.0: an item whose end fails twice, because a listener throws on both attempts, no
+longer stays Running for good. Its Execute task now ends, errors gets the MapAsyncDeliveryException, and the pipeline
+tries the end again after each later transaction of the pipeline, so a failure that clears frees the item.
+handleException gets at most three exceptions for one such end, and Dispose makes one last attempt. That package's notes
+have the details.
+
 Added: a net8.0 build, beside the net472, net6.0, and netstandard2.0 builds. It compiles the same source. A project on
 .NET 8 or later now takes it in place of the net6.0 build, and a project on .NET 6 or .NET 7 still takes the net6.0
 build.
