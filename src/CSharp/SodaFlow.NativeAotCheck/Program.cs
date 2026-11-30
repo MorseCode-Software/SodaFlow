@@ -350,7 +350,7 @@ internal static class Program
                 strategy: strategy,
                 inputConverter: inputConverter);
 
-        Cell<IReadOnlyList<AsyncItem<string>>> items = status.Items;
+        Cell<AsyncItemsSnapshot<string>> items = status.Items;
 
         foreach (string input in inputs)
         {
