@@ -185,8 +185,9 @@ comment gives the reason.
 
 An F# function that reaches one of those internal members, or any other member a caller cannot see, carries
 `[<MethodImpl(MethodImplOptions.NoInlining)>]` so that the F# compiler never inlines it into code that cannot see that
-member, and no other public method of a wrapper, F# or C#, carries it; `WrapperInliningTests` in
-`SodaFlow.Collections.Tests` holds this rule.
+member, and no other public method of a wrapper, F# or C#, carries it; `WrapperInliningTests` in the test project of
+each wrapper package holds this rule for that package, and the three F# test projects share the IL reader in
+`WrapperInlining`, in `SodaFlow.FSharp.Tests.Assertions`.
 
 ### Versions and tags
 
