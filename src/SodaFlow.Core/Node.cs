@@ -578,6 +578,13 @@ internal class StreamNode<T> : Node<T>, StreamListenerManager.IEntry
 
     // The first attached listener sits in a field, because a stream in a chain has exactly one.
     // The list is for the second and later. A demand node links them again and changes them.
+    //
+    // Two threads read these fields with no lock. The thread of a send reads them in the unlink of
+    // a demand node, and the cleanup thread reads them in Release. Only code that holds the stream
+    // writes them: Attach, and the link again of a demand node. Release runs only after the
+    // collector removed the stream, thus no write comes after it. Release does not write null to
+    // them, and each reader reads a field into a local one time. Before, Release wrote null, and an
+    // unlink that read the list two times got null at the second read.
     private protected IListenerWithWeakReference? FirstAttached;
     private protected List<IListenerWithWeakReference>? MoreAttached;
 
@@ -627,20 +634,23 @@ internal class StreamNode<T> : Node<T>, StreamListenerManager.IEntry
     }
 
     // The sweep calls this after the garbage collector removed the stream. It stops the attached
-    // listeners, which disconnects this node from the nodes above it.
+    // listeners, which disconnects this node from the nodes above it. A stop is safe two times,
+    // thus an unlink on a different thread can stop the same listeners at the same time.
+    //
+    // The fields keep the listeners. The registry no longer holds this node, and the stops remove
+    // the links from the nodes above it. Thus, the node and its listeners become garbage together.
     public void Release()
     {
         this.FirstAttached?.Unlisten();
-        this.FirstAttached = null;
 
-        if (this.MoreAttached != null)
+        List<IListenerWithWeakReference>? more = this.MoreAttached;
+
+        if (more != null)
         {
-            foreach (IListenerWithWeakReference l in this.MoreAttached)
+            foreach (IListenerWithWeakReference l in more)
             {
                 l.Unlisten();
             }
-
-            this.MoreAttached = null;
         }
 
         if (this.streamHandle.IsAllocated)
