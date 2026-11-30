@@ -270,7 +270,7 @@ public sealed class MapAsyncExtensionsTests
 
         op.Release(input: "a", result: "A");
         op.Release(input: "B", result: "B");
-        TestUtil.WaitUntil(() => !Transaction.Run(status.Items.Sample).Any());
+        TestUtil.WaitUntil(() => Transaction.Run(status.Items.Sample).Count == 0);
 
         await Assert.That(received).IsEquivalentTo(expected: ["A"], ordering: CollectionOrdering.Matching);
 

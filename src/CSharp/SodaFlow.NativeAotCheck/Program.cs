@@ -358,7 +358,7 @@ internal static class Program
         }
 
         bool ended = SpinWait.SpinUntil(
-            condition: () => !Transaction.Run(items.Sample).Any(),
+            condition: () => Transaction.Run(items.Sample).Count == 0,
             timeout: TimeSpan.FromSeconds(30));
 
         status.Dispose();
