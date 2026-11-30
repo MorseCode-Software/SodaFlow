@@ -20,10 +20,10 @@ public sealed class ImmediateSchedulerChainTests
     [Arguments(1000)]
     public async Task AChainOfOneWayNotificationsRunsToItsEnd(int hops)
     {
-        CellSink<int> source = Cell.CreateSink(0);
+        CellSink<int> sourceCellSink = Cell.CreateSink(0);
         int notifications = 0;
 
-        using IOneWayBindableValue<int> b = source.ToOneWayImpl(scheduler: BindingScheduler.Immediate);
+        using IOneWayBindableValue<int> b = sourceCellSink.ToOneWayImpl(scheduler: BindingScheduler.Immediate);
 
         using IDisposable _ =
             b.ListenForValueChanges(value =>
@@ -32,11 +32,11 @@ public sealed class ImmediateSchedulerChainTests
 
                 if (value < hops)
                 {
-                    source.Send(value + 1);
+                    sourceCellSink.Send(value + 1);
                 }
             });
 
-        await Assert.That(() => source.Send(1)).ThrowsNothing();
+        await Assert.That(() => sourceCellSink.Send(1)).ThrowsNothing();
         await Assert.That(b.Value).IsEqualTo(hops);
         await Assert.That(notifications).IsEqualTo(hops);
     }
@@ -46,21 +46,23 @@ public sealed class ImmediateSchedulerChainTests
     [Arguments(1000)]
     public async Task AChainOfTwoWayWritesRunsToItsEnd(int hops)
     {
-        CellSink<int> sink = Cell.CreateSink(0);
+        CellSink<int> valueCellSink = Cell.CreateSink(0);
 
-        using ITwoWayBindableValue<int> b = sink.ToTwoWayImpl(scheduler: BindingScheduler.Immediate);
+        using ITwoWayBindableValue<int> b = valueCellSink.ToTwoWayImpl(scheduler: BindingScheduler.Immediate);
 
         using IDisposable _ =
             b.ListenForValueChanges(value =>
             {
                 if (value < hops)
                 {
+                    // ReSharper disable once AccessToDisposedClosure - The setter below runs this first.
                     b.Value = value + 1;
                 }
             });
 
+        // ReSharper disable once AccessToDisposedClosure - The assertion runs the setter before the disposal.
         await Assert.That(() => b.Value = 1).ThrowsNothing();
-        await Assert.That(sink.Sample()).IsEqualTo(hops);
+        await Assert.That(valueCellSink.Sample()).IsEqualTo(hops);
     }
 
     [Test]
@@ -68,22 +70,25 @@ public sealed class ImmediateSchedulerChainTests
     [Arguments(1000)]
     public async Task AChainOfCommandsRunsToItsEnd(int hops)
     {
-        StreamSink<int> firings = Stream.CreateSink<int>();
+        StreamSink<int> firingsStreamSink = Stream.CreateSink<int>();
 
         using IBindableAction<int> action =
-            firings.ToBindableActionImpl(isEnabledCell: null, scheduler: BindingScheduler.Immediate);
+            firingsStreamSink.ToBindableActionImpl(isEnabledCell: null, scheduler: BindingScheduler.Immediate);
 
-        using IOneWayBindableValue<int> last = firings.Hold(0).ToOneWayImpl(scheduler: BindingScheduler.Immediate);
+        using IOneWayBindableValue<int> last =
+            firingsStreamSink.Hold(0).ToOneWayImpl(scheduler: BindingScheduler.Immediate);
 
         using IDisposable _ =
             last.ListenForValueChanges(value =>
             {
                 if (value < hops)
                 {
+                    // ReSharper disable once AccessToDisposedClosure - Execute below runs this first.
                     action.Execute(value + 1);
                 }
             });
 
+        // ReSharper disable once AccessToDisposedClosure - The assertion runs Execute before the disposal.
         await Assert.That(() => action.Execute(1)).ThrowsNothing();
         await Assert.That(last.Value).IsEqualTo(hops);
     }
@@ -93,10 +98,10 @@ public sealed class ImmediateSchedulerChainTests
     [Test]
     public async Task TheNotificationOfASendInAHandlerComesAfterThatHandler()
     {
-        CellSink<int> source = Cell.CreateSink(0);
+        CellSink<int> sourceCellSink = Cell.CreateSink(0);
         List<string> log = [];
 
-        using IOneWayBindableValue<int> b = source.ToOneWayImpl(scheduler: BindingScheduler.Immediate);
+        using IOneWayBindableValue<int> b = sourceCellSink.ToOneWayImpl(scheduler: BindingScheduler.Immediate);
 
         using IDisposable _ =
             b.ListenForValueChanges(value =>
@@ -105,14 +110,14 @@ public sealed class ImmediateSchedulerChainTests
 
                 if (value == 1)
                 {
-                    source.Send(2);
+                    sourceCellSink.Send(2);
                     log.Add("sent 2");
                 }
 
                 log.Add("end " + value);
             });
 
-        source.Send(1);
+        sourceCellSink.Send(1);
 
         await Assert.That(log)
             .IsEquivalentTo(
