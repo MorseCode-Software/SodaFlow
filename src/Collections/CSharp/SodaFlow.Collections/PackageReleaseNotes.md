@@ -1,5 +1,12 @@
 3.0.0
 
+BREAKING: SortBy, SortByDescending, SortByIdentity, SortByIdentityDescending, SortByKey, and SortByKeyDescending with
+no comparer compare a string by ordinal, through SodaFlow.Collections.Core 3.0.0, where they used
+Comparer<string>.Default, which reads the culture of the calling thread at each call. This holds for the sort value and
+for the key. A view built on a thread with one culture and edited from a thread with another could throw on the edit,
+or list a key twice. For the order of a culture, use the overload that takes sortComparer and keyComparer, with one
+comparer instance kept in a field.
+
 BREAKING: Take(int) and Slice(int, int) throw ArgumentOutOfRangeException for a negative count or offset, through
 SodaFlow.Collections.Core 3.0.0, where before they clamped it to zero and gave an empty or shifted view with nothing
 to show for the error. The Cell<int> overloads still clamp, because a throw there would fail whichever transaction moved

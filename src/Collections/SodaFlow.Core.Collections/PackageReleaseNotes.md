@@ -7,6 +7,15 @@ failure discarded, which the cache of per-key cells made visible: the cell staye
 the phantom item until that key changed again. The seed of the root snapshot now builds its state inside the function
 that SodaFlow can run again after such a failure.
 
+BREAKING: an order that is given no comparer compares a string by ordinal, with StringComparer.Ordinal, where it used
+Comparer<string>.Default, which reads the culture of the calling thread at each call. This holds for the sort value and
+for the key, in KeyOrder.By, ByDescending, ByIdentity, ByIdentityDescending, ByKey, ByKeyDescending, and the ThenBy
+family. A sorted view keeps its keys in a tree, so a view built on a thread with one culture and edited from a thread
+with another was searched in an order it was not filed in: the edit threw, or the key was filed a second time. Each
+other type still compares with Comparer<T>.Default. For the order of a culture, pass one comparer instance, such as a
+StringComparer.Create(culture, ignoreCase) kept in a field. A tuple or a record that holds a string still compares it
+with the culture, so give such an order a comparer too.
+
 BREAKING: Take(int) and Slice(int, int) throw ArgumentOutOfRangeException for a negative count or offset, where
 before they clamped it to zero and gave an empty or shifted view with nothing to show for the error. A negative
 constant is almost always an arithmetic slip in the caller, and the view is built where the slip is. The Cell<int>
