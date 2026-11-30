@@ -1493,6 +1493,11 @@ internal static class AsyncStreamUtility
     ///     <paramref name="cancelOnDispose" /> stop work that started. An operation
     ///     that ignores the token continues to its end, and the cancellation then only
     ///     stops the publication of its result. There is no overload with no token.
+    ///     An item that starts at its admission starts on the thread that sent its
+    ///     input. An item that waits starts on the thread that ended an earlier item,
+    ///     usually a thread of the pool. Thus, the operation must not depend on a
+    ///     synchronization context that it captured, and must move work to a different
+    ///     thread itself.
     /// </param>
     /// <param name="strategy">
     ///     The control of requests that overlap. A strategy instance holds no state of
@@ -1514,8 +1519,8 @@ internal static class AsyncStreamUtility
     /// </param>
     /// <param name="cancelMatching">
     ///     This is optional. Each send cancels the tracked operations, Queued or
-    ///     Running, whose input value is in the collection of that send. This uses the
-    ///     default equality comparer for TInput. The limits of
+    ///     Running, whose input value is in the collection of that send, as
+    ///     <paramref name="cancelMatchingComparer" /> compares them. The limits of
     ///     <paramref name="cancelAll" /> also apply here.
     /// </param>
     /// <param name="cancelOnDispose">
@@ -1531,6 +1536,13 @@ internal static class AsyncStreamUtility
     ///     usually not important, because the pipeline never publishes a canceled
     ///     outcome and an operation that obeys its token makes none. An operation that
     ///     ignores its token makes one, and with false that output is the purpose.
+    /// </param>
+    /// <param name="cancelMatchingComparer">
+    ///     This is optional. It compares a value of
+    ///     <paramref name="cancelMatching" /> with the input of each tracked
+    ///     operation. The default is <see cref="EqualityComparer{TInput}.Default" />.
+    ///     It is code of the caller, and it runs in the transaction of the send. A
+    ///     throw from it fails that transaction and cancels nothing.
     /// </param>
     /// <returns>
     ///     An <see cref="AsyncMapStatus{TInput}" />. IsRunning is a Cell&lt;bool&gt;
@@ -1557,7 +1569,8 @@ internal static class AsyncStreamUtility
         Func<TInput, TStrategyInput> inputConverter,
         Stream<UnitInternal>? cancelAll = null,
         Stream<IReadOnlyCollection<TInput>>? cancelMatching = null,
-        bool cancelOnDispose = true)
+        bool cancelOnDispose = true,
+        IEqualityComparer<TInput>? cancelMatchingComparer = null)
     {
         ThrowHelper.ThrowIfNull(argument: source, paramName: nameof(source));
         ThrowHelper.ThrowIfNull(argument: results, paramName: nameof(results));
@@ -1577,7 +1590,8 @@ internal static class AsyncStreamUtility
             operation: operation,
             cancelAll: cancelAll,
             cancelMatching: cancelMatching,
-            cancelOnDispose: cancelOnDispose).Attach(source);
+            cancelOnDispose: cancelOnDispose,
+            cancelMatchingComparer: cancelMatchingComparer ?? EqualityComparer<TInput>.Default).Attach(source);
     }
 }
 
@@ -1585,7 +1599,7 @@ internal static class AsyncStreamUtility
 ///     The face of a strategy that is not generic over <c>TState</c>. It is the
 ///     type that
 ///     <see
-///         cref="AsyncStreamUtility.MapAsyncImpl{TInput,TResult,TStrategyInput}(Stream{TInput},StreamSink{TResult},StreamSink{Exception},Action{Exception},MapAsyncDeliveryExceptionFactory,MapAsyncOperation{TInput,TResult},AsyncConcurrencyStrategyBase{TStrategyInput},Func{TInput,TStrategyInput},Stream{UnitInternal},Stream{IReadOnlyCollection{TInput}},bool)" />
+///         cref="AsyncStreamUtility.MapAsyncImpl{TInput,TResult,TStrategyInput}(Stream{TInput},StreamSink{TResult},StreamSink{Exception},Action{Exception},MapAsyncDeliveryExceptionFactory,MapAsyncOperation{TInput,TResult},AsyncConcurrencyStrategyBase{TStrategyInput},Func{TInput,TStrategyInput},Stream{UnitInternal},Stream{IReadOnlyCollection{TInput}},bool,IEqualityComparer{TInput})" />
 ///     and its overloads accept. This keeps the <c>TState</c> of a strategy out of
 ///     each MapAsync signature. A caller and the execution engine see only
 ///     <see cref="AsyncConcurrencyStrategyBase{TInput}" />, and never
@@ -1625,7 +1639,7 @@ public abstract class AsyncConcurrencyStrategyBase<TInput>
 ///     safely, at the same time. The
 ///     execution engine (see
 ///     <see
-///         cref="AsyncStreamUtility.MapAsyncImpl{TInput,TResult,TStrategyInput}(Stream{TInput},StreamSink{TResult},StreamSink{Exception},Action{Exception},MapAsyncDeliveryExceptionFactory,MapAsyncOperation{TInput,TResult},AsyncConcurrencyStrategyBase{TStrategyInput},Func{TInput,TStrategyInput},Stream{UnitInternal},Stream{IReadOnlyCollection{TInput}},bool)" />
+///         cref="AsyncStreamUtility.MapAsyncImpl{TInput,TResult,TStrategyInput}(Stream{TInput},StreamSink{TResult},StreamSink{Exception},Action{Exception},MapAsyncDeliveryExceptionFactory,MapAsyncOperation{TInput,TResult},AsyncConcurrencyStrategyBase{TStrategyInput},Func{TInput,TStrategyInput},Stream{UnitInternal},Stream{IReadOnlyCollection{TInput}},bool,IEqualityComparer{TInput})" />
 ///     ) holds the <typeparamref name="TState" /> of each call, and it is the only
 ///     code that gives that state back to the strategy. <see cref="Admit" /> and
 ///     <see cref="OnCompleted" /> cannot use the result sink, the error sink, or a
@@ -1661,7 +1675,7 @@ public abstract class AsyncConcurrencyStrategy<TInput, TState>
     ///     Makes the first scheduling state of one MapAsync call. The engine calls this
     ///     one time for each call. See
     ///     <see
-    ///         cref="AsyncStreamUtility.MapAsyncImpl{TInput,TResult,TStrategyInput}(Stream{TInput},StreamSink{TResult},StreamSink{Exception},Action{Exception},MapAsyncDeliveryExceptionFactory,MapAsyncOperation{TInput,TResult},AsyncConcurrencyStrategyBase{TStrategyInput},Func{TInput,TStrategyInput},Stream{UnitInternal},Stream{IReadOnlyCollection{TInput}},bool)" />
+    ///         cref="AsyncStreamUtility.MapAsyncImpl{TInput,TResult,TStrategyInput}(Stream{TInput},StreamSink{TResult},StreamSink{Exception},Action{Exception},MapAsyncDeliveryExceptionFactory,MapAsyncOperation{TInput,TResult},AsyncConcurrencyStrategyBase{TStrategyInput},Func{TInput,TStrategyInput},Stream{UnitInternal},Stream{IReadOnlyCollection{TInput}},bool,IEqualityComparer{TInput})" />
     ///     Thus, two pipelines with the same strategy instance never read the state of
     ///     the other, also when the two run at the same time.
     /// </summary>
@@ -2106,36 +2120,81 @@ internal static class AsyncConcurrencyStrategyFactory
             IReadOnlyList<AsyncQueuedItem<TInput>> canceled,
             IReadOnlyList<AsyncTrackedItem<TInput>> tracked)
         {
-            // One item starts for each group that becomes free. The items of one call can be in
-            // more than one group, thus this reads the group of each one. A group with two of them
-            // gives one start, because the second test finds the first start in `started`.
-            List<AsyncToStart<TInput>> next = [];
-            List<TGroup> started = [];
+            // One item starts for each group of the canceled items that becomes free. With no
+            // tracked item, no item can start.
+            if (tracked.Count == 0)
+            {
+                return new AsyncStrategyStep<TInput, State>(state: state, start: AsyncToStart<TInput>.None);
+            }
+
+            // Each group of the canceled items, one time each, in the sequence of the canceled
+            // items. The starts keep that sequence.
+            GroupScans scans = new(capacity: canceled.Count, comparer: state.GroupComparer);
 
             // ReSharper disable once ForCanBeConvertedToForeach - Done for performance reasons.
             for (int i = 0; i < canceled.Count; i++)
             {
-                TGroup group = this.getGroup(canceled[i].Value);
-
-                if (started.Exists(other => state.GroupComparer.Equals(x: other, y: group))
-                    || this.IsBusy(tracked: tracked, state: state, group: group))
-                {
-                    continue;
-                }
-
-                AsyncTrackedItem<TInput>? first =
-                    this.FirstQueued(tracked: tracked, state: state, group: group);
-
-                if (first is null)
-                {
-                    continue;
-                }
-
-                started.Add(group);
-                next.Add(new AsyncToStart<TInput>(first.Item));
+                scans.Add(this.getGroup(canceled[i].Value));
             }
 
-            return new AsyncStrategyStep<TInput, State>(state: state, start: next);
+            // One walk of the queue finds, for each of these groups, a running item and the first
+            // item that waits. Before, each canceled item walked the queue two times. Each running
+            // item gives its group, because a running item makes its group busy. An item that
+            // waits gives its group only while a group has no answer. A busy group is a final
+            // answer, thus the walk stops when each group is busy.
+            int open = scans.Count;
+            int free = scans.Count;
+
+            for (int i = 0; i < tracked.Count && free > 0; i++)
+            {
+                AsyncTrackedItem<TInput> item = tracked[i];
+                bool running = item.Status == AsyncItemStatus.Running;
+
+                if (!running && (open == 0 || item.Status != AsyncItemStatus.Queued))
+                {
+                    continue;
+                }
+
+                int index = scans.IndexOf(this.getGroup(item.Item.Value));
+
+                if (index < 0)
+                {
+                    continue;
+                }
+
+                ref GroupScan scan = ref scans[index];
+                bool answered = scan.Busy || scan.First is not null;
+
+                if (running)
+                {
+                    if (!scan.Busy)
+                    {
+                        scan.Busy = true;
+                        free--;
+                    }
+                }
+                else if (scan.First is null)
+                {
+                    scan.First = item;
+                }
+
+                if (!answered)
+                {
+                    open--;
+                }
+            }
+
+            List<AsyncToStart<TInput>>? next = null;
+
+            for (int i = 0; i < scans.Count; i++)
+            {
+                if (scans[i] is { Busy: false, First: { } first })
+                {
+                    (next ??= []).Add(new AsyncToStart<TInput>(first.Item));
+                }
+            }
+
+            return new AsyncStrategyStep<TInput, State>(state: state, start: next ?? AsyncToStart<TInput>.None);
         }
 
         private bool IsBusy(IReadOnlyList<AsyncTrackedItem<TInput>> tracked, State state, TGroup group)
@@ -2171,6 +2230,74 @@ internal static class AsyncConcurrencyStrategyFactory
             }
 
             return null;
+        }
+
+        // What the walk of the queue in OnCanceled found for one group: a running item, and the
+        // first item that waits.
+        private struct GroupScan(in TGroup group)
+        {
+            public readonly TGroup Group = group;
+            public bool Busy;
+            public AsyncTrackedItem<TInput>? First;
+        }
+
+        // The groups of the canceled items of one OnCanceled call, one time each, in the sequence
+        // of their addition. A linear search of a large set of groups costs the square of the
+        // number of groups. Thus, above a small number, a dictionary with the comparer of the
+        // groups finds them.
+        private sealed class GroupScans(in int capacity, in IEqualityComparer<TGroup> comparer)
+        {
+            private const int LinearSearchLimit = 8;
+
+            private readonly IEqualityComparer<TGroup> comparer = comparer;
+            private readonly GroupScan[] scans = new GroupScan[capacity];
+            private Dictionary<TGroup, int>? indexes;
+
+            public int Count { get; private set; }
+
+            public ref GroupScan this[int index] => ref this.scans[index];
+
+            public void Add(TGroup group)
+            {
+                if (this.IndexOf(group) >= 0)
+                {
+                    return;
+                }
+
+                if (this.indexes is null && this.Count == LinearSearchLimit)
+                {
+                    this.indexes = new Dictionary<TGroup, int>(capacity: this.scans.Length, comparer: this.comparer);
+
+                    for (int i = 0; i < this.Count; i++)
+                    {
+                        this.indexes.Add(key: this.scans[i].Group, value: i);
+                    }
+                }
+
+                this.indexes?.Add(key: group, value: this.Count);
+                this.scans[this.Count] = new GroupScan(group);
+                this.Count++;
+            }
+
+            public int IndexOf(TGroup group)
+            {
+                if (this.indexes is not null)
+                {
+                    // ReSharper disable once CanSimplifyDictionaryTryGetValueWithGetValueOrDefault - GetValueOrDefault
+                    // does not exist on net472 and netstandard2.0, and this compiles for them as well.
+                    return this.indexes.TryGetValue(key: group, value: out int index) ? index : -1;
+                }
+
+                for (int i = 0; i < this.Count; i++)
+                {
+                    if (this.comparer.Equals(x: this.scans[i].Group, y: group))
+                    {
+                        return i;
+                    }
+                }
+
+                return -1;
+            }
         }
 
         /// <summary>
@@ -2478,7 +2605,7 @@ internal static class AsyncMapTrampoline
 ///     and this class does the operations in that answer. This code makes one
 ///     instance for each MapAsync call (see
 ///     <see
-///         cref="AsyncStreamUtility.MapAsyncImpl{TInput,TResult,TStrategyInput}(Stream{TInput},StreamSink{TResult},StreamSink{Exception},Action{Exception},MapAsyncDeliveryExceptionFactory,MapAsyncOperation{TInput,TResult},AsyncConcurrencyStrategyBase{TStrategyInput},Func{TInput,TStrategyInput},Stream{UnitInternal},Stream{IReadOnlyCollection{TInput}},bool)" />
+///         cref="AsyncStreamUtility.MapAsyncImpl{TInput,TResult,TStrategyInput}(Stream{TInput},StreamSink{TResult},StreamSink{Exception},Action{Exception},MapAsyncDeliveryExceptionFactory,MapAsyncOperation{TInput,TResult},AsyncConcurrencyStrategyBase{TStrategyInput},Func{TInput,TStrategyInput},Stream{UnitInternal},Stream{IReadOnlyCollection{TInput}},bool,IEqualityComparer{TInput})" />
 ///     ), and that instance holds the one state of the call. This code makes that
 ///     state at the start and never shares it between two calls. Thus, more than
 ///     one call can use the same strategy instance safely, at the same time. This
@@ -2513,6 +2640,7 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput> 
     private readonly Stream<UnitInternal>? cancelAll;
 
     private readonly Stream<IReadOnlyCollection<TInput>>? cancelMatching;
+    private readonly IEqualityComparer<TInput> cancelMatchingComparer;
 
     // This code sets this at the setup, and only Dispose reads it. See the cancelOnDispose
     // parameter of MapAsync. No code changes it after Attach, thus it needs no transaction and no
@@ -2639,7 +2767,8 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput> 
         MapAsyncOperation<TInput, TResult> operation,
         Stream<UnitInternal>? cancelAll,
         Stream<IReadOnlyCollection<TInput>>? cancelMatching,
-        bool cancelOnDispose)
+        bool cancelOnDispose,
+        IEqualityComparer<TInput> cancelMatchingComparer)
     {
         this.inputConverter = inputConverter;
         this.stateManager = strategy.CreateStateManager();
@@ -2651,6 +2780,7 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput> 
         this.cancelAll = cancelAll;
         this.cancelMatching = cancelMatching;
         this.cancelOnDispose = cancelOnDispose;
+        this.cancelMatchingComparer = cancelMatchingComparer;
         this.reportCancelFailure = this.Report;
     }
 
@@ -2709,15 +2839,14 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput> 
                         }
 
                         // This compares against the initial TInput value of each tracked Entry,
-                        // which is Entry.Value, with the default equality comparer for TInput.
+                        // which is Entry.Value, with the comparer that the caller gave.
                         // cancelMatching uses TInput and not TStrategyInput, thus this code needs
                         // no conversion.
                         //
                         // The selection runs here, in the transaction, and not with the cancel
-                        // after it. It calls the equality of TInput, which is code of the caller.
+                        // after it. It calls the comparer, which is code of the caller.
                         // A throw from that code here fails the transaction and cancels nothing.
-                        HashSet<TInput> targets =
-                            new(collection: pair.ToCancel, comparer: EqualityComparer<TInput>.Default);
+                        HashSet<TInput> targets = new(collection: pair.ToCancel, comparer: this.cancelMatchingComparer);
 
                         this.CancelAfterCommit(
                             entries: Array.FindAll(array: pair.Entries, match: e => targets.Contains(e.Value)),

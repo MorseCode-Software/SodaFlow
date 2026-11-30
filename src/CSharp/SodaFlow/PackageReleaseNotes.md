@@ -134,9 +134,14 @@ Operational.Defer and Operational.Split allocate less with SodaFlow.Core 6.0.0, 
 in a list where it kept a dictionary. On .NET 10 a defer measures 1,376 bytes to 1,208, and a defer from each of 8 split
 elements 8,720 to 7,208; the core notes have the rest.
 
-FilterSome and Choose on a stream of Maybe<T> allocate nothing per firing with SodaFlow.Functional 4.0.0. They call
-MatchSome, which allocated two closures per call and now reads the fields; the Functional notes have the measurement.
-Nothing in this package changed for it.
+Changed: FilterSome and Choose allocate 96 bytes less per firing. They gave SodaFlow.Core a match delegate, and each
+firing built a closure and a delegate to send the value, even for a firing with no value. They now go through one node
+of SodaFlow.Core that reads the Maybe<T> with no callback, so a FilterSome or a Choose allocates per send what a Filter
+or a Map of the same shape allocates. Measured in StreamSendBenchmarks on .NET 10: a send through a FilterSome 464 to
+368 bytes, and a send through a Choose that gives a value for half of its inputs 424 to 328 bytes; .NET Framework 4.7.2
+reports 466 to 370 and 426 to 329, 96 and 97 bytes less, and the time does not change measurably on either. They no
+longer call MatchSome, which also stopped allocating in SodaFlow.Functional 4.0.0; the Functional notes have that
+measurement.
 
 With SodaFlow.Core 6.0.0, a derived stream or cell that nothing observes disconnects from its inputs, so a send no
 longer reaches it, and a sample computes its value from its inputs when asked. The function given to Map, Lift, or a
@@ -157,6 +162,9 @@ that reach this package, and its notes have the details of each:
   and the result was wrong until the first input updated again.
 - SwitchB and SwitchC no longer keep a switch that a failed transaction made. Before, the output went on following the
   behavior the transaction had switched to, although the outer cell still held the one from before the failure.
+- Updates() of a SwitchC, and Operational.Updates of a SwitchB, no longer fire for the initial value of the switch in
+  the transaction that builds it. Before, a listener in that transaction got the current value of the selected cell or
+  behavior, as no other cell's updates do. Values() still gives the initial value.
 - ListenOnce no longer calls the handler twice when the stream fires on another thread at the moment the listener is
   attached.
 - A step of the graph that threw in a failed transaction no longer runs again in a later one. The same fix stops a
@@ -171,6 +179,9 @@ that reach this package, and its notes have the details of each:
   or a Post from it opens a transaction of its own and arrives; before, a send from it went nowhere. It now runs after
   the other posted actions of that transaction, a transaction on another thread can run before it, and the core notes
   give the order of the exceptions.
+- A release of Transaction.Post that posts again on each failure makes a chain with a limit: at 32 levels on one
+  thread, the Post throws DeferredChainLimitException at once and runs neither its action nor its release. The core
+  notes have the details.
 - A chain of deferred work that has no end throws DeferredChainLimitException, where before the call that started it
   never returned. A value that finds its way back to its own source through Operational.Defer, Operational.Split, or a
   posted action that posts again made a new transaction for every lap, forever. The chain is cut when it is 100,000

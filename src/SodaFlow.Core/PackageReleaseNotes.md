@@ -191,6 +191,16 @@ does: Dispose marks the link stopped before it removes it, and a queued firing, 
 new listener gets, checks the mark first. ListenOnce and Once, which kept flags of their own to stop a second value, now
 rely on the same mark.
 
+Fixed: the updates of a switch no longer fire for its initial value. SwitchC and SwitchB listen to the value of the
+outer behavior and then to the value of the behavior that it selects, and the first selection sent the current value of
+that behavior on the output, in the transaction that built the switch. So Updates() of a SwitchC, and
+Operational.Updates of a SwitchB, gave that value to a listener in the same transaction, where the updates of each other
+cell give nothing for its initial value. A view model that builds its graph in one transaction saw one extra event, for
+example in a Merge or an Accum over those updates. The switch now keeps that value as its initial value only, and the
+first selection sends nothing more for it. An update in that transaction, of the outer behavior or of the selected one,
+still fires, and so does each later selection. Values() of a SwitchC, and Operational.Value of a SwitchB, still give the
+initial value one time. A switch built in one transaction and listened to in a later one behaves as before.
+
 Added: DependencyCycleException, an InvalidOperationException, is what a loop that closes on itself without a delay
 throws, where before it threw a bare System.Exception with the same message, which a caller could not catch apart from
 anything else and a test could only match by its text. The message is unchanged. The internal priority queue's
@@ -491,6 +501,13 @@ A throw from a release still comes after the exception that caused it, in one Ag
 posted actions fail in one transaction, their exceptions come first, together in one AggregateException, and the
 throws of the releases follow it; before, each release came right after its own posted action, in one flat list.
 
+Changed: a chain of releases has a limit. A release can post, and the release of that post can post again. Before,
+such a chain had no limit, and one with no end never returned. A transaction that a release opens now runs its own
+releases before it returns, so each step of such a chain is one level deeper on the thread. At 32 levels, a new
+transaction or Post on that thread throws DeferredChainLimitException before it starts. A Post refused there runs
+neither its action nor its release, and the exception comes out of the call that started the first transaction. Every
+release that is already waiting still runs.
+
 Changed: the queue behind Defer and Split is a list in order of arrival, sorted by position when a round of it runs,
 where it was a dictionary from a position to one delegate that joined every split at that position. The splits at one
 position still run in one transaction, in the order they were made, and the positions still run in order. That is what
@@ -685,11 +702,16 @@ cost. On .NET Framework 4.7.2, measured back to back against the code before thi
 from 92.1 to 100.0 ns and a send to a sink with one listener from 337.2 to 358.6 ns. Allocation is unchanged on both.
 TransactionBenchmarks in SodaFlow.Benchmarks measures it.
 
-Added: the internal ChooseImpl and ChooseInternal, which map and filter in one node where a map followed by a
-FilterSome built two. The language packages' Choose and choose use the first, and the per-key cells of
-SodaFlow.Collections.Core use the second, where it takes about a kilobyte off each cell. FilterSomeInternal, which
-takes this library's own optional type, no longer allocates a closure for every firing; the FilterSome of each language
-package is unchanged. The internal MaybeInternal.MatchSome, which that closure was the last use of, is removed.
+Added: the internal ChooseInternal, which maps and filters in one node where a map followed by a FilterSome built two.
+The FilterSome and Choose of SodaFlow and the filterSome and choose of SodaFlow.FSharp use it, and so do the per-key
+cells of SodaFlow.Collections.Core, where it takes about a kilobyte off each cell. A language package turns its own
+optional type into MaybeInternal in the function it passes, which reads the value with no callback, so the node
+allocates nothing at a firing. FilterSomeInternal, which takes this library's own optional type, no longer allocates a
+closure for every firing. The internal MaybeInternal.MatchSome, which that closure was the last use of, is removed.
+
+Removed: the internal FilterSomeImpl, which took the optional type of a language package as a match delegate. Each
+firing gave that delegate a new closure and a new delegate to send the value, 96 bytes on .NET 10, so FilterSome cost
+that much more per firing than a Filter of the same shape. The language packages now use ChooseInternal in its place.
 
 Changed: queuing a step of the graph no longer takes the node rank lock. Every step that an operation queues in a
 transaction, which is one per map, filter, or listener that a firing reaches, took and released that lock, and

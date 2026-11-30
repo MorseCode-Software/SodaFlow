@@ -3,8 +3,9 @@
 BREAKING: sampleLazy returns a LazySample<'T>, and holdLazy, accumLazy, collectLazy, and constantLazy take one, where
 each used a Lazy<'T>, so a lazy expression no longer fits. Only SodaFlow reads a LazySample, which is what lets a
 transaction that fails forget its value; the core notes say why. New: the LazySample module, with defer for one from a
-function, map, and lift2 to lift8, and the lazySample alias for defer in Shorthand. A function given to any of them
-can run again after a failed transaction, so it must be pure and must not send.
+function, map, and lift2 to lift8, which take their samples as one tuple, as Cell.lift2 takes its cells, so lift2 f
+(sample, sample2), and the lazySample alias for defer in Shorthand. A function given to any of them can run again after
+a failed transaction, so it must be pure and must not send.
 
 BREAKING: Stream.listenStrong, Stream.listenOnceStrong, and Cell.listenStrong are removed, with their aliases
 listenStrongS, listenOnceStrongS, and listenStrongC. listen and listenOnce answer with an IListener, which is now an
@@ -105,6 +106,9 @@ that reach this package, and its notes have the details of each:
   and the result was wrong until the first input updated again.
 - switchB and switchC no longer keep a switch that a failed transaction made. Before, the output went on following the
   behavior the transaction had switched to, although the outer cell still held the one from before the failure.
+- Cell.updates of a switchC, and Operational.updates of a switchB, no longer fire for the initial value of the switch in
+  the transaction that builds it. Before, a listener in that transaction got the current value of the selected cell or
+  behavior, as no other cell's updates do. Cell.values still gives the initial value.
 - listenOnce no longer calls the handler twice when the stream fires on another thread at the moment the listener is
   attached.
 - A step of the graph that threw in a failed transaction no longer runs again in a later one. The same fix stops a
@@ -119,6 +123,9 @@ that reach this package, and its notes have the details of each:
   or a post from it opens a transaction of its own and arrives; before, a send from it went nowhere. It now runs after
   the other posted actions of that transaction, a transaction on another thread can run before it, and the core notes
   give the order of the exceptions.
+- An onFailure of postWithFailureHandler that posts again on each failure makes a chain with a limit: at 32 levels on
+  one thread, the post throws DeferredChainLimitException at once and runs neither its action nor its onFailure. The
+  core notes have the details.
 - A chain of deferred work that has no end throws DeferredChainLimitException, where before the call that started it
   never returned. A value that finds its way back to its own source through Operational.defer, Operational.split, or a
   posted action that posts again made a new transaction for every lap, forever. The chain is cut when it is 100,000
@@ -168,6 +175,11 @@ of the async still reaches the result, as long as you hold the async.
 
 Changed: choose builds one node instead of a map followed by a filter. It fires the same values in the same transactions
 and costs about half as much to build.
+
+Changed: filterSome and choose allocate 96 bytes less per firing. They gave SodaFlow.Core a match delegate, and each
+firing built a closure and a delegate to send the value, even for a firing of None. They now go through one node of
+SodaFlow.Core that reads the option with no callback, so a filterSome or a choose allocates per send what a filter or a
+map of the same shape allocates; the C# notes have the measurement, which is the same node.
 
 Fixed: TimerSystem could send its Time behavior backward. Timers fire on more than one thread, the implementation's
 own and any thread whose transaction start runs the timers that are due, and each one queues its event after it lets

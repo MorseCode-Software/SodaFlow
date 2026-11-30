@@ -187,7 +187,8 @@ IEnumerable<int> numbers = lines.Choose(l => l.TryParseInt32());
 ```
 
 `Choose` keeps whatever it can get; `AllSomeOrNone` fails the whole result if any element
-produces nothing. Which you want depends on whether one bad line invalidates the rest.
+produces nothing, and stops reading at the first such element. Which you want depends on
+whether one bad line invalidates the rest.
 
 The `OrNone` operators exist because `FirstOrDefault` over an `IEnumerable<int>` returns zero
 both for an empty sequence and for one whose first element is zero, and because `Min` and
@@ -219,6 +220,11 @@ Maybe<int> port = settings.TryGetValue("port").Bind(s => s.TryParseInt32());
 * `TryParseEnum<TEnum>()` and `TryParseDefinedEnum<TEnum>()`, each with an `ignoreCase`
   overload.
 * `TryGetValue(key)` on `IReadOnlyDictionary<TKey, TValue>`.
+
+`TryParseUri` with no `UriKind` accepts only an absolute URI, as `Uri.TryCreate` does with
+`UriKind.Absolute`. On Linux and macOS, .NET counts a path that starts with `/`, such as `/a/b`, as
+an absolute `file:///a/b`, so it gives a value there and no value on Windows. Pass
+`UriKind.Relative` or `UriKind.RelativeOrAbsolute` when a path is what you expect.
 
 The overloads which take no `IFormatProvider` use the current culture, because the methods they
 wrap do. Pass `CultureInfo.InvariantCulture` for text that is not meant to follow the user's
