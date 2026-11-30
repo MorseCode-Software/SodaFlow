@@ -54,6 +54,7 @@
         <Compile Include="..\..\..\TestPolyfills.cs" Link="TestPolyfills.cs"/>
         <Compile Include="..\..\..\TestParallelism.cs" Link="TestParallelism.cs"/>
         <Compile Include="..\..\..\TestUnobservedTaskExceptions.cs" Link="TestUnobservedTaskExceptions.cs"/>
+        <Compile Include="..\..\..\TestWrapperMethods.cs" Link="TestWrapperMethods.cs"/>
         <Compile Include="CollectionFoldShapeTests.cs"/>
         <Compile Include="CollectionFoldTests.cs"/>
         <Compile Include="CollectionViewTests.cs"/>
@@ -72,17 +73,6 @@
         <ProjectReference Include="..\..\..\CSharp\SodaFlow.Functional\SodaFlow.Functional.csproj"/>
         <ProjectReference Include="..\SodaFlow.Collections\SodaFlow.Collections.csproj"/>
         <ProjectReference Include="..\..\SodaFlow.Core.Collections\SodaFlow.Core.Collections.csproj"/>
-    </ItemGroup>
-
-    <!--
-        The three F# packages, for WrapperInliningTests, which loads each one by name and reads its
-        IL. Their modules have the names of the C# classes, such as SodaFlow.Stream. Thus, each one
-        is under an alias, and no test here sees its types.
-    -->
-    <ItemGroup>
-        <ProjectReference Include="..\..\..\FSharp\SodaFlow.FSharp\SodaFlow.FSharp.fsproj" Aliases="fsharp"/>
-        <ProjectReference Include="..\..\FSharp\SodaFlow.FSharp.Collections\SodaFlow.FSharp.Collections.fsproj" Aliases="fsharp"/>
-        <ProjectReference Include="..\..\..\Async\FSharp\SodaFlow.FSharp.Async\SodaFlow.FSharp.Async.fsproj" Aliases="fsharp"/>
     </ItemGroup>
 
 </Project>

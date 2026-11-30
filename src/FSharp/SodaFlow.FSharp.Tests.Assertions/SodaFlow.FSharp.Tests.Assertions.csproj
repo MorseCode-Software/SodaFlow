@@ -12,7 +12,9 @@
     </PropertyGroup>
 
     <ItemGroup>
+        <Compile Include="..\..\TestWrapperMethods.cs" Link="TestWrapperMethods.cs"/>
         <Compile Include="Expect.cs"/>
+        <Compile Include="WrapperInlining.cs"/>
     </ItemGroup>
 
     <ItemGroup>
