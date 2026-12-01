@@ -1008,6 +1008,10 @@ public abstract class AsyncMapBase
 [PublicAPI]
 public sealed class AsyncQueuedItem<TInput>
 {
+    // Asks the pipeline of this item for its end, where the item has the Queued status. A Queued
+    // item runs no operation, thus nothing observes its token, and no other code ends it.
+    private readonly Action<AsyncQueuedItem<TInput>> endIfQueued;
+
     private readonly Action<Exception> reportCancelFailure;
 
     // The id of the transaction that asked for a cancel of this item, and zero for none. That
@@ -1020,12 +1024,14 @@ public sealed class AsyncQueuedItem<TInput>
         Guid id,
         TInput value,
         AsyncItemCancellationSource cancellation,
-        Action<Exception> reportCancelFailure)
+        Action<Exception> reportCancelFailure,
+        Action<AsyncQueuedItem<TInput>> endIfQueued)
     {
         this.Id = id;
         this.Value = value;
         this.Cancellation = cancellation;
         this.reportCancelFailure = reportCancelFailure;
+        this.endIfQueued = endIfQueued;
     }
 
     /// <summary>
@@ -1079,46 +1085,81 @@ public sealed class AsyncQueuedItem<TInput>
     ///         caller, and it goes to handleException. With no transaction open, the
     ///         cancel runs immediately, and the throw goes to the caller.
     ///     </para>
+    ///     <para>
+    ///         An item with the Queued status runs no operation, thus nothing
+    ///         observes its token. The pipeline ends such an item after the
+    ///         transaction of the cancel, in a transaction of its own. The items that
+    ///         one transaction cancels go to one OnCanceled call. With no transaction
+    ///         open, this call opens that transaction, and thus waits for a
+    ///         transaction that a different thread holds open.
+    ///     </para>
     /// </remarks>
     public void Cancel()
     {
+        // A second cancel does nothing. The first one asked for the end of a Queued item.
+        if (this.IsCancelRequested)
+        {
+            return;
+        }
+
         TransactionInternal? current = TransactionInternal.GetCurrentTransaction();
 
         if (current is null)
         {
-            this.CancelNow();
+            // A callback of the token can throw. The item must end also then.
+            try
+            {
+                this.CancelNow();
+            }
+            finally
+            {
+                this.endIfQueued(this);
+            }
 
             return;
         }
 
         this.cancelAskedIn = current.Id;
         TransactionInternal.PostImpl(action: static item => item.CommitTheCancel(), state: this);
+        this.endIfQueued(this);
     }
 
     /// <summary>
-    ///     Tells you if a cancellation holds this item: one that committed, or one
-    ///     that the transaction on this thread asked for.
+    ///     True when a cancellation holds this item: one that committed, or one that
+    ///     the transaction on this thread asked for.
     /// </summary>
-    internal bool IsCancelAsked()
+    /// <remarks>
+    ///     A strategy that reads the items that the pipeline tracks uses this to
+    ///     ignore an item that it canceled. An item with the Running status keeps
+    ///     that status until its operation ends, and this is true for it from the
+    ///     cancel. An item with the Queued status ends after the transaction that
+    ///     canceled it. In that transaction, a subsequent read of the tracked items
+    ///     finds it also, and this is true for it.
+    /// </remarks>
+    public bool IsCancelRequested
     {
-        if (this.Cancellation.IsCancelCommitted)
+        get
         {
-            return true;
+            if (this.Cancellation.IsCancelCommitted)
+            {
+                return true;
+            }
+
+            if (this.cancelAskedIn == 0)
+            {
+                return false;
+            }
+
+            TransactionInternal? current = TransactionInternal.GetCurrentTransaction();
+
+            return current != null && current.Id == this.cancelAskedIn;
         }
-
-        if (this.cancelAskedIn == 0)
-        {
-            return false;
-        }
-
-        TransactionInternal? current = TransactionInternal.GetCurrentTransaction();
-
-        return current != null && current.Id == this.cancelAskedIn;
     }
 
-    // The cancel with no transaction open. It does not get the lock, because it must not wait
-    // for a transaction on a different thread. A flush on a different thread reads the record
-    // before this write or after it. Thus, the item publishes, or it ends as Canceled.
+    // The cancel with no transaction open. It does not get the lock, because the record and the
+    // token must not wait for a transaction on a different thread. A flush on a different thread
+    // reads the record before this write or after it. Thus, the item publishes, or it ends as
+    // Canceled. The end of a Queued item comes after this, in Cancel, and that end does wait.
     //
     // The execution engine disposes the source of an item at its end, thus a stale reference
     // can come here after that disposal. CancelOnce does nothing then.
@@ -2928,6 +2969,11 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput> 
             state: source,
             f: (trackedCellLoop, source) =>
             {
+                // EndIfQueued, as one delegate for the life of this manager, made here because it
+                // needs this cell. Each item holds it. See AsyncQueuedItem.Cancel.
+                Action<AsyncQueuedItem<TStrategyInput>> endIfQueued =
+                    item => this.EndIfQueued(item: item, trackedCell: trackedCellLoop);
+
                 // Map runs as usual transaction code and is not a registered listener callback.
                 // Thus, it runs in the transaction of the source. It must not Send. The
                 // transaction counts it as a callback while a send drives it. Thus, it returns the
@@ -2974,7 +3020,8 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput> 
                                     value: this.inputConverter(o),
                                     id: newEntryId,
                                     cancellation: cancellation,
-                                    reportCancelFailure: this.reportCancelFailure);
+                                    reportCancelFailure: this.reportCancelFailure,
+                                    endIfQueued: endIfQueued);
 
                             Entry newEntry =
                                 new(
@@ -3002,17 +3049,9 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput> 
                                 ReadTheStartList(toStart: toStart, queue: admitted);
 
                             // A strategy refuses a value where it cancels `incoming` and does not
-                            // promote it. The entry then keeps the Queued status permanently, thus no
-                            // end comes for it, and Execute gets no answer from that path. A promoted item that a
-                            // cancellation holds is different: its start ends that one, and the usual
-                            // end path answers the Task. The cancel of the strategy waits for the
-                            // commit, thus this code reads the record of the item and not the token.
-                            if (admission.Completion != null
-                                && incoming.IsCancelAsked()
-                                && Array.IndexOf(array: promote, value: newEntryId) < 0)
-                            {
-                                CancelAtTheCommit(admission.Completion);
-                            }
+                            // promote it. That cancel asks for the end of the entry, which comes after
+                            // this transaction, and the usual end path answers the Task of Execute.
+                            // See EndIfQueued.
 
                             for (int i = 0; i < toStart.Count; i++)
                             {
@@ -3511,7 +3550,8 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput> 
                 item: toStart.Item,
                 pending: AsyncOutcome<MapAsyncResult<TResult>>.Canceled(),
                 trackedCell: trackedCell,
-                tokenToCheck: null);
+                tokenToCheck: null,
+                onlyIfQueued: false);
 
             return;
         }
@@ -3573,7 +3613,8 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput> 
                     item: toStart.Item,
                     pending: AsyncOutcome<MapAsyncResult<TResult>>.Canceled(),
                     trackedCell: trackedCell,
-                    tokenToCheck: null);
+                    tokenToCheck: null,
+                    onlyIfQueued: false);
 
                 return;
             }
@@ -3638,7 +3679,8 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput> 
                     item: toStart.Item,
                     pending: pending,
                     trackedCell: trackedCell,
-                    tokenToCheck: tokenToCheck);
+                    tokenToCheck: tokenToCheck,
+                    onlyIfQueued: false);
             }
             finally
             {
@@ -3720,7 +3762,8 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput> 
                 item: e.Tracked.Item,
                 pending: AsyncOutcome<MapAsyncResult<TResult>>.Canceled(),
                 trackedCell: trackedCell,
-                tokenToCheck: null);
+                tokenToCheck: null,
+                onlyIfQueued: false);
         }
 
         TransactionInternal.AfterReleaseImpl(() => this.CancelSources(entries));
@@ -3766,6 +3809,21 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput> 
         }
     }
 
+    // The end of an item that a strategy canceled with AsyncQueuedItem.Cancel. A Queued item runs
+    // no operation, thus no other code ends it. Without this end, it stays in the queue, and
+    // OnCanceled does not run for it. The Task of its Execute call does not end. The strategy calls
+    // Cancel in one of its methods, in the transaction of that call. The status of the item and the
+    // commit of its cancel are not known there. Thus, the flush reads them, in its own transaction
+    // after that one. See PendingEnd.OnlyIfQueued. EndItem collects the ends of one transaction,
+    // thus the items that one call of the strategy cancels go to one OnCanceled call.
+    private void EndIfQueued(AsyncQueuedItem<TStrategyInput> item, Cell<Entry[]> trackedCell) =>
+        this.EndItem(
+            item: item,
+            pending: AsyncOutcome<MapAsyncResult<TResult>>.Canceled(),
+            trackedCell: trackedCell,
+            tokenToCheck: null,
+            onlyIfQueued: true);
+
     // Ends an item, and never from a SodaFlow callback.
     //
     // The operation of a Running item ends on the thread that cancels its token: Cancel() runs the
@@ -3785,7 +3843,8 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput> 
         AsyncQueuedItem<TStrategyInput> item,
         AsyncOutcome<MapAsyncResult<TResult>> pending,
         Cell<Entry[]> trackedCell,
-        CancellationToken? tokenToCheck)
+        CancellationToken? tokenToCheck,
+        bool onlyIfQueued)
     {
         // A cancellation that arrived while the operation ran makes the item Canceled, also when
         // the operation gave a result or threw. The record of the item shows a cancel that
@@ -3797,7 +3856,7 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput> 
                 ? AsyncOutcome<MapAsyncResult<TResult>>.Canceled()
                 : pending;
 
-        PendingEnd end = new(item: item, outcome: outcome, tokenToCheck: tokenToCheck);
+        PendingEnd end = new(item: item, outcome: outcome, tokenToCheck: tokenToCheck, onlyIfQueued: onlyIfQueued);
 
         // A canceled end sends nothing, and it goes to OnCanceled. Each other end can send a
         // result or an error, and it goes to OnCompleted. One transaction carries one value of a
@@ -4204,13 +4263,24 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput> 
         {
             int position = queueIndex.IndexOf(ends[i].Item.Id);
 
-            if (position >= 0)
+            if (position < 0)
             {
-                // EndItem gets an item and not an entry, thus this reads the ExecuteCompletion off
-                // the entry in the queue.
-                ends[i].Completion = queue[position].Completion;
-                live.Add(ends[i]);
+                continue;
             }
+
+            // The end that a cancel by a strategy asks for. A Running item ends when its operation
+            // ends, and a promotion in the transaction of the cancel makes the item Running. A
+            // transaction that failed committed no cancel, and its item stays in the queue.
+            if (ends[i].OnlyIfQueued
+                && (queue[position].Status != AsyncItemStatus.Queued || !ends[i].Item.Cancellation.IsCancelCommitted))
+            {
+                continue;
+            }
+
+            // EndItem gets an item and not an entry, thus this reads the ExecuteCompletion off the
+            // entry in the queue.
+            ends[i].Completion = queue[position].Completion;
+            live.Add(ends[i]);
         }
 
         if (live.Count == 0)
@@ -4454,9 +4524,14 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput> 
     private sealed class PendingEnd(
         in AsyncQueuedItem<TStrategyInput> item,
         in AsyncOutcome<MapAsyncResult<TResult>> outcome,
-        in CancellationToken? tokenToCheck)
+        in CancellationToken? tokenToCheck,
+        in bool onlyIfQueued)
     {
         public AsyncQueuedItem<TStrategyInput> Item { get; } = item;
+
+        // True for the end that a cancel of the item by a strategy asks for. That end applies only
+        // while the item has the Queued status and the cancel committed. See EndIfQueued.
+        public bool OnlyIfQueued { get; } = onlyIfQueued;
 
         public AsyncOutcome<MapAsyncResult<TResult>> Outcome { get; } = outcome;
 
