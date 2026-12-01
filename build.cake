@@ -1383,8 +1383,11 @@ Task("Publish")
 // The release that GitHub marks "Latest" is the newest stable release of the SodaFlow package. The 13
 // packages release on their own schedules. Thus, the newest release is often a core package or an add-on
 // that few readers look for. SodaFlow is the package that the getting-started page installs, and the
-// package that most readers want to see. The task marks no other release. A patch of an earlier major of
-// SodaFlow also takes the mark. No branch for such a patch exists.
+// package that most readers want to see. The task marks no other release.
+//
+// A stable release of SodaFlow takes the mark only when its version is higher than the version of the
+// release that has the mark now. Thus, a patch of an earlier major does not take the mark from a later
+// major. See TakesLatest.
 const string LatestReleasePackageId = "SodaFlow";
 
 // The title, the text, and the kind of one GitHub Release.
@@ -1506,6 +1509,50 @@ void CreateGitHubRelease(GitHubReleasePlan plan)
     }
 }
 
+// The tag of the release that GitHub marks "Latest" now, or null when no release has the mark. GitHub
+// answers 404 when no release has the mark. Each other failure throws, as the other reads do.
+//
+// A rehearsal can give --current-latest=<tag>, or --current-latest=none, in place of the read. Thus, a
+// rehearsal can show the plan against a state that GitHub does not have. A tag build always reads GitHub.
+string CurrentLatestTag()
+{
+    if (!IsTagBuild() && HasArgument("current-latest"))
+    {
+        var given = Argument<string>("current-latest");
+        return given == "none" ? null : given;
+    }
+
+    var path = "repos/{owner}/{repo}/releases/latest";
+    var (exitCode, output) = Gh(
+        new ProcessArgumentBuilder().Append("api").AppendQuoted(path).Append("--jq").AppendQuoted(".tag_name"));
+    if (exitCode == 0)
+    {
+        return output.Trim();
+    }
+
+    if (output.Contains("(HTTP 404)", StringComparison.Ordinal))
+    {
+        return null;
+    }
+
+    throw new Exception($"gh api {path} failed with exit code {exitCode}:{Environment.NewLine}{output}");
+}
+
+// True when a stable release of SodaFlow takes the mark "Latest" from the release that has it now. That is
+// so when no release has the mark, or when this version is higher than the version of that release.
+//
+// The mark can be on a release of a different package, because a person can move it by hand. Then the
+// release of SodaFlow takes the mark, because the rule is that the mark is on SodaFlow.
+bool TakesLatest(string version, string currentLatestTag, string prefix)
+{
+    if (currentLatestTag == null || !IsTagOf(currentLatestTag, prefix))
+    {
+        return true;
+    }
+
+    return Version.Parse(version) > Version.Parse(currentLatestTag.Substring(prefix.Length));
+}
+
 void WritePlan(GitHubReleasePlan plan) =>
     Information(
         "{0}: \"{1}\", {2}{3}, {4} characters of notes",
@@ -1547,31 +1594,39 @@ Task("Create-GitHub-Release")
             $"artifacts has version {version}.");
     }
 
+    if (IsTagBuild())
+    {
+        if (string.IsNullOrEmpty(EnvironmentVariable("GH_TOKEN")))
+        {
+            throw new Exception(
+                "GH_TOKEN is not set. The Create GitHub Release step in .github/workflows/build.yml gives it " +
+                "the token of the run, which needs contents: write.");
+        }
+
+        if (GitHubReleaseExists(tag))
+        {
+            Information("The release of tag '{0}' is already on GitHub - nothing to make.", tag);
+            return;
+        }
+    }
+
+    // Only a stable release of SodaFlow can take the mark. Thus, only such a release reads the mark now.
     var prerelease = IsPrerelease(version);
+    var latest = packageId == LatestReleasePackageId &&
+                 !prerelease &&
+                 TakesLatest(version, CurrentLatestTag(), prefix);
+
     var plan = new GitHubReleasePlan(
         Tag: tag,
         Title: $"{packageId} {version}",
         Notes: NuspecValue(nuspec, "releaseNotes").Replace("\r\n", "\n").Trim(),
         Prerelease: prerelease,
-        Latest: packageId == LatestReleasePackageId && !prerelease);
+        Latest: latest);
 
     if (!IsTagBuild())
     {
-        Information("--tag rehearses a release, and a rehearsal makes no GitHub Release. It would make:");
+        Information("--tag rehearses a release, and a rehearsal makes no GitHub Release. The plan:");
         WritePlan(plan);
-        return;
-    }
-
-    if (string.IsNullOrEmpty(EnvironmentVariable("GH_TOKEN")))
-    {
-        throw new Exception(
-            "GH_TOKEN is not set. The Create GitHub Release step in .github/workflows/build.yml gives it the " +
-            "token of the run, which needs contents: write.");
-    }
-
-    if (GitHubReleaseExists(tag))
-    {
-        Information("The release of tag '{0}' is already on GitHub - nothing to make.", tag);
         return;
     }
 
@@ -1714,6 +1769,7 @@ Task("Backfill-GitHub-Releases")
         return;
     }
 
+    var latestPrefix = packages.Single(package => package.Value.Id == LatestReleasePackageId).Key;
     var made = 0;
     foreach (var plan in plans)
     {
@@ -1723,7 +1779,11 @@ Task("Backfill-GitHub-Releases")
             continue;
         }
 
-        CreateGitHubRelease(plan);
+        // The publish job can have made a later release of SodaFlow before this run. That release keeps
+        // the mark.
+        var takesLatest = plan.Latest &&
+                          TakesLatest(plan.Tag.Substring(latestPrefix.Length), CurrentLatestTag(), latestPrefix);
+        CreateGitHubRelease(plan with { Latest = takesLatest });
         made++;
         Information("{0}: made.", plan.Tag);
     }

@@ -306,7 +306,10 @@ The publish job makes a GitHub Release for each tag, after nuget.org takes the p
 hand. The title is the package and its version, such as `SodaFlow.Core 6.0.0`, and the text is the release notes in the
 package that the job pushed. A version with a prerelease label makes a prerelease. GitHub marks one release "Latest",
 and that is the newest stable release of `SodaFlow`, the package that a new user installs. The releases of the other
-packages are not marked, because each package releases on its own schedule.
+packages are not marked, because each package releases on its own schedule. A stable release of `SodaFlow` takes the
+mark only when its version is higher than that of the release that has it, so a patch of an earlier major leaves the
+mark on the later major. If someone has moved the mark to a release of another package, the next release of
+`SodaFlow` takes it back.
 
 The tags from before the job made releases get theirs one time, from `Backfill-GitHub-Releases`. Run it on a clone of
 `main` with every tag fetched and `gh` logged in with write access to the repository:
