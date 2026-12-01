@@ -29,11 +29,6 @@ that throws no longer fails the edit that evicted the object: the edit commits, 
 the exception comes out of the call that opened the transaction. At a disposal the callbacks also run after the
 transaction of the disposal, where they ran inside it and a send from one joined it.
 
-Fixed: a disposal of a projection whose eviction callback throws releases every object once and leaves the projection
-released. Before, the throw left every object in the cache, the projection ran again at the next change of the keys,
-and a second disposal called the callback again for the first objects. The exception comes out of Dispose after the
-last callback, and two or more come out in an AggregateException.
-
 BREAKING: Take(int) and Slice(int, int) throw ArgumentOutOfRangeException for a negative count or offset, where before
 they clamped it to zero and gave an empty or shifted view with nothing to show for the error. A negative constant is
 almost always an arithmetic slip in the caller, and the view is built where the slip is. The Cell<int> overloads still
@@ -48,6 +43,11 @@ re-key, as before. For the same reason, two updates of one key now throw when th
 keys one, as "a" and "A" are under StringComparer.OrdinalIgnoreCase; before, they composed in the order of the merge.
 The check for two adds comes before the check for a key already in the store, so a remove and two adds of a key in the
 store now report the two adds and not that the key already exists.
+
+Fixed: a disposal of a projection whose eviction callback throws releases every object once and leaves the projection
+released. Before, the throw left every object in the cache, the projection ran again at the next change of the keys,
+and a second disposal called the callback again for the first objects. The exception comes out of Dispose after the
+last callback, and two or more come out in an AggregateException.
 
 Fixed: under a key comparer that makes several spellings one key, such as StringComparer.OrdinalIgnoreCase, an update or
 a removal that named a key in a spelling other than the one its item arrived with carried the spelling of the edit. The

@@ -225,6 +225,11 @@ The compiler does not find these. Read each, and look for the code that it descr
 - **Two adds of one key in one transaction** throw `InvalidOperationException`, where the last
   one won. So do two updates of keys that the key comparer makes one key. A remove and an add of
   one key is still a change of its value.
+- **The `onEvicted` of `Map` on a collection** (F# `mapWith`) runs after the transaction that
+  evicted the object, with no transaction open, where it ran inside that transaction. A
+  transaction that fails evicts nothing. A send from `onEvicted` is a transaction of its own. A
+  throw from `onEvicted` no longer fails the edit: the edit commits, and the exception comes out
+  of the call that made the edit, or out of `Dispose`.
 - **An order with no comparer** compares a string by ordinal, where it used the culture of the
   current thread. For the order of a culture, pass one comparer instance and keep it in a field.
   See [Reactive collections](collections.md).
