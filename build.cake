@@ -848,81 +848,18 @@ Task("Inspect-Sample")
         $"the {sampleName} sample");
 });
 
-Task("Publish")
-    .Description("Pushes the one package this build's tag names to nuget.org.")
-    .Does(() =>
+// The package of each MinVerTagPrefix under src, with its project. Read from the projects, where
+// MinVerTagPrefix and PackageId already live, rather than kept as a second copy here that could
+// drift from them - which has happened before, in a comment. Verify-Release-Order,
+// Verify-Published-Dependencies, and Publish all read this one map, thus they cannot disagree about
+// the package of a tag.
+//
+// A project with a MinVerTagPrefix and no PackageId is not a package, and is not in the map. The
+// analyzer and its code fixes are such projects: they ship inside SodaFlow and take its prefix,
+// sodaflow-, thus a sodaflow- tag names the SodaFlow package.
+Dictionary<string, (string Id, FilePath Project)> PackagesByPrefix()
 {
-    // Publishing is gated on a tag, which is what makes the release schedule per-package: MinVer
-    // gives a tagged build a stable version and every other build a prerelease one, so only
-    // deliberate tags can ever produce something publishable.
-    //
-    // A tag build publishes exactly one package: the one its own tag names. A run sees the whole
-    // artifacts directory, holding every package the solution produces, so pushing all of them from
-    // every tag build made the publish order the order the builds happened to run in - which is not
-    // something a release can control, and which let a package reach nuget.org before the
-    // dependency it was built against.
-    //
-    // Note what this does and does not do. It makes the order controllable; it does not impose one.
-    // Push the tags in dependency order, and wait for each run to publish before pushing the next.
-    // That advice does not depend on how many runs a multi-tag push produces, because each run
-    // publishes only the package named by the tag it was started for.
-    //
-    // GitHub Actions is the only place this pushes from, and the only CI there is. AppVeyor
-    // published until the main build moved, and stopped in the same commit that gave the workflow
-    // its publish step, so no commit ever had both able to push one tag.
-    //
-    // --tag rehearses a release on a machine. It stands in for the tag that GitHub Actions builds, and
-    // the push goes to the folder that --nuget-source names. A rehearsal refuses a URL, because from a
-    // machine a push to nuget.org is a real release. A folder needs no key.
-    var isTagBuild = BuildSystem.IsRunningOnGitHubActions &&
-                     GitHubActions.Environment.Workflow.RefType == GitHubActionsRefType.Tag;
-    var tag = Argument("tag", isTagBuild ? GitHubActions.Environment.Workflow.RefName : string.Empty);
-    if (isTagBuild && string.IsNullOrEmpty(tag))
-    {
-        throw new Exception(
-            "This is a tag build but the tag name is empty, so there is no way to tell which " +
-            "package it releases.");
-    }
-
-    if (string.IsNullOrEmpty(tag))
-    {
-        Information("Not a tag build, and no --tag was given - skipping NuGet push.");
-        return;
-    }
-
-    if (!isTagBuild &&
-        Uri.TryCreate(nugetSource, UriKind.Absolute, out var source) &&
-        (source.Scheme == Uri.UriSchemeHttp || source.Scheme == Uri.UriSchemeHttps))
-    {
-        throw new Exception(
-            $"--tag rehearses a release, and a rehearsal pushes only to a folder, not to {nugetSource}. " +
-            "Give --nuget-source=<folder>. A release pushes its tag, and GitHub Actions publishes it.");
-    }
-
-    // Read from the environment, and deliberately incurious about where it came from. Nothing here
-    // stores a key: the workflow trades this run's OIDC token with nuget.org for one that expires
-    // shortly afterwards - trusted publishing - and hands it to this task the same way a stored
-    // secret used to be handed over. That is why moving off a stored key changed nothing here.
-    //
-    // Thrown rather than skipped, unlike every other missing-credential check here. Those guard
-    // work that is worth doing anyway; this one guards the release itself, and a tag build that
-    // quietly published nothing is the failure that is hardest to notice - the tag exists, the run
-    // is green, and only nuget.org disagrees.
-    var apiKey = EnvironmentVariable("NUGET_API_KEY");
-    if (isTagBuild && string.IsNullOrEmpty(apiKey))
-    {
-        throw new Exception(
-            "NUGET_API_KEY is not set. It is minted by the NuGet login step in "
-            + ".github/workflows/build.yml, which exchanges this run's OIDC token for a short-lived "
-            + "key. An empty value means that exchange did not happen or was refused - check that a "
-            + "trusted publishing policy for this repository and workflow exists on nuget.org under "
-            + "the jam40jeff account, which owns the packages.");
-    }
-
-    // The tag prefix to package id map is read from the projects rather than written out here. Both
-    // halves already live in every packable project, as MinVerTagPrefix and PackageId, and a second
-    // copy would be free to drift from them - which has happened before, in a comment.
-    var packageIdByPrefix = new Dictionary<string, string>(StringComparer.Ordinal);
+    var packages = new Dictionary<string, (string Id, FilePath Project)>(StringComparer.Ordinal);
     foreach (var project in GetFiles("./src/**/*.csproj") + GetFiles("./src/**/*.fsproj"))
     {
         var document = XDocument.Load(project.FullPath);
@@ -930,40 +867,52 @@ Task("Publish")
         var id = document.Descendants("PackageId").FirstOrDefault();
         if (prefix != null && id != null)
         {
-            packageIdByPrefix[prefix.Value] = id.Value;
+            packages[prefix.Value] = (id.Value, project);
         }
     }
 
-    if (packageIdByPrefix.Count == 0)
+    if (packages.Count == 0)
     {
         throw new Exception("Found no project under src declaring both MinVerTagPrefix and PackageId.");
     }
 
-    // A tag belongs to the package whose prefix it starts with, the rest of it being the version.
-    // The rest has to start with a digit, or sodaflow- would claim sodaflow-core-3.0.0.
-    //
-    // More than one match is refused rather than tie-broken. It takes one prefix extending another
-    // by something starting with a digit, which none of these do, so this cannot fire today; if a
-    // prefix added later made it fire, picking a winner would mean guessing which package the tag
-    // meant. The costs of the two failures are not comparable. Throwing loses a release until
-    // someone renames a prefix, and the packages are still sitting in the build artifacts. Guessing
-    // wrong publishes the wrong package, and nuget.org does not allow a version to be deleted or
-    // reused - only unlisted.
-    var prefixes = packageIdByPrefix.Keys
-        .Where(p =>
-            tag.StartsWith(p, StringComparison.Ordinal) &&
-            tag.Length > p.Length &&
-            char.IsDigit(tag[p.Length]))
+    return packages;
+}
+
+// The prefixes that a tag starts with. The rest of the tag is the version, thus it must start with a
+// digit. Otherwise sodaflow- would claim sodaflow-core-3.0.0.
+List<string> PrefixesOf(string tag, IEnumerable<string> prefixes) =>
+    prefixes
+        .Where(p => IsTagOf(tag, p))
         .OrderBy(p => p, StringComparer.Ordinal)
         .ToList();
 
+bool IsTagOf(string tag, string prefix) =>
+    tag.StartsWith(prefix, StringComparison.Ordinal) && tag.Length > prefix.Length && char.IsDigit(tag[prefix.Length]);
+
+// The one package that a tag releases. It throws for a tag that names no package, and for a tag that
+// names more than one. A tag build that releases nothing and stays green is the failure that is
+// hardest to see. A tag build that publishes the wrong package cannot be undone, because nuget.org
+// does not let a version be deleted or used again, only unlisted.
+//
+// More than one match needs one prefix that extends another with a digit, which no prefix here does.
+// If a prefix that is added later does that, the tag build fails until somebody renames one of them.
+// Picking one would be a guess.
+//
+// The likely way to name no package is a tag with an old prefix, or with a typing error. The message
+// lists the prefixes that the projects declare now.
+(string Id, FilePath Project) PackageOfTag(string tag, Dictionary<string, (string Id, FilePath Project)> packages)
+{
+    var prefixes = PrefixesOf(tag, packages.Keys);
+
     if (prefixes.Count == 0)
     {
-        Information("Tag '{0}' does not name a package in this repository - skipping NuGet push.", tag);
-        Information(
-            "Known prefixes: {0}",
-            string.Join(", ", packageIdByPrefix.Keys.OrderBy(p => p, StringComparer.Ordinal)));
-        return;
+        throw new Exception(
+            $"Tag '{tag}' does not name a package in this repository, so this build would release " +
+            "nothing. A release tag is the MinVerTagPrefix of a project under src followed by its version. " +
+            "The prefixes are: " +
+            string.Join(", ", packages.Keys.OrderBy(p => p, StringComparer.Ordinal)) + ". " +
+            "Delete the tag, and push one with the prefix of the package.");
     }
 
     if (prefixes.Count > 1)
@@ -973,9 +922,197 @@ Task("Publish")
             "Rename one of them so that neither extends the other.");
     }
 
-    var packageId = packageIdByPrefix[prefixes[0]];
-    Information("Tag '{0}' releases {1}.", tag, packageId);
+    return packages[prefixes[0]];
+}
 
+// The projects that a project file names in a ProjectReference, for a .csproj and an .fsproj alike.
+// The reference to the analyzer that src/Directory.Build.targets gives each C# project is not in the
+// project file, and a package does not depend on it. A reference with ReferenceOutputAssembly="false",
+// such as the one from SodaFlow to the code fixes, is in the list. The walk goes through it, but such a
+// project is not a package, thus the check finds nothing to release there.
+List<FilePath> ProjectReferencesOf(FilePath project) =>
+    XDocument.Load(project.FullPath)
+        .Descendants("ProjectReference")
+        .Select(reference => reference.Attribute("Include")?.Value)
+        .Where(include => !string.IsNullOrEmpty(include))
+        .Select(include => new FilePath(System.IO.Path.GetFullPath(
+            System.IO.Path.Combine(project.GetDirectory().FullPath, include.Replace('\\', '/')))))
+        .ToList();
+
+// The last tag of a package: the highest version with its prefix, of the tags in the history of this
+// commit. With MinVerIgnoreHeight, that is the version that MinVer gives the package here.
+string LastTag(string prefix)
+{
+    var exitCode = StartProcess(
+        "git",
+        new ProcessSettings
+        {
+            Arguments = new ProcessArgumentBuilder()
+                .Append("tag").Append("--merged").Append("HEAD")
+                .Append("--list").AppendQuoted(prefix + "*")
+                .Append("--sort=-v:refname"),
+            RedirectStandardOutput = true,
+        },
+        out var tags);
+
+    if (exitCode != 0)
+    {
+        throw new Exception($"git tag failed with exit code {exitCode}.");
+    }
+
+    return tags.FirstOrDefault(tag => IsTagOf(tag, prefix));
+}
+
+// True when a folder is different at this commit and at a tag. A Markdown file does not count: the
+// release notes and the readme of a package are in its folder, and a change to them does not change
+// what the build compiles.
+bool ChangedSince(string tag, DirectoryPath folder)
+{
+    // git diff --quiet gives 1 for a difference and 0 for none. A larger code is a failure of git.
+    var exitCode = StartProcess(
+        "git",
+        new ProcessSettings
+        {
+            Arguments = new ProcessArgumentBuilder()
+                .Append("diff").Append("--quiet").Append(tag).Append("HEAD")
+                .Append("--")
+                .AppendQuoted(folder.FullPath)
+                .AppendQuoted($":(exclude,glob){folder.FullPath}/**/*.md"),
+        });
+
+    if (exitCode > 1)
+    {
+        throw new Exception($"git diff failed with exit code {exitCode}.");
+    }
+
+    return exitCode == 1;
+}
+
+// Each package of this repository that a project compiles against, directly or through a different
+// project, and that changed after its last tag. The list puts a package after the packages that it
+// compiles against, which is the order to release them in.
+List<string> UnreleasedReferences(FilePath project, Dictionary<string, (string Id, FilePath Project)> packages)
+{
+    var prefixByProject = packages.ToDictionary(
+        package => package.Value.Project.FullPath,
+        package => package.Key,
+        StringComparer.OrdinalIgnoreCase);
+    var visited = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+    var unreleased = new List<string>();
+
+    void Visit(FilePath reference)
+    {
+        if (!visited.Add(reference.FullPath))
+        {
+            return;
+        }
+
+        foreach (var next in ProjectReferencesOf(reference))
+        {
+            Visit(next);
+        }
+
+        if (!prefixByProject.TryGetValue(reference.FullPath, out var prefix))
+        {
+            return;
+        }
+
+        var id = packages[prefix].Id;
+        var folder = Context.Environment.WorkingDirectory.GetRelativePath(reference.GetDirectory());
+        var lastTag = LastTag(prefix);
+        if (lastTag == null)
+        {
+            unreleased.Add($"{id}: there is no tag {prefix}<version> in the history of this commit.");
+        }
+        else if (ChangedSince(lastTag, folder))
+        {
+            unreleased.Add($"{id}: {folder.FullPath} changed after {lastTag}.");
+        }
+    }
+
+    foreach (var reference in ProjectReferencesOf(project))
+    {
+        Visit(reference);
+    }
+
+    return unreleased;
+}
+
+// A tag build packs all packages from the source at its commit. A package that the tagged package
+// references declares the version of its last tag. But the build compiles the tagged package against
+// the source of that package at this commit. If that source changed after its last tag, the release
+// names a version of it that does not have what the build used. Nobody can replace a version after
+// it is on nuget.org. Thus, a tag build runs this check before it builds, and the check names each
+// package to release first.
+//
+// The check compares the folder of each project that the tagged project references, directly or
+// through a different project, with the last tag of that project. It does not see a change that is
+// not in those folders, for example in src/Directory.Build.props or src/Directory.Build.targets. A
+// change there can change each package, and a person must decide which packages to release for it.
+// The check also does not see a Markdown file in a folder. See ChangedSince.
+Task("Verify-Release-Order")
+    .Description(
+        "Fails when the tag names no package, or when the tagged package compiles against a package here that " +
+        "changed after its last tag.")
+    .Does(() =>
+{
+    // With --tag, the check runs for a tag before the push.
+    var tag = ReleaseTag();
+    if (string.IsNullOrEmpty(tag))
+    {
+        Information("Not a tag build, and no --tag was given - nothing to check.");
+        return;
+    }
+
+    // Fails here, before the build and the tests, for a tag that names no package or more than one. This
+    // failure skips the publish job, which would otherwise release nothing or the wrong package.
+    var packages = PackagesByPrefix();
+    var (packageId, project) = PackageOfTag(tag, packages);
+    var unreleased = UnreleasedReferences(project, packages);
+
+    if (unreleased.Count > 0)
+    {
+        throw new Exception(
+            $"Tag '{tag}' releases {packageId}, which compiles against packages of this repository that " +
+            "changed after their last tag. Release them first, in this order:" + Environment.NewLine +
+            string.Join(Environment.NewLine, unreleased.Select(entry => "  " + entry)) + Environment.NewLine +
+            "Tag each one on this commit, and wait until nuget.org lists its version. Then run this build " +
+            "again. The release section of CONTRIBUTING.md gives the steps.");
+    }
+
+    Information("Tag '{0}' releases {1}, and each package that it compiles against is released.", tag, packageId);
+});
+
+// True for the build of a tag in GitHub Actions, which is the one build that publishes.
+bool IsTagBuild() =>
+    BuildSystem.IsRunningOnGitHubActions &&
+    GitHubActions.Environment.Workflow.RefType == GitHubActionsRefType.Tag;
+
+// The tag that this run releases: --tag, or else the tag of a tag build. Empty for each other run. Thus,
+// --tag runs the release tasks on a machine, for a rehearsal, with the tag that a push gives.
+string ReleaseTag()
+{
+    var tag = Argument("tag", IsTagBuild() ? GitHubActions.Environment.Workflow.RefName : string.Empty);
+    if (IsTagBuild() && string.IsNullOrEmpty(tag))
+    {
+        throw new Exception(
+            "This is a tag build but the tag name is empty, so there is no way to tell which " +
+            "package it releases.");
+    }
+
+    return tag;
+}
+
+// The feed as a URL, or null when it is a folder.
+Uri FeedUrl() =>
+    Uri.TryCreate(nugetSource, UriKind.Absolute, out var source) &&
+    (source.Scheme == Uri.UriSchemeHttp || source.Scheme == Uri.UriSchemeHttps)
+        ? source
+        : null;
+
+// The one package file of a package in artifacts.
+FilePath PackageFileOf(string packageId)
+{
     // Matched by name rather than by glob: SodaFlow.* would also match SodaFlow.Core and every
     // other package here. dotnet pack names a file Id.Version.nupkg, so what follows the id and its
     // dot is the start of the version.
@@ -1000,12 +1137,81 @@ Task("Publish")
             $"Expected exactly one {packageId} package in artifacts, found {packages.Count}.");
     }
 
-    Information("Pushing {0} to {1}", packages[0].GetFilename(), nugetSource);
+    return packages[0];
+}
+
+Task("Publish")
+    .Description("Pushes the one package this build's tag names to nuget.org.")
+    .Does(() =>
+{
+    // Publishing is gated on a tag, which is what makes the release schedule per-package: MinVer
+    // gives a tagged build a stable version and every other build a prerelease one, so only
+    // deliberate tags can ever produce something publishable.
+    //
+    // A tag build publishes exactly one package: the one its own tag names. A run sees the whole
+    // artifacts directory, holding every package the solution produces, so pushing all of them from
+    // every tag build made the publish order the order the builds happened to run in - which is not
+    // something a release can control, and which let a package reach nuget.org before the
+    // dependency it was built against.
+    //
+    // The order of the tags is the order of the releases. Verify-Release-Order fails a tag build whose
+    // package compiles against a package here that changed after its last tag. The release section
+    // of CONTRIBUTING.md gives the steps.
+    //
+    // GitHub Actions is the only place this pushes from, and the only CI there is. AppVeyor
+    // published until the main build moved, and stopped in the same commit that gave the workflow
+    // its publish step, so no commit ever had both able to push one tag.
+    //
+    // --tag rehearses a release on a machine. It stands in for the tag that GitHub Actions builds, and
+    // the push goes to the folder that --nuget-source names. A rehearsal refuses a URL, because from a
+    // machine a push to nuget.org is a real release. A folder needs no key.
+    var tag = ReleaseTag();
+    if (string.IsNullOrEmpty(tag))
+    {
+        Information("Not a tag build, and no --tag was given - skipping NuGet push.");
+        return;
+    }
+
+    if (!IsTagBuild() && FeedUrl() != null)
+    {
+        throw new Exception(
+            $"--tag rehearses a release, and a rehearsal pushes only to a folder, not to {nugetSource}. " +
+            "Give --nuget-source=<folder>. A release pushes its tag, and GitHub Actions publishes it.");
+    }
+
+    // Read from the environment, and deliberately incurious about where it came from. Nothing here
+    // stores a key: the workflow trades this run's OIDC token with nuget.org for one that expires
+    // shortly afterwards - trusted publishing - and hands it to this task the same way a stored
+    // secret used to be handed over. That is why moving off a stored key changed nothing here.
+    //
+    // Thrown rather than skipped, unlike every other missing-credential check here. Those guard
+    // work that is worth doing anyway; this one guards the release itself, and a tag build that
+    // quietly published nothing is the failure that is hardest to notice - the tag exists, the run
+    // is green, and only nuget.org disagrees.
+    var apiKey = EnvironmentVariable("NUGET_API_KEY");
+    if (IsTagBuild() && string.IsNullOrEmpty(apiKey))
+    {
+        throw new Exception(
+            "NUGET_API_KEY is not set. It is minted by the NuGet login step in "
+            + ".github/workflows/build.yml, which exchanges this run's OIDC token for a short-lived "
+            + "key. An empty value means that exchange did not happen or was refused - check that a "
+            + "trusted publishing policy for this repository and workflow exists on nuget.org under "
+            + "the jam40jeff account, which owns the packages.");
+    }
+
+    // Verify-Release-Order already failed for a tag that names no package or more than one, and its
+    // failure skips the publish job. Checked again, so that this target alone never pushes the wrong
+    // package or quietly pushes none.
+    var (packageId, _) = PackageOfTag(tag, PackagesByPrefix());
+    Information("Tag '{0}' releases {1}.", tag, packageId);
+
+    var package = PackageFileOf(packageId);
+    Information("Pushing {0} to {1}", package.GetFilename(), nugetSource);
 
     // --skip-duplicate means re-running a build over an already published version is a no-op rather
     // than a failure, so re-running a tag build does not fail on the package it already pushed.
     DotNetNuGetPush(
-        packages[0].FullPath,
+        package.FullPath,
         new DotNetNuGetPushSettings
         {
             ApiKey = string.IsNullOrEmpty(apiKey) ? null : apiKey,
