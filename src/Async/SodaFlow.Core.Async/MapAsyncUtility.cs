@@ -266,8 +266,8 @@ public sealed class ResultFactory<TResult>
 }
 
 /// <summary>
-///     The status of a MapAsync pipeline. It gives the operation of the pipeline,
-///     and each input value that the pipeline tracks now with the status of that
+///     The status of a MapAsync pipeline. It tells whether an operation runs, and
+///     gives each input value that the pipeline tracks now with the status of that
 ///     value. It is also the only handle to stop the pipeline. See
 ///     <see cref="AsyncMapStatus.Dispose" />. This type adds <see cref="Items" />
 ///     to <see cref="AsyncMapStatus" />, which is what makes it generic: a caller
@@ -442,7 +442,7 @@ public sealed class AsyncMapStatus<TInput, TResult> : AsyncMapStatus<TInput>
 
 /// <summary>
 ///     The status of a MapAsync pipeline, without the part that the input type
-///     decides. It gives the operation of the pipeline, and it is the only handle
+///     decides. It tells whether an operation runs, and it is the only handle
 ///     to stop the pipeline. See <see cref="Dispose" />. A caller that does not
 ///     read <see cref="AsyncMapStatus{TInput}.Items" /> can hold this type and
 ///     does not have to name the input type. <see cref="AsyncMapStatus{TInput}" />
@@ -1555,10 +1555,7 @@ internal static class AsyncStreamUtility
 
 /// <summary>
 ///     The face of a strategy that is not generic over <c>TState</c>. It is the
-///     type that
-///     <see
-///         cref="AsyncStreamUtility.MapAsyncImpl{TInput,TResult,TStrategyInput}(Stream{TInput},StreamSink{TResult},StreamSink{Exception},Action{Exception},MapAsyncDeliveryExceptionFactory,MapAsyncOperation{TInput,TResult},AsyncConcurrencyStrategyBase{TStrategyInput},Func{TInput,TStrategyInput},Stream{UnitInternal},Stream{IReadOnlyCollection{TInput}},bool,IEqualityComparer{TInput})" />
-///     and its overloads accept. This keeps the <c>TState</c> of a strategy out of
+///     type that a MapAsync call accepts. This keeps the <c>TState</c> of a strategy out of
 ///     each MapAsync signature. A caller and the execution engine see only
 ///     <see cref="AsyncConcurrencyStrategyBase{TInput}" />, and never
 ///     <see cref="AsyncConcurrencyStrategy{TInput,TState}" />. The internal
@@ -1593,11 +1590,8 @@ public abstract class AsyncConcurrencyStrategyBase<TInput>
 ///     state that it gets, and a strategy instance holds no state of its own.
 ///     <see cref="CreateState" /> makes the first state for each MapAsync call.
 ///     Thus, more than one MapAsync call can use the same strategy instance
-///     safely, at the same time. The
-///     execution engine (see
-///     <see
-///         cref="AsyncStreamUtility.MapAsyncImpl{TInput,TResult,TStrategyInput}(Stream{TInput},StreamSink{TResult},StreamSink{Exception},Action{Exception},MapAsyncDeliveryExceptionFactory,MapAsyncOperation{TInput,TResult},AsyncConcurrencyStrategyBase{TStrategyInput},Func{TInput,TStrategyInput},Stream{UnitInternal},Stream{IReadOnlyCollection{TInput}},bool,IEqualityComparer{TInput})" />
-///     ) holds the <typeparamref name="TState" /> of each call, and it is the only
+///     safely, at the same time. The execution engine of a MapAsync call holds
+///     the <typeparamref name="TState" /> of each call, and it is the only
 ///     code that gives that state back to the strategy. <see cref="Admit" /> and
 ///     <see cref="OnCompleted" /> cannot use the result sink, the error sink, or a
 ///     Task, and cannot start a Task. The two methods give a description of the
@@ -1630,10 +1624,7 @@ public abstract class AsyncConcurrencyStrategy<TInput, TState>
 
     /// <summary>
     ///     Makes the first scheduling state of one MapAsync call. The engine calls this
-    ///     one time for each call. See
-    ///     <see
-    ///         cref="AsyncStreamUtility.MapAsyncImpl{TInput,TResult,TStrategyInput}(Stream{TInput},StreamSink{TResult},StreamSink{Exception},Action{Exception},MapAsyncDeliveryExceptionFactory,MapAsyncOperation{TInput,TResult},AsyncConcurrencyStrategyBase{TStrategyInput},Func{TInput,TStrategyInput},Stream{UnitInternal},Stream{IReadOnlyCollection{TInput}},bool,IEqualityComparer{TInput})" />
-    ///     Thus, two pipelines with the same strategy instance never read the state of
+    ///     one time for each call. Thus, two pipelines with the same strategy instance never read the state of
     ///     the other, also when the two run at the same time.
     /// </summary>
     protected abstract TState CreateState();
