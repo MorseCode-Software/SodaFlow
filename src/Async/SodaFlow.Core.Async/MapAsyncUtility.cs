@@ -1,11 +1,9 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
-using System.Collections.Immutable;
 using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Runtime.ExceptionServices;
-using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
 using JetBrains.Annotations;
@@ -160,8 +158,7 @@ public abstract class AsyncItemsSnapshot<TInput> : IReadOnlyList<AsyncItem<TInpu
     ///     type allocates nothing.
     /// </summary>
     /// <returns>The enumerator.</returns>
-    public ImmutableArray<AsyncItem<TInput>>.Enumerator GetEnumerator() =>
-        ImmutableCollectionsMarshal.AsImmutableArray(this.items ?? this.Build()).GetEnumerator();
+    public Enumerator GetEnumerator() => new(this.items ?? this.Build());
 
     IEnumerator<AsyncItem<TInput>> IEnumerable<AsyncItem<TInput>>.GetEnumerator() =>
         ((IEnumerable<AsyncItem<TInput>>)(this.items ?? this.Build())).GetEnumerator();
@@ -203,6 +200,37 @@ public abstract class AsyncItemsSnapshot<TInput> : IReadOnlyList<AsyncItem<TInpu
         this.ReleaseTheSource();
 
         return kept;
+    }
+
+    /// <summary>
+    ///     The enumerator of the items of a snapshot. It is a struct, thus a foreach
+    ///     on a snapshot allocates nothing.
+    /// </summary>
+    /// <remarks>
+    ///     The enumerator reads the array of items one time, when the snapshot makes
+    ///     it. The array does not change after that.
+    /// </remarks>
+    [PublicAPI]
+    public struct Enumerator
+    {
+        private readonly AsyncItem<TInput>[] items;
+        private int index;
+
+        internal Enumerator(AsyncItem<TInput>[] items)
+        {
+            this.items = items;
+            this.index = -1;
+        }
+
+        /// <summary>The item at the position of the enumerator.</summary>
+        public readonly AsyncItem<TInput> Current => this.items[this.index];
+
+        /// <summary>Moves the enumerator to the next item.</summary>
+        /// <returns>
+        ///     <see langword="true" /> if there is an item at the new position.
+        ///     Otherwise, <see langword="false" />.
+        /// </returns>
+        public bool MoveNext() => ++this.index < this.items.Length;
     }
 }
 
