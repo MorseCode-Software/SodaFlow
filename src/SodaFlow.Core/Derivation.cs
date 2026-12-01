@@ -394,11 +394,11 @@ internal sealed class MapDerivation<TSource, T>
 /// </summary>
 /// <remarks>
 ///     This is static state of the full process. Only a thread that holds the
-///     transaction lock writes it or reads it: a version changes at the commit or
-///     at the discard of a transaction, and a derived behavior reads its version
-///     in a transaction. Thus, the transaction lock guards it, as it guards each
-///     version. A 64-bit read and write under one lock is safe also in a 32-bit
-///     process.
+///     transaction lock writes it or reads it. A version changes at the commit or
+///     at the discard of a transaction. A derived behavior reads its version in a
+///     transaction. Thus, the transaction lock guards the stamp, as it guards each
+///     version. A 64-bit read and write with one lock held is safe also in a
+///     32-bit process.
 /// </remarks>
 internal static class BehaviorVersions
 {

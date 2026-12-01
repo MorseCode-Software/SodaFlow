@@ -34,13 +34,13 @@ internal interface IDerivedInput
 ///     <para>
 ///         A derived behavior reads the version and the value of each input, and
 ///         a derived input reads its own inputs. If each such read is a call, a
-///         read uses one stack frame for each behavior, and a read at the end of a
+///         read uses one stack frame for each behavior. Then a read at the end of a
 ///         long chain that nothing listens to overflows the stack.
 ///     </para>
 ///     <para>
 ///         Thus, a read that finds an input that does not keep its answer reads the
-///         inputs first, with a walk that has a stack of its own, each after its
-///         own inputs. Each of those reads then finds its inputs kept. A read with
+///         inputs first, each after its own inputs. A walk with a stack of its own
+///         does these reads. Each of those reads then finds its inputs kept. A read with
 ///         each input kept does no walk and allocates nothing.
 ///     </para>
 /// </remarks>

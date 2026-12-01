@@ -227,7 +227,7 @@ public class DemandLinkBenchmarks
 
     /// <summary>
     ///     Sends into the source of a chain of a hundred maps that nothing listens to,
-    ///     which unlinks each map, then binds and unbinds the last map, which links
+    ///     which unlinks each map. Then binds and unbinds the last map, which links
     ///     each map again.
     /// </summary>
     [Benchmark(Description = "send, then bind and unbind the end of a chain of 100 maps")]

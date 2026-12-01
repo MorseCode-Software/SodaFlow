@@ -171,7 +171,7 @@ internal sealed class DemandStreamNode<T> : StreamNode<T>, ILastAction, IDemandN
     // unlisten by a caller keeps the links until an input fires.
     //
     // The unlink goes in the queue of last actions and does not run here. The drain of that queue
-    // runs an action that an action adds, thus a chain still unlinks in one transaction. A call
+    // runs an action that an action adds, thus a chain also unlinks in one transaction. A call
     // here makes one stack frame for each node, and a long chain then overflows the stack.
     private protected override void LastListenerRemoved()
     {
