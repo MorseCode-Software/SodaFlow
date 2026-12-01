@@ -11,13 +11,13 @@ namespace SodaFlow.Collections.Tests;
 /// <summary>
 ///     Tests the delta of a view change, as the page on reactive collections
 ///     shows it. On a view, <c>Before</c> and <c>After</c> hold the items of
-///     that view, thus a key that enters or leaves the view is on one side
+///     that view. Thus, a key that enters or leaves the view is on one side
 ///     only.
 /// </summary>
 public sealed class ViewChangeDeltaTests
 {
-    // An edit that brings a key into the view adds its full value, and an edit that takes a key out
-    // of the view takes off its full value.
+    // An edit that brings a key into the view adds its full value. An edit that takes a key out of
+    // the view takes off its full value.
     [Test]
     public async Task TheDeltaOfAKeyThatEntersOrLeavesAViewIsItsFullValue()
     {
