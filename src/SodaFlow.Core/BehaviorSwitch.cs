@@ -47,7 +47,10 @@ internal sealed class BehaviorSwitch<T, T2>
 
     /// <inheritdoc />
     public long SourceVersion =>
-        Math.Max(val1: this.Source.Version, val2: this.select(this.Source.SampleNoTransaction()).Version);
+        this.core.TryGetSourceVersion(out long version)
+            ? version
+            : this.core.KeepSourceVersion(
+                Math.Max(val1: this.Source.Version, val2: this.select(this.Source.SampleNoTransaction()).Version));
 
     /// <inheritdoc />
     public bool SourcesHavePending =>

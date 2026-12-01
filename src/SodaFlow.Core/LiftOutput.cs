@@ -83,12 +83,16 @@ internal abstract class LiftOutput<TResult> : OnceGate, IDerivation<TResult>, ID
     public bool IsUnlinked => this.core.IsUnlinked;
 
     /// <inheritdoc />
-    long IDerivation<TResult>.SourceVersion => this.SourceVersion;
+    long IDerivation<TResult>.SourceVersion => this.KnownSourceVersion;
 
     /// <inheritdoc />
     bool IDerivation<TResult>.SourcesHavePending => this.SourcesHavePending;
 
     private protected abstract long SourceVersion { get; }
+
+    // The largest version of the inputs, from the value that the core keeps while no version changes.
+    private long KnownSourceVersion =>
+        this.core.TryGetSourceVersion(out long version) ? version : this.core.KeepSourceVersion(this.SourceVersion);
 
     private protected abstract bool SourcesHavePending { get; }
 
@@ -100,7 +104,7 @@ internal abstract class LiftOutput<TResult> : OnceGate, IDerivation<TResult>, ID
             return this.PendingValue();
         }
 
-        long version = this.SourceVersion;
+        long version = this.KnownSourceVersion;
 
         if (this.core.Cached(version).TryGetValue(out TResult cached))
         {

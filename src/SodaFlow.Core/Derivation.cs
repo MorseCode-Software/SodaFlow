@@ -116,9 +116,37 @@ internal struct DerivedCore<T>(in IKeepListenersAlive keepListenersAlive, in Dem
     // transaction of the unlink, and not the version of a value.
     private bool keepsCommitted;
 
+    // The largest version of the inputs, and the stamp of BehaviorVersions when this code read it.
+    // While the stamp is the same, no version changed, thus the value is correct. A read of a
+    // derived behavior asks each input for its version, and each input asks its inputs. Before,
+    // nothing kept the answer. Thus, a read walked each path to the sources, and layers that share
+    // inputs cost time that doubled with each layer.
+    private long sourceVersion;
+    private long sourceVersionStamp;
+
     internal readonly bool IsUnlinked => this.Node.IsUnlinked;
 
     internal void Bind(Behavior<T> behavior) => this.behavior = behavior;
+
+    /// <summary>
+    ///     The largest version of the inputs, when no version changed after the last
+    ///     <see cref="KeepSourceVersion" />.
+    /// </summary>
+    internal readonly bool TryGetSourceVersion(out long version)
+    {
+        version = this.sourceVersion;
+
+        return this.sourceVersionStamp == BehaviorVersions.Stamp;
+    }
+
+    /// <summary>Keeps the largest version of the inputs, and gives it.</summary>
+    internal long KeepSourceVersion(long version)
+    {
+        this.sourceVersion = version;
+        this.sourceVersionStamp = BehaviorVersions.Stamp;
+
+        return version;
+    }
 
     internal MaybeInternal<T> Cached(long version)
     {
@@ -277,7 +305,8 @@ internal sealed class MapDerivation<TSource, T>
     public bool IsUnlinked => this.core.IsUnlinked;
 
     /// <inheritdoc />
-    public long SourceVersion => this.source.Version;
+    public long SourceVersion =>
+        this.core.TryGetSourceVersion(out long version) ? version : this.core.KeepSourceVersion(this.source.Version);
 
     /// <inheritdoc />
     public bool SourcesHavePending => this.source.HasPendingUpdate;
@@ -324,4 +353,26 @@ internal sealed class MapDerivation<TSource, T>
 
     /// <inheritdoc />
     public IListenerWithWeakReference GetListenerWithWeakReference() => this.target;
+}
+
+/// <summary>
+///     A stamp that changes each time the version of a behavior changes. A
+///     derived behavior keeps the largest version of its inputs against this
+///     stamp. See <see cref="DerivedCore{T}.TryGetSourceVersion" />.
+/// </summary>
+/// <remarks>
+///     This is static state of the full process. Only a thread that holds the
+///     transaction lock writes it or reads it: a version changes at the commit or
+///     at the discard of a transaction, and a derived behavior reads its version
+///     in a transaction. Thus, the transaction lock guards it, as it guards each
+///     version. A 64-bit read and write under one lock is safe also in a 32-bit
+///     process.
+/// </remarks>
+internal static class BehaviorVersions
+{
+    /// <summary>The current stamp. It starts at 1, thus no derived behavior has it at first.</summary>
+    internal static long Stamp { get; private set; } = 1;
+
+    /// <summary>The version of a behavior changed.</summary>
+    internal static void Changed() => Stamp++;
 }

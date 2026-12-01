@@ -174,6 +174,7 @@ public class Behavior<T> : ISampleSource<T>, ILastAction, IStreamAction<T>, ISam
         {
             this.ValueProperty = v;
             this.version = this.pendingVersion;
+            BehaviorVersions.Changed();
         }
 
         this.valueUpdate = MaybeInternal<T>.None;
@@ -211,6 +212,7 @@ public class Behavior<T> : ISampleSource<T>, ILastAction, IStreamAction<T>, ISam
 
             // A value that the failed transaction read from this behavior is stale.
             this.version = this.forcedVersion;
+            BehaviorVersions.Changed();
         }
     }
 
