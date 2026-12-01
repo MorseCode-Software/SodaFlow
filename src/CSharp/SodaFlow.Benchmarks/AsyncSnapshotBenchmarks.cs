@@ -3,7 +3,6 @@ using System.Threading;
 using System.Threading.Tasks;
 using BenchmarkDotNet.Attributes;
 using BenchmarkDotNet.Jobs;
-using JetBrains.Annotations;
 using SodaFlow.Async;
 
 namespace SodaFlow.Benchmarks;
@@ -32,9 +31,8 @@ public class AsyncSnapshotBenchmarks
     private AsyncItemsSnapshot<int>? snapshot;
     private AsyncMapStatus<int, int>? status;
 
-    /// <summary>How many values the pipeline gets.</summary>
-    [Params(1_000)]
-    public int ItemCount { get; [UsedImplicitly] set; }
+    // How many values the pipeline gets.
+    private const int ItemCount = 1_000;
 
     /// <summary>Makes the pipeline, sends the values, and reads the snapshot one time.</summary>
     [GlobalSetup]
@@ -58,7 +56,7 @@ public class AsyncSnapshotBenchmarks
                 strategy: AsyncConcurrencyStrategy.Queue(),
                 cancelOnDispose: true);
 
-        for (int i = 0; i < this.ItemCount; i++)
+        for (int i = 0; i < ItemCount; i++)
         {
             source.Send(i);
         }
@@ -84,6 +82,7 @@ public class AsyncSnapshotBenchmarks
     {
         int sum = 0;
 
+        // ReSharper disable once LoopCanBeConvertedToQuery - The benchmark times a foreach on an array.
         foreach (AsyncItem<int> item in this.array)
         {
             sum += item.Value;
@@ -99,6 +98,7 @@ public class AsyncSnapshotBenchmarks
         int sum = 0;
 
         // ReSharper disable once NullableWarningSuppressionIsUsed - Setup sets the snapshot.
+        // ReSharper disable once ForeachCanBeConvertedToQueryUsingAnotherGetEnumerator - The benchmark times the struct enumerator of the snapshot.
         foreach (AsyncItem<int> item in this.snapshot!)
         {
             sum += item.Value;
