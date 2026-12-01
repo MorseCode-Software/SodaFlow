@@ -22,8 +22,10 @@ dotnet add package SodaFlow.Bindable.ObjectModel
 ## The shape of it
 
 ```csharp
+using System;
 using SodaFlow;
 using SodaFlow.Bindable.ObjectModel;
+using SodaFlow.Functional;
 
 StreamSink<Unit> increment = Stream.CreateSink<Unit>();
 StreamSink<Unit> reset = Stream.CreateSink<Unit>();

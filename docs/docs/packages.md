@@ -51,7 +51,7 @@ every observer waking for every edit — see [Reactive collections](collections.
 ## Why `SodaFlow` and `SodaFlow.Core` are separate
 
 `SodaFlow.Core` is the engine. It declares the types you actually hold — `Stream<T>`,
-`Cell<T>`, `Behavior<T>`, `Transaction`, the listener interfaces — along with the transaction
+`Cell<T>`, `Behavior<T>`, `IListener`, `LazySample<T>` — along with the transaction
 machinery and dependency graph that make updates atomic. It is language-neutral.
 
 `SodaFlow` and `SodaFlow.FSharp` are thin language surfaces over that engine. C# gets
@@ -128,10 +128,8 @@ every generic type before the app runs. Where a type nests inside itself with no
 can prove, it stops at a fixed depth and reports IL3054, and code that needed an expansion past
 that depth throws at run time.
 
-So the build also publishes a small app with native AOT, treats every warning from the compiler as
-an error, and runs the result. The app uses the stream and cell operations and sorts a collection
-by more levels than that depth. It covers only what it calls, so read the output of your own
-publish for IL3054 as well.
+So read the output of your own native AOT publish for IL3054, and treat that warning as an error:
+it marks code that can throw at run time.
 
 Native AOT also has a cost that no warning reports. An order with two levels makes the compiler
 build one type for each pairing of the sort value types an app uses, so the publish slows down as

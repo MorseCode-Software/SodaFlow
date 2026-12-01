@@ -86,6 +86,8 @@ public static class AsyncStreamExtensions
     /// <returns>
     ///     An <see cref="AsyncMapStatus{TInput,TResult}" /> that gives the Queued
     ///     items, the Running items, and Execute. A disposal of it stops the pipeline.
+    ///     Keep it. When no code holds it, the next garbage collection stops the
+    ///     pipeline.
     /// </returns>
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="source" />, <paramref name="results" />,
@@ -179,6 +181,8 @@ public static class AsyncStreamExtensions
     /// <returns>
     ///     An <see cref="AsyncMapStatus{TInput,TResult}" /> that gives the Queued
     ///     items, the Running items, and Execute. A disposal of it stops the pipeline.
+    ///     Keep it. When no code holds it, the next garbage collection stops the
+    ///     pipeline.
     /// </returns>
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="source" />, <paramref name="results" />,
@@ -333,7 +337,9 @@ public static class AsyncStreamExtensions
     ///     Queued item does not make it true. It updates with no glitch, in the
     ///     transaction of the event that changes it. Items gives each tracked value
     ///     with its status. Execute puts one value in, for an operation that drives a
-    ///     second pipeline. A disposal of the status stops the pipeline.
+    ///     second pipeline. A disposal of the status stops the pipeline. Keep the
+    ///     status. When no code holds it, the next garbage collection stops the
+    ///     pipeline.
     /// </returns>
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="source" />, <paramref name="results" />,
