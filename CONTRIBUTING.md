@@ -178,7 +178,12 @@ even when no public API moved. When that happens, the whole group takes a major 
 range on each dependency is what keeps an old wrapper off a newer core. The packing gives each dependency on a package
 of this repository the range from the version it was built against up to, but not including, the next major of that
 package. The `AddUpperBoundToProjectReferenceVersions` target in `src/Directory.Build.props` writes that range, and its
-comment gives the reason.
+comment gives the reason. Because the floor of each range is the version a package was built against, that version of
+the dependency has to be on nuget.org before the package that depends on it is published.
+
+Each `PackageReleaseNotes.md` opens its newest section with one line that names the major of each package of this
+repository it depends on, in one form: `Requires SodaFlow.Core 6.x and SodaFlow.Functional 4.x, which ship in the same
+release.`
 
 An F# function that reaches one of those internal members, or any other member a caller cannot see, carries
 `[<MethodImpl(MethodImplOptions.NoInlining)>]` so that the F# compiler never inlines it into code that cannot see that

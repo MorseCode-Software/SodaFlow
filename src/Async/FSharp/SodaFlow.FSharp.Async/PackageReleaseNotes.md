@@ -1,5 +1,14 @@
 6.0.0
 
+Requires SodaFlow.Async.Core 6.x and SodaFlow.FSharp 6.x, which ship in the same release.
+
+BREAKING: mapAsync and mapAsyncWithInputConverter take a required handleException, an exn -> unit after errors. The
+pipeline gives it each exception that has no caller and that errors cannot take: a report of a failed delivery that
+throws as well, an item that cannot be ended, and a bug in the pipeline. It must not throw; a throw from it ends the
+process, as a throw from the handler of a timer system does. Before, those exceptions became unobserved task exceptions,
+or came out of an unrelated transaction. Every mapAsync and mapAsyncWithInputConverter call needs the new argument, and
+a call without it does not compile.
+
 BREAKING, and the break is in SodaFlow.Async.Core 6.0.0, which this release takes: a custom strategy returns its next
 state, where it changed its state in place. Admit and OnCanceled return an AsyncStrategyStep<TInput, TState>, with the
 state for the next call and the items to start, and OnCompleted returns an AsyncStrategyResult<TInput, TState>, with the
@@ -17,12 +26,6 @@ IReadOnlyList<AsyncItem<'TInput>>, so code that reads the list compiles as it is
 cell has to change. An update of the queue that no code reads no longer copies the list. The notes of
 SodaFlow.Async.Core have the details.
 
-Changed: mapAsync and mapAsyncWithInputConverter take a required handleException, an exn -> unit after errors. The
-pipeline gives it each exception that has no caller and that errors cannot take: a report of a failed delivery that
-throws as well, an item that cannot be ended, and a bug in the pipeline. It must not throw; a throw from it ends the
-process, as a throw from the handler of a timer system does. Before, those exceptions became unobserved task exceptions,
-or came out of an unrelated transaction. Every mapAsync and mapAsyncWithInputConverter call needs the new argument.
-
 Added: mapAsyncWithCancelMatchingComparer and mapAsyncWithInputConverterAndCancelMatchingComparer, which are mapAsync
 and mapAsyncWithInputConverter with an IEqualityComparer<'TInput> first. It decides which tracked operations a send of
 cancelMatching cancels, where before the pipeline always compared with EqualityComparer.Default, as mapAsync and
@@ -35,9 +38,8 @@ derives from MapAsyncDeliveryExceptionBase in SodaFlow.Async.Core, and its Undel
 the error that was not delivered, when the outcome was the operation's exception or a Construct function's, and None
 when it was a result. It has the usual exception constructors, so code that handles errors can make one in a test.
 
-This release also raises the dependency floor, so that a new install gets SodaFlow.Async.Core 6.0.0 and with it
-SodaFlow.Core 6.0.0, whose SampleLazy and HoldLazy changed shape. SodaFlow.Async.Core 6.0.0 has changes that reach this
-package, and its notes have the details of each:
+SodaFlow.Async.Core 6.0.0 brings SodaFlow.Core 6.0.0, whose SampleLazy and HoldLazy changed shape, and it has changes
+that reach this package; its notes have the details of each:
 
 - An operation starts after the transaction that started it has released the transaction lock, so slow synchronous
   work at the start of an operation no longer stalls every thread's transactions, and waiting there on another thread

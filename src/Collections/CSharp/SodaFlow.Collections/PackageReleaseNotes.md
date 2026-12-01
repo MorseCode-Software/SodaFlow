@@ -1,5 +1,7 @@
 3.0.0
 
+Requires SodaFlow.Collections.Core 3.x, SodaFlow 6.x, and SodaFlow.Functional 4.x, which ship in the same release.
+
 BREAKING: SortBy, SortByDescending, SortByIdentity, SortByIdentityDescending, SortByKey, and SortByKeyDescending with
 no comparer compare a string by ordinal, through SodaFlow.Collections.Core 3.0.0, where they used
 Comparer<string>.Default, which reads the culture of the calling thread at each call. This holds for the sort value and
@@ -21,12 +23,12 @@ in the new order, Map(project, release, limit), or give them by name. The public
 release, as the map and mapWith of the F# package already do not. What the two overloads do is what the one did with a
 release and without one.
 
-Apart from the two overloads of Map, this package's API does not change. This release raises the dependency floor, so
-that a new install gets SodaFlow.Collections.Core 3.0.0 and with it SodaFlow.Core 6.0.0, whose SampleLazy and HoldLazy
-changed shape; that is why this is a major version. In SodaFlow.Collections.Core 3.0.0, a per-key cell made during a
-transaction that then fails no longer keeps an item from a discarded snapshot, a request for a per-key cell from outside
-a transaction can no longer deadlock with one from inside, and making a cell for each key of a large collection no
-longer takes time that grows with the square of the number of keys. That package's notes have the details.
+Apart from the two overloads of Map, this package's API does not change. SodaFlow.Collections.Core 3.0.0 brings
+SodaFlow.Core 6.0.0, whose SampleLazy and HoldLazy changed shape; that is why this is a major version. In
+SodaFlow.Collections.Core 3.0.0, a per-key cell made during a transaction that then fails no longer keeps an item from a
+discarded snapshot, a request for a per-key cell from outside a transaction can no longer deadlock with one from inside,
+and making a cell for each key of a large collection no longer takes time that grows with the square of the number of
+keys. That package's notes have the details.
 
 Changed, through SodaFlow.Collections.Core 3.0.0: an order with three levels or more, from ThenBy and the methods with
 it, holds each sort value as an object, where each level made a deeper generic type before. A level whose sort value is

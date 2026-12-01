@@ -1,5 +1,7 @@
 5.0.0
 
+Requires SodaFlow.Core 6.x, which ships in the same release.
+
 Changed: BindableCoreExtensionMethods is internal. It was public with no public member, so it reached the API reference
 as an empty page, and its summary miscounted the public types of the package. Its members were internal already, and
 SodaFlow.Bindable.ObjectModel and SodaFlow.FSharp.Bindable.ObjectModel reach it through InternalsVisibleTo, as before.
@@ -147,9 +149,6 @@ loses: nothing that the next update does not bring back, except posts that are n
 command sends when it is disposed. BindableRefreshBenchmarks, one update delivered to a two-way value, before and after
 in one run: 896 bytes on .NET 10 and 916 on .NET Framework 4.7.2 both times, and 436 ns to 427 and 978 ns to 963, which
 is less than the same code moved against itself in an earlier run.
-
-Requires SodaFlow.Core 6.0.0, which adds the members this release calls. The floor of the dependency is the version of
-SodaFlow.Core the package is built against, so SodaFlow.Core 6.0.0 has to be released first.
 
 Added: a net8.0 build, beside the net472, net6.0, and netstandard2.0 builds. It compiles the same source. A project on
 .NET 8 or later now takes it in place of the net6.0 build, and a project on .NET 6 or .NET 7 still takes the net6.0

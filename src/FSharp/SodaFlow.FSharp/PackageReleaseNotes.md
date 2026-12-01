@@ -1,5 +1,7 @@
 6.0.0
 
+Requires SodaFlow.Core 6.x, which ships in the same release.
+
 BREAKING: sampleLazy returns a LazySample<'T>, and holdLazy, accumLazy, collectLazy, and constantLazy take one, where
 each used a Lazy<'T>, so a lazy expression no longer fits. Only SodaFlow reads a LazySample, which is what lets a
 transaction that fails forget its value; the core notes say why. New: the LazySample module, with defer for one from a
@@ -15,7 +17,8 @@ use the Listener module and unlistenL. A handler runs while the caller holds its
 collector removes a listener that no caller holds. A strong listener that a caller dropped continued for as long as a
 source of its stream lived, and nothing could stop it after that. Each use of a removed name stops compiling, which
 marks the places to change. Keep the listener there. A call that changes to listen and discards the result compiles, and
-its handler stops at a garbage collection with no message. listenOnceAsync does not change.
+its handler stops at a garbage collection with no message. listenOnceAsync does not change. Listener.fromList takes an
+F# list, where it took any IReadOnlyList, so an array or a ResizeArray gives FS0001; pass those to Listener.fromSeq.
 
 BREAKING: getListenerWithWeakReference in the Listener, WeakListener, StrongListener, and MutableListener modules, and
 Listener.unlistenWeak, are removed, and IListenerWithWeakReference is internal. The MutableListener module is removed
@@ -81,20 +84,26 @@ Operational.defer and Operational.split allocate less with SodaFlow.Core 6.0.0, 
 in a list where it kept a dictionary. On .NET 10 a defer measures 1,376 bytes to 1,208, and a defer from each of 8 split
 elements 8,720 to 7,208; the core notes have the rest.
 
-Added: UtcClockTimerSystem, a timer system over DateTime.UtcNow, and a constructor on SystemClockTimerSystem that
-takes the clock as a unit -> DateTime; the existing constructor still reads DateTime.Now. The C# notes say why: local
-time moves with the machine's clock at a daylight saving change, and a wait across that change waits for the wrong
-time, so a wait or a deadline belongs on the UTC one and the local one is for a time a screen shows. The clock
-constructor is also the shortest way to put a clock a test moves by hand under a real TimerSystem<DateTime>.
+Added: UtcClockTimerSystem, a timer system over DateTime.UtcNow, and a constructor on SystemClockTimerSystem that takes
+the clock as a unit -> DateTime; the existing constructor still reads DateTime.Now. The notes of SodaFlow, the C#
+package, say why: local time moves with the machine's clock at a daylight saving change, and a wait across that change
+waits for the wrong time, so a wait or a deadline belongs on the UTC one and the local one is for a time a screen shows.
+The clock constructor is also the shortest way to put a clock a test moves by hand under a real TimerSystem<DateTime>.
 
 With SodaFlow.Core 6.0.0, a derived stream or cell that nothing observes disconnects from its inputs, so a send no
 longer reaches it, and a sample computes its value from its inputs when asked. The function given to map, lift, or a
 switch on a cell that nothing observes then runs when the value is read, once for each change of its inputs, and not on
-each update. A send into a cell with a hundred such maps measures 25.6 µs and 56,288 bytes to 175 ns and 536 bytes on .NET 10;
-the core notes have the rest.
+each update. A function that throws for some input then throws from the read or the listen, and not from the send that
+changed the input, and that send commits; give such a function a result for every input, such as a Maybe. A send into a
+cell with a hundred such maps measures 25.6 µs and 56,288 bytes to 175 ns and 536 bytes on .NET 10; the core notes have
+the rest.
 
-This release also raises the dependency floor, so that a new install gets SodaFlow.Core 6.0.0. That release has fixes
-that reach this package, and its notes have the details of each:
+BREAKING: a throw from the body of Transaction.run or Transaction.runVoid fails the transaction that the call opened, so
+the sends made before the throw are discarded. Before, they committed: a cell sink sent 5 in the body and then a throw
+held 5; now it keeps its value from before the call. Code that relied on that has to send before the code that can
+throw, in a transaction of its own.
+
+SodaFlow.Core 6.0.0 has fixes that reach this package, and its notes have the details of each:
 
 - A cell with a lazy initial value, a looped cell, the state of a lazy fold, and the first value of a bindable no
   longer keep a value from a transaction that failed after its sample phase.
@@ -116,6 +125,10 @@ that reach this package, and its notes have the details of each:
   cell of higher rank than its output.
 - A long chain of operations no longer crashes the process with a stack overflow when a link raises the rank of every
   node in it, as closing a loop over a chain of 10,000 maps did.
+- A posted action that throws delivers none of its sends.
+- A posted action that throws no longer stops the posted actions behind it. When more than one throws, the exceptions
+  come out together in one AggregateException.
+- A listener disposed during a transaction no longer gets the firing that the transaction had already queued for it.
 - A posted action, or an element of Operational.split, whose transaction fails no longer leaves behind what it deferred.
   The actions it posted do not run, the release of each one does, and the values it sent through defer or split do not
   arrive.
@@ -231,9 +244,9 @@ internal member of SodaFlow.Core, or another member that your code cannot see. T
 function into the code that calls it, and code in your assembly cannot reach such a member. Cell.asBehavior and
 ForwardReference.create reach only public members and no longer carry the attribute, so the F# compiler and the JIT can
 inline them. Stream.listenOnceAsync reaches an internal member and now carries it, where before it did not. The F#
-compiler of the .NET 10 SDK does not inline a function that reaches a member its caller cannot see, so listenOnceAsync
-worked without the attribute; the attribute makes this certain for each compiler. The behavior of each function does not
-change.
+compiler does inline a small function that reaches a member its caller cannot see, and the caller then throws
+MethodAccessException; listenOnceAsync worked without the attribute only because it is too large to inline. The
+attribute is what prevents that. The behavior of each function does not change.
 
 Added: a net8.0 build, beside the net472, net6.0, and netstandard2.0 builds. It compiles the same source. A project on
 .NET 8 or later now takes it in place of the net6.0 build, and a project on .NET 6 or .NET 7 still takes the net6.0

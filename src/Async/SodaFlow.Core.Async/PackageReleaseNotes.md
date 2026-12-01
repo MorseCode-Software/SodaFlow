@@ -1,9 +1,11 @@
 6.0.0
 
-Requires SodaFlow.Core 6.x, which ships in the same release. This package's API adds one type,
-MapAsyncDeliveryExceptionBase, changes what the methods of a custom strategy return, and moves the types that a strategy
-reads and returns out of AsyncMapBase, each described below. A consumer that moves to this version moves to that
-SodaFlow.Core, whose SampleLazy and HoldLazy changed shape.
+Requires SodaFlow.Core 6.x, which ships in the same release.
+
+This package's API adds MapAsyncDeliveryExceptionBase, AsyncItemsSnapshot<TInput>, and AsyncStrategyStep<TInput,
+TState>, changes what the methods of a custom strategy return and the type of the Items of a status, and moves the types
+that a strategy reads and returns out of AsyncMapBase, each described below. A consumer that moves to this version moves
+to that SodaFlow.Core, whose SampleLazy and HoldLazy changed shape.
 
 BREAKING: a strategy returns its next state, where it changed its state in place. Admit and OnCanceled return an
 AsyncStrategyStep<TInput, TState>, which holds the state for the next call and the items to start, where each returned
@@ -72,9 +74,6 @@ The operation still starts inline, without a hop to the thread pool, and an oper
 still delivers its result. It starts only if the transaction got as far as before, so a transaction that fails earlier
 still starts nothing. A call to Execute from the start of an operation now finds no transaction open and sends its
 value immediately, where it used to defer it.
-
-Requires SodaFlow.Core 6.0.0, which adds the member this release calls. The floor of the dependency is the version of
-SodaFlow.Core the package is built against, so SodaFlow.Core 6.0.0 has to be released first.
 
 Fixed: canceling many items at once cost time that grew with the square of their number. Each end found its item by
 searching the whole queue, and the removal of the ends searched the list of ends again for every item, with a closure
