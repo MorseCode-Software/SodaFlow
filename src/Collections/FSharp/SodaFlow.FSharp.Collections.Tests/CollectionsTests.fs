@@ -780,3 +780,30 @@ type ``Collections Tests``() =
             do! Expect.Sequence([ 1; 3; 2 ], keysOf byNameDescending)
             do! Expect.Sequence([ 2; 3; 1 ], keysOf byOrder)
         }
+
+    [<Test>]
+    member _.``a sort with no key comparer keeps tied keys in the sequence of their arrival``() =
+        task {
+            let edits = sinkS<CollectionEdit<int, ItemIdentity, ItemState>> ()
+
+            // The sequence of the items is 3, 1, 2, 4. The items 3, 1, and 4 have the same score.
+            let collection =
+                create keyOf [ item 3 "c" 10; item 1 "a" 10; item 2 "b" 5; item 4 "d" 10 ] [ edits ]
+
+            let byScore = collection |> sortBy (fun _ (state: ItemState) -> state.Score)
+
+            let byScoreDescending =
+                collection |> sortByDescending (fun _ (state: ItemState) -> state.Score)
+
+            let byIdentity =
+                collection |> sortByIdentity (fun (identity: ItemIdentity) -> identity.Number % 2)
+
+            let byOrder =
+                collection
+                |> sortByOrder (orderByDescending (fun _ (state: ItemState) -> state.Score))
+
+            do! Expect.Sequence([ 2; 3; 1; 4 ], keysOf byScore)
+            do! Expect.Sequence([ 3; 1; 4; 2 ], keysOf byScoreDescending)
+            do! Expect.Sequence([ 2; 4; 3; 1 ], keysOf byIdentity)
+            do! Expect.Sequence([ 3; 1; 4; 2 ], keysOf byOrder)
+        }
