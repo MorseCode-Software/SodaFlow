@@ -857,7 +857,7 @@ internal interface IStateManager<TInput>
 ///     </para>
 /// </remarks>
 // ReSharper disable once InheritdocConsiderUsage - The type documents itself.
-internal sealed class StateManager<TInput, TState>(
+file sealed class StateManager<TInput, TState>(
     in AsyncConcurrencyStrategy<TInput, TState> strategy,
     in TState state)
     : IStateManager<TInput>, ILastAction
