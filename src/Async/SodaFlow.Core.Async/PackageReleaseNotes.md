@@ -42,9 +42,9 @@ With the Queue strategy and 1,000 waiting items, an update and its cancel alloca
 items sees no difference, and a first read costs about what the copy did.
 
 Read the snapshot through its own type where you can. A foreach on a variable of type AsyncItemsSnapshot<TInput> uses a
-struct enumerator, allocates nothing, and costs what a foreach on an array costs. A loop over the index of the snapshot
-type allocates nothing either, but it costs more than that foreach, and more than such a loop over the old array did. A
-read through
+struct enumerator, allocates nothing, and goes through no interface. It costs close to what a foreach on an array costs,
+but not the same. A loop over the index of the snapshot type allocates nothing either, but it costs more than that
+foreach, and more than such a loop over the old array did. A read through
 IReadOnlyList<AsyncItem<TInput>> gives the same items, but each call goes through the interface. On .NET 10, a second
 read of one snapshot that way costs more than a read of the old array did: a foreach allocates an enumerator, and a
 foreach or a loop over the index takes longer. A bad index throws ArgumentOutOfRangeException either way, as the old

@@ -99,9 +99,10 @@ public readonly struct AsyncItem<TInput>
 ///     </para>
 ///     <para>
 ///         Read the items through this type where you can. A foreach on a variable of
-///         this type uses a struct enumerator: it allocates nothing, and it costs what a
-///         foreach on an array costs. The index and <see cref="Count" /> do not go
-///         through an interface. A read through <see cref="IReadOnlyList{T}" /> gives
+///         this type uses a struct enumerator: it allocates nothing, and it does not go
+///         through an interface. Its cost is near the cost of a foreach on an array, but
+///         it is not equal to it. The index and <see cref="Count" /> do not go through
+///         an interface. A read through <see cref="IReadOnlyList{T}" /> gives
 ///         the same items, but each call goes through the interface, and a foreach
 ///         allocates an enumerator.
 ///     </para>
