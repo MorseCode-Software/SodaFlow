@@ -177,8 +177,8 @@ async, bindable, and collections assembly, reaches them through `InternalsVisibl
 even when no public API moved. When that happens, the whole group takes a major version together, and the version
 range on each dependency is what keeps an old wrapper off a newer core. The packing gives each dependency on a package
 of this repository the range from the version it was built against up to, but not including, the next major of that
-package. The `AddUpperBoundToProjectReferenceVersions` target in `src/Directory.Build.props` writes that range, and its
-comment gives the reason.
+package or any prerelease of it, such as `[6.1.0, 7.0.0-0)`. The `AddUpperBoundToProjectReferenceVersions` target in
+`src/Directory.Build.props` writes that range, and its comment gives the reason.
 
 An F# function that reaches one of those internal members, or any other member a caller cannot see, carries
 `[<MethodImpl(MethodImplOptions.NoInlining)>]` so that the F# compiler never inlines it into code that cannot see that
