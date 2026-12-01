@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading.Tasks;
 using TUnit.Assertions;
 using TUnit.Assertions.Enums;
@@ -40,12 +41,7 @@ public sealed class ViewChangeDeltaTests
 
         using IListener l =
             passing.KeyChangesStream.Listen(change =>
-            {
-                foreach (ViewOperation<int> operation in change.Operations)
-                {
-                    deltas.Add(DeltaOf(change: change, key: operation.Key));
-                }
-            });
+                deltas.AddRange(change.Operations.Select(operation => DeltaOf(change: change, key: operation.Key))));
 
         edits.Send(TestUtil.Score(key: 1, score: 30));
         edits.Send(TestUtil.Score(key: 2, score: 5));
@@ -82,8 +78,8 @@ public sealed class ViewChangeDeltaTests
     // The helper of the page, for this domain.
     private static int DeltaOf(CollectionViewChange<int, ItemIdentity, ItemState> change, int key)
     {
-        int was = change.Before.States.TryGetState(key, out ItemState? before) ? before.Score : 0;
-        int now = change.After.States.TryGetState(key, out ItemState? after) ? after.Score : 0;
+        int was = change.Before.States.TryGetState(key: key, state: out ItemState? before) ? before.Score : 0;
+        int now = change.After.States.TryGetState(key: key, state: out ItemState? after) ? after.Score : 0;
 
         return now - was;
     }
