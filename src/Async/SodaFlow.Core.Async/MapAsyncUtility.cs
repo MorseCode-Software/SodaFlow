@@ -3368,9 +3368,13 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput> 
 
     // Runs the work on a thread of the pool, where no action after a release is on the stack. Thus,
     // the work can open a transaction there. A throw from the work has no caller, thus it goes to
-    // handleException.
-    private void RunOnThePool(Action work) =>
-        ThreadPool.QueueUserWorkItem(_ =>
+    // handleException. An end goes before an admission or a disposal that waits. See AsyncMapPool.
+    private void RunOnThePool(Action work) => AsyncMapPool.Shared.Run(this.ReportFailure(work));
+
+    private void RunEndOnThePool(Action work) => AsyncMapPool.Shared.RunEnd(this.ReportFailure(work));
+
+    private Action ReportFailure(Action work) =>
+        () =>
         {
             try
             {
@@ -3380,7 +3384,7 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput> 
             {
                 this.Report(failure);
             }
-        });
+        };
 
     private void SendExecuteRequest(TInput value, ExecuteCompletion<TResult> completion) =>
         this.executeRequests.SendImpl(new Admission(value: value, completion: completion));
@@ -3955,7 +3959,7 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput> 
         // SendAdmission.
         if (TransactionInternal.IsAtTheAfterReleaseDepthLimit())
         {
-            this.RunOnThePool(() => this.FlushOnTheTrampoline(ends: ends, sends: sends, trackedCell: trackedCell));
+            this.RunEndOnThePool(() => this.FlushOnTheTrampoline(ends: ends, sends: sends, trackedCell: trackedCell));
 
             return;
         }
