@@ -1,5 +1,12 @@
 5.0.0
 
+BREAKING: IBindableAction, IBindableFactory, and BindableFactory move from SodaFlow.Bindable.ObjectModel to
+SodaFlow.FSharp.Bindable.ObjectModel, the name of this package. The C# package SodaFlow.Bindable.ObjectModel has three
+types with the same full names, so a C# project that saw both packages could name none of them. The types of
+SodaFlow.Bindable.ObjectModel.Core, such as IOneWayBindableValue<'T> and SynchronizationContextBindingScheduler, stay in
+SodaFlow.Bindable.ObjectModel, so a file that names one of them opens both. An F# assembly built on 4.x must be built
+again.
+
 BREAKING: ToOneWayToSource is gone, in both overloads, with IOneWayToSourceBindableValue behind it. A value the
 view writes and also shows is a two-way value: ToTwoWay on a CellSink, or on a Cell with a StreamSink for the
 edits. Something the view only sends is a bindable action whose CommandParameter carries the value. The core package's
