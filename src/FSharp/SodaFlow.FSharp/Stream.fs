@@ -9,6 +9,7 @@
 ///     Build the graph in <c>Transaction.run</c> so the graph keeps the first firing. Everything
 ///     here takes the stream last so it composes with <c>|&gt;</c>.
 /// </remarks>
+[<CompilationRepresentation(CompilationRepresentationFlags.ModuleSuffix)>]
 module SodaFlow.Stream
 
 open System

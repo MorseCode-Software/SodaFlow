@@ -11,6 +11,7 @@
 ///     alarms that became due at the same time together, and it sends alarms at different times in
 ///     different transactions.
 /// </remarks>
+[<CompilationRepresentation(CompilationRepresentationFlags.ModuleSuffix)>]
 module SodaFlow.Time
 
 open System

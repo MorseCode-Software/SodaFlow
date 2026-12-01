@@ -11,6 +11,7 @@
 ///
 ///     Build the graph in <c>Transaction.run</c> so the graph keeps the first firing.
 /// </remarks>
+[<CompilationRepresentation(CompilationRepresentationFlags.ModuleSuffix)>]
 module SodaFlow.Behavior
 
 open System
