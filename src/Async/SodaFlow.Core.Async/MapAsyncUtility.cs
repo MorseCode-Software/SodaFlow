@@ -3202,7 +3202,7 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
     {
         ExecuteCompletion<TResult, TResult> completion = NewExecuteCompletion();
 
-        SendAdmission(
+        this.SendAdmission(
             send: () => this.SendExecuteRequest(value: value, completion: completion),
             completion: completion);
 
@@ -3217,7 +3217,7 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
 
         ExecuteCompletion<TResult, TResult> completion = NewExecuteCompletion();
 
-        SendAdmission(
+        this.SendAdmission(
             send: () => this.SendExecuteRequest(value: value.SampleImpl(), completion: completion),
             completion: completion);
 
@@ -3232,7 +3232,7 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
         Func<MaybeInternal<TInput>> read,
         ExecuteCompletion<TResult> completion,
         Action onNone) =>
-        SendAdmission(
+        this.SendAdmission(
             send: () =>
             {
                 if (read().TryGetValue(out TInput value))
@@ -3262,10 +3262,48 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
     // enters the pipeline, and no end comes for the Task. Thus, this gives PostImpl the release
     // that cancels `completion`, which PostImpl runs where the send does not. TrySetCanceled does
     // nothing where the send ran, thus the two paths cannot disagree.
-    private static void SendAdmission(Action send, ExecuteCompletion<TResult> completion) =>
+    //
+    // An operation starts in an action after the release of a transaction. Thus, an operation that
+    // calls Execute before its first await opens a transaction one level deeper, and the next
+    // operation starts one more level deeper. At the depth limit of the core, a new transaction
+    // throws. Thus, there, the admission goes to the thread pool, and the operation gets its Task
+    // as at each other depth.
+    private void SendAdmission(Action send, ExecuteCompletion<TResult> completion)
+    {
+        if (!TransactionInternal.HasCurrentTransaction() && TransactionInternal.IsAtTheAfterReleaseDepthLimit())
+        {
+            this.RunOnThePool(() => PostAdmission(send: send, completion: completion));
+
+            return;
+        }
+
+        PostAdmission(send: send, completion: completion);
+    }
+
+    private static void PostAdmission(Action send, ExecuteCompletion<TResult> completion) =>
         TransactionInternal.PostImpl(
             action: send,
             onFailure: _ => completion.TrySetCanceled());
+
+    // Runs the work on a thread of the pool, where no action after a release is on the stack. Thus,
+    // the work can open a transaction there. A throw from the work has no caller, thus it goes to
+    // handleException. An end goes before an admission or a disposal that waits. See AsyncMapPool.
+    private void RunOnThePool(Action work) => AsyncMapPool.Shared.Run(this.ReportFailure(work));
+
+    private void RunEndOnThePool(Action work) => AsyncMapPool.Shared.RunEnd(this.ReportFailure(work));
+
+    private Action ReportFailure(Action work) =>
+        () =>
+        {
+            try
+            {
+                work();
+            }
+            catch (Exception failure)
+            {
+                this.Report(failure);
+            }
+        };
 
     private void SendExecuteRequest(TInput value, ExecuteCompletion<TResult> completion) =>
         this.executeRequests.SendImpl(new Admission(value: value, completion: completion));
@@ -3287,6 +3325,20 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
             return;
         }
 
+        // At the depth limit of the core, the transaction of the disposal cannot open on this thread,
+        // and a second call does nothing. Thus, the disposal goes to the thread pool. See
+        // SendAdmission.
+        if (!TransactionInternal.HasCurrentTransaction() && TransactionInternal.IsAtTheAfterReleaseDepthLimit())
+        {
+            this.RunOnThePool(this.DisposeInATransaction);
+
+            return;
+        }
+
+        this.DisposeInATransaction();
+    }
+
+    private void DisposeInATransaction() =>
         TransactionInternal.Apply(
             code: static (transaction, _, self) =>
             {
@@ -3333,7 +3385,6 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
                 return UnitInternal.Value;
             },
             state: this);
-    }
 
     // After the release, no transaction is open. Thus, the trigger opens a transaction of its own,
     // and ApplyInNewTransaction throws where one is open.
@@ -3809,6 +3860,16 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
     /// </remarks>
     private void Flush(IReadOnlyList<PendingEnd> ends, bool sends, Cell<Entry[]> trackedCell)
     {
+        // At the depth limit of the core, the transaction of the end cannot open on this thread.
+        // Thus, the end goes to the thread pool, and the item does not stay Running. See
+        // SendAdmission.
+        if (TransactionInternal.IsAtTheAfterReleaseDepthLimit())
+        {
+            this.RunEndOnThePool(() => this.FlushOnTheTrampoline(ends: ends, sends: sends, trackedCell: trackedCell));
+
+            return;
+        }
+
         try
         {
             this.FlushOnce(ends: ends, sends: sends, trackedCell: trackedCell, report: null);
