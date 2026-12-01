@@ -742,6 +742,12 @@ holds while the send unlinks it. An input of such a stream that fires unlinks it
 unlink read the list of its links two times while the release set that list to null. The unlink now reads each link
 once, and the release no longer clears the links, which the collector removes with the node.
 
+Fixed: a long chain of derived streams or cells, such as a left fold of Map or Lift, no longer ends the process with a
+stack overflow when it disconnects, connects again, or is read while disconnected. Each of those three walks went one
+call deeper for each node, so a chain of about 2,000 nodes overflowed the stack on the first send after it was built.
+Each walk now runs in a loop, and a chain of 20,000 nodes works on a thread with 256 KB of stack. A read of a
+disconnected cell also visits each node once, where layers that share their inputs made it visit every path.
+
 Added: a net8.0 build, beside the net472, net6.0, and netstandard2.0 builds. It compiles the same source. A project on
 .NET 8 or later now takes it in place of the net6.0 build, and a project on .NET 6 or .NET 7 still takes the net6.0
 build.
