@@ -192,7 +192,7 @@ internal sealed class LiftOutput<T1, T2, TResult>(
         index switch
         {
             0 => this.b1,
-            _ => this.b2,
+            _ => this.b2
         };
 
     private protected override long SourceVersion =>
@@ -262,7 +262,7 @@ internal sealed class LiftOutput<T1, T2, T3, TResult>(
         {
             0 => this.b1,
             1 => this.b2,
-            _ => this.b3,
+            _ => this.b3
         };
 
     private protected override long SourceVersion =>
@@ -342,7 +342,7 @@ internal sealed class LiftOutput<T1, T2, T3, T4, TResult>(
             0 => this.b1,
             1 => this.b2,
             2 => this.b3,
-            _ => this.b4,
+            _ => this.b4
         };
 
     private protected override long SourceVersion =>
@@ -432,7 +432,7 @@ internal sealed class LiftOutput<T1, T2, T3, T4, T5, TResult>(
             1 => this.b2,
             2 => this.b3,
             3 => this.b4,
-            _ => this.b5,
+            _ => this.b5
         };
 
     private protected override long SourceVersion =>
@@ -532,7 +532,7 @@ internal sealed class LiftOutput<T1, T2, T3, T4, T5, T6, TResult>(
             2 => this.b3,
             3 => this.b4,
             4 => this.b5,
-            _ => this.b6,
+            _ => this.b6
         };
 
     private protected override long SourceVersion =>
@@ -643,7 +643,7 @@ internal sealed class LiftOutput<T1, T2, T3, T4, T5, T6, T7, TResult>(
             3 => this.b4,
             4 => this.b5,
             5 => this.b6,
-            _ => this.b7,
+            _ => this.b7
         };
 
     private protected override long SourceVersion =>
@@ -764,7 +764,7 @@ internal sealed class LiftOutput<T1, T2, T3, T4, T5, T6, T7, T8, TResult>(
             4 => this.b5,
             5 => this.b6,
             6 => this.b7,
-            _ => this.b8,
+            _ => this.b8
         };
 
     private protected override long SourceVersion =>

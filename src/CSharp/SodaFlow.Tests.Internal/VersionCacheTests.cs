@@ -1,5 +1,6 @@
 using System;
 using System.Diagnostics;
+using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Threading.Tasks;
 using TUnit.Assertions;
@@ -23,17 +24,17 @@ public sealed class VersionCacheTests
     [Test]
     public async Task AReadOfLayersThatShareTheirInputVisitsEachLayerOneTime()
     {
-        int calls = 0;
+        StrongBox<int> calls = new(0);
         CellSink<long> sourceCellSink = Cell.CreateSink(1L);
         Cell<long> x = sourceCellSink;
 
         for (int i = 0; i < 32; i++)
         {
             x = x.Lift(
-                x,
-                (a, b) =>
+                c2: x,
+                f: (a, b) =>
                 {
-                    Interlocked.Increment(ref calls);
+                    Interlocked.Increment(ref calls.Value);
 
                     return a + b;
                 });
@@ -44,16 +45,16 @@ public sealed class VersionCacheTests
         // The first send unlinks each layer, because nothing listens.
         sourceCellSink.Send(2);
         sourceCellSink.Send(3);
-        calls = 0;
+        calls.Value = 0;
 
         (long first, TimeSpan firstTime) = Read(last);
-        int callsOfTheFirstRead = calls;
+        int callsOfTheFirstRead = calls.Value;
         (long second, TimeSpan secondTime) = Read(last);
 
         await Assert.That(first).IsEqualTo(3L << 32);
         await Assert.That(second).IsEqualTo(first);
         await Assert.That(callsOfTheFirstRead).IsEqualTo(32);
-        await Assert.That(calls).IsEqualTo(32);
+        await Assert.That(calls.Value).IsEqualTo(32);
         await Assert.That(firstTime).IsLessThan(Limit);
         await Assert.That(secondTime).IsLessThan(Limit);
     }
@@ -68,7 +69,7 @@ public sealed class VersionCacheTests
 
         for (int i = 0; i < 46; i++)
         {
-            Cell<long> next = previous.Lift(x, static (a, b) => a + b);
+            Cell<long> next = previous.Lift(c2: x, f: static (a, b) => a + b);
             previous = x;
             x = next;
         }
@@ -92,7 +93,7 @@ public sealed class VersionCacheTests
     {
         CellSink<int> sourceCellSink = Cell.CreateSink(1);
         Cell<int> doubled = sourceCellSink.Map(static v => v * 2);
-        Cell<int> sum = doubled.Lift(sourceCellSink, static (a, b) => a + b);
+        Cell<int> sum = doubled.Lift(c2: sourceCellSink, f: static (a, b) => a + b);
 
         sourceCellSink.Send(2);
         int before = sum.Sample();

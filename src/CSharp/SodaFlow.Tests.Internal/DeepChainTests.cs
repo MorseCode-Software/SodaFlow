@@ -118,7 +118,7 @@ public sealed class DeepChainTests
 
                 for (int i = 0; i < Length; i++)
                 {
-                    chain = chain.Lift(step, static (t, a) => t + a);
+                    chain = chain.Lift(c2: step, f: static (t, a) => t + a);
                 }
 
                 s.Send(1);
@@ -174,8 +174,11 @@ public sealed class DeepChainTests
         await Assert.That(unlinkedAfterTheFirstFiring).IsEquivalentTo([true, true, true, true, true, true]);
         await Assert.That(unlinkedAfterTheThrow).IsEquivalentTo([false, false, false, true, true, true]);
         await Assert.That(chain.Select(IsUnlinked)).IsEquivalentTo([true, true, true, true, true, true]);
+
         await Assert.That(sourceCellSink.Updates().Node.GetListenersCopy().Count)
             .IsEqualTo(linksOfTheSourceAfterTheFirstFiring);
+
+        return;
 
         static bool IsUnlinked(Cell<int> cell) => ((DemandStreamNode<int>)cell.Updates().Node).IsUnlinked;
     }
@@ -183,16 +186,17 @@ public sealed class DeepChainTests
     // Runs the code on a new thread with a small stack, and gives its result or its throw.
     private static T RunOnASmallStack<T>(Func<T> code)
     {
-        T result = default!;
+        // An array of one element holds the result, thus no default value of T is necessary.
+        T[] result = new T[1];
         ExceptionDispatchInfo? failure = null;
 
         Thread thread =
             new(
-                () =>
+                start: () =>
                 {
                     try
                     {
-                        result = code();
+                        result[0] = code();
                     }
                     catch (Exception e)
                     {
@@ -205,6 +209,6 @@ public sealed class DeepChainTests
         thread.Join();
         failure?.Throw();
 
-        return result;
+        return result[0];
     }
 }

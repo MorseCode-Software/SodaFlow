@@ -106,7 +106,7 @@ internal sealed class DemandStreamNode<T> : StreamNode<T>, ILastAction, IDemandN
     IDemandNode? IDemandNode.UnlinkedInputAt(int index) =>
         (index == 0 ? this.FirstAttached : this.MoreAttached?[index - 1]) is Node.Target
         {
-            SourceNode: IDemandNode { IsUnlinked: true } input,
+            SourceNode: IDemandNode { IsUnlinked: true } input
         }
             ? input
             : null;
