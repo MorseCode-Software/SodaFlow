@@ -7,7 +7,6 @@
 ///     uses them. Use them to make new primitives, and to connect to other code. Use them only when
 ///     nothing in <c>Stream</c>, <c>Cell</c> or <c>Behavior</c> is sufficient.
 /// </remarks>
-[<CompilationRepresentation(CompilationRepresentationFlags.ModuleSuffix)>]
 module SodaFlow.FSharp.Operational
 
 open System.Runtime.CompilerServices

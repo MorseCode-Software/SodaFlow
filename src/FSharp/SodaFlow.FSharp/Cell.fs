@@ -11,7 +11,6 @@
 ///     matters most with <c>values</c>, which always fires immediately: a listener attached in a
 ///     subsequent transaction did not get that firing.
 /// </remarks>
-[<CompilationRepresentation(CompilationRepresentationFlags.ModuleSuffix)>]
 module SodaFlow.FSharp.Cell
 
 open System

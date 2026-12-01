@@ -11,7 +11,6 @@ open SodaFlow
 ///     monitors in memory. Keep the handle in a field of the object that listens, and the two go out
 ///     of memory together. It is <c>IDisposable</c>, thus <c>use</c> can keep it and stop it.
 /// </remarks>
-[<CompilationRepresentation(CompilationRepresentationFlags.ModuleSuffix)>]
 module Listener =
     open System.Runtime.CompilerServices
 

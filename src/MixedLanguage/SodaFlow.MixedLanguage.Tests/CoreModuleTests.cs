@@ -43,9 +43,9 @@ public sealed class CoreModuleTests
     }
 
     /// <summary>
-    ///     The F# modules StreamSink, CellSink, BehaviorSink, CellStreamSink, and
-    ///     ForwardReference keep their names. Each C# type of the same name has a
-    ///     type parameter, thus its name in metadata is different.
+    ///     SodaFlow.FSharp also has modules with the names StreamSink, CellSink,
+    ///     BehaviorSink, CellStreamSink, and ForwardReference. In C#, each of these
+    ///     names gives the generic type of the namespace SodaFlow.
     /// </summary>
     [Test]
     public async Task CSharpNamesEachGenericTypeThatHasAnFSharpModuleOfTheSameName()
@@ -66,19 +66,19 @@ public sealed class CoreModuleTests
     }
 
     [Test]
-    public async Task EachFSharpModuleCompilesToAClassWithTheModuleSuffix()
+    public async Task EachFSharpModuleIsAClassInTheNamespaceSodaFlowFSharp()
     {
         Type[] modules =
         [
-            typeof(BehaviorModule),
-            typeof(CellModule),
-            typeof(CollectionsModule),
-            typeof(LazySampleModule),
-            typeof(ListenerModule),
-            typeof(OperationalModule),
-            typeof(StreamModule),
-            typeof(TimeModule),
-            typeof(TransactionModule)
+            typeof(FSharp.Behavior),
+            typeof(FSharp.Cell),
+            typeof(FSharp.Collections),
+            typeof(FSharp.LazySample),
+            typeof(FSharp.Listener),
+            typeof(FSharp.Operational),
+            typeof(FSharp.Stream),
+            typeof(FSharp.Time),
+            typeof(FSharp.Transaction)
         ];
 
         string[] names = [.. modules.Select(static module => $"{module.FullName} in {module.Assembly.GetName().Name}")];
@@ -87,15 +87,15 @@ public sealed class CoreModuleTests
             .IsEquivalentTo(
                 expected:
                 [
-                    "SodaFlow.BehaviorModule in SodaFlow.FSharp",
-                    "SodaFlow.CellModule in SodaFlow.FSharp",
-                    "SodaFlow.CollectionsModule in SodaFlow.FSharp.Collections",
-                    "SodaFlow.LazySampleModule in SodaFlow.FSharp",
-                    "SodaFlow.ListenerModule in SodaFlow.FSharp",
-                    "SodaFlow.OperationalModule in SodaFlow.FSharp",
-                    "SodaFlow.StreamModule in SodaFlow.FSharp",
-                    "SodaFlow.TimeModule in SodaFlow.FSharp",
-                    "SodaFlow.TransactionModule in SodaFlow.FSharp"
+                    "SodaFlow.FSharp.Behavior in SodaFlow.FSharp",
+                    "SodaFlow.FSharp.Cell in SodaFlow.FSharp",
+                    "SodaFlow.FSharp.Collections in SodaFlow.FSharp.Collections",
+                    "SodaFlow.FSharp.LazySample in SodaFlow.FSharp",
+                    "SodaFlow.FSharp.Listener in SodaFlow.FSharp",
+                    "SodaFlow.FSharp.Operational in SodaFlow.FSharp",
+                    "SodaFlow.FSharp.Stream in SodaFlow.FSharp",
+                    "SodaFlow.FSharp.Time in SodaFlow.FSharp",
+                    "SodaFlow.FSharp.Transaction in SodaFlow.FSharp"
                 ],
                 ordering: CollectionOrdering.Matching);
     }

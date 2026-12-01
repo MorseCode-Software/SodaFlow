@@ -18,7 +18,6 @@
 ///         that installs this package does not use it.
 ///     </para>
 /// </remarks>
-[<CompilationRepresentation(CompilationRepresentationFlags.ModuleSuffix)>]
 module SodaFlow.FSharp.Collections
 
 open System

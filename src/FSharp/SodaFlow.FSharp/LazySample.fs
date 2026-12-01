@@ -10,7 +10,6 @@
 ///     <c>map</c>, or one of the <c>lift</c> functions can run more than one time. Thus, it must
 ///     be pure, and it must not send into the graph.
 /// </remarks>
-[<CompilationRepresentation(CompilationRepresentationFlags.ModuleSuffix)>]
 module SodaFlow.FSharp.LazySample
 
 open System

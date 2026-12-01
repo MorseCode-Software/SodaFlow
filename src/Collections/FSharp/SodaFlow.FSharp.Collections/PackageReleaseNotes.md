@@ -13,11 +13,6 @@ which reads the culture of the calling thread at each call. This holds for the s
 built on a thread with one culture and edited from a thread with another could throw on the edit, or list a key twice.
 For the order of a culture, use sortByWith, orderByWith, or thenByWith, with one comparer instance kept in a value.
 
-BREAKING: the module SodaFlow.Collections compiles to the class SodaFlow.CollectionsModule, where it compiled to
-SodaFlow.Collections. F# source does not change. An F# assembly compiled against 2.x must be compiled again, as this
-major version already asks, and C# code that names the module class must use the new name. Thus, a C# project that
-references this package can name the types of the namespace SodaFlow.Collections, where it failed with CS0434.
-
 BREAKING: take and slice throw ArgumentOutOfRangeException for a negative count or offset, through
 SodaFlow.Collections.Core 3.0.0, where before they clamped it to zero and gave an empty or shifted view with nothing
 to show for the error. The takeC and sliceC still clamp, because a throw there would fail whichever transaction moved

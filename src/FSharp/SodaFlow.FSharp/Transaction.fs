@@ -17,7 +17,6 @@
 ///     thread becomes part of the open transaction, and does not get the lock again. Thus, the
 ///     primitives that open their own transactions add no cost in <c>run</c>.
 /// </remarks>
-[<CompilationRepresentation(CompilationRepresentationFlags.ModuleSuffix)>]
 module SodaFlow.FSharp.Transaction
 
 open System
