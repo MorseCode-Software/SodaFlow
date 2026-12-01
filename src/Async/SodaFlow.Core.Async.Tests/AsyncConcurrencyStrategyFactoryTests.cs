@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Threading.Tasks;
@@ -213,7 +214,7 @@ public sealed class AsyncConcurrencyStrategyFactoryTests
         int dictionaryCalls = 0;
         using AsyncItemCancellationSource cancellation = new();
 
-        AsyncMapBase.IStateManager<int> manager =
+        IStateManager<int> manager =
             AsyncConcurrencyStrategyFactory.QueuePerGroup<object, int, int>(
                     getGroup: v =>
                     {
@@ -380,5 +381,22 @@ public sealed class AsyncConcurrencyStrategyFactoryTests
         status2.Dispose();
         l1.Dispose();
         l2.Dispose();
+    }
+
+    // A custom strategy derives from AsyncConcurrencyStrategy<TInput, TState>, and the engine reads
+    // the state manager that only that type makes. The strategy base has no other base class, and
+    // an internal constructor alone. Thus, a type out of this assembly cannot derive from the base
+    // directly.
+    [Test]
+    public async Task OnlyThisAssemblyCanDeriveFromTheStrategyBaseDirectly()
+    {
+        Type strategyBase = typeof(AsyncConcurrencyStrategyBase<int>);
+
+        ConstructorInfo[] constructors =
+            strategyBase.GetConstructors(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+
+        await Assert.That(strategyBase.BaseType).IsEqualTo(typeof(object));
+        await Assert.That(constructors.Length).IsGreaterThan(0);
+        await Assert.That(constructors.All(static c => c.IsAssembly)).IsTrue();
     }
 }
