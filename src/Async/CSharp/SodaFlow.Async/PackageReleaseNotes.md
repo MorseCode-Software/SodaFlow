@@ -83,6 +83,11 @@ public types of the SodaFlow.Async namespace now, where they were protected inte
 before, a strategy outside SodaFlow.Async.Core could not name them in its state type. That package's notes have the
 details.
 
+Fixed, through SodaFlow.Async.Core 6.0.0: an operation that calls Execute before its first await no longer hangs the
+pipeline when such calls nest deep enough to reach the depth limit of the core, 32 levels. The item at that depth stayed
+Running, and each operation above it waited for good. Past that depth, the pipeline now admits the value and ends the
+item on the thread pool, so the inner operation starts on a thread of the pool. That package's notes have the details.
+
 Added: a net8.0 build, beside the net472, net6.0, and netstandard2.0 builds. It compiles the same source. A project on
 .NET 8 or later now takes it in place of the net6.0 build, and a project on .NET 6 or .NET 7 still takes the net6.0
 build.
