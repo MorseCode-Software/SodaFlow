@@ -228,8 +228,10 @@ disposed and then threw, so a second call did nothing and the pipeline stayed li
 1,000 levels deep. At that depth, the pipeline now does the admission, the end of the item, or the disposal on the
 thread pool, where the depth starts again, so a chain of any depth finishes. Past the limit, the inner operation starts
 on a thread of the pool and not on the thread of the call, and an operation that calls Execute with no end does not
-stop: it goes on, 32 levels at a time. Below the limit, nothing changes, and a new transaction at the limit still throws
-for each other caller.
+stop: it goes on, 32 levels at a time. On the pool, the end of an item goes ahead of every admission still waiting
+there, in this pipeline or another, so an operation that calls Execute more than once without awaiting does not leave
+items tracked behind new work. Below the limit, nothing changes, and a new transaction at the limit still throws for
+each other caller.
 
 Fixed: the code that a cancellation runs no longer runs with the transaction lock held. CancellationTokenSource.Cancel
 runs the callbacks registered on the token on the thread that calls it, and a callback that completes an await in an
