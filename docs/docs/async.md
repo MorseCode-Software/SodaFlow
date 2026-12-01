@@ -308,7 +308,11 @@ inner work it started. If you need that, cancel the inner pipeline through its o
 An operation is an `async` method, so it can await the task — and it does not have to worry about
 transactions. An operation starts only after the transaction that started it has finished and
 released its lock, on the same thread, so even the code before its first `await` runs with no
-transaction open, and a call to `Execute` there sends its value at once. `Execute` still accepts a
+transaction open, and a call to `Execute` there sends its value at once. The exception is a deep
+chain of such calls. Each one starts the next operation a level deeper on the same thread, and after
+32 levels the pipeline admits the value on the thread pool instead, so the inner operation starts on
+a pool thread and the chain goes on at any depth. An operation that calls `Execute` with no end
+therefore never stops on its own: it moves to the pool every 32 levels. `Execute` still accepts a
 caller that has a transaction open: it defers the value to a transaction of its own, and the
 pipeline admits it once the caller's transaction ends. The same holds at the other end: when a
 cancellation completes an `await` in the operation, the code after it also runs with no

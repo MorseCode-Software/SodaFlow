@@ -9,6 +9,13 @@ for the key. A view built on a thread with one culture and edited from a thread 
 or list a key twice. For the order of a culture, use the overload that takes sortComparer and keyComparer, with one
 comparer instance kept in a field.
 
+BREAKING: the onEvicted of Map runs after the transaction that evicted the object, with no transaction open,
+through SodaFlow.Collections.Core 3.0.0, where it ran inside that transaction. A transaction that fails evicts no
+object that Items holds. onEvicted can send, and each send is a transaction of its own; at a Dispose a send from it no
+longer joins the transaction of the Dispose. An onEvicted that throws no longer fails the edit: the edit commits, the
+remaining objects are still released, and the exception comes out of the call that made the edit. A Dispose whose
+onEvicted throws releases every object once, and the exception comes out of Dispose.
+
 BREAKING: Take(int) and Slice(int, int) throw ArgumentOutOfRangeException for a negative count or offset, through
 SodaFlow.Collections.Core 3.0.0, where before they clamped it to zero and gave an empty or shifted view with nothing
 to show for the error. The Cell<int> overloads still clamp, because a throw there would fail whichever transaction moved
