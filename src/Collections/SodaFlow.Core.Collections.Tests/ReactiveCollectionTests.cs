@@ -429,7 +429,7 @@ public sealed class ReactiveCollectionTests
         // read a constraint.
         ReactiveCollection<int, SelfKeyedItemIdentity, ItemState> collection =
             ReactiveCollection.Create(
-                initialEntries:
+                initialItems:
                 [
                     TestUtil.SelfKeyedItem(number: 1, name: "one", score: 10),
                     TestUtil.SelfKeyedItem(number: 2, name: "two", score: 20)
@@ -460,7 +460,7 @@ public sealed class ReactiveCollectionTests
         StreamSink<CollectionEdit<int, SelfKeyedItemIdentity, ItemState>> edits =
             Stream.CreateSink<CollectionEdit<int, SelfKeyedItemIdentity, ItemState>>();
 
-        CellSink<IEnumerable<Item<SelfKeyedItemIdentity, ItemState>>> initialEntries =
+        CellSink<IEnumerable<Item<SelfKeyedItemIdentity, ItemState>>> initialItems =
             Cell.CreateSink<IEnumerable<Item<SelfKeyedItemIdentity, ItemState>>>(
                 [TestUtil.SelfKeyedItem(number: 1, name: "one", score: 10)]);
 
@@ -468,9 +468,9 @@ public sealed class ReactiveCollectionTests
             Transaction.Run(() =>
             {
                 ReactiveCollection<int, SelfKeyedItemIdentity, ItemState> built =
-                    ReactiveCollection.Create(initialEntries: initialEntries, edits);
+                    ReactiveCollection.Create(initialItems: initialItems, edits);
 
-                initialEntries.Send(
+                initialItems.Send(
                 [
                     TestUtil.SelfKeyedItem(number: 1, name: "one", score: 10),
                     TestUtil.SelfKeyedItem(number: 2, name: "two", score: 20)
@@ -482,7 +482,7 @@ public sealed class ReactiveCollectionTests
         await Assert.That(TestUtil.Keys(collection.KeysCell.Sample()))
             .IsEquivalentTo(expected: [1, 2], ordering: CollectionOrdering.Matching);
 
-        initialEntries.Send([TestUtil.SelfKeyedItem(number: 9, name: "nine", score: 90)]);
+        initialItems.Send([TestUtil.SelfKeyedItem(number: 9, name: "nine", score: 90)]);
 
         edits.Send(
             CollectionEdit<int, SelfKeyedItemIdentity, ItemState>.Add(

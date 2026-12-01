@@ -531,17 +531,17 @@ public static class ReactiveCollection
     /// <typeparam name="TKey">The type of the keys.</typeparam>
     /// <typeparam name="TIdentity">The type of the immutable part of an item.</typeparam>
     /// <typeparam name="TState">The type of the mutable part of an item.</typeparam>
-    /// <param name="initialEntries">The collection's initial contents.</param>
+    /// <param name="initialItems">The collection's initial contents.</param>
     /// <param name="editStreams">Each stream that edits the collection.</param>
     /// <returns>The collection.</returns>
     public static ReactiveCollection<TKey, TIdentity, TState> Create<TKey, TIdentity, TState>(
-        IEnumerable<Item<TIdentity, TState>> initialEntries,
+        IEnumerable<Item<TIdentity, TState>> initialItems,
         params Stream<CollectionEdit<TKey, TIdentity, TState>>[] editStreams)
         where TKey : notnull
         where TIdentity : IIdentity<TKey> =>
         ReactiveCollection<TKey, TIdentity, TState>.Create(
             keySelector: static identity => identity.Key,
-            initialItems: initialEntries,
+            initialItems: initialItems,
             editStreams: editStreams);
 
     /// <summary>
@@ -553,19 +553,19 @@ public static class ReactiveCollection
     /// <typeparam name="TIdentity">The type of the immutable part of an item.</typeparam>
     /// <typeparam name="TState">The type of the mutable part of an item.</typeparam>
     /// <param name="keyEqualityComparer">The equality comparer for keys.</param>
-    /// <param name="initialEntries">The collection's initial contents.</param>
+    /// <param name="initialItems">The collection's initial contents.</param>
     /// <param name="editStreams">Each stream that edits the collection.</param>
     /// <returns>The collection.</returns>
     public static ReactiveCollection<TKey, TIdentity, TState> Create<TKey, TIdentity, TState>(
         IEqualityComparer<TKey> keyEqualityComparer,
-        IEnumerable<Item<TIdentity, TState>> initialEntries,
+        IEnumerable<Item<TIdentity, TState>> initialItems,
         params Stream<CollectionEdit<TKey, TIdentity, TState>>[] editStreams)
         where TKey : notnull
         where TIdentity : IIdentity<TKey> =>
         ReactiveCollection<TKey, TIdentity, TState>.Create(
             keySelector: static identity => identity.Key,
             keyEqualityComparer: keyEqualityComparer,
-            initialItems: initialEntries,
+            initialItems: initialItems,
             editStreams: editStreams);
 
     /// <summary>
@@ -575,17 +575,17 @@ public static class ReactiveCollection
     /// <typeparam name="TKey">The type of the keys.</typeparam>
     /// <typeparam name="TIdentity">The type of the immutable part of an item.</typeparam>
     /// <typeparam name="TState">The type of the mutable part of an item.</typeparam>
-    /// <param name="initialEntries">The collection's initial contents, sampled lazily.</param>
+    /// <param name="initialItems">The collection's initial contents, sampled lazily.</param>
     /// <param name="editStreams">Each stream that edits the collection.</param>
     /// <returns>The collection.</returns>
     public static ReactiveCollection<TKey, TIdentity, TState> Create<TKey, TIdentity, TState>(
-        Cell<IEnumerable<Item<TIdentity, TState>>> initialEntries,
+        Cell<IEnumerable<Item<TIdentity, TState>>> initialItems,
         params Stream<CollectionEdit<TKey, TIdentity, TState>>[] editStreams)
         where TKey : notnull
         where TIdentity : IIdentity<TKey> =>
         ReactiveCollection<TKey, TIdentity, TState>.Create(
             keySelector: static identity => identity.Key,
-            initialItems: initialEntries,
+            initialItems: initialItems,
             editStreams: editStreams);
 
     /// <summary>
@@ -597,18 +597,18 @@ public static class ReactiveCollection
     /// <typeparam name="TIdentity">The type of the immutable part of an item.</typeparam>
     /// <typeparam name="TState">The type of the mutable part of an item.</typeparam>
     /// <param name="keyEqualityComparer">The equality comparer for keys.</param>
-    /// <param name="initialEntries">The collection's initial contents, sampled lazily.</param>
+    /// <param name="initialItems">The collection's initial contents, sampled lazily.</param>
     /// <param name="editStreams">Each stream that edits the collection.</param>
     /// <returns>The collection.</returns>
     public static ReactiveCollection<TKey, TIdentity, TState> Create<TKey, TIdentity, TState>(
         IEqualityComparer<TKey> keyEqualityComparer,
-        Cell<IEnumerable<Item<TIdentity, TState>>> initialEntries,
+        Cell<IEnumerable<Item<TIdentity, TState>>> initialItems,
         params Stream<CollectionEdit<TKey, TIdentity, TState>>[] editStreams)
         where TKey : notnull
         where TIdentity : IIdentity<TKey> =>
         ReactiveCollection<TKey, TIdentity, TState>.Create(
             keySelector: static identity => identity.Key,
             keyEqualityComparer: keyEqualityComparer,
-            initialItems: initialEntries,
+            initialItems: initialItems,
             editStreams: editStreams);
 }
