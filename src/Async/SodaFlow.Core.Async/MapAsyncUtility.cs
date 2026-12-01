@@ -266,7 +266,7 @@ public sealed class ResultFactory<TResult>
 }
 
 /// <summary>
-///     The status of a MapAsync pipeline. It tells whether an operation runs, and
+///     The status of a MapAsync pipeline. It tells if an operation runs, and
 ///     gives each input value that the pipeline tracks now with the status of that
 ///     value. It is also the only handle to stop the pipeline. See
 ///     <see cref="AsyncMapStatus.Dispose" />. This type adds <see cref="Items" />
@@ -442,8 +442,8 @@ public sealed class AsyncMapStatus<TInput, TResult> : AsyncMapStatus<TInput>
 
 /// <summary>
 ///     The status of a MapAsync pipeline, without the part that the input type
-///     decides. It tells whether an operation runs, and it is the only handle
-///     to stop the pipeline. See <see cref="Dispose" />. A caller that does not
+///     decides. It tells if an operation runs, and it is the only handle to
+///     stop the pipeline. See <see cref="Dispose" />. A caller that does not
 ///     read <see cref="AsyncMapStatus{TInput}.Items" /> can hold this type and
 ///     does not have to name the input type. <see cref="AsyncMapStatus{TInput}" />
 ///     is the type that MapAsync returns.
@@ -1591,8 +1591,8 @@ public abstract class AsyncConcurrencyStrategyBase<TInput>
 ///     <see cref="CreateState" /> makes the first state for each MapAsync call.
 ///     Thus, more than one MapAsync call can use the same strategy instance
 ///     safely, at the same time. The execution engine of a MapAsync call holds
-///     the <typeparamref name="TState" /> of each call, and it is the only
-///     code that gives that state back to the strategy. <see cref="Admit" /> and
+///     the <typeparamref name="TState" /> of each call. It is the only code that
+///     gives that state back to the strategy. <see cref="Admit" /> and
 ///     <see cref="OnCompleted" /> cannot use the result sink, the error sink, or a
 ///     Task, and cannot start a Task. The two methods give a description of the
 ///     necessary operations, and the execution engine does them. The one
