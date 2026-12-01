@@ -28,6 +28,11 @@ IReadOnlyList<AsyncItem<TInput>>, so code that reads the list compiles as it is,
 cell has to change. A foreach on a variable of the snapshot type allocates nothing. An update of the queue that no code
 reads no longer copies the list. The notes of SodaFlow.Async.Core have the details.
 
+Fixed, through SodaFlow.Async.Core 6.0.0: a custom strategy that calls Cancel() on an item with the Queued status ends
+that item. Before, the item stayed in Items with the Queued status, OnCanceled did not run for it, and the Task of its
+Execute call did not end before the disposal of the pipeline. A strategy can read the new IsCancelRequested of an item
+to ignore an item that it canceled.
+
 Added: cancelMatchingComparer, an optional IEqualityComparer<TInput> as the last parameter of each MapAsync overload. It
 decides which tracked operations a send of cancelMatching cancels, where before the pipeline always compared with
 EqualityComparer<TInput>.Default: StringComparer.OrdinalIgnoreCase for a query string, or a comparer on the key of a

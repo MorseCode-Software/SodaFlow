@@ -219,6 +219,10 @@ The compiler does not find these. Read each, and look for the code that it descr
 - **A posted action that throws** (`Transaction.Post`) delivers none of its sends, and the posted
   actions after it still run. When more than one throws, the exceptions come out together in one
   `AggregateException`, in the order of the posts.
+- **A custom strategy that calls `Cancel()` on a queued item** ends that item, in a transaction
+  after the one of the cancel. The item leaves `Items`, `OnCanceled` runs for it, and the `Task`
+  of its `Execute` call ends. Before, the cancel only marked the item, and it stayed queued. To
+  ignore an item that the strategy canceled, read its new `IsCancelRequested`.
 - **`Take` and `Slice` of a collection** throw `ArgumentOutOfRangeException` for a negative count
   or offset, where they gave an empty page. The overloads that take a `Cell<int>`, and F#
   `takeC` and `sliceC`, still give an empty page.

@@ -76,6 +76,19 @@ item, because their constructors stay internal. A strategy that names the types 
 AsyncMapBase could, compiles the same. One that wrote AsyncMapBase.AsyncQueuedItem<T>, or the same for another of the
 types, drops the AsyncMapBase qualifier.
 
+Fixed: AsyncQueuedItem.Cancel() on an item with the Queued status ends the item, as its documentation said and as a
+cancellation stream does. The cancel only marked the item: it stayed in Items with the Queued status and in the list
+that each method of the strategy gets, OnCanceled did not run for it, and the Task of its Execute call did not end
+before the disposal of the pipeline. A strategy that refused each value, the documented way, left one entry in the
+queue for each one. Now the item ends in a transaction after the transaction of the cancel, and the Queued items that
+one call of a strategy cancels go to one OnCanceled call. A cancel of a Queued item with no transaction open ends the
+item in a transaction that the call opens. The Task of a refused Execute value now ends at the commit of that end,
+which is after the transaction of the admission.
+
+Added: AsyncQueuedItem.IsCancelRequested, which is true when a cancellation holds the item: one that committed, or one
+that the open transaction asked for. A strategy that reads the tracked items uses it to ignore an item that it
+canceled, such as an item with the Running status whose operation did not stop yet.
+
 Changed: an operation now starts after the transaction that started it has released the transaction lock, on the same
 thread. Before, the code of an operation up to its first await ran inside that transaction, which holds the lock that
 every thread needs to start a transaction. Slow synchronous work there stalled every thread's transactions for as long
