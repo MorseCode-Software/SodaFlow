@@ -1146,22 +1146,16 @@ FilePath PackageFileOf(string packageId)
 
 // The dependencies that the nuspec of a package declares, each with the lowest version of its
 // range. Each target framework has its own group, thus a dependency can occur more than once.
-List<(string Id, string Version)> DependenciesOf(FilePath package)
-{
-    using var archive = ZipFile.OpenRead(package.FullPath);
-    var nuspec = archive.Entries.Single(entry =>
-        !entry.FullName.Contains('/') && entry.FullName.EndsWith(".nuspec", StringComparison.OrdinalIgnoreCase));
-
-    using var stream = nuspec.Open();
-    return XDocument.Load(stream)
+List<(string Id, string Version)> DependenciesOf(FilePath package) =>
+    NuspecOf(package)
         .Descendants()
         .Where(element => element.Name.LocalName == "dependency")
         .Select(element => (
-            Id: element.Attribute("id")?.Value ?? throw new Exception($"A dependency in {nuspec.FullName} has no id."),
+            Id: element.Attribute("id")?.Value
+                ?? throw new Exception($"A dependency in {package.GetFilename()} has no id."),
             Version: LowestVersionOf(element.Attribute("version")?.Value ?? string.Empty)))
         .Distinct()
         .ToList();
-}
 
 // The lowest version that a NuGet range accepts. A version with no brackets is the lowest version. A
 // range with no lowest version, or one that does not include it, has no one version to look for.
@@ -1381,6 +1375,359 @@ Task("Publish")
             Source = nugetSource,
             SkipDuplicate = true,
         });
+});
+
+// A GitHub Release for each release tag. The publish job makes the release of its tag after the push to
+// nuget.org, and Backfill-GitHub-Releases makes the releases of the tags that came before this.
+//
+// The release that GitHub marks "Latest" is the newest stable release of the SodaFlow package. The 13
+// packages release on their own schedules, thus the newest release of any package is often a core
+// package or an add-on that few readers look for. SodaFlow is the package that the getting-started page
+// installs, and the package that most readers want to see. Each other release is not marked. A patch of an
+// earlier major of SodaFlow would also take the mark. No branch for such a patch exists.
+const string LatestReleasePackageId = "SodaFlow";
+
+// The title, the text, and the kind of one GitHub Release.
+sealed record GitHubReleasePlan(string Tag, string Title, string Notes, bool Prerelease, bool Latest);
+
+// The nuspec of a package file.
+XDocument NuspecOf(FilePath package)
+{
+    using var archive = ZipFile.OpenRead(package.FullPath);
+    var nuspec = archive.Entries.Single(entry =>
+        !entry.FullName.Contains('/') && entry.FullName.EndsWith(".nuspec", StringComparison.OrdinalIgnoreCase));
+
+    using var stream = nuspec.Open();
+    return XDocument.Load(stream);
+}
+
+// The value of a metadata element of a nuspec, such as version or releaseNotes. The nuspec has a
+// namespace, thus the match is on the local name.
+string NuspecValue(XDocument nuspec, string name) =>
+    nuspec.Descendants().FirstOrDefault(element => element.Name.LocalName == name)?.Value
+    ?? throw new Exception($"The nuspec has no {name} element.");
+
+// The section of one version in a PackageReleaseNotes.md file, or null when the file has no such section.
+// The rule is the rule of the pack in src/Directory.Build.props: a section starts at a line that holds
+// only its version, and stops before the next such line. The text starts with the line of the version,
+// as the notes in a package do.
+string NotesSectionOf(FilePath notesFile, string version)
+{
+    var lines = System.IO.File.ReadAllText(notesFile.FullPath).Replace("\r\n", "\n").Split('\n');
+    var isVersionLine = new System.Text.RegularExpressions.Regex(@"^[0-9]+\.[0-9]+\.[0-9]+[ \t]*$");
+
+    var start = Array.FindIndex(lines, line => line.TrimEnd() == version);
+    if (start < 0)
+    {
+        return null;
+    }
+
+    var end = Array.FindIndex(lines, start + 1, line => isVersionLine.IsMatch(line));
+    return string.Join("\n", lines.Skip(start).Take((end < 0 ? lines.Length : end) - start)).TrimEnd();
+}
+
+// True when a version has a prerelease label, such as 4.0.0-rc.1.
+bool IsPrerelease(string version) => version.Split('+')[0].Contains('-');
+
+// Runs gh, and gives its exit code and its output. gh takes the repository from GH_REPO, or else from
+// the remote of the checkout, and the token from GH_TOKEN, or else from its own login. The calls go to
+// the REST API of GitHub through gh api, and {owner}/{repo} in a path is the repository that gh takes.
+(int ExitCode, string Output) Gh(ProcessArgumentBuilder arguments)
+{
+    var exitCode = StartProcess(
+        "gh",
+        new ProcessSettings
+        {
+            Arguments = arguments,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+        },
+        out var output,
+        out var error);
+
+    return (exitCode, string.Join(Environment.NewLine, output.Concat(error)));
+}
+
+// True when a GET of a path of the REST API finds what it names, and false for HTTP 404. Each other
+// failure throws, thus a failure of the login does not look like a missing release or tag.
+bool GitHubHas(string path)
+{
+    var (exitCode, output) = Gh(new ProcessArgumentBuilder().Append("api").AppendQuoted(path));
+    if (exitCode == 0)
+    {
+        return true;
+    }
+
+    if (output.Contains("(HTTP 404)", StringComparison.Ordinal))
+    {
+        return false;
+    }
+
+    throw new Exception($"gh api {path} failed with exit code {exitCode}:{Environment.NewLine}{output}");
+}
+
+bool GitHubReleaseExists(string tag) => GitHubHas($"repos/{{owner}}/{{repo}}/releases/tags/{tag}");
+
+// Makes the release of a plan. The tag must already be on GitHub: for a tag that is not there, the API
+// makes a new tag on the default branch, and that tag would name the wrong commit. The text goes through
+// a file, because a command line has a limit on its length.
+void CreateGitHubRelease(GitHubReleasePlan plan)
+{
+    if (!GitHubHas($"repos/{{owner}}/{{repo}}/git/ref/tags/{plan.Tag}"))
+    {
+        throw new Exception($"Tag '{plan.Tag}' is not on GitHub, thus its release is not made.");
+    }
+
+    var notesFile = System.IO.Path.GetTempFileName();
+    try
+    {
+        System.IO.File.WriteAllText(notesFile, plan.Notes + "\n");
+
+        // -f sends a value as a string, and -F converts true and false to JSON booleans. make_latest is a
+        // string in the API, and prerelease is a boolean. -F with @ reads the value of body from the file.
+        var (exitCode, output) = Gh(new ProcessArgumentBuilder()
+            .Append("api").Append("--method").Append("POST").AppendQuoted("repos/{owner}/{repo}/releases")
+            .Append("-f").AppendQuoted($"tag_name={plan.Tag}")
+            .Append("-f").AppendQuoted($"name={plan.Title}")
+            .Append("-F").AppendQuoted($"body=@{notesFile}")
+            .Append("-F").Append(plan.Prerelease ? "prerelease=true" : "prerelease=false")
+            .Append("-f").Append(plan.Latest ? "make_latest=true" : "make_latest=false")
+            .Append("--silent"));
+        if (exitCode != 0)
+        {
+            throw new Exception(
+                $"The release of tag '{plan.Tag}' was not made. gh api exited with {exitCode}:" +
+                Environment.NewLine + output);
+        }
+    }
+    finally
+    {
+        System.IO.File.Delete(notesFile);
+    }
+}
+
+void WritePlan(GitHubReleasePlan plan) =>
+    Information(
+        "{0}: \"{1}\", {2}{3}, {4} characters of notes",
+        plan.Tag,
+        plan.Title,
+        plan.Prerelease ? "prerelease" : "release",
+        plan.Latest ? ", marked Latest" : string.Empty,
+        plan.Notes.Length);
+
+// The release of the tag of this tag build, after Publish pushed its package. The text is the
+// releaseNotes of the nuspec in the package that Publish pushed, thus the release and the package
+// cannot have different notes. A run again finds the release, and does not fail.
+//
+// Only a tag build makes the release. With --tag on a machine, this task shows the release that it
+// would make, and makes nothing, as Publish pushes only to a folder there.
+Task("Create-GitHub-Release")
+    .Description("Makes the GitHub Release of the tag that this build publishes, from the notes in its package.")
+    .Does(() =>
+{
+    var tag = ReleaseTag();
+    if (string.IsNullOrEmpty(tag))
+    {
+        Information("Not a tag build, and no --tag was given - no release to make.");
+        return;
+    }
+
+    var packages = PackagesByPrefix();
+    var (packageId, _) = PackageOfTag(tag, packages);
+    var prefix = PrefixesOf(tag, packages.Keys).Single();
+    var nuspec = NuspecOf(PackageFileOf(packageId));
+    var version = NuspecValue(nuspec, "version");
+
+    // The version of the tag and the version of the package must agree, or the release names a version
+    // that its text does not describe.
+    if (tag.Substring(prefix.Length) != version)
+    {
+        throw new Exception(
+            $"Tag '{tag}' names version {tag.Substring(prefix.Length)}, and the {packageId} package in " +
+            $"artifacts has version {version}.");
+    }
+
+    var prerelease = IsPrerelease(version);
+    var plan = new GitHubReleasePlan(
+        Tag: tag,
+        Title: $"{packageId} {version}",
+        Notes: NuspecValue(nuspec, "releaseNotes").Replace("\r\n", "\n").Trim(),
+        Prerelease: prerelease,
+        Latest: packageId == LatestReleasePackageId && !prerelease);
+
+    if (!IsTagBuild())
+    {
+        Information("--tag rehearses a release, and a rehearsal makes no GitHub Release. It would make:");
+        WritePlan(plan);
+        return;
+    }
+
+    if (string.IsNullOrEmpty(EnvironmentVariable("GH_TOKEN")))
+    {
+        throw new Exception(
+            "GH_TOKEN is not set. The Create GitHub Release step in .github/workflows/build.yml gives it the " +
+            "token of the run, which needs contents: write.");
+    }
+
+    if (GitHubReleaseExists(tag))
+    {
+        Information("The release of tag '{0}' is already on GitHub - nothing to make.", tag);
+        return;
+    }
+
+    WritePlan(plan);
+    CreateGitHubRelease(plan);
+    Information("Made the release of tag '{0}'.", tag);
+});
+
+// The releases of the tags that are on GitHub from before the publish job made releases. The owner runs
+// it one time, on a machine with gh logged in. It lists what it would make, and makes nothing, unless
+// --create=true is given. The "How to release" section of CONTRIBUTING.md gives the commands.
+//
+// The text of each release is the section of its version in the PackageReleaseNotes.md of its package,
+// in this checkout, found with the rule of the pack. A tag whose version has no section is listed, and
+// gets no release, because an empty release says less than no release.
+//
+// The releases are made in the order of the dates of their tags, thus the list of releases on GitHub
+// shows them in the order of the tags. The newest stable release of SodaFlow is marked Latest, and it is
+// made last, as a release of a new tag is.
+Task("Backfill-GitHub-Releases")
+    .Description("Lists, or with --create=true makes, the GitHub Releases of the release tags on the remote.")
+    .Does(() =>
+{
+    var create = Argument("create", false);
+    var remote = Argument("remote", "origin");
+
+    // The tags on the remote, because a release attaches to a tag there.
+    var exitCode = StartProcess(
+        "git",
+        new ProcessSettings
+        {
+            Arguments = new ProcessArgumentBuilder().Append("ls-remote").Append("--tags").AppendQuoted(remote),
+            RedirectStandardOutput = true,
+        },
+        out var refs);
+    if (exitCode != 0)
+    {
+        throw new Exception($"git ls-remote --tags {remote} failed with exit code {exitCode}.");
+    }
+
+    var remoteTags = refs
+        .Select(line => line.Split('\t').Last())
+        .Where(name =>
+            name.StartsWith("refs/tags/", StringComparison.Ordinal) && !name.EndsWith("^{}", StringComparison.Ordinal))
+        .Select(name => name.Substring("refs/tags/".Length))
+        .ToHashSet(StringComparer.Ordinal);
+
+    // The local tags give the dates. A tag that is on the remote and not here stops the run, because its
+    // place in the order is not known.
+    exitCode = StartProcess(
+        "git",
+        new ProcessSettings
+        {
+            Arguments = new ProcessArgumentBuilder()
+                .Append("for-each-ref").Append("refs/tags")
+                .Append("--sort=creatordate").Append("--format=%(refname:short)"),
+            RedirectStandardOutput = true,
+        },
+        out var localTags);
+    if (exitCode != 0)
+    {
+        throw new Exception($"git for-each-ref failed with exit code {exitCode}.");
+    }
+
+    var ordered = localTags.Where(remoteTags.Contains).ToList();
+    var notFetched = remoteTags.Except(ordered).OrderBy(tag => tag, StringComparer.Ordinal).ToList();
+    if (notFetched.Count > 0)
+    {
+        throw new Exception(
+            $"These tags are on {remote} and not in this clone: {string.Join(", ", notFetched)}. " +
+            $"Run git fetch --tags {remote}, and run this again.");
+    }
+
+    var packages = PackagesByPrefix();
+    var plans = new List<GitHubReleasePlan>();
+    var noPackage = new List<string>();
+    var noSection = new List<string>();
+    foreach (var tag in ordered)
+    {
+        var prefixes = PrefixesOf(tag, packages.Keys);
+        if (prefixes.Count != 1)
+        {
+            noPackage.Add(tag);
+            continue;
+        }
+
+        var (packageId, project) = packages[prefixes[0]];
+        var version = tag.Substring(prefixes[0].Length);
+        var notes = NotesSectionOf(project.GetDirectory().CombineWithFilePath("PackageReleaseNotes.md"), version);
+        if (notes == null)
+        {
+            noSection.Add(tag);
+            continue;
+        }
+
+        plans.Add(new GitHubReleasePlan(tag, $"{packageId} {version}", notes, IsPrerelease(version), Latest: false));
+    }
+
+    // The newest stable release of SodaFlow is marked Latest, and goes last.
+    var latest = plans
+        .Where(plan =>
+            plan.Title.StartsWith(LatestReleasePackageId + " ", StringComparison.Ordinal) && !plan.Prerelease)
+        .OrderByDescending(plan => Version.Parse(plan.Title.Substring(LatestReleasePackageId.Length + 1)))
+        .FirstOrDefault();
+    if (latest != null)
+    {
+        plans.Remove(latest);
+        plans.Add(latest with { Latest = true });
+    }
+
+    foreach (var plan in plans)
+    {
+        WritePlan(plan);
+    }
+
+    foreach (var tag in noPackage)
+    {
+        Warning("{0}: names no package of this repository - no release.", tag);
+    }
+
+    foreach (var tag in noSection)
+    {
+        Warning("{0}: the notes of its package have no section for its version - no release.", tag);
+    }
+
+    Information(
+        "{0} tags on {1}: {2} releases to make, {3} of them prereleases; {4} tags with no section; " +
+        "{5} tags that name no package.",
+        ordered.Count,
+        remote,
+        plans.Count,
+        plans.Count(plan => plan.Prerelease),
+        noSection.Count,
+        noPackage.Count);
+
+    if (!create)
+    {
+        Information("Nothing was made. Give --create=true to make the releases above.");
+        return;
+    }
+
+    var made = 0;
+    foreach (var plan in plans)
+    {
+        if (GitHubReleaseExists(plan.Tag))
+        {
+            Information("{0}: already on GitHub - skipped.", plan.Tag);
+            continue;
+        }
+
+        CreateGitHubRelease(plan);
+        made++;
+        Information("{0}: made.", plan.Tag);
+    }
+
+    Information("Made {0} releases.", made);
 });
 
 // Inspect-Code depends on Build, which is the truth, rather than being chained behind Pack the way
