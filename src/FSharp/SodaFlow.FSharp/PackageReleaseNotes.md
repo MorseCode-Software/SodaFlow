@@ -35,6 +35,10 @@ one per test, taxed every later transaction for the life of the process. Disposi
 and ends the thread, and after that Time does not move and no alarm fires. A custom ITimerSystemImplementation<'T>
 needs a Stop, which can be empty for a clock a test moves by hand.
 
+BREAKING: ITimer is ITimerHandle, as in the C# package. A clock that implements ITimerSystemImplementation<'T> renames
+the return type of SetTimer, in the same change as its Stop. A clock derived from TimerSystemImplementationBase<'T>
+changes only where it names the handle, and a caller that only uses ITimerSystem<'T> never sees the type.
+
 BREAKING: Time updates when the clock moves and holds its value otherwise. The hook that runs at the start of each
 transaction sent the clock's reading to Time every time, so a listener on Operational.updates on Time ran once per
 transaction in the process, with the value Time already held whenever the clock had not moved, which a clock a test
@@ -63,8 +67,8 @@ implementation's lock when no timer is set. A clock that moved makes the hook se
 allocates. The C# notes have the measurement; the F# hook has the same shape.
 
 BREAKING: SimpleTimer<'T> is no longer public. It is the handle that TimerSystemImplementationBase<'T> gives from
-SetTimer, and every caller already reached it as an ITimer. Its documentation said not to make one, and nothing outside
-the package could make one that fires. The C# package's equivalent was always private.
+SetTimer, and every caller already reached it as an ITimerHandle. Its documentation said not to make one, and nothing
+outside the package could make one that fires. The C# package's equivalent was always private.
 
 The timer system is now the one in SodaFlow.Core, which the C# package uses too: TimerSystem, the scheduling in
 TimerSystemImplementationBase, and the three clocks. Before, this package had its own copy of each, and the two copies

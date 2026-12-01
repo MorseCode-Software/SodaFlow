@@ -281,7 +281,7 @@ internal sealed class ManualClock : ITimerSystemImplementation<double>
     {
     }
 
-    public ITimer SetTimer(double time, Action callback)
+    public ITimerHandle SetTimer(double time, Action callback)
     {
         ManualTimer timer = new ManualTimer(time, callback);
         this.timers.Add(timer);
@@ -306,8 +306,8 @@ internal sealed class ManualClock : ITimerSystemImplementation<double>
         this.RunTimersTo(now);
     }
 
-    // ITimer is an IDisposable, and disposing one cancels it.
-    private sealed class ManualTimer(double time, Action callback) : ITimer
+    // ITimerHandle is an IDisposable, and disposing one cancels it.
+    private sealed class ManualTimer(double time, Action callback) : ITimerHandle
     {
         public double Time { get; } = time;
 
