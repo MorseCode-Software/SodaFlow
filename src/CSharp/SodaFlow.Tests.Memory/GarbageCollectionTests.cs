@@ -562,6 +562,42 @@ public sealed class GarbageCollectionTests
         await Assert.That(await next).IsEqualTo(10);
     }
 
+    // A chain of merges over more roots than one set opens holds its roots in sets of sets.
+    // The root that lives is in the deepest set, in a middle one, or in the last one.
+    [Test]
+    [Arguments(0)]
+    [Arguments(MergesInALongChain / 2)]
+    [Arguments(MergesInALongChain - 1)]
+    public async Task AWaitOnALongChainOfMergesOutlivesEachRootButOne(int keptIndex)
+    {
+        StreamSink<int> kept = Stream.CreateSink<int>();
+
+        Task<int> next = CreateALongChainOfMergesWithOneKeptRoot(kept: kept, keptIndex: keptIndex);
+
+        Collect();
+        kept.Send(10);
+
+        await Assert.That(next.IsCompleted)
+            .IsTrue()
+            .Because("the root that lives should hold the wait, at each depth of the sets of the chain");
+
+        await Assert.That(await next).IsEqualTo(10);
+    }
+
+    [Test]
+    public async Task ACanceledWaitOnALongChainOfMergesLeavesEveryRoot()
+    {
+        StreamSink<int>[] roots = [.. Enumerable.Range(start: 0, count: MergesInALongChain).Select(static _ => Stream.CreateSink<int>())];
+
+        WeakReference merged = CreateWaitOnALongChainOfMergesAndCancel(roots);
+
+        await Assert.That(await IsCollectedSoon(merged))
+            .IsTrue()
+            .Because("no root should hold a wait after a cancellation, at each depth of the sets of the chain");
+
+        GC.KeepAlive(roots);
+    }
+
     [Test]
     public async Task AWaitOnASwitchOutlivesTheOuterRoot()
     {
@@ -1154,6 +1190,39 @@ public sealed class GarbageCollectionTests
     {
         StreamSink<int> dropped = Stream.CreateSink<int>();
         return dropped.OrElse(kept).ListenOnceAsync();
+    }
+
+    // More roots than three sets at the limit hold, thus the sets of the chain nest three deep.
+    private const int MergesInALongChain = 100;
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static Task<int> CreateALongChainOfMergesWithOneKeptRoot(Stream<int> kept, int keptIndex)
+    {
+        Stream<int> merged = keptIndex == 0 ? kept : Stream.CreateSink<int>();
+
+        for (int index = 1; index < MergesInALongChain; index++)
+        {
+            merged = merged.OrElse(index == keptIndex ? kept : Stream.CreateSink<int>());
+        }
+
+        return merged.ListenOnceAsync();
+    }
+
+    // ReSharper disable once SuggestBaseTypeForParameter - CA1859 asks for the array, which the one caller gives.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static WeakReference CreateWaitOnALongChainOfMergesAndCancel(StreamSink<int>[] roots)
+    {
+        using CancellationTokenSource cts = new();
+        Stream<int> merged = roots[0];
+
+        for (int index = 1; index < roots.Length; index++)
+        {
+            merged = merged.OrElse(roots[index]);
+        }
+
+        _ = merged.ListenOnceAsync(cts.Token);
+        cts.Cancel();
+        return new WeakReference(merged);
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]

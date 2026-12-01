@@ -48,6 +48,7 @@
         <Compile Include="CellTests.cs"/>
         <Compile Include="DemandLinkingTests.cs"/>
         <Compile Include="GenerationalRegistryTests.cs"/>
+        <Compile Include="KeepListenersAliveCombineTests.cs"/>
         <Compile Include="LastPhaseTests.cs"/>
         <Compile Include="LazySampleTests.cs"/>
         <Compile Include="ListenOnceTests.cs"/>
