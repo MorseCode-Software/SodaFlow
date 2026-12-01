@@ -73,6 +73,13 @@ handlers, timers, and network callbacks; everything downstream stays pure.
 The `Snapshot` family is the workhorse. `Gate` is `Snapshot` plus `Filter`; `MapTo` is `Map`
 with a constant. Reach for the specific one — it reads better and does less work.
 
+`Snapshot`, `SnapshotLatest`, and `Gate` also take a `Behavior<T>` wherever the table shows a cell.
+In C# that form is an overload with `Behavior<T>` in place of `Cell<T>`, and its parameters have
+their own names. In F# it is the function or shorthand whose name ends in `B`, such as
+`snapshotB`, `snapshotLatestB`, and `gateB`. A cell is a behavior, so the behavior form also takes
+a cell, and the two forms give the same stream. Which one you call matters only when you name the
+argument.
+
 `Snapshot` sees the value a cell had *before* the current transaction, which is what lets a loop
 read its own last state. When a change of one cell should read another cell *after* the same
 change, use `SnapshotLatest`: `c1.Values().SnapshotLatest(c2, f)` fires only when `c1` changes,
