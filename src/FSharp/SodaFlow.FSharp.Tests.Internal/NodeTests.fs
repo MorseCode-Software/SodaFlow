@@ -1,4 +1,4 @@
-module SodaFlow.Tests.Internal.Node
+module SodaFlow.FSharp.Tests.Internal.Node
 
 open SodaFlow
 open SodaFlow.Tests

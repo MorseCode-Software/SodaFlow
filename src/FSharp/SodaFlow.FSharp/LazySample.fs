@@ -10,10 +10,11 @@
 ///     <c>map</c>, or one of the <c>lift</c> functions can run more than one time. Thus, it must
 ///     be pure, and it must not send into the graph.
 /// </remarks>
-module SodaFlow.LazySample
+module SodaFlow.FSharp.LazySample
 
 open System
 open System.Runtime.CompilerServices
+open SodaFlow
 
 /// <summary>
 ///     Makes a lazy sample from a function. SodaFlow runs the function when it reads the sample.

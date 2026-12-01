@@ -1,4 +1,4 @@
-namespace SodaFlow.Tests.Internal
+namespace SodaFlow.FSharp.Tests.Internal
 
 module internal Async =
     open System.Threading.Tasks

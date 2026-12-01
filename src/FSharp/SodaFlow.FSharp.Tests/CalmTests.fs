@@ -1,8 +1,10 @@
-module SodaFlow.Tests.Calm
+module SodaFlow.FSharp.Tests.Calm
 
 open System
 open System.Collections.Generic
 open SodaFlow
+open SodaFlow.FSharp
+open SodaFlow.Tests
 open TUnit.Core
 
 #if NET

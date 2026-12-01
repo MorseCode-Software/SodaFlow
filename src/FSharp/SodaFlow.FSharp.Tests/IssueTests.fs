@@ -1,7 +1,9 @@
-module SodaFlow.Tests.Issue
+module SodaFlow.FSharp.Tests.Issue
 
 open System.Collections.Generic
 open SodaFlow
+open SodaFlow.FSharp
+open SodaFlow.Tests
 open TUnit.Core
 
 module Issue151 =

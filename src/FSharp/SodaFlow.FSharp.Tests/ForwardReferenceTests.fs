@@ -1,8 +1,10 @@
-module SodaFlow.Tests.ForwardReference
+module SodaFlow.FSharp.Tests.ForwardReference
 
 open System
 open System.Collections.Generic
 open SodaFlow
+open SodaFlow.FSharp
+open SodaFlow.Tests
 open TUnit.Core
 
 type Node(child: Child) =
