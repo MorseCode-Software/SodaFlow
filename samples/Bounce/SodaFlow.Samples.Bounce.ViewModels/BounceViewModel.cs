@@ -4,6 +4,10 @@ using SodaFlow.Bindable.ObjectModel;
 using SodaFlow.Functional;
 using SodaFlow.Time;
 
+// ReSharper disable ArgumentsStyleNamedExpression - this file gives some arguments by position on purpose.
+// SodaFlow 5.0.1, which this sample pins, and the release after it give those parameters different names, and
+// an argument with no name compiles against the two.
+
 namespace SodaFlow.Samples.Bounce.ViewModels;
 
 /// <summary>
@@ -137,7 +141,7 @@ public sealed class BounceViewModel : IBounceViewModel
             CellSink<double> damping = Cell.CreateSink(InitialDamping);
 
             Cell<double> restitution =
-                dampingEnabled.Lift(c2: damping, f: static (enabled, value) => enabled ? value : 1.0);
+                dampingEnabled.Lift(damping, f: static (enabled, value) => enabled ? value : 1.0);
 
             // A scene starts again when its tab becomes the selected tab. That is a property of
             // the selection, and no view must remember to call it. This is necessary for a
