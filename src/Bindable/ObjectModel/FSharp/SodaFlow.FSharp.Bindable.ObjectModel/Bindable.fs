@@ -4,6 +4,10 @@ open System
 open SodaFlow
 open SodaFlow.Bindable.ObjectModel
 
+/// <summary>
+///     A command with no parameter. Its stream fires <c>()</c> one time for each accepted call, and
+///     the command ignores its <c>CommandParameter</c>.
+/// </summary>
 type IBindableAction =
     inherit IBindableAction<unit>
 

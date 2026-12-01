@@ -5,9 +5,9 @@ namespace SodaFlow;
 
 /// <summary>
 ///     A behavior that lets a caller send values into it. It connects the world of
-///     I/O to the world of FRP. Code that supplies a
-///     <see cref="BehaviorSink{T}" /> for read access only must downcast it to
-///     <see cref="Behavior{T}" />.
+///     I/O to the world of FRP. To give read access only, give the
+///     <see cref="BehaviorSink{T}" /> as a <see cref="Behavior{T}" />. That is a
+///     conversion to the base type, which AsBehavior does in C#.
 /// </summary>
 /// <typeparam name="T">The type of values in the behavior sink.</typeparam>
 [PublicAPI]
