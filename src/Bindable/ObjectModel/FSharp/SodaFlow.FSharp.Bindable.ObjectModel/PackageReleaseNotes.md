@@ -2,6 +2,9 @@
 
 Requires SodaFlow.Bindable.ObjectModel.Core 5.x and SodaFlow.FSharp 6.x, which ship in the same release.
 
+Upgrading from an earlier major version: https://morsecode-software.github.io/SodaFlow/docs/upgrading.html lists each
+change to make, for this package and the others.
+
 BREAKING: ToOneWayToSource is gone, in both overloads, with IOneWayToSourceBindableValue behind it. A value the
 view writes and also shows is a two-way value: ToTwoWay on a CellSink, or on a Cell with a StreamSink for the
 edits. Something the view only sends is a bindable action whose CommandParameter carries the value. The core package's

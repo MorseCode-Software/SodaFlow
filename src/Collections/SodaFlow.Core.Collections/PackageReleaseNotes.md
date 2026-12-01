@@ -2,6 +2,9 @@
 
 Requires SodaFlow.Core 6.x, which ships in the same release.
 
+Upgrading from an earlier major version: https://morsecode-software.github.io/SodaFlow/docs/upgrading.html lists each
+change to make, for this package and the others.
+
 The major version is for that move: a consumer that moves to this version moves to that SodaFlow.Core, whose SampleLazy
 and HoldLazy changed shape. In that release, a per-key cell made during a transaction that then fails no longer keeps an
 item from the snapshot the failure discarded, which the cache of per-key cells made visible: the cell stayed cached, and

@@ -2,6 +2,9 @@
 
 Requires SodaFlow.Async.Core 6.x and SodaFlow.FSharp 6.x, which ship in the same release.
 
+Upgrading from an earlier major version: https://morsecode-software.github.io/SodaFlow/docs/upgrading.html lists each
+change to make, for this package and the others.
+
 BREAKING: mapAsync and mapAsyncWithInputConverter take a required handleException, an exn -> unit after errors. The
 pipeline gives it each exception that has no caller and that errors cannot take: a report of a failed delivery that
 throws as well, an item that cannot be ended, and a bug in the pipeline. It must not throw; a throw from it ends the
