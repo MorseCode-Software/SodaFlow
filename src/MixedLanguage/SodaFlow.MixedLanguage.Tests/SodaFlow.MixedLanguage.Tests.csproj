@@ -2,8 +2,8 @@
 
     <!--
         A C# test project that references the F# packages beside the C# ones, as a C# application does
-        when it references an F# library. The build of this project is most of the check: a public name
-        of an F# package that clashes with a C# name stops it with CS0433 or CS0434.
+        when it references an F# library. The build of this project is most of the check. A public name
+        of an F# package that clashes with a C# name stops the build with CS0433 or CS0434.
     -->
     <PropertyGroup>
         <TargetFrameworks>net6.0;net10.0;net472</TargetFrameworks>
@@ -20,7 +20,7 @@
     <!--
         net6.0 runs the net6.0 build of the libraries, which an app on .NET 6 or .NET 7 takes. net10.0
         runs the net8.0 build. The SDK reports net6.0 as out of support for an executable, and the
-        warning is an error here. The test project exists to run that build, thus the check is off for
+        warning is an error here. The test project exists to run that build. Thus, the check is off for
         this target only.
     -->
     <PropertyGroup Condition=" '$(TargetFramework)' == 'net6.0' ">
