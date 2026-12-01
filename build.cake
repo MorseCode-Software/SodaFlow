@@ -1081,7 +1081,7 @@ Task("Verify-Release-Order")
             "changed after their last tag. Release them first, in this order:" + Environment.NewLine +
             string.Join(Environment.NewLine, unreleased.Select(entry => "  " + entry)) + Environment.NewLine +
             "Tag each one on this commit, and wait until nuget.org lists its version. Then run this build " +
-            "again. The release section of CONTRIBUTING.md gives the steps.");
+            "again. The \"How to release\" section of CONTRIBUTING.md gives the steps.");
     }
 
     Information("Tag '{0}' releases {1}, and each package that it compiles against is released.", tag, packageId);
@@ -1287,7 +1287,7 @@ Task("Verify-Published-Dependencies")
             Environment.NewLine +
             string.Join(Environment.NewLine, missing.Select(entry => "  " + entry)) + Environment.NewLine +
             "Nothing was pushed. Wait until the feed lists each one, then run the failed jobs of this run " +
-            "again. The release section of CONTRIBUTING.md gives the steps.");
+            "again. The \"How to release\" section of CONTRIBUTING.md gives the steps.");
     }
 
     if (dependencies.Count == 0)
@@ -1318,10 +1318,8 @@ Task("Publish")
     // something a release can control, and which let a package reach nuget.org before the
     // dependency it was built against.
     //
-    // The order of the tags is the order of the releases. Verify-Release-Order fails a tag build whose
-    // package compiles against a package here that changed after its last tag, and
-    // Verify-Published-Dependencies refuses a package whose dependency here is not on the feed yet.
-    // The release section of CONTRIBUTING.md gives the steps.
+    // The "How to release" section of CONTRIBUTING.md gives the order of the tags and the steps of a
+    // release. Verify-Release-Order and Verify-Published-Dependencies stop a tag that is out of order.
     //
     // GitHub Actions is the only place this pushes from, and the only CI there is. AppVeyor
     // published until the main build moved, and stopped in the same commit that gave the workflow
