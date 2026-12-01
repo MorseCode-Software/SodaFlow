@@ -287,14 +287,18 @@ has.
 #### After the release
 
 - Check that nuget.org lists each version of the release.
-- Move the samples to the new versions in a change of their own: the pinned versions in each sample's project files,
-  the versions that `samples/README.md` shows, and the lock file that a restore of each sample rewrites.
-  `samples/Directory.Build.props` says why the lock file must go with the version.
+- When nuget.org has indexed the new versions, move the samples to them in a change of their own: the pinned versions
+  in the `ViewModels` project of each sample, the lock files that a restore of each sample rewrites, and the changes to
+  the source of the samples that the breaking changes of the release need. `samples/Directory.Build.props` says why the
+  lock file must go with the version. Also update each sample README that quotes a version.
 - Move the `Release` form of `SodaFlow.Benchmarks.Blotter` to the new versions, in its project file and in its
   `packages.release.lock.json`, so that its comparison is against the new release.
 - The next change to a package starts a new section at the top of its `PackageReleaseNotes.md`, with the next version on
   a line of its own. The pack takes the notes from the first line of the file to the next line that holds only a
   version.
+
+A release makes no GitHub Release, and there is none to create. Each package takes its notes from its own
+`PackageReleaseNotes.md`, and no package links to a release page.
 
 #### The publish job between releases
 
