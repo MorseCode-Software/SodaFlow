@@ -241,7 +241,7 @@ public abstract class ReactiveCollection<TKey, TIdentity, TState>
         RootCollection<TKey, TIdentity, TState>.CreateImpl(
             keySelector: keySelector,
             keyEqualityComparer: keyEqualityComparer,
-            initialEntries: initialItems,
+            initialItems: initialItems,
             editStreams: editStreams);
 
     /// <summary>
