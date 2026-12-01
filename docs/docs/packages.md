@@ -108,7 +108,8 @@ A package depends on each package of this repository from the version it was bui
 but not including, that package's next major, so a wrapper built against 6.1.0 of a dependency
 declares `[6.1.0, 7.0.0)`. NuGet never resolves past that bound on its own. A project that
 references a newer major directly still gets it, with warning NU1608, which a build that treats
-warnings as errors fails on.
+warnings as errors fails on. To move a project from the 5.x packages, see
+[Upgrading to 6.0](upgrading.md).
 
 ## Supported frameworks
 
