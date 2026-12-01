@@ -169,3 +169,8 @@ type ``Object Model Tests``() =
                 Expect.Throws<System.ArgumentNullException>(fun () ->
                     BindableFactory(Unchecked.defaultof<IBindingScheduler>) |> ignore)
         }
+
+    // A test replaces the interface, and not the class. Thus, no code derives from the factory.
+    [<Test>]
+    member _.``the factory is sealed``() =
+        task { do! Expect.Equal(true, typeof<BindableFactory>.IsSealed) }

@@ -26,6 +26,9 @@ Added: each assembly in the package carries its PDB, with Source Link to the com
 the source with no symbol server, and a stack trace on .NET shows line numbers. The package has a readme, and its
 metadata gives the URL of the repository.
 
+BREAKING: BindableFactory is sealed. It has no virtual member, and a test replaces IBindableFactory, not the class, so
+class MyFactory : BindableFactory no longer compiles; implement IBindableFactory, or wrap a BindableFactory, instead.
+
 4.0.4
 
 No change in API or behavior. This release raises the dependency floor, so that a new install gets
