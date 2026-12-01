@@ -99,8 +99,43 @@ internal static class KeepListenersAliveInternal
     }
 
     /// <summary>
+    ///     The largest fan-out that opens into a new set. A fan-out with more
+    ///     members goes into the new set as one member.
+    /// </summary>
+    /// <remarks>
+    ///     <para>
+    ///         A fan-out among the inputs opens into its members. Thus, a lift of
+    ///         lifts over a few roots holds one flat list of those roots, with each
+    ///         root one time. A walk from it visits only them.
+    ///     </para>
+    ///     <para>
+    ///         A chain that adds one root at each step cannot keep a flat list. Step
+    ///         <c>n</c> then copies <c>n</c> members and keeps them, which is
+    ///         quadratic memory for the chain. Thus, a list stops at this length,
+    ///         and the next set holds that list as one member. A walk goes through
+    ///         such a member with its own stack and visits it one time.
+    ///     </para>
+    ///     <para>
+    ///         The cost of the limit is in a deep chain over more different roots
+    ///         than this number. A set cannot find a root that a member of a member
+    ///         holds. Thus, such a chain adds roots again and nests, and a walk
+    ///         from its end grows with the depth of the chain.
+    ///     </para>
+    /// </remarks>
+    internal const int LargestOpenedFanOut = 32;
+
+    // An array of inputs with more elements than this number finds each duplicate with a hash
+    // set. A shorter array uses a linear search, which allocates nothing.
+    private const int MostInputsForLinearSearch = 16;
+
+    /// <summary>
     ///     The set for a stream with two inputs.
     /// </summary>
+    /// <remarks>
+    ///     When one input holds each member of the other input, the result is that
+    ///     input and not a new set. A chain of lifts over the same roots thus holds
+    ///     one set.
+    /// </remarks>
     internal static IKeepListenersAlive Combine(IKeepListenersAlive first, IKeepListenersAlive second)
     {
         if (ReferenceEquals(objA: first, objB: second))
@@ -108,45 +143,155 @@ internal static class KeepListenersAliveInternal
             return first;
         }
 
-        return first is FanOutKeepListenersAlive || second is FanOutKeepListenersAlive
-            ? Flatten([first, second])
-            : new FanOutKeepListenersAlive([first, second]);
+        IKeepListenersAlive[]? firstMembers = OpenedMembers(first);
+        IKeepListenersAlive[]? secondMembers = OpenedMembers(second);
+
+        if (firstMembers == null && secondMembers == null)
+        {
+            return new FanOutKeepListenersAlive([first, second]);
+        }
+
+        int fromSecond = CountMissing(set: second, members: secondMembers, other: first, otherMembers: firstMembers);
+
+        if (fromSecond == 0)
+        {
+            return first;
+        }
+
+        if (CountMissing(set: first, members: firstMembers, other: second, otherMembers: secondMembers) == 0)
+        {
+            return second;
+        }
+
+        // The members of one input are different from each other. Thus, only a member of the
+        // second input can be a duplicate, and only of a member of the first input.
+        int firstCount = firstMembers?.Length ?? 1;
+        IKeepListenersAlive[] members = new IKeepListenersAlive[firstCount + fromSecond];
+
+        if (firstMembers == null)
+        {
+            members[0] = first;
+        }
+        else
+        {
+            firstMembers.CopyTo(array: members, index: 0);
+        }
+
+        int next = firstCount;
+
+        if (secondMembers == null)
+        {
+            members[next] = second;
+        }
+        else
+        {
+            // ReSharper disable once LoopCanBePartlyConvertedToQuery - A query allocates for each construction.
+            foreach (IKeepListenersAlive member in secondMembers)
+            {
+                if (!Holds(set: first, members: firstMembers, member: member))
+                {
+                    members[next++] = member;
+                }
+            }
+        }
+
+        return new FanOutKeepListenersAlive(members);
     }
 
     /// <summary>
     ///     The set for a stream with more than two inputs.
     /// </summary>
-    /// <remarks>
-    ///     A fan-out among the inputs opens into its members. Thus, a lift of lifts
-    ///     holds one flat list of sets.
-    /// </remarks>
-    internal static IKeepListenersAlive Combine(params IKeepListenersAlive[] inputs) =>
-        inputs.Length == 2 ? Combine(first: inputs[0], second: inputs[1]) : Flatten(inputs);
-
-    private static IKeepListenersAlive Flatten(IEnumerable<IKeepListenersAlive> inputs)
+    internal static IKeepListenersAlive Combine(params IKeepListenersAlive[] inputs)
     {
-        List<IKeepListenersAlive> members = [];
+        if (inputs.Length == 2)
+        {
+            return Combine(first: inputs[0], second: inputs[1]);
+        }
+
+        List<IKeepListenersAlive> members = new(inputs.Length);
+        HashSet<IKeepListenersAlive>? found = inputs.Length > MostInputsForLinearSearch ? [] : null;
 
         foreach (IKeepListenersAlive input in inputs)
         {
-            if (input is FanOutKeepListenersAlive fanOut)
+            IKeepListenersAlive[]? opened = OpenedMembers(input);
+
+            if (opened == null)
             {
-                // ReSharper disable once LoopCanBePartlyConvertedToQuery - A query allocates for each construction.
-                foreach (IKeepListenersAlive member in fanOut.Members)
-                {
-                    if (!members.Contains(member))
-                    {
-                        members.Add(member);
-                    }
-                }
+                AddMember(members: members, found: found, member: input);
             }
-            else if (!members.Contains(input))
+            else
             {
-                members.Add(input);
+                foreach (IKeepListenersAlive member in opened)
+                {
+                    AddMember(members: members, found: found, member: member);
+                }
             }
         }
 
         return members.Count == 1 ? members[0] : new FanOutKeepListenersAlive([.. members]);
+    }
+
+    // The members that a new set takes for the input, or null when the input goes in as one
+    // member.
+    private static IKeepListenersAlive[]? OpenedMembers(IKeepListenersAlive input) =>
+        input is FanOutKeepListenersAlive { Members.Length: <= LargestOpenedFanOut } fanOut ? fanOut.Members : null;
+
+    private static int CountMissing(
+        IKeepListenersAlive set,
+        IKeepListenersAlive[]? members,
+        IKeepListenersAlive other,
+        IKeepListenersAlive[]? otherMembers)
+    {
+        if (members == null)
+        {
+            return Holds(set: other, members: otherMembers, member: set) ? 0 : 1;
+        }
+
+        int missing = 0;
+
+        // ReSharper disable once LoopCanBeConvertedToQuery - A query allocates for each construction.
+        foreach (IKeepListenersAlive member in members)
+        {
+            if (!Holds(set: other, members: otherMembers, member: member))
+            {
+                missing++;
+            }
+        }
+
+        return missing;
+    }
+
+    private static bool Holds(IKeepListenersAlive set, IKeepListenersAlive[]? members, IKeepListenersAlive member)
+    {
+        if (members == null)
+        {
+            return ReferenceEquals(objA: set, objB: member);
+        }
+
+        // ReSharper disable once LoopCanBeConvertedToQuery - A query allocates for each construction.
+        foreach (IKeepListenersAlive held in members)
+        {
+            if (ReferenceEquals(objA: held, objB: member))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    // ReSharper disable SuggestBaseTypeForParameter - CA1859 asks for the concrete types, which the one caller gives, and a call on them is direct.
+    private static void AddMember(
+        List<IKeepListenersAlive> members,
+        HashSet<IKeepListenersAlive>? found,
+        IKeepListenersAlive member)
+    // ReSharper restore SuggestBaseTypeForParameter
+    {
+        // No set here has its own Equals, thus the hash set compares references.
+        if (found?.Add(member) ?? !members.Contains(member))
+        {
+            members.Add(member);
+        }
     }
 }
 
@@ -380,7 +525,7 @@ internal abstract class CompositeKeepListenersAlive : IKeepListenersAlive
 }
 
 // The set of a stream with more than one input: its roots are the roots of each input.
-file sealed class FanOutKeepListenersAlive(in IKeepListenersAlive[] members) : CompositeKeepListenersAlive
+internal sealed class FanOutKeepListenersAlive(in IKeepListenersAlive[] members) : CompositeKeepListenersAlive
 {
     internal IKeepListenersAlive[] Members { get; } = members;
 }
