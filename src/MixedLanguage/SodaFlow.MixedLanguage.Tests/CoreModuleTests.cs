@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading.Tasks;
 using SodaFlow.Collections;
 using SodaFlow.Time;
@@ -80,12 +81,7 @@ public sealed class CoreModuleTests
             typeof(TransactionModule)
         ];
 
-        List<string> names = [];
-
-        foreach (Type module in modules)
-        {
-            names.Add($"{module.FullName} in {module.Assembly.GetName().Name}");
-        }
+        string[] names = [.. modules.Select(static module => $"{module.FullName} in {module.Assembly.GetName().Name}")];
 
         await Assert.That(names)
             .IsEquivalentTo(
