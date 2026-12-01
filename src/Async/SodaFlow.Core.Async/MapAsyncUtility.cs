@@ -2726,16 +2726,9 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput> 
     private readonly StreamSink<Entry[]> queueUpdates =
         StreamInternal.CreateSinkImpl<Entry[]>(static (_, last) => last);
 
-    // EndIfQueued, as one delegate for the life of this manager. Each item holds it. See
-    // AsyncQueuedItem.Cancel.
-    private readonly Action<AsyncQueuedItem<TStrategyInput>> endIfQueued;
-
     // Report, as one delegate for the life of this manager. Each item holds it for a cancel that
     // waits for a commit. See AsyncQueuedItem.Cancel. FireAndForget gives it to its continuation.
     private readonly Action<Exception> reportCancelFailure;
-
-    // The cell of the queue, for EndIfQueued. The transaction that attaches the source sets it.
-    private Cell<Entry[]>? queueForCancel;
 
     private readonly StreamSink<TResult> results;
 
@@ -2830,7 +2823,6 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput> 
         this.cancelOnDispose = cancelOnDispose;
         this.cancelMatchingComparer = cancelMatchingComparer;
         this.reportCancelFailure = this.Report;
-        this.endIfQueued = this.EndIfQueued;
     }
 
     internal AsyncMapStatus<TInput, TResult> Attach(Stream<TInput> source)
@@ -2951,7 +2943,10 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput> 
             state: source,
             f: (trackedCellLoop, source) =>
             {
-                this.queueForCancel = trackedCellLoop;
+                // EndIfQueued, as one delegate for the life of this manager, made here because it
+                // needs this cell. Each item holds it. See AsyncQueuedItem.Cancel.
+                Action<AsyncQueuedItem<TStrategyInput>> endIfQueued =
+                    item => this.EndIfQueued(item: item, trackedCell: trackedCellLoop);
 
                 // Map runs as usual transaction code and is not a registered listener callback.
                 // Thus, it runs in the transaction of the source. It must not Send. The
@@ -2997,7 +2992,7 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput> 
                                     id: newEntryId,
                                     cancellation: cancellation,
                                     reportCancelFailure: this.reportCancelFailure,
-                                    endIfQueued: this.endIfQueued);
+                                    endIfQueued: endIfQueued);
 
                             Entry newEntry =
                                 new(
@@ -3734,21 +3729,13 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput> 
     // commit of its cancel are not known there. Thus, the flush reads them, in its own transaction
     // after that one. See PendingEnd.OnlyIfQueued. EndItem collects the ends of one transaction,
     // thus the items that one call of the strategy cancels go to one OnCanceled call.
-    private void EndIfQueued(AsyncQueuedItem<TStrategyInput> item)
-    {
-        // The cell is here from the transaction that attaches the source, which is before each item.
-        if (this.queueForCancel is not { } trackedCell)
-        {
-            return;
-        }
-
+    private void EndIfQueued(AsyncQueuedItem<TStrategyInput> item, Cell<Entry[]> trackedCell) =>
         this.EndItem(
             item: item,
             pending: AsyncOutcome<MapAsyncResult<TResult>>.Canceled(),
             trackedCell: trackedCell,
             tokenToCheck: null,
             onlyIfQueued: true);
-    }
 
     // Ends an item, and never from a SodaFlow callback.
     //
