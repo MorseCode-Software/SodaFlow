@@ -7,6 +7,15 @@ failure discarded, which the cache of per-key cells made visible: the cell staye
 the phantom item until that key changed again. The seed of the root snapshot now builds its state inside the function
 that SodaFlow can run again after such a failure.
 
+BREAKING: an order that is given no comparer compares a string by ordinal, with StringComparer.Ordinal, where it used
+Comparer<string>.Default, which reads the culture of the calling thread at each call. This holds for the sort value and
+for the key, in KeyOrder.By, ByDescending, ByIdentity, ByIdentityDescending, ByKey, ByKeyDescending, and the ThenBy
+family. A sorted view keeps its keys in a tree, so a view built on a thread with one culture and edited from a thread
+with another was searched in an order it was not filed in: the edit threw, or the key was filed a second time. Each
+other type still compares with Comparer<T>.Default. For the order of a culture, pass one comparer instance, such as a
+StringComparer.Create(culture, ignoreCase) kept in a field. A tuple or a record that holds a string still compares it
+with the culture, so give such an order a comparer too.
+
 BREAKING: Take(int) and Slice(int, int) throw ArgumentOutOfRangeException for a negative count or offset, where
 before they clamped it to zero and gave an empty or shifted view with nothing to show for the error. A negative
 constant is almost always an arithmetic slip in the caller, and the view is built where the slip is. The Cell<int>
@@ -88,6 +97,14 @@ garbage collector removed still leaves the cache at the next sweep.
 In a benchmark that makes a state cell for each key of a collection and keeps every cell, the cells for 10,000 keys
 took 127 ms where they took 449 ms on .NET 10, and 149 ms where they took 726 ms on .NET Framework 4.7.2.
 PerKeyCellBenchmarks in SodaFlow.Benchmarks measures it.
+
+Fixed: Fold and FoldByIdentity read the store when they were built. A collection made from a cell takes its first items
+when the transaction that builds it closes. A fold built in that same transaction forced those items early, with the
+value that the cell had before the transaction, and the collection kept that stale value as its content. In a loop,
+where the cell has no value until the loop closes, the call threw InvalidOperationException. The first value of a fold
+is now a lazy sample of the store, as each other reader of the store already was. The fold and the collection get the
+items of the cell at the close, and a fold built in a loop that seeds the collection works. A fold built from a
+collection that already has its items gives the same values as before, also with an edit in the same transaction.
 
 Changed: each per-key cell, from StateCell, IdentityCell, and ItemCell on a collection or a view, builds one node
 fewer. The cell was a map that projects the change for its key, a filter that drops the changes for other keys, and a

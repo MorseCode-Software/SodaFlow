@@ -273,6 +273,123 @@ public sealed class PrioritizedTests
     }
 
     // Gives the last node of a chain of the given length, which has that rank or more.
+    // A change of rank must keep the sequence of the entries of a node that ran one of them. The
+    // node has three entries, and a second node of the same rank has one entry after the first of
+    // them. The first entry runs, and its removal moves the third entry to the start of the list of
+    // the node. The entry of the second node then links a deeper node into the first node. Before,
+    // the third entry ran before the second.
+    [Test]
+    public async Task AChangeOfRankKeepsTheSequenceOfANodeThatRanAnEntry()
+    {
+        List<int> order = [];
+
+        TransactionInternal.Apply((trans, _) =>
+        {
+            Node<int> node = Chain(trans: trans, length: 2);
+            Node<int> other = Chain(trans: trans, length: 2);
+            Node<int> deep = Chain(trans: trans, length: 4);
+            trans.Prioritized(node: node, action: _ => order.Add(1));
+            trans.Prioritized(node: other, action: t => deep.Link(trans: t, action: NoAction, target: node));
+            trans.Prioritized(node: node, action: _ => order.Add(2));
+            trans.Prioritized(node: node, action: _ => order.Add(3));
+            return UnitInternal.Value;
+        });
+
+        await Assert.That(order).IsEquivalentTo(expected: [1, 2, 3], ordering: CollectionOrdering.Matching);
+    }
+
+    // An entry that a node gets after its rank changed is already at the new rank. The earlier entry
+    // of the node moves to that rank after the action, and must not go behind it. Before, the
+    // second entry ran first.
+    [Test]
+    public async Task AnEntryQueuedAfterAChangeOfRankRunsAfterTheEarlierEntryOfItsNode()
+    {
+        List<int> order = [];
+
+        TransactionInternal.Apply((trans, _) =>
+        {
+            Node<int> node = Chain(trans: trans, length: 2);
+            Node<int> other = Chain(trans: trans, length: 1);
+            Node<int> deep = Chain(trans: trans, length: 4);
+            trans.Prioritized(node: node, action: _ => order.Add(1));
+
+            trans.Prioritized(
+                node: other,
+                action: t =>
+                {
+                    deep.Link(trans: t, action: NoAction, target: node);
+                    t.Prioritized(node: node, action: _ => order.Add(2));
+                });
+
+            return UnitInternal.Value;
+        });
+
+        await Assert.That(order).IsEquivalentTo(expected: [1, 2], ordering: CollectionOrdering.Matching);
+    }
+
+    // The node ran one entry, and one action changes its rank and then gives it an entry. The entries
+    // of the node are then at two ranks, and the list of the node is not in the sequence of the
+    // queue. The read of the queue must take the entries of each of the two ranks.
+    [Test]
+    public async Task AChangeOfRankKeepsTheSequenceOfEntriesAtTwoRanks()
+    {
+        List<int> order = [];
+
+        TransactionInternal.Apply((trans, _) =>
+        {
+            Node<int> node = Chain(trans: trans, length: 2);
+            Node<int> other = Chain(trans: trans, length: 2);
+            Node<int> deep = Chain(trans: trans, length: 4);
+            trans.Prioritized(node: node, action: _ => order.Add(1));
+
+            trans.Prioritized(
+                node: other,
+                action: t =>
+                {
+                    deep.Link(trans: t, action: NoAction, target: node);
+                    t.Prioritized(node: node, action: _ => order.Add(4));
+                });
+
+            trans.Prioritized(node: node, action: _ => order.Add(2));
+            trans.Prioritized(node: node, action: _ => order.Add(3));
+            return UnitInternal.Value;
+        });
+
+        await Assert.That(order).IsEquivalentTo(expected: [1, 2, 3, 4], ordering: CollectionOrdering.Matching);
+    }
+
+    // The same with a second change of rank in the action, after the new entry. The node is then two
+    // times in the list of the nodes whose rank changed.
+    [Test]
+    public async Task TwoChangesOfRankKeepTheSequenceOfEntriesAtTwoRanks()
+    {
+        List<int> order = [];
+
+        TransactionInternal.Apply((trans, _) =>
+        {
+            Node<int> node = Chain(trans: trans, length: 2);
+            Node<int> other = Chain(trans: trans, length: 2);
+            Node<int> deep = Chain(trans: trans, length: 4);
+            Node<int> deeper = Chain(trans: trans, length: 6);
+            trans.Prioritized(node: node, action: _ => order.Add(1));
+
+            trans.Prioritized(
+                node: other,
+                action: t =>
+                {
+                    deep.Link(trans: t, action: NoAction, target: node);
+                    t.Prioritized(node: node, action: _ => order.Add(4));
+                    deeper.Link(trans: t, action: NoAction, target: node);
+                });
+
+            trans.Prioritized(node: node, action: _ => order.Add(2));
+            trans.Prioritized(node: node, action: _ => order.Add(3));
+            return UnitInternal.Value;
+        });
+
+        await Assert.That(order).IsEquivalentTo(expected: [1, 2, 3, 4], ordering: CollectionOrdering.Matching);
+    }
+
     private static Node<int> Chain(TransactionInternal trans, int length)
     {
         Node<int> node = new();

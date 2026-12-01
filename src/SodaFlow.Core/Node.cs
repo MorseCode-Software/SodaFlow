@@ -90,6 +90,12 @@ internal abstract class Node
     // work.
     internal List<TransactionInternal.Entry>? Entries;
 
+    // True after a removal moved an entry in Entries. The list then is not in the sequence of the
+    // queue, and a change of rank reads the sequence from the queue. See
+    // TransactionInternal.Entry.Dispose. The field takes no space, because it fills the padding
+    // after the two bools below.
+    internal bool EntriesMoved;
+
     // True while the node has a listener. Node<T> writes this while it holds ListenersLock. A
     // reader that holds a transaction can read it without the lock. See EnsureBiggerThan.
     protected bool HasListeners;
@@ -141,12 +147,9 @@ internal abstract class Node
 
         node.Rank = limit + 1;
 
-        if (node.Entries != null)
+        if (node.Entries is { Count: > 0 })
         {
-            foreach (TransactionInternal.Entry e in node.Entries)
-            {
-                trans.AddRerankEntry(e);
-            }
+            trans.AddRerankNode(node);
         }
 
         // A node with no listeners has no descendants, and the walk visits nothing. The target
@@ -210,12 +213,9 @@ internal abstract class Node
 
                 node.Rank = limit + 1;
 
-                if (node.Entries != null)
+                if (node.Entries is { Count: > 0 })
                 {
-                    foreach (TransactionInternal.Entry e in node.Entries)
-                    {
-                        trans.AddRerankEntry(e);
-                    }
+                    trans.AddRerankNode(node);
                 }
 
                 if (depth == frames.Length)

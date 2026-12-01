@@ -248,6 +248,29 @@ a column header that cycles ascending, descending and off.
 Ordering the root is still lazy — a collection nobody lists never builds its ordered key set —
 and the keyed, unordered deltas remain available as `ItemChangesStream`, on the root.
 
+A sort that is given no comparer uses the default comparer of the type, with one exception: a
+`string` is compared by ordinal, `StringComparer.Ordinal`, whether it is the sort value or the key.
+The default comparer of `string` reads the culture of the current thread on every call. A sorted
+view keeps its keys in a tree, so a view built on one thread and edited from a thread with another
+culture would be searched in an order it was not filed in. For the order of a culture, make one
+comparer, keep it, and pass it:
+
+```csharp
+private static readonly StringComparer HolderOrder =
+    StringComparer.Create(culture: CultureInfo.GetCultureInfo("sv-SE"), ignoreCase: true);
+
+ReactiveCollection<Guid, AccountId, AccountState> byHolder = accounts.SortBy(
+    selector: static (identity, _) => identity.Holder,
+    sortComparer: HolderOrder,
+    keyComparer: Comparer<Guid>.Default,
+    isDescending: false);
+```
+
+Keep the comparer in a field, because two orders are the same order only when they hold the same
+comparer instances, and a view that is handed a different order sorts again. A sort value that
+contains a string, such as a tuple or a record, is compared by its own `IComparable`, which does
+read the culture: give that order a comparer too.
+
 To change what a view sorts by — as clickable column headers need — hold the order in a cell
 and pass it to `SortBy`. A `KeyOrder<TKey, TIdentity, TState>` carries its own sort value type
 inside itself, so one cell holds orders that sort by an `int` and by a `string` alike, while the
@@ -504,8 +527,10 @@ It takes a group rather than one combining function — `zero`, `add`, and its i
 and that is the whole design. An edit replaces the value of a key, so the fold subtracts what the
 key contributed before and adds what it contributes now. The cost of an edit is the number of keys
 *in that edit*, whatever the size of the collection. The first value comes from reading the store
-once, at construction, so nothing has to supply a seed. `select` receives the identity and the state
-of each item, as the predicate of `Filter` and the selector of `SortBy` do.
+once, when the transaction that builds the fold closes, so nothing has to supply a seed. A collection
+made from a cell in that same transaction already has the cell's items by then, and so does one that a
+loop seeds. `select` receives the identity and the state of each item, as the predicate of `Filter` and
+the selector of `SortBy` do.
 
 The group is also the limit. A maximum is not one — nothing subtracts a value from a maximum — so
 `Fold` cannot express it. Sort the view and read its first key instead. Neither can it express

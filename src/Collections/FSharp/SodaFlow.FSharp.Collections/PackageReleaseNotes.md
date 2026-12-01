@@ -1,5 +1,11 @@
 3.0.0
 
+BREAKING: sortBy, sortByIdentity, sortByKey, orderBy, orderByIdentity, thenBy, thenByIdentity, and the descending form of
+each compare a string by ordinal, through SodaFlow.Collections.Core 3.0.0, where they used Comparer<string>.Default,
+which reads the culture of the calling thread at each call. This holds for the sort value and for the key. A view
+built on a thread with one culture and edited from a thread with another could throw on the edit, or list a key twice.
+For the order of a culture, use sortByWith, orderByWith, or thenByWith, with one comparer instance kept in a value.
+
 BREAKING: take and slice throw ArgumentOutOfRangeException for a negative count or offset, through
 SodaFlow.Collections.Core 3.0.0, where before they clamped it to zero and gave an empty or shifted view with nothing
 to show for the error. The takeC and sliceC still clamp, because a throw there would fail whichever transaction moved
@@ -33,6 +39,10 @@ next change of the keys built each row in the view again and nothing released th
 the transaction of the Dispose, or in the one just after it for a Dispose inside a callback, and the Dispose runs in a
 transaction, so it can no longer clear the caches while a transaction on another thread changes them. That package's
 notes have the details.
+
+Fixed, through SodaFlow.Collections.Core 3.0.0: fold and foldByIdentity built in the same transaction as a collection
+made from a cell no longer read the cell early. Before, the collection kept the value of the cell from before the
+transaction, and inside a loop that seeded the collection the call threw. That package's notes have the details.
 
 Changed: a function of this package that reaches only public members no longer carries
 [<MethodImpl(MethodImplOptions.NoInlining)>], so the F# compiler and the JIT can inline it into your code. A function

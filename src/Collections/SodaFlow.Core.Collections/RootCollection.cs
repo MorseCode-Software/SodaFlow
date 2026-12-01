@@ -36,7 +36,11 @@ internal sealed class RootCollection<TKey, TIdentity, TState>
     where TKey : notnull
     where TIdentity : notnull
 {
-    private readonly Lazy<ReactiveCollection<TKey, TIdentity, TState>> orderedByArrival;
+    // The view of the collection in the sequence of the arrival of its items. The first read of
+    // the keys builds it, thus a collection that no code lists has no cost for an ordered key set.
+    // This code never compares two keys for that sequence, and TKey needs no compare operation.
+    // Use SortByKey for an order of the keys. See MakeAtFirstRead for the locks.
+    private ReactiveCollection<TKey, TIdentity, TState>? orderedByArrival;
 
     // The router of the per-key cells. The transaction of the first per-key cell makes it. See KeyedRouter.
     private ItemChangeRouter<TKey, TIdentity, TState>? router;
@@ -51,16 +55,17 @@ internal sealed class RootCollection<TKey, TIdentity, TState>
         this.ItemChangesStream = itemChangesStream;
         this.SnapshotCell = snapshotCell;
         this.ShapeCell = shapeCell;
-
-        // This code builds the order at its first use, thus a collection that no code lists has no
-        // cost for an ordered key set. It is the sequence of the arrival of the items and not an
-        // order of their values, thus this code never compares two keys and TKey needs no
-        // compare operation. Use SortByKey for an order of the keys.
-        this.orderedByArrival =
-            new Lazy<ReactiveCollection<TKey, TIdentity, TState>>(
-                valueFactory: () => CollectionViewUtility.CreateRootImpl(this),
-                mode: LazyThreadSafetyMode.ExecutionAndPublication);
     }
+
+    private ReactiveCollection<TKey, TIdentity, TState> OrderedByArrival =>
+        Volatile.Read(ref this.orderedByArrival) ??
+        TransactionInternal.Apply(
+            code: static (_, _, root) =>
+                MakeAtFirstRead(
+                    field: ref root.orderedByArrival,
+                    arg: root,
+                    create: static r => CollectionViewUtility.CreateRootImpl(r)),
+            state: this);
 
     internal IEqualityComparer<TKey> KeyEqualityComparer { get; }
 
@@ -76,11 +81,11 @@ internal sealed class RootCollection<TKey, TIdentity, TState>
     public override Stream<ItemChange<TKey, TIdentity, TState>> ItemChangesStream { get; }
 
     /// <inheritdoc />
-    public override Cell<OrderedKeys<TKey, TIdentity, TState>> KeysCell => this.orderedByArrival.Value.KeysCell;
+    public override Cell<OrderedKeys<TKey, TIdentity, TState>> KeysCell => this.OrderedByArrival.KeysCell;
 
     /// <inheritdoc />
     public override Stream<CollectionViewChange<TKey, TIdentity, TState>> KeyChangesStream =>
-        this.orderedByArrival.Value.KeyChangesStream;
+        this.OrderedByArrival.KeyChangesStream;
 
     /// <inheritdoc />
     /// <remarks>

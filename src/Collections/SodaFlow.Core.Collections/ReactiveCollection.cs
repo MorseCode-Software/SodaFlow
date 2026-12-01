@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Threading;
 using JetBrains.Annotations;
 
 namespace SodaFlow.Collections;
@@ -352,6 +353,47 @@ public abstract class ReactiveCollection<TKey, TIdentity, TState>
         TKey key,
         Func<TIdentity, TProjected> onPresent,
         Func<TProjected> onAbsent);
+
+    /// <summary>
+    ///     Makes the value of a member that its first read builds, and writes it to
+    ///     the field of that member.
+    /// </summary>
+    /// <remarks>
+    ///     <para>
+    ///         Call this only in a transaction, after a read of the field with
+    ///         <c>Volatile.Read</c> found nothing. A hit then takes no lock, and a
+    ///         miss takes only the transaction lock. This reads the
+    ///         field again, because a different thread can make the value between
+    ///         the first read and the lock. Thus, one member gets one value.
+    ///     </para>
+    ///     <para>
+    ///         Before, each such member was a <see cref="Lazy{T}" /> with a lock of its
+    ///         own, and its factory took the transaction lock. A first read with no
+    ///         transaction took the lock of the member and then waited for the
+    ///         transaction lock. A first read in a transaction on a different thread
+    ///         held that lock and waited for the lock of the member. The two threads
+    ///         then stopped. <see cref="CellFor{TSource,TProjected}" /> had the same
+    ///         defect with the gate of the caches.
+    ///     </para>
+    /// </remarks>
+    /// <param name="field">The field of the member.</param>
+    /// <param name="arg">The value that <paramref name="create" /> gets.</param>
+    /// <param name="create">Builds the value. It runs one time for one member.</param>
+    private protected static T MakeAtFirstRead<TArg, T>(ref T? field, TArg arg, Func<TArg, T> create)
+        where T : class
+    {
+        T? made = field;
+
+        if (made is not null)
+        {
+            return made;
+        }
+
+        made = create(arg);
+        Volatile.Write(location: ref field, value: made);
+
+        return made;
+    }
 
     /// <summary>
     ///     The cell for one key from one cache, made at the first request for it.

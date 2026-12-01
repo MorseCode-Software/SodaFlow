@@ -1,5 +1,12 @@
 3.0.0
 
+BREAKING: SortBy, SortByDescending, SortByIdentity, SortByIdentityDescending, SortByKey, and SortByKeyDescending with
+no comparer compare a string by ordinal, through SodaFlow.Collections.Core 3.0.0, where they used
+Comparer<string>.Default, which reads the culture of the calling thread at each call. This holds for the sort value and
+for the key. A view built on a thread with one culture and edited from a thread with another could throw on the edit,
+or list a key twice. For the order of a culture, use the overload that takes sortComparer and keyComparer, with one
+comparer instance kept in a field.
+
 BREAKING: Take(int) and Slice(int, int) throw ArgumentOutOfRangeException for a negative count or offset, through
 SodaFlow.Collections.Core 3.0.0, where before they clamped it to zero and gave an empty or shifted view with nothing
 to show for the error. The Cell<int> overloads still clamp, because a throw there would fail whichever transaction moved
@@ -32,6 +39,10 @@ next change of the keys built each row in the view again and nothing released th
 the transaction of the Dispose, or in the one just after it for a Dispose inside a callback, and the Dispose runs in a
 transaction, so it can no longer clear the caches while a transaction on another thread changes them. That package's
 notes have the details.
+
+Fixed, through SodaFlow.Collections.Core 3.0.0: Fold and FoldByIdentity built in the same transaction as a collection
+made from a cell no longer read the cell early. Before, the collection kept the value of the cell from before the
+transaction, and inside a loop that seeded the collection the call threw. That package's notes have the details.
 
 Changed: the public methods of this package no longer carry [MethodImpl(MethodImplOptions.NoInlining)], so the JIT can
 inline them into your code. Each is a short method that calls SodaFlow.Collections.Core. The JIT checks the access of an

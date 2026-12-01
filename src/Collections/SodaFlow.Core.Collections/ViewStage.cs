@@ -19,23 +19,27 @@ internal sealed class ViewStage<TKey, TIdentity, TState> : ReactiveCollection<TK
     where TKey : notnull
     where TIdentity : notnull
 {
-    private readonly Lazy<Stream<ItemChange<TKey, TIdentity, TState>>> itemChangesStream;
+    private readonly Func<Cell<CollectionSnapshot<TKey, TIdentity, TState>>> snapshotCellFactory;
 
-    private readonly Lazy<Cell<IReadOnlyDictionary<TKey, TIdentity>>> shapeCell;
+    private Stream<ItemChange<TKey, TIdentity, TState>>? itemChangesStream;
+
+    private Cell<IReadOnlyDictionary<TKey, TIdentity>>? shapeCell;
 
     /// <summary>
-    ///     This code builds it at its first use, thus a stage that no code reads has
-    ///     no cost for it.
+    ///     The first read builds it, thus a stage that no code reads has no cost for
+    ///     it. See
+    ///     <see cref="ReactiveCollection{TKey,TIdentity,TState}.MakeAtFirstRead{TArg,T}" />
+    ///     for the locks.
     /// </summary>
     /// <remarks>
     ///     Each one of these is one node for each stage, and the graph calculates it
     ///     again at each transaction. A measurement of the scope on the snapshot,
     ///     before this code made it lazy, showed approximately one fifth of the cost
-    ///     of an edit across a chain. The same applies to the two below it. Most
+    ///     of an edit across a chain. The same applies to the two above it. Most
     ///     consumers read the keys, the changes, and the cells for one item, and never
     ///     read the items of a view together.
     /// </remarks>
-    private readonly Lazy<Cell<CollectionSnapshot<TKey, TIdentity, TState>>> snapshotCell;
+    private Cell<CollectionSnapshot<TKey, TIdentity, TState>>? snapshotCell;
 
     /// <summary>The stage above this one, or the collection if this is the first.</summary>
     private readonly ReactiveCollection<TKey, TIdentity, TState> source;
@@ -52,48 +56,7 @@ internal sealed class ViewStage<TKey, TIdentity, TState> : ReactiveCollection<TK
         this.source = source;
         this.KeysCell = keysCell;
         this.KeyChangesStream = keyChangesStream;
-
-        this.snapshotCell =
-            new Lazy<Cell<CollectionSnapshot<TKey, TIdentity, TState>>>(
-                valueFactory: snapshotCell,
-                mode: LazyThreadSafetyMode.ExecutionAndPublication);
-
-        // These are the items of this stage as deltas with keys. A view change names the keys that
-        // entered, the keys that left, and the keys that changed. Thus, this code changes the shape
-        // of the data and does not calculate it again. A read of it also never makes the stage sort
-        // itself, which is the contract of the item stream of the collection.
-        //
-        // Each factory reads the stage through this, and not a parameter of the constructor. A
-        // lambda that captured a parameter made a closure for each stage at its construction.
-        this.itemChangesStream =
-            new Lazy<Stream<ItemChange<TKey, TIdentity, TState>>>(
-                valueFactory: () =>
-                    TransactionInternal.Apply(
-                        code: static (_, _, stage) =>
-                            stage.KeyChangesStream.MapImpl(change =>
-                                change.ToItemChange(stage.source.Root.KeyEqualityComparer)),
-                        state: this),
-                mode: LazyThreadSafetyMode.ExecutionAndPublication);
-
-        // Only a change of the members changes this, thus it costs less to hold than the snapshot.
-        // A state edit changes the order of a view and does not change its content, and this cell
-        // sends no value at that change.
-        this.shapeCell =
-            new Lazy<Cell<IReadOnlyDictionary<TKey, TIdentity>>>(
-                valueFactory: () =>
-                    TransactionInternal.Apply(
-                        code: static (trans, _, stage) =>
-                            stage.KeyChangesStream
-                                .ChooseInternal(static change =>
-                                    change.ChangesMembership
-                                        ? MaybeInternal.Some(change.After.Identities)
-                                        : MaybeInternal<IReadOnlyDictionary<TKey, TIdentity>>.None)
-                                .HoldLazyImpl(
-                                    stage.SnapshotCell.SampleLazyMapped(
-                                        trans: trans,
-                                        f: static snapshot => snapshot.Identities)),
-                        state: this),
-                mode: LazyThreadSafetyMode.ExecutionAndPublication);
+        this.snapshotCellFactory = snapshotCell;
     }
 
     /// <inheritdoc />
@@ -103,7 +66,15 @@ internal sealed class ViewStage<TKey, TIdentity, TState> : ReactiveCollection<TK
     public override Stream<CollectionViewChange<TKey, TIdentity, TState>> KeyChangesStream { get; }
 
     /// <inheritdoc />
-    public override Cell<CollectionSnapshot<TKey, TIdentity, TState>> SnapshotCell => this.snapshotCell.Value;
+    public override Cell<CollectionSnapshot<TKey, TIdentity, TState>> SnapshotCell =>
+        Volatile.Read(ref this.snapshotCell) ??
+        TransactionInternal.Apply(
+            code: static (_, _, stage) =>
+                MakeAtFirstRead(
+                    field: ref stage.snapshotCell,
+                    arg: stage,
+                    create: static s => s.snapshotCellFactory()),
+            state: this);
 
     internal override int RoutedKeyCount => this.router?.KeyCount ?? 0;
 
@@ -114,10 +85,49 @@ internal sealed class ViewStage<TKey, TIdentity, TState> : ReactiveCollection<TK
             comparer: this.source.Root.KeyEqualityComparer);
 
     /// <inheritdoc />
-    public override Stream<ItemChange<TKey, TIdentity, TState>> ItemChangesStream => this.itemChangesStream.Value;
+    /// <remarks>
+    ///     These are the items of this stage as deltas with keys. A view change names
+    ///     the keys that entered, the keys that left, and the keys that changed. Thus,
+    ///     this code changes the shape of the data and does not calculate it again. A
+    ///     read of it also never makes the stage sort itself, which is the contract of
+    ///     the item stream of the collection.
+    /// </remarks>
+    public override Stream<ItemChange<TKey, TIdentity, TState>> ItemChangesStream =>
+        Volatile.Read(ref this.itemChangesStream) ??
+        TransactionInternal.Apply(
+            code: static (_, _, stage) =>
+                MakeAtFirstRead(
+                    field: ref stage.itemChangesStream,
+                    arg: stage,
+                    create: static s =>
+                        s.KeyChangesStream.MapImpl(change =>
+                            change.ToItemChange(s.source.Root.KeyEqualityComparer))),
+            state: this);
 
     /// <inheritdoc />
-    public override Cell<IReadOnlyDictionary<TKey, TIdentity>> ShapeCell => this.shapeCell.Value;
+    /// <remarks>
+    ///     Only a change of the members changes this, thus it costs less to hold than
+    ///     the snapshot. A state edit changes the order of a view and does not change
+    ///     its content, and this cell sends no value at that change.
+    /// </remarks>
+    public override Cell<IReadOnlyDictionary<TKey, TIdentity>> ShapeCell =>
+        Volatile.Read(ref this.shapeCell) ??
+        TransactionInternal.Apply(
+            code: static (trans, _, stage) =>
+                MakeAtFirstRead(
+                    field: ref stage.shapeCell,
+                    arg: (Stage: stage, Trans: trans),
+                    create: static a =>
+                        a.Stage.KeyChangesStream
+                            .ChooseInternal(static change =>
+                                change.ChangesMembership
+                                    ? MaybeInternal.Some(change.After.Identities)
+                                    : MaybeInternal<IReadOnlyDictionary<TKey, TIdentity>>.None)
+                            .HoldLazyImpl(
+                                a.Stage.SnapshotCell.SampleLazyMapped(
+                                    trans: a.Trans,
+                                    f: static snapshot => snapshot.Identities))),
+            state: this);
 
     /// <inheritdoc />
     internal override RootCollection<TKey, TIdentity, TState> Root => this.source.Root;
