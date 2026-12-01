@@ -14,6 +14,7 @@
 ///     let-bound function. Thus, the MapAsync overloads in C# are functions with different names
 ///     here, and each cancellation argument is explicit and has no default.
 /// </remarks>
+[<CompilationRepresentation(CompilationRepresentationFlags.ModuleSuffix)>]
 module SodaFlow.Async
 
 open System
