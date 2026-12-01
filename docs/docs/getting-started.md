@@ -58,7 +58,7 @@ Output:
 # [F#](#tab/fsharp)
 
 ```fsharp
-open SodaFlow
+open SodaFlow.FSharp
 
 let s = sinkS<int> ()
 let c = s |> holdS 0
@@ -97,11 +97,18 @@ scope. Construction goes through static factories: `Stream.CreateSink<T>()`,
 
 **F# offers two spellings of most operations.** There are qualified module functions —
 `Stream.map`, `Cell.listen`, `StreamSink.send` — and a set of suffixed aliases in an
-`[<AutoOpen>]` module, so `open SodaFlow` alone gives you `mapS`, `listenC`, `sendS`,
+`[<AutoOpen>]` module, so `open SodaFlow.FSharp` alone gives you `mapS`, `listenC`, `sendS`,
 `sinkS`. The suffix names the type the function operates on: `S` for stream, `C` for cell,
 `B` for behavior, `L` for listener. They are the same functions; pick whichever reads better
 and stay consistent. Some functions have no alias and are spelled only the qualified way;
 [F# and the API reference](fsharp-api.md) lists them.
+
+**In F#, the functions and the types are in different namespaces.** The modules and the aliases
+are in `SodaFlow.FSharp`, the name of the package. The types they work on, such as `Stream<'T>`,
+`Cell<'T>`, and `StreamSink<'T>`, are in `SodaFlow`, the namespace that C# uses. Code that only
+calls functions needs `open SodaFlow.FSharp`, as in the program above. Add `open SodaFlow` when
+you write a type name. The F# add-on packages follow the same rule: for example,
+`SodaFlow.FSharp.Collections` holds the functions, and `SodaFlow.Collections` holds the types.
 
 ## Build your graph inside a transaction
 
