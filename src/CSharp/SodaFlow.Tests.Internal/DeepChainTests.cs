@@ -1,4 +1,7 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Runtime.CompilerServices;
 using System.Runtime.ExceptionServices;
 using System.Threading;
 using System.Threading.Tasks;
@@ -47,6 +50,80 @@ public sealed class DeepChainTests
 
         await Assert.That(last.IsUnlinked).IsTrue();
         await Assert.That(sink.Node.GetListenersCopy().Count).IsEqualTo(0);
+    }
+
+    // A listener on a chain that unlinked links each node of it again.
+    [Test]
+    public async Task AListenLinksALongChainOfMappedStreamsAgain()
+    {
+        List<long> received =
+            RunOnASmallStack(static () =>
+            {
+                StreamSink<long> s = Stream.CreateSink<long>();
+                Stream<long> chain = s;
+
+                for (int i = 0; i < Length; i++)
+                {
+                    chain = chain.Map(static v => v + 1);
+                }
+
+                s.Send(1);
+
+                List<long> values = [];
+
+                using (chain.Listen(values.Add))
+                {
+                    s.Send(2);
+                }
+
+                return values;
+            });
+
+        await Assert.That(received).IsEquivalentTo([2L + Length]);
+    }
+
+    // The link again goes from the top of a chain down. A function that throws stops it at its node.
+    // Each node above that node is linked, with no listener below it, and the next firing unlinks it,
+    // as after an unlisten.
+    [Test]
+    public async Task TheNextFiringUnlinksTheNodesAboveAFunctionThatThrowsInALinkAgain()
+    {
+        CellSink<int> sourceCellSink = Cell.CreateSink(0);
+        StrongBox<bool> fails = new(false);
+        List<Cell<int>> chain = [];
+        Cell<int> last = sourceCellSink;
+
+        for (int i = 0; i < 6; i++)
+        {
+            bool throws = i == 3;
+
+            last = last.Map(v => throws && fails.Value ? throw new InvalidOperationException("map") : v + 1);
+            chain.Add(last);
+        }
+
+        sourceCellSink.Send(1);
+
+        bool[] unlinkedAfterTheFirstFiring = [.. chain.Select(IsUnlinked)];
+        int linksOfTheSourceAfterTheFirstFiring = sourceCellSink.Updates().Node.GetListenersCopy().Count;
+
+        // A change while the chain is unlinked, thus the link again runs each function.
+        fails.Value = true;
+        sourceCellSink.Send(2);
+
+        await Assert.That(() => last.Updates().Listen(static _ => { })).ThrowsExactly<InvalidOperationException>();
+
+        bool[] unlinkedAfterTheThrow = [.. chain.Select(IsUnlinked)];
+
+        fails.Value = false;
+        sourceCellSink.Send(3);
+
+        await Assert.That(unlinkedAfterTheFirstFiring).IsEquivalentTo([true, true, true, true, true, true]);
+        await Assert.That(unlinkedAfterTheThrow).IsEquivalentTo([false, false, false, true, true, true]);
+        await Assert.That(chain.Select(IsUnlinked)).IsEquivalentTo([true, true, true, true, true, true]);
+        await Assert.That(sourceCellSink.Updates().Node.GetListenersCopy().Count)
+            .IsEqualTo(linksOfTheSourceAfterTheFirstFiring);
+
+        static bool IsUnlinked(Cell<int> cell) => ((DemandStreamNode<int>)cell.Updates().Node).IsUnlinked;
     }
 
     // Runs the code on a new thread with a small stack, and gives its result or its throw.

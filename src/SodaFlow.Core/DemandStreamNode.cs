@@ -27,7 +27,7 @@ namespace SodaFlow;
 ///     </para>
 /// </remarks>
 /// <typeparam name="T">The type of the values of the stream.</typeparam>
-internal sealed class DemandStreamNode<T> : StreamNode<T>, ILastAction
+internal sealed class DemandStreamNode<T> : StreamNode<T>, ILastAction, IDemandNode
 {
     // The count of the pins on this node. See Pin.
     private int pins;
@@ -38,6 +38,11 @@ internal sealed class DemandStreamNode<T> : StreamNode<T>, ILastAction
 
     /// <summary>True when this node has no link to its inputs.</summary>
     internal bool IsUnlinked { get; private set; }
+
+    bool IDemandNode.IsUnlinked => this.IsUnlinked;
+
+    int IDemandNode.AttachedCount =>
+        this.FirstAttached is null ? 0 : 1 + (this.MoreAttached?.Count ?? 0);
 
     void ILastAction.Commit() => this.UnlinkIfUnused();
 
@@ -55,7 +60,47 @@ internal sealed class DemandStreamNode<T> : StreamNode<T>, ILastAction
         trans.Last(this);
     }
 
+    // The first listener of a node that is unlinked links it to its inputs again, and each input that
+    // is unlinked also. An input that links again must have its own inputs linked first, because the
+    // owner reads its value from them. Before, this was a call through each input, one stack frame
+    // for each node, and a listener on a chain of about 2,000 unlinked nodes stopped the process with
+    // a stack overflow. Now a loop finds the unlinked nodes above this one, and links them from the
+    // top down. Thus, the link of each node finds its inputs linked, and the link of an input does
+    // nothing more.
     private protected override void FirstListenerLinked(TransactionInternal trans)
+    {
+        if (!this.IsUnlinked)
+        {
+            return;
+        }
+
+        if (!this.HasAnUnlinkedInput())
+        {
+            this.LinkAgain(trans);
+
+            return;
+        }
+
+        foreach (IDemandNode node in this.UnlinkedNodesFromTheTop())
+        {
+            node.LinkAgain(trans);
+        }
+    }
+
+    IDemandNode? IDemandNode.UnlinkedInputAt(int index) =>
+        (index == 0 ? this.FirstAttached : this.MoreAttached?[index - 1]) is Node.Target
+        {
+            SourceNode: IDemandNode { IsUnlinked: true } input,
+        }
+            ? input
+            : null;
+
+    // This node links to its inputs again. Each input that is a demand node is linked when this
+    // runs. A throw from the owner leaves this node unlinked, and each node above it that linked in
+    // this walk has no listener. The next firing of such a node unlinks it again.
+    void IDemandNode.LinkAgain(TransactionInternal trans) => this.LinkAgain(trans);
+
+    private void LinkAgain(TransactionInternal trans)
     {
         if (!this.IsUnlinked)
         {
@@ -122,6 +167,53 @@ internal sealed class DemandStreamNode<T> : StreamNode<T>, ILastAction
             this.unlinkQueued = true;
             trans.Last(this);
         }
+    }
+
+    // Each node that is unlinked and that this node gets to through unlinked inputs, this node also,
+    // each after its inputs. The walk is a depth-first walk with a stack of its own, and a node
+    // goes in the list after each of its inputs. A node that two paths get to goes in one time.
+    private List<IDemandNode> UnlinkedNodesFromTheTop()
+    {
+        List<IDemandNode> order = [];
+        HashSet<IDemandNode> seen = [this];
+        Stack<(IDemandNode Node, int Next)> walk = new();
+        walk.Push((this, 0));
+
+        while (walk.Count > 0)
+        {
+            (IDemandNode node, int next) = walk.Pop();
+
+            if (next == node.AttachedCount)
+            {
+                order.Add(node);
+
+                continue;
+            }
+
+            walk.Push((node, next + 1));
+
+            if (node.UnlinkedInputAt(next) is { } input && seen.Add(input))
+            {
+                walk.Push((input, 0));
+            }
+        }
+
+        return order;
+    }
+
+    private bool HasAnUnlinkedInput()
+    {
+        IDemandNode node = this;
+
+        for (int index = 0; index < node.AttachedCount; index++)
+        {
+            if (node.UnlinkedInputAt(index) is not null)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static IListenerWithWeakReference? Relink(TransactionInternal trans, IListenerWithWeakReference? view) =>
@@ -191,6 +283,31 @@ internal interface IDemandOwner
 }
 
 /// <summary>The state of an unlink across the nodes of a chain.</summary>
+/// <summary>
+///     A <see cref="DemandStreamNode{T}" /> of a type that the walk of a link
+///     again does not know.
+/// </summary>
+internal interface IDemandNode
+{
+    /// <summary>True when the node has no link to its inputs.</summary>
+    bool IsUnlinked { get; }
+
+    /// <summary>The count of the attached links of the node.</summary>
+    int AttachedCount { get; }
+
+    /// <summary>
+    ///     The input of an attached link when that input is a demand node that is
+    ///     unlinked, and otherwise null.
+    /// </summary>
+    IDemandNode? UnlinkedInputAt(int index);
+
+    /// <summary>
+    ///     Links the node to its inputs again, when it is unlinked. Each unlinked
+    ///     input must be linked first.
+    /// </summary>
+    void LinkAgain(TransactionInternal trans);
+}
+
 file static class DemandUnlinks
 {
     /// <summary>

@@ -274,6 +274,9 @@ internal abstract class Node
 
         /// <summary>The action of this link, or null when the collector removed it.</summary>
         internal abstract object? ReachableAction { get; }
+
+        /// <summary>The node that this link comes from: the input of the link.</summary>
+        internal abstract Node SourceNode { get; }
     }
 }
 
@@ -520,6 +523,8 @@ internal class Node<T> : Node
         internal override bool IsAlive => this.Action.TryGetTarget(out _);
 
         internal override object? ReachableAction => this.Action.TryGetTarget(out object? action) ? action : null;
+
+        internal override Node SourceNode => this.source;
 
         /// <summary>Gets a value that is true after <see cref="Unlisten" />.</summary>
         internal bool IsStopped => this.stopped;
