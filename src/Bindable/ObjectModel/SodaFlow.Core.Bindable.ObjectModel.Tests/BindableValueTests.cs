@@ -640,8 +640,10 @@ public sealed class BindableValueTests
     {
         await Assert.That(typeof(IOneWayBindableValue<int>).IsAssignableFrom(typeof(ITwoWayBindableValue<int>)))
             .IsFalse();
+
         await Assert.That(typeof(IReadableBindableValue<int>).IsAssignableFrom(typeof(ITwoWayBindableValue<int>)))
             .IsTrue();
+
         await Assert.That(typeof(IReadableBindableValue<int>).IsAssignableFrom(typeof(IOneWayBindableValue<int>)))
             .IsTrue();
     }
