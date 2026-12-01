@@ -231,11 +231,15 @@
         to leave one package describing the release before last.
 
         Each packable project has its own file beside it. The packages release on different
-        schedules, thus one file cannot give the notes of all of them. When a project has no file,
-        the releases page is a better answer than an empty field.
+        schedules, thus one file cannot give the notes of all of them. The pack fails when a project
+        has no notes: no file, an empty file, and no PackageReleaseNotes of its own. A package
+        without notes must not go to nuget.org. The pack is the last step before the release where a
+        person can add them.
 
         Resolved in a target rather than a property group so the files are read only when packing,
-        and so a project that sets PackageReleaseNotes itself still wins.
+        and so a project that sets PackageReleaseNotes itself still wins. MSBuild runs a target that
+        has BeforeTargets also in a project that it does not pack. Thus, the target has a condition
+        on IsPackable, and a test project needs no notes.
 
         The package gets the newest section of the file only: the text from the first line to the
         next line that holds a version and nothing else. nuget.org refuses a package whose release
@@ -284,7 +288,7 @@
         </ItemGroup>
     </Target>
 
-    <Target Name="SetPackageReleaseNotesFromFile" BeforeTargets="GenerateNuspec">
+    <Target Name="SetPackageReleaseNotesFromFile" BeforeTargets="GenerateNuspec" Condition="'$(IsPackable)' != 'false'">
         <PropertyGroup>
             <_ProjectReleaseNotes>$(MSBuildProjectDirectory)\PackageReleaseNotes.md</_ProjectReleaseNotes>
             <_ReadsReleaseNotesFile Condition="'$(PackageReleaseNotes)' == '' And Exists('$(_ProjectReleaseNotes)')">true</_ReadsReleaseNotesFile>
@@ -302,9 +306,10 @@
             <PackageReleaseNotes Condition="$(_AllReleaseNotes.TrimEnd().Length) != $(_NewestReleaseNotes.Length)">$(_NewestReleaseNotes)%0A%0AEarlier versions: $(_ReleaseNotesFileUrl)</PackageReleaseNotes>
         </PropertyGroup>
 
-        <PropertyGroup>
-            <PackageReleaseNotes Condition="'$(PackageReleaseNotes)' == ''">https://github.com/MorseCode-Software/SodaFlow/releases</PackageReleaseNotes>
+        <Error Condition="'$(PackageReleaseNotes)' == ''"
+               Text="$(PackageId) has no release notes. Write them in $(_ProjectReleaseNotes), with the newest version first."/>
 
+        <PropertyGroup>
             <!-- Each line end as two characters: see the comment above this target. -->
             <_ReleaseNotesLength>$(PackageReleaseNotes.Replace(`%0D%0A`, `%0A`).Replace(`%0A`, `%0D%0A`).Length)</_ReleaseNotesLength>
         </PropertyGroup>
