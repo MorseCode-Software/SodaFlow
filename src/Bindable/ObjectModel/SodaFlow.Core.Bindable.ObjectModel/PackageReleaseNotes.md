@@ -89,8 +89,6 @@ on SodaFlow.Core 6.0.0, with the transaction that the send or the write opens:
   2,016 to 1,016;
 - through SynchronizationContextBindingScheduler, a send delivered to a one-way value 1,520 to 632.
 
-BindableRefreshBenchmarks and OneWayScaleBenchmarks in SodaFlow.Benchmarks measure these paths.
-
 Requires SodaFlow.Core 6.0.0, which adds the members this release calls. The floor of the dependency is the version of
 SodaFlow.Core the package is built against, so SodaFlow.Core 6.0.0 has to be released first.
 

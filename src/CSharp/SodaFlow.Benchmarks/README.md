@@ -60,3 +60,10 @@ the gap to open.
 
 Allocation is identical to the byte at every size. What the identity filter skips is reading, and reading allocates
 nothing.
+
+## The bindable packages
+
+`BindableRefreshBenchmarks` measures one change delivered to a one-way value, a two-way value, and a command through a
+scheduler that queues, and to a one-way value through `SynchronizationContextBindingScheduler`. `OneWayScaleBenchmarks`
+measures many one-way values updated in one transaction. The allocations in the 5.0.0 notes of
+SodaFlow.Bindable.ObjectModel.Core are of these paths and of the same paths with `BindingScheduler.Immediate`.
