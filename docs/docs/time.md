@@ -128,8 +128,8 @@ alarm.Send(Maybe.None);
 # [F#](#tab/fsharp)
 
 ```fsharp
-open SodaFlow
-open SodaFlow.Time
+open SodaFlow.FSharp
+open SodaFlow.FSharp.Time
 
 let timers = new SecondsTimerSystem(fun ex -> Log.Error ex) :> ITimerSystem<float>
 
@@ -144,7 +144,7 @@ alarm |> sendC None
 ```
 
 Note that the F# side takes an `option`, not a `Maybe` — `Some target` to arm, `None` to
-disarm — and that `SodaFlow.Time` needs its own `open`.
+disarm — and that `SodaFlow.FSharp.Time` needs its own `open`.
 
 ---
 
@@ -345,6 +345,7 @@ Nothing in that test depends on wall-clock timing, so it cannot be flaky and it 
 the processor can walk the graph. `TimerGarbageCollectionTests` in `SodaFlow.Tests.Memory` uses
 exactly this shape.
 
-The F# package has all of this in `SodaFlow.Time` — `TimerSystem<'T>`, `SecondsTimerSystem`,
-`SystemClockTimerSystem`, `UtcClockTimerSystem`, and the same interfaces. Both packages run the
-same timer system underneath, so what this page says about one holds for the other.
+The F# package has all of this in `SodaFlow.FSharp.Time` — `TimerSystem<'T>`,
+`SecondsTimerSystem`, `SystemClockTimerSystem`, `UtcClockTimerSystem`, and the same interfaces.
+Both packages run the same timer system underneath, so what this page says about one holds for
+the other.

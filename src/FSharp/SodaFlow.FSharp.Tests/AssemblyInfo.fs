@@ -2,7 +2,7 @@
 // holds a graph from one test also holds a graph from a second test. Thus, these tests cannot
 // operate at the same time. NUnit ran them one at a time. TUnit runs tests in parallel by
 // default, thus this code must give the constraint.
-module SodaFlow.Tests.AssemblyInfo
+module SodaFlow.FSharp.Tests.AssemblyInfo
 
 open TUnit.Core
 

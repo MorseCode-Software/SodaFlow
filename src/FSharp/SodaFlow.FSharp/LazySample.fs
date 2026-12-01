@@ -11,10 +11,11 @@
 ///     be pure, and it must not send into the graph.
 /// </remarks>
 [<CompilationRepresentation(CompilationRepresentationFlags.ModuleSuffix)>]
-module SodaFlow.LazySample
+module SodaFlow.FSharp.LazySample
 
 open System
 open System.Runtime.CompilerServices
+open SodaFlow
 
 /// <summary>
 ///     Makes a lazy sample from a function. SodaFlow runs the function when it reads the sample.

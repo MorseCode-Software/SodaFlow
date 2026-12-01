@@ -12,11 +12,12 @@
 ///     subsequent transaction did not get that firing.
 /// </remarks>
 [<CompilationRepresentation(CompilationRepresentationFlags.ModuleSuffix)>]
-module SodaFlow.Cell
+module SodaFlow.FSharp.Cell
 
 open System
 open System.Collections.Generic
 open System.Runtime.CompilerServices
+open SodaFlow
 
 /// <summary>
 ///     Creates a cell with a value that never changes.

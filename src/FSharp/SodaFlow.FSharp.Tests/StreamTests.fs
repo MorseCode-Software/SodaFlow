@@ -1,4 +1,4 @@
-module SodaFlow.Tests.Stream
+module SodaFlow.FSharp.Tests.Stream
 
 open System
 open System.Collections.Generic
@@ -6,6 +6,8 @@ open System.Runtime.CompilerServices
 open System.Threading
 open System.Threading.Tasks
 open SodaFlow
+open SodaFlow.FSharp
+open SodaFlow.Tests
 open TUnit.Core
 
 // These two run out of the tests that assert on them, and not by preference. Each one is correct

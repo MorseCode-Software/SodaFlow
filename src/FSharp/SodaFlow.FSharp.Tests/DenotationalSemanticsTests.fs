@@ -1,9 +1,11 @@
-module SodaFlow.Tests.``Denotational Semantics``
+module SodaFlow.FSharp.Tests.``Denotational Semantics``
 
 open System.Collections.Generic
 open System.Runtime.ExceptionServices
 open System.Threading.Tasks
 open SodaFlow
+open SodaFlow.FSharp
+open SodaFlow.Tests
 open TUnit.Core
 
 type ``Denotational Semantics Tests``() =

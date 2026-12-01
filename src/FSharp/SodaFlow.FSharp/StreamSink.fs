@@ -6,10 +6,11 @@
 ///     I/O to FRP. <c>send</c> throws an exception in a listener callback, because a sink is not
 ///     for the definition of a new primitive.
 /// </remarks>
-module SodaFlow.StreamSink
+module SodaFlow.FSharp.StreamSink
 
 open System
 open System.Runtime.CompilerServices
+open SodaFlow
 
 /// <summary>
 ///     Creates a stream sink. A second <c>send</c> in one transaction throws an exception.

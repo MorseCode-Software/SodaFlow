@@ -10,13 +10,14 @@
 ///     here takes the stream last so it composes with <c>|&gt;</c>.
 /// </remarks>
 [<CompilationRepresentation(CompilationRepresentationFlags.ModuleSuffix)>]
-module SodaFlow.Stream
+module SodaFlow.FSharp.Stream
 
 open System
 open System.Threading
 open System.Threading.Tasks
 open System.Collections.Generic
 open System.Runtime.CompilerServices
+open SodaFlow
 
 /// <summary>
 ///     Creates a stream which never fires.

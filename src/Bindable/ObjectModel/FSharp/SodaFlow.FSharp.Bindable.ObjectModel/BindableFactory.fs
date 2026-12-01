@@ -1,8 +1,9 @@
-﻿namespace SodaFlow.Bindable.ObjectModel
+﻿namespace SodaFlow.FSharp.Bindable.ObjectModel
 
 open System
 open System.Collections.Generic
 open SodaFlow
+open SodaFlow.Bindable.ObjectModel
 
 type IBindableFactory =
     abstract ToOneWay<'T> : cell: Cell<'T> * ?comparer: IEqualityComparer<'T> -> IOneWayBindableValue<'T>

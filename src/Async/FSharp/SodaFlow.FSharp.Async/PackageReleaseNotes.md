@@ -1,5 +1,12 @@
 6.0.0
 
+BREAKING: the module moves from SodaFlow.Async to SodaFlow.FSharp.Async, the name of this package, with the types in it:
+EmptyState, MapAsyncDeliveryException, and the short base classes AsyncConcurrencyStrategy<'TState> and
+AsyncConcurrencyStrategy. Open SodaFlow.FSharp.Async to call mapAsync. The types of SodaFlow.Async.Core stay in
+SodaFlow.Async, where open SodaFlow.Async also reached the module before, so a file that names one of them opens both.
+With this, a C# project that sees this package and SodaFlow.Async no longer finds a type with the name of the namespace
+SodaFlow.Async. An F# assembly built on 5.x must be built again.
+
 BREAKING, and the break is in SodaFlow.Async.Core 6.0.0, which this release takes: a custom strategy returns its next
 state, where it changed its state in place. Admit and OnCanceled return an AsyncStrategyStep<TInput, TState>, with the
 state for the next call and the items to start, and OnCompleted returns an AsyncStrategyResult<TInput, TState>, with the
@@ -16,11 +23,6 @@ Cell<AsyncItemsSnapshot<'TInput>>, where it was a Cell<IReadOnlyList<AsyncItem<'
 IReadOnlyList<AsyncItem<'TInput>>, so code that reads the list compiles as it is, and code that names the type of the
 cell has to change. An update of the queue that no code reads no longer copies the list. The notes of
 SodaFlow.Async.Core have the details.
-
-BREAKING: the module SodaFlow.Async compiles to the class SodaFlow.AsyncModule, where it compiled to SodaFlow.Async. F#
-source does not change. An F# assembly compiled against 5.x must be compiled again, as this major version already asks,
-and C# code that names the module class must use the new name. Thus, a C# project that references this package can name
-the types of the namespace SodaFlow.Async, where it failed with CS0434.
 
 Changed: mapAsync and mapAsyncWithInputConverter take a required handleException, an exn -> unit after errors. The
 pipeline gives it each exception that has no caller and that errors cannot take: a report of a failed delivery that

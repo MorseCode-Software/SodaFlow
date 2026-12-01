@@ -1,4 +1,6 @@
-namespace SodaFlow
+namespace SodaFlow.FSharp
+
+open SodaFlow
 
 /// <summary>
 ///     Stopping listeners, and combining some of them into one.

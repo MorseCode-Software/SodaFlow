@@ -1,8 +1,10 @@
 // The rule for NoInlining on the public functions of SodaFlow.FSharp, which CONTRIBUTING.md
 // states. WrapperInlining in SodaFlow.FSharp.Tests.Assertions reads the IL of each function.
-module SodaFlow.Tests.WrapperInliningTests
+module SodaFlow.FSharp.Tests.WrapperInliningTests
 
 open SodaFlow
+open SodaFlow.FSharp
+open SodaFlow.Tests
 open TUnit.Core
 
 type ``Wrapper Inlining Tests``() =

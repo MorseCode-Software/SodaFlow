@@ -12,10 +12,11 @@
 ///     different transactions.
 /// </remarks>
 [<CompilationRepresentation(CompilationRepresentationFlags.ModuleSuffix)>]
-module SodaFlow.Time
+module SodaFlow.FSharp.Time
 
 open System
 open System.Runtime.CompilerServices
+open SodaFlow
 
 /// <summary>
 ///     A handle to cancel a timer.

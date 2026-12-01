@@ -227,8 +227,9 @@ interface, so a test can also supply its own.
 The F# package builds bindables the same way, through an `IBindableFactory`:
 
 ```fsharp
-open SodaFlow
+open SodaFlow.FSharp
 open SodaFlow.Bindable.ObjectModel
+open SodaFlow.FSharp.Bindable.ObjectModel
 
 let factory =
     BindableFactory(SynchronizationContextBindingScheduler.Capture()) :> IBindableFactory

@@ -18,7 +18,8 @@
 ///     thus an open of <c>SodaFlow</c> puts these in scope.
 /// </remarks>
 [<AutoOpen>]
-module SodaFlow.Shorthand
+module SodaFlow.FSharp.Shorthand
+
 
 /// <summary>
 /// Gives true when a transaction is open on this thread.
@@ -56,8 +57,8 @@ let inline runT f = Transaction.run f
 /// Shorthand for <c>Transaction.onStart</c>. See it for the full contract.
 ///
 /// The action can start its own transactions, and the hooks do not then run again. This exists
-/// for implementing a timer system - it is how <c>SodaFlow.Time</c> delivers alarms - and is
-/// rarely what calling code needs.
+/// for implementing a timer system - it is how <c>SodaFlow.FSharp.Time</c> delivers alarms - and
+/// is rarely what calling code needs.
 /// </remarks>
 let inline onStartT a = Transaction.onStart a
 

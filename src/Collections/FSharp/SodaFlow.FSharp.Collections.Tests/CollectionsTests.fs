@@ -1,9 +1,11 @@
-module SodaFlow.Collections.Tests.CollectionsTests
+module SodaFlow.FSharp.Collections.Tests.CollectionsTests
 
 open System
 open System.Collections.Generic
 open SodaFlow
+open SodaFlow.FSharp
 open SodaFlow.Collections
+open SodaFlow.FSharp.Collections
 open SodaFlow.Tests
 open TUnit.Core
 

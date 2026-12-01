@@ -8,9 +8,10 @@
 ///     nothing in <c>Stream</c>, <c>Cell</c> or <c>Behavior</c> is sufficient.
 /// </remarks>
 [<CompilationRepresentation(CompilationRepresentationFlags.ModuleSuffix)>]
-module SodaFlow.Operational
+module SodaFlow.FSharp.Operational
 
 open System.Runtime.CompilerServices
+open SodaFlow
 
 /// <summary>
 ///     Gets a stream firing the new value of a behavior each time it changes.

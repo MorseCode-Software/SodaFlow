@@ -1,5 +1,12 @@
 3.0.0
 
+BREAKING: the module moves from SodaFlow.Collections to SodaFlow.FSharp.Collections, the name of this package, so open
+SodaFlow.FSharp.Collections to call create, sortBy, filter, and the rest. The types of SodaFlow.Collections.Core, such
+as Item<'TIdentity, 'TState> and CollectionEdit<'TKey, 'TIdentity, 'TState>, stay in SodaFlow.Collections, where open
+SodaFlow.Collections also reached the module before, so a file that names one of them opens both. With this, a C#
+project that sees this package and SodaFlow.Collections no longer finds a type with the name of the namespace
+SodaFlow.Collections. An F# assembly built on 2.x must be built again.
+
 BREAKING: sortBy, sortByIdentity, sortByKey, orderBy, orderByIdentity, thenBy, thenByIdentity, and the descending form of
 each compare a string by ordinal, through SodaFlow.Collections.Core 3.0.0, where they used Comparer<string>.Default,
 which reads the culture of the calling thread at each call. This holds for the sort value and for the key. A view
