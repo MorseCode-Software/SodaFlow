@@ -23,7 +23,7 @@ open System.Runtime.CompilerServices
 ///     A disposal of the timer has the same result as a cancellation. Only one of the two is
 ///     necessary. In each other condition, a disposal of a timer is not necessary.
 /// </remarks>
-type ITimer =
+type ITimerHandle =
     inherit IDisposable
     /// <summary>
     ///     Cancels the timer, so that it will not fire.
@@ -113,7 +113,7 @@ type ITimerSystemImplementation<'T> =
     /// <remarks>
     ///     A time before now fires at the next opportunity, and the timer system does not drop it.
     /// </remarks>
-    abstract member SetTimer: 'T -> (unit -> unit) -> ITimer
+    abstract member SetTimer: 'T -> (unit -> unit) -> ITimerHandle
     /// <summary>
     ///     Fires each timer scheduled at or before the given time, on the calling thread.
     /// </summary>
@@ -126,12 +126,12 @@ type ITimerSystemImplementation<'T> =
 
 // Passes each member that the Core timer system uses to the public implementation.
 type private ImplementationAdapter<'T>(implementation: 'T ITimerSystemImplementation) =
-    interface ITimerSystemImplementationInternal<'T, ITimer> with
+    interface ITimerSystemImplementationInternal<'T, ITimerHandle> with
         member _.Now = implementation.Now
         member _.Start(handleException: Action<exn>) = implementation.Start handleException.Invoke
         member _.Stop() = implementation.Stop()
         member _.SetTimer(time, callback: Action) = implementation.SetTimer time callback.Invoke
-        member _.Cancel(timer: ITimer) = timer.Cancel()
+        member _.Cancel(timer: ITimerHandle) = timer.Cancel()
         member _.RunTimersTo time = implementation.RunTimersTo time
 
 /// <summary>
@@ -156,7 +156,7 @@ type TimerSystem<'T when 'T: comparison>(implementation: 'T ITimerSystemImplemen
     // The timer system itself is in Core, and the C# package uses the same one. This type gives its
     // public surface, with option as the optional type.
     let timerSystem =
-        new TimerSystemInternal<'T, ITimer>(
+        new TimerSystemInternal<'T, ITimerHandle>(
             ImplementationAdapter implementation,
             LanguagePrimitives.FastGenericComparer<'T>,
             Action<exn> handleException
@@ -181,7 +181,7 @@ type TimerSystem<'T when 'T: comparison>(implementation: 'T ITimerSystemImplemen
 type private SimpleTimer<'T>(scheduler: TimerScheduler<'T>, time: 'T, callback: Action) =
     inherit ScheduledTimer<'T>(scheduler, time, callback)
 
-    interface ITimer with
+    interface ITimerHandle with
         member this.Cancel() = this.Cancel()
 
     interface IDisposable with

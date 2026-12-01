@@ -17,7 +17,7 @@ type private ManualTimer(time: int, callback: unit -> unit) =
     member _.Canceled = canceled
     member _.Fire() = callback ()
 
-    interface ITimer with
+    interface ITimerHandle with
         member _.Cancel() = canceled <- true
         member _.Dispose() = canceled <- true
 
@@ -48,7 +48,7 @@ type private ManualImplementation(fireLatestFirst: bool, holdBack: int option) =
         member _.SetTimer time callback =
             let timer = new ManualTimer(time, callback)
             timers.Add timer
-            timer :> ITimer
+            timer :> ITimerHandle
 
         member _.RunTimersTo value =
             // A copy, because a callback here can set a timer of its own.
