@@ -172,8 +172,7 @@ internal sealed class DemandStreamNode<T> : StreamNode<T>, ILastAction, IDemandN
     //
     // The unlink goes in the queue of last actions and does not run here. The drain of that queue
     // runs an action that an action adds, thus a chain still unlinks in one transaction. A call
-    // here made one stack frame for each node, and a chain of about 2,000 nodes stopped the process
-    // with a stack overflow.
+    // here makes one stack frame for each node, and a long chain then overflows the stack.
     private protected override void LastListenerRemoved()
     {
         if (DemandUnlinks.Unlinking is { } trans

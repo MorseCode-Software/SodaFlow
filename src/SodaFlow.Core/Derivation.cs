@@ -136,9 +136,9 @@ internal struct DerivedCore<T>(in IKeepListenersAlive keepListenersAlive, in Dem
 
     // The largest version of the inputs, and the stamp of BehaviorVersions when this code read it.
     // While the stamp is the same, no version changed, thus the value is correct. A read of a
-    // derived behavior asks each input for its version, and each input asks its inputs. Before,
-    // nothing kept the answer. Thus, a read walked each path to the sources, and layers that share
-    // inputs cost time that doubled with each layer.
+    // derived behavior asks each input for its version, and each input asks its inputs. If nothing
+    // keeps the answer, a read walks each path to the sources, and layers that share inputs cost
+    // time that doubles with each layer.
     private long sourceVersion;
     private long sourceVersionStamp;
 
