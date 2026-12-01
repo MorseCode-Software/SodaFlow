@@ -82,6 +82,60 @@ public sealed class DeepChainTests
         await Assert.That(received).IsEquivalentTo([2L + Length]);
     }
 
+    // A sample of a chain that unlinked reads each node of it.
+    [Test]
+    public async Task ASampleReadsALongChainOfMappedCells()
+    {
+        long sampled =
+            RunOnASmallStack(static () =>
+            {
+                CellSink<long> s = Cell.CreateSink(0L);
+                Cell<long> chain = s;
+
+                for (int i = 0; i < Length; i++)
+                {
+                    chain = chain.Map(static v => v + 1);
+                }
+
+                s.Send(1);
+
+                return chain.Sample();
+            });
+
+        await Assert.That(sampled).IsEqualTo(1L + Length);
+    }
+
+    // A listener on the updates of a chain of cells that unlinked links each node of it again.
+    [Test]
+    public async Task AListenLinksALongChainOfLiftedCellsAgain()
+    {
+        List<long> received =
+            RunOnASmallStack(static () =>
+            {
+                CellSink<long> s = Cell.CreateSink(0L);
+                CellSink<long> step = Cell.CreateSink(1L);
+                Cell<long> chain = s;
+
+                for (int i = 0; i < Length; i++)
+                {
+                    chain = chain.Lift(step, static (t, a) => t + a);
+                }
+
+                s.Send(1);
+
+                List<long> values = [];
+
+                using (chain.Updates().Listen(values.Add))
+                {
+                    s.Send(2);
+                }
+
+                return values;
+            });
+
+        await Assert.That(received).IsEquivalentTo([2L + Length]);
+    }
+
     // The link again goes from the top of a chain down. A function that throws stops it at its node.
     // Each node above that node is linked, with no listener below it, and the next firing unlinks it,
     // as after an unlisten.

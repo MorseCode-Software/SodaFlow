@@ -25,7 +25,7 @@ internal static class BehaviorInternal
 /// <typeparam name="T">The type of values in the behavior.</typeparam>
 [PublicAPI]
 // ReSharper disable once InheritdocConsiderUsage - The type documents itself, and the interface is internal.
-public class Behavior<T> : ISampleSource<T>, ILastAction, IStreamAction<T>, ISampleAction
+public class Behavior<T> : ISampleSource<T>, ILastAction, IStreamAction<T>, ISampleAction, IDerivedInput
 {
     // A constant behavior and a derived behavior have no stream until a caller asks for the
     // updates. Most of them are only sampled or lifted. Updates makes the stream in the
@@ -236,8 +236,36 @@ public class Behavior<T> : ISampleSource<T>, ILastAction, IStreamAction<T>, ISam
     ///     A number that changes when the committed value changes. For a derived
     ///     behavior, it is the largest version of its inputs, or a larger one.
     /// </summary>
-    internal long Version =>
-        this.derivation is not null ? Math.Max(val1: this.version, val2: this.derivation.SourceVersion) : this.version;
+    internal long Version
+    {
+        get
+        {
+            if (this.derivation is null)
+            {
+                return this.version;
+            }
+
+            if (!this.derivation.SourceVersionIsKept)
+            {
+                DerivedReads.KeepTheVersionsOfTheInputs(this);
+            }
+
+            return Math.Max(val1: this.version, val2: this.derivation.SourceVersion);
+        }
+    }
+
+    bool IDerivedInput.VersionIsKept => this.derivation is null || this.derivation.SourceVersionIsKept;
+
+    bool IDerivedInput.ValueIsKept => this.derivation is not { IsUnlinked: true } || this.derivation.HasKeptValue;
+
+    int IDerivedInput.InputCount => this.derivation?.InputCount ?? 0;
+
+    // ReSharper disable once NullableWarningSuppressionIsUsed - Only a derived behavior has an input.
+    IDerivedInput IDerivedInput.InputAt(int index) => this.derivation!.InputAt(index);
+
+    void IDerivedInput.KeepVersion() => _ = this.Version;
+
+    void IDerivedInput.KeepValue() => _ = this.SampleNoTransaction();
 
     /// <summary>True when this behavior has an update in this transaction.</summary>
     internal bool HasPendingUpdate =>
@@ -311,6 +339,11 @@ public class Behavior<T> : ISampleSource<T>, ILastAction, IStreamAction<T>, ISam
     {
         if (this.derivation is { IsUnlinked: true })
         {
+            if (!this.derivation.HasKeptValue)
+            {
+                DerivedReads.KeepTheValuesOfTheInputs(this);
+            }
+
             return this.PullDerived(derivation: this.derivation, pending: false);
         }
 

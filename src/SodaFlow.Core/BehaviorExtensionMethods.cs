@@ -232,6 +232,10 @@ internal static class BehaviorExtensionMethodsInternal
             this.Arrived(trans);
         }
 
+        private protected override int InputCount => this.inputs.Length;
+
+        private protected override IDerivedInput InputAt(int index) => this.inputs[index];
+
         private protected override long SourceVersion
         {
             get

@@ -59,6 +59,24 @@ internal interface IDerivation<T>
     /// <summary>True when an input has an update in this transaction.</summary>
     bool SourcesHavePending { get; }
 
+    /// <summary>The count of the inputs that <see cref="InputAt" /> gives.</summary>
+    int InputCount { get; }
+
+    /// <summary>
+    ///     True when the derivation keeps <see cref="SourceVersion" />, thus a read
+    ///     of it reads no input.
+    /// </summary>
+    bool SourceVersionIsKept { get; }
+
+    /// <summary>
+    ///     True when <see cref="Pull" /> of the committed value reads no input,
+    ///     because the derivation keeps the value for the current version.
+    /// </summary>
+    bool HasKeptValue { get; }
+
+    /// <summary>An input that the derivation reads. See <see cref="DerivedReads" />.</summary>
+    IDerivedInput InputAt(int index);
+
     /// <summary>
     ///     The value from the inputs. The committed value comes from a cache while
     ///     <see cref="SourceVersion" /> does not change.
@@ -174,6 +192,8 @@ internal struct DerivedCore<T>(in IKeepListenersAlive keepListenersAlive, in Dem
 
         return MaybeInternal<T>.None;
     }
+
+    internal readonly bool HasCached(long version) => this.hasCache && this.cachedVersion == version;
 
     internal void SetCached(long version, T value)
     {
@@ -310,6 +330,18 @@ internal sealed class MapDerivation<TSource, T>
 
     /// <inheritdoc />
     public bool SourcesHavePending => this.source.HasPendingUpdate;
+
+    /// <inheritdoc />
+    public int InputCount => 1;
+
+    /// <inheritdoc />
+    public bool SourceVersionIsKept => this.core.TryGetSourceVersion(out _);
+
+    /// <inheritdoc />
+    public bool HasKeptValue => this.core.TryGetSourceVersion(out long version) && this.core.HasCached(version);
+
+    /// <inheritdoc />
+    public IDerivedInput InputAt(int index) => this.source;
 
     /// <inheritdoc />
     public T Pull(bool pending)
