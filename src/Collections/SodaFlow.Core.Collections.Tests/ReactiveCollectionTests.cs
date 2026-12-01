@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
+using System.Reflection;
 using System.Threading.Tasks;
 using TUnit.Assertions;
 using TUnit.Assertions.Enums;
@@ -551,4 +553,40 @@ public sealed class ReactiveCollectionTests
         // sequence of changes costs no more than a hold on their After alone.
         await Assert.That(ReferenceEquals(objA: changes[1].Before, objB: changes[0].After)).IsTrue();
     }
+
+    /// <summary>
+    ///     A caller can name the argument for the initial contents. Thus, each public
+    ///     <c>Create</c> factory of the two classes uses the same name for that
+    ///     parameter.
+    /// </summary>
+    [Test]
+    public async Task EachCreateFactoryNamesItsInitialContentsInitialItems()
+    {
+        MethodInfo[] factories =
+        [
+            .. typeof(ReactiveCollection<int, ItemIdentity, ItemState>)
+                .GetMethods(BindingFlags.Public | BindingFlags.Static)
+                .Where(static method => method.Name == nameof(ReactiveCollection<int, ItemIdentity, ItemState>.Create)),
+            .. typeof(ReactiveCollection)
+                .GetMethods(BindingFlags.Public | BindingFlags.Static)
+                .Where(static method => method.Name == nameof(ReactiveCollection.Create))
+        ];
+
+        string[] names =
+        [
+            .. factories.SelectMany(static method => method.GetParameters())
+                .Where(static parameter => IsTypeOfInitialContents(parameter.ParameterType))
+                .Select(static parameter => parameter.Name ?? string.Empty)
+        ];
+
+        await Assert.That(factories).IsNotEmpty();
+        await Assert.That(names.Length).IsEqualTo(factories.Length);
+        await Assert.That(names.Where(static name => name != "initialItems")).IsEmpty();
+    }
+
+    private static bool IsTypeOfInitialContents(Type type) =>
+        type.IsGenericType
+        && (type.GetGenericTypeDefinition() == typeof(IEnumerable<>)
+            || (type.GetGenericTypeDefinition() == typeof(Cell<>)
+                && IsTypeOfInitialContents(type.GetGenericArguments()[0])));
 }
