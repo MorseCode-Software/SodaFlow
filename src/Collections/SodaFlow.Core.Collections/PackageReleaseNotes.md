@@ -349,6 +349,11 @@ Added: each assembly in the package carries its PDB, with Source Link to the com
 the source with no symbol server, and a stack trace on .NET shows line numbers. The package has a readme, and its
 metadata gives the URL of the repository.
 
+Changed: on a view, TryGetValue of Identities and TryGetState of States give the default value for a key that is out of
+the view, with false. They gave the value from the store, with false. A caller that reads the value only after true sees
+no change. The XMLDoc of CollectionViewChange and the page on reactive collections now say that on a view, Before and
+After hold the items of that view, and the delta helper on that page counts a key that is on one side only.
+
 2.0.0
 
 Adds the fold of a collection, which CollectionFoldUtility.FoldImpl gives to each language surface. A total, a count of
