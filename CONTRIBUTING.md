@@ -214,6 +214,16 @@ and leaves every other package exactly where its own last tag put it.
 A package with no tag on the commit being built keeps the version its last tag gave it, so a release only publishes
 what actually moved.
 
+Tag a package only after each package of this repository that it compiles against. Before you push a tag, run
+`dotnet cake --target=Verify-Release-Order --exclusive --tag=<tag>` on the commit you are tagging. It fails for a tag
+that names no package, and for a package that compiles against a package here whose folder changed after that package's
+last tag. It then lists the packages to release first, in order. A tag build runs the same check before it builds, so a
+red "Verify release order" step means the same thing: tag the packages it lists on the same commit, push those tags one
+at a time, wait until nuget.org lists each version, and then run the failed jobs again. The check does not see a change
+outside the folders of the projects, such as one in `src/Directory.Build.props`, so decide by hand which packages such a
+change releases. The publish job also refuses a package whose dependency here is not on nuget.org yet; wait until it
+is, and run the failed jobs again.
+
 ### Trimming and native AOT
 
 The `net8.0` build of each C# package runs the .NET trim, AOT, and single-file analyzers and fails on any warning, so
