@@ -12,11 +12,17 @@ namespace SodaFlow.Collections;
 ///     <c>Func&lt;TState, TState&gt;</c>. Thus, the structure keeps each key
 ///     constant, and no test at run time is necessary. A change to an identity is
 ///     a removal and then an add, which is a structural edit.
+///     <para>
+///         Two items are equal when their identities are equal and their states
+///         are equal. Each part uses the default equality comparer of its type.
+///         Thus, a calm cell of an item sends nothing for an update that gives an
+///         equal state.
+///     </para>
 /// </remarks>
 /// <typeparam name="TIdentity">The type of the immutable part.</typeparam>
 /// <typeparam name="TState">The type of the mutable part.</typeparam>
 [PublicAPI]
-public sealed class Item<TIdentity, TState>
+public sealed record Item<TIdentity, TState>
     where TIdentity : notnull
 {
     /// <summary>Creates an item from its two halves.</summary>
@@ -33,6 +39,15 @@ public sealed class Item<TIdentity, TState>
 
     /// <summary>The mutable part.</summary>
     public TState State { get; }
+
+    /// <summary>Gives the two parts of the item.</summary>
+    /// <param name="identity">The immutable part, which gives the key.</param>
+    /// <param name="state">The mutable part.</param>
+    public void Deconstruct(out TIdentity identity, out TState state)
+    {
+        identity = this.Identity;
+        state = this.State;
+    }
 }
 
 /// <summary>

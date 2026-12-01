@@ -47,4 +47,13 @@ public sealed class ItemTests
             .IsEqualTo(
                 "Item { Identity = ItemIdentity { Number = 1, Code = C1 }, State = ItemState { Name = one, Score = 10 } }");
     }
+
+    [Test]
+    public async Task DeconstructGivesTheTwoParts()
+    {
+        (ItemIdentity identity, ItemState state) = TestUtil.Item(number: 1, name: "one", score: 10);
+
+        await Assert.That(identity).IsEqualTo(new ItemIdentity(Number: 1, Code: "C1"));
+        await Assert.That(state).IsEqualTo(new ItemState(Name: "one", Score: 10));
+    }
 }
