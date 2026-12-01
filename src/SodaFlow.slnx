@@ -66,5 +66,8 @@
         <Project Path="FSharp/SodaFlow.FSharp.Tests/SodaFlow.FSharp.Tests.fsproj"/>
         <Project Path="FSharp/SodaFlow.FSharp/SodaFlow.FSharp.fsproj"/>
     </Folder>
+    <Folder Name="/MixedLanguage/">
+        <Project Path="MixedLanguage/SodaFlow.MixedLanguage.Tests/SodaFlow.MixedLanguage.Tests.csproj"/>
+    </Folder>
     <Project Path="SodaFlow.Core/SodaFlow.Core.csproj"/>
 </Solution>
