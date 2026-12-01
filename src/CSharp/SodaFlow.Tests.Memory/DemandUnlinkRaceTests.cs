@@ -9,9 +9,9 @@ using TUnit.Core;
 namespace SodaFlow.Tests.Memory;
 
 /// <summary>
-///     Tests the unlink of a merge in the last phase of a send, while a different
-///     thread releases the same node, as the sweep does after the garbage
-///     collector removed the stream.
+///     Tests the unlink of a merge in the last phase of a send while a different
+///     thread releases the same node. The sweep releases a node in this way after
+///     the garbage collector removes its stream.
 /// </summary>
 /// <remarks>
 ///     <para>
@@ -22,17 +22,19 @@ namespace SodaFlow.Tests.Memory;
 ///     </para>
 ///     <para>
 ///         This test holds the merges and calls Release itself. Thus, no collection
-///         and no cleanup thread are necessary, and the test can put each release
-///         next to the unlink of the same node: it waits for the unlink of the node
-///         before it, which IsUnlinked shows. No hook can stop a thread between the
-///         two reads of the unlink, thus the test runs for a limited time.
+///         and no cleanup thread are necessary. The test can put each release next
+///         to the unlink of the same node. It waits for the unlink of the node before
+///         it, which IsUnlinked shows. No code can stop a thread between the two reads
+///         of the unlink. Thus, the test does many rounds, until its time limit. One
+///         round makes the merges, sends one time, and releases each merge.
 ///     </para>
 /// </remarks>
 public sealed class DemandUnlinkRaceTests
 {
     private const int MergesPerRound = 500;
 
-    // The limit of the test. A run of the test on the code before the fix threw within this time.
+    // The time limit of the test. In this time, the test does many rounds, and the race can occur in
+    // each round.
     private static readonly TimeSpan Duration = TimeSpan.FromSeconds(2);
 
     [Test]
