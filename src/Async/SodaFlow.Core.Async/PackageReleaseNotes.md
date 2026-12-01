@@ -228,6 +228,23 @@ that delivered the item before it, and the starts and the results come in the sa
 starts more than one item. Work that the code of an operation starts is not held back for the loop, so an operation that
 calls Execute on another pipeline and waits for its task still gets the result.
 
+Fixed: an operation that calls Execute before its first await no longer hangs the pipeline when such calls nest deep
+enough to reach the depth limit of the core, 32 levels. An operation starts after the release of the transaction that
+admitted it, on the same thread, so each such call admits the next value one level deeper, and at 32 levels SodaFlow
+refuses a new transaction on that thread. A chain of 31 calls reaches the limit where the innermost operation ends with
+no await, and a chain of 32 where it awaits first. The end of the item at that depth could not open its transaction, and
+neither could an Execute there, which threw DeferredChainLimitException into the operation. The item stayed Running, so
+each operation above it waited for good, and handleException got an AggregateException of two
+DeferredChainLimitExceptions whose text is about Transaction.Post. A Dispose at that depth marked the pipeline as
+disposed and then threw, so a second call did nothing and the pipeline stayed live. The published 5.1.0 ran such a chain
+1,000 levels deep. At that depth, the pipeline now does the admission, the end of the item, or the disposal on the
+thread pool, where the depth starts again, so a chain of any depth finishes. Past the limit, the inner operation starts
+on a thread of the pool and not on the thread of the call, and an operation that calls Execute with no end does not
+stop: it goes on, 32 levels at a time. On the pool, the end of an item goes ahead of every admission still waiting
+there, in this pipeline or another, so an operation that calls Execute more than once without awaiting does not leave
+items tracked behind new work. Below the limit, nothing changes, and a new transaction at the limit still throws for
+each other caller.
+
 Fixed: the code that a cancellation runs no longer runs with the transaction lock held. CancellationTokenSource.Cancel
 runs the callbacks registered on the token on the thread that calls it, and a callback that completes an await in an
 operation runs the rest of that operation there too, such as the cleanup in a catch for OperationCanceledException. The

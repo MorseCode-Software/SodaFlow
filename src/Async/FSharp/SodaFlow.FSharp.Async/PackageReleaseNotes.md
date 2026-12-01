@@ -89,6 +89,12 @@ public types of the SodaFlow.Async namespace now, where they were protected inte
 before, a strategy outside SodaFlow.Async.Core could not name them in its state type. That package's notes have the
 details.
 
+Fixed, through SodaFlow.Async.Core 6.0.0: an operation that calls Execute on its status before its first await no longer
+hangs the pipeline when such calls nest deep enough to reach the depth limit of the core, 32 levels. The item at that
+depth stayed Running, and each operation above it waited for good. Past that depth, the pipeline now admits the value
+and ends the item on the thread pool, so the inner operation starts on a thread of the pool. That package's notes have
+the details.
+
 Changed: a function of this package that reaches only public members no longer carries
 [<MethodImpl(MethodImplOptions.NoInlining)>], so the F# compiler and the JIT can inline it into your code. A function
 that reaches a member your code cannot see keeps the attribute, so that the F# compiler never inlines it into your code.
