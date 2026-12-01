@@ -1310,6 +1310,51 @@ public sealed class DemandLinkingTests
         await Assert.That(sampledAfter).IsEquivalentTo(expected: listenedAfter, ordering: CollectionOrdering.Matching);
     }
 
+    // The function of a derived cell runs when the first listener links the cell again. A function
+    // that throws there fails the listen, and the caller gets no listener to dispose. Before, the
+    // target of that listen stayed in the set of the node. No subsequent listen was then the first
+    // one, and the node did not link its inputs again. Each listener got a first value and no
+    // update after it. Sample stayed correct, which hid the defect.
+    [Test]
+    [Arguments("map")]
+    [Arguments("lift")]
+    [Arguments("updates of a map")]
+    public async Task AListenThatFailsInTheFunctionOfACellLeavesTheCellAbleToLinkAgain(string shape)
+    {
+        CellSink<int> source = Cell.CreateSink(1);
+        CellSink<int> other = Cell.CreateSink(0);
+
+        Cell<int> derived =
+            shape == "lift"
+                ? source.Lift(c2: other, f: static (x, y) => 100 / x + y)
+                : source.Map(static x => 100 / x);
+
+        Func<Action<int>, IListener> listen =
+            shape == "updates of a map"
+                ? derived.Updates().Listen
+                : derived.Listen;
+
+        // The cell has no listener, thus it is not linked, and the zero commits.
+        source.Send(2);
+        source.Send(0);
+
+        await Assert.That(() => listen(static _ => { })).ThrowsExactly<DivideByZeroException>();
+
+        int targetsAfterTheFailure = derived.Updates().Node.GetListenersCopy().Count;
+        source.Send(5);
+        List<int> got = [];
+
+        using IListener listener = listen(got.Add);
+        source.Send(10);
+        source.Send(20);
+
+        int[] expected = shape == "updates of a map" ? [10, 5] : [20, 10, 5];
+
+        await Assert.That(targetsAfterTheFailure).IsEqualTo(0);
+        await Assert.That(got).IsEquivalentTo(expected: expected, ordering: CollectionOrdering.Matching);
+        await Assert.That(derived.Sample()).IsEqualTo(5);
+    }
+
     private static bool IsUnlinked<T>(Stream<T> s) => ((DemandStreamNode<T>)s.Node).IsUnlinked;
 
     private static int Sum(Maybe<int> a, Maybe<int> b, Maybe<int> c) =>
