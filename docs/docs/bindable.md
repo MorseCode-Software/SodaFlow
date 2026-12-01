@@ -235,18 +235,22 @@ open SodaFlow
 open SodaFlow.Bindable.ObjectModel
 
 let factory =
-    BindableFactory(SynchronizationContextBindingScheduler.Capture()) :> IBindableFactory
+    BindableFactory.create (SynchronizationContextBindingScheduler.Capture())
 
 let incrementSink = sinkS<unit> ()
 let count = incrementSink |> accumS 0 (fun _ n -> n + 1)
 
-let countBindable = factory.ToOneWay count
-let increment = factory.ToBindableAction incrementSink
+let countBindable = factory.CreateOneWay count
+let increment = factory.CreateBindableAction incrementSink
 ```
 
-`ToOneWay`, `ToTwoWay`, and `ToBindableAction` mirror the C# members and take an optional
-comparer or enablement cell. `ToBindableOptionAction` is the command whose
+`CreateOneWay`, `CreateTwoWay`, and `CreateBindableAction` have the names of the C# members and
+take an optional comparer or enablement cell. `CreateBindableOptionAction` is the command whose
 `CommandParameter` can be null, a `'T`, or a `'T option`.
+
+`BindableFactory.create` gives the factory as an `IBindableFactory`. F# implements an interface
+explicitly, so a `BindableFactory` has no member to call until it is cast to that interface, and
+`create` does the cast for you. A test passes `BindingScheduler.Immediate`.
 
 > [!NOTE]
 > The generated [API reference](../api/index.md) carries the full parameter contract for every

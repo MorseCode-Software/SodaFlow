@@ -1,7 +1,7 @@
 5.0.0
 
 BREAKING: ToOneWayToSource is gone, in both overloads, with IOneWayToSourceBindableValue behind it. A value the
-view writes and also shows is a two-way value: ToTwoWay on a CellSink, or on a Cell with a StreamSink for the
+view writes and also shows is a two-way value: CreateTwoWay on a CellSink, or on a Cell with a StreamSink for the
 edits. Something the view only sends is a bindable action whose CommandParameter carries the value. The core package's
 notes say why the write-only value went.
 
@@ -25,6 +25,14 @@ metadata gives the URL of the repository.
 
 BREAKING: BindableFactory is sealed. It has no virtual member, and a test replaces IBindableFactory, not the class, so
 a type that inherits BindableFactory no longer compiles; implement IBindableFactory, or wrap a BindableFactory, instead.
+
+BREAKING: the members of IBindableFactory take the names of the C# members. ToOneWay, ToTwoWay, ToBindableAction,
+and ToBindableOptionAction are now CreateOneWay, CreateTwoWay, CreateBindableAction, and CreateBindableOptionAction.
+They make a bindable and do not convert one, as the C# names say. Rename each call; the parameters did not change.
+
+Added: BindableFactory.create, which takes a scheduler and gives the factory as an IBindableFactory. F# implements an
+interface explicitly, so a BindableFactory has no member to call until it is cast; create does the cast. The
+constructor stays.
 
 4.0.4
 

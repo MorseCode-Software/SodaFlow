@@ -5,20 +5,20 @@ open System.Collections.Generic
 open SodaFlow
 
 type IBindableFactory =
-    abstract ToOneWay<'T> : cell: Cell<'T> * ?comparer: IEqualityComparer<'T> -> IOneWayBindableValue<'T>
+    abstract CreateOneWay<'T> : cell: Cell<'T> * ?comparer: IEqualityComparer<'T> -> IOneWayBindableValue<'T>
 
-    abstract ToTwoWay<'T> :
+    abstract CreateTwoWay<'T> :
         cell: Cell<'T> * editsStreamSink: StreamSink<'T> * ?comparer: IEqualityComparer<'T> -> ITwoWayBindableValue<'T>
 
-    abstract ToTwoWay<'T> : sink: CellSink<'T> * ?comparer: IEqualityComparer<'T> -> ITwoWayBindableValue<'T>
+    abstract CreateTwoWay<'T> : sink: CellSink<'T> * ?comparer: IEqualityComparer<'T> -> ITwoWayBindableValue<'T>
 
-    abstract ToBindableAction<'T> :
+    abstract CreateBindableAction<'T> :
         firingsStreamSink: StreamSink<'T> * ?isEnabledCell: Cell<bool> -> IBindableAction<'T>
 
-    abstract ToBindableAction: firingsStreamSink: StreamSink<unit> * ?isEnabledCell: Cell<bool> -> IBindableAction
+    abstract CreateBindableAction: firingsStreamSink: StreamSink<unit> * ?isEnabledCell: Cell<bool> -> IBindableAction
 
     /// A command whose CommandParameter can be null, a 'T, or a 'T option.
-    abstract ToBindableOptionAction<'T> :
+    abstract CreateBindableOptionAction<'T> :
         firingsStreamSink: StreamSink<'T option> * ?isEnabledCell: Cell<bool> -> IBindableAction<'T option>
 
 /// The one way to build a bindable. It holds one scheduler and gives that scheduler to each
@@ -32,10 +32,10 @@ type BindableFactory(scheduler: IBindingScheduler) =
             raise (ArgumentNullException(nameof scheduler))
 
     interface IBindableFactory with
-        member this.ToOneWay(cell, comparer) =
+        member this.CreateOneWay(cell, comparer) =
             BindableCoreExtensionMethods.ToOneWayImpl(cell, scheduler, comparer |> Option.defaultValue null)
 
-        member this.ToTwoWay(cell, editsStreamSink, comparer) =
+        member this.CreateTwoWay(cell, editsStreamSink, comparer) =
             BindableCoreExtensionMethods.ToTwoWayImpl(
                 cell,
                 editsStreamSink,
@@ -43,18 +43,32 @@ type BindableFactory(scheduler: IBindingScheduler) =
                 comparer |> Option.defaultValue null
             )
 
-        member this.ToTwoWay(sink, comparer) =
+        member this.CreateTwoWay(sink, comparer) =
             BindableCoreExtensionMethods.ToTwoWayImpl(sink, scheduler, comparer |> Option.defaultValue null)
 
-        member this.ToBindableAction(firingsStreamSink, isEnabledCell: Cell<bool> option) =
+        member this.CreateBindableAction(firingsStreamSink, isEnabledCell: Cell<bool> option) =
             BindableCoreExtensionMethods.ToBindableActionImpl(
                 firingsStreamSink,
                 scheduler,
                 isEnabledCell |> Option.defaultValue null
             )
 
-        member this.ToBindableAction(firingsStreamSink, isEnabledCell: Cell<bool> option) : IBindableAction =
+        member this.CreateBindableAction(firingsStreamSink, isEnabledCell: Cell<bool> option) : IBindableAction =
             new Bindable.BindableAction(firingsStreamSink, isEnabledCell, scheduler)
 
-        member this.ToBindableOptionAction(firingsStreamSink, isEnabledCell: Cell<bool> option) =
+        member this.CreateBindableOptionAction(firingsStreamSink, isEnabledCell: Cell<bool> option) =
             new Bindable.BindableOptionAction<_>(firingsStreamSink, isEnabledCell, scheduler)
+
+/// The functions that make a BindableFactory.
+[<RequireQualifiedAccess>]
+[<CompilationRepresentation(CompilationRepresentationFlags.ModuleSuffix)>]
+module BindableFactory =
+    /// <summary>
+    ///     Makes a factory that gives <paramref name="scheduler" /> to each bindable that it creates.
+    ///     F# implements an interface explicitly, thus a <c>BindableFactory</c> has no member that a
+    ///     caller can use until it is cast to <c>IBindableFactory</c>. This function gives that
+    ///     interface, and the caller writes no cast.
+    /// </summary>
+    /// <param name="scheduler">The scheduler that each bindable posts its changes to.</param>
+    /// <returns>The factory, as an <c>IBindableFactory</c>.</returns>
+    let create (scheduler: IBindingScheduler) : IBindableFactory = BindableFactory(scheduler) :> IBindableFactory

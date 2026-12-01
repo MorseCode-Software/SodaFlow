@@ -46,7 +46,7 @@ type ``Object Model Tests``() =
     member _.``one way follows its cell``() =
         task {
             let c = sinkC 0
-            use b = immediate.ToOneWay c
+            use b = immediate.CreateOneWay c
             c |> sendC 7
             do! Expect.Equal(7, b.Value)
         }
@@ -55,7 +55,7 @@ type ``Object Model Tests``() =
     member _.``two way pushes writes into the graph``() =
         task {
             let c = sinkC 0
-            use b = immediate.ToTwoWay c
+            use b = immediate.CreateTwoWay c
             b.Value <- 5
             do! Expect.Equal(5, c |> sampleC)
             do! Expect.Equal(5, b.Value)
@@ -66,7 +66,7 @@ type ``Object Model Tests``() =
         task {
             let sink = sinkS<unit> ()
             let fired = List<unit>()
-            use a = immediate.ToBindableAction sink
+            use a = immediate.CreateBindableAction sink
             use _ = a.FiringsStream |> listenS fired.Add
             a.Execute "whatever the XAML author bound"
             do! Expect.Equal(1, fired.Count)
@@ -78,7 +78,7 @@ type ``Object Model Tests``() =
             let sink = sinkS<int> ()
             let fired = List<int>()
 
-            use a = immediate.ToBindableAction sink
+            use a = immediate.CreateBindableAction sink
 
             use _ = a.FiringsStream |> listenS fired.Add
             a.Execute 42
@@ -91,7 +91,7 @@ type ``Object Model Tests``() =
             let scheduler = RecordingScheduler()
             let enabled = sinkC false
             let factory = BindableFactory(scheduler) :> IBindableFactory
-            use a = factory.ToBindableAction(sinkS<int> (), enabled)
+            use a = factory.CreateBindableAction(sinkS<int> (), enabled)
             enabled |> sendC true
             do! Expect.True(a.CanExecute null)
             do! Expect.Equal(1, scheduler.Posts)
@@ -103,7 +103,7 @@ type ``Object Model Tests``() =
             let scheduler = RecordingScheduler()
             let c = sinkC 0
             let factory = BindableFactory(scheduler) :> IBindableFactory
-            use b = factory.ToOneWay c
+            use b = factory.CreateOneWay c
             c |> sendC 1
             do! Expect.Equal(1, b.Value)
             do! Expect.Equal(1, scheduler.Posts)
@@ -114,7 +114,7 @@ type ``Object Model Tests``() =
         task {
             let sink = sinkS<int option> ()
             let fired = List<int option>()
-            use a = immediate.ToBindableOptionAction sink
+            use a = immediate.CreateBindableOptionAction sink
             use _ = a.FiringsStream |> listenS fired.Add
             a.Execute 1
             a.Execute(Some 2)
@@ -131,7 +131,7 @@ type ``Object Model Tests``() =
         task {
             let enabled = sinkC true
             let fired = List<unit>()
-            use a = immediate.ToBindableAction(sinkS<unit> (), enabled)
+            use a = immediate.CreateBindableAction(sinkS<unit> (), enabled)
             use _ = a.FiringsStream |> listenS fired.Add
             executeThenDisable a null enabled
             enableThenExecute a null enabled
@@ -143,7 +143,7 @@ type ``Object Model Tests``() =
         task {
             let enabled = sinkC true
             let fired = List<int>()
-            use a = immediate.ToBindableAction(sinkS<int> (), enabled)
+            use a = immediate.CreateBindableAction(sinkS<int> (), enabled)
             use _ = a.FiringsStream |> listenS fired.Add
             executeThenDisable a 1 enabled
             enableThenExecute a 2 enabled
@@ -155,7 +155,7 @@ type ``Object Model Tests``() =
         task {
             let enabled = sinkC true
             let fired = List<int option>()
-            use a = immediate.ToBindableOptionAction(sinkS<int option> (), enabled)
+            use a = immediate.CreateBindableOptionAction(sinkS<int option> (), enabled)
             use _ = a.FiringsStream |> listenS fired.Add
             executeThenDisable a null enabled
             enableThenExecute a 2 enabled
@@ -168,6 +168,28 @@ type ``Object Model Tests``() =
             do!
                 Expect.Throws<System.ArgumentNullException>(fun () ->
                     BindableFactory(Unchecked.defaultof<IBindingScheduler>) |> ignore)
+        }
+
+    // The function gives the interface, thus its result has the members of the factory with no cast.
+    // The scheduler that it takes is the one that each bindable posts to.
+    [<Test>]
+    member _.``create gives a factory that carries its scheduler``() =
+        task {
+            let scheduler = RecordingScheduler()
+            let factory = BindableFactory.create scheduler
+            let c = sinkC 0
+            use b = factory.CreateOneWay c
+            c |> sendC 3
+            do! Expect.Equal(3, b.Value)
+            do! Expect.Equal(1, scheduler.Posts)
+        }
+
+    [<Test>]
+    member _.``create rejects a null scheduler``() =
+        task {
+            do!
+                Expect.Throws<System.ArgumentNullException>(fun () ->
+                    BindableFactory.create (Unchecked.defaultof<IBindingScheduler>) |> ignore)
         }
 
     // A test replaces the interface, and not the class. Thus, no code derives from the factory.
