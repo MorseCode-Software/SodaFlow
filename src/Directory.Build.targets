@@ -48,4 +48,26 @@
                           PrivateAssets="all"/>
     </ItemGroup>
 
+    <!--
+        The analyzer and its code fixes are the two projects that set IsRoslynComponent. Each ships
+        in the SodaFlow package and takes its tag prefix. Visual Studio and the compiler server
+        identify an analyzer by its assembly name and its assembly version. MinVer gives the
+        assembly version Major.0.0.0. Thus, two releases with one major give one identity to two
+        different analyzers, and the host can use the analyzer that it loaded first, or ask for a
+        restart. This target gives the assembly version Major.Minor.Patch.0, from the properties
+        that MinVer sets. Thus, each release gives the analyzer a different identity.
+
+        The libraries keep Major.0.0.0. A library is a compile reference. On .NET Framework, a new
+        assembly version in each patch makes a binding redirect necessary for each consumer.
+
+        The condition on MinVerMajor is for a design-time build, where MinVer does not run.
+    -->
+    <Target Name="SetAnalyzerAssemblyVersion"
+            AfterTargets="MinVer"
+            Condition="'$(IsRoslynComponent)' == 'true' and '$(MinVerMajor)' != ''">
+        <PropertyGroup>
+            <AssemblyVersion>$(MinVerMajor).$(MinVerMinor).$(MinVerPatch).0</AssemblyVersion>
+        </PropertyGroup>
+    </Target>
+
 </Project>
