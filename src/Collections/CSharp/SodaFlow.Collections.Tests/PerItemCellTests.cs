@@ -458,7 +458,7 @@ public sealed class PerItemCellTests
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
         ReactiveCollection<int, ItemIdentity, ItemState> collection =
-            Create(edits, TestUtil.Item(number: 1, name: "one", score: 10));
+            Create(edits: edits, TestUtil.Item(number: 1, name: "one", score: 10));
 
         List<int> itemScores = [];
         List<int> stateScores = [];
