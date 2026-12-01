@@ -40,6 +40,7 @@ public sealed class AsyncNamespaceTests
     {
         await Assert.That(typeof(AsyncModule).FullName).IsEqualTo("SodaFlow.AsyncModule");
         await Assert.That(typeof(AsyncModule).Assembly.GetName().Name).IsEqualTo("SodaFlow.FSharp.Async");
+
         await Assert.That(typeof(AsyncModule.MapAsyncDeliveryException).FullName)
             .IsEqualTo("SodaFlow.AsyncModule+MapAsyncDeliveryException");
     }
