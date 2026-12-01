@@ -436,13 +436,17 @@ public sealed class BindableFactoryTests
     ///     Gives the factory as its interface. Thus, the tests that use it select
     ///     among the members of the interface.
     /// </summary>
+#pragma warning disable CA1859 // The tests select among the members of the interface on purpose.
     private static IBindableFactory Factory() => new BindableFactory(BindingScheduler.Immediate);
+#pragma warning restore CA1859 // The tests select among the members of the interface on purpose.
 
     private static IBindableAction<T> CreateInGenericMethod<T>(StreamSink<T> firingsStreamSink)
         where T : notnull =>
         Factory().CreateBindableAction(firingsStreamSink);
 
-    private static IBindableAction<T> CreateInGenericMethod<T>(StreamSink<T> firingsStreamSink, Cell<bool> isEnabledCell)
+    private static IBindableAction<T> CreateInGenericMethod<T>(
+        StreamSink<T> firingsStreamSink,
+        Cell<bool> isEnabledCell)
         where T : notnull =>
         Factory().CreateBindableAction(firingsStreamSink: firingsStreamSink, isEnabledCell: isEnabledCell);
 
@@ -468,6 +472,7 @@ public sealed class BindableFactoryTests
     ///     Counts the calls to <see cref="Equals(int, int)" />, and then compares as
     ///     the default comparer.
     /// </summary>
+    // ReSharper disable once InheritdocConsiderUsage - The summary says what this comparer counts, and the interface does not.
     private sealed class CountingComparer : IEqualityComparer<int>
     {
         public int Calls { get; private set; }
