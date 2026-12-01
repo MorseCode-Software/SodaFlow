@@ -4089,10 +4089,11 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput> 
     // This runs only where no transaction is open. Flush and the trampoline give that.
     private void TryFailedEndsAgain()
     {
-        // At the depth limit of the core, the transaction cannot open on this thread. See Flush.
+        // At the depth limit of the core, the transaction cannot open on this thread. See Flush. A
+        // retry is an end, thus it goes before the admissions that wait on the pool.
         if (TransactionInternal.IsAtTheAfterReleaseDepthLimit())
         {
-            this.RunOnThePool(() =>
+            this.RunEndOnThePool(() =>
                 AsyncMapTrampoline.Run(
                     step: static self => self.TryFailedEndsAgain(),
                     state: this,
