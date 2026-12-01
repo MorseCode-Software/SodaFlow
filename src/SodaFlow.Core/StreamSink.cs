@@ -19,7 +19,7 @@ public class StreamSink<T> : Stream<T>
     internal StreamSink()
         : this(static (_, _) =>
             throw new InvalidOperationException(
-                "Send was called more than once in a transaction, which is not allowed. To combine the values, make the sink with a coalescing function: Stream.CreateSink<T>(coalesce) in C#, or StreamSink.createWithCoalesce in F#."))
+                "A stream sink takes one send in each transaction. To send to it more than once in a transaction, make it with a function that combines the values: Stream.CreateSink(coalesce) in C#, or StreamSink.createWithCoalesce or sinkWithCoalesceS in F#."))
     {
     }
 
@@ -34,7 +34,7 @@ public class StreamSink<T> : Stream<T>
             {
                 if (trans.InCallback > 0)
                 {
-                    throw new InvalidOperationException("Send may not be called inside a callback.");
+                    throw new InvalidOperationException("Send may not be called inside a callback, such as a listener or the function of Map. To send from there, call Transaction.Post (Transaction.post in F#), which sends after this transaction, or compute the value in the graph.");
                 }
 
                 trans.Send(new SendEntry(sink: state.Sink, value: state.Value));
