@@ -1770,7 +1770,7 @@ public sealed class MapAsyncExtensionsTests
             Transaction.Run(() =>
                 results
                     .Snapshot(
-                        c: tracked,
+                        cell: tracked,
                         f: static (r, items) => r + " with queue of " + items.Count)
                     .Listen(seen.Add));
 

@@ -13,10 +13,10 @@ public static class LoopedCellExtensionMethods
     ///     <see cref="Cell{T}" />.
     /// </summary>
     /// <typeparam name="T">The type of the looped cell.</typeparam>
-    /// <param name="c">The looped cell.</param>
+    /// <param name="loopedCell">The looped cell.</param>
     /// <returns>
     ///     A reference to this <see cref="LoopedCell{T}" /> as a
     ///     <see cref="Cell{T}" />.
     /// </returns>
-    public static Cell<T> AsCell<T>(this LoopedCell<T> c) => c;
+    public static Cell<T> AsCell<T>(this LoopedCell<T> loopedCell) => loopedCell;
 }

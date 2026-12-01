@@ -106,7 +106,7 @@ public class GraphBuildBenchmarks
         {
             for (int i = 0; i < Count; i++)
             {
-                keep.Add(a.Lift(c2: b, f: static (x, y) => x + y));
+                keep.Add(a.Lift(cell2: b, f: static (x, y) => x + y));
             }
         });
 
@@ -131,11 +131,11 @@ public class GraphBuildBenchmarks
             {
                 keep.Add(
                     a.Lift(
-                        c2: b,
-                        c3: c,
-                        c4: d,
-                        c5: e,
-                        c6: f,
+                        cell2: b,
+                        cell3: c,
+                        cell4: d,
+                        cell5: e,
+                        cell6: f,
                         f: static (v1, v2, v3, v4, v5, v6) => v1 + v2 + v3 + v4 + v5 + v6));
             }
         });

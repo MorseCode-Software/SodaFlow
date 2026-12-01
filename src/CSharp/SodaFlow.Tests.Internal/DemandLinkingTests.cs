@@ -70,7 +70,7 @@ public sealed class DemandLinkingTests
     {
         StreamSink<int> a = Stream.CreateSink<int>();
         StreamSink<int> b = Stream.CreateSink<int>();
-        Stream<int> sum = a.Merge(s2: b, f: static (x, y) => x + y);
+        Stream<int> sum = a.Merge(stream2: b, f: static (x, y) => x + y);
         List<int> received = [];
         IListener first = sum.Listen(static _ => { });
         IListener? second = null;
@@ -95,7 +95,7 @@ public sealed class DemandLinkingTests
     {
         StreamSink<int> a = Stream.CreateSink<int>();
         StreamSink<int> b = Stream.CreateSink<int>();
-        Stream<int> sum = a.Merge(s2: b, f: static (x, y) => x + y);
+        Stream<int> sum = a.Merge(stream2: b, f: static (x, y) => x + y);
         List<int> received = [];
         IListener? listener = null;
 
@@ -187,7 +187,7 @@ public sealed class DemandLinkingTests
         CellSink<int> b = Cell.CreateSink(10);
         int calls = 0;
 
-        Cell<int> sum = a.Lift(c2: b, f: (x, y) =>
+        Cell<int> sum = a.Lift(cell2: b, f: (x, y) =>
         {
             calls++;
             return x + y;
@@ -399,11 +399,11 @@ public sealed class DemandLinkingTests
             source.Filter(static _ => true),
             source.Filter(static _ => false),
             source.Snapshot(cell),
-            source.Snapshot(c: cell, f: static (x, y) => x + y),
+            source.Snapshot(cell: cell, f: static (x, y) => x + y),
             source.Choose(static x => Maybe.Some(x)),
             source.Choose(static _ => Maybe<int>.None),
             source.Merge(second).Map(static _ => 0),
-            source.Merge(s2: second, s3: third).Map(static _ => 0)
+            source.Merge(stream2: second, s3: third).Map(static _ => 0)
         ];
 
         foreach (Stream<int> s in operators)
@@ -972,8 +972,8 @@ public sealed class DemandLinkingTests
         StreamSink<int> s1 = Stream.CreateSink<int>();
         StreamSink<int> s2 = Stream.CreateSink<int>();
         StreamSink<int> s3 = Stream.CreateSink<int>();
-        Stream<int> three = s1.Merge(s2: s2, s3: s0).Map(static p => Sum(a: p.Item1, b: p.Item2, c: p.Item3));
-        Stream<int> two = s3.Merge(s2: s1, f: static (x, y) => (x + 2 * y) % 1009);
+        Stream<int> three = s1.Merge(stream2: s2, s3: s0).Map(static p => Sum(a: p.Item1, b: p.Item2, c: p.Item3));
+        Stream<int> two = s3.Merge(stream2: s1, f: static (x, y) => (x + 2 * y) % 1009);
         Stream<int> mapped = three.Map(static x => (x * 3 + 1) % 1009);
         Stream<int> high = new List<Stream<int>> { three, s3, two, s3 }.OrElse();
         Cell<int> sum = two.Accum(initialState: 0, f: static (x, s) => (s + x) % 1009);
@@ -981,7 +981,7 @@ public sealed class DemandLinkingTests
         Stream<int> switched = sum.Map(v => pool[v % pool.Length]).SwitchS();
 
         Stream<int> other = s3.Filter(static x => x % 2 != 0)
-            .Merge(s2: s3, s3: s0)
+            .Merge(stream2: s3, s3: s0)
             .Map(static p => Sum(a: p.Item1, b: p.Item2, c: p.Item3));
 
         Stream<int> merged = new List<Stream<int>> { two, mapped, s3, switched, other }.OrElse();
@@ -1212,43 +1212,43 @@ public sealed class DemandLinkingTests
         [
             () => s[0].Map(static a => a * 3),
             () => s[0].Map(static a => a + 1).Map(static a => a * 2),
-            () => s[0].Lift(c2: s[1], f: static (a, b) => a + 2 * b),
-            () => s[0].Lift(c2: s[1], c3: s[2], f: static (a, b, c) => a + 2 * b + 3 * c),
+            () => s[0].Lift(cell2: s[1], f: static (a, b) => a + 2 * b),
+            () => s[0].Lift(cell2: s[1], cell3: s[2], f: static (a, b, c) => a + 2 * b + 3 * c),
             () => s[0].Lift(
-                c2: s[1],
-                c3: s[2],
-                c4: s[3],
+                cell2: s[1],
+                cell3: s[2],
+                cell4: s[3],
                 f: static (a, b, c, d) => a + 2 * b + 3 * c + 4 * d),
             () => s[0].Lift(
-                c2: s[1],
-                c3: s[2],
-                c4: s[3],
-                c5: s[4],
+                cell2: s[1],
+                cell3: s[2],
+                cell4: s[3],
+                cell5: s[4],
                 f: static (a, b, c, d, e) => a + 2 * b + 3 * c + 4 * d + 5 * e),
             () => s[0].Lift(
-                c2: s[1],
-                c3: s[2],
-                c4: s[3],
-                c5: s[4],
-                c6: s[5],
+                cell2: s[1],
+                cell3: s[2],
+                cell4: s[3],
+                cell5: s[4],
+                cell6: s[5],
                 f: static (a, b, c, d, e, f) => a + 2 * b + 3 * c + 4 * d + 5 * e + 6 * f),
             () => s[0].Lift(
-                c2: s[1],
-                c3: s[2],
-                c4: s[3],
-                c5: s[4],
-                c6: s[5],
-                c7: s[6],
+                cell2: s[1],
+                cell3: s[2],
+                cell4: s[3],
+                cell5: s[4],
+                cell6: s[5],
+                cell7: s[6],
                 f: static (a, b, c, d, e, f, g) =>
                     a + 2 * b + 3 * c + 4 * d + 5 * e + 6 * f + 7 * g),
             () => s[0].Lift(
-                c2: s[1],
-                c3: s[2],
-                c4: s[3],
-                c5: s[4],
-                c6: s[5],
-                c7: s[6],
-                c8: s[7],
+                cell2: s[1],
+                cell3: s[2],
+                cell4: s[3],
+                cell5: s[4],
+                cell6: s[5],
+                cell7: s[6],
+                cell8: s[7],
                 f: static (a, b, c, d, e, f, g, h) =>
                     a + 2 * b + 3 * c + 4 * d + 5 * e + 6 * f + 7 * g + 8 * h),
             () => inputs.Lift(static values => values.Select(static (v, i) => (i + 1) * v).Sum()),

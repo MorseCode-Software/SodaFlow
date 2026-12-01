@@ -127,24 +127,24 @@ internal static class Program
                     Cell<int> total = numbers.Accum(initialState: 0, f: static (number, sum) => sum + number);
 
                     Stream<string> gated =
-                        numbers.Gate(c: gate).Calm().Snapshot(c: total, f: static (number, sum) => $"{number}/{sum}");
+                        numbers.Gate(cell: gate).Calm().Snapshot(cell: total, f: static (number, sum) => $"{number}/{sum}");
 
                     Stream<string> counted =
                         others.Collect(
                             initialState: 0,
                             f: static (number, count) => (ReturnValue: $"{number}#{count}", State: count + 1));
 
-                    return gated.OrElse(s2: counted).Listen(handler: seen.Add);
+                    return gated.OrElse(stream2: counted).Listen(handler: seen.Add);
                 });
 
-        numbers.Send(a: 1);
-        numbers.Send(a: 1);
-        gate.Send(a: false);
-        numbers.Send(a: 2);
-        gate.Send(a: true);
-        numbers.Send(a: 3);
-        others.Send(a: 7);
-        others.Send(a: 7);
+        numbers.Send(value: 1);
+        numbers.Send(value: 1);
+        gate.Send(value: false);
+        numbers.Send(value: 2);
+        gate.Send(value: true);
+        numbers.Send(value: 3);
+        others.Send(value: 7);
+        others.Send(value: 7);
         listener.Dispose();
 
         // A snapshot reads the total from before its transaction. Calm drops the second 1, and the
@@ -164,18 +164,18 @@ internal static class Program
                 () =>
                 {
                     Cell<string> last =
-                        words.Merge(s2: moreWords, f: static (first, second) => first + second)
+                        words.Merge(stream2: moreWords, f: static (first, second) => first + second)
                             .Hold(initialValue: "none");
 
-                    Cell<int> length = last.Lift(c2: offset, f: static (word, added) => word.Length + added).Calm();
+                    Cell<int> length = last.Lift(cell2: offset, f: static (word, added) => word.Length + added).Calm();
 
                     return length.Updates().Listen(handler: seen.Add);
                 });
 
-        words.Send(a: "ab");
-        moreWords.Send(a: "cd");
-        offset.Send(a: 20);
-        words.Send(a: "abc");
+        words.Send(value: "ab");
+        moreWords.Send(value: "cd");
+        offset.Send(value: 20);
+        words.Send(value: "abc");
         listener.Dispose();
 
         // The word "cd" is as long as "ab", thus Calm drops that update.
@@ -229,7 +229,7 @@ internal static class Program
                             edits)
                         .SortBy(orderCell: order));
 
-        edits.Send(a: CollectionEdit<int, Id, State>.Update(key: editedKey, transform: Edit));
+        edits.Send(value: CollectionEdit<int, Id, State>.Update(key: editedKey, transform: Edit));
 
         ImmutableArray<Item<Id, State>> edited =
         [
@@ -245,7 +245,7 @@ internal static class Program
 
         // Each level in the opposite direction, from the same selectors and comparers, is the reverse of
         // the order. The stage then reads its set from the end and does not sort again.
-        order.Send(a: ThreeLevels(isReversed: true));
+        order.Send(value: ThreeLevels(isReversed: true));
 
         return isEditCorrect
                && sorted.KeysCell.Sample().SequenceEqual(second: SortedThreeLevels(items: edited, isReversed: true));
@@ -354,7 +354,7 @@ internal static class Program
 
         foreach (string input in inputs)
         {
-            source.Send(a: input);
+            source.Send(value: input);
         }
 
         bool ended = SpinWait.SpinUntil(
@@ -387,7 +387,7 @@ internal static class Program
 
         twoWay.Value = 3;
         bool wasEnabled = action.CanExecute(parameter: 4);
-        isEnabled.Send(a: true);
+        isEnabled.Send(value: true);
         action.Execute(parameter: 5);
         listener.Dispose();
 

@@ -13,10 +13,10 @@ public static class LoopedStreamExtensionMethods
     ///     <see cref="Stream{T}" />.
     /// </summary>
     /// <typeparam name="T">The type of the looped stream.</typeparam>
-    /// <param name="s">The looped stream.</param>
+    /// <param name="loopedStream">The looped stream.</param>
     /// <returns>
     ///     A reference to this <see cref="LoopedStream{T}" /> as a
     ///     <see cref="Stream{T}" />.
     /// </returns>
-    public static Stream<T> AsStream<T>(this LoopedStream<T> s) => s;
+    public static Stream<T> AsStream<T>(this LoopedStream<T> loopedStream) => loopedStream;
 }

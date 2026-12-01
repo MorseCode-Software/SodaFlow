@@ -154,8 +154,8 @@ internal sealed class SinkPerFieldShape : IKeyedCollectionShape
         return Transaction.Run(() =>
             item.Name
                 .Lift(
-                    c2: item.Score,
-                    c3: item.IsFrozen,
+                    cell2: item.Score,
+                    cell3: item.IsFrozen,
                     f: static (name, score, isFrozen) => new ItemState(name: name, score: score, isFrozen: isFrozen))
                 .Updates()
                 .Listen(static _ =>
@@ -235,8 +235,8 @@ internal sealed class StreamFedCellShape : IKeyedCollectionShape
         return Transaction.Run(() =>
             item.Name
                 .Lift(
-                    c2: item.Score,
-                    c3: item.IsFrozen,
+                    cell2: item.Score,
+                    cell3: item.IsFrozen,
                     f: static (name, score, isFrozen) => new ItemState(name: name, score: score, isFrozen: isFrozen))
                 .Updates()
                 .Listen(static _ =>

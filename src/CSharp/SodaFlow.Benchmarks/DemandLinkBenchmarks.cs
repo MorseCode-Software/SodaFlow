@@ -63,7 +63,7 @@ public class DemandLinkBenchmarks
     public void Setup()
     {
         this.map = this.mapSource.Map(static x => x + 1);
-        this.lift = this.liftLeft.Lift(c2: this.liftRight, f: static (x, y) => x + y);
+        this.lift = this.liftLeft.Lift(cell2: this.liftRight, f: static (x, y) => x + y);
         this.merge = this.mergeLeft.OrElse(this.mergeRight);
 
         for (int i = 0; i < Width; i++)

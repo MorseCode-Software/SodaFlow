@@ -139,7 +139,7 @@ public sealed class DebounceTests
         IListener l =
             Transaction.Run(() =>
                 debounced
-                    .Snapshot(c: lastKey, f: static (value, held) => value + " after " + held)
+                    .Snapshot(cell: lastKey, f: static (value, held) => value + " after " + held)
                     .Listen(seen.Add));
 
         keys.Send("a");

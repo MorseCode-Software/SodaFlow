@@ -189,7 +189,7 @@ public sealed class CalmTests
     {
         StreamSink<int> a = Stream.CreateSink<int>();
         StreamSink<int> b = Stream.CreateSink<int>();
-        Stream<int> merged = a.Merge(s2: b, f: static (x, y) => x + y);
+        Stream<int> merged = a.Merge(stream2: b, f: static (x, y) => x + y);
         List<int> @out = [];
 
         IListener l =
