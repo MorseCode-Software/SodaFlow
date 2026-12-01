@@ -50,7 +50,7 @@ public sealed class DemandUnlinkRaceTests
 
             // The release of a node starts while the send unlinks a node before it. The distance
             // changes from round to round, thus some release meets the unlink of its node.
-            int lead = 1 + (rounds % 3);
+            int lead = 1 + rounds % 3;
 
             SendState send = new();
 
@@ -80,13 +80,13 @@ public sealed class DemandUnlinkRaceTests
             .Because($"the send of round {rounds} threw {failure}");
     }
 
-    private static DemandStreamNode<int>[] BuildMerges(StreamSink<int> a, StreamSink<int> b)
+    private static DemandStreamNode<int>[] BuildMerges(Stream<int> a, Stream<int> b)
     {
         DemandStreamNode<int>[] nodes = new DemandStreamNode<int>[MergesPerRound];
 
         for (int i = 0; i < MergesPerRound; i++)
         {
-            nodes[i] = (DemandStreamNode<int>)a.Merge(b, static (x, y) => x + y).Node;
+            nodes[i] = (DemandStreamNode<int>)a.Merge(s2: b, f: static (x, y) => x + y).Node;
         }
 
         return nodes;
@@ -107,6 +107,7 @@ public sealed class DemandUnlinkRaceTests
     // Releases each node when the send starts to unlink the node `lead` places before it. A node
     // with no node at that distance goes when the first unlink starts. After the end of the send,
     // no unlink comes, thus the wait stops.
+    // ReSharper disable once SuggestBaseTypeForParameter - CA1859 asks for the array, which the one caller gives.
     private static void ReleaseBehindTheUnlinks(DemandStreamNode<int>[] nodes, int lead, SendState send)
     {
         for (int i = 0; i < nodes.Length; i++)
