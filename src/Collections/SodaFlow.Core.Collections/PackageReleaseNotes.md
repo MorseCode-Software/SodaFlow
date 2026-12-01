@@ -33,6 +33,10 @@ updates with the default comparer, the only one it has, so it let them through, 
 merge. The check for two adds comes before the check for a key already in the store, so a remove and two adds of a key
 in the store now report the two adds and not that the key already exists.
 
+BREAKING: ReactiveCollection.Create, the form that takes the key from the identity, names its initial contents
+initialItems, as the selector form does, where it named them initialEntries. A call that gives the argument by name must
+use initialItems.
+
 Fixed: under a key comparer that makes several spellings one key, such as StringComparer.OrdinalIgnoreCase, an update
 or a removal that named a key in a spelling other than the one its item arrived with carried the spelling of the edit.
 The identity map kept the spelling of the arrival, but the state map, the item change, the operations of each view,
@@ -71,10 +75,10 @@ collection's comparer, but the sharing the cache exists to give was lost between
 cell, on the collection and on each view of it.
 
 Added: ReactiveCollection.Create, the form that takes the key from an identity that implements IIdentity<TKey>, has an
-overload with an IEqualityComparer<TKey> before the initial entries. The selector forms already had one; the identity
+overload with an IEqualityComparer<TKey> before the initial items. The selector forms already had one; the identity
 form had the default comparer only, so an identity that carries its own key forced strict equality on it.
 
-Added: the same identity form has two overloads that take the initial entries as a Cell<IEnumerable<Item<TIdentity,
+Added: the same identity form has two overloads that take the initial items as a Cell<IEnumerable<Item<TIdentity,
 TState>>>, with and without a comparer, as the selector form already did. The transaction that builds the collection
 samples the cell at its close.
 
