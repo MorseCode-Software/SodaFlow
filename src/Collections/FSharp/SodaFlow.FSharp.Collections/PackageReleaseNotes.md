@@ -6,6 +6,12 @@ which reads the culture of the calling thread at each call. This holds for the s
 built on a thread with one culture and edited from a thread with another could throw on the edit, or list a key twice.
 For the order of a culture, use sortByWith, orderByWith, or thenByWith, with one comparer instance kept in a value.
 
+BREAKING: sortBy, sortByIdentity, orderBy, orderByIdentity, and the descending form of each break a tie by arrival,
+through SodaFlow.Collections.Core 3.0.0, where they compared the two keys with the default comparer of the key type.
+Two keys with equal sort values stay in the sequence of their arrival, in each direction, and the key type needs no
+order. For ties in key order, use sortByWith or orderByWith with a key comparer. sortByKey and orderByKey, and the
+descending form of each, throw at the call for a key type that has no order.
+
 BREAKING: take and slice throw ArgumentOutOfRangeException for a negative count or offset, through
 SodaFlow.Collections.Core 3.0.0, where before they clamped it to zero and gave an empty or shifted view with nothing
 to show for the error. The takeC and sliceC still clamp, because a throw there would fail whichever transaction moved

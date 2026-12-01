@@ -16,6 +16,22 @@ other type still compares with Comparer<T>.Default. For the order of a culture, 
 StringComparer.Create(culture, ignoreCase) kept in a field. A tuple or a record that holds a string still compares it
 with the culture, so give such an order a comparer too.
 
+BREAKING: an order by a value that is given no key comparer breaks a tie by arrival, where it compared the two keys
+with the default comparer of the key type. This holds for KeyOrder.By, ByDescending, ByIdentity, and
+ByIdentityDescending with one argument, and for each order that ThenBy makes from one of them. Two keys with equal sort
+values stay in the sequence of their arrival, in each direction, as a stable sort keeps them, and a key that an edit
+removes and then adds is a new arrival. Such an order compares no two keys, thus the type of the keys needs no order.
+Before, a key type that implements no comparison threw at the first tie of two sort values, in the transaction of an
+edit. The order of tied keys changes for code that relied on key order: give such an order a keyComparer, which keeps
+the key as the last level.
+
+Added: KeyOrder.By and KeyOrder.ByIdentity with a selector, a sortComparer, and a direction, and no keyComparer. They
+break a tie by arrival.
+
+Changed: KeyOrder.ByKey and ByKeyDescending with no comparer throw InvalidOperationException at the call for a key type
+that implements neither IComparable<TKey> nor IComparable, and the message names the type. Before, the default
+comparer threw at the first comparison of two keys, in the transaction that built the view or edited it.
+
 BREAKING: Take(int) and Slice(int, int) throw ArgumentOutOfRangeException for a negative count or offset, where
 before they clamped it to zero and gave an empty or shifted view with nothing to show for the error. A negative
 constant is almost always an arithmetic slip in the caller, and the view is built where the slip is. The Cell<int>
