@@ -172,22 +172,22 @@ public sealed class AsyncQueuedItemTests
             .Because("the cancel must not wait for the transaction of a different thread");
     }
 
-    // The pipeline reads this record where it must know of a cancel before the commit: for a value
-    // that a strategy refuses. The record belongs to one transaction. A transaction that fails must
-    // not leave the item as canceled for the transactions after it.
+    // A strategy reads this to ignore an item that it canceled, also before the commit of that
+    // cancel. The record belongs to one transaction. A transaction that fails must not leave the
+    // item as canceled for the transactions after it.
     [Test]
-    public async Task IsCancelAsked_IsTrueOnlyInTheTransactionThatAskedUntilTheCancelCommits()
+    public async Task IsCancelRequested_IsTrueOnlyInTheTransactionThatAskedUntilTheCancelCommits()
     {
         using AsyncItemCancellationSource cancellation = new();
         AsyncQueuedItem<int> item = NewItem(cancellation: cancellation, report: TestUtil.Unexpected);
-        List<bool> asked = [TransactionInternal.Apply((_, _) => item.IsCancelAsked())];
+        List<bool> asked = [TransactionInternal.Apply((_, _) => item.IsCancelRequested)];
 
         try
         {
             TransactionInternal.Apply<UnitInternal>((_, _) =>
             {
                 item.Cancel();
-                asked.Add(item.IsCancelAsked());
+                asked.Add(item.IsCancelRequested);
 
                 throw new InvalidOperationException("The test fails this transaction.");
             });
@@ -196,7 +196,7 @@ public sealed class AsyncQueuedItemTests
         {
         }
 
-        asked.Add(TransactionInternal.Apply((_, _) => item.IsCancelAsked()));
+        asked.Add(TransactionInternal.Apply((_, _) => item.IsCancelRequested));
 
         TransactionInternal.Apply((_, _) =>
         {
@@ -205,7 +205,7 @@ public sealed class AsyncQueuedItemTests
             return UnitInternal.Value;
         });
 
-        asked.Add(TransactionInternal.Apply((_, _) => item.IsCancelAsked()));
+        asked.Add(TransactionInternal.Apply((_, _) => item.IsCancelRequested));
 
         await Assert.That(asked.SequenceEqual([false, true, false, true])).IsTrue();
     }
@@ -290,5 +290,10 @@ public sealed class AsyncQueuedItemTests
     private static AsyncQueuedItem<int> NewItem(
         AsyncItemCancellationSource cancellation,
         Action<Exception> report) =>
-        new(id: Guid.NewGuid(), value: 1, cancellation: cancellation, reportCancelFailure: report);
+        new(
+            id: Guid.NewGuid(),
+            value: 1,
+            cancellation: cancellation,
+            reportCancelFailure: report,
+            endIfQueued: static _ => { });
 }

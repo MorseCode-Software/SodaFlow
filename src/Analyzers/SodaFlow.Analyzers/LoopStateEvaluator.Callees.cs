@@ -1,9 +1,7 @@
-using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
 using Microsoft.CodeAnalysis;
-using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Locations =
     System.Collections.Immutable.ImmutableDictionary<
@@ -1241,118 +1239,6 @@ internal sealed partial class LoopStateEvaluator
     }
 
     /// <summary>
-    ///     The run of the functions that a map of a collection calls in its
-    ///     <c>Dispose</c>. The map calls its eviction handler for each object that
-    ///     it built. The map is a local that no code writes, and that <c>Map</c>
-    ///     made, or the call of <c>Map</c> itself.
-    /// </summary>
-    /// <remarks>
-    ///     A map builds its objects at the first read of its items, or at the end
-    ///     of the transaction, which is after the close. Thus, a map that the code
-    ///     uses only to call <c>Dispose</c> built no object in the block, and its
-    ///     handler does not run. For each other map, the walk does not know if the
-    ///     map built an object before the call. Thus, it follows the handler as if
-    ///     the map did. A map that a different transaction made is not a local of
-    ///     the block, and the walk does not follow its handler.
-    /// </remarks>
-    /// <param name="map">The expression of the map.</param>
-    /// <param name="dispose">The call of <c>Dispose</c>, or the resource of a <c>using</c>.</param>
-    /// <param name="runsOnEachPath">
-    ///     True when the <c>Dispose</c> runs on all paths of its function. The
-    ///     walk asks only for a map that a different code made.
-    /// </param>
-    public Followed? FollowEvictionsOfADispose(ExpressionSyntax map, SyntaxNode dispose, Func<bool> runsOnEachPath)
-    {
-        if (this.MadeValueOf(map) is not InvocationExpressionSyntax
-            {
-                Expression: MemberAccessExpressionSyntax { Name.Identifier.ValueText: "Map" }
-            } creation
-            || this.region.SymbolOf(creation) is not IMethodSymbol method
-            || !this.region.Symbols.IsSodaFlow(method))
-        {
-            // A field or a list of IDisposable can have the map. The store has the handlers of its
-            // object.
-            return this.FollowEvictions(
-                map: map,
-                dispose: dispose,
-                handlers: this.ObjectsOfADispose(value: map, runsOnEachPath: runsOnEachPath)
-                    .SelectMany(made => this.region.Objects.HandlersOfAMap(made)));
-        }
-
-        return this.CanHaveBuiltAnObject(creation)
-            ? this.FollowEvictions(
-                map: map,
-                dispose: dispose,
-                handlers: this.HandlersAtDispose(map: creation, method: method))
-            : null;
-    }
-
-    // The handlers that a map of a collection runs in its Dispose, each with its parameter and its
-    // state.
-    private IEnumerable<MapHandler> HandlersAtDispose(InvocationExpressionSyntax map, IMethodSymbol method) =>
-        map.ArgumentList.Arguments
-            .Select((argument, position) =>
-                (argument.Expression,
-                    Parameter: ParameterFor(method: method, argument: argument, position: position)))
-            .Where(argument =>
-                argument.Parameter is { } parameter && OperatorTable.IsRunAtDispose(method: method, parameter: parameter))
-            .Select(argument =>
-                new MapHandler(
-                    written: argument.Expression,
-                    parameter: argument.Parameter,
-                    handler: this.Eval(argument.Expression)));
-
-    // The run of each handler of a map at its Dispose.
-    private Followed? FollowEvictions(ExpressionSyntax map, SyntaxNode dispose, IEnumerable<MapHandler> handlers)
-    {
-        // The handler gets each object that the projection gave.
-        LoopState objects = this.Eval(map).Content;
-
-        return handlers
-            .Aggregate(
-                seed: (Followed?)null,
-                func: (all, argument) =>
-                {
-                    LoopState handler = argument.Handler;
-
-                    return Callables(state: handler, parameter: argument.Parameter)
-                        .Aggregate(
-                            seed: all,
-                            func: (found, function) =>
-                                Both(
-                                    first: found,
-                                    second: this.FollowFunction(
-                                        call: dispose,
-                                        name: NameOf(argument.Written),
-                                        function: function,
-                                        target: handler,
-                                        arguments: default,
-                                        each: (map, objects, ManyTimes: true))));
-                });
-    }
-
-    // A map of a collection with a handler that its Dispose runs is an object of the store, which
-    // keeps each handler. A map that can have built no object runs no handler.
-    private LoopState AMapWithAHandler(InvocationExpressionSyntax map, IMethodSymbol method, LoopState state)
-    {
-        if (map.ArgumentList.Arguments.Count < 2
-            || this.HandlersAtDispose(map: map, method: method).ToList() is not { Count: > 0 } handlers
-            || !this.CanHaveBuiltAnObject(map))
-        {
-            return state;
-        }
-
-        LoopState made = this.MadeHere(place: map, state: state, exact: false);
-
-        foreach (MadeObject each in made.Objects)
-        {
-            this.region.Objects.IsAMapWith(made: each, handlers: handlers);
-        }
-
-        return made;
-    }
-
-    /// <summary>
     ///     True for a clock whose type derives from
     ///     <c>TimerSystemImplementationBase</c>. Its <c>SetTimer</c> keeps a
     ///     callback, and its <c>RunTimersTo</c> runs each callback that is due, in
@@ -1487,20 +1373,6 @@ internal sealed partial class LoopStateEvaluator
                             arguments: member.Parameters.IsEmpty ? [] : handler)));
     }
 
-    // The objects that a Dispose of a value disposes. A callee can get an object from its caller,
-    // and the walk does not know the path that the arguments of the callee select. Thus, the callee
-    // disposes such an object only where its Dispose runs on all paths, and where each call between
-    // the code that made the object and the callee does also.
-    private IEnumerable<MadeObject> ObjectsOfADispose(ExpressionSyntax value, Func<bool> runsOnEachPath)
-    {
-        bool? onEachPath = null;
-
-        return this.region.Objects.Now(this.Eval(value).Objects)
-            .Where(made =>
-                made.IsFrom(this.Frame)
-                || ((onEachPath ??= runsOnEachPath()) && this.CallsRunFor(owns: made.IsFrom, forARun: true)));
-    }
-
     /// <summary>
     ///     The run of the members of its timer system that <c>Debounce</c> calls
     ///     in the call: the getter of <c>Time</c>, and <c>At</c>.
@@ -1533,40 +1405,6 @@ internal sealed partial class LoopStateEvaluator
                     Both(
                         first: all,
                         second: this.FollowImplied(call: call, member: member, owner: system, arguments: [])));
-    }
-
-    // True when code can read the items of the map that the call makes. That is so when a local
-    // keeps the map, and the code uses that local for more than a call of Dispose. A map that no
-    // local keeps, or whose local only gets Dispose, gives its items to no code.
-    private bool CanHaveBuiltAnObject(SyntaxNode creation)
-    {
-        SyntaxNode? above = creation.Parent;
-
-        while (above is ParenthesizedExpressionSyntax or CastExpressionSyntax)
-        {
-            above = above.Parent;
-        }
-
-        // Code that the walk does not read can use a map in a field or a property.
-        if (above is AssignmentExpressionSyntax { RawKind: (int)SyntaxKind.SimpleAssignmentExpression } assignment)
-        {
-            return this.region.SymbolOf(assignment.Left) is IFieldSymbol or IPropertySymbol;
-        }
-
-        if (above is not EqualsValueClauseSyntax { Parent: VariableDeclaratorSyntax declarator }
-            || this.region.ModelFor(declarator).GetDeclaredSymbol(declarator) is not ILocalSymbol local)
-        {
-            return false;
-        }
-
-        // With no block to search, the walk cannot see each use of the local.
-        return NamesOf(local: local, declarator: declarator, region: this.region) is not { } names
-               || names.Any(static name =>
-                   name.Parent is not MemberAccessExpressionSyntax
-                   {
-                       Name.Identifier.ValueText: "Dispose", Parent: InvocationExpressionSyntax
-                   } access
-                   || access.Expression != name);
     }
 
     /// <summary>

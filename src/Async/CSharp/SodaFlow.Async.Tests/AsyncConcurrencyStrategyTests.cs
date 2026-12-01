@@ -706,6 +706,267 @@ public sealed class AsyncConcurrencyStrategyTests
         l.Dispose();
     }
 
+    // A queued item that a strategy cancels ends: it leaves the items, OnCanceled gets it, and the
+    // Task of its Execute call ends as canceled. Before, the cancel only marked the item. It stayed
+    // in the items with the Queued status, and OnCanceled did not run for it. Its Task did not end
+    // before the disposal of the pipeline.
+    [Test]
+    public async Task CustomStrategy_AQueuedItemThatItCancels_Ends()
+    {
+        StreamSink<string> source = Stream.CreateSink<string>();
+        StreamSink<string> results = Stream.CreateSink<string>();
+        StreamSink<Exception> errors = Stream.CreateSink<Exception>();
+        ControlledOperation<string, string> op = new();
+        CancelQueuedStrategy strategy = new(atAnEnd: false);
+
+        AsyncMapStatus<string, string> status =
+            source.MapAsync(
+                results: results,
+                errors: errors,
+                handleException: TestUtil.Unexpected,
+                operation: op.Operation,
+                strategy: strategy);
+
+        source.Send("a");
+        TestUtil.WaitUntil(() => op.HasStarted("a"));
+
+        // b waits. Then c cancels b, and c waits.
+        Task<string> b = status.Execute("b");
+        Task<string> c = status.Execute("c");
+        TestUtil.WaitUntil(() => b.IsCompleted);
+
+        List<string> items = Describe(status);
+        List<int> canceledCounts = [.. strategy.CanceledCounts];
+
+        op.Release(input: "a", result: "A");
+        TestUtil.WaitUntil(() => op.HasStarted("c"));
+        op.Release(input: "c", result: "C");
+        TestUtil.WaitUntil(() => c.IsCompleted);
+
+        await Assert.That(b.IsCanceled).IsTrue();
+
+        await Assert.That(items)
+            .IsEquivalentTo(expected: ["a:Running", "c:Queued"], ordering: CollectionOrdering.Matching);
+
+        await Assert.That(canceledCounts).IsEquivalentTo(expected: [1], ordering: CollectionOrdering.Matching);
+        await Assert.That(op.HasStarted("b")).IsFalse();
+        await Assert.That(await c).IsEqualTo("C");
+        await Assert.That(Describe(status)).IsEmpty();
+
+        status.Dispose();
+    }
+
+    // The queued items that one call of a strategy cancels end together, in one OnCanceled call, as
+    // the items of a cancelAll stream do.
+    [Test]
+    public async Task CustomStrategy_TheQueuedItemsThatOneCallCancels_GoToOneOnCanceledCall()
+    {
+        StreamSink<string> source = Stream.CreateSink<string>();
+        StreamSink<string> results = Stream.CreateSink<string>();
+        StreamSink<Exception> errors = Stream.CreateSink<Exception>();
+        ControlledOperation<string, string> op = new();
+        CancelQueuedStrategy strategy = new(atAnEnd: true);
+
+        AsyncMapStatus<string, string> status =
+            source.MapAsync(
+                results: results,
+                errors: errors,
+                handleException: TestUtil.Unexpected,
+                operation: op.Operation,
+                strategy: strategy);
+
+        source.Send("a");
+        TestUtil.WaitUntil(() => op.HasStarted("a"));
+
+        Task<string> b = status.Execute("b");
+        Task<string> c = status.Execute("c");
+
+        // The end of a cancels the two items that wait.
+        op.Release(input: "a", result: "A");
+        TestUtil.WaitUntil(() => b.IsCompleted && c.IsCompleted);
+
+        await Assert.That(b.IsCanceled).IsTrue();
+        await Assert.That(c.IsCanceled).IsTrue();
+
+        await Assert.That(strategy.CanceledCounts)
+            .IsEquivalentTo(expected: [2], ordering: CollectionOrdering.Matching);
+
+        await Assert.That(Describe(status)).IsEmpty();
+
+        status.Dispose();
+    }
+
+    // A strategy can keep an item and cancel it at a subsequent time, with no transaction open. A
+    // Queued item then ends in a transaction that the call opens.
+    [Test]
+    public async Task CustomStrategy_ACancelOfAQueuedItemWithNoTransactionOpen_EndsTheItem()
+    {
+        StreamSink<string> source = Stream.CreateSink<string>();
+        StreamSink<string> results = Stream.CreateSink<string>();
+        StreamSink<Exception> errors = Stream.CreateSink<Exception>();
+        ControlledOperation<string, string> op = new();
+        CancelQueuedStrategy strategy = new(atAnEnd: true);
+
+        AsyncMapStatus<string, string> status =
+            source.MapAsync(
+                results: results,
+                errors: errors,
+                handleException: TestUtil.Unexpected,
+                operation: op.Operation,
+                strategy: strategy);
+
+        source.Send("a");
+        TestUtil.WaitUntil(() => op.HasStarted("a"));
+
+        Task<string> b = status.Execute("b");
+        AsyncQueuedItem<Unit> waiting = strategy.LastWaiting ?? throw new InvalidOperationException("No item waits.");
+
+        waiting.Cancel();
+        TestUtil.WaitUntil(() => b.IsCompleted);
+
+        await Assert.That(b.IsCanceled).IsTrue();
+        await Assert.That(waiting.IsCancelRequested).IsTrue();
+        await Assert.That(Describe(status)).IsEquivalentTo(expected: ["a:Running"], ordering: CollectionOrdering.Matching);
+
+        await Assert.That(strategy.CanceledCounts)
+            .IsEquivalentTo(expected: [1], ordering: CollectionOrdering.Matching);
+
+        op.Release(input: "a", result: "A");
+        status.Dispose();
+    }
+
+    // A second cancel of an item in the transaction of the first does nothing. Thus, the item ends
+    // one time, and OnCanceled gets it one time.
+    [Test]
+    public async Task CustomStrategy_TwoCancelsOfAQueuedItemInOneTransaction_EndItOneTime()
+    {
+        StreamSink<string> source = Stream.CreateSink<string>();
+        StreamSink<string> results = Stream.CreateSink<string>();
+        StreamSink<Exception> errors = Stream.CreateSink<Exception>();
+        ControlledOperation<string, string> op = new();
+        CancelQueuedStrategy strategy = new(atAnEnd: true);
+
+        AsyncMapStatus<string, string> status =
+            source.MapAsync(
+                results: results,
+                errors: errors,
+                handleException: TestUtil.Unexpected,
+                operation: op.Operation,
+                strategy: strategy);
+
+        source.Send("a");
+        TestUtil.WaitUntil(() => op.HasStarted("a"));
+
+        Task<string> b = status.Execute("b");
+        AsyncQueuedItem<Unit> waiting = strategy.LastWaiting ?? throw new InvalidOperationException("No item waits.");
+
+        Transaction.RunVoid(() =>
+        {
+            waiting.Cancel();
+            waiting.Cancel();
+        });
+
+        TestUtil.WaitUntil(() => b.IsCompleted);
+
+        await Assert.That(b.IsCanceled).IsTrue();
+        await Assert.That(Describe(status)).IsEquivalentTo(expected: ["a:Running"], ordering: CollectionOrdering.Matching);
+
+        await Assert.That(strategy.CanceledCounts)
+            .IsEquivalentTo(expected: [1], ordering: CollectionOrdering.Matching);
+
+        op.Release(input: "a", result: "A");
+        status.Dispose();
+    }
+
+    // A cancel waits for the commit, and a transaction that fails cancels nothing. Thus, the item
+    // that such a transaction canceled stays in the queue, and a subsequent cancel ends it.
+    [Test]
+    public async Task CustomStrategy_ACancelOfAQueuedItemInATransactionThatFails_EndsNothing()
+    {
+        StreamSink<string> source = Stream.CreateSink<string>();
+        StreamSink<string> results = Stream.CreateSink<string>();
+        StreamSink<Exception> errors = Stream.CreateSink<Exception>();
+        ControlledOperation<string, string> op = new();
+        CancelQueuedStrategy strategy = new(atAnEnd: false);
+
+        AsyncMapStatus<string, string> status =
+            source.MapAsync(
+                results: results,
+                errors: errors,
+                handleException: TestUtil.Unexpected,
+                operation: op.Operation,
+                strategy: strategy);
+
+        source.Send("a");
+        TestUtil.WaitUntil(() => op.HasStarted("a"));
+
+        Task<string> b = status.Execute("b");
+
+        IListener thrower =
+            source.Listen(static _ => throw new InvalidOperationException("The test fails this transaction."));
+
+        // The admission of c cancels b, in a transaction that fails.
+        await Assert.That(() => source.Send("c")).ThrowsExactly<InvalidOperationException>();
+
+        thrower.Dispose();
+
+        List<string> itemsAfterTheFailure = Describe(status);
+        bool endedByTheFailure = b.IsCompleted;
+        int canceledByTheFailure = strategy.CanceledCounts.Count;
+
+        Task<string> d = status.Execute("d");
+        TestUtil.WaitUntil(() => b.IsCompleted);
+
+        await Assert.That(itemsAfterTheFailure)
+            .IsEquivalentTo(expected: ["a:Running", "b:Queued"], ordering: CollectionOrdering.Matching);
+
+        await Assert.That(endedByTheFailure).IsFalse();
+        await Assert.That(canceledByTheFailure).IsEqualTo(0);
+        await Assert.That(b.IsCanceled).IsTrue();
+
+        await Assert.That(Describe(status))
+            .IsEquivalentTo(expected: ["a:Running", "d:Queued"], ordering: CollectionOrdering.Matching);
+
+        op.Release(input: "a", result: "A");
+        TestUtil.WaitUntil(() => op.HasStarted("d"));
+        op.Release(input: "d", result: "D");
+        TestUtil.WaitUntil(() => d.IsCompleted);
+        status.Dispose();
+    }
+
+    // A strategy reads IsCancelRequested to ignore an item that it canceled. In the call that
+    // cancels a Running item, the property changes with the cancel. The item keeps the Running status
+    // until its operation ends.
+    [Test]
+    public async Task CustomStrategy_ARunningItemThatItCancels_ShowsTheCancelRequest()
+    {
+        StreamSink<string> source = Stream.CreateSink<string>();
+        StreamSink<string> results = Stream.CreateSink<string>();
+        StreamSink<Exception> errors = Stream.CreateSink<Exception>();
+        ControlledOperation<string, string> op = new();
+        ReplaceTheRunningItemStrategy strategy = new();
+
+        AsyncMapStatus<string, string> status =
+            source.MapAsync(
+                results: results,
+                errors: errors,
+                handleException: TestUtil.Unexpected,
+                operation: op.Operation,
+                strategy: strategy);
+
+        source.Send("a");
+        TestUtil.WaitUntil(() => op.HasStarted("a"));
+        source.Send("b");
+        TestUtil.WaitUntil(() => op.IsCanceled("a"));
+        TestUtil.WaitUntil(() => op.HasStarted("b"));
+
+        await Assert.That(strategy.Seen)
+            .IsEquivalentTo(expected: ["Running:False", "Running:True"], ordering: CollectionOrdering.Matching);
+
+        op.Release(input: "b", result: "B");
+        status.Dispose();
+    }
+
     [Test]
     public async Task Parallel_Queue_SwitchLatest_EachReturnTheSameCachedInstanceEveryCall()
     {
@@ -1046,6 +1307,134 @@ public sealed class AsyncConcurrencyStrategyTests
             IReadOnlyList<AsyncTrackedItem<Unit>> tracked) =>
             new(state: state, start: AsyncToStart<Unit>.None);
     }
+
+    /// <summary>
+    ///     Runs one item at a time and cancels the items that wait. With
+    ///     <c>atAnEnd</c> false, a new value cancels each item that waits, and then
+    ///     the new value waits. With <c>atAnEnd</c> true, the end of the item that
+    ///     runs cancels each item that waits. It reads the tracked items and keeps no
+    ///     state.
+    /// </summary>
+    // ReSharper disable once InheritdocConsiderUsage
+    private sealed class CancelQueuedStrategy(in bool atAnEnd) : AsyncConcurrencyStrategy<Unit>
+    {
+        private readonly bool atAnEnd = atAnEnd;
+
+        /// <summary>The number of items of each OnCanceled call.</summary>
+        internal List<int> CanceledCounts { get; } = [];
+
+        /// <summary>The newest item that this strategy did not start at its admission.</summary>
+        internal AsyncQueuedItem<Unit>? LastWaiting { get; private set; }
+
+        protected override Unit CreateState() => Unit.Value;
+
+        protected override AsyncStrategyStep<Unit, Unit> Admit(
+            Unit state,
+            AsyncQueuedItem<Unit> incoming,
+            IReadOnlyList<AsyncTrackedItem<Unit>> tracked)
+        {
+            if (!tracked.Any(static item => item.Status == AsyncItemStatus.Running))
+            {
+                return new AsyncStrategyStep<Unit, Unit>(state: state, start: [new AsyncToStart<Unit>(incoming)]);
+            }
+
+            if (!this.atAnEnd)
+            {
+                CancelEachThatWaits(tracked);
+            }
+
+            this.LastWaiting = incoming;
+
+            return new AsyncStrategyStep<Unit, Unit>(state: state, start: AsyncToStart<Unit>.None);
+        }
+
+        protected override AsyncStrategyResult<Unit, Unit> OnCompleted(
+            Unit state,
+            AsyncQueuedItem<Unit> item,
+            AsyncCompletion completion,
+            IReadOnlyList<AsyncTrackedItem<Unit>> tracked)
+        {
+            if (this.atAnEnd)
+            {
+                CancelEachThatWaits(tracked);
+
+                return new AsyncStrategyResult<Unit, Unit>(state: state, publish: true, next: AsyncToStart<Unit>.None);
+            }
+
+            AsyncTrackedItem<Unit>? next =
+                tracked.FirstOrDefault(static item =>
+                    item is { Status: AsyncItemStatus.Queued, Item.IsCancelRequested: false });
+
+            return new AsyncStrategyResult<Unit, Unit>(
+                state: state,
+                publish: true,
+                next: next is null ? AsyncToStart<Unit>.None : [new AsyncToStart<Unit>(next.Item)]);
+        }
+
+        protected override AsyncStrategyStep<Unit, Unit> OnCanceled(
+            Unit state,
+            IReadOnlyList<AsyncQueuedItem<Unit>> canceled,
+            IReadOnlyList<AsyncTrackedItem<Unit>> tracked)
+        {
+            this.CanceledCounts.Add(canceled.Count);
+
+            return new AsyncStrategyStep<Unit, Unit>(state: state, start: AsyncToStart<Unit>.None);
+        }
+
+        private static void CancelEachThatWaits(IEnumerable<AsyncTrackedItem<Unit>> tracked)
+        {
+            foreach (AsyncTrackedItem<Unit> item in tracked.Where(static item =>
+                         item is { Status: AsyncItemStatus.Queued, Item.IsCancelRequested: false }))
+            {
+                item.Item.Cancel();
+            }
+        }
+    }
+
+    /// <summary>
+    ///     Starts each value and cancels the item that runs. It records the status
+    ///     of that item and its IsCancelRequested value, before the cancel and after
+    ///     it.
+    /// </summary>
+    // ReSharper disable once InheritdocConsiderUsage
+    private sealed class ReplaceTheRunningItemStrategy : AsyncConcurrencyStrategy<Unit>
+    {
+        internal List<string> Seen { get; } = [];
+
+        protected override Unit CreateState() => Unit.Value;
+
+        protected override AsyncStrategyStep<Unit, Unit> Admit(
+            Unit state,
+            AsyncQueuedItem<Unit> incoming,
+            IReadOnlyList<AsyncTrackedItem<Unit>> tracked)
+        {
+            foreach (AsyncTrackedItem<Unit> item in tracked)
+            {
+                this.Seen.Add($"{item.Status}:{item.Item.IsCancelRequested}");
+                item.Item.Cancel();
+                this.Seen.Add($"{item.Status}:{item.Item.IsCancelRequested}");
+            }
+
+            return new AsyncStrategyStep<Unit, Unit>(state: state, start: [new AsyncToStart<Unit>(incoming)]);
+        }
+
+        protected override AsyncStrategyResult<Unit, Unit> OnCompleted(
+            Unit state,
+            AsyncQueuedItem<Unit> item,
+            AsyncCompletion completion,
+            IReadOnlyList<AsyncTrackedItem<Unit>> tracked) =>
+            new(state: state, publish: true, next: AsyncToStart<Unit>.None);
+
+        protected override AsyncStrategyStep<Unit, Unit> OnCanceled(
+            Unit state,
+            IReadOnlyList<AsyncQueuedItem<Unit>> canceled,
+            IReadOnlyList<AsyncTrackedItem<Unit>> tracked) =>
+            new(state: state, start: AsyncToStart<Unit>.None);
+    }
+
+    // The items of a pipeline as "value:status".
+    private static List<string> Describe(AsyncMapStatus<string> status) =>
+        [.. Transaction.Run(status.Items.Sample).Select(static item => $"{item.Value}:{item.Status}")];
 
     /// <summary>The state of <see cref="LatestWaitingStrategy" />.</summary>
     /// <param name="Running">True while an item runs.</param>
