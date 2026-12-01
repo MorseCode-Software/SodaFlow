@@ -15,8 +15,8 @@ namespace SodaFlow.MixedLanguage.Tests;
 ///     This project references the F# packages SodaFlow.FSharp and
 ///     SodaFlow.FSharp.Collections beside the C# packages. Each F# module
 ///     compiles to a class. If that class has the name of a static class of
-///     the C# wrapper, or of a namespace, C# cannot use that name, and this file
-///     does not compile (CS0433 or CS0434).
+///     the C# wrapper, or of a namespace, C# cannot use that name. Then this
+///     file does not compile (CS0433 or CS0434).
 /// </summary>
 public sealed class CoreModuleTests
 {
