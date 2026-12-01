@@ -34,6 +34,9 @@ internal sealed class DemandStreamNode<T> : StreamNode<T>, ILastAction, IDemandN
 
     private bool unlinkQueued;
 
+    // The depth of the calls that link the inputs of a node again. Past this depth, a loop does it.
+    private const int MaxLinkDepth = 64;
+
     internal DemandStreamNode() => this.UnlinksOnDemand = true;
 
     /// <summary>True when this node has no link to its inputs.</summary>
@@ -62,29 +65,42 @@ internal sealed class DemandStreamNode<T> : StreamNode<T>, ILastAction, IDemandN
 
     // The first listener of a node that is unlinked links it to its inputs again, and each input that
     // is unlinked also. An input that links again must have its own inputs linked first, because the
-    // owner reads its value from them. Before, this was a call through each input, one stack frame
-    // for each node, and a listener on a chain of about 2,000 unlinked nodes stopped the process with
-    // a stack overflow. Now a loop finds the unlinked nodes above this one, and links them from the
-    // top down. Thus, the link of each node finds its inputs linked, and the link of an input does
-    // nothing more.
+    // owner reads its value from them. Thus, the inputs link from the top down. A call for each input
+    // links a graph that is not deep, and allocates nothing. Past the depth limit, a loop with a
+    // stack of its own does the work. Thus, a long chain of nodes does not overflow the stack.
     private protected override void FirstListenerLinked(TransactionInternal trans)
     {
-        if (!this.IsUnlinked)
+        if (this.IsUnlinked)
         {
-            return;
+            LinkFromTheTop(node: this, trans: trans, depth: 0);
+        }
+    }
+
+    // Links each unlinked input of the node, then the node. A node that two paths get to links one
+    // time, because the second path finds it linked.
+    private static void LinkFromTheTop(IDemandNode node, TransactionInternal trans, int depth)
+    {
+        for (int index = 0; index < node.AttachedCount; index++)
+        {
+            if (node.UnlinkedInputAt(index) is not { } input)
+            {
+                continue;
+            }
+
+            if (depth < MaxLinkDepth)
+            {
+                LinkFromTheTop(node: input, trans: trans, depth: depth + 1);
+            }
+            else
+            {
+                foreach (IDemandNode above in UnlinkedNodesFromTheTop(input))
+                {
+                    above.LinkAgain(trans);
+                }
+            }
         }
 
-        if (!this.HasAnUnlinkedInput())
-        {
-            this.LinkAgain(trans);
-
-            return;
-        }
-
-        foreach (IDemandNode node in this.UnlinkedNodesFromTheTop())
-        {
-            node.LinkAgain(trans);
-        }
+        node.LinkAgain(trans);
     }
 
     IDemandNode? IDemandNode.UnlinkedInputAt(int index) =>
@@ -169,15 +185,15 @@ internal sealed class DemandStreamNode<T> : StreamNode<T>, ILastAction, IDemandN
         }
     }
 
-    // Each node that is unlinked and that this node gets to through unlinked inputs, this node also,
+    // Each node that is unlinked and that the root gets to through unlinked inputs, the root also,
     // each after its inputs. The walk is a depth-first walk with a stack of its own, and a node
     // goes in the list after each of its inputs. A node that two paths get to goes in one time.
-    private List<IDemandNode> UnlinkedNodesFromTheTop()
+    private static List<IDemandNode> UnlinkedNodesFromTheTop(IDemandNode root)
     {
         List<IDemandNode> order = [];
-        HashSet<IDemandNode> seen = [this];
+        HashSet<IDemandNode> seen = [root];
         Stack<(IDemandNode Node, int Next)> walk = new();
-        walk.Push((this, 0));
+        walk.Push((root, 0));
 
         while (walk.Count > 0)
         {
@@ -199,21 +215,6 @@ internal sealed class DemandStreamNode<T> : StreamNode<T>, ILastAction, IDemandN
         }
 
         return order;
-    }
-
-    private bool HasAnUnlinkedInput()
-    {
-        IDemandNode node = this;
-
-        for (int index = 0; index < node.AttachedCount; index++)
-        {
-            if (node.UnlinkedInputAt(index) is not null)
-            {
-                return true;
-            }
-        }
-
-        return false;
     }
 
     private static IListenerWithWeakReference? Relink(TransactionInternal trans, IListenerWithWeakReference? view) =>
