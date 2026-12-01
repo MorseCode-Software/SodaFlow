@@ -56,12 +56,14 @@ public static class CollectionViewExtensionMethods
     /// <remarks>
     ///     With no comparer, a string compares by ordinal, and not by the culture of
     ///     the thread. Each other type compares with its default comparer.
+    ///     A key type with no order makes this call throw. Give such keys a
+    ///     comparer, or sort by a value.
     /// </remarks>
     public static ReactiveCollection<TKey, TIdentity, TState> SortByKey<TKey, TIdentity, TState>(
         this ReactiveCollection<TKey, TIdentity, TState> upstream)
         where TKey : notnull
         where TIdentity : notnull =>
-        upstream.SortByKey(keyComparer: DefaultOrderComparer<TKey>.Instance, isDescending: false);
+        upstream.SortByKey(keyComparer: DefaultOrderComparer<TKey>.OfKeys(), isDescending: false);
 
     /// <summary>Reorders by key, descending, over any stage.</summary>
     /// <typeparam name="TKey">The type of the keys.</typeparam>
@@ -72,12 +74,14 @@ public static class CollectionViewExtensionMethods
     /// <remarks>
     ///     With no comparer, a string compares by ordinal, and not by the culture of
     ///     the thread. Each other type compares with its default comparer.
+    ///     A key type with no order makes this call throw. Give such keys a
+    ///     comparer, or sort by a value.
     /// </remarks>
     public static ReactiveCollection<TKey, TIdentity, TState> SortByKeyDescending<TKey, TIdentity, TState>(
         this ReactiveCollection<TKey, TIdentity, TState> upstream)
         where TKey : notnull
         where TIdentity : notnull =>
-        upstream.SortByKey(keyComparer: DefaultOrderComparer<TKey>.Instance, isDescending: true);
+        upstream.SortByKey(keyComparer: DefaultOrderComparer<TKey>.OfKeys(), isDescending: true);
 
     /// <summary>Reorders by key, over any stage, with an explicit comparer.</summary>
     /// <typeparam name="TKey">The type of the keys.</typeparam>
@@ -193,6 +197,8 @@ public static class CollectionViewExtensionMethods
     /// <remarks>
     ///     With no comparer, a string compares by ordinal, and not by the culture of
     ///     the thread. Each other type compares with its default comparer.
+    ///     Two keys with equal sort values stay in the sequence of their arrival.
+    ///     Thus, the type of the keys needs no order.
     /// </remarks>
     public static ReactiveCollection<TKey, TIdentity, TState> SortBy<TKey, TIdentity, TState, TSortKey>(
         this ReactiveCollection<TKey, TIdentity, TState> upstream,
@@ -202,7 +208,7 @@ public static class CollectionViewExtensionMethods
         upstream.SortBy(
             selector: selector,
             sortComparer: DefaultOrderComparer<TSortKey>.Instance,
-            keyComparer: DefaultOrderComparer<TKey>.Instance,
+            keyComparer: ArrivalTieBreak<TKey>.Instance,
             isDescending: false);
 
     /// <summary>Reorders the view, descending, by a value projected from each item.</summary>
@@ -216,6 +222,8 @@ public static class CollectionViewExtensionMethods
     /// <remarks>
     ///     With no comparer, a string compares by ordinal, and not by the culture of
     ///     the thread. Each other type compares with its default comparer.
+    ///     Two keys with equal sort values stay in the sequence of their arrival.
+    ///     Thus, the type of the keys needs no order.
     /// </remarks>
     public static ReactiveCollection<TKey, TIdentity, TState> SortByDescending<TKey, TIdentity, TState, TSortKey>(
         this ReactiveCollection<TKey, TIdentity, TState> upstream,
@@ -225,8 +233,40 @@ public static class CollectionViewExtensionMethods
         upstream.SortBy(
             selector: selector,
             sortComparer: DefaultOrderComparer<TSortKey>.Instance,
-            keyComparer: DefaultOrderComparer<TKey>.Instance,
+            keyComparer: ArrivalTieBreak<TKey>.Instance,
             isDescending: true);
+
+    /// <summary>
+    ///     Reorders the view by a value projected from each item, with a comparer for
+    ///     that value. Two keys with equal sort values stay in the sequence of their
+    ///     arrival.
+    /// </summary>
+    /// <typeparam name="TKey">The type of the keys.</typeparam>
+    /// <typeparam name="TIdentity">The type of the immutable part of an item.</typeparam>
+    /// <typeparam name="TState">The type of the mutable part of an item.</typeparam>
+    /// <typeparam name="TSortKey">The type of the projected sort value.</typeparam>
+    /// <param name="upstream">The collection or view to reorder.</param>
+    /// <param name="selector">Projects the sort value from an item.</param>
+    /// <param name="sortComparer">Compares two projected sort values.</param>
+    /// <param name="isDescending">True when the sort uses the opposite direction.</param>
+    /// <returns>A view in that order.</returns>
+    /// <remarks>
+    ///     This order compares no two keys, thus the type of the keys needs no order.
+    ///     A key that an edit removes and then adds is a new arrival. The direction
+    ///     applies to the sort values only.
+    /// </remarks>
+    public static ReactiveCollection<TKey, TIdentity, TState> SortBy<TKey, TIdentity, TState, TSortKey>(
+        this ReactiveCollection<TKey, TIdentity, TState> upstream,
+        Func<TIdentity, TState, TSortKey> selector,
+        IComparer<TSortKey> sortComparer,
+        bool isDescending)
+        where TKey : notnull
+        where TIdentity : notnull =>
+        upstream.SortBy(
+            selector: selector,
+            sortComparer: sortComparer,
+            keyComparer: ArrivalTieBreak<TKey>.Instance,
+            isDescending: isDescending);
 
     /// <summary>
     ///     Reorders the view. <typeparamref name="TSortKey" /> stays a generic
@@ -432,6 +472,8 @@ public static class CollectionViewExtensionMethods
     ///     it does not read.
     ///     With no comparer, a string compares by ordinal, and not by the culture of
     ///     the thread. Each other type compares with its default comparer.
+    ///     Two keys with equal sort values stay in the sequence of their arrival.
+    ///     Thus, the type of the keys needs no order.
     /// </remarks>
     public static ReactiveCollection<TKey, TIdentity, TState> SortByIdentity<TKey, TIdentity, TState, TSortKey>(
         this ReactiveCollection<TKey, TIdentity, TState> upstream,
@@ -441,7 +483,7 @@ public static class CollectionViewExtensionMethods
         upstream.SortByIdentity(
             selector: selector,
             sortComparer: DefaultOrderComparer<TSortKey>.Instance,
-            keyComparer: DefaultOrderComparer<TKey>.Instance,
+            keyComparer: ArrivalTieBreak<TKey>.Instance,
             isDescending: false);
 
     /// <summary>
@@ -461,6 +503,8 @@ public static class CollectionViewExtensionMethods
     ///     .
     ///     With no comparer, a string compares by ordinal, and not by the culture of
     ///     the thread. Each other type compares with its default comparer.
+    ///     Two keys with equal sort values stay in the sequence of their arrival.
+    ///     Thus, the type of the keys needs no order.
     /// </remarks>
     public static ReactiveCollection<TKey, TIdentity, TState> SortByIdentityDescending<TKey, TIdentity, TState,
         TSortKey>(
@@ -471,8 +515,40 @@ public static class CollectionViewExtensionMethods
         upstream.SortByIdentity(
             selector: selector,
             sortComparer: DefaultOrderComparer<TSortKey>.Instance,
-            keyComparer: DefaultOrderComparer<TKey>.Instance,
+            keyComparer: ArrivalTieBreak<TKey>.Instance,
             isDescending: true);
+
+    /// <summary>
+    ///     Reorders the view by a value from the identity of each item, with a
+    ///     comparer for that value. Two keys with equal sort values stay in the
+    ///     sequence of their arrival.
+    /// </summary>
+    /// <typeparam name="TKey">The type of the keys.</typeparam>
+    /// <typeparam name="TIdentity">The type of the immutable part of an item.</typeparam>
+    /// <typeparam name="TState">The type of the mutable part of an item.</typeparam>
+    /// <typeparam name="TSortKey">The type of the projected sort value.</typeparam>
+    /// <param name="upstream">The collection or view to reorder.</param>
+    /// <param name="selector">Projects the sort value from an item's identity.</param>
+    /// <param name="sortComparer">Compares two projected sort values.</param>
+    /// <param name="isDescending">True when the sort uses the opposite direction.</param>
+    /// <returns>A view in that order.</returns>
+    /// <remarks>
+    ///     This order compares no two keys, thus the type of the keys needs no order.
+    ///     A key that an edit removes and then adds is a new arrival. The direction
+    ///     applies to the sort values only.
+    /// </remarks>
+    public static ReactiveCollection<TKey, TIdentity, TState> SortByIdentity<TKey, TIdentity, TState, TSortKey>(
+        this ReactiveCollection<TKey, TIdentity, TState> upstream,
+        Func<TIdentity, TSortKey> selector,
+        IComparer<TSortKey> sortComparer,
+        bool isDescending)
+        where TKey : notnull
+        where TIdentity : notnull =>
+        upstream.SortByIdentity(
+            selector: selector,
+            sortComparer: sortComparer,
+            keyComparer: ArrivalTieBreak<TKey>.Instance,
+            isDescending: isDescending);
 
     /// <summary>
     ///     Reorders the view by a value from the identity of each item, with explicit

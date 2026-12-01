@@ -386,10 +386,12 @@ let itemChangesStream (collection: ReactiveCollection<'TKey, 'TIdentity, 'TState
 /// <remarks>
 ///     With no comparer, a string compares by ordinal, and not by the culture of the thread. Each
 ///     other type compares with its default comparer.
+///     A key type with no order makes this call throw. Give such keys a comparer, or sort by a
+///     value.
 /// </remarks>
 [<MethodImpl(MethodImplOptions.NoInlining)>]
 let sortByKey (upstream: ReactiveCollection<'TKey, 'TIdentity, 'TState>) =
-    CollectionViewUtility.SortByKeyImpl(upstream, DefaultOrderComparer<'TKey>.Instance, false)
+    CollectionViewUtility.SortByKeyImpl(upstream, DefaultOrderComparer<'TKey>.OfKeys(), false)
 
 /// <summary>Reorders by key, descending, over any stage.</summary>
 /// <param name="upstream">The collection or view to reorder.</param>
@@ -397,10 +399,12 @@ let sortByKey (upstream: ReactiveCollection<'TKey, 'TIdentity, 'TState>) =
 /// <remarks>
 ///     With no comparer, a string compares by ordinal, and not by the culture of the thread. Each
 ///     other type compares with its default comparer.
+///     A key type with no order makes this call throw. Give such keys a comparer, or sort by a
+///     value.
 /// </remarks>
 [<MethodImpl(MethodImplOptions.NoInlining)>]
 let sortByKeyDescending (upstream: ReactiveCollection<'TKey, 'TIdentity, 'TState>) =
-    CollectionViewUtility.SortByKeyImpl(upstream, DefaultOrderComparer<'TKey>.Instance, true)
+    CollectionViewUtility.SortByKeyImpl(upstream, DefaultOrderComparer<'TKey>.OfKeys(), true)
 
 /// <summary>Reorders by key, over any stage, with an explicit comparer.</summary>
 /// <param name="keyComparer">The comparer to order keys by.</param>
@@ -458,6 +462,8 @@ let filterC
 /// <remarks>
 ///     With no comparer, a string compares by ordinal, and not by the culture of the thread. Each
 ///     other type compares with its default comparer.
+///     Two keys with equal sort values stay in the sequence of their arrival. Thus, the type of
+///     the keys needs no order.
 /// </remarks>
 [<MethodImpl(MethodImplOptions.NoInlining)>]
 let sortBy (selector: 'TIdentity -> 'TState -> 'TSortKey) (upstream: ReactiveCollection<'TKey, 'TIdentity, 'TState>) =
@@ -465,7 +471,7 @@ let sortBy (selector: 'TIdentity -> 'TState -> 'TSortKey) (upstream: ReactiveCol
         upstream,
         Func<_, _, _> selector,
         DefaultOrderComparer<'TSortKey>.Instance,
-        DefaultOrderComparer<'TKey>.Instance,
+        ArrivalTieBreak<'TKey>.Instance,
         false
     )
 
@@ -476,6 +482,10 @@ let sortBy (selector: 'TIdentity -> 'TState -> 'TSortKey) (upstream: ReactiveCol
 /// <remarks>
 ///     With no comparer, a string compares by ordinal, and not by the culture of the thread. Each
 ///     other type compares with its default comparer.
+///     Two keys with equal sort values stay in the sequence of their arrival. Thus, the type of
+///     the keys needs no order.
+///     Two keys with equal sort values stay in the sequence of their arrival. Thus, the type of
+///     the keys needs no order.
 /// </remarks>
 [<MethodImpl(MethodImplOptions.NoInlining)>]
 let sortByDescending
@@ -486,7 +496,7 @@ let sortByDescending
         upstream,
         Func<_, _, _> selector,
         DefaultOrderComparer<'TSortKey>.Instance,
-        DefaultOrderComparer<'TKey>.Instance,
+        ArrivalTieBreak<'TKey>.Instance,
         true
     )
 
@@ -551,7 +561,7 @@ let sortByIdentity (selector: 'TIdentity -> 'TSortKey) (upstream: ReactiveCollec
         upstream,
         Func<_, _> selector,
         DefaultOrderComparer<'TSortKey>.Instance,
-        DefaultOrderComparer<'TKey>.Instance,
+        ArrivalTieBreak<'TKey>.Instance,
         false
     )
 
@@ -564,6 +574,8 @@ let sortByIdentity (selector: 'TIdentity -> 'TSortKey) (upstream: ReactiveCollec
 /// <remarks>
 ///     With no comparer, a string compares by ordinal, and not by the culture of the thread. Each
 ///     other type compares with its default comparer.
+///     Two keys with equal sort values stay in the sequence of their arrival. Thus, the type of
+///     the keys needs no order.
 /// </remarks>
 [<MethodImpl(MethodImplOptions.NoInlining)>]
 let sortByIdentityDescending
@@ -574,7 +586,7 @@ let sortByIdentityDescending
         upstream,
         Func<_, _> selector,
         DefaultOrderComparer<'TSortKey>.Instance,
-        DefaultOrderComparer<'TKey>.Instance,
+        ArrivalTieBreak<'TKey>.Instance,
         true
     )
 
@@ -663,6 +675,8 @@ let sortByOrderC
 /// <remarks>
 ///     With no comparer, a string compares by ordinal, and not by the culture of the thread. Each
 ///     other type compares with its default comparer.
+///     Two keys with equal sort values stay in the sequence of their arrival. Thus, the type of
+///     the keys needs no order.
 /// </remarks>
 let orderBy (selector: 'TIdentity -> 'TState -> 'TSortKey) : KeyOrder<'TKey, 'TIdentity, 'TState> =
     KeyOrder<'TKey, 'TIdentity, 'TState>
@@ -674,6 +688,10 @@ let orderBy (selector: 'TIdentity -> 'TState -> 'TSortKey) : KeyOrder<'TKey, 'TI
 /// <remarks>
 ///     With no comparer, a string compares by ordinal, and not by the culture of the thread. Each
 ///     other type compares with its default comparer.
+///     Two keys with equal sort values stay in the sequence of their arrival. Thus, the type of
+///     the keys needs no order.
+///     Two keys with equal sort values stay in the sequence of their arrival. Thus, the type of
+///     the keys needs no order.
 /// </remarks>
 let orderByDescending (selector: 'TIdentity -> 'TState -> 'TSortKey) : KeyOrder<'TKey, 'TIdentity, 'TState> =
     KeyOrder<'TKey, 'TIdentity, 'TState>
@@ -723,6 +741,8 @@ let orderByIdentity (selector: 'TIdentity -> 'TSortKey) : KeyOrder<'TKey, 'TIden
 /// <remarks>
 ///     With no comparer, a string compares by ordinal, and not by the culture of the thread. Each
 ///     other type compares with its default comparer.
+///     Two keys with equal sort values stay in the sequence of their arrival. Thus, the type of
+///     the keys needs no order.
 /// </remarks>
 let orderByIdentityDescending (selector: 'TIdentity -> 'TSortKey) : KeyOrder<'TKey, 'TIdentity, 'TState> =
     KeyOrder<'TKey, 'TIdentity, 'TState>
@@ -747,11 +767,23 @@ let orderByIdentityWith
 
 /// <summary>An order by key, over any stage.</summary>
 /// <returns>The order.</returns>
+/// <remarks>
+///     With no comparer, a string compares by ordinal, and not by the culture of the thread. Each
+///     other type compares with its default comparer.
+///     A key type with no order makes this call throw. Give such keys a comparer, or sort by a
+///     value.
+/// </remarks>
 let orderByKey () : KeyOrder<'TKey, 'TIdentity, 'TState> =
     KeyOrder<'TKey, 'TIdentity, 'TState>.ByKey()
 
 /// <summary>An order by key, descending, over any stage.</summary>
 /// <returns>The order.</returns>
+/// <remarks>
+///     With no comparer, a string compares by ordinal, and not by the culture of the thread. Each
+///     other type compares with its default comparer.
+///     A key type with no order makes this call throw. Give such keys a comparer, or sort by a
+///     value.
+/// </remarks>
 let orderByKeyDescending () : KeyOrder<'TKey, 'TIdentity, 'TState> =
     KeyOrder<'TKey, 'TIdentity, 'TState>.ByKeyDescending()
 
