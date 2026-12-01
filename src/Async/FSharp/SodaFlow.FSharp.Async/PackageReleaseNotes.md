@@ -17,6 +17,11 @@ IReadOnlyList<AsyncItem<'TInput>>, so code that reads the list compiles as it is
 cell has to change. An update of the queue that no code reads no longer copies the list. The notes of
 SodaFlow.Async.Core have the details.
 
+BREAKING: the module SodaFlow.Async compiles to the class SodaFlow.AsyncModule, where it compiled to SodaFlow.Async. F#
+source does not change. An F# assembly compiled against 5.x must be compiled again, as this major version already asks,
+and C# code that names the module class must use the new name. Thus, a C# project that references this package can name
+the types of the namespace SodaFlow.Async, where it failed with CS0434.
+
 Changed: mapAsync and mapAsyncWithInputConverter take a required handleException, an exn -> unit after errors. The
 pipeline gives it each exception that has no caller and that errors cannot take: a report of a failed delivery that
 throws as well, an item that cannot be ended, and a bug in the pipeline. It must not throw; a throw from it ends the
