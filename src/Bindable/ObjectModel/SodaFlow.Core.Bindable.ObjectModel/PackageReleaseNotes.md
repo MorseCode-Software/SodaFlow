@@ -164,6 +164,11 @@ Added: each assembly in the package carries its PDB, with Source Link to the com
 the source with no symbol server, and a stack trace on .NET shows line numbers. The package has a readme, and its
 metadata gives the URL of the repository.
 
+BREAKING: ITwoWayBindableValue<T> derives from IReadableBindableValue<T> and IWritableBindableValue<T>, where it derived
+from IOneWayBindableValue<T>. A two-way value no longer converts to IOneWayBindableValue<T>, so code that gets that type
+knows that no binding writes the value. Code that passed a two-way value where an IOneWayBindableValue<T> was wanted
+changes the target type to IReadableBindableValue<T>, which takes either kind.
+
 4.3.0
 
 Changed: a command sends nothing when its enablement cell is false at the moment it sends. CanExecute answers from a
