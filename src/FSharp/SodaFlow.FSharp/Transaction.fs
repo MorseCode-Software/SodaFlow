@@ -17,10 +17,11 @@
 ///     thread becomes part of the open transaction, and does not get the lock again. Thus, the
 ///     primitives that open their own transactions add no cost in <c>run</c>.
 /// </remarks>
-module SodaFlow.Transaction
+module SodaFlow.FSharp.Transaction
 
 open System
 open System.Runtime.CompilerServices
+open SodaFlow
 
 /// <summary>
 ///     Gives true when a transaction is open on this thread.
@@ -62,9 +63,9 @@ let run f = TransactionInternal.RunImpl(Func<_> f)
 /// </returns>
 /// <remarks>
 ///     The action can start its own transactions, and the hooks do not then run again. This exists
-///     for implementing a timer system - it is how <c>SodaFlow.Time</c> delivers alarms - and is
-///     rarely what calling code needs. A <c>TimerSystem</c> removes its action when code disposes
-///     it.
+///     for implementing a timer system - it is how <c>SodaFlow.FSharp.Time</c> delivers alarms -
+///     and is rarely what calling code needs. A <c>TimerSystem</c> removes its action when code
+///     disposes it.
 /// </remarks>
 [<MethodImpl(MethodImplOptions.NoInlining)>]
 let onStart a : IDisposable =

@@ -7,7 +7,7 @@ title: Operation reference
 The core FRP surface — streams, cells, behaviors, transactions — in both languages, in one
 place. C# spells these as extension methods and static factories; F# offers qualified module
 functions (`Stream.map`) and `[<AutoOpen>]` suffixed aliases (`mapS`). The alias column below
-lists the latter, since that is what you get from `open SodaFlow` alone.
+lists the latter, since that is what you get from `open SodaFlow.FSharp` alone.
 
 The add-on packages carry surfaces of their own, and each has its own page rather than a row
 here: [reactive collections](collections.md), [asynchronous work](async.md), [data

@@ -1,4 +1,4 @@
-module SodaFlow.Tests.Internal.Cell
+module SodaFlow.FSharp.Tests.Internal.Cell
 
 open System.Collections.Generic
 open SodaFlow

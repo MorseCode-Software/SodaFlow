@@ -1,9 +1,11 @@
-﻿module SodaFlow.Tests.Transaction
+﻿module SodaFlow.FSharp.Tests.Transaction
 
 open System
 open System.Collections.Generic
 open System.Threading
 open SodaFlow
+open SodaFlow.FSharp
+open SodaFlow.Tests
 open TUnit.Core
 
 type ``Transaction Tests``() =

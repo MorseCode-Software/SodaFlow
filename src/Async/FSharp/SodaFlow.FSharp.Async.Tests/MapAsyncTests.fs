@@ -1,4 +1,4 @@
-module SodaFlow.Async.Tests.MapAsyncTests
+module SodaFlow.FSharp.Async.Tests.MapAsyncTests
 
 open System
 open System.Collections.Concurrent
@@ -6,8 +6,10 @@ open System.Collections.Generic
 open System.Threading
 open System.Threading.Tasks
 open SodaFlow
+open SodaFlow.FSharp
 open SodaFlow.Async
-open SodaFlow.Async.Tests.TestUtil
+open SodaFlow.FSharp.Async
+open SodaFlow.FSharp.Async.Tests.TestUtil
 open SodaFlow.Tests
 open TUnit.Core
 

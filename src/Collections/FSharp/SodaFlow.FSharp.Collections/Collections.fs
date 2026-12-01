@@ -18,15 +18,12 @@
 ///         that installs this package does not use it.
 ///     </para>
 /// </remarks>
-module SodaFlow.Collections
+module SodaFlow.FSharp.Collections
 
 open System
 open System.Collections.Generic
 open System.Runtime.CompilerServices
 open SodaFlow
-// The types of this module are in the namespace SodaFlow.Collections, and this module has the
-// same name and thus hides that namespace. The module in SodaFlow.FSharp.Async does the same above
-// SodaFlow.Async.
 open SodaFlow.Collections
 
 /// <summary>

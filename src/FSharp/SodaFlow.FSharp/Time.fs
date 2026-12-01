@@ -11,10 +11,11 @@
 ///     alarms that became due at the same time together, and it sends alarms at different times in
 ///     different transactions.
 /// </remarks>
-module SodaFlow.Time
+module SodaFlow.FSharp.Time
 
 open System
 open System.Runtime.CompilerServices
+open SodaFlow
 
 /// <summary>
 ///     A handle to cancel a timer.

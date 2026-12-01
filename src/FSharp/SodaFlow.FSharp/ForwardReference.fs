@@ -15,7 +15,8 @@
 ///     construction, with <c>sampleC</c> or with an operation on it, asks a question that has no
 ///     answer now. The read throws an exception to say this, as it does for each looped cell.
 /// </remarks>
-module SodaFlow.ForwardReference
+module SodaFlow.FSharp.ForwardReference
+
 
 /// <summary>
 ///     Builds a value which can refer to itself, along with anything else worth keeping from its

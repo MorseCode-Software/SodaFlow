@@ -11,11 +11,12 @@
 ///     matters most with <c>values</c>, which always fires immediately: a listener attached in a
 ///     subsequent transaction did not get that firing.
 /// </remarks>
-module SodaFlow.Cell
+module SodaFlow.FSharp.Cell
 
 open System
 open System.Collections.Generic
 open System.Runtime.CompilerServices
+open SodaFlow
 
 /// <summary>
 ///     Creates a cell with a value that never changes.

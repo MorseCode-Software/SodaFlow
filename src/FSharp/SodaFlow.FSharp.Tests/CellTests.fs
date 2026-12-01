@@ -1,8 +1,10 @@
-module SodaFlow.Tests.Cell
+module SodaFlow.FSharp.Tests.Cell
 
 open System
 open System.Collections.Generic
 open SodaFlow
+open SodaFlow.FSharp
+open SodaFlow.Tests
 open TUnit.Core
 
 [<AutoOpen>]

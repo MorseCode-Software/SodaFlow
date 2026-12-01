@@ -1,4 +1,4 @@
-module SodaFlow.Async.Tests.TestUtil
+module SodaFlow.FSharp.Async.Tests.TestUtil
 
 open System
 open System.Collections.Concurrent

@@ -6,10 +6,11 @@
 ///     moment of its construction, and a stream sink has no value before the first send. A cell
 ///     stream sink is for a hold, and it gives the initial value at that moment.
 /// </remarks>
-module SodaFlow.CellStreamSink
+module SodaFlow.FSharp.CellStreamSink
 
 open System
 open System.Runtime.CompilerServices
+open SodaFlow
 
 /// <summary>
 /// Creates a cell stream sink. A second <c>StreamSink.send</c> in one transaction throws an exception.
