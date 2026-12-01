@@ -27,6 +27,13 @@ Dispose, so a call of the method changes to Dispose or to Listener.unlisten.
 BREAKING: Cell<'T> derives from Behavior<'T>, so the functions of the Behavior module take a cell without asBehavior,
 and lift2 to lift8 take cells and behaviors together and give a behavior. asBehavior stays, as an upcast.
 
+BREAKING: the modules Stream, Cell, Behavior, Transaction, Operational, LazySample, Listener, and Time compile to the
+classes StreamModule, CellModule, BehaviorModule, TransactionModule, OperationalModule, LazySampleModule,
+ListenerModule, and TimeModule, where each compiled to a class of its own name. F# source does not change. An F#
+assembly compiled against 5.x must be compiled again, as this major version already asks, and C# code that names a
+module class must use the new name. Thus, a C# project that references this package and SodaFlow can use the static
+classes of SodaFlow and the namespace SodaFlow.Time, where it failed with CS0433 or CS0434.
+
 BREAKING: ITimerSystem<'T> inherits IDisposable, ITimerSystemImplementation<'T> has a Stop, and Transaction.onStart
 and onStartT return the registration of the action as an IDisposable, so a call that ignored the result now needs an
 ignore. A timer system's constructor installs a hook that runs at the start of every transaction in the process, and a
