@@ -2,11 +2,10 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Microsoft.CodeAnalysis;
-using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace SodaFlow.Analyzers;
 
-// The part of the walker for a run of the timers or a Dispose in a callee. The run is in the branch
+// The part of the walker for a run of the timers in a callee. The run is in the branch
 // of a condition whose value the walk does not know. The walk reads such a run with an evaluator that
 // changes nothing. Each read of the run is an info, SF1007. The state after the run is the state
 // before it.
@@ -59,13 +58,4 @@ internal sealed partial class SinkWalker
                     functions: timer.Functions));
         }
     }
-
-    // The same for the objects of a Dispose.
-    private void DisposesTheUndecided(ExpressionSyntax map, SyntaxNode dispose, Func<bool> runsOnEachPath) =>
-        this.ReportTheUndecided(
-            this.evaluator.FollowEvictionsOfAnUndecidedDispose(
-                map: map,
-                dispose: dispose,
-                runsOnEachPath: runsOnEachPath,
-                whereTheUndecidedHold: this.RunsWhereTheUndecidedHold));
 }

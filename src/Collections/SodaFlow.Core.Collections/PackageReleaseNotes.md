@@ -16,6 +16,20 @@ other type still compares with Comparer<T>.Default. For the order of a culture, 
 StringComparer.Create(culture, ignoreCase) kept in a field. A tuple or a record that holds a string still compares it
 with the culture, so give such an order a comparer too.
 
+BREAKING: the eviction callback of a projection (MappedItems, from Map) runs after the transaction that evicted the
+object, with no transaction open, where it ran inside the projection, in a function of the graph. A transaction that
+failed after its projection had already evicted: the items kept the list from before, with an object that the callback
+had released, until the keys changed again. Now a failed transaction evicts no object that the items hold. The callback
+can send, and each send is a transaction of its own, where a send at an eviction threw and failed the edit. A callback
+that throws no longer fails the edit that evicted the object: the edit commits, the callbacks after it still run, and
+the exception comes out of the call that opened the transaction. At a disposal the callbacks also run after the
+transaction of the disposal, where they ran inside it and a send from one joined it.
+
+Fixed: a disposal of a projection whose eviction callback throws releases every object once and leaves the projection
+released. Before, the throw left every object in the cache, the projection ran again at the next change of the keys,
+and a second disposal called the callback again for the first objects. The exception comes out of Dispose after the
+last callback, and two or more come out in an AggregateException.
+
 BREAKING: an order by a value that is given no key comparer breaks a tie by arrival, where it compared the two keys
 with the default comparer of the key type. This holds for KeyOrder.By, ByDescending, ByIdentity, and
 ByIdentityDescending with one argument, and for each order that ThenBy makes from one of them. Two keys with equal sort

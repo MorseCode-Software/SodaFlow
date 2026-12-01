@@ -761,9 +761,20 @@ public static class CollectionViewExtensionMethods
     ///     key that this code keeps.
     /// </param>
     /// <param name="onEvicted">
-    ///     This receives an object whose key this code removed, and it is the position
-    ///     to release the resources of that object. A projection that builds bindables
+    ///     This receives an object that this code removed, and it is the position to
+    ///     release the resources of that object. A projection that builds bindables
     ///     must dispose them here, or they continue after the rows that held them.
+    ///     <para>
+    ///         The callback runs after the transaction that removed the object, when
+    ///         <c>Items</c> no longer holds the object and no transaction is open.
+    ///         Thus, it can send, and each send is a transaction of its own. A
+    ///         transaction that fails removes no object that <c>Items</c> holds.
+    ///     </para>
+    ///     <para>
+    ///         A callback that throws does not fail the transaction that removed the
+    ///         object, and does not stop the callbacks after it. The exception comes
+    ///         out of the call that opened that transaction, after the commit.
+    ///     </para>
     /// </param>
     /// <param name="retainedBeyondTheView">
     ///     The number of keys that left to keep objects for. The default is correct

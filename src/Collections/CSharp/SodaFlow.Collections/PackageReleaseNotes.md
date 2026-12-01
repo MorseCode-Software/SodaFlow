@@ -7,6 +7,13 @@ for the key. A view built on a thread with one culture and edited from a thread 
 or list a key twice. For the order of a culture, use the overload that takes sortComparer and keyComparer, with one
 comparer instance kept in a field.
 
+BREAKING: the onEvicted of Map runs after the transaction that evicted the object, with no transaction open,
+through SodaFlow.Collections.Core 3.0.0, where it ran inside that transaction. A transaction that fails evicts no
+object that Items holds. onEvicted can send, and each send is a transaction of its own; at a Dispose a send from it no
+longer joins the transaction of the Dispose. An onEvicted that throws no longer fails the edit: the edit commits, the
+remaining objects are still released, and the exception comes out of the call that made the edit. A Dispose whose
+onEvicted throws releases every object once, and the exception comes out of Dispose.
+
 BREAKING: SortBy, SortByDescending, SortByIdentity, and SortByIdentityDescending with no key comparer break a tie by
 arrival, through SodaFlow.Collections.Core 3.0.0, where they compared the two keys with the default comparer of the
 key type. Two keys with equal sort values stay in the sequence of their arrival, in each direction, and the key type
