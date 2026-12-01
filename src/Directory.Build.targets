@@ -53,7 +53,7 @@
         in the SodaFlow package and takes its tag prefix. Visual Studio and the compiler server
         identify an analyzer by its assembly name and its assembly version. MinVer gives the
         assembly version Major.0.0.0. Thus, two releases with one major give one identity to two
-        different analyzers, and the host can use the analyzer that it loaded first, or ask for a
+        different analyzers. The host can then use the analyzer that it loaded first, or ask for a
         restart. This target gives the assembly version Major.Minor.Patch.0, from the properties
         that MinVer sets. Thus, each release gives the analyzer a different identity.
 

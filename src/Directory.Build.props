@@ -162,7 +162,7 @@
         and leaves every other package where its own last tag put it. This follows the per-component
         tagging inherited from the Sodium repository this code came from.
 
-        The analyzer and its code fixes are not packages. They ship in the SodaFlow package, thus
+        The analyzer and its code fixes are not packages. They ship in the SodaFlow package. Thus,
         they take its prefix, sodaflow-. The SetAnalyzerAssemblyVersion target in
         Directory.Build.targets gives each one an assembly version that changes in each release.
 
