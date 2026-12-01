@@ -48,7 +48,7 @@ and the build is quiet.
 | `SF1004` | A method, constructor, local function, or lambda of your project that reads a value it gets from the block. Reported at the argument. | As for `SF1001`, in that code. |
 | `SF1005` | A call that reads a pending member of an object built in the block. Also a helper that reads a field the block set, or a lambda that your code kept and the block runs. Reported at the call. | Make the call after the block, or in a callback. |
 | `SF1006` | A loop whose initial value reads the loop, through a lazy sample of it or a `Map` whose function samples it. With `ForwardReference`, a member that is read back while it is still pending, so that the first read of the member needs its own value. | Give the loop an initial value that does not read the loop. |
-| `SF1007` | A read in a run of the timers, or in an eviction handler that a `Dispose` runs, where a method of yours makes that run only under a condition that the analyzer cannot decide, such as one on a field. | Make sure that the condition is false while the loop is open, or make the run after the block. |
+| `SF1007` | A read in a run of the timers, where a method of yours makes that run only under a condition that the analyzer cannot decide, such as one on a field. | Make sure that the condition is false while the loop is open, or make the run after the block. |
 
 ## What is not reported
 
@@ -81,13 +81,9 @@ and the build is quiet.
   `cells[0]`. A read of a second cell of the same call, through a different name, runs the function
   then. Collection views work the
   same way. Their predicates, selectors, sort orders, and comparers run when something reads the
-  view. The eviction handler of a `Map` on a collection runs when a key leaves the view, and in a
-  call of `Dispose` for each object the map built. The analyzer reads the handler at a `Dispose` in
-  the block, also one through `IDisposable`, through a list that holds the map, or through a field,
-  unless the code uses the map for nothing but that `Dispose`. A map that goes straight into a field
-  counts as one that built its objects, because code that the analyzer does not read can use it
-  there. A lambda that a method of a collection runs for its items, such as `List<T>.ForEach`, gets
-  each item, so a `Dispose` there reads the handler of each map that the list holds.
+  view. The eviction handler of a `Map` on a collection runs after the transaction that evicts an
+  object or disposes the map, so a read in it is never in the block, and a `Dispose` of the map in
+  the block gets no diagnostic for it.
 - **A call that the compiler removes.** A call of a method with `[Conditional]`, such as
   `Debug.WriteLine` in a release build, does not run, and neither do its arguments, when the build
   defines none of its symbols.
@@ -833,7 +829,7 @@ careful side, so it can report a read that does not throw:
 
 Some reads that throw it does not see:
 
-- What a run of the timers or a `Dispose` under a condition that the analyzer cannot decide leaves
+- What a run of the timers under a condition that the analyzer cannot decide leaves
   for later code, such as a pending cell that the callback puts into a field. The reads of the run
   itself get `SF1007`. A run like that inside a function whose result the analyzer reads only to
   find its state, such as the function of a `Map`, gets no `SF1007` either.

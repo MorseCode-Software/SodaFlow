@@ -557,10 +557,8 @@ internal sealed class LoopRegion(
 
         ISymbol key = field.OriginalDefinition;
 
-        // A state that only holds objects of the store says what the owner of the field holds. A map of a
-        // collection with a handler stays, because a Dispose through the field runs that handler.
-        if (state is { IsNone: true, HoldsAnObject: false }
-            && !state.Objects.Any(made => this.Objects.HandlersOfAMap(made).Count > 0))
+        // A state that only holds objects of the store says what the owner of the field holds.
+        if (state is { IsNone: true, HoldsAnObject: false })
         {
             if (replaces)
             {
@@ -594,8 +592,7 @@ internal sealed class LoopRegion(
     // LastWriteOf has it.
     private void SetAClosedField(ISymbol field, LoopState state, bool replaces)
     {
-        if (state is { IsNone: true, HoldsAnObject: false }
-            && !state.Objects.Any(made => this.Objects.HandlersOfAMap(made).Count > 0))
+        if (state is { IsNone: true, HoldsAnObject: false })
         {
             if (replaces)
             {
@@ -629,8 +626,7 @@ internal sealed class LoopRegion(
     {
         ISymbol key = field.OriginalDefinition;
 
-        if (state is { IsNone: true, HoldsAnObject: false }
-            && !state.Objects.Any(made => this.Objects.HandlersOfAMap(made).Count > 0))
+        if (state is { IsNone: true, HoldsAnObject: false })
         {
             return;
         }
