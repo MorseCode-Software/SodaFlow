@@ -7,6 +7,19 @@ TState>, changes what the methods of a custom strategy return and the type of th
 that a strategy reads and returns out of AsyncMapBase, each described below. A consumer that moves to this version moves
 to that SodaFlow.Core, whose SampleLazy and HoldLazy changed shape.
 
+Fixed: AsyncQueuedItem.Cancel() on an item with the Queued status ends the item, as its documentation said and as a
+cancellation stream does. The cancel only marked the item: it stayed in Items with the Queued status and in the list
+that each method of the strategy gets, OnCanceled did not run for it, and the Task of its Execute call did not end
+before the disposal of the pipeline. A strategy that refused each value, the documented way, left one entry in the
+queue for each one. Now the item ends in a transaction after the transaction of the cancel, and the Queued items that
+one call of a strategy cancels go to one OnCanceled call. A cancel of a Queued item with no transaction open ends the
+item in a transaction that the call opens. The Task of a refused Execute value now ends at the commit of that end,
+which is after the transaction of the admission.
+
+Added: AsyncQueuedItem.IsCancelRequested, which is true when a cancellation holds the item: one that committed, or one
+that the open transaction asked for. A strategy that reads the tracked items uses it to ignore an item that it
+canceled, such as an item with the Running status whose operation did not stop yet.
+
 BREAKING: a strategy returns its next state, where it changed its state in place. Admit and OnCanceled return an
 AsyncStrategyStep<TInput, TState>, which holds the state for the next call and the items to start, where each returned
 only the list of items. OnCompleted returns an AsyncStrategyResult<TInput, TState>, which holds the state, the publish

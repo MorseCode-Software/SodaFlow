@@ -435,6 +435,7 @@ internal static class OperatorTable
             "AsyncToStart",
             "Failed",
             "Id",
+            "IsCancelRequested",
             "Match",
             "MatchVoid",
             "Next",
