@@ -12,7 +12,7 @@ namespace SodaFlow.MixedLanguage.Tests;
 ///     This project references the F# async package and the C# async packages.
 ///     The F# module of that package compiles to a class. If that class has the
 ///     name of the namespace SodaFlow.Async, C# cannot name a type of the
-///     namespace, and this file does not compile (CS0434).
+///     namespace. Then this file does not compile (CS0434).
 /// </summary>
 public sealed class AsyncNamespaceTests
 {
@@ -36,12 +36,12 @@ public sealed class AsyncNamespaceTests
     }
 
     [Test]
-    public async Task TheFSharpAsyncModuleCompilesToAClassWithTheModuleSuffix()
+    public async Task TheFSharpAsyncModuleIsAClassInTheNamespaceOfItsAssembly()
     {
-        await Assert.That(typeof(AsyncModule).FullName).IsEqualTo("SodaFlow.AsyncModule");
-        await Assert.That(typeof(AsyncModule).Assembly.GetName().Name).IsEqualTo("SodaFlow.FSharp.Async");
+        await Assert.That(typeof(FSharp.Async).FullName).IsEqualTo("SodaFlow.FSharp.Async");
+        await Assert.That(typeof(FSharp.Async).Assembly.GetName().Name).IsEqualTo("SodaFlow.FSharp.Async");
 
-        await Assert.That(typeof(AsyncModule.MapAsyncDeliveryException).FullName)
-            .IsEqualTo("SodaFlow.AsyncModule+MapAsyncDeliveryException");
+        await Assert.That(typeof(FSharp.Async.MapAsyncDeliveryException).FullName)
+            .IsEqualTo("SodaFlow.FSharp.Async+MapAsyncDeliveryException");
     }
 }
