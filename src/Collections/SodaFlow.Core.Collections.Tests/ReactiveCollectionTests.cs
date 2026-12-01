@@ -566,7 +566,7 @@ public sealed class ReactiveCollectionTests
         [
             .. typeof(ReactiveCollection<int, ItemIdentity, ItemState>)
                 .GetMethods(BindingFlags.Public | BindingFlags.Static)
-                .Where(static method => method.Name == nameof(ReactiveCollection<int, ItemIdentity, ItemState>.Create)),
+                .Where(static method => method.Name == nameof(ReactiveCollection<,,>.Create)),
             .. typeof(ReactiveCollection)
                 .GetMethods(BindingFlags.Public | BindingFlags.Static)
                 .Where(static method => method.Name == nameof(ReactiveCollection.Create))
