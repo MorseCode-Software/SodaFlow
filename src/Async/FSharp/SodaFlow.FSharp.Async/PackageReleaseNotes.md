@@ -84,6 +84,10 @@ public types of the SodaFlow.Async namespace now, where they were protected inte
 before, a strategy outside SodaFlow.Async.Core could not name them in its state type. That package's notes have the
 details.
 
+BREAKING, through SodaFlow.Async.Core 6.0.0: AsyncMapBase is gone, so it is no longer a base class of every strategy. A
+strategy compiles the same. Code that names AsyncMapBase names AsyncConcurrencyStrategyBase<TInput> in its place. That
+package's notes have the details.
+
 Changed: a function of this package that reaches only public members no longer carries
 [<MethodImpl(MethodImplOptions.NoInlining)>], so the F# compiler and the JIT can inline it into your code. A function
 that reaches a member your code cannot see keeps the attribute, so that the F# compiler never inlines it into your code.
