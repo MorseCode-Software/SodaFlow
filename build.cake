@@ -1378,13 +1378,13 @@ Task("Publish")
 });
 
 // A GitHub Release for each release tag. The publish job makes the release of its tag after the push to
-// nuget.org, and Backfill-GitHub-Releases makes the releases of the tags that came before this.
+// nuget.org. Backfill-GitHub-Releases makes the releases of the earlier tags.
 //
 // The release that GitHub marks "Latest" is the newest stable release of the SodaFlow package. The 13
-// packages release on their own schedules, thus the newest release of any package is often a core
-// package or an add-on that few readers look for. SodaFlow is the package that the getting-started page
-// installs, and the package that most readers want to see. Each other release is not marked. A patch of an
-// earlier major of SodaFlow would also take the mark. No branch for such a patch exists.
+// packages release on their own schedules. Thus, the newest release is often a core package or an add-on
+// that few readers look for. SodaFlow is the package that the getting-started page installs, and the
+// package that most readers want to see. The task marks no other release. A patch of an earlier major of
+// SodaFlow also takes the mark. No branch for such a patch exists.
 const string LatestReleasePackageId = "SodaFlow";
 
 // The title, the text, and the kind of one GitHub Release.
@@ -1408,9 +1408,9 @@ string NuspecValue(XDocument nuspec, string name) =>
     ?? throw new Exception($"The nuspec has no {name} element.");
 
 // The section of one version in a PackageReleaseNotes.md file, or null when the file has no such section.
-// The rule is the rule of the pack in src/Directory.Build.props: a section starts at a line that holds
-// only its version, and stops before the next such line. The text starts with the line of the version,
-// as the notes in a package do.
+// The rule is the rule of the pack in src/Directory.Build.props. A section starts at a line that holds
+// only its version. It stops before the next such line. The text starts with the line of the version, as
+// the notes in a package do.
 string NotesSectionOf(FilePath notesFile, string version)
 {
     var lines = System.IO.File.ReadAllText(notesFile.FullPath).Replace("\r\n", "\n").Split('\n');
@@ -1468,9 +1468,9 @@ bool GitHubHas(string path)
 
 bool GitHubReleaseExists(string tag) => GitHubHas($"repos/{{owner}}/{{repo}}/releases/tags/{tag}");
 
-// Makes the release of a plan. The tag must already be on GitHub: for a tag that is not there, the API
-// makes a new tag on the default branch, and that tag would name the wrong commit. The text goes through
-// a file, because a command line has a limit on its length.
+// Makes the release of a plan. The tag must already be on GitHub. For a tag that is not there, the API
+// makes a new tag on the default branch. That tag can name the wrong commit. The text goes through a
+// file, because a command line has a limit on its length.
 void CreateGitHubRelease(GitHubReleasePlan plan)
 {
     if (!GitHubHas($"repos/{{owner}}/{{repo}}/git/ref/tags/{plan.Tag}"))
@@ -1519,8 +1519,8 @@ void WritePlan(GitHubReleasePlan plan) =>
 // releaseNotes of the nuspec in the package that Publish pushed, thus the release and the package
 // cannot have different notes. A run again finds the release, and does not fail.
 //
-// Only a tag build makes the release. With --tag on a machine, this task shows the release that it
-// would make, and makes nothing, as Publish pushes only to a folder there.
+// Only a tag build makes the release. With --tag on a machine, this task shows the plan of the release
+// and makes nothing, as Publish pushes only to a folder there.
 Task("Create-GitHub-Release")
     .Description("Makes the GitHub Release of the tag that this build publishes, from the notes in its package.")
     .Does(() =>
@@ -1581,16 +1581,17 @@ Task("Create-GitHub-Release")
 });
 
 // The releases of the tags that are on GitHub from before the publish job made releases. The owner runs
-// it one time, on a machine with gh logged in. It lists what it would make, and makes nothing, unless
-// --create=true is given. The "How to release" section of CONTRIBUTING.md gives the commands.
+// it one time, on a machine with gh logged in. It lists the plan of each release and makes nothing.
+// With --create=true, it makes the releases. The "How to release" section of CONTRIBUTING.md gives the
+// commands.
 //
-// The text of each release is the section of its version in the PackageReleaseNotes.md of its package,
-// in this checkout, found with the rule of the pack. A tag whose version has no section is listed, and
-// gets no release, because an empty release says less than no release.
+// The text of each release is the section of its version in the PackageReleaseNotes.md of its package.
+// The task reads the file in this checkout, with the rule of the pack. The task lists a tag whose version
+// has no section, and gives it no release, because an empty release says less than no release.
 //
-// The releases are made in the order of the dates of their tags, thus the list of releases on GitHub
-// shows them in the order of the tags. The newest stable release of SodaFlow is marked Latest, and it is
-// made last, as a release of a new tag is.
+// The task makes the releases in the order of the dates of their tags. Thus, the list of releases on
+// GitHub shows them in the order of the tags. The task marks the newest stable release of SodaFlow as
+// Latest, and makes it last, as the publish job does for a new release.
 Task("Backfill-GitHub-Releases")
     .Description("Lists, or with --create=true makes, the GitHub Releases of the release tags on the remote.")
     .Does(() =>
@@ -1670,7 +1671,7 @@ Task("Backfill-GitHub-Releases")
         plans.Add(new GitHubReleasePlan(tag, $"{packageId} {version}", notes, IsPrerelease(version), Latest: false));
     }
 
-    // The newest stable release of SodaFlow is marked Latest, and goes last.
+    // The newest stable release of SodaFlow gets the mark Latest, and goes last.
     var latest = plans
         .Where(plan =>
             plan.Title.StartsWith(LatestReleasePackageId + " ", StringComparison.Ordinal) && !plan.Prerelease)
