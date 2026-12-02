@@ -92,7 +92,8 @@ factory at startup, on the UI thread, with `SynchronizationContextBindingSchedul
 and hand it to each view model; the thread a view model is built on then changes nothing.
 There is no process-wide default and no fallback. `BindingScheduler.Immediate` runs handlers on
 the calling thread, for tests and headless hosts: at once with no transaction open, or as soon
-as the open transaction ends.
+as the open transaction ends. A notification that a handler causes waits until that handler
+returns, as on a dispatcher.
 
 ## Versioning
 
