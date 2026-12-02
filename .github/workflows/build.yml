@@ -59,7 +59,8 @@ name: Build
 # The pattern is every tag this repository uses: MinVerTagPrefix is per project and they all begin
 # sodaflow-, from sodaflow- itself through sodaflow-fsharp-bindable-objectmodel-. It is only a
 # trigger, not the mapping - which tag names which package is worked out in build.cake, from the
-# projects themselves, and a tag matching this pattern but naming nothing is logged and skipped.
+# projects themselves, and a tag matching this pattern but naming nothing fails the build job at
+# the "Verify release order" step, so that nothing is published and the run is red.
 #
 # workflow_dispatch covers running this against any branch by hand.
 on:
@@ -189,6 +190,15 @@ jobs:
       # of seconds is not worth the second thing to reason about.
       - name: Restore tools
         run: dotnet tool restore
+
+      # A tag build stops here when its tag names no package, which would release nothing, and when
+      # its package compiles against a package of this repository that changed after its last tag,
+      # because that release would depend on a version without the change. It runs here and not in
+      # the publish job, which has no history to read tags from. A failure skips the publish job.
+      # See Verify-Release-Order in build.cake, and "How to release" in CONTRIBUTING.md.
+      - name: Verify release order
+        if: startsWith(github.ref, 'refs/tags/')
+        run: dotnet cake --target=Verify-Release-Order --exclusive --configuration=${{ env.CONFIGURATION }}
 
       # One step per phase, so a failure is attributed to the phase it happened in rather than to
       # the build as a whole: a failing test reads as a failed test step, not a failed build.
@@ -484,9 +494,9 @@ jobs:
   #
   # The if names no status function, so GitHub implies success() over those needs - a failed build,
   # a failed run of the tests with coverage, or a failed inspection skips this rather than
-  # releasing. build.cake carries the same gate from the
-  # other side: Publish returns early unless it is on Actions with a tag ref, so `dotnet cake` on a
-  # developer's machine cannot push no matter what it is handed.
+  # releasing. build.cake carries the same gate from the other side: Publish returns early unless
+  # it is on Actions with a tag ref or is given --tag, and with --tag on a machine it pushes only to
+  # a folder, so `dotnet cake` there cannot release.
   publish:
     name: Publish
     needs: [ build, coverage, inspect ]
@@ -495,7 +505,9 @@ jobs:
     timeout-minutes: 20
 
     permissions:
-      contents: read
+      # Write, for the GitHub Release that the last step makes. Only this job has it: the workflow
+      # default above is read, and the build and the tests never hold a token that can write.
+      contents: write
       # Minting the OIDC token traded for a short-lived nuget.org key. This is what publishing gains
       # from its own job beyond the needs above: the permission lives here, so the build and the
       # tests never hold a token that could mint a key.
@@ -532,6 +544,14 @@ jobs:
           name: packages
           path: artifacts
 
+      # A package must not reach nuget.org before a package of this repository that it depends on.
+      # This step fails, and pushes nothing, when such a dependency is not on nuget.org yet. It runs
+      # before the login, thus a refusal mints no key. When the dependency is there, run the failed
+      # jobs again. See Verify-Published-Dependencies in build.cake, and "How to release" in
+      # CONTRIBUTING.md.
+      - name: Verify dependencies are published
+        run: dotnet cake --target=Verify-Published-Dependencies --exclusive --configuration=${{ env.CONFIGURATION }}
+
       # The key Publish pushes with, minted here rather than stored anywhere. The action sends this
       # job's OIDC token to nuget.org, which checks it against the trusted publishing policy for the
       # account below and returns a short-lived key. Nothing to rotate, and nothing that outlives
@@ -553,4 +573,14 @@ jobs:
       - name: Publish
         env:
           NUGET_API_KEY: ${{ steps.nuget-login.outputs.NUGET_API_KEY }}
-        run: dotnet cake --target=Publish --configuration=${{ env.CONFIGURATION }}
+        run: dotnet cake --target=Publish --exclusive --configuration=${{ env.CONFIGURATION }}
+
+      # The GitHub Release of the tag, after nuget.org took the package. Its text is the release notes in
+      # the package that the step above pushed, thus the two cannot differ. A run again finds the
+      # release, and does not fail. See Create-GitHub-Release in build.cake, and "How to release" in
+      # CONTRIBUTING.md. gh is on the runner, and takes the token and the repository from these two.
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: dotnet cake --target=Create-GitHub-Release --exclusive --configuration=${{ env.CONFIGURATION }}
