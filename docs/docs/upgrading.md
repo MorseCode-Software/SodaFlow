@@ -243,5 +243,11 @@ The compiler does not find these. Read each, and look for the code that it descr
   value with `Either.First` and the other factories.
 - **A one-way bindable value and a command** announce a burst of changes one time, with the last
   value, where they announced each value in turn.
+- **With `BindingScheduler.Immediate`, a notification that a handler causes** arrives after that
+  handler returns, and not before the send in the handler returns. A notification of a send
+  outside a handler still arrives before the send returns. A handler that throws stops none after
+  it: the exception comes out of the call that started the chain once the chain is done, and two
+  or more come out together in an `AggregateException`. A chain of any length runs, where it threw
+  at the 33rd step, and a chain that never stops never returns, as on a dispatcher.
 - **In F#, `listenOnceAsync` with a token that is canceled first** cancels the async, where it
   failed with `TaskCanceledException`.
