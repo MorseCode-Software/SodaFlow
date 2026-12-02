@@ -279,9 +279,9 @@ internal sealed partial class SinkWalker(in LoopRegion region, in LoopStateEvalu
     }
 
     // The Dispose that a using calls on its resource. An object of this compilation has a body to
-    // read. The Dispose of a bindable action of the library reads its enablement cell. The Dispose
-    // of a map of a collection runs its eviction handler. A call of that Dispose in the code does
-    // the same.
+    // read. The Dispose of a bindable action of the library reads its enablement cell. A call of
+    // that Dispose in the code does the same. The Dispose of a map of a collection runs its
+    // eviction handler after the transaction releases its lock, thus not in the block.
     private void CheckDisposed(ExpressionSyntax resource)
     {
         if (this.evaluator.FollowDispose(resource) is { } followed)
@@ -290,15 +290,6 @@ internal sealed partial class SinkWalker(in LoopRegion region, in LoopStateEvalu
 
             return;
         }
-
-        // A using disposes its resource where the code reaches the statement.
-        this.Report(
-            this.evaluator.FollowEvictionsOfADispose(
-                map: resource,
-                dispose: resource,
-                runsOnEachPath: () =>
-                    resource.FirstAncestorOrSelf<StatementSyntax>() is { } statement
-                    && this.SurelyRunsAt(place: statement, forARun: true, after: out _)));
 
         LoopState state = this.evaluator.Eval(resource);
 
@@ -3734,21 +3725,11 @@ internal sealed partial class SinkWalker(in LoopRegion region, in LoopStateEvalu
             // An extension method with the name of a member of the library is not that member.
             switch (operatorName)
             {
-                // The Dispose of a map of a collection runs its eviction handler in the call. The
-                // code can call it through IDisposable. The Dispose of a timer system calls Stop of
-                // its implementation after the transaction releases its lock, thus not in the block.
+                // The Dispose of a timer system calls Stop of its implementation after the
+                // transaction releases its lock, thus not in the block. The Dispose of a map of a
+                // collection runs its eviction handler at that time also.
                 case "Dispose" when method.ReducedFrom == null:
                     this.CancelsATimerAt(call: node, timer: receiver);
-
-                    Func<bool> runsOnEachPath = () => this.SurelyRuns(call: node, forARun: true, after: out _);
-
-                    this.Report(
-                        this.evaluator.FollowEvictionsOfADispose(
-                            map: receiver,
-                            dispose: node,
-                            runsOnEachPath: runsOnEachPath));
-
-                    this.DisposesTheUndecided(map: receiver, dispose: node, runsOnEachPath: runsOnEachPath);
 
                     break;
                 // A clock of the library base keeps the callback of SetTimer. Its RunTimersTo runs

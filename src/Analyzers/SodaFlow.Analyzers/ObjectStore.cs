@@ -383,17 +383,6 @@ internal sealed class ObjectStore
         }
     }
 
-    // The handlers that the Dispose of each map of a collection of the store runs.
-    private readonly Dictionary<MadeObject, IReadOnlyList<MapHandler>> handlersOfMaps = [];
-
-    /// <summary>Records the handlers that the Dispose of a map of a collection runs.</summary>
-    public void IsAMapWith(MadeObject made, IReadOnlyList<MapHandler> handlers) =>
-        this.handlersOfMaps[made] = handlers;
-
-    /// <summary>The handlers of a map of the store. None for each other object.</summary>
-    public IReadOnlyList<MapHandler> HandlersOfAMap(MadeObject made) =>
-        this.handlersOfMaps.TryGetValue(key: made, value: out IReadOnlyList<MapHandler>? handlers) ? handlers : [];
-
     // The sink that each two-way bindable of the store sends a write into.
     private readonly Dictionary<MadeObject, LoopState> sinksOfBindables = [];
 
