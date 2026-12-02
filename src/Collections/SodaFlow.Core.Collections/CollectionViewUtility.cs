@@ -795,9 +795,14 @@ internal static class CollectionViewUtility
                                     onSome: static projected => projected,
                                     onNone: static () => []))));
 
-        // The release runs at the call and not in the graph. Thus, the eviction callback runs where the
-        // caller runs, as before. The transaction stops a change of the keys on a different thread
-        // during the release.
+        // The release runs at the call and not in the graph. The transaction stops a change of the
+        // keys on a different thread during the release. The cache is empty before the first eviction
+        // callback runs, thus a callback that throws leaves no object for a second release.
+        //
+        // The eviction callbacks run after this transaction releases the lock, as the callbacks of an
+        // eviction do. Thus, a callback can send, also when a callback of the graph made this call.
+        // A callback that throws does not discard the send below. Before, the callbacks ran here, and
+        // a send from one joined this transaction.
         //
         // Outside a callback, the send makes the items empty in the transaction of the call. The
         // release wins over a change of the keys in it.
@@ -821,12 +826,15 @@ internal static class CollectionViewUtility
                 TransactionInternal.Apply(
                     code: static (trans, _, state) =>
                     {
-                        if (!state.Cache.Release())
+                        if (state.Cache.Release() is not { } held)
                         {
                             return UnitInternal.Value;
                         }
 
                         StreamSink<UnitInternal> releases = state.Releases;
+                        MappedItemCache<TKey, TResult> cache = state.Cache;
+
+                        TransactionInternal.AfterReleaseImpl(() => cache.Evict(held));
 
                         if (trans.InCallback > 0)
                         {

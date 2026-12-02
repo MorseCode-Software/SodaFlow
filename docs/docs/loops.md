@@ -248,7 +248,7 @@ editor, and the build stays quiet.
 | `SF1004` | A method, constructor, local function, or lambda of your project that reads a looped value that it gets from the block. Reported at the argument. | As for `SF1001`, in that code. |
 | `SF1005` | A call that reads a member of an object built in the block before that member is ready, or a helper that reads a field that the block set. Reported at the call. | Make the call after the block, or in a callback. |
 | `SF1006` | A loop whose initial value reads the loop. With `ForwardReference`, a member whose first read needs its own value. | Give the loop an initial value that does not read the loop. |
-| `SF1007` | A read in a run of timers, or in an eviction handler that a `Dispose` runs, that happens only under a condition the analyzer cannot decide. | Make sure that the condition is false while the loop is open, or move the run after the block. |
+| `SF1007` | A read in a run of timers that happens only under a condition the analyzer cannot decide. | Make sure that the condition is false while the loop is open, or move the run after the block. |
 
 ### What is not reported
 
