@@ -268,8 +268,8 @@ and indexes a package for some minutes after it accepts the push.
 
 #### When a tag build fails
 
-The publish job is the last job, and it runs only when the build and the inspection pass. Thus, a run that went red
-before its Publish step published nothing, and the version is still free.
+The publish job is the last job, and it runs only when the build, the tests with coverage, and the inspection pass.
+Thus, a run that went red before its Publish step published nothing, and the version is still free.
 
 - A red "Verify release order" step lists the packages to release first. Tag them on the same commit, push those tags
   and wait for them as above, and then run the failed jobs again. For a tag that names no package, delete the tag and

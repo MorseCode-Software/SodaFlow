@@ -4,15 +4,17 @@
 # execution was around 16 minutes there against 9 here, but a single concurrent job meant builds
 # queued for up to an hour before they began.
 #
-# THREE JOBS, and the shape is deliberate. Build and Inspect are independent of each other and run
-# at the same time; Publish waits for both. The inspection was the largest single thing in this
-# workflow - 3m22s of an 8m34s run, more than a third - and it needs nothing the tests produce, so
-# running it after them was costing its whole duration in wall clock for no reason.
+# FOUR JOBS, and the shape is deliberate. Build, Coverage, and Inspect are independent of each
+# other and run at the same time; Publish waits for all three. The inspection was the largest single
+# thing in this workflow - 3m22s of an 8m34s run, more than a third - and it needs nothing the
+# tests produce, so running it after them was costing its whole duration in wall clock for no
+# reason.
 #
-# The price is that both jobs compile the solution, because there is no cheap way to hand a built
-# tree between jobs: the obj and bin trees of every project across every framework are large, and
-# uploading and downloading them costs more than the compile it saves. Two builds on two machines at
-# once is the trade, and on a public repository the minutes are free while the wall clock is not.
+# The price is that each of the three compiles the solution, because there is no cheap way to hand a
+# built tree between jobs: the obj and bin trees of every project across every framework are large,
+# and uploading and downloading them costs more than the compile it saves. Three builds on three
+# machines at once is the trade, and on a public repository the minutes are free while the wall
+# clock is not.
 #
 # Publish is its own job rather than a step, which it has to be now: a release must not happen when
 # the inspection failed, and once the two are separate jobs the only thing that can express that is
@@ -34,9 +36,14 @@
 # rather than skips on a missing key, because a tag build that quietly released nothing is the
 # failure hardest to notice.
 #
-# Coverage is collected by the test run and submitted by Coveralls' own action on every run. No
-# secret is involved: the action authenticates with the run's GITHUB_TOKEN, so COVERALLS_REPO_TOKEN
-# is not read and does not need to exist.
+# Build runs the tests with no coverage, as an application runs the libraries, and that run decides
+# whether a change passes. Coverage runs them again with the collector and submits the reports with
+# Coveralls' own action on every run (G60). The two runs are separate because the instrumentation
+# changes what the JIT inlines and how long objects stay live, and a test once passed only with it
+# (B76).
+#
+# No secret is involved: the action authenticates with the run's GITHUB_TOKEN, so
+# COVERALLS_REPO_TOKEN is not read and does not need to exist.
 #
 # EACH ACTION IS PINNED to a commit, with its version in a comment after it. The owner of an action can
 # move a tag such as v7 to other code at any time, and the publish job holds the token that becomes a
@@ -167,8 +174,9 @@ jobs:
           # halves live in the same NuGet packages folder, so a second cache over the same path would
           # race the first on save and one would overwrite the other.
           #
-          # Both jobs declare this identically and share one cache entry, since the key is a hash of
-          # files and not of the job. Whichever starts first populates it; the other reads it.
+          # Every job declares this identically and they share one cache entry, since the key is a
+          # hash of files and not of the job. Whichever starts first populates it; the others read
+          # it.
           cache: true
           cache-dependency-path: |
             **/packages.lock.json
@@ -201,6 +209,7 @@ jobs:
       - name: Build
         run: dotnet cake --target=Build --configuration=${{ env.CONFIGURATION }}
 
+      # With no coverage. The Coverage job runs the tests again with it; see there.
       - name: Test
         run: dotnet cake --target=Test --exclusive --configuration=${{ env.CONFIGURATION }}
 
@@ -214,9 +223,9 @@ jobs:
       # file did at one point. Handing the results to a workflow_run workflow, which runs in this
       # repository's context with a token that can write, gets both.
       #
-      # A dedicated artifact rather than reusing the coverage one below, though the trx files are in
-      # both. This one is a contract between two workflows and says so; that one exists so a run's
-      # coverage can be read back. Narrowing either should not silently break the other.
+      # A dedicated artifact rather than reusing the coverage one of the Coverage job, which has
+      # trx files of its own. This one is a contract between two workflows and says so, and its trx
+      # files come from the run with no coverage, which is the run that decides.
       #
       # !cancelled() rather than always(): a cancelled run has nothing worth reporting, and
       # uploading anyway would have test-report.yml create a check run for a superseded commit.
@@ -225,7 +234,78 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: test-results
-          path: coverage/**/*.trx
+          path: test-results/**/*.trx
+
+      # The one step that compiles the libraries as an app with native AOT does, and then runs the
+      # result. The analyzers in the library builds cannot see a generic type that nests in itself;
+      # the native AOT compiler stops such an expansion and reports IL3054, and only the compile of
+      # an app reaches it. The project treats every warning as an error and the app returns the
+      # count of its failed checks, so either one fails this step. See Verify-Native-Aot in
+      # build.cake.
+      #
+      # Here rather than in a job of its own because Build is the required check: a step of this job
+      # blocks a merge with no ruleset change, where a new job would report beside it and block
+      # nothing until someone added it. The link step needs the C++ build tools, which this image
+      # has.
+      - name: Verify native AOT
+        run: dotnet cake --target=Verify-Native-Aot --exclusive --configuration=${{ env.CONFIGURATION }}
+
+      # Packing lives with the tests rather than with the inspection because the publish job takes
+      # its packages from here, and because this is the shorter of the two jobs - the release is
+      # already waiting on the inspection, and there is nothing to gain by queueing a pack behind it
+      # as well.
+      - name: Pack
+        run: dotnet cake --target=Pack --exclusive --configuration=${{ env.CONFIGURATION }}
+
+      # always() rather than on success, because a run whose tests failed still has packages worth
+      # having. upload-artifact warns rather than fails on a path that matched nothing, so a build
+      # that fell over before producing any of these does not then fail a second time on the
+      # collection.
+      - name: Collect packages
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: packages
+          path: artifacts/*.nupkg
+
+  # The tests again, with coverage, for Coveralls. Parallel with Build, so the clock does not wait
+  # for a second run of the tests; the price is a second compile, as with Inspect.
+  #
+  # A test that fails here fails this job, and Publish needs this job. Such a test passes with no
+  # instrumentation and fails with it, so it depends on the instrumentation, which is a defect of
+  # the test.
+  coverage:
+    name: Coverage
+    runs-on: windows-latest
+    timeout-minutes: 60
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Same reason as the build job: MinVer wants the full graph, and a wrong version here
+          # would be a difference between the two runs of the tests for no reason.
+          fetch-depth: 0
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          # Same set as the build job, and for the same reasons - see there. The net6.0 runtime is
+          # needed here too, because the tests run on it.
+          dotnet-version: 6.0.x
+          # Identical to the build job's, deliberately: same inputs, same key, one shared cache
+          # entry. See there for why the key is what it is.
+          cache: true
+          cache-dependency-path: |
+            **/packages.lock.json
+            .config/dotnet-tools.json
+
+      - name: Restore tools
+        run: dotnet tool restore
+
+      - name: Build
+        run: dotnet cake --target=Build --configuration=${{ env.CONFIGURATION }}
+
+      - name: Test with coverage
+        run: dotnet cake --target=Test-Coverage --exclusive --configuration=${{ env.CONFIGURATION }}
 
       # The reports to send, expanded here rather than handed to the action as a pattern. Its files
       # input is a space-separated list of paths and not a glob - passed "coverage/*.cobertura.xml"
@@ -284,40 +364,9 @@ jobs:
           base-path: ${{ github.workspace }}
           fail-on-error: true
 
-      # The one step that compiles the libraries as an app with native AOT does, and then runs the
-      # result. The analyzers in the library builds cannot see a generic type that nests in itself;
-      # the native AOT compiler stops such an expansion and reports IL3054, and only the compile of
-      # an app reaches it. The project treats every warning as an error and the app returns the
-      # count of its failed checks, so either one fails this step. See Verify-Native-Aot in
-      # build.cake.
-      #
-      # Here rather than in a job of its own because Build is the required check: a step of this job
-      # blocks a merge with no ruleset change, where a new job would report beside it and block
-      # nothing until someone added it. The link step needs the C++ build tools, which this image
-      # has.
-      - name: Verify native AOT
-        run: dotnet cake --target=Verify-Native-Aot --exclusive --configuration=${{ env.CONFIGURATION }}
-
-      # Packing lives with the tests rather than with the inspection because the publish job takes
-      # its packages from here, and because this is the shorter of the two jobs - the release is
-      # already waiting on the inspection, and there is nothing to gain by queueing a pack behind it
-      # as well.
-      - name: Pack
-        run: dotnet cake --target=Pack --exclusive --configuration=${{ env.CONFIGURATION }}
-
-      # always() rather than on success, because a run whose tests failed still has packages and
-      # coverage worth having. upload-artifact warns rather than fails on a path that matched
-      # nothing, so a build that fell over before producing any of these does not then fail a second
-      # time on the collection.
-      - name: Collect packages
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: packages
-          path: artifacts/*.nupkg
-
       # Kept so a run whose Coveralls submission was refused can still be inspected, and so the raw
-      # numbers behind a percentage are recoverable. The trx files ride along in the same directory.
+      # numbers behind a percentage are recoverable. The trx files of this run ride along in the
+      # same directory.
       - name: Collect coverage
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -440,16 +489,17 @@ jobs:
   # one, is worked out in build.cake from the projects themselves.
   #
   # needs is what keeps a release honest now that the build is split. It used to be enough that
-  # publishing was the last step of a job the inspection had already failed; with two jobs, this is
-  # the only thing that can say a package is not published when either of them went red.
+  # publishing was the last step of a job the inspection had already failed; with separate jobs,
+  # this is the only thing that can say a package is not published when any of them went red.
   #
-  # The if names no status function, so GitHub implies success() over those needs - a failed build or
-  # a failed inspection skips this rather than releasing. build.cake carries the same gate from the
-  # other side: Publish returns early unless it is on Actions with a tag ref or is given --tag, and
-  # with --tag on a machine it pushes only to a folder, so `dotnet cake` there cannot release.
+  # The if names no status function, so GitHub implies success() over those needs - a failed build,
+  # a failed run of the tests with coverage, or a failed inspection skips this rather than
+  # releasing. build.cake carries the same gate from the other side: Publish returns early unless
+  # it is on Actions with a tag ref or is given --tag, and with --tag on a machine it pushes only to
+  # a folder, so `dotnet cake` there cannot release.
   publish:
     name: Publish
-    needs: [ build, inspect ]
+    needs: [ build, coverage, inspect ]
     if: startsWith(github.ref, 'refs/tags/')
     runs-on: windows-latest
     timeout-minutes: 20
@@ -471,8 +521,8 @@ jobs:
 
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
-          # Deliberately still pinned, where the other two jobs now rely on whatever the image
-          # ships. Nothing is compiled here, so the 6.0 pack those two need has nothing to target -
+          # Deliberately still pinned, where the other three jobs now rely on whatever the image
+          # ships. Nothing is compiled here, so the 6.0 pack those three need has nothing to target -
           # but this is the one path that cannot be re-run to fix a mistake, since nuget.org will
           # not take a version twice, and the twenty-odd seconds an SDK install costs are invisible
           # on a job that runs a few times a year.
