@@ -132,7 +132,6 @@
         <Compile Include="LoopStateEvaluator.Writes.cs"/>
         <Compile Include="MadeObject.cs"/>
         <Compile Include="MemberOwner.cs"/>
-        <Compile Include="MapHandler.cs"/>
         <Compile Include="MemberBuilds.cs"/>
         <Compile Include="NameOfAnObject.cs"/>
         <Compile Include="NamesOfOneObject.cs"/>
