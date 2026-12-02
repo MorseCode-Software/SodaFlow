@@ -518,16 +518,16 @@ public sealed class MapAsyncImplTests
 
         TestUtil.WaitUntil(() => received.Count == 1);
 
-        // The strategy refused -1. It canceled that item and left it with the Queued status
-        // permanently, which is the documented method to refuse a value. Thus, -1 never got to the
-        // operation, and only the value of zero or more went through.
+        // The strategy refused -1. It canceled that item and did not promote it, which is the
+        // documented method to refuse a value. Thus, -1 never got to the operation, and only the
+        // value of zero or more went through.
         await Assert.That(received).IsEquivalentTo(expected: [2], ordering: CollectionOrdering.Matching);
 
-        // A user can see the item that the strategy refused, with the Queued status permanently.
-        // That is the cost of this method, and the remarks of AsyncConcurrencyStrategy give
-        // it.
-        await Assert.That(status.Items.Sample().Any(static i => i is { Value: -1, Status: AsyncItemStatus.Queued }))
-            .IsTrue();
+        // The cancel ends the refused item after the transaction of its admission. Thus, the item
+        // does not stay in the items with the Queued status.
+        TestUtil.WaitUntil(() => status.Items.Sample().Count == 0);
+
+        await Assert.That(status.Items.Sample().Any(static i => i.Value == -1)).IsFalse();
 
         status.Dispose();
         l.Dispose();
@@ -2414,8 +2414,8 @@ public sealed class MapAsyncImplTests
     /// <summary>
     ///     Refuses a negative value. It cancels the value at its admission and never
     ///     promotes it.
-    ///     That is the method that the base class documents to refuse a value, and it
-    ///     leaves the item with the Queued status permanently. The other method
+    ///     That is the method that the base class documents to refuse a value, and
+    ///     the cancel ends the item after that transaction. The other method
     ///     cancels the value and also returns it as an
     ///     <see cref="AsyncToStart{TInput}" /> to start in the same call.
     /// </summary>

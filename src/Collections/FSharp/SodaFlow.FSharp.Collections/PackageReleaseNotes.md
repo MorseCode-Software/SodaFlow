@@ -6,6 +6,13 @@ which reads the culture of the calling thread at each call. This holds for the s
 built on a thread with one culture and edited from a thread with another could throw on the edit, or list a key twice.
 For the order of a culture, use sortByWith, orderByWith, or thenByWith, with one comparer instance kept in a value.
 
+BREAKING: the onEvicted of mapWith runs after the transaction that evicted the object, with no transaction open,
+through SodaFlow.Collections.Core 3.0.0, where it ran inside that transaction. A transaction that fails evicts no
+object that the items hold. onEvicted can send, and each send is a transaction of its own; at a Dispose a send from it no
+longer joins the transaction of the Dispose. An onEvicted that throws no longer fails the edit: the edit commits, the
+remaining objects are still released, and the exception comes out of the call that made the edit. A Dispose whose
+onEvicted throws releases every object once, and the exception comes out of Dispose.
+
 BREAKING: take and slice throw ArgumentOutOfRangeException for a negative count or offset, through
 SodaFlow.Collections.Core 3.0.0, where before they clamped it to zero and gave an empty or shifted view with nothing
 to show for the error. The takeC and sliceC still clamp, because a throw there would fail whichever transaction moved
@@ -58,6 +65,11 @@ inside FSharp.Core.
 Added: each assembly in the package carries its PDB, with Source Link to the commit on GitHub. A debugger can step into
 the source with no symbol server, and a stack trace on .NET shows line numbers. The package has a readme, and its
 metadata gives the URL of the repository.
+
+Changed: the package requires FSharp.Core 8.0.100 or later, where it required 11.0.100. An F# project references the
+FSharp.Core of its own SDK, so on an SDK before .NET 11 the older requirement was a downgrade: NuGet reported NU1605 as
+a warning, the app built, and the first function that needs FSharp.Core threw FileNotFoundException at run time. A
+project that added a PackageReference Update for FSharp.Core 11.0.100 to get around that can remove it.
 
 2.0.0
 
