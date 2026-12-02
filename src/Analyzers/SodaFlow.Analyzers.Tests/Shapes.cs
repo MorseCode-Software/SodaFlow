@@ -17704,7 +17704,7 @@ public static class Shapes
     public static Cell<int> R3ApiQueuePerGroupFunctionThatReadsIsNotRunAtConstruction() =>
         Cell.Loop<int>().WithoutCaptures(l => { AsyncMapStatus<int, int> status = Stream.CreateSink<int>().MapAsync(results: Stream.CreateSink<int>(), errors: Stream.CreateSink<Exception>(), handleException: _ => { }, operation: (v, f, _) => Task.FromResult(f.FromValue(v)), strategy: AsyncConcurrencyStrategy.QueuePerGroup<int>().Create(getGroup: v => v + l.Sample())); return S.Hold(status.IsRunning.Sample() ? 1 : 0); });
 
-    // S3941. The eviction handler of a map of a collection runs only when a key leaves or at Dispose. Thus, a handler that samples the placeholder does not make a read of the items throw.
+    // S3941. The eviction handler of a map of a collection runs only after a transaction that evicts an object or disposes the map. Thus, a handler that samples the placeholder does not make a read of the items throw.
     public static Cell<int> R3ApiMappedItemsEvictionHandlerThatReadsIsNotRunByARead() =>
         Cell.Loop<int>().WithoutCaptures(l => { MappedItems<int> m = Items().Map(project: k => k, onEvicted: _ => Kept.Add(l.Sample())); return S.Hold(m.Items.Sample().Count); });
 
@@ -20844,7 +20844,7 @@ public static class Shapes
     public static Cell<int> Ab217SampleOfAMapThatWritesTheElementBetween() =>
         Cell.Loop<int>().WithoutCaptures(l => { SettableSlot[] a = Ab217Mapped; Cell<int> pending = l.Map(v => v); Cell<int> w = Plain.Map(v => { Ab217Mapped[0].Share = pending; return v; }); Ab217SetMapped(pending); a[0].Share = Plain; int n = w.Sample(); return S.Hold(a[0].Share!.Sample() + n); });
 
-    // S4726. A map of a collection has an eviction handler that samples the placeholder. The block reads the items, and then calls Dispose, which runs the handler for the object that the map built.
+    // S4726. A map of a collection has an eviction handler that samples the placeholder. The block reads the items, and then calls Dispose. The map runs the handler for the object that it built after the transaction, thus not in the block.
     public static Cell<int> Ab216DisposeAfterAReadOfTheItems() =>
         Cell.Loop<int>().WithoutCaptures(l => { MappedItems<int> m = Items().Map(project: k => k, onEvicted: _ => Kept.Add(l.Sample())); int n = m.Items.Sample().Count; m.Dispose(); return S.Hold(n); });
 
@@ -27528,7 +27528,7 @@ public static class Shapes
     public static Cell<int> R4ApiDisposeOfBindableActionsInAList() =>
         Cell.Loop<int>().WithoutCaptures(l => { List<IDisposable> owned = [R2ApiFactory.CreateBindableAction(Stream.CreateSink<Unit>(), l.Map(v => v > 0))]; foreach (IDisposable d in owned) { d.Dispose(); } return S.Hold(0); });
 
-    // S6396. A map of a collection is in a local of IDisposable. Its Dispose runs the eviction handler for each object that it built, and the handler samples the placeholder.
+    // S6396. A map of a collection is in a local of IDisposable. Its Dispose runs the eviction handler for each object that it built, after the transaction. The handler samples the placeholder.
     public static Cell<int> R4ApiDisposeOfMappedItemsThroughIDisposable() =>
         Cell.Loop<int>().WithoutCaptures(l => { MappedItems<int> m = Items().Map(project: k => k, onEvicted: _ => Kept.Add(l.Sample())); int n = m.Items.Sample().Count; IDisposable d = m; d.Dispose(); return S.Hold(n); });
 
@@ -40720,7 +40720,7 @@ public static class Shapes
     public static Cell<int> Ab321MapThatBuiltNoObjectInAListDisposed() =>
         Cell.Loop<int>().WithoutCaptures(l => { List<IDisposable> all = [Items().Map(project: k => k, onEvicted: _ => Kept.Add(l.Sample()))]; foreach (IDisposable d in all) { d.Dispose(); } return S.Hold(0); });
 
-    // S9694. A list holds a map of a collection whose eviction handler samples, and the block reads its items. A foreach disposes each item of the list in a branch that runs, thus the handler runs, and the sample throws.
+    // S9694. A list holds a map of a collection whose eviction handler samples, and the block reads its items. A foreach disposes each item of the list in a branch that runs. The handler runs after the transaction, thus the sample does not throw.
     public static Cell<int> Ab321MappedItemsInAListDisposedInABranch() =>
         Cell.Loop<int>().WithoutCaptures(l => { MappedItems<int> m = Items().Map(project: k => k, onEvicted: _ => Kept.Add(l.Sample())); int n = m.Items.Sample().Count; List<IDisposable> all = [m]; foreach (IDisposable d in all) { if (Kept.Count >= 0) { d.Dispose(); } } return S.Hold(n); });
 
@@ -60968,7 +60968,7 @@ public static class Shapes
     public static Cell<int> Ab365TimerHelperRunsThroughAHelperInABranch() =>
         Cell.Loop<int>().WithoutCaptures(l => { R4ApiStepClock clock = new(); clock.SetTimer(0, () => Kept.Add(l.Sample())); if (Kept.Count >= 0) { R6PathRunThroughAHelper(clock); } return S.Hold(0); });
 
-    // S14756. The block calls a method of this code only in a branch. The method calls a second method that disposes the map on all paths. The branch runs, thus the eviction handler samples.
+    // S14756. The block calls a method of this code only in a branch. The method calls a second method that disposes the map on all paths. The branch runs, and the eviction handler samples after the transaction.
     public static Cell<int> Ab365MapHelperDisposesThroughAHelperInABranch() =>
         Cell.Loop<int>().WithoutCaptures(l => { MappedItems<int> m = Items().Map(project: k => k, onEvicted: _ => Kept.Add(l.Sample())); int n = m.Items.Sample().Count; if (Kept.Count >= 0) { Ab365DisposeThroughAHelper(m); } return S.Hold(n); });
 
@@ -62436,7 +62436,7 @@ public static class Shapes
     public static Cell<int> R6FuTimersRunByACalleeUnderACondition() =>
         Cell.Loop<int>().WithoutCaptures(l => { R5ApiStepClock clock = new(); clock.SetTimer(0, () => Kept.Add(l.Sample())); R6FuRunTimersIf(clock, !Never); return S.Hold(0); });
 
-    // S15130. A method of this code disposes the map only when its argument is true. The block gives a condition on a static field, which is true at run time.
+    // S15130. A method of this code disposes the map only when its argument is true. The block gives a condition on a static field, which is true at run time. The handler runs after the transaction, thus its read gets no info.
     public static Cell<int> Ag100MapHelperDisposesUnderAFieldCondition() =>
         Cell.Loop<int>().WithoutCaptures(l => { MappedItems<int> m = Items().Map(project: k => k, onEvicted: _ => Kept.Add(l.Sample())); int n = m.Items.Sample().Count; R6PathDisposeIf(m, !Never); return S.Hold(n); });
 
@@ -62444,7 +62444,7 @@ public static class Shapes
     public static Cell<int> Ag100TimerRunUnderAFieldConditionAndThenInTheBlock() =>
         Cell.Loop<int>().WithoutCaptures(l => { R5ApiStepClock clock = new(); clock.SetTimer(0, () => Kept.Add(l.Sample())); R6FuRunTimersIf(clock, !Never); clock.RunTimersTo(0); return S.Hold(0); });
 
-    // S15132. A method disposes the map in the branch of a condition on a static field. Then the block disposes the map itself. The read of the handler gets the warning of the Dispose in the block, and no info.
+    // S15132. A method disposes the map in the branch of a condition on a static field. Then the block disposes the map itself. The handler runs after the transaction, thus its read gets no warning and no info.
     public static Cell<int> Ag100MapDisposedUnderAFieldConditionAndThenInTheBlock() =>
         Cell.Loop<int>().WithoutCaptures(l => { MappedItems<int> m = Items().Map(project: k => k, onEvicted: _ => Kept.Add(l.Sample())); int n = m.Items.Sample().Count; R6PathDisposeIf(m, !Never); m.Dispose(); return S.Hold(n); });
 
