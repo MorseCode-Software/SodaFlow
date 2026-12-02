@@ -218,11 +218,17 @@
         projects pinned, they compiled against one version while the tests supplied whatever the SDK
         implied, and MSB3277 reported the conflict.
 
-        This is a dependency floor for consumers of the three F# packages, not just a build detail:
-        it is written into their nuspecs.
+        This is a dependency floor for consumers of the F# packages, not just a build detail: it is
+        written into their nuspecs. An F# project references the FSharp.Core of its own SDK, without
+        naming it. A floor above that version is a downgrade for that project: NuGet reports NU1605
+        as a warning, the app builds, and the first function whose body needs FSharp.Core throws
+        FileNotFoundException at run time. Thus, the floor is the FSharp.Core of the oldest SDK that
+        is still supported, 8.0.100, and not the one of the SDK that builds this repository. Nothing
+        in the F# code here needs a newer one, and a consumer with a newer FSharp.Core satisfies
+        the floor.
     -->
     <PropertyGroup>
-        <FSharpCoreImplicitPackageVersion>11.0.100</FSharpCoreImplicitPackageVersion>
+        <FSharpCoreImplicitPackageVersion>8.0.100</FSharpCoreImplicitPackageVersion>
     </PropertyGroup>
 
     <!--
