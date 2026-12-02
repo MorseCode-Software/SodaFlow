@@ -201,7 +201,9 @@ levels. At that depth, a new transaction or post on that thread throws
 `DeferredChainLimitException` before it starts, so that last post runs neither its action nor its
 release, and the exception comes out of the call that started the first transaction. Every release
 that is already waiting still runs. Nothing real comes close to that depth: give a retry a bound,
-and where you can, retry after a delay, which starts again from a timer.
+and where you can, retry after a delay, which starts again from a timer. MapAsync is the one part of
+SodaFlow that can go that deep, when each operation calls `Execute` before its first `await`, and it
+moves that work to the thread pool at the limit rather than throw.
 
 Sending into a sink from inside a listener is the classic mistake. The XML docs on `Listen` say
 it directly: neither `StreamSinkExtensionMethods.Send` nor `CellSinkExtensionMethods.Send` may

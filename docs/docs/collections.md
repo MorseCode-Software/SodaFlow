@@ -412,6 +412,13 @@ kept whatever it says, so a bound smaller than the view cannot evict rows it is 
 for again. Departed keys go oldest first — oldest meaning longest since departure — which makes
 paging back and forth over the same rows free.
 
+`onEvicted` runs after the transaction that evicted the row, when `Items` no longer holds the row
+and no transaction is open. It can therefore send, and each send is a transaction of its own. A
+transaction that fails evicts no row that `Items` still shows. If `onEvicted` throws, the edit that
+evicted the row stands and the rows after it are still released; the exception comes out of the
+call that made the edit. A dispose is the same: every row is released after the transaction of the
+dispose, and the exception comes out of `Dispose`.
+
 `onEvicted` is where anything a row owns gets released, and disposing the `MappedItems` releases
 everything still held, including the rows that never left and so were never evicted. A projection
 that builds bindables needs both halves of that or it leaks the ones still on screen. After the
