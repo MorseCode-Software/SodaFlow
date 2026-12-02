@@ -186,9 +186,9 @@ public class Behavior<T> : ISampleSource<T>, ILastAction, IStreamAction<T>, ISam
 
     // The behavior is its own last action, thus a hold allocates no delegate for the commit of
     // its update. A derived behavior with a lazy initial value adds its own work to each.
-    void ILastAction.Commit() => this.CommitLast();
+    void ILastAction.Commit(TransactionInternal trans) => this.CommitLast();
 
-    void ILastAction.Discard() => this.DiscardLast();
+    void ILastAction.Discard(TransactionInternal trans) => this.DiscardLast();
 
     // The commit also releases the lazy initial value, which the behavior does not need after a
     // value. A transaction that forced the sample and also updated the behavior queued it two
