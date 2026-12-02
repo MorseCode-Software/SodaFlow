@@ -7,6 +7,7 @@
 /// </remarks>
 module SodaFlow.FSharp.BehaviorSink
 
+open System
 open System.Runtime.CompilerServices
 open SodaFlow
 
@@ -31,7 +32,7 @@ let create initialValue =
 /// <returns>A new behavior sink.</returns>
 [<MethodImpl(MethodImplOptions.NoInlining)>]
 let createWithCoalesce initialValue coalesce =
-    BehaviorInternal.CreateSinkImpl(initialValue, coalesce)
+    BehaviorInternal.CreateSinkImpl(initialValue, Func<_, _, _> coalesce)
 
 /// <summary>
 ///     Sends a value, changing what the behavior holds.
