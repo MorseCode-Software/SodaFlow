@@ -2010,16 +2010,46 @@ public sealed class MapAsyncExtensionsTests
 
         await Assert.That(task.IsCanceled)
             .IsTrue()
-            .Because("a refused value never ends, thus nothing else answers the Task");
+            .Because("the cancel of a refused value ends it, and that end answers the Task");
 
         await Assert.That(op.HasStarted("a")).IsFalse().Because("a refused value runs no operation");
 
         status.Dispose();
     }
 
-    // The Task of a refused value gets its answer when the transaction of the admission commits, as
-    // each other answer of a Task does. Before, the admission step canceled the Task in that
-    // transaction, thus a listener of the same transaction found a Task that was complete.
+    // A refused value ends. Without that end, its entry stays in the items with the Queued status,
+    // one entry for each refused value, until the disposal of the pipeline.
+    [Test]
+    public async Task ARefusedValue_LeavesTheItems()
+    {
+        StreamSink<string> source = Stream.CreateSink<string>();
+        StreamSink<string> results = Stream.CreateSink<string>();
+        StreamSink<Exception> errors = Stream.CreateSink<Exception>();
+        ControlledOperation<string, string> op = new();
+
+        AsyncMapStatus<string, string> status =
+            source.MapAsync(
+                results: results,
+                errors: errors,
+                handleException: TestUtil.Unexpected,
+                operation: op.Operation,
+                strategy: new RefuseEverythingStrategy());
+
+        source.Send("a");
+        source.Send("b");
+        Task<string> c = status.Execute("c");
+        TestUtil.WaitUntil(() => c.IsCompleted);
+
+        await Assert.That(Transaction.Run(status.Items.Sample)).IsEmpty();
+        await Assert.That(c.IsCanceled).IsTrue();
+
+        status.Dispose();
+    }
+
+    // The Task of a refused value gets its answer when the transaction that ends the value commits,
+    // as each other answer of a Task does. That transaction comes after the transaction of the
+    // admission. Before the first of these two rules, the admission step canceled the Task in its
+    // transaction. Thus, a listener of that transaction found a Task that was complete.
     [Test]
     public async Task Execute_WhereTheStrategyRefusesTheValue_CancelsTheTaskAtTheCommitAndNotBefore()
     {
@@ -2042,7 +2072,8 @@ public sealed class MapAsyncExtensionsTests
         List<bool> completedInTheAdmission = [];
 
         // The refused value enters the queue with the Queued status, thus Items updates in the
-        // transaction of the admission, and this listener runs in it.
+        // transaction of the admission, and this listener runs in it. It runs a second time in the
+        // transaction that ends the value.
         IListener probe =
             Transaction.Run(() =>
                 tracked.Updates().Listen(_ => completedInTheAdmission.Add(task is { IsCompleted: true })));
@@ -2055,8 +2086,8 @@ public sealed class MapAsyncExtensionsTests
         TestUtil.WaitUntil(() => started.IsCompleted);
 
         await Assert.That(completedInTheAdmission)
-            .IsEquivalentTo(expected: [false], ordering: CollectionOrdering.Matching)
-            .Because("the Task gets its answer at the commit");
+            .IsEquivalentTo(expected: [false, false], ordering: CollectionOrdering.Matching)
+            .Because("the Task gets its answer at the commit of the end");
 
         await Assert.That(started.IsCanceled).IsTrue();
 
@@ -3235,8 +3266,8 @@ public sealed class MapAsyncExtensionsTests
 
     /// <summary>
     ///     Refuses each value: it cancels the value and never promotes it, which is
-    ///     the documented method for a strategy to refuse one. The entry then keeps
-    ///     the Queued status permanently, thus no end comes for it.
+    ///     the documented method for a strategy to refuse one. The cancel ends the
+    ///     entry after the transaction of the admission.
     /// </summary>
     // ReSharper disable once InheritdocConsiderUsage
     private sealed class RefuseEverythingStrategy : AsyncConcurrencyStrategy<Unit>

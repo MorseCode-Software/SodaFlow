@@ -274,7 +274,8 @@ public sealed class AsyncConcurrencyStrategyFactoryTests
                 id: Guid.NewGuid(),
                 value: group * 1000 + serial++,
                 cancellation: cancellation,
-                reportCancelFailure: static e => throw e);
+                reportCancelFailure: static e => throw e,
+                endIfQueued: static _ => { });
 
         static IEnumerable<QueuedItem> Expected(IEnumerable<QueuedItem> canceled, IReadOnlyCollection<TrackedItem> tracked) =>
             canceled

@@ -1,5 +1,10 @@
 6.0.0
 
+Fixed, through SodaFlow.Async.Core 6.0.0: a custom strategy that calls Cancel() on an item with the Queued status ends
+that item. Before, the item stayed in Items with the Queued status, OnCanceled did not run for it, and the Task of its
+Execute call did not end before the disposal of the pipeline. A strategy can read the new IsCancelRequested of an item
+to ignore an item that it canceled.
+
 BREAKING, and the break is in SodaFlow.Async.Core 6.0.0, which this release takes: a custom strategy returns its next
 state, where it changed its state in place. Admit and OnCanceled return an AsyncStrategyStep<TInput, TState>, with the
 state for the next call and the items to start, and OnCompleted returns an AsyncStrategyResult<TInput, TState>, with the
