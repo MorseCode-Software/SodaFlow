@@ -2963,9 +2963,7 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput> 
                         .OrElseImpl(this.executeRequests)
                         .MapImpl(admission =>
                         {
-                            // ReSharper disable once NullableWarningSuppressionIsUsed - There will always be a
-                            // transaction in an operator callback.
-                            TransactionInternal transaction = TransactionInternal.GetCurrentTransaction()!;
+                            TransactionInternal transaction = TransactionInternal.CurrentTransaction();
 
                             TInput o = admission.Value;
 
@@ -2976,7 +2974,7 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput> 
                                 // answer waits for the commit. See CancelAtTheCommit.
                                 if (admission.Completion != null)
                                 {
-                                    CancelAtTheCommit(admission.Completion);
+                                    CancelAtTheCommit(transaction: transaction, completion: admission.Completion);
                                 }
 
                                 return this.CurrentQueue(transaction: transaction, trackedCell: trackedCellLoop);
@@ -3031,6 +3029,7 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput> 
                             for (int i = 0; i < toStart.Count; i++)
                             {
                                 this.PromoteAndLaunch(
+                                    transaction: transaction,
                                     toStart: toStart[i],
                                     value: values[i],
                                     trackedCell: trackedCellLoop);
@@ -3074,8 +3073,8 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput> 
     // Task in the transaction, thus a listener of that transaction found a complete Task before
     // the commit. A transaction that fails runs no last action. The release of the admission
     // cancels the Task then. See SendAdmission.
-    private static void CancelAtTheCommit(ExecuteCompletion<TResult> completion) =>
-        TransactionInternal.CurrentTransaction().Last(completion.TrySetCanceled);
+    private static void CancelAtTheCommit(TransactionInternal transaction, ExecuteCompletion<TResult> completion) =>
+        transaction.Last(completion.TrySetCanceled);
 
     // This is the one limit in this class where the code starts a Task and does not wait for it.
     // StartOperation catches each exception and gives it to Report, which never throws. Thus, its
@@ -3137,9 +3136,7 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput> 
     // transaction left one, the cell gives the queue from the start of the transaction, which is
     // the correct answer.
     //
-    // The transform in Attach is the one caller, and it always runs in a transaction. The test for
-    // a transaction records that. It changes no answer, because a call with no transaction finds
-    // no owner that is equal, and reads the cell.
+    // Each caller gives the transaction that it runs in.
     private Entry[] CurrentQueue(TransactionInternal transaction, Behavior<Entry[]> trackedCell)
     {
         if (this.completedQueueAndOwner != null)
@@ -3498,6 +3495,7 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput> 
     }
 
     private void PromoteAndLaunch(
+        TransactionInternal transaction,
         AsyncToStart<TStrategyInput> toStart,
         TInput value,
         Cell<Entry[]> trackedCell)
@@ -3541,7 +3539,7 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput> 
         // record again before it calls the operation. Thus, an item that this transaction admits
         // does not start after a disposal that this transaction posts. See
         // AnItemThatTheTransactionOfAPostedDisposalAdmitsDoesNotStart.
-        TransactionInternal.CurrentTransaction().AfterLast(
+        transaction.AfterLast(
             commit: () =>
                 TransactionInternal.AfterReleaseImpl(() =>
                     AsyncMapTrampoline.Run(
@@ -4269,6 +4267,7 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput> 
         for (int i = 0; i < next.Count; i++)
         {
             this.PromoteAndLaunch(
+                transaction: transaction,
                 toStart: next[i],
                 value: values[i],
                 trackedCell: trackedCell);
