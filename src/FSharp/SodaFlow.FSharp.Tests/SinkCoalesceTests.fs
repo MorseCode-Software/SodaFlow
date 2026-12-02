@@ -1,7 +1,9 @@
-module SodaFlow.Tests.SinkCoalesce
+module SodaFlow.FSharp.Tests.SinkCoalesce
 
 open System.Collections.Generic
 open SodaFlow
+open SodaFlow.FSharp
+open SodaFlow.Tests
 open TUnit.Core
 
 // Each test gives the sink an F# lambda, as a caller writes it, and sends 1 and then 2 in one
