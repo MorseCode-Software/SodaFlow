@@ -368,8 +368,8 @@ internal static class OperatorTable
             "PropertyChanged",
             // Execute of ICommand and Dispose of IDisposable. Each reads the enablement of a bindable
             // action, and the walk checks that read. Each other Dispose releases listeners. The Dispose
-            // of a map of a collection also runs a function of RunAtDispose, and the walk follows that
-            // function. Execute of a bindable action also posts a send of its parameter, which the
+            // of a map of a collection also runs its eviction handler, after the transaction releases
+            // its lock. Execute of a bindable action also posts a send of its parameter, which the
             // walk reads after the transaction. Execute of an AsyncMapStatus reads its cell in a
             // transaction of its own, after the close.
             "Dispose",
@@ -435,6 +435,7 @@ internal static class OperatorTable
             "AsyncToStart",
             "Failed",
             "Id",
+            "IsCancelRequested",
             "Match",
             "MatchVoid",
             "Next",
@@ -606,10 +607,11 @@ internal static class OperatorTable
     ///     not make the result pending.
     /// </summary>
     /// <remarks>
-    ///     The map of a collection runs <c>onEvicted</c> when a key leaves the view
-    ///     or at <c>Dispose</c>. A queue per group runs <c>getGroup</c> and
-    ///     compares the groups at each admission of an item. A fold of a
-    ///     collection runs <c>subtract</c> at each change after its first value.
+    ///     The map of a collection runs <c>onEvicted</c> after the transaction
+    ///     that evicts an object or disposes the map, thus not in the block. A
+    ///     queue per group runs <c>getGroup</c> and compares the groups at each
+    ///     admission of an item. A fold of a collection runs <c>subtract</c> at
+    ///     each change after its first value.
     /// </remarks>
     public static readonly ImmutableDictionary<string, ImmutableHashSet<string>> KeptBesideTheValue =
         ImmutableDictionary<string, ImmutableHashSet<string>>.Empty
@@ -617,31 +619,6 @@ internal static class OperatorTable
             .Add(key: "Fold", value: ImmutableHashSet.Create("subtract"))
             .Add(key: "FoldByIdentity", value: ImmutableHashSet.Create("subtract"))
             .Add(key: "Create", value: ImmutableHashSet.Create("getGroup", "groupComparer"));
-
-    /// <summary>
-    ///     The functions that the result of an operator runs in a call of its
-    ///     <c>Dispose</c>. The map of a collection calls <c>onEvicted</c> for
-    ///     each object that it built. Thus, a <c>Dispose</c> in the block runs that
-    ///     function in the block.
-    /// </summary>
-    /// <remarks>
-    ///     Each function here is also in <see cref="KeptBesideTheValue" />,
-    ///     because no read of the value runs it. The completeness test in the
-    ///     analyzer's tests checks that.
-    /// </remarks>
-    public static readonly ImmutableDictionary<string, ImmutableHashSet<string>> RunAtDispose =
-        ImmutableDictionary<string, ImmutableHashSet<string>>.Empty
-            .Add(key: "Map", value: ImmutableHashSet.Create("onEvicted"));
-
-    /// <summary>
-    ///     True for a parameter that gets a function which the result of the
-    ///     method runs in a call of its <c>Dispose</c>.
-    /// </summary>
-    public static bool IsRunAtDispose(IMethodSymbol method, IParameterSymbol parameter) =>
-        RunAtDispose.TryGetValue(
-            key: LoopStateEvaluator.OperatorName(method),
-            value: out ImmutableHashSet<string>? parameters)
-        && parameters.Contains(parameter.Name);
 
     /// <summary>
     ///     True for an operator that computes the current value of its result

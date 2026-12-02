@@ -1,5 +1,18 @@
 6.0.0
 
+Fixed: AsyncQueuedItem.Cancel() on an item with the Queued status ends the item, as its documentation said and as a
+cancellation stream does. The cancel only marked the item: it stayed in Items with the Queued status and in the list
+that each method of the strategy gets, OnCanceled did not run for it, and the Task of its Execute call did not end
+before the disposal of the pipeline. A strategy that refused each value, the documented way, left one entry in the
+queue for each one. Now the item ends in a transaction after the transaction of the cancel, and the Queued items that
+one call of a strategy cancels go to one OnCanceled call. A cancel of a Queued item with no transaction open ends the
+item in a transaction that the call opens. The Task of a refused Execute value now ends at the commit of that end,
+which is after the transaction of the admission.
+
+Added: AsyncQueuedItem.IsCancelRequested, which is true when a cancellation holds the item: one that committed, or one
+that the open transaction asked for. A strategy that reads the tracked items uses it to ignore an item that it
+canceled, such as an item with the Running status whose operation did not stop yet.
+
 Requires SodaFlow.Core 6.x, which ships in the same release. This package's API adds one type,
 MapAsyncDeliveryExceptionBase, changes what the methods of a custom strategy return, and moves the types that a strategy
 reads and returns out of AsyncMapBase, each described below. A consumer that moves to this version moves to that
@@ -215,6 +228,23 @@ thread, so the stack stays the same depth however long the queue is. Each operat
 that delivered the item before it, and the starts and the results come in the same order as before, also where one end
 starts more than one item. Work that the code of an operation starts is not held back for the loop, so an operation that
 calls Execute on another pipeline and waits for its task still gets the result.
+
+Fixed: an operation that calls Execute before its first await no longer hangs the pipeline when such calls nest deep
+enough to reach the depth limit of the core, 32 levels. An operation starts after the release of the transaction that
+admitted it, on the same thread, so each such call admits the next value one level deeper, and at 32 levels SodaFlow
+refuses a new transaction on that thread. A chain of 31 calls reaches the limit where the innermost operation ends with
+no await, and a chain of 32 where it awaits first. The end of the item at that depth could not open its transaction, and
+neither could an Execute there, which threw DeferredChainLimitException into the operation. The item stayed Running, so
+each operation above it waited for good, and handleException got an AggregateException of two
+DeferredChainLimitExceptions whose text is about Transaction.Post. A Dispose at that depth marked the pipeline as
+disposed and then threw, so a second call did nothing and the pipeline stayed live. The published 5.1.0 ran such a chain
+1,000 levels deep. At that depth, the pipeline now does the admission, the end of the item, or the disposal on the
+thread pool, where the depth starts again, so a chain of any depth finishes. Past the limit, the inner operation starts
+on a thread of the pool and not on the thread of the call, and an operation that calls Execute with no end does not
+stop: it goes on, 32 levels at a time. On the pool, the end of an item goes ahead of every admission still waiting
+there, in this pipeline or another, so an operation that calls Execute more than once without awaiting does not leave
+items tracked behind new work. Below the limit, nothing changes, and a new transaction at the limit still throws for
+each other caller.
 
 Fixed: the code that a cancellation runs no longer runs with the transaction lock held. CancellationTokenSource.Cancel
 runs the callbacks registered on the token on the thread that calls it, and a callback that completes an await in an
