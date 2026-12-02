@@ -75,6 +75,11 @@ public interface IReadableBindableValue<T> : IBindable, INotifyPropertyChanged
 ///         caller of the setter gets it. A write in an open transaction waits for
 ///         the close of that transaction, and a throw leaves that close.
 ///     </para>
+///     <para>
+///         A factory can have a handler for writes that failed. Then the value gives
+///         the failure to that handler on the binding thread, and the scheduler does
+///         not throw it. See <see cref="BindableWriteFailure" />.
+///     </para>
 /// </remarks>
 [PublicAPI]
 // ReSharper disable once InheritdocConsiderUsage
