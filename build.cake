@@ -44,6 +44,7 @@ var sampleName = Argument("sample", string.Empty);
 
 var solution = File("./src/SodaFlow.slnx");
 var artifactsDirectory = Directory("./artifacts");
+var testResultsDirectory = Directory("./test-results");
 var coverageDirectory = Directory("./coverage");
 var inspectionDirectory = Directory("./inspection");
 // Where inspectcode keeps its analysis caches, named explicitly so they land somewhere stable
@@ -142,25 +143,60 @@ Task("Build")
 });
 
 Task("Test")
-    .Description("Runs every test project, collecting coverage as it goes.")
+    .Description("Runs every test project, with no coverage, as an application runs the libraries.")
     .IsDependentOn("Build")
     .Does(() =>
 {
-    CleanDirectory(coverageDirectory);
+    CleanDirectory(testResultsDirectory);
 
     // One run over the solution. The test projects run on Microsoft.Testing.Platform rather than
     // VSTest - global.json selects it - so each of them builds into an executable that hosts its own
     // run, and dotnet test starts them. Everything after the -- is theirs rather than the SDK's,
     // which is why none of it is expressed through DotNetTestSettings.
     //
+    // SodaFlow.Benchmarks and SodaFlow.Benchmarks.Blotter contribute no tests: each is a console
+    // application driving BenchmarkDotNet, not a test project, and the run does not mind.
+    //
+    // This run collects no coverage. Coverage instruments the shipped assemblies, and the
+    // instrumentation changes what the JIT inlines, how long an object stays live, and how threads
+    // interleave. An application runs the libraries with no instrumentation. Thus, this run is the
+    // one that decides if a change passes, and Test-Coverage runs the tests again for the report
+    // (G60). A test that passed only with coverage hid a defect of its own (B76).
+    var resultsDirectory = MakeAbsolute(testResultsDirectory).FullPath;
+
+    DotNetTest(
+        solution,
+        new DotNetTestSettings
+        {
+            Configuration = configuration,
+            NoBuild = true,
+            ArgumentCustomization = args => args
+                .Append("--")
+                .Append("--results-directory").AppendQuoted(resultsDirectory)
+                .Append("--report-trx"),
+        });
+
+    // --report-trx writes one file per test project per framework, named for both. Nothing is done
+    // with them here: the workflow uploads them as an artifact, and test-report.yml turns them into
+    // a check run listing every test. This file produces them and stops, which is the line it draws
+    // everywhere - build steps here, reporting surfaces in the workflow that has one.
+});
+
+Task("Test-Coverage")
+    .Description("Runs every test project again, collecting coverage as it goes.")
+    .IsDependentOn("Build")
+    .Does(() =>
+{
+    CleanDirectory(coverageDirectory);
+
+    // The same run as Test, with coverage. A test that fails here and passes in Test still fails
+    // the build: it depends on the instrumentation, which is a defect of the test (B76).
+    //
     // Collection is still the Microsoft Code Coverage collector, reached now through
     // Microsoft.Testing.Extensions.CodeCoverage, which arrives with TUnit. It writes Cobertura
     // directly - the format the Coveralls reporter accepts - so nothing has to be converted and
     // nothing merged. Scoping and exclusions live in coverage.runsettings, which the platform takes
     // unchanged: --coverage-settings reads the same file --settings used to.
-    //
-    // SodaFlow.Benchmarks and SodaFlow.Benchmarks.Blotter contribute no tests: each is a console
-    // application driving BenchmarkDotNet, not a test project, and the run does not mind.
     //
     // Three earlier approaches are recorded so they are not retried blindly. The NUnit console
     // runner under OpenCover profiled cleanly but took close to ten minutes here and failed tests
@@ -190,10 +226,8 @@ Task("Test")
                 .Append("--report-trx"),
         });
 
-    // --report-trx writes one file per test project per framework, named for both. Nothing is done
-    // with them here: the workflow uploads them as an artifact, and test-report.yml turns them into
-    // a check run listing every test. This file produces them and stops, which is the line it draws
-    // everywhere - build steps here, reporting surfaces in the workflow that has one.
+    // The trx files of this run go into the coverage artifact only. Test makes the ones that
+    // test-report.yml reads.
 
     // Checked here, where the reports are made, rather than wherever they are next read. Sending
     // them to Coveralls is the workflow's job now, and a run that submitted nothing because nothing
@@ -1019,8 +1053,9 @@ Task("Publish")
 // inspection fails the build, and leaving the packages and the coverage from the run behind is
 // worth more than failing a few seconds earlier.
 Task("Default")
-    .Description("Restore, build, test with coverage, pack, and inspect.")
+    .Description("Restore, build, test, pack, test again with coverage, and inspect.")
     .IsDependentOn("Pack")
+    .IsDependentOn("Test-Coverage")
     .IsDependentOn("Inspect-Code");
 
 RunTarget(target);

@@ -45,7 +45,7 @@ Give `-f` with a project and not with the solution. Not every test project targe
 the analyzer tests target .NET 10 only, so `dotnet test --solution src/SodaFlow.slnx -f net6.0` stops
 with a build error before any test runs.
 
-The full CI build — restore, build, test with coverage, pack, inspect — lives in `build.cake` and
+The full CI build — restore, build, test, test again with coverage, pack, inspect — lives in `build.cake` and
 runs locally with `dotnet tool restore && dotnet cake`. GitHub Actions runs the same targets; see
 `.github/workflows/build.yml`.
 
