@@ -66,6 +66,11 @@ Added: each assembly in the package carries its PDB, with Source Link to the com
 the source with no symbol server, and a stack trace on .NET shows line numbers. The package has a readme, and its
 metadata gives the URL of the repository.
 
+Changed: the package requires FSharp.Core 8.0.100 or later, where it required 11.0.100. An F# project references the
+FSharp.Core of its own SDK, so on an SDK before .NET 11 the older requirement was a downgrade: NuGet reported NU1605 as
+a warning, the app built, and the first function that needs FSharp.Core threw FileNotFoundException at run time. A
+project that added a PackageReference Update for FSharp.Core 11.0.100 to get around that can remove it.
+
 2.0.0
 
 Adds fold, for a total, a count, or an average that follows the collection. It takes select, zero, add, and subtract,
