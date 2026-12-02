@@ -8,10 +8,17 @@ namespace SodaFlow.Analyzers.ListenerShapes;
 
 // Each method is one shape of a listener. The comment SF2001 at the end of a line says that the rule reports the call
 // on that line. ListenerAnalyzerTests reads these comments, runs the analyzer, and then runs each shape. A shape gets a
-// sink and a list. It listens with the Add of the list, and then Probe.Fire collects and sends 1. Thus, the list has 1
-// when the listener lived to the send. Each shape gets the full optimization of the JIT at its first call. Without it,
-// the JIT keeps each local alive to the end of the method. Then a local that nothing reads holds its listener all the
-// same. This file is test data: the harness compiles it and the analyzer reads it, and the project does not compile it.
+// sink and a list, and it listens with the Add of the list. Probe.Fire collects and then sends 1. Thus, the list has 1
+// when the listener lived to the send.
+//
+// A shape that the rule reports, or that is a known miss, does not call Probe.Fire. The test calls it after the shape
+// returns. Before that return, the JIT can keep a listener that nothing holds alive to the end of the method, for
+// example when it inlines Listen. .NET does not limit that time. After the return, nothing holds the listener. Each other
+// shape calls Probe.Fire itself, before the end of the method, where its holder is. Each shape gets the full optimization
+// of the JIT at its first call. Thus, a shape that keeps its listener keeps it because of a read, and not because the JIT
+// keeps each local alive.
+//
+// This file is test data: the harness compiles it and the analyzer reads it, and the project does not compile it.
 public static class ListenerShapes
 {
     // L01. A statement of the listen alone, which drops its result.
@@ -19,7 +26,6 @@ public static class ListenerShapes
     public static void ListenAsAStatement(StreamSink<int> s, List<int> seen)
     {
         s.Listen(seen.Add); // SF2001
-        Probe.Fire(s);
     }
 
     // L02. The same with ListenOnce.
@@ -27,7 +33,6 @@ public static class ListenerShapes
     public static void ListenOnceAsAStatement(StreamSink<int> s, List<int> seen)
     {
         s.ListenOnce(seen.Add); // SF2001
-        Probe.Fire(s);
     }
 
     // L03. The same on a cell.
@@ -35,7 +40,6 @@ public static class ListenerShapes
     public static void CellListenAsAStatement(StreamSink<int> s, List<int> seen)
     {
         s.Hold(0).Listen(seen.Add); // SF2001
-        Probe.Fire(s);
     }
 
     // L04. The same at the end of a chain of operators.
@@ -43,7 +47,6 @@ public static class ListenerShapes
     public static void ListenOnAMappedStream(StreamSink<int> s, List<int> seen)
     {
         s.Map(static x => x).Filter(static _ => true).Listen(seen.Add); // SF2001
-        Probe.Fire(s);
     }
 
     // L05. A discard.
@@ -51,7 +54,6 @@ public static class ListenerShapes
     public static void ListenIntoADiscard(StreamSink<int> s, List<int> seen)
     {
         _ = s.Listen(seen.Add); // SF2001
-        Probe.Fire(s);
     }
 
     // L06. A local that nothing reads.
@@ -59,7 +61,6 @@ public static class ListenerShapes
     public static void ListenIntoALocalThatNothingReads(StreamSink<int> s, List<int> seen)
     {
         var listener = s.Listen(seen.Add); // SF2001
-        Probe.Fire(s);
     }
 
     // L07. The same, with the type of the local written.
@@ -67,7 +68,6 @@ public static class ListenerShapes
     public static void ListenIntoATypedLocalThatNothingReads(StreamSink<int> s, List<int> seen)
     {
         IListener listener = s.Listen(seen.Add); // SF2001
-        Probe.Fire(s);
     }
 
     // L08. A local with the name _, which is a local and not a discard.
@@ -75,7 +75,6 @@ public static class ListenerShapes
     public static void ListenIntoALocalNamedUnderscore(StreamSink<int> s, List<int> seen)
     {
         var _ = s.Listen(seen.Add); // SF2001
-        Probe.Fire(s);
     }
 
     // L09. A local that is set after its declaration, and that nothing reads.
@@ -84,7 +83,6 @@ public static class ListenerShapes
     {
         IListener listener;
         listener = s.Listen(seen.Add); // SF2001
-        Probe.Fire(s);
     }
 
     // L10. A local that gets a second listener before a read. The read is of the second one.
@@ -93,7 +91,6 @@ public static class ListenerShapes
     {
         IListener listener = s.Listen(seen.Add); // SF2001
         listener = s.Listen(static _ => { });
-        Probe.Fire(s);
         listener.Dispose();
     }
 
@@ -102,7 +99,6 @@ public static class ListenerShapes
     public static void ListenOnceIntoALocalThatNothingReads(StreamSink<int> s, List<int> seen)
     {
         IListener listener = s.ListenOnce(seen.Add); // SF2001
-        Probe.Fire(s);
     }
 
     // L12. The body of a lambda whose delegate returns nothing.
@@ -111,7 +107,6 @@ public static class ListenerShapes
     {
         Action listen = () => s.Listen(seen.Add); // SF2001
         listen();
-        Probe.Fire(s);
     }
 
     // L13. The same as a statement of the lambda.
@@ -123,7 +118,6 @@ public static class ListenerShapes
             s.Listen(seen.Add); // SF2001
         };
         listen();
-        Probe.Fire(s);
     }
 
     // L14. The body of a local function that returns nothing.
@@ -132,7 +126,6 @@ public static class ListenerShapes
     {
         void Listen() => s.Listen(seen.Add); // SF2001
         Listen();
-        Probe.Fire(s);
     }
 
     // L15. A conditional access.
@@ -141,7 +134,6 @@ public static class ListenerShapes
     {
         StreamSink<int>? sink = s;
         sink?.Listen(seen.Add); // SF2001
-        Probe.Fire(s);
     }
 
     // L16. A listen in the function of a transaction.
@@ -149,7 +141,6 @@ public static class ListenerShapes
     public static void ListenInATransaction(StreamSink<int> s, List<int> seen)
     {
         Transaction.RunVoid(() => s.Listen(seen.Add)); // SF2001
-        Probe.Fire(s);
     }
 
     // L17. The extension method, called as a static method.
@@ -157,7 +148,6 @@ public static class ListenerShapes
     public static void ListenCalledAsAStaticMethod(StreamSink<int> s, List<int> seen)
     {
         StreamExtensionMethods.Listen(s, seen.Add); // SF2001
-        Probe.Fire(s);
     }
 
     // L18. A local of a lambda that is set after its declaration, and that nothing reads.
@@ -170,7 +160,6 @@ public static class ListenerShapes
             listener = s.Listen(seen.Add); // SF2001
         };
         listen();
-        Probe.Fire(s);
     }
 
     // L19. A local of a different type that nothing reads. The listener goes into it through an implicit conversion.
@@ -178,7 +167,6 @@ public static class ListenerShapes
     public static void ListenIntoADisposableLocalThatNothingReads(StreamSink<int> s, List<int> seen)
     {
         IDisposable listener = s.Listen(seen.Add); // SF2001
-        Probe.Fire(s);
     }
 
     // K01. A local read after the send.
@@ -400,7 +388,6 @@ public static class ListenerShapes
     public static void ListenIntoTheFieldOfADroppedOwner(StreamSink<int> s, List<int> seen)
     {
         _ = new Owner(s: s, seen: seen);
-        Probe.Fire(s);
     }
 
     // M02. An element of a list that nothing holds.
@@ -408,7 +395,6 @@ public static class ListenerShapes
     public static void ListenIntoADroppedList(StreamSink<int> s, List<int> seen)
     {
         List<IListener> keep = [s.Listen(seen.Add)];
-        Probe.Fire(s);
     }
 
     // M03. A local that a lambda reads, and nothing holds the lambda.
@@ -417,7 +403,6 @@ public static class ListenerShapes
     {
         IListener listener = s.Listen(seen.Add);
         Action stop = () => listener.Dispose();
-        Probe.Fire(s);
     }
 }
 
