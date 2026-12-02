@@ -1321,9 +1321,9 @@ public class Stream<T> : ILastAction
     internal void Retain(IListenerInternal listener) => this.attachedListener = listener;
 
     // The firings of a transaction go at its end, whichever way it ends. See Send.
-    void ILastAction.Commit() => this.firings?.Clear();
+    void ILastAction.Commit(TransactionInternal trans) => this.firings?.Clear();
 
-    void ILastAction.Discard() => this.firings?.Clear();
+    void ILastAction.Discard(TransactionInternal trans) => this.firings?.Clear();
 
     internal void Send(TransactionInternal trans, T a)
     {
