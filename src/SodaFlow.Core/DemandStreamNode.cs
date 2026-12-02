@@ -301,7 +301,6 @@ internal interface IDemandOwner
     void Unlinked(TransactionInternal trans);
 }
 
-/// <summary>The state of an unlink across the nodes of a chain.</summary>
 /// <summary>
 ///     A <see cref="DemandStreamNode{T}" /> of a type that the walk of a link
 ///     again does not know.
@@ -327,6 +326,7 @@ internal interface IDemandNode
     void LinkAgain(TransactionInternal trans);
 }
 
+/// <summary>The state of an unlink across the nodes of a chain.</summary>
 file static class DemandUnlinks
 {
     /// <summary>
