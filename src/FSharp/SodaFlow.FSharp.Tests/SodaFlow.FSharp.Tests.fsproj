@@ -42,6 +42,7 @@
         <Compile Include="IssueTests.fs"/>
         <Compile Include="LazySampleTests.fs"/>
         <Compile Include="LoopTests.fs"/>
+        <Compile Include="SinkCoalesceTests.fs"/>
         <Compile Include="PerformanceTests.fs"/>
         <Compile Include="StreamTests.fs"/>
         <Compile Include="CalmTests.fs"/>
