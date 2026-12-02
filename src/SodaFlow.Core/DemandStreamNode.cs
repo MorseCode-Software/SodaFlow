@@ -37,10 +37,10 @@ internal sealed class DemandStreamNode<T> : StreamNode<T>, ILastAction
     /// <summary>True when this node has no link to its inputs.</summary>
     internal bool IsUnlinked { get; private set; }
 
-    void ILastAction.Commit() => this.UnlinkIfUnused();
+    void ILastAction.Commit(TransactionInternal trans) => this.UnlinkIfUnused(trans);
 
     // A transaction that failed did not unlink. The next firing with no listener tries again.
-    void ILastAction.Discard() => this.unlinkQueued = false;
+    void ILastAction.Discard(TransactionInternal trans) => this.unlinkQueued = false;
 
     private protected override void FiredWithNoListener(TransactionInternal trans)
     {
@@ -125,14 +125,14 @@ internal sealed class DemandStreamNode<T> : StreamNode<T>, ILastAction
     {
         if (DemandUnlinks.Unlinking is { } trans && TransactionInternal.GetCurrentTransaction() == trans)
         {
-            this.UnlinkIfUnused();
+            this.UnlinkIfUnused(trans);
         }
     }
 
     private static IListenerWithWeakReference? Relink(TransactionInternal trans, IListenerWithWeakReference? view) =>
         view is Node.Target { ReachableAction: IRelinkable action } ? action.Relink(trans) : view;
 
-    private void UnlinkIfUnused()
+    private void UnlinkIfUnused(TransactionInternal trans)
     {
         this.unlinkQueued = false;
 
@@ -141,7 +141,7 @@ internal sealed class DemandStreamNode<T> : StreamNode<T>, ILastAction
             return;
         }
 
-        this.Unlink(TransactionInternal.CurrentTransaction());
+        this.Unlink(trans);
     }
 
     private void Unlink(TransactionInternal trans)
