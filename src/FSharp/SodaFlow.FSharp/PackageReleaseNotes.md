@@ -235,6 +235,13 @@ compiler of the .NET 10 SDK does not inline a function that reaches a member its
 worked without the attribute; the attribute makes this certain for each compiler. The behavior of each function does not
 change.
 
+BREAKING: BehaviorSink.createWithCoalesce and sinkWithCoalesceB take the coalesce as an F# function, 'a -> 'a -> 'a, as
+StreamSink.createWithCoalesce, CellStreamSink.createWithCoalesce, CellSink.createWithCoalesce, and their shorthands
+already did. Before, they took a System.Func<'a, 'a, 'a>, so the call that the other three teach,
+BehaviorSink.createWithCoalesce 0 (fun a b -> a + b), did not compile, and F# gave error FS0002, which does not name the
+cause. A caller that passed a Func now passes the function itself: write (fun a b -> a + b) in place of
+Func<int, int, int>(fun a b -> a + b), or (fun a b -> f.Invoke(a, b)) where f is a Func that you already hold.
+
 Added: a net8.0 build, beside the net472, net6.0, and netstandard2.0 builds. It compiles the same source. A project on
 .NET 8 or later now takes it in place of the net6.0 build, and a project on .NET 6 or .NET 7 still takes the net6.0
 build. Unlike the net8.0 builds of the C# packages, it is not marked as compatible with trimming and native AOT. The
