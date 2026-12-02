@@ -273,6 +273,11 @@
         eight packages compile against it, so a wrapper built against 3.x works with any later 3.x
         and is not promised anything about 4.0.0.
 
+        The ceiling is written N.0.0-0 and not N.0.0. NuGet orders a prerelease before its release,
+        thus 7.0.0-rc.1 is lower than 7.0.0 and is in the range [6.0.0, 7.0.0). A restore then takes
+        such a prerelease with no warning. N.0.0-0 is the lowest version of the next major, thus
+        [6.0.0, 7.0.0-0) also keeps out each prerelease of 7.0.0, with NU1608 as for 7.0.0 itself.
+
         This works by rewriting the metadata NuGet has just collected. _GetProjectReferenceVersions
         asks each referenced project for its PackageVersion and stores it as ProjectVersion
         metadata; GenerateNuspec runs that target first and then reads the result, so a target
@@ -285,7 +290,7 @@
             Condition="'$(NuspecFile)' == ''">
         <ItemGroup>
             <_ProjectReferencesWithVersions Update="@(_ProjectReferencesWithVersions)">
-                <ProjectVersion>[%(ProjectVersion), $([MSBuild]::Add($([System.Text.RegularExpressions.Regex]::Match(%(ProjectVersion), `^[0-9]+`).Value), 1)).0.0)</ProjectVersion>
+                <ProjectVersion>[%(ProjectVersion), $([MSBuild]::Add($([System.Text.RegularExpressions.Regex]::Match(%(ProjectVersion), `^[0-9]+`).Value), 1)).0.0-0)</ProjectVersion>
             </_ProjectReferencesWithVersions>
         </ItemGroup>
     </Target>
