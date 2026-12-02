@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Runtime.ExceptionServices;
 using JetBrains.Annotations;
 
 namespace SodaFlow.Collections;
@@ -65,8 +66,13 @@ public sealed class MappedItems<TResult> : IDisposable
     /// <remarks>
     ///     Releases each object that the projection holds, which is each object that
     ///     it built and did not remove. This code calls the eviction callback for each
-    ///     one. Thus, a projection that builds objects with resources releases all of
-    ///     them in one position, at each time of their departure.
+    ///     one, also after a callback throws. Thus, a projection that builds objects
+    ///     with resources releases all of them in one position, at each time of their
+    ///     departure. The callbacks run after the transaction of the call releases
+    ///     the lock, as the callbacks of an eviction do. Where no transaction was
+    ///     open, that is before this call returns. An exception from a callback then
+    ///     comes out of this call, after the last callback. Two or more come out in
+    ///     an <see cref="AggregateException" />.
     ///     <para>
     ///         After this call, the projection does not run again, and
     ///         <see cref="Items" /> is empty in the transaction of the call. Thus, a
@@ -120,10 +126,30 @@ public sealed class MappedItems<TResult> : IDisposable
 ///         and returns moves to the front, and that keeps the cost of a move
 ///         between two pages low.
 ///     </para>
+///     <para>
+///         A projection runs in a function of the graph, in a transaction that can
+///         fail. A transaction that fails discards the list that the projection
+///         gave, and the items keep the list from before. Thus, a projection only
+///         builds the objects that it does not have. Each other change of the
+///         cache waits for the commit of the transaction: the keys that left, the
+///         keys that came back, and the evictions. Before, the projection evicted
+///         immediately, and the list from before then showed an object that the
+///         callback released.
+///     </para>
+///     <para>
+///         The eviction callback runs after that transaction releases the lock,
+///         with no transaction open. Thus, it can send, and each send is a
+///         transaction of its own. A callback that throws does not fail the
+///         transaction that evicted its object, and does not stop the callbacks
+///         after it. A posted action is not sufficient, because it is one
+///         transaction. A callback that sends into a sink then throws when two
+///         objects go out together.
+///     </para>
 /// </remarks>
 /// <typeparam name="TKey">The type of the keys.</typeparam>
 /// <typeparam name="TResult">What each key is projected to.</typeparam>
-internal sealed class MappedItemCache<TKey, TResult>
+// ReSharper disable once InheritdocConsiderUsage - The type documents itself.
+internal sealed class MappedItemCache<TKey, TResult> : ILastAction
     where TKey : notnull
 {
     /// <summary>The keys no longer in the view, most recently departed at the front.</summary>
@@ -148,8 +174,17 @@ internal sealed class MappedItemCache<TKey, TResult>
 
     private readonly int retainedBeyondTheView;
 
-    /// <summary>What the view held last time, to tell what has left it since.</summary>
+    /// <summary>What the view held at the last commit, to tell what has left it since.</summary>
     private HashSet<TKey> inView;
+
+    /// <summary>The keys whose objects the open transaction built.</summary>
+    private List<TKey>? pendingBuilt;
+
+    /// <summary>
+    ///     The keys of the newest projection of the open transaction, or null when
+    ///     that transaction made no projection.
+    /// </summary>
+    private HashSet<TKey>? pendingView;
 
     /// <summary>
     ///     <see langword="true" /> after <see cref="Release" />. The projection then
@@ -188,38 +223,145 @@ internal sealed class MappedItemCache<TKey, TResult>
             : MaybeInternal<IReadOnlyList<TResult>>.Some(this.Project(keys));
 
     /// <summary>
-    ///     Removes each object that this code holds, and sends a message for each one
-    ///     as an eviction does. After this, the projection builds no object.
+    ///     Removes each object that this code holds, and gives the objects, for which
+    ///     the caller must call <see cref="Evict" />. After this, the projection
+    ///     builds no object.
     /// </summary>
     /// <returns>
-    ///     <see langword="false" /> when an earlier call released the objects. Then
-    ///     this call does nothing.
+    ///     The objects, or null when an earlier call released them. Then this call
+    ///     does nothing.
     /// </returns>
-    internal bool Release()
+    /// <remarks>
+    ///     The cache is empty before a callback runs. Before, a callback that threw
+    ///     left each object in the cache. The projection then ran again, and a second
+    ///     release called the callback again for the first objects.
+    /// </remarks>
+    internal List<TResult>? Release()
     {
         if (this.released)
         {
-            return false;
+            return null;
         }
 
-        if (this.onEvicted is not null)
-        {
-            foreach (TResult retained in this.projected.Values)
-            {
-                this.onEvicted(retained);
-            }
-        }
+        List<TResult> held = [.. this.projected.Values];
 
         this.projected.Clear();
         this.departed.Clear();
         this.departedNodes.Clear();
         this.inView = new HashSet<TKey>(this.keyEqualityComparer);
+        this.pendingBuilt = null;
+        this.pendingView = null;
         this.released = true;
 
-        return true;
+        return held;
     }
 
-    /// <summary>The projection of one version of the view's keys, in their order.</summary>
+    /// <summary>
+    ///     Calls the eviction callback for each object, also after a callback
+    ///     throws. One exception comes out as it is, and two or more come out in an
+    ///     <see cref="AggregateException" />, after the last callback.
+    /// </summary>
+    internal void Evict(List<TResult> evicted)
+    {
+        if (this.onEvicted is null)
+        {
+            return;
+        }
+
+        List<Exception>? failures = null;
+
+        // ReSharper disable once ForCanBeConvertedToForeach - A for loop makes no enumerator.
+        for (int index = 0; index < evicted.Count; index++)
+        {
+            try
+            {
+                this.onEvicted(evicted[index]);
+            }
+            catch (Exception e)
+            {
+                (failures ??= []).Add(e);
+            }
+        }
+
+        if (failures is null)
+        {
+            return;
+        }
+
+        if (failures.Count == 1)
+        {
+            ExceptionDispatchInfo.Capture(failures[0]).Throw();
+        }
+
+        throw new AggregateException(failures);
+    }
+
+    // The transaction of the projection committed, thus its list is the list of the items. The cache
+    // now follows that list.
+    void ILastAction.Commit()
+    {
+        HashSet<TKey>? view = this.pendingView;
+        List<TKey>? built = this.pendingBuilt;
+
+        this.pendingView = null;
+        this.pendingBuilt = null;
+
+        // A release in the same transaction emptied the cache and cleared the two fields.
+        if (view is null)
+        {
+            return;
+        }
+
+        foreach (TKey key in view)
+        {
+            // The key is in the view, thus an eviction cannot remove it.
+            this.Undepart(key);
+        }
+
+        // ReSharper disable once ForeachCanBePartlyConvertedToQueryUsingAnotherGetEnumerator
+        foreach (TKey key in this.inView)
+        {
+            if (!view.Contains(key))
+            {
+                this.Depart(key);
+            }
+        }
+
+        // A transaction with two projections built an object for a key that only the first one had.
+        this.DepartEachNotIn(keys: built, view: view);
+        this.inView = view;
+
+        if (this.Trim() is { } evicted)
+        {
+            // The objects are out of the cache, thus the callbacks run also when a subsequent step
+            // of this transaction fails.
+            TransactionInternal.AfterReleaseImpl(() => this.Evict(evicted));
+        }
+    }
+
+    // The transaction of the projection failed, thus the items keep the list from before, and the
+    // cache keeps each object of that list. The objects that the transaction built are in no list.
+    // They go to the keys that left. Thus, a projection after this can use them again, and the limit
+    // on those keys evicts each one that it does not keep.
+    void ILastAction.Discard()
+    {
+        List<TKey>? built = this.pendingBuilt;
+
+        this.pendingView = null;
+        this.pendingBuilt = null;
+        this.DepartEachNotIn(keys: built, view: this.inView);
+
+        if (this.Trim() is { } evicted)
+        {
+            TransactionInternal.AfterReleaseImpl(() => this.Evict(evicted));
+        }
+    }
+
+    /// <summary>
+    ///     The projection of one version of the view's keys, in their order. It
+    ///     builds the objects that the cache does not have, and changes nothing else
+    ///     until the commit.
+    /// </summary>
     private List<TResult> Project(IReadOnlyList<TKey> keys)
     {
         List<TResult> results = new(keys.Count);
@@ -236,8 +378,6 @@ internal sealed class MappedItemCache<TKey, TResult>
 
             if (this.projected.TryGetValue(key: key, value: out TResult? existing))
             {
-                // The key is in the view again, thus an eviction cannot remove it.
-                this.Undepart(key);
                 results.Add(existing);
 
                 continue;
@@ -245,22 +385,38 @@ internal sealed class MappedItemCache<TKey, TResult>
 
             TResult created = this.project(key);
             this.projected.Add(key: key, value: created);
+            (this.pendingBuilt ??= []).Add(key);
             results.Add(created);
         }
 
-        // ReSharper disable once ForeachCanBePartlyConvertedToQueryUsingAnotherGetEnumerator
-        foreach (TKey key in this.inView)
+        // One last action for one transaction. A second projection in the transaction gives the
+        // view of the commit, and the last action is in the queue at that time.
+        if (this.pendingView is null)
         {
-            if (!current.Contains(key))
-            {
-                this.Depart(key);
-            }
+            TransactionInternal.CurrentTransaction().Last(this);
         }
 
-        this.inView = current;
-        this.Trim();
+        this.pendingView = current;
 
         return results;
+    }
+
+    // ReSharper disable once SuggestBaseTypeForParameter - Each caller gives a HashSet, and its calls cost less than calls through an interface.
+    private void DepartEachNotIn(List<TKey>? keys, HashSet<TKey> view)
+    {
+        if (keys is null)
+        {
+            return;
+        }
+
+        // ReSharper disable once ForCanBeConvertedToForeach - A for loop makes no enumerator.
+        for (int index = 0; index < keys.Count; index++)
+        {
+            if (!view.Contains(keys[index]) && this.projected.ContainsKey(keys[index]))
+            {
+                this.Depart(keys[index]);
+            }
+        }
     }
 
     private void Depart(TKey key)
@@ -284,15 +440,19 @@ internal sealed class MappedItemCache<TKey, TResult>
         this.departedNodes.Remove(key);
     }
 
-    private void Trim()
+    // Removes the objects of the keys that left over the limit, and gives them, or null when it
+    // removed none. The caller runs the callbacks.
+    private List<TResult>? Trim()
     {
+        List<TResult>? evicted = null;
+
         while (this.departed.Count > this.retainedBeyondTheView)
         {
             LinkedListNode<TKey>? oldest = this.departed.Last;
 
             if (oldest is null)
             {
-                return;
+                break;
             }
 
             TKey key = oldest.Value;
@@ -303,11 +463,13 @@ internal sealed class MappedItemCache<TKey, TResult>
             // This code uses two calls and not the Remove overload that returns the value that it
             // removed. netstandard2.0 and net472 do not have that overload.
             // ReSharper disable once CanSimplifyDictionaryRemovingWithSingleCall
-            if (this.projected.TryGetValue(key: key, value: out TResult? evicted))
+            if (this.projected.TryGetValue(key: key, value: out TResult? removed))
             {
                 this.projected.Remove(key);
-                this.onEvicted?.Invoke(evicted);
+                (evicted ??= []).Add(removed);
             }
         }
+
+        return evicted;
     }
 }
