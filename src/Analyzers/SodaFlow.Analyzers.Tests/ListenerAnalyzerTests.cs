@@ -183,8 +183,7 @@ internal sealed class ListenerAnalyzerTests
     /// </summary>
     /// <remarks>
     ///     Coverage instruments the library, and that changes what the JIT
-    ///     inlines. Thus, CI runs this test a second time without coverage, with
-    ///     the target Test-Listener-Lifetimes.
+    ///     inlines. Thus, the target Test runs this test with no coverage.
     /// </remarks>
     [Test]
     public async Task EachShapeKeepsOrLosesItsListenerAsTheMarksSay()
