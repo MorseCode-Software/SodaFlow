@@ -254,6 +254,8 @@ Desktop.ini
 # appveyor.yml packs to artifacts/ and writes coverage to coverage/; docfx.json builds to _site.
 artifacts/
 coverage/
+# build.cake Test writes the trx files of the run with no coverage here.
+test-results/
 # build.cake writes the InspectCode SARIF here.
 inspection/
 

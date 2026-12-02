@@ -222,3 +222,71 @@ what actually moved.
 
 The `net8.0` build of each C# package runs the .NET trim, AOT, and single-file analyzers and fails on any warning, so
 code that needs reflection can't reach a release unnoticed.
+
+## Internal members the language packages build on
+
+`SodaFlow.Core` and `SodaFlow.Collections.Core` give their work to the language packages through `internal` members, as
+[Why a wrapper and its core move together](#why-a-wrapper-and-its-core-move-together) says. A consumer of a package
+cannot call the members below, so the release notes of the packages do not describe them.
+
+### SodaFlow.Core
+
+`SodaFlow.Core` holds the timer system that the C# and F# packages give: the hook that sends `Time` and the alarms at
+the start of each transaction, the scheduling with its timer thread, and the clocks. All of it is internal. Each package
+keeps its public types and passes their members to it, with its own optional type for `At`, as `Debounce` does. Thus,
+the two packages share one copy, and they cannot drift.
+
+A one-shot listener gives the outcome of the transaction of its firing, and `ListenOnceAsync` and `listenOnceAsync` use
+it. It gives the value once that transaction has committed, and the exception of a transaction that fails after the
+stream fired, also where the transaction fails before the listener runs. For that, a transaction that fails tells each
+queued step that it discards which exception failed it, and a step that carried a firing passes that on to a listener
+that asks for it. Only this listener asks.
+
+`TransactionInternal.AfterLast` takes an action that runs after every last action, with an alternative for a transaction
+that fails that runs after every discard. `TransactionInternal.Outcome` is a small object a transaction allocates on
+first request, with three states: unknown until the transaction has run its last actions or started its failure path,
+committed once the last actions have run, and failed from the start of the failure path, before any release or discard
+runs. Together they let an action that a transaction hands to another thread learn, when it runs there, whether the
+transaction committed, and read the cell when it cannot yet know. `SodaFlow.Bindable.ObjectModel.Core` uses them so that
+a one-way bindable value never shows a value from a transaction that failed.
+
+`ListenOnceImpl`, which the language packages give as `ListenOnce`, and the one-shot listener under `ListenOnceAsync`
+get their handle inside the transaction that attaches them, so no firing on another thread can come between the two. The
+handler ignores a second firing in one transaction, as `OnceImpl` does. No stream in the public API fires twice in one
+transaction, so that part guards against a defect in this library rather than anything a caller can do.
+
+`ListenOnceRootableImpl` gives an `IRootableListener`. It is a one-shot listener that is weak until `Root` is called and
+is held by the stream after that, until its first firing or its `Dispose`. A `Root` after either of those does nothing.
+The `listenOnceAsync` of `SodaFlow.FSharp` uses it so that an async that never runs leaves no listener behind.
+
+`TransactionInternal.AfterReleaseImpl` runs an action on the calling thread once the outermost transaction has released
+the transaction lock, including when that transaction failed. Outside a transaction it runs the action at once. Actions
+that throw do not stop the ones after them, and their exceptions come after the transaction's own, so no failure is
+lost. Every outermost transaction checks for such actions as it releases the lock. `SodaFlow.Async.Core` uses it to
+start its operations outside the lock.
+
+`ChooseInternal` maps and filters in one node, where a map followed by a `FilterSome` builds two. The `FilterSome` and
+`Choose` of `SodaFlow` and the `filterSome` and `choose` of `SodaFlow.FSharp` use it, and so do the per-key cells of
+`SodaFlow.Collections.Core`, where it takes about a kilobyte off each cell. A language package turns its own optional
+type into `MaybeInternal` in the function it passes, which reads the value with no callback, so the node allocates
+nothing at a firing. `FilterSomeInternal`, which takes this library's own optional type, allocates no closure at a
+firing.
+
+`MutableListener.SetListener` stops the listener that it replaces. A set of the listener that is already the target
+stops nothing.
+
+A last action runs after the transaction has drained its queues, so a prioritized step that it queued would have nothing
+left to run it. A transaction whose last action queues such a step, sends, or samples fails with an
+`InvalidOperationException` that says so, and the failure discards the step, so the next transaction starts clean.
+Nothing in this library's own last actions does this; the check is there to make the mistake loud rather than silent. A
+last action can queue a last action, which runs in the same drain, and a post, which runs after it.
+
+The invariant checks of the internal priority queue, which no caller can reach, throw `InvalidOperationException`.
+Nothing in the library throws a bare `Exception`.
+
+### SodaFlow.Collections.Core
+
+`StateCellImpl`, `IdentityCellImpl`, and `ItemCellImpl` take a `CellProjection`, which holds the two functions that make
+a cell's value and is the key of its cache. Thus, the per-key cell caches are keyed by the projection that fills them,
+not by the projected type alone, and two callers that project to one type with different functions do not share a cache.
+The language packages each hold one projection per cell type.
