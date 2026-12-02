@@ -372,7 +372,21 @@ internal class Node<T> : Node
         // A demand node links its inputs again before the new target gets its rank.
         if (first)
         {
-            this.FirstListenerLinked(trans);
+            try
+            {
+                this.FirstListenerLinked(trans);
+            }
+            catch
+            {
+                // The link of the inputs runs the function of a derived cell, and that function can
+                // throw. The caller then gets no listener, thus no code removes this target. With
+                // the target in the set, no subsequent link is the first one, and the node does not
+                // link its inputs again. Thus, the target goes out here. The transaction keeps it
+                // in its list to activate, which only sets a flag on it.
+                this.RemoveListenerCore(t);
+
+                throw;
+            }
         }
 
         // No lock on the ranks. Each caller holds a transaction, and a transaction holds the
