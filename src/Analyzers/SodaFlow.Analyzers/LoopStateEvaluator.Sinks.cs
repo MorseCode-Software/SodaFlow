@@ -445,7 +445,7 @@ internal sealed partial class LoopStateEvaluator
             "CreateTwoWay" => this.ATwoWayBindable(creation: call, method: method, state: state),
             "Construct" => this.AConstructedResult(construct: call, state: state),
             "SetTimer" => this.ATimerOfAClock(call: call, state: state),
-            _ => this.AMapWithAHandler(map: call, method: method, state: state)
+            _ => state
         };
 
     // The result of Construct of a map through a task holds what its function returns. The function
