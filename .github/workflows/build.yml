@@ -195,7 +195,7 @@ jobs:
       # its package compiles against a package of this repository that changed after its last tag,
       # because that release would depend on a version without the change. It runs here and not in
       # the publish job, which has no history to read tags from. A failure skips the publish job.
-      # See Verify-Release-Order in build.cake, and the release text in CONTRIBUTING.md.
+      # See Verify-Release-Order in build.cake, and "How to release" in CONTRIBUTING.md.
       - name: Verify release order
         if: startsWith(github.ref, 'refs/tags/')
         run: dotnet cake --target=Verify-Release-Order --exclusive --configuration=${{ env.CONFIGURATION }}
@@ -545,7 +545,8 @@ jobs:
       # A package must not reach nuget.org before a package of this repository that it depends on.
       # This step fails, and pushes nothing, when such a dependency is not on nuget.org yet. It runs
       # before the login, thus a refusal mints no key. When the dependency is there, run the failed
-      # jobs again. See Verify-Published-Dependencies in build.cake.
+      # jobs again. See Verify-Published-Dependencies in build.cake, and "How to release" in
+      # CONTRIBUTING.md.
       - name: Verify dependencies are published
         run: dotnet cake --target=Verify-Published-Dependencies --exclusive --configuration=${{ env.CONFIGURATION }}
 
