@@ -70,15 +70,30 @@ internal sealed class DemandStreamNode<T> : StreamNode<T>, ILastAction
         }
 
         this.IsUnlinked = false;
-        this.FirstAttached = Relink(trans: trans, view: this.FirstAttached);
 
-        if (this.MoreAttached != null)
+        try
         {
-            for (int index = 0; index < this.MoreAttached.Count; index++)
+            this.FirstAttached = Relink(trans: trans, view: this.FirstAttached);
+
+            if (this.MoreAttached != null)
             {
-                // ReSharper disable once NullableWarningSuppressionIsUsed - The list holds no null, and a link again gives a link.
-                this.MoreAttached[index] = Relink(trans: trans, view: this.MoreAttached[index])!;
+                for (int index = 0; index < this.MoreAttached.Count; index++)
+                {
+                    // ReSharper disable once NullableWarningSuppressionIsUsed - The list holds no null, and a link again gives a link.
+                    this.MoreAttached[index] = Relink(trans: trans, view: this.MoreAttached[index])!;
+                }
             }
+        }
+        catch
+        {
+            // The link of an input is the first link of that input when it is a node of this type.
+            // The function of its owner can then throw. This node then has links to some inputs
+            // only, and IsUnlinked is false. Thus, no subsequent first link links it again. The
+            // unlink returns the node and its inputs to the state before this call. The unlisten
+            // of a link that did not link again does nothing.
+            this.Unlink(trans);
+
+            throw;
         }
     }
 
@@ -126,9 +141,13 @@ internal sealed class DemandStreamNode<T> : StreamNode<T>, ILastAction
             return;
         }
 
+        this.Unlink(TransactionInternal.CurrentTransaction());
+    }
+
+    private void Unlink(TransactionInternal trans)
+    {
         this.IsUnlinked = true;
         TransactionInternal? outer = DemandUnlinks.Unlinking;
-        TransactionInternal trans = TransactionInternal.CurrentTransaction();
         DemandUnlinks.Unlinking = trans;
 
         try

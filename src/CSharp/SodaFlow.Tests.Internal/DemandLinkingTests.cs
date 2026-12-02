@@ -1355,6 +1355,54 @@ public sealed class DemandLinkingTests
         await Assert.That(derived.Sample()).IsEqualTo(5);
     }
 
+    // A stream with no owner sets its flag to linked, and then links its inputs again. When an input
+    // is the stream of a derived cell, that link runs the function of the cell, which can throw
+    // there. Before, the flag then stayed at linked, with links to some inputs or to none. Each
+    // subsequent listen was a first listen, but the stream did not link its inputs again. Thus, a
+    // listener got no value from the inputs that the failure left out.
+    [Test]
+    [Arguments("merge, the cell first")]
+    [Arguments("merge, the cell second")]
+    [Arguments("filter")]
+    public async Task AListenThatFailsInTheLinkOfAnInputLeavesTheStreamAbleToLinkAgain(string shape)
+    {
+        CellSink<int> source = Cell.CreateSink(1);
+        Cell<int> derived = source.Map(static x => 100 / x);
+        StreamSink<int> plain = Stream.CreateSink<int>();
+
+        Stream<int> stream =
+            shape switch
+            {
+                "merge, the cell first" => derived.Updates().OrElse(plain),
+                "merge, the cell second" => plain.OrElse(derived.Updates()),
+                _ => derived.Updates().Filter(static _ => true)
+            };
+
+        // The stream and the updates of the cell unlink at the first firing with no listener. Thus,
+        // the zero commits, and the next listen links them again.
+        source.Send(2);
+        source.Send(0);
+        bool unlinkedBefore = IsUnlinked(stream) && IsUnlinked(derived.Updates());
+
+        await Assert.That(() => stream.Listen(static _ => { })).ThrowsExactly<DivideByZeroException>();
+
+        bool unlinkedAfter = IsUnlinked(stream) && IsUnlinked(derived.Updates());
+        int linksOfThePlainStream = plain.Node.GetListenersCopy().Count;
+        source.Send(5);
+        List<int> got = [];
+
+        using IListener listener = stream.Listen(got.Add);
+        plain.Send(7);
+        source.Send(10);
+
+        int[] expected = shape == "filter" ? [10] : [7, 10];
+
+        await Assert.That(unlinkedBefore).IsTrue();
+        await Assert.That(unlinkedAfter).IsTrue();
+        await Assert.That(linksOfThePlainStream).IsEqualTo(0);
+        await Assert.That(got).IsEquivalentTo(expected: expected, ordering: CollectionOrdering.Matching);
+    }
+
     private static bool IsUnlinked<T>(Stream<T> s) => ((DemandStreamNode<T>)s.Node).IsUnlinked;
 
     private static int Sum(Maybe<int> a, Maybe<int> b, Maybe<int> c) =>
