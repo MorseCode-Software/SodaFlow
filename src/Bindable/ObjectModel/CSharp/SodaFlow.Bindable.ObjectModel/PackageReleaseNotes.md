@@ -13,6 +13,10 @@ failed. Also in that release, a refresh, a two-way write, or a command that a ne
 transaction that then fails is no longer lost, and a command disposed before its deferred send no longer fires. That
 package's notes have the details of each.
 
+Fixed, through SodaFlow.Bindable.ObjectModel.Core 5.0.0: with BindingScheduler.Immediate, a chain of more than 32
+notifications whose handlers each send no longer throws DeferredChainLimitException. A notification caused by a send in
+a handler now arrives after that handler returns, as on a dispatcher. That package's notes have the details.
+
 Added: a BindableFactory constructor that also takes a handler of failed writes, an Action<BindableWriteFailure>. A
 two-way value from that factory gives a write that the graph threw on to the handler, on the binding thread, instead of
 throwing it there, so an application can report it and carry on. By then the graph has discarded the failed transaction

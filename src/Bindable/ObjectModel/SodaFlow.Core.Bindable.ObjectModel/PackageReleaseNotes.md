@@ -148,6 +148,20 @@ command sends when it is disposed. BindableRefreshBenchmarks, one update deliver
 in one run: 896 bytes on .NET 10 and 916 on .NET Framework 4.7.2 both times, and 436 ns to 427 and 978 ns to 963, which
 is less than the same code moved against itself in an earlier run.
 
+Fixed: with BindingScheduler.Immediate, a chain of more than 32 notifications whose handlers each send no longer throws
+DeferredChainLimitException. The scheduler ran each notification after the transaction that caused it released its
+lock. A handler that sends, writes a two-way value, or executes a command opened a new transaction inside that run, and
+the notification of that transaction ran inside it again, one level deeper for each hop. SodaFlow.Core 6.0.0 refuses a
+new transaction 32 such levels deep, so the 33rd hop threw, with a message about Transaction.Post, and a view that walks
+pages from PropertyChanged threw at page 33. 4.0.4 ran such a chain to any length. Now a post made while the scheduler
+runs a handler on the same thread waits until that handler returns, and the first run then runs the waiting handlers one
+after another, at one level, as a dispatcher runs its jobs. A chain of any length runs, and the stack does not grow.
+This changes when such a notification arrives: after the handler that caused it returns, and not before the send in that
+handler returns. The notification of a send outside a handler still arrives before that send returns. A handler in the
+chain that throws stops none after it, and the exception comes out of the call that started the chain once they have
+finished, with two or more together in an AggregateException; before, it came out of the send in the handler. A chain
+that never stops now never returns, as on a dispatcher, where before it threw at the 33rd hop.
+
 Requires SodaFlow.Core 6.0.0, which adds the members this release calls. The floor of the dependency is the version of
 SodaFlow.Core the package is built against, so SodaFlow.Core 6.0.0 has to be released first.
 
