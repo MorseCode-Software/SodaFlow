@@ -242,6 +242,16 @@
 
         Resolved in a target rather than a property group so the files are read only when packing,
         and so a project that sets PackageReleaseNotes itself still wins.
+
+        The package gets the newest section of the file only: the text from the first line to the
+        next line that holds a version and nothing else. nuget.org refuses a package whose release
+        notes are longer than 35,000 characters, and `dotnet pack` does not test that. A file that
+        holds each version grows with each release, and the notes of an earlier version are on the
+        page of that version. The last line of the text is a link to the whole file.
+
+        The target fails the pack when the text is longer than that limit. The count has two
+        characters for each line end. A checkout with LF line ends gives one, but the count must
+        not pass in one checkout and fail in a different one.
     -->
     <!--
         Dependencies between these packages are emitted with an upper bound, so that an incompatible
@@ -288,10 +298,30 @@
     <Target Name="SetPackageReleaseNotesFromFile" BeforeTargets="GenerateNuspec">
         <PropertyGroup>
             <_ProjectReleaseNotes>$(MSBuildProjectDirectory)\PackageReleaseNotes.md</_ProjectReleaseNotes>
-
-            <PackageReleaseNotes Condition="'$(PackageReleaseNotes)' == '' And Exists('$(_ProjectReleaseNotes)')">$([System.IO.File]::ReadAllText('$(_ProjectReleaseNotes)'))</PackageReleaseNotes>
-            <PackageReleaseNotes Condition="'$(PackageReleaseNotes)' == ''">https://github.com/MorseCode-Software/SodaFlow/releases</PackageReleaseNotes>
+            <_ReadsReleaseNotesFile Condition="'$(PackageReleaseNotes)' == '' And Exists('$(_ProjectReleaseNotes)')">true</_ReadsReleaseNotesFile>
         </PropertyGroup>
+
+        <PropertyGroup Condition="'$(_ReadsReleaseNotesFile)' == 'true'">
+            <_AllReleaseNotes>$([System.IO.File]::ReadAllText('$(_ProjectReleaseNotes)'))</_AllReleaseNotes>
+
+            <!-- From the start to the next line that is a version only, or to the end of the file. -->
+            <_NewestReleaseNotes>$([System.Text.RegularExpressions.Regex]::Match($(_AllReleaseNotes), `(?sm)\A[^\n]*\n.*?(?=^[0-9]+\.[0-9]+\.[0-9]+[ \t\r]*$|\z)`).Value.TrimEnd())</_NewestReleaseNotes>
+
+            <_ReleaseNotesFileUrl>https://github.com/MorseCode-Software/SodaFlow/blob/main/$([MSBuild]::MakeRelative('$(MSBuildThisFileDirectory)..', '$(_ProjectReleaseNotes)').Replace('\', '/'))</_ReleaseNotesFileUrl>
+
+            <PackageReleaseNotes>$(_NewestReleaseNotes)</PackageReleaseNotes>
+            <PackageReleaseNotes Condition="$(_AllReleaseNotes.TrimEnd().Length) != $(_NewestReleaseNotes.Length)">$(_NewestReleaseNotes)%0A%0AEarlier versions: $(_ReleaseNotesFileUrl)</PackageReleaseNotes>
+        </PropertyGroup>
+
+        <PropertyGroup>
+            <PackageReleaseNotes Condition="'$(PackageReleaseNotes)' == ''">https://github.com/MorseCode-Software/SodaFlow/releases</PackageReleaseNotes>
+
+            <!-- Each line end as two characters: see the comment above this target. -->
+            <_ReleaseNotesLength>$(PackageReleaseNotes.Replace(`%0D%0A`, `%0A`).Replace(`%0A`, `%0D%0A`).Length)</_ReleaseNotesLength>
+        </PropertyGroup>
+
+        <Error Condition="$(_ReleaseNotesLength) &gt; 35000"
+               Text="The release notes of $(PackageId) are $(_ReleaseNotesLength) characters with CRLF line ends, and nuget.org refuses more than 35000. Make the newest section of $(_ProjectReleaseNotes) shorter."/>
     </Target>
 
     <!--
