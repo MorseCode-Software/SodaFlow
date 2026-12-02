@@ -14,6 +14,10 @@ no longer show a value from a transaction that failed. Also in that release, a r
 that a nested message loop delivers into a transaction that then fails is no longer lost, and a command disposed before
 its deferred send no longer fires. That package's notes have the details of each.
 
+Fixed, through SodaFlow.Bindable.ObjectModel.Core 5.0.0: with BindingScheduler.Immediate, a chain of more than 32
+notifications whose handlers each send no longer throws DeferredChainLimitException. A notification caused by a send in
+a handler now arrives after that handler returns, as on a dispatcher. That package's notes have the details.
+
 Added: a net8.0 build, beside the net472, net6.0, and netstandard2.0 builds. It compiles the same source. A project on
 .NET 8 or later now takes it in place of the net6.0 build, and a project on .NET 6 or .NET 7 still takes the net6.0
 build. Unlike the net8.0 builds of the C# packages, it is not marked as compatible with trimming and native AOT. The
