@@ -33,6 +33,8 @@ internal sealed class ListenerAnalyzerTests
 
     private const string ShapesType = "SodaFlow.Analyzers.ListenerShapes.ListenerShapes";
 
+    private const string ProbeType = "SodaFlow.Analyzers.ListenerShapes.Probe";
+
     // The shapes whose listener stops at a collection, and that the rule does not report. Each is
     // an owner that nothing holds, which the rule does not follow.
     private static readonly Dictionary<string, string> Misses =
@@ -175,8 +177,15 @@ internal sealed class ListenerAnalyzerTests
     /// <summary>
     ///     Holds the marks to the runtime. Each shape runs in an optimized build,
     ///     and each method of the shapes gets the full optimization of the JIT at
-    ///     its first call.
+    ///     its first call. A shape that the marks expect to stop returns before the
+    ///     collection. The JIT can keep a local alive to the end of its method. See
+    ///     the comment at the start of the shapes file.
     /// </summary>
+    /// <remarks>
+    ///     Coverage instruments the library, and that changes what the JIT
+    ///     inlines. Thus, CI runs this test a second time without coverage, with
+    ///     the target Test-Listener-Lifetimes.
+    /// </remarks>
     [Test]
     public async Task EachShapeKeepsOrLosesItsListenerAsTheMarksSay()
     {
@@ -192,14 +201,25 @@ internal sealed class ListenerAnalyzerTests
                 .GetType(ShapesType)
             ?? throw new InvalidOperationException("The shapes file has no class ListenerShapes.");
 
+        MethodInfo fire =
+            shapes.Assembly.GetType(ProbeType)?.GetMethod("Fire")
+            ?? throw new InvalidOperationException("The shapes file has no method Probe.Fire.");
+
         SyntaxNode root = await CSharpSyntaxTree.ParseText(source).GetRootAsync();
 
-        HashSet<string> reported =
+        Dictionary<string, string> textOf =
             root.DescendantNodes()
                 .OfType<MethodDeclarationSyntax>()
                 .Where(static method => method.Parent is ClassDeclarationSyntax { Identifier.ValueText: "ListenerShapes" })
-                .Where(static method => method.ToFullString().Contains(value: Mark, comparisonType: StringComparison.Ordinal))
-                .Select(static method => method.Identifier.ValueText)
+                .ToDictionary(
+                    keySelector: static method => method.Identifier.ValueText,
+                    elementSelector: static method => method.ToFullString(),
+                    comparer: StringComparer.Ordinal);
+
+        HashSet<string> reported =
+            textOf
+                .Where(static pair => pair.Value.Contains(value: Mark, comparisonType: StringComparison.Ordinal))
+                .Select(static pair => pair.Key)
                 .ToHashSet(StringComparer.Ordinal);
 
         List<string> mismatches = [];
@@ -209,12 +229,39 @@ internal sealed class ListenerAnalyzerTests
         {
             StreamSink<int> sink = Stream.CreateSink<int>();
             List<int> seen = [];
+            bool expected = !reported.Contains(shape.Name) && !Misses.ContainsKey(shape.Name);
+            bool firesItself = textOf[shape.Name].Contains(value: "Probe.Fire", comparisonType: StringComparison.Ordinal);
+
+            // A shape that fires before it returns can keep its listener because of the JIT, and not because of a
+            // holder. Only a shape whose holder keeps the listener can fire itself.
+            if (firesItself != expected)
+            {
+                mismatches.Add(
+                    $"{shape.Name}: a shape that the marks expect to {(expected ? "live" : "stop")} must "
+                    + $"{(expected ? string.Empty : "not ")}call Probe.Fire.");
+            }
 
             shape.Invoke(obj: null, parameters: [sink, seen]);
             count++;
 
+            if (!firesItself)
+            {
+                // A listener that the test holds shows that the send occurred. Without it, a shape that the marks
+                // expect to stop passes also when nothing sends.
+                List<int> sent = [];
+
+                using (sink.Listen(sent.Add))
+                {
+                    fire.Invoke(obj: null, parameters: [sink]);
+                }
+
+                if (!sent.Contains(1))
+                {
+                    mismatches.Add($"{shape.Name}: the send after the shape did not occur.");
+                }
+            }
+
             bool lives = seen.Contains(1);
-            bool expected = !reported.Contains(shape.Name) && !Misses.ContainsKey(shape.Name);
 
             if (lives != expected)
             {
