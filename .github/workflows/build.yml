@@ -505,7 +505,9 @@ jobs:
     timeout-minutes: 20
 
     permissions:
-      contents: read
+      # Write, for the GitHub Release that the last step makes. Only this job has it: the workflow
+      # default above is read, and the build and the tests never hold a token that can write.
+      contents: write
       # Minting the OIDC token traded for a short-lived nuget.org key. This is what publishing gains
       # from its own job beyond the needs above: the permission lives here, so the build and the
       # tests never hold a token that could mint a key.
@@ -572,3 +574,13 @@ jobs:
         env:
           NUGET_API_KEY: ${{ steps.nuget-login.outputs.NUGET_API_KEY }}
         run: dotnet cake --target=Publish --exclusive --configuration=${{ env.CONFIGURATION }}
+
+      # The GitHub Release of the tag, after nuget.org took the package. Its text is the release notes in
+      # the package that the step above pushed, thus the two cannot differ. A run again finds the
+      # release, and does not fail. See Create-GitHub-Release in build.cake, and "How to release" in
+      # CONTRIBUTING.md. gh is on the runner, and takes the token and the repository from these two.
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: dotnet cake --target=Create-GitHub-Release --exclusive --configuration=${{ env.CONFIGURATION }}

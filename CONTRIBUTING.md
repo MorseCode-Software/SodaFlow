@@ -269,13 +269,16 @@ and indexes a package for some minutes after it accepts the push.
 #### When a tag build fails
 
 The publish job is the last job, and it runs only when the build, the tests with coverage, and the inspection pass.
-Thus, a red run published nothing, and the version is still free.
+Thus, a run that went red before its Publish step published nothing, and the version is still free.
 
 - A red "Verify release order" step lists the packages to release first. Tag them on the same commit, push those tags
   and wait for them as above, and then run the failed jobs again. For a tag that names no package, delete the tag and
   push the right one.
 - A red "Verify dependencies are published" step names each dependency that is not on nuget.org yet. Wait until
   nuget.org lists it, and run the failed jobs again.
+- A red "Create GitHub Release" step comes after the push: the package is on nuget.org, and only its GitHub Release
+  is missing. Run the failed jobs again. Publish skips the version that nuget.org already has, and the step makes the
+  release.
 - A red build, test, or inspection means that the commit needs a fix. Fix it on `main`, and move only the tags that did
   not publish: delete each one from GitHub and from your clone, tag the new commit, and push again in order. A tag that
   published stays where it is, and its fix goes into the next version of that package. `Verify-Release-Order` checks
@@ -297,8 +300,31 @@ has.
   a line of its own. The pack takes the notes from the first line of the file to the next line that holds only a
   version.
 
-A release makes no GitHub Release, and there is none to create. Each package takes its notes from its own
-`PackageReleaseNotes.md`, and no package links to a release page.
+#### GitHub Releases
+
+The publish job makes a GitHub Release for each tag, after nuget.org takes the package, so a release needs no step by
+hand. The title is the package and its version, such as `SodaFlow.Core 6.0.0`, and the text is the release notes in the
+package that the job pushed. A version with a prerelease label makes a prerelease. GitHub marks one release "Latest",
+and that is the newest stable release of `SodaFlow`, the package that a new user installs. The releases of the other
+packages are not marked, because each package releases on its own schedule. A stable release of `SodaFlow` takes the
+mark only when its version is higher than that of the release that has it, so a patch of an earlier major leaves the
+mark on the later major. If someone has moved the mark to a release of another package, the next release of
+`SodaFlow` takes it back.
+
+The tags from before the job made releases get theirs one time, from `Backfill-GitHub-Releases`. Run it on a clone of
+`main` with every tag fetched and `gh` logged in with write access to the repository:
+
+```bash
+git fetch --tags origin
+dotnet cake --target=Backfill-GitHub-Releases --exclusive
+dotnet cake --target=Backfill-GitHub-Releases --exclusive --create=true
+```
+
+The first run makes nothing. It lists each release that it would make, with its title, its kind, and the length of its
+text, and the tags that would get no release. The text of each release is the section of its version in the
+`PackageReleaseNotes.md` of its package, found as the pack finds the newest section. A tag whose version has no
+section gets no release. The second run makes the releases, in the order of the dates of their tags, and skips a tag
+that already has its release, so a run again does no harm.
 
 #### The publish job between releases
 
