@@ -225,6 +225,28 @@ Task("Test")
     }
 });
 
+Task("Test-Listener-Lifetimes")
+    .Description("Runs the test that holds rule SF2001 to the runtime, without coverage.")
+    .IsDependentOn("Build")
+    .Does(() =>
+{
+    // Test runs this test also, but with coverage. Coverage instruments the library, and that
+    // changes what the JIT inlines. An application runs the library with no instrumentation. Thus,
+    // this target runs the test again as an application does. Before, only the run with coverage
+    // occurred, and a defect of the test that only the other run shows stayed hidden (B76).
+    DotNetTest(
+        File("./src/Analyzers/SodaFlow.Analyzers.Tests/SodaFlow.Analyzers.Tests.csproj"),
+        new DotNetTestSettings
+        {
+            Configuration = configuration,
+            NoBuild = true,
+            ArgumentCustomization = args => args
+                .Append("--")
+                .Append("--treenode-filter")
+                .AppendQuoted("/*/*/ListenerAnalyzerTests/EachShapeKeepsOrLosesItsListenerAsTheMarksSay"),
+        });
+});
+
 Task("Pack")
     .Description("Packs every publishable project.")
     .IsDependentOn("Test")
@@ -1019,8 +1041,9 @@ Task("Publish")
 // inspection fails the build, and leaving the packages and the coverage from the run behind is
 // worth more than failing a few seconds earlier.
 Task("Default")
-    .Description("Restore, build, test with coverage, pack, and inspect.")
+    .Description("Restore, build, test with coverage, pack, test the listener lifetimes without coverage, and inspect.")
     .IsDependentOn("Pack")
+    .IsDependentOn("Test-Listener-Lifetimes")
     .IsDependentOn("Inspect-Code");
 
 RunTarget(target);

@@ -194,6 +194,11 @@ jobs:
       - name: Test
         run: dotnet cake --target=Test --exclusive --configuration=${{ env.CONFIGURATION }}
 
+      # The same test of the listener rule as in Test, but without coverage, which is how an
+      # application runs the library. See the target in build.cake for the reason (B76).
+      - name: Test listener lifetimes without coverage
+        run: dotnet cake --target=Test-Listener-Lifetimes --exclusive --configuration=${{ env.CONFIGURATION }}
+
       # Test reporting is NOT here - it is test-report.yml, and this step is the half of it that
       # this workflow can do.
       #
