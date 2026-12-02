@@ -18,6 +18,9 @@ public class BindableFactory : IBindableFactory
 {
     private readonly IBindingScheduler bindingScheduler;
 
+    // Null keeps the throw of a write that failed on the binding thread.
+    private readonly Action<BindableWriteFailure>? handleWriteFailure;
+
     /// <summary>
     ///     Creates an instance that builds bindable objects with the given scheduler.
     /// </summary>
@@ -34,6 +37,43 @@ public class BindableFactory : IBindableFactory
     public BindableFactory(IBindingScheduler bindingScheduler) =>
         this.bindingScheduler = bindingScheduler ?? throw new ArgumentNullException(nameof(bindingScheduler));
 
+    /// <summary>
+    ///     Creates an instance that builds bindable objects with the given scheduler,
+    ///     and gives each write that failed in a two-way value to a handler.
+    /// </summary>
+    /// <param name="bindingScheduler">
+    ///     Moves notifications to the binding thread. See
+    ///     <see cref="BindableFactory(IBindingScheduler)" />.
+    /// </param>
+    /// <param name="handleWriteFailure">
+    ///     Gets each write from the view that the graph threw on, on the binding
+    ///     thread. When it returns, the application continues. When it throws, the
+    ///     exception goes to the binding thread, as with no handler.
+    /// </param>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="bindingScheduler" /> or
+    ///     <paramref name="handleWriteFailure" /> is null.
+    /// </exception>
+    /// <remarks>
+    ///     <para>
+    ///         Without a handler, the scheduler throws a write that failed on the binding
+    ///         thread. On a dispatcher, the exception then goes to the
+    ///         unhandled-exception event, with each other throw. This handler gets only
+    ///         the writes that failed, and the graph is in a correct state for each
+    ///         of them. See <see cref="BindableWriteFailure" />.
+    ///     </para>
+    ///     <para>
+    ///         A throw from a handler of <c>PropertyChanged</c> or
+    ///         <c>CanExecuteChanged</c> does not come here. It goes to the binding
+    ///         thread as usual.
+    ///     </para>
+    /// </remarks>
+    public BindableFactory(IBindingScheduler bindingScheduler, Action<BindableWriteFailure> handleWriteFailure)
+    {
+        this.bindingScheduler = bindingScheduler ?? throw new ArgumentNullException(nameof(bindingScheduler));
+        this.handleWriteFailure = handleWriteFailure ?? throw new ArgumentNullException(nameof(handleWriteFailure));
+    }
+
     /// <inheritdoc />
     public IOneWayBindableValue<T> CreateOneWay<T>(Cell<T> cell, IEqualityComparer<T>? comparer = null) =>
         cell.ToOneWayImpl(scheduler: this.bindingScheduler, comparer: comparer);
@@ -43,11 +83,18 @@ public class BindableFactory : IBindableFactory
         Cell<T> cell,
         StreamSink<T> editsStreamSink,
         IEqualityComparer<T>? comparer = null) =>
-        cell.ToTwoWayImpl(editsStreamSink: editsStreamSink, scheduler: this.bindingScheduler, comparer: comparer);
+        cell.ToTwoWayImpl(
+            editsStreamSink: editsStreamSink,
+            scheduler: this.bindingScheduler,
+            comparer: comparer,
+            handleWriteFailure: this.handleWriteFailure);
 
     /// <inheritdoc />
     public ITwoWayBindableValue<T> CreateTwoWay<T>(CellSink<T> sink, IEqualityComparer<T>? comparer = null) =>
-        sink.ToTwoWayImpl(scheduler: this.bindingScheduler, comparer: comparer);
+        sink.ToTwoWayImpl(
+            scheduler: this.bindingScheduler,
+            comparer: comparer,
+            handleWriteFailure: this.handleWriteFailure);
 
     /// <inheritdoc />
     public IBindableAction<T> CreateBindableAction<T>(

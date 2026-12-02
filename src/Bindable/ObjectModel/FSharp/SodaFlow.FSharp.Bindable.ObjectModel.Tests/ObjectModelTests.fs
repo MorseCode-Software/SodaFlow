@@ -163,6 +163,42 @@ type ``Object Model Tests``() =
         }
 
     [<Test>]
+    member _.``each two way value gets the handler of failed writes of the factory``() =
+        task {
+            let defect = System.InvalidOperationException("The graph refused the value.")
+            let failures = List<BindableWriteFailure>()
+
+            let factory =
+                BindableFactory(BindingScheduler.Immediate, failures.Add) :> IBindableFactory
+
+            let edits = sinkS<int> ()
+
+            let accepted =
+                edits |> mapS (fun v -> if v < 0 then raise defect else v) |> holdS 0
+
+            use fromEdits = factory.ToTwoWay(accepted, edits)
+            let sink = sinkC 0
+
+            // The listener keeps the map linked, thus a send into the sink runs it.
+            use _ = sink |> mapC (fun v -> if v < 0 then raise defect else v) |> listenC ignore
+            use fromSink = factory.ToTwoWay sink
+            fromEdits.Value <- -1
+            fromSink.Value <- -2
+            do! Expect.Sequence([ box -1; box -2 ], failures |> Seq.map (fun failure -> failure.Value))
+            do! Expect.Same(defect, failures[0].Exception)
+            do! Expect.Equal(0, fromEdits.Value)
+        }
+
+    [<Test>]
+    member _.``the factory rejects a null handler of failed writes``() =
+        task {
+            do!
+                Expect.Throws<System.ArgumentNullException>(fun () ->
+                    BindableFactory(BindingScheduler.Immediate, Unchecked.defaultof<BindableWriteFailure -> unit>)
+                    |> ignore)
+        }
+
+    [<Test>]
     member _.``the factory rejects a null scheduler``() =
         task {
             do!
