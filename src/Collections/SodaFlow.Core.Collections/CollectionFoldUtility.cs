@@ -82,9 +82,9 @@ internal static class CollectionFoldUtility
         // items that the collection holds. A view gives its own items here: the States of a
         // scoped snapshot hold the keys of that view alone. The sample is lazy, as each other
         // reader of the snapshot is. The store of a root that a cell seeds gets its first items
-        // at the close of the transaction that builds it. An early read takes the value of the
-        // cell from before that transaction, and keeps it as the content of the collection. With
-        // a loop, an early read throws, because the cell has no value yet.
+        // at the close of the transaction that builds it. A read before that close takes the value
+        // of the cell from before that transaction, and keeps it as the content of the collection.
+        // With a loop, a read before that close throws, because the cell has no value at that time.
         LazySample<TAccumulate> initial =
             collection.SnapshotCell.SampleLazyMapped(
                 trans: trans,

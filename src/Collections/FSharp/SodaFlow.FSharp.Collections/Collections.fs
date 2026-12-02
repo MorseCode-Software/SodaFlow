@@ -970,6 +970,14 @@ let map (project: 'TKey -> 'TResult) (collection: ReactiveCollection<'TKey, 'TId
 ///     object from the screen. <c>onEvicted</c> is the position to release the resources of a
 ///     projected object. A disposal of the result releases the objects that this code holds, and
 ///     an eviction never reaches those.
+///     <para>
+///         <c>onEvicted</c> runs after the transaction that removed the object, when the items no
+///         longer hold the object and no transaction is open. Thus, it can send, and each send is a
+///         transaction of its own. A transaction that fails removes no object that the items hold.
+///         A call that throws does not fail the transaction that removed the object, and does not
+///         stop the calls after it. The exception comes out of the call that opened that
+///         transaction, after the commit.
+///     </para>
 /// </remarks>
 /// <param name="retainedBeyondTheView">The number of keys that left to keep objects for.</param>
 /// <param name="onEvicted">This receives an object whose key this code removed.</param>

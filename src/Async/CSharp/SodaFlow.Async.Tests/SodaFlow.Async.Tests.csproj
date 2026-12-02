@@ -55,6 +55,7 @@
         <Compile Include="..\..\..\TestUnobservedTaskExceptions.cs" Link="TestUnobservedTaskExceptions.cs"/>
         <Compile Include="..\..\..\TestWrapperMethods.cs" Link="TestWrapperMethods.cs"/>
         <Compile Include="AsyncConcurrencyStrategyTests.cs"/>
+        <Compile Include="MapAsyncDepthTests.cs"/>
         <Compile Include="MapAsyncExtensionsTests.cs"/>
         <Compile Include="TestUtil.cs"/>
         <Compile Include="WrapperInliningTests.cs"/>
