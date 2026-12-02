@@ -65,6 +65,13 @@ the sends made before the throw are discarded. Before, they committed: a cell si
 held 5; now it keeps its value from before the call. Code that relied on that has to send before the code that can
 throw, in a transaction of its own.
 
+BREAKING: BehaviorSink.createWithCoalesce and sinkWithCoalesceB take the coalesce as an F# function, 'a -> 'a -> 'a, as
+StreamSink.createWithCoalesce, CellStreamSink.createWithCoalesce, CellSink.createWithCoalesce, and their shorthands
+already did. Before, they took a System.Func<'a, 'a, 'a>, so the call that the other three teach,
+BehaviorSink.createWithCoalesce 0 (fun a b -> a + b), did not compile, and F# gave error FS0002, which does not name the
+cause. A caller that passed a Func now passes the function itself: write (fun a b -> a + b) in place of
+Func<int, int, int>(fun a b -> a + b), or (fun a b -> f.Invoke(a, b)) where f is a Func that you already hold.
+
 Added: a constructor on SecondsTimerSystem, SystemClockTimerSystem, and UtcClockTimerSystem that takes a TimeSpan
 resolution, as in the C# package. The clock rounds every reading down to a multiple of it, so a reading inside the step
 of the last one leaves Time as it is and the transaction skips the update and its listeners. An alarm fires in the first
@@ -250,13 +257,6 @@ inline them. Stream.listenOnceAsync reaches an internal member and now carries i
 compiler does inline a small function that reaches a member its caller cannot see, and the caller then throws
 MethodAccessException; listenOnceAsync worked without the attribute only because it is too large to inline. The
 attribute is what prevents that. The behavior of each function does not change.
-
-BREAKING: BehaviorSink.createWithCoalesce and sinkWithCoalesceB take the coalesce as an F# function, 'a -> 'a -> 'a, as
-StreamSink.createWithCoalesce, CellStreamSink.createWithCoalesce, CellSink.createWithCoalesce, and their shorthands
-already did. Before, they took a System.Func<'a, 'a, 'a>, so the call that the other three teach,
-BehaviorSink.createWithCoalesce 0 (fun a b -> a + b), did not compile, and F# gave error FS0002, which does not name the
-cause. A caller that passed a Func now passes the function itself: write (fun a b -> a + b) in place of
-Func<int, int, int>(fun a b -> a + b), or (fun a b -> f.Invoke(a, b)) where f is a Func that you already hold.
 
 Added: a net8.0 build, beside the net472, net6.0, and netstandard2.0 builds. It compiles the same source. A project on
 .NET 8 or later now takes it in place of the net6.0 build, and a project on .NET 6 or .NET 7 still takes the net6.0
