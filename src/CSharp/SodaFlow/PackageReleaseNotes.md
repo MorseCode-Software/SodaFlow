@@ -118,7 +118,7 @@ TimerSchedulingBenchmarks, with 1,000 timers waiting: setting a timer and cancel
 BREAKING: the parameters of the C# wrapper are words, where they were the single letters that came from Sodium. A
 call that names an argument must use the new name. A call that passes its arguments by position does not change. A
 stream, cell, or behavior is stream, cell, or behavior, a sink is streamSink, cellSink, or behaviorSink, and a looped
-value is loopedStream, loopedCell, or loopedBehavior. A second or a numbered one keeps its number: stream2, cell1 to
+value is streamLoop, cellLoop, or behaviorLoop. A second or a numbered one keeps its number: stream2, cell1 to
 cell8, and behavior1 to behavior8. A list of them is streams, cells, or behaviors. The value of Send is value, the
 deadline of At is deadline, and the function of Apply is functionCell or functionBehavior. The f of a function and the
 names that were already words do not change. Thus, total.Lift(c2: rate, f: ...) is now total.Lift(cell2: rate, f: ...),
