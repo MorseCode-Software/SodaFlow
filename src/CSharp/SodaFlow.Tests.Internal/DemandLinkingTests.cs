@@ -1403,6 +1403,98 @@ public sealed class DemandLinkingTests
         await Assert.That(got).IsEquivalentTo(expected: expected, ordering: CollectionOrdering.Matching);
     }
 
+    // An operator with a demand node links to its input and attaches that link in one transaction.
+    // A send on a different thread between the two unlinks the node before it has an attached link.
+    // The node then stays linked with no listener. The node throws if it attaches with no
+    // transaction open. Thus, this test fails for each operator that links and attaches in two
+    // transactions. Each Snapshot reaches a different overload of SnapshotImpl.
+    [Test]
+    [Arguments("Map", 20)]
+    [Arguments("MapTo", 7)]
+    [Arguments("Filter", 2)]
+    [Arguments("FilterSome", 2)]
+    [Arguments("Choose", 3)]
+    [Arguments("Gate", 2)]
+    [Arguments("Snapshot", 1)]
+    [Arguments("Snapshot1", 3)]
+    [Arguments("Snapshot2", 4)]
+    [Arguments("Snapshot3", 5)]
+    [Arguments("Snapshot4", 6)]
+    [Arguments("Snapshot5", 7)]
+    [Arguments("Snapshot6", 8)]
+    [Arguments("Snapshot7", 9)]
+    [Arguments("Snapshot8", 10)]
+    public async Task AnOperatorWithADemandNodeLinksAndAttachesInOneTransaction(string op, int expected)
+    {
+        StreamSink<int> s = Stream.CreateSink<int>();
+        CellSink<int> c = Cell.CreateSink(1);
+        CellSink<bool> open = Cell.CreateSink(true);
+        bool transactionOpen = Transaction.IsActive();
+
+        Stream<int> built = op switch
+        {
+            "Map" => s.Map(static x => x * 10),
+            "MapTo" => s.MapTo(7),
+            "Filter" => s.Filter(static x => x > 0),
+            "FilterSome" => s.Map(Maybe.Some).FilterSome(),
+            "Choose" => s.Choose(static x => Maybe.Some(x + 1)),
+            "Gate" => s.Gate(open),
+            "Snapshot" => s.Snapshot(c),
+            "Snapshot1" => s.Snapshot(c: c, f: static (x, v1) => x + v1),
+            "Snapshot2" => s.Snapshot(c1: c, c2: c, f: static (x, v1, v2) => x + v1 + v2),
+            "Snapshot3" => s.Snapshot(c1: c, c2: c, c3: c, f: static (x, v1, v2, v3) => x + v1 + v2 + v3),
+            "Snapshot4" => s.Snapshot(
+                c1: c,
+                c2: c,
+                c3: c,
+                c4: c,
+                f: static (x, v1, v2, v3, v4) => x + v1 + v2 + v3 + v4),
+            "Snapshot5" => s.Snapshot(
+                c1: c,
+                c2: c,
+                c3: c,
+                c4: c,
+                c5: c,
+                f: static (x, v1, v2, v3, v4, v5) => x + v1 + v2 + v3 + v4 + v5),
+            "Snapshot6" => s.Snapshot(
+                c1: c,
+                c2: c,
+                c3: c,
+                c4: c,
+                c5: c,
+                c6: c,
+                f: static (x, v1, v2, v3, v4, v5, v6) => x + v1 + v2 + v3 + v4 + v5 + v6),
+            "Snapshot7" => s.Snapshot(
+                c1: c,
+                c2: c,
+                c3: c,
+                c4: c,
+                c5: c,
+                c6: c,
+                c7: c,
+                f: static (x, v1, v2, v3, v4, v5, v6, v7) => x + v1 + v2 + v3 + v4 + v5 + v6 + v7),
+            "Snapshot8" => s.Snapshot(
+                c1: c,
+                c2: c,
+                c3: c,
+                c4: c,
+                c5: c,
+                c6: c,
+                c7: c,
+                c8: c,
+                f: static (x, v1, v2, v3, v4, v5, v6, v7, v8) => x + v1 + v2 + v3 + v4 + v5 + v6 + v7 + v8),
+            _ => throw new ArgumentOutOfRangeException(paramName: nameof(op))
+        };
+
+        List<int> got = [];
+        IListener listener = built.Listen(got.Add);
+        s.Send(2);
+        listener.Dispose();
+
+        await Assert.That(transactionOpen).IsFalse();
+        await Assert.That(got).IsEquivalentTo(expected: [expected], ordering: CollectionOrdering.Matching);
+    }
+
     private static bool IsUnlinked<T>(Stream<T> s) => ((DemandStreamNode<T>)s.Node).IsUnlinked;
 
     private static int Sum(Maybe<int> a, Maybe<int> b, Maybe<int> c) =>
