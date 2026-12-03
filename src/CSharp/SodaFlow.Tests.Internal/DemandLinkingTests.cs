@@ -1326,7 +1326,7 @@ public sealed class DemandLinkingTests
 
         Cell<int> derived =
             shape == "lift"
-                ? source.Lift(c2: other, f: static (x, y) => 100 / x + y)
+                ? source.Lift(cell2: other, f: static (x, y) => 100 / x + y)
                 : source.Map(static x => 100 / x);
 
         Func<Action<int>, IListener> listen =
