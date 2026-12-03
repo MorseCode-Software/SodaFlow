@@ -298,7 +298,7 @@ internal sealed class MappedItemCache<TKey, TResult> : ILastAction
 
     // The transaction of the projection committed, thus its list is the list of the items. The cache
     // now follows that list.
-    void ILastAction.Commit()
+    void ILastAction.Commit(TransactionInternal trans)
     {
         HashSet<TKey>? view = this.pendingView;
         List<TKey>? built = this.pendingBuilt;
@@ -343,7 +343,7 @@ internal sealed class MappedItemCache<TKey, TResult> : ILastAction
     // cache keeps each object of that list. The objects that the transaction built are in no list.
     // They go to the keys that left. Thus, a projection after this can use them again, and the limit
     // on those keys evicts each one that it does not keep.
-    void ILastAction.Discard()
+    void ILastAction.Discard(TransactionInternal trans)
     {
         List<TKey>? built = this.pendingBuilt;
 

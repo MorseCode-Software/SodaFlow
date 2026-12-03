@@ -19,8 +19,7 @@ internal static class OperationalInternal
     {
         Stream<T> @out = new(s.KeepListenersAlive);
 
-        return @out.UnsafeAttachListener(
-            s.Listen(target: new Node<T>(), action: new SplitAction<T, TCollection>(@out)));
+        return s.LinkAndAttach(@out: @out, target: new Node<T>(), action: new SplitAction<T, TCollection>(@out));
     }
 
     private sealed class SplitAction<T, TCollection>(in Stream<T> @out) : StreamAction<TCollection>
