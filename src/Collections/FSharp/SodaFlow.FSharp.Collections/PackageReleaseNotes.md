@@ -71,6 +71,11 @@ FSharp.Core of its own SDK, so on an SDK before .NET 11 the older requirement wa
 a warning, the app built, and the first function that needs FSharp.Core threw FileNotFoundException at run time. A
 project that added a PackageReference Update for FSharp.Core 11.0.100 to get around that can remove it.
 
+Fixed: each dependency on a package of this repository now ends its range before the prereleases of the next major, as
+in [6.0.0, 7.0.0-0), where it ended at the next major, as in [6.0.0, 7.0.0). NuGet sorts a prerelease such as 7.0.0-rc.1
+before 7.0.0, so the old range let a restore take a prerelease of the next major with no warning. Such a restore now
+gives NU1608, as a restore of the next major itself does.
+
 2.0.0
 
 Adds fold, for a total, a count, or an average that follows the collection. It takes select, zero, add, and subtract,
