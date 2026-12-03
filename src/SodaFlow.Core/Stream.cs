@@ -409,20 +409,24 @@ public class Stream<T> : ILastAction
     }
 
     // Links the action of an operator to this stream, and attaches it to the output, in one
-    // transaction. The output has a demand node. A send on a different thread can get to the node
-    // between the link and the attach. It then unlinks the node, but the unlink finds no attached link
-    // to stop, and the node stays linked with no listener. The transaction lock keeps that send out
-    // until the attach is done. See UnsafeAttachListener.
+    // transaction. A send on a different thread can get to the node of the output between the link and
+    // the attach. A demand node then unlinks, but the unlink finds no attached link to stop, and the
+    // node stays linked with no listener. The transaction lock keeps that send out until the attach is
+    // done. See UnsafeAttachListener.
     internal Stream<TResult> LinkAndAttach<TResult>(Stream<TResult> @out, StreamAction<T> action) =>
+        this.LinkAndAttach(@out: @out, target: @out.Node, action: action);
+
+    // The same, for an operator whose link goes to a node that is not the node of the output.
+    internal Stream<TResult> LinkAndAttach<TResult>(Stream<TResult> @out, Node target, StreamAction<T> action) =>
         TransactionInternal.Apply(
             code: static (trans, _, state) =>
                 state.Out.UnsafeAttachListener(
                     state.Self.Listen(
-                        target: state.Out.Node,
+                        target: state.Target,
                         trans: trans,
                         action: state.Action,
                         suppressEarlierFirings: false)),
-            state: (Self: this, Out: @out, Action: action));
+            state: (Self: this, Out: @out, Target: target, Action: action));
 
     internal Stream<TResult> MapImpl<TResult>(Func<T, TResult> f)
     {
@@ -1294,7 +1298,7 @@ public class Stream<T> : ILastAction
     {
         Stream<T> @out = new(this.KeepListenersAlive);
 
-        return @out.UnsafeAttachListener(this.Listen(target: @out.Node, action: new OnceAction(@out)));
+        return this.LinkAndAttach(@out: @out, action: new OnceAction(@out));
     }
 
     // This method is not thread-safe. One of these two conditions must be applicable:
