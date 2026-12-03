@@ -1644,7 +1644,7 @@ public sealed class GarbageCollectionTests
             CellSink<int> b = Cell.CreateSink(2);
             first = a.Updates();
             second = b.Updates();
-            between = a.Lift(c2: b, f: static (x, y) => x + y).Updates();
+            between = a.Lift(cell2: b, f: static (x, y) => x + y).Updates();
             kept.AddRange([a, b]);
         }
 
