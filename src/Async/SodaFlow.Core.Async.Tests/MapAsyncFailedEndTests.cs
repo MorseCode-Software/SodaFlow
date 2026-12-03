@@ -48,7 +48,7 @@ public sealed class MapAsyncFailedEndTests
         pipeline.FailTheEndOfOne();
 
         pipeline.Failing = false;
-        pipeline.Source.Send(2);
+        pipeline.SourceStreamSink.Send(2);
 
         TestUtil.WaitUntil(() => pipeline.Operation.HasStarted(2));
 
@@ -63,7 +63,7 @@ public sealed class MapAsyncFailedEndTests
     {
         using Pipeline pipeline = new(AsyncConcurrencyStrategyFactory.Parallel(0));
 
-        pipeline.Source.Send(2);
+        pipeline.SourceStreamSink.Send(2);
         pipeline.FailTheEndOfOne();
 
         pipeline.Failing = false;
@@ -84,7 +84,7 @@ public sealed class MapAsyncFailedEndTests
         pipeline.FailTheEndOfOne();
 
         pipeline.Failing = false;
-        pipeline.CancelAll.Send(UnitInternal.Value);
+        pipeline.CancelAllStreamSink.Send(UnitInternal.Value);
 
         TestUtil.WaitUntil(() => pipeline.Status.Items.Sample().Count == 0);
 
@@ -102,7 +102,7 @@ public sealed class MapAsyncFailedEndTests
 
         for (int value = 2; value <= 6; value++)
         {
-            pipeline.Source.Send(value);
+            pipeline.SourceStreamSink.Send(value);
         }
 
         TestUtil.WaitUntil(() => pipeline.Operation.HasStarted(6));
@@ -132,7 +132,7 @@ public sealed class MapAsyncFailedEndTests
         await Assert.That(pipeline.Unhandled.Count).IsEqualTo(2);
 
         pipeline.Failing = false;
-        pipeline.Source.Send(2);
+        pipeline.SourceStreamSink.Send(2);
 
         await Assert.That(pipeline.Status.Items.Sample().Count).IsEqualTo(1);
         await Assert.That(pipeline.Unhandled.Count).IsEqualTo(2);
@@ -150,23 +150,23 @@ public sealed class MapAsyncFailedEndTests
 
         public Pipeline(AsyncConcurrencyStrategyBase<int> strategy, bool cancelOnDispose = true)
         {
-            StreamSink<int> results = Stream.CreateSink<int>();
-            StreamSink<Exception> errors = Stream.CreateSink<Exception>();
+            StreamSink<int> resultsStreamSink = Stream.CreateSink<int>();
+            StreamSink<Exception> errorsStreamSink = Stream.CreateSink<Exception>();
 
             this.Status =
-                this.Source.MapAsyncImpl(
-                    results: results,
-                    errors: errors,
+                this.SourceStreamSink.MapAsyncImpl(
+                    results: resultsStreamSink,
+                    errors: errorsStreamSink,
                     handleException: this.Unhandled.Enqueue,
                     createDeliveryException: TestDeliveryException.Create,
                     operation: this.Operation.Operation,
                     strategy: strategy,
                     inputConverter: static v => v,
-                    cancelAll: this.CancelAll,
+                    cancelAll: this.CancelAllStreamSink,
                     cancelOnDispose: cancelOnDispose);
 
-            this.resultsListener = results.Listen(this.Results.Enqueue);
-            this.errorsListener = errors.Listen(this.Reported.Enqueue);
+            this.resultsListener = resultsStreamSink.Listen(this.Results.Enqueue);
+            this.errorsListener = errorsStreamSink.Listen(this.Reported.Enqueue);
 
             this.itemsListener =
                 this.Status.Items.Updates()
@@ -180,9 +180,9 @@ public sealed class MapAsyncFailedEndTests
                     });
         }
 
-        public StreamSink<int> Source { get; } = Stream.CreateSink<int>();
+        public StreamSink<int> SourceStreamSink { get; } = Stream.CreateSink<int>();
 
-        public StreamSink<UnitInternal> CancelAll { get; } = Stream.CreateSink<UnitInternal>();
+        public StreamSink<UnitInternal> CancelAllStreamSink { get; } = Stream.CreateSink<UnitInternal>();
 
         public ControlledOperation<int, int> Operation { get; } = new();
 
@@ -203,7 +203,7 @@ public sealed class MapAsyncFailedEndTests
         // Failing stays true after this.
         public void FailTheEndOfOne()
         {
-            this.Source.Send(1);
+            this.SourceStreamSink.Send(1);
             TestUtil.WaitUntil(() => this.Operation.HasStarted(1));
 
             this.Failing = true;
