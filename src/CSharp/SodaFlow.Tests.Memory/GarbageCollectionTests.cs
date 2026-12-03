@@ -1563,6 +1563,110 @@ public sealed class GarbageCollectionTests
         return sum.Updates().Listen(received.Add);
     }
 
+    // Release keeps the stopped links in the fields of the node, and each link holds its source
+    // node. Thus, a live object that gets to a released node also keeps its inputs alive. A node below
+    // links to its source node, but the action of that link holds the source stream. Thus, the source
+    // is not released while a stream below lives. After the stream below goes, the sweep releases
+    // the nodes, and no part of the graph stays alive. When the test keeps the inputs, the release
+    // removes the links from the inputs, thus the inputs do not keep the released nodes.
+    [Test]
+    [Arguments("merge", false)]
+    [Arguments("merge", true)]
+    [Arguments("lift", false)]
+    [Arguments("lift", true)]
+    public async Task AReleasedNodeKeepsNoPartOfTheGraphAlive(string shape, bool keepTheInputs)
+    {
+        string[] names =
+        [
+            "the stream between", "the node between", "the node below", "the first input",
+            "the node of the first input", "the second input", "the node of the second input"
+        ];
+
+        // The first object is the stream below, and the inputs come after it.
+        (List<object> kept, WeakReference[] graph) = CreateAStreamBelowAMergeOrALift(shape);
+
+        Collect();
+        StreamListenerManager.Sweep();
+        Collect();
+
+        string[] aliveWithBelow = Alive(graph: graph, names: names);
+
+        kept.RemoveAt(0);
+
+        // When the test keeps the inputs, it watches only the stream between and the nodes of the
+        // two streams that it dropped. The first three names are those.
+        WeakReference[] watched = keepTheInputs ? [.. graph.Take(3)] : graph;
+
+        if (!keepTheInputs)
+        {
+            kept.Clear();
+        }
+
+        for (int attempt = 0; attempt < 100 && watched.Any(static w => w.IsAlive); attempt++)
+        {
+            Collect();
+            StreamListenerManager.Sweep();
+            await Task.Delay(millisecondsDelay: 10, cancellationToken: CancellationToken.None);
+            Collect();
+        }
+
+        string[] aliveAfter = Alive(graph: watched, names: names);
+
+        GC.KeepAlive(kept);
+
+        await Assert.That(aliveWithBelow)
+            .IsEquivalentTo(expected: names, ordering: CollectionOrdering.Matching)
+            .Because("the stream below holds the stream between, and that stream holds its inputs");
+
+        await Assert.That(aliveAfter).IsEmpty().Because("nothing should hold a released node");
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static (List<object> Kept, WeakReference[] Graph) CreateAStreamBelowAMergeOrALift(string shape)
+    {
+        Stream<int> first;
+        Stream<int> second;
+        Stream<int> between;
+        List<object> kept = [];
+
+        if (shape == "merge")
+        {
+            StreamSink<int> a = Stream.CreateSink<int>();
+            StreamSink<int> b = Stream.CreateSink<int>();
+            first = a;
+            second = b;
+            between = a.OrElse(b);
+            kept.AddRange([a, b]);
+        }
+        else
+        {
+            CellSink<int> a = Cell.CreateSink(1);
+            CellSink<int> b = Cell.CreateSink(2);
+            first = a.Updates();
+            second = b.Updates();
+            between = a.Lift(c2: b, f: static (x, y) => x + y).Updates();
+            kept.AddRange([a, b]);
+        }
+
+        Stream<int> below = between.Map(static v => v + 1);
+
+        kept.Insert(index: 0, item: below);
+
+        return (kept,
+        [
+            new WeakReference(between),
+            new WeakReference(between.Node),
+            new WeakReference(below.Node),
+            new WeakReference(first),
+            new WeakReference(first.Node),
+            new WeakReference(second),
+            new WeakReference(second.Node)
+        ]);
+    }
+
+    private static string[] Alive(IEnumerable<WeakReference> graph, IEnumerable<string> names) =>
+        [.. graph.Zip(second: names, resultSelector: static (g, n) => g.IsAlive ? n : null).OfType<string>()];
+
     private static void Collect()
     {
         // Each generation, and a finalizer step in between. Stream has no finalizer. This said it

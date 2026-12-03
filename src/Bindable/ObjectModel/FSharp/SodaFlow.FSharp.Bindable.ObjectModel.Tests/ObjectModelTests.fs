@@ -35,6 +35,11 @@ let private executeThenDisable (command: ICommand) (parameter: obj) (enabled: Ce
         command.Execute parameter
         enabled |> sendC false)
 
+/// Calls CreateBindableAction from a function that is generic in 'T, as a helper of an application
+/// does. The compiler selects the general overload here for each 'T.
+let private fromAGenericFunction<'T> (sink: StreamSink<'T>) : IBindableAction<'T> =
+    immediate.CreateBindableAction sink
+
 /// Makes the cell true, and then calls the command.
 let private enableThenExecute (command: ICommand) (parameter: obj) (enabled: CellSink<bool>) =
     enabled |> sendC true
@@ -160,6 +165,61 @@ type ``Object Model Tests``() =
             executeThenDisable a null enabled
             enableThenExecute a 2 enabled
             do! Expect.Sequence([ Some 2 ], fired)
+        }
+
+    // The general CreateBindableAction compiles for an option sink, and builds the command of
+    // CreateBindableOptionAction for it. Before, it built a command that threw for a null parameter
+    // and for a value of the inner type.
+    [<Test>]
+    member _.``the general action on an option sink is the option command``() =
+        task {
+            let sink = sinkS<int option> ()
+            let fired = List<int option>()
+            use a = immediate.CreateBindableAction sink
+            use _ = a.FiringsStream |> listenS fired.Add
+            a.Execute 1
+            a.Execute(Some 2)
+            a.Execute null
+            do! Expect.Sequence([ Some 1; Some 2; None ], fired)
+        }
+
+    // A function that is generic in 'T calls the general member for each type of sink. The type
+    // of the sink selects the command when the call runs. Before, such a function built a command
+    // that threw for a null parameter. For unit, a view could not run the command at all.
+    [<Test>]
+    member _.``a generic function gets the option command for an option sink``() =
+        task {
+            let sink = sinkS<int option> ()
+            let fired = List<int option>()
+            use a = fromAGenericFunction sink
+            use _ = a.FiringsStream |> listenS fired.Add
+            a.Execute 1
+            a.Execute(Some 2)
+            a.Execute null
+            do! Expect.Sequence([ Some 1; Some 2; None ], fired)
+        }
+
+    [<Test>]
+    member _.``a generic function gets a command that ignores its parameter for a unit sink``() =
+        task {
+            let sink = sinkS<unit> ()
+            let fired = List<unit>()
+            use a = fromAGenericFunction sink
+            use _ = a.FiringsStream |> listenS fired.Add
+            a.Execute null
+            a.Execute 5
+            do! Expect.Equal(2, fired.Count)
+        }
+
+    [<Test>]
+    member _.``a generic function gets a command that carries its parameter for each other sink``() =
+        task {
+            let sink = sinkS<int> ()
+            let fired = List<int>()
+            use a = fromAGenericFunction sink
+            use _ = a.FiringsStream |> listenS fired.Add
+            a.Execute 1
+            do! Expect.Sequence([ 1 ], fired)
         }
 
     [<Test>]

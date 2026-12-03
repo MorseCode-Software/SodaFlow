@@ -4,6 +4,45 @@ open System
 open System.Collections.Generic
 open SodaFlow
 
+// The command of the general CreateBindableAction for each type of sink. A unit and an option are
+// null at run time. A binding gives a null or a value of the inner type as its CommandParameter. A
+// command whose parameter must be a 'T throws for each of those. Thus, a sink of unit gets the
+// command that ignores its parameter. A sink of an option gets the command that accepts a null, a
+// value, or an option.
+//
+// The correct call for an option sink is CreateBindableOptionAction, and for a unit sink the
+// overload with no type parameter. This selection is for a caller that comes to the general member
+// with one of those sinks. That occurs by accident, or from a function that is generic in 'T. Such
+// a function can call no other member. An option has a method with its own name because F# cannot
+// select between an overload for StreamSink<'T> and one for StreamSink<'T option>. It reports
+// FS0041 for a sink of an option.
+module private ActionOfASink =
+    let private optionActionType = typedefof<Bindable.BindableOptionAction<_>>
+
+    let make<'T> (sink: StreamSink<'T>) (isEnabledCell: Cell<bool> option) (scheduler: IBindingScheduler) =
+        let parameterType = typeof<'T>
+
+        if parameterType = typeof<unit> then
+            let command =
+                new Bindable.BindableAction(unbox<StreamSink<unit>> (box sink), isEnabledCell, scheduler)
+
+            unbox<IBindableAction<'T>> (box command)
+        elif
+            parameterType.IsGenericType
+            && parameterType.GetGenericTypeDefinition() = typedefof<option<_>>
+        then
+            // The inner type is known only here, thus reflection makes the command, one time for
+            // each command.
+            let commandType =
+                optionActionType.MakeGenericType(parameterType.GetGenericArguments())
+
+            let command =
+                Activator.CreateInstance(commandType, [| box sink; box isEnabledCell; box scheduler |])
+
+            unbox<IBindableAction<'T>> command
+        else
+            BindableCoreExtensionMethods.ToBindableActionImpl(sink, scheduler, isEnabledCell |> Option.defaultValue null)
+
 type IBindableFactory =
     abstract CreateOneWay<'T> : cell: Cell<'T> * ?comparer: IEqualityComparer<'T> -> IOneWayBindableValue<'T>
 
@@ -12,9 +51,13 @@ type IBindableFactory =
 
     abstract CreateTwoWay<'T> : sink: CellSink<'T> * ?comparer: IEqualityComparer<'T> -> ITwoWayBindableValue<'T>
 
+    /// A command that carries its CommandParameter, which must be a 'T. A sink of an option or of
+    /// unit that comes here gets the command of CreateBindableOptionAction, or a command that ignores
+    /// its parameter. A function that is generic in 'T comes here with each type of sink.
     abstract CreateBindableAction<'T> :
         firingsStreamSink: StreamSink<'T> * ?isEnabledCell: Cell<bool> -> IBindableAction<'T>
 
+    /// A command with no parameter. It ignores its CommandParameter.
     abstract CreateBindableAction: firingsStreamSink: StreamSink<unit> * ?isEnabledCell: Cell<bool> -> IBindableAction
 
     /// A command whose CommandParameter can be null, a 'T, or a 'T option.
@@ -46,12 +89,10 @@ type BindableFactory(scheduler: IBindingScheduler) =
         member this.CreateTwoWay(sink, comparer) =
             BindableCoreExtensionMethods.ToTwoWayImpl(sink, scheduler, comparer |> Option.defaultValue null)
 
-        member this.CreateBindableAction(firingsStreamSink, isEnabledCell: Cell<bool> option) =
-            BindableCoreExtensionMethods.ToBindableActionImpl(
-                firingsStreamSink,
-                scheduler,
-                isEnabledCell |> Option.defaultValue null
-            )
+        member this.CreateBindableAction<'T>
+            (firingsStreamSink: StreamSink<'T>, isEnabledCell: Cell<bool> option)
+            : IBindableAction<'T> =
+            ActionOfASink.make firingsStreamSink isEnabledCell scheduler
 
         member this.CreateBindableAction(firingsStreamSink, isEnabledCell: Cell<bool> option) : IBindableAction =
             new Bindable.BindableAction(firingsStreamSink, isEnabledCell, scheduler)

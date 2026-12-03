@@ -162,10 +162,16 @@ the action is disposed sends nothing, just as a two-way value drops a write that
 it is disposed.
 
 For a `StreamSink<Unit>` the parameterless overload wins overload resolution and yields the
-non-generic `IBindableAction`, whose command ignores its `CommandParameter`. That is the one you
-want: `IBindableAction` is already an `IBindableAction<Unit>`, and the generic form with `Unit`
-would accept only a `Unit` as the parameter, which no binding supplies. A `StreamSink<Maybe<T>>`
-gives a command whose `CommandParameter` can be null, a `T`, or a `Maybe<T>`.
+non-generic `IBindableAction`, whose command ignores its `CommandParameter`. A
+`StreamSink<Maybe<T>>` gives a command whose `CommandParameter` can be null, a `T`, or a
+`Maybe<T>`.
+
+The compiler makes both choices from the type of the sink. A method that is generic in `T`, or a
+call that writes the type argument, as in `CreateBindableAction<Unit>(sink)`, reaches the generic
+overload instead. For `Unit` the factory still builds a command that ignores its
+`CommandParameter`, typed as `IBindableAction<Unit>`. For a `Maybe<T>` it throws an
+`ArgumentException`: that command has to know the inner type, so call `CreateBindableAction` with
+the sink typed as `StreamSink<Maybe<T>>` and no type argument.
 
 ## The binding scheduler
 
@@ -257,7 +263,9 @@ let increment = factory.CreateBindableAction incrementSink
 
 `CreateOneWay`, `CreateTwoWay`, and `CreateBindableAction` have the names of the C# members and
 take an optional comparer or enablement cell. `CreateBindableOptionAction` is the command whose
-`CommandParameter` can be null, a `'T`, or a `'T option`.
+`CommandParameter` can be null, a `'T`, or a `'T option`. `CreateBindableAction` builds that same
+command when it is given an option sink, and a command that ignores its `CommandParameter` when a
+`unit` sink reaches it from a function that is generic in `'T`.
 
 `BindableFactory.create` gives the factory as an `IBindableFactory`. F# implements an interface
 explicitly, so a `BindableFactory` has no member to call until it is cast to that interface, and

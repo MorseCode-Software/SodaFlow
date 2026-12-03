@@ -5,6 +5,12 @@ view writes and also shows is a two-way value: CreateTwoWay on a CellSink, or on
 edits. Something the view only sends is a bindable action whose CommandParameter carries the value. The core package's
 notes say why the write-only value went.
 
+Changed: CreateBindableAction builds a command that works for each sink that reaches it. For a StreamSink<'T option> it
+builds the command of CreateBindableOptionAction, where it built one that threw at each Execute for a null and for a
+value of the inner type. For a StreamSink<unit> that reaches it from a function that is generic in 'T, it builds a
+command that ignores its CommandParameter, where it built one that accepted only a unit. CreateBindableOptionAction, and
+CreateBindableAction with a sink whose type is StreamSink<unit> at the call, are still the calls to write.
+
 This release also raises the dependency floor, so that a new install gets SodaFlow.Bindable.ObjectModel.Core 5.0.0. In
 that release, a transaction that posts to the binding thread through SynchronizationContextBindingScheduler no longer
 runs the transaction start hooks a second time, which made a TimerSystem read its clock and send Time twice. In the
