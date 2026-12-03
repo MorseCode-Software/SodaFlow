@@ -110,7 +110,8 @@ but not including, that package's next major, so a wrapper built against 6.1.0 o
 declares `[6.1.0, 7.0.0-0)`. The `-0` keeps out the prereleases of 7.0.0 too, which NuGet sorts
 before 7.0.0. NuGet never resolves past that bound on its own. A project that references a newer
 major directly, or a prerelease of it, still gets it, with warning NU1608, which a build that
-treats warnings as errors fails on.
+treats warnings as errors fails on. To move a project from the 5.x packages, see
+[Upgrading to 6.0](upgrading.md).
 
 ## Supported frameworks
 

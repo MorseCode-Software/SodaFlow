@@ -2,31 +2,8 @@
 
 Requires SodaFlow.Core 6.x and SodaFlow.Functional 4.x, which ship in the same release.
 
-Added: a Roslyn analyzer, inside this package under analyzers/dotnet/cs, that reports a read of a looped cell or
-behavior before its loop closes, a loop closed with a value linked to its own placeholder, and the other shapes that
-throw at run time; rules SF1001 to SF1007, all warnings but two infos: the escape to unknown code, and a read in a run
-of timers or a Dispose that a method of yours makes only under a condition that the analyzer cannot decide. It reads the
-block and the code of your own project that the block calls. A C# project that references SodaFlow runs it with no step
-of its own, and ExcludeAssets="analyzers" on the reference removes it. It needs the C# compiler of the .NET 8 SDK or
-of Visual Studio 2022 17.8, or a later one. An earlier compiler does not run it and gives warning CS9057, which fails a
-build that treats warnings as errors, so a project on such a compiler removes the analyzer as above. F# is not covered,
-because a Roslyn analyzer runs in the C# compiler only. The loops page describes the rules, the mark that silences the
-escape, and the common cases that the analyzer does not report.
-
-Added: rule SF2001 in the same analyzer, a warning. It reports a call to Listen or ListenOnce whose listener nothing
-holds: a statement of the call alone, a discard, or a local that no later code reads. Such a listener stops at a garbage
-collection, with no message. A local that later code reads, a field, a return value, an argument, and a local that a
-lambda captures count as held. So does a using declaration, to the end of its block. The rule does not see an object,
-a list, or a lambda that nothing holds. The lifetimes page describes it.
-
-Added: two code fixes for SF2001, in the IDE. One keeps the listener in a new private field, so that it lives as long
-as its owner. The IDE offers it in an instance member of a class or a record class. The other makes a using declaration
-of the listener, so that it lives to the end of its block. The IDE offers it for a statement in a block, in C# 8 or
-later. The fixes are in the assembly SodaFlow.Analyzers.CodeFixes, next to the analyzer in the package.
-
-Added: AsCell on a plain Cell<T>, AsBehavior on a plain Behavior<T>, and AsStream on a plain Stream<T>. Each returns
-its receiver. In a loop block they mark a value derived from the placeholder, at the argument where it leaves for code
-the analyzer cannot see into, as one that no callee reads before the loop closes.
+Upgrading from an earlier major version: https://morsecode-software.github.io/SodaFlow/docs/upgrading.html lists each
+change to make, for this package and the others.
 
 BREAKING: SampleLazy returns a LazySample<T>, and HoldLazy, AccumLazy, CollectLazy, and ConstantLazy take one, where
 each used a Lazy<T>. Only SodaFlow reads a LazySample, which is what lets a transaction that fails forget its value; the
@@ -85,6 +62,53 @@ before and after: a clock that does not move 513 to 71 ns and 936 to 160 bytes; 
 1,848 to 160 bytes. A clock whose reading differs at every transaction, which on this machine both DateTime.UtcNow and
 the stopwatch of SecondsTimerSystem do, is within noise, since the compare costs about one nanosecond.
 
+BREAKING: a stopped TimerSystemImplementationBase<T> throws ObjectDisposedException from SetTimer, and so At on a
+disposed timer system throws it from the transaction that gives the alarm a time, whether that is the construction
+or a later send. Before, the timer was accepted and never fired, and the caller held a handle for an alarm that
+could not come. A cell with no time sets nothing and passes as before. A custom ITimerSystemImplementation<T>
+should do the same after its Stop.
+
+BREAKING: TimerSystemImplementationBase<T> constrains T to IComparable<T>, where it constrained it to the non-generic
+IComparable. TimerSystem<T> and ITimerSystem<T> already required the generic interface, and the F# package uses
+comparison, so the three now agree; double and DateTime implement both, and only a time type that implements the
+non-generic interface alone stops compiling. The old constraint made every comparison in the base's sorted set go
+through CompareTo(object), which boxed a time at each add, cancel, and fire. Measured in a new benchmark,
+TimerSchedulingBenchmarks, with 1,000 timers waiting: setting a timer and canceling it took 345 ns and 648 bytes on
+.NET 10 and takes 269 ns and 96 bytes, the 96 bytes being the timer itself; setting one and firing it took 350 ns and
+600 bytes and takes 313 ns and 96 bytes. On .NET Framework 4.7.2 the same arms go from 571 ns to 496 ns and from
+762 ns to 708 ns.
+
+BREAKING: a throw from the body of Transaction.Run or Transaction.RunVoid fails the transaction that the call opened, so
+the sends made before the throw are discarded. Before, they committed: a cell sink sent 5 in the body and then a throw
+held 5; now it keeps its value from before the call. Code that relied on that has to send before the code that can
+throw, in a transaction of its own.
+
+Added: a Roslyn analyzer, inside this package under analyzers/dotnet/cs, that reports a read of a looped cell or
+behavior before its loop closes, a loop closed with a value linked to its own placeholder, and the other shapes that
+throw at run time; rules SF1001 to SF1007, all warnings but two infos: the escape to unknown code, and a read in a run
+of timers or a Dispose that a method of yours makes only under a condition that the analyzer cannot decide. It reads the
+block and the code of your own project that the block calls. A C# project that references SodaFlow runs it with no step
+of its own, and ExcludeAssets="analyzers" on the reference removes it. It needs the C# compiler of the .NET 8 SDK or
+of Visual Studio 2022 17.8, or a later one. An earlier compiler does not run it and gives warning CS9057, which fails a
+build that treats warnings as errors, so a project on such a compiler removes the analyzer as above. F# is not covered,
+because a Roslyn analyzer runs in the C# compiler only. The loops page describes the rules, the mark that silences the
+escape, and the common cases that the analyzer does not report.
+
+Added: rule SF2001 in the same analyzer, a warning. It reports a call to Listen or ListenOnce whose listener nothing
+holds: a statement of the call alone, a discard, or a local that no later code reads. Such a listener stops at a garbage
+collection, with no message. A local that later code reads, a field, a return value, an argument, and a local that a
+lambda captures count as held. So does a using declaration, to the end of its block. The rule does not see an object,
+a list, or a lambda that nothing holds. The lifetimes page describes it.
+
+Added: two code fixes for SF2001, in the IDE. One keeps the listener in a new private field, so that it lives as long
+as its owner. The IDE offers it in an instance member of a class or a record class. The other makes a using declaration
+of the listener, so that it lives to the end of its block. The IDE offers it for a statement in a block, in C# 8 or
+later. The fixes are in the assembly SodaFlow.Analyzers.CodeFixes, next to the analyzer in the package.
+
+Added: AsCell on a plain Cell<T>, AsBehavior on a plain Behavior<T>, and AsStream on a plain Stream<T>. Each returns
+its receiver. In a loop block they mark a value derived from the placeholder, at the argument where it leaves for code
+the analyzer cannot see into, as one that no callee reads before the loop closes.
+
 Added: a constructor on SecondsTimerSystem, SystemClockTimerSystem, and UtcClockTimerSystem that takes a TimeSpan
 resolution. The clock rounds every reading down to a multiple of it, in the ticks of its stopwatch for the seconds clock
 and in the ticks of a DateTime for the calendar clocks, so a reading inside the step of the last one leaves Time as it
@@ -106,22 +130,6 @@ the clock as a Func<DateTime>; the existing constructor still reads DateTime.Now
 time, which moves with the machine's clock: a timer set five minutes ahead across the autumn daylight saving change
 waited sixty-five, one set across the spring change fired an hour early, and Time stepped back an hour. UTC does not
 move, so a wait or a deadline belongs on the UTC one, and the local one is for a time a screen shows.
-
-BREAKING: a stopped TimerSystemImplementationBase<T> throws ObjectDisposedException from SetTimer, and so At on a
-disposed timer system throws it from the transaction that gives the alarm a time, whether that is the construction
-or a later send. Before, the timer was accepted and never fired, and the caller held a handle for an alarm that
-could not come. A cell with no time sets nothing and passes as before. A custom ITimerSystemImplementation<T>
-should do the same after its Stop.
-
-BREAKING: TimerSystemImplementationBase<T> constrains T to IComparable<T>, where it constrained it to the non-generic
-IComparable. TimerSystem<T> and ITimerSystem<T> already required the generic interface, and the F# package uses
-comparison, so the three now agree; double and DateTime implement both, and only a time type that implements the
-non-generic interface alone stops compiling. The old constraint made every comparison in the base's sorted set go
-through CompareTo(object), which boxed a time at each add, cancel, and fire. Measured in a new benchmark,
-TimerSchedulingBenchmarks, with 1,000 timers waiting: setting a timer and canceling it took 345 ns and 648 bytes on
-.NET 10 and takes 269 ns and 96 bytes, the 96 bytes being the timer itself; setting one and firing it took 350 ns and
-600 bytes and takes 313 ns and 96 bytes. On .NET Framework 4.7.2 the same arms go from 571 ns to 496 ns and from
-762 ns to 708 ns.
 
 The timer system's hook also allocates nothing in a transaction with no alarm due while the clock has not moved, where
 before it allocated a list and an enumerator on every transaction in the process, and it no longer takes the
@@ -158,11 +166,6 @@ each update. A function that throws for some input then throws from the read or 
 changed the input, and that send commits; give such a function a result for every input, such as a Maybe. A send into a
 cell with a hundred such maps measures 25.6 µs and 56,288 bytes to 175 ns and 536 bytes on .NET 10; the core notes have
 the rest.
-
-BREAKING: a throw from the body of Transaction.Run or Transaction.RunVoid fails the transaction that the call opened, so
-the sends made before the throw are discarded. Before, they committed: a cell sink sent 5 in the body and then a throw
-held 5; now it keeps its value from before the call. Code that relied on that has to send before the code that can
-throw, in a transaction of its own.
 
 SodaFlow.Core 6.0.0 has fixes that reach this package, and its notes have the details of each:
 

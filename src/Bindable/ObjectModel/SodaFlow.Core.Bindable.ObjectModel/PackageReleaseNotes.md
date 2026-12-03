@@ -2,10 +2,8 @@
 
 Requires SodaFlow.Core 6.x, which ships in the same release.
 
-Changed: BindableCoreExtensionMethods is internal. It was public with no public member, so it reached the API reference
-as an empty page, and its summary miscounted the public types of the package. Its members were internal already, and
-SodaFlow.Bindable.ObjectModel and SodaFlow.FSharp.Bindable.ObjectModel reach it through InternalsVisibleTo, as before.
-No code outside those packages could call it, so nothing that compiled stops compiling.
+Upgrading from an earlier major version: https://morsecode-software.github.io/SodaFlow/docs/upgrading.html lists each
+change to make, for this package and the others.
 
 BREAKING: IOneWayToSourceBindableValue is gone, with the write-only value behind it. That value kept the last value
 the view wrote and had no cell to correct it from. When the graph refused a write, the value went on holding what the
@@ -14,6 +12,11 @@ something else. The two-way value has no such state: it refreshes from its cell 
 leaves it showing what the graph holds. A value the view writes and also shows is a two-way value on a CellSink, or
 on a Cell with a StreamSink for the edits. Something the view only sends is a bindable action whose CommandParameter
 carries the value.
+
+Changed: BindableCoreExtensionMethods is internal. It was public with no public member, so it reached the API reference
+as an empty page, and its summary miscounted the public types of the package. Its members were internal already, and
+SodaFlow.Bindable.ObjectModel and SodaFlow.FSharp.Bindable.ObjectModel reach it through InternalsVisibleTo, as before.
+No code outside those packages could call it, so nothing that compiled stops compiling.
 
 Fixed: with SynchronizationContextBindingScheduler, every transaction that posted to the binding thread ran the
 transaction start hooks a second time. To send its batch of posts even when a transaction fails, the scheduler also

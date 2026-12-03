@@ -2,17 +2,15 @@
 
 Requires SodaFlow.Async.Core 6.x and SodaFlow.FSharp 6.x, which ship in the same release.
 
+Upgrading from an earlier major version: https://morsecode-software.github.io/SodaFlow/docs/upgrading.html lists each
+change to make, for this package and the others.
+
 BREAKING: mapAsync and mapAsyncWithInputConverter take a required handleException, an exn -> unit after errors. The
 pipeline gives it each exception that has no caller and that errors cannot take: a report of a failed delivery that
 throws as well, an item that cannot be ended, and a bug in the pipeline. It must not throw; a throw from it ends the
 process, as a throw from the handler of a timer system does. Before, those exceptions became unobserved task exceptions,
 or came out of an unrelated transaction. Every mapAsync and mapAsyncWithInputConverter call needs the new argument, and
 a call without it does not compile.
-
-Fixed, through SodaFlow.Async.Core 6.0.0: a custom strategy that calls Cancel() on an item with the Queued status ends
-that item. Before, the item stayed in Items with the Queued status, OnCanceled did not run for it, and the Task of its
-Execute call did not end before the disposal of the pipeline. A strategy can read the new IsCancelRequested of an item
-to ignore an item that it canceled.
 
 BREAKING, and the break is in SodaFlow.Async.Core 6.0.0, which this release takes: a custom strategy returns its next
 state, where it changed its state in place. Admit and OnCanceled return an AsyncStrategyStep<TInput, TState>, with the
@@ -30,6 +28,11 @@ Cell<AsyncItemsSnapshot<'TInput>>, where it was a Cell<IReadOnlyList<AsyncItem<'
 IReadOnlyList<AsyncItem<'TInput>>, so code that reads the list compiles as it is, and code that names the type of the
 cell has to change. An update of the queue that no code reads no longer copies the list. The notes of
 SodaFlow.Async.Core have the details.
+
+Fixed, through SodaFlow.Async.Core 6.0.0: a custom strategy that calls Cancel() on an item with the Queued status ends
+that item. Before, the item stayed in Items with the Queued status, OnCanceled did not run for it, and the Task of its
+Execute call did not end before the disposal of the pipeline. A strategy can read the new IsCancelRequested of an item
+to ignore an item that it canceled.
 
 Added: mapAsyncWithCancelMatchingComparer and mapAsyncWithInputConverterAndCancelMatchingComparer, which are mapAsync
 and mapAsyncWithInputConverter with an IEqualityComparer<'TInput> first. It decides which tracked operations a send of
