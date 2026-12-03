@@ -599,11 +599,18 @@ internal class StreamNode<T> : Node<T>, StreamListenerManager.IEntry
     // The list is for the second and later. A demand node links them again and changes them.
     //
     // Two threads read these fields with no lock. The thread of a send reads them in the unlink of
-    // a demand node, and the cleanup thread reads them in Release. Only code that holds the stream
-    // writes them: Attach, and the link again of a demand node. Release runs only after the
-    // collector removed the stream, thus no write comes after it. Release does not write null to
-    // them, and each reader reads a field into a local one time. Before, Release wrote null, and an
-    // unlink that read the list two times got null at the second read.
+    // a demand node, and the cleanup thread reads them in Release. The unlink and Release read each
+    // field into a local one time, and they do not write to the fields. Release does not write null
+    // to them. If it did, an unlink that read the list two times could get null at the second read.
+    // LinkAgain reads MoreAttached at each step of its loop. IsStreamAlive, AttachedCount, and
+    // UnlinkedInputAt read a field with no local. This is safe, because they do not run at the same
+    // time as Release. The sweep calls IsStreamAlive before Release, on the same thread.
+    //
+    // The fields are not volatile, because no reader needs an order that the code does not give.
+    // The registry lock makes the first write of Attach visible to the sweep. See the comment in
+    // Attach. A thread that holds the stream does each subsequent write: a second Attach, or the
+    // link again of a demand node. Release runs only after a collection removed the stream. A
+    // collection stops each managed thread, thus each such write comes before Release.
     private protected IListenerWithWeakReference? FirstAttached;
     private protected List<IListenerWithWeakReference>? MoreAttached;
 
