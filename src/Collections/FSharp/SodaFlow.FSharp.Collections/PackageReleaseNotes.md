@@ -24,6 +24,11 @@ SodaFlow.Collections.Core 3.0.0, where before they clamped it to zero and gave a
 to show for the error. The takeC and sliceC still clamp, because a throw there would fail whichever transaction moved
 the cell.
 
+Added: sortByComparer, sortByIdentityComparer, orderByComparer, and orderByIdentityComparer, each with a selector, a
+comparer for the sort value, and a direction, and no key comparer. Two keys with equal sort values stay in the sequence
+of their arrival, as with sortBy, and the key type needs no order. sortByWith and the other functions that end in With
+take a key comparer as well.
+
 Added: createWith and createByIdentityWith, each with an IEqualityComparer<'TKey> as its first argument, in the
 pipeline order the module uses, so a collection can key on case-insensitive strings or on any other equality. The C#
 surface had these overloads and this module did not, so an F# caller had to reach the C# generic class directly, with

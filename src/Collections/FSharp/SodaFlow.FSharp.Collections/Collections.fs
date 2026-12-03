@@ -610,6 +610,34 @@ let sortByIdentityWith
     CollectionViewUtility.SortByIdentityImpl(upstream, Func<_, _> selector, sortComparer, keyComparer, isDescending)
 
 /// <summary>
+///     Reorders the view by a value projected from each item's identity, with a comparer for that
+///     value. Two keys with equal sort values stay in the sequence of their arrival.
+/// </summary>
+/// <param name="selector">Projects the sort value from an item's identity.</param>
+/// <param name="sortComparer">Compares two projected sort values.</param>
+/// <param name="isDescending">True when the sort uses the opposite direction.</param>
+/// <param name="upstream">The collection or view to reorder.</param>
+/// <returns>A view in that order.</returns>
+/// <remarks>
+///     This order compares no two keys, thus the type of the keys needs no order. A key that an
+///     edit removes and then adds is a new arrival. The direction applies to the sort values only.
+/// </remarks>
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+let sortByIdentityComparer
+    (selector: 'TIdentity -> 'TSortKey)
+    (sortComparer: IComparer<'TSortKey>)
+    (isDescending: bool)
+    (upstream: ReactiveCollection<'TKey, 'TIdentity, 'TState>)
+    =
+    CollectionViewUtility.SortByIdentityImpl(
+        upstream,
+        Func<_, _> selector,
+        sortComparer,
+        ArrivalTieBreak<'TKey>.Instance,
+        isDescending
+    )
+
+/// <summary>
 ///     Reorders the view with explicit comparers. The sort key type stays a generic parameter to
 ///     the comparer, thus this code compares each sort value as its own type and never boxes
 ///     it.
@@ -629,6 +657,34 @@ let sortByWith
     (upstream: ReactiveCollection<'TKey, 'TIdentity, 'TState>)
     =
     CollectionViewUtility.SortByImpl(upstream, Func<_, _, _> selector, sortComparer, keyComparer, isDescending)
+
+/// <summary>
+///     Reorders the view by a value projected from each item, with a comparer for that value. Two
+///     keys with equal sort values stay in the sequence of their arrival.
+/// </summary>
+/// <param name="selector">Projects the sort value from an item.</param>
+/// <param name="sortComparer">Compares two projected sort values.</param>
+/// <param name="isDescending">True when the sort uses the opposite direction.</param>
+/// <param name="upstream">The collection or view to reorder.</param>
+/// <returns>A view in that order.</returns>
+/// <remarks>
+///     This order compares no two keys, thus the type of the keys needs no order. A key that an
+///     edit removes and then adds is a new arrival. The direction applies to the sort values only.
+/// </remarks>
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+let sortByComparer
+    (selector: 'TIdentity -> 'TState -> 'TSortKey)
+    (sortComparer: IComparer<'TSortKey>)
+    (isDescending: bool)
+    (upstream: ReactiveCollection<'TKey, 'TIdentity, 'TState>)
+    =
+    CollectionViewUtility.SortByImpl(
+        upstream,
+        Func<_, _, _> selector,
+        sortComparer,
+        ArrivalTieBreak<'TKey>.Instance,
+        isDescending
+    )
 
 /// <summary>Reorders the view by an order that does not change.</summary>
 /// <param name="order">The order to sort by.</param>
@@ -714,6 +770,25 @@ let orderByWith
     KeyOrder<'TKey, 'TIdentity, 'TState>.By(Func<_, _, _> selector, sortComparer, keyComparer, isDescending)
 
 /// <summary>
+///     An order by a value from each item, with a comparer for that value. Two keys with equal sort
+///     values stay in the sequence of their arrival.
+/// </summary>
+/// <param name="selector">Projects the sort value from an item.</param>
+/// <param name="sortComparer">Compares two projected sort values.</param>
+/// <param name="isDescending">True when the sort uses the opposite direction.</param>
+/// <returns>The order.</returns>
+/// <remarks>
+///     This order compares no two keys, thus the type of the keys needs no order. A key that an
+///     edit removes and then adds is a new arrival. The direction applies to the sort values only.
+/// </remarks>
+let orderByComparer
+    (selector: 'TIdentity -> 'TState -> 'TSortKey)
+    (sortComparer: IComparer<'TSortKey>)
+    (isDescending: bool)
+    : KeyOrder<'TKey, 'TIdentity, 'TState> =
+    KeyOrder<'TKey, 'TIdentity, 'TState>.By(Func<_, _, _> selector, sortComparer, isDescending)
+
+/// <summary>
 ///     An order by a value from the immutable part of each item only. A state edit cannot change
 ///     that part.
 /// </summary>
@@ -764,6 +839,25 @@ let orderByIdentityWith
     (isDescending: bool)
     : KeyOrder<'TKey, 'TIdentity, 'TState> =
     KeyOrder<'TKey, 'TIdentity, 'TState>.ByIdentity(Func<_, _> selector, sortComparer, keyComparer, isDescending)
+
+/// <summary>
+///     An order by a value from the immutable part of each item only, with a comparer for that
+///     value. Two keys with equal sort values stay in the sequence of their arrival.
+/// </summary>
+/// <param name="selector">Projects the sort value from an identity.</param>
+/// <param name="sortComparer">Compares two projected sort values.</param>
+/// <param name="isDescending">True when the sort uses the opposite direction.</param>
+/// <returns>The order.</returns>
+/// <remarks>
+///     This order compares no two keys, thus the type of the keys needs no order. A key that an
+///     edit removes and then adds is a new arrival. The direction applies to the sort values only.
+/// </remarks>
+let orderByIdentityComparer
+    (selector: 'TIdentity -> 'TSortKey)
+    (sortComparer: IComparer<'TSortKey>)
+    (isDescending: bool)
+    : KeyOrder<'TKey, 'TIdentity, 'TState> =
+    KeyOrder<'TKey, 'TIdentity, 'TState>.ByIdentity(Func<_, _> selector, sortComparer, isDescending)
 
 /// <summary>An order by key, over any stage.</summary>
 /// <returns>The order.</returns>
