@@ -12,8 +12,10 @@ namespace SodaFlow.Async.Tests;
 // fails. These tests are about an item whose second transaction also fails.
 public sealed class MapAsyncFailedEndTests
 {
+    // The first transaction published the result of 1. The task fails with the exception of a kept
+    // end, and not with the plain report. That exception holds the report that the errors get.
     [Test]
-    public async Task AnEndThatFailsTwiceAnswersItsExecuteTask()
+    public async Task AKeptEndThatThePipelinePublishedFailsItsExecuteTask()
     {
         using Pipeline pipeline = new(AsyncConcurrencyStrategyFactory.Queue<int>());
 
@@ -25,17 +27,49 @@ public sealed class MapAsyncFailedEndTests
 
         TestUtil.WaitUntil(() => task.IsCompleted);
 
-        // The first transaction published the result. Thus, the task fails with the report that
-        // the errors get, as for an end whose second transaction commits.
+        await AssertTheTaskOfAKeptEnd(pipeline: pipeline, task: task);
+    }
+
+    // The cancel of 1 ends it, and that end publishes nothing. Its two transactions fail. The task
+    // fails as for a published end, and the pipeline does not cancel it.
+    [Test]
+    public async Task AKeptEndThatThePipelineDidNotPublishFailsItsExecuteTask()
+    {
+        using Pipeline pipeline = new(AsyncConcurrencyStrategyFactory.Queue<int>());
+
+        Task<int> task = pipeline.Status.Execute(1);
+        TestUtil.WaitUntil(() => pipeline.Operation.HasStarted(1));
+
+        pipeline.Failing = true;
+        pipeline.CancelAllStreamSink.Send(UnitInternal.Value);
+
+        TestUtil.WaitUntil(() => task.IsCompleted);
+
+        await Assert.That(task.IsCanceled).IsFalse();
+        await AssertTheTaskOfAKeptEnd(pipeline: pipeline, task: task);
+    }
+
+    // Only the first transaction of the end fails, and the second one removes the item. Thus, the
+    // task fails with the plain report, as before the change of a kept end.
+    [Test]
+    public async Task ASecondEndThatCommitsGivesThePlainReportToTheExecuteTask()
+    {
+        using Pipeline pipeline = new(AsyncConcurrencyStrategyFactory.Queue<int>());
+
+        Task<int> task = pipeline.Status.Execute(1);
+        TestUtil.WaitUntil(() => pipeline.Operation.HasStarted(1));
+
+        pipeline.FailOneTime();
+        pipeline.Operation.Release(input: 1, result: 10);
+
+        TestUtil.WaitUntil(() => task.IsCompleted);
+
         await Assert.That(task.IsFaulted).IsTrue();
         await Assert.That(pipeline.Reported.Count).IsEqualTo(1);
-        await Assert.That(pipeline.Reported.Single()).IsTypeOf<TestDeliveryException>();
+        await Assert.That(task.Exception?.InnerException).IsTypeOf<TestDeliveryException>();
         await Assert.That(task.Exception?.InnerException).IsSameReferenceAs(pipeline.Reported.Single());
-        await Assert.That(pipeline.Unhandled.Count).IsEqualTo(1);
-        await Assert.That(pipeline.Unhandled.Single()).IsTypeOf<AggregateException>();
-
-        // While the failure continues, the item stays in Items.
-        await Assert.That(pipeline.Status.Items.Sample().Count).IsEqualTo(1);
+        await Assert.That(pipeline.Unhandled.IsEmpty).IsTrue();
+        await Assert.That(pipeline.Status.Items.Sample().Count).IsEqualTo(0);
     }
 
     // The admission of 2 tries the end of 1 again, after its transaction. With Queue, 2 waits for
@@ -138,6 +172,25 @@ public sealed class MapAsyncFailedEndTests
         await Assert.That(pipeline.Unhandled.Count).IsEqualTo(2);
     }
 
+    // The task of a kept end fails with a TestEndNotRecordedException. Its report is the report that
+    // the errors get. The second failure goes to handleException, and the item stays in Items.
+    private static async Task AssertTheTaskOfAKeptEnd(Pipeline pipeline, Task<int> task)
+    {
+        await Assert.That(task.IsFaulted).IsTrue();
+        await Assert.That(pipeline.Reported.Count).IsEqualTo(1);
+        await Assert.That(pipeline.Reported.Single()).IsTypeOf<TestDeliveryException>();
+
+        Exception? exception = task.Exception?.InnerException;
+
+        await Assert.That(exception).IsTypeOf<TestEndNotRecordedException>();
+        await Assert.That(((TestEndNotRecordedException)exception!).Report)
+            .IsSameReferenceAs(pipeline.Reported.Single());
+        await Assert.That(exception.InnerException).IsSameReferenceAs(pipeline.Reported.Single());
+        await Assert.That(pipeline.Unhandled.Count).IsEqualTo(1);
+        await Assert.That(pipeline.Unhandled.Single()).IsTypeOf<AggregateException>();
+        await Assert.That(pipeline.Status.Items.Sample().Count).IsEqualTo(1);
+    }
+
     // A pipeline with a listener on Items. That listener throws, while Failing is true, for each
     // queue that does not hold the item of 1. Thus, while Failing is true, the end of 1 fails, and
     // each other edit of the queue commits.
@@ -147,6 +200,7 @@ public sealed class MapAsyncFailedEndTests
         private readonly IListener itemsListener;
         private readonly IListener resultsListener;
         private volatile bool failing;
+        private volatile bool failOneTime;
 
         public Pipeline(AsyncConcurrencyStrategyBase<int> strategy, bool cancelOnDispose = true)
         {
@@ -159,6 +213,7 @@ public sealed class MapAsyncFailedEndTests
                     errors: errorsStreamSink,
                     handleException: this.Unhandled.Enqueue,
                     createDeliveryException: TestDeliveryException.Create,
+                    createEndNotRecordedException: TestEndNotRecordedException.Create,
                     operation: this.Operation.Operation,
                     strategy: strategy,
                     inputConverter: static v => v,
@@ -175,6 +230,11 @@ public sealed class MapAsyncFailedEndTests
                     {
                         if (this.failing && items.All(static i => i.Value != 1))
                         {
+                            if (this.failOneTime)
+                            {
+                                this.failing = false;
+                            }
+
                             throw new InvalidOperationException("items listener");
                         }
                     });
@@ -197,6 +257,14 @@ public sealed class MapAsyncFailedEndTests
         public bool Failing
         {
             set => this.failing = value;
+        }
+
+        // The listener throws one time, and then stops. Thus, only the first transaction of the end
+        // of 1 fails.
+        public void FailOneTime()
+        {
+            this.failOneTime = true;
+            this.failing = true;
         }
 
         // Admits 1 and releases it while Failing is true. Thus, each transaction of its end fails.

@@ -252,12 +252,16 @@ publishes nothing. When that second transaction failed too, for example because 
 that removed the item, both exceptions went to handleException in an AggregateException, and nothing more happened. The
 item stayed in Items, IsRunning stayed true, an Execute task for the item never finished, errors got no report, and with
 Queue the items behind it never started. Nothing tried the end again after the cause went away. Now errors gets the
-report as for any other delivery that fails, and an Execute task ends the same way: it fails with the report where the
-outcome was published, and it is canceled where it was not. While the failure lasts, the item stays in Items, and the
-pipeline tries to end it again after each later transaction of the pipeline: an admission, a cancellation, the end of
-another item, or Dispose. A retry publishes nothing and calls OnCompleted or OnCanceled again, so a failure that clears
-frees the item, and the strategy goes on from there. handleException gets at most three exceptions for one such end: the
-first failure and the first two retries that fail. Dispose makes one last attempt and then drops the end.
+report as for any other delivery that fails. An Execute task fails at once with the new
+MapAsyncEndNotRecordedExceptionBase, whose inner exception is the report, whether or not the outcome was published. It
+never cancels, so the caller can see that the item stays in Items. Each language package derives a sealed
+MapAsyncEndNotRecordedException from it, with a Report property of that package's MapAsyncDeliveryException type. Where
+the second transaction commits, an Execute task still fails with the report where the outcome was published, and is
+canceled where it was not. While the failure lasts, the item stays in Items, and the pipeline tries to end it again
+after each later transaction of the pipeline: an admission, a cancellation, the end of another item, or Dispose. A retry
+publishes nothing and calls OnCompleted or OnCanceled again, so a failure that clears frees the item, and the strategy
+goes on from there. handleException gets at most three exceptions for one such end: the first failure and the first two
+retries that fail. Dispose makes one last attempt and then drops the end.
 
 Fixed: the code that a cancellation runs no longer runs with the transaction lock held. CancellationTokenSource.Cancel
 runs the callbacks registered on the token on the thread that calls it, and a callback that completes an await in an

@@ -374,11 +374,14 @@ public sealed class AsyncMapStatus<TInput, TResult> : AsyncMapStatus<TInput>
     ///         errors stream gets the same exception.
     ///     </para>
     ///     <para>
-    ///         A listener that throws can stop the send of the outcome. The Task then
-    ///         fails with the report that the errors stream gets. Where the pipeline
-    ///         also cannot end the item after that failure, the Task ends in the same
-    ///         manner. The item then stays in the queue, and the pipeline tries its end
-    ///         again after each subsequent transaction of the pipeline.
+    ///         A listener that throws can stop the send of the outcome. The pipeline
+    ///         then ends the item in a second transaction, and the Task fails with the
+    ///         report that the errors stream gets. Where that second transaction also
+    ///         fails, the Task fails with a
+    ///         <see cref="MapAsyncEndNotRecordedExceptionBase" />, and the report is its
+    ///         inner exception. This is also true where the strategy does not publish
+    ///         the outcome. The item then stays in the queue, and the pipeline tries its
+    ///         end again after each subsequent transaction of the pipeline.
     ///     </para>
     ///     <para>
     ///         These conditions cancel the Task. A cancellation that stops the value
@@ -573,6 +576,12 @@ internal delegate MapAsyncDeliveryExceptionBase MapAsyncDeliveryExceptionFactory
     string message,
     Exception innerException,
     MaybeInternal<Exception> undeliveredError);
+
+// Makes the exception of the Task of an Execute call when the pipeline cannot record the end of its
+// item. The argument is the report that the errors get. Each language package gives one that makes
+// its own sealed type.
+internal delegate MapAsyncEndNotRecordedExceptionBase MapAsyncEndNotRecordedExceptionFactory(
+    MapAsyncDeliveryExceptionBase report);
 
 /// <summary>
 ///     The cancellation source of one tracked item, with a record of a cancel that
@@ -1492,6 +1501,13 @@ internal static class AsyncStreamUtility
     ///     Each language package gives the function that makes its own sealed type.
     ///     See <see cref="MapAsyncDeliveryExceptionBase" />.
     /// </param>
+    /// <param name="createEndNotRecordedException">
+    ///     This is necessary. It makes the exception that the Task of an Execute call
+    ///     gets when the pipeline cannot record the end of the item. Its argument is
+    ///     the report that the errors get. Each language package gives the function
+    ///     that makes its own sealed type. See
+    ///     <see cref="MapAsyncEndNotRecordedExceptionBase" />.
+    /// </param>
     /// <param name="operation">
     ///     The asynchronous work for each input. The pipeline calls it inline, thus it
     ///     does not go to a thread pool before its own await. It receives a
@@ -1563,7 +1579,8 @@ internal static class AsyncStreamUtility
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="source" />, <paramref name="results" />,
     ///     <paramref name="errors" />, <paramref name="handleException" />,
-    ///     <paramref name="createDeliveryException" />, <paramref name="operation" />,
+    ///     <paramref name="createDeliveryException" />,
+    ///     <paramref name="createEndNotRecordedException" />, <paramref name="operation" />,
     ///     or <paramref name="strategy" /> is null.
     /// </exception>
     internal static AsyncMapStatus<TInput, TResult> MapAsyncImpl<TInput, TResult, TStrategyInput>(
@@ -1572,6 +1589,7 @@ internal static class AsyncStreamUtility
         StreamSink<Exception> errors,
         Action<Exception> handleException,
         MapAsyncDeliveryExceptionFactory createDeliveryException,
+        MapAsyncEndNotRecordedExceptionFactory createEndNotRecordedException,
         MapAsyncOperation<TInput, TResult> operation,
         AsyncConcurrencyStrategyBase<TStrategyInput> strategy,
         Func<TInput, TStrategyInput> inputConverter,
@@ -1585,6 +1603,9 @@ internal static class AsyncStreamUtility
         ThrowHelper.ThrowIfNull(argument: errors, paramName: nameof(errors));
         ThrowHelper.ThrowIfNull(argument: handleException, paramName: nameof(handleException));
         ThrowHelper.ThrowIfNull(argument: createDeliveryException, paramName: nameof(createDeliveryException));
+        ThrowHelper.ThrowIfNull(
+            argument: createEndNotRecordedException,
+            paramName: nameof(createEndNotRecordedException));
         ThrowHelper.ThrowIfNull(argument: operation, paramName: nameof(operation));
         ThrowHelper.ThrowIfNull(argument: strategy, paramName: nameof(strategy));
 
@@ -1595,6 +1616,7 @@ internal static class AsyncStreamUtility
             errors: errors,
             handleException: handleException,
             createDeliveryException: createDeliveryException,
+            createEndNotRecordedException: createEndNotRecordedException,
             operation: operation,
             cancelAll: cancelAll,
             cancelMatching: cancelMatching,
@@ -2610,7 +2632,7 @@ internal static class AsyncMapTrampoline
 ///     and this class does the operations in that answer. This code makes one
 ///     instance for each MapAsync call (see
 ///     <see
-///         cref="AsyncStreamUtility.MapAsyncImpl{TInput,TResult,TStrategyInput}(Stream{TInput},StreamSink{TResult},StreamSink{Exception},Action{Exception},MapAsyncDeliveryExceptionFactory,MapAsyncOperation{TInput,TResult},AsyncConcurrencyStrategyBase{TStrategyInput},Func{TInput,TStrategyInput},Stream{UnitInternal},Stream{IReadOnlyCollection{TInput}},bool,IEqualityComparer{TInput})" />
+///         cref="AsyncStreamUtility.MapAsyncImpl{TInput,TResult,TStrategyInput}(Stream{TInput},StreamSink{TResult},StreamSink{Exception},Action{Exception},MapAsyncDeliveryExceptionFactory,MapAsyncEndNotRecordedExceptionFactory,MapAsyncOperation{TInput,TResult},AsyncConcurrencyStrategyBase{TStrategyInput},Func{TInput,TStrategyInput},Stream{UnitInternal},Stream{IReadOnlyCollection{TInput}},bool,IEqualityComparer{TInput})" />
 ///     ), and that instance holds the one state of the call. This code makes that
 ///     state at the start and never shares it between two calls. Thus, more than
 ///     one call can use the same strategy instance safely, at the same time. This
@@ -2670,6 +2692,10 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
 
     // Makes the report of Recover. See the createDeliveryException parameter of MapAsyncImpl.
     private readonly MapAsyncDeliveryExceptionFactory createDeliveryException;
+
+    // Makes the exception of the Task of each kept end. See Keep, and the
+    // createEndNotRecordedException parameter of MapAsyncImpl.
+    private readonly MapAsyncEndNotRecordedExceptionFactory createEndNotRecordedException;
 
     // Each value that Execute puts into this pipeline, with the ExecuteCompletion that the
     // Task of that call answers. This sink is private to this manager, thus Execute is the one
@@ -2779,6 +2805,7 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
         StreamSink<Exception> errors,
         Action<Exception> handleException,
         MapAsyncDeliveryExceptionFactory createDeliveryException,
+        MapAsyncEndNotRecordedExceptionFactory createEndNotRecordedException,
         MapAsyncOperation<TInput, TResult> operation,
         Stream<UnitInternal>? cancelAll,
         Stream<IReadOnlyCollection<TInput>>? cancelMatching,
@@ -2791,6 +2818,7 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
         this.errors = errors;
         this.handleException = handleException;
         this.createDeliveryException = createDeliveryException;
+        this.createEndNotRecordedException = createEndNotRecordedException;
         this.operation = operation;
         this.cancelAll = cancelAll;
         this.cancelMatching = cancelMatching;
@@ -3942,9 +3970,9 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
     ///     </para>
     ///     <para>
     ///         Where the second end fails also, each item stays in the queue. This
-    ///         method then answers the Task of each item as the second end does, and
-    ///         keeps the ends. The pipeline tries them again after its next
-    ///         transaction. See Keep.
+    ///         method then fails the Task of each item with a
+    ///         <see cref="MapAsyncEndNotRecordedExceptionBase" />, and keeps the ends.
+    ///         The pipeline tries them again after its next transaction. See Keep.
     ///     </para>
     ///     <para>
     ///         This method runs only where no transaction is open. Thus, each
@@ -4021,11 +4049,12 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
     }
 
     // Answers the Task of each end whose two transactions failed, and keeps the ends for a retry.
-    // Such an end is a kept end.
-    // Each Task answers as a second end that commits answers it. Before, the item stayed Running,
-    // and the Task did not end. The retry runs after the next transaction of this pipeline: an
-    // admission, a cancel, a disposal, or the end of a different item. A failure that stops thus
-    // stops holding the item in the queue.
+    // Such an end is a kept end. Each Task fails with the exception that createEndNotRecordedException
+    // makes. This is also true for an end that the first transaction did not publish. Thus, the
+    // caller can see that the item stays in Items, and a cancel or the plain report does not hide
+    // it. The retry runs after the next transaction of this pipeline: an admission, a cancel, a
+    // disposal, or the end of a different item. When the failure stops, a retry removes the item
+    // from the queue.
     //
     // After a disposal, a retry is the last one, and the pipeline then drops the end. A disposal
     // tries the end one time. See TryFailedEndsAgain.
@@ -4035,20 +4064,13 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
         Cell<Entry[]> trackedCell,
         MapAsyncDeliveryExceptionBase report)
     {
+        MapAsyncEndNotRecordedExceptionBase? notRecorded = null;
+
         foreach (PendingEnd end in ends)
         {
-            if (end.Completion is not { } completion)
+            if (end.Completion is { } completion)
             {
-                continue;
-            }
-
-            if (end.Published)
-            {
-                completion.TrySetException(report);
-            }
-            else
-            {
-                completion.TrySetCanceled();
+                completion.TrySetException(notRecorded ??= this.createEndNotRecordedException(report));
             }
         }
 

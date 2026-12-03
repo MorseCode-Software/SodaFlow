@@ -71,6 +71,57 @@ public sealed class MapAsyncExtensionsTests
         status.Dispose();
     }
 
+    // A listener on Items throws while the item leaves Items. Thus, both transactions of the end fail,
+    // and the item stays in Items.
+    [Test]
+    public async Task Execute_BothTransactionsOfTheEndFail_FailsWithAMapAsyncEndNotRecordedException()
+    {
+        StreamSink<int> sourceStreamSink = Stream.CreateSink<int>();
+        StreamSink<int> resultsStreamSink = Stream.CreateSink<int>();
+        StreamSink<Exception> errorsStreamSink = Stream.CreateSink<Exception>();
+        ControlledOperation<int, int> operation = new();
+        ConcurrentQueue<Exception> reported = new();
+        ConcurrentQueue<Exception> unhandled = new();
+        bool failing = false;
+
+        AsyncMapStatus<int, int> status =
+            sourceStreamSink.MapAsync(
+                results: resultsStreamSink,
+                errors: errorsStreamSink,
+                handleException: unhandled.Enqueue,
+                operation: operation.Operation,
+                strategy: AsyncConcurrencyStrategy.Queue());
+
+        using IListener errorsListener = errorsStreamSink.Listen(reported.Enqueue);
+
+        using IListener itemsListener =
+            status.Items.Updates()
+                .Listen(items =>
+                {
+                    if (Volatile.Read(ref failing) && items.Count == 0)
+                    {
+                        throw new InvalidOperationException("items listener");
+                    }
+                });
+
+        Task<int> task = status.Execute(1);
+        TestUtil.WaitUntil(() => operation.HasStarted(1));
+
+        Volatile.Write(location: ref failing, value: true);
+        operation.Release(input: 1, result: 10);
+
+        TestUtil.WaitUntil(() => task.IsCompleted);
+
+        await Assert.That(task.Exception?.InnerException).IsTypeOf<MapAsyncEndNotRecordedException>();
+        MapAsyncEndNotRecordedException notRecorded = (MapAsyncEndNotRecordedException)task.Exception!.InnerException!;
+        await Assert.That(notRecorded.Report).IsSameReferenceAs(reported.Single());
+        await Assert.That(notRecorded.InnerException).IsSameReferenceAs(notRecorded.Report);
+        await Assert.That(Transaction.Run(status.Items.Sample).Count).IsEqualTo(1);
+
+        Volatile.Write(location: ref failing, value: false);
+        status.Dispose();
+    }
+
     [Test]
     public async Task MapAsync_ListenerStopsAnError_SendsThatErrorAsSomeInTheReport()
     {

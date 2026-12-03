@@ -60,6 +60,7 @@
         <Compile Include="MapAsyncFailedEndTests.cs"/>
         <Compile Include="MapAsyncImplTests.cs"/>
         <Compile Include="TestDeliveryException.cs"/>
+        <Compile Include="TestEndNotRecordedException.cs"/>
         <Compile Include="TestUtil.cs"/>
     </ItemGroup>
 

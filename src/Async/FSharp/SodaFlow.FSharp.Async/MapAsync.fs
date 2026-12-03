@@ -123,6 +123,53 @@ type MapAsyncDeliveryException =
     /// </remarks>
     member this.UndeliveredError = this.undeliveredError
 
+/// <summary>
+///     The exception that the Task of an Execute call fails with when a MapAsync pipeline cannot
+///     record the end of the item of that call.
+/// </summary>
+/// <remarks>
+///     <see cref="T:SodaFlow.Async.MapAsyncEndNotRecordedExceptionBase" /> tells when a pipeline
+///     gives this exception. This type adds <c>Report</c>.
+/// </remarks>
+// This type has no primary constructor, because the two constructors give different messages to the
+// base, as the constructors of MapAsyncDeliveryException do.
+[<Sealed>]
+type MapAsyncEndNotRecordedException =
+    inherit MapAsyncEndNotRecordedExceptionBase
+
+    val private report: MapAsyncDeliveryException
+
+    /// <summary>Makes an exception with the default message.</summary>
+    /// <param name="report">The report that the errors get.</param>
+    /// <exception cref="T:System.ArgumentNullException"><paramref name="report" /> is null.</exception>
+    new(report: MapAsyncDeliveryException) =
+        { inherit MapAsyncEndNotRecordedExceptionBase(
+              MapAsyncEndNotRecordedExceptionBase.DefaultMessage,
+              (if isNull (box report) then nullArg (nameof report) else report)
+          )
+          report = report }
+
+    /// <summary>Makes an exception with a message.</summary>
+    /// <param name="message">The message that describes the failure.</param>
+    /// <param name="report">The report that the errors get.</param>
+    /// <exception cref="T:System.ArgumentNullException"><paramref name="report" /> is null.</exception>
+    new(message: string, report: MapAsyncDeliveryException) =
+        { inherit MapAsyncEndNotRecordedExceptionBase(
+              message,
+              (if isNull (box report) then nullArg (nameof report) else report)
+          )
+          report = report }
+
+    /// <summary>
+    ///     The report that the errors get for the same failure. It is also the
+    ///     <c>InnerException</c>.
+    /// </summary>
+    /// <remarks>
+    ///     The report holds the exception of the listener that stopped the first transaction, and the
+    ///     outcome that the pipeline did not send where that outcome is an exception.
+    /// </remarks>
+    member this.Report = this.report
+
 // The factory that this package gives to MapAsyncImpl.
 let private deliveryExceptionFactory =
     MapAsyncDeliveryExceptionFactory(fun message innerException undeliveredError ->
@@ -132,6 +179,13 @@ let private deliveryExceptionFactory =
             undeliveredError.Match((fun e -> Some e), (fun () -> None))
         )
         :> MapAsyncDeliveryExceptionBase)
+
+// The factory that this package gives to MapAsyncImpl. The pipeline makes the report with
+// deliveryExceptionFactory, thus the report always has the type of this package.
+let private endNotRecordedExceptionFactory =
+    MapAsyncEndNotRecordedExceptionFactory(fun report ->
+        MapAsyncEndNotRecordedException(report :?> MapAsyncDeliveryException)
+        :> MapAsyncEndNotRecordedExceptionBase)
 
 let private parallelInstance = AsyncConcurrencyStrategyFactory.Parallel()
 let private queueInstance = AsyncConcurrencyStrategyFactory.Queue<unit>()
@@ -279,6 +333,7 @@ let mapAsyncWithCancelMatchingComparer
         errors,
         Action<exn> handleException,
         deliveryExceptionFactory,
+        endNotRecordedExceptionFactory,
         MapAsyncOperation<_, _> operation,
         strategy,
         Func<_, _>(fun (_: 'TInput) -> ()),
@@ -335,6 +390,7 @@ let mapAsyncWithInputConverterAndCancelMatchingComparer
         errors,
         Action<exn> handleException,
         deliveryExceptionFactory,
+        endNotRecordedExceptionFactory,
         MapAsyncOperation<_, _> operation,
         strategy,
         Func<_, _> inputConverter,

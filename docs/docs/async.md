@@ -59,13 +59,14 @@ The pipeline keeps running after each one. Log it, or fail fast if that is your 
 throw from it: a throw there ends the process, the same as a throw from the handler you give a
 timer system. The pipeline never leaves an exception in a task that nobody observes.
 
-When ending the item fails too, `errors` still gets the report, and an `Execute` task still ends
-the same way. The item, though, stays in `Items`, and the pipeline tries to end it again after each
-later transaction of the pipeline: an admission, a cancellation, the end of another item, or
-`Dispose`. A retry publishes nothing, so once the failure clears, the next retry simply frees the
-item. `handleException` gets at most three exceptions for one such item, the first failure and the
-first two failed retries, so an item that never ends does not flood it. `Dispose` makes one last
-attempt and then drops the item.
+When ending the item fails too, `errors` still gets the report. The item, though, stays in `Items`,
+and the pipeline tries to end it again after each later transaction of the pipeline: an admission, a
+cancellation, the end of another item, or `Dispose`. An `Execute` task for the item does not wait
+for that retry. It fails at once with a `MapAsyncEndNotRecordedException`, whose `Report` is the
+report that `errors` gets, so your code can see that the item is still in `Items`. A retry publishes
+nothing, so once the failure clears, the next retry simply frees the item. `handleException` gets at
+most three exceptions for one such item, the first failure and the first two failed retries, so an
+item that never ends does not flood it. `Dispose` makes one last attempt and then drops the item.
 
 The operation gets three arguments, not two: the input, a factory for its answer, and a
 cancellation token. `factory.FromValue(value)` is the answer when you have a plain value, which
@@ -369,9 +370,11 @@ difference between it and a value that arrived on the source stream. The result 
 one and the strategy publishes it; it carries the operation's exception when it throws and the
 strategy publishes that, and `errors` gets the same exception; it carries the
 `MapAsyncDeliveryException` that `errors` gets when a listener throws while the pipeline delivers
-the outcome, even when ending the item then fails too; and it is canceled when a cancellation
-stops the value, when the strategy refuses it, when the strategy declines to publish the outcome,
-or when the pipeline was already disposed.
+the outcome; it carries a `MapAsyncEndNotRecordedException` when ending the item then fails too,
+whether or not the strategy published the outcome, and its `Report` is that same
+`MapAsyncDeliveryException`; and it is canceled when a cancellation stops the value, when the
+strategy refuses it, when the strategy declines to publish the outcome, or when the pipeline was
+already disposed.
 Declining to publish means nobody wants the result any more, which is a cancellation that arrived
 late, so the task treats it as one.
 
