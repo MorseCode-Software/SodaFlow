@@ -1301,17 +1301,11 @@ public class Stream<T> : ILastAction
         return this.LinkAndAttach(@out: @out, action: new OnceAction(@out));
     }
 
-    // This method is not thread-safe. One of these two conditions must be applicable:
-    // 1. The caller is in a transaction. In this implementation a transaction locks out all
-    //    other threads.
-    // 2. The method that created this object does not return it at this time. Thus, two threads cannot
-    //    share the object.
-    //
-    // For a stream with a demand node, only the first condition is sufficient. The link to an input
-    // comes before this call, and a firing of that input unlinks the node when it has no listener.
-    // Thus, a send on a different thread can get to the node before the method returns. The node
-    // throws if no transaction is open. Build the link and this call in one transaction, as
-    // LinkAndAttach does.
+    // This method is not thread-safe. The caller is in a transaction, which locks out all other
+    // threads, and Node.Attach throws if no transaction is open. An operator links to its input before
+    // this call. Thus, a send on a different thread can get to the new node before the operator
+    // returns the stream. A demand node acts on that firing: it unlinks, and the unlink reads the
+    // attached links. Build the link and this call in one transaction, as LinkAndAttach does.
     internal Stream<T> UnsafeAttachListener(IListenerInternal cleanup)
     {
         if (this.attachedListener == null)

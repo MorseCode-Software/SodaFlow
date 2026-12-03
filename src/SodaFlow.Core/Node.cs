@@ -617,11 +617,11 @@ internal class StreamNode<T> : Node<T>, StreamListenerManager.IEntry
     internal void Attach(object stream, IListenerWithWeakReference listener)
     {
         // The unlink of a demand node reads these fields on the thread of a send. Only the
-        // transaction lock puts that read after this write. See UnsafeAttachListener in Stream.
-        if (this is DemandStreamNode<T> && !TransactionInternal.HasCurrentTransaction())
+        // transaction lock puts that read after this write. Each node keeps the same rule, thus the
+        // rule is also correct for a new type of node. See UnsafeAttachListener in Stream.
+        if (!TransactionInternal.HasCurrentTransaction())
         {
-            throw new InvalidOperationException(
-                "A stream that links to its inputs on demand attaches its listeners only in a transaction.");
+            throw new InvalidOperationException("A stream attaches its listeners only in a transaction.");
         }
 
         if (this.FirstAttached == null)
