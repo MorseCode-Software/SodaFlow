@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using SodaFlow.Functional;
+using SodaFlow.Time;
 using TUnit.Assertions;
 using TUnit.Assertions.Enums;
 using TUnit.Assertions.Extensions;
@@ -1403,11 +1404,12 @@ public sealed class DemandLinkingTests
         await Assert.That(got).IsEquivalentTo(expected: expected, ordering: CollectionOrdering.Matching);
     }
 
-    // An operator with a demand node links to its input and attaches that link in one transaction.
-    // A send on a different thread between the two unlinks the node before it has an attached link.
-    // The node then stays linked with no listener. The node throws if it attaches with no
-    // transaction open. Thus, this test fails for each operator that links and attaches in two
-    // transactions. Each Snapshot reaches a different overload of SnapshotImpl.
+    // An operator links to its input and attaches that link in one transaction. A send on a different
+    // thread between the two unlinks a demand node before it has an attached link. The node then
+    // stays linked with no listener. A node throws if it attaches with no transaction open. Thus, this
+    // test fails for each operator that links and attaches in two transactions. Each Snapshot reaches
+    // a different overload of SnapshotImpl. Once, Split, and Defer have a node that does not unlink,
+    // and they keep the same rule.
     [Test]
     [Arguments("Map", 20)]
     [Arguments("MapTo", 7)]
@@ -1424,7 +1426,10 @@ public sealed class DemandLinkingTests
     [Arguments("Snapshot6", 8)]
     [Arguments("Snapshot7", 9)]
     [Arguments("Snapshot8", 10)]
-    public async Task AnOperatorWithADemandNodeLinksAndAttachesInOneTransaction(string op, int expected)
+    [Arguments("Once", 2)]
+    [Arguments("Split", 3)]
+    [Arguments("Defer", 2)]
+    public async Task AnOperatorLinksAndAttachesInOneTransaction(string op, int expected)
     {
         StreamSink<int> s = Stream.CreateSink<int>();
         CellSink<int> c = Cell.CreateSink(1);
@@ -1483,6 +1488,9 @@ public sealed class DemandLinkingTests
                 c7: c,
                 c8: c,
                 f: static (x, v1, v2, v3, v4, v5, v6, v7, v8) => x + v1 + v2 + v3 + v4 + v5 + v6 + v7 + v8),
+            "Once" => s.Once(),
+            "Split" => Operational.Split<int, int[]>(s.Map(static x => new[] { x + 1 })),
+            "Defer" => Operational.Defer(s),
             _ => throw new ArgumentOutOfRangeException(paramName: nameof(op))
         };
 
@@ -1493,6 +1501,26 @@ public sealed class DemandLinkingTests
 
         await Assert.That(transactionOpen).IsFalse();
         await Assert.That(got).IsEquivalentTo(expected: [expected], ordering: CollectionOrdering.Matching);
+    }
+
+    // The alarm of a timer system attaches the listener of its deadline. It keeps the rule of the
+    // operators above.
+    [Test]
+    public async Task AnAlarmLinksAndAttachesInOneTransaction()
+    {
+        using SystemClockTimerSystem timers = new(
+            now: static () => new DateTime(year: 2026, month: 1, day: 1),
+            handleException: static _ => { });
+
+        bool transactionOpen = Transaction.IsActive();
+
+        Stream<DateTime> alarm = timers.At(Cell.Constant(Maybe<DateTime>.None));
+        List<DateTime> got = [];
+        IListener listener = alarm.Listen(got.Add);
+        listener.Dispose();
+
+        await Assert.That(transactionOpen).IsFalse();
+        await Assert.That(got).IsEmpty();
     }
 
     private static bool IsUnlinked<T>(Stream<T> s) => ((DemandStreamNode<T>)s.Node).IsUnlinked;
