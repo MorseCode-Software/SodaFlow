@@ -616,6 +616,14 @@ internal class StreamNode<T> : Node<T>, StreamListenerManager.IEntry
     // that exists. Thus, the registry cannot find an incomplete stream through the handle.
     internal void Attach(object stream, IListenerWithWeakReference listener)
     {
+        // The unlink of a demand node reads these fields on the thread of a send. Only the
+        // transaction lock puts that read after this write. See UnsafeAttachListener in Stream.
+        if (this is DemandStreamNode<T> && !TransactionInternal.HasCurrentTransaction())
+        {
+            throw new InvalidOperationException(
+                "A stream that links to its inputs on demand attaches its listeners only in a transaction.");
+        }
+
         if (this.FirstAttached == null)
         {
             // The listener and the handle go in before the registration, and not after it. The

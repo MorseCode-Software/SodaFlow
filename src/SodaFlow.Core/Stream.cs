@@ -1302,6 +1302,12 @@ public class Stream<T> : ILastAction
     //    other threads.
     // 2. The method that created this object does not return it at this time. Thus, two threads cannot
     //    share the object.
+    //
+    // For a stream with a demand node, only the first condition is sufficient. The link to an input
+    // comes before this call, and a firing of that input unlinks the node when it has no listener.
+    // Thus, a send on a different thread can get to the node before the method returns. The node
+    // throws if no transaction is open. Build the link and this call in one transaction, as
+    // LinkAndAttach does.
     internal Stream<T> UnsafeAttachListener(IListenerInternal cleanup)
     {
         if (this.attachedListener == null)
