@@ -251,3 +251,11 @@ The compiler does not find these. Read each, and look for the code that it descr
   at the 33rd step, and a chain that never stops never returns, as on a dispatcher.
 - **In F#, `listenOnceAsync` with a token that is canceled first** cancels the async, where it
   failed with `TaskCanceledException`.
+- **`CreateBindableAction<T>` called with `T` as `Maybe<U>`**, from a method that is generic in
+  `T` or with the type argument written, throws `ArgumentException` at the call. Before, it built
+  a command that threw at each `Execute`. Call the overload for a `StreamSink<Maybe<U>>`, with no
+  type argument. With `T` as `Unit`, it builds the command that ignores its `CommandParameter`,
+  where it built one that accepted only a `Unit`. In F#, `ToBindableAction` on an option sink
+  builds the command of `ToBindableOptionAction`, where it built one that threw at each
+  `Execute`. On a `unit` sink that comes from a function that is generic in `'T`, it builds the
+  command that ignores its parameter.
