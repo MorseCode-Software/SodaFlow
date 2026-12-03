@@ -408,12 +408,27 @@ public class Stream<T> : ILastAction
         }
     }
 
+    // Links the action of an operator to this stream, and attaches it to the output, in one
+    // transaction. The output has a demand node. A send on a different thread can get to the node
+    // between the link and the attach. It then unlinks the node, but the unlink finds no attached link
+    // to stop, and the node stays linked with no listener. The transaction lock keeps that send out
+    // until the attach is done. See UnsafeAttachListener.
+    internal Stream<TResult> LinkAndAttach<TResult>(Stream<TResult> @out, StreamAction<T> action) =>
+        TransactionInternal.Apply(
+            code: static (trans, _, state) =>
+                state.Out.UnsafeAttachListener(
+                    state.Self.Listen(
+                        target: state.Out.Node,
+                        trans: trans,
+                        action: state.Action,
+                        suppressEarlierFirings: false)),
+            state: (Self: this, Out: @out, Action: action));
+
     internal Stream<TResult> MapImpl<TResult>(Func<T, TResult> f)
     {
         Stream<TResult> @out = new(keepListenersAlive: this.KeepListenersAlive, node: new DemandStreamNode<TResult>());
 
-        return @out.UnsafeAttachListener(
-            this.Listen(target: @out.Node, action: new MapAction<TResult>(@out: @out, f: f)));
+        return this.LinkAndAttach(@out: @out, action: new MapAction<TResult>(@out: @out, f: f));
     }
 
     internal Stream<TResult> MapToImpl<TResult>(TResult value) => this.MapImpl(_ => value);
@@ -441,13 +456,12 @@ public class Stream<T> : ILastAction
     {
         Stream<TResult> @out = new(keepListenersAlive: this.KeepListenersAlive, node: new DemandStreamNode<TResult>());
 
-        return @out.UnsafeAttachListener(
-            this.Listen(
-                target: @out.Node,
-                action: new SnapshotAction<T1, TResult>(
-                    @out: @out,
-                    b1: b,
-                    f: f)));
+        return this.LinkAndAttach(
+            @out: @out,
+            action: new SnapshotAction<T1, TResult>(
+                @out: @out,
+                b1: b,
+                f: f));
     }
 
     internal Stream<TResult> SnapshotImpl<T1, T2, TResult>(
@@ -457,14 +471,13 @@ public class Stream<T> : ILastAction
     {
         Stream<TResult> @out = new(keepListenersAlive: this.KeepListenersAlive, node: new DemandStreamNode<TResult>());
 
-        return @out.UnsafeAttachListener(
-            this.Listen(
-                target: @out.Node,
-                action: new SnapshotAction<T1, T2, TResult>(
-                    @out: @out,
-                    b1: b1,
-                    b2: b2,
-                    f: f)));
+        return this.LinkAndAttach(
+            @out: @out,
+            action: new SnapshotAction<T1, T2, TResult>(
+                @out: @out,
+                b1: b1,
+                b2: b2,
+                f: f));
     }
 
     internal Stream<TResult> SnapshotImpl<T1, T2, T3, TResult>(
@@ -475,15 +488,14 @@ public class Stream<T> : ILastAction
     {
         Stream<TResult> @out = new(keepListenersAlive: this.KeepListenersAlive, node: new DemandStreamNode<TResult>());
 
-        return @out.UnsafeAttachListener(
-            this.Listen(
-                target: @out.Node,
-                action: new SnapshotAction<T1, T2, T3, TResult>(
-                    @out: @out,
-                    b1: b1,
-                    b2: b2,
-                    b3: b3,
-                    f: f)));
+        return this.LinkAndAttach(
+            @out: @out,
+            action: new SnapshotAction<T1, T2, T3, TResult>(
+                @out: @out,
+                b1: b1,
+                b2: b2,
+                b3: b3,
+                f: f));
     }
 
     internal Stream<TResult> SnapshotImpl<T1, T2, T3, T4, TResult>(
@@ -495,16 +507,15 @@ public class Stream<T> : ILastAction
     {
         Stream<TResult> @out = new(keepListenersAlive: this.KeepListenersAlive, node: new DemandStreamNode<TResult>());
 
-        return @out.UnsafeAttachListener(
-            this.Listen(
-                target: @out.Node,
-                action: new SnapshotAction<T1, T2, T3, T4, TResult>(
-                    @out: @out,
-                    b1: b1,
-                    b2: b2,
-                    b3: b3,
-                    b4: b4,
-                    f: f)));
+        return this.LinkAndAttach(
+            @out: @out,
+            action: new SnapshotAction<T1, T2, T3, T4, TResult>(
+                @out: @out,
+                b1: b1,
+                b2: b2,
+                b3: b3,
+                b4: b4,
+                f: f));
     }
 
     internal Stream<TResult> SnapshotImpl<T1, T2, T3, T4, T5, TResult>(
@@ -517,17 +528,16 @@ public class Stream<T> : ILastAction
     {
         Stream<TResult> @out = new(keepListenersAlive: this.KeepListenersAlive, node: new DemandStreamNode<TResult>());
 
-        return @out.UnsafeAttachListener(
-            this.Listen(
-                target: @out.Node,
-                action: new SnapshotAction<T1, T2, T3, T4, T5, TResult>(
-                    @out: @out,
-                    b1: b1,
-                    b2: b2,
-                    b3: b3,
-                    b4: b4,
-                    b5: b5,
-                    f: f)));
+        return this.LinkAndAttach(
+            @out: @out,
+            action: new SnapshotAction<T1, T2, T3, T4, T5, TResult>(
+                @out: @out,
+                b1: b1,
+                b2: b2,
+                b3: b3,
+                b4: b4,
+                b5: b5,
+                f: f));
     }
 
     internal Stream<TResult> SnapshotImpl<T1, T2, T3, T4, T5, T6, TResult>(
@@ -541,18 +551,17 @@ public class Stream<T> : ILastAction
     {
         Stream<TResult> @out = new(keepListenersAlive: this.KeepListenersAlive, node: new DemandStreamNode<TResult>());
 
-        return @out.UnsafeAttachListener(
-            this.Listen(
-                target: @out.Node,
-                action: new SnapshotAction<T1, T2, T3, T4, T5, T6, TResult>(
-                    @out: @out,
-                    b1: b1,
-                    b2: b2,
-                    b3: b3,
-                    b4: b4,
-                    b5: b5,
-                    b6: b6,
-                    f: f)));
+        return this.LinkAndAttach(
+            @out: @out,
+            action: new SnapshotAction<T1, T2, T3, T4, T5, T6, TResult>(
+                @out: @out,
+                b1: b1,
+                b2: b2,
+                b3: b3,
+                b4: b4,
+                b5: b5,
+                b6: b6,
+                f: f));
     }
 
     internal Stream<TResult> SnapshotImpl<T1, T2, T3, T4, T5, T6, T7, TResult>(
@@ -567,19 +576,18 @@ public class Stream<T> : ILastAction
     {
         Stream<TResult> @out = new(keepListenersAlive: this.KeepListenersAlive, node: new DemandStreamNode<TResult>());
 
-        return @out.UnsafeAttachListener(
-            this.Listen(
-                target: @out.Node,
-                action: new SnapshotAction<T1, T2, T3, T4, T5, T6, T7, TResult>(
-                    @out: @out,
-                    b1: b1,
-                    b2: b2,
-                    b3: b3,
-                    b4: b4,
-                    b5: b5,
-                    b6: b6,
-                    b7: b7,
-                    f: f)));
+        return this.LinkAndAttach(
+            @out: @out,
+            action: new SnapshotAction<T1, T2, T3, T4, T5, T6, T7, TResult>(
+                @out: @out,
+                b1: b1,
+                b2: b2,
+                b3: b3,
+                b4: b4,
+                b5: b5,
+                b6: b6,
+                b7: b7,
+                f: f));
     }
 
     internal Stream<TResult> SnapshotImpl<T1, T2, T3, T4, T5, T6, T7, T8, TResult>(
@@ -595,20 +603,19 @@ public class Stream<T> : ILastAction
     {
         Stream<TResult> @out = new(keepListenersAlive: this.KeepListenersAlive, node: new DemandStreamNode<TResult>());
 
-        return @out.UnsafeAttachListener(
-            this.Listen(
-                target: @out.Node,
-                action: new SnapshotAction<T1, T2, T3, T4, T5, T6, T7, T8, TResult>(
-                    @out: @out,
-                    b1: b1,
-                    b2: b2,
-                    b3: b3,
-                    b4: b4,
-                    b5: b5,
-                    b6: b6,
-                    b7: b7,
-                    b8: b8,
-                    f: f)));
+        return this.LinkAndAttach(
+            @out: @out,
+            action: new SnapshotAction<T1, T2, T3, T4, T5, T6, T7, T8, TResult>(
+                @out: @out,
+                b1: b1,
+                b2: b2,
+                b3: b3,
+                b4: b4,
+                b5: b5,
+                b6: b6,
+                b7: b7,
+                b8: b8,
+                f: f));
     }
 
     internal Stream<TResult> SnapshotLatestImpl<TResult>(Behavior<TResult> b) =>
@@ -1163,8 +1170,7 @@ public class Stream<T> : ILastAction
     {
         Stream<T> @out = new(keepListenersAlive: this.KeepListenersAlive, node: new DemandStreamNode<T>());
 
-        return @out.UnsafeAttachListener(
-            this.Listen(target: @out.Node, action: new FilterAction(@out: @out, predicate: predicate)));
+        return this.LinkAndAttach(@out: @out, action: new FilterAction(@out: @out, predicate: predicate));
     }
 
     internal Stream<T> GateImpl(Behavior<bool> b) =>
