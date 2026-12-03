@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+
 namespace SodaFlow;
 
 /// <summary>
@@ -37,10 +39,10 @@ internal sealed class DemandStreamNode<T> : StreamNode<T>, ILastAction
     /// <summary>True when this node has no link to its inputs.</summary>
     internal bool IsUnlinked { get; private set; }
 
-    void ILastAction.Commit() => this.UnlinkIfUnused();
+    void ILastAction.Commit(TransactionInternal trans) => this.UnlinkIfUnused(trans);
 
     // A transaction that failed did not unlink. The next firing with no listener tries again.
-    void ILastAction.Discard() => this.unlinkQueued = false;
+    void ILastAction.Discard(TransactionInternal trans) => this.unlinkQueued = false;
 
     private protected override void FiredWithNoListener(TransactionInternal trans)
     {
@@ -70,15 +72,30 @@ internal sealed class DemandStreamNode<T> : StreamNode<T>, ILastAction
         }
 
         this.IsUnlinked = false;
-        this.FirstAttached = Relink(trans: trans, view: this.FirstAttached);
 
-        if (this.MoreAttached != null)
+        try
         {
-            for (int index = 0; index < this.MoreAttached.Count; index++)
+            this.FirstAttached = Relink(trans: trans, view: this.FirstAttached);
+
+            if (this.MoreAttached != null)
             {
-                // ReSharper disable once NullableWarningSuppressionIsUsed - The list holds no null, and a link again gives a link.
-                this.MoreAttached[index] = Relink(trans: trans, view: this.MoreAttached[index])!;
+                for (int index = 0; index < this.MoreAttached.Count; index++)
+                {
+                    // ReSharper disable once NullableWarningSuppressionIsUsed - The list holds no null, and a link again gives a link.
+                    this.MoreAttached[index] = Relink(trans: trans, view: this.MoreAttached[index])!;
+                }
             }
+        }
+        catch
+        {
+            // The link of an input is the first link of that input when it is a node of this type.
+            // The function of its owner can then throw. This node then has links to some inputs
+            // only, and IsUnlinked is false. Thus, no subsequent first link links it again. The
+            // unlink returns the node and its inputs to the state before this call. The unlisten
+            // of a link that did not link again does nothing.
+            this.Unlink(trans);
+
+            throw;
         }
     }
 
@@ -110,14 +127,14 @@ internal sealed class DemandStreamNode<T> : StreamNode<T>, ILastAction
     {
         if (DemandUnlinks.Unlinking is { } trans && TransactionInternal.GetCurrentTransaction() == trans)
         {
-            this.UnlinkIfUnused();
+            this.UnlinkIfUnused(trans);
         }
     }
 
     private static IListenerWithWeakReference? Relink(TransactionInternal trans, IListenerWithWeakReference? view) =>
         view is Node.Target { ReachableAction: IRelinkable action } ? action.Relink(trans) : view;
 
-    private void UnlinkIfUnused()
+    private void UnlinkIfUnused(TransactionInternal trans)
     {
         this.unlinkQueued = false;
 
@@ -126,18 +143,27 @@ internal sealed class DemandStreamNode<T> : StreamNode<T>, ILastAction
             return;
         }
 
+        this.Unlink(trans);
+    }
+
+    private void Unlink(TransactionInternal trans)
+    {
         this.IsUnlinked = true;
         TransactionInternal? outer = DemandUnlinks.Unlinking;
-        TransactionInternal trans = TransactionInternal.CurrentTransaction();
         DemandUnlinks.Unlinking = trans;
+
+        // The cleanup thread can release this node at this time. Thus, each field is read one time.
+        // See the fields in StreamNode.
+        IListenerWithWeakReference? first = this.FirstAttached;
+        List<IListenerWithWeakReference>? more = this.MoreAttached;
 
         try
         {
-            this.FirstAttached?.Unlisten();
+            first?.Unlisten();
 
-            if (this.MoreAttached != null)
+            if (more != null)
             {
-                foreach (IListenerWithWeakReference l in this.MoreAttached)
+                foreach (IListenerWithWeakReference l in more)
                 {
                     l.Unlisten();
                 }
@@ -148,7 +174,7 @@ internal sealed class DemandStreamNode<T> : StreamNode<T>, ILastAction
             DemandUnlinks.Unlinking = outer;
         }
 
-        if (this.FirstAttached is Node.Target { ReachableAction: IDemandOwner owner })
+        if (first is Node.Target { ReachableAction: IDemandOwner owner })
         {
             owner.Unlinked(trans);
         }

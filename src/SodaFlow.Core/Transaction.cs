@@ -851,7 +851,7 @@ internal sealed class TransactionInternal
             while (this.lastQueue?.Count > 0)
             {
                 lastPeak = Math.Max(val1: lastPeak, val2: this.lastQueue.Count);
-                this.lastQueue.Dequeue().Commit();
+                this.lastQueue.Dequeue().Commit(this);
             }
 
             // The last actions ran, thus the outcome is known from here. The after-last actions,
@@ -874,13 +874,13 @@ internal sealed class TransactionInternal
                 while (this.afterLastQueue?.Count > 0)
                 {
                     afterLastPeak = Math.Max(val1: afterLastPeak, val2: this.afterLastQueue.Count);
-                    this.afterLastQueue.Dequeue().Commit();
+                    this.afterLastQueue.Dequeue().Commit(this);
                 }
 
                 while (this.lastQueue?.Count > 0)
                 {
                     lastPeak = Math.Max(val1: lastPeak, val2: this.lastQueue.Count);
-                    this.lastQueue.Dequeue().Commit();
+                    this.lastQueue.Dequeue().Commit(this);
                 }
             }
 
@@ -1181,14 +1181,14 @@ internal sealed class TransactionInternal
         // that the commit resets, thus the next transaction starts as if this one did not occur.
         while (this.lastQueue?.Count > 0)
         {
-            this.lastQueue.Dequeue().Discard();
+            this.lastQueue.Dequeue().Discard(this);
         }
 
         this.lastQueue = null;
 
         while (this.afterLastQueue?.Count > 0)
         {
-            this.afterLastQueue.Dequeue().Discard();
+            this.afterLastQueue.Dequeue().Discard(this);
         }
 
         this.afterLastQueue = null;
@@ -1506,16 +1506,16 @@ internal sealed class TransactionInternal
 
         // One method for each phase and both types of entry, thus each queue runs an entry in the
         // same manner, whichever type it holds.
-        public void Commit()
+        public void Commit(TransactionInternal trans)
         {
             this.commit?.Invoke();
-            this.lastAction?.Commit();
+            this.lastAction?.Commit(trans);
         }
 
-        public void Discard()
+        public void Discard(TransactionInternal trans)
         {
             this.discard?.Invoke();
-            this.lastAction?.Discard();
+            this.lastAction?.Discard(trans);
         }
     }
 
@@ -1659,10 +1659,10 @@ internal sealed class TransactionInternal
 internal interface ILastAction
 {
     /// <summary>Applies the state that the transaction gave this object.</summary>
-    void Commit();
+    void Commit(TransactionInternal trans);
 
     /// <summary>Forgets the state that the failed transaction gave this object.</summary>
-    void Discard();
+    void Discard(TransactionInternal trans);
 }
 
 /// <summary>

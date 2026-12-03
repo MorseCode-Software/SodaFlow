@@ -11,6 +11,13 @@ view writes and also shows is a two-way value: CreateTwoWay on a CellSink, or on
 edits. Something the view only sends is a bindable action whose CommandParameter carries the value. The core package's
 notes say why the write-only value went.
 
+Changed: CreateBindableAction<T> on a StreamSink<T> no longer builds a command that no view can execute. The compiler
+selects a different overload for a StreamSink<Unit> and for a StreamSink<Maybe<T>>, but a method that is generic in T,
+or a call with the type argument written, reaches this one with those types. For Unit, BindableFactory now builds the
+command that ignores its CommandParameter, where it built one that accepted only a Unit. For a Maybe<T>, it throws
+ArgumentException at the call, where it built a command that threw at each Execute for a null and for a value of the
+inner type. Call the overload for StreamSink<Maybe<T>>, with no type argument.
+
 In SodaFlow.Bindable.ObjectModel.Core 5.0.0, a transaction that posts to the binding thread through
 SynchronizationContextBindingScheduler no longer runs the transaction start hooks a second time, which made a
 TimerSystem read its clock and send Time twice. In the same release, a one-way bindable value and a command's CanExecute
