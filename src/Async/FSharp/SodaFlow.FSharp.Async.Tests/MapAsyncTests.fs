@@ -1203,7 +1203,7 @@ type ``MapAsync Tests``() =
             e |> unlistenL
         }
 
-    // A listener on Items throws while the item leaves Items. Thus, both transactions of the end fail,
+    // A listener on Items throws while the item leaves Items. Thus, the two transactions of the end fail,
     // and the item stays in Items.
     [<Test>]
     member _.``Execute fails with a MapAsyncEndNotRecordedException when both transactions of the end fail``() =

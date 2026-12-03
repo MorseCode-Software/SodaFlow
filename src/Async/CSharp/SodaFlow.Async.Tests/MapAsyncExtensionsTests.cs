@@ -72,7 +72,7 @@ public sealed class MapAsyncExtensionsTests
         status.Dispose();
     }
 
-    // A listener on Items throws while the item leaves Items. Thus, both transactions of the end fail,
+    // A listener on Items throws while the item leaves Items. Thus, the two transactions of the end fail,
     // and the item stays in Items.
     [Test]
     public async Task Execute_BothTransactionsOfTheEndFail_FailsWithAMapAsyncEndNotRecordedException()

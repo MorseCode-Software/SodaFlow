@@ -4,8 +4,8 @@ using JetBrains.Annotations;
 namespace SodaFlow.Async;
 
 /// <summary>
-///     The base of the exception that the Task of an Execute call fails with when
-///     a MapAsync pipeline cannot record the end of the item of that call.
+///     The base of the exception for the Task of an Execute call where a MapAsync
+///     pipeline cannot record the end of the item.
 /// </summary>
 /// <remarks>
 ///     <para>
@@ -18,8 +18,8 @@ namespace SodaFlow.Async;
 ///     </para>
 ///     <para>
 ///         The Task does not wait for a retry. It fails immediately with this
-///         exception. Thus, code that waits for the Task can see that the item is
-///         still in Items. After an end that the pipeline records, the item is not
+///         exception. Thus, code that waits for the Task can see that the item
+///         stays in Items. After an end that the pipeline records, the item is not
 ///         in Items. The Task then gives the result or an exception, or the pipeline
 ///         cancels it.
 ///     </para>

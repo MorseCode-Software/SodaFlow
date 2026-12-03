@@ -165,8 +165,8 @@ type MapAsyncEndNotRecordedException =
     ///     <c>InnerException</c>.
     /// </summary>
     /// <remarks>
-    ///     The report holds the exception of the listener that stopped the first transaction, and the
-    ///     outcome that the pipeline did not send where that outcome is an exception.
+    ///     The report holds the exception of the listener that stopped the first transaction. Where the
+    ///     outcome that the pipeline did not send is an exception, the report holds it also.
     /// </remarks>
     member this.Report = this.report
 
