@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+
 namespace SodaFlow;
 
 /// <summary>
@@ -150,13 +152,18 @@ internal sealed class DemandStreamNode<T> : StreamNode<T>, ILastAction
         TransactionInternal? outer = DemandUnlinks.Unlinking;
         DemandUnlinks.Unlinking = trans;
 
+        // The cleanup thread can release this node at this time. Thus, each field is read one time.
+        // See the fields in StreamNode.
+        IListenerWithWeakReference? first = this.FirstAttached;
+        List<IListenerWithWeakReference>? more = this.MoreAttached;
+
         try
         {
-            this.FirstAttached?.Unlisten();
+            first?.Unlisten();
 
-            if (this.MoreAttached != null)
+            if (more != null)
             {
-                foreach (IListenerWithWeakReference l in this.MoreAttached)
+                foreach (IListenerWithWeakReference l in more)
                 {
                     l.Unlisten();
                 }
@@ -167,7 +174,7 @@ internal sealed class DemandStreamNode<T> : StreamNode<T>, ILastAction
             DemandUnlinks.Unlinking = outer;
         }
 
-        if (this.FirstAttached is Node.Target { ReachableAction: IDemandOwner owner })
+        if (first is Node.Target { ReachableAction: IDemandOwner owner })
         {
             owner.Unlinked(trans);
         }

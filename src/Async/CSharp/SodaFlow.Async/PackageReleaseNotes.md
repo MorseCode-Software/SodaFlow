@@ -93,6 +93,10 @@ pipeline when such calls nest deep enough to reach the depth limit of the core, 
 Running, and each operation above it waited for good. Past that depth, the pipeline now admits the value and ends the
 item on the thread pool, so the inner operation starts on a thread of the pool. That package's notes have the details.
 
+BREAKING, through SodaFlow.Async.Core 6.0.0: AsyncMapBase is gone, so it is no longer a base class of every strategy. A
+strategy compiles the same. Code that names AsyncMapBase names AsyncConcurrencyStrategyBase<TInput> in its place. That
+package's notes have the details.
+
 Fixed, through SodaFlow.Async.Core 6.0.0: an item whose end fails twice, because a listener throws on both attempts, no
 longer stays Running for good. Its Execute task now ends, errors gets the MapAsyncDeliveryException, and the pipeline
 tries the end again after each later transaction of the pipeline, so a failure that clears frees the item.

@@ -119,7 +119,11 @@ internal sealed class TimerSystemInternal<T, TTimer> : IDisposable
         StreamSink<T> alarm = new();
         DeadlineTimer<TDeadline> timer = new(system: this, alarm: alarm, read: read);
 
-        return alarm.AttachListenerInternal(deadline.ListenImpl(timer.Change));
+        // The listen and the attach are in one transaction. See UnsafeAttachListener in Stream.
+        return TransactionInternal.Apply(
+            code: static (_, _, state) =>
+                state.Alarm.AttachListenerInternal(state.Deadline.ListenImpl(state.Timer.Change)),
+            state: (Alarm: alarm, Deadline: deadline, Timer: timer));
     }
 
     private void OnStart()

@@ -36,12 +36,27 @@ public interface IBindableFactory
     ///     <c>CommandParameter</c>.
     /// </summary>
     /// <remarks>
-    ///     For a <c>StreamSink&lt;Unit&gt;</c> the compiler selects the overload with
-    ///     no type parameter, whose command ignores its <c>CommandParameter</c>. That
-    ///     is the correct one: a command from this overload with <c>Unit</c> as
-    ///     <typeparamref name="T" /> accepts only a <c>Unit</c> as its parameter, and
-    ///     no binding supplies one.
+    ///     <para>
+    ///         For a <c>StreamSink&lt;Unit&gt;</c> the compiler selects the overload
+    ///         with no type parameter, whose command ignores its
+    ///         <c>CommandParameter</c>. For a <c>StreamSink&lt;Maybe&lt;T&gt;&gt;</c>
+    ///         it selects the overload whose command accepts a null, a value, or a
+    ///         <see cref="Maybe{T}" />.
+    ///     </para>
+    ///     <para>
+    ///         A method that is generic in <typeparamref name="T" />, or a call with
+    ///         the type argument written, comes to this overload with each type. A
+    ///         command whose parameter must be a <c>Unit</c> or a
+    ///         <see cref="Maybe{T}" /> throws at each <c>Execute</c> from a view,
+    ///         because no binding gives such a parameter. Thus,
+    ///         <see cref="BindableFactory" /> builds the command that ignores its
+    ///         parameter for <c>Unit</c>, and throws for a <see cref="Maybe{T}" />.
+    ///     </para>
     /// </remarks>
+    /// <exception cref="System.ArgumentException">
+    ///     <typeparamref name="T" /> is a <see cref="Maybe{T}" />. Call the overload
+    ///     for a <c>StreamSink&lt;Maybe&lt;T&gt;&gt;</c>.
+    /// </exception>
     IBindableAction<T> CreateBindableAction<T>(StreamSink<T> firingsStreamSink, Cell<bool>? isEnabledCell = null)
         where T : notnull;
 

@@ -14,9 +14,9 @@ that the open transaction asked for. A strategy that reads the tracked items use
 canceled, such as an item with the Running status whose operation did not stop yet.
 
 Requires SodaFlow.Core 6.x, which ships in the same release. This package's API adds one type,
-MapAsyncDeliveryExceptionBase, changes what the methods of a custom strategy return, and moves the types that a strategy
-reads and returns out of AsyncMapBase, each described below. A consumer that moves to this version moves to that
-SodaFlow.Core, whose SampleLazy and HoldLazy changed shape.
+MapAsyncDeliveryExceptionBase, changes what the methods of a custom strategy return, moves the types that a strategy
+reads and returns out of AsyncMapBase, and removes that class, each described below. A consumer that moves to this
+version moves to that SodaFlow.Core, whose SampleLazy and HoldLazy changed shape.
 
 BREAKING: a strategy returns its next state, where it changed its state in place. Admit and OnCanceled return an
 AsyncStrategyStep<TInput, TState>, which holds the state for the next call and the items to start, where each returned
@@ -311,6 +311,12 @@ and an F# strategy could not name the type in its base type at all. Only this pa
 item, because their constructors stay internal. A strategy that names the types without a qualifier, as a subclass of
 AsyncMapBase could, compiles the same. One that wrote AsyncMapBase.AsyncQueuedItem<T>, or the same for another of the
 types, drops the AsyncMapBase qualifier.
+
+BREAKING: AsyncMapBase is gone. It was a public abstract class with no member that a consumer could use, and it was the
+base class of AsyncConcurrencyStrategyBase<TInput>, and so of every strategy. AsyncConcurrencyStrategyBase<TInput> now
+derives from object, and its internal constructor still means that only this package can derive from it directly. A
+strategy that derives from AsyncConcurrencyStrategy<TInput, TState> compiles the same. Code that names AsyncMapBase, for
+example to test the type of a strategy, names AsyncConcurrencyStrategyBase<TInput> in its place.
 
 Added: a net8.0 build, beside the net472, net6.0, and netstandard2.0 builds. It compiles the same source. A project on
 .NET 8 or later now takes it in place of the net6.0 build, and a project on .NET 6 or .NET 7 still takes the net6.0
