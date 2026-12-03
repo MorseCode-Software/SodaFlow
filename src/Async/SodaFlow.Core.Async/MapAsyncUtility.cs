@@ -266,8 +266,8 @@ public sealed class ResultFactory<TResult>
 }
 
 /// <summary>
-///     The status of a MapAsync pipeline. It gives the operation of the pipeline,
-///     and each input value that the pipeline tracks now with the status of that
+///     The status of a MapAsync pipeline. It tells if an operation runs, and
+///     gives each input value that the pipeline tracks now with the status of that
 ///     value. It is also the only handle to stop the pipeline. See
 ///     <see cref="AsyncMapStatus.Dispose" />. This type adds <see cref="Items" />
 ///     to <see cref="AsyncMapStatus" />, which is what makes it generic: a caller
@@ -442,8 +442,8 @@ public sealed class AsyncMapStatus<TInput, TResult> : AsyncMapStatus<TInput>
 
 /// <summary>
 ///     The status of a MapAsync pipeline, without the part that the input type
-///     decides. It gives the operation of the pipeline, and it is the only handle
-///     to stop the pipeline. See <see cref="Dispose" />. A caller that does not
+///     decides. It tells if an operation runs, and it is the only handle to
+///     stop the pipeline. See <see cref="Dispose" />. A caller that does not
 ///     read <see cref="AsyncMapStatus{TInput}.Items" /> can hold this type and
 ///     does not have to name the input type. <see cref="AsyncMapStatus{TInput}" />
 ///     is the type that MapAsync returns.
@@ -455,8 +455,8 @@ public abstract class AsyncMapStatus : IDisposable
     private readonly Action dispose;
 
     // private protected, and not internal: this base is for AsyncMapStatus<TInput> to extend, and
-    // an instance of the base alone tracks no items and has no use. AsyncMapBase below does the
-    // same.
+    // an instance of the base alone tracks no items and has no use. AsyncConcurrencyStrategyBase
+    // below does the same with an internal constructor.
     private protected AsyncMapStatus(
         Cell<bool> isRunning,
         Action dispose)
@@ -680,306 +680,264 @@ internal sealed class AsyncItemCancellationSource : CancellationTokenSource
 }
 
 /// <summary>
-///     The shared base of the two parts of a MapAsync pipeline: the strategy (
-///     <see cref="AsyncConcurrencyStrategy{TInput,TState}" />) and the engine that
-///     runs it (
-///     <see cref="AsyncMapExecutionManager{TInput,TResult,TStrategyInput}" />).
-///     It holds <see cref="IStateManager{TInput}" />, <c>AsyncOutcome</c>, and the
-///     other internal types that the two parts share.
+///     The result at the end of an item, which the execution engine holds while it
+///     decides what to publish. A strategy reads <see cref="AsyncCompletion" />
+///     and never this type.
+/// </summary>
+internal sealed class AsyncOutcome<TResult>
+{
+    /// <summary>
+    ///     The exception from the operation when <see cref="kind" /> is Failed, and
+    ///     null at each other time.
+    /// </summary>
+    private readonly Exception? error;
+    // There is no Value property, no Error property, and no Kind property. Match is the only
+    // path to the data, thus a strategy cannot read a result and also ignore the condition
+    // with no result. There is also no asynchronous Match. OnCompleted is synchronous and
+    // answers with data, thus an awaitable Match causes work here that belongs to the
+    // execution engine.
+
+    /// <summary>Which of the three ends this item had.</summary>
+    private readonly AsyncOutcomeKind kind;
+
+    /// <summary>
+    ///     The return value of the operation when <see cref="kind" /> is Succeeded,
+    ///     and the default value at each other time.
+    /// </summary>
+    private readonly TResult? value;
+
+    private AsyncOutcome(AsyncOutcomeKind kind, TResult? value, Exception? error)
+    {
+        this.kind = kind;
+        this.value = value;
+        this.error = error;
+    }
+
+    /// <summary>Runs the handler for the end of this item, and returns its value.</summary>
+    /// <typeparam name="T">The type that each handler returns.</typeparam>
+    /// <param name="onSucceeded">
+    ///     Handles a run that succeeded, with the value that the
+    ///     operation returned.
+    /// </param>
+    /// <param name="onFailed">
+    ///     Handles a run with an error, with the exception from the
+    ///     operation.
+    /// </param>
+    /// <param name="onCanceled">Handles a canceled run, which can have no start.</param>
+    /// <returns>The value that the handler returned.</returns>
+    public T Match<T>(
+        [InstantHandle] Func<TResult, T> onSucceeded,
+        [InstantHandle] Func<Exception, T> onFailed,
+        [InstantHandle] Func<T> onCanceled) =>
+        this.kind switch
+        {
+            // ReSharper disable once NullableWarningSuppressionIsUsed - This object can only be constructed with
+            // kind being AsyncOutcomeKind.Succeeded when it sets this.value to a non-null value.
+            AsyncOutcomeKind.Succeeded => onSucceeded(this.value!),
+            // ReSharper disable once NullableWarningSuppressionIsUsed - This object can only be constructed with
+            // kind being AsyncOutcomeKind.Failed when it sets this.error to a non-null value.
+            AsyncOutcomeKind.Failed => onFailed(this.error!),
+            AsyncOutcomeKind.Canceled => onCanceled(),
+            _ => throw new InvalidOperationException("Unknown value for kind.")
+        };
+
+    /// <summary>Builds a Succeeded outcome with the return value of the operation.</summary>
+    public static AsyncOutcome<TResult> Succeeded(TResult value) =>
+        new(kind: AsyncOutcomeKind.Succeeded, value: value, error: null);
+
+    /// <summary>Builds a Failed outcome with the exception from the operation.</summary>
+    public static AsyncOutcome<TResult> Failed(Exception error) =>
+        new(kind: AsyncOutcomeKind.Failed, value: default, error: error);
+
+    /// <summary>Builds a Canceled outcome.</summary>
+    public static AsyncOutcome<TResult> Canceled() =>
+        new(kind: AsyncOutcomeKind.Canceled, value: default, error: null);
+
+    /// <summary>The three ends of an item.</summary>
+    private enum AsyncOutcomeKind
+    {
+        /// <summary>
+        ///     The operation returned a value. See
+        ///     <see cref="AsyncOutcome{TResult}.value" />.
+        /// </summary>
+        Succeeded,
+
+        /// <summary>
+        ///     The operation threw an exception. See
+        ///     <see cref="AsyncOutcome{TResult}.error" />.
+        /// </summary>
+        Failed,
+
+        /// <summary>
+        ///     A cancellation stopped the operation, or the operation had no start because
+        ///     a cancellation removed it with the Queued status. The pipeline never
+        ///     publishes this outcome, at each return value of OnCompleted. See
+        ///     <see cref="AsyncConcurrencyStrategy{TInput,TState}.OnCompleted" />.
+        /// </summary>
+        Canceled
+    }
+}
+
+/// <summary>
+///     What the engine reads from one OnCompleted call. The state that the call
+///     returned stays with the <see cref="IStateManager{TInput}" />.
+/// </summary>
+internal readonly struct AsyncCompletionDecision<TInput>(
+    in bool publish,
+    in IReadOnlyList<AsyncToStart<TInput>> next)
+{
+    internal bool Publish { get; } = publish;
+
+    internal IReadOnlyList<AsyncToStart<TInput>> Next { get; } = next;
+}
+
+/// <summary>
+///     Removes the type of the state of a strategy. Thus,
+///     <see cref="AsyncMapExecutionManager{TInput,TResult,TStrategyInput}" /> can
+///     hold a strategy with its state, and that class is not generic over the
+///     state. That keeps TState out of each MapAsync signature. See
+///     <see cref="StateManager{TInput,TState}" />, which is the only
+///     implementation.
+/// </summary>
+internal interface IStateManager<TInput>
+{
+    /// <summary>
+    ///     Sends the call to
+    ///     <see cref="AsyncConcurrencyStrategy{TInput,TState}.Admit" /> with the
+    ///     current state, and keeps the state that the call returns.
+    /// </summary>
+    IReadOnlyList<AsyncToStart<TInput>> Admit(
+        AsyncQueuedItem<TInput> incoming,
+        IReadOnlyList<AsyncTrackedItem<TInput>> tracked);
+
+    /// <summary>
+    ///     Sends the call to
+    ///     <see cref="AsyncConcurrencyStrategy{TInput,TState}.OnCompleted" /> with the
+    ///     current state, and keeps the state that the call returns.
+    /// </summary>
+    AsyncCompletionDecision<TInput> OnCompleted(
+        AsyncQueuedItem<TInput> item,
+        AsyncCompletion completion,
+        IReadOnlyList<AsyncTrackedItem<TInput>> tracked);
+
+    /// <summary>
+    ///     Sends the call to
+    ///     <see cref="AsyncConcurrencyStrategy{TInput,TState}.OnCanceled" /> with the
+    ///     current state, and keeps the state that the call returns.
+    /// </summary>
+    IReadOnlyList<AsyncToStart<TInput>> OnCanceled(
+        IReadOnlyList<AsyncQueuedItem<TInput>> canceled,
+        IReadOnlyList<AsyncTrackedItem<TInput>> tracked);
+}
+
+/// <summary>
+///     Holds a strategy instance with the <typeparamref name="TState" /> of a
+///     single MapAsync call. See
+///     <see cref="AsyncConcurrencyStrategy{TInput,TState}.CreateStateManager" />.
+///     Thus, the execution engine can call each method of a strategy, and does not
+///     know <typeparamref name="TState" />.
 /// </summary>
 /// <remarks>
 ///     <para>
-///         The data types that a strategy reads and returns are public types of
-///         this namespace, and are not in this class:
-///         <see cref="AsyncQueuedItem{TInput}" />, <see cref="AsyncToStart{TInput}" />,
-///         <see cref="AsyncTrackedItem{TInput}" />, <see cref="AsyncCompletion" />,
-///         <see cref="AsyncStrategyStep{TInput,TState}" />, and
-///         <see cref="AsyncStrategyResult{TInput,TState}" />. A custom strategy
-///         keeps an item in its state, and its state type is a type argument of
-///         the base class of the strategy. A type argument in a base clause must
-///         be visible where the subclass is declared, and a protected type is not
-///         visible there. Thus, a protected type gives CS0122 for a state that
-///         holds an item.
+///         A strategy does not change its state. It returns the next state, and
+///         this object keeps it for the next call. Each call runs in a
+///         transaction, and a listener can make that transaction fail after the
+///         call. Thus, this object registers with the transaction at the first
+///         call in it. A commit keeps the new state, and a discard keeps the
+///         state from before the transaction. The state then agrees with the
+///         queue of the pipeline, which is a cell and does the same.
 ///     </para>
 ///     <para>
-///         Only this assembly can make an item or a tracked item, because their
-///         constructors are internal. A strategy makes the steps, the results, and
-///         the values to start. This base is not generic, because
-///         TInput and TResult belong to the nested types that use them, and not to
-///         each user of this base.
+///         The state is not in a cell. A read of a cell gives the value from the
+///         start of the transaction. Two calls can come in one transaction: a
+///         result can fire the input stream, thus OnCompleted and Admit run one
+///         after the other. The second call must get the state from the first.
+///         The engine keeps its queue for that same cause. See
+///         completedQueueAndOwner.
 ///     </para>
 /// </remarks>
-[PublicAPI]
-public abstract class AsyncMapBase
+// ReSharper disable once InheritdocConsiderUsage - The type documents itself.
+file sealed class StateManager<TInput, TState>(
+    in AsyncConcurrencyStrategy<TInput, TState> strategy,
+    in TState state)
+    : IStateManager<TInput>, ILastAction
 {
-    // This prevents a subclass of AsyncMapBase by a type out of this assembly.
-    // AsyncConcurrencyStrategy<TInput,TState> is the type that external code subclasses
-    // for a custom strategy. That type is in this assembly and can call this constructor. An
-    // external subclass of that type does not call this constructor.
-    internal AsyncMapBase()
+    private readonly AsyncConcurrencyStrategy<TInput, TState> strategy = strategy;
+
+    // The state from the last transaction that committed. It is equal to `state` where no open
+    // transaction called the strategy.
+    private TState committed = state;
+
+    private bool isRegistered;
+
+    private TState state = state;
+
+    public IReadOnlyList<AsyncToStart<TInput>> Admit(
+        AsyncQueuedItem<TInput> incoming,
+        IReadOnlyList<AsyncTrackedItem<TInput>> tracked)
     {
+        AsyncStrategyStep<TInput, TState> step =
+            this.strategy.Admit(state: this.state, incoming: incoming, tracked: tracked)
+            ?? throw new InvalidOperationException("Admit returned null.");
+
+        this.Keep(step.State);
+
+        return step.Start;
     }
 
-    /// <summary>
-    ///     The result at the end of an item, which the execution engine holds while it
-    ///     decides what to publish. A strategy reads <see cref="AsyncCompletion" />
-    ///     and never this type.
-    /// </summary>
-    internal sealed class AsyncOutcome<TResult>
+    public AsyncCompletionDecision<TInput> OnCompleted(
+        AsyncQueuedItem<TInput> item,
+        AsyncCompletion completion,
+        IReadOnlyList<AsyncTrackedItem<TInput>> tracked)
     {
-        /// <summary>
-        ///     The exception from the operation when <see cref="kind" /> is Failed, and
-        ///     null at each other time.
-        /// </summary>
-        private readonly Exception? error;
-        // There is no Value property, no Error property, and no Kind property. Match is the only
-        // path to the data, thus a strategy cannot read a result and also ignore the condition
-        // with no result. There is also no asynchronous Match. OnCompleted is synchronous and
-        // answers with data, thus an awaitable Match causes work here that belongs to the
-        // execution engine.
+        AsyncStrategyResult<TInput, TState> result =
+            this.strategy.OnCompleted(
+                state: this.state,
+                item: item,
+                completion: completion,
+                tracked: tracked)
+            ?? throw new InvalidOperationException("OnCompleted returned null.");
 
-        /// <summary>Which of the three ends this item had.</summary>
-        private readonly AsyncOutcomeKind kind;
+        this.Keep(result.State);
 
-        /// <summary>
-        ///     The return value of the operation when <see cref="kind" /> is Succeeded,
-        ///     and the default value at each other time.
-        /// </summary>
-        private readonly TResult? value;
-
-        private AsyncOutcome(AsyncOutcomeKind kind, TResult? value, Exception? error)
-        {
-            this.kind = kind;
-            this.value = value;
-            this.error = error;
-        }
-
-        /// <summary>Runs the handler for the end of this item, and returns its value.</summary>
-        /// <typeparam name="T">The type that each handler returns.</typeparam>
-        /// <param name="onSucceeded">
-        ///     Handles a run that succeeded, with the value that the
-        ///     operation returned.
-        /// </param>
-        /// <param name="onFailed">
-        ///     Handles a run with an error, with the exception from the
-        ///     operation.
-        /// </param>
-        /// <param name="onCanceled">Handles a canceled run, which can have no start.</param>
-        /// <returns>The value that the handler returned.</returns>
-        public T Match<T>(
-            [InstantHandle] Func<TResult, T> onSucceeded,
-            [InstantHandle] Func<Exception, T> onFailed,
-            [InstantHandle] Func<T> onCanceled) =>
-            this.kind switch
-            {
-                // ReSharper disable once NullableWarningSuppressionIsUsed - This object can only be constructed with
-                // kind being AsyncOutcomeKind.Succeeded when it sets this.value to a non-null value.
-                AsyncOutcomeKind.Succeeded => onSucceeded(this.value!),
-                // ReSharper disable once NullableWarningSuppressionIsUsed - This object can only be constructed with
-                // kind being AsyncOutcomeKind.Failed when it sets this.error to a non-null value.
-                AsyncOutcomeKind.Failed => onFailed(this.error!),
-                AsyncOutcomeKind.Canceled => onCanceled(),
-                _ => throw new InvalidOperationException("Unknown value for kind.")
-            };
-
-        /// <summary>Builds a Succeeded outcome with the return value of the operation.</summary>
-        public static AsyncOutcome<TResult> Succeeded(TResult value) =>
-            new(kind: AsyncOutcomeKind.Succeeded, value: value, error: null);
-
-        /// <summary>Builds a Failed outcome with the exception from the operation.</summary>
-        public static AsyncOutcome<TResult> Failed(Exception error) =>
-            new(kind: AsyncOutcomeKind.Failed, value: default, error: error);
-
-        /// <summary>Builds a Canceled outcome.</summary>
-        public static AsyncOutcome<TResult> Canceled() =>
-            new(kind: AsyncOutcomeKind.Canceled, value: default, error: null);
-
-        /// <summary>The three ends of an item.</summary>
-        private enum AsyncOutcomeKind
-        {
-            /// <summary>
-            ///     The operation returned a value. See
-            ///     <see cref="AsyncOutcome{TResult}.value" />.
-            /// </summary>
-            Succeeded,
-
-            /// <summary>
-            ///     The operation threw an exception. See
-            ///     <see cref="AsyncOutcome{TResult}.error" />.
-            /// </summary>
-            Failed,
-
-            /// <summary>
-            ///     A cancellation stopped the operation, or the operation had no start because
-            ///     a cancellation removed it with the Queued status. The pipeline never
-            ///     publishes this outcome, at each return value of OnCompleted. See
-            ///     <see cref="AsyncConcurrencyStrategy{TInput,TState}.OnCompleted" />.
-            /// </summary>
-            Canceled
-        }
+        return new AsyncCompletionDecision<TInput>(publish: result.Publish, next: result.Next);
     }
 
-    /// <summary>
-    ///     What the engine reads from one OnCompleted call. The state that the call
-    ///     returned stays with the <see cref="IStateManager{TInput}" />.
-    /// </summary>
-    internal readonly struct AsyncCompletionDecision<TInput>(
-        in bool publish,
-        in IReadOnlyList<AsyncToStart<TInput>> next)
+    public IReadOnlyList<AsyncToStart<TInput>> OnCanceled(
+        IReadOnlyList<AsyncQueuedItem<TInput>> canceled,
+        IReadOnlyList<AsyncTrackedItem<TInput>> tracked)
     {
-        internal bool Publish { get; } = publish;
+        AsyncStrategyStep<TInput, TState> step =
+            this.strategy.OnCanceled(state: this.state, canceled: canceled, tracked: tracked)
+            ?? throw new InvalidOperationException("OnCanceled returned null.");
 
-        internal IReadOnlyList<AsyncToStart<TInput>> Next { get; } = next;
+        this.Keep(step.State);
+
+        return step.Start;
     }
 
-    /// <summary>
-    ///     Removes the type of the state of a strategy. Thus,
-    ///     <see cref="AsyncMapExecutionManager{TInput,TResult,TStrategyInput}" /> can
-    ///     hold a strategy with its state, and that class is not generic over the
-    ///     state. That keeps TState out of each MapAsync signature. See
-    ///     <see cref="StateManager{TInput,TState}" />, which is the only
-    ///     implementation.
-    /// </summary>
-    internal interface IStateManager<TInput>
+    void ILastAction.Commit(TransactionInternal trans)
     {
-        /// <summary>
-        ///     Sends the call to
-        ///     <see cref="AsyncConcurrencyStrategy{TInput,TState}.Admit" /> with the
-        ///     current state, and keeps the state that the call returns.
-        /// </summary>
-        IReadOnlyList<AsyncToStart<TInput>> Admit(
-            AsyncQueuedItem<TInput> incoming,
-            IReadOnlyList<AsyncTrackedItem<TInput>> tracked);
-
-        /// <summary>
-        ///     Sends the call to
-        ///     <see cref="AsyncConcurrencyStrategy{TInput,TState}.OnCompleted" /> with the
-        ///     current state, and keeps the state that the call returns.
-        /// </summary>
-        AsyncCompletionDecision<TInput> OnCompleted(
-            AsyncQueuedItem<TInput> item,
-            AsyncCompletion completion,
-            IReadOnlyList<AsyncTrackedItem<TInput>> tracked);
-
-        /// <summary>
-        ///     Sends the call to
-        ///     <see cref="AsyncConcurrencyStrategy{TInput,TState}.OnCanceled" /> with the
-        ///     current state, and keeps the state that the call returns.
-        /// </summary>
-        IReadOnlyList<AsyncToStart<TInput>> OnCanceled(
-            IReadOnlyList<AsyncQueuedItem<TInput>> canceled,
-            IReadOnlyList<AsyncTrackedItem<TInput>> tracked);
+        this.committed = this.state;
+        this.isRegistered = false;
     }
 
-    /// <summary>
-    ///     Holds a strategy instance with the <typeparamref name="TState" /> of a
-    ///     single MapAsync call. See
-    ///     <see cref="AsyncConcurrencyStrategy{TInput,TState}.CreateStateManager" />.
-    ///     Thus, the execution engine can call each method of a strategy, and does not
-    ///     know <typeparamref name="TState" />.
-    /// </summary>
-    /// <remarks>
-    ///     <para>
-    ///         A strategy does not change its state. It returns the next state, and
-    ///         this object keeps it for the next call. Each call runs in a
-    ///         transaction, and a listener can make that transaction fail after the
-    ///         call. Thus, this object registers with the transaction at the first
-    ///         call in it. A commit keeps the new state, and a discard keeps the
-    ///         state from before the transaction. The state then agrees with the
-    ///         queue of the pipeline, which is a cell and does the same.
-    ///     </para>
-    ///     <para>
-    ///         The state is not in a cell. A read of a cell gives the value from the
-    ///         start of the transaction. Two calls can come in one transaction: a
-    ///         result can fire the input stream, thus OnCompleted and Admit run one
-    ///         after the other. The second call must get the state from the first.
-    ///         The engine keeps its queue for that same cause. See
-    ///         completedQueueAndOwner.
-    ///     </para>
-    /// </remarks>
-    // ReSharper disable once InheritdocConsiderUsage - The type documents itself.
-    internal sealed class StateManager<TInput, TState>(
-        in AsyncConcurrencyStrategy<TInput, TState> strategy,
-        in TState state)
-        : IStateManager<TInput>, ILastAction
+    void ILastAction.Discard(TransactionInternal trans)
     {
-        private readonly AsyncConcurrencyStrategy<TInput, TState> strategy = strategy;
+        this.state = this.committed;
+        this.isRegistered = false;
+    }
 
-        // The state from the last transaction that committed. It is equal to `state` where no open
-        // transaction called the strategy.
-        private TState committed = state;
-
-        private bool isRegistered;
-
-        private TState state = state;
-
-        public IReadOnlyList<AsyncToStart<TInput>> Admit(
-            AsyncQueuedItem<TInput> incoming,
-            IReadOnlyList<AsyncTrackedItem<TInput>> tracked)
+    // The engine calls a strategy only in a transaction. See AsyncMapExecutionManager.
+    private void Keep(TState next)
+    {
+        if (!this.isRegistered)
         {
-            AsyncStrategyStep<TInput, TState> step =
-                this.strategy.Admit(state: this.state, incoming: incoming, tracked: tracked)
-                ?? throw new InvalidOperationException("Admit returned null.");
-
-            this.Keep(step.State);
-
-            return step.Start;
+            this.isRegistered = true;
+            TransactionInternal.CurrentTransaction().Last(this);
         }
 
-        public AsyncCompletionDecision<TInput> OnCompleted(
-            AsyncQueuedItem<TInput> item,
-            AsyncCompletion completion,
-            IReadOnlyList<AsyncTrackedItem<TInput>> tracked)
-        {
-            AsyncStrategyResult<TInput, TState> result =
-                this.strategy.OnCompleted(
-                    state: this.state,
-                    item: item,
-                    completion: completion,
-                    tracked: tracked)
-                ?? throw new InvalidOperationException("OnCompleted returned null.");
-
-            this.Keep(result.State);
-
-            return new AsyncCompletionDecision<TInput>(publish: result.Publish, next: result.Next);
-        }
-
-        public IReadOnlyList<AsyncToStart<TInput>> OnCanceled(
-            IReadOnlyList<AsyncQueuedItem<TInput>> canceled,
-            IReadOnlyList<AsyncTrackedItem<TInput>> tracked)
-        {
-            AsyncStrategyStep<TInput, TState> step =
-                this.strategy.OnCanceled(state: this.state, canceled: canceled, tracked: tracked)
-                ?? throw new InvalidOperationException("OnCanceled returned null.");
-
-            this.Keep(step.State);
-
-            return step.Start;
-        }
-
-        void ILastAction.Commit(TransactionInternal trans)
-        {
-            this.committed = this.state;
-            this.isRegistered = false;
-        }
-
-        void ILastAction.Discard(TransactionInternal trans)
-        {
-            this.state = this.committed;
-            this.isRegistered = false;
-        }
-
-        // The engine calls a strategy only in a transaction. See AsyncMapExecutionManager.
-        private void Keep(TState next)
-        {
-            if (!this.isRegistered)
-            {
-                this.isRegistered = true;
-                TransactionInternal.CurrentTransaction().Last(this);
-            }
-
-            this.state = next;
-        }
+        this.state = next;
     }
 }
 
@@ -1638,10 +1596,7 @@ internal static class AsyncStreamUtility
 
 /// <summary>
 ///     The face of a strategy that is not generic over <c>TState</c>. It is the
-///     type that
-///     <see
-///         cref="AsyncStreamUtility.MapAsyncImpl{TInput,TResult,TStrategyInput}(Stream{TInput},StreamSink{TResult},StreamSink{Exception},Action{Exception},MapAsyncDeliveryExceptionFactory,MapAsyncOperation{TInput,TResult},AsyncConcurrencyStrategyBase{TStrategyInput},Func{TInput,TStrategyInput},Stream{UnitInternal},Stream{IReadOnlyCollection{TInput}},bool,IEqualityComparer{TInput})" />
-///     and its overloads accept. This keeps the <c>TState</c> of a strategy out of
+///     type that a MapAsync call accepts. This keeps the <c>TState</c> of a strategy out of
 ///     each MapAsync signature. A caller and the execution engine see only
 ///     <see cref="AsyncConcurrencyStrategyBase{TInput}" />, and never
 ///     <see cref="AsyncConcurrencyStrategy{TInput,TState}" />. The internal
@@ -1651,14 +1606,13 @@ internal static class AsyncStreamUtility
 [PublicAPI]
 // ReSharper disable once InheritdocConsiderUsage
 public abstract class AsyncConcurrencyStrategyBase<TInput>
-    : AsyncMapBase
 {
     internal AsyncConcurrencyStrategyBase()
     {
     }
 
     /// <summary>
-    ///     Makes the <see cref="AsyncMapBase.IStateManager{TInput}" /> for one
+    ///     Makes the <see cref="IStateManager{TInput}" /> for one
     ///     MapAsync call. See
     ///     <see cref="AsyncConcurrencyStrategy{TInput,TState}.CreateState" />.
     /// </summary>
@@ -1677,12 +1631,9 @@ public abstract class AsyncConcurrencyStrategyBase<TInput>
 ///     state that it gets, and a strategy instance holds no state of its own.
 ///     <see cref="CreateState" /> makes the first state for each MapAsync call.
 ///     Thus, more than one MapAsync call can use the same strategy instance
-///     safely, at the same time. The
-///     execution engine (see
-///     <see
-///         cref="AsyncStreamUtility.MapAsyncImpl{TInput,TResult,TStrategyInput}(Stream{TInput},StreamSink{TResult},StreamSink{Exception},Action{Exception},MapAsyncDeliveryExceptionFactory,MapAsyncOperation{TInput,TResult},AsyncConcurrencyStrategyBase{TStrategyInput},Func{TInput,TStrategyInput},Stream{UnitInternal},Stream{IReadOnlyCollection{TInput}},bool,IEqualityComparer{TInput})" />
-///     ) holds the <typeparamref name="TState" /> of each call, and it is the only
-///     code that gives that state back to the strategy. <see cref="Admit" /> and
+///     safely, at the same time. The execution engine of a MapAsync call holds
+///     the <typeparamref name="TState" /> of each call. It is the only code that
+///     gives that state back to the strategy. <see cref="Admit" /> and
 ///     <see cref="OnCompleted" /> cannot use the result sink, the error sink, or a
 ///     Task, and cannot start a Task. The two methods give a description of the
 ///     necessary operations, and the execution engine does them. The one
@@ -1714,10 +1665,7 @@ public abstract class AsyncConcurrencyStrategy<TInput, TState>
 
     /// <summary>
     ///     Makes the first scheduling state of one MapAsync call. The engine calls this
-    ///     one time for each call. See
-    ///     <see
-    ///         cref="AsyncStreamUtility.MapAsyncImpl{TInput,TResult,TStrategyInput}(Stream{TInput},StreamSink{TResult},StreamSink{Exception},Action{Exception},MapAsyncDeliveryExceptionFactory,MapAsyncOperation{TInput,TResult},AsyncConcurrencyStrategyBase{TStrategyInput},Func{TInput,TStrategyInput},Stream{UnitInternal},Stream{IReadOnlyCollection{TInput}},bool,IEqualityComparer{TInput})" />
-    ///     Thus, two pipelines with the same strategy instance never read the state of
+    ///     one time for each call. Thus, two pipelines with the same strategy instance never read the state of
     ///     the other, also when the two run at the same time.
     /// </summary>
     protected abstract TState CreateState();
@@ -2650,10 +2598,10 @@ internal static class AsyncMapTrampoline
 ///     ), and that instance holds the one state of the call. This code makes that
 ///     state at the start and never shares it between two calls. Thus, more than
 ///     one call can use the same strategy instance safely, at the same time. This
-///     class and <see cref="AsyncConcurrencyStrategy{TInput,TState}" /> share
-///     <see cref="AsyncMapBase" /> only to get the internal types nested in that
-///     base, such as <see cref="AsyncMapBase.IStateManager{TInput}" />. This class is
-///     not a subtype of the strategy, and the two have no other relation.
+///     class and <see cref="AsyncConcurrencyStrategy{TInput,TState}" /> use the
+///     same internal types of this namespace, such as
+///     <see cref="IStateManager{TInput}" />. This class is not a subtype of the
+///     strategy, and the two have no other relation.
 ///     In this class, each value that the strategy reads has the type
 ///     <typeparamref name="TStrategyInput" /> and not
 ///     <typeparamref name="TInput" />. Those values are the tracked items and
@@ -2672,7 +2620,7 @@ internal static class AsyncMapTrampoline
 ///     See <see cref="Publish" />.
 /// </summary>
 // ReSharper disable once InheritdocConsiderUsage
-internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput> : AsyncMapBase
+internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
 {
     // The number of ids up to which EntryIndex and IdSet search an array and make no dictionary or
     // set.
@@ -4363,7 +4311,7 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput> 
     //
     // A readonly struct, because the pipeline makes one of these for each value that it admits. The
     // type is private, thus no code can make a default instance of it. That is what made the
-    // protected-internal records of AsyncMapBase into sealed classes, and it does not apply here.
+    // records that a strategy reads into sealed classes, and it does not apply here.
     private readonly struct Admission(in TInput value, in ExecuteCompletion<TResult>? completion)
     {
         public TInput Value { get; } = value;
