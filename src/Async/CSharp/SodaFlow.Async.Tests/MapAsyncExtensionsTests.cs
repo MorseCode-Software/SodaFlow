@@ -111,7 +111,8 @@ public sealed class MapAsyncExtensionsTests
         Volatile.Write(location: ref failing.Value, value: true);
         operation.Release(input: 1, result: 10);
 
-        TestUtil.WaitUntil(() => task.IsCompleted);
+        // The pipeline fails the task before it sends the report to the errors.
+        TestUtil.WaitUntil(() => task.IsCompleted && !reported.IsEmpty);
 
         await Assert.That(task.Exception?.InnerException).IsTypeOf<MapAsyncEndNotRecordedException>();
 

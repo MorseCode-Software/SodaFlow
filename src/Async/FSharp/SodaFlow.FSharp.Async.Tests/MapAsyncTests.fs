@@ -1235,7 +1235,8 @@ type ``MapAsync Tests``() =
             Volatile.Write(&failing, true)
             op.Release(1, 10)
 
-            waitUntil (fun () -> executed.IsCompleted)
+            // The pipeline fails the task before it sends the report to the errors.
+            waitUntil (fun () -> executed.IsCompleted && not reported.IsEmpty)
 
             match executed.Exception.InnerException with
             | :? MapAsyncEndNotRecordedException as notRecorded ->

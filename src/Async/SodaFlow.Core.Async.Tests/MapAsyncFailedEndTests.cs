@@ -25,7 +25,8 @@ public sealed class MapAsyncFailedEndTests
         pipeline.Failing = true;
         pipeline.Operation.Release(input: 1, result: 10);
 
-        TestUtil.WaitUntil(() => task.IsCompleted);
+        // The pipeline fails the task before it sends the report to the errors.
+        TestUtil.WaitUntil(() => task.IsCompleted && !pipeline.Reported.IsEmpty && !pipeline.Unhandled.IsEmpty);
 
         await AssertTheTaskOfAKeptEnd(pipeline: pipeline, task: task);
     }
@@ -43,7 +44,8 @@ public sealed class MapAsyncFailedEndTests
         pipeline.Failing = true;
         pipeline.CancelAllStreamSink.Send(UnitInternal.Value);
 
-        TestUtil.WaitUntil(() => task.IsCompleted);
+        // The pipeline fails the task before it sends the report to the errors.
+        TestUtil.WaitUntil(() => task.IsCompleted && !pipeline.Reported.IsEmpty && !pipeline.Unhandled.IsEmpty);
 
         await Assert.That(task.IsCanceled).IsFalse();
         await AssertTheTaskOfAKeptEnd(pipeline: pipeline, task: task);
@@ -62,7 +64,8 @@ public sealed class MapAsyncFailedEndTests
         pipeline.FailOneTime();
         pipeline.Operation.Release(input: 1, result: 10);
 
-        TestUtil.WaitUntil(() => task.IsCompleted);
+        // The pipeline can answer the task before it sends the report to the errors.
+        TestUtil.WaitUntil(() => task.IsCompleted && !pipeline.Reported.IsEmpty);
 
         await Assert.That(task.IsFaulted).IsTrue();
         await Assert.That(pipeline.Reported.Count).IsEqualTo(1);
