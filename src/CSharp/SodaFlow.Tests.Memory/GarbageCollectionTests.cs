@@ -1595,7 +1595,7 @@ public sealed class GarbageCollectionTests
 
         // When the test keeps the inputs, it watches only the stream between and the nodes of the
         // two streams that it dropped. The first three names are those.
-        WeakReference[] watched = keepTheInputs ? graph.Take(3).ToArray() : graph;
+        WeakReference[] watched = keepTheInputs ? [.. graph.Take(3)] : graph;
 
         if (!keepTheInputs)
         {
@@ -1617,6 +1617,7 @@ public sealed class GarbageCollectionTests
         await Assert.That(aliveWithBelow)
             .IsEquivalentTo(expected: names, ordering: CollectionOrdering.Matching)
             .Because("the stream below holds the stream between, and that stream holds its inputs");
+
         await Assert.That(aliveAfter).IsEmpty().Because("nothing should hold a released node");
     }
 
@@ -1663,8 +1664,8 @@ public sealed class GarbageCollectionTests
         ]);
     }
 
-    private static string[] Alive(WeakReference[] graph, string[] names) =>
-        graph.Zip(second: names, resultSelector: static (g, n) => g.IsAlive ? n : null).OfType<string>().ToArray();
+    private static string[] Alive(IEnumerable<WeakReference> graph, IEnumerable<string> names) =>
+        [.. graph.Zip(second: names, resultSelector: static (g, n) => g.IsAlive ? n : null).OfType<string>()];
 
     private static void Collect()
     {
