@@ -484,8 +484,6 @@ let sortBy (selector: 'TIdentity -> 'TState -> 'TSortKey) (upstream: ReactiveCol
 ///     other type compares with its default comparer.
 ///     Two keys with equal sort values stay in the sequence of their arrival. Thus, the type of
 ///     the keys needs no order.
-///     Two keys with equal sort values stay in the sequence of their arrival. Thus, the type of
-///     the keys needs no order.
 /// </remarks>
 [<MethodImpl(MethodImplOptions.NoInlining)>]
 let sortByDescending
@@ -554,6 +552,8 @@ let filterByIdentityC
 ///     that it says it does not read.
 ///     With no comparer, a string compares by ordinal, and not by the culture of
 ///     the thread. Each other type compares with its default comparer.
+///     Two keys with equal sort values stay in the sequence of their arrival. Thus, the type of
+///     the keys needs no order.
 /// </remarks>
 [<MethodImpl(MethodImplOptions.NoInlining)>]
 let sortByIdentity (selector: 'TIdentity -> 'TSortKey) (upstream: ReactiveCollection<'TKey, 'TIdentity, 'TState>) =
@@ -690,8 +690,6 @@ let orderBy (selector: 'TIdentity -> 'TState -> 'TSortKey) : KeyOrder<'TKey, 'TI
 ///     other type compares with its default comparer.
 ///     Two keys with equal sort values stay in the sequence of their arrival. Thus, the type of
 ///     the keys needs no order.
-///     Two keys with equal sort values stay in the sequence of their arrival. Thus, the type of
-///     the keys needs no order.
 /// </remarks>
 let orderByDescending (selector: 'TIdentity -> 'TState -> 'TSortKey) : KeyOrder<'TKey, 'TIdentity, 'TState> =
     KeyOrder<'TKey, 'TIdentity, 'TState>
@@ -728,6 +726,8 @@ let orderByWith
 ///     read the state that it says it does not read.
 ///     With no comparer, a string compares by ordinal, and not by the culture of
 ///     the thread. Each other type compares with its default comparer.
+///     Two keys with equal sort values stay in the sequence of their arrival. Thus, the type of
+///     the keys needs no order.
 /// </remarks>
 let orderByIdentity (selector: 'TIdentity -> 'TSortKey) : KeyOrder<'TKey, 'TIdentity, 'TState> =
     KeyOrder<'TKey, 'TIdentity, 'TState>
