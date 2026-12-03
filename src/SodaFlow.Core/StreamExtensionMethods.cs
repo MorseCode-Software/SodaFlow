@@ -88,7 +88,7 @@ internal static class StreamExtensionMethodsInternal
     {
         Stream<T> @out = new(keepListenersAlive: s.KeepListenersAlive, node: new DemandStreamNode<T>());
 
-        return @out.UnsafeAttachListener(s.Listen(target: @out.Node, action: new FilterSomeInternalAction<T>(@out)));
+        return s.LinkAndAttach(@out: @out, action: new FilterSomeInternalAction<T>(@out));
     }
 
     /// <summary>
@@ -114,8 +114,7 @@ internal static class StreamExtensionMethodsInternal
     {
         Stream<TResult> @out = new(keepListenersAlive: s.KeepListenersAlive, node: new DemandStreamNode<TResult>());
 
-        return @out.UnsafeAttachListener(
-            s.Listen(target: @out.Node, action: new ChooseInternalAction<T, TResult>(@out: @out, f: f)));
+        return s.LinkAndAttach(@out: @out, action: new ChooseInternalAction<T, TResult>(@out: @out, f: f));
     }
 
     // The output of the list merge, its slots, and the gate. Before, the slots, the fold, and the

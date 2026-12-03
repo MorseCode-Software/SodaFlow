@@ -372,7 +372,21 @@ internal class Node<T> : Node
         // A demand node links its inputs again before the new target gets its rank.
         if (first)
         {
-            this.FirstListenerLinked(trans);
+            try
+            {
+                this.FirstListenerLinked(trans);
+            }
+            catch
+            {
+                // The link of the inputs runs the function of a derived cell, and that function can
+                // throw. The caller then gets no listener, thus no code removes this target. With
+                // the target in the set, no subsequent link is the first one, and the node does not
+                // link its inputs again. Thus, the target goes out here. The transaction keeps it
+                // in its list to activate, which only sets a flag on it.
+                this.RemoveListenerCore(t);
+
+                throw;
+            }
         }
 
         // No lock on the ranks. Each caller holds a transaction, and a transaction holds the
@@ -578,6 +592,20 @@ internal class StreamNode<T> : Node<T>, StreamListenerManager.IEntry
 
     // The first attached listener sits in a field, because a stream in a chain has exactly one.
     // The list is for the second and later. A demand node links them again and changes them.
+    //
+    // Two threads read these fields with no lock. The thread of a send reads them in the unlink of
+    // a demand node, and the cleanup thread reads them in Release. The unlink and Release read each
+    // field into a local one time, and they do not write to the fields. Release does not write null
+    // to them. If it did, an unlink that reads the list two times can get null at the second read.
+    // FirstListenerLinked reads MoreAttached at each step of its loop, and IsStreamAlive reads
+    // FirstAttached with no local. This is safe, because they do not run at the same time as
+    // Release. The sweep calls IsStreamAlive before Release, on the same thread.
+    //
+    // The fields are not volatile, and Release needs no other order. Because of the registry lock,
+    // the sweep sees the first write of Attach. See the comment in Attach. A thread that holds the
+    // stream does each subsequent write: a second Attach, or the link again of a demand node.
+    // Release runs only after a collection removed the stream. A collection stops each managed
+    // thread, thus each such write comes before Release.
     private protected IListenerWithWeakReference? FirstAttached;
     private protected List<IListenerWithWeakReference>? MoreAttached;
 
@@ -602,6 +630,14 @@ internal class StreamNode<T> : Node<T>, StreamListenerManager.IEntry
     // that exists. Thus, the registry cannot find an incomplete stream through the handle.
     internal void Attach(object stream, IListenerWithWeakReference listener)
     {
+        // The unlink of a demand node reads these fields on the thread of a send. Only the
+        // transaction lock puts that read after this write. Each node keeps the same rule, thus the
+        // rule is also correct for a new type of node. See UnsafeAttachListener in Stream.
+        if (!TransactionInternal.HasCurrentTransaction())
+        {
+            throw new InvalidOperationException("A stream attaches its listeners only in a transaction.");
+        }
+
         if (this.FirstAttached == null)
         {
             // The listener and the handle go in before the registration, and not after it. The
@@ -627,20 +663,23 @@ internal class StreamNode<T> : Node<T>, StreamListenerManager.IEntry
     }
 
     // The sweep calls this after the garbage collector removed the stream. It stops the attached
-    // listeners, which disconnects this node from the nodes above it.
+    // listeners, which disconnects this node from the nodes above it. A stop is safe two times,
+    // thus an unlink on a different thread can stop the same listeners at the same time.
+    //
+    // The fields keep the listeners. The registry no longer holds this node, and the stops remove
+    // the links from the nodes above it. Thus, the node and its listeners become garbage together.
     public void Release()
     {
         this.FirstAttached?.Unlisten();
-        this.FirstAttached = null;
 
-        if (this.MoreAttached != null)
+        List<IListenerWithWeakReference>? more = this.MoreAttached;
+
+        if (more != null)
         {
-            foreach (IListenerWithWeakReference l in this.MoreAttached)
+            foreach (IListenerWithWeakReference l in more)
             {
                 l.Unlisten();
             }
-
-            this.MoreAttached = null;
         }
 
         if (this.streamHandle.IsAllocated)
