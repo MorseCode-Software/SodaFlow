@@ -532,6 +532,34 @@ public sealed class BindableFactoryTests
         await Assert.That(fired).IsEquivalentTo(expected: [1], ordering: CollectionOrdering.Matching);
     }
 
+    // The two generic members of the interface go to the same code. Thus, the member with a cell
+    // also builds the command that ignores its parameter for Unit, and refuses a Maybe. The cell
+    // still controls the command.
+    [Test]
+    public async Task TheGenericMemberWithACellBuildsForUnitAndRefusesAMaybe()
+    {
+        StreamSink<Unit> sink = Stream.CreateSink<Unit>();
+        CellSink<bool> enabled = Cell.CreateSink(true);
+        List<Unit> fired = [];
+
+        using IBindableAction<Unit> a =
+            Factory().CreateBindableAction<Unit>(firingsStreamSink: sink, isEnabledCell: enabled);
+
+        using IListener listener = sink.Listen(fired.Add);
+
+        a.Execute("anything at all");
+        enabled.Send(false);
+        a.Execute(null);
+
+        await Assert.That(fired.Count).IsEqualTo(1).Because("the cell was false at the second call");
+
+        await Assert.That(() => Factory()
+                .CreateBindableAction<Maybe<int>>(
+                    firingsStreamSink: Stream.CreateSink<Maybe<int>>(),
+                    isEnabledCell: enabled))
+            .ThrowsExactly<ArgumentException>();
+    }
+
     /// <summary>
     ///     Gives the factory as its interface. Thus, the tests that use it select
     ///     among the members of the interface.
