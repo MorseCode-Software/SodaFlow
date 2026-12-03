@@ -2,6 +2,7 @@ using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Threading.Tasks;
 using SodaFlow.Functional;
@@ -82,7 +83,7 @@ public sealed class MapAsyncExtensionsTests
         ControlledOperation<int, int> operation = new();
         ConcurrentQueue<Exception> reported = new();
         ConcurrentQueue<Exception> unhandled = new();
-        bool failing = false;
+        StrongBox<bool> failing = new(false);
 
         AsyncMapStatus<int, int> status =
             sourceStreamSink.MapAsync(
@@ -98,7 +99,7 @@ public sealed class MapAsyncExtensionsTests
             status.Items.Updates()
                 .Listen(items =>
                 {
-                    if (Volatile.Read(ref failing) && items.Count == 0)
+                    if (Volatile.Read(ref failing.Value) && items.Count == 0)
                     {
                         throw new InvalidOperationException("items listener");
                     }
@@ -107,18 +108,22 @@ public sealed class MapAsyncExtensionsTests
         Task<int> task = status.Execute(1);
         TestUtil.WaitUntil(() => operation.HasStarted(1));
 
-        Volatile.Write(location: ref failing, value: true);
+        Volatile.Write(location: ref failing.Value, value: true);
         operation.Release(input: 1, result: 10);
 
         TestUtil.WaitUntil(() => task.IsCompleted);
 
         await Assert.That(task.Exception?.InnerException).IsTypeOf<MapAsyncEndNotRecordedException>();
-        MapAsyncEndNotRecordedException notRecorded = (MapAsyncEndNotRecordedException)task.Exception!.InnerException!;
+
+        MapAsyncEndNotRecordedException notRecorded =
+            task.Exception?.InnerException as MapAsyncEndNotRecordedException ??
+            throw new InvalidOperationException("The task has no MapAsyncEndNotRecordedException.");
+
         await Assert.That(notRecorded.Report).IsSameReferenceAs(reported.Single());
         await Assert.That(notRecorded.InnerException).IsSameReferenceAs(notRecorded.Report);
         await Assert.That(Transaction.Run(status.Items.Sample).Count).IsEqualTo(1);
 
-        Volatile.Write(location: ref failing, value: false);
+        Volatile.Write(location: ref failing.Value, value: false);
         status.Dispose();
     }
 

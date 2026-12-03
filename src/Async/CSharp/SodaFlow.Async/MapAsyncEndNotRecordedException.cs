@@ -14,6 +14,7 @@ public sealed class MapAsyncEndNotRecordedException : MapAsyncEndNotRecordedExce
     /// <summary>Makes an exception with the default message.</summary>
     /// <param name="report">The report that the errors get.</param>
     /// <exception cref="ArgumentNullException"><paramref name="report" /> is null.</exception>
+    // ReSharper disable once InheritdocConsiderUsage
     public MapAsyncEndNotRecordedException(MapAsyncDeliveryException report)
         : this(message: DefaultMessage, report: report)
     {

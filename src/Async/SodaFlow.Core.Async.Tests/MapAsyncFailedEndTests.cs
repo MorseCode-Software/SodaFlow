@@ -174,7 +174,7 @@ public sealed class MapAsyncFailedEndTests
 
     // The task of a kept end fails with a TestEndNotRecordedException. Its report is the report that
     // the errors get. The second failure goes to handleException, and the item stays in Items.
-    private static async Task AssertTheTaskOfAKeptEnd(Pipeline pipeline, Task<int> task)
+    private static async Task AssertTheTaskOfAKeptEnd(Pipeline pipeline, Task task)
     {
         await Assert.That(task.IsFaulted).IsTrue();
         await Assert.That(pipeline.Reported.Count).IsEqualTo(1);
@@ -183,9 +183,13 @@ public sealed class MapAsyncFailedEndTests
         Exception? exception = task.Exception?.InnerException;
 
         await Assert.That(exception).IsTypeOf<TestEndNotRecordedException>();
-        await Assert.That(((TestEndNotRecordedException)exception!).Report)
-            .IsSameReferenceAs(pipeline.Reported.Single());
-        await Assert.That(exception.InnerException).IsSameReferenceAs(pipeline.Reported.Single());
+
+        TestEndNotRecordedException notRecorded =
+            exception as TestEndNotRecordedException ??
+            throw new InvalidOperationException("The task has no TestEndNotRecordedException.");
+
+        await Assert.That(notRecorded.Report).IsSameReferenceAs(pipeline.Reported.Single());
+        await Assert.That(notRecorded.InnerException).IsSameReferenceAs(pipeline.Reported.Single());
         await Assert.That(pipeline.Unhandled.Count).IsEqualTo(1);
         await Assert.That(pipeline.Unhandled.Single()).IsTypeOf<AggregateException>();
         await Assert.That(pipeline.Status.Items.Sample().Count).IsEqualTo(1);

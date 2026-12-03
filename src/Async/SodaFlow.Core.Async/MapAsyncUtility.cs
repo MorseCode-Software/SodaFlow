@@ -1603,9 +1603,11 @@ internal static class AsyncStreamUtility
         ThrowHelper.ThrowIfNull(argument: errors, paramName: nameof(errors));
         ThrowHelper.ThrowIfNull(argument: handleException, paramName: nameof(handleException));
         ThrowHelper.ThrowIfNull(argument: createDeliveryException, paramName: nameof(createDeliveryException));
+
         ThrowHelper.ThrowIfNull(
             argument: createEndNotRecordedException,
             paramName: nameof(createEndNotRecordedException));
+
         ThrowHelper.ThrowIfNull(argument: operation, paramName: nameof(operation));
         ThrowHelper.ThrowIfNull(argument: strategy, paramName: nameof(strategy));
 
