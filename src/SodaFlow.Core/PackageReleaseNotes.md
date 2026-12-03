@@ -307,6 +307,11 @@ Fixed: work queued from a last action no longer leaks into the next transaction.
 start of the next transaction, and a send or a sample was silently dropped. The transaction now fails with an
 InvalidOperationException that says so. Nothing in this library's own last actions does this.
 
+Fixed: a send no longer throws NullReferenceException when the cleanup thread releases a merge or a lift that nothing
+holds while the send unlinks it. An input of such a stream that fires unlinks it at the end of the transaction, and the
+unlink read the list of its links two times while the release set that list to null. The unlink now reads each link
+once, and the release no longer clears the links, which the collector removes with the node.
+
 Added: a net8.0 build, beside the net472, net6.0, and netstandard2.0 builds. A project on .NET 8 or later now takes it
 in place of the net6.0 build, and a project on .NET 6 or .NET 7 still takes the net6.0 build.
 

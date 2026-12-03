@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Threading.Tasks;
 using System.Windows.Input;
 using SodaFlow.Functional;
@@ -105,6 +106,105 @@ public sealed class BindableFactoryTests
             a.Execute("anything at all");
 
             await Assert.That(fired.Count).IsEqualTo(1);
+        }
+    }
+
+    // A method that is generic in T can call only the general overload.
+    private static IBindableAction<T> FromAGenericMethod<T>(StreamSink<T> sink)
+        where T : notnull =>
+        new BindableFactory(BindingScheduler.Immediate).CreateBindableAction(sink);
+
+    // The general overload gets a Unit sink from a method that is generic in T, and from a call
+    // with the type argument written. Before, each built a command that accepted only a Unit as its
+    // parameter, and each Execute from a view threw.
+    [Test]
+    public async Task TheGeneralOverloadBuildsACommandThatIgnoresItsParameterForUnit()
+    {
+        StreamSink<Unit> sink = Stream.CreateSink<Unit>();
+        List<Unit> fired = [];
+
+        using IBindableAction<Unit> fromAGenericMethod = FromAGenericMethod(sink);
+
+        // With the type argument written, the compiler selects the general overload.
+        using IBindableAction<Unit> withTheTypeArgument =
+            new BindableFactory(BindingScheduler.Immediate).CreateBindableAction<Unit>(sink);
+
+        using (sink.Listen(fired.Add))
+        {
+            fromAGenericMethod.Execute(null);
+            fromAGenericMethod.Execute("anything at all");
+            withTheTypeArgument.Execute(null);
+
+            await Assert.That(fired.Count).IsEqualTo(3);
+        }
+    }
+
+    // The command for a Maybe needs the inner type, which the general overload does not have.
+    // Thus, it refuses the sink at the construction, and the message names the correct call.
+    // Before, it built a command that threw for a null and for a value of the inner type.
+    [Test]
+    public async Task TheGeneralOverloadRefusesAMaybe()
+    {
+        StreamSink<Maybe<int>> sink = Stream.CreateSink<Maybe<int>>();
+        List<string> messages = [];
+
+        List<Func<IDisposable>> calls =
+        [
+            () => FromAGenericMethod(sink),
+            () => new BindableFactory(BindingScheduler.Immediate).CreateBindableAction<Maybe<int>>(sink)
+        ];
+
+        foreach (Func<IDisposable> call in calls)
+        {
+            try
+            {
+                using IDisposable built = call();
+                messages.Add("no throw");
+            }
+            catch (ArgumentException e)
+            {
+                bool namesTheCall =
+                    CultureInfo.InvariantCulture.CompareInfo.IndexOf(
+                        source: e.Message,
+                        value: "StreamSink<Maybe<T>>",
+                        options: CompareOptions.Ordinal)
+                    >= 0;
+
+                messages.Add(namesTheCall ? "names the call" : e.Message);
+            }
+        }
+
+        await Assert.That(messages)
+            .IsEquivalentTo(expected: ["names the call", "names the call"], ordering: CollectionOrdering.Matching);
+
+        // With no type argument the compiler selects the overload for a Maybe, as before.
+        List<Maybe<int>> fired = [];
+
+        using IBindableAction<Maybe<int>> a = new BindableFactory(BindingScheduler.Immediate).CreateBindableAction(sink);
+
+        using (a.FiringsStream.Listen(fired.Add))
+        {
+            a.Execute(null);
+            a.Execute(2);
+
+            await Assert.That(fired)
+                .IsEquivalentTo(expected: [Maybe.None, Maybe.Some(2)], ordering: CollectionOrdering.Matching);
+        }
+    }
+
+    [Test]
+    public async Task TheGeneralOverloadStillCarriesEachOtherParameterFromAGenericMethod()
+    {
+        StreamSink<int> sink = Stream.CreateSink<int>();
+        List<int> fired = [];
+
+        using IBindableAction<int> a = FromAGenericMethod(sink);
+
+        using (a.FiringsStream.Listen(fired.Add))
+        {
+            a.Execute(1);
+
+            await Assert.That(fired).IsEquivalentTo(expected: [1], ordering: CollectionOrdering.Matching);
         }
     }
 

@@ -259,13 +259,13 @@ public sealed class LazySample<T> : ILastAction, ISampleAction
 
     /// <inheritdoc />
     // The value stays. A commit changes nothing, and the entry exists for the discard.
-    void ILastAction.Commit()
+    void ILastAction.Commit(TransactionInternal trans)
     {
     }
 
     /// <inheritdoc />
     // The transaction that gave the value failed, thus the next Force reads the committed state.
-    void ILastAction.Discard()
+    void ILastAction.Discard(TransactionInternal trans)
     {
         // ReSharper disable once NullableWarningSuppressionIsUsed - Read only while resolved is true, which the next line clears.
         this.value = default!;
