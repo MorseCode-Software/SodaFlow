@@ -68,7 +68,7 @@ public sealed class KeyEqualityComparerTests
         ReactiveCollection<string, SelfNamedIdentity, NamedState> collection =
             ReactiveCollection.Create(
                 keyEqualityComparer: StringComparer.OrdinalIgnoreCase,
-                initialEntries: [initial],
+                initialItems: [initial],
                 edits);
 
         await Assert.That(collection.SnapshotCell.Sample().ContainsKey("abc")).IsTrue();
@@ -97,7 +97,7 @@ public sealed class KeyEqualityComparerTests
         StreamSink<CollectionEdit<string, SelfNamedIdentity, NamedState>> edits =
             Stream.CreateSink<CollectionEdit<string, SelfNamedIdentity, NamedState>>();
 
-        CellSink<IEnumerable<Item<SelfNamedIdentity, NamedState>>> initialEntries =
+        CellSink<IEnumerable<Item<SelfNamedIdentity, NamedState>>> initialItems =
             Cell.CreateSink<IEnumerable<Item<SelfNamedIdentity, NamedState>>>([]);
 
         ReactiveCollection<string, SelfNamedIdentity, NamedState> collection =
@@ -106,10 +106,10 @@ public sealed class KeyEqualityComparerTests
                 ReactiveCollection<string, SelfNamedIdentity, NamedState> built =
                     ReactiveCollection.Create(
                         keyEqualityComparer: StringComparer.OrdinalIgnoreCase,
-                        initialEntries: initialEntries,
+                        initialItems: initialItems,
                         edits);
 
-                initialEntries.Send([new Item<SelfNamedIdentity, NamedState>(
+                initialItems.Send([new Item<SelfNamedIdentity, NamedState>(
                     identity: new SelfNamedIdentity("ABC"),
                     state: new NamedState(1))]);
 
