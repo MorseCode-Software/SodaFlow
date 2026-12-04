@@ -74,6 +74,10 @@ Every bindable implements `IBindable`, which is just `IDisposable`. Reading bind
 their backing `Cell<T>`, and bindable actions expose `IsEnabledCell` and `FiringsStream`, so a
 bindable can be composed back into the graph rather than being a dead end.
 
+A one-way value and a two-way value are each an `IReadableBindableValue<T>`, but a two-way value is
+not an `IOneWayBindableValue<T>`: that type promises that no binding writes the value. Type a member
+as `IReadableBindableValue<T>` when it takes either kind.
+
 ## Bind to `.Value`, not to the property
 
 A bindable value is an *object whose `Value` changes*, not the value itself. The property name

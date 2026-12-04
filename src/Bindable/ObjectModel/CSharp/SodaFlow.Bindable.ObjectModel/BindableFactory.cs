@@ -14,7 +14,7 @@ namespace SodaFlow.Bindable.ObjectModel;
 /// </summary>
 [PublicAPI]
 // ReSharper disable once InheritdocConsiderUsage
-public class BindableFactory : IBindableFactory
+public sealed class BindableFactory : IBindableFactory
 {
     private readonly IBindingScheduler bindingScheduler;
 

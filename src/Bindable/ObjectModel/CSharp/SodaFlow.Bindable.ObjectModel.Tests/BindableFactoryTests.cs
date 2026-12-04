@@ -316,6 +316,10 @@ public sealed class BindableFactoryTests
     ///     scheduler.
     ///     Thus, the bindable in the test continues to operate.
     /// </summary>
+    // A test replaces the interface, and not the class. Thus, no code derives from the factory.
+    [Test]
+    public async Task TheFactoryIsSealed() => await Assert.That(typeof(BindableFactory).IsSealed).IsTrue();
+
     // ReSharper disable once InheritdocConsiderUsage
     private sealed class RecordingScheduler : IBindingScheduler
     {

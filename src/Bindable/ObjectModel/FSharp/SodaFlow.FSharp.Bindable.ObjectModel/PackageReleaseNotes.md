@@ -43,6 +43,9 @@ in [6.0.0, 7.0.0-0), where it ended at the next major, as in [6.0.0, 7.0.0). NuG
 before 7.0.0, so the old range let a restore take a prerelease of the next major with no warning. Such a restore now
 gives NU1608, as a restore of the next major itself does.
 
+BREAKING: BindableFactory is sealed. It has no virtual member, and a test replaces IBindableFactory, not the class, so
+a type that inherits BindableFactory no longer compiles; implement IBindableFactory, or wrap a BindableFactory, instead.
+
 4.0.4
 
 No change in API or behavior. This release raises the dependency floor, so that a new install gets

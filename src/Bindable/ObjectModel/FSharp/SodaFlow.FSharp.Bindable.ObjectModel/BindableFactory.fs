@@ -68,6 +68,7 @@ type IBindableFactory =
 /// object that it creates. An application captures the scheduler on the UI thread at its start,
 /// with SynchronizationContextBindingScheduler.Capture, and gives the factory to each view model.
 /// A test supplies BindingScheduler.Immediate.
+[<Sealed>]
 type BindableFactory(scheduler: IBindingScheduler) =
     do
         if isNull (box scheduler) then
