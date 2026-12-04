@@ -46,6 +46,7 @@
         <Compile Include="ApplyInNewTransactionTests.cs"/>
         <Compile Include="CalmTests.cs"/>
         <Compile Include="CellTests.cs"/>
+        <Compile Include="DeepChainTests.cs"/>
         <Compile Include="DemandLinkingTests.cs"/>
         <Compile Include="GenerationalRegistryTests.cs"/>
         <Compile Include="LastPhaseTests.cs"/>
@@ -59,6 +60,7 @@
         <Compile Include="SnapshotLatestTests.cs"/>
         <Compile Include="TransactionIdSequenceTests.cs"/>
         <Compile Include="TransactionTests.cs"/>
+        <Compile Include="VersionCacheTests.cs"/>
     </ItemGroup>
 
     <ItemGroup>

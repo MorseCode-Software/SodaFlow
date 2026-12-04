@@ -86,7 +86,7 @@ internal static class BehaviorExtensionMethodsInternal
         public override void Fire(TransactionInternal trans, T2 value)
         {
             (value.Node as DemandStreamNode<T>)?.Pin(trans);
-            trans.Last(new Selection(transaction: trans, owner: this, selected: value));
+            trans.Last(new Selection(owner: this, selected: value));
         }
 
         // The switch selects from the value of the outer behavior immediately, and not at rank zero
@@ -119,24 +119,22 @@ internal static class BehaviorExtensionMethodsInternal
         // keeps the new stream linked until this point. Thus, the link into the output links no
         // input again.
         private sealed class Selection(
-            in TransactionInternal transaction,
             in SwitchSAction<T, T2> owner,
             in Stream<T> selected)
             : ILastAction
         {
             private readonly SwitchSAction<T, T2> owner = owner;
             private readonly Stream<T> selected = selected;
-            private readonly TransactionInternal transaction = transaction;
 
             // An unlink in the last phase sometimes comes before this commit. A selection after the
             // unlink links an inner stream to a switch with no listener, and nothing unlinks it
             // after that. Thus, the selection stops here, and the next link of the switch selects
             // from the outer behavior.
-            void ILastAction.Commit()
+            void ILastAction.Commit(TransactionInternal trans)
             {
                 if (this.owner.@out.Node is not DemandStreamNode<T> { IsUnlinked: true })
                 {
-                    this.owner.Select(trans: this.transaction, sa: this.selected, suppressEarlierFirings: true);
+                    this.owner.Select(trans: trans, sa: this.selected, suppressEarlierFirings: true);
                 }
 
                 this.Unpin();
@@ -144,7 +142,7 @@ internal static class BehaviorExtensionMethodsInternal
 
             // A transaction that fails discards the update of the outer behavior. Thus, the switch
             // keeps its stream, and the new stream loses its pin.
-            void ILastAction.Discard() => this.Unpin();
+            void ILastAction.Discard(TransactionInternal trans) => this.Unpin();
 
             private void Unpin() => (this.selected.Node as DemandStreamNode<T>)?.Unpin();
         }
@@ -231,6 +229,10 @@ internal static class BehaviorExtensionMethodsInternal
             this.slots[index].Set(trans: trans, value: value);
             this.Arrived(trans);
         }
+
+        private protected override int InputCount => this.inputs.Length;
+
+        private protected override IDerivedInput InputAt(int index) => this.inputs[index];
 
         private protected override long SourceVersion
         {

@@ -43,7 +43,12 @@ public class LoopedStream<T> : Stream<T>
             this.isAssigned = true;
         }
 
-        this.AttachListenerInternal(stream.Listen(target: this.Node, action: new SendInto<T>(this)));
+        this.AttachListenerInternal(
+            stream.Listen(
+                target: this.Node,
+                trans: trans,
+                action: new SendInto<T>(this),
+                suppressEarlierFirings: false));
 
         // The constructor gives each loop stream a set of this type.
         ((LoopKeepListenersAlive)this.KeepListenersAlive).Close(stream.KeepListenersAlive);

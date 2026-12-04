@@ -95,6 +95,18 @@ depth stayed Running, and each operation above it waited for good. Past that dep
 and ends the item on the thread pool, so the inner operation starts on a thread of the pool. That package's notes have
 the details.
 
+BREAKING, through SodaFlow.Async.Core 6.0.0: AsyncMapBase is gone, so it is no longer a base class of every strategy. A
+strategy compiles the same. Code that names AsyncMapBase names AsyncConcurrencyStrategyBase<TInput> in its place. That
+package's notes have the details.
+
+Fixed, through SodaFlow.Async.Core 6.0.0: an item whose end fails twice, because a listener throws on both attempts, no
+longer stays Running for good. Errors gets the MapAsyncDeliveryException, and the pipeline tries the end again after
+each later transaction of the pipeline, so a failure that clears frees the item. Its Execute task on the status fails at
+once with the new MapAsyncEndNotRecordedException, whose Report is that MapAsyncDeliveryException, and never cancels, so
+the caller can see that the item stays in Items.
+handleException gets at most three exceptions for one such end, and Dispose makes one last attempt. That package's notes
+have the details.
+
 Changed: a function of this package that reaches only public members no longer carries
 [<MethodImpl(MethodImplOptions.NoInlining)>], so the F# compiler and the JIT can inline it into your code. A function
 that reaches a member your code cannot see keeps the attribute, so that the F# compiler never inlines it into your code.
@@ -114,6 +126,11 @@ Changed: the package requires FSharp.Core 8.0.100 or later, where it required 11
 FSharp.Core of its own SDK, so on an SDK before .NET 11 the older requirement was a downgrade: NuGet reported NU1605 as
 a warning, the app built, and the first function that needs FSharp.Core threw FileNotFoundException at run time. A
 project that added a PackageReference Update for FSharp.Core 11.0.100 to get around that can remove it.
+
+Fixed: each dependency on a package of this repository now ends its range before the prereleases of the next major, as
+in [6.0.0, 7.0.0-0), where it ended at the next major, as in [6.0.0, 7.0.0). NuGet sorts a prerelease such as 7.0.0-rc.1
+before 7.0.0, so the old range let a restore take a prerelease of the next major with no warning. Such a restore now
+gives NU1608, as a restore of the next major itself does.
 
 5.1.0
 

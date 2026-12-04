@@ -360,11 +360,12 @@ internal static partial class BindableCoreExtensionMethods
             this.Scheduler.Post(this.refreshFromCell);
         }
 
-        void ILastAction.Commit()
+        void ILastAction.Commit(TransactionInternal trans)
         {
         }
 
-        void ILastAction.Discard() => Interlocked.Exchange(location1: ref this.refreshPosted, value: 0);
+        void ILastAction.Discard(TransactionInternal trans) =>
+            Interlocked.Exchange(location1: ref this.refreshPosted, value: 0);
 
         /// <summary>The posted part of <see cref="ScheduleRefreshFromCell" />.</summary>
         private void RefreshFromCell()

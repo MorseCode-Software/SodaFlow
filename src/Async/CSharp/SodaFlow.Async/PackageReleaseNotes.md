@@ -93,6 +93,18 @@ pipeline when such calls nest deep enough to reach the depth limit of the core, 
 Running, and each operation above it waited for good. Past that depth, the pipeline now admits the value and ends the
 item on the thread pool, so the inner operation starts on a thread of the pool. That package's notes have the details.
 
+BREAKING, through SodaFlow.Async.Core 6.0.0: AsyncMapBase is gone, so it is no longer a base class of every strategy. A
+strategy compiles the same. Code that names AsyncMapBase names AsyncConcurrencyStrategyBase<TInput> in its place. That
+package's notes have the details.
+
+Fixed, through SodaFlow.Async.Core 6.0.0: an item whose end fails twice, because a listener throws on both attempts, no
+longer stays Running for good. Errors gets the MapAsyncDeliveryException, and the pipeline tries the end again after
+each later transaction of the pipeline, so a failure that clears frees the item. Its Execute task fails at once with the
+new MapAsyncEndNotRecordedException, whose Report is that MapAsyncDeliveryException, and never cancels, so the caller
+can see that the item stays in Items.
+handleException gets at most three exceptions for one such end, and Dispose makes one last attempt. That package's notes
+have the details.
+
 Added: a net8.0 build, beside the net472, net6.0, and netstandard2.0 builds. It compiles the same source. A project on
 .NET 8 or later now takes it in place of the net6.0 build, and a project on .NET 6 or .NET 7 still takes the net6.0
 build.
@@ -105,6 +117,11 @@ net472, net6.0, and netstandard2.0 builds are not marked, because the SDK has no
 Added: each assembly in the package carries its PDB, with Source Link to the commit on GitHub. A debugger can step into
 the source with no symbol server, and a stack trace on .NET shows line numbers. The package has a readme, and its
 metadata gives the URL of the repository.
+
+Fixed: each dependency on a package of this repository now ends its range before the prereleases of the next major, as
+in [6.0.0, 7.0.0-0), where it ended at the next major, as in [6.0.0, 7.0.0). NuGet sorts a prerelease such as 7.0.0-rc.1
+before 7.0.0, so the old range let a restore take a prerelease of the next major with no warning. Such a restore now
+gives NU1608, as a restore of the next major itself does.
 
 5.1.0
 

@@ -25,7 +25,7 @@ internal static class BehaviorInternal
 /// <typeparam name="T">The type of values in the behavior.</typeparam>
 [PublicAPI]
 // ReSharper disable once InheritdocConsiderUsage - The type documents itself, and the interface is internal.
-public class Behavior<T> : ISampleSource<T>, ILastAction, IStreamAction<T>, ISampleAction
+public class Behavior<T> : ISampleSource<T>, ILastAction, IStreamAction<T>, ISampleAction, IDerivedInput
 {
     // A constant behavior and a derived behavior have no stream until a caller asks for the
     // updates. Most of them are only sampled or lifted. Updates makes the stream in the
@@ -174,6 +174,7 @@ public class Behavior<T> : ISampleSource<T>, ILastAction, IStreamAction<T>, ISam
         {
             this.ValueProperty = v;
             this.version = this.pendingVersion;
+            BehaviorVersions.Changed();
         }
 
         this.valueUpdate = MaybeInternal<T>.None;
@@ -185,9 +186,9 @@ public class Behavior<T> : ISampleSource<T>, ILastAction, IStreamAction<T>, ISam
 
     // The behavior is its own last action, thus a hold allocates no delegate for the commit of
     // its update. A derived behavior with a lazy initial value adds its own work to each.
-    void ILastAction.Commit() => this.CommitLast();
+    void ILastAction.Commit(TransactionInternal trans) => this.CommitLast();
 
-    void ILastAction.Discard() => this.DiscardLast();
+    void ILastAction.Discard(TransactionInternal trans) => this.DiscardLast();
 
     // The commit also releases the lazy initial value, which the behavior does not need after a
     // value. A transaction that forced the sample and also updated the behavior queued it two
@@ -211,6 +212,7 @@ public class Behavior<T> : ISampleSource<T>, ILastAction, IStreamAction<T>, ISam
 
             // A value that the failed transaction read from this behavior is stale.
             this.version = this.forcedVersion;
+            BehaviorVersions.Changed();
         }
     }
 
@@ -234,8 +236,36 @@ public class Behavior<T> : ISampleSource<T>, ILastAction, IStreamAction<T>, ISam
     ///     A number that changes when the committed value changes. For a derived
     ///     behavior, it is the largest version of its inputs, or a larger one.
     /// </summary>
-    internal long Version =>
-        this.derivation is not null ? Math.Max(val1: this.version, val2: this.derivation.SourceVersion) : this.version;
+    internal long Version
+    {
+        get
+        {
+            if (this.derivation is null)
+            {
+                return this.version;
+            }
+
+            if (!this.derivation.SourceVersionIsKept)
+            {
+                DerivedReads.KeepTheVersionsOfTheInputs(this);
+            }
+
+            return Math.Max(val1: this.version, val2: this.derivation.SourceVersion);
+        }
+    }
+
+    bool IDerivedInput.VersionIsKept => this.derivation is null || this.derivation.SourceVersionIsKept;
+
+    bool IDerivedInput.ValueIsKept => this.derivation is not { IsUnlinked: true } || this.derivation.HasKeptValue;
+
+    int IDerivedInput.InputCount => this.derivation?.InputCount ?? 0;
+
+    // ReSharper disable once NullableWarningSuppressionIsUsed - Only a derived behavior has an input.
+    IDerivedInput IDerivedInput.InputAt(int index) => this.derivation!.InputAt(index);
+
+    void IDerivedInput.KeepVersion() => _ = this.Version;
+
+    void IDerivedInput.KeepValue() => _ = this.SampleNoTransaction();
 
     /// <summary>True when this behavior has an update in this transaction.</summary>
     internal bool HasPendingUpdate =>
@@ -309,6 +339,11 @@ public class Behavior<T> : ISampleSource<T>, ILastAction, IStreamAction<T>, ISam
     {
         if (this.derivation is { IsUnlinked: true })
         {
+            if (!this.derivation.HasKeptValue)
+            {
+                DerivedReads.KeepTheValuesOfTheInputs(this);
+            }
+
             return this.PullDerived(derivation: this.derivation, pending: false);
         }
 

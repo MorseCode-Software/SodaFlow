@@ -47,7 +47,24 @@ internal sealed class BehaviorSwitch<T, T2>
 
     /// <inheritdoc />
     public long SourceVersion =>
-        Math.Max(val1: this.Source.Version, val2: this.select(this.Source.SampleNoTransaction()).Version);
+        this.core.TryGetSourceVersion(out long version)
+            ? version
+            : this.core.KeepSourceVersion(
+                Math.Max(val1: this.Source.Version, val2: this.select(this.Source.SampleNoTransaction()).Version));
+
+    /// <inheritdoc />
+    // The selection is not an input here, because the switch reads it through the outer behavior.
+    // A read of the selection finds its own inputs. See DerivedReads.
+    public int InputCount => 1;
+
+    /// <inheritdoc />
+    public bool SourceVersionIsKept => this.core.TryGetSourceVersion(out _);
+
+    /// <inheritdoc />
+    public bool HasKeptValue => this.core.TryGetSourceVersion(out long version) && this.core.HasCached(version);
+
+    /// <inheritdoc />
+    public IDerivedInput InputAt(int index) => this.Source;
 
     /// <inheritdoc />
     public bool SourcesHavePending =>
@@ -181,7 +198,7 @@ internal sealed class BehaviorSwitch<T, T2>
         // An unlink in the last phase sometimes comes before this commit. The selection then has a
         // link that nothing else removes, thus it removes that link. The next link of the switch
         // selects again.
-        void ILastAction.Commit()
+        void ILastAction.Commit(TransactionInternal trans)
         {
             if (this.@switch.core.IsUnlinked)
             {
@@ -192,7 +209,7 @@ internal sealed class BehaviorSwitch<T, T2>
             this.@switch.Use(this);
         }
 
-        void ILastAction.Discard() => this.Dispose();
+        void ILastAction.Discard(TransactionInternal trans) => this.Dispose();
 
         protected override void Consume(TransactionInternal trans, T value, bool onlyTheInitialValue)
         {

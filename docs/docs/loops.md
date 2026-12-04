@@ -201,7 +201,7 @@ public static IAccountsViewModel Create() =>
             Stream<Edit> depositsLoop = viewModelLoop.Map(static vm => vm.deposits).SwitchS();
 
             ReactiveCollection<int, AccountIdentity, AccountState> accounts =
-                ReactiveCollection.Create(initialEntries: AccountSeed.Items, depositsLoop);
+                ReactiveCollection.Create(initialItems: AccountSeed.Items, depositsLoop);
 
             // ... the rest of the graph, ending with the deposits the rows on the page send ...
 

@@ -83,12 +83,27 @@ internal abstract class LiftOutput<TResult> : OnceGate, IDerivation<TResult>, ID
     public bool IsUnlinked => this.core.IsUnlinked;
 
     /// <inheritdoc />
-    long IDerivation<TResult>.SourceVersion => this.SourceVersion;
+    long IDerivation<TResult>.SourceVersion => this.KnownSourceVersion;
 
     /// <inheritdoc />
     bool IDerivation<TResult>.SourcesHavePending => this.SourcesHavePending;
 
     private protected abstract long SourceVersion { get; }
+
+    private protected abstract int InputCount { get; }
+
+    /// <inheritdoc />
+    int IDerivation<TResult>.InputCount => this.InputCount;
+
+    /// <inheritdoc />
+    bool IDerivation<TResult>.SourceVersionIsKept => this.core.TryGetSourceVersion(out _);
+
+    /// <inheritdoc />
+    bool IDerivation<TResult>.HasKeptValue => this.core.TryGetSourceVersion(out long version) && this.core.HasCached(version);
+
+    // The largest version of the inputs, from the value that the core keeps while no version changes.
+    private long KnownSourceVersion =>
+        this.core.TryGetSourceVersion(out long version) ? version : this.core.KeepSourceVersion(this.SourceVersion);
 
     private protected abstract bool SourcesHavePending { get; }
 
@@ -100,7 +115,7 @@ internal abstract class LiftOutput<TResult> : OnceGate, IDerivation<TResult>, ID
             return this.PendingValue();
         }
 
-        long version = this.SourceVersion;
+        long version = this.KnownSourceVersion;
 
         if (this.core.Cached(version).TryGetValue(out TResult cached))
         {
@@ -113,11 +128,16 @@ internal abstract class LiftOutput<TResult> : OnceGate, IDerivation<TResult>, ID
         return value;
     }
 
+    /// <inheritdoc />
+    IDerivedInput IDerivation<TResult>.InputAt(int index) => this.InputAt(index);
+
     void IDemandOwner.Relinking(TransactionInternal trans) => this.core.Relinking();
 
     void IDemandOwner.Unlinked(TransactionInternal trans) => this.core.Unlinked(trans);
 
     private protected abstract TResult Recombine(TransactionInternal trans);
+
+    private protected abstract IDerivedInput InputAt(int index);
 
     private protected abstract TResult Initial();
 
@@ -165,6 +185,15 @@ internal sealed class LiftOutput<T1, T2, TResult>(
         this.f(
             arg1: this.b1.SampleNoTransaction(),
             arg2: this.b2.SampleNoTransaction());
+
+    private protected override int InputCount => 2;
+
+    private protected override IDerivedInput InputAt(int index) =>
+        index switch
+        {
+            0 => this.b1,
+            _ => this.b2
+        };
 
     private protected override long SourceVersion =>
         Math.Max(val1: this.b1.Version, val2: this.b2.Version);
@@ -225,6 +254,16 @@ internal sealed class LiftOutput<T1, T2, T3, TResult>(
             arg1: this.b1.SampleNoTransaction(),
             arg2: this.b2.SampleNoTransaction(),
             arg3: this.b3.SampleNoTransaction());
+
+    private protected override int InputCount => 3;
+
+    private protected override IDerivedInput InputAt(int index) =>
+        index switch
+        {
+            0 => this.b1,
+            1 => this.b2,
+            _ => this.b3
+        };
 
     private protected override long SourceVersion =>
         Math.Max(val1: Math.Max(val1: this.b1.Version, val2: this.b2.Version), val2: this.b3.Version);
@@ -294,6 +333,17 @@ internal sealed class LiftOutput<T1, T2, T3, T4, TResult>(
             arg2: this.b2.SampleNoTransaction(),
             arg3: this.b3.SampleNoTransaction(),
             arg4: this.b4.SampleNoTransaction());
+
+    private protected override int InputCount => 4;
+
+    private protected override IDerivedInput InputAt(int index) =>
+        index switch
+        {
+            0 => this.b1,
+            1 => this.b2,
+            2 => this.b3,
+            _ => this.b4
+        };
 
     private protected override long SourceVersion =>
         Math.Max(val1: Math.Max(val1: Math.Max(val1: this.b1.Version, val2: this.b2.Version), val2: this.b3.Version), val2: this.b4.Version);
@@ -372,6 +422,18 @@ internal sealed class LiftOutput<T1, T2, T3, T4, T5, TResult>(
             arg3: this.b3.SampleNoTransaction(),
             arg4: this.b4.SampleNoTransaction(),
             arg5: this.b5.SampleNoTransaction());
+
+    private protected override int InputCount => 5;
+
+    private protected override IDerivedInput InputAt(int index) =>
+        index switch
+        {
+            0 => this.b1,
+            1 => this.b2,
+            2 => this.b3,
+            3 => this.b4,
+            _ => this.b5
+        };
 
     private protected override long SourceVersion =>
         Math.Max(val1: Math.Max(val1: Math.Max(val1: Math.Max(val1: this.b1.Version, val2: this.b2.Version), val2: this.b3.Version), val2: this.b4.Version), val2: this.b5.Version);
@@ -459,6 +521,19 @@ internal sealed class LiftOutput<T1, T2, T3, T4, T5, T6, TResult>(
             arg4: this.b4.SampleNoTransaction(),
             arg5: this.b5.SampleNoTransaction(),
             arg6: this.b6.SampleNoTransaction());
+
+    private protected override int InputCount => 6;
+
+    private protected override IDerivedInput InputAt(int index) =>
+        index switch
+        {
+            0 => this.b1,
+            1 => this.b2,
+            2 => this.b3,
+            3 => this.b4,
+            4 => this.b5,
+            _ => this.b6
+        };
 
     private protected override long SourceVersion =>
         Math.Max(val1: Math.Max(val1: Math.Max(val1: Math.Max(val1: Math.Max(val1: this.b1.Version, val2: this.b2.Version), val2: this.b3.Version), val2: this.b4.Version), val2: this.b5.Version), val2: this.b6.Version);
@@ -556,6 +631,20 @@ internal sealed class LiftOutput<T1, T2, T3, T4, T5, T6, T7, TResult>(
             arg5: this.b5.SampleNoTransaction(),
             arg6: this.b6.SampleNoTransaction(),
             arg7: this.b7.SampleNoTransaction());
+
+    private protected override int InputCount => 7;
+
+    private protected override IDerivedInput InputAt(int index) =>
+        index switch
+        {
+            0 => this.b1,
+            1 => this.b2,
+            2 => this.b3,
+            3 => this.b4,
+            4 => this.b5,
+            5 => this.b6,
+            _ => this.b7
+        };
 
     private protected override long SourceVersion =>
         Math.Max(val1: Math.Max(val1: Math.Max(val1: Math.Max(val1: Math.Max(val1: Math.Max(val1: this.b1.Version, val2: this.b2.Version), val2: this.b3.Version), val2: this.b4.Version), val2: this.b5.Version), val2: this.b6.Version), val2: this.b7.Version);
@@ -662,6 +751,21 @@ internal sealed class LiftOutput<T1, T2, T3, T4, T5, T6, T7, T8, TResult>(
             arg6: this.b6.SampleNoTransaction(),
             arg7: this.b7.SampleNoTransaction(),
             arg8: this.b8.SampleNoTransaction());
+
+    private protected override int InputCount => 8;
+
+    private protected override IDerivedInput InputAt(int index) =>
+        index switch
+        {
+            0 => this.b1,
+            1 => this.b2,
+            2 => this.b3,
+            3 => this.b4,
+            4 => this.b5,
+            5 => this.b6,
+            6 => this.b7,
+            _ => this.b8
+        };
 
     private protected override long SourceVersion =>
         Math.Max(val1: Math.Max(val1: Math.Max(val1: Math.Max(val1: Math.Max(val1: Math.Max(val1: Math.Max(val1: this.b1.Version, val2: this.b2.Version), val2: this.b3.Version), val2: this.b4.Version), val2: this.b5.Version), val2: this.b6.Version), val2: this.b7.Version), val2: this.b8.Version);

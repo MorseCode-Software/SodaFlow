@@ -45,6 +45,10 @@ keys one, as "a" and "A" are under StringComparer.OrdinalIgnoreCase; before, the
 The check for two adds comes before the check for a key already in the store, so a remove and two adds of a key in the
 store now report the two adds and not that the key already exists.
 
+BREAKING: ReactiveCollection.Create, the form that takes the key from the identity, names its initial contents
+initialItems, as the selector form does, where it named them initialEntries. A call that gives the argument by name must
+use initialItems.
+
 BREAKING: Item<TIdentity, TState> is a sealed record. Two items are equal when their identities and their states are
 equal, each with its default equality comparer, where before each item equaled only itself. ToString shows the two
 parts, and Deconstruct gives them. Thus, ItemCell(key).Calm() skips an edit that leaves the item equal. Code that keeps
@@ -82,10 +86,10 @@ with its own node chain and subscription; both were correct, but the sharing the
 the spellings. One key now gives one cell, on the collection and on each view of it.
 
 Added: ReactiveCollection.Create, the form that takes the key from an identity that implements IIdentity<TKey>, has an
-overload with an IEqualityComparer<TKey> before the initial entries. The selector forms already had one; the identity
+overload with an IEqualityComparer<TKey> before the initial items. The selector forms already had one; the identity
 form had the default comparer only, so an identity that carries its own key forced strict equality on it.
 
-Added: the same identity form has two overloads that take the initial entries as a Cell<IEnumerable<Item<TIdentity,
+Added: the same identity form has two overloads that take the initial items as a Cell<IEnumerable<Item<TIdentity,
 TState>>>, with and without a comparer, as the selector form already did. The transaction that builds the collection
 samples the cell at its close.
 
@@ -202,6 +206,11 @@ which lowers the count. An order of three levels or more adds no type. An app on
 Added: each assembly in the package carries its PDB, with Source Link to the commit on GitHub. A debugger can step into
 the source with no symbol server, and a stack trace on .NET shows line numbers. The package has a readme, and its
 metadata gives the URL of the repository.
+
+Fixed: each dependency on a package of this repository now ends its range before the prereleases of the next major, as
+in [6.0.0, 7.0.0-0), where it ended at the next major, as in [6.0.0, 7.0.0). NuGet sorts a prerelease such as 7.0.0-rc.1
+before 7.0.0, so the old range let a restore take a prerelease of the next major with no warning. Such a restore now
+gives NU1608, as a restore of the next major itself does.
 
 2.0.0
 
