@@ -186,6 +186,14 @@ internal static class KeepListenersAliveInternal
         }
         else
         {
+#if NET6_0_OR_GREATER
+            // Each step takes the lowest set bit, then clears it.
+            while (fromSecond != 0)
+            {
+                members[next++] = secondMembers[System.Numerics.BitOperations.TrailingZeroCount(fromSecond)];
+                fromSecond &= fromSecond - 1;
+            }
+#else
             for (int index = 0; fromSecond != 0; index++, fromSecond >>= 1)
             {
                 if ((fromSecond & 1) != 0)
@@ -193,6 +201,7 @@ internal static class KeepListenersAliveInternal
                     members[next++] = secondMembers[index];
                 }
             }
+#endif
         }
 
         return new FanOutKeepListenersAlive(members);
