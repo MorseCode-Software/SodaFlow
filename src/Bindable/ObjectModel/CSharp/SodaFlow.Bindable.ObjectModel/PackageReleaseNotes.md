@@ -5,6 +5,13 @@ view writes and also shows is a two-way value: CreateTwoWay on a CellSink, or on
 edits. Something the view only sends is a bindable action whose CommandParameter carries the value. The core package's
 notes say why the write-only value went.
 
+BREAKING: IBindableFactory shows no null for a default. Each of its six members that took an optional comparer or an
+optional enablement cell is now two members: one without the argument, and one that requires it. A call that omits the
+argument, or names it, compiles as before, and an omitted argument still gives the default comparer or a command that
+is always enabled. A class that implements the interface now writes twelve members where it wrote six. A call that
+passes null on purpose no longer compiles under nullable annotations, and the member that requires the argument throws
+ArgumentNullException for a null at run time. Omit the argument instead.
+
 Changed: CreateBindableAction<T> on a StreamSink<T> no longer builds a command that no view can execute. The compiler
 selects a different overload for a StreamSink<Unit> and for a StreamSink<Maybe<T>>, but a method that is generic in T,
 or a call with the type argument written, reaches this one with those types. For Unit, BindableFactory now builds the
