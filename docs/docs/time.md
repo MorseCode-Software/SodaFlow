@@ -113,13 +113,17 @@ rescheduling is just sending a new value.
 # [C#](#tab/csharp)
 
 ```csharp
+using SodaFlow;
+using SodaFlow.Functional;
+using SodaFlow.Time;
+
 SecondsTimerSystem timers = new SecondsTimerSystem(ex => Log.Error(ex));
 
 // Fire five seconds from now.
 double target = timers.Time.Sample() + 5.0;
 CellSink<Maybe<double>> alarm = Cell.CreateSink(Maybe.Some(target));
 
-IListener l = timers.At(alarm).Listen(t => Console.WriteLine($"fired at {t}"));
+using IListener l = timers.At(alarm).Listen(t => Console.WriteLine($"fired at {t}"));
 
 // Cancel it before it fires.
 alarm.Send(Maybe.None);
@@ -342,8 +346,7 @@ using (timers.At(alarm).Listen(fired.Add))
 ```
 
 Nothing in that test depends on wall-clock timing, so it cannot be flaky and it runs as fast as
-the processor can walk the graph. `TimerGarbageCollectionTests` in `SodaFlow.Tests.Memory` uses
-exactly this shape.
+the processor can walk the graph.
 
 The F# package has all of this in `SodaFlow.Time` — `TimerSystem<'T>`, `SecondsTimerSystem`,
 `SystemClockTimerSystem`, `UtcClockTimerSystem`, and the same interfaces. Both packages run the

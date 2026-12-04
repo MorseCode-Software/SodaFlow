@@ -262,6 +262,11 @@ in [6.0.0, 7.0.0-0), where it ended at the next major, as in [6.0.0, 7.0.0). NuG
 before 7.0.0, so the old range let a restore take a prerelease of the next major with no warning. Such a restore now
 gives NU1608, as a restore of the next major itself does.
 
+BREAKING: SecondsTimerSystem is sealed, and so is the new UtcClockTimerSystem, as in the C# package. A type that
+inherits SecondsTimerSystem no longer compiles. For a clock of your own, derive from TimerSystemImplementationBase and
+give it to TimerSystem, as the page on time shows. SystemClockTimerSystem stays open, because UtcClockTimerSystem
+derives from it.
+
 5.0.1
 
 lift7, lift8, and snapshot5 to snapshot8, with their B forms, now call the Core form for their count, as lift6 and

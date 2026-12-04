@@ -324,6 +324,7 @@ type SystemClockTimerSystem(now: unit -> DateTime, resolution: TimeSpan, handleE
 ///     <c>SystemClockTimerSystem</c> for a time that a screen shows. See that type for what a
 ///     resolution does.
 /// </remarks>
+[<Sealed>]
 type UtcClockTimerSystem(resolution: TimeSpan, handleException: exn -> unit) =
     inherit SystemClockTimerSystem((fun () -> DateTime.UtcNow), resolution, handleException)
 
@@ -353,6 +354,7 @@ type private SecondsTimerSystemImplementation(resolution: TimeSpan) =
 ///     Times are <c>float</c> seconds. Convenient where alarms are naturally expressed as delays
 ///     rather than as points in time. See <c>SystemClockTimerSystem</c> for what a resolution does.
 /// </remarks>
+[<Sealed>]
 type SecondsTimerSystem(resolution: TimeSpan, handleException: exn -> unit) =
     inherit TimerSystem<float>(SecondsTimerSystemImplementation(resolution), handleException)
 

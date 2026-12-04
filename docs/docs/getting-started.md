@@ -23,6 +23,17 @@ dotnet add package SodaFlow.FSharp
 
 ---
 
+In C#, a project made with `dotnet new console` imports `System.IO` through its implicit usings, and
+`System.IO.Stream` then clashes with `SodaFlow.Stream` (error CS0104). Add this alias at the top of
+each file that names `Stream`:
+
+```csharp
+using Stream = SodaFlow.Stream;
+```
+
+Or take `System.IO` out of the implicit usings of the project, in an `ItemGroup` of the project file:
+`<Using Remove="System.IO" />`.
+
 If you are not sure — or you have seen `SodaFlow.Core` and wondered what it is for — read
 [Which package do I install?](packages.md).
 
@@ -36,6 +47,7 @@ turns a stream into a cell that remembers the most recent value. `Listen` subscr
 ```csharp
 using System;
 using SodaFlow;
+using Stream = SodaFlow.Stream;
 
 StreamSink<int> s = Stream.CreateSink<int>();
 Cell<int> c = s.Hold(0);

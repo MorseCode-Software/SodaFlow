@@ -132,7 +132,7 @@ public sealed class LoopTests
         }
 
         await Assert.That(actual).IsTypeOf<InvalidOperationException>();
-        await Assert.That(actual?.Message).IsEqualTo("LoopedCell was sampled before it was looped.");
+        await Assert.That(actual?.Message).IsEqualTo("LoopedCell was sampled before it was looped. Inside the loop, use SampleLazy, which gives the value after the loop closes.");
     }
 
     [Test]
@@ -152,7 +152,7 @@ public sealed class LoopTests
         }
 
         await Assert.That(actual).IsTypeOf<InvalidOperationException>();
-        await Assert.That(actual?.Message).IsEqualTo("LoopedBehavior was sampled before it was looped.");
+        await Assert.That(actual?.Message).IsEqualTo("LoopedBehavior was sampled before it was looped. Inside the loop, use SampleLazy, which gives the value after the loop closes.");
     }
 
     [Test]

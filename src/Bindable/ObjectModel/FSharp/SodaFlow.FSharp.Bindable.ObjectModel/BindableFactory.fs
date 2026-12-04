@@ -43,12 +43,25 @@ module private ActionOfASink =
         else
             BindableCoreExtensionMethods.ToBindableActionImpl(sink, scheduler, isEnabledCell |> Option.defaultValue null)
 
+/// <summary>
+///     The functions that give you a bindable. A caller supplies an <c>IBindingScheduler</c> through
+///     the constructor of <c>BindableFactory</c>, thus a test can replace it.
+/// </summary>
 type IBindableFactory =
+    /// <summary>Shows a cell as a bindable property that a caller cannot write.</summary>
     abstract ToOneWay<'T> : cell: Cell<'T> * ?comparer: IEqualityComparer<'T> -> IOneWayBindableValue<'T>
 
+    /// <summary>
+    ///     Shows a cell as a two-way bindable property, and sends the writes of the view into
+    ///     <c>editsStreamSink</c>.
+    /// </summary>
     abstract ToTwoWay<'T> :
         cell: Cell<'T> * editsStreamSink: StreamSink<'T> * ?comparer: IEqualityComparer<'T> -> ITwoWayBindableValue<'T>
 
+    /// <summary>
+    ///     Shows a cell sink as a two-way bindable property. This is the simplest condition. The view
+    ///     is the only writer, and the sink holds the value that is the authority.
+    /// </summary>
     abstract ToTwoWay<'T> : sink: CellSink<'T> * ?comparer: IEqualityComparer<'T> -> ITwoWayBindableValue<'T>
 
     /// A command that carries its CommandParameter, which must be a 'T. A sink of an option or of

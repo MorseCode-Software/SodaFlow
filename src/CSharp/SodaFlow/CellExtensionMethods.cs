@@ -96,8 +96,8 @@ public static class CellExtensionMethods
     ///     This stream is the same as the stream from
     ///     <see cref="Updates{T}(Cell{T})" />, but it also fires during the
     ///     transaction that gave it.
-    ///     To see the first value, read this property and use it in the same explicit
-    ///     transaction.
+    ///     To see the first value, call this method and listen to its stream in the
+    ///     same explicit transaction.
     /// </remarks>
     public static Stream<T> Values<T>(this Cell<T> c) => c.ValuesImpl;
 
@@ -129,8 +129,10 @@ public static class CellExtensionMethods
     public static Cell<T> AsCell<T>(this Cell<T> c) => c;
 
     /// <summary>
-    ///     Listen for updates to the value of this cell. The listener from this call
-    ///     listens while the caller keeps it. A call to
+    ///     Listen to the value of this cell. The handler runs one time with the current
+    ///     value, in the transaction of this call, before this method returns. Then it
+    ///     runs for each update. The listener from this call listens while the caller
+    ///     keeps it. A call to
     ///     <see cref="IDisposable.Dispose" /> stops the listener, and the
     ///     listener also stops when a GC collects it. This is an OPERATIONAL mechanism
     ///     for interfacing between the world of I/O and FRP.
@@ -175,6 +177,12 @@ public static class CellExtensionMethods
     ///     A cell which fires values transformed by <paramref name="f" /> for each
     ///     value fired by this cell.
     /// </returns>
+    /// <remarks>
+    ///     When nothing listens to the result, the function runs only when a read
+    ///     or a listen needs the value. Thus, a throw from the function comes from
+    ///     that read or that listen, and the send that changed the input commits.
+    ///     Give the function a result for each input.
+    /// </remarks>
     public static Cell<TResult> Map<T, TResult>(this Cell<T> c, Func<T, TResult> f) => c.MapImpl(f);
 
     /// <summary>
@@ -191,6 +199,12 @@ public static class CellExtensionMethods
     ///     A cell containing values resulting from the binary function applied to the
     ///     input cells' values.
     /// </returns>
+    /// <remarks>
+    ///     When nothing listens to the result, the function runs only when a read
+    ///     or a listen needs the value. Thus, a throw from the function comes from
+    ///     that read or that listen, and the send that changed the input commits.
+    ///     Give the function a result for each input.
+    /// </remarks>
     public static Cell<TResult> Lift<T, T2, TResult>(this Cell<T> c, Cell<T2> c2, Func<T, T2, TResult> f) =>
         c.LiftImpl(b2: c2, f: f);
 
@@ -210,6 +224,12 @@ public static class CellExtensionMethods
     ///     A cell containing values resulting from the ternary function applied to the
     ///     input cells' values.
     /// </returns>
+    /// <remarks>
+    ///     When nothing listens to the result, the function runs only when a read
+    ///     or a listen needs the value. Thus, a throw from the function comes from
+    ///     that read or that listen, and the send that changed the input commits.
+    ///     Give the function a result for each input.
+    /// </remarks>
     public static Cell<TResult> Lift<T, T2, T3, TResult>(
         this Cell<T> c,
         Cell<T2> c2,
@@ -235,6 +255,12 @@ public static class CellExtensionMethods
     ///     A cell containing values resulting from the quaternary function applied to
     ///     the input cells' values.
     /// </returns>
+    /// <remarks>
+    ///     When nothing listens to the result, the function runs only when a read
+    ///     or a listen needs the value. Thus, a throw from the function comes from
+    ///     that read or that listen, and the send that changed the input commits.
+    ///     Give the function a result for each input.
+    /// </remarks>
     public static Cell<TResult> Lift<T, T2, T3, T4, TResult>(
         this Cell<T> c,
         Cell<T2> c2,
@@ -263,6 +289,12 @@ public static class CellExtensionMethods
     ///     A cell containing values resulting from the 5-argument function applied to
     ///     the input cells' values.
     /// </returns>
+    /// <remarks>
+    ///     When nothing listens to the result, the function runs only when a read
+    ///     or a listen needs the value. Thus, a throw from the function comes from
+    ///     that read or that listen, and the send that changed the input commits.
+    ///     Give the function a result for each input.
+    /// </remarks>
     public static Cell<TResult> Lift<T, T2, T3, T4, T5, TResult>(
         this Cell<T> c,
         Cell<T2> c2,
@@ -294,6 +326,12 @@ public static class CellExtensionMethods
     ///     A cell containing values resulting from the 6-argument function applied to
     ///     the input cells' values.
     /// </returns>
+    /// <remarks>
+    ///     When nothing listens to the result, the function runs only when a read
+    ///     or a listen needs the value. Thus, a throw from the function comes from
+    ///     that read or that listen, and the send that changed the input commits.
+    ///     Give the function a result for each input.
+    /// </remarks>
     public static Cell<TResult> Lift<T, T2, T3, T4, T5, T6, TResult>(
         this Cell<T> c,
         Cell<T2> c2,
@@ -331,6 +369,12 @@ public static class CellExtensionMethods
     ///     A cell with the value of <paramref name="f" /> on the values of the input
     ///     cells.
     /// </returns>
+    /// <remarks>
+    ///     When nothing listens to the result, the function runs only when a read
+    ///     or a listen needs the value. Thus, a throw from the function comes from
+    ///     that read or that listen, and the send that changed the input commits.
+    ///     Give the function a result for each input.
+    /// </remarks>
     public static Cell<TResult> Lift<T, T2, T3, T4, T5, T6, T7, TResult>(
         this Cell<T> c,
         Cell<T2> c2,
@@ -371,6 +415,12 @@ public static class CellExtensionMethods
     ///     A cell with the value of <paramref name="f" /> on the values of the input
     ///     cells.
     /// </returns>
+    /// <remarks>
+    ///     When nothing listens to the result, the function runs only when a read
+    ///     or a listen needs the value. Thus, a throw from the function comes from
+    ///     that read or that listen, and the send that changed the input commits.
+    ///     Give the function a result for each input.
+    /// </remarks>
     public static Cell<TResult> Lift<T, T2, T3, T4, T5, T6, T7, T8, TResult>(
         this Cell<T> c,
         Cell<T2> c2,
@@ -477,6 +527,12 @@ public static class CellExtensionMethods
     ///     A cell containing values resulting from the function applied to the
     ///     input cells' values.
     /// </returns>
+    /// <remarks>
+    ///     When nothing listens to the result, the function runs only when a read
+    ///     or a listen needs the value. Thus, a throw from the function comes from
+    ///     that read or that listen, and the send that changed the input commits.
+    ///     Give the function a result for each input.
+    /// </remarks>
     public static Cell<TResult> Lift<T, TResult>(
         this IEnumerable<Cell<T>> c,
         Func<IReadOnlyList<T>, TResult> f) =>
@@ -494,6 +550,12 @@ public static class CellExtensionMethods
     ///     A cell containing values resulting from the function applied to the
     ///     input cells' values.
     /// </returns>
+    /// <remarks>
+    ///     When nothing listens to the result, the function runs only when a read
+    ///     or a listen needs the value. Thus, a throw from the function comes from
+    ///     that read or that listen, and the send that changed the input commits.
+    ///     Give the function a result for each input.
+    /// </remarks>
     public static Cell<TResult> Lift<T, TResult>(
         this IReadOnlyCollection<Cell<T>> c,
         Func<IReadOnlyList<T>, TResult> f) =>
@@ -506,6 +568,12 @@ public static class CellExtensionMethods
     /// <typeparam name="T">The type of the cells.</typeparam>
     /// <param name="c">The collection of cells.</param>
     /// <returns>A cell containing a list of the input cells' values.</returns>
+    /// <remarks>
+    ///     When nothing listens to the result, the function runs only when a read
+    ///     or a listen needs the value. Thus, a throw from the function comes from
+    ///     that read or that listen, and the send that changed the input commits.
+    ///     Give the function a result for each input.
+    /// </remarks>
     public static Cell<IReadOnlyList<T>> Lift<T>(this IEnumerable<Cell<T>> c) =>
         c.LiftCellsImpl<T, Cell<T>, IReadOnlyList<T>>(static v => v);
 
@@ -516,6 +584,12 @@ public static class CellExtensionMethods
     /// <typeparam name="T">The type of the cells.</typeparam>
     /// <param name="c">The collection of cells.</param>
     /// <returns>A cell containing a list of the input cells' values.</returns>
+    /// <remarks>
+    ///     When nothing listens to the result, the function runs only when a read
+    ///     or a listen needs the value. Thus, a throw from the function comes from
+    ///     that read or that listen, and the send that changed the input commits.
+    ///     Give the function a result for each input.
+    /// </remarks>
     public static Cell<IReadOnlyList<T>> Lift<T>(this IReadOnlyCollection<Cell<T>> c) =>
         c.LiftCellsImpl<T, Cell<T>, IReadOnlyList<T>>(static v => v);
 }

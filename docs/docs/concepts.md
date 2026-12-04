@@ -107,7 +107,7 @@ Cell<decimal> total = basket.Map(static items => items.Sum(static i => i.Price))
 // Cell back to stream: read the total at the instant the button is pressed.
 Stream<decimal> orders = checkedOut.Snapshot(total, static (_, t) => t);
 
-IListener l = orders.Listen(t => Console.WriteLine($"charging {t:C}"));
+using IListener l = orders.Listen(t => Console.WriteLine($"charging {t:C}"));
 ```
 
 # [F#](#tab/fsharp)

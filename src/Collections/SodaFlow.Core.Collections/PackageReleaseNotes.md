@@ -212,6 +212,11 @@ in [6.0.0, 7.0.0-0), where it ended at the next major, as in [6.0.0, 7.0.0). NuG
 before 7.0.0, so the old range let a restore take a prerelease of the next major with no warning. Such a restore now
 gives NU1608, as a restore of the next major itself does.
 
+Changed: on a view, TryGetValue of Identities and TryGetState of States give the default value for a key that is out of
+the view, with false. They gave the value from the store, with false. A caller that reads the value only after true sees
+no change. The XMLDoc of CollectionViewChange and the page on reactive collections now say that on a view, Before and
+After hold the items of that view, and the delta helper on that page counts a key that is on one side only.
+
 2.0.0
 
 Adds the fold of a collection, which CollectionFoldUtility.FoldImpl gives to each language surface. A total, a count of
