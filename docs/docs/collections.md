@@ -654,24 +654,26 @@ carrying the new value. Treating a move as position-only drops that edit from th
 | `ViewUpdate` | `+ new − old` — it stayed and changed |
 | `ViewMove` | `+ new − old` — it stayed and changed, and the change moved it |
 
-Both values are on the change. `CollectionViewChange` carries `Before` and `After` — the store as
-the transaction found it and as it left it — so a delta needs nothing kept alongside and no second
-stream to correlate against:
+Both values are on the change. `CollectionViewChange` carries `Before` and `After` — this
+collection's content as the transaction found it and as it left it — so a delta needs nothing kept
+alongside and no second stream to correlate against. A key that is not on one side counts nothing
+there:
 
 ```csharp
 long DeltaOf(CollectionViewChange<Guid, AccountId, AccountState> change, Guid key)
 {
-    change.Before.States.TryGetState(key, out AccountState was);
-    change.After.States.TryGetState(key, out AccountState now);
+    long was = change.Before.States.TryGetState(key, out AccountState? before) ? before.Balance : 0;
+    long now = change.After.States.TryGetState(key, out AccountState? after) ? after.Balance : 0;
 
-    return now.Balance - was.Balance;
+    return now - was;
 }
 ```
 
-Both are the *store*, not this view's contents — those are `change.Keys`. `Before` is the same
-object as the previous change's `After`, so following a sequence of changes retains no more than
-following their `After` alone would, and a transaction that moved only a criteria leaves the two
-the same instance. A hand-rolled fold also has to handle `IsReset` itself, which carries no
+`Before` and `After` are this collection's content on the two sides of the change: the store on the
+root, the view on a view; `change.Keys` lists the view's keys in order. On the root, `Before` is the
+same object as the previous change's `After`, so following a sequence of changes retains no more
+than following their `After` alone would, and a transaction that moved only a criteria leaves the
+two the same instance. A hand-rolled fold also has to handle `IsReset` itself, which carries no
 operations: recompute from `change.Keys`.
 
 Use `StateMap`'s `Pairs` rather than `Keys` with a lookup for each. Both answer the same question; the second
