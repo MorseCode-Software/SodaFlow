@@ -14,9 +14,9 @@ that the open transaction asked for. A strategy that reads the tracked items use
 canceled, such as an item with the Running status whose operation did not stop yet.
 
 Requires SodaFlow.Core 6.x, which ships in the same release. This package's API adds one type,
-MapAsyncDeliveryExceptionBase, changes what the methods of a custom strategy return, and moves the types that a strategy
-reads and returns out of AsyncMapBase, each described below. A consumer that moves to this version moves to that
-SodaFlow.Core, whose SampleLazy and HoldLazy changed shape.
+MapAsyncDeliveryExceptionBase, changes what the methods of a custom strategy return, moves the types that a strategy
+reads and returns out of AsyncMapBase, and removes that class, each described below. A consumer that moves to this
+version moves to that SodaFlow.Core, whose SampleLazy and HoldLazy changed shape.
 
 BREAKING: a strategy returns its next state, where it changed its state in place. Admit and OnCanceled return an
 AsyncStrategyStep<TInput, TState>, which holds the state for the next call and the items to start, where each returned
@@ -246,6 +246,23 @@ there, in this pipeline or another, so an operation that calls Execute more than
 items tracked behind new work. Below the limit, nothing changes, and a new transaction at the limit still throws for
 each other caller.
 
+Fixed: an item whose end fails twice no longer stays in the pipeline for good, and its Execute task now ends. When a
+listener throws while the pipeline delivers an outcome, the pipeline ends the item again in a new transaction that
+publishes nothing. When that second transaction failed too, for example because a listener on Items threw on each edit
+that removed the item, both exceptions went to handleException in an AggregateException, and nothing more happened. The
+item stayed in Items, IsRunning stayed true, an Execute task for the item never finished, errors got no report, and with
+Queue the items behind it never started. Nothing tried the end again after the cause went away. Now errors gets the
+report as for any other delivery that fails. An Execute task fails at once with the new
+MapAsyncEndNotRecordedExceptionBase, whose inner exception is the report, whether or not the outcome was published. It
+never cancels, so the caller can see that the item stays in Items. Each language package derives a sealed
+MapAsyncEndNotRecordedException from it, with a Report property of that package's MapAsyncDeliveryException type. Where
+the second transaction commits, an Execute task still fails with the report where the outcome was published, and is
+canceled where it was not. While the failure lasts, the item stays in Items, and the pipeline tries to end it again
+after each later transaction of the pipeline: an admission, a cancellation, the end of another item, or Dispose. A retry
+publishes nothing and calls OnCompleted or OnCanceled again, so a failure that clears frees the item, and the strategy
+goes on from there. handleException gets at most three exceptions for one such end: the first failure and the first two
+retries that fail. Dispose makes one last attempt and then drops the end.
+
 Fixed: the code that a cancellation runs no longer runs with the transaction lock held. CancellationTokenSource.Cancel
 runs the callbacks registered on the token on the thread that calls it, and a callback that completes an await in an
 operation runs the rest of that operation there too, such as the cleanup in a catch for OperationCanceledException. The
@@ -285,7 +302,8 @@ ObjectDisposedException. The pipeline now checks the whole list before it promot
 that it refuses starts nothing. A list from Admit fails the transaction of the send that admitted the value, which
 discards the queue edit and the state that Admit returned, and the exception comes out of that send. A list from
 OnCompleted or OnCanceled has no caller to throw to: it fails the delivery, the second attempt asks the strategy again,
-and when that fails too, both exceptions go to handleException in an AggregateException and the item stays in Items.
+and when that fails too, both exceptions go to handleException in an AggregateException and the item stays in Items
+until a later retry ends it.
 Naming a queued item that a cancellation holds is still allowed, and its start still ends it as canceled.
 
 BREAKING: AsyncQueuedItem, AsyncToStart, AsyncTrackedItem, AsyncCompletion, AsyncStrategyStep, and AsyncStrategyResult,
@@ -297,6 +315,12 @@ and an F# strategy could not name the type in its base type at all. Only this pa
 item, because their constructors stay internal. A strategy that names the types without a qualifier, as a subclass of
 AsyncMapBase could, compiles the same. One that wrote AsyncMapBase.AsyncQueuedItem<T>, or the same for another of the
 types, drops the AsyncMapBase qualifier.
+
+BREAKING: AsyncMapBase is gone. It was a public abstract class with no member that a consumer could use, and it was the
+base class of AsyncConcurrencyStrategyBase<TInput>, and so of every strategy. AsyncConcurrencyStrategyBase<TInput> now
+derives from object, and its internal constructor still means that only this package can derive from it directly. A
+strategy that derives from AsyncConcurrencyStrategy<TInput, TState> compiles the same. Code that names AsyncMapBase, for
+example to test the type of a strategy, names AsyncConcurrencyStrategyBase<TInput> in its place.
 
 Added: a net8.0 build, beside the net472, net6.0, and netstandard2.0 builds. It compiles the same source. A project on
 .NET 8 or later now takes it in place of the net6.0 build, and a project on .NET 6 or .NET 7 still takes the net6.0

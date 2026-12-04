@@ -50,63 +50,63 @@ type private Projection<'T> private () =
 ///     imperative entry point. This construction sets the code that can change the collection.
 /// </summary>
 /// <param name="keySelector">Makes the key of an item from its immutable part.</param>
-/// <param name="initialEntries">The collection's initial contents.</param>
+/// <param name="initialItems">The collection's initial contents.</param>
 /// <param name="editStreams">Each stream that edits the collection.</param>
 /// <returns>The collection.</returns>
 let create
     (keySelector: 'TIdentity -> 'TKey)
-    (initialEntries: seq<Item<'TIdentity, 'TState>>)
+    (initialItems: seq<Item<'TIdentity, 'TState>>)
     (editStreams: seq<Stream<CollectionEdit<'TKey, 'TIdentity, 'TState>>>)
     =
     ReactiveCollection<'TKey, 'TIdentity, 'TState>
-        .Create(Func<_, _> keySelector, initialEntries, Array.ofSeq editStreams)
+        .Create(Func<_, _> keySelector, initialItems, Array.ofSeq editStreams)
 
 /// <summary>
 ///     Defines a collection as <c>create</c> does, with an equality comparer for the keys.
 /// </summary>
 /// <param name="keyEqualityComparer">The equality comparer for keys.</param>
 /// <param name="keySelector">Makes the key of an item from its immutable part.</param>
-/// <param name="initialEntries">The collection's initial contents.</param>
+/// <param name="initialItems">The collection's initial contents.</param>
 /// <param name="editStreams">Each stream that edits the collection.</param>
 /// <returns>The collection.</returns>
 let createWith
     (keyEqualityComparer: IEqualityComparer<'TKey>)
     (keySelector: 'TIdentity -> 'TKey)
-    (initialEntries: seq<Item<'TIdentity, 'TState>>)
+    (initialItems: seq<Item<'TIdentity, 'TState>>)
     (editStreams: seq<Stream<CollectionEdit<'TKey, 'TIdentity, 'TState>>>)
     =
     ReactiveCollection<'TKey, 'TIdentity, 'TState>
-        .Create(Func<_, _> keySelector, keyEqualityComparer, initialEntries, Array.ofSeq editStreams)
+        .Create(Func<_, _> keySelector, keyEqualityComparer, initialItems, Array.ofSeq editStreams)
 
 /// <summary>
 ///     Defines a collection whose identities hold their own key, thus a selector is not
 ///     necessary.
 /// </summary>
-/// <param name="initialEntries">The collection's initial contents.</param>
+/// <param name="initialItems">The collection's initial contents.</param>
 /// <param name="editStreams">Each stream that edits the collection.</param>
 /// <returns>The collection.</returns>
 let createByIdentity
-    (initialEntries: seq<Item<'TIdentity, 'TState>>)
+    (initialItems: seq<Item<'TIdentity, 'TState>>)
     (editStreams: seq<Stream<CollectionEdit<'TKey, 'TIdentity, 'TState>>>)
     =
-    ReactiveCollection.Create<'TKey, 'TIdentity, 'TState>(initialEntries, Array.ofSeq editStreams)
+    ReactiveCollection.Create<'TKey, 'TIdentity, 'TState>(initialItems, Array.ofSeq editStreams)
 
 /// <summary>
 ///     Defines a collection as <c>createByIdentity</c> does, with an equality comparer for the
 ///     keys.
 /// </summary>
 /// <param name="keyEqualityComparer">The equality comparer for keys.</param>
-/// <param name="initialEntries">The collection's initial contents.</param>
+/// <param name="initialItems">The collection's initial contents.</param>
 /// <param name="editStreams">Each stream that edits the collection.</param>
 /// <returns>The collection.</returns>
 let createByIdentityWith
     (keyEqualityComparer: IEqualityComparer<'TKey>)
-    (initialEntries: seq<Item<'TIdentity, 'TState>>)
+    (initialItems: seq<Item<'TIdentity, 'TState>>)
     (editStreams: seq<Stream<CollectionEdit<'TKey, 'TIdentity, 'TState>>>)
     =
     ReactiveCollection.Create<'TKey, 'TIdentity, 'TState>(
         keyEqualityComparer,
-        initialEntries,
+        initialItems,
         Array.ofSeq editStreams
     )
 
@@ -115,63 +115,63 @@ let createByIdentityWith
 ///     transaction that builds the collection samples the cell at its close.
 /// </summary>
 /// <param name="keySelector">Makes the key of an item from its immutable part.</param>
-/// <param name="initialEntries">The collection's initial contents, sampled lazily.</param>
+/// <param name="initialItems">The collection's initial contents, sampled lazily.</param>
 /// <param name="editStreams">Each stream that edits the collection.</param>
 /// <returns>The collection.</returns>
 let createC
     (keySelector: 'TIdentity -> 'TKey)
-    (initialEntries: Cell<seq<Item<'TIdentity, 'TState>>>)
+    (initialItems: Cell<seq<Item<'TIdentity, 'TState>>>)
     (editStreams: seq<Stream<CollectionEdit<'TKey, 'TIdentity, 'TState>>>)
     =
     ReactiveCollection<'TKey, 'TIdentity, 'TState>
-        .Create(Func<_, _> keySelector, initialEntries, Array.ofSeq editStreams)
+        .Create(Func<_, _> keySelector, initialItems, Array.ofSeq editStreams)
 
 /// <summary>
 ///     Defines a collection as <c>createWith</c> does, with the initial contents from a cell.
 /// </summary>
 /// <param name="keyEqualityComparer">The equality comparer for keys.</param>
 /// <param name="keySelector">Makes the key of an item from its immutable part.</param>
-/// <param name="initialEntries">The collection's initial contents, sampled lazily.</param>
+/// <param name="initialItems">The collection's initial contents, sampled lazily.</param>
 /// <param name="editStreams">Each stream that edits the collection.</param>
 /// <returns>The collection.</returns>
 let createWithC
     (keyEqualityComparer: IEqualityComparer<'TKey>)
     (keySelector: 'TIdentity -> 'TKey)
-    (initialEntries: Cell<seq<Item<'TIdentity, 'TState>>>)
+    (initialItems: Cell<seq<Item<'TIdentity, 'TState>>>)
     (editStreams: seq<Stream<CollectionEdit<'TKey, 'TIdentity, 'TState>>>)
     =
     ReactiveCollection<'TKey, 'TIdentity, 'TState>
-        .Create(Func<_, _> keySelector, keyEqualityComparer, initialEntries, Array.ofSeq editStreams)
+        .Create(Func<_, _> keySelector, keyEqualityComparer, initialItems, Array.ofSeq editStreams)
 
 /// <summary>
 ///     Defines a collection as <c>createByIdentity</c> does, with the initial contents from a
 ///     cell.
 /// </summary>
-/// <param name="initialEntries">The collection's initial contents, sampled lazily.</param>
+/// <param name="initialItems">The collection's initial contents, sampled lazily.</param>
 /// <param name="editStreams">Each stream that edits the collection.</param>
 /// <returns>The collection.</returns>
 let createByIdentityC
-    (initialEntries: Cell<seq<Item<'TIdentity, 'TState>>>)
+    (initialItems: Cell<seq<Item<'TIdentity, 'TState>>>)
     (editStreams: seq<Stream<CollectionEdit<'TKey, 'TIdentity, 'TState>>>)
     =
-    ReactiveCollection.Create<'TKey, 'TIdentity, 'TState>(initialEntries, Array.ofSeq editStreams)
+    ReactiveCollection.Create<'TKey, 'TIdentity, 'TState>(initialItems, Array.ofSeq editStreams)
 
 /// <summary>
 ///     Defines a collection as <c>createByIdentityWith</c> does, with the initial contents from
 ///     a cell.
 /// </summary>
 /// <param name="keyEqualityComparer">The equality comparer for keys.</param>
-/// <param name="initialEntries">The collection's initial contents, sampled lazily.</param>
+/// <param name="initialItems">The collection's initial contents, sampled lazily.</param>
 /// <param name="editStreams">Each stream that edits the collection.</param>
 /// <returns>The collection.</returns>
 let createByIdentityWithC
     (keyEqualityComparer: IEqualityComparer<'TKey>)
-    (initialEntries: Cell<seq<Item<'TIdentity, 'TState>>>)
+    (initialItems: Cell<seq<Item<'TIdentity, 'TState>>>)
     (editStreams: seq<Stream<CollectionEdit<'TKey, 'TIdentity, 'TState>>>)
     =
     ReactiveCollection.Create<'TKey, 'TIdentity, 'TState>(
         keyEqualityComparer,
-        initialEntries,
+        initialItems,
         Array.ofSeq editStreams
     )
 

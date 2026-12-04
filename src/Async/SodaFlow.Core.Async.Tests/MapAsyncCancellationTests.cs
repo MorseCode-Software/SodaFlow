@@ -59,6 +59,7 @@ public sealed class MapAsyncCancellationTests
                 errors: errors,
                 handleException: TestUtil.Unexpected,
                 createDeliveryException: TestDeliveryException.Create,
+                createEndNotRecordedException: TestEndNotRecordedException.Create,
                 operation: async (v, factory, token) =>
                 {
                     if (v != 1)
@@ -182,6 +183,7 @@ public sealed class MapAsyncCancellationTests
                 errors: errors,
                 handleException: TestUtil.Unexpected,
                 createDeliveryException: TestDeliveryException.Create,
+                createEndNotRecordedException: TestEndNotRecordedException.Create,
                 operation: async (v, factory, _) => factory.FromValue(await gate.Task.ConfigureAwait(false) + v),
                 strategy: AsyncConcurrencyStrategyFactory.Parallel(0),
                 inputConverter: static v => v,
@@ -247,6 +249,7 @@ public sealed class MapAsyncCancellationTests
                 errors: errors,
                 handleException: handled.Enqueue,
                 createDeliveryException: TestDeliveryException.Create,
+                createEndNotRecordedException: TestEndNotRecordedException.Create,
                 operation: (v, factory, token) => CancelableOperation(
                     value: v,
                     factory: factory,
@@ -296,6 +299,7 @@ public sealed class MapAsyncCancellationTests
                 errors: errors,
                 handleException: handled.Enqueue,
                 createDeliveryException: TestDeliveryException.Create,
+                createEndNotRecordedException: TestEndNotRecordedException.Create,
                 operation: (v, factory, token) => CancelableOperation(
                     value: v,
                     factory: factory,
@@ -374,6 +378,7 @@ public sealed class MapAsyncCancellationTests
                 errors: errors,
                 handleException: TestUtil.Unexpected,
                 createDeliveryException: TestDeliveryException.Create,
+                createEndNotRecordedException: TestEndNotRecordedException.Create,
                 operation: (v, factory, token) => CancelableOperation(
                     value: v,
                     factory: factory,

@@ -57,20 +57,22 @@ public sealed class ItemChange<TKey, TIdentity, TState>
         this.IsReset = isReset;
     }
 
-    /// <summary>The store as this transaction left it.</summary>
+    /// <summary>The content of this collection as this transaction left it.</summary>
     /// <remarks>
-    ///     This comes with <see cref="Before" />, thus a delta across a value of an
+    ///     On the root, this is the store. On a view, it holds the items of this view
+    ///     only. It comes with <see cref="Before" />, thus a delta across a value of an
     ///     item needs no copy of the previous values. Examples of such a delta are a
     ///     total, an average, and a count. <see cref="NewStates" /> gives the keys to
     ///     read, and these two give their values.
     /// </remarks>
     public CollectionSnapshot<TKey, TIdentity, TState> After { get; }
 
-    /// <summary>The store as this transaction found it.</summary>
+    /// <summary>The content of this collection as this transaction found it.</summary>
     /// <remarks>
-    ///     This is the same instance as the <see cref="After" /> of the previous
-    ///     change. Thus, a listener on a sequence of these changes keeps no more
-    ///     memory than a listener on their <see cref="After" /> alone.
+    ///     On a view, it holds the items of this view from before the transaction. On
+    ///     the root, this is the same instance as the <see cref="After" /> of the
+    ///     previous change. Thus, a listener on a sequence of these changes keeps no
+    ///     more memory than a listener on their <see cref="After" /> alone.
     /// </remarks>
     public CollectionSnapshot<TKey, TIdentity, TState> Before { get; }
 
