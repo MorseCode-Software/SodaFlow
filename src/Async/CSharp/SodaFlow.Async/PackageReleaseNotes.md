@@ -97,6 +97,14 @@ BREAKING, through SodaFlow.Async.Core 6.0.0: AsyncMapBase is gone, so it is no l
 strategy compiles the same. Code that names AsyncMapBase names AsyncConcurrencyStrategyBase<TInput> in its place. That
 package's notes have the details.
 
+Fixed, through SodaFlow.Async.Core 6.0.0: an item whose end fails twice, because a listener throws on both attempts, no
+longer stays Running for good. Errors gets the MapAsyncDeliveryException, and the pipeline tries the end again after
+each later transaction of the pipeline, so a failure that clears frees the item. Its Execute task fails at once with the
+new MapAsyncEndNotRecordedException, whose Report is that MapAsyncDeliveryException, and never cancels, so the caller
+can see that the item stays in Items.
+handleException gets at most three exceptions for one such end, and Dispose makes one last attempt. That package's notes
+have the details.
+
 Added: a net8.0 build, beside the net472, net6.0, and netstandard2.0 builds. It compiles the same source. A project on
 .NET 8 or later now takes it in place of the net6.0 build, and a project on .NET 6 or .NET 7 still takes the net6.0
 build.

@@ -374,6 +374,16 @@ public sealed class AsyncMapStatus<TInput, TResult> : AsyncMapStatus<TInput>
     ///         errors stream gets the same exception.
     ///     </para>
     ///     <para>
+    ///         A listener that throws can stop the send of the outcome. The pipeline
+    ///         then ends the item in a second transaction, and the Task fails with the
+    ///         report that the errors stream gets. Where that second transaction also
+    ///         fails, the Task fails with a
+    ///         <see cref="MapAsyncEndNotRecordedExceptionBase" />, and the report is its
+    ///         inner exception. This is also true where the strategy does not publish
+    ///         the outcome. The item then stays in the queue, and the pipeline tries its
+    ///         end again after each subsequent transaction of the pipeline.
+    ///     </para>
+    ///     <para>
     ///         These conditions cancel the Task. A cancellation that stops the value
     ///         cancels it. A strategy that refuses the value cancels it. A strategy
     ///         that does not publish the outcome cancels it also. Such a strategy says
@@ -566,6 +576,12 @@ internal delegate MapAsyncDeliveryExceptionBase MapAsyncDeliveryExceptionFactory
     string message,
     Exception innerException,
     MaybeInternal<Exception> undeliveredError);
+
+// Makes the exception of the Task of an Execute call when the pipeline cannot record the end of its
+// item. The argument is the report that the errors get. Each language package gives one that makes
+// its own sealed type.
+internal delegate MapAsyncEndNotRecordedExceptionBase MapAsyncEndNotRecordedExceptionFactory(
+    MapAsyncDeliveryExceptionBase report);
 
 /// <summary>
 ///     The cancellation source of one tracked item, with a record of a cancel that
@@ -1471,8 +1487,10 @@ internal static class AsyncStreamUtility
     /// <param name="handleException">
     ///     This is necessary. The pipeline gives it each exception that has no caller
     ///     and that the errors cannot receive. A listener can stop a send, and the
-    ///     pipeline can then fail to end the item or to report that failure. A defect
-    ///     in the pipeline also comes here. The pipeline continues after each call.
+    ///     pipeline can then fail to end the item or to report that failure. The
+    ///     pipeline tries such an end again after each subsequent transaction, and
+    ///     gives this action three failures of one end at the most. A defect in the
+    ///     pipeline also comes here. The pipeline continues after each call.
     ///     A throw from this action ends the process, as a throw from the handler of a
     ///     timer system does.
     /// </param>
@@ -1482,6 +1500,13 @@ internal static class AsyncStreamUtility
     ///     exception of the listener, and the error that the pipeline did not send.
     ///     Each language package gives the function that makes its own sealed type.
     ///     See <see cref="MapAsyncDeliveryExceptionBase" />.
+    /// </param>
+    /// <param name="createEndNotRecordedException">
+    ///     This is necessary. It makes the exception that the Task of an Execute call
+    ///     gets when the pipeline cannot record the end of the item. Its argument is
+    ///     the report that the errors get. Each language package gives the function
+    ///     that makes its own sealed type. See
+    ///     <see cref="MapAsyncEndNotRecordedExceptionBase" />.
     /// </param>
     /// <param name="operation">
     ///     The asynchronous work for each input. The pipeline calls it inline, thus it
@@ -1554,7 +1579,8 @@ internal static class AsyncStreamUtility
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="source" />, <paramref name="results" />,
     ///     <paramref name="errors" />, <paramref name="handleException" />,
-    ///     <paramref name="createDeliveryException" />, <paramref name="operation" />,
+    ///     <paramref name="createDeliveryException" />,
+    ///     <paramref name="createEndNotRecordedException" />, <paramref name="operation" />,
     ///     or <paramref name="strategy" /> is null.
     /// </exception>
     internal static AsyncMapStatus<TInput, TResult> MapAsyncImpl<TInput, TResult, TStrategyInput>(
@@ -1563,6 +1589,7 @@ internal static class AsyncStreamUtility
         StreamSink<Exception> errors,
         Action<Exception> handleException,
         MapAsyncDeliveryExceptionFactory createDeliveryException,
+        MapAsyncEndNotRecordedExceptionFactory createEndNotRecordedException,
         MapAsyncOperation<TInput, TResult> operation,
         AsyncConcurrencyStrategyBase<TStrategyInput> strategy,
         Func<TInput, TStrategyInput> inputConverter,
@@ -1576,6 +1603,11 @@ internal static class AsyncStreamUtility
         ThrowHelper.ThrowIfNull(argument: errors, paramName: nameof(errors));
         ThrowHelper.ThrowIfNull(argument: handleException, paramName: nameof(handleException));
         ThrowHelper.ThrowIfNull(argument: createDeliveryException, paramName: nameof(createDeliveryException));
+
+        ThrowHelper.ThrowIfNull(
+            argument: createEndNotRecordedException,
+            paramName: nameof(createEndNotRecordedException));
+
         ThrowHelper.ThrowIfNull(argument: operation, paramName: nameof(operation));
         ThrowHelper.ThrowIfNull(argument: strategy, paramName: nameof(strategy));
 
@@ -1586,6 +1618,7 @@ internal static class AsyncStreamUtility
             errors: errors,
             handleException: handleException,
             createDeliveryException: createDeliveryException,
+            createEndNotRecordedException: createEndNotRecordedException,
             operation: operation,
             cancelAll: cancelAll,
             cancelMatching: cancelMatching,
@@ -1734,13 +1767,20 @@ public abstract class AsyncConcurrencyStrategy<TInput, TState>
     ///         group, and it goes to <see cref="OnCanceled" />.
     ///     </para>
     ///     <para>
-    ///         The engine can call this method two times for one item. A listener that
-    ///         throws in the transaction of the first call makes that transaction fail.
-    ///         The engine then ends the item again in a new transaction, and publishes
-    ///         nothing from that second call. The decision and the state of the first
-    ///         call go with that transaction. Thus, the second call gets the state
-    ///         that the first call got, and a strategy that reads only its arguments
-    ///         gives the same answer.
+    ///         The engine can call this method more than one time for one item. A
+    ///         listener that throws in the transaction of the first call makes that
+    ///         transaction fail. The engine then ends the item again in a new
+    ///         transaction, and publishes nothing from that second call. The decision
+    ///         and the state of the first call go with that transaction. Thus, the
+    ///         second call gets the state that the first call got, and a strategy that
+    ///         reads only its arguments gives the same answer.
+    ///     </para>
+    ///     <para>
+    ///         Where the second transaction fails also, the engine ends the item again
+    ///         after each subsequent transaction of the pipeline, until one commits.
+    ///         Each of these calls publishes nothing, and gets the state that the last
+    ///         call in a committed transaction returned. After a disposal, the engine
+    ///         tries one more time.
     ///     </para>
     /// </summary>
     /// <param name="state">
@@ -1795,8 +1835,8 @@ public abstract class AsyncConcurrencyStrategy<TInput, TState>
     ///         after the pipeline becomes empty.
     ///     </para>
     ///     <para>
-    ///         The engine can call this method two times for the same items, for the
-    ///         cause that <see cref="OnCompleted" /> gives.
+    ///         The engine can call this method more than one time for the same items,
+    ///         for the causes that <see cref="OnCompleted" /> gives.
     ///     </para>
     /// </summary>
     /// <param name="state">
@@ -2594,7 +2634,7 @@ internal static class AsyncMapTrampoline
 ///     and this class does the operations in that answer. This code makes one
 ///     instance for each MapAsync call (see
 ///     <see
-///         cref="AsyncStreamUtility.MapAsyncImpl{TInput,TResult,TStrategyInput}(Stream{TInput},StreamSink{TResult},StreamSink{Exception},Action{Exception},MapAsyncDeliveryExceptionFactory,MapAsyncOperation{TInput,TResult},AsyncConcurrencyStrategyBase{TStrategyInput},Func{TInput,TStrategyInput},Stream{UnitInternal},Stream{IReadOnlyCollection{TInput}},bool,IEqualityComparer{TInput})" />
+///         cref="AsyncStreamUtility.MapAsyncImpl{TInput,TResult,TStrategyInput}(Stream{TInput},StreamSink{TResult},StreamSink{Exception},Action{Exception},MapAsyncDeliveryExceptionFactory,MapAsyncEndNotRecordedExceptionFactory,MapAsyncOperation{TInput,TResult},AsyncConcurrencyStrategyBase{TStrategyInput},Func{TInput,TStrategyInput},Stream{UnitInternal},Stream{IReadOnlyCollection{TInput}},bool,IEqualityComparer{TInput})" />
 ///     ), and that instance holds the one state of the call. This code makes that
 ///     state at the start and never shares it between two calls. Thus, more than
 ///     one call can use the same strategy instance safely, at the same time. This
@@ -2626,6 +2666,11 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
     // set.
     private const int LinearSearchLimit = 8;
 
+    // The number of failures of one kept end that go to handleException. These are the failure of
+    // its two transactions and the first two failures of its retries. See Keep. Each retry after
+    // these fails with no report. Thus, an end that fails at each retry does not fill the handler.
+    private const int ReportsForAFailedEnd = 3;
+
     private readonly Stream<UnitInternal>? cancelAll;
 
     private readonly Stream<IReadOnlyCollection<TInput>>? cancelMatching;
@@ -2650,12 +2695,21 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
     // Makes the report of Recover. See the createDeliveryException parameter of MapAsyncImpl.
     private readonly MapAsyncDeliveryExceptionFactory createDeliveryException;
 
+    // Makes the exception of the Task of each kept end. See Keep, and the
+    // createEndNotRecordedException parameter of MapAsyncImpl.
+    private readonly MapAsyncEndNotRecordedExceptionFactory createEndNotRecordedException;
+
     // Each value that Execute puts into this pipeline, with the ExecuteCompletion that the
     // Task of that call answers. This sink is private to this manager, thus Execute is the one
     // sender. SendAdmission always sends in a transaction of its own: it opens one where none is
     // open, and it defers where one is. This sink and `source` thus never fire in one transaction.
     // One OrElse of the two is sufficient, and the pipeline keeps the value of each side.
     private readonly StreamSink<Admission> executeRequests = StreamInternal.CreateSinkImpl<Admission>();
+
+    // The ends whose two transactions failed. The pipeline tries each one again after its next
+    // transaction. See Keep. A thread with no transaction adds to this list and takes from it, thus
+    // a lock guards it.
+    private readonly List<FailedEnd> failedEnds = [];
 
     private readonly Func<TInput, TStrategyInput> inputConverter;
 
@@ -2753,6 +2807,7 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
         StreamSink<Exception> errors,
         Action<Exception> handleException,
         MapAsyncDeliveryExceptionFactory createDeliveryException,
+        MapAsyncEndNotRecordedExceptionFactory createEndNotRecordedException,
         MapAsyncOperation<TInput, TResult> operation,
         Stream<UnitInternal>? cancelAll,
         Stream<IReadOnlyCollection<TInput>>? cancelMatching,
@@ -2765,6 +2820,7 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
         this.errors = errors;
         this.handleException = handleException;
         this.createDeliveryException = createDeliveryException;
+        this.createEndNotRecordedException = createEndNotRecordedException;
         this.operation = operation;
         this.cancelAll = cancelAll;
         this.cancelMatching = cancelMatching;
@@ -2912,6 +2968,9 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
                         .MapImpl(admission =>
                         {
                             TransactionInternal transaction = TransactionInternal.CurrentTransaction();
+
+                            // An admission is a transaction of this pipeline. See Keep.
+                            this.TryFailedEndsAfterThisTransaction();
 
                             TInput o = admission.Value;
 
@@ -3376,6 +3435,9 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
             {
                 self.disposed = true;
 
+                // The last retry of each kept end. See Keep.
+                self.TryFailedEndsAfterThisTransaction();
+
                 if (!self.cancelOnDispose)
                 {
                     // No send waits for these listeners, thus they go now. A send here also throws
@@ -3655,6 +3717,10 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
             return;
         }
 
+        // A cancel is a transaction of this pipeline. The retry comes after the record of the
+        // cancel, thus a kept end of a canceled item goes to OnCanceled. See Keep.
+        this.TryFailedEndsAfterThisTransaction();
+
         foreach (Entry e in entries)
         {
             e.Cancellation.CommitCancel();
@@ -3905,6 +3971,12 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
     ///         Thus, this method does not throw.
     ///     </para>
     ///     <para>
+    ///         Where the second end fails also, each item stays in the queue. This
+    ///         method then fails the Task of each item with a
+    ///         <see cref="MapAsyncEndNotRecordedExceptionBase" />, and keeps the ends.
+    ///         The pipeline tries them again after its next transaction. See Keep.
+    ///     </para>
+    ///     <para>
     ///         This method runs only where no transaction is open. Thus, each
     ///         ApplyInNewTransaction here opens a transaction, and a failure of that
     ///         transaction comes back here. Where a transaction is open, it throws.
@@ -3922,6 +3994,9 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
 
             return;
         }
+
+        // An earlier end goes first. See Keep.
+        this.TryFailedEndsAgain();
 
         try
         {
@@ -3953,10 +4028,11 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
         catch (Exception endFailure)
         {
             this.Report(new AggregateException(failure, endFailure));
-
-            return;
+            this.Keep(ends: ends, sends: sends, trackedCell: trackedCell, report: report);
         }
 
+        // The errors get the report also where the second end failed. The send has a transaction of
+        // its own, thus the failure of the end does not stop it.
         try
         {
             TransactionInternal.ApplyInNewTransaction(
@@ -3971,6 +4047,123 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
         catch (Exception reportFailure)
         {
             this.Report(new AggregateException(report, reportFailure));
+        }
+    }
+
+    // Answers the Task of each end whose two transactions failed, and keeps the ends for a retry.
+    // Such an end is a kept end. Each Task fails with the exception that createEndNotRecordedException
+    // makes. This is also true for an end that the first transaction did not publish. Thus, the
+    // caller can see that the item stays in Items, and a cancel or the plain report does not hide
+    // it. The retry runs after the next transaction of this pipeline: an admission, a cancel, a
+    // disposal, or the end of a different item. When the failure stops, a retry removes the item
+    // from the queue.
+    //
+    // After a disposal, a retry is the last one, and the pipeline then drops the end. A disposal
+    // tries the end one time. See TryFailedEndsAgain.
+    private void Keep(
+        IReadOnlyList<PendingEnd> ends,
+        bool sends,
+        Cell<Entry[]> trackedCell,
+        MapAsyncDeliveryExceptionBase report)
+    {
+        MapAsyncEndNotRecordedExceptionBase? notRecorded = null;
+
+        foreach (PendingEnd end in ends)
+        {
+            if (end.Completion is { } completion)
+            {
+                completion.TrySetException(notRecorded ??= this.createEndNotRecordedException(report));
+            }
+        }
+
+        if (Volatile.Read(ref this.disposeState) != 0)
+        {
+            return;
+        }
+
+        lock (this.failedEnds)
+        {
+            this.failedEnds.Add(new FailedEnd(ends: ends, sends: sends, trackedCell: trackedCell, report: report));
+        }
+    }
+
+    // Asks for a retry of the kept ends after the transaction that this thread runs. Where no
+    // transaction is open, the retry runs now. A transaction that fails also gets its retry.
+    private void TryFailedEndsAfterThisTransaction()
+    {
+        lock (this.failedEnds)
+        {
+            if (this.failedEnds.Count == 0)
+            {
+                return;
+            }
+        }
+
+        TransactionInternal.AfterReleaseImpl(() =>
+            AsyncMapTrampoline.Run(
+                step: static self => self.TryFailedEndsAgain(),
+                state: this,
+                report: static (self, failure) => self.Report(failure)));
+    }
+
+    // Tries each kept end again, in a transaction of its own, with the report of its first
+    // failure. Thus, that transaction sends nothing, as the second end sends nothing. An end that
+    // fails again goes back to the list, and its failure goes to handleException. After a
+    // disposal, the end does not go back.
+    //
+    // This runs only where no transaction is open. Flush and the trampoline give that.
+    private void TryFailedEndsAgain()
+    {
+        // At the depth limit of the core, the transaction cannot open on this thread. See Flush. A
+        // retry is an end, thus it goes before the admissions that wait on the pool.
+        if (TransactionInternal.IsAtTheAfterReleaseDepthLimit())
+        {
+            this.RunEndOnThePool(() =>
+                AsyncMapTrampoline.Run(
+                    step: static self => self.TryFailedEndsAgain(),
+                    state: this,
+                    report: static (self, failure) => self.Report(failure)));
+
+            return;
+        }
+
+        FailedEnd[] failed;
+
+        lock (this.failedEnds)
+        {
+            if (this.failedEnds.Count == 0)
+            {
+                return;
+            }
+
+            failed = [.. this.failedEnds];
+            this.failedEnds.Clear();
+        }
+
+        bool last = Volatile.Read(ref this.disposeState) != 0;
+
+        foreach (FailedEnd end in failed)
+        {
+            try
+            {
+                this.FlushOnce(ends: end.Ends, sends: end.Sends, trackedCell: end.TrackedCell, report: end.Report);
+            }
+            catch (Exception retryFailure)
+            {
+                if (end.Reports < ReportsForAFailedEnd)
+                {
+                    end.Reports++;
+                    this.Report(new AggregateException(end.Report, retryFailure));
+                }
+
+                if (!last)
+                {
+                    lock (this.failedEnds)
+                    {
+                        this.failedEnds.Add(end);
+                    }
+                }
+            }
         }
     }
 
@@ -4029,11 +4222,6 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
         // the strategy gets a second end for an item that ended, and starts an item for it.
         List<PendingEnd> live = [];
 
-        // The ExecuteCompletion of each end in `live`, at the same index. An end carries
-        // none, because EndItem gets an item and not an entry, thus this reads it off the entry
-        // in the queue.
-        List<ExecuteCompletion<TResult>?> completions = [];
-
         EntryIndex queueIndex = new(entries: queue, lookups: ends.Count);
 
         // ReSharper disable once ForCanBeConvertedToForeach - Done for performance reasons.
@@ -4055,8 +4243,10 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
                 continue;
             }
 
+            // EndItem gets an item and not an entry, thus this reads the ExecuteCompletion off the
+            // entry in the queue.
+            ends[i].Completion = queue[position].Completion;
             live.Add(ends[i]);
-            completions.Add(queue[position].Completion);
         }
 
         if (live.Count == 0)
@@ -4144,7 +4334,7 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
         for (int i = 0; i < live.Count; i++)
         {
             PendingEnd end = live[i];
-            ExecuteCompletion<TResult>? completion = completions[i];
+            ExecuteCompletion<TResult>? completion = end.Completion;
 
             if (!publish)
             {
@@ -4278,6 +4468,25 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
     // ---- The records of the tracked items. They are private to the execution engine, and a
     // strategy cannot read them. ----
 
+    // The ends of one flush whose two transactions failed, with the report of the first failure.
+    // Reports counts the failures of these ends that went to handleException.
+    private sealed class FailedEnd(
+        in IReadOnlyList<PendingEnd> ends,
+        in bool sends,
+        in Cell<Entry[]> trackedCell,
+        in MapAsyncDeliveryExceptionBase report)
+    {
+        public IReadOnlyList<PendingEnd> Ends { get; } = ends;
+
+        public bool Sends { get; } = sends;
+
+        public Cell<Entry[]> TrackedCell { get; } = trackedCell;
+
+        public MapAsyncDeliveryExceptionBase Report { get; } = report;
+
+        public int Reports { get; set; } = 1;
+    }
+
     // One item that ended, with what its operation gave and the token to test at the publish.
     private sealed class PendingEnd(
         in AsyncQueuedItem<TStrategyInput> item,
@@ -4294,6 +4503,10 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
         public AsyncOutcome<MapAsyncResult<TResult>> Outcome { get; } = outcome;
 
         public CancellationToken? TokenToCheck { get; } = tokenToCheck;
+
+        // The ExecuteCompletion of the entry of this end, where the queue held that entry at the
+        // last flush. The flush writes it. Keep reads it after the two transactions fail.
+        public ExecuteCompletion<TResult>? Completion { get; set; }
 
         // The exception that the flush of this end sent to the errors, where it sent one. The
         // flush writes it in its transaction. Recover reads it after that transaction fails, on the

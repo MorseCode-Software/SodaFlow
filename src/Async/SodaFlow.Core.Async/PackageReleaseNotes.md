@@ -246,6 +246,23 @@ there, in this pipeline or another, so an operation that calls Execute more than
 items tracked behind new work. Below the limit, nothing changes, and a new transaction at the limit still throws for
 each other caller.
 
+Fixed: an item whose end fails twice no longer stays in the pipeline for good, and its Execute task now ends. When a
+listener throws while the pipeline delivers an outcome, the pipeline ends the item again in a new transaction that
+publishes nothing. When that second transaction failed too, for example because a listener on Items threw on each edit
+that removed the item, both exceptions went to handleException in an AggregateException, and nothing more happened. The
+item stayed in Items, IsRunning stayed true, an Execute task for the item never finished, errors got no report, and with
+Queue the items behind it never started. Nothing tried the end again after the cause went away. Now errors gets the
+report as for any other delivery that fails. An Execute task fails at once with the new
+MapAsyncEndNotRecordedExceptionBase, whose inner exception is the report, whether or not the outcome was published. It
+never cancels, so the caller can see that the item stays in Items. Each language package derives a sealed
+MapAsyncEndNotRecordedException from it, with a Report property of that package's MapAsyncDeliveryException type. Where
+the second transaction commits, an Execute task still fails with the report where the outcome was published, and is
+canceled where it was not. While the failure lasts, the item stays in Items, and the pipeline tries to end it again
+after each later transaction of the pipeline: an admission, a cancellation, the end of another item, or Dispose. A retry
+publishes nothing and calls OnCompleted or OnCanceled again, so a failure that clears frees the item, and the strategy
+goes on from there. handleException gets at most three exceptions for one such end: the first failure and the first two
+retries that fail. Dispose makes one last attempt and then drops the end.
+
 Fixed: the code that a cancellation runs no longer runs with the transaction lock held. CancellationTokenSource.Cancel
 runs the callbacks registered on the token on the thread that calls it, and a callback that completes an await in an
 operation runs the rest of that operation there too, such as the cleanup in a catch for OperationCanceledException. The
@@ -285,7 +302,8 @@ ObjectDisposedException. The pipeline now checks the whole list before it promot
 that it refuses starts nothing. A list from Admit fails the transaction of the send that admitted the value, which
 discards the queue edit and the state that Admit returned, and the exception comes out of that send. A list from
 OnCompleted or OnCanceled has no caller to throw to: it fails the delivery, the second attempt asks the strategy again,
-and when that fails too, both exceptions go to handleException in an AggregateException and the item stays in Items.
+and when that fails too, both exceptions go to handleException in an AggregateException and the item stays in Items
+until a later retry ends it.
 Naming a queued item that a cancellation holds is still allowed, and its start still ends it as canceled.
 
 BREAKING: AsyncQueuedItem, AsyncToStart, AsyncTrackedItem, AsyncCompletion, AsyncStrategyStep, and AsyncStrategyResult,

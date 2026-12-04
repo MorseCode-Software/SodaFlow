@@ -99,6 +99,14 @@ BREAKING, through SodaFlow.Async.Core 6.0.0: AsyncMapBase is gone, so it is no l
 strategy compiles the same. Code that names AsyncMapBase names AsyncConcurrencyStrategyBase<TInput> in its place. That
 package's notes have the details.
 
+Fixed, through SodaFlow.Async.Core 6.0.0: an item whose end fails twice, because a listener throws on both attempts, no
+longer stays Running for good. Errors gets the MapAsyncDeliveryException, and the pipeline tries the end again after
+each later transaction of the pipeline, so a failure that clears frees the item. Its Execute task on the status fails at
+once with the new MapAsyncEndNotRecordedException, whose Report is that MapAsyncDeliveryException, and never cancels, so
+the caller can see that the item stays in Items.
+handleException gets at most three exceptions for one such end, and Dispose makes one last attempt. That package's notes
+have the details.
+
 Changed: a function of this package that reaches only public members no longer carries
 [<MethodImpl(MethodImplOptions.NoInlining)>], so the F# compiler and the JIT can inline it into your code. A function
 that reaches a member your code cannot see keeps the attribute, so that the F# compiler never inlines it into your code.
