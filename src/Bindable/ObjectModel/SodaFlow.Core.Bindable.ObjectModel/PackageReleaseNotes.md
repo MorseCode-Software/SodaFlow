@@ -165,6 +165,11 @@ that never stops now never returns, as on a dispatcher, where before it threw at
 Requires SodaFlow.Core 6.0.0, which adds the members this release calls. The floor of the dependency is the version of
 SodaFlow.Core the package is built against, so SodaFlow.Core 6.0.0 has to be released first.
 
+Added: BindableWriteFailure, which a handler of failed writes receives. It carries the exception that the graph threw
+while a two-way value sent a write from the view, and the value that the view wrote. A two-way value from a factory that
+has such a handler posts a call to it on the binding thread, after its refresh, in place of the exception. Without a
+handler, nothing changes.
+
 Added: a net8.0 build, beside the net472, net6.0, and netstandard2.0 builds. It compiles the same source. A project on
 .NET 8 or later now takes it in place of the net6.0 build, and a project on .NET 6 or .NET 7 still takes the net6.0
 build.

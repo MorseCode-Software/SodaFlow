@@ -891,6 +891,107 @@ public sealed class BindableValueConcurrencyTests
         await Assert.That(scheduler.RunAll()).IsEqualTo(0).Because("the throw comes one time");
     }
 
+    // A handler of writes that failed gets the failure in place of the throw. It runs on the binding
+    // thread, after the refresh, thus the property agrees with the cell when the handler runs.
+    [Test]
+    public async Task TwoWayGivesAThrowFromTheGraphToTheHandlerOnTheBindingThread()
+    {
+        InvalidOperationException defect = new("The graph refused the value.");
+        QueueingScheduler scheduler = new();
+        StreamSink<string> edits = Stream.CreateSink<string>();
+        Cell<string> accepted = edits.Map(v => v == "refused" ? throw defect : v).Hold("kept");
+        List<string> events = [];
+        List<BindableWriteFailure> failures = [];
+
+        using ITwoWayBindableValue<string> b = accepted.ToTwoWayImpl(
+            editsStreamSink: edits,
+            scheduler: scheduler,
+            handleWriteFailure: failure =>
+            {
+                failures.Add(failure);
+                events.Add("failure of " + failure.Value);
+            });
+
+        using IDisposable _ = b.ListenForValueChanges(v => events.Add("value " + v));
+
+        // Caught runs the lambda before it returns, thus the lambda cannot have a longer life than
+        // the using block.
+        // ReSharper disable AccessToDisposedClosure
+        Exception? caught = Caught(() => b.Value = "refused");
+
+        // ReSharper restore AccessToDisposedClosure
+
+        await Assert.That(caught).IsNull().Because("the binding engine is not the place to report a defect");
+        await Assert.That(events).IsEmpty().Because("the handler runs on the binding thread");
+
+        Exception? thrown = Caught(() => scheduler.RunAll());
+
+        await Assert.That(thrown).IsNull().Because("the handler took the failure");
+
+        await Assert.That(events)
+            .IsEquivalentTo(expected: ["value kept", "failure of refused"], ordering: CollectionOrdering.Matching)
+            .Because("the refresh ran before the handler");
+
+        await Assert.That(failures[0].Exception).IsSameReferenceAs(defect);
+        await Assert.That(scheduler.RunAll()).IsEqualTo(0).Because("the handler runs one time");
+    }
+
+    // A handler that throws gives the failure back to the binding thread, as with no handler.
+    [Test]
+    public async Task AThrowFromTheHandlerOfFailedWritesGoesToTheBindingThread()
+    {
+        InvalidOperationException defect = new("The graph refused the value.");
+        InvalidOperationException fromHandler = new("The handler cannot continue.");
+        QueueingScheduler scheduler = new();
+        StreamSink<string> edits = Stream.CreateSink<string>();
+        Cell<string> accepted = edits.Map(v => v == "refused" ? throw defect : v).Hold("kept");
+
+        using ITwoWayBindableValue<string> b = accepted.ToTwoWayImpl(
+            editsStreamSink: edits,
+            scheduler: scheduler,
+            handleWriteFailure: _ => throw fromHandler);
+
+        b.Value = "refused";
+
+        Exception? thrown = await Assert.That(scheduler.RunAll).ThrowsExactly<InvalidOperationException>();
+
+        await Assert.That(thrown).IsSameReferenceAs(fromHandler);
+        await Assert.That(b.Value).IsEqualTo("kept");
+    }
+
+    // A write in an open transaction has a caller that can catch its throw, the code that opened
+    // the transaction. Thus, the handler of writes that failed does not get it.
+    [Test]
+    public async Task AWriteInAnOpenTransactionDoesNotGoToTheHandlerOfFailedWrites()
+    {
+        InvalidOperationException defect = new("The graph refused the value.");
+        QueueingScheduler scheduler = new();
+        StreamSink<string> edits = Stream.CreateSink<string>();
+        Cell<string> accepted = edits.Map(v => v == "refused" ? throw defect : v).Hold("kept");
+        List<BindableWriteFailure> failures = [];
+
+        using ITwoWayBindableValue<string> b = accepted.ToTwoWayImpl(
+            editsStreamSink: edits,
+            scheduler: scheduler,
+            handleWriteFailure: failures.Add);
+
+        // The lambda runs immediately in RunVoid, thus it cannot have a longer life than the
+        // using block.
+        // ReSharper disable AccessToDisposedClosure
+        Exception? thrown =
+            await Assert.That(() => Transaction.RunVoid(() => b.Value = "refused"))
+                .ThrowsExactly<InvalidOperationException>();
+
+        // ReSharper restore AccessToDisposedClosure
+
+        await Assert.That(thrown).IsSameReferenceAs(defect);
+
+        scheduler.RunAll();
+
+        await Assert.That(failures).IsEmpty();
+        await Assert.That(b.Value).IsEqualTo("kept");
+    }
+
     // A write in an open transaction waits until that transaction releases the lock. Thus, a throw
     // from the graph comes out of the code that opened the transaction. A binding
     // engine opens no transaction, thus that code is not a binding engine. The scheduler does not

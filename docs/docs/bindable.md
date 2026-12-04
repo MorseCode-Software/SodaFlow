@@ -119,16 +119,31 @@ thread with its original stack trace, outside the binding engine. On a dispatche
 application's unhandled-exception handler, which by default stops the application. A two-way
 value schedules its refresh first, so by then it already shows the cell's value again.
 
-Two cases still throw where they did. With `BindingScheduler.Immediate` the post runs at once, so
-a test that sets `Value` directly gets the exception from the setter. A setter called from a
-handler that the scheduler is running differs: its post waits for the handler, and the exception
-comes out of the call that started the chain, as the part on the scheduler below describes. And a
-setter called inside an open transaction, which happens when a nested message loop delivers the
-write from a callback, holds its write until that transaction ends and releases its lock. The
-write then runs in a transaction of its own, even if the open one failed for some other reason,
-and its exception comes out of the code that opened the transaction, together with that
-transaction's own exception if it had one. A command's `Execute` inside an open transaction waits
-the same way.
+If the application can recover from such a failure, say by logging it, telling the user, and
+carrying on, give the factory a handler of failed writes: `new BindableFactory(scheduler,
+handleWriteFailure)` in C#, or `BindableFactory(scheduler, handleWriteFailure)` in F#. A two-way
+value from that factory then posts a call to the handler instead of the exception, still on the
+UI thread and still after its refresh. The handler receives a `BindableWriteFailure` with the
+exception and the value the view wrote. By then the graph has discarded the failed transaction
+and the control shows the cell's value, so the application can continue once the handler
+returns. A handler that throws sends its exception on to the application's unhandled-exception
+handler, as if there were no handler.
+
+Only failed writes go to that handler. An exception from a `PropertyChanged` or
+`CanExecuteChanged` handler comes from code the library does not own, such as a converter or
+code-behind, and still goes to the application's unhandled-exception handler.
+
+Two cases still throw where they did. With `BindingScheduler.Immediate` the post runs at once, so a
+test that sets `Value` directly gets the exception from the setter, or, with a handler of failed
+writes, sees the handler run before the setter returns. A setter called from a handler that the
+scheduler is running differs: its post waits for the handler, so the exception comes out of the call
+that started the chain, as the part on the scheduler below describes, and a handler of failed writes
+runs at that point instead. And a setter called inside an open transaction, which happens when a
+nested message loop delivers the write from a callback, holds its write until that transaction ends
+and releases its lock. The write then runs in a transaction of its own, even if the open one failed
+for some other reason, and its exception comes out of the code that opened the transaction, together
+with that transaction's own exception if it had one. A command's `Execute` inside an open
+transaction waits the same way.
 
 If you write your own `IBindingScheduler`, let a posted action throw. A scheduler that catches it
 and carries on hides the bug again. Two more rules: run posts in the order they were made, and run

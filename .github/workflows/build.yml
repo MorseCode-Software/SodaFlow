@@ -251,9 +251,8 @@ jobs:
         run: dotnet cake --target=Verify-Native-Aot --exclusive --configuration=${{ env.CONFIGURATION }}
 
       # Packing lives with the tests rather than with the inspection because the publish job takes
-      # its packages from here, and because this is the shorter of the two jobs - the release is
-      # already waiting on the inspection, and there is nothing to gain by queueing a pack behind it
-      # as well.
+      # its packages from here. Neither job is reliably the shorter one: each has taken longer than
+      # the other on some run.
       - name: Pack
         run: dotnet cake --target=Pack --exclusive --configuration=${{ env.CONFIGURATION }}
 
@@ -398,7 +397,7 @@ jobs:
         with:
           # Same reason as the build job: MinVer wants the full graph. The inspection itself does
           # not care, but it compiles the solution to have something to inspect, and a wrong version
-          # there would be a difference between the two jobs for no reason.
+          # there would be a difference between the jobs for no reason.
           fetch-depth: 0
 
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
@@ -514,7 +513,7 @@ jobs:
       id-token: write
 
     steps:
-      # No fetch-depth here, unlike the other two. Nothing in this job asks git anything: the
+      # No fetch-depth here, unlike the other three. Nothing in this job asks git anything: the
       # packages were versioned by MinVer when they were built, and all Publish reads from the tree
       # is build.cake and the project files it takes the tag-prefix-to-package-id map from.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

@@ -366,6 +366,10 @@ internal static class OperatorTable
             "IsEnabledCell",
             "CanExecuteChanged",
             "PropertyChanged",
+            // The parts of a write that failed, which the handler of a factory gets on the binding
+            // thread. Each is data that holds what the view wrote and what the graph threw. A read
+            // of a part runs no code of the graph and reads no cell. Value has a row of its own.
+            "Exception",
             // Execute of ICommand and Dispose of IDisposable. Each reads the enablement of a bindable
             // action, and the walk checks that read. Each other Dispose releases listeners. The Dispose
             // of a map of a collection also runs its eviction handler, after the transaction releases
@@ -450,6 +454,7 @@ internal static class OperatorTable
             // Now of SystemClockTimerSystem calls its function of the time, and the walk follows it.
             "AsyncItem",
             "BindableFactory",
+            "BindableWriteFailure",
             "CollectionEdit",
             "DeferredChainLimitException",
             "DependencyCycleException",
