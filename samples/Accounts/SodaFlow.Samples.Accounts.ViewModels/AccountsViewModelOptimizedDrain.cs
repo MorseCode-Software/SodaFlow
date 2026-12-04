@@ -8,7 +8,7 @@ using SodaFlow.Collections;
 using SodaFlow.Functional;
 
 // ReSharper disable ArgumentsStyleNamedExpression - this file gives some arguments by position on purpose.
-// The packages that this sample pins and the release after them give those parameters different names, and an
+// The packages that this sample pins and the release after them give those parameters different names. An
 // argument with no name compiles against the two.
 
 namespace SodaFlow.Samples.Accounts.ViewModels;
