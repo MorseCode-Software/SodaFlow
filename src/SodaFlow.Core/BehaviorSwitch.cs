@@ -67,6 +67,21 @@ internal sealed class BehaviorSwitch<T, T2>
     public IDerivedInput InputAt(int index) => this.Source;
 
     /// <inheritdoc />
+    // The pending update reads the outer behavior and the committed selection. The pending value
+    // reads also the selection from the outer behavior at the end of this transaction, which reads
+    // the outer behavior first.
+    public int PendingInputCount(bool values) => values ? 3 : 2;
+
+    /// <inheritdoc />
+    public IDerivedInput PendingInputAt(int index, bool values) =>
+        index switch
+        {
+            0 => this.Source,
+            1 => this.select(this.Source.SampleNoTransaction()),
+            _ => this.select(this.Source.PendingOrCurrent()),
+        };
+
+    /// <inheritdoc />
     public bool SourcesHavePending =>
         this.Source.HasPendingUpdate || this.select(this.Source.SampleNoTransaction()).HasPendingUpdate;
 

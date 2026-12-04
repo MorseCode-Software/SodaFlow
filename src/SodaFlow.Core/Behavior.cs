@@ -228,9 +228,23 @@ public class Behavior<T> : ISampleSource<T>, ILastAction, IStreamAction<T>, ISam
             : MaybeInternal.Some(this.valueProperty);
 
     internal T PendingOrCurrent() =>
-        this.derivation is { IsUnlinked: true } ? this.PullDerived(derivation: this.derivation, pending: true)
+        this.derivation is { IsUnlinked: true } ? PendingReads.PendingOrCurrent(this)
         : this.valueUpdate.TryGetValue(out T v) ? v
         : this.SampleNoTransaction();
+
+    /// <summary>
+    ///     The value of an unlinked derived behavior at the end of this transaction,
+    ///     from its inputs. <see cref="PendingReads" /> calls this.
+    /// </summary>
+    // ReSharper disable once NullableWarningSuppressionIsUsed - Only an unlinked derived behavior comes here.
+    internal T PullPending() => this.PullDerived(derivation: this.derivation!, pending: true);
+
+    /// <summary>
+    ///     True when an input of an unlinked derived behavior has an update in this
+    ///     transaction. <see cref="PendingReads" /> calls this.
+    /// </summary>
+    // ReSharper disable once NullableWarningSuppressionIsUsed - Only an unlinked derived behavior comes here.
+    internal bool SourcesHavePending => this.derivation!.SourcesHavePending;
 
     /// <summary>
     ///     A number that changes when the committed value changes. For a derived
@@ -267,9 +281,35 @@ public class Behavior<T> : ISampleSource<T>, ILastAction, IStreamAction<T>, ISam
 
     void IDerivedInput.KeepValue() => _ = this.SampleNoTransaction();
 
+    int IDerivedInput.PendingInputCount(bool values) => this.derivation?.PendingInputCount(values) ?? 0;
+
+    // ReSharper disable once NullableWarningSuppressionIsUsed - Only a derived behavior has an input.
+    IDerivedInput IDerivedInput.PendingInputAt(int index, bool values) =>
+        this.derivation!.PendingInputAt(index: index, values: values);
+
+    // A behavior that is linked or not derived reads no input for these reads.
+    bool IDerivedInput.PendingIsAnswered(bool values) =>
+        this.derivation is not { IsUnlinked: true } || PendingReads.IsAnswered(behavior: this, values: values);
+
+    void IDerivedInput.AnswerPending(bool values)
+    {
+        if (this.derivation is not { IsUnlinked: true })
+        {
+            return;
+        }
+
+        // The pull of the value reads the pending update of each input first.
+        _ = this.HasPendingUpdate;
+
+        if (values)
+        {
+            _ = this.PendingOrCurrent();
+        }
+    }
+
     /// <summary>True when this behavior has an update in this transaction.</summary>
     internal bool HasPendingUpdate =>
-        this.derivation is { IsUnlinked: true } ? this.derivation.SourcesHavePending : this.valueUpdate.HasValue();
+        this.derivation is { IsUnlinked: true } ? PendingReads.HasPendingUpdate(this) : this.valueUpdate.HasValue();
 
     /// <summary>
     ///     The derivation links again. The stored value is stale, thus it comes

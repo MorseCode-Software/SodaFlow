@@ -74,6 +74,7 @@
         <Compile Include="Node.cs"/>
         <Compile Include="OnceGate.cs"/>
         <Compile Include="Operational.cs"/>
+        <Compile Include="PendingReads.cs"/>
         <Compile Include="ScheduledTimer.cs"/>
         <Compile Include="SecondsClock.cs"/>
         <Compile Include="SnapshotLatestOutput.cs"/>
