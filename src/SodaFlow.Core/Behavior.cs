@@ -287,14 +287,23 @@ public class Behavior<T> : ISampleSource<T>, ILastAction, IStreamAction<T>, ISam
     IDerivedInput IDerivedInput.PendingInputAt(int index, bool values) =>
         this.derivation!.PendingInputAt(index: index, values: values);
 
-    // A behavior that is linked or not derived reads no input for these reads.
+    // A behavior that is not derived reads no input for these reads. A linked one reads its inputs
+    // only for its first value.
     bool IDerivedInput.PendingIsAnswered(bool values) =>
-        this.derivation is not { IsUnlinked: true } || PendingReads.IsAnswered(behavior: this, values: values);
+        this.derivation is null
+        || (this.derivation.IsUnlinked
+            ? PendingReads.IsAnswered(behavior: this, values: values)
+            : !values || !this.FirstValueIsPending);
 
     void IDerivedInput.AnswerPending(bool values)
     {
         if (this.derivation is not { IsUnlinked: true })
         {
+            if (values)
+            {
+                this.EnsureValueIsCreated();
+            }
+
             return;
         }
 
@@ -406,12 +415,32 @@ public class Behavior<T> : ISampleSource<T>, ILastAction, IStreamAction<T>, ISam
             return;
         }
 
-        LazySample<T>? sample = this.lazyInitialValue;
-
-        if (sample == null && !this.derivedInitialValuePending)
+        if (this.lazyInitialValue != null)
         {
-            return;
+            this.ForceValue();
         }
+        else if (this.derivedInitialValuePending)
+        {
+            // The first value reads the value of each input, and an input can force its own first
+            // value. See PendingReads.
+            PendingReads.ForceFirstValue(this);
+        }
+    }
+
+    /// <summary>
+    ///     True while a derived behavior has no value, because nothing forced its
+    ///     first value yet.
+    /// </summary>
+    private bool FirstValueIsPending => this.UsingInitialValue && this.derivedInitialValuePending;
+
+    /// <summary>
+    ///     Forces the initial value: the lazy sample of a hold, or the first value
+    ///     of a derived behavior. <see cref="PendingReads" /> calls this for a
+    ///     derived behavior.
+    /// </summary>
+    internal void ForceValue()
+    {
+        LazySample<T>? sample = this.lazyInitialValue;
 
         // Each caller runs in a transaction: the sample phase, or a read through SampleImpl.
         TransactionInternal trans = TransactionInternal.CurrentTransaction();

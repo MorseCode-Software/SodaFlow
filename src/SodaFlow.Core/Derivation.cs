@@ -80,7 +80,7 @@ internal interface IDerivation<T>
     /// <summary>
     ///     The count of the inputs that <see cref="SourcesHavePending" /> reads, or
     ///     with <paramref name="values" /> that <see cref="Pull" /> of the pending
-    ///     value reads. See <see cref="PendingReads" />.
+    ///     value and <see cref="Initial" /> read. See <see cref="PendingReads" />.
     /// </summary>
     int PendingInputCount(bool values);
 

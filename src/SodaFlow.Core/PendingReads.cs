@@ -3,9 +3,9 @@ using System.Collections.Generic;
 namespace SodaFlow;
 
 /// <summary>
-///     The reads of a chain of unlinked derived behaviors that are not committed
-///     reads: the pending update of a behavior, and its value at the end of this
-///     transaction.
+///     The reads of a chain of derived behaviors that are not committed reads:
+///     the pending update of an unlinked behavior, its value at the end of this
+///     transaction, and the first value of a derived behavior.
 /// </summary>
 /// <remarks>
 ///     <para>
@@ -104,6 +104,26 @@ internal static class PendingReads
             }
 
             return value;
+        }
+        finally
+        {
+            Leave();
+        }
+    }
+
+    /// <summary>Gives the derived behavior its first value.</summary>
+    internal static void ForceFirstValue<T>(Behavior<T> behavior)
+    {
+        if (depth >= MaxDepth && HasAnInputToRead(behavior: behavior, values: true))
+        {
+            ReadTheInputs(start: behavior, values: true);
+        }
+
+        depth++;
+
+        try
+        {
+            behavior.ForceValue();
         }
         finally
         {

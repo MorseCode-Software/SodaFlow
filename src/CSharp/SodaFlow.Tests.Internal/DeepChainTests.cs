@@ -213,6 +213,40 @@ public sealed class DeepChainTests
         await Assert.That(sampled).IsEqualTo(5L + (2L * Length));
     }
 
+    // A sample in the transaction that builds a chain forces the first value of each node of it,
+    // because the sample phase of the transaction has not forced them yet.
+    [Test]
+    public async Task ASampleInTheTransactionThatBuildsALongChainOfMappedCellsForcesEachNode()
+    {
+        long sampled =
+            RunOnASmallStack(static () =>
+                Transaction.Run(static () => MappedChain(Cell.CreateSink(1L)).Sample()));
+
+        await Assert.That(sampled).IsEqualTo(1L + Length);
+    }
+
+    // As above, through lifts. A lift reads the committed value of each input for its first value.
+    [Test]
+    public async Task ASampleInTheTransactionThatBuildsALongChainOfLiftedCellsForcesEachNode()
+    {
+        long sampled =
+            RunOnASmallStack(static () =>
+                Transaction.Run(static () =>
+                {
+                    CellSink<long> step = Cell.CreateSink(1L);
+                    Cell<long> chain = Cell.CreateSink(1L);
+
+                    for (int i = 0; i < Length; i++)
+                    {
+                        chain = chain.Lift(c2: step, f: static (t, a) => t + a);
+                    }
+
+                    return chain.Sample();
+                }));
+
+        await Assert.That(sampled).IsEqualTo(1L + Length);
+    }
+
     // The link again goes from the top of a chain down. A function that throws stops it at its node.
     // Each node above that node is linked, with no listener below it, and the next firing unlinks it,
     // as after an unlisten.

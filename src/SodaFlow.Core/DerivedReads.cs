@@ -29,7 +29,7 @@ internal interface IDerivedInput
     /// <summary>
     ///     The count of the inputs that a read of the pending update reads, or with
     ///     <paramref name="values" /> a read of the value at the end of this
-    ///     transaction. See <see cref="PendingReads" />.
+    ///     transaction or of the first value. See <see cref="PendingReads" />.
     /// </summary>
     int PendingInputCount(bool values);
 
