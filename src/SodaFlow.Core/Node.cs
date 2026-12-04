@@ -274,6 +274,9 @@ internal abstract class Node
 
         /// <summary>The action of this link, or null when the collector removed it.</summary>
         internal abstract object? ReachableAction { get; }
+
+        /// <summary>The node that this link comes from: the input of the link.</summary>
+        internal abstract Node SourceNode { get; }
     }
 }
 
@@ -535,6 +538,8 @@ internal class Node<T> : Node
 
         internal override object? ReachableAction => this.Action.TryGetTarget(out object? action) ? action : null;
 
+        internal override Node SourceNode => this.source;
+
         /// <summary>Gets a value that is true after <see cref="Unlisten" />.</summary>
         internal bool IsStopped => this.stopped;
 
@@ -597,9 +602,9 @@ internal class StreamNode<T> : Node<T>, StreamListenerManager.IEntry
     // a demand node, and the cleanup thread reads them in Release. The unlink and Release read each
     // field into a local one time, and they do not write to the fields. Release does not write null
     // to them. If it did, an unlink that reads the list two times can get null at the second read.
-    // FirstListenerLinked reads MoreAttached at each step of its loop, and IsStreamAlive reads
-    // FirstAttached with no local. This is safe, because they do not run at the same time as
-    // Release. The sweep calls IsStreamAlive before Release, on the same thread.
+    // LinkAgain reads MoreAttached at each step of its loop. IsStreamAlive, AttachedCount, and
+    // UnlinkedInputAt read a field with no local. This is safe, because they do not run at the same
+    // time as Release. The sweep calls IsStreamAlive before Release, on the same thread.
     //
     // The fields are not volatile, and Release needs no other order. Because of the registry lock,
     // the sweep sees the first write of Attach. See the comment in Attach. A thread that holds the
