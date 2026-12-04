@@ -309,7 +309,7 @@ internal interface IDemandOwner
 /// <summary>
 ///     The owner of a <see cref="DemandStreamNode{T}" /> that links to an input
 ///     through a listener that is not a <see cref="Node.Target" />. A switch links
-///     to its selection in this way.
+///     to its selection through such a listener.
 /// </summary>
 internal interface IDemandOwnerWithSelection
 {

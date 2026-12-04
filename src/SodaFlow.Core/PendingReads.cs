@@ -3,9 +3,9 @@ using System.Collections.Generic;
 namespace SodaFlow;
 
 /// <summary>
-///     The reads of a chain of derived behaviors that are not committed reads:
-///     the pending update of an unlinked behavior, its value at the end of this
-///     transaction, and the first value of a derived behavior.
+///     The reads of a chain of derived behaviors that are not committed reads.
+///     These are the pending update of an unlinked behavior, its value at the end
+///     of this transaction, and the first value of a derived behavior.
 /// </summary>
 /// <remarks>
 ///     <para>
@@ -16,7 +16,7 @@ namespace SodaFlow;
 ///     </para>
 ///     <para>
 ///         A read that is not deep is a call, as before, and allocates nothing.
-///         Past the depth limit, a read reads the inputs first, each after its own
+///         After the depth limit, a read reads the inputs first, each after its own
 ///         inputs, with a stack of its own. It keeps each answer, thus each of those
 ///         reads finds the answers of its inputs.
 ///     </para>
@@ -29,18 +29,18 @@ namespace SodaFlow;
 ///         This is static state of the full process, as
 ///         <see cref="BehaviorVersions" /> is. Only a thread that holds the
 ///         transaction lock does these reads. Thus, the transaction lock guards the
-///         state, and a field of each transaction would cost each transaction for a
+///         state. A field of each transaction costs each transaction memory for a
 ///         read that only a deep graph does.
 ///     </para>
 /// </remarks>
 internal static class PendingReads
 {
-    // The depth of the reads in the calls. Past this depth, a walk reads the inputs.
+    // The depth of the reads in the calls. After this depth, a walk reads the inputs.
     private const int MaxDepth = 64;
 
     private static int depth;
 
-    // The answers of the reads past the depth limit, until the outermost read ends.
+    // The answers of the reads after the depth limit, until the outermost read ends.
     private static Dictionary<IDerivedInput, Answer>? answers;
 
     /// <summary>
@@ -181,7 +181,7 @@ internal static class PendingReads
 
     // Reads each input of the start that does not have its answer, and each such input of those, each
     // after its own inputs. The walk is a depth-first walk with a stack of its own. It reads a behavior
-    // when it leaves it, thus a behavior can read an input from an earlier input, as a switch reads
+    // when it leaves it. Thus, a behavior can read an input from an earlier input, as a switch reads
     // its selection from its outer behavior. A behavior that two paths get to is read one time.
     private static void ReadTheInputs(IDerivedInput start, bool values)
     {

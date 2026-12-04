@@ -213,8 +213,8 @@ public sealed class DeepChainTests
         await Assert.That(sampled).IsEqualTo(5L + (2L * Length));
     }
 
-    // A sample in the transaction that builds a chain forces the first value of each node of it,
-    // because the sample phase of the transaction has not forced them yet.
+    // A sample in the transaction that builds a chain forces the first value of each node of it. The
+    // sample phase of the transaction did not force them before the sample.
     [Test]
     public async Task ASampleInTheTransactionThatBuildsALongChainOfMappedCellsForcesEachNode()
     {

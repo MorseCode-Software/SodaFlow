@@ -429,7 +429,7 @@ public class Behavior<T> : ISampleSource<T>, ILastAction, IStreamAction<T>, ISam
 
     /// <summary>
     ///     True while a derived behavior has no value, because nothing forced its
-    ///     first value yet.
+    ///     first value.
     /// </summary>
     private bool FirstValueIsPending => this.UsingInitialValue && this.derivedInitialValuePending;
 
