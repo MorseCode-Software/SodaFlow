@@ -151,14 +151,26 @@ internal static class KeepListenersAliveInternal
             return new FanOutKeepListenersAlive([first, second]);
         }
 
-        int fromSecond = CountMissing(set: second, members: secondMembers, other: first, otherMembers: firstMembers);
+        IReadOnlyList<int>? fromSecond =
+            FindMissing(
+                set: second,
+                members: secondMembers,
+                other: first,
+                otherMembers: firstMembers,
+                hasAnyMissingCheck: false);
 
-        if (fromSecond == 0)
+        if (fromSecond is { Count: 0 })
         {
             return first;
         }
 
-        if (CountMissing(set: first, members: firstMembers, other: second, otherMembers: secondMembers) == 0)
+        if (FindMissing(
+                set: first,
+                members: firstMembers,
+                other: second,
+                otherMembers: secondMembers,
+                hasAnyMissingCheck: true)
+            is not null)
         {
             return second;
         }
@@ -166,7 +178,7 @@ internal static class KeepListenersAliveInternal
         // The members of one input are different from each other. Thus, only a member of the
         // second input can be a duplicate, and only of a member of the first input.
         int firstCount = firstMembers?.Length ?? 1;
-        IKeepListenersAlive[] members = new IKeepListenersAlive[firstCount + fromSecond];
+        IKeepListenersAlive[] members = new IKeepListenersAlive[firstCount + (fromSecond?.Count ?? 1)];
 
         if (firstMembers == null)
         {
@@ -185,13 +197,11 @@ internal static class KeepListenersAliveInternal
         }
         else
         {
-            // ReSharper disable once LoopCanBePartlyConvertedToQuery - A query allocates for each construction.
-            foreach (IKeepListenersAlive member in secondMembers)
+            // ReSharper disable once NullableWarningSuppressionIsUsed - fromSecond can only be null if
+            // secondMembers is also null
+            for (int index = 0; index < fromSecond!.Count; index++)
             {
-                if (!Holds(set: first, members: firstMembers, member: member))
-                {
-                    members[next++] = member;
-                }
+                members[next++] = secondMembers[fromSecond[index]];
             }
         }
 
@@ -236,25 +246,32 @@ internal static class KeepListenersAliveInternal
     private static IKeepListenersAlive[]? OpenedMembers(IKeepListenersAlive input) =>
         input is FanOutKeepListenersAlive { Members.Length: <= LargestOpenedFanOut } fanOut ? fanOut.Members : null;
 
-    private static int CountMissing(
+    private static IReadOnlyList<int>? FindMissing(
         IKeepListenersAlive set,
+        // ReSharper disable once SuggestBaseTypeForParameter
         IKeepListenersAlive[]? members,
         IKeepListenersAlive other,
-        IKeepListenersAlive[]? otherMembers)
+        IKeepListenersAlive[]? otherMembers,
+        bool hasAnyMissingCheck)
     {
         if (members == null)
         {
-            return Holds(set: other, members: otherMembers, member: set) ? 0 : 1;
+            return Holds(set: other, members: otherMembers, member: set) ? [] : null;
         }
 
-        int missing = 0;
+        List<int> missing = [];
 
-        // ReSharper disable once LoopCanBeConvertedToQuery - A query allocates for each construction.
-        foreach (IKeepListenersAlive member in members)
+        // ReSharper disable once LoopCanBePartlyConvertedToQuery
+        for (int index = 0; index < members.Length; index++)
         {
-            if (!Holds(set: other, members: otherMembers, member: member))
+            if (!Holds(set: other, members: otherMembers, member: members[index]))
             {
-                missing++;
+                if (hasAnyMissingCheck)
+                {
+                    return null;
+                }
+
+                missing.Add(index);
             }
         }
 
