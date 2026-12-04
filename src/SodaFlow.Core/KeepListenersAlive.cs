@@ -287,8 +287,12 @@ internal static class KeepListenersAliveInternal
         return true;
     }
 
+    // The runtime has BitOperations from .NET Core 3.0. The net472 and netstandard2.0 builds do not have it.
     private static int BitCount(ulong bits)
     {
+#if NET6_0_OR_GREATER
+        return System.Numerics.BitOperations.PopCount(bits);
+#else
         int count = 0;
 
         while (bits != 0)
@@ -298,6 +302,7 @@ internal static class KeepListenersAliveInternal
         }
 
         return count;
+#endif
     }
 
     private static bool Holds(IKeepListenersAlive set, IKeepListenersAlive[]? members, IKeepListenersAlive member)
