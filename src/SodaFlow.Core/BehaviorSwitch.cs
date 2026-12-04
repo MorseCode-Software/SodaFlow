@@ -19,7 +19,7 @@ namespace SodaFlow;
 // stale. With no listener on the updates, the switch unlinks from the outer behavior and from the
 // selection after one value. A read then selects from the outer behavior as it is now.
 internal sealed class BehaviorSwitch<T, T2>
-    : ValueListener<T2>, IDerivation<T>, IDemandOwner
+    : ValueListener<T2>, IDerivation<T>, IDemandOwner, IDemandOwnerWithSelection
 {
     private readonly MutableListener current = new();
     private readonly SwitchKeepListenersAlive keepListenersAlive;
@@ -53,9 +53,9 @@ internal sealed class BehaviorSwitch<T, T2>
                 Math.Max(val1: this.Source.Version, val2: this.select(this.Source.SampleNoTransaction()).Version));
 
     /// <inheritdoc />
-    // The selection is not an input here, because the switch reads it through the outer behavior.
-    // A read of the selection finds its own inputs. See DerivedReads.
-    public int InputCount => 1;
+    // The selection is an input also, read from the outer behavior after the outer behavior. In a
+    // chain of switches, each selection is the switch before it.
+    public int InputCount => 2;
 
     /// <inheritdoc />
     public bool SourceVersionIsKept => this.core.TryGetSourceVersion(out _);
@@ -64,7 +64,8 @@ internal sealed class BehaviorSwitch<T, T2>
     public bool HasKeptValue => this.core.TryGetSourceVersion(out long version) && this.core.HasCached(version);
 
     /// <inheritdoc />
-    public IDerivedInput InputAt(int index) => this.Source;
+    public IDerivedInput InputAt(int index) =>
+        index == 0 ? this.Source : this.select(this.Source.SampleNoTransaction());
 
     /// <inheritdoc />
     // The pending update reads the outer behavior and the committed selection. The pending value
@@ -162,6 +163,14 @@ internal sealed class BehaviorSwitch<T, T2>
     }
 
     void IDemandOwner.Unlinked(TransactionInternal trans) => this.core.Unlinked(trans);
+
+    // The selection that Relinking makes. Its node links before the node of the switch, as the node
+    // of an input does. Then the listen of the selection finds it linked, and does not link a chain of
+    // switches with one call for each switch.
+    IDemandNode? IDemandOwnerWithSelection.UnlinkedSelection =>
+        this.select(this.Source.SampleNoTransaction()).Updates().Node is IDemandNode { IsUnlinked: true } node
+            ? node
+            : null;
 
     // The first selection, from the initial value of the outer behavior, is the initial
     // selection. Its initial value is the initial value of the switch, which Initial already

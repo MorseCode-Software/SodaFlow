@@ -247,6 +247,76 @@ public sealed class DeepChainTests
         await Assert.That(sampled).IsEqualTo(1L + Length);
     }
 
+    // A listener on a chain of switches that unlinked links each switch again. Each switch selects the
+    // switch before it, thus the selection is the input that links first.
+    [Test]
+    public async Task AListenLinksALongChainOfSwitchesAgain()
+    {
+        List<long> received =
+            RunOnASmallStack(static () =>
+            {
+                CellSink<long> s = Cell.CreateSink(0L);
+                Cell<long> chain = SwitchedChain(s);
+
+                s.Send(1);
+
+                List<long> values = [];
+
+                using (chain.Updates().Listen(values.Add))
+                {
+                    s.Send(2);
+                }
+
+                return values;
+            });
+
+        await Assert.That(received).IsEquivalentTo([2L]);
+    }
+
+    // A sample of a chain of switches that unlinked reads each selection.
+    [Test]
+    public async Task ASampleReadsALongChainOfSwitches()
+    {
+        long sampled =
+            RunOnASmallStack(static () =>
+            {
+                CellSink<long> s = Cell.CreateSink(0L);
+                Cell<long> chain = SwitchedChain(s);
+
+                s.Send(1);
+
+                return chain.Sample();
+            });
+
+        await Assert.That(sampled).IsEqualTo(1L);
+    }
+
+    // A lazy sample of a chain of switches that unlinked reads the selection at the end of the
+    // transaction of each switch.
+    [Test]
+    public async Task ALazySampleReadsTheUpdateOfALongChainOfSwitches()
+    {
+        long sampled =
+            RunOnASmallStack(static () =>
+            {
+                CellSink<long> s = Cell.CreateSink(0L);
+                Cell<long> chain = SwitchedChain(s);
+
+                s.Send(1);
+
+                Cell<long> held = Transaction.Run(() =>
+                {
+                    s.Send(5);
+
+                    return Cell.ConstantLazy(chain.SampleLazy());
+                });
+
+                return held.Sample();
+            });
+
+        await Assert.That(sampled).IsEqualTo(5L);
+    }
+
     // The link again goes from the top of a chain down. A function that throws stops it at its node.
     // Each node above that node is linked, with no listener below it, and the next firing unlinks it,
     // as after an unlisten.
@@ -302,6 +372,19 @@ public sealed class DeepChainTests
         for (int i = 0; i < Length; i++)
         {
             chain = chain.Map(static v => v + 1);
+        }
+
+        return chain;
+    }
+
+    // A chain of switches, each of a constant that holds the cell before it.
+    private static Cell<long> SwitchedChain(Cell<long> cell)
+    {
+        Cell<long> chain = cell;
+
+        for (int i = 0; i < Length; i++)
+        {
+            chain = Cell.Constant(chain).SwitchC();
         }
 
         return chain;
