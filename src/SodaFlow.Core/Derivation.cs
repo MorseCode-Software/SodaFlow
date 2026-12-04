@@ -85,7 +85,7 @@ internal interface IDerivation<T>
     int PendingInputCount(bool values);
 
     /// <summary>An input that <see cref="PendingInputCount" /> counts.</summary>
-    IDerivedInput PendingInputAt(int index, bool values);
+    IDerivedInput PendingInputAt(int index);
 
     /// <summary>
     ///     The value from the inputs. The committed value comes from a cache while
@@ -357,7 +357,7 @@ internal sealed class MapDerivation<TSource, T>
     public int PendingInputCount(bool values) => 1;
 
     /// <inheritdoc />
-    public IDerivedInput PendingInputAt(int index, bool values) => this.source;
+    public IDerivedInput PendingInputAt(int index) => this.source;
 
     /// <inheritdoc />
     public T Pull(bool pending)

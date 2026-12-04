@@ -74,12 +74,12 @@ internal sealed class BehaviorSwitch<T, T2>
     public int PendingInputCount(bool values) => values ? 3 : 2;
 
     /// <inheritdoc />
-    public IDerivedInput PendingInputAt(int index, bool values) =>
+    public IDerivedInput PendingInputAt(int index) =>
         index switch
         {
             0 => this.Source,
             1 => this.select(this.Source.SampleNoTransaction()),
-            _ => this.select(this.Source.PendingOrCurrent()),
+            _ => this.select(this.Source.PendingOrCurrent())
         };
 
     /// <inheritdoc />

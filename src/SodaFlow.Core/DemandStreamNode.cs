@@ -113,7 +113,7 @@ internal sealed class DemandStreamNode<T> : StreamNode<T>, ILastAction, IDemandN
             // the node of the selection, thus the selection also links before the switch.
             _ => this.FirstAttached is Node.Target { ReachableAction: IDemandOwnerWithSelection owner }
                 ? owner.UnlinkedSelection
-                : null,
+                : null
         };
 
     // This node links to its inputs again. Each input that is a demand node is linked when this

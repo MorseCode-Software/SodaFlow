@@ -135,7 +135,7 @@ internal abstract class LiftOutput<TResult> : OnceGate, IDerivation<TResult>, ID
     int IDerivation<TResult>.PendingInputCount(bool values) => this.InputCount;
 
     /// <inheritdoc />
-    IDerivedInput IDerivation<TResult>.PendingInputAt(int index, bool values) => this.InputAt(index);
+    IDerivedInput IDerivation<TResult>.PendingInputAt(int index) => this.InputAt(index);
 
     void IDemandOwner.Relinking(TransactionInternal trans) => this.core.Relinking();
 

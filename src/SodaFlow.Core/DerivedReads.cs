@@ -35,7 +35,7 @@ internal interface IDerivedInput
     int PendingInputCount(bool values);
 
     /// <summary>One input of a read that <see cref="PendingInputCount" /> counts.</summary>
-    IDerivedInput PendingInputAt(int index, bool values);
+    IDerivedInput PendingInputAt(int index);
 
     /// <summary>
     ///     True when that read of the behavior reads no input without an answer.

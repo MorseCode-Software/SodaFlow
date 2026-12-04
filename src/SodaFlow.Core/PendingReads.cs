@@ -170,7 +170,7 @@ internal static class PendingReads
     {
         for (int index = 0; index < behavior.PendingInputCount(values); index++)
         {
-            if (!behavior.PendingInputAt(index: index, values: values).PendingIsAnswered(values))
+            if (!behavior.PendingInputAt(index).PendingIsAnswered(values))
             {
                 return true;
             }
@@ -207,7 +207,7 @@ internal static class PendingReads
 
             walk.Push((behavior, next + 1));
 
-            IDerivedInput input = behavior.PendingInputAt(index: next, values: values);
+            IDerivedInput input = behavior.PendingInputAt(next);
 
             if (!input.PendingIsAnswered(values) && seen.Add(input))
             {

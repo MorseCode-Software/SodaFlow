@@ -210,7 +210,7 @@ public sealed class DeepChainTests
                 return held.Sample();
             });
 
-        await Assert.That(sampled).IsEqualTo(5L + (2L * Length));
+        await Assert.That(sampled).IsEqualTo(5L + 2L * Length);
     }
 
     // A sample in the transaction that builds a chain forces the first value of each node of it. The

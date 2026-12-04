@@ -284,8 +284,7 @@ public class Behavior<T> : ISampleSource<T>, ILastAction, IStreamAction<T>, ISam
     int IDerivedInput.PendingInputCount(bool values) => this.derivation?.PendingInputCount(values) ?? 0;
 
     // ReSharper disable once NullableWarningSuppressionIsUsed - Only a derived behavior has an input.
-    IDerivedInput IDerivedInput.PendingInputAt(int index, bool values) =>
-        this.derivation!.PendingInputAt(index: index, values: values);
+    IDerivedInput IDerivedInput.PendingInputAt(int index) => this.derivation!.PendingInputAt(index);
 
     // A behavior that is not derived reads no input for these reads. A linked one reads its inputs
     // only for its first value.
