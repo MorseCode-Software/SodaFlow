@@ -151,26 +151,15 @@ internal static class KeepListenersAliveInternal
             return new FanOutKeepListenersAlive([first, second]);
         }
 
-        IReadOnlyList<int>? fromSecond =
-            FindMissing(
-                set: second,
-                members: secondMembers,
-                other: first,
-                otherMembers: firstMembers,
-                hasAnyMissingCheck: false);
+        // Bit i is set when member i of the second input is not in the first input.
+        ulong fromSecond = Missing(set: second, members: secondMembers, other: first, otherMembers: firstMembers);
 
-        if (fromSecond is { Count: 0 })
+        if (fromSecond == 0)
         {
             return first;
         }
 
-        if (FindMissing(
-                set: first,
-                members: firstMembers,
-                other: second,
-                otherMembers: secondMembers,
-                hasAnyMissingCheck: true)
-            is not null)
+        if (HoldsAll(holder: second, holderMembers: secondMembers, set: first, members: firstMembers))
         {
             return second;
         }
@@ -178,7 +167,7 @@ internal static class KeepListenersAliveInternal
         // The members of one input are different from each other. Thus, only a member of the
         // second input can be a duplicate, and only of a member of the first input.
         int firstCount = firstMembers?.Length ?? 1;
-        IKeepListenersAlive[] members = new IKeepListenersAlive[firstCount + (fromSecond?.Count ?? 1)];
+        IKeepListenersAlive[] members = new IKeepListenersAlive[firstCount + BitCount(fromSecond)];
 
         if (firstMembers == null)
         {
@@ -197,11 +186,12 @@ internal static class KeepListenersAliveInternal
         }
         else
         {
-            // ReSharper disable once NullableWarningSuppressionIsUsed - fromSecond can only be null if
-            // secondMembers is also null
-            for (int index = 0; index < fromSecond!.Count; index++)
+            for (int index = 0; fromSecond != 0; index++, fromSecond >>= 1)
             {
-                members[next++] = secondMembers[fromSecond[index]];
+                if ((fromSecond & 1) != 0)
+                {
+                    members[next++] = secondMembers[index];
+                }
             }
         }
 
@@ -246,36 +236,68 @@ internal static class KeepListenersAliveInternal
     private static IKeepListenersAlive[]? OpenedMembers(IKeepListenersAlive input) =>
         input is FanOutKeepListenersAlive { Members.Length: <= LargestOpenedFanOut } fanOut ? fanOut.Members : null;
 
-    private static IReadOnlyList<int>? FindMissing(
+    // Bit i is set when member i of the set is not in the other input. A set that does not open
+    // is one member, bit 0. An opened fan-out has at most LargestOpenedFanOut members. Thus, each
+    // member has a bit while that limit is 64 or less.
+    private static ulong Missing(
         IKeepListenersAlive set,
-        // ReSharper disable once SuggestBaseTypeForParameter
+        // ReSharper disable once SuggestBaseTypeForParameter - An array is read with no interface call.
         IKeepListenersAlive[]? members,
         IKeepListenersAlive other,
-        IKeepListenersAlive[]? otherMembers,
-        bool hasAnyMissingCheck)
+        IKeepListenersAlive[]? otherMembers)
     {
         if (members == null)
         {
-            return Holds(set: other, members: otherMembers, member: set) ? [] : null;
+            return Holds(set: other, members: otherMembers, member: set) ? 0UL : 1UL;
         }
 
-        List<int> missing = [];
+        ulong missing = 0;
 
-        // ReSharper disable once LoopCanBePartlyConvertedToQuery
         for (int index = 0; index < members.Length; index++)
         {
             if (!Holds(set: other, members: otherMembers, member: members[index]))
             {
-                if (hasAnyMissingCheck)
-                {
-                    return null;
-                }
-
-                missing.Add(index);
+                missing |= 1UL << index;
             }
         }
 
         return missing;
+    }
+
+    private static bool HoldsAll(
+        IKeepListenersAlive holder,
+        IKeepListenersAlive[]? holderMembers,
+        IKeepListenersAlive set,
+        IKeepListenersAlive[]? members)
+    {
+        if (members == null)
+        {
+            return Holds(set: holder, members: holderMembers, member: set);
+        }
+
+        // ReSharper disable once LoopCanBeConvertedToQuery - A query allocates for each construction.
+        foreach (IKeepListenersAlive member in members)
+        {
+            if (!Holds(set: holder, members: holderMembers, member: member))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static int BitCount(ulong bits)
+    {
+        int count = 0;
+
+        while (bits != 0)
+        {
+            bits &= bits - 1;
+            count++;
+        }
+
+        return count;
     }
 
     private static bool Holds(IKeepListenersAlive set, IKeepListenersAlive[]? members, IKeepListenersAlive member)

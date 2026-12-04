@@ -106,6 +106,20 @@ public sealed class KeepListenersAliveCombineTests
         await Assert.That(Members(combined)).IsEquivalentTo(expected: roots, ordering: CollectionOrdering.Matching);
     }
 
+    // Combine marks each missing member of the second input with one bit of a ulong. Two fan-outs
+    // at the limit that share half their members use the high bits.
+    [Test]
+    public async Task TwoFanOutsAtTheLimitThatShareHalfGiveEachMemberOneTime()
+    {
+        IKeepListenersAlive[] roots = Roots(Limit + Limit / 2);
+        IKeepListenersAlive first = KeepListenersAliveInternal.Combine([.. roots.Take(Limit)]);
+        IKeepListenersAlive second = KeepListenersAliveInternal.Combine([.. roots.Skip(Limit / 2)]);
+
+        IKeepListenersAlive combined = KeepListenersAliveInternal.Combine(first: first, second: second);
+
+        await Assert.That(Members(combined)).IsEquivalentTo(expected: roots, ordering: CollectionOrdering.Matching);
+    }
+
     // The two sides of the limit. A fan-out at the limit opens, and the new set holds its members.
     // A fan-out with one more member goes in as one member.
     [Test]
