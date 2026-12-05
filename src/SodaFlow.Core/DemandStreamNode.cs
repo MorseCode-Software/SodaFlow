@@ -104,12 +104,17 @@ internal sealed class DemandStreamNode<T> : StreamNode<T>, ILastAction, IDemandN
     }
 
     IDemandNode? IDemandNode.UnlinkedInputAt(int index) =>
-        (index == 0 ? this.FirstAttached : this.MoreAttached?[index - 1]) is Node.Target
+        (index == 0 ? this.FirstAttached : this.MoreAttached?[index - 1]) switch
         {
-            SourceNode: IDemandNode { IsUnlinked: true } input
-        }
-            ? input
-            : null;
+            Node.Target { SourceNode: IDemandNode { IsUnlinked: true } input } => input,
+            Node.Target => null,
+
+            // A switch links to its selection through a listener that is not a target. The owner gives
+            // the node of the selection, thus the selection also links before the switch.
+            _ => this.FirstAttached is Node.Target { ReachableAction: IDemandOwnerWithSelection owner }
+                ? owner.UnlinkedSelection
+                : null
+        };
 
     // This node links to its inputs again. Each input that is a demand node is linked when this
     // runs. A throw from the owner leaves this node unlinked, and each node above it that linked in
@@ -299,6 +304,20 @@ internal interface IDemandOwner
     ///     committed value for the first read after this.
     /// </summary>
     void Unlinked(TransactionInternal trans);
+}
+
+/// <summary>
+///     The owner of a <see cref="DemandStreamNode{T}" /> that links to an input
+///     through a listener that is not a <see cref="Node.Target" />. A switch links
+///     to its selection through such a listener.
+/// </summary>
+internal interface IDemandOwnerWithSelection
+{
+    /// <summary>
+    ///     The node of the selection when it is a demand node that is unlinked,
+    ///     and otherwise null.
+    /// </summary>
+    IDemandNode? UnlinkedSelection { get; }
 }
 
 /// <summary>
