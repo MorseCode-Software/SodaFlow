@@ -1,15 +1,15 @@
 5.0.0
 
 BREAKING: ToOneWayToSource is gone, in both overloads, with IOneWayToSourceBindableValue behind it. A value the
-view writes and also shows is a two-way value: ToTwoWay on a CellSink, or on a Cell with a StreamSink for the
+view writes and also shows is a two-way value: CreateTwoWay on a CellSink, or on a Cell with a StreamSink for the
 edits. Something the view only sends is a bindable action whose CommandParameter carries the value. The core package's
 notes say why the write-only value went.
 
-Changed: ToBindableAction builds a command that works for each sink that reaches it. For a StreamSink<'T option> it
-builds the command of ToBindableOptionAction, where it built one that threw at each Execute for a null and for a value
-of the inner type. For a StreamSink<unit> that reaches it from a function that is generic in 'T, it builds a command
-that ignores its CommandParameter, where it built one that accepted only a unit. ToBindableOptionAction, and
-ToBindableAction with a sink whose type is StreamSink<unit> at the call, are still the calls to write.
+Changed: CreateBindableAction builds a command that works for each sink that reaches it. For a StreamSink<'T option> it
+builds the command of CreateBindableOptionAction, where it built one that threw at each Execute for a null and for a
+value of the inner type. For a StreamSink<unit> that reaches it from a function that is generic in 'T, it builds a
+command that ignores its CommandParameter, where it built one that accepted only a unit. CreateBindableOptionAction, and
+CreateBindableAction with a sink whose type is StreamSink<unit> at the call, are still the calls to write.
 
 This release also raises the dependency floor, so that a new install gets SodaFlow.Bindable.ObjectModel.Core 5.0.0. In
 that release, a transaction that posts to the binding thread through SynchronizationContextBindingScheduler no longer
@@ -45,6 +45,14 @@ gives NU1608, as a restore of the next major itself does.
 
 BREAKING: BindableFactory is sealed. It has no virtual member, and a test replaces IBindableFactory, not the class, so
 a type that inherits BindableFactory no longer compiles; implement IBindableFactory, or wrap a BindableFactory, instead.
+
+BREAKING: the members of IBindableFactory take the names of the C# members. ToOneWay, ToTwoWay, ToBindableAction,
+and ToBindableOptionAction are now CreateOneWay, CreateTwoWay, CreateBindableAction, and CreateBindableOptionAction.
+They make a bindable and do not convert one, as the C# names say. Rename each call; the parameters did not change.
+
+Added: BindableFactory.create, which takes a scheduler and gives the factory as an IBindableFactory. F# implements an
+interface explicitly, so a BindableFactory has no member to call until it is cast; create does the cast. The
+constructor stays.
 
 4.0.4
 
