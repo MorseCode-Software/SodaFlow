@@ -66,9 +66,6 @@ array did through IReadOnlyList.
 A snapshot that you keep after you read it holds only its items. One that you keep and never read also holds the
 pipeline's own record of each item at that update, with the item's cancellation source, until you read it or let it go.
 
-This package now depends on System.Collections.Immutable 8.0.0, for that enumerator. SodaFlow.Collections.Core already
-depends on the same version.
-
 AsyncCompletion.MatchVoid also changes while this surface is open: its two handlers are required, as the handlers of
 Match are. It accepted null for an end with no handler, which let a strategy read one end and skip the other, and Match
 is the only path to the data so that a strategy cannot. Pass a handler that does nothing for an end to ignore on
