@@ -13,10 +13,21 @@ longer joins the transaction of the Dispose. An onEvicted that throws no longer 
 remaining objects are still released, and the exception comes out of the call that made the edit. A Dispose whose
 onEvicted throws releases every object once, and the exception comes out of Dispose.
 
+BREAKING: sortBy, sortByIdentity, orderBy, orderByIdentity, and the descending form of each break a tie by arrival,
+through SodaFlow.Collections.Core 3.0.0, where they compared the two keys with the default comparer of the key type.
+Two keys with equal sort values stay in the sequence of their arrival, in each direction, and the key type needs no
+order. For ties in key order, use sortByWith or orderByWith with a key comparer. sortByKey and orderByKey, and the
+descending form of each, throw at the call for a key type that has no order.
+
 BREAKING: take and slice throw ArgumentOutOfRangeException for a negative count or offset, through
 SodaFlow.Collections.Core 3.0.0, where before they clamped it to zero and gave an empty or shifted view with nothing
 to show for the error. The takeC and sliceC still clamp, because a throw there would fail whichever transaction moved
 the cell.
+
+Added: sortByComparer, sortByIdentityComparer, orderByComparer, and orderByIdentityComparer, each with a selector, a
+comparer for the sort value, and a direction, and no key comparer. Two keys with equal sort values stay in the sequence
+of their arrival, as with sortBy, and the key type needs no order. sortByWith and the other functions that end in With
+take a key comparer as well.
 
 Added: createWith and createByIdentityWith, each with an IEqualityComparer<'TKey> as its first argument, in the
 pipeline order the module uses, so a collection can key on case-insensitive strings or on any other equality. The C#

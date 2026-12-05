@@ -45,7 +45,8 @@ public sealed class DefaultComparerTests
         await Assert.That(byOrder).IsEquivalentTo(expected: [2, 3, 1], ordering: CollectionOrdering.Matching);
     }
 
-    // The key is the last level of each order, and it has no comparer here also.
+    // An order by key with no comparer compares a string key by ordinal also. An order by a value
+    // compares no two keys: see ArrivalTieBreakTests.
     [Test]
     public async Task AStringKeyWithNoComparerComparesByOrdinal()
     {
@@ -53,14 +54,14 @@ public sealed class DefaultComparerTests
 
         List<string> byKey = [.. collection.SortByKey().KeysCell.Sample()];
         List<string> byKeyDescending = [.. collection.SortByKeyDescending().KeysCell.Sample()];
-        List<string> tied = [.. collection.SortBy(static (_, state) => state.Score).KeysCell.Sample()];
+        List<string> byOrder = [.. collection.SortBy(KeyOrder<string, ItemIdentity, ItemState>.ByKey()).KeysCell.Sample()];
 
         await Assert.That(byKey).IsEquivalentTo(expected: ["C", "a", "b"], ordering: CollectionOrdering.Matching);
 
         await Assert.That(byKeyDescending)
             .IsEquivalentTo(expected: ["b", "a", "C"], ordering: CollectionOrdering.Matching);
 
-        await Assert.That(tied).IsEquivalentTo(expected: ["C", "a", "b"], ordering: CollectionOrdering.Matching);
+        await Assert.That(byOrder).IsEquivalentTo(expected: ["C", "a", "b"], ordering: CollectionOrdering.Matching);
     }
 
     // A thread with the English culture builds the view, and a thread with the Swedish culture
