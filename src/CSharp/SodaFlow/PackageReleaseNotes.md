@@ -1,5 +1,7 @@
 6.0.0
 
+Requires SodaFlow.Core 6.x and SodaFlow.Functional 4.x, which ship in the same release.
+
 Added: a Roslyn analyzer, inside this package under analyzers/dotnet/cs, that reports a read of a looped cell or
 behavior before its loop closes, a loop closed with a value linked to its own placeholder, and the other shapes that
 throw at run time; rules SF1001 to SF1007, all warnings but two infos: the escape to unknown code, and a read in a run
@@ -104,6 +106,12 @@ them twice; an empty transaction with the clock alive and one listener on the up
 Framework DateTime.UtcNow moves in steps of about a millisecond on its own, so the system clock there already skips most
 sends without a resolution, 177 ns and 161 bytes.
 
+Added: UtcClockTimerSystem, a timer system over DateTime.UtcNow, and a constructor on SystemClockTimerSystem that takes
+the clock as a Func<DateTime>; the existing constructor still reads DateTime.Now. SystemClockTimerSystem counts in local
+time, which moves with the machine's clock: a timer set five minutes ahead across the autumn daylight saving change
+waited sixty-five, one set across the spring change fired an hour early, and Time stepped back an hour. UTC does not
+move, so a wait or a deadline belongs on the UTC one, and the local one is for a time a screen shows.
+
 BREAKING: a stopped TimerSystemImplementationBase<T> throws ObjectDisposedException from SetTimer, and so At on a
 disposed timer system throws it from the transaction that gives the alarm a time, whether that is the construction
 or a later send. Before, the timer was accepted and never fired, and the caller held a handle for an alarm that
@@ -151,11 +159,17 @@ measurement.
 With SodaFlow.Core 6.0.0, a derived stream or cell that nothing observes disconnects from its inputs, so a send no
 longer reaches it, and a sample computes its value from its inputs when asked. The function given to Map, Lift, or a
 switch on a cell that nothing observes then runs when the value is read, once for each change of its inputs, and not on
-each update. A send into a cell with a hundred such maps measures 25.6 µs and 56,288 bytes to 175 ns and 536 bytes on .NET 10;
-the core notes have the rest.
+each update. A function that throws for some input then throws from the read or the listen, and not from the send that
+changed the input, and that send commits; give such a function a result for every input, such as a Maybe. A send into a
+cell with a hundred such maps measures 25.6 µs and 56,288 bytes to 175 ns and 536 bytes on .NET 10; the core notes have
+the rest.
 
-This release also raises the dependency floor, so that a new install gets SodaFlow.Core 6.0.0. That release has fixes
-that reach this package, and its notes have the details of each:
+BREAKING: a throw from the body of Transaction.Run or Transaction.RunVoid fails the transaction that the call opened, so
+the sends made before the throw are discarded. Before, they committed: a cell sink sent 5 in the body and then a throw
+held 5; now it keeps its value from before the call. Code that relied on that has to send before the code that can
+throw, in a transaction of its own.
+
+SodaFlow.Core 6.0.0 has fixes that reach this package, and its notes have the details of each:
 
 - A cell with a lazy initial value, a looped cell, the state of a lazy fold, and the first value of a bindable no
   longer keep a value from a transaction that failed after its sample phase.
@@ -177,6 +191,10 @@ that reach this package, and its notes have the details of each:
   cell of higher rank than its output.
 - A long chain of operations no longer crashes the process with a stack overflow when a link raises the rank of every
   node in it, as closing a loop over a chain of 10,000 maps did.
+- A posted action that throws delivers none of its sends.
+- A posted action that throws no longer stops the posted actions behind it. When more than one throws, the exceptions
+  come out together in one AggregateException.
+- A listener disposed during a transaction no longer gets the firing that the transaction had already queued for it.
 - A posted action, or an element of Operational.Split, whose transaction fails no longer leaves behind what it deferred.
   The actions it posted do not run, the release of each one does, and the values it sent through Defer or Split do not
   arrive.

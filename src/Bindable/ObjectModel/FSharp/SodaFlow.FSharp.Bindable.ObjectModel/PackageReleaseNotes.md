@@ -1,5 +1,7 @@
 5.0.0
 
+Requires SodaFlow.Bindable.ObjectModel.Core 5.x and SodaFlow.FSharp 6.x, which ship in the same release.
+
 BREAKING: ToOneWayToSource is gone, in both overloads, with IOneWayToSourceBindableValue behind it. A value the
 view writes and also shows is a two-way value: CreateTwoWay on a CellSink, or on a Cell with a StreamSink for the
 edits. Something the view only sends is a bindable action whose CommandParameter carries the value. The core package's
@@ -11,13 +13,12 @@ value of the inner type. For a StreamSink<unit> that reaches it from a function 
 command that ignores its CommandParameter, where it built one that accepted only a unit. CreateBindableOptionAction, and
 CreateBindableAction with a sink whose type is StreamSink<unit> at the call, are still the calls to write.
 
-This release also raises the dependency floor, so that a new install gets SodaFlow.Bindable.ObjectModel.Core 5.0.0. In
-that release, a transaction that posts to the binding thread through SynchronizationContextBindingScheduler no longer
-runs the transaction start hooks a second time, which made a TimerSystem read its clock and send Time twice. In the
-same release, a one-way bindable value and a command's CanExecute no longer show a value from a transaction that
-failed. Also in that release, a refresh, a two-way write, or a command that a nested message loop delivers into a
-transaction that then fails is no longer lost, and a command disposed before its deferred send no longer fires. That
-package's notes have the details of each.
+In SodaFlow.Bindable.ObjectModel.Core 5.0.0, a transaction that posts to the binding thread through
+SynchronizationContextBindingScheduler no longer runs the transaction start hooks a second time, which made a
+TimerSystem read its clock and send Time twice. In the same release, a one-way bindable value and a command's CanExecute
+no longer show a value from a transaction that failed. Also in that release, a refresh, a two-way write, or a command
+that a nested message loop delivers into a transaction that then fails is no longer lost, and a command disposed before
+its deferred send no longer fires. That package's notes have the details of each.
 
 Fixed, through SodaFlow.Bindable.ObjectModel.Core 5.0.0: with BindingScheduler.Immediate, a chain of more than 32
 notifications whose handlers each send no longer throws DeferredChainLimitException. A notification caused by a send in

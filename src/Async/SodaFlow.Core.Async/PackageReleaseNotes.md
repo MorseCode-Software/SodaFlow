@@ -1,5 +1,12 @@
 6.0.0
 
+Requires SodaFlow.Core 6.x, which ships in the same release.
+
+This package's API adds MapAsyncDeliveryExceptionBase, MapAsyncEndNotRecordedExceptionBase, AsyncItemsSnapshot<TInput>,
+and AsyncStrategyStep<TInput, TState>, changes what the methods of a custom strategy return and the type of the Items of
+a status, moves the types that a strategy reads and returns out of AsyncMapBase, and removes that class, each described
+below. A consumer that moves to this version moves to that SodaFlow.Core, whose SampleLazy and HoldLazy changed shape.
+
 Fixed: AsyncQueuedItem.Cancel() on an item with the Queued status ends the item, as its documentation said and as a
 cancellation stream does. The cancel only marked the item: it stayed in Items with the Queued status and in the list
 that each method of the strategy gets, OnCanceled did not run for it, and the Task of its Execute call did not end
@@ -12,11 +19,6 @@ which is after the transaction of the admission.
 Added: AsyncQueuedItem.IsCancelRequested, which is true when a cancellation holds the item: one that committed, or one
 that the open transaction asked for. A strategy that reads the tracked items uses it to ignore an item that it
 canceled, such as an item with the Running status whose operation did not stop yet.
-
-Requires SodaFlow.Core 6.x, which ships in the same release. This package's API adds one type,
-MapAsyncDeliveryExceptionBase, changes what the methods of a custom strategy return, moves the types that a strategy
-reads and returns out of AsyncMapBase, and removes that class, each described below. A consumer that moves to this
-version moves to that SodaFlow.Core, whose SampleLazy and HoldLazy changed shape.
 
 BREAKING: a strategy returns its next state, where it changed its state in place. Admit and OnCanceled return an
 AsyncStrategyStep<TInput, TState>, which holds the state for the next call and the items to start, where each returned
@@ -82,9 +84,6 @@ The operation still starts inline, without a hop to the thread pool, and an oper
 still delivers its result. It starts only if the transaction got as far as before, so a transaction that fails earlier
 still starts nothing. A call to Execute from the start of an operation now finds no transaction open and sends its
 value immediately, where it used to defer it.
-
-Requires SodaFlow.Core 6.0.0, which adds the member this release calls. The floor of the dependency is the version of
-SodaFlow.Core the package is built against, so SodaFlow.Core 6.0.0 has to be released first.
 
 Fixed: canceling many items at once cost time that grew with the square of their number. Each end found its item by
 searching the whole queue, and the removal of the ends searched the list of ends again for every item, with a closure

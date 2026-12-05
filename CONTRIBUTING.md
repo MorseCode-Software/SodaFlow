@@ -180,6 +180,10 @@ of this repository the range from the version it was built against up to, but no
 package or any prerelease of it, such as `[6.1.0, 7.0.0-0)`. The `AddUpperBoundToProjectReferenceVersions` target in
 `src/Directory.Build.props` writes that range, and its comment gives the reason.
 
+Each `PackageReleaseNotes.md` opens its newest section with one line that names the major of each package of this
+repository it depends on, in one form: `Requires SodaFlow.Core 6.x and SodaFlow.Functional 4.x, which ship in the same
+release.`
+
 An F# function that reaches one of those internal members, or any other member a caller cannot see, carries
 `[<MethodImpl(MethodImplOptions.NoInlining)>]` so that the F# compiler never inlines it into code that cannot see that
 member, and no other public method of a wrapper, F# or C#, carries it. Any other method of an F# wrapper that reaches
