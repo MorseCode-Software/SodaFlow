@@ -95,7 +95,7 @@ public class DemandLinkBenchmarks
 
         // Nothing listens to these, thus a send to their sources unlinks them.
         CellSink<int> liftOther = Cell.CreateSink(0);
-        this.releasedLift = this.sampledSink.Lift(c2: liftOther, f: static (x, y) => x + y);
+        this.releasedLift = this.sampledSink.Lift(cell2: liftOther, f: static (x, y) => x + y);
         this.fiveMaps = this.sampledSink;
 
         for (int i = 0; i < 5; i++)
@@ -117,7 +117,7 @@ public class DemandLinkBenchmarks
 
         for (int i = 0; i < Layers; i++)
         {
-            this.layers = this.layers.Lift(c2: this.layers, f: static (x, y) => x + y);
+            this.layers = this.layers.Lift(cell2: this.layers, f: static (x, y) => x + y);
         }
 
         this.layersSource.Send(1);

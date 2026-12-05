@@ -210,7 +210,7 @@ public class GraphBuildBenchmarks
 
             for (int i = 1; i < Count; i++)
             {
-                total = total.Lift(c2: this.cells[i], f: static (x, y) => x + y);
+                total = total.Lift(cell2: this.cells[i], f: static (x, y) => x + y);
             }
 
             return total;
@@ -225,7 +225,7 @@ public class GraphBuildBenchmarks
 
             for (int i = 1; i < Count; i++)
             {
-                total = total.Lift(c2: this.cells[i % 2], f: static (x, y) => x + y);
+                total = total.Lift(cell2: this.cells[i % 2], f: static (x, y) => x + y);
             }
 
             return total;
