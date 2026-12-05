@@ -3,6 +3,9 @@
 Requires SodaFlow.Bindable.ObjectModel.Core 5.x, SodaFlow 6.x, and SodaFlow.Functional 4.x, which ship in the same
 release.
 
+Upgrading from an earlier major version: https://morsecode-software.github.io/SodaFlow/docs/upgrading.html lists each
+change to make, for this package and the others.
+
 BREAKING: CreateOneWayToSource is gone, in both overloads, with IOneWayToSourceBindableValue behind it. A value the
 view writes and also shows is a two-way value: CreateTwoWay on a CellSink, or on a Cell with a StreamSink for the
 edits. Something the view only sends is a bindable action whose CommandParameter carries the value. The core package's
@@ -14,6 +17,9 @@ argument, or names it, compiles as before, and an omitted argument still gives t
 is always enabled. A class that implements the interface now writes twelve members where it wrote six. A call that
 passes null on purpose no longer compiles under nullable annotations, and the member that requires the argument throws
 ArgumentNullException for a null at run time. Omit the argument instead.
+
+BREAKING: BindableFactory is sealed. It has no virtual member, and a test replaces IBindableFactory, not the class, so
+class MyFactory : BindableFactory no longer compiles; implement IBindableFactory, or wrap a BindableFactory, instead.
 
 Changed: CreateBindableAction<T> on a StreamSink<T> no longer builds a command that no view can execute. The compiler
 selects a different overload for a StreamSink<Unit> and for a StreamSink<Maybe<T>>, but a method that is generic in T,
@@ -50,9 +56,6 @@ Fixed: each dependency on a package of this repository now ends its range before
 in [6.0.0, 7.0.0-0), where it ended at the next major, as in [6.0.0, 7.0.0). NuGet sorts a prerelease such as 7.0.0-rc.1
 before 7.0.0, so the old range let a restore take a prerelease of the next major with no warning. Such a restore now
 gives NU1608, as a restore of the next major itself does.
-
-BREAKING: BindableFactory is sealed. It has no virtual member, and a test replaces IBindableFactory, not the class, so
-class MyFactory : BindableFactory no longer compiles; implement IBindableFactory, or wrap a BindableFactory, instead.
 
 4.0.4
 

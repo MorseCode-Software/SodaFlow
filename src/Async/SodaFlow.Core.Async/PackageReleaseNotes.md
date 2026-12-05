@@ -7,18 +7,8 @@ and AsyncStrategyStep<TInput, TState>, changes what the methods of a custom stra
 a status, moves the types that a strategy reads and returns out of AsyncMapBase, and removes that class, each described
 below. A consumer that moves to this version moves to that SodaFlow.Core, whose SampleLazy and HoldLazy changed shape.
 
-Fixed: AsyncQueuedItem.Cancel() on an item with the Queued status ends the item, as its documentation said and as a
-cancellation stream does. The cancel only marked the item: it stayed in Items with the Queued status and in the list
-that each method of the strategy gets, OnCanceled did not run for it, and the Task of its Execute call did not end
-before the disposal of the pipeline. A strategy that refused each value, the documented way, left one entry in the
-queue for each one. Now the item ends in a transaction after the transaction of the cancel, and the Queued items that
-one call of a strategy cancels go to one OnCanceled call. A cancel of a Queued item with no transaction open ends the
-item in a transaction that the call opens. The Task of a refused Execute value now ends at the commit of that end,
-which is after the transaction of the admission.
-
-Added: AsyncQueuedItem.IsCancelRequested, which is true when a cancellation holds the item: one that committed, or one
-that the open transaction asked for. A strategy that reads the tracked items uses it to ignore an item that it
-canceled, such as an item with the Running status whose operation did not stop yet.
+Upgrading from an earlier major version: https://morsecode-software.github.io/SodaFlow/docs/upgrading.html lists each
+change to make, for this package and the others.
 
 BREAKING: a strategy returns its next state, where it changed its state in place. Admit and OnCanceled return an
 AsyncStrategyStep<TInput, TState>, which holds the state for the next call and the items to start, where each returned
@@ -72,6 +62,35 @@ AsyncCompletion.MatchVoid also changes while this surface is open: its two handl
 Match are. It accepted null for an end with no handler, which let a strategy read one end and skip the other, and Match
 is the only path to the data so that a strategy cannot. Pass a handler that does nothing for an end to ignore on
 purpose.
+
+BREAKING: AsyncQueuedItem, AsyncToStart, AsyncTrackedItem, AsyncCompletion, AsyncStrategyStep, and AsyncStrategyResult,
+the types that a strategy reads and returns, are public types of the SodaFlow.Async namespace, where they were protected
+internal types nested in AsyncMapBase. A custom strategy in another assembly can now keep an item in its state, as the
+documentation of Admit and the async guide tell it to. The state type is a type argument of the base class of the
+strategy, and a protected type cannot appear there, so a strategy over Maybe<AsyncQueuedItem<Unit>> failed with CS0122,
+and an F# strategy could not name the type in its base type at all. Only this package can make an item or a tracked
+item, because their constructors stay internal. A strategy that names the types without a qualifier, as a subclass of
+AsyncMapBase could, compiles the same. One that wrote AsyncMapBase.AsyncQueuedItem<T>, or the same for another of the
+types, drops the AsyncMapBase qualifier.
+
+BREAKING: AsyncMapBase is gone. It was a public abstract class with no member that a consumer could use, and it was the
+base class of AsyncConcurrencyStrategyBase<TInput>, and so of every strategy. AsyncConcurrencyStrategyBase<TInput> now
+derives from object, and its internal constructor still means that only this package can derive from it directly. A
+strategy that derives from AsyncConcurrencyStrategy<TInput, TState> compiles the same. Code that names AsyncMapBase, for
+example to test the type of a strategy, names AsyncConcurrencyStrategyBase<TInput> in its place.
+
+Fixed: AsyncQueuedItem.Cancel() on an item with the Queued status ends the item, as its documentation said and as a
+cancellation stream does. The cancel only marked the item: it stayed in Items with the Queued status and in the list
+that each method of the strategy gets, OnCanceled did not run for it, and the Task of its Execute call did not end
+before the disposal of the pipeline. A strategy that refused each value, the documented way, left one entry in the
+queue for each one. Now the item ends in a transaction after the transaction of the cancel, and the Queued items that
+one call of a strategy cancels go to one OnCanceled call. A cancel of a Queued item with no transaction open ends the
+item in a transaction that the call opens. The Task of a refused Execute value now ends at the commit of that end,
+which is after the transaction of the admission.
+
+Added: AsyncQueuedItem.IsCancelRequested, which is true when a cancellation holds the item: one that committed, or one
+that the open transaction asked for. A strategy that reads the tracked items uses it to ignore an item that it
+canceled, such as an item with the Running status whose operation did not stop yet.
 
 Changed: an operation now starts after the transaction that started it has released the transaction lock, on the same
 thread. Before, the code of an operation up to its first await ran inside that transaction, which holds the lock that
@@ -301,22 +320,6 @@ OnCompleted or OnCanceled has no caller to throw to: it fails the delivery, the 
 and when that fails too, both exceptions go to handleException in an AggregateException and the item stays in Items
 until a later retry ends it.
 Naming a queued item that a cancellation holds is still allowed, and its start still ends it as canceled.
-
-BREAKING: AsyncQueuedItem, AsyncToStart, AsyncTrackedItem, AsyncCompletion, AsyncStrategyStep, and AsyncStrategyResult,
-the types that a strategy reads and returns, are public types of the SodaFlow.Async namespace, where they were protected
-internal types nested in AsyncMapBase. A custom strategy in another assembly can now keep an item in its state, as the
-documentation of Admit and the async guide tell it to. The state type is a type argument of the base class of the
-strategy, and a protected type cannot appear there, so a strategy over Maybe<AsyncQueuedItem<Unit>> failed with CS0122,
-and an F# strategy could not name the type in its base type at all. Only this package can make an item or a tracked
-item, because their constructors stay internal. A strategy that names the types without a qualifier, as a subclass of
-AsyncMapBase could, compiles the same. One that wrote AsyncMapBase.AsyncQueuedItem<T>, or the same for another of the
-types, drops the AsyncMapBase qualifier.
-
-BREAKING: AsyncMapBase is gone. It was a public abstract class with no member that a consumer could use, and it was the
-base class of AsyncConcurrencyStrategyBase<TInput>, and so of every strategy. AsyncConcurrencyStrategyBase<TInput> now
-derives from object, and its internal constructor still means that only this package can derive from it directly. A
-strategy that derives from AsyncConcurrencyStrategy<TInput, TState> compiles the same. Code that names AsyncMapBase, for
-example to test the type of a strategy, names AsyncConcurrencyStrategyBase<TInput> in its place.
 
 Added: a net8.0 build, beside the net472, net6.0, and netstandard2.0 builds. It compiles the same source. A project on
 .NET 8 or later now takes it in place of the net6.0 build, and a project on .NET 6 or .NET 7 still takes the net6.0
