@@ -183,6 +183,11 @@ in [6.0.0, 7.0.0-0), where it ended at the next major, as in [6.0.0, 7.0.0). NuG
 before 7.0.0, so the old range let a restore take a prerelease of the next major with no warning. Such a restore now
 gives NU1608, as a restore of the next major itself does.
 
+BREAKING: ITwoWayBindableValue<T> derives from IReadableBindableValue<T> and IWritableBindableValue<T>, where it derived
+from IOneWayBindableValue<T>. A two-way value no longer converts to IOneWayBindableValue<T>, so code that gets that type
+knows that no binding writes the value. Code that passed a two-way value where an IOneWayBindableValue<T> was wanted
+changes the target type to IReadableBindableValue<T>, which takes either kind.
+
 4.3.0
 
 Changed: a command sends nothing when its enablement cell is false at the moment it sends. CanExecute answers from a

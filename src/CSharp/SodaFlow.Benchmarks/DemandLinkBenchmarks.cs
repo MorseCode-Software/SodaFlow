@@ -33,6 +33,11 @@ public class DemandLinkBenchmarks
 {
     private const int Width = 100;
 
+    // The count of the maps in the chain that a bind links again, and of the layers that share their
+    // input. Each layer of those doubles the count of the paths to the source.
+    private const int ChainLength = 100;
+    private const int Layers = 16;
+
     private static readonly Action<int> Handler = static _ =>
     {
     };
@@ -58,6 +63,14 @@ public class DemandLinkBenchmarks
     private Cell<int> sampledMap = Cell.Constant(0);
     private int value;
 
+    private readonly CellSink<int> sampledSink = Cell.CreateSink(0);
+    private readonly CellSink<int> chainSource = Cell.CreateSink(0);
+    private readonly CellSink<int> layersSource = Cell.CreateSink(0);
+    private Cell<int> releasedLift = Cell.Constant(0);
+    private Cell<int> fiveMaps = Cell.Constant(0);
+    private Cell<int> chainEnd = Cell.Constant(0);
+    private Cell<int> layers = Cell.Constant(0);
+
     /// <summary>Builds the graphs, and binds and releases the unobserved maps.</summary>
     [GlobalSetup]
     public void Setup()
@@ -79,6 +92,35 @@ public class DemandLinkBenchmarks
         this.sampledMap = this.sampled.Map(static x => x * 2);
         this.sampledMap.Updates().Listen(Handler).Dispose();
         Transaction.RunVoid(Nothing);
+
+        // Nothing listens to these, thus a send to their sources unlinks them.
+        CellSink<int> liftOther = Cell.CreateSink(0);
+        this.releasedLift = this.sampledSink.Lift(c2: liftOther, f: static (x, y) => x + y);
+        this.fiveMaps = this.sampledSink;
+
+        for (int i = 0; i < 5; i++)
+        {
+            this.fiveMaps = this.fiveMaps.Map(static x => x + 1);
+        }
+
+        this.sampledSink.Send(1);
+        liftOther.Send(1);
+
+        this.chainEnd = this.chainSource;
+
+        for (int i = 0; i < ChainLength; i++)
+        {
+            this.chainEnd = this.chainEnd.Map(static x => x + 1);
+        }
+
+        this.layers = this.layersSource;
+
+        for (int i = 0; i < Layers; i++)
+        {
+            this.layers = this.layers.Lift(c2: this.layers, f: static (x, y) => x + y);
+        }
+
+        this.layersSource.Send(1);
     }
 
     /// <summary>Removes the listeners.</summary>
@@ -150,6 +192,50 @@ public class DemandLinkBenchmarks
     /// <returns>The value of the map.</returns>
     [Benchmark(Description = "sample a released map")]
     public int SampleAReleasedMap() => this.sampledMap.Sample();
+
+    /// <summary>Samples a cell sink, the shape with no derivation.</summary>
+    /// <returns>The value of the sink.</returns>
+    [Benchmark(Description = "sample a sink")]
+    public int SampleASink() => this.sampledSink.Sample();
+
+    /// <summary>Samples a lift of two sinks that nothing listens to.</summary>
+    /// <returns>The value of the lift.</returns>
+    [Benchmark(Description = "sample a released lift of two")]
+    public int SampleAReleasedLift() => this.releasedLift.Sample();
+
+    /// <summary>Samples the end of a chain of five maps that nothing listens to.</summary>
+    /// <returns>The value of the last map.</returns>
+    [Benchmark(Description = "sample a chain of five released maps")]
+    public int SampleAChainOfFiveReleasedMaps() => this.fiveMaps.Sample();
+
+    /// <summary>
+    ///     Samples the last of sixteen layers that nothing listens to, each a lift of
+    ///     the layer before it with itself.
+    /// </summary>
+    /// <returns>The value of the last layer.</returns>
+    [Benchmark(Description = "sample 16 released layers that share their input")]
+    public int SampleReleasedLayers() => this.layers.Sample();
+
+    /// <summary>Sends into the source of the sixteen layers, then samples the last one.</summary>
+    /// <returns>The value of the last layer.</returns>
+    [Benchmark(Description = "send, then sample 16 released layers that share their input")]
+    public int SendThenSampleReleasedLayers()
+    {
+        this.layersSource.Send(++this.value);
+        return this.layers.Sample();
+    }
+
+    /// <summary>
+    ///     Sends into the source of a chain of a hundred maps that nothing listens to,
+    ///     which unlinks each map. Then binds and unbinds the last map, which links
+    ///     each map again.
+    /// </summary>
+    [Benchmark(Description = "send, then bind and unbind the end of a chain of 100 maps")]
+    public void SendThenBindTheEndOfAChain()
+    {
+        this.chainSource.Send(++this.value);
+        this.chainEnd.Updates().Listen(Handler).Dispose();
+    }
 
     /// <summary>Sends into the source of a released map, then samples the map.</summary>
     /// <returns>The value of the map.</returns>

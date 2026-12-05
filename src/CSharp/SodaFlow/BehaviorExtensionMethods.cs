@@ -99,6 +99,12 @@ public static class BehaviorExtensionMethods
     ///     A behavior which fires values transformed by <paramref name="f" /> for each
     ///     value fired by this behavior.
     /// </returns>
+    /// <remarks>
+    ///     When nothing listens to the result, the function runs only when a read
+    ///     or a listen needs the value. Thus, a throw from the function comes from
+    ///     that read or that listen, and the send that changed the input commits.
+    ///     Give the function a result for each input.
+    /// </remarks>
     public static Behavior<TResult> Map<T, TResult>(this Behavior<T> behavior, Func<T, TResult> f) => behavior.MapImpl(f);
 
     /// <summary>
@@ -115,6 +121,12 @@ public static class BehaviorExtensionMethods
     ///     A behavior containing values resulting from the binary function applied to
     ///     the input behaviors' values.
     /// </returns>
+    /// <remarks>
+    ///     When nothing listens to the result, the function runs only when a read
+    ///     or a listen needs the value. Thus, a throw from the function comes from
+    ///     that read or that listen, and the send that changed the input commits.
+    ///     Give the function a result for each input.
+    /// </remarks>
     public static Behavior<TResult> Lift<T, T2, TResult>(
         this Behavior<T> behavior,
         Behavior<T2> behavior2,
@@ -137,6 +149,12 @@ public static class BehaviorExtensionMethods
     ///     A behavior containing values resulting from the ternary function applied to
     ///     the input behaviors' values.
     /// </returns>
+    /// <remarks>
+    ///     When nothing listens to the result, the function runs only when a read
+    ///     or a listen needs the value. Thus, a throw from the function comes from
+    ///     that read or that listen, and the send that changed the input commits.
+    ///     Give the function a result for each input.
+    /// </remarks>
     public static Behavior<TResult> Lift<T, T2, T3, TResult>(
         this Behavior<T> behavior,
         Behavior<T2> behavior2,
@@ -162,6 +180,12 @@ public static class BehaviorExtensionMethods
     ///     A behavior containing values resulting from the quaternary function applied
     ///     to the input behaviors' values.
     /// </returns>
+    /// <remarks>
+    ///     When nothing listens to the result, the function runs only when a read
+    ///     or a listen needs the value. Thus, a throw from the function comes from
+    ///     that read or that listen, and the send that changed the input commits.
+    ///     Give the function a result for each input.
+    /// </remarks>
     public static Behavior<TResult> Lift<T, T2, T3, T4, TResult>(
         this Behavior<T> behavior,
         Behavior<T2> behavior2,
@@ -190,6 +214,12 @@ public static class BehaviorExtensionMethods
     ///     A behavior containing values resulting from the 5-argument function applied
     ///     to the input behaviors' values.
     /// </returns>
+    /// <remarks>
+    ///     When nothing listens to the result, the function runs only when a read
+    ///     or a listen needs the value. Thus, a throw from the function comes from
+    ///     that read or that listen, and the send that changed the input commits.
+    ///     Give the function a result for each input.
+    /// </remarks>
     public static Behavior<TResult> Lift<T, T2, T3, T4, T5, TResult>(
         this Behavior<T> behavior,
         Behavior<T2> behavior2,
@@ -221,6 +251,12 @@ public static class BehaviorExtensionMethods
     ///     A behavior containing values resulting from the 6-argument function applied
     ///     to the input behaviors' values.
     /// </returns>
+    /// <remarks>
+    ///     When nothing listens to the result, the function runs only when a read
+    ///     or a listen needs the value. Thus, a throw from the function comes from
+    ///     that read or that listen, and the send that changed the input commits.
+    ///     Give the function a result for each input.
+    /// </remarks>
     public static Behavior<TResult> Lift<T, T2, T3, T4, T5, T6, TResult>(
         this Behavior<T> behavior,
         Behavior<T2> behavior2,
@@ -259,6 +295,12 @@ public static class BehaviorExtensionMethods
     ///     A behavior with the value of <paramref name="f" /> on the values of the
     ///     input behaviors.
     /// </returns>
+    /// <remarks>
+    ///     When nothing listens to the result, the function runs only when a read
+    ///     or a listen needs the value. Thus, a throw from the function comes from
+    ///     that read or that listen, and the send that changed the input commits.
+    ///     Give the function a result for each input.
+    /// </remarks>
     public static Behavior<TResult> Lift<T, T2, T3, T4, T5, T6, T7, TResult>(
         this Behavior<T> behavior,
         Behavior<T2> behavior2,
@@ -300,6 +342,12 @@ public static class BehaviorExtensionMethods
     ///     A behavior with the value of <paramref name="f" /> on the values of the
     ///     input behaviors.
     /// </returns>
+    /// <remarks>
+    ///     When nothing listens to the result, the function runs only when a read
+    ///     or a listen needs the value. Thus, a throw from the function comes from
+    ///     that read or that listen, and the send that changed the input commits.
+    ///     Give the function a result for each input.
+    /// </remarks>
     public static Behavior<TResult> Lift<T, T2, T3, T4, T5, T6, T7, T8, TResult>(
         this Behavior<T> behavior,
         Behavior<T2> behavior2,
@@ -368,6 +416,12 @@ public static class BehaviorExtensionMethods
     ///     A behavior containing values resulting from the function applied to the
     ///     input behaviors' values.
     /// </returns>
+    /// <remarks>
+    ///     When nothing listens to the result, the function runs only when a read
+    ///     or a listen needs the value. Thus, a throw from the function comes from
+    ///     that read or that listen, and the send that changed the input commits.
+    ///     Give the function a result for each input.
+    /// </remarks>
     public static Behavior<TResult> Lift<T, TResult>(
         this IEnumerable<Behavior<T>> behaviors,
         Func<IReadOnlyList<T>, TResult> f) =>
@@ -386,6 +440,12 @@ public static class BehaviorExtensionMethods
     ///     A behavior containing values resulting from the function applied to the
     ///     input behaviors' values.
     /// </returns>
+    /// <remarks>
+    ///     When nothing listens to the result, the function runs only when a read
+    ///     or a listen needs the value. Thus, a throw from the function comes from
+    ///     that read or that listen, and the send that changed the input commits.
+    ///     Give the function a result for each input.
+    /// </remarks>
     public static Behavior<TResult> Lift<T, TResult>(
         this IReadOnlyCollection<Behavior<T>> behaviors,
         Func<IReadOnlyList<T>, TResult> f) =>
@@ -398,6 +458,12 @@ public static class BehaviorExtensionMethods
     /// <typeparam name="T">The type of the behaviors.</typeparam>
     /// <param name="behaviors">The collection of behaviors.</param>
     /// <returns>A behavior containing a list of the input behaviors' values.</returns>
+    /// <remarks>
+    ///     When nothing listens to the result, the function runs only when a read
+    ///     or a listen needs the value. Thus, a throw from the function comes from
+    ///     that read or that listen, and the send that changed the input commits.
+    ///     Give the function a result for each input.
+    /// </remarks>
     public static Behavior<IReadOnlyList<T>> Lift<T>(this IEnumerable<Behavior<T>> behaviors) =>
         behaviors.LiftBehaviorsImpl<T, Behavior<T>, IReadOnlyList<T>>(static v => v);
 
@@ -408,6 +474,12 @@ public static class BehaviorExtensionMethods
     /// <typeparam name="T">The type of the behaviors.</typeparam>
     /// <param name="behaviors">The collection of behaviors.</param>
     /// <returns>A behavior containing a list of the input behaviors' values.</returns>
+    /// <remarks>
+    ///     When nothing listens to the result, the function runs only when a read
+    ///     or a listen needs the value. Thus, a throw from the function comes from
+    ///     that read or that listen, and the send that changed the input commits.
+    ///     Give the function a result for each input.
+    /// </remarks>
     public static Behavior<IReadOnlyList<T>> Lift<T>(this IReadOnlyCollection<Behavior<T>> behaviors) =>
         behaviors.LiftBehaviorsImpl<T, Behavior<T>, IReadOnlyList<T>>(static v => v);
 }

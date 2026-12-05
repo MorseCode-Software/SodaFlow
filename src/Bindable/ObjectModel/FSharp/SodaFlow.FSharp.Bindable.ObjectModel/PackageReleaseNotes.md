@@ -5,6 +5,12 @@ view writes and also shows is a two-way value: ToTwoWay on a CellSink, or on a C
 edits. Something the view only sends is a bindable action whose CommandParameter carries the value. The core package's
 notes say why the write-only value went.
 
+Changed: ToBindableAction builds a command that works for each sink that reaches it. For a StreamSink<'T option> it
+builds the command of ToBindableOptionAction, where it built one that threw at each Execute for a null and for a value
+of the inner type. For a StreamSink<unit> that reaches it from a function that is generic in 'T, it builds a command
+that ignores its CommandParameter, where it built one that accepted only a unit. ToBindableOptionAction, and
+ToBindableAction with a sink whose type is StreamSink<unit> at the call, are still the calls to write.
+
 This release also raises the dependency floor, so that a new install gets SodaFlow.Bindable.ObjectModel.Core 5.0.0. In
 that release, a transaction that posts to the binding thread through SynchronizationContextBindingScheduler no longer
 runs the transaction start hooks a second time, which made a TimerSystem read its clock and send Time twice. In the
@@ -36,6 +42,9 @@ Fixed: each dependency on a package of this repository now ends its range before
 in [6.0.0, 7.0.0-0), where it ended at the next major, as in [6.0.0, 7.0.0). NuGet sorts a prerelease such as 7.0.0-rc.1
 before 7.0.0, so the old range let a restore take a prerelease of the next major with no warning. Such a restore now
 gives NU1608, as a restore of the next major itself does.
+
+BREAKING: BindableFactory is sealed. It has no virtual member, and a test replaces IBindableFactory, not the class, so
+a type that inherits BindableFactory no longer compiles; implement IBindableFactory, or wrap a BindableFactory, instead.
 
 4.0.4
 

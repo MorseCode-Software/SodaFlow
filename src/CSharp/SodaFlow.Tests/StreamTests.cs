@@ -34,6 +34,47 @@ public sealed class StreamTests
         await Assert.That(@out).IsEquivalentTo(expected: [5], ordering: CollectionOrdering.Matching);
     }
 
+    // A stream sink with no function that combines the values takes one send in each transaction. The
+    // message names the factories that make a sink that takes more. A cell sink and a behavior sink
+    // keep the last value, thus they do not throw.
+    [Test]
+    public async Task ASecondSendInATransactionNamesTheFactoriesThatCombineTheValues()
+    {
+        StreamSink<int> streamSink = Stream.CreateSink<int>();
+        CellSink<int> cellSink = Cell.CreateSink(0);
+        BehaviorSink<int> behaviorSink = Behavior.CreateSink(0);
+
+        InvalidOperationException? actual = null;
+
+        try
+        {
+            Transaction.RunVoid(() =>
+            {
+                streamSink.Send(1);
+                streamSink.Send(2);
+            });
+        }
+        catch (InvalidOperationException e)
+        {
+            actual = e;
+        }
+
+        Transaction.RunVoid(() =>
+        {
+            cellSink.Send(1);
+            cellSink.Send(2);
+            behaviorSink.Send(1);
+            behaviorSink.Send(2);
+        });
+
+        await Assert.That(actual?.Message)
+            .IsEqualTo(
+                "A stream sink takes one send in each transaction. To send to it more than once in a transaction, make it with a function that combines the values: Stream.CreateSink(coalesce) in C#, or StreamSink.createWithCoalesce or sinkWithCoalesceS in F#.");
+
+        await Assert.That(cellSink.Sample()).IsEqualTo(2);
+        await Assert.That(behaviorSink.Sample()).IsEqualTo(2);
+    }
+
     [Test]
     public async Task TestStreamSendInCallbackThrowsException()
     {
@@ -55,7 +96,7 @@ public sealed class StreamTests
         }
 
         await Assert.That(actual).IsNotNull();
-        await Assert.That(actual?.Message).IsEqualTo("Send may not be called inside a callback.");
+        await Assert.That(actual?.Message).IsEqualTo("Send may not be called inside a callback, such as a listener or the function of Map. To send from there, call Transaction.Post (Transaction.post in F#), which sends after this transaction, or compute the value in the graph.");
     }
 
     [Test]
@@ -86,7 +127,7 @@ public sealed class StreamTests
         }
 
         await Assert.That(actual).IsNotNull();
-        await Assert.That(actual?.Message).IsEqualTo("Send may not be called inside a callback.");
+        await Assert.That(actual?.Message).IsEqualTo("Send may not be called inside a callback, such as a listener or the function of Map. To send from there, call Transaction.Post (Transaction.post in F#), which sends after this transaction, or compute the value in the graph.");
     }
 
     [Test]
@@ -116,7 +157,7 @@ public sealed class StreamTests
         }
 
         await Assert.That(actual).IsNotNull();
-        await Assert.That(actual?.Message).IsEqualTo("Send may not be called inside a callback.");
+        await Assert.That(actual?.Message).IsEqualTo("Send may not be called inside a callback, such as a listener or the function of Map. To send from there, call Transaction.Post (Transaction.post in F#), which sends after this transaction, or compute the value in the graph.");
     }
 
     [Test]
@@ -149,7 +190,7 @@ public sealed class StreamTests
         }
 
         await Assert.That(actual).IsNotNull();
-        await Assert.That(actual?.Message).IsEqualTo("Send may not be called inside a callback.");
+        await Assert.That(actual?.Message).IsEqualTo("Send may not be called inside a callback, such as a listener or the function of Map. To send from there, call Transaction.Post (Transaction.post in F#), which sends after this transaction, or compute the value in the graph.");
     }
 
     [Test]
@@ -182,7 +223,7 @@ public sealed class StreamTests
         }
 
         await Assert.That(actual).IsNotNull();
-        await Assert.That(actual?.Message).IsEqualTo("Send may not be called inside a callback.");
+        await Assert.That(actual?.Message).IsEqualTo("Send may not be called inside a callback, such as a listener or the function of Map. To send from there, call Transaction.Post (Transaction.post in F#), which sends after this transaction, or compute the value in the graph.");
     }
 
     [Test]

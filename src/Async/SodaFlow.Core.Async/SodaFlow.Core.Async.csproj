@@ -15,7 +15,7 @@
         <MinVerTagPrefix>sodaflow-async-core-</MinVerTagPrefix>
         <Product>SodaFlow Async Core for .NET</Product>
         <Title>SodaFlow Async Core for .NET</Title>
-        <Description>SodaFlow Async Extensions library for .NET core library.</Description>
+        <Description>The core of the SodaFlow async extensions, which the C# and F# packages share. Install SodaFlow.Async or SodaFlow.FSharp.Async, and not this package.</Description>
         <PackageIcon>SodaFlow.png</PackageIcon>
         <PackageReadmeFile>README.md</PackageReadmeFile>
         <AssemblyName>SodaFlow.Core.Async</AssemblyName>
@@ -45,6 +45,7 @@
         <Compile Include="AssemblyInfo.cs"/>
         <Compile Include="AsyncMapPool.cs"/>
         <Compile Include="MapAsyncDeliveryExceptionBase.cs"/>
+        <Compile Include="MapAsyncEndNotRecordedExceptionBase.cs"/>
         <Compile Include="MapAsyncUtility.cs"/>
     </ItemGroup>
 

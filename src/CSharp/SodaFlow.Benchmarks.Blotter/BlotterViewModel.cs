@@ -274,13 +274,13 @@ internal sealed class BlotterViewModel : IBlotterViewModel
 
                 ReactiveCollection<string, SymbolIdentity, Quote> quotes =
                     ReactiveCollection.Create(
-                        initialEntries: Orders.Quotes,
+                        initialItems: Orders.Quotes,
                         ticksStream.Map(static tick =>
                             QuoteEdit.Update(key: tick.Symbol, transform: quote => quote.Trade(tick.LastCents))));
 
                 ReactiveCollection<int, OrderIdentity, OrderState> orders =
                     ReactiveCollection.Create(
-                        initialEntries: Orders.Seed(orderCount),
+                        initialItems: Orders.Seed(orderCount),
                         fillsStream.Map(static fill =>
                             OrderEdit.Update(key: fill.OrderId, transform: state => state.Fill(fill.Quantity))),
                         rowEditsLoop,

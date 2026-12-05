@@ -63,5 +63,5 @@ public class LoopedCell<T> : Cell<T>
     internal override T SampleNoTransaction() =>
         this.streamLoop.IsAssigned
             ? base.SampleNoTransaction()
-            : throw new InvalidOperationException("LoopedCell was sampled before it was looped.");
+            : throw new InvalidOperationException("LoopedCell was sampled before it was looped. Inside the loop, use SampleLazy, which gives the value after the loop closes.");
 }

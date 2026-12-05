@@ -163,7 +163,7 @@ current rather than being rebuilt.
 
 ```csharp
 ReactiveCollection<int, AccountIdentity, AccountState> accounts =
-    ReactiveCollection.Create(initialEntries: seed, deposits);
+    ReactiveCollection.Create(initialItems: seed, deposits);
 
 // One stage per question. Each keeps itself current as edits arrive.
 ReactiveCollection<int, AccountIdentity, AccountState> page = accounts

@@ -251,7 +251,7 @@ public sealed class DebounceTests
             {
             }
 
-            public ITimer SetTimer(int time, Action callback)
+            public ITimerHandle SetTimer(int time, Action callback)
             {
                 ManualTimer timer = new(time: time, callback: callback);
                 this.timers.Add(timer);
@@ -273,7 +273,7 @@ public sealed class DebounceTests
 
             internal void AdvanceTo(int now) => this.Now = now;
 
-            private sealed class ManualTimer(int time, Action callback) : ITimer
+            private sealed class ManualTimer(int time, Action callback) : ITimerHandle
             {
                 // ReSharper disable once ReplaceWithPrimaryConstructorParameter - This field is needed
                 // so callback is not captured into a mutable variable.
