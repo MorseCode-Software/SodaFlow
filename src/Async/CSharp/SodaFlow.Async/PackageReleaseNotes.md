@@ -1,5 +1,13 @@
 6.0.0
 
+Requires SodaFlow.Async.Core 6.x, SodaFlow 6.x, and SodaFlow.Functional 4.x, which ship in the same release.
+
+BREAKING: MapAsync takes a required handleException, an Action<Exception> after errors. The pipeline gives it each
+exception that has no caller and that errors cannot take: a report of a failed delivery that throws as well, an item
+that cannot be ended, and a bug in the pipeline. It must not throw; a throw from it ends the process, as a throw from
+the handler of a timer system does. Before, those exceptions became unobserved task exceptions, or came out of an
+unrelated transaction. Every MapAsync call needs the new argument: a call without it stops compiling (CS1501).
+
 Fixed, through SodaFlow.Async.Core 6.0.0: a custom strategy that calls Cancel() on an item with the Queued status ends
 that item. Before, the item stayed in Items with the Queued status, OnCanceled did not run for it, and the Task of its
 Execute call did not end before the disposal of the pipeline. A strategy can read the new IsCancelRequested of an item
@@ -22,12 +30,6 @@ IReadOnlyList<AsyncItem<TInput>>, so code that reads the list compiles as it is,
 cell has to change. A foreach on a variable of the snapshot type allocates nothing. An update of the queue that no code
 reads no longer copies the list. The notes of SodaFlow.Async.Core have the details.
 
-Changed: MapAsync takes a required handleException, an Action<Exception> after errors. The pipeline gives it each
-exception that has no caller and that errors cannot take: a report of a failed delivery that throws as well, an item
-that cannot be ended, and a bug in the pipeline. It must not throw; a throw from it ends the process, as a throw from
-the handler of a timer system does. Before, those exceptions became unobserved task exceptions, or came out of an
-unrelated transaction. Every MapAsync call needs the new argument.
-
 Added: cancelMatchingComparer, an optional IEqualityComparer<TInput> as the last parameter of each MapAsync overload. It
 decides which tracked operations a send of cancelMatching cancels, where before the pipeline always compared with
 EqualityComparer<TInput>.Default: StringComparer.OrdinalIgnoreCase for a query string, or a comparer on the key of a
@@ -39,9 +41,15 @@ derives from MapAsyncDeliveryExceptionBase in SodaFlow.Async.Core, and its Undel
 with the error that was not delivered, when the outcome was the operation's exception or a Construct function's, and
 None when it was a result. It has the usual exception constructors, so code that handles errors can make one in a test.
 
-This release also raises the dependency floor, so that a new install gets SodaFlow.Async.Core 6.0.0 and with it
-SodaFlow.Core 6.0.0, whose SampleLazy and HoldLazy changed shape. SodaFlow.Async.Core 6.0.0 has changes that reach this
-package, and its notes have the details of each:
+Added: MapAsyncEndNotRecordedException, the exception that the Execute task of an item fails with at once when the
+pipeline cannot record the end of that item. A listener threw in both transactions of the end, so the item stays in
+Items until a retry of the end commits. It derives from MapAsyncEndNotRecordedExceptionBase in SodaFlow.Async.Core, and
+its Report is the MapAsyncDeliveryException that errors gets for the same failure, which is also its InnerException. A
+caller can catch it by type to know that the item is still in Items; a MapAsyncDeliveryException alone means that the
+pipeline ended the item. Its constructors take the report, so Report is never null.
+
+SodaFlow.Async.Core 6.0.0 brings SodaFlow.Core 6.0.0, whose SampleLazy and HoldLazy changed shape, and it has changes
+that reach this package; its notes have the details of each:
 
 - An operation starts after the transaction that started it has released the transaction lock, so slow synchronous
   work at the start of an operation no longer stalls every thread's transactions, and waiting there on another thread
@@ -100,8 +108,7 @@ package's notes have the details.
 Fixed, through SodaFlow.Async.Core 6.0.0: an item whose end fails twice, because a listener throws on both attempts, no
 longer stays Running for good. Errors gets the MapAsyncDeliveryException, and the pipeline tries the end again after
 each later transaction of the pipeline, so a failure that clears frees the item. Its Execute task fails at once with the
-new MapAsyncEndNotRecordedException, whose Report is that MapAsyncDeliveryException, and never cancels, so the caller
-can see that the item stays in Items.
+new MapAsyncEndNotRecordedException and never cancels, so the caller can see that the item stays in Items.
 handleException gets at most three exceptions for one such end, and Dispose makes one last attempt. That package's notes
 have the details.
 

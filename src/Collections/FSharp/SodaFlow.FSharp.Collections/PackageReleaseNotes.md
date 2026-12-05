@@ -1,5 +1,7 @@
 3.0.0
 
+Requires SodaFlow.Collections.Core 3.x and SodaFlow.FSharp 6.x, which ship in the same release.
+
 BREAKING: sortBy, sortByIdentity, sortByKey, orderBy, orderByIdentity, thenBy, thenByIdentity, and the descending form of
 each compare a string by ordinal, through SodaFlow.Collections.Core 3.0.0, where they used Comparer<string>.Default,
 which reads the culture of the calling thread at each call. This holds for the sort value and for the key. A view
@@ -29,12 +31,11 @@ the initial contents from a Cell<seq<Item<'TIdentity, 'TState>>> instead of a se
 that a C suffix names the variant that takes a cell. The transaction that builds the collection samples the cell at
 its close. The two identity variants wrap overloads that are new in SodaFlow.Collections.Core 3.0.0.
 
-This release also raises the dependency floor, so that a new install gets
-SodaFlow.Collections.Core 3.0.0 and with it SodaFlow.Core 6.0.0, whose SampleLazy and HoldLazy changed shape; that is
-why this is a major version. In SodaFlow.Collections.Core 3.0.0, a per-key cell made during a transaction that then
-fails no longer keeps an item from a discarded snapshot, a request for a per-key cell from outside a transaction can no
-longer deadlock with one from inside, and making a cell for each key of a large collection no longer takes time that
-grows with the square of the number of keys. That package's notes have the details.
+SodaFlow.Collections.Core 3.0.0 brings SodaFlow.Core 6.0.0, whose SampleLazy and HoldLazy changed shape; that is why
+this is a major version. In SodaFlow.Collections.Core 3.0.0, a per-key cell made during a transaction that then fails no
+longer keeps an item from a discarded snapshot, a request for a per-key cell from outside a transaction can no longer
+deadlock with one from inside, and making a cell for each key of a large collection no longer takes time that grows with
+the square of the number of keys. That package's notes have the details.
 
 Changed, through SodaFlow.Collections.Core 3.0.0: an order with three levels or more, from thenBy and the functions with
 it, holds each sort value as an object, where each level made a deeper generic type before. A level whose sort value is

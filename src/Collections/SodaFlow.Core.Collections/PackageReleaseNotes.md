@@ -1,11 +1,12 @@
 3.0.0
 
-Requires SodaFlow.Core 6.x, which ships in the same release. The major version is for that move: a consumer
-that moves to this version moves to that SodaFlow.Core, whose SampleLazy and HoldLazy changed shape. In that
-release, a per-key cell made during a transaction that then fails no longer keeps an item from the snapshot the
-failure discarded, which the cache of per-key cells made visible: the cell stayed cached, and each later reader saw
-the phantom item until that key changed again. The seed of the root snapshot now builds its state inside the function
-that SodaFlow can run again after such a failure.
+Requires SodaFlow.Core 6.x, which ships in the same release.
+
+The major version is for that move: a consumer that moves to this version moves to that SodaFlow.Core, whose SampleLazy
+and HoldLazy changed shape. In that release, a per-key cell made during a transaction that then fails no longer keeps an
+item from the snapshot the failure discarded, which the cache of per-key cells made visible: the cell stayed cached, and
+each later reader saw the phantom item until that key changed again. The seed of the root snapshot now builds its state
+inside the function that SodaFlow can run again after such a failure.
 
 BREAKING: an order that is given no comparer compares a string by ordinal, with StringComparer.Ordinal, where it used
 Comparer<string>.Default, which reads the culture of the calling thread at each call. This holds for the sort value and
