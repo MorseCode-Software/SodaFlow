@@ -36,6 +36,25 @@ public class GraphBuildBenchmarks
     /// <summary>How many nodes each arm builds.</summary>
     private const int Count = 1_000;
 
+    // The inputs of the arms that add one input at each step. The setup makes them, thus those arms
+    // measure only the operators.
+    private CellSink<int>[] cells = [];
+
+    private StreamSink<int>[] streams = [];
+
+    [GlobalSetup]
+    public void Setup()
+    {
+        this.cells = new CellSink<int>[Count];
+        this.streams = new StreamSink<int>[Count];
+
+        for (int i = 0; i < Count; i++)
+        {
+            this.cells[i] = Cell.CreateSink(1);
+            this.streams[i] = Stream.CreateSink<int>();
+        }
+    }
+
     /// <summary>A chain of maps, each on the one before it.</summary>
     [Benchmark(Description = "chain of maps", Baseline = true)]
     public Stream<int> ChainOfMaps()
@@ -178,6 +197,54 @@ public class GraphBuildBenchmarks
 
         return keep;
     }
+
+    /// <summary>
+    ///     The sum of each cell: each lift adds one more cell. The keep-alive set of
+    ///     each step has one more root than the set of the step before it.
+    /// </summary>
+    [Benchmark(Description = "lift that adds one cell at each step")]
+    public Cell<int> LiftThatAddsACell() =>
+        Transaction.Run(() =>
+        {
+            Cell<int> total = this.cells[0];
+
+            for (int i = 1; i < Count; i++)
+            {
+                total = total.Lift(c2: this.cells[i], f: static (x, y) => x + y);
+            }
+
+            return total;
+        });
+
+    /// <summary>A chain of lifts over the same two cells. Each step adds no root.</summary>
+    [Benchmark(Description = "chain of lifts over two cells")]
+    public Cell<int> ChainOfLiftsOverTwoCells() =>
+        Transaction.Run(() =>
+        {
+            Cell<int> total = this.cells[0];
+
+            for (int i = 1; i < Count; i++)
+            {
+                total = total.Lift(c2: this.cells[i % 2], f: static (x, y) => x + y);
+            }
+
+            return total;
+        });
+
+    /// <summary>A merge of each stream: each step adds one more stream.</summary>
+    [Benchmark(Description = "merge that adds one stream at each step")]
+    public Stream<int> MergeThatAddsAStream() =>
+        Transaction.Run(() =>
+        {
+            Stream<int> merged = this.streams[0];
+
+            for (int i = 1; i < Count; i++)
+            {
+                merged = merged.OrElse(this.streams[i]);
+            }
+
+            return merged;
+        });
 
     /// <summary>Merges of the same two sinks.</summary>
     [Benchmark(Description = "merge of two streams")]
