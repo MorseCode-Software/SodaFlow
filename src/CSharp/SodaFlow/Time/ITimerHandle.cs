@@ -15,7 +15,7 @@ namespace SodaFlow.Time;
 /// </remarks>
 [PublicAPI]
 // ReSharper disable once InheritdocConsiderUsage
-public interface ITimer : IDisposable
+public interface ITimerHandle : IDisposable
 {
     /// <summary>
     ///     Cancels the timer, so that it will not fire.

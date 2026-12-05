@@ -8,6 +8,13 @@ view writes and also shows is a two-way value: CreateTwoWay on a CellSink, or on
 edits. Something the view only sends is a bindable action whose CommandParameter carries the value. The core package's
 notes say why the write-only value went.
 
+BREAKING: IBindableFactory shows no null for a default. Each of its six members that took an optional comparer or an
+optional enablement cell is now two members: one without the argument, and one that requires it. A call that omits the
+argument, or names it, compiles as before, and an omitted argument still gives the default comparer or a command that
+is always enabled. A class that implements the interface now writes twelve members where it wrote six. A call that
+passes null on purpose no longer compiles under nullable annotations, and the member that requires the argument throws
+ArgumentNullException for a null at run time. Omit the argument instead.
+
 Changed: CreateBindableAction<T> on a StreamSink<T> no longer builds a command that no view can execute. The compiler
 selects a different overload for a StreamSink<Unit> and for a StreamSink<Maybe<T>>, but a method that is generic in T,
 or a call with the type argument written, reaches this one with those types. For Unit, BindableFactory now builds the
@@ -43,6 +50,9 @@ Fixed: each dependency on a package of this repository now ends its range before
 in [6.0.0, 7.0.0-0), where it ended at the next major, as in [6.0.0, 7.0.0). NuGet sorts a prerelease such as 7.0.0-rc.1
 before 7.0.0, so the old range let a restore take a prerelease of the next major with no warning. Such a restore now
 gives NU1608, as a restore of the next major itself does.
+
+BREAKING: BindableFactory is sealed. It has no virtual member, and a test replaces IBindableFactory, not the class, so
+class MyFactory : BindableFactory no longer compiles; implement IBindableFactory, or wrap a BindableFactory, instead.
 
 4.0.4
 

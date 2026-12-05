@@ -113,6 +113,7 @@
         <Authors>MorseCode Software LLC</Authors>
         <Company>MorseCode Software LLC</Company>
         <PackageProjectUrl>https://github.com/MorseCode-Software/SodaFlow</PackageProjectUrl>
+        <PackageTags>frp reactive functional-reactive-programming cell stream</PackageTags>
     </PropertyGroup>
 
     <!--
@@ -161,6 +162,10 @@
         its own prefix is pushed. Tagging sodaflow-async-1.1.0 releases the C# async wrapper at 1.1.0
         and leaves every other package where its own last tag put it. This follows the per-component
         tagging inherited from the Sodium repository this code came from.
+
+        The analyzer and its code fixes are not packages. They ship in the SodaFlow package. Thus,
+        they take its prefix, sodaflow-. The SetAnalyzerAssemblyVersion target in
+        Directory.Build.targets gives each one an assembly version that changes in each release.
 
         A commit with no matching tag builds at the version of the last matching tag, because
         MinVerIgnoreHeight is on. See below. Without MinVerIgnoreHeight, MinVer gives such a commit

@@ -3,9 +3,9 @@
 Requires SodaFlow.Core 6.x, which ships in the same release.
 
 This package's API adds MapAsyncDeliveryExceptionBase, AsyncItemsSnapshot<TInput>, and AsyncStrategyStep<TInput,
-TState>, changes what the methods of a custom strategy return and the type of the Items of a status, and moves the types
-that a strategy reads and returns out of AsyncMapBase, each described below. A consumer that moves to this version moves
-to that SodaFlow.Core, whose SampleLazy and HoldLazy changed shape.
+TState>, changes what the methods of a custom strategy return and the type of the Items of a status, moves the types
+that a strategy reads and returns out of AsyncMapBase, and removes that class, each described below. A consumer that
+moves to this version moves to that SodaFlow.Core, whose SampleLazy and HoldLazy changed shape.
 
 Fixed: AsyncQueuedItem.Cancel() on an item with the Queued status ends the item, as its documentation said and as a
 cancellation stream does. The cancel only marked the item: it stayed in Items with the Queued status and in the list
@@ -57,9 +57,9 @@ With the Queue strategy and 1,000 waiting items, an update and its cancel alloca
 items sees no difference, and a first read costs about what the copy did.
 
 Read the snapshot through its own type where you can. A foreach on a variable of type AsyncItemsSnapshot<TInput> uses a
-struct enumerator, allocates nothing, and costs what a foreach on an array costs. A loop over the index of the snapshot
-type allocates nothing either, but it costs more than that foreach, and more than such a loop over the old array did. A
-read through
+struct enumerator, allocates nothing, and goes through no interface. It costs close to what a foreach on an array costs,
+but not the same. A loop over the index of the snapshot type allocates nothing either, but it costs more than that
+foreach, and more than such a loop over the old array did. A read through
 IReadOnlyList<AsyncItem<TInput>> gives the same items, but each call goes through the interface. On .NET 10, a second
 read of one snapshot that way costs more than a read of the old array did: a foreach allocates an enumerator, and a
 foreach or a loop over the index takes longer. A bad index throws ArgumentOutOfRangeException either way, as the old
@@ -67,9 +67,6 @@ array did through IReadOnlyList.
 
 A snapshot that you keep after you read it holds only its items. One that you keep and never read also holds the
 pipeline's own record of each item at that update, with the item's cancellation source, until you read it or let it go.
-
-This package now depends on System.Collections.Immutable 8.0.0, for that enumerator. SodaFlow.Collections.Core already
-depends on the same version.
 
 AsyncCompletion.MatchVoid also changes while this surface is open: its two handlers are required, as the handlers of
 Match are. It accepted null for an end with no handler, which let a strategy read one end and skip the other, and Match
@@ -245,6 +242,23 @@ there, in this pipeline or another, so an operation that calls Execute more than
 items tracked behind new work. Below the limit, nothing changes, and a new transaction at the limit still throws for
 each other caller.
 
+Fixed: an item whose end fails twice no longer stays in the pipeline for good, and its Execute task now ends. When a
+listener throws while the pipeline delivers an outcome, the pipeline ends the item again in a new transaction that
+publishes nothing. When that second transaction failed too, for example because a listener on Items threw on each edit
+that removed the item, both exceptions went to handleException in an AggregateException, and nothing more happened. The
+item stayed in Items, IsRunning stayed true, an Execute task for the item never finished, errors got no report, and with
+Queue the items behind it never started. Nothing tried the end again after the cause went away. Now errors gets the
+report as for any other delivery that fails. An Execute task fails at once with the new
+MapAsyncEndNotRecordedExceptionBase, whose inner exception is the report, whether or not the outcome was published. It
+never cancels, so the caller can see that the item stays in Items. Each language package derives a sealed
+MapAsyncEndNotRecordedException from it, with a Report property of that package's MapAsyncDeliveryException type. Where
+the second transaction commits, an Execute task still fails with the report where the outcome was published, and is
+canceled where it was not. While the failure lasts, the item stays in Items, and the pipeline tries to end it again
+after each later transaction of the pipeline: an admission, a cancellation, the end of another item, or Dispose. A retry
+publishes nothing and calls OnCompleted or OnCanceled again, so a failure that clears frees the item, and the strategy
+goes on from there. handleException gets at most three exceptions for one such end: the first failure and the first two
+retries that fail. Dispose makes one last attempt and then drops the end.
+
 Fixed: the code that a cancellation runs no longer runs with the transaction lock held. CancellationTokenSource.Cancel
 runs the callbacks registered on the token on the thread that calls it, and a callback that completes an await in an
 operation runs the rest of that operation there too, such as the cleanup in a catch for OperationCanceledException. The
@@ -284,7 +298,8 @@ ObjectDisposedException. The pipeline now checks the whole list before it promot
 that it refuses starts nothing. A list from Admit fails the transaction of the send that admitted the value, which
 discards the queue edit and the state that Admit returned, and the exception comes out of that send. A list from
 OnCompleted or OnCanceled has no caller to throw to: it fails the delivery, the second attempt asks the strategy again,
-and when that fails too, both exceptions go to handleException in an AggregateException and the item stays in Items.
+and when that fails too, both exceptions go to handleException in an AggregateException and the item stays in Items
+until a later retry ends it.
 Naming a queued item that a cancellation holds is still allowed, and its start still ends it as canceled.
 
 BREAKING: AsyncQueuedItem, AsyncToStart, AsyncTrackedItem, AsyncCompletion, AsyncStrategyStep, and AsyncStrategyResult,
@@ -296,6 +311,12 @@ and an F# strategy could not name the type in its base type at all. Only this pa
 item, because their constructors stay internal. A strategy that names the types without a qualifier, as a subclass of
 AsyncMapBase could, compiles the same. One that wrote AsyncMapBase.AsyncQueuedItem<T>, or the same for another of the
 types, drops the AsyncMapBase qualifier.
+
+BREAKING: AsyncMapBase is gone. It was a public abstract class with no member that a consumer could use, and it was the
+base class of AsyncConcurrencyStrategyBase<TInput>, and so of every strategy. AsyncConcurrencyStrategyBase<TInput> now
+derives from object, and its internal constructor still means that only this package can derive from it directly. A
+strategy that derives from AsyncConcurrencyStrategy<TInput, TState> compiles the same. Code that names AsyncMapBase, for
+example to test the type of a strategy, names AsyncConcurrencyStrategyBase<TInput> in its place.
 
 Added: a net8.0 build, beside the net472, net6.0, and netstandard2.0 builds. It compiles the same source. A project on
 .NET 8 or later now takes it in place of the net6.0 build, and a project on .NET 6 or .NET 7 still takes the net6.0

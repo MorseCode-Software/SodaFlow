@@ -215,6 +215,10 @@ and leaves every other package exactly where its own last tag put it.
 | `SodaFlow.Collections.Core` | `sodaflow-collections-core-` |
 | `SodaFlow.FSharp.Collections` | `sodaflow-fsharp-collections-` |
 
+The analyzer and its code fixes are not packages, so they are not in the table. They ship inside `SodaFlow`, take its
+`sodaflow-` prefix, and get the full version of each release as their assembly version, so that an IDE sees each release
+of the analyzer as a different assembly.
+
 A package with no tag on the commit being built keeps the version its last tag gave it, so a release only publishes
 what actually moved.
 

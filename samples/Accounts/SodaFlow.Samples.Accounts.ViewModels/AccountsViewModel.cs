@@ -11,6 +11,10 @@ using AccountOrder =
         SodaFlow.Samples.Accounts.ViewModels.AccountIdentity,
         SodaFlow.Samples.Accounts.ViewModels.AccountState>;
 
+// ReSharper disable ArgumentsStyleNamedExpression - this file gives some arguments by position on purpose.
+// The packages that this sample pins and the release after them give those parameters different names. An
+// argument with no name compiles against the two.
+
 namespace SodaFlow.Samples.Accounts.ViewModels;
 
 /// <summary>A column of the list. The list can sort on a column.</summary>
@@ -407,7 +411,7 @@ public sealed class AccountsViewModel : IAccountsViewModel
 
                 // No key selector is necessary, because AccountIdentity is an IIdentity<int>.
                 ReactiveCollection<int, AccountIdentity, AccountState> accounts =
-                    ReactiveCollection.Create(initialEntries: AccountSeed.Items, depositsLoop, drainsLoop);
+                    ReactiveCollection.Create(AccountSeed.Items, depositsLoop, drainsLoop);
 
                 // This is each frozen account with a balance, across the full collection and not
                 // across the page or the filter, because a drain empties accounts that no user

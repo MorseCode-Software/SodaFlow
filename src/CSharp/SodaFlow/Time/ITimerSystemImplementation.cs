@@ -51,7 +51,7 @@ public interface ITimerSystemImplementation<T>
     /// <param name="time">The time to run the callback at.</param>
     /// <param name="callback">The callback to run.</param>
     /// <returns>A handle to cancel the timer.</returns>
-    ITimer SetTimer(T time, Action callback);
+    ITimerHandle SetTimer(T time, Action callback);
 
     /// <summary>
     ///     Fires each timer scheduled at or before <paramref name="now" />, on the

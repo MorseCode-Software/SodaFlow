@@ -73,6 +73,11 @@ process. Disposing the timer system removes the hook and ends the thread, and af
 alarm fires. A custom ITimerSystemImplementation<T> needs a Stop, which can be empty for a clock a test moves by hand.
 A caller of OnStart can ignore the registration as before, or dispose it to remove the action.
 
+BREAKING: ITimer is ITimerHandle, so that a default project, whose implicit usings import System.Threading, does not
+meet the ITimer of .NET 8 (CS0104). A clock that implements ITimerSystemImplementation<T> renames the return type of
+SetTimer, in the same change as its Stop. A clock derived from TimerSystemImplementationBase<T> changes only where it
+names the handle, and a caller that only uses ITimerSystem<T> never sees the type.
+
 BREAKING: Time updates when the clock moves and holds its value otherwise. The hook that runs at the start of each
 transaction sent the clock's reading to Time every time, so a listener on Operational.Updates(timers.Time) ran once per
 transaction in the process, with the value Time already held whenever the clock had not moved, which a clock a test
