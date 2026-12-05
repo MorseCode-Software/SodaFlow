@@ -47,7 +47,24 @@ internal sealed class BehaviorSwitch<T, T2>
 
     /// <inheritdoc />
     public long SourceVersion =>
-        Math.Max(val1: this.Source.Version, val2: this.select(this.Source.SampleNoTransaction()).Version);
+        this.core.TryGetSourceVersion(out long version)
+            ? version
+            : this.core.KeepSourceVersion(
+                Math.Max(val1: this.Source.Version, val2: this.select(this.Source.SampleNoTransaction()).Version));
+
+    /// <inheritdoc />
+    // The selection is not an input here, because the switch reads it through the outer behavior.
+    // A read of the selection finds its own inputs. See DerivedReads.
+    public int InputCount => 1;
+
+    /// <inheritdoc />
+    public bool SourceVersionIsKept => this.core.TryGetSourceVersion(out _);
+
+    /// <inheritdoc />
+    public bool HasKeptValue => this.core.TryGetSourceVersion(out long version) && this.core.HasCached(version);
+
+    /// <inheritdoc />
+    public IDerivedInput InputAt(int index) => this.Source;
 
     /// <inheritdoc />
     public bool SourcesHavePending =>

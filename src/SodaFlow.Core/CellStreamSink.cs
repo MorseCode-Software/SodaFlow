@@ -4,8 +4,9 @@ using JetBrains.Annotations;
 namespace SodaFlow;
 
 /// <summary>
-///     A stream that allows values to be pushed into it which is meant to be used
-///     as the input update stream for a <see cref="CellSink{T}" />.
+///     A stream sink that a caller holds into a <see cref="Cell{T}" /> with Hold.
+///     A cell must have a value from its construction, and the hold gives that
+///     value.
 /// </summary>
 /// <typeparam name="T">The type of values in the cell sink.</typeparam>
 [PublicAPI]

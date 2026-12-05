@@ -24,6 +24,10 @@ SodaFlow.Collections.Core 3.0.0, where before they clamped it to zero and gave a
 to show for the error. The Cell<int> overloads still clamp, because a throw there would fail whichever transaction moved
 the cell.
 
+BREAKING, through SodaFlow.Collections.Core 3.0.0: ReactiveCollection.Create, the form that takes the key from the
+identity, names its initial contents initialItems, where it named them initialEntries. A call that gives the argument by
+name must use initialItems.
+
 BREAKING: Map has two overloads, where it had one with an optional onEvicted that could be null. One takes no onEvicted,
 for a projection whose objects hold nothing to release. The other requires onEvicted, and takes it before
 retainedBeyondTheView. A call that gives onEvicted by name compiles as it is, with either overload. A call that gave

@@ -41,6 +41,10 @@ one per test, taxed every later transaction for the life of the process. Disposi
 and ends the thread, and after that Time does not move and no alarm fires. A custom ITimerSystemImplementation<'T>
 needs a Stop, which can be empty for a clock a test moves by hand.
 
+BREAKING: ITimer is ITimerHandle, as in the C# package. A clock that implements ITimerSystemImplementation<'T> renames
+the return type of SetTimer, in the same change as its Stop. A clock derived from TimerSystemImplementationBase<'T>
+changes only where it names the handle, and a caller that only uses ITimerSystem<'T> never sees the type.
+
 BREAKING: Time updates when the clock moves and holds its value otherwise. The hook that runs at the start of each
 transaction sent the clock's reading to Time every time, so a listener on Operational.updates on Time ran once per
 transaction in the process, with the value Time already held whenever the clock had not moved, which a clock a test
@@ -57,8 +61,8 @@ could not come. A cell with no time sets nothing and passes as before. A custom 
 should do the same after its Stop.
 
 BREAKING: SimpleTimer<'T> is no longer public. It is the handle that TimerSystemImplementationBase<'T> gives from
-SetTimer, and every caller already reached it as an ITimer. Its documentation said not to make one, and nothing outside
-the package could make one that fires. The C# package's equivalent was always private.
+SetTimer, and every caller already reached it as an ITimerHandle. Its documentation said not to make one, and nothing
+outside the package could make one that fires. The C# package's equivalent was always private.
 
 BREAKING: a throw from the body of Transaction.run or Transaction.runVoid fails the transaction that the call opened, so
 the sends made before the throw are discarded. Before, they committed: a cell sink sent 5 in the body and then a throw
@@ -277,6 +281,11 @@ Fixed: each dependency on a package of this repository now ends its range before
 in [6.0.0, 7.0.0-0), where it ended at the next major, as in [6.0.0, 7.0.0). NuGet sorts a prerelease such as 7.0.0-rc.1
 before 7.0.0, so the old range let a restore take a prerelease of the next major with no warning. Such a restore now
 gives NU1608, as a restore of the next major itself does.
+
+BREAKING: SecondsTimerSystem is sealed, and so is the new UtcClockTimerSystem, as in the C# package. A type that
+inherits SecondsTimerSystem no longer compiles. For a clock of your own, derive from TimerSystemImplementationBase and
+give it to TimerSystem, as the page on time shows. SystemClockTimerSystem stays open, because UtcClockTimerSystem
+derives from it.
 
 5.0.1
 

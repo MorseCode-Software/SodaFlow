@@ -1,4 +1,6 @@
 using System;
+using System.Threading;
+using System.Threading.Tasks;
 using BenchmarkDotNet.Attributes;
 using BenchmarkDotNet.Jobs;
 
@@ -18,6 +20,13 @@ namespace SodaFlow.Benchmarks;
 ///         In an open transaction, ListenOnce uses that transaction. The attach
 ///         and the send is the full life of a one-shot listener.
 ///     </para>
+///     <para>
+///         ListenOnceAsync gives no handle, thus it puts its listener in the
+///         keep-alive set of each root of the stream. It finds those roots with a
+///         walk from the set of the stream. The two last benchmarks measure that
+///         walk on a sink, which is its own root, and on a deep chain of lifts
+///         over two cells.
+///     </para>
 /// </remarks>
 [MemoryDiagnoser]
 [SimpleJob(RuntimeMoniker.Net472)]
@@ -35,7 +44,31 @@ public class ListenOnceBenchmarks
     {
     };
 
+    private const int Lifts = 1_000;
+
+    // The updates of the last lift of a chain over two cells. The listener keeps the chain linked,
+    // thus the benchmark does not measure the link of the chain.
+    private readonly Stream<int> deepUpdates;
+
+    // ReSharper disable once NotAccessedField.Local - This field keeps the listener.
+    private readonly IListener keepsTheChainLinked;
+
     private readonly StreamSink<int> sink = Stream.CreateSink<int>();
+
+    public ListenOnceBenchmarks()
+    {
+        CellSink<int> a = Cell.CreateSink(1);
+        CellSink<int> b = Cell.CreateSink(2);
+        Cell<int> total = a.Lift(c2: b, f: static (x, y) => x + y);
+
+        for (int i = 0; i < Lifts; i++)
+        {
+            total = total.Lift(c2: i % 2 == 0 ? a : b, f: static (x, y) => x + y);
+        }
+
+        this.keepsTheChainLinked = total.Listen(Handler);
+        this.deepUpdates = total.Updates();
+    }
 
     /// <summary>
     ///     Attaches a plain listener and removes it.
@@ -68,5 +101,28 @@ public class ListenOnceBenchmarks
         IListener listener = this.sink.ListenOnce(Handler);
         this.sink.Send(1);
         GC.KeepAlive(listener);
+    }
+
+    /// <summary>
+    ///     Starts a wait on a sink and cancels it.
+    /// </summary>
+    [Benchmark(Description = "ListenOnceAsync and cancel, on a sink")]
+    public void ListenOnceAsyncAndCancel() => WaitAndCancel(this.sink);
+
+    /// <summary>
+    ///     Starts a wait on the updates of a chain of 1,000 lifts over two cells, and
+    ///     cancels it.
+    /// </summary>
+    [Benchmark(Description = "ListenOnceAsync and cancel, on a chain of 1,000 lifts over two cells")]
+    public void ListenOnceAsyncAndCancelOnADeepChain() => WaitAndCancel(this.deepUpdates);
+
+    // The task is not the result of the benchmark, because BenchmarkDotNet awaits a task that a
+    // benchmark returns, and this task is canceled.
+    private static void WaitAndCancel(Stream<int> stream)
+    {
+        using CancellationTokenSource source = new();
+        Task<int> wait = stream.ListenOnceAsync(source.Token);
+        source.Cancel();
+        GC.KeepAlive(wait);
     }
 }

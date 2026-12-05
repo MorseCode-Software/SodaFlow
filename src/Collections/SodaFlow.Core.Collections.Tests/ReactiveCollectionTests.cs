@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
+using System.Reflection;
 using System.Threading.Tasks;
 using TUnit.Assertions;
 using TUnit.Assertions.Enums;
@@ -427,7 +429,7 @@ public sealed class ReactiveCollectionTests
         // read a constraint.
         ReactiveCollection<int, SelfKeyedItemIdentity, ItemState> collection =
             ReactiveCollection.Create(
-                initialEntries:
+                initialItems:
                 [
                     TestUtil.SelfKeyedItem(number: 1, name: "one", score: 10),
                     TestUtil.SelfKeyedItem(number: 2, name: "two", score: 20)
@@ -458,7 +460,7 @@ public sealed class ReactiveCollectionTests
         StreamSink<CollectionEdit<int, SelfKeyedItemIdentity, ItemState>> edits =
             Stream.CreateSink<CollectionEdit<int, SelfKeyedItemIdentity, ItemState>>();
 
-        CellSink<IEnumerable<Item<SelfKeyedItemIdentity, ItemState>>> initialEntries =
+        CellSink<IEnumerable<Item<SelfKeyedItemIdentity, ItemState>>> initialItems =
             Cell.CreateSink<IEnumerable<Item<SelfKeyedItemIdentity, ItemState>>>(
                 [TestUtil.SelfKeyedItem(number: 1, name: "one", score: 10)]);
 
@@ -466,9 +468,9 @@ public sealed class ReactiveCollectionTests
             Transaction.Run(() =>
             {
                 ReactiveCollection<int, SelfKeyedItemIdentity, ItemState> built =
-                    ReactiveCollection.Create(initialEntries: initialEntries, edits);
+                    ReactiveCollection.Create(initialItems: initialItems, edits);
 
-                initialEntries.Send(
+                initialItems.Send(
                 [
                     TestUtil.SelfKeyedItem(number: 1, name: "one", score: 10),
                     TestUtil.SelfKeyedItem(number: 2, name: "two", score: 20)
@@ -480,7 +482,7 @@ public sealed class ReactiveCollectionTests
         await Assert.That(TestUtil.Keys(collection.KeysCell.Sample()))
             .IsEquivalentTo(expected: [1, 2], ordering: CollectionOrdering.Matching);
 
-        initialEntries.Send([TestUtil.SelfKeyedItem(number: 9, name: "nine", score: 90)]);
+        initialItems.Send([TestUtil.SelfKeyedItem(number: 9, name: "nine", score: 90)]);
 
         edits.Send(
             CollectionEdit<int, SelfKeyedItemIdentity, ItemState>.Add(
@@ -551,4 +553,40 @@ public sealed class ReactiveCollectionTests
         // sequence of changes costs no more than a hold on their After alone.
         await Assert.That(ReferenceEquals(objA: changes[1].Before, objB: changes[0].After)).IsTrue();
     }
+
+    /// <summary>
+    ///     A caller can name the argument for the initial contents. Thus, each public
+    ///     <c>Create</c> factory of the two classes uses the same name for that
+    ///     parameter.
+    /// </summary>
+    [Test]
+    public async Task EachCreateFactoryNamesItsInitialContentsInitialItems()
+    {
+        MethodInfo[] factories =
+        [
+            .. typeof(ReactiveCollection<int, ItemIdentity, ItemState>)
+                .GetMethods(BindingFlags.Public | BindingFlags.Static)
+                .Where(static method => method.Name == nameof(ReactiveCollection<,,>.Create)),
+            .. typeof(ReactiveCollection)
+                .GetMethods(BindingFlags.Public | BindingFlags.Static)
+                .Where(static method => method.Name == nameof(ReactiveCollection.Create))
+        ];
+
+        string[] names =
+        [
+            .. factories.SelectMany(static method => method.GetParameters())
+                .Where(static parameter => IsTypeOfInitialContents(parameter.ParameterType))
+                .Select(static parameter => parameter.Name ?? string.Empty)
+        ];
+
+        await Assert.That(factories).IsNotEmpty();
+        await Assert.That(names.Length).IsEqualTo(factories.Length);
+        await Assert.That(names.Where(static name => name != "initialItems")).IsEmpty();
+    }
+
+    private static bool IsTypeOfInitialContents(Type type) =>
+        type.IsGenericType
+        && (type.GetGenericTypeDefinition() == typeof(IEnumerable<>)
+            || (type.GetGenericTypeDefinition() == typeof(Cell<>)
+                && IsTypeOfInitialContents(type.GetGenericArguments()[0])));
 }
