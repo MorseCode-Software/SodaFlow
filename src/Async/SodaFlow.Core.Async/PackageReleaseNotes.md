@@ -2,10 +2,10 @@
 
 Requires SodaFlow.Core 6.x, which ships in the same release.
 
-This package's API adds MapAsyncDeliveryExceptionBase, AsyncItemsSnapshot<TInput>, and AsyncStrategyStep<TInput,
-TState>, changes what the methods of a custom strategy return and the type of the Items of a status, moves the types
-that a strategy reads and returns out of AsyncMapBase, and removes that class, each described below. A consumer that
-moves to this version moves to that SodaFlow.Core, whose SampleLazy and HoldLazy changed shape.
+This package's API adds MapAsyncDeliveryExceptionBase, MapAsyncEndNotRecordedExceptionBase, AsyncItemsSnapshot<TInput>,
+and AsyncStrategyStep<TInput, TState>, changes what the methods of a custom strategy return and the type of the Items of
+a status, moves the types that a strategy reads and returns out of AsyncMapBase, and removes that class, each described
+below. A consumer that moves to this version moves to that SodaFlow.Core, whose SampleLazy and HoldLazy changed shape.
 
 Fixed: AsyncQueuedItem.Cancel() on an item with the Queued status ends the item, as its documentation said and as a
 cancellation stream does. The cancel only marked the item: it stayed in Items with the Queued status and in the list
