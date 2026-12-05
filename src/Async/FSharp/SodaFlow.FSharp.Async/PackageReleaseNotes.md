@@ -5,6 +5,13 @@ that item. Before, the item stayed in Items with the Queued status, OnCanceled d
 Execute call did not end before the disposal of the pipeline. A strategy can read the new IsCancelRequested of an item
 to ignore an item that it canceled.
 
+BREAKING: the module moves from SodaFlow.Async to SodaFlow.FSharp.Async, the name of this package, with the types in it:
+EmptyState, MapAsyncDeliveryException, and the short base classes AsyncConcurrencyStrategy<'TState> and
+AsyncConcurrencyStrategy. Open SodaFlow.FSharp.Async to call mapAsync. The types of SodaFlow.Async.Core stay in
+SodaFlow.Async, where open SodaFlow.Async also reached the module before, so a file that names one of them opens both.
+With this, a C# project that sees this package and SodaFlow.Async no longer finds a type with the name of the namespace
+SodaFlow.Async. An F# assembly built on 5.x must be built again.
+
 BREAKING, and the break is in SodaFlow.Async.Core 6.0.0, which this release takes: a custom strategy returns its next
 state, where it changed its state in place. Admit and OnCanceled return an AsyncStrategyStep<TInput, TState>, with the
 state for the next call and the items to start, and OnCompleted returns an AsyncStrategyResult<TInput, TState>, with the

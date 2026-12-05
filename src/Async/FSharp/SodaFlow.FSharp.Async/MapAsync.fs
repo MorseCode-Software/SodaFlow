@@ -14,7 +14,7 @@
 ///     let-bound function. Thus, the MapAsync overloads in C# are functions with different names
 ///     here, and each cancellation argument is explicit and has no default.
 /// </remarks>
-module SodaFlow.Async
+module SodaFlow.FSharp.Async
 
 open System
 open System.Collections.Generic
@@ -37,8 +37,9 @@ open SodaFlow.Async
 ///     bare <c>unit -&gt; unit</c> segment. Such a signature is ambiguous between a member with no
 ///     parameter and a member with a unit parameter, and <c>CreateState</c> has that signature
 ///     when a strategy uses <c>unit</c> as its own state type. A type with its own name prevents
-///     that. For that cause the <see cref="T:SodaFlow.Async.AsyncConcurrencyStrategy" /> below,
-///     which is not generic, uses this type and not <c>unit</c>.
+///     that. For that cause the
+///     <see cref="T:SodaFlow.FSharp.Async.AsyncConcurrencyStrategy" /> below, which is not
+///     generic, uses this type and not <c>unit</c>.
 /// </remarks>
 [<Struct>]
 type EmptyState = EmptyState
@@ -57,7 +58,7 @@ type AsyncConcurrencyStrategy<'TState>() =
 
 /// <summary>
 ///     A short base class for a custom strategy that reads no input, and that keeps no state of
-///     its own. See <see cref="T:SodaFlow.Async.EmptyState" /> for the cause of a
+///     its own. See <see cref="T:SodaFlow.FSharp.Async.EmptyState" /> for the cause of a
 ///     named state type and not <c>unit</c>.
 /// </summary>
 [<AbstractClass>]
@@ -414,8 +415,9 @@ let mapAsyncWithInputConverterAndCancelMatchingComparer
 /// </param>
 /// <param name="errors">
 ///     The pipeline sends each operation with an error here. It also sends a
-///     <see cref="T:SodaFlow.Async.MapAsyncDeliveryException" /> here when a listener stops the
-///     send of an outcome. There is no call of this function with no destination for the errors.
+///     <see cref="T:SodaFlow.FSharp.Async.MapAsyncDeliveryException" /> here when a listener
+///     stops the send of an outcome. There is no call of this function with no destination for
+///     the errors.
 /// </param>
 /// <param name="handleException">
 ///     The pipeline gives it each exception that has no caller and that <paramref name="errors" />
@@ -504,8 +506,8 @@ let mapAsync
 /// <param name="results">The destination of the return value of each operation that succeeded.</param>
 /// <param name="errors">
 ///     The destination of each operation with an error, and of a
-///     <see cref="T:SodaFlow.Async.MapAsyncDeliveryException" /> for each send of an outcome that a
-///     listener stops.
+///     <see cref="T:SodaFlow.FSharp.Async.MapAsyncDeliveryException" /> for each send of an
+///     outcome that a listener stops.
 /// </param>
 /// <param name="handleException">
 ///     Gets each exception that has no caller and that <paramref name="errors" /> cannot receive.

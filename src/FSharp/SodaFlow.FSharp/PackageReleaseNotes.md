@@ -1,5 +1,13 @@
 6.0.0
 
+BREAKING: the modules move from the namespace SodaFlow to SodaFlow.FSharp, the name of this package, so open
+SodaFlow.FSharp to call Stream.map, Cell.listen, the aliases such as mapS, and the rest. The types that they work on,
+such as Stream<'T>, Cell<'T>, and StreamSink<'T>, stay in SodaFlow, so a file that names one of them opens both. The
+Time module is now SodaFlow.FSharp.Time. With this, a C# project that sees this package and SodaFlow, as a C# project
+that references an F# library does, no longer finds two types named SodaFlow.Stream, SodaFlow.Cell,
+SodaFlow.Transaction, and the rest, or a type with the name of the namespace SodaFlow.Time. An F# assembly built on 5.x
+must be built again.
+
 BREAKING: sampleLazy returns a LazySample<'T>, and holdLazy, accumLazy, collectLazy, and constantLazy take one, where
 each used a Lazy<'T>, so a lazy expression no longer fits. Only SodaFlow reads a LazySample, which is what lets a
 transaction that fails forget its value; the core notes say why. New: the LazySample module, with defer for one from a

@@ -5,10 +5,11 @@
 ///     A cell sink puts a value from other code into the FRP graph. Use these only to connect I/O
 ///     to FRP. <c>send</c> throws an exception in a listener callback.
 /// </remarks>
-module SodaFlow.CellSink
+module SodaFlow.FSharp.CellSink
 
 open System
 open System.Runtime.CompilerServices
+open SodaFlow
 
 /// <summary>
 /// Creates a cell sink that keeps the last value of more than one <c>send</c> in one transaction.

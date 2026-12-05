@@ -1,9 +1,10 @@
 // The rule for NoInlining on the public functions of SodaFlow.FSharp.Bindable.ObjectModel, which
 // CONTRIBUTING.md states. WrapperInlining in SodaFlow.FSharp.Tests.Assertions reads the IL of each
 // function.
-module SodaFlow.Bindable.ObjectModel.Tests.WrapperInliningTests
+module SodaFlow.FSharp.Bindable.ObjectModel.Tests.WrapperInliningTests
 
 open SodaFlow.Bindable.ObjectModel
+open SodaFlow.FSharp.Bindable.ObjectModel
 open SodaFlow.Tests
 open TUnit.Core
 

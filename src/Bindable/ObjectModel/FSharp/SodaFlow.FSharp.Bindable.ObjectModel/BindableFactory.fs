@@ -1,8 +1,9 @@
-﻿namespace SodaFlow.Bindable.ObjectModel
+﻿namespace SodaFlow.FSharp.Bindable.ObjectModel
 
 open System
 open System.Collections.Generic
 open SodaFlow
+open SodaFlow.Bindable.ObjectModel
 
 // The command of the general ToBindableAction for each type of sink. A unit and an option are null
 // at run time. A binding gives a null or a value of the inner type as its CommandParameter. A

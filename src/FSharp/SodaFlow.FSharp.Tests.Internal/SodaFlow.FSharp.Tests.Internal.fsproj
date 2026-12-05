@@ -2,7 +2,7 @@
 
     <PropertyGroup>
         <AssemblyName>SodaFlow.FSharp.Tests.Internal</AssemblyName>
-        <RootNamespace>SodaFlow.Tests.Internal</RootNamespace>
+        <RootNamespace>SodaFlow.FSharp.Tests.Internal</RootNamespace>
         <TargetFrameworks>net6.0;net10.0;net472</TargetFrameworks>
         <OutputType>Exe</OutputType>
         <!-- Never packed. Said here rather than inferred: what marked these as test

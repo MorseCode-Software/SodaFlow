@@ -1,8 +1,10 @@
-module SodaFlow.Tests.Behavior
+module SodaFlow.FSharp.Tests.Behavior
 
 open System
 open System.Collections.Generic
 open SodaFlow
+open SodaFlow.FSharp
+open SodaFlow.Tests
 open TUnit.Core
 
 type private TestObject(n1: int, n2: int) =

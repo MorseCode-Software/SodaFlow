@@ -592,8 +592,9 @@ above: a cancellation still cancels the task, and an operation's exception still
 admits `None` as an ordinary value, and this overload takes a `Cell<Maybe<Maybe<T>>>`.
 
 In F#, the value and cell overloads are members on the returned status, the same as in C#. The
-option overload is a type extension in the `SodaFlow.Async` module, so it is in scope wherever you
-have opened that module to call `mapAsync`. The same rule about where to call any of them applies:
+option overload is a type extension in the `SodaFlow.FSharp.Async` module, so it is in scope
+wherever you have opened that module to call `mapAsync`. The same rule about where to call any of
+them applies:
 
 ```fsharp
 let! receipt = saver.Execute request

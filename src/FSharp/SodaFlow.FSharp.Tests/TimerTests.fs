@@ -1,11 +1,13 @@
-﻿module SodaFlow.Tests.Timer
+﻿module SodaFlow.FSharp.Tests.Timer
 
 open System
 open System.Collections.Generic
 open System.Diagnostics
 open System.Threading
 open SodaFlow
-open SodaFlow.Time
+open SodaFlow.FSharp
+open SodaFlow.Tests
+open SodaFlow.FSharp.Time
 open TUnit.Core
 
 /// A clock that a test moves, with the timer system over it. A test of a wait on the true clock

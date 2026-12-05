@@ -1,9 +1,11 @@
-module SodaFlow.Bindable.ObjectModel.Tests.ObjectModelTests
+module SodaFlow.FSharp.Bindable.ObjectModel.Tests.ObjectModelTests
 
 open System.Collections.Generic
 open System.Windows.Input
 open SodaFlow
+open SodaFlow.FSharp
 open SodaFlow.Bindable.ObjectModel
+open SodaFlow.FSharp.Bindable.ObjectModel
 open SodaFlow.Tests
 open TUnit.Core
 
