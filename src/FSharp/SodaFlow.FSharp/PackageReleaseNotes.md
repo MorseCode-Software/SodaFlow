@@ -76,6 +76,11 @@ BehaviorSink.createWithCoalesce 0 (fun a b -> a + b), did not compile, and F# ga
 cause. A caller that passed a Func now passes the function itself: write (fun a b -> a + b) in place of
 Func<int, int, int>(fun a b -> a + b), or (fun a b -> f.Invoke(a, b)) where f is a Func that you already hold.
 
+BREAKING: SecondsTimerSystem is sealed, and so is the new UtcClockTimerSystem, as in the C# package. A type that
+inherits SecondsTimerSystem no longer compiles. For a clock of your own, derive from TimerSystemImplementationBase and
+give it to TimerSystem, as the page on time shows. SystemClockTimerSystem stays open, because UtcClockTimerSystem
+derives from it.
+
 Added: a constructor on SecondsTimerSystem, SystemClockTimerSystem, and UtcClockTimerSystem that takes a TimeSpan
 resolution, as in the C# package. The clock rounds every reading down to a multiple of it, so a reading inside the step
 of the last one leaves Time as it is and the transaction skips the update and its listeners. An alarm fires in the first
@@ -281,11 +286,6 @@ Fixed: each dependency on a package of this repository now ends its range before
 in [6.0.0, 7.0.0-0), where it ended at the next major, as in [6.0.0, 7.0.0). NuGet sorts a prerelease such as 7.0.0-rc.1
 before 7.0.0, so the old range let a restore take a prerelease of the next major with no warning. Such a restore now
 gives NU1608, as a restore of the next major itself does.
-
-BREAKING: SecondsTimerSystem is sealed, and so is the new UtcClockTimerSystem, as in the C# package. A type that
-inherits SecondsTimerSystem no longer compiles. For a clock of your own, derive from TimerSystemImplementationBase and
-give it to TimerSystem, as the page on time shows. SystemClockTimerSystem stays open, because UtcClockTimerSystem
-derives from it.
 
 5.0.1
 

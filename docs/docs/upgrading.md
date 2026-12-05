@@ -46,16 +46,25 @@ to write in each place.
 | `SampleLazy()` gives a `Lazy<T>` | It gives a `LazySample<T>`; see [Lazy samples](#lazy-samples) | `sampleLazy` gives a `LazySample<'T>` |
 | `HoldLazy`, `AccumLazy`, `CollectLazy`, `ConstantLazy` take a `Lazy<T>` | They take a `LazySample<T>`: make one with `LazySample.Defer` | They take a `LazySample<'T>`: make one with `LazySample.defer` or `lazySample`, in place of `lazy (...)` |
 | F# `BehaviorSink.createWithCoalesce` and `sinkWithCoalesceB` with a `Func<'a, 'a, 'a>` | Not applicable | Pass an F# function, as the other `createWithCoalesce` functions take: `(fun a b -> a + b)` in place of `Func<int, int, int>(fun a b -> a + b)`, or `(fun a b -> f.Invoke(a, b))` for a `Func` that you hold |
-| `CreateOneWayToSource` | `CreateTwoWay` on a `CellSink<T>`, or on a `Cell<T>` with a `StreamSink<T>` for the edits; for a value that the view only sends, `CreateBindableAction` | `ToTwoWay`, as in C#; for a value that the view only sends, `ToBindableAction` |
+| `CreateOneWayToSource` | `CreateTwoWay` on a `CellSink<T>`, or on a `Cell<T>` with a `StreamSink<T>` for the edits; for a value that the view only sends, `CreateBindableAction` | `CreateTwoWay`, as in C#; for a value that the view only sends, `CreateBindableAction` |
+| F# `ToOneWay`, `ToTwoWay`, `ToBindableAction`, and `ToBindableOptionAction` of `IBindableFactory` | Not applicable | `CreateOneWay`, `CreateTwoWay`, `CreateBindableAction`, and `CreateBindableOptionAction`, with the same parameters |
+| A class that derives from `BindableFactory` | Implement `IBindableFactory`, or wrap a `BindableFactory`: the class is sealed | The same |
+| A class that implements `IBindableFactory` | Implement both members of each pair: the one without the optional comparer or enablement cell, and the one that requires it | No change |
+| A call to `IBindableFactory` that passes `null` for the comparer or the enablement cell | Omit the argument | No change |
+| A two-way value given where an `IOneWayBindableValue<T>` is wanted | Change the target type to `IReadableBindableValue<T>`, which takes either kind | The same |
 | `MapAsync(results, errors, operation, strategy)` | `MapAsync(results, errors, handleException, operation, strategy)`; see [MapAsync](#mapasync) | `mapAsync results errors handleException operation strategy ...` |
 | A strategy's `Admit` and `OnCanceled` return a list | They return `new AsyncStrategyStep<TInput, TState>(state, list)` | They return `AsyncStrategyStep(state, list)` |
 | A strategy's `OnCompleted` returns `new AsyncStrategyResult<TInput>(publish, next)` | It returns `new AsyncStrategyResult<TInput, TState>(state, publish, next)` | It returns `AsyncStrategyResult(state, publish, next)` |
 | `AsyncStrategyResult<TInput>.None` | `AsyncToStart<TInput>.None` | `AsyncToStart<'TInput>.None` |
 | `AsyncMapBase.AsyncQueuedItem<T>` and the other strategy types | `AsyncQueuedItem<T>`, in the namespace `SodaFlow.Async` | The same |
+| `AsyncMapBase`, for example in a test of the type of a strategy | `AsyncConcurrencyStrategyBase<TInput>`; a strategy that derives from `AsyncConcurrencyStrategy<TInput, TState>` compiles as it is | The same |
 | `AsyncCompletion.MatchVoid` with `null` for an end | A handler that does nothing, such as `() => { }` | A function that does nothing, such as `fun () -> ()` |
 | `AsyncMapStatus<TInput>.Items` is a `Cell<IReadOnlyList<AsyncItem<TInput>>>` | `Cell<AsyncItemsSnapshot<TInput>>`; a snapshot is still an `IReadOnlyList<AsyncItem<TInput>>` | The same |
 | `collection.Map(project, retainedBeyondTheView, onEvicted)` | `collection.Map(project, onEvicted, retainedBeyondTheView)`, or name the arguments; drop an `onEvicted` of `null` | Not applicable: `map` and `mapWith` do not change |
+| `ReactiveCollection.Create(initialEntries: ...)`, the form that takes the key from the identity | `initialItems:` | No change: `create` already names them `initialItems` |
 | A custom `ITimerSystemImplementation<T>` | Add a `Stop()` method; it can be empty | Add `Stop` |
+| `ITimer` | `ITimerHandle` | `ITimerHandle` |
+| F# `inherit SecondsTimerSystem` | Not applicable: the class was already sealed | For a clock of your own, derive from `TimerSystemImplementationBase` and give it to `TimerSystem` |
 | `TimerSystemImplementationBase<T>` with a `T` that is only `IComparable` | `T` must be `IComparable<T>` | No change |
 | `Transaction.OnStart(action)` gives nothing | It gives an `IDisposable`; keep it to remove the hook, or ignore it | `Transaction.onStart` gives an `IDisposable`: pipe it to `ignore` |
 | `TryParseEnum<TEnum>` with a `TEnum` that is not an enum | `TEnum` must be a `struct, Enum` | The same |
@@ -255,7 +264,7 @@ The compiler does not find these. Read each, and look for the code that it descr
   `T` or with the type argument written, throws `ArgumentException` at the call. Before, it built
   a command that threw at each `Execute`. Call the overload for a `StreamSink<Maybe<U>>`, with no
   type argument. With `T` as `Unit`, it builds the command that ignores its `CommandParameter`,
-  where it built one that accepted only a `Unit`. In F#, `ToBindableAction` on an option sink
-  builds the command of `ToBindableOptionAction`, where it built one that threw at each
+  where it built one that accepted only a `Unit`. In F#, `CreateBindableAction` on an option sink
+  builds the command of `CreateBindableOptionAction`, where it built one that threw at each
   `Execute`. On a `unit` sink that comes from a function that is generic in `'T`, it builds the
   command that ignores its parameter.

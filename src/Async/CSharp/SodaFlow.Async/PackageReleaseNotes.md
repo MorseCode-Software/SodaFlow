@@ -28,6 +28,10 @@ IReadOnlyList<AsyncItem<TInput>>, so code that reads the list compiles as it is,
 cell has to change. A foreach on a variable of the snapshot type allocates nothing. An update of the queue that no code
 reads no longer copies the list. The notes of SodaFlow.Async.Core have the details.
 
+BREAKING, through SodaFlow.Async.Core 6.0.0: AsyncMapBase is gone, so it is no longer a base class of every strategy. A
+strategy compiles the same. Code that names AsyncMapBase names AsyncConcurrencyStrategyBase<TInput> in its place. That
+package's notes have the details.
+
 Fixed, through SodaFlow.Async.Core 6.0.0: a custom strategy that calls Cancel() on an item with the Queued status ends
 that item. Before, the item stayed in Items with the Queued status, OnCanceled did not run for it, and the Task of its
 Execute call did not end before the disposal of the pipeline. A strategy can read the new IsCancelRequested of an item
@@ -103,10 +107,6 @@ Fixed, through SodaFlow.Async.Core 6.0.0: an operation that calls Execute before
 pipeline when such calls nest deep enough to reach the depth limit of the core, 32 levels. The item at that depth stayed
 Running, and each operation above it waited for good. Past that depth, the pipeline now admits the value and ends the
 item on the thread pool, so the inner operation starts on a thread of the pool. That package's notes have the details.
-
-BREAKING, through SodaFlow.Async.Core 6.0.0: AsyncMapBase is gone, so it is no longer a base class of every strategy. A
-strategy compiles the same. Code that names AsyncMapBase names AsyncConcurrencyStrategyBase<TInput> in its place. That
-package's notes have the details.
 
 Fixed, through SodaFlow.Async.Core 6.0.0: an item whose end fails twice, because a listener throws on both attempts, no
 longer stays Running for good. Errors gets the MapAsyncDeliveryException, and the pipeline tries the end again after
