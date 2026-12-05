@@ -298,7 +298,7 @@ public sealed class AccountsViewModelOptimizedDrain : IAccountsViewModel
                 Stream<CollectionEdit<int, AccountIdentity, AccountState>> drains =
                     drainFrozenAccounts
                         .Snapshot(
-                            c: drainableAccountKeys,
+                            drainableAccountKeys,
                             f: static (_, drainableAccountKeys) =>
                                 Drain(drainableAccountKeys));
 
@@ -379,7 +379,7 @@ public sealed class AccountsViewModelOptimizedDrain : IAccountsViewModel
                         total.Map(static cents => "Total across all accounts: " + Money(cents))),
                     page: bindableFactory.CreateOneWay(
                         offset.Lift(
-                            c2: pageCount,
+                            pageCount,
                             f: static (at, count) =>
                                 string.Format(
                                     provider: CultureInfo.CurrentCulture,
@@ -402,7 +402,7 @@ public sealed class AccountsViewModelOptimizedDrain : IAccountsViewModel
                     nextPage: bindableFactory.CreateBindableAction(
                         firingsStreamSink: nextPage,
                         isEnabledCell: offset.Lift(
-                            c2: filtered.KeysCell,
+                            filtered.KeysCell,
                             f: static (at, keys) => at + PageSize < keys.Count)),
                     previousPage: bindableFactory.CreateBindableAction(
                         firingsStreamSink: previousPage,

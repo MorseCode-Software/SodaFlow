@@ -94,7 +94,7 @@ internal sealed partial class LoopStateEvaluator
 
             // The function of a cell runs one time at the first read. A view runs its functions for
             // each item.
-            manyTimes |= parameter?.Name is not ("f" or "bf" or "cf");
+            manyTimes |= parameter?.Name is not ("f" or "functionBehavior" or "functionCell");
         }
 
         return functions == null

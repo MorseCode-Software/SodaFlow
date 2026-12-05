@@ -94,7 +94,7 @@ public sealed class BehaviorTests
         BehaviorSink<int> b = Behavior.CreateSink(0);
         StreamSink<long> trigger = Stream.CreateSink<long>();
         List<string> @out = [];
-        IListener l = trigger.Snapshot(b: b, f: static (x, y) => x + " " + y).Listen(@out.Add);
+        IListener l = trigger.Snapshot(behavior: b, f: static (x, y) => x + " " + y).Listen(@out.Add);
         trigger.Send(100L);
         b.Send(2);
         trigger.Send(200L);
@@ -221,7 +221,7 @@ public sealed class BehaviorTests
 
             this.BothNumbersCell =
                 this.Number1Cell.Lift(
-                        c2: this.Number2Cell,
+                        cell2: this.Number2Cell,
                         f: static (number1, number2) => (Number1: number1, Number2: number2))
                     .Values()
                     .Hold((Number1: 99, Number2: 99));
@@ -258,10 +258,10 @@ public sealed class BehaviorTests
                                 .. c, new TestObject(n1: o.Number1, n2: o.Number2)
                             ]))
                         .Merge(
-                            s2: removeItemsStreamSink.Map(static o =>
+                            stream2: removeItemsStreamSink.Map(static o =>
                                 (Func<IReadOnlyList<TestObject>, IReadOnlyList<TestObject>>)(c => [.. c.Except(o)])),
                             f: static (f, g) => c => g(f(c)))
-                        .Snapshot(c: listCellLoop, f: static (f, c) => f(c))
+                        .Snapshot(cell: listCellLoop, f: static (f, c) => f(c))
                         .Hold([]));
 
         IListener l2 =
@@ -299,7 +299,7 @@ public sealed class BehaviorTests
                         // ReSharper disable UseIndexFromEndExpression - net472 has no System.Index.
                         c.Count > 0
                             ? c[c.Count - 1]
-                                .Number1Cell.Lift(c2: c[c.Count - 1].Number2Cell, f: static (x, y) => x == 9 && y == 9)
+                                .Number1Cell.Lift(cell2: c[c.Count - 1].Number2Cell, f: static (x, y) => x == 9 && y == 9)
                                 .Updates()
                             : Stream.Never<bool>())
                     // ReSharper restore UseIndexFromEndExpression
@@ -314,7 +314,7 @@ public sealed class BehaviorTests
             listCell.Map(static c =>
                     c.Select(static o =>
                             o.Number1Cell.Lift(
-                                c2: o.Number2Cell,
+                                cell2: o.Number2Cell,
                                 f: static (number1, number2) => (Number1: number1, Number2: number2)))
                         .Lift())
                 .SwitchC()
@@ -457,7 +457,7 @@ public sealed class BehaviorTests
         StreamSink<int> s = Stream.CreateSink<int>();
 
         Cell<int> cell =
-            Cell.Loop<int>().WithoutCaptures(cellLoop => s.Snapshot(c: cellLoop, f: static (x, y) => x + y).Hold(1));
+            Cell.Loop<int>().WithoutCaptures(cellLoop => s.Snapshot(cell: cellLoop, f: static (x, y) => x + y).Hold(1));
 
         List<int> @out = [];
         IListener l = cell.Listen(@out.Add);
@@ -490,7 +490,7 @@ public sealed class BehaviorTests
                         cellLoop.Updates()
                             .Filter(static v => v % 2 == 0)
                             .Map(static v => v + 1)
-                            .Merge(s2: s, f: static (_, r) => r)
+                            .Merge(stream2: s, f: static (_, r) => r)
                             .Hold(1));
 #pragma warning restore SF1002 // The cycle is the subject of this test.
 
@@ -578,10 +578,10 @@ public sealed class BehaviorTests
                         .Map(static o =>
                             (Func<IReadOnlyList<TestObject>, IReadOnlyList<TestObject>>)(c => [.. c.Except(o)]))
                         .Merge(
-                            s2: addStreamSink.Map(static o =>
+                            stream2: addStreamSink.Map(static o =>
                                 (Func<IReadOnlyList<TestObject>, IReadOnlyList<TestObject>>)(c => [.. c, o])),
                             f: static (f, g) => c => g(f(c)))
-                        .Snapshot(c: cellLoop, f: static (f, c) => f(c))
+                        .Snapshot(cell: cellLoop, f: static (f, c) => f(c))
                         .Hold([]));
 
         List<int> @out = [];
@@ -666,7 +666,7 @@ public sealed class BehaviorTests
         IListener l =
             Transaction.Run(() =>
                 Operational.Value(b1)
-                    .Merge(s2: Operational.Value(b2), f: static (x, y) => x + y)
+                    .Merge(stream2: Operational.Value(b2), f: static (x, y) => x + y)
                     .Listen(@out.Add));
 
         b1.Send(1);
@@ -690,7 +690,7 @@ public sealed class BehaviorTests
         List<int> @out = [];
 
         IListener l =
-            Transaction.Run(() => c1.Values().Merge(s2: c2.Values(), f: static (x, y) => x + y).Listen(@out.Add));
+            Transaction.Run(() => c1.Values().Merge(stream2: c2.Values(), f: static (x, y) => x + y).Listen(@out.Add));
 
         c1.Send(1);
         c2.Send(4);
@@ -860,7 +860,7 @@ public sealed class BehaviorTests
         CellSink<int> c1 = Cell.CreateSink(1);
         CellSink<long> c2 = Cell.CreateSink(5L);
         List<string> @out = [];
-        IListener l = c1.Lift(c2: c2, f: static (x, y) => x + " " + y).Listen(@out.Add);
+        IListener l = c1.Lift(cell2: c2, f: static (x, y) => x + " " + y).Listen(@out.Add);
         c1.Send(12);
         c2.Send(6L);
         l.Dispose();
@@ -875,7 +875,7 @@ public sealed class BehaviorTests
         CellSink<int> c1 = Cell.CreateSink(1);
         Cell<int> c3 = c1.Map(static x => x * 3);
         Cell<int> c5 = c1.Map(static x => x * 5);
-        Cell<string> c = c3.Lift(c2: c5, f: static (x, y) => x + " " + y);
+        Cell<string> c = c3.Lift(cell2: c5, f: static (x, y) => x + " " + y);
         List<string> @out = [];
         IListener l = c.Listen(@out.Add);
         c1.Send(2);
@@ -896,7 +896,7 @@ public sealed class BehaviorTests
             });
 
         List<int> @out = [];
-        IListener l = c1.Lift(c2: c2, f: static (x, y) => x + y).Listen(@out.Add);
+        IListener l = c1.Lift(cell2: c2, f: static (x, y) => x + y).Listen(@out.Add);
         l.Dispose();
         await Assert.That(@out).IsEquivalentTo(expected: [10], ordering: CollectionOrdering.Matching);
     }
@@ -906,7 +906,7 @@ public sealed class BehaviorTests
     {
         StreamSink<int> s = Stream.CreateSink<int>();
         Cell<int> h = s.Hold(0);
-        Stream<string> pair = s.Snapshot(c: h, f: static (a, b) => a + " " + b);
+        Stream<string> pair = s.Snapshot(cell: h, f: static (a, b) => a + " " + b);
         List<string> @out = [];
         IListener l = pair.Listen(@out.Add);
         s.Send(2);
@@ -1277,7 +1277,7 @@ public sealed class BehaviorTests
         CellSink<int> b = Cell.CreateSink(10);
         CellSink<int> c = Cell.CreateSink(100);
 
-        Cell<string> lifted = a.Lift(c2: b, c3: c, f: static (x, y, z) => x + "/" + y + "/" + z);
+        Cell<string> lifted = a.Lift(cell2: b, cell3: c, f: static (x, y, z) => x + "/" + y + "/" + z);
 
         List<string> @out = [];
         IListener l = lifted.Listen(@out.Add);
@@ -1316,7 +1316,7 @@ public sealed class BehaviorTests
         CellSink<int> a = Cell.CreateSink(1);
         CellSink<int> b = Cell.CreateSink(10);
 
-        Cell<string> lifted = a.Lift(c2: b, f: static (x, y) => x + "/" + y);
+        Cell<string> lifted = a.Lift(cell2: b, f: static (x, y) => x + "/" + y);
 
         List<string> @out = [];
         IListener l = lifted.Listen(@out.Add);

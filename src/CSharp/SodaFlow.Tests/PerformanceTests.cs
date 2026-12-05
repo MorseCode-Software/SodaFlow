@@ -162,73 +162,73 @@ public sealed class PerformanceTests
 
                     // ReSharper disable once UnusedVariable - Keeps Cell in scope.
                     Cell<int> cell2 =
-                        s1.Snapshot(c: cellLocal, f: static (left, right) => left + right)
+                        s1.Snapshot(cell: cellLocal, f: static (left, right) => left + right)
                             .Filter(static v => v > 5)
                             .OrElse(
-                                s.Snapshot(s1.Hold(0).Lift(c2: s2.Hold(1), f: static (left, right) => left + right))
+                                s.Snapshot(s1.Hold(0).Lift(cell2: s2.Hold(1), f: static (left, right) => left + right))
                                     .Map(static v => v + 1))
                             .Hold(3);
 
                     // ReSharper disable once UnusedVariable - Keeps Cell in scope.
                     Cell<int> cell3 =
-                        s1.Snapshot(c: cellLocal, f: static (left, right) => left + right)
+                        s1.Snapshot(cell: cellLocal, f: static (left, right) => left + right)
                             .Filter(static v => v > 5)
                             .OrElse(
-                                s.Snapshot(s1.Hold(0).Lift(c2: s2.Hold(1), f: static (left, right) => left + right))
+                                s.Snapshot(s1.Hold(0).Lift(cell2: s2.Hold(1), f: static (left, right) => left + right))
                                     .Map(static v => v + 1))
                             .Hold(3);
 
                     // ReSharper disable once UnusedVariable - Keeps Cell in scope.
                     Cell<int> cell4 =
-                        s1.Snapshot(c: cellLocal, f: static (left, right) => left + right)
+                        s1.Snapshot(cell: cellLocal, f: static (left, right) => left + right)
                             .Filter(static v => v > 5)
                             .OrElse(
-                                s.Snapshot(s1.Hold(0).Lift(c2: s2.Hold(1), f: static (left, right) => left + right))
+                                s.Snapshot(s1.Hold(0).Lift(cell2: s2.Hold(1), f: static (left, right) => left + right))
                                     .Map(static v => v + 1))
                             .Hold(3);
 
                     // ReSharper disable once UnusedVariable - Keeps Cell in scope.
                     Cell<int> cell5 =
-                        s1.Snapshot(c: cellLocal, f: static (left, right) => left + right)
+                        s1.Snapshot(cell: cellLocal, f: static (left, right) => left + right)
                             .Filter(static v => v > 5)
                             .OrElse(
-                                s.Snapshot(s1.Hold(0).Lift(c2: s2.Hold(1), f: static (left, right) => left + right))
+                                s.Snapshot(s1.Hold(0).Lift(cell2: s2.Hold(1), f: static (left, right) => left + right))
                                     .Map(static v => v + 1))
                             .Hold(3);
 
                     // ReSharper disable once UnusedVariable - Keeps Cell in scope.
                     Cell<int> cell6 =
-                        s1.Snapshot(c: cellLocal, f: static (left, right) => left + right)
+                        s1.Snapshot(cell: cellLocal, f: static (left, right) => left + right)
                             .Filter(static v => v > 5)
                             .OrElse(
-                                s.Snapshot(s1.Hold(0).Lift(c2: s2.Hold(1), f: static (left, right) => left + right))
+                                s.Snapshot(s1.Hold(0).Lift(cell2: s2.Hold(1), f: static (left, right) => left + right))
                                     .Map(static v => v + 1))
                             .Hold(3);
 
                     // ReSharper disable once UnusedVariable - Keeps Cell in scope.
                     Cell<int> cell7 =
-                        s1.Snapshot(c: cellLocal, f: static (left, right) => left + right)
+                        s1.Snapshot(cell: cellLocal, f: static (left, right) => left + right)
                             .Filter(static v => v > 5)
                             .OrElse(
-                                s.Snapshot(s1.Hold(0).Lift(c2: s2.Hold(1), f: static (left, right) => left + right))
+                                s.Snapshot(s1.Hold(0).Lift(cell2: s2.Hold(1), f: static (left, right) => left + right))
                                     .Map(static v => v + 1))
                             .Hold(3);
 
                     // ReSharper disable once UnusedVariable - Keeps Cell in scope.
                     Cell<int> cell8 =
-                        s1.Snapshot(c: cellLocal, f: static (left, right) => left + right)
+                        s1.Snapshot(cell: cellLocal, f: static (left, right) => left + right)
                             .Filter(static v => v > 5)
                             .OrElse(
-                                s.Snapshot(s1.Hold(0).Lift(c2: s2.Hold(1), f: static (left, right) => left + right))
+                                s.Snapshot(s1.Hold(0).Lift(cell2: s2.Hold(1), f: static (left, right) => left + right))
                                     .Map(static v => v + 1))
                             .Hold(3);
 
                     // ReSharper disable once UnusedVariable - Keeps Cell in scope.
                     Cell<int> cell9 =
-                        s1.Snapshot(c: cellLocal, f: static (left, right) => left + right)
+                        s1.Snapshot(cell: cellLocal, f: static (left, right) => left + right)
                             .Filter(static v => v > 5)
                             .OrElse(
-                                s.Snapshot(s1.Hold(0).Lift(c2: s2.Hold(1), f: static (left, right) => left + right))
+                                s.Snapshot(s1.Hold(0).Lift(cell2: s2.Hold(1), f: static (left, right) => left + right))
                                     .Map(static v => v + 1))
                             .Hold(3);
 

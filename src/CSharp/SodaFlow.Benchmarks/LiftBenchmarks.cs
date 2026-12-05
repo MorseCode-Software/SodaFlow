@@ -68,7 +68,7 @@ public class LiftBenchmarks
     public void Setup()
     {
         this.twoListener =
-            this.a.Lift(c2: this.b, f: static (x, y) => x + y)
+            this.a.Lift(cell2: this.b, f: static (x, y) => x + y)
                 .Updates()
                 .Listen(static _ =>
                 {
@@ -76,11 +76,11 @@ public class LiftBenchmarks
 
         this.sixListener =
             this.sixA.Lift(
-                    c2: this.b,
-                    c3: this.c,
-                    c4: this.d,
-                    c5: this.e,
-                    c6: this.f,
+                    cell2: this.b,
+                    cell3: this.c,
+                    cell4: this.d,
+                    cell5: this.e,
+                    cell6: this.f,
                     f: static (x, y, z, u, v, w) => x + y + z + u + v + w)
                 .Updates()
                 .Listen(static _ =>
@@ -96,7 +96,7 @@ public class LiftBenchmarks
                 });
 
         this.bothListener =
-            this.bothA.Lift(c2: this.bothB, f: static (x, y) => x + y)
+            this.bothA.Lift(cell2: this.bothB, f: static (x, y) => x + y)
                 .Updates()
                 .Listen(static _ =>
                 {
@@ -110,13 +110,13 @@ public class LiftBenchmarks
                 });
 
         this.mergeFunctionListener =
-            this.mergeFunctionLeft.Merge(s2: this.mergeFunctionRight, f: static (x, y) => x + y)
+            this.mergeFunctionLeft.Merge(stream2: this.mergeFunctionRight, f: static (x, y) => x + y)
                 .Listen(static _ =>
                 {
                 });
 
         this.snapshotListener =
-            this.snapshotSource.SnapshotLatest(c: this.snapshotCell, f: static (x, y) => x + y)
+            this.snapshotSource.SnapshotLatest(cell: this.snapshotCell, f: static (x, y) => x + y)
                 .Listen(static _ =>
                 {
                 });

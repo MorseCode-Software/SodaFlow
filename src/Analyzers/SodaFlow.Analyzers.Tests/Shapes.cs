@@ -598,7 +598,7 @@ public static class Shapes
     public static Cell<int> StaticFormNamedMapSample() =>
         Cell.Loop<int>().WithoutCaptures(l =>
         {
-            int x = CellExtensionMethods.Map(f: v => v + 1, c: l).Sample();
+            int x = CellExtensionMethods.Map(f: v => v + 1, cell: l).Sample();
             return S.Hold(x);
         });
 
@@ -14612,10 +14612,10 @@ public static class Shapes
                     onEvicted: static row => row.Dispose());
             Stream<DvVmTodoEdit> rowEdits = rows.Items.Map(static items => items.Select(static row => row.Edits).OrElse()).SwitchS();
             Stream<Maybe<int>> selects = rows.Items.Map(static items => items.Select(static row => row.Selects).OrElse()).SwitchS();
-            Stream<DvVmTodoEdit> clears = clearAll.Snapshot(c: todos.KeysCell, f: static (_, keys) => DvVmClearAll(keys));
+            Stream<DvVmTodoEdit> clears = clearAll.Snapshot(cell: todos.KeysCell, f: static (_, keys) => DvVmClearAll(keys));
             Stream<DvVmTodoEdit> removals =
                 removeSelected.Snapshot(
-                    c: selectedLoop,
+                    cell: selectedLoop,
                     f: static (_, current) => current.Match(onSome: static key => DvVmTodoEdit.Remove(key), onNone: static () => DvVmTodoEdit.Empty));
             Cell<Maybe<int>> selected = selects.OrElse(removals.MapTo(Maybe<int>.None)).Hold(Maybe<int>.None);
             Cell<int> remaining =
@@ -14659,10 +14659,10 @@ public static class Shapes
                     onEvicted: static row => row.Dispose());
             Stream<DvVmTodoEdit> rowEdits = rows.Items.Map(static items => items.Select(static row => row.Edits).OrElse()).SwitchS();
             Stream<Maybe<int>> selects = rows.Items.Map(static items => items.Select(static row => row.Selects).OrElse()).SwitchS();
-            Stream<DvVmTodoEdit> clears = clearAll.Snapshot(c: todos.KeysCell, f: static (_, keys) => DvVmClearAll(keys));
+            Stream<DvVmTodoEdit> clears = clearAll.Snapshot(cell: todos.KeysCell, f: static (_, keys) => DvVmClearAll(keys));
             Stream<DvVmTodoEdit> removals =
                 removeSelected.Snapshot(
-                    c: selectedLoop,
+                    cell: selectedLoop,
                     f: static (_, current) => current.Match(onSome: static key => DvVmTodoEdit.Remove(key), onNone: static () => DvVmTodoEdit.Empty));
             Cell<Maybe<int>> selected = selects.OrElse(removals.MapTo(Maybe<int>.None)).Hold(Maybe<int>.None);
             Cell<int> remaining =
@@ -14978,10 +14978,10 @@ public static class Shapes
                     onEvicted: static row => row.Dispose());
             Stream<DvVmTodoEdit> rowEdits = rows.Items.Map(static items => items.Select(static row => row.Edits).OrElse()).SwitchS();
             Stream<Maybe<int>> selects = rows.Items.Map(static items => items.Select(static row => row.Selects).OrElse()).SwitchS();
-            Stream<DvVmTodoEdit> clears = clearAll.Snapshot(c: todos.KeysCell, f: static (_, keys) => DvVmClearAll(keys));
+            Stream<DvVmTodoEdit> clears = clearAll.Snapshot(cell: todos.KeysCell, f: static (_, keys) => DvVmClearAll(keys));
             Stream<DvVmTodoEdit> removals =
                 removeSelected.Snapshot(
-                    c: Cell.Constant(Maybe<int>.None),
+                    cell: Cell.Constant(Maybe<int>.None),
                     f: static (_, current) => current.Match(onSome: static key => DvVmTodoEdit.Remove(key), onNone: static () => DvVmTodoEdit.Empty));
             Cell<Maybe<int>> selected = selects.OrElse(removals.MapTo(Maybe<int>.None)).Hold(Maybe<int>.None);
             Cell<int> remaining =
@@ -15025,10 +15025,10 @@ public static class Shapes
                     onEvicted: static row => row.Dispose());
             Stream<DvVmTodoEdit> rowEdits = rows.Items.Map(static items => items.Select(static row => row.Edits).OrElse()).SwitchS();
             Stream<Maybe<int>> selects = rows.Items.Map(static items => items.Select(static row => row.Selects).OrElse()).SwitchS();
-            Stream<DvVmTodoEdit> clears = clearAll.Snapshot(c: todos.KeysCell, f: static (_, keys) => DvVmClearAll(keys));
+            Stream<DvVmTodoEdit> clears = clearAll.Snapshot(cell: todos.KeysCell, f: static (_, keys) => DvVmClearAll(keys));
             Stream<DvVmTodoEdit> removals =
                 removeSelected.Snapshot(
-                    c: Cell.Constant(Maybe<int>.None),
+                    cell: Cell.Constant(Maybe<int>.None),
                     f: static (_, current) => current.Match(onSome: static key => DvVmTodoEdit.Remove(key), onNone: static () => DvVmTodoEdit.Empty));
             Cell<Maybe<int>> selected = selects.OrElse(removals.MapTo(Maybe<int>.None)).Hold(Maybe<int>.None);
             Cell<int> remaining =

@@ -118,7 +118,7 @@ public sealed class DeepChainTests
 
                 for (int i = 0; i < Length; i++)
                 {
-                    chain = chain.Lift(c2: step, f: static (t, a) => t + a);
+                    chain = chain.Lift(cell2: step, f: static (t, a) => t + a);
                 }
 
                 s.Send(1);

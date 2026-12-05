@@ -120,6 +120,15 @@ TimerSchedulingBenchmarks, with 1,000 timers waiting: setting a timer and cancel
 600 bytes and takes 313 ns and 96 bytes. On .NET Framework 4.7.2 the same arms go from 571 ns to 496 ns and from
 762 ns to 708 ns.
 
+BREAKING: the parameters of the C# wrapper are words, where they were the single letters that came from Sodium. A
+call that names an argument must use the new name. A call that passes its arguments by position does not change. A
+stream, cell, or behavior is stream, cell, or behavior, a sink is streamSink, cellSink, or behaviorSink, and a looped
+value is streamLoop, cellLoop, or behaviorLoop. A second or a numbered one keeps its number: stream2, cell1 to
+cell8, and behavior1 to behavior8. A list of them is streams, cells, or behaviors. The value of Send is value, the
+deadline of At is deadline, and the function of Apply is functionCell or functionBehavior. The f of a function and the
+names that were already words do not change. Thus, total.Lift(c2: rate, f: ...) is now total.Lift(cell2: rate, f: ...),
+and sink.Send(a: 3) is now sink.Send(value: 3).
+
 The timer system's hook also allocates nothing in a transaction with no alarm due while the clock has not moved, where
 before it allocated a list and an enumerator on every transaction in the process, and it no longer takes the
 implementation's lock when no timer is set. A clock that moved makes the hook send the new time, and that send
