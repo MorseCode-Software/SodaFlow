@@ -446,4 +446,43 @@ public sealed class PerItemCellTests
 
         await Assert.That(scores).IsEquivalentTo(expected: [10, 99], ordering: CollectionOrdering.Matching);
     }
+
+    /// <summary>
+    ///     An item has value equality. Thus, a calm item cell sends nothing for an
+    ///     update that gives an equal state, as a calm state cell does.
+    /// </summary>
+    [Test]
+    public async Task ACalmItemCellSendsNothingForAnUpdateThatGivesAnEqualItem()
+    {
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+            Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
+
+        ReactiveCollection<int, ItemIdentity, ItemState> collection =
+            Create(edits: edits, TestUtil.Item(number: 1, name: "one", score: 10));
+
+        List<int> itemScores = [];
+        List<int> stateScores = [];
+
+        IListener itemListener =
+            collection.ItemCell(1)
+                .Calm()
+                .Updates()
+                .Listen(item => itemScores.Add(item.Match(onSome: static i => i.State.Score, onNone: static () => -1)));
+
+        IListener stateListener =
+            collection.StateCell(1)
+                .Calm()
+                .Updates()
+                .Listen(state => stateScores.Add(state.Match(onSome: static s => s.Score, onNone: static () => -1)));
+
+        edits.Send(TestUtil.Score(key: 1, score: 10));
+        edits.Send(TestUtil.Rename(key: 1, name: "one"));
+        edits.Send(TestUtil.Score(key: 1, score: 11));
+
+        itemListener.Dispose();
+        stateListener.Dispose();
+
+        await Assert.That(stateScores).IsEquivalentTo(expected: [11], ordering: CollectionOrdering.Matching);
+        await Assert.That(itemScores).IsEquivalentTo(expected: [11], ordering: CollectionOrdering.Matching);
+    }
 }
