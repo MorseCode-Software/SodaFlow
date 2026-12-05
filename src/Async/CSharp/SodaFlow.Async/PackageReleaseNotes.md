@@ -41,6 +41,13 @@ derives from MapAsyncDeliveryExceptionBase in SodaFlow.Async.Core, and its Undel
 with the error that was not delivered, when the outcome was the operation's exception or a Construct function's, and
 None when it was a result. It has the usual exception constructors, so code that handles errors can make one in a test.
 
+Added: MapAsyncEndNotRecordedException, the exception that the Execute task of an item fails with at once when the
+pipeline cannot record the end of that item. A listener threw in both transactions of the end, so the item stays in
+Items until a retry of the end commits. It derives from MapAsyncEndNotRecordedExceptionBase in SodaFlow.Async.Core, and
+its Report is the MapAsyncDeliveryException that errors gets for the same failure, which is also its InnerException. A
+caller can catch it by type to know that the item is still in Items; a MapAsyncDeliveryException alone means that the
+pipeline ended the item. Its constructors take the report, so Report is never null.
+
 SodaFlow.Async.Core 6.0.0 brings SodaFlow.Core 6.0.0, whose SampleLazy and HoldLazy changed shape, and it has changes
 that reach this package; its notes have the details of each:
 
@@ -101,8 +108,7 @@ package's notes have the details.
 Fixed, through SodaFlow.Async.Core 6.0.0: an item whose end fails twice, because a listener throws on both attempts, no
 longer stays Running for good. Errors gets the MapAsyncDeliveryException, and the pipeline tries the end again after
 each later transaction of the pipeline, so a failure that clears frees the item. Its Execute task fails at once with the
-new MapAsyncEndNotRecordedException, whose Report is that MapAsyncDeliveryException, and never cancels, so the caller
-can see that the item stays in Items.
+new MapAsyncEndNotRecordedException and never cancels, so the caller can see that the item stays in Items.
 handleException gets at most three exceptions for one such end, and Dispose makes one last attempt. That package's notes
 have the details.
 
