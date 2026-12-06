@@ -24,6 +24,15 @@
     </PropertyGroup>
 
     <!--
+        The tag prefix of the SodaFlow package, because this dll ships in that package. Thus, the dll
+        gets the version of each release of SodaFlow. Directory.Build.targets says why the assembly
+        version must change in each release.
+    -->
+    <PropertyGroup>
+        <MinVerTagPrefix>sodaflow-</MinVerTagPrefix>
+    </PropertyGroup>
+
+    <!--
         The analyzer runs inside the compiler, which supplies these assemblies. An analyzer must not
         ask for a later version than the compiler that loads it, or that compiler does not run it.
         Roslyn 4.8 is in the .NET 8 SDK and Visual Studio 2022 17.8, and in each later one. It is the

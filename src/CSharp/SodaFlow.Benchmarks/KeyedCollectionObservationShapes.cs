@@ -299,7 +299,7 @@ internal sealed class ObservationShape
             ObservationStyle.ViewScoped =>
                 collection.StateCell(key)
                     .Lift<Maybe<ItemState>, OrderedKeys<int, ItemIdentity, ItemState>, Maybe<ItemState>>(
-                        c2: view.KeysCell,
+                        cell2: view.KeysCell,
                         f: (state, keys) => keys.Contains(key) ? state : Maybe<ItemState>.None),
 
             // Membership as one boolean for each observer. The map runs at each move of the keys of the
@@ -308,7 +308,7 @@ internal sealed class ObservationShape
             // enters or goes out.
             _ => collection.StateCell(key)
                 .Lift<Maybe<ItemState>, bool, Maybe<ItemState>>(
-                    c2: view.KeysCell.Map(keys => keys.Contains(key)).Calm(),
+                    cell2: view.KeysCell.Map(keys => keys.Contains(key)).Calm(),
                     f: static (state, isMember) => isMember ? state : Maybe<ItemState>.None)
         };
 

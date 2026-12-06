@@ -13,7 +13,7 @@ public static class Operational
     ///     A stream that gives the updates/steps for a behavior.
     /// </summary>
     /// <typeparam name="T">The type of the values in the behavior.</typeparam>
-    /// <param name="b">The behavior to monitor.</param>
+    /// <param name="behavior">The behavior to monitor.</param>
     /// <returns>
     ///     A stream which fires the updated value, in the transaction the update
     ///     happened in. It does not fire for the behavior's initial value.
@@ -25,7 +25,7 @@ public static class Operational
     ///     The rule with this primitive is to use it only in functions that do not let
     ///     the caller see the behavior updates.
     /// </remarks>
-    public static Stream<T> Updates<T>(Behavior<T> b) => OperationalInternal.UpdatesImpl(b);
+    public static Stream<T> Updates<T>(Behavior<T> behavior) => OperationalInternal.UpdatesImpl(behavior);
 
     /// <summary>
     ///     A stream that always fires one time at the start of the listener. That
@@ -33,7 +33,7 @@ public static class Operational
     ///     gives an update or step.
     /// </summary>
     /// <typeparam name="T">The type of the values in the behavior.</typeparam>
-    /// <param name="b">The behavior to monitor.</param>
+    /// <param name="behavior">The behavior to monitor.</param>
     /// <returns>
     ///     A stream which fires the current value in the transaction of this call, and
     ///     then the updated value on each change.
@@ -45,7 +45,7 @@ public static class Operational
     ///     The rule with this primitive is to use it only in functions that do not let
     ///     the caller see the behavior updates.
     /// </remarks>
-    public static Stream<T> Value<T>(Behavior<T> b) => OperationalInternal.ValueImpl(b);
+    public static Stream<T> Value<T>(Behavior<T> behavior) => OperationalInternal.ValueImpl(behavior);
 
     /// <summary>
     ///     Push each stream event onto a new transaction guaranteed to come before the
@@ -54,16 +54,16 @@ public static class Operational
     ///     single value.
     /// </summary>
     /// <typeparam name="T">The type of the stream to defer.</typeparam>
-    /// <param name="s">The stream to defer.</param>
+    /// <param name="stream">The stream to defer.</param>
     /// <returns>A stream firing the deferred event firings.</returns>
     /// <remarks>
-    ///     The result can go back to the source of <paramref name="s" />. Then, each
+    ///     The result can go back to the source of <paramref name="stream" />. Then, each
     ///     firing makes one more deferred transaction, and that chain must have an
     ///     end. A chain with no end throws
     ///     <see cref="DeferredChainLimitException" /> from the call that started the
     ///     first transaction.
     /// </remarks>
-    public static Stream<T> Defer<T>(Stream<T> s) => OperationalInternal.DeferImpl(s);
+    public static Stream<T> Defer<T>(Stream<T> stream) => OperationalInternal.DeferImpl(stream);
 
     /// <summary>
     ///     Push each stream event in the list of streams onto a new transaction, which
@@ -75,16 +75,16 @@ public static class Operational
     /// </summary>
     /// <typeparam name="T">The collection item type of the stream to split.</typeparam>
     /// <typeparam name="TCollection">The collection type of the stream to split.</typeparam>
-    /// <param name="s">The stream to split.</param>
+    /// <param name="stream">The stream to split.</param>
     /// <returns>A stream firing the split event firings.</returns>
     /// <remarks>
-    ///     The result can go back to the source of <paramref name="s" />. Then, each
+    ///     The result can go back to the source of <paramref name="stream" />. Then, each
     ///     firing makes one more deferred transaction, and that chain must have an
     ///     end. A chain with no end throws
     ///     <see cref="DeferredChainLimitException" /> from the call that started the
     ///     first transaction.
     /// </remarks>
-    public static Stream<T> Split<T, TCollection>(Stream<TCollection> s)
+    public static Stream<T> Split<T, TCollection>(Stream<TCollection> stream)
         where TCollection : IEnumerable<T> =>
-        OperationalInternal.SplitImpl<T, TCollection>(s);
+        OperationalInternal.SplitImpl<T, TCollection>(stream);
 }

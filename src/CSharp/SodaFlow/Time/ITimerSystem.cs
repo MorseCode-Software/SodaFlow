@@ -36,7 +36,7 @@ public interface ITimerSystem<T> : IDisposable
     /// <summary>
     ///     A timer that fires at the specified time.
     /// </summary>
-    /// <param name="t">The time to fire at.</param>
+    /// <param name="deadline">The time to fire at.</param>
     /// <returns>A stream which fires at the specified time.</returns>
-    Stream<T> At(Cell<Maybe<T>> t);
+    Stream<T> At(Cell<Maybe<T>> deadline);
 }

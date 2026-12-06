@@ -598,7 +598,7 @@ public static class Shapes
     public static Cell<int> StaticFormNamedMapSample() =>
         Cell.Loop<int>().WithoutCaptures(l =>
         {
-            int x = CellExtensionMethods.Map(f: v => v + 1, c: l).Sample();
+            int x = CellExtensionMethods.Map(f: v => v + 1, cell: l).Sample();
             return S.Hold(x);
         });
 
@@ -14612,10 +14612,10 @@ public static class Shapes
                     onEvicted: static row => row.Dispose());
             Stream<DvVmTodoEdit> rowEdits = rows.Items.Map(static items => items.Select(static row => row.Edits).OrElse()).SwitchS();
             Stream<Maybe<int>> selects = rows.Items.Map(static items => items.Select(static row => row.Selects).OrElse()).SwitchS();
-            Stream<DvVmTodoEdit> clears = clearAll.Snapshot(c: todos.KeysCell, f: static (_, keys) => DvVmClearAll(keys));
+            Stream<DvVmTodoEdit> clears = clearAll.Snapshot(cell: todos.KeysCell, f: static (_, keys) => DvVmClearAll(keys));
             Stream<DvVmTodoEdit> removals =
                 removeSelected.Snapshot(
-                    c: selectedLoop,
+                    cell: selectedLoop,
                     f: static (_, current) => current.Match(onSome: static key => DvVmTodoEdit.Remove(key), onNone: static () => DvVmTodoEdit.Empty));
             Cell<Maybe<int>> selected = selects.OrElse(removals.MapTo(Maybe<int>.None)).Hold(Maybe<int>.None);
             Cell<int> remaining =
@@ -14659,10 +14659,10 @@ public static class Shapes
                     onEvicted: static row => row.Dispose());
             Stream<DvVmTodoEdit> rowEdits = rows.Items.Map(static items => items.Select(static row => row.Edits).OrElse()).SwitchS();
             Stream<Maybe<int>> selects = rows.Items.Map(static items => items.Select(static row => row.Selects).OrElse()).SwitchS();
-            Stream<DvVmTodoEdit> clears = clearAll.Snapshot(c: todos.KeysCell, f: static (_, keys) => DvVmClearAll(keys));
+            Stream<DvVmTodoEdit> clears = clearAll.Snapshot(cell: todos.KeysCell, f: static (_, keys) => DvVmClearAll(keys));
             Stream<DvVmTodoEdit> removals =
                 removeSelected.Snapshot(
-                    c: selectedLoop,
+                    cell: selectedLoop,
                     f: static (_, current) => current.Match(onSome: static key => DvVmTodoEdit.Remove(key), onNone: static () => DvVmTodoEdit.Empty));
             Cell<Maybe<int>> selected = selects.OrElse(removals.MapTo(Maybe<int>.None)).Hold(Maybe<int>.None);
             Cell<int> remaining =
@@ -14978,10 +14978,10 @@ public static class Shapes
                     onEvicted: static row => row.Dispose());
             Stream<DvVmTodoEdit> rowEdits = rows.Items.Map(static items => items.Select(static row => row.Edits).OrElse()).SwitchS();
             Stream<Maybe<int>> selects = rows.Items.Map(static items => items.Select(static row => row.Selects).OrElse()).SwitchS();
-            Stream<DvVmTodoEdit> clears = clearAll.Snapshot(c: todos.KeysCell, f: static (_, keys) => DvVmClearAll(keys));
+            Stream<DvVmTodoEdit> clears = clearAll.Snapshot(cell: todos.KeysCell, f: static (_, keys) => DvVmClearAll(keys));
             Stream<DvVmTodoEdit> removals =
                 removeSelected.Snapshot(
-                    c: Cell.Constant(Maybe<int>.None),
+                    cell: Cell.Constant(Maybe<int>.None),
                     f: static (_, current) => current.Match(onSome: static key => DvVmTodoEdit.Remove(key), onNone: static () => DvVmTodoEdit.Empty));
             Cell<Maybe<int>> selected = selects.OrElse(removals.MapTo(Maybe<int>.None)).Hold(Maybe<int>.None);
             Cell<int> remaining =
@@ -15025,10 +15025,10 @@ public static class Shapes
                     onEvicted: static row => row.Dispose());
             Stream<DvVmTodoEdit> rowEdits = rows.Items.Map(static items => items.Select(static row => row.Edits).OrElse()).SwitchS();
             Stream<Maybe<int>> selects = rows.Items.Map(static items => items.Select(static row => row.Selects).OrElse()).SwitchS();
-            Stream<DvVmTodoEdit> clears = clearAll.Snapshot(c: todos.KeysCell, f: static (_, keys) => DvVmClearAll(keys));
+            Stream<DvVmTodoEdit> clears = clearAll.Snapshot(cell: todos.KeysCell, f: static (_, keys) => DvVmClearAll(keys));
             Stream<DvVmTodoEdit> removals =
                 removeSelected.Snapshot(
-                    c: Cell.Constant(Maybe<int>.None),
+                    cell: Cell.Constant(Maybe<int>.None),
                     f: static (_, current) => current.Match(onSome: static key => DvVmTodoEdit.Remove(key), onNone: static () => DvVmTodoEdit.Empty));
             Cell<Maybe<int>> selected = selects.OrElse(removals.MapTo(Maybe<int>.None)).Hold(Maybe<int>.None);
             Cell<int> remaining =
@@ -29242,7 +29242,7 @@ public static class Shapes
 
     // S6824. Control: the block cancels a different timer of the same clock, thus the callback that samples runs in RunTimersTo and throws.
     public static Cell<int> R5ApiRunTimersToAfterACancelOfAnotherTimer() =>
-        Cell.Loop<int>().WithoutCaptures(l => { R5ApiStepClock clock = new(); SodaFlow.Time.ITimer other = clock.SetTimer(0, () => { }); clock.SetTimer(0, () => Kept.Add(l.Sample())); other.Cancel(); clock.RunTimersTo(0); return S.Hold(0); });
+        Cell.Loop<int>().WithoutCaptures(l => { R5ApiStepClock clock = new(); SodaFlow.Time.ITimerHandle other = clock.SetTimer(0, () => { }); clock.SetTimer(0, () => Kept.Add(l.Sample())); other.Cancel(); clock.RunTimersTo(0); return S.Hold(0); });
 
     // S6825. Control: System.Text.Json does not obey IgnoreDataMember, and the getter samples.
     public static Cell<int> R5ApiSystemTextJsonReadsAnIgnoreDataMemberProperty() =>
@@ -40610,7 +40610,7 @@ public static class Shapes
 
     // S9666. A clock of the library base keeps a callback that samples the placeholder, and the block cancels the timer before RunTimersTo. Thus, the callback does not run.
     public static Cell<int> R5ApiRunTimersToAfterACancel() =>
-        Cell.Loop<int>().WithoutCaptures(l => { R5ApiStepClock clock = new(); SodaFlow.Time.ITimer t = clock.SetTimer(0, () => Kept.Add(l.Sample())); t.Cancel(); clock.RunTimersTo(0); return S.Hold(0); });
+        Cell.Loop<int>().WithoutCaptures(l => { R5ApiStepClock clock = new(); SodaFlow.Time.ITimerHandle t = clock.SetTimer(0, () => Kept.Add(l.Sample())); t.Cancel(); clock.RunTimersTo(0); return S.Hold(0); });
 
     // S9667. A clock of the library base keeps a callback that samples the placeholder, and the block disposes the timer before RunTimersTo. Thus, the callback does not run.
     public static Cell<int> R5ApiRunTimersToAfterADisposeOfTheTimer() =>
@@ -40618,23 +40618,23 @@ public static class Shapes
 
     // S9668. The block cancels the timer only in a branch that does not run. Thus, RunTimersTo runs the callback that samples the placeholder, and the sample throws.
     public static Cell<int> Ab315CancelInABranchKeepsTheTimer() =>
-        Cell.Loop<int>().WithoutCaptures(l => { R5ApiStepClock clock = new(); SodaFlow.Time.ITimer t = clock.SetTimer(0, () => Kept.Add(l.Sample())); if (Kept.Count < 0) { t.Cancel(); } clock.RunTimersTo(0); return S.Hold(0); });
+        Cell.Loop<int>().WithoutCaptures(l => { R5ApiStepClock clock = new(); SodaFlow.Time.ITimerHandle t = clock.SetTimer(0, () => Kept.Add(l.Sample())); if (Kept.Count < 0) { t.Cancel(); } clock.RunTimersTo(0); return S.Hold(0); });
 
     // S9669. A clock of the library base keeps a callback that samples the placeholder. The block disposes the timer through its local before RunTimersTo, thus the callback does not run.
     public static Cell<int> Ab315DisposeOfTheTimerThroughALocal() =>
-        Cell.Loop<int>().WithoutCaptures(l => { R5ApiStepClock clock = new(); SodaFlow.Time.ITimer t = clock.SetTimer(0, () => Kept.Add(l.Sample())); t.Dispose(); clock.RunTimersTo(0); return S.Hold(0); });
+        Cell.Loop<int>().WithoutCaptures(l => { R5ApiStepClock clock = new(); SodaFlow.Time.ITimerHandle t = clock.SetTimer(0, () => Kept.Add(l.Sample())); t.Dispose(); clock.RunTimersTo(0); return S.Hold(0); });
 
     // S9670. A using declaration disposes the timer at the end of the block, after RunTimersTo. Thus, the callback that samples the placeholder runs, and the sample throws.
     public static Cell<int> Ab315UsingDeclarationOfTheTimerRunsItFirst() =>
-        Cell.Loop<int>().WithoutCaptures(l => { R5ApiStepClock clock = new(); using SodaFlow.Time.ITimer t = clock.SetTimer(0, () => Kept.Add(l.Sample())); clock.RunTimersTo(0); return S.Hold(0); });
+        Cell.Loop<int>().WithoutCaptures(l => { R5ApiStepClock clock = new(); using SodaFlow.Time.ITimerHandle t = clock.SetTimer(0, () => Kept.Add(l.Sample())); clock.RunTimersTo(0); return S.Hold(0); });
 
     // S9671. The block cancels the timer after RunTimersTo. Thus, the callback that samples the placeholder runs before the cancel, and the sample throws.
     public static Cell<int> Ab315CancelAfterTheRunOfTheTimer() =>
-        Cell.Loop<int>().WithoutCaptures(l => { R5ApiStepClock clock = new(); SodaFlow.Time.ITimer t = clock.SetTimer(0, () => Kept.Add(l.Sample())); clock.RunTimersTo(0); t.Cancel(); return S.Hold(0); });
+        Cell.Loop<int>().WithoutCaptures(l => { R5ApiStepClock clock = new(); SodaFlow.Time.ITimerHandle t = clock.SetTimer(0, () => Kept.Add(l.Sample())); clock.RunTimersTo(0); t.Cancel(); return S.Hold(0); });
 
     // S9672. A using statement of the timer is only in a branch that does not run. Thus, RunTimersTo runs the callback that samples the placeholder, and the sample throws.
     public static Cell<int> Ab315UsingInABranchKeepsTheTimer() =>
-        Cell.Loop<int>().WithoutCaptures(l => { R5ApiStepClock clock = new(); SodaFlow.Time.ITimer t = clock.SetTimer(0, () => Kept.Add(l.Sample())); if (Kept.Count < 0) { using (t) { } } clock.RunTimersTo(0); return S.Hold(0); });
+        Cell.Loop<int>().WithoutCaptures(l => { R5ApiStepClock clock = new(); SodaFlow.Time.ITimerHandle t = clock.SetTimer(0, () => Kept.Add(l.Sample())); if (Kept.Count < 0) { using (t) { } } clock.RunTimersTo(0); return S.Hold(0); });
 
     // S9673. A clock of the library base is in a static field. The block sets a timer that samples the placeholder, and RunTimersTo of the field runs it in the call.
     public static Cell<int> R5ApiRunTimersToOfAClockInAField() =>
@@ -42398,7 +42398,7 @@ public static class Shapes
 
     // S10113. Control: the Cancel is a statement of the block.
     public static Cell<int> R6FuTimerCancelledInTheBlock() =>
-        Cell.Loop<int>().WithoutCaptures(l => { R5ApiStepClock clock = new(); SodaFlow.Time.ITimer t = clock.SetTimer(0, () => Kept.Add(l.Sample())); t.Cancel(); clock.RunTimersTo(0); return S.Hold(0); });
+        Cell.Loop<int>().WithoutCaptures(l => { R5ApiStepClock clock = new(); SodaFlow.Time.ITimerHandle t = clock.SetTimer(0, () => Kept.Add(l.Sample())); t.Cancel(); clock.RunTimersTo(0); return S.Hold(0); });
 
     // S10114. Control: the same, with a branch that runs.
     public static Cell<int> R6FuLocalSetInABranchThatRunsBeforeTheBuild() =>
@@ -42594,11 +42594,11 @@ public static class Shapes
 
     // S10162. Control: the block calls the lambda that cancels the timer on all paths.
     public static Cell<int> R6PathCancelInALambdaOnEveryPath() =>
-        Cell.Loop<int>().WithoutCaptures(l => { R4ApiStepClock clock = new(); SodaFlow.Time.ITimer t = clock.SetTimer(0, () => Kept.Add(l.Sample())); Action stop = () => t.Cancel(); stop(); clock.RunTimersTo(0); return S.Hold(0); });
+        Cell.Loop<int>().WithoutCaptures(l => { R4ApiStepClock clock = new(); SodaFlow.Time.ITimerHandle t = clock.SetTimer(0, () => Kept.Add(l.Sample())); Action stop = () => t.Cancel(); stop(); clock.RunTimersTo(0); return S.Hold(0); });
 
     // S10163. Control: the block cancels the timer in the branch of an if on the constant true.
     public static Cell<int> R6PathCancelInAnIfOnTrue() =>
-        Cell.Loop<int>().WithoutCaptures(l => { R4ApiStepClock clock = new(); SodaFlow.Time.ITimer t = clock.SetTimer(0, () => Kept.Add(l.Sample())); if (!R6PathOff) { t.Cancel(); } clock.RunTimersTo(0); return S.Hold(0); });
+        Cell.Loop<int>().WithoutCaptures(l => { R4ApiStepClock clock = new(); SodaFlow.Time.ITimerHandle t = clock.SetTimer(0, () => Kept.Add(l.Sample())); if (!R6PathOff) { t.Cancel(); } clock.RunTimersTo(0); return S.Hold(0); });
 
     // S10164. Control: a method of this code disposes the map that it gets on all paths. The eviction handler samples.
     public static Cell<int> R6PathMapHelperDisposes() =>
@@ -42654,7 +42654,7 @@ public static class Shapes
 
     // S10177. Control: the same method gets true and calls the lambda, which cancels the timer.
     public static Cell<int> R6PathCancelInALambdaThatAHelperCalls() =>
-        Cell.Loop<int>().WithoutCaptures(l => { R4ApiStepClock clock = new(); SodaFlow.Time.ITimer t = clock.SetTimer(0, () => Kept.Add(l.Sample())); R6PathCallIf(() => t.Cancel(), true); clock.RunTimersTo(0); return S.Hold(0); });
+        Cell.Loop<int>().WithoutCaptures(l => { R4ApiStepClock clock = new(); SodaFlow.Time.ITimerHandle t = clock.SetTimer(0, () => Kept.Add(l.Sample())); R6PathCallIf(() => t.Cancel(), true); clock.RunTimersTo(0); return S.Hold(0); });
 
     // S10178. A lambda writes a plain cell into a static field. The block calls it only in a branch that does not run, thus the field keeps the pending cell.
     public static Cell<int> R6PathFieldWrittenInALambdaOfABranch() =>
@@ -42782,7 +42782,7 @@ public static class Shapes
 
     // S10209. A second local of a timer cancels it before the clock runs the timers.
     public static Cell<int> R6ApiCancelThroughASecondLocal() =>
-        Cell.Loop<int>().WithoutCaptures(l => { R5ApiStepClock clock = new(); SodaFlow.Time.ITimer t = clock.SetTimer(0, () => Kept.Add(l.Sample())); SodaFlow.Time.ITimer u = t; u.Cancel(); clock.RunTimersTo(0); return S.Hold(0); });
+        Cell.Loop<int>().WithoutCaptures(l => { R5ApiStepClock clock = new(); SodaFlow.Time.ITimerHandle t = clock.SetTimer(0, () => Kept.Add(l.Sample())); SodaFlow.Time.ITimerHandle u = t; u.Cancel(); clock.RunTimersTo(0); return S.Hold(0); });
 
     // S10210. Debounce gets a timer system from a property of a holder, and the system reads its cell at Time.
     public static Cell<int> R6ApiDebounceOfATimerSystemInAProperty() =>
@@ -42862,11 +42862,11 @@ public static class Shapes
 
     // S10229. A helper that does not cancel the timer gets it before the clock runs the timers.
     public static Cell<int> R6ApiHelperThatKeepsTheTimer() =>
-        Cell.Loop<int>().WithoutCaptures(l => { R5ApiStepClock clock = new(); SodaFlow.Time.ITimer t = clock.SetTimer(0, () => Kept.Add(l.Sample())); R6ApiKeep(t); clock.RunTimersTo(0); return S.Hold(0); });
+        Cell.Loop<int>().WithoutCaptures(l => { R5ApiStepClock clock = new(); SodaFlow.Time.ITimerHandle t = clock.SetTimer(0, () => Kept.Add(l.Sample())); R6ApiKeep(t); clock.RunTimersTo(0); return S.Hold(0); });
 
     // S10230. The code does not cancel a timer in a list before the clock runs the timers.
     public static Cell<int> R6ApiTimerInAListNotCancelled() =>
-        Cell.Loop<int>().WithoutCaptures(l => { R5ApiStepClock clock = new(); List<SodaFlow.Time.ITimer> timers = [clock.SetTimer(0, () => Kept.Add(l.Sample()))]; clock.RunTimersTo(0); return S.Hold(0); });
+        Cell.Loop<int>().WithoutCaptures(l => { R5ApiStepClock clock = new(); List<SodaFlow.Time.ITimerHandle> timers = [clock.SetTimer(0, () => Kept.Add(l.Sample()))]; clock.RunTimersTo(0); return S.Hold(0); });
 
     // S10231. An enabled action in a local executes with a linked cell.
     public static Cell<int> R6ApiEnabledActionExecuteSendsALinkedCell() =>
@@ -60834,15 +60834,15 @@ public static class Shapes
 
     // S14722. The same, with the Cancel in a for loop from 0 to 1.
     public static Cell<int> R6FuTimerCancelledInALoopThatRunsOnce() =>
-        Cell.Loop<int>().WithoutCaptures(l => { R5ApiStepClock clock = new(); SodaFlow.Time.ITimer t = clock.SetTimer(0, () => Kept.Add(l.Sample())); for (int i = 0; i < 1; i++) { t.Cancel(); } clock.RunTimersTo(0); return S.Hold(0); });
+        Cell.Loop<int>().WithoutCaptures(l => { R5ApiStepClock clock = new(); SodaFlow.Time.ITimerHandle t = clock.SetTimer(0, () => Kept.Add(l.Sample())); for (int i = 0; i < 1; i++) { t.Cancel(); } clock.RunTimersTo(0); return S.Hold(0); });
 
     // S14723. The block cancels the timer in a try with a finally block, which runs on all paths.
     public static Cell<int> R6PathCancelInATry() =>
-        Cell.Loop<int>().WithoutCaptures(l => { R4ApiStepClock clock = new(); SodaFlow.Time.ITimer t = clock.SetTimer(0, () => Kept.Add(l.Sample())); try { t.Cancel(); } finally { Kept.Add(0); } clock.RunTimersTo(0); return S.Hold(0); });
+        Cell.Loop<int>().WithoutCaptures(l => { R4ApiStepClock clock = new(); SodaFlow.Time.ITimerHandle t = clock.SetTimer(0, () => Kept.Add(l.Sample())); try { t.Cancel(); } finally { Kept.Add(0); } clock.RunTimersTo(0); return S.Hold(0); });
 
     // S14724. The block cancels the timer in the else branch of an if on the constant false.
     public static Cell<int> R6PathCancelInTheElseOfAConstant() =>
-        Cell.Loop<int>().WithoutCaptures(l => { R4ApiStepClock clock = new(); SodaFlow.Time.ITimer t = clock.SetTimer(0, () => Kept.Add(l.Sample())); if (R6PathOff) { } else { t.Cancel(); } clock.RunTimersTo(0); return S.Hold(0); });
+        Cell.Loop<int>().WithoutCaptures(l => { R4ApiStepClock clock = new(); SodaFlow.Time.ITimerHandle t = clock.SetTimer(0, () => Kept.Add(l.Sample())); if (R6PathOff) { } else { t.Cancel(); } clock.RunTimersTo(0); return S.Hold(0); });
 
     // S14725. The block removes the handler in a try with a finally block.
     public static Cell<int> R6PathHandlerRemovedInATry() =>
@@ -60854,7 +60854,7 @@ public static class Shapes
 
     // S14727. The block cancels the timer in a try block after a call that throws. The finally block runs the timers, thus the callback samples.
     public static Cell<int> Ab368CancelAfterAThrowInATry() =>
-        Cell.Loop<int>().WithoutCaptures(l => { R4ApiStepClock clock = new(); SodaFlow.Time.ITimer t = clock.SetTimer(0, () => Kept.Add(l.Sample())); try { Ab364Fail(); t.Cancel(); } finally { clock.RunTimersTo(0); } return S.Hold(0); });
+        Cell.Loop<int>().WithoutCaptures(l => { R4ApiStepClock clock = new(); SodaFlow.Time.ITimerHandle t = clock.SetTimer(0, () => Kept.Add(l.Sample())); try { Ab364Fail(); t.Cancel(); } finally { clock.RunTimersTo(0); } return S.Hold(0); });
 
     // S14728. The block removes the handler in the branch of an if on the constant true.
     public static Cell<int> Ab368HandlerRemovedInAnIfOnTrue() =>
@@ -60990,67 +60990,67 @@ public static class Shapes
 
     // S14761. A lambda cancels the timer. The block calls the lambda only in a branch that does not run, thus RunTimersTo runs the callback.
     public static Cell<int> R6PathCancelInALambdaOfABranch() =>
-        Cell.Loop<int>().WithoutCaptures(l => { R4ApiStepClock clock = new(); SodaFlow.Time.ITimer t = clock.SetTimer(0, () => Kept.Add(l.Sample())); Action stop = () => t.Cancel(); if (Kept.Count < 0) { stop(); } clock.RunTimersTo(0); return S.Hold(0); });
+        Cell.Loop<int>().WithoutCaptures(l => { R4ApiStepClock clock = new(); SodaFlow.Time.ITimerHandle t = clock.SetTimer(0, () => Kept.Add(l.Sample())); Action stop = () => t.Cancel(); if (Kept.Count < 0) { stop(); } clock.RunTimersTo(0); return S.Hold(0); });
 
     // S14762. A local function cancels the timer. The block calls it only in a branch that does not run.
     public static Cell<int> R6PathCancelInALocalFunctionOfABranch() =>
-        Cell.Loop<int>().WithoutCaptures(l => { R4ApiStepClock clock = new(); SodaFlow.Time.ITimer t = clock.SetTimer(0, () => Kept.Add(l.Sample())); if (Kept.Count < 0) { Stop(); } clock.RunTimersTo(0); return S.Hold(0); void Stop() => t.Cancel(); });
+        Cell.Loop<int>().WithoutCaptures(l => { R4ApiStepClock clock = new(); SodaFlow.Time.ITimerHandle t = clock.SetTimer(0, () => Kept.Add(l.Sample())); if (Kept.Count < 0) { Stop(); } clock.RunTimersTo(0); return S.Hold(0); void Stop() => t.Cancel(); });
 
     // S14763. A lambda disposes the timer. The block calls the lambda only in a branch that does not run.
     public static Cell<int> R6PathDisposeOfATimerInALambdaOfABranch() =>
-        Cell.Loop<int>().WithoutCaptures(l => { R4ApiStepClock clock = new(); SodaFlow.Time.ITimer t = clock.SetTimer(0, () => Kept.Add(l.Sample())); Action stop = () => t.Dispose(); if (Kept.Count < 0) { stop(); } clock.RunTimersTo(0); return S.Hold(0); });
+        Cell.Loop<int>().WithoutCaptures(l => { R4ApiStepClock clock = new(); SodaFlow.Time.ITimerHandle t = clock.SetTimer(0, () => Kept.Add(l.Sample())); Action stop = () => t.Dispose(); if (Kept.Count < 0) { stop(); } clock.RunTimersTo(0); return S.Hold(0); });
 
     // S14764. A lambda cancels the timer. The block gives the lambda to a method of this code that calls it only for true, and gives false.
     public static Cell<int> R6PathCancelInALambdaThatAHelperSkips() =>
-        Cell.Loop<int>().WithoutCaptures(l => { R4ApiStepClock clock = new(); SodaFlow.Time.ITimer t = clock.SetTimer(0, () => Kept.Add(l.Sample())); R6PathCallIf(() => t.Cancel(), false); clock.RunTimersTo(0); return S.Hold(0); });
+        Cell.Loop<int>().WithoutCaptures(l => { R4ApiStepClock clock = new(); SodaFlow.Time.ITimerHandle t = clock.SetTimer(0, () => Kept.Add(l.Sample())); R6PathCallIf(() => t.Cancel(), false); clock.RunTimersTo(0); return S.Hold(0); });
 
     // S14765. A lambda cancels the timer. The block calls it only in the arm of a ?: that does not run.
     public static Cell<int> R6PathCancelInALambdaOfAnArm() =>
-        Cell.Loop<int>().WithoutCaptures(l => { R4ApiStepClock clock = new(); SodaFlow.Time.ITimer t = clock.SetTimer(0, () => Kept.Add(l.Sample())); Func<int> stop = () => { t.Cancel(); return 0; }; int k = Kept.Count < 0 ? stop() : 1; clock.RunTimersTo(0); return S.Hold(k); });
+        Cell.Loop<int>().WithoutCaptures(l => { R4ApiStepClock clock = new(); SodaFlow.Time.ITimerHandle t = clock.SetTimer(0, () => Kept.Add(l.Sample())); Func<int> stop = () => { t.Cancel(); return 0; }; int k = Kept.Count < 0 ? stop() : 1; clock.RunTimersTo(0); return S.Hold(k); });
 
     // S14766. A lambda cancels the timer. The block calls it through a conditional access on a null delegate.
     public static Cell<int> R6PathCancelInALambdaOfANullDelegate() =>
-        Cell.Loop<int>().WithoutCaptures(l => { R4ApiStepClock clock = new(); SodaFlow.Time.ITimer t = clock.SetTimer(0, () => Kept.Add(l.Sample())); Action? stop = Kept.Count < 0 ? () => t.Cancel() : null; stop?.Invoke(); clock.RunTimersTo(0); return S.Hold(0); });
+        Cell.Loop<int>().WithoutCaptures(l => { R4ApiStepClock clock = new(); SodaFlow.Time.ITimerHandle t = clock.SetTimer(0, () => Kept.Add(l.Sample())); Action? stop = Kept.Count < 0 ? () => t.Cancel() : null; stop?.Invoke(); clock.RunTimersTo(0); return S.Hold(0); });
 
     // S14767. A lambda cancels the timer. The block calls it only after a return guard that returns.
     public static Cell<int> R6PathCancelInALambdaAfterAnEarlyExit() =>
-        Cell.Loop<int>().WithoutCaptures(l => { R4ApiStepClock clock = new(); SodaFlow.Time.ITimer t = clock.SetTimer(0, () => Kept.Add(l.Sample())); Action stop = () => t.Cancel(); Func<bool> run = () => { if (Kept.Count >= 0) { return false; } stop(); return true; }; _ = run(); clock.RunTimersTo(0); return S.Hold(0); });
+        Cell.Loop<int>().WithoutCaptures(l => { R4ApiStepClock clock = new(); SodaFlow.Time.ITimerHandle t = clock.SetTimer(0, () => Kept.Add(l.Sample())); Action stop = () => t.Cancel(); Func<bool> run = () => { if (Kept.Count >= 0) { return false; } stop(); return true; }; _ = run(); clock.RunTimersTo(0); return S.Hold(0); });
 
     // S14768. A lambda cancels the timer. The block calls it in a try block after a call that throws. The finally block runs the timers, thus the callback samples.
     public static Cell<int> Ab367CancelInALambdaAfterAThrowInATry() =>
-        Cell.Loop<int>().WithoutCaptures(l => { R4ApiStepClock clock = new(); SodaFlow.Time.ITimer t = clock.SetTimer(0, () => Kept.Add(l.Sample())); Action stop = () => t.Cancel(); try { Ab364Fail(); stop(); } finally { clock.RunTimersTo(0); } return S.Hold(0); });
+        Cell.Loop<int>().WithoutCaptures(l => { R4ApiStepClock clock = new(); SodaFlow.Time.ITimerHandle t = clock.SetTimer(0, () => Kept.Add(l.Sample())); Action stop = () => t.Cancel(); try { Ab364Fail(); stop(); } finally { clock.RunTimersTo(0); } return S.Hold(0); });
 
     // S14776. The same, with the Cancel in a method that the block calls.
     public static Cell<int> R6FuTimerCancelledInACallee() =>
-        Cell.Loop<int>().WithoutCaptures(l => { R5ApiStepClock clock = new(); SodaFlow.Time.ITimer t = clock.SetTimer(0, () => Kept.Add(l.Sample())); R6FuCancel(t); clock.RunTimersTo(0); return S.Hold(0); });
+        Cell.Loop<int>().WithoutCaptures(l => { R5ApiStepClock clock = new(); SodaFlow.Time.ITimerHandle t = clock.SetTimer(0, () => Kept.Add(l.Sample())); R6FuCancel(t); clock.RunTimersTo(0); return S.Hold(0); });
 
     // S14777. A method of this code cancels the timer that it gets. Thus, RunTimersTo runs no callback.
     public static Cell<int> R6PathCancelInAHelper() =>
-        Cell.Loop<int>().WithoutCaptures(l => { R4ApiStepClock clock = new(); SodaFlow.Time.ITimer t = clock.SetTimer(0, () => Kept.Add(l.Sample())); R6PathCancel(t); clock.RunTimersTo(0); return S.Hold(0); });
+        Cell.Loop<int>().WithoutCaptures(l => { R4ApiStepClock clock = new(); SodaFlow.Time.ITimerHandle t = clock.SetTimer(0, () => Kept.Add(l.Sample())); R6PathCancel(t); clock.RunTimersTo(0); return S.Hold(0); });
 
     // S14778. A helper cancels a timer before the clock runs the timers.
     public static Cell<int> R6ApiCancelInAHelper() =>
-        Cell.Loop<int>().WithoutCaptures(l => { R5ApiStepClock clock = new(); SodaFlow.Time.ITimer t = clock.SetTimer(0, () => Kept.Add(l.Sample())); R6ApiCancel(t); clock.RunTimersTo(0); return S.Hold(0); });
+        Cell.Loop<int>().WithoutCaptures(l => { R5ApiStepClock clock = new(); SodaFlow.Time.ITimerHandle t = clock.SetTimer(0, () => Kept.Add(l.Sample())); R6ApiCancel(t); clock.RunTimersTo(0); return S.Hold(0); });
 
     // S14779. The block cancels a timer in a list before the clock runs the timers.
     public static Cell<int> R6ApiCancelOfATimerInAList() =>
-        Cell.Loop<int>().WithoutCaptures(l => { R5ApiStepClock clock = new(); List<SodaFlow.Time.ITimer> timers = [clock.SetTimer(0, () => Kept.Add(l.Sample()))]; timers[0].Cancel(); clock.RunTimersTo(0); return S.Hold(0); });
+        Cell.Loop<int>().WithoutCaptures(l => { R5ApiStepClock clock = new(); List<SodaFlow.Time.ITimerHandle> timers = [clock.SetTimer(0, () => Kept.Add(l.Sample()))]; timers[0].Cancel(); clock.RunTimersTo(0); return S.Hold(0); });
 
     // S14780. A local of a timer from a list cancels it before the clock runs the timers.
     public static Cell<int> R6ApiCancelOfALocalFromAList() =>
-        Cell.Loop<int>().WithoutCaptures(l => { R5ApiStepClock clock = new(); List<SodaFlow.Time.ITimer> timers = [clock.SetTimer(0, () => Kept.Add(l.Sample()))]; SodaFlow.Time.ITimer t = timers[0]; t.Cancel(); clock.RunTimersTo(0); return S.Hold(0); });
+        Cell.Loop<int>().WithoutCaptures(l => { R5ApiStepClock clock = new(); List<SodaFlow.Time.ITimerHandle> timers = [clock.SetTimer(0, () => Kept.Add(l.Sample()))]; SodaFlow.Time.ITimerHandle t = timers[0]; t.Cancel(); clock.RunTimersTo(0); return S.Hold(0); });
 
     // S14781. A local is one of two timers. The block cancels it, and the timer that it does not name samples at RunTimersTo.
     public static Cell<int> Ab434CancelOfOneOfTwoTimers() =>
-        Cell.Loop<int>().WithoutCaptures(l => { R4ApiStepClock clock = new(); SodaFlow.Time.ITimer a = clock.SetTimer(0, () => Kept.Add(l.Sample())); SodaFlow.Time.ITimer b = clock.SetTimer(0, () => Kept.Add(0)); SodaFlow.Time.ITimer t = Kept.Count < 0 ? a : b; t.Cancel(); clock.RunTimersTo(0); return S.Hold(0); });
+        Cell.Loop<int>().WithoutCaptures(l => { R4ApiStepClock clock = new(); SodaFlow.Time.ITimerHandle a = clock.SetTimer(0, () => Kept.Add(l.Sample())); SodaFlow.Time.ITimerHandle b = clock.SetTimer(0, () => Kept.Add(0)); SodaFlow.Time.ITimerHandle t = Kept.Count < 0 ? a : b; t.Cancel(); clock.RunTimersTo(0); return S.Hold(0); });
 
     // S14782. A loop sets a timer in each of two turns, and a local keeps the last one. The block cancels it, and the timer of the first turn samples at RunTimersTo.
     public static Cell<int> Ab434CancelOfTheTimerOfTheLastTurn() =>
-        Cell.Loop<int>().WithoutCaptures(l => { R4ApiStepClock clock = new(); SodaFlow.Time.ITimer? t = null; for (int i = 0; i < 2; i++) { t = clock.SetTimer(0, () => Kept.Add(l.Sample())); } t!.Cancel(); clock.RunTimersTo(0); return S.Hold(0); });
+        Cell.Loop<int>().WithoutCaptures(l => { R4ApiStepClock clock = new(); SodaFlow.Time.ITimerHandle? t = null; for (int i = 0; i < 2; i++) { t = clock.SetTimer(0, () => Kept.Add(l.Sample())); } t!.Cancel(); clock.RunTimersTo(0); return S.Hold(0); });
 
     // S14783. A local is a timer or null, and it is null at run time. The block cancels it only when it is not null, thus the timer samples at RunTimersTo.
     public static Cell<int> Ab434CancelOfANullableTimerUnderATest() =>
-        Cell.Loop<int>().WithoutCaptures(l => { R4ApiStepClock clock = new(); SodaFlow.Time.ITimer a = clock.SetTimer(0, () => Kept.Add(l.Sample())); SodaFlow.Time.ITimer? t = Kept.Count < 0 ? a : null; if (t != null) { t.Cancel(); } clock.RunTimersTo(0); return S.Hold(0); });
+        Cell.Loop<int>().WithoutCaptures(l => { R4ApiStepClock clock = new(); SodaFlow.Time.ITimerHandle a = clock.SetTimer(0, () => Kept.Add(l.Sample())); SodaFlow.Time.ITimerHandle? t = Kept.Count < 0 ? a : null; if (t != null) { t.Cancel(); } clock.RunTimersTo(0); return S.Hold(0); });
 
     // S14784. A map function calls an extension method of this code on its parameter. The method samples a static field that the block sets pending after the build.
     public static Cell<int> R6SmpMapExtensionOnTheParameterReadsAStaticSetAfter() =>
@@ -69151,12 +69151,12 @@ public static class Shapes
 
         public void Stop() { }
 
-        public SodaFlow.Time.ITimer SetTimer(double time, Action callback) => new DvVmNoTimer();
+        public SodaFlow.Time.ITimerHandle SetTimer(double time, Action callback) => new DvVmNoTimer();
 
         public void RunTimersTo(double now) { }
     }
 
-    public sealed class DvVmNoTimer : SodaFlow.Time.ITimer
+    public sealed class DvVmNoTimer : SodaFlow.Time.ITimerHandle
     {
         public void Cancel() { }
 
@@ -71456,7 +71456,7 @@ public static class Shapes
         {
         }
 
-        public SodaFlow.Time.ITimer SetTimer(int time, Action callback)
+        public SodaFlow.Time.ITimerHandle SetTimer(int time, Action callback)
         {
             Ag89Timer timer = new();
             this.timers.Add((time, callback, timer));
@@ -71477,7 +71477,7 @@ public static class Shapes
         }
     }
 
-    public sealed class Ag89Timer : SodaFlow.Time.ITimer
+    public sealed class Ag89Timer : SodaFlow.Time.ITimerHandle
     {
         public bool Canceled { get; private set; }
 
@@ -73961,7 +73961,7 @@ public static class Shapes
         {
         }
 
-        public SodaFlow.Time.ITimer SetTimer(int time, Action callback) => new R4ApiTimer();
+        public SodaFlow.Time.ITimerHandle SetTimer(int time, Action callback) => new R4ApiTimer();
 
         public void RunTimersTo(int now)
         {
@@ -73981,7 +73981,7 @@ public static class Shapes
 
         public void Stop() => Kept.Add(this.share.Sample());
 
-        public SodaFlow.Time.ITimer SetTimer(int time, Action callback) => new R4ApiTimer();
+        public SodaFlow.Time.ITimerHandle SetTimer(int time, Action callback) => new R4ApiTimer();
 
         public void RunTimersTo(int now)
         {
@@ -74003,14 +74003,14 @@ public static class Shapes
         {
         }
 
-        public SodaFlow.Time.ITimer SetTimer(int time, Action callback) => new R4ApiTimer();
+        public SodaFlow.Time.ITimerHandle SetTimer(int time, Action callback) => new R4ApiTimer();
 
         public void RunTimersTo(int now)
         {
         }
     }
 
-    public sealed class R4ApiTimer : SodaFlow.Time.ITimer
+    public sealed class R4ApiTimer : SodaFlow.Time.ITimerHandle
     {
         public void Cancel()
         {
@@ -76813,7 +76813,7 @@ public static class Shapes
         {
         }
 
-        public SodaFlow.Time.ITimer SetTimer(int time, Action callback) => new R4ApiTimer();
+        public SodaFlow.Time.ITimerHandle SetTimer(int time, Action callback) => new R4ApiTimer();
 
         public void RunTimersTo(int now)
         {
@@ -85690,7 +85690,7 @@ public static class Shapes
     private static void R6FuRunTimers(R5ApiStepClock clock) => clock.RunTimersTo(0);
 
     private static Delegate[] R6FuInvocationList = [];
-    private static void R6FuCancel(SodaFlow.Time.ITimer t) => t.Cancel();
+    private static void R6FuCancel(SodaFlow.Time.ITimerHandle t) => t.Cancel();
 
     public sealed class R6FuLocalSetInABranch
     {
@@ -86128,7 +86128,7 @@ public static class Shapes
     private static void R6PathSetTimer(R4ApiStepClock clock, Cell<int> share) =>
         clock.SetTimer(0, () => Kept.Add(share.Sample()));
 
-    private static void R6PathCancel(SodaFlow.Time.ITimer timer) => timer.Cancel();
+    private static void R6PathCancel(SodaFlow.Time.ITimerHandle timer) => timer.Cancel();
 
     private static void R6PathDispose(IDisposable d) => d.Dispose();
 
@@ -86322,7 +86322,7 @@ public static class Shapes
     private static Task<MapAsyncResult<Cell<int>>> R6ApiPass(Cell<int> value, ResultFactory<Cell<int>> results, CancellationToken token) =>
         Task.FromResult(results.FromValue(value));
 
-    private static void R6ApiCancel(SodaFlow.Time.ITimer timer) => timer.Cancel();
+    private static void R6ApiCancel(SodaFlow.Time.ITimerHandle timer) => timer.Cancel();
 
     public sealed class R6ApiTimersHolder(ITimerSystem<int> timers)
     {
@@ -86335,7 +86335,7 @@ public static class Shapes
 
     public sealed record R6ApiTitledPair(Titled A, Titled B);
 
-    private static void R6ApiKeep(SodaFlow.Time.ITimer timer) => Kept.Add(timer);
+    private static void R6ApiKeep(SodaFlow.Time.ITimerHandle timer) => Kept.Add(timer);
 
     public sealed class R6ApiTwoStjBoxes(R6ApiStjBox first, R6ApiStjBox second)
     {

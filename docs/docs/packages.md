@@ -77,11 +77,11 @@ WPF and Avalonia can bind to a SodaFlow graph without either side knowing about 
 
 Every bindable comes from an `IBindableFactory`, which holds the scheduler that all of them use.
 
-| You have | You call (C# / F#) | You bind to |
+| You have | You call (C# and F#) | You bind to |
 | --- | --- | --- |
-| `Cell<T>` | `CreateOneWay` / `ToOneWay` | `IOneWayBindableValue<T>` — read-only |
-| `CellSink<T>`, or a `Cell<T>` plus a `StreamSink<T>` | `CreateTwoWay` / `ToTwoWay` | `ITwoWayBindableValue<T>` — reads and writes |
-| `StreamSink<T>` | `CreateBindableAction` / `ToBindableAction` | `IBindableAction` — an `ICommand` |
+| `Cell<T>` | `CreateOneWay` | `IOneWayBindableValue<T>` — read-only |
+| `CellSink<T>`, or a `Cell<T>` plus a `StreamSink<T>` | `CreateTwoWay` | `ITwoWayBindableValue<T>` — reads and writes |
+| `StreamSink<T>` | `CreateBindableAction` | `IBindableAction` — an `ICommand` |
 
 Bind to `SomeProperty.Value`, not `SomeProperty`: a bindable value is an object whose `Value`
 changes, not the value itself. Bindable actions are the exception, being `ICommand`

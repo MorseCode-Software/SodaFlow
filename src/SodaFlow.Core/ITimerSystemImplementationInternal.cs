@@ -7,10 +7,11 @@ namespace SodaFlow;
 ///     <see cref="TimerSystemInternal{T,TTimer}" /> uses.
 /// </summary>
 /// <remarks>
-///     Each language package has its own public <c>ITimerSystemImplementation</c>,
-///     with its own function types and its own <c>ITimer</c>. Core cannot name
-///     these types. Thus, each package gives an object that passes these members
-///     to its public interface.
+///     Each language package has its own public
+///     <c>ITimerSystemImplementation</c>, with its own function types and its
+///     own <c>ITimerHandle</c>. Core cannot name these types. Thus, each
+///     package gives an object that passes these members to its public
+///     interface.
 /// </remarks>
 /// <typeparam name="T">The type used to express a point in time.</typeparam>
 /// <typeparam name="TTimer">The type of the handle that cancels a timer.</typeparam>

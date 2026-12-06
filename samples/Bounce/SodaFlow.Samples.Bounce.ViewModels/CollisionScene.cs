@@ -4,6 +4,10 @@ using System.Linq;
 using SodaFlow.Functional;
 using SodaFlow.Time;
 
+// ReSharper disable ArgumentsStyleNamedExpression - this file gives some arguments by position on purpose.
+// SodaFlow 5.0.1, which this sample pins, and the release after it give those parameters different names, and
+// an argument with no name compiles against the two.
+
 namespace SodaFlow.Samples.Bounce.ViewModels;
 
 /// <summary>
@@ -186,13 +190,13 @@ internal sealed class CollisionScene : IScene
                             timers
                                 .At(nextEvent)
                                 .Snapshot(
-                                    c1: bodies,
-                                    c2: restitution,
+                                    bodies,
+                                    restitution,
                                     f: static IReadOnlyList<Body> (time, w, e) =>
                                         Step(world: w, time: time, restitution: e));
 
                         return restarts
-                            .Snapshot(b: timers.Time, f: static IReadOnlyList<Body> (_, time) => Initial(time))
+                            .Snapshot(timers.Time, f: static IReadOnlyList<Body> (_, time) => Initial(time))
                             .OrElse(stepped)
                             .Hold(Initial(now));
                     });

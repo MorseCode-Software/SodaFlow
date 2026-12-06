@@ -32,7 +32,7 @@ BREAKING: Cell<T> derives from Behavior<T>. A cell is now the behavior that it h
 is expected. A behavior that an operation derives is still not a cell, even when a cell feeds it, so a cast cannot
 recover the steps of a value whose type says it is continuous. LoopedCell<T> is a Cell<T> and no longer holds a
 LoopedBehavior<T>. Behavior<T> loses three protected members, ValueProperty, UsingInitialValue, and
-UseInitialValueAgain, which nothing outside the library could reach, because its constructors are internal.
+NotUsingInitialValue, which nothing outside the library could reach, because its constructors are internal.
 
 Changed: a derived stream or cell that nothing observes disconnects from its inputs, so a send no longer reaches it. On
 streams, this covers Map, Filter, FilterSome, Choose, Snapshot, and the merges. It also covers maps and lifts of cells
@@ -41,11 +41,12 @@ of the first transaction in which one of its inputs fires, and the nodes below i
 disconnect with it. A listener that comes back before then finds it connected, and a later listener connects it again in
 the transaction of the listen, with the value of that moment. While a derived cell is disconnected, a sample computes
 its value from its inputs, once for each change of those inputs. So the function given to Map, Lift, or a switch on a
-cell that nothing observes runs when the value is read, and not on each update; a pure function cannot tell the
-difference. Hold, Accum, Collect, Once, SnapshotLatest, and the updates of a sink stay connected. On .NET 10, a send
-into a cell with a hundred maps that were listened to and released went from 25.6 µs and 56,288 bytes to 175 ns and 536
-bytes. The case that disconnects a map and connects it again each time, a send into its source before each bind and
-unbind, went from 731 to 910 ns.
+cell that nothing observes runs when the value is read, and not on each update. A function that throws for some input
+then throws from the read or the listen, and not from the send that changed the input, and that send commits; give such
+a function a result for every input, such as a Maybe. Hold, Accum, Collect, Once, SnapshotLatest, and the updates of a
+sink stay connected. On .NET 10, a send into a cell with a hundred maps that were listened to and released went from
+25.6 µs and 56,288 bytes to 175 ns and 536 bytes. The case that disconnects a map and connects it again each time, a
+send into its source before each bind and unbind, went from 731 to 910 ns.
 
 Changed: a looped behavior sampled before its loop closes throws an InvalidOperationException whose message names
 LoopedBehavior, where it named BehaviorLoop, which the C# package removes in this release.
@@ -97,12 +98,6 @@ initial value one time.
 Added: DependencyCycleException, an InvalidOperationException, is what a loop that closes on itself without a delay
 throws, where before it threw a bare System.Exception with the same message, which a caller could not catch apart from
 anything else. The message is unchanged. Nothing in the library throws a bare Exception any more.
-
-Added: UtcClockTimerSystem, a timer system over DateTime.UtcNow, and a constructor on SystemClockTimerSystem that takes
-the clock as a Func<DateTime>; the existing constructor still reads DateTime.Now. SystemClockTimerSystem counts in local
-time, which moves with the machine's clock: a timer set five minutes ahead across the autumn daylight saving change
-waited sixty-five, one set across the spring change fired an hour early, and Time stepped back an hour. UTC does not
-move, so a wait or a deadline belongs on the UTC one, and the local one is for a time a screen shows.
 
 Building a graph costs less. A node in a chain, a link, a hold, a map or a lift of a cell, a switch, and a constant each
 take fewer objects, and a stream with no attached listener takes no weak handle and no registry slot. Each step was
@@ -221,10 +216,12 @@ again after each round, so a chain of posts inside each lap of a chain of splits
 kind.
 
 Fixed: no transaction gets the id zero, which also marks an input slot of a merge, lift, apply, or snapshot that holds
-no value for the current transaction. The 64-bit count of ids wraps without an exception, so after 2^64 transactions a
-root transaction or an element of a split took zero and read every empty slot as filled: a merge of two types reported a
-default value for the input that did not fire. The count now skips zero, at the cost of one comparison per id. At one id
-per nanosecond, the count takes about 585 years to get there.
+no value for the current transaction. The 64-bit count of ids wrapped without an exception, so after 2^64 transactions
+a root transaction or an element of a split took zero and read every empty slot as filled: a merge of two types reported
+a default value for the input that did not fire. Ids now start at one and are never zero. The count stops at
+long.MaxValue, about 292 years at one id per nanosecond, and a transaction after that throws InvalidOperationException.
+It stops rather than wraps because a disconnected derived cell compares ids by size, as the versions of the values it
+keeps, and a count that went back to a small id would keep stale values with no error.
 
 Added, for the two language packages: a one-shot listener that gives the outcome of the transaction of its firing, which
 ListenOnceAsync and listenOnceAsync now use. It gives the value once that transaction has committed, and the exception

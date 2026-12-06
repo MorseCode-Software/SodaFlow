@@ -2,6 +2,10 @@
 using SodaFlow.Functional;
 using SodaFlow.Time;
 
+// ReSharper disable ArgumentsStyleNamedExpression - this file gives some arguments by position on purpose.
+// SodaFlow 5.0.1, which this sample pins, and the release after it give those parameters different names, and
+// an argument with no name compiles against the two.
+
 namespace SodaFlow.Samples.Bounce.ViewModels;
 
 /// <summary>
@@ -50,7 +54,7 @@ internal sealed class GrabScene : IInteractiveScene
         {
             double now = timers.Time.Sample();
 
-            Stream<double> restarted = restarts.Snapshot(b: timers.Time, f: static (_, time) => time);
+            Stream<double> restarted = restarts.Snapshot(timers.Time, f: static (_, time) => time);
 
             CellSink<Maybe<int>> held = Cell.CreateSink(Maybe<int>.None);
             CellSink<Point> pointer = Cell.CreateSink(new Point(X: 0.0, Y: 0.0));
@@ -61,7 +65,7 @@ internal sealed class GrabScene : IInteractiveScene
             Cell<PointerTrail> trail =
                 pointer
                     .Updates()
-                    .Snapshot(b: timers.Time, f: static (p, time) => p with { Time = time })
+                    .Snapshot(timers.Time, f: static (p, time) => p with { Time = time })
                     .Accum(
                         initialState: PointerTrail.Empty,
                         f: static (p, previous) => previous.Add(time: p.Time, x: p.X, y: p.Y));
@@ -71,9 +75,9 @@ internal sealed class GrabScene : IInteractiveScene
             // transaction that reports it.
             Stream<Throw> thrown =
                 released
-                    .Snapshot(c1: held, c2: trail, f: static (_, index, t) => new Grabbed(Index: index, Trail: t))
+                    .Snapshot(held, trail, f: static (_, index, t) => new Grabbed(Index: index, Trail: t))
                     .Snapshot(
-                        b: timers.Time,
+                        timers.Time,
                         f: static (grabbed, time) =>
                             grabbed.Index.Match(
                                 onSome: index => Maybe.Some(new Throw(Index: index, Trail: grabbed.Trail, Time: time)),

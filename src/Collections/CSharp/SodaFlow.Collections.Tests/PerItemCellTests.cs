@@ -203,7 +203,7 @@ public sealed class PerItemCellTests
         IListener b =
             identityCell
                 .Lift(
-                    c2: stateCell,
+                    cell2: stateCell,
                     f: static (identity, state) =>
                         identity.Match(
                             onSome: i =>

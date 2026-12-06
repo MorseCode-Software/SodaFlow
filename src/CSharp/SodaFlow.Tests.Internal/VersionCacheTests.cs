@@ -31,7 +31,7 @@ public sealed class VersionCacheTests
         for (int i = 0; i < 32; i++)
         {
             x = x.Lift(
-                c2: x,
+                cell2: x,
                 f: (a, b) =>
                 {
                     Interlocked.Increment(ref calls.Value);
@@ -69,7 +69,7 @@ public sealed class VersionCacheTests
 
         for (int i = 0; i < 46; i++)
         {
-            Cell<long> next = previous.Lift(c2: x, f: static (a, b) => a + b);
+            Cell<long> next = previous.Lift(cell2: x, f: static (a, b) => a + b);
             previous = x;
             x = next;
         }
@@ -93,7 +93,7 @@ public sealed class VersionCacheTests
     {
         CellSink<int> sourceCellSink = Cell.CreateSink(1);
         Cell<int> doubled = sourceCellSink.Map(static v => v * 2);
-        Cell<int> sum = doubled.Lift(c2: sourceCellSink, f: static (a, b) => a + b);
+        Cell<int> sum = doubled.Lift(cell2: sourceCellSink, f: static (a, b) => a + b);
 
         sourceCellSink.Send(2);
         int before = sum.Sample();
