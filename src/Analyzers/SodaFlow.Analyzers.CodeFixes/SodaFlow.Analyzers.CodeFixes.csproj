@@ -25,6 +25,15 @@
     </PropertyGroup>
 
     <!--
+        The tag prefix of the SodaFlow package, because this dll ships in that package. Thus, the dll
+        gets the version of each release of SodaFlow. Directory.Build.targets says why the assembly
+        version must change in each release.
+    -->
+    <PropertyGroup>
+        <MinVerTagPrefix>sodaflow-</MinVerTagPrefix>
+    </PropertyGroup>
+
+    <!--
         The IDE supplies these assemblies. 4.8 is the floor of the analyzer, for the reason its
         project gives. PrivateAssets keeps Roslyn out of every package that references this project.
     -->

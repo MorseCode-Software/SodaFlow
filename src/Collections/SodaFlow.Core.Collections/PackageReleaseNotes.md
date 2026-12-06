@@ -1,11 +1,12 @@
 3.0.0
 
-Requires SodaFlow.Core 6.x, which ships in the same release. The major version is for that move: a consumer
-that moves to this version moves to that SodaFlow.Core, whose SampleLazy and HoldLazy changed shape. In that
-release, a per-key cell made during a transaction that then fails no longer keeps an item from the snapshot the
-failure discarded, which the cache of per-key cells made visible: the cell stayed cached, and each later reader saw
-the phantom item until that key changed again. The seed of the root snapshot now builds its state inside the function
-that SodaFlow can run again after such a failure.
+Requires SodaFlow.Core 6.x, which ships in the same release.
+
+The major version is for that move: a consumer that moves to this version moves to that SodaFlow.Core, whose SampleLazy
+and HoldLazy changed shape. In that release, a per-key cell made during a transaction that then fails no longer keeps an
+item from the snapshot the failure discarded, which the cache of per-key cells made visible: the cell stayed cached, and
+each later reader saw the phantom item until that key changed again. The seed of the root snapshot now builds its state
+inside the function that SodaFlow can run again after such a failure.
 
 BREAKING: an order that is given no comparer compares a string by ordinal, with StringComparer.Ordinal, where it used
 Comparer<string>.Default, which reads the culture of the calling thread at each call. This holds for the sort value and
@@ -45,6 +46,10 @@ keys one, as "a" and "A" are under StringComparer.OrdinalIgnoreCase; before, the
 The check for two adds comes before the check for a key already in the store, so a remove and two adds of a key in the
 store now report the two adds and not that the key already exists.
 
+BREAKING: ReactiveCollection.Create, the form that takes the key from the identity, names its initial contents
+initialItems, as the selector form does, where it named them initialEntries. A call that gives the argument by name must
+use initialItems.
+
 Fixed: under a key comparer that makes several spellings one key, such as StringComparer.OrdinalIgnoreCase, an update or
 a removal that named a key in a spelling other than the one its item arrived with carried the spelling of the edit. The
 identity map kept the spelling of the arrival, but the state map, the item change, the operations of each view, and the
@@ -77,10 +82,10 @@ with its own node chain and subscription; both were correct, but the sharing the
 the spellings. One key now gives one cell, on the collection and on each view of it.
 
 Added: ReactiveCollection.Create, the form that takes the key from an identity that implements IIdentity<TKey>, has an
-overload with an IEqualityComparer<TKey> before the initial entries. The selector forms already had one; the identity
+overload with an IEqualityComparer<TKey> before the initial items. The selector forms already had one; the identity
 form had the default comparer only, so an identity that carries its own key forced strict equality on it.
 
-Added: the same identity form has two overloads that take the initial entries as a Cell<IEnumerable<Item<TIdentity,
+Added: the same identity form has two overloads that take the initial items as a Cell<IEnumerable<Item<TIdentity,
 TState>>>, with and without a comparer, as the selector form already did. The transaction that builds the collection
 samples the cell at its close.
 
@@ -202,6 +207,11 @@ Fixed: each dependency on a package of this repository now ends its range before
 in [6.0.0, 7.0.0-0), where it ended at the next major, as in [6.0.0, 7.0.0). NuGet sorts a prerelease such as 7.0.0-rc.1
 before 7.0.0, so the old range let a restore take a prerelease of the next major with no warning. Such a restore now
 gives NU1608, as a restore of the next major itself does.
+
+Changed: on a view, TryGetValue of Identities and TryGetState of States give the default value for a key that is out of
+the view, with false. They gave the value from the store, with false. A caller that reads the value only after true sees
+no change. The XMLDoc of CollectionViewChange and the page on reactive collections now say that on a view, Before and
+After hold the items of that view, and the delta helper on that page counts a key that is on one side only.
 
 2.0.0
 

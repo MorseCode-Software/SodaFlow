@@ -469,7 +469,8 @@ let mapAsyncWithInputConverterAndCancelMatchingComparer
 ///     Queued item does not make it true. It updates with no glitch, in the transaction of the
 ///     event that changes it. <c>Items</c> gives each tracked value with its status.
 ///     <c>Execute</c> puts one value in, for an operation that drives a second pipeline. A
-///     disposal of it stops the pipeline.
+///     disposal of it stops the pipeline. Keep it. When no code holds it, the next garbage
+///     collection stops the pipeline.
 /// </returns>
 let mapAsync
     (results: StreamSink<'TResult>)
@@ -532,7 +533,8 @@ let mapAsync
 /// <param name="source">The stream of inputs.</param>
 /// <returns>
 ///     An <c>AsyncMapStatus&lt;'TInput, 'TResult&gt;</c> that gives the Queued items, the Running
-///     items, and <c>Execute</c>. A disposal of it stops the pipeline.
+///     items, and <c>Execute</c>. A disposal of it stops the pipeline. Keep it. When no code
+///     holds it, the next garbage collection stops the pipeline.
 /// </returns>
 let mapAsyncWithInputConverter
     (results: StreamSink<'TResult>)

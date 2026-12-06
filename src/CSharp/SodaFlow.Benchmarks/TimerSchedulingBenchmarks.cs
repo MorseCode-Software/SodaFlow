@@ -45,7 +45,7 @@ public class TimerSchedulingBenchmarks
     // cannot reach the waiting timers in any run.
     private const double WaitingFrom = 1_000_000;
 
-    private readonly List<ITimer> waiting = [];
+    private readonly List<ITimerHandle> waiting = [];
 
     private Clock clock = new();
 
@@ -89,7 +89,7 @@ public class TimerSchedulingBenchmarks
     [GlobalCleanup]
     public void Cleanup()
     {
-        foreach (ITimer timer in this.waiting)
+        foreach (ITimerHandle timer in this.waiting)
         {
             timer.Cancel();
         }

@@ -14,7 +14,7 @@ namespace SodaFlow.Bindable.ObjectModel;
 /// </summary>
 [PublicAPI]
 // ReSharper disable once InheritdocConsiderUsage
-public class BindableFactory : IBindableFactory
+public sealed class BindableFactory : IBindableFactory
 {
     private readonly IBindingScheduler bindingScheduler;
 
@@ -35,24 +35,84 @@ public class BindableFactory : IBindableFactory
         this.bindingScheduler = bindingScheduler ?? throw new ArgumentNullException(nameof(bindingScheduler));
 
     /// <inheritdoc />
-    public IOneWayBindableValue<T> CreateOneWay<T>(Cell<T> cell, IEqualityComparer<T>? comparer = null) =>
-        cell.ToOneWayImpl(scheduler: this.bindingScheduler, comparer: comparer);
+    public IOneWayBindableValue<T> CreateOneWay<T>(Cell<T> cell) =>
+        cell.ToOneWayImpl(scheduler: this.bindingScheduler, comparer: null);
+
+    /// <inheritdoc />
+    public IOneWayBindableValue<T> CreateOneWay<T>(Cell<T> cell, IEqualityComparer<T> comparer) =>
+        cell.ToOneWayImpl(scheduler: this.bindingScheduler, comparer: RequireComparer(comparer));
+
+    /// <inheritdoc />
+    public ITwoWayBindableValue<T> CreateTwoWay<T>(Cell<T> cell, StreamSink<T> editsStreamSink) =>
+        cell.ToTwoWayImpl(editsStreamSink: editsStreamSink, scheduler: this.bindingScheduler, comparer: null);
 
     /// <inheritdoc />
     public ITwoWayBindableValue<T> CreateTwoWay<T>(
         Cell<T> cell,
         StreamSink<T> editsStreamSink,
-        IEqualityComparer<T>? comparer = null) =>
-        cell.ToTwoWayImpl(editsStreamSink: editsStreamSink, scheduler: this.bindingScheduler, comparer: comparer);
+        IEqualityComparer<T> comparer) =>
+        cell.ToTwoWayImpl(
+            editsStreamSink: editsStreamSink,
+            scheduler: this.bindingScheduler,
+            comparer: RequireComparer(comparer));
 
     /// <inheritdoc />
-    public ITwoWayBindableValue<T> CreateTwoWay<T>(CellSink<T> sink, IEqualityComparer<T>? comparer = null) =>
-        sink.ToTwoWayImpl(scheduler: this.bindingScheduler, comparer: comparer);
+    public ITwoWayBindableValue<T> CreateTwoWay<T>(CellSink<T> sink) =>
+        sink.ToTwoWayImpl(scheduler: this.bindingScheduler, comparer: null);
 
     /// <inheritdoc />
-    public IBindableAction<T> CreateBindableAction<T>(
+    public ITwoWayBindableValue<T> CreateTwoWay<T>(CellSink<T> sink, IEqualityComparer<T> comparer) =>
+        sink.ToTwoWayImpl(scheduler: this.bindingScheduler, comparer: RequireComparer(comparer));
+
+    /// <inheritdoc />
+    public IBindableAction<T> CreateBindableAction<T>(StreamSink<T> firingsStreamSink)
+        where T : notnull =>
+        this.CreateGenericBindableAction(firingsStreamSink: firingsStreamSink, isEnabledCell: null);
+
+    /// <inheritdoc />
+    public IBindableAction<T> CreateBindableAction<T>(StreamSink<T> firingsStreamSink, Cell<bool> isEnabledCell)
+        where T : notnull =>
+        this.CreateGenericBindableAction(
+            firingsStreamSink: firingsStreamSink,
+            isEnabledCell: RequireIsEnabledCell(isEnabledCell));
+
+    /// <inheritdoc />
+    public IBindableAction CreateBindableAction(StreamSink<Unit> firingsStreamSink) =>
+        new BindableActions.BindableAction(
+            firingsStreamSink: firingsStreamSink,
+            isEnabledCell: null,
+            scheduler: this.bindingScheduler);
+
+    /// <inheritdoc />
+    public IBindableAction CreateBindableAction(StreamSink<Unit> firingsStreamSink, Cell<bool> isEnabledCell) =>
+        new BindableActions.BindableAction(
+            firingsStreamSink: firingsStreamSink,
+            isEnabledCell: RequireIsEnabledCell(isEnabledCell),
+            scheduler: this.bindingScheduler);
+
+    /// <inheritdoc />
+    public IBindableAction<Maybe<T>> CreateBindableAction<T>(StreamSink<Maybe<T>> firingsStreamSink)
+        where T : notnull =>
+        new BindableActions.BindableMaybeAction<T>(
+            firingsStreamSink: firingsStreamSink,
+            isEnabledCell: null,
+            scheduler: this.bindingScheduler);
+
+    /// <inheritdoc />
+    public IBindableAction<Maybe<T>> CreateBindableAction<T>(
+        StreamSink<Maybe<T>> firingsStreamSink,
+        Cell<bool> isEnabledCell)
+        where T : notnull =>
+        new BindableActions.BindableMaybeAction<T>(
+            firingsStreamSink: firingsStreamSink,
+            isEnabledCell: RequireIsEnabledCell(isEnabledCell),
+            scheduler: this.bindingScheduler);
+
+    // The two generic members of CreateBindableAction come here. A null cell makes a command that is
+    // always available, as the member without a cell requires.
+    private IBindableAction<T> CreateGenericBindableAction<T>(
         StreamSink<T> firingsStreamSink,
-        Cell<bool>? isEnabledCell = null)
+        Cell<bool>? isEnabledCell)
         where T : notnull
     {
         // The compiler selects a different overload for a sink of Unit or of a Maybe when it knows
@@ -88,20 +148,12 @@ public class BindableFactory : IBindableFactory
         return firingsStreamSink.ToBindableActionImpl(scheduler: this.bindingScheduler, isEnabledCell: isEnabledCell);
     }
 
-    /// <inheritdoc />
-    public IBindableAction CreateBindableAction(StreamSink<Unit> firingsStreamSink, Cell<bool>? isEnabledCell = null) =>
-        new BindableActions.BindableAction(
-            firingsStreamSink: firingsStreamSink,
-            isEnabledCell: isEnabledCell,
-            scheduler: this.bindingScheduler);
+    // The members without the argument give null to the implementation, and the implementation uses
+    // its default for null. Thus, a member that requires the argument throws for null. Otherwise, a
+    // caller that ignores the annotations and gives null gets the default with no error.
+    private static IEqualityComparer<T> RequireComparer<T>(IEqualityComparer<T> comparer) =>
+        comparer ?? throw new ArgumentNullException(nameof(comparer));
 
-    /// <inheritdoc />
-    public IBindableAction<Maybe<T>> CreateBindableAction<T>(
-        StreamSink<Maybe<T>> firingsStreamSink,
-        Cell<bool>? isEnabledCell = null)
-        where T : notnull =>
-        new BindableActions.BindableMaybeAction<T>(
-            firingsStreamSink: firingsStreamSink,
-            isEnabledCell: isEnabledCell,
-            scheduler: this.bindingScheduler);
+    private static Cell<bool> RequireIsEnabledCell(Cell<bool> isEnabledCell) =>
+        isEnabledCell ?? throw new ArgumentNullException(nameof(isEnabledCell));
 }

@@ -557,9 +557,8 @@ public sealed class MapAsyncImplTests
     ///     it. This sequence stopped the process. The branch in
     ///     <c>PromoteAndLaunch</c> for an item that a cancellation removed ended it in
     ///     the transaction that processes the admission. That end opened a transaction
-    ///     of its own, and the <c>Send</c> in it threw
-    ///     <c>InvalidOperationException("Send may not be called inside a callback.")</c>
-    ///     .
+    ///     of its own, and the <c>Send</c> in it threw the
+    ///     <c>InvalidOperationException</c> for a send in a callback.
     ///     <c>EndItem</c> defers each end where a transaction is open, and one
     ///     <c>Flush</c> after that transaction gives them to the strategy where a
     ///     <c>Send</c> is legal. This test fails without that.

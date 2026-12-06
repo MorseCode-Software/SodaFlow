@@ -325,6 +325,7 @@ internal static class OperatorTable
             "Contains",
             "ContainsKey",
             "Count",
+            "Current",
             "Empty",
             "FromIndex",
             "GetEnumerator",
@@ -338,6 +339,7 @@ internal static class OperatorTable
             "Key",
             "Keys",
             "Lookup",
+            "MoveNext",
             "NewStates",
             "Operations",
             "Pairs",
@@ -580,7 +582,7 @@ internal static class OperatorTable
         ImmutableDictionary<string, ImmutableHashSet<string>>.Empty
             .Add(key: "Map", value: ImmutableHashSet.Create("f", "project"))
             .Add(key: "Lift", value: ImmutableHashSet.Create("f"))
-            .Add(key: "Apply", value: ImmutableHashSet.Create("bf", "cf"))
+            .Add(key: "Apply", value: ImmutableHashSet.Create("functionBehavior", "functionCell"))
             .Add(key: "Defer", value: ImmutableHashSet.Create("f"))
             .Add(key: "Filter", value: ImmutableHashSet.Create("predicate", "predicateCell"))
             .Add(key: "FilterByIdentity", value: ImmutableHashSet.Create("predicate", "predicateCell"))

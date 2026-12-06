@@ -22,7 +22,7 @@ public static class BehaviorExtensionMethods
     ///     Sample the current value of the behavior.
     /// </summary>
     /// <typeparam name="T">The type of the behavior.</typeparam>
-    /// <param name="b">The behavior.</param>
+    /// <param name="behavior">The behavior.</param>
     /// <returns>The current value of the behavior.</returns>
     /// <remarks>
     ///     <para>
@@ -49,14 +49,14 @@ public static class BehaviorExtensionMethods
     ///         between the two.
     ///     </para>
     /// </remarks>
-    public static T Sample<T>(this Behavior<T> b) => b.SampleImpl();
+    public static T Sample<T>(this Behavior<T> behavior) => behavior.SampleImpl();
 
     /// <summary>
     ///     Return a reference to this <see cref="Behavior{T}" /> as a
     ///     <see cref="Behavior{T}" />.
     /// </summary>
     /// <typeparam name="T">The type of the behavior.</typeparam>
-    /// <param name="b">The behavior.</param>
+    /// <param name="behavior">The behavior.</param>
     /// <returns>This behavior.</returns>
     /// <remarks>
     ///     This does nothing at run time. In a loop block, it marks a value that comes
@@ -64,13 +64,13 @@ public static class BehaviorExtensionMethods
     ///     Write it at the argument that the promise is about. A static analyzer reads
     ///     the mark, and the compiler does not.
     /// </remarks>
-    public static Behavior<T> AsBehavior<T>(this Behavior<T> b) => b;
+    public static Behavior<T> AsBehavior<T>(this Behavior<T> behavior) => behavior;
 
     /// <summary>
     ///     Sample the current value of the behavior lazily.
     /// </summary>
     /// <typeparam name="T">The type of the behavior.</typeparam>
-    /// <param name="b">The behavior.</param>
+    /// <param name="behavior">The behavior.</param>
     /// <returns>
     ///     A lazy sample of the current value of the behavior. Only SodaFlow reads it,
     ///     at the end of the transaction, and a transaction that fails forgets it.
@@ -82,7 +82,7 @@ public static class BehaviorExtensionMethods
     ///     <see
     ///         cref="StreamExtensionMethods.HoldLazy{T}(Stream{T}, LazySample{T})" />.
     /// </remarks>
-    public static LazySample<T> SampleLazy<T>(this Behavior<T> b) => b.SampleLazyImpl();
+    public static LazySample<T> SampleLazy<T>(this Behavior<T> behavior) => behavior.SampleLazyImpl();
 
     /// <summary>
     ///     Transforms the values of a behavior with the given function. The behavior
@@ -91,7 +91,7 @@ public static class BehaviorExtensionMethods
     /// </summary>
     /// <typeparam name="T">The type of the behavior.</typeparam>
     /// <typeparam name="TResult">The type of values fired by the returned behavior.</typeparam>
-    /// <param name="b">The behavior.</param>
+    /// <param name="behavior">The behavior.</param>
     /// <param name="f">
     ///     Function to apply to change the values.  It must be a pure function.
     /// </param>
@@ -99,7 +99,13 @@ public static class BehaviorExtensionMethods
     ///     A behavior which fires values transformed by <paramref name="f" /> for each
     ///     value fired by this behavior.
     /// </returns>
-    public static Behavior<TResult> Map<T, TResult>(this Behavior<T> b, Func<T, TResult> f) => b.MapImpl(f);
+    /// <remarks>
+    ///     When nothing listens to the result, the function runs only when a read
+    ///     or a listen needs the value. Thus, a throw from the function comes from
+    ///     that read or that listen, and the send that changed the input commits.
+    ///     Give the function a result for each input.
+    /// </remarks>
+    public static Behavior<TResult> Map<T, TResult>(this Behavior<T> behavior, Func<T, TResult> f) => behavior.MapImpl(f);
 
     /// <summary>
     ///     Lift a binary function into behaviors, so the returned behavior always
@@ -108,18 +114,24 @@ public static class BehaviorExtensionMethods
     /// <typeparam name="T">The type of the behavior.</typeparam>
     /// <typeparam name="T2">The type of second behavior.</typeparam>
     /// <typeparam name="TResult">The type of the result.</typeparam>
-    /// <param name="b">The behavior.</param>
-    /// <param name="b2">The second behavior.</param>
+    /// <param name="behavior">The behavior.</param>
+    /// <param name="behavior2">The second behavior.</param>
     /// <param name="f">The binary function to lift into the behaviors.</param>
     /// <returns>
     ///     A behavior containing values resulting from the binary function applied to
     ///     the input behaviors' values.
     /// </returns>
+    /// <remarks>
+    ///     When nothing listens to the result, the function runs only when a read
+    ///     or a listen needs the value. Thus, a throw from the function comes from
+    ///     that read or that listen, and the send that changed the input commits.
+    ///     Give the function a result for each input.
+    /// </remarks>
     public static Behavior<TResult> Lift<T, T2, TResult>(
-        this Behavior<T> b,
-        Behavior<T2> b2,
+        this Behavior<T> behavior,
+        Behavior<T2> behavior2,
         Func<T, T2, TResult> f) =>
-        b.LiftImpl(b2: b2, f: f);
+        behavior.LiftImpl(b2: behavior2, f: f);
 
     /// <summary>
     ///     Lift a ternary function into behaviors, so the returned behavior always
@@ -129,20 +141,26 @@ public static class BehaviorExtensionMethods
     /// <typeparam name="T2">The type of second behavior.</typeparam>
     /// <typeparam name="T3">The type of third behavior.</typeparam>
     /// <typeparam name="TResult">The type of the result.</typeparam>
-    /// <param name="b">The behavior.</param>
-    /// <param name="b2">The second behavior.</param>
-    /// <param name="b3">The third behavior.</param>
+    /// <param name="behavior">The behavior.</param>
+    /// <param name="behavior2">The second behavior.</param>
+    /// <param name="behavior3">The third behavior.</param>
     /// <param name="f">The binary function to lift into the behaviors.</param>
     /// <returns>
     ///     A behavior containing values resulting from the ternary function applied to
     ///     the input behaviors' values.
     /// </returns>
+    /// <remarks>
+    ///     When nothing listens to the result, the function runs only when a read
+    ///     or a listen needs the value. Thus, a throw from the function comes from
+    ///     that read or that listen, and the send that changed the input commits.
+    ///     Give the function a result for each input.
+    /// </remarks>
     public static Behavior<TResult> Lift<T, T2, T3, TResult>(
-        this Behavior<T> b,
-        Behavior<T2> b2,
-        Behavior<T3> b3,
+        this Behavior<T> behavior,
+        Behavior<T2> behavior2,
+        Behavior<T3> behavior3,
         Func<T, T2, T3, TResult> f) =>
-        b.LiftImpl(b2: b2, b3: b3, f: f);
+        behavior.LiftImpl(b2: behavior2, b3: behavior3, f: f);
 
     /// <summary>
     ///     Lift a quaternary function into behaviors, so the returned behavior always
@@ -153,22 +171,28 @@ public static class BehaviorExtensionMethods
     /// <typeparam name="T3">The type of third behavior.</typeparam>
     /// <typeparam name="T4">The type of fourth behavior.</typeparam>
     /// <typeparam name="TResult">The type of the result.</typeparam>
-    /// <param name="b">The behavior.</param>
-    /// <param name="b2">The second behavior.</param>
-    /// <param name="b3">The third behavior.</param>
-    /// <param name="b4">The fourth behavior.</param>
+    /// <param name="behavior">The behavior.</param>
+    /// <param name="behavior2">The second behavior.</param>
+    /// <param name="behavior3">The third behavior.</param>
+    /// <param name="behavior4">The fourth behavior.</param>
     /// <param name="f">The binary function to lift into the behaviors.</param>
     /// <returns>
     ///     A behavior containing values resulting from the quaternary function applied
     ///     to the input behaviors' values.
     /// </returns>
+    /// <remarks>
+    ///     When nothing listens to the result, the function runs only when a read
+    ///     or a listen needs the value. Thus, a throw from the function comes from
+    ///     that read or that listen, and the send that changed the input commits.
+    ///     Give the function a result for each input.
+    /// </remarks>
     public static Behavior<TResult> Lift<T, T2, T3, T4, TResult>(
-        this Behavior<T> b,
-        Behavior<T2> b2,
-        Behavior<T3> b3,
-        Behavior<T4> b4,
+        this Behavior<T> behavior,
+        Behavior<T2> behavior2,
+        Behavior<T3> behavior3,
+        Behavior<T4> behavior4,
         Func<T, T2, T3, T4, TResult> f) =>
-        b.LiftImpl(b2: b2, b3: b3, b4: b4, f: f);
+        behavior.LiftImpl(b2: behavior2, b3: behavior3, b4: behavior4, f: f);
 
     /// <summary>
     ///     Lift a 5-argument function into behaviors, so the returned behavior always
@@ -180,24 +204,30 @@ public static class BehaviorExtensionMethods
     /// <typeparam name="T4">The type of fourth behavior.</typeparam>
     /// <typeparam name="T5">The type of fifth behavior.</typeparam>
     /// <typeparam name="TResult">The type of the result.</typeparam>
-    /// <param name="b">The behavior.</param>
-    /// <param name="b2">The second behavior.</param>
-    /// <param name="b3">The third behavior.</param>
-    /// <param name="b4">The fourth behavior.</param>
-    /// <param name="b5">The fifth behavior.</param>
+    /// <param name="behavior">The behavior.</param>
+    /// <param name="behavior2">The second behavior.</param>
+    /// <param name="behavior3">The third behavior.</param>
+    /// <param name="behavior4">The fourth behavior.</param>
+    /// <param name="behavior5">The fifth behavior.</param>
     /// <param name="f">The binary function to lift into the behaviors.</param>
     /// <returns>
     ///     A behavior containing values resulting from the 5-argument function applied
     ///     to the input behaviors' values.
     /// </returns>
+    /// <remarks>
+    ///     When nothing listens to the result, the function runs only when a read
+    ///     or a listen needs the value. Thus, a throw from the function comes from
+    ///     that read or that listen, and the send that changed the input commits.
+    ///     Give the function a result for each input.
+    /// </remarks>
     public static Behavior<TResult> Lift<T, T2, T3, T4, T5, TResult>(
-        this Behavior<T> b,
-        Behavior<T2> b2,
-        Behavior<T3> b3,
-        Behavior<T4> b4,
-        Behavior<T5> b5,
+        this Behavior<T> behavior,
+        Behavior<T2> behavior2,
+        Behavior<T3> behavior3,
+        Behavior<T4> behavior4,
+        Behavior<T5> behavior5,
         Func<T, T2, T3, T4, T5, TResult> f) =>
-        b.LiftImpl(b2: b2, b3: b3, b4: b4, b5: b5, f: f);
+        behavior.LiftImpl(b2: behavior2, b3: behavior3, b4: behavior4, b5: behavior5, f: f);
 
     /// <summary>
     ///     Lift a 6-argument function into behaviors, so the returned behavior always
@@ -210,26 +240,32 @@ public static class BehaviorExtensionMethods
     /// <typeparam name="T5">The type of fifth behavior.</typeparam>
     /// <typeparam name="T6">The type of sixth behavior.</typeparam>
     /// <typeparam name="TResult">The type of the result.</typeparam>
-    /// <param name="b">The behavior.</param>
-    /// <param name="b2">The second behavior.</param>
-    /// <param name="b3">The third behavior.</param>
-    /// <param name="b4">The fourth behavior.</param>
-    /// <param name="b5">The fifth behavior.</param>
-    /// <param name="b6">The sixth behavior.</param>
+    /// <param name="behavior">The behavior.</param>
+    /// <param name="behavior2">The second behavior.</param>
+    /// <param name="behavior3">The third behavior.</param>
+    /// <param name="behavior4">The fourth behavior.</param>
+    /// <param name="behavior5">The fifth behavior.</param>
+    /// <param name="behavior6">The sixth behavior.</param>
     /// <param name="f">The binary function to lift into the behaviors.</param>
     /// <returns>
     ///     A behavior containing values resulting from the 6-argument function applied
     ///     to the input behaviors' values.
     /// </returns>
+    /// <remarks>
+    ///     When nothing listens to the result, the function runs only when a read
+    ///     or a listen needs the value. Thus, a throw from the function comes from
+    ///     that read or that listen, and the send that changed the input commits.
+    ///     Give the function a result for each input.
+    /// </remarks>
     public static Behavior<TResult> Lift<T, T2, T3, T4, T5, T6, TResult>(
-        this Behavior<T> b,
-        Behavior<T2> b2,
-        Behavior<T3> b3,
-        Behavior<T4> b4,
-        Behavior<T5> b5,
-        Behavior<T6> b6,
+        this Behavior<T> behavior,
+        Behavior<T2> behavior2,
+        Behavior<T3> behavior3,
+        Behavior<T4> behavior4,
+        Behavior<T5> behavior5,
+        Behavior<T6> behavior6,
         Func<T, T2, T3, T4, T5, T6, TResult> f) =>
-        b.LiftImpl(b2: b2, b3: b3, b4: b4, b5: b5, b6: b6, f: f);
+        behavior.LiftImpl(b2: behavior2, b3: behavior3, b4: behavior4, b5: behavior5, b6: behavior6, f: f);
 
     /// <summary>
     ///     Lifts a function of seven arguments into behaviors. The behavior from this
@@ -244,13 +280,13 @@ public static class BehaviorExtensionMethods
     /// <typeparam name="T6">The type of the sixth behavior.</typeparam>
     /// <typeparam name="T7">The type of the seventh behavior.</typeparam>
     /// <typeparam name="TResult">The type of the result.</typeparam>
-    /// <param name="b">The first behavior.</param>
-    /// <param name="b2">The second behavior.</param>
-    /// <param name="b3">The third behavior.</param>
-    /// <param name="b4">The fourth behavior.</param>
-    /// <param name="b5">The fifth behavior.</param>
-    /// <param name="b6">The sixth behavior.</param>
-    /// <param name="b7">The seventh behavior.</param>
+    /// <param name="behavior">The first behavior.</param>
+    /// <param name="behavior2">The second behavior.</param>
+    /// <param name="behavior3">The third behavior.</param>
+    /// <param name="behavior4">The fourth behavior.</param>
+    /// <param name="behavior5">The fifth behavior.</param>
+    /// <param name="behavior6">The sixth behavior.</param>
+    /// <param name="behavior7">The seventh behavior.</param>
     /// <param name="f">
     ///     The function to lift into the behaviors. It must be a pure
     ///     function.
@@ -259,16 +295,22 @@ public static class BehaviorExtensionMethods
     ///     A behavior with the value of <paramref name="f" /> on the values of the
     ///     input behaviors.
     /// </returns>
+    /// <remarks>
+    ///     When nothing listens to the result, the function runs only when a read
+    ///     or a listen needs the value. Thus, a throw from the function comes from
+    ///     that read or that listen, and the send that changed the input commits.
+    ///     Give the function a result for each input.
+    /// </remarks>
     public static Behavior<TResult> Lift<T, T2, T3, T4, T5, T6, T7, TResult>(
-        this Behavior<T> b,
-        Behavior<T2> b2,
-        Behavior<T3> b3,
-        Behavior<T4> b4,
-        Behavior<T5> b5,
-        Behavior<T6> b6,
-        Behavior<T7> b7,
+        this Behavior<T> behavior,
+        Behavior<T2> behavior2,
+        Behavior<T3> behavior3,
+        Behavior<T4> behavior4,
+        Behavior<T5> behavior5,
+        Behavior<T6> behavior6,
+        Behavior<T7> behavior7,
         Func<T, T2, T3, T4, T5, T6, T7, TResult> f) =>
-        b.LiftImpl(b2: b2, b3: b3, b4: b4, b5: b5, b6: b6, b7: b7, f: f);
+        behavior.LiftImpl(b2: behavior2, b3: behavior3, b4: behavior4, b5: behavior5, b6: behavior6, b7: behavior7, f: f);
 
     /// <summary>
     ///     Lifts a function of eight arguments into behaviors. The behavior from this
@@ -284,14 +326,14 @@ public static class BehaviorExtensionMethods
     /// <typeparam name="T7">The type of the seventh behavior.</typeparam>
     /// <typeparam name="T8">The type of the eighth behavior.</typeparam>
     /// <typeparam name="TResult">The type of the result.</typeparam>
-    /// <param name="b">The first behavior.</param>
-    /// <param name="b2">The second behavior.</param>
-    /// <param name="b3">The third behavior.</param>
-    /// <param name="b4">The fourth behavior.</param>
-    /// <param name="b5">The fifth behavior.</param>
-    /// <param name="b6">The sixth behavior.</param>
-    /// <param name="b7">The seventh behavior.</param>
-    /// <param name="b8">The eighth behavior.</param>
+    /// <param name="behavior">The first behavior.</param>
+    /// <param name="behavior2">The second behavior.</param>
+    /// <param name="behavior3">The third behavior.</param>
+    /// <param name="behavior4">The fourth behavior.</param>
+    /// <param name="behavior5">The fifth behavior.</param>
+    /// <param name="behavior6">The sixth behavior.</param>
+    /// <param name="behavior7">The seventh behavior.</param>
+    /// <param name="behavior8">The eighth behavior.</param>
     /// <param name="f">
     ///     The function to lift into the behaviors. It must be a pure
     ///     function.
@@ -300,17 +342,23 @@ public static class BehaviorExtensionMethods
     ///     A behavior with the value of <paramref name="f" /> on the values of the
     ///     input behaviors.
     /// </returns>
+    /// <remarks>
+    ///     When nothing listens to the result, the function runs only when a read
+    ///     or a listen needs the value. Thus, a throw from the function comes from
+    ///     that read or that listen, and the send that changed the input commits.
+    ///     Give the function a result for each input.
+    /// </remarks>
     public static Behavior<TResult> Lift<T, T2, T3, T4, T5, T6, T7, T8, TResult>(
-        this Behavior<T> b,
-        Behavior<T2> b2,
-        Behavior<T3> b3,
-        Behavior<T4> b4,
-        Behavior<T5> b5,
-        Behavior<T6> b6,
-        Behavior<T7> b7,
-        Behavior<T8> b8,
+        this Behavior<T> behavior,
+        Behavior<T2> behavior2,
+        Behavior<T3> behavior3,
+        Behavior<T4> behavior4,
+        Behavior<T5> behavior5,
+        Behavior<T6> behavior6,
+        Behavior<T7> behavior7,
+        Behavior<T8> behavior8,
         Func<T, T2, T3, T4, T5, T6, T7, T8, TResult> f) =>
-        b.LiftImpl(b2: b2, b3: b3, b4: b4, b5: b5, b6: b6, b7: b7, b8: b8, f: f);
+        behavior.LiftImpl(b2: behavior2, b3: behavior3, b4: behavior4, b5: behavior5, b6: behavior6, b7: behavior7, b8: behavior8, f: f);
 
     /// <summary>
     ///     Apply a value in a behavior to a function in a behavior.  This is the
@@ -318,31 +366,31 @@ public static class BehaviorExtensionMethods
     /// </summary>
     /// <typeparam name="T">The type of the behavior.</typeparam>
     /// <typeparam name="TResult">The type of the result.</typeparam>
-    /// <param name="b">The behavior.</param>
-    /// <param name="bf">The behavior containing the function to apply the value to.</param>
+    /// <param name="behavior">The behavior.</param>
+    /// <param name="functionBehavior">The behavior containing the function to apply the value to.</param>
     /// <returns>
     ///     A behavior whose value is the result of applying the current function in
-    ///     behavior <paramref name="bf" /> to this behavior's current value.
+    ///     behavior <paramref name="functionBehavior" /> to this behavior's current value.
     /// </returns>
-    public static Behavior<TResult> Apply<T, TResult>(this Behavior<T> b, Behavior<Func<T, TResult>> bf) =>
-        b.ApplyImpl(bf);
+    public static Behavior<TResult> Apply<T, TResult>(this Behavior<T> behavior, Behavior<Func<T, TResult>> functionBehavior) =>
+        behavior.ApplyImpl(functionBehavior);
 
     /// <summary>
     ///     Unwrap a behavior in a second behavior to give a time-varying behavior
     ///     implementation.
     /// </summary>
     /// <typeparam name="T">The type of the behavior.</typeparam>
-    /// <param name="bba">The behavior that holds a second behavior.</param>
+    /// <param name="behavior">The behavior that holds a second behavior.</param>
     /// <returns>The unwrapped behavior.</returns>
-    public static Behavior<T> SwitchB<T>(this Behavior<Behavior<T>> bba) => bba.SwitchBImpl<T, Behavior<T>>();
+    public static Behavior<T> SwitchB<T>(this Behavior<Behavior<T>> behavior) => behavior.SwitchBImpl<T, Behavior<T>>();
 
     /// <summary>
     ///     Unwrap a cell in a behavior to give a time-varying cell implementation.
     /// </summary>
     /// <typeparam name="T">The type of the cell.</typeparam>
-    /// <param name="bca">The behavior containing a cell.</param>
+    /// <param name="behavior">The behavior containing a cell.</param>
     /// <returns>The unwrapped cell.</returns>
-    public static Cell<T> SwitchC<T>(this Behavior<Cell<T>> bca) => bca.SwitchCImpl<T, Cell<T>>();
+    public static Cell<T> SwitchC<T>(this Behavior<Cell<T>> behavior) => behavior.SwitchCImpl<T, Cell<T>>();
 
     /// <summary>
     ///     Unwrap a stream in a behavior to give a time-varying stream implementation.
@@ -351,9 +399,9 @@ public static class BehaviorExtensionMethods
     ///     behavior held at the start of the transaction.
     /// </summary>
     /// <typeparam name="T">The type of the stream.</typeparam>
-    /// <param name="bsa">The behavior containing the stream.</param>
+    /// <param name="behavior">The behavior containing the stream.</param>
     /// <returns>The unwrapped stream.</returns>
-    public static Stream<T> SwitchS<T>(this Behavior<Stream<T>> bsa) => bsa.SwitchSImpl<T, Stream<T>>();
+    public static Stream<T> SwitchS<T>(this Behavior<Stream<T>> behavior) => behavior.SwitchSImpl<T, Stream<T>>();
 
     /// <summary>
     ///     Lift a function into a collection of behaviors, so the returned behavior
@@ -362,16 +410,22 @@ public static class BehaviorExtensionMethods
     /// </summary>
     /// <typeparam name="T">The type of the behaviors.</typeparam>
     /// <typeparam name="TResult">The type of the result.</typeparam>
-    /// <param name="b">The collection of behaviors.</param>
+    /// <param name="behaviors">The collection of behaviors.</param>
     /// <param name="f">The binary function to lift into the behaviors.</param>
     /// <returns>
     ///     A behavior containing values resulting from the function applied to the
     ///     input behaviors' values.
     /// </returns>
+    /// <remarks>
+    ///     When nothing listens to the result, the function runs only when a read
+    ///     or a listen needs the value. Thus, a throw from the function comes from
+    ///     that read or that listen, and the send that changed the input commits.
+    ///     Give the function a result for each input.
+    /// </remarks>
     public static Behavior<TResult> Lift<T, TResult>(
-        this IEnumerable<Behavior<T>> b,
+        this IEnumerable<Behavior<T>> behaviors,
         Func<IReadOnlyList<T>, TResult> f) =>
-        b.LiftBehaviorsImpl(f);
+        behaviors.LiftBehaviorsImpl(f);
 
     /// <summary>
     ///     Lift a function into a collection of behaviors, so the returned behavior
@@ -380,34 +434,52 @@ public static class BehaviorExtensionMethods
     /// </summary>
     /// <typeparam name="T">The type of the behaviors.</typeparam>
     /// <typeparam name="TResult">The type of the result.</typeparam>
-    /// <param name="b">The collection of behaviors.</param>
+    /// <param name="behaviors">The collection of behaviors.</param>
     /// <param name="f">The binary function to lift into the behaviors.</param>
     /// <returns>
     ///     A behavior containing values resulting from the function applied to the
     ///     input behaviors' values.
     /// </returns>
+    /// <remarks>
+    ///     When nothing listens to the result, the function runs only when a read
+    ///     or a listen needs the value. Thus, a throw from the function comes from
+    ///     that read or that listen, and the send that changed the input commits.
+    ///     Give the function a result for each input.
+    /// </remarks>
     public static Behavior<TResult> Lift<T, TResult>(
-        this IReadOnlyCollection<Behavior<T>> b,
+        this IReadOnlyCollection<Behavior<T>> behaviors,
         Func<IReadOnlyList<T>, TResult> f) =>
-        b.LiftBehaviorsImpl(f);
+        behaviors.LiftBehaviorsImpl(f);
 
     /// <summary>
     ///     Lift into a collection of behaviors, so the returned behavior always
     ///     reflects a list of the input behaviors' values.
     /// </summary>
     /// <typeparam name="T">The type of the behaviors.</typeparam>
-    /// <param name="b">The collection of behaviors.</param>
+    /// <param name="behaviors">The collection of behaviors.</param>
     /// <returns>A behavior containing a list of the input behaviors' values.</returns>
-    public static Behavior<IReadOnlyList<T>> Lift<T>(this IEnumerable<Behavior<T>> b) =>
-        b.LiftBehaviorsImpl<T, Behavior<T>, IReadOnlyList<T>>(static v => v);
+    /// <remarks>
+    ///     When nothing listens to the result, the function runs only when a read
+    ///     or a listen needs the value. Thus, a throw from the function comes from
+    ///     that read or that listen, and the send that changed the input commits.
+    ///     Give the function a result for each input.
+    /// </remarks>
+    public static Behavior<IReadOnlyList<T>> Lift<T>(this IEnumerable<Behavior<T>> behaviors) =>
+        behaviors.LiftBehaviorsImpl<T, Behavior<T>, IReadOnlyList<T>>(static v => v);
 
     /// <summary>
     ///     Lift into a collection of behaviors, so the returned behavior always
     ///     reflects a list of the input behaviors' values.
     /// </summary>
     /// <typeparam name="T">The type of the behaviors.</typeparam>
-    /// <param name="b">The collection of behaviors.</param>
+    /// <param name="behaviors">The collection of behaviors.</param>
     /// <returns>A behavior containing a list of the input behaviors' values.</returns>
-    public static Behavior<IReadOnlyList<T>> Lift<T>(this IReadOnlyCollection<Behavior<T>> b) =>
-        b.LiftBehaviorsImpl<T, Behavior<T>, IReadOnlyList<T>>(static v => v);
+    /// <remarks>
+    ///     When nothing listens to the result, the function runs only when a read
+    ///     or a listen needs the value. Thus, a throw from the function comes from
+    ///     that read or that listen, and the send that changed the input commits.
+    ///     Give the function a result for each input.
+    /// </remarks>
+    public static Behavior<IReadOnlyList<T>> Lift<T>(this IReadOnlyCollection<Behavior<T>> behaviors) =>
+        behaviors.LiftBehaviorsImpl<T, Behavior<T>, IReadOnlyList<T>>(static v => v);
 }

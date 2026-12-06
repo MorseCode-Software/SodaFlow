@@ -15,7 +15,7 @@
         <MinVerTagPrefix>sodaflow-collections-core-</MinVerTagPrefix>
         <Product>SodaFlow Collections Core for .NET</Product>
         <Title>SodaFlow Collections Core for .NET</Title>
-        <Description>SodaFlow Reactive Collections library for .NET core library.</Description>
+        <Description>The core of the SodaFlow reactive collections, which the C# and F# packages share. Install SodaFlow.Collections or SodaFlow.FSharp.Collections, and not this package.</Description>
         <PackageIcon>SodaFlow.png</PackageIcon>
         <PackageReadmeFile>README.md</PackageReadmeFile>
         <AssemblyName>SodaFlow.Core.Collections</AssemblyName>

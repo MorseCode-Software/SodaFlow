@@ -95,7 +95,7 @@ public sealed class FailedTransactionTests
         {
             StreamSink<int> s1 = Stream.CreateSink<int>();
             StreamSink<int> s2 = Stream.CreateSink<int>();
-            Stream<int> merged = s1.Merge(s2: s2, f: static (x, y) => x + y);
+            Stream<int> merged = s1.Merge(stream2: s2, f: static (x, y) => x + y);
 
             Stream<int> chain = s1;
 
@@ -165,7 +165,7 @@ public sealed class FailedTransactionTests
     {
         CellSink<int> a = Cell.CreateSink(1);
         CellSink<int> b = Cell.CreateSink(10);
-        Cell<int> sum = a.Lift(c2: b, f: static (x, y) => x + y);
+        Cell<int> sum = a.Lift(cell2: b, f: static (x, y) => x + y);
         Fail(s: sum.Updates(), send: () => a.Send(2));
 
         int afterFailure = sum.Sample();
@@ -190,7 +190,7 @@ public sealed class FailedTransactionTests
     {
         CellSink<int> a = Cell.CreateSink(1);
         CellSink<int> b = Cell.CreateSink(10);
-        Cell<int> sum = a.Lift(c2: b, f: static (x, y) => x + y);
+        Cell<int> sum = a.Lift(cell2: b, f: static (x, y) => x + y);
 
         Fail(
             s: a.Updates().Map<int, int>(static _ => throw new InvalidOperationException("abort")),
@@ -256,7 +256,7 @@ public sealed class FailedTransactionTests
     {
         StreamSink<int> s = Stream.CreateSink<int>();
         CellSink<int> c = Cell.CreateSink(10);
-        Stream<string> latest = s.SnapshotLatest(c: c, f: static (a, v) => $"{a},{v}");
+        Stream<string> latest = s.SnapshotLatest(cell: c, f: static (a, v) => $"{a},{v}");
 
         Fail(
             s: c.Updates().Map<int, int>(static _ => throw new InvalidOperationException("abort")),
@@ -278,7 +278,7 @@ public sealed class FailedTransactionTests
     {
         StreamSink<int> s = Stream.CreateSink<int>();
         CellSink<int> c = Cell.CreateSink(10);
-        Stream<string> latest = s.SnapshotLatest(c: c, f: static (a, v) => $"{a},{v}");
+        Stream<string> latest = s.SnapshotLatest(cell: c, f: static (a, v) => $"{a},{v}");
 
         Fail(
             s: s.Map<int, int>(static _ => throw new InvalidOperationException("abort")),
@@ -303,7 +303,7 @@ public sealed class FailedTransactionTests
 
         Stream<string> latest =
             s.SnapshotLatest(
-                c: c,
+                cell: c,
                 f: static (a, v) => a == 7 ? throw new InvalidOperationException("abort") : $"{a},{v}");
 
         List<string> @out = [];

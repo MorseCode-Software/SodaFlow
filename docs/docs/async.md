@@ -16,6 +16,8 @@ dotnet add package SodaFlow.Async
 
 ## The shape of it
 
+# [C#](#tab/csharp)
+
 ```csharp
 using SodaFlow;
 using SodaFlow.Async;
@@ -32,26 +34,86 @@ AsyncMapStatus<string> status = queries.MapAsync(
     strategy: AsyncConcurrencyStrategy.SwitchLatest());
 ```
 
+# [F#](#tab/fsharp)
+
+```fsharp
+open SodaFlow
+open SodaFlow.Async
+
+let queries = sinkS<string> ()
+let results = sinkS<SearchResult> ()
+let errors = sinkS<exn> ()
+
+let status =
+    queries
+    |> mapAsync
+        results
+        errors
+        reportUnhandled
+        (fun query factory token ->
+            task {
+                let! found = searchAsync query token
+                return factory.FromValue found
+            })
+        (switchLatestStrategy ())
+        None
+        None
+        true
+```
+
+The three arguments after the strategy are `cancelAll`, `cancelMatching`, and `cancelOnDispose`;
+see [Cancellation and status](#cancellation-and-status).
+
+---
+
 You supply the source stream, two sinks (one for successes, one for failures), a handler for the
 rare exception that cannot go to `errors`, the operation itself, and a concurrency strategy.
 Successful values arrive on `results` in completion order; every exception arrives on `errors`.
 Nothing throws into the transaction.
 
-A listener can still throw while the pipeline delivers an outcome: one on `results`, on `errors`,
-or on `Items`. Delivering an outcome is a single transaction, so it fails as a whole: a listener
-that ran before the throw has seen the outcome, but no cell keeps it, and the item stays in the
-queue. The pipeline then ends the item again without delivering anything, which lets the next item
-start. After that it sends a `MapAsyncDeliveryException` on `errors`, in a transaction of its own,
-with the listener's exception as its `InnerException`. When the outcome that did not get through
-was itself an exception, from the operation or from a `factory.Construct` function, the report
-also carries it as `UndeliveredError`, because neither `errors` nor the `Execute` task received
-it. It is `None` when the outcome was a result: the property is a `Maybe<Exception>` in C# and an
-`exn option` in F#. Each language package has its own sealed `MapAsyncDeliveryException`, derived
-from `MapAsyncDeliveryExceptionBase` in SodaFlow.Core.Async, and a pipeline always sends the one
-from the package that built it, so test for that type. An operation's own failure never arrives
+### Keep the status
+
+The status that `MapAsync` returns is what keeps the pipeline alive. The pipeline runs while you
+hold the status, or a cell from it such as `IsRunning` or `Items`, and while an operation is in
+flight. When nothing holds it, the next garbage collection stops it, as it stops a listener that
+you dropped. So keep the status in a field of the object that owns the pipeline, and dispose it
+with that object:
+
+```csharp
+public sealed class SearchViewModel : IDisposable
+{
+    private readonly AsyncMapStatus<string> searchStatus;
+
+    public SearchViewModel(
+        Stream<string> queries,
+        StreamSink<SearchResult> results,
+        StreamSink<Exception> errors) =>
+        this.searchStatus = queries.MapAsync(
+            results: results,
+            errors: errors,
+            handleException: ReportUnhandled,
+            operation: async (query, factory, token) => factory.FromValue(await SearchAsync(query, token)),
+            strategy: AsyncConcurrencyStrategy.SwitchLatest());
+
+    public void Dispose() => this.searchStatus.Dispose();
+}
+```
+
+A listener can still throw while the pipeline delivers an outcome: one on `results`, on `errors`, or
+on `Items`. Delivering an outcome is a single transaction, so it fails as a whole: a listener that
+ran before the throw has seen the outcome, but no cell keeps it, and the item stays in the queue.
+The pipeline then ends the item again without delivering anything, which lets the next item start.
+After that it sends a `MapAsyncDeliveryException` on `errors`, in a transaction of its own, with the
+listener's exception as its `InnerException`. When the outcome that did not get through was itself
+an exception, from the operation or from a `factory.Construct` function, the report also carries it
+as `UndeliveredError`, because neither `errors` nor the `Execute` task received it. It is `None`
+when the outcome was a result: the property is a `Maybe<Exception>` in C# and an `exn option` in F#.
+Each language package has its own sealed `MapAsyncDeliveryException`, derived from
+`MapAsyncDeliveryExceptionBase` in the SodaFlow.Async.Core package, and a pipeline always sends the
+one from the package that built it, so test for that type. An operation's own failure never arrives
 wrapped, so a handler can tell the two apart. If the item has an `Execute` task, that task fails
-with the same exception. If a listener on `errors` throws on that report as well, the pipeline
-still carries on, and both exceptions go to `handleException` together in an `AggregateException`.
+with the same exception. If a listener on `errors` throws on that report as well, the pipeline still
+carries on, and both exceptions go to `handleException` together in an `AggregateException`.
 
 `handleException` is for exceptions that have no caller to go to and that `errors` cannot take:
 the case above, the rarer one where ending the item fails too, and a bug in the pipeline itself.
@@ -85,6 +147,10 @@ flight. `AsyncConcurrencyStrategy` offers these answers:
 | `Queue()` | At most one operation runs at a time; later firings queue and run in order. |
 | `QueuePerGroup<TInput>().Create(getGroup)` | Queued within a group, concurrent across groups. |
 | `SwitchLatest()` | A new firing cancels whatever is in flight and takes its place. |
+
+In F# they are `parallelStrategy ()`, `queueStrategy ()`, `switchLatestStrategy ()`, and
+`queuePerGroupStrategy getGroup`. A per-group strategy reads the input, so it goes to
+`mapAsyncWithInputConverter`, with `id` as the converter, in place of `mapAsync`.
 
 `SwitchLatest` is what you almost always want for search-as-you-type. `QueuePerGroup` is the
 one to reach for when operations are only mutually exclusive per entity — per user, per
@@ -214,6 +280,108 @@ status](#cancellation-and-status). And an exception thrown by a callback registe
 goes to `handleException`, because by then the transaction has finished and there is no caller left
 to throw to.
 
+### A strategy of your own
+
+When none of these fits, derive a strategy from `AsyncConcurrencyStrategy`. A strategy answers
+three questions, each from the items the pipeline tracks: which items start when a value arrives
+(`Admit`), which start and whether to publish when an operation ends (`OnCompleted`), and which
+start when a cancellation ends items (`OnCanceled`). This one runs two operations at a time, and
+when one ends it starts the newest waiting value, not the oldest:
+
+# [C#](#tab/csharp)
+
+```csharp
+using System.Collections.Generic;
+using System.Linq;
+using SodaFlow.Async;
+using SodaFlow.Functional;
+
+public sealed class TwoAtATimeNewestFirst : AsyncConcurrencyStrategy
+{
+    private const int Limit = 2;
+
+    protected override Unit CreateState() => Unit.Value;
+
+    protected override AsyncStrategyStep<Unit, Unit> Admit(
+        Unit state,
+        AsyncQueuedItem<Unit> incoming,
+        IReadOnlyList<AsyncTrackedItem<Unit>> tracked) =>
+        new(state, Running(tracked) < Limit ? [new AsyncToStart<Unit>(incoming)] : AsyncToStart<Unit>.None);
+
+    protected override AsyncStrategyResult<Unit, Unit> OnCompleted(
+        Unit state,
+        AsyncQueuedItem<Unit> item,
+        AsyncCompletion completion,
+        IReadOnlyList<AsyncTrackedItem<Unit>> tracked) =>
+        new(state, publish: true, next: NewestWaiting(tracked));
+
+    protected override AsyncStrategyStep<Unit, Unit> OnCanceled(
+        Unit state,
+        IReadOnlyList<AsyncQueuedItem<Unit>> canceled,
+        IReadOnlyList<AsyncTrackedItem<Unit>> tracked) =>
+        new(state, NewestWaiting(tracked));
+
+    private static int Running(IReadOnlyList<AsyncTrackedItem<Unit>> tracked) =>
+        tracked.Count(t => t.Status == AsyncItemStatus.Running);
+
+    private static IReadOnlyList<AsyncToStart<Unit>> NewestWaiting(IReadOnlyList<AsyncTrackedItem<Unit>> tracked) =>
+        tracked
+            .Where(t => t.Status == AsyncItemStatus.Queued)
+            .Reverse()
+            .Take(Limit - Running(tracked))
+            .Select(t => new AsyncToStart<Unit>(t.Item))
+            .ToList();
+}
+```
+
+# [F#](#tab/fsharp)
+
+```fsharp
+open System.Collections.Generic
+open SodaFlow.Async
+
+type TwoAtATimeNewestFirst() =
+    inherit AsyncConcurrencyStrategy()
+
+    static let limit = 2
+
+    static let running (tracked: IReadOnlyList<AsyncTrackedItem<unit>>) =
+        tracked |> Seq.filter (fun t -> t.Status = AsyncItemStatus.Running) |> Seq.length
+
+    static let newestWaiting (tracked: IReadOnlyList<AsyncTrackedItem<unit>>) : IReadOnlyList<AsyncToStart<unit>> =
+        tracked
+        |> Seq.filter (fun t -> t.Status = AsyncItemStatus.Queued)
+        |> Seq.rev
+        |> Seq.truncate (max 0 (limit - running tracked))
+        |> Seq.map (fun t -> AsyncToStart<unit>(t.Item))
+        |> ResizeArray
+        :> _
+
+    override _.CreateState() = EmptyState
+
+    override _.Admit(state, incoming, tracked) =
+        let start = if running tracked < limit then [| AsyncToStart<unit>(incoming) |] else [||]
+        AsyncStrategyStep(state, start)
+
+    override _.OnCompleted(state, _, _, tracked) =
+        AsyncStrategyResult(state, true, newestWaiting tracked)
+
+    override _.OnCanceled(state, _, tracked) =
+        AsyncStrategyStep(state, newestWaiting tracked)
+```
+
+---
+
+The pipeline gives each call of a strategy the items it tracks, so this one needs no state, and
+one instance can serve any number of pipelines. A strategy that keeps state of its own derives
+from `AsyncConcurrencyStrategy<TState>`, returns the first state from `CreateState`, and returns
+the next state from each answer.
+
+In F#, a strategy with no state of its own inherits `AsyncConcurrencyStrategy()` and returns
+`EmptyState` from `CreateState`, as above. `inherit AsyncConcurrencyStrategy<unit>()` with
+`override _.CreateState() = ()` does not compile (FS0017), because F# cannot tell an override with
+no parameter from one that takes `unit`.
+
 ## Cancellation and status
 
 `MapAsync` takes two optional cancellation streams: `cancelAll`, where any firing cancels
@@ -246,17 +414,19 @@ which is when it honors its token, or when it finishes if it ignores the token. 
 reads a cancellation stream together with `Items` or `IsRunning` sees the request first, with the
 queue as it was, and the change after it.
 
-The returned status is itself reactive, which makes progress reporting straightforward:
-`IsRunning` is a `Cell<bool>`, and `Items` is a `Cell<IReadOnlyList<AsyncItem<TInput>>>` describing
-what is queued and running. Bind them directly to your UI. Disposing the status tears the pipeline
-down. With `cancelOnDispose`, that cancels what is in flight even when you dispose inside a
-transaction, and even if that transaction then fails: a disposal is not undone. Disposing from a
-listener callback is fine too; the cancel then happens straight after the transaction, before any
-other thread gets a turn, so another thread that finishes a running item cannot start a queued one
-after the disposal. Only when that transaction fails can another thread get in first. The tokens
-follow the same two steps as above, so the code that a disposal's cancellation runs is never inside
-your listener callback, and a callback on a token that throws does not make `Dispose` throw: the
-other items are still canceled, and the exception goes to `handleException`.
+The returned status is itself reactive, which makes progress reporting straightforward: `IsRunning`
+is a `Cell<bool>`, and `Items` is a `Cell<AsyncItemsSnapshot<TInput>>` describing what is queued and
+running. A snapshot is an `IReadOnlyList<AsyncItem<TInput>>` wherever you need one, and a `foreach`
+over the snapshot type itself allocates nothing. Bind them directly to your UI. Disposing the status
+tears the pipeline down. With `cancelOnDispose`, that cancels what is in flight even when you
+dispose inside a transaction, and even if that transaction then fails: a disposal is not undone.
+Disposing from a listener callback is fine too; the cancel then happens straight after the
+transaction, before any other thread gets a turn, so another thread that finishes a running item
+cannot start a queued one after the disposal. Only when that transaction fails can another thread
+get in first. The tokens follow the same two steps as above, so the code that a disposal's
+cancellation runs is never inside your listener callback, and a callback on a token that throws does
+not make `Dispose` throw: the other items are still canceled, and the exception goes to
+`handleException`.
 
 How much of the status you hold is your choice, and you make it by how many type parameters you
 keep. The declared return type is `AsyncMapStatus<TInput, TResult>`, which carries everything;

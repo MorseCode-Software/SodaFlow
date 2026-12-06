@@ -15,7 +15,7 @@
         <MinVerTagPrefix>sodaflow-core-</MinVerTagPrefix>
         <Product>SodaFlow Core for .NET</Product>
         <Title>SodaFlow Core for .NET</Title>
-        <Description>SodaFlow - Functional Reactive Programming (FRP) library for .NET core library.</Description>
+        <Description>The core of SodaFlow, a Functional Reactive Programming (FRP) library for .NET, which the C# and F# packages share. Install SodaFlow or SodaFlow.FSharp, and not this package.</Description>
         <AssemblyName>SodaFlow.Core</AssemblyName>
         <RootNamespace>SodaFlow</RootNamespace>
         <PackageIcon>SodaFlow.png</PackageIcon>
