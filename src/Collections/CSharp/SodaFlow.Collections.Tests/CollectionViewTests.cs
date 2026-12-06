@@ -1348,7 +1348,7 @@ public sealed class CollectionViewTests
     }
 
     [Test]
-    public async Task TheKeyBreaksTheLastTieAscendingWhateverTheLevelsDo()
+    public async Task TheArrivalBreaksTheLastTieAscendingWhateverTheLevelsDo()
     {
         StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
@@ -1365,7 +1365,21 @@ public sealed class CollectionViewTests
                 .ByDescending(static (_, state) => state.Score)
                 .ThenByDescending(static (_, state) => state.Name);
 
+        // The items came as 3, 1, 2. Each level ranks them equal, and each level is descending.
         await Assert.That(KeysOf(collection.SortBy(order)))
+            .IsEquivalentTo(expected: [3, 1, 2], ordering: CollectionOrdering.Matching);
+
+        // With a key comparer from the caller, the key is the last level, ascending.
+        KeyOrder<int, ItemIdentity, ItemState> withAKeyComparer =
+            KeyOrder<int, ItemIdentity, ItemState>
+                .By(
+                    selector: static (_, state) => state.Score,
+                    sortComparer: Comparer<int>.Default,
+                    keyComparer: Comparer<int>.Default,
+                    isDescending: true)
+                .ThenByDescending(static (_, state) => state.Name);
+
+        await Assert.That(KeysOf(collection.SortBy(withAKeyComparer)))
             .IsEquivalentTo(expected: [1, 2, 3], ordering: CollectionOrdering.Matching);
     }
 

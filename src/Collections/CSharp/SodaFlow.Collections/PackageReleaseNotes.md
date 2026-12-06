@@ -16,6 +16,13 @@ longer joins the transaction of the Dispose. An onEvicted that throws no longer 
 remaining objects are still released, and the exception comes out of the call that made the edit. A Dispose whose
 onEvicted throws releases every object once, and the exception comes out of Dispose.
 
+BREAKING: SortBy, SortByDescending, SortByIdentity, and SortByIdentityDescending with no key comparer break a tie by
+arrival, through SodaFlow.Collections.Core 3.0.0, where they compared the two keys with the default comparer of the
+key type. Two keys with equal sort values stay in the sequence of their arrival, in each direction, and the key type
+needs no order. For ties in key order, use the overload that takes a keyComparer. New overloads of SortBy and
+SortByIdentity take a sortComparer and a direction, with no keyComparer. SortByKey and SortByKeyDescending with no
+comparer throw at the call for a key type that has no order.
+
 BREAKING: Take(int) and Slice(int, int) throw ArgumentOutOfRangeException for a negative count or offset, through
 SodaFlow.Collections.Core 3.0.0, where before they clamped it to zero and gave an empty or shifted view with nothing
 to show for the error. The Cell<int> overloads still clamp, because a throw there would fail whichever transaction moved
