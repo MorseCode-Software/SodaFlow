@@ -26,6 +26,10 @@ SodaFlow.Collections.Core 3.0.0, where before they clamped it to zero and gave a
 to show for the error. The takeC and sliceC still clamp, because a throw there would fail whichever transaction moved
 the cell.
 
+BREAKING, through SodaFlow.Collections.Core 3.0.0: Item<'TIdentity, 'TState> is a sealed record. Two items are equal
+when their identities and their states are equal, so = on two items, and calmC on the cell from itemCell, compare the
+parts, where before each item equaled only itself.
+
 Added: sortByComparer, sortByIdentityComparer, orderByComparer, and orderByIdentityComparer, each with a selector, a
 comparer for the sort value, and a direction, and no key comparer. Two keys with equal sort values stay in the sequence
 of their arrival, as with sortBy, and the key type needs no order. sortByWith and the other functions that end in With

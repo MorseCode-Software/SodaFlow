@@ -32,6 +32,10 @@ BREAKING, through SodaFlow.Collections.Core 3.0.0: ReactiveCollection.Create, th
 identity, names its initial contents initialItems, where it named them initialEntries. A call that gives the argument by
 name must use initialItems.
 
+BREAKING, through SodaFlow.Collections.Core 3.0.0: Item<TIdentity, TState> is a sealed record. Two items are equal when
+their identities and their states are equal, so ItemCell(key).Calm() skips an edit that leaves the item equal, where
+before each item equaled only itself.
+
 BREAKING: Map has two overloads, where it had one with an optional onEvicted that could be null. One takes no onEvicted,
 for a projection whose objects hold nothing to release. The other requires onEvicted, and takes it before
 retainedBeyondTheView. A call that gives onEvicted by name compiles as it is, with either overload. A call that gave
