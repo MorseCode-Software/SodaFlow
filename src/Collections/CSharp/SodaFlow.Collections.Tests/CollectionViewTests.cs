@@ -2254,7 +2254,7 @@ public sealed class CollectionViewTests
 
         Cell<(int Rows, int Keys)> both =
             mapped.Items.Lift(
-                c2: collection.KeysCell,
+                cell2: collection.KeysCell,
                 f: static (rows, keys) => (Rows: rows.Count, Keys: keys.Count));
 
         List<(int Rows, int Keys)> updatesOfBoth = [];

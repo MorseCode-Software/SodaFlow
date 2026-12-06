@@ -22,7 +22,7 @@ public static class CellExtensionMethods
     ///     Sample the current value of the cell.
     /// </summary>
     /// <typeparam name="T">The type of the cell.</typeparam>
-    /// <param name="c">The cell.</param>
+    /// <param name="cell">The cell.</param>
     /// <returns>The current value of the cell.</returns>
     /// <remarks>
     ///     <para>
@@ -54,13 +54,13 @@ public static class CellExtensionMethods
     ///         between the two.
     ///     </para>
     /// </remarks>
-    public static T Sample<T>(this Cell<T> c) => c.SampleImpl();
+    public static T Sample<T>(this Cell<T> cell) => cell.SampleImpl();
 
     /// <summary>
     ///     Sample the current value of the cell lazily.
     /// </summary>
     /// <typeparam name="T">The type of the cell.</typeparam>
-    /// <param name="c">The cell.</param>
+    /// <param name="cell">The cell.</param>
     /// <returns>
     ///     A lazy sample of the current value of the cell. Only SodaFlow reads it,
     ///     at the end of the transaction, and a transaction that fails forgets it.
@@ -72,23 +72,23 @@ public static class CellExtensionMethods
     ///     <see
     ///         cref="StreamExtensionMethods.HoldLazy{T}(Stream{T}, LazySample{T})" />.
     /// </remarks>
-    public static LazySample<T> SampleLazy<T>(this Cell<T> c) => c.SampleLazyImpl();
+    public static LazySample<T> SampleLazy<T>(this Cell<T> cell) => cell.SampleLazyImpl();
 
     /// <summary>
     ///     Gets the stream of discrete updates to this cell.
     /// </summary>
     /// <typeparam name="T">The type of the cell.</typeparam>
-    /// <param name="c">The cell.</param>
+    /// <param name="cell">The cell.</param>
     /// <returns>
     ///     The stream of discrete updates to this cell.
     /// </returns>
-    public static Stream<T> Updates<T>(this Cell<T> c) => c.UpdatesImpl;
+    public static Stream<T> Updates<T>(this Cell<T> cell) => cell.UpdatesImpl;
 
     /// <summary>
     ///     Gets the stream of values of this cell.
     /// </summary>
     /// <typeparam name="T">The type of the cell.</typeparam>
-    /// <param name="c">The cell.</param>
+    /// <param name="cell">The cell.</param>
     /// <returns>
     ///     The stream of values of this cell.
     /// </returns>
@@ -99,26 +99,26 @@ public static class CellExtensionMethods
     ///     To see the first value, call this method and listen to its stream in the
     ///     same explicit transaction.
     /// </remarks>
-    public static Stream<T> Values<T>(this Cell<T> c) => c.ValuesImpl;
+    public static Stream<T> Values<T>(this Cell<T> cell) => cell.ValuesImpl;
 
     /// <summary>
     ///     Return a reference to this <see cref="Cell{T}" /> as a
     ///     <see cref="Behavior{T}" />.
     /// </summary>
     /// <typeparam name="T">The type of the cell.</typeparam>
-    /// <param name="c">The cell.</param>
+    /// <param name="cell">The cell.</param>
     /// <returns>
     ///     A reference to this <see cref="Cell{T}" /> as a
     ///     <see cref="Behavior{T}" />.
     /// </returns>
-    public static Behavior<T> AsBehavior<T>(this Cell<T> c) => c;
+    public static Behavior<T> AsBehavior<T>(this Cell<T> cell) => cell;
 
     /// <summary>
     ///     Return a reference to this <see cref="Cell{T}" /> as a
     ///     <see cref="Cell{T}" />.
     /// </summary>
     /// <typeparam name="T">The type of the cell.</typeparam>
-    /// <param name="c">The cell.</param>
+    /// <param name="cell">The cell.</param>
     /// <returns>This cell.</returns>
     /// <remarks>
     ///     This does nothing at run time. In a loop block, it marks a value that comes
@@ -126,7 +126,7 @@ public static class CellExtensionMethods
     ///     Write it at the argument that the promise is about. A static analyzer reads
     ///     the mark, and the compiler does not.
     /// </remarks>
-    public static Cell<T> AsCell<T>(this Cell<T> c) => c;
+    public static Cell<T> AsCell<T>(this Cell<T> cell) => cell;
 
     /// <summary>
     ///     Listen to the value of this cell. The handler runs one time with the current
@@ -138,7 +138,7 @@ public static class CellExtensionMethods
     ///     for interfacing between the world of I/O and FRP.
     /// </summary>
     /// <typeparam name="T">The type of the cell.</typeparam>
-    /// <param name="c">The cell.</param>
+    /// <param name="cell">The cell.</param>
     /// <param name="handler">The handler to run with each value.</param>
     /// <returns>
     ///     An <see cref="IListener" />. Keep it for as long as the handler must run.
@@ -161,7 +161,7 @@ public static class CellExtensionMethods
     ///         handler then stops with no message when a GC collects the listener.
     ///     </para>
     /// </remarks>
-    public static IListener Listen<T>(this Cell<T> c, Action<T> handler) => c.ListenImpl(handler);
+    public static IListener Listen<T>(this Cell<T> cell, Action<T> handler) => cell.ListenImpl(handler);
 
     /// <summary>
     ///     Transforms the values of a cell with the given function. The cell from this
@@ -169,7 +169,7 @@ public static class CellExtensionMethods
     /// </summary>
     /// <typeparam name="T">The type of the cell.</typeparam>
     /// <typeparam name="TResult">The type of values fired by the returned cell.</typeparam>
-    /// <param name="c">The cell.</param>
+    /// <param name="cell">The cell.</param>
     /// <param name="f">
     ///     Function to apply to change the values.  It must be a pure function.
     /// </param>
@@ -183,7 +183,7 @@ public static class CellExtensionMethods
     ///     that read or that listen, and the send that changed the input commits.
     ///     Give the function a result for each input.
     /// </remarks>
-    public static Cell<TResult> Map<T, TResult>(this Cell<T> c, Func<T, TResult> f) => c.MapImpl(f);
+    public static Cell<TResult> Map<T, TResult>(this Cell<T> cell, Func<T, TResult> f) => cell.MapImpl(f);
 
     /// <summary>
     ///     Lift a binary function into cells, so the returned cell always reflects the
@@ -192,8 +192,8 @@ public static class CellExtensionMethods
     /// <typeparam name="T">The type of the cell.</typeparam>
     /// <typeparam name="T2">The type of second cell.</typeparam>
     /// <typeparam name="TResult">The type of the result.</typeparam>
-    /// <param name="c">The cell.</param>
-    /// <param name="c2">The second cell.</param>
+    /// <param name="cell">The cell.</param>
+    /// <param name="cell2">The second cell.</param>
     /// <param name="f">The binary function to lift into the cells.</param>
     /// <returns>
     ///     A cell containing values resulting from the binary function applied to the
@@ -205,8 +205,8 @@ public static class CellExtensionMethods
     ///     that read or that listen, and the send that changed the input commits.
     ///     Give the function a result for each input.
     /// </remarks>
-    public static Cell<TResult> Lift<T, T2, TResult>(this Cell<T> c, Cell<T2> c2, Func<T, T2, TResult> f) =>
-        c.LiftImpl(b2: c2, f: f);
+    public static Cell<TResult> Lift<T, T2, TResult>(this Cell<T> cell, Cell<T2> cell2, Func<T, T2, TResult> f) =>
+        cell.LiftImpl(b2: cell2, f: f);
 
     /// <summary>
     ///     Lift a ternary function into cells, so the returned cell always reflects
@@ -216,9 +216,9 @@ public static class CellExtensionMethods
     /// <typeparam name="T2">The type of second cell.</typeparam>
     /// <typeparam name="T3">The type of third cell.</typeparam>
     /// <typeparam name="TResult">The type of the result.</typeparam>
-    /// <param name="c">The cell.</param>
-    /// <param name="c2">The second cell.</param>
-    /// <param name="c3">The third cell.</param>
+    /// <param name="cell">The cell.</param>
+    /// <param name="cell2">The second cell.</param>
+    /// <param name="cell3">The third cell.</param>
     /// <param name="f">The binary function to lift into the cells.</param>
     /// <returns>
     ///     A cell containing values resulting from the ternary function applied to the
@@ -231,11 +231,11 @@ public static class CellExtensionMethods
     ///     Give the function a result for each input.
     /// </remarks>
     public static Cell<TResult> Lift<T, T2, T3, TResult>(
-        this Cell<T> c,
-        Cell<T2> c2,
-        Cell<T3> c3,
+        this Cell<T> cell,
+        Cell<T2> cell2,
+        Cell<T3> cell3,
         Func<T, T2, T3, TResult> f) =>
-        c.LiftImpl(b2: c2, b3: c3, f: f);
+        cell.LiftImpl(b2: cell2, b3: cell3, f: f);
 
     /// <summary>
     ///     Lift a quaternary function into cells, so the returned cell always reflects
@@ -246,10 +246,10 @@ public static class CellExtensionMethods
     /// <typeparam name="T3">The type of third cell.</typeparam>
     /// <typeparam name="T4">The type of fourth cell.</typeparam>
     /// <typeparam name="TResult">The type of the result.</typeparam>
-    /// <param name="c">The cell.</param>
-    /// <param name="c2">The second cell.</param>
-    /// <param name="c3">The third cell.</param>
-    /// <param name="c4">The fourth cell.</param>
+    /// <param name="cell">The cell.</param>
+    /// <param name="cell2">The second cell.</param>
+    /// <param name="cell3">The third cell.</param>
+    /// <param name="cell4">The fourth cell.</param>
     /// <param name="f">The binary function to lift into the cells.</param>
     /// <returns>
     ///     A cell containing values resulting from the quaternary function applied to
@@ -262,12 +262,12 @@ public static class CellExtensionMethods
     ///     Give the function a result for each input.
     /// </remarks>
     public static Cell<TResult> Lift<T, T2, T3, T4, TResult>(
-        this Cell<T> c,
-        Cell<T2> c2,
-        Cell<T3> c3,
-        Cell<T4> c4,
+        this Cell<T> cell,
+        Cell<T2> cell2,
+        Cell<T3> cell3,
+        Cell<T4> cell4,
         Func<T, T2, T3, T4, TResult> f) =>
-        c.LiftImpl(b2: c2, b3: c3, b4: c4, f: f);
+        cell.LiftImpl(b2: cell2, b3: cell3, b4: cell4, f: f);
 
     /// <summary>
     ///     Lift a 5-argument function into cells, so the returned cell always reflects
@@ -279,11 +279,11 @@ public static class CellExtensionMethods
     /// <typeparam name="T4">The type of fourth cell.</typeparam>
     /// <typeparam name="T5">The type of fifth cell.</typeparam>
     /// <typeparam name="TResult">The type of the result.</typeparam>
-    /// <param name="c">The cell.</param>
-    /// <param name="c2">The second cell.</param>
-    /// <param name="c3">The third cell.</param>
-    /// <param name="c4">The fourth cell.</param>
-    /// <param name="c5">The fifth cell.</param>
+    /// <param name="cell">The cell.</param>
+    /// <param name="cell2">The second cell.</param>
+    /// <param name="cell3">The third cell.</param>
+    /// <param name="cell4">The fourth cell.</param>
+    /// <param name="cell5">The fifth cell.</param>
     /// <param name="f">The binary function to lift into the cells.</param>
     /// <returns>
     ///     A cell containing values resulting from the 5-argument function applied to
@@ -296,13 +296,13 @@ public static class CellExtensionMethods
     ///     Give the function a result for each input.
     /// </remarks>
     public static Cell<TResult> Lift<T, T2, T3, T4, T5, TResult>(
-        this Cell<T> c,
-        Cell<T2> c2,
-        Cell<T3> c3,
-        Cell<T4> c4,
-        Cell<T5> c5,
+        this Cell<T> cell,
+        Cell<T2> cell2,
+        Cell<T3> cell3,
+        Cell<T4> cell4,
+        Cell<T5> cell5,
         Func<T, T2, T3, T4, T5, TResult> f) =>
-        c.LiftImpl(b2: c2, b3: c3, b4: c4, b5: c5, f: f);
+        cell.LiftImpl(b2: cell2, b3: cell3, b4: cell4, b5: cell5, f: f);
 
     /// <summary>
     ///     Lift a 6-argument function into cells, so the returned cell always reflects
@@ -315,12 +315,12 @@ public static class CellExtensionMethods
     /// <typeparam name="T5">The type of fifth cell.</typeparam>
     /// <typeparam name="T6">The type of sixth cell.</typeparam>
     /// <typeparam name="TResult">The type of the result.</typeparam>
-    /// <param name="c">The cell.</param>
-    /// <param name="c2">The second cell.</param>
-    /// <param name="c3">The third cell.</param>
-    /// <param name="c4">The fourth cell.</param>
-    /// <param name="c5">The fifth cell.</param>
-    /// <param name="c6">The sixth cell.</param>
+    /// <param name="cell">The cell.</param>
+    /// <param name="cell2">The second cell.</param>
+    /// <param name="cell3">The third cell.</param>
+    /// <param name="cell4">The fourth cell.</param>
+    /// <param name="cell5">The fifth cell.</param>
+    /// <param name="cell6">The sixth cell.</param>
     /// <param name="f">The binary function to lift into the cells.</param>
     /// <returns>
     ///     A cell containing values resulting from the 6-argument function applied to
@@ -333,14 +333,14 @@ public static class CellExtensionMethods
     ///     Give the function a result for each input.
     /// </remarks>
     public static Cell<TResult> Lift<T, T2, T3, T4, T5, T6, TResult>(
-        this Cell<T> c,
-        Cell<T2> c2,
-        Cell<T3> c3,
-        Cell<T4> c4,
-        Cell<T5> c5,
-        Cell<T6> c6,
+        this Cell<T> cell,
+        Cell<T2> cell2,
+        Cell<T3> cell3,
+        Cell<T4> cell4,
+        Cell<T5> cell5,
+        Cell<T6> cell6,
         Func<T, T2, T3, T4, T5, T6, TResult> f) =>
-        c.LiftImpl(b2: c2, b3: c3, b4: c4, b5: c5, b6: c6, f: f);
+        cell.LiftImpl(b2: cell2, b3: cell3, b4: cell4, b5: cell5, b6: cell6, f: f);
 
     /// <summary>
     ///     Lifts a function of seven arguments into cells. The cell from this call
@@ -354,13 +354,13 @@ public static class CellExtensionMethods
     /// <typeparam name="T6">The type of the sixth cell.</typeparam>
     /// <typeparam name="T7">The type of the seventh cell.</typeparam>
     /// <typeparam name="TResult">The type of the result.</typeparam>
-    /// <param name="c">The first cell.</param>
-    /// <param name="c2">The second cell.</param>
-    /// <param name="c3">The third cell.</param>
-    /// <param name="c4">The fourth cell.</param>
-    /// <param name="c5">The fifth cell.</param>
-    /// <param name="c6">The sixth cell.</param>
-    /// <param name="c7">The seventh cell.</param>
+    /// <param name="cell">The first cell.</param>
+    /// <param name="cell2">The second cell.</param>
+    /// <param name="cell3">The third cell.</param>
+    /// <param name="cell4">The fourth cell.</param>
+    /// <param name="cell5">The fifth cell.</param>
+    /// <param name="cell6">The sixth cell.</param>
+    /// <param name="cell7">The seventh cell.</param>
     /// <param name="f">
     ///     The function to lift into the cells. It must be a pure
     ///     function.
@@ -376,15 +376,15 @@ public static class CellExtensionMethods
     ///     Give the function a result for each input.
     /// </remarks>
     public static Cell<TResult> Lift<T, T2, T3, T4, T5, T6, T7, TResult>(
-        this Cell<T> c,
-        Cell<T2> c2,
-        Cell<T3> c3,
-        Cell<T4> c4,
-        Cell<T5> c5,
-        Cell<T6> c6,
-        Cell<T7> c7,
+        this Cell<T> cell,
+        Cell<T2> cell2,
+        Cell<T3> cell3,
+        Cell<T4> cell4,
+        Cell<T5> cell5,
+        Cell<T6> cell6,
+        Cell<T7> cell7,
         Func<T, T2, T3, T4, T5, T6, T7, TResult> f) =>
-        c.LiftImpl(b2: c2, b3: c3, b4: c4, b5: c5, b6: c6, b7: c7, f: f);
+        cell.LiftImpl(b2: cell2, b3: cell3, b4: cell4, b5: cell5, b6: cell6, b7: cell7, f: f);
 
     /// <summary>
     ///     Lifts a function of eight arguments into cells. The cell from this call
@@ -399,14 +399,14 @@ public static class CellExtensionMethods
     /// <typeparam name="T7">The type of the seventh cell.</typeparam>
     /// <typeparam name="T8">The type of the eighth cell.</typeparam>
     /// <typeparam name="TResult">The type of the result.</typeparam>
-    /// <param name="c">The first cell.</param>
-    /// <param name="c2">The second cell.</param>
-    /// <param name="c3">The third cell.</param>
-    /// <param name="c4">The fourth cell.</param>
-    /// <param name="c5">The fifth cell.</param>
-    /// <param name="c6">The sixth cell.</param>
-    /// <param name="c7">The seventh cell.</param>
-    /// <param name="c8">The eighth cell.</param>
+    /// <param name="cell">The first cell.</param>
+    /// <param name="cell2">The second cell.</param>
+    /// <param name="cell3">The third cell.</param>
+    /// <param name="cell4">The fourth cell.</param>
+    /// <param name="cell5">The fifth cell.</param>
+    /// <param name="cell6">The sixth cell.</param>
+    /// <param name="cell7">The seventh cell.</param>
+    /// <param name="cell8">The eighth cell.</param>
     /// <param name="f">
     ///     The function to lift into the cells. It must be a pure
     ///     function.
@@ -422,16 +422,16 @@ public static class CellExtensionMethods
     ///     Give the function a result for each input.
     /// </remarks>
     public static Cell<TResult> Lift<T, T2, T3, T4, T5, T6, T7, T8, TResult>(
-        this Cell<T> c,
-        Cell<T2> c2,
-        Cell<T3> c3,
-        Cell<T4> c4,
-        Cell<T5> c5,
-        Cell<T6> c6,
-        Cell<T7> c7,
-        Cell<T8> c8,
+        this Cell<T> cell,
+        Cell<T2> cell2,
+        Cell<T3> cell3,
+        Cell<T4> cell4,
+        Cell<T5> cell5,
+        Cell<T6> cell6,
+        Cell<T7> cell7,
+        Cell<T8> cell8,
         Func<T, T2, T3, T4, T5, T6, T7, T8, TResult> f) =>
-        c.LiftImpl(b2: c2, b3: c3, b4: c4, b5: c5, b6: c6, b7: c7, b8: c8, f: f);
+        cell.LiftImpl(b2: cell2, b3: cell3, b4: cell4, b5: cell5, b6: cell6, b7: cell7, b8: cell8, f: f);
 
     /// <summary>
     ///     Apply a value in a cell to a function in a cell.  This is the primitive for
@@ -439,32 +439,32 @@ public static class CellExtensionMethods
     /// </summary>
     /// <typeparam name="T">The type of the cell.</typeparam>
     /// <typeparam name="TResult">The type of the result.</typeparam>
-    /// <param name="c">The cell.</param>
-    /// <param name="cf">The cell containing the function to apply the value to.</param>
+    /// <param name="cell">The cell.</param>
+    /// <param name="functionCell">The cell containing the function to apply the value to.</param>
     /// <returns>
     ///     A cell whose value is the result of applying the current function in cell
-    ///     <paramref name="cf" /> to this cell's current value.
+    ///     <paramref name="functionCell" /> to this cell's current value.
     /// </returns>
-    public static Cell<TResult> Apply<T, TResult>(this Cell<T> c, Cell<Func<T, TResult>> cf) => c.ApplyImpl(cf);
+    public static Cell<TResult> Apply<T, TResult>(this Cell<T> cell, Cell<Func<T, TResult>> functionCell) => cell.ApplyImpl(functionCell);
 
     /// <summary>
     ///     Return a cell that updates only to a value that is different from the
     ///     last value that it sent.
     /// </summary>
     /// <typeparam name="T">The type of the cell.</typeparam>
-    /// <param name="c">The cell.</param>
+    /// <param name="cell">The cell.</param>
     /// <returns>
     ///     A cell that updates only to a value that is different from the last value
     ///     that it sent.
     /// </returns>
-    public static Cell<T> Calm<T>(this Cell<T> c) => c.CalmImpl(EqualityComparer<T>.Default.Equals);
+    public static Cell<T> Calm<T>(this Cell<T> cell) => cell.CalmImpl(EqualityComparer<T>.Default.Equals);
 
     /// <summary>
     ///     Return a cell that updates only to a value that is different from the
     ///     last value that it sent.
     /// </summary>
     /// <typeparam name="T">The type of the cell.</typeparam>
-    /// <param name="c">The cell.</param>
+    /// <param name="cell">The cell.</param>
     /// <param name="comparer">
     ///     The equality comparer that gives true when two items are
     ///     equal.
@@ -473,36 +473,36 @@ public static class CellExtensionMethods
     ///     A cell that updates only to a value that is different from the last value
     ///     that it sent.
     /// </returns>
-    public static Cell<T> Calm<T>(this Cell<T> c, IEqualityComparer<T> comparer) => c.CalmImpl(comparer.Equals);
+    public static Cell<T> Calm<T>(this Cell<T> cell, IEqualityComparer<T> comparer) => cell.CalmImpl(comparer.Equals);
 
     /// <summary>
     ///     Return a cell that updates only to a value that is different from the
     ///     last value that it sent.
     /// </summary>
     /// <typeparam name="T">The type of the cell.</typeparam>
-    /// <param name="c">The cell.</param>
+    /// <param name="cell">The cell.</param>
     /// <param name="areEqual">The function that gives true when two items are equal.</param>
     /// <returns>
     ///     A cell that updates only to a value that is different from the last value
     ///     that it sent.
     /// </returns>
-    public static Cell<T> Calm<T>(this Cell<T> c, Func<T, T, bool> areEqual) => c.CalmImpl(areEqual);
+    public static Cell<T> Calm<T>(this Cell<T> cell, Func<T, T, bool> areEqual) => cell.CalmImpl(areEqual);
 
     /// <summary>
     ///     Unwrap a behavior in a cell to give a time-varying behavior implementation.
     /// </summary>
     /// <typeparam name="T">The type of the behavior.</typeparam>
-    /// <param name="cba">The cell containing a behavior.</param>
+    /// <param name="cell">The cell containing a behavior.</param>
     /// <returns>The unwrapped behavior.</returns>
-    public static Behavior<T> SwitchB<T>(this Cell<Behavior<T>> cba) => cba.SwitchBImpl<T, Behavior<T>>();
+    public static Behavior<T> SwitchB<T>(this Cell<Behavior<T>> cell) => cell.SwitchBImpl<T, Behavior<T>>();
 
     /// <summary>
     ///     Unwrap a cell in a second cell to give a time-varying cell implementation.
     /// </summary>
     /// <typeparam name="T">The type of the cell.</typeparam>
-    /// <param name="cca">The cell that holds a second cell.</param>
+    /// <param name="cell">The cell that holds a second cell.</param>
     /// <returns>The unwrapped cell.</returns>
-    public static Cell<T> SwitchC<T>(this Cell<Cell<T>> cca) => cca.SwitchCImpl<T, Cell<T>>();
+    public static Cell<T> SwitchC<T>(this Cell<Cell<T>> cell) => cell.SwitchCImpl<T, Cell<T>>();
 
     /// <summary>
     ///     Unwrap a stream in a cell to give a time-varying stream implementation. At
@@ -511,9 +511,9 @@ public static class CellExtensionMethods
     ///     start of the transaction.
     /// </summary>
     /// <typeparam name="T">The type of the stream.</typeparam>
-    /// <param name="csa">The cell containing the stream.</param>
+    /// <param name="cell">The cell containing the stream.</param>
     /// <returns>The unwrapped stream.</returns>
-    public static Stream<T> SwitchS<T>(this Cell<Stream<T>> csa) => csa.SwitchSImpl<T, Stream<T>>();
+    public static Stream<T> SwitchS<T>(this Cell<Stream<T>> cell) => cell.SwitchSImpl<T, Stream<T>>();
 
     /// <summary>
     ///     Lift a function into a collection of cells, so the returned cell always
@@ -521,7 +521,7 @@ public static class CellExtensionMethods
     /// </summary>
     /// <typeparam name="T">The type of the cells.</typeparam>
     /// <typeparam name="TResult">The type of the result.</typeparam>
-    /// <param name="c">The collection of cells.</param>
+    /// <param name="cells">The collection of cells.</param>
     /// <param name="f">The binary function to lift into the cells.</param>
     /// <returns>
     ///     A cell containing values resulting from the function applied to the
@@ -534,9 +534,9 @@ public static class CellExtensionMethods
     ///     Give the function a result for each input.
     /// </remarks>
     public static Cell<TResult> Lift<T, TResult>(
-        this IEnumerable<Cell<T>> c,
+        this IEnumerable<Cell<T>> cells,
         Func<IReadOnlyList<T>, TResult> f) =>
-        c.LiftCellsImpl(f);
+        cells.LiftCellsImpl(f);
 
     /// <summary>
     ///     Lift a function into a collection of cells, so the returned cell always
@@ -544,7 +544,7 @@ public static class CellExtensionMethods
     /// </summary>
     /// <typeparam name="T">The type of the cells.</typeparam>
     /// <typeparam name="TResult">The type of the result.</typeparam>
-    /// <param name="c">The collection of cells.</param>
+    /// <param name="cells">The collection of cells.</param>
     /// <param name="f">The binary function to lift into the cells.</param>
     /// <returns>
     ///     A cell containing values resulting from the function applied to the
@@ -557,16 +557,16 @@ public static class CellExtensionMethods
     ///     Give the function a result for each input.
     /// </remarks>
     public static Cell<TResult> Lift<T, TResult>(
-        this IReadOnlyCollection<Cell<T>> c,
+        this IReadOnlyCollection<Cell<T>> cells,
         Func<IReadOnlyList<T>, TResult> f) =>
-        c.LiftCellsImpl(f);
+        cells.LiftCellsImpl(f);
 
     /// <summary>
     ///     Lift into a collection of cells, so the returned cell always reflects a
     ///     list of the input cells' values.
     /// </summary>
     /// <typeparam name="T">The type of the cells.</typeparam>
-    /// <param name="c">The collection of cells.</param>
+    /// <param name="cells">The collection of cells.</param>
     /// <returns>A cell containing a list of the input cells' values.</returns>
     /// <remarks>
     ///     When nothing listens to the result, the function runs only when a read
@@ -574,15 +574,15 @@ public static class CellExtensionMethods
     ///     that read or that listen, and the send that changed the input commits.
     ///     Give the function a result for each input.
     /// </remarks>
-    public static Cell<IReadOnlyList<T>> Lift<T>(this IEnumerable<Cell<T>> c) =>
-        c.LiftCellsImpl<T, Cell<T>, IReadOnlyList<T>>(static v => v);
+    public static Cell<IReadOnlyList<T>> Lift<T>(this IEnumerable<Cell<T>> cells) =>
+        cells.LiftCellsImpl<T, Cell<T>, IReadOnlyList<T>>(static v => v);
 
     /// <summary>
     ///     Lift into a collection of cells, so the returned cell always reflects a
     ///     list of the input cells' values.
     /// </summary>
     /// <typeparam name="T">The type of the cells.</typeparam>
-    /// <param name="c">The collection of cells.</param>
+    /// <param name="cells">The collection of cells.</param>
     /// <returns>A cell containing a list of the input cells' values.</returns>
     /// <remarks>
     ///     When nothing listens to the result, the function runs only when a read
@@ -590,6 +590,6 @@ public static class CellExtensionMethods
     ///     that read or that listen, and the send that changed the input commits.
     ///     Give the function a result for each input.
     /// </remarks>
-    public static Cell<IReadOnlyList<T>> Lift<T>(this IReadOnlyCollection<Cell<T>> c) =>
-        c.LiftCellsImpl<T, Cell<T>, IReadOnlyList<T>>(static v => v);
+    public static Cell<IReadOnlyList<T>> Lift<T>(this IReadOnlyCollection<Cell<T>> cells) =>
+        cells.LiftCellsImpl<T, Cell<T>, IReadOnlyList<T>>(static v => v);
 }

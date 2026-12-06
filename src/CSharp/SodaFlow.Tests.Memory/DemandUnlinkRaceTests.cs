@@ -88,7 +88,7 @@ public sealed class DemandUnlinkRaceTests
 
         for (int i = 0; i < MergesPerRound; i++)
         {
-            nodes[i] = (DemandStreamNode<int>)a.Merge(s2: b, f: static (x, y) => x + y).Node;
+            nodes[i] = (DemandStreamNode<int>)a.Merge(stream2: b, f: static (x, y) => x + y).Node;
         }
 
         return nodes;

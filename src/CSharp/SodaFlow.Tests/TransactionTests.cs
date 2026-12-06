@@ -682,7 +682,7 @@ public sealed class TransactionTests
             Operational.Split<string, List<string>>(source.Map(static _ => new List<string> { "b0", "b1", "b2" }));
 
         List<string> seen = [];
-        using IListener l = two.Merge(s2: three, f: static (a, b) => a + "+" + b).Listen(seen.Add);
+        using IListener l = two.Merge(stream2: three, f: static (a, b) => a + "+" + b).Listen(seen.Add);
 
         source.Send(1);
 
@@ -709,7 +709,7 @@ public sealed class TransactionTests
                 source.Map(static _ => Enumerable.Range(start: 0, count: more).Select(static i => "b" + i).ToList()));
 
         List<string> seen = [];
-        using IListener l = shorter.Merge(s2: longer, f: static (a, b) => a + "+" + b).Listen(seen.Add);
+        using IListener l = shorter.Merge(stream2: longer, f: static (a, b) => a + "+" + b).Listen(seen.Add);
 
         source.Send(1);
 

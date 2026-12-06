@@ -59,7 +59,7 @@ public sealed class DenotationalSemanticsTests
 
         List<int> @out =
             RunSimulation<int>(
-                listen: s1.Merge(s2: s2, f: static (x, y) => x + y).Listen,
+                listen: s1.Merge(stream2: s2, f: static (x, y) => x + y).Listen,
                 firings: (IReadOnlyList<Dictionary<int, Action>>)[s1F, s2F]);
 
         await Assert.That(@out).IsEquivalentTo(expected: [0, 10, 22, 30], ordering: CollectionOrdering.Matching);

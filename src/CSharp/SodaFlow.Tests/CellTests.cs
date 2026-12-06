@@ -67,7 +67,7 @@ public sealed class CellTests
         List<int> @out = [];
         CellSink<int> cellSink = Cell.CreateSink(1);
         Cell<int> cell = cellSink.Map(static v => 2 * v);
-        IListener l = cellSink.Lift(c2: cell, f: static (x, y) => x + y).Updates().Listen(@out.Add);
+        IListener l = cellSink.Lift(cell2: cell, f: static (x, y) => x + y).Updates().Listen(@out.Add);
 
         cellSink.Send(2);
         cellSink.Send(7);
@@ -212,7 +212,7 @@ public sealed class CellTests
         List<int> @out = [];
         CellSink<int> s = Cell.CreateSink(0);
         Cell<Cell<int>> c = Cell.Constant(Cell.Constant(1));
-        Cell<Cell<int>> r = c.Map(c2 => c2.Lift(c2: s, f: static (v1, v2) => v1 + v2));
+        Cell<Cell<int>> r = c.Map(c2 => c2.Lift(cell2: s, f: static (v1, v2) => v1 + v2));
         IListener l = r.SwitchC().Listen(@out.Add);
         s.Send(2);
         s.Send(4);
@@ -245,7 +245,7 @@ public sealed class CellTests
                {
                    Stream<(int Current, Maybe<int> Previous)> r =
                        c.Updates()
-                           .Snapshot(c: c, f: static (n, o) => (Current: n, Previous: Maybe.Some(o)))
+                           .Snapshot(cell: c, f: static (n, o) => (Current: n, Previous: Maybe.Some(o)))
                            .OrElse(
                                Cell.ConstantLazy(c.SampleLazy())
                                    .Values()
@@ -284,7 +284,7 @@ public sealed class CellTests
                {
                    Stream<(int Current, Maybe<int> Previous)> r =
                        c.Updates()
-                           .Snapshot(c: c, f: static (n, o) => (Current: n, Previous: Maybe.Some(o)))
+                           .Snapshot(cell: c, f: static (n, o) => (Current: n, Previous: Maybe.Some(o)))
                            .OrElse(
                                Cell.ConstantLazy(c.SampleLazy())
                                    .Values()
@@ -388,7 +388,7 @@ public sealed class CellTests
         CellSink<int> c = Cell.CreateSink(1);
         BehaviorSink<int> b = Behavior.CreateSink(10);
 
-        Behavior<int> sum = c.Lift(b2: b, f: static (x, y) => x + y);
+        Behavior<int> sum = c.Lift(behavior2: b, f: static (x, y) => x + y);
 
         c.Send(2);
         int afterCell = sum.Sample();
@@ -432,7 +432,7 @@ public sealed class CellTests
     {
         CellSink<int> source = Cell.CreateSink(1);
         CellSink<int> other = Cell.CreateSink(100);
-        Cell<int> lifted = source.Lift(c2: other, f: static (x, y) => x + y);
+        Cell<int> lifted = source.Lift(cell2: other, f: static (x, y) => x + y);
 
         await Assert.That(UpdatesAskedForInTheFiringTransaction(source: source, derived: lifted))
             .IsEquivalentTo(expected: [102, 103], ordering: CollectionOrdering.Matching);

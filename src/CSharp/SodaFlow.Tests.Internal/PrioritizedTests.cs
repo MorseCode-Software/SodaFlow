@@ -253,7 +253,7 @@ public sealed class PrioritizedTests
         // The listen is in a later transaction than the switch. The updates of a switch also give its
         // initial value in the transaction that makes the switch, and this test is not about that.
         Stream<int> merged =
-            Transaction.Run(() => s.Merge(s2: selector.SwitchC().Updates(), f: static (a, b) => a * 1000 + b));
+            Transaction.Run(() => s.Merge(stream2: selector.SwitchC().Updates(), f: static (a, b) => a * 1000 + b));
 
         using IListener l = merged.Listen(seen.Add);
 
