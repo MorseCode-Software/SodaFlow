@@ -228,9 +228,23 @@ public class Behavior<T> : ISampleSource<T>, ILastAction, IStreamAction<T>, ISam
             : MaybeInternal.Some(this.valueProperty);
 
     internal T PendingOrCurrent() =>
-        this.derivation is { IsUnlinked: true } ? this.PullDerived(derivation: this.derivation, pending: true)
+        this.derivation is { IsUnlinked: true } ? PendingReads.PendingOrCurrent(this)
         : this.valueUpdate.TryGetValue(out T v) ? v
         : this.SampleNoTransaction();
+
+    /// <summary>
+    ///     The value of an unlinked derived behavior at the end of this transaction,
+    ///     from its inputs. <see cref="PendingReads" /> calls this.
+    /// </summary>
+    // ReSharper disable once NullableWarningSuppressionIsUsed - Only an unlinked derived behavior comes here.
+    internal T PullPending() => this.PullDerived(derivation: this.derivation!, pending: true);
+
+    /// <summary>
+    ///     True when an input of an unlinked derived behavior has an update in this
+    ///     transaction. <see cref="PendingReads" /> calls this.
+    /// </summary>
+    // ReSharper disable once NullableWarningSuppressionIsUsed - Only an unlinked derived behavior comes here.
+    internal bool SourcesHavePending => this.derivation!.SourcesHavePending;
 
     /// <summary>
     ///     A number that changes when the committed value changes. For a derived
@@ -267,9 +281,43 @@ public class Behavior<T> : ISampleSource<T>, ILastAction, IStreamAction<T>, ISam
 
     void IDerivedInput.KeepValue() => _ = this.SampleNoTransaction();
 
+    int IDerivedInput.PendingInputCount(bool values) => this.derivation?.PendingInputCount(values) ?? 0;
+
+    // ReSharper disable once NullableWarningSuppressionIsUsed - Only a derived behavior has an input.
+    IDerivedInput IDerivedInput.PendingInputAt(int index) => this.derivation!.PendingInputAt(index);
+
+    // A behavior that is not derived reads no input for these reads. A linked one reads its inputs
+    // only for its first value.
+    bool IDerivedInput.PendingIsAnswered(bool values) =>
+        this.derivation is null
+        || (this.derivation.IsUnlinked
+            ? PendingReads.IsAnswered(behavior: this, values: values)
+            : !values || !this.FirstValueIsPending);
+
+    void IDerivedInput.AnswerPending(bool values)
+    {
+        if (this.derivation is not { IsUnlinked: true })
+        {
+            if (values)
+            {
+                this.EnsureValueIsCreated();
+            }
+
+            return;
+        }
+
+        // The pull of the value reads the pending update of each input first.
+        _ = this.HasPendingUpdate;
+
+        if (values)
+        {
+            _ = this.PendingOrCurrent();
+        }
+    }
+
     /// <summary>True when this behavior has an update in this transaction.</summary>
     internal bool HasPendingUpdate =>
-        this.derivation is { IsUnlinked: true } ? this.derivation.SourcesHavePending : this.valueUpdate.HasValue();
+        this.derivation is { IsUnlinked: true } ? PendingReads.HasPendingUpdate(this) : this.valueUpdate.HasValue();
 
     /// <summary>
     ///     The derivation links again. The stored value is stale, thus it comes
@@ -366,12 +414,32 @@ public class Behavior<T> : ISampleSource<T>, ILastAction, IStreamAction<T>, ISam
             return;
         }
 
-        LazySample<T>? sample = this.lazyInitialValue;
-
-        if (sample == null && !this.derivedInitialValuePending)
+        if (this.lazyInitialValue != null)
         {
-            return;
+            this.ForceValue();
         }
+        else if (this.derivedInitialValuePending)
+        {
+            // The first value reads the value of each input, and an input can force its own first
+            // value. See PendingReads.
+            PendingReads.ForceFirstValue(this);
+        }
+    }
+
+    /// <summary>
+    ///     True while a derived behavior has no value, because nothing forced its
+    ///     first value.
+    /// </summary>
+    private bool FirstValueIsPending => this.UsingInitialValue && this.derivedInitialValuePending;
+
+    /// <summary>
+    ///     Forces the initial value: the lazy sample of a hold, or the first value
+    ///     of a derived behavior. <see cref="PendingReads" /> calls this for a
+    ///     derived behavior.
+    /// </summary>
+    internal void ForceValue()
+    {
+        LazySample<T>? sample = this.lazyInitialValue;
 
         // Each caller runs in a transaction: the sample phase, or a read through SampleImpl.
         TransactionInternal trans = TransactionInternal.CurrentTransaction();

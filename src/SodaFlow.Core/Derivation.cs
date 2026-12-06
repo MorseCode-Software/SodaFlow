@@ -78,6 +78,16 @@ internal interface IDerivation<T>
     IDerivedInput InputAt(int index);
 
     /// <summary>
+    ///     The count of the inputs that <see cref="SourcesHavePending" /> reads, or
+    ///     with <paramref name="values" /> that <see cref="Pull" /> of the pending
+    ///     value and <see cref="Initial" /> read. See <see cref="PendingReads" />.
+    /// </summary>
+    int PendingInputCount(bool values);
+
+    /// <summary>An input that <see cref="PendingInputCount" /> counts.</summary>
+    IDerivedInput PendingInputAt(int index);
+
+    /// <summary>
     ///     The value from the inputs. The committed value comes from a cache while
     ///     <see cref="SourceVersion" /> does not change.
     /// </summary>
@@ -342,6 +352,12 @@ internal sealed class MapDerivation<TSource, T>
 
     /// <inheritdoc />
     public IDerivedInput InputAt(int index) => this.source;
+
+    /// <inheritdoc />
+    public int PendingInputCount(bool values) => 1;
+
+    /// <inheritdoc />
+    public IDerivedInput PendingInputAt(int index) => this.source;
 
     /// <inheritdoc />
     public T Pull(bool pending)
