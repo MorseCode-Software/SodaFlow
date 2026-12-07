@@ -39,7 +39,8 @@ two-way value from that factory gives a write that the graph threw on to the han
 throwing it there, so an application can report it and carry on. By then the graph has discarded the failed transaction
 and the control shows the cell's value again. A handler that throws sends its exception to the binding thread, as
 before. An exception from a PropertyChanged or CanExecuteChanged handler does not go to it, and the constructor without
-a handler behaves as before.
+a handler behaves as before. BindableFactory.createWithWriteFailureHandler takes the scheduler and the handler, and
+gives the factory as an IBindableFactory, as BindableFactory.create does.
 
 Added: a net8.0 build, beside the net472, net6.0, and netstandard2.0 builds. It compiles the same source. A project on
 .NET 8 or later now takes it in place of the net6.0 build, and a project on .NET 6 or .NET 7 still takes the net6.0

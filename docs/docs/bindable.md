@@ -127,13 +127,13 @@ value schedules its refresh first, so by then it already shows the cell's value 
 
 If the application can recover from such a failure, say by logging it, telling the user, and
 carrying on, give the factory a handler of failed writes: `new BindableFactory(scheduler,
-handleWriteFailure)` in C#, or `BindableFactory(scheduler, handleWriteFailure)` in F#. A two-way
-value from that factory then posts a call to the handler instead of the exception, still on the
-UI thread and still after its refresh. The handler receives a `BindableWriteFailure` with the
-exception and the value the view wrote. By then the graph has discarded the failed transaction
-and the control shows the cell's value, so the application can continue once the handler
-returns. A handler that throws sends its exception on to the application's unhandled-exception
-handler, as if there were no handler.
+handleWriteFailure)` in C#, or `BindableFactory.createWithWriteFailureHandler scheduler
+handleWriteFailure` in F#. A two-way value from that factory then posts a call to the handler
+instead of the exception, still on the UI thread and still after its refresh. The handler receives
+a `BindableWriteFailure` with the exception and the value the view wrote. By then the graph has
+discarded the failed transaction and the control shows the cell's value, so the application can
+continue once the handler returns. A handler that throws sends its exception on to the
+application's unhandled-exception handler, as if there were no handler.
 
 Only failed writes go to that handler. An exception from a `PropertyChanged` or
 `CanExecuteChanged` handler comes from code the library does not own, such as a converter or

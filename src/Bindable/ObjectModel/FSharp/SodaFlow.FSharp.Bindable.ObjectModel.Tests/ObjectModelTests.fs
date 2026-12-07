@@ -288,6 +288,43 @@ type ``Object Model Tests``() =
                     BindableFactory.create (Unchecked.defaultof<IBindingScheduler>) |> ignore)
         }
 
+    // The function gives the handler to the factory that it makes. A factory without it throws each
+    // write that failed on the binding thread.
+    [<Test>]
+    member _.``create with a write failure handler gives a factory that carries its handler``() =
+        task {
+            let defect = System.InvalidOperationException("The graph refused the value.")
+            let failures = List<BindableWriteFailure>()
+            let factory =
+                BindableFactory.createWithWriteFailureHandler BindingScheduler.Immediate failures.Add
+            let sink = sinkC 0
+            use _ = sink |> mapC (fun v -> if v < 0 then raise defect else v) |> listenC ignore
+            use b = factory.CreateTwoWay sink
+            b.Value <- -1
+            do! Expect.Sequence([ box -1 ], failures |> Seq.map (fun failure -> failure.Value))
+            do! Expect.Same(defect, failures[0].Exception)
+        }
+
+    [<Test>]
+    member _.``create with a write failure handler rejects a null handler``() =
+        task {
+            do!
+                Expect.Throws<System.ArgumentNullException>(fun () ->
+                    BindableFactory.createWithWriteFailureHandler
+                        BindingScheduler.Immediate
+                        (Unchecked.defaultof<BindableWriteFailure -> unit>)
+                    |> ignore)
+        }
+
+    [<Test>]
+    member _.``create with a write failure handler rejects a null scheduler``() =
+        task {
+            do!
+                Expect.Throws<System.ArgumentNullException>(fun () ->
+                    BindableFactory.createWithWriteFailureHandler (Unchecked.defaultof<IBindingScheduler>) ignore
+                    |> ignore)
+        }
+
     // A test replaces the interface, and not the class. Thus, no code derives from the factory.
     [<Test>]
     member _.``the factory is sealed``() =

@@ -149,3 +149,20 @@ module BindableFactory =
     /// <param name="scheduler">The scheduler that each bindable posts its changes to.</param>
     /// <returns>The factory, as an <c>IBindableFactory</c>.</returns>
     let create (scheduler: IBindingScheduler) : IBindableFactory = BindableFactory(scheduler) :> IBindableFactory
+
+    /// <summary>
+    ///     Makes a factory that gives <paramref name="scheduler" /> to each bindable that it creates,
+    ///     and gives each write that failed in a two-way value to <paramref name="handleWriteFailure" />.
+    ///     It gives the factory as an <c>IBindableFactory</c>, as <c>create</c> does.
+    /// </summary>
+    /// <param name="scheduler">The scheduler that each bindable posts its changes to.</param>
+    /// <param name="handleWriteFailure">
+    ///     Gets each write from the view that the graph threw on, on the binding thread. See the
+    ///     constructor of <c>BindableFactory</c> that takes it.
+    /// </param>
+    /// <returns>The factory, as an <c>IBindableFactory</c>.</returns>
+    let createWithWriteFailureHandler
+        (scheduler: IBindingScheduler)
+        (handleWriteFailure: BindableWriteFailure -> unit)
+        : IBindableFactory =
+        BindableFactory(scheduler, handleWriteFailure) :> IBindableFactory
