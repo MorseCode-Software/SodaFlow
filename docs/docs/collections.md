@@ -222,10 +222,16 @@ so four combinations, two of which the store cannot produce: there is never an i
 state or a state without an identity. `ItemCell` removes those two dead branches, and costs one
 cell rather than two plus a lift.
 
-It is not the default for a row. Because an item carries the state, `ItemCell` fires on every
-state edit — so anything derived from it recomputes then, including the parts that only depend on
-the identity. When one binding reads the identity and another reads the state, take the two cells:
-that is what lets the identity side sleep, which is the whole point of the paragraph below.
+Two items are equal when their identities are equal and their states are equal, each compared with
+the default equality comparer of its type. So `ItemCell(key).Calm()` skips an edit that leaves the
+item equal, as `StateCell(key).Calm()` does, and an assertion that compares two items compares their
+parts. `Calm` pays for that comparison on each edit of the key; the cell without it does not
+compare.
+
+`ItemCell` is not the default for a row. Because an item carries the state, `ItemCell` fires on
+every state edit — so anything derived from it recomputes then, including the parts that only depend
+on the identity. When one binding reads the identity and another reads the state, take the two
+cells: that is what lets the identity side sleep, which is the whole point of the paragraph below.
 
 `IdentityCell` answers the same way and moves even less: an identity cannot change while its key
 stays put, so only the key entering or leaving reaches it — on a view, that includes a criteria

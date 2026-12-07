@@ -66,6 +66,11 @@ BREAKING: ReactiveCollection.Create, the form that takes the key from the identi
 initialItems, as the selector form does, where it named them initialEntries. A call that gives the argument by name must
 use initialItems.
 
+BREAKING: Item<TIdentity, TState> is a sealed record. Two items are equal when their identities and their states are
+equal, each with its default equality comparer, where before each item equaled only itself. ToString shows the two
+parts, and Deconstruct gives them. Thus, ItemCell(key).Calm() skips an edit that leaves the item equal. Code that keeps
+items in a set or a dictionary, or that compares them, now compares their parts.
+
 Fixed: under a key comparer that makes several spellings one key, such as StringComparer.OrdinalIgnoreCase, an update or
 a removal that named a key in a spelling other than the one its item arrived with carried the spelling of the edit. The
 identity map kept the spelling of the arrival, but the state map, the item change, the operations of each view, and the
