@@ -28,7 +28,7 @@ public class TimerSystem<T> : ITimerSystem<T>
 {
     // The timer system itself is in Core, and the F# package uses the same one. This class gives
     // its public surface, with Maybe as the optional type.
-    private readonly TimerSystemInternal<T, ITimer> timerSystem;
+    private readonly TimerSystemInternal<T, ITimerHandle> timerSystem;
 
     /// <summary>
     ///     Initializes a new instance of the <see cref="TimerSystem{T}" /> class over
@@ -47,7 +47,7 @@ public class TimerSystem<T> : ITimerSystem<T>
     /// </remarks>
     public TimerSystem(ITimerSystemImplementation<T> implementation, Action<Exception> handleException) =>
         this.timerSystem =
-            new TimerSystemInternal<T, ITimer>(
+            new TimerSystemInternal<T, ITimerHandle>(
                 implementation: new Implementation(implementation),
                 comparer: Comparer<T>.Default,
                 handleException: handleException);
@@ -72,14 +72,14 @@ public class TimerSystem<T> : ITimerSystem<T>
     }
 
     /// <inheritdoc />
-    public Stream<T> At(Cell<Maybe<T>> t) =>
+    public Stream<T> At(Cell<Maybe<T>> deadline) =>
         this.timerSystem.At(
-            deadline: t,
+            deadline: deadline,
             read: static m => m.Match(onSome: MaybeInternal.Some, onNone: static () => MaybeInternal<T>.None));
 
     // Passes each member that the Core timer system uses to the public implementation.
     private sealed class Implementation(in ITimerSystemImplementation<T> implementation)
-        : ITimerSystemImplementationInternal<T, ITimer>
+        : ITimerSystemImplementationInternal<T, ITimerHandle>
     {
         private readonly ITimerSystemImplementation<T> implementation = implementation;
 
@@ -89,10 +89,10 @@ public class TimerSystem<T> : ITimerSystem<T>
 
         public void Stop() => this.implementation.Stop();
 
-        public ITimer SetTimer(T time, Action callback) =>
+        public ITimerHandle SetTimer(T time, Action callback) =>
             this.implementation.SetTimer(time: time, callback: callback);
 
-        public void Cancel(ITimer timer) => timer.Cancel();
+        public void Cancel(ITimerHandle timer) => timer.Cancel();
 
         public void RunTimersTo(T time) => this.implementation.RunTimersTo(time);
     }

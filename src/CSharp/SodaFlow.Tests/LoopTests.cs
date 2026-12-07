@@ -17,7 +17,7 @@ public sealed class LoopTests
         StreamSink<int> s = Stream.CreateSink<int>();
 
         Stream<int> result =
-            Stream.Loop<int>().WithoutCaptures(l => s.Snapshot(c: l.Hold(0), f: static (n, o) => n + o));
+            Stream.Loop<int>().WithoutCaptures(l => s.Snapshot(cell: l.Hold(0), f: static (n, o) => n + o));
 
         List<int> @out = [];
 
@@ -73,7 +73,7 @@ public sealed class LoopTests
         (Stream<int> result, Stream<int> s2) =
             Stream.Loop<int>()
                 .WithCaptures(l =>
-                    (Stream: s.Snapshot(c: l.Hold(0), f: static (n, o) => n + o), Captures: s.Map(static v => 2 * v)));
+                    (Stream: s.Snapshot(cell: l.Hold(0), f: static (n, o) => n + o), Captures: s.Map(static v => 2 * v)));
 
         List<int> @out = [];
         List<int> out2 = [];
@@ -99,7 +99,7 @@ public sealed class LoopTests
         Behavior<int> result =
             Behavior.Loop<int>()
                 .WithoutCaptures(l =>
-                    Operational.Updates(s).Snapshot(b: l, f: static (n, o) => n + o).Hold(0).AsBehavior());
+                    Operational.Updates(s).Snapshot(behavior: l, f: static (n, o) => n + o).Hold(0).AsBehavior());
 
         List<int> @out = [];
 
@@ -132,7 +132,7 @@ public sealed class LoopTests
         }
 
         await Assert.That(actual).IsTypeOf<InvalidOperationException>();
-        await Assert.That(actual?.Message).IsEqualTo("LoopedCell was sampled before it was looped.");
+        await Assert.That(actual?.Message).IsEqualTo("LoopedCell was sampled before it was looped. Inside the loop, use SampleLazy, which gives the value after the loop closes.");
     }
 
     [Test]
@@ -152,7 +152,7 @@ public sealed class LoopTests
         }
 
         await Assert.That(actual).IsTypeOf<InvalidOperationException>();
-        await Assert.That(actual?.Message).IsEqualTo("LoopedBehavior was sampled before it was looped.");
+        await Assert.That(actual?.Message).IsEqualTo("LoopedBehavior was sampled before it was looped. Inside the loop, use SampleLazy, which gives the value after the loop closes.");
     }
 
     [Test]
@@ -163,7 +163,7 @@ public sealed class LoopTests
         (Behavior<int> result, Behavior<int> s2) =
             Behavior.Loop<int>()
                 .WithCaptures(l =>
-                    (Behavior: Operational.Updates(s).Snapshot(b: l, f: static (n, o) => n + o).Hold(0).AsBehavior(),
+                    (Behavior: Operational.Updates(s).Snapshot(behavior: l, f: static (n, o) => n + o).Hold(0).AsBehavior(),
                         Captures: s.Map(static v => 2 * v)));
 
         List<int> @out = [];
@@ -188,7 +188,7 @@ public sealed class LoopTests
         CellSink<int> s = Cell.CreateSink(0);
 
         Cell<int> result =
-            Cell.Loop<int>().WithoutCaptures(l => s.Updates().Snapshot(c: l, f: static (n, o) => n + o).Hold(0));
+            Cell.Loop<int>().WithoutCaptures(l => s.Updates().Snapshot(cell: l, f: static (n, o) => n + o).Hold(0));
 
         List<int> @out = [];
 
@@ -210,7 +210,7 @@ public sealed class LoopTests
         (Cell<int> result, Cell<int> s2) =
             Cell.Loop<int>()
                 .WithCaptures(l =>
-                    (Cell: s.Updates().Snapshot(c: l, f: static (n, o) => n + o).Hold(0),
+                    (Cell: s.Updates().Snapshot(cell: l, f: static (n, o) => n + o).Hold(0),
                         Captures: s.Map(static v => 2 * v)));
 
         List<int> @out = [];
@@ -259,7 +259,7 @@ public sealed class LoopTests
                             streamSink
                                 .Map(static v => (Func<IReadOnlyList<TestObject>, IReadOnlyList<TestObject>>)(_ => v))
                                 .Merge(
-                                    s2: cellLoop
+                                    stream2: cellLoop
                                         .Map(static oo => oo.Select(static o => o.Output).Lift(static vv => vv.Sum()))
                                         .SwitchC()
                                         .Updates()
@@ -270,7 +270,7 @@ public sealed class LoopTests
                                                 .. v, new TestObject()
                                             ])),
                                     f: static (f, g) => v => g(f(v)))
-                                .Snapshot(c: cellLoop, f: static (f, v) => f(v))
+                                .Snapshot(cell: cellLoop, f: static (f, v) => f(v))
                                 .Hold([.. Enumerable.Range(start: 1, count: 10).Select(static _ => new TestObject())]));
 #pragma warning restore SF1002 // The cycle is the subject of this test.
 
@@ -306,7 +306,7 @@ public sealed class LoopTests
                     .WithoutCaptures(cellLoop =>
                         streamSink.Map(static v => (Func<IReadOnlyList<TestObject>, IReadOnlyList<TestObject>>)(_ => v))
                             .Merge(
-                                s2: cellLoop
+                                stream2: cellLoop
                                     .Map(static oo =>
                                         oo.Select(static o => o.Output).Lift(static vv => vv.Sum()).Values())
                                     .SwitchS()
@@ -317,7 +317,7 @@ public sealed class LoopTests
                                             .. v, new TestObject()
                                         ])),
                                 f: static (f, g) => v => g(f(v)))
-                            .Snapshot(c: cellLoop, f: static (f, v) => f(v))
+                            .Snapshot(cell: cellLoop, f: static (f, v) => f(v))
                             .Hold([.. Enumerable.Range(start: 1, count: 10).Select(static _ => new TestObject())]));
 
             List<int> objectCounts = [-1];
@@ -365,7 +365,7 @@ public sealed class LoopTests
                                             .Values())
                                     .Filter(static sum => sum < 50)
                                     .Snapshot(
-                                        c: cellLoop,
+                                        cell: cellLoop,
                                         f: static (_, items) =>
                                             (IReadOnlyList<TestObject>)[.. items, new TestObject()]))
                             .Hold([.. Enumerable.Range(start: 1, count: 10).Select(static _ => new TestObject())]));
@@ -411,7 +411,7 @@ public sealed class LoopTests
                                     .SwitchCWithDeferredValues()
                                     .Filter(static sum => sum < 50)
                                     .Snapshot(
-                                        c: cellLoop,
+                                        cell: cellLoop,
                                         f: static (_, items) =>
                                             (IReadOnlyList<TestObject>)[.. items, new TestObject()]))
                             .Hold([.. Enumerable.Range(start: 1, count: 10).Select(static _ => new TestObject())]));
@@ -444,7 +444,7 @@ public sealed class LoopTests
                 this.Input2 = Cell.CreateStreamSink<int>();
                 Cell<int> input2Cell = this.Input2.Hold(2);
 
-                this.Output = input1Cell.Lift(c2: input2Cell, f: static (i1, i2) => i1 + i2);
+                this.Output = input1Cell.Lift(cell2: input2Cell, f: static (i1, i2) => i1 + i2);
             }
 
             public StreamSink<int> Input1 { get; }

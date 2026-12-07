@@ -7,8 +7,8 @@ namespace SodaFlow;
 /// </summary>
 /// <remarks>
 ///     Each language package derives a private type from this one that also
-///     gives its own public <c>ITimer</c>. Thus, a timer is one object, and not a
-///     handle around a second object.
+///     gives its own public <c>ITimerHandle</c>. Thus, a timer is one object,
+///     and not a handle around a second object.
 /// </remarks>
 /// <typeparam name="T">The type used to express a point in time.</typeparam>
 internal abstract class ScheduledTimer<T>

@@ -1,17 +1,34 @@
 5.0.0
 
+Requires SodaFlow.Bindable.ObjectModel.Core 5.x and SodaFlow.FSharp 6.x, which ship in the same release.
+
+Upgrading from an earlier major version: https://morsecode-software.github.io/SodaFlow/docs/upgrading.html lists each
+change to make, for this package and the others.
+
 BREAKING: ToOneWayToSource is gone, in both overloads, with IOneWayToSourceBindableValue behind it. A value the
-view writes and also shows is a two-way value: ToTwoWay on a CellSink, or on a Cell with a StreamSink for the
+view writes and also shows is a two-way value: CreateTwoWay on a CellSink, or on a Cell with a StreamSink for the
 edits. Something the view only sends is a bindable action whose CommandParameter carries the value. The core package's
 notes say why the write-only value went.
 
-This release also raises the dependency floor, so that a new install gets SodaFlow.Bindable.ObjectModel.Core 5.0.0. In
-that release, a transaction that posts to the binding thread through SynchronizationContextBindingScheduler no longer
-runs the transaction start hooks a second time, which made a TimerSystem read its clock and send Time twice. In the
-same release, a one-way bindable value and a command's CanExecute no longer show a value from a transaction that
-failed. Also in that release, a refresh, a two-way write, or a command that a nested message loop delivers into a
-transaction that then fails is no longer lost, and a command disposed before its deferred send no longer fires. That
-package's notes have the details of each.
+BREAKING: BindableFactory is sealed. It has no virtual member, and a test replaces IBindableFactory, not the class, so
+a type that inherits BindableFactory no longer compiles; implement IBindableFactory, or wrap a BindableFactory, instead.
+
+BREAKING: the members of IBindableFactory take the names of the C# members. ToOneWay, ToTwoWay, ToBindableAction,
+and ToBindableOptionAction are now CreateOneWay, CreateTwoWay, CreateBindableAction, and CreateBindableOptionAction.
+They make a bindable and do not convert one, as the C# names say. Rename each call; the parameters did not change.
+
+Changed: CreateBindableAction builds a command that works for each sink that reaches it. For a StreamSink<'T option> it
+builds the command of CreateBindableOptionAction, where it built one that threw at each Execute for a null and for a
+value of the inner type. For a StreamSink<unit> that reaches it from a function that is generic in 'T, it builds a
+command that ignores its CommandParameter, where it built one that accepted only a unit. CreateBindableOptionAction, and
+CreateBindableAction with a sink whose type is StreamSink<unit> at the call, are still the calls to write.
+
+In SodaFlow.Bindable.ObjectModel.Core 5.0.0, a transaction that posts to the binding thread through
+SynchronizationContextBindingScheduler no longer runs the transaction start hooks a second time, which made a
+TimerSystem read its clock and send Time twice. In the same release, a one-way bindable value and a command's CanExecute
+no longer show a value from a transaction that failed. Also in that release, a refresh, a two-way write, or a command
+that a nested message loop delivers into a transaction that then fails is no longer lost, and a command disposed before
+its deferred send no longer fires. That package's notes have the details of each.
 
 Fixed, through SodaFlow.Bindable.ObjectModel.Core 5.0.0: with BindingScheduler.Immediate, a chain of more than 32
 notifications whose handlers each send no longer throws DeferredChainLimitException. A notification caused by a send in
@@ -38,6 +55,15 @@ Changed: the package requires FSharp.Core 8.0.100 or later, where it required 11
 FSharp.Core of its own SDK, so on an SDK before .NET 11 the older requirement was a downgrade: NuGet reported NU1605 as
 a warning, the app built, and the first function that needs FSharp.Core threw FileNotFoundException at run time. A
 project that added a PackageReference Update for FSharp.Core 11.0.100 to get around that can remove it.
+
+Fixed: each dependency on a package of this repository now ends its range before the prereleases of the next major, as
+in [6.0.0, 7.0.0-0), where it ended at the next major, as in [6.0.0, 7.0.0). NuGet sorts a prerelease such as 7.0.0-rc.1
+before 7.0.0, so the old range let a restore take a prerelease of the next major with no warning. Such a restore now
+gives NU1608, as a restore of the next major itself does.
+
+Added: BindableFactory.create, which takes a scheduler and gives the factory as an IBindableFactory. F# implements an
+interface explicitly, so a BindableFactory has no member to call until it is cast; create does the cast. The
+constructor stays.
 
 4.0.4
 

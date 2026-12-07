@@ -33,6 +33,7 @@ public sealed class MapAsyncImplTests
                 errors: errors,
                 handleException: TestUtil.Unexpected,
                 createDeliveryException: TestDeliveryException.Create,
+                createEndNotRecordedException: TestEndNotRecordedException.Create,
                 operation: static (v, factory, _) => Task.FromResult(factory.FromValue(v.ToUpperInvariant())),
                 strategy: AsyncConcurrencyStrategyFactory.Parallel("unused"),
                 inputConverter: static v => v);
@@ -64,6 +65,7 @@ public sealed class MapAsyncImplTests
                 errors: errors,
                 handleException: TestUtil.Unexpected,
                 createDeliveryException: TestDeliveryException.Create,
+                createEndNotRecordedException: TestEndNotRecordedException.Create,
                 operation: static (_, factory, token) =>
                 {
                     bool lockWasFree =
@@ -104,6 +106,7 @@ public sealed class MapAsyncImplTests
                 errors: errors,
                 handleException: TestUtil.Unexpected,
                 createDeliveryException: TestDeliveryException.Create,
+                createEndNotRecordedException: TestEndNotRecordedException.Create,
                 operation: (_, _, _) => Task.FromException<MapAsyncResult<string>>(thrown),
                 strategy: AsyncConcurrencyStrategyFactory.Parallel("unused"),
                 inputConverter: static v => v);
@@ -148,6 +151,7 @@ public sealed class MapAsyncImplTests
                 errors: errors,
                 handleException: TestUtil.Unexpected,
                 createDeliveryException: TestDeliveryException.Create,
+                createEndNotRecordedException: TestEndNotRecordedException.Create,
                 operation: static (v, factory, _) => Task.FromResult(factory.FromValue(v)),
                 strategy: AsyncConcurrencyStrategyFactory.Queue<int>(),
                 inputConverter: static v => v);
@@ -210,6 +214,7 @@ public sealed class MapAsyncImplTests
                 errors: errors,
                 handleException: unhandled.Add,
                 createDeliveryException: TestDeliveryException.Create,
+                createEndNotRecordedException: TestEndNotRecordedException.Create,
                 operation: static (v, factory, _) => Task.FromResult(factory.FromValue(v)),
                 strategy: AsyncConcurrencyStrategyFactory.Queue<int>(),
                 inputConverter: static v => v);
@@ -247,6 +252,7 @@ public sealed class MapAsyncImplTests
                 errors: errors,
                 handleException: TestUtil.Unexpected,
                 createDeliveryException: TestDeliveryException.Create,
+                createEndNotRecordedException: TestEndNotRecordedException.Create,
                 operation: static (v, factory, _) => Task.FromResult(factory.FromValue(v)),
                 strategy: AsyncConcurrencyStrategyFactory.Queue<int>(),
                 inputConverter: static v => v);
@@ -290,6 +296,7 @@ public sealed class MapAsyncImplTests
                 errors: errors,
                 handleException: TestUtil.Unexpected,
                 createDeliveryException: TestDeliveryException.Create,
+                createEndNotRecordedException: TestEndNotRecordedException.Create,
                 operation: (_, _, _) => Task.FromException<MapAsyncResult<int>>(operationError),
                 strategy: AsyncConcurrencyStrategyFactory.Queue<int>(),
                 inputConverter: static v => v);
@@ -334,6 +341,7 @@ public sealed class MapAsyncImplTests
                 errors: errors,
                 handleException: TestUtil.Unexpected,
                 createDeliveryException: TestDeliveryException.Create,
+                createEndNotRecordedException: TestEndNotRecordedException.Create,
                 operation: (_, factory, _) => Task.FromResult(factory.Construct(() => throw constructionError)),
                 strategy: AsyncConcurrencyStrategyFactory.Queue<int>(),
                 inputConverter: static v => v);
@@ -369,6 +377,7 @@ public sealed class MapAsyncImplTests
                 errors: errors,
                 handleException: TestUtil.Unexpected,
                 createDeliveryException: TestDeliveryException.Create,
+                createEndNotRecordedException: TestEndNotRecordedException.Create,
                 operation: op.Operation,
                 strategy: AsyncConcurrencyStrategyFactory.Queue<int>(),
                 inputConverter: static v => v);
@@ -406,6 +415,7 @@ public sealed class MapAsyncImplTests
                 errors: errors,
                 handleException: unhandled.Add,
                 createDeliveryException: TestDeliveryException.Create,
+                createEndNotRecordedException: TestEndNotRecordedException.Create,
                 operation: op.Operation,
                 strategy: AsyncConcurrencyStrategyFactory.Queue<int>(),
                 inputConverter: static v => v);
@@ -442,6 +452,7 @@ public sealed class MapAsyncImplTests
                 errors: errors,
                 handleException: unhandled.Add,
                 createDeliveryException: TestDeliveryException.Create,
+                createEndNotRecordedException: TestEndNotRecordedException.Create,
                 operation: static (v, factory, _) => Task.FromResult(factory.FromValue(v)),
                 strategy: new FailSecondCompletionStrategy(),
                 inputConverter: static v => v,
@@ -475,6 +486,7 @@ public sealed class MapAsyncImplTests
                 errors: errors,
                 handleException: TestUtil.Unexpected,
                 createDeliveryException: TestDeliveryException.Create,
+                createEndNotRecordedException: TestEndNotRecordedException.Create,
                 operation: static (v, factory, _) => Task.FromResult(factory.FromValue(v.ToUpperInvariant())),
                 strategy: strategy,
                 inputConverter: static v => v.Length);
@@ -509,6 +521,7 @@ public sealed class MapAsyncImplTests
                 errors: errors,
                 handleException: TestUtil.Unexpected,
                 createDeliveryException: TestDeliveryException.Create,
+                createEndNotRecordedException: TestEndNotRecordedException.Create,
                 operation: static (v, factory, _) => Task.FromResult(factory.FromValue(v)),
                 strategy: strategy,
                 inputConverter: static v => v);
@@ -544,9 +557,8 @@ public sealed class MapAsyncImplTests
     ///     it. This sequence stopped the process. The branch in
     ///     <c>PromoteAndLaunch</c> for an item that a cancellation removed ended it in
     ///     the transaction that processes the admission. That end opened a transaction
-    ///     of its own, and the <c>Send</c> in it threw
-    ///     <c>InvalidOperationException("Send may not be called inside a callback.")</c>
-    ///     .
+    ///     of its own, and the <c>Send</c> in it threw the
+    ///     <c>InvalidOperationException</c> for a send in a callback.
     ///     <c>EndItem</c> defers each end where a transaction is open, and one
     ///     <c>Flush</c> after that transaction gives them to the strategy where a
     ///     <c>Send</c> is legal. This test fails without that.
@@ -567,6 +579,7 @@ public sealed class MapAsyncImplTests
                 errors: errors,
                 handleException: TestUtil.Unexpected,
                 createDeliveryException: TestDeliveryException.Create,
+                createEndNotRecordedException: TestEndNotRecordedException.Create,
                 operation: static (v, factory, _) => Task.FromResult(factory.FromValue(v)),
                 strategy: strategy,
                 inputConverter: static v => v);
@@ -618,6 +631,7 @@ public sealed class MapAsyncImplTests
                 errors: errors,
                 handleException: unhandled.Add,
                 createDeliveryException: TestDeliveryException.Create,
+                createEndNotRecordedException: TestEndNotRecordedException.Create,
                 operation: (v, factory, token) =>
                 {
                     lock (started)
@@ -671,6 +685,7 @@ public sealed class MapAsyncImplTests
                 errors: errors,
                 handleException: unhandled.Add,
                 createDeliveryException: TestDeliveryException.Create,
+                createEndNotRecordedException: TestEndNotRecordedException.Create,
                 operation: (v, factory, token) =>
                 {
                     lock (started)
@@ -734,6 +749,7 @@ public sealed class MapAsyncImplTests
                     }
                 },
                 createDeliveryException: TestDeliveryException.Create,
+                createEndNotRecordedException: TestEndNotRecordedException.Create,
                 operation: (v, factory, token) =>
                 {
                     lock (started)
@@ -825,6 +841,7 @@ public sealed class MapAsyncImplTests
                     errors: errors,
                     handleException: TestUtil.Unexpected,
                     createDeliveryException: TestDeliveryException.Create,
+                    createEndNotRecordedException: TestEndNotRecordedException.Create,
                     operation: async (v, factory, _) =>
                     {
                         if (v == 1)
@@ -888,6 +905,7 @@ public sealed class MapAsyncImplTests
                 errors: errors,
                 handleException: TestUtil.Unexpected,
                 createDeliveryException: TestDeliveryException.Create,
+                createEndNotRecordedException: TestEndNotRecordedException.Create,
                 operation: static (v, factory, _) => Task.FromResult(factory.FromValue(v)),
                 strategy: AsyncConcurrencyStrategyFactory.Parallel("unused"),
                 inputConverter: static v => v);
@@ -917,6 +935,7 @@ public sealed class MapAsyncImplTests
                 errors: errors,
                 handleException: TestUtil.Unexpected,
                 createDeliveryException: TestDeliveryException.Create,
+                createEndNotRecordedException: TestEndNotRecordedException.Create,
                 operation: op.Operation,
                 strategy: AsyncConcurrencyStrategyFactory.Parallel("unused"),
                 inputConverter: static v => v,
@@ -949,6 +968,7 @@ public sealed class MapAsyncImplTests
                 errors: errors,
                 handleException: TestUtil.Unexpected,
                 createDeliveryException: TestDeliveryException.Create,
+                createEndNotRecordedException: TestEndNotRecordedException.Create,
                 operation: op.Operation,
                 strategy: AsyncConcurrencyStrategyFactory.Parallel("unused"),
                 inputConverter: static v => v,
@@ -990,6 +1010,7 @@ public sealed class MapAsyncImplTests
                 errors: errors,
                 handleException: TestUtil.Unexpected,
                 createDeliveryException: TestDeliveryException.Create,
+                createEndNotRecordedException: TestEndNotRecordedException.Create,
                 operation: op.Operation,
                 strategy: strategy,
                 inputConverter: static v => v,
@@ -1050,6 +1071,7 @@ public sealed class MapAsyncImplTests
                 errors: errors,
                 handleException: TestUtil.Unexpected,
                 createDeliveryException: TestDeliveryException.Create,
+                createEndNotRecordedException: TestEndNotRecordedException.Create,
                 operation: op.Operation,
                 strategy: strategy,
                 inputConverter: static v => v,
@@ -1101,6 +1123,7 @@ public sealed class MapAsyncImplTests
                 errors: errors,
                 handleException: TestUtil.Unexpected,
                 createDeliveryException: TestDeliveryException.Create,
+                createEndNotRecordedException: TestEndNotRecordedException.Create,
                 operation: op.Operation,
                 strategy: AsyncConcurrencyStrategyFactory.Queue<int>(),
                 inputConverter: static v => v,
@@ -1155,6 +1178,7 @@ public sealed class MapAsyncImplTests
                 errors: errors,
                 handleException: TestUtil.Unexpected,
                 createDeliveryException: TestDeliveryException.Create,
+                createEndNotRecordedException: TestEndNotRecordedException.Create,
                 operation: async (v, factory, _) =>
                 {
                     if (v == 0)
@@ -1212,6 +1236,7 @@ public sealed class MapAsyncImplTests
                 errors: errors,
                 handleException: TestUtil.Unexpected,
                 createDeliveryException: TestDeliveryException.Create,
+                createEndNotRecordedException: TestEndNotRecordedException.Create,
                 operation: async (v, factory, _) =>
                 {
                     if (v == 0)
@@ -1265,6 +1290,7 @@ public sealed class MapAsyncImplTests
                 errors: errors,
                 handleException: TestUtil.Unexpected,
                 createDeliveryException: TestDeliveryException.Create,
+                createEndNotRecordedException: TestEndNotRecordedException.Create,
                 operation: async (v, factory, _) =>
                 {
                     if (v == 0)
@@ -1283,6 +1309,7 @@ public sealed class MapAsyncImplTests
                 errors: errors,
                 handleException: TestUtil.Unexpected,
                 createDeliveryException: TestDeliveryException.Create,
+                createEndNotRecordedException: TestEndNotRecordedException.Create,
                 operation: static (v, factory, _) =>
                     Task.FromResult(factory.FromValue(v.ToString(CultureInfo.InvariantCulture))),
                 strategy: AsyncConcurrencyStrategyFactory.Queue<int>(),
@@ -1345,6 +1372,7 @@ public sealed class MapAsyncImplTests
                 errors: errors,
                 handleException: TestUtil.Unexpected,
                 createDeliveryException: TestDeliveryException.Create,
+                createEndNotRecordedException: TestEndNotRecordedException.Create,
                 operation: async (v, factory, _) =>
                 {
                     if (v == 0)
@@ -1410,6 +1438,7 @@ public sealed class MapAsyncImplTests
                 errors: errors,
                 handleException: TestUtil.Unexpected,
                 createDeliveryException: TestDeliveryException.Create,
+                createEndNotRecordedException: TestEndNotRecordedException.Create,
                 operation: static (v, factory, _) => Task.FromResult(factory.FromValue(v * 10)),
                 strategy: AsyncConcurrencyStrategyFactory.Queue<int>(),
                 inputConverter: static v => v);
@@ -1422,6 +1451,7 @@ public sealed class MapAsyncImplTests
                 errors: errors,
                 handleException: TestUtil.Unexpected,
                 createDeliveryException: TestDeliveryException.Create,
+                createEndNotRecordedException: TestEndNotRecordedException.Create,
                 operation: async (v, factory, token) =>
                 {
                     if (v == 0)
@@ -1474,6 +1504,7 @@ public sealed class MapAsyncImplTests
                 errors: errors,
                 handleException: TestUtil.Unexpected,
                 createDeliveryException: TestDeliveryException.Create,
+                createEndNotRecordedException: TestEndNotRecordedException.Create,
                 operation: async (v, factory, _) =>
                 {
                     if (v == 0)
@@ -1533,6 +1564,7 @@ public sealed class MapAsyncImplTests
                 errors: errors,
                 handleException: TestUtil.Unexpected,
                 createDeliveryException: TestDeliveryException.Create,
+                createEndNotRecordedException: TestEndNotRecordedException.Create,
                 operation: op.Operation,
                 strategy: AsyncConcurrencyStrategyFactory.Queue<string>(),
                 inputConverter: static v => v);
@@ -1575,6 +1607,7 @@ public sealed class MapAsyncImplTests
                     errors: errors,
                     handleException: TestUtil.Unexpected,
                     createDeliveryException: TestDeliveryException.Create,
+                    createEndNotRecordedException: TestEndNotRecordedException.Create,
                     operation: static (v, factory, _) => Task.FromResult(factory.FromValue(v)),
                     strategy: AsyncConcurrencyStrategyFactory.Parallel("unused"),
                     inputConverter: static v => v))
@@ -1594,6 +1627,7 @@ public sealed class MapAsyncImplTests
                     errors: errors,
                     handleException: TestUtil.Unexpected,
                     createDeliveryException: TestDeliveryException.Create,
+                    createEndNotRecordedException: TestEndNotRecordedException.Create,
                     operation: static (v, factory, _) => Task.FromResult(factory.FromValue(v)),
                     strategy: AsyncConcurrencyStrategyFactory.Parallel("unused"),
                     inputConverter: static v => v))
@@ -1613,6 +1647,7 @@ public sealed class MapAsyncImplTests
                     errors: null!,
                     handleException: TestUtil.Unexpected,
                     createDeliveryException: TestDeliveryException.Create,
+                    createEndNotRecordedException: TestEndNotRecordedException.Create,
                     operation: static (v, factory, _) => Task.FromResult(factory.FromValue(v)),
                     strategy: AsyncConcurrencyStrategyFactory.Parallel("unused"),
                     inputConverter: static v => v))
@@ -1633,6 +1668,7 @@ public sealed class MapAsyncImplTests
                     // ReSharper disable once NullableWarningSuppressionIsUsed - Testing for exception on null.
                     handleException: null!,
                     createDeliveryException: TestDeliveryException.Create,
+                    createEndNotRecordedException: TestEndNotRecordedException.Create,
                     operation: static (v, factory, _) => Task.FromResult(factory.FromValue(v)),
                     strategy: AsyncConcurrencyStrategyFactory.Parallel("unused"),
                     inputConverter: static v => v))
@@ -1653,6 +1689,28 @@ public sealed class MapAsyncImplTests
                     handleException: TestUtil.Unexpected,
                     // ReSharper disable once NullableWarningSuppressionIsUsed - Testing for exception on null.
                     createDeliveryException: null!,
+                    createEndNotRecordedException: TestEndNotRecordedException.Create,
+                    operation: static (v, factory, _) => Task.FromResult(factory.FromValue(v)),
+                    strategy: AsyncConcurrencyStrategyFactory.Parallel("unused"),
+                    inputConverter: static v => v))
+            .ThrowsExactly<ArgumentNullException>();
+    }
+
+    [Test]
+    public async Task NullCreateEndNotRecordedExceptionThrowsArgumentNullException()
+    {
+        StreamSink<string> source = Stream.CreateSink<string>();
+        StreamSink<string> results = Stream.CreateSink<string>();
+        StreamSink<Exception> errors = Stream.CreateSink<Exception>();
+
+        await Assert.That(() =>
+                source.MapAsyncImpl(
+                    results: results,
+                    errors: errors,
+                    handleException: TestUtil.Unexpected,
+                    createDeliveryException: TestDeliveryException.Create,
+                    // ReSharper disable once NullableWarningSuppressionIsUsed - Testing for exception on null.
+                    createEndNotRecordedException: null!,
                     operation: static (v, factory, _) => Task.FromResult(factory.FromValue(v)),
                     strategy: AsyncConcurrencyStrategyFactory.Parallel("unused"),
                     inputConverter: static v => v))
@@ -1672,6 +1730,7 @@ public sealed class MapAsyncImplTests
                     errors: errors,
                     handleException: TestUtil.Unexpected,
                     createDeliveryException: TestDeliveryException.Create,
+                    createEndNotRecordedException: TestEndNotRecordedException.Create,
                     // ReSharper disable once NullableWarningSuppressionIsUsed - Testing for exception on null.
                     operation: null!,
                     strategy: AsyncConcurrencyStrategyFactory.Parallel("unused"),
@@ -1692,6 +1751,7 @@ public sealed class MapAsyncImplTests
                     errors: errors,
                     handleException: TestUtil.Unexpected,
                     createDeliveryException: TestDeliveryException.Create,
+                    createEndNotRecordedException: TestEndNotRecordedException.Create,
                     operation: static (v, factory, _) => Task.FromResult(factory.FromValue(v)),
                     // ReSharper disable once NullableWarningSuppressionIsUsed - Testing for exception on null.
                     strategy: null!,
@@ -1715,6 +1775,7 @@ public sealed class MapAsyncImplTests
                 errors: errors,
                 handleException: TestUtil.Unexpected,
                 createDeliveryException: TestDeliveryException.Create,
+                createEndNotRecordedException: TestEndNotRecordedException.Create,
                 operation: op.Operation,
                 strategy: AsyncConcurrencyStrategyFactory.Queue<int>(),
                 inputConverter: static v => v);
@@ -1756,6 +1817,7 @@ public sealed class MapAsyncImplTests
                 errors: errors,
                 handleException: TestUtil.Unexpected,
                 createDeliveryException: TestDeliveryException.Create,
+                createEndNotRecordedException: TestEndNotRecordedException.Create,
                 operation: op.Operation,
                 strategy: AsyncConcurrencyStrategyFactory.Queue<int>(),
                 inputConverter: static v => v);
@@ -1797,6 +1859,7 @@ public sealed class MapAsyncImplTests
                 errors: errors,
                 handleException: TestUtil.Unexpected,
                 createDeliveryException: TestDeliveryException.Create,
+                createEndNotRecordedException: TestEndNotRecordedException.Create,
                 operation: op.Operation,
                 strategy: strategy,
                 inputConverter: static v => v);
@@ -1845,6 +1908,7 @@ public sealed class MapAsyncImplTests
                 errors: errors,
                 handleException: TestUtil.Unexpected,
                 createDeliveryException: TestDeliveryException.Create,
+                createEndNotRecordedException: TestEndNotRecordedException.Create,
                 operation: op.Operation,
                 strategy: AsyncConcurrencyStrategyFactory.Queue<int>(),
                 inputConverter: static v => v);
@@ -1907,6 +1971,7 @@ public sealed class MapAsyncImplTests
                 errors: errors,
                 handleException: TestUtil.Unexpected,
                 createDeliveryException: TestDeliveryException.Create,
+                createEndNotRecordedException: TestEndNotRecordedException.Create,
                 operation: op.Operation,
                 strategy: AsyncConcurrencyStrategyFactory.Queue<int>(),
                 inputConverter: static v => v);
@@ -1965,6 +2030,7 @@ public sealed class MapAsyncImplTests
                 errors: errors,
                 handleException: TestUtil.Unexpected,
                 createDeliveryException: TestDeliveryException.Create,
+                createEndNotRecordedException: TestEndNotRecordedException.Create,
                 operation: op.Operation,
                 strategy: AsyncConcurrencyStrategyFactory.Queue<int>(),
                 inputConverter: static v => v);
@@ -2042,6 +2108,7 @@ public sealed class MapAsyncImplTests
                 errors: errors,
                 handleException: TestUtil.Unexpected,
                 createDeliveryException: TestDeliveryException.Create,
+                createEndNotRecordedException: TestEndNotRecordedException.Create,
                 operation: op.Operation,
                 strategy: parallel
                     ? AsyncConcurrencyStrategyFactory.Parallel(0)
@@ -2095,6 +2162,7 @@ public sealed class MapAsyncImplTests
                 errors: errors,
                 handleException: TestUtil.Unexpected,
                 createDeliveryException: TestDeliveryException.Create,
+                createEndNotRecordedException: TestEndNotRecordedException.Create,
                 operation: op.Operation,
                 strategy: strategy,
                 inputConverter: static v => v);

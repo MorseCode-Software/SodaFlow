@@ -131,6 +131,20 @@ public abstract class OrderedKeys<TKey, TIdentity, TState> : IReadOnlyList<TKey>
         OrderedKeys<TKey, TIdentity, TState> members,
         CollectionSnapshot<TKey, TIdentity, TState> snapshot) =>
         null;
+
+    /// <summary>
+    ///     Each key of this set with its arrival number, in no specified sequence.
+    ///     The answer is null when this set does not hold those numbers.
+    /// </summary>
+    /// <returns>The pairs, or null.</returns>
+    /// <remarks>
+    ///     A new build of a set that reads the arrival numbers calls this on the set
+    ///     that gives it the keys. Each number then costs one read of an entry, and
+    ///     not one lookup in the snapshot. A key has one arrival number from its
+    ///     arrival to its removal. Thus, the number in an entry is the number in
+    ///     the snapshot of the same instant.
+    /// </remarks>
+    internal virtual IEnumerable<KeyValuePair<TKey, long>>? Arrivals() => null;
 }
 
 /// <summary>A key with the sort value of its position.</summary>
@@ -142,15 +156,58 @@ public abstract class OrderedKeys<TKey, TIdentity, TState> : IReadOnlyList<TKey>
 internal sealed class SortedEntry<TKey, TSortKey>
     where TKey : notnull
 {
-    internal SortedEntry(TKey key, TSortKey sortValue)
+    internal SortedEntry(TKey key, TSortKey sortValue, long arrival)
     {
         this.Key = key;
         this.SortValue = sortValue;
+        this.Arrival = arrival;
     }
 
     internal TKey Key { get; }
 
     internal TSortKey SortValue { get; }
+
+    /// <summary>
+    ///     The number of the arrival of the key, for an order that puts keys with
+    ///     equal sort values in the sequence of their arrival. Zero for each other
+    ///     order, which does not read it.
+    /// </summary>
+    internal long Arrival { get; }
+}
+
+/// <summary>
+///     The key comparer of an order that puts two keys with equal sort values in
+///     the sequence of their arrival, and compares no two keys.
+/// </summary>
+/// <remarks>
+///     <para>
+///         An order with no key comparer from the caller has this one. Thus, the
+///         type of the keys needs no order of its own. Two keys with equal sort
+///         values stay in the sequence of their arrival, as a stable sort keeps
+///         them. A key that an edit removes and then adds is a new arrival.
+///     </para>
+///     <para>
+///         This is one instance for each key type, because two orders are the same
+///         order only when their key comparers are the same instance.
+///         <see cref="SortedEntryComparer{TKey,TSortKey}" /> reads the arrival
+///         numbers of the two entries where it finds this instance, and does not
+///         call it.
+///     </para>
+/// </remarks>
+/// <typeparam name="TKey">The type of the keys.</typeparam>
+// ReSharper disable once InheritdocConsiderUsage
+internal sealed class ArrivalTieBreak<TKey> : IComparer<TKey>
+{
+    internal static readonly ArrivalTieBreak<TKey> Instance = new();
+
+    private ArrivalTieBreak()
+    {
+    }
+
+    public int Compare(TKey? x, TKey? y) =>
+        throw new InvalidOperationException(
+            $"The keys {x} and {y} have equal sort values in an order that breaks a tie by arrival, "
+            + "and the arrival numbers of their entries decide it. No code compares the keys.");
 }
 
 internal sealed class SortedEntryComparer<TKey, TSortKey> : IComparer<SortedEntry<TKey, TSortKey>>
@@ -164,10 +221,19 @@ internal sealed class SortedEntryComparer<TKey, TSortKey> : IComparer<SortedEntr
         this.SortComparer = sortComparer;
         this.KeyComparer = keyComparer;
         this.IsDescending = isDescending;
+        this.TiesByArrival = ReferenceEquals(objA: keyComparer, objB: ArrivalTieBreak<TKey>.Instance);
     }
 
     public IComparer<TSortKey> SortComparer { get; }
     public IComparer<TKey> KeyComparer { get; }
+
+    /// <summary>
+    ///     True when the arrival numbers give the sequence of two entries with equal
+    ///     sort values, and this comparer compares no two keys. See
+    ///     <see cref="ArrivalTieBreak{TKey}" />.
+    /// </summary>
+    public bool TiesByArrival { get; }
+
     private bool IsDescending { get; }
 
     public int Compare(SortedEntry<TKey, TSortKey>? left, SortedEntry<TKey, TSortKey>? right)
@@ -190,9 +256,17 @@ internal sealed class SortedEntryComparer<TKey, TSortKey> : IComparer<SortedEntr
                 : this.SortComparer.Compare(x: left!.SortValue, y: right!.SortValue);
         // ReSharper restore NullableWarningSuppressionIsUsed
 
-        // The key is the last level, thus the order is total and this code never puts two entries
-        // with equal sort values together.
-        return result != 0 ? result : this.KeyComparer.Compare(x: left.Key, y: right.Key);
+        if (result != 0)
+        {
+            return result;
+        }
+
+        // The key, or the arrival of the key, is the last level. Thus, the order is total and this
+        // code never puts two entries with equal sort values together. The arrival is ascending in
+        // each direction of the sort values, as the key is.
+        return this.TiesByArrival
+            ? left.Arrival.CompareTo(right.Arrival)
+            : this.KeyComparer.Compare(x: left.Key, y: right.Key);
     }
 }
 
@@ -667,6 +741,50 @@ internal abstract class ProjectedKeyOrder<TKey, TIdentity, TState, TSortKey>(
     internal abstract TSortKey Project(TKey key, CollectionSnapshot<TKey, TIdentity, TState> snapshot);
 
     /// <summary>
+    ///     The arrival number of <paramref name="key" />, for an order that reads it.
+    ///     See <see cref="ArrivalTieBreak{TKey}" />. Zero for each other order, which
+    ///     makes no read for it.
+    /// </summary>
+    /// <param name="key">A key that the snapshot holds.</param>
+    /// <param name="snapshot">The snapshot that gives the arrival.</param>
+    /// <returns>The arrival number, or zero.</returns>
+    /// <exception cref="InvalidOperationException">The snapshot does not hold the key.</exception>
+    internal long ArrivalOf(TKey key, CollectionSnapshot<TKey, TIdentity, TState> snapshot)
+    {
+        if (!this.EntryComparer.TiesByArrival)
+        {
+            return 0;
+        }
+
+        return snapshot.TryGetArrival(key: key, arrival: out long arrival) ? arrival : throw KeyNotInSnapshot(key);
+    }
+
+    /// <summary>
+    ///     True when each entry of a set in this order holds the arrival number of
+    ///     its key.
+    /// </summary>
+    internal virtual bool EntriesHoldArrivals => this.EntryComparer.TiesByArrival;
+
+    /// <summary>
+    ///     The arrival number that an entry of this order holds. Call this only
+    ///     when <see cref="EntriesHoldArrivals" /> is true.
+    /// </summary>
+    /// <param name="entry">An entry that this order made.</param>
+    /// <returns>The arrival number.</returns>
+    internal virtual long ArrivalIn(SortedEntry<TKey, TSortKey> entry) => entry.Arrival;
+
+    /// <summary>The entry of <paramref name="key" /> in this order.</summary>
+    /// <param name="key">A key that the snapshot holds.</param>
+    /// <param name="snapshot">The snapshot that gives the sort value and the arrival.</param>
+    /// <returns>The entry.</returns>
+    /// <exception cref="InvalidOperationException">The snapshot does not hold the key.</exception>
+    internal SortedEntry<TKey, TSortKey> EntryOf(TKey key, CollectionSnapshot<TKey, TIdentity, TState> snapshot) =>
+        new(
+            key: key,
+            sortValue: this.Project(key: key, snapshot: snapshot),
+            arrival: this.ArrivalOf(key: key, snapshot: snapshot));
+
+    /// <summary>
     ///     The exception that <see cref="Project" /> throws for a key that the
     ///     snapshot does not hold.
     /// </summary>
@@ -686,12 +804,37 @@ internal abstract class ProjectedKeyOrder<TKey, TIdentity, TState, TSortKey>(
         ImmutableDictionary<TKey, SortedEntry<TKey, TSortKey>>.Builder byKey =
             ImmutableDictionary.CreateBuilder<TKey, SortedEntry<TKey, TSortKey>>(this.KeyEqualityComparer);
 
-        foreach (TKey key in keys)
-        {
-            SortedEntry<TKey, TSortKey> entry = new(key: key, sortValue: this.Project(key: key, snapshot: snapshot));
+        // The set of the stage above usually holds the arrival numbers. It is in the sequence of
+        // the arrivals, or it is a sort that reads them. A read from its entries costs less than
+        // one lookup in the snapshot for each key. See OrderedKeys.Arrivals.
+        IEnumerable<KeyValuePair<TKey, long>>? arrivals =
+            this.EntryComparer.TiesByArrival && keys is OrderedKeys<TKey, TIdentity, TState> set
+                ? set.Arrivals()
+                : null;
 
-            entries.Add(entry);
-            byKey[key] = entry;
+        if (arrivals is null)
+        {
+            foreach (TKey key in keys)
+            {
+                SortedEntry<TKey, TSortKey> entry = this.EntryOf(key: key, snapshot: snapshot);
+
+                entries.Add(entry);
+                byKey[key] = entry;
+            }
+        }
+        else
+        {
+            foreach (KeyValuePair<TKey, long> arrival in arrivals)
+            {
+                SortedEntry<TKey, TSortKey> entry =
+                    new(
+                        key: arrival.Key,
+                        sortValue: this.Project(key: arrival.Key, snapshot: snapshot),
+                        arrival: arrival.Value);
+
+                entries.Add(entry);
+                byKey[arrival.Key] = entry;
+            }
         }
 
         return new SortedKeys<TKey, TIdentity, TState, TSortKey>(
@@ -767,6 +910,13 @@ internal sealed class ArrivalOrder<TKey, TIdentity, TState> : ProjectedKeyOrder<
     /// <inheritdoc />
     internal override long Project(TKey key, CollectionSnapshot<TKey, TIdentity, TState> snapshot) =>
         snapshot.TryGetArrival(key: key, arrival: out long arrival) ? arrival : throw KeyNotInSnapshot(key);
+
+    /// <inheritdoc />
+    /// <remarks>The sort value of this order is the arrival number.</remarks>
+    internal override bool EntriesHoldArrivals => true;
+
+    /// <inheritdoc />
+    internal override long ArrivalIn(SortedEntry<TKey, long> entry) => entry.SortValue;
 }
 
 /// <summary>
@@ -1188,6 +1338,20 @@ file sealed class SortedKeys<TKey, TIdentity, TState, TSortKey> : OrderedKeys<TK
     /// </summary>
     internal IComparer<TSortKey> SortComparer => this.order.EntryComparer.SortComparer;
 
+    /// <inheritdoc />
+    internal override IEnumerable<KeyValuePair<TKey, long>>? Arrivals() =>
+        this.order.EntriesHoldArrivals ? this.ArrivalsOfEntries() : null;
+
+    private IEnumerable<KeyValuePair<TKey, long>> ArrivalsOfEntries()
+    {
+        // ReSharper disable once ForeachCanBeConvertedToQueryUsingAnotherGetEnumerator - A query reads the
+        // set through IEnumerable, which boxes its enumerator, and allocates a closure.
+        foreach (SortedEntry<TKey, TSortKey> entry in this.entries)
+        {
+            yield return new KeyValuePair<TKey, long>(key: entry.Key, value: this.order.ArrivalIn(entry));
+        }
+    }
+
     /// <summary>The entry at a position, at a cost of <c>O(log n)</c>.</summary>
     internal SortedEntry<TKey, TSortKey> EntryAt(int index) => this.entries[index];
 
@@ -1339,7 +1503,7 @@ file sealed class SortedKeys<TKey, TIdentity, TState, TSortKey> : OrderedKeys<TK
         {
             // This throws an exception for a key that the snapshot does not hold. See
             // ProjectedKeyOrder.Project.
-            SortedEntry<TKey, TSortKey> entry = new(key: key, sortValue: this.order.Project(key: key, snapshot: snapshot));
+            SortedEntry<TKey, TSortKey> entry = this.order.EntryOf(key: key, snapshot: snapshot);
 
             ordering.Add(entry);
             map[key] = entry;
@@ -1370,7 +1534,8 @@ file sealed class SortedKeys<TKey, TIdentity, TState, TSortKey> : OrderedKeys<TK
         // own map. A second sort of a stage comes here with a key that is in the set.
         if (!this.byKey.TryGet(key: key, value: out SortedEntry<TKey, TSortKey>? filed))
         {
-            SortedEntry<TKey, TSortKey> added = new(key: key, sortValue: sortValue);
+            SortedEntry<TKey, TSortKey> added =
+                new(key: key, sortValue: sortValue, arrival: this.order.ArrivalOf(key: key, snapshot: snapshot));
 
             return new SortedKeys<TKey, TIdentity, TState, TSortKey>(
                 order: this.order,
@@ -1386,7 +1551,10 @@ file sealed class SortedKeys<TKey, TIdentity, TState, TSortKey> : OrderedKeys<TK
             return this;
         }
 
-        SortedEntry<TKey, TSortKey> entry = new(key: key, sortValue: sortValue);
+        // An update is not an arrival, thus the key keeps the arrival of its entry. A stage removes
+        // a key that an edit replaced before it adds that key again. That add makes a new entry
+        // above, with the new arrival.
+        SortedEntry<TKey, TSortKey> entry = new(key: key, sortValue: sortValue, arrival: filed.Arrival);
 
         return new SortedKeys<TKey, TIdentity, TState, TSortKey>(
             order: this.order,
@@ -1510,6 +1678,9 @@ file sealed class ReversedKeys<TKey, TIdentity, TState, TSortKey> : OrderedKeys<
     internal SortedKeys<TKey, TIdentity, TState, TSortKey> Source { get; }
 
     internal override KeyOrder<TKey, TIdentity, TState> Order => this.order;
+
+    /// <inheritdoc />
+    internal override IEnumerable<KeyValuePair<TKey, long>>? Arrivals() => this.Source.Arrivals();
 
     public override int Count => this.Source.Count;
 

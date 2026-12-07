@@ -22,8 +22,10 @@ dotnet add package SodaFlow.Bindable.ObjectModel
 ## The shape of it
 
 ```csharp
+using System;
 using SodaFlow;
 using SodaFlow.Bindable.ObjectModel;
+using SodaFlow.Functional;
 
 StreamSink<Unit> increment = Stream.CreateSink<Unit>();
 StreamSink<Unit> reset = Stream.CreateSink<Unit>();
@@ -73,6 +75,10 @@ to show, is a bindable action whose `CommandParameter` carries it.
 Every bindable implements `IBindable`, which is just `IDisposable`. Reading bindables expose
 their backing `Cell<T>`, and bindable actions expose `IsEnabledCell` and `FiringsStream`, so a
 bindable can be composed back into the graph rather than being a dead end.
+
+A one-way value and a two-way value are each an `IReadableBindableValue<T>`, but a two-way value is
+not an `IOneWayBindableValue<T>`: that type promises that no binding writes the value. Type a member
+as `IReadableBindableValue<T>` when it takes either kind.
 
 ## Bind to `.Value`, not to the property
 
@@ -173,10 +179,16 @@ the action is disposed sends nothing, just as a two-way value drops a write that
 it is disposed.
 
 For a `StreamSink<Unit>` the parameterless overload wins overload resolution and yields the
-non-generic `IBindableAction`, whose command ignores its `CommandParameter`. That is the one you
-want: `IBindableAction` is already an `IBindableAction<Unit>`, and the generic form with `Unit`
-would accept only a `Unit` as the parameter, which no binding supplies. A `StreamSink<Maybe<T>>`
-gives a command whose `CommandParameter` can be null, a `T`, or a `Maybe<T>`.
+non-generic `IBindableAction`, whose command ignores its `CommandParameter`. A
+`StreamSink<Maybe<T>>` gives a command whose `CommandParameter` can be null, a `T`, or a
+`Maybe<T>`.
+
+The compiler makes both choices from the type of the sink. A method that is generic in `T`, or a
+call that writes the type argument, as in `CreateBindableAction<Unit>(sink)`, reaches the generic
+overload instead. For `Unit` the factory still builds a command that ignores its
+`CommandParameter`, typed as `IBindableAction<Unit>`. For a `Maybe<T>` it throws an
+`ArgumentException`: that command has to know the inner type, so call `CreateBindableAction` with
+the sink typed as `StreamSink<Maybe<T>>` and no type argument.
 
 ## The binding scheduler
 
@@ -257,18 +269,24 @@ open SodaFlow
 open SodaFlow.Bindable.ObjectModel
 
 let factory =
-    BindableFactory(SynchronizationContextBindingScheduler.Capture()) :> IBindableFactory
+    BindableFactory.create (SynchronizationContextBindingScheduler.Capture())
 
 let incrementSink = sinkS<unit> ()
 let count = incrementSink |> accumS 0 (fun _ n -> n + 1)
 
-let countBindable = factory.ToOneWay count
-let increment = factory.ToBindableAction incrementSink
+let countBindable = factory.CreateOneWay count
+let increment = factory.CreateBindableAction incrementSink
 ```
 
-`ToOneWay`, `ToTwoWay`, and `ToBindableAction` mirror the C# members and take an optional
-comparer or enablement cell. `ToBindableOptionAction` is the command whose
-`CommandParameter` can be null, a `'T`, or a `'T option`.
+`CreateOneWay`, `CreateTwoWay`, and `CreateBindableAction` have the names of the C# members and
+take an optional comparer or enablement cell. `CreateBindableOptionAction` is the command whose
+`CommandParameter` can be null, a `'T`, or a `'T option`. `CreateBindableAction` builds that same
+command when it is given an option sink, and a command that ignores its `CommandParameter` when a
+`unit` sink reaches it from a function that is generic in `'T`.
+
+`BindableFactory.create` gives the factory as an `IBindableFactory`. F# implements an interface
+explicitly, so a `BindableFactory` has no member to call until it is cast to that interface, and
+`create` does the cast for you. A test passes `BindingScheduler.Immediate`.
 
 > [!NOTE]
 > The generated [API reference](../api/index.md) carries the full parameter contract for every

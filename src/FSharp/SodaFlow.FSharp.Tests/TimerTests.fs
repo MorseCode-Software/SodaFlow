@@ -17,7 +17,7 @@ type private ManualTimer(time: int, callback: unit -> unit) =
     member _.Canceled = canceled
     member _.Fire() = callback ()
 
-    interface ITimer with
+    interface ITimerHandle with
         member _.Cancel() = canceled <- true
         member _.Dispose() = canceled <- true
 
@@ -48,7 +48,7 @@ type private ManualImplementation(fireLatestFirst: bool, holdBack: int option) =
         member _.SetTimer time callback =
             let timer = new ManualTimer(time, callback)
             timers.Add timer
-            timer :> ITimer
+            timer :> ITimerHandle
 
         member _.RunTimersTo value =
             // A copy, because a callback here can set a timer of its own.
@@ -351,6 +351,17 @@ type ``Timer Tests``() =
         }
 
 type ``System Clock Timer System Tests``() =
+
+    /// A clock of its own derives from TimerSystemImplementationBase and goes to TimerSystem, thus no
+    /// code derives from these two. SystemClockTimerSystem stays open, because UtcClockTimerSystem
+    /// derives from it.
+    [<Test>]
+    member _.``the seconds and the UTC clock timer systems are sealed and the system clock one is not``() =
+        task {
+            do! Expect.True typeof<SecondsTimerSystem>.IsSealed
+            do! Expect.True typeof<UtcClockTimerSystem>.IsSealed
+            do! Expect.False typeof<SystemClockTimerSystem>.IsSealed
+        }
 
     /// The system clock timer system takes any clock. Time follows that clock, and a transaction
     /// that starts after the clock passes a timer fires it.

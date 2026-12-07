@@ -15,7 +15,7 @@
         <MinVerTagPrefix>sodaflow-bindable-objectmodel-core-</MinVerTagPrefix>
         <Product>SodaFlow Bindable Object Model Core for .NET</Product>
         <Title>SodaFlow Bindable Object Model Core for .NET</Title>
-        <Description>SodaFlow Bindable Object Model library for .NET core library.</Description>
+        <Description>The core of the SodaFlow bindable object model, which the C# and F# packages share. Install SodaFlow.Bindable.ObjectModel or SodaFlow.FSharp.Bindable.ObjectModel, and not this package.</Description>
         <PackageIcon>SodaFlow.png</PackageIcon>
         <PackageReadmeFile>README.md</PackageReadmeFile>
         <AssemblyName>SodaFlow.Core.Bindable.ObjectModel</AssemblyName>

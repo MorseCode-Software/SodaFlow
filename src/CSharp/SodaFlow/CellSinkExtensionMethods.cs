@@ -24,19 +24,19 @@ public static class CellSinkExtensionMethods
     ///     of a new primitive.
     /// </summary>
     /// <typeparam name="T">The type of the cell sink.</typeparam>
-    /// <param name="c">The cell sink.</param>
-    /// <param name="a">The value to send.</param>
-    public static void Send<T>(this CellSink<T> c, T a) => c.SendImpl(a);
+    /// <param name="cellSink">The cell sink.</param>
+    /// <param name="value">The value to send.</param>
+    public static void Send<T>(this CellSink<T> cellSink, T value) => cellSink.SendImpl(value);
 
     /// <summary>
     ///     Return a reference to this <see cref="CellSink{T}" /> as a
     ///     <see cref="Cell{T}" />.
     /// </summary>
     /// <typeparam name="T">The type of the cell sink.</typeparam>
-    /// <param name="c">The cell sink.</param>
+    /// <param name="cellSink">The cell sink.</param>
     /// <returns>
     ///     A reference to this <see cref="CellSink{T}" /> as a
     ///     <see cref="Cell{T}" />.
     /// </returns>
-    public static Cell<T> AsCell<T>(this CellSink<T> c) => c;
+    public static Cell<T> AsCell<T>(this CellSink<T> cellSink) => cellSink;
 }

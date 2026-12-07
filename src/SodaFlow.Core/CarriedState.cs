@@ -79,7 +79,7 @@ internal sealed class CarriedState<T, TState, TReturn>(
         }
     }
 
-    void ILastAction.Commit()
+    void ILastAction.Commit(TransactionInternal trans)
     {
         this.committed = this.pending;
         this.committedIsSet = true;
@@ -88,7 +88,7 @@ internal sealed class CarriedState<T, TState, TReturn>(
 
     // A transaction that fails does not commit its state, and it must also clear hasPending.
     // Otherwise, no subsequent transaction queues the commit.
-    void ILastAction.Discard()
+    void ILastAction.Discard(TransactionInternal trans)
     {
         this.hasPending = false;
         this.pending = default;

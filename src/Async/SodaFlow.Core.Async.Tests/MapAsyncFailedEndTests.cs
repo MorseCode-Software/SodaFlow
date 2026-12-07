@@ -1,0 +1,298 @@
+using System;
+using System.Collections.Concurrent;
+using System.Linq;
+using System.Threading.Tasks;
+using TUnit.Assertions;
+using TUnit.Assertions.Extensions;
+using TUnit.Core;
+
+namespace SodaFlow.Async.Tests;
+
+// The end of an item has two transactions. The second one ends the item again after the first one
+// fails. These tests are about an item whose second transaction also fails.
+public sealed class MapAsyncFailedEndTests
+{
+    // The first transaction published the result of 1. The task fails with the exception of a kept
+    // end, and not with the plain report. That exception holds the report that the errors get.
+    [Test]
+    public async Task AKeptEndThatThePipelinePublishedFailsItsExecuteTask()
+    {
+        using Pipeline pipeline = new(AsyncConcurrencyStrategyFactory.Queue<int>());
+
+        Task<int> task = pipeline.Status.Execute(1);
+        TestUtil.WaitUntil(() => pipeline.Operation.HasStarted(1));
+
+        pipeline.Failing = true;
+        pipeline.Operation.Release(input: 1, result: 10);
+
+        // The pipeline fails the task before it sends the report to the errors.
+        TestUtil.WaitUntil(() => task.IsCompleted && !pipeline.Reported.IsEmpty && !pipeline.Unhandled.IsEmpty);
+
+        await AssertTheTaskOfAKeptEnd(pipeline: pipeline, task: task);
+    }
+
+    // The cancel of 1 ends it, and that end publishes nothing. Its two transactions fail. The task
+    // fails as for a published end, and the pipeline does not cancel it.
+    [Test]
+    public async Task AKeptEndThatThePipelineDidNotPublishFailsItsExecuteTask()
+    {
+        using Pipeline pipeline = new(AsyncConcurrencyStrategyFactory.Queue<int>());
+
+        Task<int> task = pipeline.Status.Execute(1);
+        TestUtil.WaitUntil(() => pipeline.Operation.HasStarted(1));
+
+        pipeline.Failing = true;
+        pipeline.CancelAllStreamSink.Send(UnitInternal.Value);
+
+        // The pipeline fails the task before it sends the report to the errors.
+        TestUtil.WaitUntil(() => task.IsCompleted && !pipeline.Reported.IsEmpty && !pipeline.Unhandled.IsEmpty);
+
+        await Assert.That(task.IsCanceled).IsFalse();
+        await AssertTheTaskOfAKeptEnd(pipeline: pipeline, task: task);
+    }
+
+    // Only the first transaction of the end fails, and the second one removes the item. Thus, the
+    // task fails with the plain report, as before the change of a kept end.
+    [Test]
+    public async Task ASecondEndThatCommitsGivesThePlainReportToTheExecuteTask()
+    {
+        using Pipeline pipeline = new(AsyncConcurrencyStrategyFactory.Queue<int>());
+
+        Task<int> task = pipeline.Status.Execute(1);
+        TestUtil.WaitUntil(() => pipeline.Operation.HasStarted(1));
+
+        pipeline.FailOneTime();
+        pipeline.Operation.Release(input: 1, result: 10);
+
+        // The pipeline can answer the task before it sends the report to the errors.
+        TestUtil.WaitUntil(() => task.IsCompleted && !pipeline.Reported.IsEmpty);
+
+        await Assert.That(task.IsFaulted).IsTrue();
+        await Assert.That(pipeline.Reported.Count).IsEqualTo(1);
+        await Assert.That(task.Exception?.InnerException).IsTypeOf<TestDeliveryException>();
+        await Assert.That(task.Exception?.InnerException).IsSameReferenceAs(pipeline.Reported.Single());
+        await Assert.That(pipeline.Unhandled.IsEmpty).IsTrue();
+        await Assert.That(pipeline.Status.Items.Sample().Count).IsEqualTo(0);
+    }
+
+    // The admission of 2 tries the end of 1 again, after its transaction. With Queue, 2 waits for
+    // the end of 1. Thus, the start of 2 shows that the strategy got that end.
+    [Test]
+    public async Task AnAdmissionTriesAFailedEndAgain()
+    {
+        using Pipeline pipeline = new(AsyncConcurrencyStrategyFactory.Queue<int>());
+
+        pipeline.FailTheEndOfOne();
+
+        pipeline.Failing = false;
+        pipeline.SourceStreamSink.Send(2);
+
+        TestUtil.WaitUntil(() => pipeline.Operation.HasStarted(2));
+
+        int[] values = [.. pipeline.Status.Items.Sample().Select(static i => i.Value)];
+
+        await Assert.That(values).IsEquivalentTo([2]);
+        await Assert.That(pipeline.Unhandled.Count).IsEqualTo(1);
+    }
+
+    [Test]
+    public async Task TheEndOfAnOtherItemTriesAFailedEndAgain()
+    {
+        using Pipeline pipeline = new(AsyncConcurrencyStrategyFactory.Parallel(0));
+
+        pipeline.SourceStreamSink.Send(2);
+        pipeline.FailTheEndOfOne();
+
+        pipeline.Failing = false;
+        pipeline.Operation.Release(input: 2, result: 20);
+
+        TestUtil.WaitUntil(() => pipeline.Status.Items.Sample().Count == 0);
+
+        await Assert.That(pipeline.Results.Contains(20)).IsTrue();
+        await Assert.That(pipeline.Unhandled.Count).IsEqualTo(1);
+    }
+
+    // The operation of 1 has its end, thus the cancel starts no new end of 1.
+    [Test]
+    public async Task ACancelTriesAFailedEndAgain()
+    {
+        using Pipeline pipeline = new(AsyncConcurrencyStrategyFactory.Queue<int>());
+
+        pipeline.FailTheEndOfOne();
+
+        pipeline.Failing = false;
+        pipeline.CancelAllStreamSink.Send(UnitInternal.Value);
+
+        TestUtil.WaitUntil(() => pipeline.Status.Items.Sample().Count == 0);
+
+        await Assert.That(pipeline.Unhandled.Count).IsEqualTo(1);
+    }
+
+    // Each admission tries the end of 1 again, and each try fails. handleException gets the first
+    // failure and two failures of the tries, and no more.
+    [Test]
+    public async Task AFailedEndGoesToHandleExceptionThreeTimesAtTheMost()
+    {
+        using Pipeline pipeline = new(AsyncConcurrencyStrategyFactory.Parallel(0));
+
+        pipeline.FailTheEndOfOne();
+
+        for (int value = 2; value <= 6; value++)
+        {
+            pipeline.SourceStreamSink.Send(value);
+        }
+
+        TestUtil.WaitUntil(() => pipeline.Operation.HasStarted(6));
+
+        // Each try runs on this thread after the transaction of its admission. Thus, each one ran
+        // before this point.
+        await Assert.That(pipeline.Unhandled.Count).IsEqualTo(3);
+        await Assert.That(pipeline.Unhandled.All(static e => e is AggregateException)).IsTrue();
+        await Assert.That(pipeline.Status.Items.Sample().Count).IsEqualTo(6);
+    }
+
+    // Dispose tries the end one time, and that try fails. Then the pipeline drops the end. Thus, a
+    // send after the failure stops does not end the item. With cancelOnDispose, the cancel of the
+    // item also asks for a retry, and the retry goes to OnCanceled.
+    [Test]
+    [Arguments(true)]
+    [Arguments(false)]
+    public async Task ADisposalTriesAFailedEndOneTimeAndThenDropsIt(bool cancelOnDispose)
+    {
+        using Pipeline pipeline =
+            new(strategy: AsyncConcurrencyStrategyFactory.Queue<int>(), cancelOnDispose: cancelOnDispose);
+
+        pipeline.FailTheEndOfOne();
+
+        pipeline.Status.Dispose();
+
+        await Assert.That(pipeline.Unhandled.Count).IsEqualTo(2);
+
+        pipeline.Failing = false;
+        pipeline.SourceStreamSink.Send(2);
+
+        await Assert.That(pipeline.Status.Items.Sample().Count).IsEqualTo(1);
+        await Assert.That(pipeline.Unhandled.Count).IsEqualTo(2);
+    }
+
+    // The task of a kept end fails with a TestEndNotRecordedException. Its report is the report that
+    // the errors get. The second failure goes to handleException, and the item stays in Items.
+    private static async Task AssertTheTaskOfAKeptEnd(Pipeline pipeline, Task task)
+    {
+        await Assert.That(task.IsFaulted).IsTrue();
+        await Assert.That(pipeline.Reported.Count).IsEqualTo(1);
+        await Assert.That(pipeline.Reported.Single()).IsTypeOf<TestDeliveryException>();
+
+        Exception? exception = task.Exception?.InnerException;
+
+        await Assert.That(exception).IsTypeOf<TestEndNotRecordedException>();
+
+        TestEndNotRecordedException notRecorded =
+            exception as TestEndNotRecordedException ??
+            throw new InvalidOperationException("The task has no TestEndNotRecordedException.");
+
+        await Assert.That(notRecorded.Report).IsSameReferenceAs(pipeline.Reported.Single());
+        await Assert.That(notRecorded.InnerException).IsSameReferenceAs(pipeline.Reported.Single());
+        await Assert.That(pipeline.Unhandled.Count).IsEqualTo(1);
+        await Assert.That(pipeline.Unhandled.Single()).IsTypeOf<AggregateException>();
+        await Assert.That(pipeline.Status.Items.Sample().Count).IsEqualTo(1);
+    }
+
+    // A pipeline with a listener on Items. That listener throws, while Failing is true, for each
+    // queue that does not hold the item of 1. Thus, while Failing is true, the end of 1 fails, and
+    // each other edit of the queue commits.
+    private sealed class Pipeline : IDisposable
+    {
+        private readonly IListener errorsListener;
+        private readonly IListener itemsListener;
+        private readonly IListener resultsListener;
+        private volatile bool failing;
+        private volatile bool failOneTime;
+
+        public Pipeline(AsyncConcurrencyStrategyBase<int> strategy, bool cancelOnDispose = true)
+        {
+            StreamSink<int> resultsStreamSink = Stream.CreateSink<int>();
+            StreamSink<Exception> errorsStreamSink = Stream.CreateSink<Exception>();
+
+            this.Status =
+                this.SourceStreamSink.MapAsyncImpl(
+                    results: resultsStreamSink,
+                    errors: errorsStreamSink,
+                    handleException: this.Unhandled.Enqueue,
+                    createDeliveryException: TestDeliveryException.Create,
+                    createEndNotRecordedException: TestEndNotRecordedException.Create,
+                    operation: this.Operation.Operation,
+                    strategy: strategy,
+                    inputConverter: static v => v,
+                    cancelAll: this.CancelAllStreamSink,
+                    cancelOnDispose: cancelOnDispose);
+
+            this.resultsListener = resultsStreamSink.Listen(this.Results.Enqueue);
+            this.errorsListener = errorsStreamSink.Listen(this.Reported.Enqueue);
+
+            this.itemsListener =
+                this.Status.Items.Updates()
+                    // ReSharper disable once ParameterOnlyUsedForPreconditionCheck.Local - The throw is the test.
+                    .Listen(items =>
+                    {
+                        if (this.failing && items.All(static i => i.Value != 1))
+                        {
+                            if (this.failOneTime)
+                            {
+                                this.failing = false;
+                            }
+
+                            throw new InvalidOperationException("items listener");
+                        }
+                    });
+        }
+
+        public StreamSink<int> SourceStreamSink { get; } = Stream.CreateSink<int>();
+
+        public StreamSink<UnitInternal> CancelAllStreamSink { get; } = Stream.CreateSink<UnitInternal>();
+
+        public ControlledOperation<int, int> Operation { get; } = new();
+
+        public AsyncMapStatus<int, int> Status { get; }
+
+        public ConcurrentQueue<int> Results { get; } = new();
+
+        public ConcurrentQueue<Exception> Reported { get; } = new();
+
+        public ConcurrentQueue<Exception> Unhandled { get; } = new();
+
+        public bool Failing
+        {
+            set => this.failing = value;
+        }
+
+        // The listener throws one time, and then stops. Thus, only the first transaction of the end
+        // of 1 fails.
+        public void FailOneTime()
+        {
+            this.failOneTime = true;
+            this.failing = true;
+        }
+
+        // Admits 1 and releases it while Failing is true. Thus, each transaction of its end fails.
+        // Failing stays true after this.
+        public void FailTheEndOfOne()
+        {
+            this.SourceStreamSink.Send(1);
+            TestUtil.WaitUntil(() => this.Operation.HasStarted(1));
+
+            this.Failing = true;
+            this.Operation.Release(input: 1, result: 10);
+
+            TestUtil.WaitUntil(() => !this.Unhandled.IsEmpty);
+        }
+
+        public void Dispose()
+        {
+            this.Status.Dispose();
+            this.itemsListener.Dispose();
+            this.errorsListener.Dispose();
+            this.resultsListener.Dispose();
+        }
+    }
+}

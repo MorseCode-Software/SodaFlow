@@ -129,10 +129,10 @@ which is where you wanted it.
 | One item's identity | `IdentityCell(key)` | Only when that key enters or leaves the collection you asked |
 | One item, both parts | `ItemCell(key)` | Same as `StateCell` — an item carries the state |
 | What this collection holds | `SnapshotCell` | On every change |
-| Count or key changes | `ShapeCell` | Only on structural change, root only |
+| Count or key changes | `ShapeCell` | Only on structural change |
 | A view's keys, in order | `KeysCell` | When that view's membership or order changes |
 | How those keys changed | `KeyChangesStream` | Same, as positional operations |
-| How the items changed | `ItemChangesStream` | On every change, as keyed deltas, root only |
+| How the items changed | `ItemChangesStream` | On every change, as keyed deltas |
 
 `SnapshotCell` answers for whatever you ask. On the root it is the store; on a filtered view it
 holds that view's items and nothing else — `Count` counts the view, `ContainsKey` answers for the
@@ -150,7 +150,7 @@ The last two rows are a pair, and picking the wrong one is the easy mistake:
 | --- | --- | --- |
 | Carries | positions, no states | states, no positions |
 | Says | which key entered, left or moved, and to where | which keys were added, removed or altered, and what they hold now |
-| Scope | this view's keys | the shared store |
+| Scope | this view's keys | this collection's items |
 | Lives on | every collection | every collection |
 | Bind it to | a list, which has to know where a row went | a total, an average, a count — anything that follows values rather than order |
 
@@ -171,8 +171,7 @@ than sampling `SnapshotCell` — a cell sampled *during* a transaction still hol
 pre-transaction value, which is exactly wrong here.
 
 A change reaches only the cells of the keys it names, so an edit of one row costs the same
-whether a hundred rows are bound or ten thousand. Each cell costs a few hundred bytes when it is
-made.
+whether a hundred rows are bound or ten thousand.
 
 The key need not exist yet. A removal fires no value and a later add under the same key fires
 one again, so a view bound to a key can outlive its item and can be built before it. Feed it
@@ -198,7 +197,7 @@ ReactiveCollection<Guid, AccountId, AccountState> topTen = accounts
 | Operation | Overloads |
 | --- | --- |
 | `Filter` | A predicate, a `Cell<Func<TIdentity, TState, bool>>`, or a criteria cell plus a predicate |
-| `SortBy` / `SortByDescending` | A selector, a selector with explicit comparers, a `KeyOrder<…>`, or a `Cell<KeyOrder<…>>` — see below |
+| `SortBy` / `SortByDescending` | A selector, a selector with a comparer for the sort value, a selector with both comparers, a `KeyOrder<…>`, or a `Cell<KeyOrder<…>>` — see below |
 | `SortByIdentity` / `SortByIdentityDescending` | The same, over the identity alone — see below |
 | `FilterByIdentity` | A predicate over the identity alone — see below |
 | `SortByKey` / `SortByKeyDescending` | Key order, over any stage, or a key comparer with a direction |
@@ -223,10 +222,16 @@ so four combinations, two of which the store cannot produce: there is never an i
 state or a state without an identity. `ItemCell` removes those two dead branches, and costs one
 cell rather than two plus a lift.
 
-It is not the default for a row. Because an item carries the state, `ItemCell` fires on every
-state edit — so anything derived from it recomputes then, including the parts that only depend on
-the identity. When one binding reads the identity and another reads the state, take the two cells:
-that is what lets the identity side sleep, which is the whole point of the paragraph below.
+Two items are equal when their identities are equal and their states are equal, each compared with
+the default equality comparer of its type. So `ItemCell(key).Calm()` skips an edit that leaves the
+item equal, as `StateCell(key).Calm()` does, and an assertion that compares two items compares their
+parts. `Calm` pays for that comparison on each edit of the key; the cell without it does not
+compare.
+
+`ItemCell` is not the default for a row. Because an item carries the state, `ItemCell` fires on
+every state edit — so anything derived from it recomputes then, including the parts that only depend
+on the identity. When one binding reads the identity and another reads the state, take the two
+cells: that is what lets the identity side sleep, which is the whole point of the paragraph below.
 
 `IdentityCell` answers the same way and moves even less: an identity cannot change while its key
 stays put, so only the key entering or leaving reaches it — on a view, that includes a criteria
@@ -246,10 +251,18 @@ own. `SortByKey` is there when key order is what you want, and `SortByArrival`, 
 a column header that cycles ascending, descending and off.
 
 Ordering the root is still lazy — a collection nobody lists never builds its ordered key set —
-and the keyed, unordered deltas remain available as `ItemChangesStream`, on the root.
+and the keyed, unordered deltas remain available as `ItemChangesStream`.
+
+A sort by a value compares two keys only when you give it a key comparer. Without one, items with
+equal sort values stay in the order they arrived, in both directions, the way a stable sort leaves
+them. So `TKey` needs no order of its own for `SortBy` either, and a key removed and added back
+goes after the others it ties with. Pass a `keyComparer` when ties should fall in key order
+instead. `SortByKey` with no comparer is the one call that needs the key type to have an order: for
+a key type that has none it throws at the call, and the message names the type.
 
 A sort that is given no comparer uses the default comparer of the type, with one exception: a
-`string` is compared by ordinal, `StringComparer.Ordinal`, whether it is the sort value or the key.
+`string` is compared by ordinal, `StringComparer.Ordinal`, whether it is the sort value or the key
+of a `SortByKey`.
 The default comparer of `string` reads the culture of the current thread on every call. A sorted
 view keeps its keys in a tree, so a view built on one thread and edited from a thread with another
 culture would be searched in an order it was not filed in. For the order of a culture, make one
@@ -278,7 +291,9 @@ sort key stays a real generic parameter down to the comparer and its sort values
 Build them with the factories on `KeyOrder` itself, which mirror the sort methods one for one:
 
 ```csharp
-using Orders = SodaFlow.Collections.KeyOrder<Guid, AccountId, AccountState>;
+// An alias sees no other using directive, so each type in it is written with its namespace.
+// In your own file, AccountId and AccountState need theirs too.
+using Orders = SodaFlow.Collections.KeyOrder<System.Guid, AccountId, AccountState>;
 
 CellSink<KeyOrder<Guid, AccountId, AccountState>> order =
     Cell.CreateSink(Orders.ByDescending(static (_, state) => state.Balance));
@@ -331,7 +346,9 @@ keys the order ranks equal — a holder's name under a balance. What comes back 
 any other, so a fixed one goes straight to `SortBy` and a changing one goes in the same cell:
 
 ```csharp
-using Orders = SodaFlow.Collections.KeyOrder<Guid, AccountId, AccountState>;
+// An alias sees no other using directive, so each type in it is written with its namespace.
+// In your own file, AccountId and AccountState need theirs too.
+using Orders = SodaFlow.Collections.KeyOrder<System.Guid, AccountId, AccountState>;
 
 ReactiveCollection<Guid, AccountId, AccountState> page = accounts
     .SortBy(Orders.ByDescending(static (_, state) => state.Balance)
@@ -358,7 +375,8 @@ the pairs is about 3.5 seconds of that. An app that sorts by many enums can have
 return the enum as an `int`, which makes all of those levels one type. A third level and beyond
 adds nothing here, because those levels are held as objects, and an app on the JIT pays none of it.
 
-The key still breaks the last tie, ascending, with the comparer the first level was given. And an
+The last tie is still broken the way the first level says: by arrival when it was given no key
+comparer, or ascending by key with the comparer it was given. And an
 order is over the identity alone only if every level is: one level that reads the state is enough
 for a state edit to re-file a key.
 
@@ -654,24 +672,26 @@ carrying the new value. Treating a move as position-only drops that edit from th
 | `ViewUpdate` | `+ new − old` — it stayed and changed |
 | `ViewMove` | `+ new − old` — it stayed and changed, and the change moved it |
 
-Both values are on the change. `CollectionViewChange` carries `Before` and `After` — the store as
-the transaction found it and as it left it — so a delta needs nothing kept alongside and no second
-stream to correlate against:
+Both values are on the change. `CollectionViewChange` carries `Before` and `After` — this
+collection's content as the transaction found it and as it left it — so a delta needs nothing kept
+alongside and no second stream to correlate against. A key that is not on one side counts nothing
+there:
 
 ```csharp
 long DeltaOf(CollectionViewChange<Guid, AccountId, AccountState> change, Guid key)
 {
-    change.Before.States.TryGetState(key, out AccountState was);
-    change.After.States.TryGetState(key, out AccountState now);
+    long was = change.Before.States.TryGetState(key, out AccountState? before) ? before.Balance : 0;
+    long now = change.After.States.TryGetState(key, out AccountState? after) ? after.Balance : 0;
 
-    return now.Balance - was.Balance;
+    return now - was;
 }
 ```
 
-Both are the *store*, not this view's contents — those are `change.Keys`. `Before` is the same
-object as the previous change's `After`, so following a sequence of changes retains no more than
-following their `After` alone would, and a transaction that moved only a criteria leaves the two
-the same instance. A hand-rolled fold also has to handle `IsReset` itself, which carries no
+`Before` and `After` are this collection's content on the two sides of the change: the store on the
+root, the view on a view; `change.Keys` lists the view's keys in order. On the root, `Before` is the
+same object as the previous change's `After`, so following a sequence of changes retains no more
+than following their `After` alone would, and a transaction that moved only a criteria leaves the
+two the same instance. A hand-rolled fold also has to handle `IsReset` itself, which carries no
 operations: recompute from `change.Keys`.
 
 Use `StateMap`'s `Pairs` rather than `Keys` with a lookup for each. Both answer the same question; the second

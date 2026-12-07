@@ -123,6 +123,53 @@ type MapAsyncDeliveryException =
     /// </remarks>
     member this.UndeliveredError = this.undeliveredError
 
+/// <summary>
+///     The exception that the Task of an Execute call fails with when a MapAsync pipeline cannot
+///     record the end of the item of that call.
+/// </summary>
+/// <remarks>
+///     <see cref="T:SodaFlow.Async.MapAsyncEndNotRecordedExceptionBase" /> tells when a pipeline
+///     gives this exception. This type adds <c>Report</c>.
+/// </remarks>
+// This type has no primary constructor, because the two constructors give different messages to the
+// base, as the constructors of MapAsyncDeliveryException do.
+[<Sealed>]
+type MapAsyncEndNotRecordedException =
+    inherit MapAsyncEndNotRecordedExceptionBase
+
+    val private report: MapAsyncDeliveryException
+
+    /// <summary>Makes an exception with the default message.</summary>
+    /// <param name="report">The report that the errors get.</param>
+    /// <exception cref="T:System.ArgumentNullException"><paramref name="report" /> is null.</exception>
+    new(report: MapAsyncDeliveryException) =
+        { inherit MapAsyncEndNotRecordedExceptionBase(
+              MapAsyncEndNotRecordedExceptionBase.DefaultMessage,
+              (if isNull (box report) then nullArg (nameof report) else report)
+          )
+          report = report }
+
+    /// <summary>Makes an exception with a message.</summary>
+    /// <param name="message">The message that describes the failure.</param>
+    /// <param name="report">The report that the errors get.</param>
+    /// <exception cref="T:System.ArgumentNullException"><paramref name="report" /> is null.</exception>
+    new(message: string, report: MapAsyncDeliveryException) =
+        { inherit MapAsyncEndNotRecordedExceptionBase(
+              message,
+              (if isNull (box report) then nullArg (nameof report) else report)
+          )
+          report = report }
+
+    /// <summary>
+    ///     The report that the errors get for the same failure. It is also the
+    ///     <c>InnerException</c>.
+    /// </summary>
+    /// <remarks>
+    ///     The report holds the exception of the listener that stopped the first transaction. Where the
+    ///     outcome that the pipeline did not send is an exception, the report holds it also.
+    /// </remarks>
+    member this.Report = this.report
+
 // The factory that this package gives to MapAsyncImpl.
 let private deliveryExceptionFactory =
     MapAsyncDeliveryExceptionFactory(fun message innerException undeliveredError ->
@@ -132,6 +179,13 @@ let private deliveryExceptionFactory =
             undeliveredError.Match((fun e -> Some e), (fun () -> None))
         )
         :> MapAsyncDeliveryExceptionBase)
+
+// The factory that this package gives to MapAsyncImpl. The pipeline makes the report with
+// deliveryExceptionFactory, thus the report always has the type of this package.
+let private endNotRecordedExceptionFactory =
+    MapAsyncEndNotRecordedExceptionFactory(fun report ->
+        MapAsyncEndNotRecordedException(report :?> MapAsyncDeliveryException)
+        :> MapAsyncEndNotRecordedExceptionBase)
 
 let private parallelInstance = AsyncConcurrencyStrategyFactory.Parallel()
 let private queueInstance = AsyncConcurrencyStrategyFactory.Queue<unit>()
@@ -247,7 +301,8 @@ let private toUnitInternalStream (cancelAll: Stream<unit> option) : Stream<UnitI
 /// <param name="errors">The destination of each operation with an error.</param>
 /// <param name="handleException">
 ///     Gets each exception that has no caller and that <paramref name="errors" /> cannot receive.
-///     A throw from it ends the process.
+///     For one end of an item, it gets three exceptions at the most. A throw from it ends the
+///     process.
 /// </param>
 /// <param name="operation">The asynchronous work for each input.</param>
 /// <param name="strategy">The control of operations that overlap.</param>
@@ -278,6 +333,7 @@ let mapAsyncWithCancelMatchingComparer
         errors,
         Action<exn> handleException,
         deliveryExceptionFactory,
+        endNotRecordedExceptionFactory,
         MapAsyncOperation<_, _> operation,
         strategy,
         Func<_, _>(fun (_: 'TInput) -> ()),
@@ -300,7 +356,8 @@ let mapAsyncWithCancelMatchingComparer
 /// <param name="errors">The destination of each operation with an error.</param>
 /// <param name="handleException">
 ///     Gets each exception that has no caller and that <paramref name="errors" /> cannot receive.
-///     A throw from it ends the process.
+///     For one end of an item, it gets three exceptions at the most. A throw from it ends the
+///     process.
 /// </param>
 /// <param name="operation">The asynchronous work for each input.</param>
 /// <param name="strategy">The control of operations that overlap.</param>
@@ -333,6 +390,7 @@ let mapAsyncWithInputConverterAndCancelMatchingComparer
         errors,
         Action<exn> handleException,
         deliveryExceptionFactory,
+        endNotRecordedExceptionFactory,
         MapAsyncOperation<_, _> operation,
         strategy,
         Func<_, _> inputConverter,
@@ -362,9 +420,10 @@ let mapAsyncWithInputConverterAndCancelMatchingComparer
 /// <param name="handleException">
 ///     The pipeline gives it each exception that has no caller and that <paramref name="errors" />
 ///     cannot receive. A listener can stop a send, and the pipeline can then fail to end the item or
-///     to report that failure. A defect in the pipeline also comes here. The pipeline continues
-///     after each call. A throw from this function ends the process, as a throw from the handler
-///     of a timer system does.
+///     to report that failure. The pipeline tries such an end again after each subsequent
+///     transaction, and gives this function three failures of one end at the most. A defect in the
+///     pipeline also comes here. The pipeline continues after each call. A throw from this function
+///     ends the process, as a throw from the handler of a timer system does.
 /// </param>
 /// <param name="operation">
 ///     The asynchronous work for each input. The pipeline calls it inline, thus it does not go to
@@ -410,7 +469,8 @@ let mapAsyncWithInputConverterAndCancelMatchingComparer
 ///     Queued item does not make it true. It updates with no glitch, in the transaction of the
 ///     event that changes it. <c>Items</c> gives each tracked value with its status.
 ///     <c>Execute</c> puts one value in, for an operation that drives a second pipeline. A
-///     disposal of it stops the pipeline.
+///     disposal of it stops the pipeline. Keep it. When no code holds it, the next garbage
+///     collection stops the pipeline.
 /// </returns>
 let mapAsync
     (results: StreamSink<'TResult>)
@@ -449,7 +509,8 @@ let mapAsync
 /// </param>
 /// <param name="handleException">
 ///     Gets each exception that has no caller and that <paramref name="errors" /> cannot receive.
-///     A throw from it ends the process.
+///     For one end of an item, it gets three exceptions at the most. A throw from it ends the
+///     process.
 /// </param>
 /// <param name="operation">
 ///     The asynchronous work for each input. It can start on a thread other than the thread of
@@ -472,7 +533,8 @@ let mapAsync
 /// <param name="source">The stream of inputs.</param>
 /// <returns>
 ///     An <c>AsyncMapStatus&lt;'TInput, 'TResult&gt;</c> that gives the Queued items, the Running
-///     items, and <c>Execute</c>. A disposal of it stops the pipeline.
+///     items, and <c>Execute</c>. A disposal of it stops the pipeline. Keep it. When no code
+///     holds it, the next garbage collection stops the pipeline.
 /// </returns>
 let mapAsyncWithInputConverter
     (results: StreamSink<'TResult>)

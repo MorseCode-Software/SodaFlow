@@ -74,7 +74,7 @@ public abstract class TimerSystemImplementationBase<T> : ITimerSystemImplementat
     ///     for it tells the caller nothing.
     /// </exception>
     // ReSharper disable once InheritdocConsiderUsage
-    public ITimer SetTimer(T time, Action callback)
+    public ITimerHandle SetTimer(T time, Action callback)
     {
         SimpleTimer timer = new(scheduler: this.scheduler, time: time, callback: callback);
 
@@ -112,9 +112,9 @@ public abstract class TimerSystemImplementationBase<T> : ITimerSystemImplementat
     // The timer of the scheduler, which is also the handle that SetTimer gives. Thus, a timer is
     // one object.
     private sealed class SimpleTimer(in TimerScheduler<T> scheduler, in T time, in Action callback)
-        : ScheduledTimer<T>(scheduler: scheduler, time: time, callback: callback), ITimer
+        : ScheduledTimer<T>(scheduler: scheduler, time: time, callback: callback), ITimerHandle
     {
-        void ITimer.Cancel() => this.Cancel();
+        void ITimerHandle.Cancel() => this.Cancel();
 
         public void Dispose() => this.Cancel();
     }
