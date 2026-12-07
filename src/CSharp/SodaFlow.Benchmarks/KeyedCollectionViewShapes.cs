@@ -153,7 +153,7 @@ internal sealed class RederivedViewShape : IKeyedCollectionViewShape
                     ImmutableDictionary<int, Item<ItemIdentity, ItemState>>,
                     int,
                     IReadOnlyList<int>>(
-                    c2: threshold,
+                    cell2: threshold,
                     f: static (map, limit) =>
                     [
                         .. map.Values
@@ -491,7 +491,7 @@ internal sealed class RederivedPageShape : IKeyedPagingShape
                     ImmutableDictionary<int, Item<ItemIdentity, ItemState>>,
                     int,
                     IReadOnlyList<int>>(
-                    c2: offset,
+                    cell2: offset,
                     f: static (map, at) =>
                     [
                         .. map.Values

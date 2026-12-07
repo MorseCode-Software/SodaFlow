@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using SodaFlow.Functional;
+using SodaFlow.Time;
 using TUnit.Assertions;
 using TUnit.Assertions.Enums;
 using TUnit.Assertions.Extensions;
@@ -70,7 +71,7 @@ public sealed class DemandLinkingTests
     {
         StreamSink<int> a = Stream.CreateSink<int>();
         StreamSink<int> b = Stream.CreateSink<int>();
-        Stream<int> sum = a.Merge(s2: b, f: static (x, y) => x + y);
+        Stream<int> sum = a.Merge(stream2: b, f: static (x, y) => x + y);
         List<int> received = [];
         IListener first = sum.Listen(static _ => { });
         IListener? second = null;
@@ -95,7 +96,7 @@ public sealed class DemandLinkingTests
     {
         StreamSink<int> a = Stream.CreateSink<int>();
         StreamSink<int> b = Stream.CreateSink<int>();
-        Stream<int> sum = a.Merge(s2: b, f: static (x, y) => x + y);
+        Stream<int> sum = a.Merge(stream2: b, f: static (x, y) => x + y);
         List<int> received = [];
         IListener? listener = null;
 
@@ -187,7 +188,7 @@ public sealed class DemandLinkingTests
         CellSink<int> b = Cell.CreateSink(10);
         int calls = 0;
 
-        Cell<int> sum = a.Lift(c2: b, f: (x, y) =>
+        Cell<int> sum = a.Lift(cell2: b, f: (x, y) =>
         {
             calls++;
             return x + y;
@@ -399,11 +400,11 @@ public sealed class DemandLinkingTests
             source.Filter(static _ => true),
             source.Filter(static _ => false),
             source.Snapshot(cell),
-            source.Snapshot(c: cell, f: static (x, y) => x + y),
+            source.Snapshot(cell: cell, f: static (x, y) => x + y),
             source.Choose(static x => Maybe.Some(x)),
             source.Choose(static _ => Maybe<int>.None),
             source.Merge(second).Map(static _ => 0),
-            source.Merge(s2: second, s3: third).Map(static _ => 0)
+            source.Merge(stream2: second, s3: third).Map(static _ => 0)
         ];
 
         foreach (Stream<int> s in operators)
@@ -972,8 +973,8 @@ public sealed class DemandLinkingTests
         StreamSink<int> s1 = Stream.CreateSink<int>();
         StreamSink<int> s2 = Stream.CreateSink<int>();
         StreamSink<int> s3 = Stream.CreateSink<int>();
-        Stream<int> three = s1.Merge(s2: s2, s3: s0).Map(static p => Sum(a: p.Item1, b: p.Item2, c: p.Item3));
-        Stream<int> two = s3.Merge(s2: s1, f: static (x, y) => (x + 2 * y) % 1009);
+        Stream<int> three = s1.Merge(stream2: s2, s3: s0).Map(static p => Sum(a: p.Item1, b: p.Item2, c: p.Item3));
+        Stream<int> two = s3.Merge(stream2: s1, f: static (x, y) => (x + 2 * y) % 1009);
         Stream<int> mapped = three.Map(static x => (x * 3 + 1) % 1009);
         Stream<int> high = new List<Stream<int>> { three, s3, two, s3 }.OrElse();
         Cell<int> sum = two.Accum(initialState: 0, f: static (x, s) => (s + x) % 1009);
@@ -981,7 +982,7 @@ public sealed class DemandLinkingTests
         Stream<int> switched = sum.Map(v => pool[v % pool.Length]).SwitchS();
 
         Stream<int> other = s3.Filter(static x => x % 2 != 0)
-            .Merge(s2: s3, s3: s0)
+            .Merge(stream2: s3, s3: s0)
             .Map(static p => Sum(a: p.Item1, b: p.Item2, c: p.Item3));
 
         Stream<int> merged = new List<Stream<int>> { two, mapped, s3, switched, other }.OrElse();
@@ -1212,43 +1213,43 @@ public sealed class DemandLinkingTests
         [
             () => s[0].Map(static a => a * 3),
             () => s[0].Map(static a => a + 1).Map(static a => a * 2),
-            () => s[0].Lift(c2: s[1], f: static (a, b) => a + 2 * b),
-            () => s[0].Lift(c2: s[1], c3: s[2], f: static (a, b, c) => a + 2 * b + 3 * c),
+            () => s[0].Lift(cell2: s[1], f: static (a, b) => a + 2 * b),
+            () => s[0].Lift(cell2: s[1], cell3: s[2], f: static (a, b, c) => a + 2 * b + 3 * c),
             () => s[0].Lift(
-                c2: s[1],
-                c3: s[2],
-                c4: s[3],
+                cell2: s[1],
+                cell3: s[2],
+                cell4: s[3],
                 f: static (a, b, c, d) => a + 2 * b + 3 * c + 4 * d),
             () => s[0].Lift(
-                c2: s[1],
-                c3: s[2],
-                c4: s[3],
-                c5: s[4],
+                cell2: s[1],
+                cell3: s[2],
+                cell4: s[3],
+                cell5: s[4],
                 f: static (a, b, c, d, e) => a + 2 * b + 3 * c + 4 * d + 5 * e),
             () => s[0].Lift(
-                c2: s[1],
-                c3: s[2],
-                c4: s[3],
-                c5: s[4],
-                c6: s[5],
+                cell2: s[1],
+                cell3: s[2],
+                cell4: s[3],
+                cell5: s[4],
+                cell6: s[5],
                 f: static (a, b, c, d, e, f) => a + 2 * b + 3 * c + 4 * d + 5 * e + 6 * f),
             () => s[0].Lift(
-                c2: s[1],
-                c3: s[2],
-                c4: s[3],
-                c5: s[4],
-                c6: s[5],
-                c7: s[6],
+                cell2: s[1],
+                cell3: s[2],
+                cell4: s[3],
+                cell5: s[4],
+                cell6: s[5],
+                cell7: s[6],
                 f: static (a, b, c, d, e, f, g) =>
                     a + 2 * b + 3 * c + 4 * d + 5 * e + 6 * f + 7 * g),
             () => s[0].Lift(
-                c2: s[1],
-                c3: s[2],
-                c4: s[3],
-                c5: s[4],
-                c6: s[5],
-                c7: s[6],
-                c8: s[7],
+                cell2: s[1],
+                cell3: s[2],
+                cell4: s[3],
+                cell5: s[4],
+                cell6: s[5],
+                cell7: s[6],
+                cell8: s[7],
                 f: static (a, b, c, d, e, f, g, h) =>
                     a + 2 * b + 3 * c + 4 * d + 5 * e + 6 * f + 7 * g + 8 * h),
             () => inputs.Lift(static values => values.Select(static (v, i) => (i + 1) * v).Sum()),
@@ -1308,6 +1309,218 @@ public sealed class DemandLinkingTests
         await Assert.That(unlinkedAfter).IsTrue();
         await Assert.That(actual).IsEquivalentTo(expected: expected, ordering: CollectionOrdering.Matching);
         await Assert.That(sampledAfter).IsEquivalentTo(expected: listenedAfter, ordering: CollectionOrdering.Matching);
+    }
+
+    // The function of a derived cell runs when the first listener links the cell again. A function
+    // that throws there fails the listen, and the caller gets no listener to dispose. Before, the
+    // target of that listen stayed in the set of the node. No subsequent listen was then the first
+    // one, and the node did not link its inputs again. Each listener got a first value and no
+    // update after it. Sample stayed correct, which hid the defect.
+    [Test]
+    [Arguments("map")]
+    [Arguments("lift")]
+    [Arguments("updates of a map")]
+    public async Task AListenThatFailsInTheFunctionOfACellLeavesTheCellAbleToLinkAgain(string shape)
+    {
+        CellSink<int> source = Cell.CreateSink(1);
+        CellSink<int> other = Cell.CreateSink(0);
+
+        Cell<int> derived =
+            shape == "lift"
+                ? source.Lift(cell2: other, f: static (x, y) => 100 / x + y)
+                : source.Map(static x => 100 / x);
+
+        Func<Action<int>, IListener> listen =
+            shape == "updates of a map"
+                ? derived.Updates().Listen
+                : derived.Listen;
+
+        // The cell has no listener, thus it is not linked, and the zero commits.
+        source.Send(2);
+        source.Send(0);
+
+        await Assert.That(() => listen(static _ => { })).ThrowsExactly<DivideByZeroException>();
+
+        int targetsAfterTheFailure = derived.Updates().Node.GetListenersCopy().Count;
+        source.Send(5);
+        List<int> got = [];
+
+        using IListener listener = listen(got.Add);
+        source.Send(10);
+        source.Send(20);
+
+        int[] expected = shape == "updates of a map" ? [10, 5] : [20, 10, 5];
+
+        await Assert.That(targetsAfterTheFailure).IsEqualTo(0);
+        await Assert.That(got).IsEquivalentTo(expected: expected, ordering: CollectionOrdering.Matching);
+        await Assert.That(derived.Sample()).IsEqualTo(5);
+    }
+
+    // A stream with no owner sets its flag to linked, and then links its inputs again. When an input
+    // is the stream of a derived cell, that link runs the function of the cell, which can throw
+    // there. Before, the flag then stayed at linked, with links to some inputs or to none. Each
+    // subsequent listen was a first listen, but the stream did not link its inputs again. Thus, a
+    // listener got no value from the inputs that the failure left out.
+    [Test]
+    [Arguments("merge, the cell first")]
+    [Arguments("merge, the cell second")]
+    [Arguments("filter")]
+    public async Task AListenThatFailsInTheLinkOfAnInputLeavesTheStreamAbleToLinkAgain(string shape)
+    {
+        CellSink<int> source = Cell.CreateSink(1);
+        Cell<int> derived = source.Map(static x => 100 / x);
+        StreamSink<int> plain = Stream.CreateSink<int>();
+
+        Stream<int> stream =
+            shape switch
+            {
+                "merge, the cell first" => derived.Updates().OrElse(plain),
+                "merge, the cell second" => plain.OrElse(derived.Updates()),
+                _ => derived.Updates().Filter(static _ => true)
+            };
+
+        // The stream and the updates of the cell unlink at the first firing with no listener. Thus,
+        // the zero commits, and the next listen links them again.
+        source.Send(2);
+        source.Send(0);
+        bool unlinkedBefore = IsUnlinked(stream) && IsUnlinked(derived.Updates());
+
+        await Assert.That(() => stream.Listen(static _ => { })).ThrowsExactly<DivideByZeroException>();
+
+        bool unlinkedAfter = IsUnlinked(stream) && IsUnlinked(derived.Updates());
+        int linksOfThePlainStream = plain.Node.GetListenersCopy().Count;
+        source.Send(5);
+        List<int> got = [];
+
+        using IListener listener = stream.Listen(got.Add);
+        plain.Send(7);
+        source.Send(10);
+
+        int[] expected = shape == "filter" ? [10] : [7, 10];
+
+        await Assert.That(unlinkedBefore).IsTrue();
+        await Assert.That(unlinkedAfter).IsTrue();
+        await Assert.That(linksOfThePlainStream).IsEqualTo(0);
+        await Assert.That(got).IsEquivalentTo(expected: expected, ordering: CollectionOrdering.Matching);
+    }
+
+    // An operator links to its input and attaches that link in one transaction. A send on a different
+    // thread between the two unlinks a demand node before it has an attached link. The node then
+    // stays linked with no listener. A node throws if it attaches with no transaction open. Thus, this
+    // test fails for each operator that links and attaches in two transactions. Each Snapshot reaches
+    // a different overload of SnapshotImpl. Once, Split, and Defer have a node that does not unlink,
+    // and they keep the same rule.
+    [Test]
+    [Arguments("Map", 20)]
+    [Arguments("MapTo", 7)]
+    [Arguments("Filter", 2)]
+    [Arguments("FilterSome", 2)]
+    [Arguments("Choose", 3)]
+    [Arguments("Gate", 2)]
+    [Arguments("Snapshot", 1)]
+    [Arguments("Snapshot1", 3)]
+    [Arguments("Snapshot2", 4)]
+    [Arguments("Snapshot3", 5)]
+    [Arguments("Snapshot4", 6)]
+    [Arguments("Snapshot5", 7)]
+    [Arguments("Snapshot6", 8)]
+    [Arguments("Snapshot7", 9)]
+    [Arguments("Snapshot8", 10)]
+    [Arguments("Once", 2)]
+    [Arguments("Split", 3)]
+    [Arguments("Defer", 2)]
+    public async Task AnOperatorLinksAndAttachesInOneTransaction(string op, int expected)
+    {
+        StreamSink<int> s = Stream.CreateSink<int>();
+        CellSink<int> c = Cell.CreateSink(1);
+        CellSink<bool> open = Cell.CreateSink(true);
+        bool transactionOpen = Transaction.IsActive();
+
+        Stream<int> built = op switch
+        {
+            "Map" => s.Map(static x => x * 10),
+            "MapTo" => s.MapTo(7),
+            "Filter" => s.Filter(static x => x > 0),
+            "FilterSome" => s.Map(Maybe.Some).FilterSome(),
+            "Choose" => s.Choose(static x => Maybe.Some(x + 1)),
+            "Gate" => s.Gate(open),
+            "Snapshot" => s.Snapshot(c),
+            "Snapshot1" => s.Snapshot(cell: c, f: static (x, v1) => x + v1),
+            "Snapshot2" => s.Snapshot(cell1: c, cell2: c, f: static (x, v1, v2) => x + v1 + v2),
+            "Snapshot3" => s.Snapshot(cell1: c, cell2: c, cell3: c, f: static (x, v1, v2, v3) => x + v1 + v2 + v3),
+            "Snapshot4" => s.Snapshot(
+                cell1: c,
+                cell2: c,
+                cell3: c,
+                cell4: c,
+                f: static (x, v1, v2, v3, v4) => x + v1 + v2 + v3 + v4),
+            "Snapshot5" => s.Snapshot(
+                cell1: c,
+                cell2: c,
+                cell3: c,
+                cell4: c,
+                cell5: c,
+                f: static (x, v1, v2, v3, v4, v5) => x + v1 + v2 + v3 + v4 + v5),
+            "Snapshot6" => s.Snapshot(
+                cell1: c,
+                cell2: c,
+                cell3: c,
+                cell4: c,
+                cell5: c,
+                cell6: c,
+                f: static (x, v1, v2, v3, v4, v5, v6) => x + v1 + v2 + v3 + v4 + v5 + v6),
+            "Snapshot7" => s.Snapshot(
+                cell1: c,
+                cell2: c,
+                cell3: c,
+                cell4: c,
+                cell5: c,
+                cell6: c,
+                cell7: c,
+                f: static (x, v1, v2, v3, v4, v5, v6, v7) => x + v1 + v2 + v3 + v4 + v5 + v6 + v7),
+            "Snapshot8" => s.Snapshot(
+                cell1: c,
+                cell2: c,
+                cell3: c,
+                cell4: c,
+                cell5: c,
+                cell6: c,
+                cell7: c,
+                cell8: c,
+                f: static (x, v1, v2, v3, v4, v5, v6, v7, v8) => x + v1 + v2 + v3 + v4 + v5 + v6 + v7 + v8),
+            "Once" => s.Once(),
+            "Split" => Operational.Split<int, int[]>(s.Map(static x => new[] { x + 1 })),
+            "Defer" => Operational.Defer(s),
+            _ => throw new ArgumentOutOfRangeException(paramName: nameof(op))
+        };
+
+        List<int> got = [];
+        IListener listener = built.Listen(got.Add);
+        s.Send(2);
+        listener.Dispose();
+
+        await Assert.That(transactionOpen).IsFalse();
+        await Assert.That(got).IsEquivalentTo(expected: [expected], ordering: CollectionOrdering.Matching);
+    }
+
+    // The alarm of a timer system attaches the listener of its deadline. It keeps the rule of the
+    // operators above.
+    [Test]
+    public async Task AnAlarmLinksAndAttachesInOneTransaction()
+    {
+        using SystemClockTimerSystem timers = new(
+            now: static () => new DateTime(year: 2026, month: 1, day: 1),
+            handleException: static _ => { });
+
+        bool transactionOpen = Transaction.IsActive();
+
+        Stream<DateTime> alarm = timers.At(Cell.Constant(Maybe<DateTime>.None));
+        List<DateTime> got = [];
+        IListener listener = alarm.Listen(got.Add);
+        listener.Dispose();
+
+        await Assert.That(transactionOpen).IsFalse();
+        await Assert.That(got).IsEmpty();
     }
 
     private static bool IsUnlinked<T>(Stream<T> s) => ((DemandStreamNode<T>)s.Node).IsUnlinked;

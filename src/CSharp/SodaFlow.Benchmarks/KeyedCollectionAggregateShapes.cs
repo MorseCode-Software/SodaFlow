@@ -228,7 +228,7 @@ internal sealed class IncrementalAggregateShape : IKeyedAggregateShape
             Cell<long> total =
                 collection.ItemChangesStream
                     .Snapshot(
-                        c: collection.SnapshotCell,
+                        cell: collection.SnapshotCell,
                         f: static (change, before) => DeltaOf(change: change, before: before))
                     .Accum(initialState: initial, f: static (delta, running) => running + delta);
 

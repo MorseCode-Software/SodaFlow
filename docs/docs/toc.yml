@@ -2,6 +2,8 @@
   href: getting-started.md
 - name: Which package do I install?
   href: packages.md
+- name: Upgrading to 6.0
+  href: upgrading.md
 
 - name: Concepts
   items:

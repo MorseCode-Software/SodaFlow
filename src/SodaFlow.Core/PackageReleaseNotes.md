@@ -1,5 +1,8 @@
 6.0.0
 
+Upgrading from an earlier major version: https://morsecode-software.github.io/SodaFlow/docs/upgrading.html lists each
+change to make, for this package and the others.
+
 BREAKING: SampleLazy returns a LazySample<T>, and HoldLazy, AccumLazy, CollectLazy, and ConstantLazy take one, where
 each used a Lazy<T>. Only SodaFlow reads a LazySample, at the end of the transaction that asked for it, so a transaction
 that fails can forget the value the sample took. A Lazy<T> keeps the first value it gives, and that was the defect
@@ -32,7 +35,7 @@ BREAKING: Cell<T> derives from Behavior<T>. A cell is now the behavior that it h
 is expected. A behavior that an operation derives is still not a cell, even when a cell feeds it, so a cast cannot
 recover the steps of a value whose type says it is continuous. LoopedCell<T> is a Cell<T> and no longer holds a
 LoopedBehavior<T>. Behavior<T> loses three protected members, ValueProperty, UsingInitialValue, and
-UseInitialValueAgain, which nothing outside the library could reach, because its constructors are internal.
+NotUsingInitialValue, which nothing outside the library could reach, because its constructors are internal.
 
 Changed: a derived stream or cell that nothing observes disconnects from its inputs, so a send no longer reaches it. On
 streams, this covers Map, Filter, FilterSome, Choose, Snapshot, and the merges. It also covers maps and lifts of cells
@@ -41,11 +44,12 @@ of the first transaction in which one of its inputs fires, and the nodes below i
 disconnect with it. A listener that comes back before then finds it connected, and a later listener connects it again in
 the transaction of the listen, with the value of that moment. While a derived cell is disconnected, a sample computes
 its value from its inputs, once for each change of those inputs. So the function given to Map, Lift, or a switch on a
-cell that nothing observes runs when the value is read, and not on each update; a pure function cannot tell the
-difference. Hold, Accum, Collect, Once, SnapshotLatest, and the updates of a sink stay connected. On .NET 10, a send
-into a cell with a hundred maps that were listened to and released went from 25.6 µs and 56,288 bytes to 175 ns and 536
-bytes. The case that disconnects a map and connects it again each time, a send into its source before each bind and
-unbind, went from 731 to 910 ns.
+cell that nothing observes runs when the value is read, and not on each update. A function that throws for some input
+then throws from the read or the listen, and not from the send that changed the input, and that send commits; give such
+a function a result for every input, such as a Maybe. Hold, Accum, Collect, Once, SnapshotLatest, and the updates of a
+sink stay connected. On .NET 10, a send into a cell with a hundred maps that were listened to and released went from
+25.6 µs and 56,288 bytes to 175 ns and 536 bytes. The case that disconnects a map and connects it again each time, a
+send into its source before each bind and unbind, went from 731 to 910 ns.
 
 Changed: a looped behavior sampled before its loop closes throws an InvalidOperationException whose message names
 LoopedBehavior, where it named BehaviorLoop, which the C# package removes in this release.
@@ -97,12 +101,6 @@ initial value one time.
 Added: DependencyCycleException, an InvalidOperationException, is what a loop that closes on itself without a delay
 throws, where before it threw a bare System.Exception with the same message, which a caller could not catch apart from
 anything else. The message is unchanged. Nothing in the library throws a bare Exception any more.
-
-Added: UtcClockTimerSystem, a timer system over DateTime.UtcNow, and a constructor on SystemClockTimerSystem that takes
-the clock as a Func<DateTime>; the existing constructor still reads DateTime.Now. SystemClockTimerSystem counts in local
-time, which moves with the machine's clock: a timer set five minutes ahead across the autumn daylight saving change
-waited sixty-five, one set across the spring change fired an hour early, and Time stepped back an hour. UTC does not
-move, so a wait or a deadline belongs on the UTC one, and the local one is for a time a screen shows.
 
 Building a graph costs less. A node in a chain, a link, a hold, a map or a lift of a cell, a switch, and a constant each
 take fewer objects, and a stream with no attached listener takes no weak handle and no registry slot. Each step was
@@ -221,10 +219,12 @@ again after each round, so a chain of posts inside each lap of a chain of splits
 kind.
 
 Fixed: no transaction gets the id zero, which also marks an input slot of a merge, lift, apply, or snapshot that holds
-no value for the current transaction. The 64-bit count of ids wraps without an exception, so after 2^64 transactions a
-root transaction or an element of a split took zero and read every empty slot as filled: a merge of two types reported a
-default value for the input that did not fire. The count now skips zero, at the cost of one comparison per id. At one id
-per nanosecond, the count takes about 585 years to get there.
+no value for the current transaction. The 64-bit count of ids wrapped without an exception, so after 2^64 transactions
+a root transaction or an element of a split took zero and read every empty slot as filled: a merge of two types reported
+a default value for the input that did not fire. Ids now start at one and are never zero. The count stops at
+long.MaxValue, about 292 years at one id per nanosecond, and a transaction after that throws InvalidOperationException.
+It stops rather than wraps because a disconnected derived cell compares ids by size, as the versions of the values it
+keeps, and a count that went back to a small id would keep stale values with no error.
 
 Added, for the two language packages: a one-shot listener that gives the outcome of the transaction of its firing, which
 ListenOnceAsync and listenOnceAsync now use. It gives the value once that transaction has committed, and the exception
@@ -309,6 +309,18 @@ registered from inside a hook runs from the next transaction on.
 Fixed: work queued from a last action no longer leaks into the next transaction. Before, a step queued there ran at the
 start of the next transaction, and a send or a sample was silently dropped. The transaction now fails with an
 InvalidOperationException that says so. Nothing in this library's own last actions does this.
+
+Fixed: a send no longer throws NullReferenceException when the cleanup thread releases a merge or a lift that nothing
+holds while the send unlinks it. An input of such a stream that fires unlinks it at the end of the transaction, and the
+unlink read the list of its links two times while the release set that list to null. The unlink now reads each link
+once, and the release no longer clears the links, which the collector removes with the node.
+
+Fixed: a long chain of derived streams or cells, such as a left fold of Map, Lift, or SwitchC, no longer ends the
+process with a stack overflow when it disconnects, connects again, or is read. Each of those walks went one call deeper
+for each node, so a chain of about 2,000 nodes overflowed the stack on the first send after it was built. The reads
+include a lazy sample of a disconnected chain, and a sample of a chain in the transaction that builds it. Each walk now
+runs in a loop past a fixed depth, and a chain of 20,000 nodes works on a thread with 256 KB of stack. A read of a
+disconnected cell also visits each node once, where layers that share their inputs made it visit every path.
 
 Added: a net8.0 build, beside the net472, net6.0, and netstandard2.0 builds. A project on .NET 8 or later now takes it
 in place of the net6.0 build, and a project on .NET 6 or .NET 7 still takes the net6.0 build.

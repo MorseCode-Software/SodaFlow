@@ -42,8 +42,8 @@ public static class Transaction
     ///     Gives true when there is a current transaction.
     /// </summary>
     /// <returns>
-    ///     <code>true</code> if there is a current transaction,
-    ///     <code>false</code> otherwise.
+    ///     <see langword="true" /> if there is a current transaction, and
+    ///     <see langword="false" /> otherwise.
     /// </returns>
     public static bool IsActive() => TransactionInternal.HasCurrentTransaction();
 

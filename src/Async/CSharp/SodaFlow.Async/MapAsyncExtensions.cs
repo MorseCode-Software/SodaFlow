@@ -57,8 +57,8 @@ public static class AsyncStreamExtensions
     /// </param>
     /// <param name="handleException">
     ///     Gets each exception that has no caller and that
-    ///     <paramref name="errors" /> cannot receive. A throw from it ends the
-    ///     process.
+    ///     <paramref name="errors" /> cannot receive. For one end of an item, it gets
+    ///     three exceptions at the most. A throw from it ends the process.
     /// </param>
     /// <param name="operation">
     ///     The asynchronous work for each input. It can start on a thread other than
@@ -86,6 +86,8 @@ public static class AsyncStreamExtensions
     /// <returns>
     ///     An <see cref="AsyncMapStatus{TInput,TResult}" /> that gives the Queued
     ///     items, the Running items, and Execute. A disposal of it stops the pipeline.
+    ///     Keep it. When no code holds it, the next garbage collection stops the
+    ///     pipeline.
     /// </returns>
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="source" />, <paramref name="results" />,
@@ -108,6 +110,7 @@ public static class AsyncStreamExtensions
             errors: errors,
             handleException: handleException,
             createDeliveryException: MapAsyncDeliveryException.Create,
+            createEndNotRecordedException: MapAsyncEndNotRecordedException.Create,
             operation: operation,
             strategy: strategy,
             inputConverter: static _ => Unit.Value,
@@ -150,8 +153,8 @@ public static class AsyncStreamExtensions
     /// </param>
     /// <param name="handleException">
     ///     Gets each exception that has no caller and that
-    ///     <paramref name="errors" /> cannot receive. A throw from it ends the
-    ///     process.
+    ///     <paramref name="errors" /> cannot receive. For one end of an item, it gets
+    ///     three exceptions at the most. A throw from it ends the process.
     /// </param>
     /// <param name="operation">
     ///     The asynchronous work for each input. It can start on a thread other than
@@ -179,6 +182,8 @@ public static class AsyncStreamExtensions
     /// <returns>
     ///     An <see cref="AsyncMapStatus{TInput,TResult}" /> that gives the Queued
     ///     items, the Running items, and Execute. A disposal of it stops the pipeline.
+    ///     Keep it. When no code holds it, the next garbage collection stops the
+    ///     pipeline.
     /// </returns>
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="source" />, <paramref name="results" />,
@@ -202,6 +207,7 @@ public static class AsyncStreamExtensions
             errors: errors,
             handleException: handleException,
             createDeliveryException: MapAsyncDeliveryException.Create,
+            createEndNotRecordedException: MapAsyncEndNotRecordedException.Create,
             operation: operation,
             strategy: strategy,
             inputConverter: static v => v,
@@ -262,9 +268,11 @@ public static class AsyncStreamExtensions
     ///     This is necessary. The pipeline gives it each exception that has no caller
     ///     and that <paramref name="errors" /> cannot receive. A listener can stop a
     ///     send, and the pipeline can then fail to end the item or to report that
-    ///     failure. A defect in the pipeline also comes here. The pipeline continues
-    ///     after each call. A throw from this action ends the process, as a throw from
-    ///     the handler of a timer system does.
+    ///     failure. The pipeline tries such an end again after each subsequent
+    ///     transaction, and gives this action three failures of one end at the most.
+    ///     A defect in the pipeline also comes here. The pipeline continues after each
+    ///     call. A throw from this action ends the process, as a throw from the
+    ///     handler of a timer system does.
     /// </param>
     /// <param name="operation">
     ///     The asynchronous work for each input. The pipeline calls it inline, thus it
@@ -333,7 +341,9 @@ public static class AsyncStreamExtensions
     ///     Queued item does not make it true. It updates with no glitch, in the
     ///     transaction of the event that changes it. Items gives each tracked value
     ///     with its status. Execute puts one value in, for an operation that drives a
-    ///     second pipeline. A disposal of the status stops the pipeline.
+    ///     second pipeline. A disposal of the status stops the pipeline. Keep the
+    ///     status. When no code holds it, the next garbage collection stops the
+    ///     pipeline.
     /// </returns>
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="source" />, <paramref name="results" />,
@@ -357,6 +367,7 @@ public static class AsyncStreamExtensions
             errors: errors,
             handleException: handleException,
             createDeliveryException: MapAsyncDeliveryException.Create,
+            createEndNotRecordedException: MapAsyncEndNotRecordedException.Create,
             operation: operation,
             strategy: strategy,
             inputConverter: inputConverter,

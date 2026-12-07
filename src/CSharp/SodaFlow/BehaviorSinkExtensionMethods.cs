@@ -24,19 +24,19 @@ public static class BehaviorSinkExtensionMethods
     ///     of a new primitive.
     /// </summary>
     /// <typeparam name="T">The type of the behavior sink.</typeparam>
-    /// <param name="b">The behavior sink.</param>
-    /// <param name="a">The value to send.</param>
-    public static void Send<T>(this BehaviorSink<T> b, T a) => b.SendImpl(a);
+    /// <param name="behaviorSink">The behavior sink.</param>
+    /// <param name="value">The value to send.</param>
+    public static void Send<T>(this BehaviorSink<T> behaviorSink, T value) => behaviorSink.SendImpl(value);
 
     /// <summary>
     ///     Return a reference to this <see cref="BehaviorSink{T}" /> as a
     ///     <see cref="Behavior{T}" />.
     /// </summary>
     /// <typeparam name="T">The type of the behavior sink.</typeparam>
-    /// <param name="b">The behavior sink.</param>
+    /// <param name="behaviorSink">The behavior sink.</param>
     /// <returns>
     ///     A reference to this <see cref="BehaviorSink{T}" /> as a
     ///     <see cref="Behavior{T}" />.
     /// </returns>
-    public static Behavior<T> AsBehavior<T>(this BehaviorSink<T> b) => b;
+    public static Behavior<T> AsBehavior<T>(this BehaviorSink<T> behaviorSink) => behaviorSink;
 }

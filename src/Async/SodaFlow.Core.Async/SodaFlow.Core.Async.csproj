@@ -15,7 +15,7 @@
         <MinVerTagPrefix>sodaflow-async-core-</MinVerTagPrefix>
         <Product>SodaFlow Async Core for .NET</Product>
         <Title>SodaFlow Async Core for .NET</Title>
-        <Description>SodaFlow Async Extensions library for .NET core library.</Description>
+        <Description>The core of the SodaFlow async extensions, which the C# and F# packages share. Install SodaFlow.Async or SodaFlow.FSharp.Async, and not this package.</Description>
         <PackageIcon>SodaFlow.png</PackageIcon>
         <PackageReadmeFile>README.md</PackageReadmeFile>
         <AssemblyName>SodaFlow.Core.Async</AssemblyName>
@@ -32,19 +32,13 @@
 
     <ItemGroup>
         <PackageReference Include="System.ValueTuple" Version="4.6.2"/>
-        <!--
-            The struct enumerator of AsyncItemsSnapshot is the enumerator of ImmutableArray, and
-            ImmutableCollectionsMarshal wraps the array of items in one with no copy. Version 8.0.0
-            has both for each target of this project. SodaFlow.Core.Collections uses the same
-            version.
-        -->
-        <PackageReference Include="System.Collections.Immutable" Version="8.0.0"/>
     </ItemGroup>
 
     <ItemGroup>
         <Compile Include="AssemblyInfo.cs"/>
         <Compile Include="AsyncMapPool.cs"/>
         <Compile Include="MapAsyncDeliveryExceptionBase.cs"/>
+        <Compile Include="MapAsyncEndNotRecordedExceptionBase.cs"/>
         <Compile Include="MapAsyncUtility.cs"/>
     </ItemGroup>
 

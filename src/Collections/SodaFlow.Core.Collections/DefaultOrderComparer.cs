@@ -29,4 +29,29 @@ internal static class DefaultOrderComparer<T>
 {
     internal static readonly IComparer<T> Instance =
         typeof(T) == typeof(string) ? (IComparer<T>)StringComparer.Ordinal : Comparer<T>.Default;
+
+    // The default comparer of a type with no order throws when it first compares two values.
+    private static readonly bool HasAnOrder =
+        typeof(IComparable<T>).IsAssignableFrom(typeof(T)) || typeof(IComparable).IsAssignableFrom(typeof(T));
+
+    /// <summary>
+    ///     <see cref="Instance" />, for an order by key. It throws for a key type
+    ///     that has no order.
+    /// </summary>
+    /// <returns>The comparer.</returns>
+    /// <exception cref="InvalidOperationException">The type has no order.</exception>
+    /// <remarks>
+    ///     An order by key compares two keys. For a type with no order, the default
+    ///     comparer throws when it first compares two keys, in the transaction of an
+    ///     edit. Its message names no type. This throws at the call that makes the
+    ///     order. An order by a value needs no such test, because it compares no two
+    ///     keys.
+    /// </remarks>
+    internal static IComparer<T> OfKeys() =>
+        HasAnOrder
+            ? Instance
+            : throw new InvalidOperationException(
+                $"The key type {typeof(T)} has no order: it implements neither IComparable<{typeof(T).Name}> "
+                + "nor IComparable. An order by key with no comparer compares two keys. Use the overload that "
+                + "takes a key comparer, or sort by a value, which breaks a tie by arrival and compares no keys.");
 }

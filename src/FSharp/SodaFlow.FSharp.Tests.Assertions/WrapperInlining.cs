@@ -18,10 +18,10 @@ namespace SodaFlow.Tests;
 ///         The F# compiler can inline a function of a different assembly from its
 ///         optimization data. If the compiler inlines a function whose body reaches
 ///         a member that a caller cannot see, the caller calls that member. Then
-///         the runtime throws MethodAccessException. The F# compiler of the .NET 10
-///         SDK does not inline such a function, but the attribute is a guard for
-///         each compiler. Thus, such a function keeps the attribute, and each other
-///         public method has none.
+///         the runtime throws MethodAccessException. The F# compiler inlines such a
+///         function when the function is small. Only the attribute prevents that.
+///         Thus, such a function keeps the attribute, and each other public method
+///         has none.
 ///     </para>
 ///     <para>
 ///         The check reads the IL, and not the source. A lambda of an F# function

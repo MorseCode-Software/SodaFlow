@@ -319,8 +319,17 @@ file sealed class ScopedIdentityMap<TKey, TIdentity, TState> : IReadOnlyDictiona
 
     // ReSharper disable NullableWarningSuppressionIsUsed - With no MaybeNullWhen on this target, a false result gives default!, and no caller reads it.
 #if NET
-    public bool TryGetValue(TKey key, [MaybeNullWhen(false)] out TIdentity value) =>
-        this.inner.TryGet(key: key, value: out value) && this.visible.Contains(key);
+    // A key out of the view gives default, and not the value of the store.
+    public bool TryGetValue(TKey key, [MaybeNullWhen(false)] out TIdentity value)
+    {
+        if (this.visible.Contains(key) && this.inner.TryGet(key: key, value: out value))
+        {
+            return true;
+        }
+
+        value = default;
+        return false;
+    }
 #else
     public bool TryGetValue(TKey key, out TIdentity value)
     {
@@ -396,8 +405,17 @@ file sealed class ScopedStateMap<TKey, TIdentity, TState> : StateMap<TKey, TStat
             ? state
             : throw new KeyNotFoundException($"The view holds the key {key} but the state map behind it does not.");
 
-    public override bool TryGetState(TKey key, [NotNullWhen(true)] out TState? state) =>
-        this.inner.TryGetState(key: key, state: out state) && this.visible.Contains(key);
+    // A key out of the view gives default, and not the state of the store.
+    public override bool TryGetState(TKey key, [NotNullWhen(true)] out TState? state)
+    {
+        if (this.visible.Contains(key) && this.inner.TryGetState(key: key, state: out state))
+        {
+            return true;
+        }
+
+        state = default;
+        return false;
+    }
 
     public override bool ContainsKey(TKey key) => this.visible.Contains(key) && this.inner.ContainsKey(key);
 }

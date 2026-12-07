@@ -15,9 +15,22 @@ namespace SodaFlow.Bindable.ObjectModel;
 public interface IBindable : IDisposable;
 
 /// <summary>
-///     The part of a bindable value that a caller can read, in each direction of
-///     flow.
+///     A bindable value that a caller can read: a one-way value or a two-way
+///     value. Type a member as this interface when it takes the one kind or the
+///     other.
 /// </summary>
+/// <remarks>
+///     <para>
+///         <see cref="INotifyPropertyChanged.PropertyChanged" /> always gives the
+///         property name <c>"Value"</c>. Thus, the binding path is
+///         <c>{Binding SomeProperty.Value}</c>.
+///     </para>
+///     <para>
+///         This interface is invariant in <typeparamref name="T" /> and not
+///         covariant. That is deliberate, and it lets <see cref="Cell" /> be part of
+///         the contract.
+///     </para>
+/// </remarks>
 [PublicAPI]
 // ReSharper disable once InheritdocConsiderUsage
 public interface IReadableBindableValue<T> : IBindable, INotifyPropertyChanged
@@ -90,20 +103,13 @@ public interface IWritableBindableValue<T> : IBindable
 
 /// <summary>
 ///     A value that a XAML binding engine can read but cannot write. A value
-///     starts in the FRP graph and moves out to the view. The view cannot write to
+///     starts in the FRP graph and moves out to the view. No binding can write to
 ///     it.
 /// </summary>
 /// <remarks>
-///     <para>
-///         <see cref="INotifyPropertyChanged.PropertyChanged" /> always gives the
-///         property name <c>"Value"</c>. Thus, the binding path is
-///         <c>{Binding SomeProperty.Value}</c>.
-///     </para>
-///     <para>
-///         This interface is invariant in <typeparamref name="T" /> and not
-///         covariant. That is deliberate, and it lets
-///         <see cref="IReadableBindableValue{T}.Cell" /> be part of the contract.
-///     </para>
+///     A two-way value is not one of these. Thus, code that gets this type knows
+///     that no binding writes the value. The remarks on
+///     <see cref="IReadableBindableValue{T}" /> apply to this type also.
 /// </remarks>
 [PublicAPI]
 // ReSharper disable once InheritdocConsiderUsage
@@ -118,13 +124,15 @@ public interface IOneWayBindableValue<T> : IReadableBindableValue<T>
 ///     graph, and the graph always supplies the value that is the authority.
 /// </summary>
 /// <remarks>
-///     This interface declares <see cref="Value" /> again, to select between the
-///     two declarations that it inherits. Without that, each access through this
-///     interface is ambiguous.
+///     This interface derives from <see cref="IReadableBindableValue{T}" /> and
+///     <see cref="IWritableBindableValue{T}" />, and not from
+///     <see cref="IOneWayBindableValue{T}" />. It declares <see cref="Value" />
+///     again, to select between the two declarations that it inherits. Without
+///     that, each access through this interface is ambiguous.
 /// </remarks>
 [PublicAPI]
 // ReSharper disable once InheritdocConsiderUsage
-public interface ITwoWayBindableValue<T> : IOneWayBindableValue<T>, IWritableBindableValue<T>
+public interface ITwoWayBindableValue<T> : IReadableBindableValue<T>, IWritableBindableValue<T>
 {
     /// <summary>
     ///     Gets the last value that SodaFlow gave to the binding thread, or writes a

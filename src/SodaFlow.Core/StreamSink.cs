@@ -5,8 +5,9 @@ namespace SodaFlow;
 
 /// <summary>
 ///     A stream that lets a caller send values into it. It connects the world of
-///     I/O to the world of FRP. Code that supplies a stream sink for read access
-///     only must downcast it to <see cref="Stream{T}" />.
+///     I/O to the world of FRP. To give read access only, give the stream sink as
+///     a <see cref="Stream{T}" />. That is a conversion to the base type, which
+///     AsStream does in C#.
 /// </summary>
 /// <typeparam name="T">The type of values fired by the stream sink.</typeparam>
 [PublicAPI]
@@ -18,7 +19,7 @@ public class StreamSink<T> : Stream<T>
     internal StreamSink()
         : this(static (_, _) =>
             throw new InvalidOperationException(
-                "Send was called more than once in a transaction, which isn't allowed.  To combine the streams, pass a coalescing function to the StreamSink constructor."))
+                "A stream sink takes one send in each transaction. To send to it more than once in a transaction, make it with a function that combines the values: Stream.CreateSink(coalesce) in C#, or StreamSink.createWithCoalesce or sinkWithCoalesceS in F#."))
     {
     }
 
@@ -33,7 +34,7 @@ public class StreamSink<T> : Stream<T>
             {
                 if (trans.InCallback > 0)
                 {
-                    throw new InvalidOperationException("Send may not be called inside a callback.");
+                    throw new InvalidOperationException("Send may not be called inside a callback, such as a listener or the function of Map. To send from there, call Transaction.Post (Transaction.post in F#), which sends after this transaction, or compute the value in the graph.");
                 }
 
                 trans.Send(new SendEntry(sink: state.Sink, value: state.Value));

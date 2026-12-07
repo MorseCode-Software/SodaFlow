@@ -2,6 +2,10 @@
 using SodaFlow.Functional;
 using SodaFlow.Time;
 
+// ReSharper disable ArgumentsStyleNamedExpression - this file gives some arguments by position on purpose.
+// SodaFlow 5.0.1, which this sample pins, and the release after it give those parameters different names, and
+// an argument with no name compiles against the two.
+
 namespace SodaFlow.Samples.Bounce.ViewModels;
 
 /// <summary>
@@ -135,8 +139,8 @@ internal static class BouncingAxis
                     timers
                         .At(nextBounce)
                         .Snapshot(
-                            c1: flight,
-                            c2: restitution,
+                            flight,
+                            restitution,
                             f: (time, f, e) =>
                                 Reflect(flight: f, time: time, min: min, max: max, restitution: e));
 
