@@ -311,6 +311,23 @@
           "System.ValueTuple": "[4.6.2, )"
         }
       },
+      "sodaflow.collections": {
+        "type": "Project",
+        "dependencies": {
+          "SodaFlow": "[1.0.0, )",
+          "SodaFlow.Collections.Core": "[1.0.0, )",
+          "SodaFlow.Functional": "[1.0.0, )",
+          "System.ValueTuple": "[4.6.2, )"
+        }
+      },
+      "SodaFlow.Collections.Core": {
+        "type": "Project",
+        "dependencies": {
+          "SodaFlow.Core": "[1.0.0, )",
+          "System.Collections.Immutable": "[8.0.0, )",
+          "System.ValueTuple": "[4.6.2, )"
+        }
+      },
       "sodaflow.core": {
         "type": "Project",
         "dependencies": {
@@ -329,6 +346,14 @@
         "dependencies": {
           "FSharp.Core": "[8.0.100, )",
           "SodaFlow.Async.Core": "[1.0.0, )",
+          "SodaFlow.FSharp": "[1.0.0, )"
+        }
+      },
+      "sodaflow.fsharp.collections": {
+        "type": "Project",
+        "dependencies": {
+          "FSharp.Core": "[8.0.100, )",
+          "SodaFlow.Collections.Core": "[1.0.0, )",
           "SodaFlow.FSharp": "[1.0.0, )"
         }
       },
@@ -503,6 +528,22 @@
           "System.ValueTuple": "[4.6.2, )"
         }
       },
+      "sodaflow.collections": {
+        "type": "Project",
+        "dependencies": {
+          "SodaFlow": "[1.0.0, )",
+          "SodaFlow.Collections.Core": "[1.0.0, )",
+          "SodaFlow.Functional": "[1.0.0, )",
+          "System.ValueTuple": "[4.6.2, )"
+        }
+      },
+      "SodaFlow.Collections.Core": {
+        "type": "Project",
+        "dependencies": {
+          "SodaFlow.Core": "[1.0.0, )",
+          "System.ValueTuple": "[4.6.2, )"
+        }
+      },
       "sodaflow.core": {
         "type": "Project",
         "dependencies": {
@@ -521,6 +562,14 @@
         "dependencies": {
           "FSharp.Core": "[8.0.100, )",
           "SodaFlow.Async.Core": "[1.0.0, )",
+          "SodaFlow.FSharp": "[1.0.0, )"
+        }
+      },
+      "sodaflow.fsharp.collections": {
+        "type": "Project",
+        "dependencies": {
+          "FSharp.Core": "[8.0.100, )",
+          "SodaFlow.Collections.Core": "[1.0.0, )",
           "SodaFlow.FSharp": "[1.0.0, )"
         }
       },
@@ -744,6 +793,21 @@
           "SodaFlow.Core": "[1.0.0, )"
         }
       },
+      "sodaflow.collections": {
+        "type": "Project",
+        "dependencies": {
+          "SodaFlow": "[1.0.0, )",
+          "SodaFlow.Collections.Core": "[1.0.0, )",
+          "SodaFlow.Functional": "[1.0.0, )"
+        }
+      },
+      "SodaFlow.Collections.Core": {
+        "type": "Project",
+        "dependencies": {
+          "SodaFlow.Core": "[1.0.0, )",
+          "System.Collections.Immutable": "[8.0.0, )"
+        }
+      },
       "sodaflow.core": {
         "type": "Project"
       },
@@ -759,6 +823,14 @@
         "dependencies": {
           "FSharp.Core": "[8.0.100, )",
           "SodaFlow.Async.Core": "[1.0.0, )",
+          "SodaFlow.FSharp": "[1.0.0, )"
+        }
+      },
+      "sodaflow.fsharp.collections": {
+        "type": "Project",
+        "dependencies": {
+          "FSharp.Core": "[8.0.100, )",
+          "SodaFlow.Collections.Core": "[1.0.0, )",
           "SodaFlow.FSharp": "[1.0.0, )"
         }
       },

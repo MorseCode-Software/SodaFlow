@@ -48,9 +48,16 @@
         <Compile Include="..\..\TestParallelism.cs" Link="TestParallelism.cs"/>
         <Compile Include="..\..\TestUnobservedTaskExceptions.cs" Link="TestUnobservedTaskExceptions.cs"/>
         <Compile Include="AsyncNamespaceTests.cs"/>
+        <Compile Include="CoreModuleTests.cs"/>
     </ItemGroup>
 
     <ItemGroup>
+        <ProjectReference Include="..\..\SodaFlow.Core\SodaFlow.Core.csproj"/>
+        <ProjectReference Include="..\..\CSharp\SodaFlow\SodaFlow.csproj"/>
+        <ProjectReference Include="..\..\FSharp\SodaFlow.FSharp\SodaFlow.FSharp.fsproj"/>
+        <ProjectReference Include="..\..\Collections\SodaFlow.Core.Collections\SodaFlow.Core.Collections.csproj"/>
+        <ProjectReference Include="..\..\Collections\CSharp\SodaFlow.Collections\SodaFlow.Collections.csproj"/>
+        <ProjectReference Include="..\..\Collections\FSharp\SodaFlow.FSharp.Collections\SodaFlow.FSharp.Collections.fsproj"/>
         <ProjectReference Include="..\..\Async\SodaFlow.Core.Async\SodaFlow.Core.Async.csproj"/>
         <ProjectReference Include="..\..\Async\CSharp\SodaFlow.Async\SodaFlow.Async.csproj"/>
         <ProjectReference Include="..\..\Async\FSharp\SodaFlow.FSharp.Async\SodaFlow.FSharp.Async.fsproj"/>
