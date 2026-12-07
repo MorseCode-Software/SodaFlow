@@ -177,8 +177,12 @@ async, bindable, and collections assembly, reaches them through `InternalsVisibl
 even when no public API moved. When that happens, the whole group takes a major version together, and the version
 range on each dependency is what keeps an old wrapper off a newer core. The packing gives each dependency on a package
 of this repository the range from the version it was built against up to, but not including, the next major of that
-package. The `AddUpperBoundToProjectReferenceVersions` target in `src/Directory.Build.props` writes that range, and its
-comment gives the reason.
+package or any prerelease of it, such as `[6.1.0, 7.0.0-0)`. The `AddUpperBoundToProjectReferenceVersions` target in
+`src/Directory.Build.props` writes that range, and its comment gives the reason.
+
+Each `PackageReleaseNotes.md` opens its newest section with one line that names the major of each package of this
+repository it depends on, in one form: `Requires SodaFlow.Core 6.x and SodaFlow.Functional 4.x, which ship in the same
+release.`
 
 An F# function that reaches one of those internal members, or any other member a caller cannot see, carries
 `[<MethodImpl(MethodImplOptions.NoInlining)>]` so that the F# compiler never inlines it into code that cannot see that
@@ -211,6 +215,10 @@ and leaves every other package exactly where its own last tag put it.
 | `SodaFlow.Collections.Core` | `sodaflow-collections-core-` |
 | `SodaFlow.FSharp.Collections` | `sodaflow-fsharp-collections-` |
 
+The analyzer and its code fixes are not packages, so they are not in the table. They ship inside `SodaFlow`, take its
+`sodaflow-` prefix, and get the full version of each release as their assembly version, so that an IDE sees each release
+of the analyzer as a different assembly.
+
 A package with no tag on the commit being built keeps the version its last tag gave it, so a release only publishes
 what actually moved.
 
@@ -218,6 +226,121 @@ what actually moved.
 
 The `net8.0` build of each C# package runs the .NET trim, AOT, and single-file analyzers and fails on any warning, so
 code that needs reflection can't reach a release unnoticed.
+
+### How to release
+
+A release pushes one tag for each package that changed, and the tag build of each tag publishes that one package to
+nuget.org. The push is the release: nuget.org lets a version be unlisted, but never deleted or used again, so the checks
+below come before it.
+
+#### Before the first tag
+
+1. Choose one commit on `main` whose build on GitHub is green, and tag every package of the release on that commit. A
+   package declares each dependency at the version that the dependency has on the same commit, so tags on different
+   commits can pair a package with a dependency that was built from other source.
+2. Run `dotnet cake --target=Pack` on that commit. It builds and tests first, and it fails for a package whose newest
+   section of release notes is longer than nuget.org accepts.
+3. For each tag, run `dotnet cake --target=Verify-Release-Order --exclusive --tag=<tag>`. It fails for a tag that names
+   no package, and for a package that compiles against a package here whose folder changed after that package's last
+   tag, and it lists the packages to release first, in order. It does not see a change outside the folders of the
+   projects, such as one in `src/Directory.Build.props`, so decide by hand which packages such a change releases.
+4. Rehearse in a separate clone, and never push from it. Put every tag of the release on the commit there, run
+   `dotnet cake --target=Pack`, and then, for each tag in the order below,
+   `dotnet cake --target=Publish --tag=<tag> --nuget-source=<folder>`. Publish refuses a URL for a rehearsal, so
+   nothing reaches nuget.org. Before each push into the folder, `Verify-Published-Dependencies` checks that the folder
+   already has each dependency of the package from this repository, as it checks nuget.org in a real release.
+
+#### The order
+
+The tag of a package must be on GitHub before the tag of a package that compiles against it is pushed, because the tag
+build reads the tags when it checks out, and `Verify-Release-Order` fails it when a dependency changed after the last
+tag that it can see. The package must also be on nuget.org before the dependent publishes, because the
+`Verify-Published-Dependencies` step fails the publish job otherwise. The project references give these waves:
+
+- Wave 1, which compiles against no package of this repository: `SodaFlow.Core` and `SodaFlow.Functional`.
+- Wave 2, which compiles against wave 1: `SodaFlow`, `SodaFlow.FSharp`, `SodaFlow.Async.Core`,
+  `SodaFlow.Bindable.ObjectModel.Core`, and `SodaFlow.Collections.Core`.
+- Wave 3, which compiles against waves 1 and 2: `SodaFlow.Async`, `SodaFlow.Bindable.ObjectModel`,
+  `SodaFlow.Collections`, `SodaFlow.FSharp.Async`, `SodaFlow.FSharp.Bindable.ObjectModel`, and
+  `SodaFlow.FSharp.Collections`.
+
+A new reference between two packages can change the waves, and step 3 above shows it.
+
+Push at most three tags at a time, with `git push origin <tag> <tag> <tag>`. GitHub creates no push event when more than
+three tags are pushed at once ([Events that trigger
+workflows](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#push)), so
+`git push --tags` with more than three new tags starts no build and publishes nothing. This rule comes from GitHub's
+documentation and was not tested here. A wave with more than three packages therefore takes more than one push. Before
+the next wave, wait until each Publish job of the wave is green and nuget.org lists each version. nuget.org validates
+and indexes a package for some minutes after it accepts the push.
+
+#### When a tag build fails
+
+The publish job is the last job, and it runs only when the build, the tests with coverage, and the inspection pass.
+Thus, a run that went red before its Publish step published nothing, and the version is still free.
+
+- A red "Verify release order" step lists the packages to release first. Tag them on the same commit, push those tags
+  and wait for them as above, and then run the failed jobs again. For a tag that names no package, delete the tag and
+  push the right one.
+- A red "Verify dependencies are published" step names each dependency that is not on nuget.org yet. Wait until
+  nuget.org lists it, and run the failed jobs again.
+- A red "Create GitHub Release" step comes after the push: the package is on nuget.org, and only its GitHub Release
+  is missing. Run the failed jobs again. Publish skips the version that nuget.org already has, and the step makes the
+  release.
+- A red build, test, or inspection means that the commit needs a fix. Fix it on `main`, and move only the tags that did
+  not publish: delete each one from GitHub and from your clone, tag the new commit, and push again in order. A tag that
+  published stays where it is, and its fix goes into the next version of that package. `Verify-Release-Order` checks
+  the moved tags against the tags that stay.
+
+Running a publish job again after it pushed its package does no harm: Publish skips a version that nuget.org already
+has.
+
+#### After the release
+
+- Check that nuget.org lists each version of the release.
+- When nuget.org has indexed the new versions, move the samples to them in a change of their own: the pinned versions
+  in the `ViewModels` project of each sample, the lock files that a restore of each sample rewrites, and the changes to
+  the source of the samples that the breaking changes of the release need. `samples/Directory.Build.props` says why the
+  lock file must go with the version. Also update each sample README that quotes a version.
+- Move the `Release` form of `SodaFlow.Benchmarks.Blotter` to the new versions, in its project file and in its
+  `packages.release.lock.json`, so that its comparison is against the new release.
+- The next change to a package starts a new section at the top of its `PackageReleaseNotes.md`, with the next version on
+  a line of its own. The pack takes the notes from the first line of the file to the next line that holds only a
+  version.
+
+#### GitHub Releases
+
+The publish job makes a GitHub Release for each tag, after nuget.org takes the package, so a release needs no step by
+hand. The title is the package and its version, such as `SodaFlow.Core 6.0.0`, and the text is the release notes in the
+package that the job pushed. A version with a prerelease label makes a prerelease. GitHub marks one release "Latest",
+and that is the newest stable release of `SodaFlow`, the package that a new user installs. The releases of the other
+packages are not marked, because each package releases on its own schedule. A stable release of `SodaFlow` takes the
+mark only when its version is higher than that of the release that has it, so a patch of an earlier major leaves the
+mark on the later major. If someone has moved the mark to a release of another package, the next release of
+`SodaFlow` takes it back.
+
+The tags from before the job made releases get theirs one time, from `Backfill-GitHub-Releases`. Run it on a clone of
+`main` with every tag fetched and `gh` logged in with write access to the repository:
+
+```bash
+git fetch --tags origin
+dotnet cake --target=Backfill-GitHub-Releases --exclusive
+dotnet cake --target=Backfill-GitHub-Releases --exclusive --create=true
+```
+
+The first run makes nothing. It lists each release that it would make, with its title, its kind, and the length of its
+text, and the tags that would get no release. The text of each release is the section of its version in the
+`PackageReleaseNotes.md` of its package, found as the pack finds the newest section. A tag whose version has no
+section gets no release. The second run makes the releases, in the order of the dates of their tags, and skips a tag
+that already has its release, so a run again does no harm.
+
+#### The publish job between releases
+
+The publish job runs only for a tag, so a change to it, or to an action that it uses, is not tried until a release.
+Before a release that follows such a change, a prerelease tag of `SodaFlow.Functional`, such as
+`sodaflow-functional-<version>-rc.1`, runs the whole job, the exchange of the publishing key with nuget.org included.
+`SodaFlow.Functional` depends on no package of this repository, so its checks have nothing to wait for. The cost is a
+prerelease version that stays on nuget.org, where it can be unlisted but not deleted.
 
 ## Internal members the language packages build on
 

@@ -1,9 +1,16 @@
 6.0.0
 
-Fixed, through SodaFlow.Async.Core 6.0.0: a custom strategy that calls Cancel() on an item with the Queued status ends
-that item. Before, the item stayed in Items with the Queued status, OnCanceled did not run for it, and the Task of its
-Execute call did not end before the disposal of the pipeline. A strategy can read the new IsCancelRequested of an item
-to ignore an item that it canceled.
+Requires SodaFlow.Async.Core 6.x and SodaFlow.FSharp 6.x, which ship in the same release.
+
+Upgrading from an earlier major version: https://morsecode-software.github.io/SodaFlow/docs/upgrading.html lists each
+change to make, for this package and the others.
+
+BREAKING: mapAsync and mapAsyncWithInputConverter take a required handleException, an exn -> unit after errors. The
+pipeline gives it each exception that has no caller and that errors cannot take: a report of a failed delivery that
+throws as well, an item that cannot be ended, and a bug in the pipeline. It must not throw; a throw from it ends the
+process, as a throw from the handler of a timer system does. Before, those exceptions became unobserved task exceptions,
+or came out of an unrelated transaction. Every mapAsync and mapAsyncWithInputConverter call needs the new argument, and
+a call without it does not compile.
 
 BREAKING: the module moves from SodaFlow.Async to SodaFlow.FSharp.Async, the name of this package, with the types in it:
 EmptyState, MapAsyncDeliveryException, and the short base classes AsyncConcurrencyStrategy<'TState> and
@@ -29,11 +36,14 @@ IReadOnlyList<AsyncItem<'TInput>>, so code that reads the list compiles as it is
 cell has to change. An update of the queue that no code reads no longer copies the list. The notes of
 SodaFlow.Async.Core have the details.
 
-Changed: mapAsync and mapAsyncWithInputConverter take a required handleException, an exn -> unit after errors. The
-pipeline gives it each exception that has no caller and that errors cannot take: a report of a failed delivery that
-throws as well, an item that cannot be ended, and a bug in the pipeline. It must not throw; a throw from it ends the
-process, as a throw from the handler of a timer system does. Before, those exceptions became unobserved task exceptions,
-or came out of an unrelated transaction. Every mapAsync and mapAsyncWithInputConverter call needs the new argument.
+BREAKING, through SodaFlow.Async.Core 6.0.0: AsyncMapBase is gone, so it is no longer a base class of every strategy. A
+strategy compiles the same. Code that names AsyncMapBase names AsyncConcurrencyStrategyBase<TInput> in its place. That
+package's notes have the details.
+
+Fixed, through SodaFlow.Async.Core 6.0.0: a custom strategy that calls Cancel() on an item with the Queued status ends
+that item. Before, the item stayed in Items with the Queued status, OnCanceled did not run for it, and the Task of its
+Execute call did not end before the disposal of the pipeline. A strategy can read the new IsCancelRequested of an item
+to ignore an item that it canceled.
 
 Added: mapAsyncWithCancelMatchingComparer and mapAsyncWithInputConverterAndCancelMatchingComparer, which are mapAsync
 and mapAsyncWithInputConverter with an IEqualityComparer<'TInput> first. It decides which tracked operations a send of
@@ -47,9 +57,16 @@ derives from MapAsyncDeliveryExceptionBase in SodaFlow.Async.Core, and its Undel
 the error that was not delivered, when the outcome was the operation's exception or a Construct function's, and None
 when it was a result. It has the usual exception constructors, so code that handles errors can make one in a test.
 
-This release also raises the dependency floor, so that a new install gets SodaFlow.Async.Core 6.0.0 and with it
-SodaFlow.Core 6.0.0, whose SampleLazy and HoldLazy changed shape. SodaFlow.Async.Core 6.0.0 has changes that reach this
-package, and its notes have the details of each:
+Added: MapAsyncEndNotRecordedException, the exception that the Execute task of an item, on the status, fails with at
+once when the pipeline cannot record the end of that item. A listener threw in both transactions of the end, so the item
+stays in Items until a retry of the end commits. It derives from MapAsyncEndNotRecordedExceptionBase in
+SodaFlow.Async.Core, and its Report is the MapAsyncDeliveryException that errors gets for the same failure, which is
+also its InnerException. A caller can catch it by type to know that the item is still in Items; a
+MapAsyncDeliveryException alone means that the pipeline ended the item. Its constructors take the report, so Report is
+never null.
+
+SodaFlow.Async.Core 6.0.0 brings SodaFlow.Core 6.0.0, whose SampleLazy and HoldLazy changed shape, and it has changes
+that reach this package; its notes have the details of each:
 
 - An operation starts after the transaction that started it has released the transaction lock, so slow synchronous
   work at the start of an operation no longer stalls every thread's transactions, and waiting there on another thread
@@ -102,6 +119,13 @@ depth stayed Running, and each operation above it waited for good. Past that dep
 and ends the item on the thread pool, so the inner operation starts on a thread of the pool. That package's notes have
 the details.
 
+Fixed, through SodaFlow.Async.Core 6.0.0: an item whose end fails twice, because a listener throws on both attempts, no
+longer stays Running for good. Errors gets the MapAsyncDeliveryException, and the pipeline tries the end again after
+each later transaction of the pipeline, so a failure that clears frees the item. Its Execute task on the status fails at
+once with the new MapAsyncEndNotRecordedException and never cancels, so the caller can see that the item stays in Items.
+handleException gets at most three exceptions for one such end, and Dispose makes one last attempt. That package's notes
+have the details.
+
 Changed: a function of this package that reaches only public members no longer carries
 [<MethodImpl(MethodImplOptions.NoInlining)>], so the F# compiler and the JIT can inline it into your code. A function
 that reaches a member your code cannot see keeps the attribute, so that the F# compiler never inlines it into your code.
@@ -121,6 +145,11 @@ Changed: the package requires FSharp.Core 8.0.100 or later, where it required 11
 FSharp.Core of its own SDK, so on an SDK before .NET 11 the older requirement was a downgrade: NuGet reported NU1605 as
 a warning, the app built, and the first function that needs FSharp.Core threw FileNotFoundException at run time. A
 project that added a PackageReference Update for FSharp.Core 11.0.100 to get around that can remove it.
+
+Fixed: each dependency on a package of this repository now ends its range before the prereleases of the next major, as
+in [6.0.0, 7.0.0-0), where it ended at the next major, as in [6.0.0, 7.0.0). NuGet sorts a prerelease such as 7.0.0-rc.1
+before 7.0.0, so the old range let a restore take a prerelease of the next major with no warning. Such a restore now
+gives NU1608, as a restore of the next major itself does.
 
 5.1.0
 

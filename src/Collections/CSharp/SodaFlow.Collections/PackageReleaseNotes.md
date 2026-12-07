@@ -1,5 +1,10 @@
 3.0.0
 
+Requires SodaFlow.Collections.Core 3.x, SodaFlow 6.x, and SodaFlow.Functional 4.x, which ship in the same release.
+
+Upgrading from an earlier major version: https://morsecode-software.github.io/SodaFlow/docs/upgrading.html lists each
+change to make, for this package and the others.
+
 BREAKING: SortBy, SortByDescending, SortByIdentity, SortByIdentityDescending, SortByKey, and SortByKeyDescending with
 no comparer compare a string by ordinal, through SodaFlow.Collections.Core 3.0.0, where they used
 Comparer<string>.Default, which reads the culture of the calling thread at each call. This holds for the sort value and
@@ -14,10 +19,25 @@ longer joins the transaction of the Dispose. An onEvicted that throws no longer 
 remaining objects are still released, and the exception comes out of the call that made the edit. A Dispose whose
 onEvicted throws releases every object once, and the exception comes out of Dispose.
 
+BREAKING: SortBy, SortByDescending, SortByIdentity, and SortByIdentityDescending with no key comparer break a tie by
+arrival, through SodaFlow.Collections.Core 3.0.0, where they compared the two keys with the default comparer of the
+key type. Two keys with equal sort values stay in the sequence of their arrival, in each direction, and the key type
+needs no order. For ties in key order, use the overload that takes a keyComparer. New overloads of SortBy and
+SortByIdentity take a sortComparer and a direction, with no keyComparer. SortByKey and SortByKeyDescending with no
+comparer throw at the call for a key type that has no order.
+
 BREAKING: Take(int) and Slice(int, int) throw ArgumentOutOfRangeException for a negative count or offset, through
 SodaFlow.Collections.Core 3.0.0, where before they clamped it to zero and gave an empty or shifted view with nothing
 to show for the error. The Cell<int> overloads still clamp, because a throw there would fail whichever transaction moved
 the cell.
+
+BREAKING, through SodaFlow.Collections.Core 3.0.0: ReactiveCollection.Create, the form that takes the key from the
+identity, names its initial contents initialItems, where it named them initialEntries. A call that gives the argument by
+name must use initialItems.
+
+BREAKING, through SodaFlow.Collections.Core 3.0.0: Item<TIdentity, TState> is a sealed record. Two items are equal when
+their identities and their states are equal, so ItemCell(key).Calm() skips an edit that leaves the item equal, where
+before each item equaled only itself.
 
 BREAKING: Map has two overloads, where it had one with an optional onEvicted that could be null. One takes no onEvicted,
 for a projection whose objects hold nothing to release. The other requires onEvicted, and takes it before
@@ -28,12 +48,12 @@ in the new order, Map(project, release, limit), or give them by name. The public
 release, as the map and mapWith of the F# package already do not. What the two overloads do is what the one did with a
 release and without one.
 
-Apart from the two overloads of Map, this package's API does not change. This release raises the dependency floor, so
-that a new install gets SodaFlow.Collections.Core 3.0.0 and with it SodaFlow.Core 6.0.0, whose SampleLazy and HoldLazy
-changed shape; that is why this is a major version. In SodaFlow.Collections.Core 3.0.0, a per-key cell made during a
-transaction that then fails no longer keeps an item from a discarded snapshot, a request for a per-key cell from outside
-a transaction can no longer deadlock with one from inside, and making a cell for each key of a large collection no
-longer takes time that grows with the square of the number of keys. That package's notes have the details.
+Apart from the two overloads of Map, this package's API does not change. SodaFlow.Collections.Core 3.0.0 brings
+SodaFlow.Core 6.0.0, whose SampleLazy and HoldLazy changed shape; that is why this is a major version. In
+SodaFlow.Collections.Core 3.0.0, a per-key cell made during a transaction that then fails no longer keeps an item from a
+discarded snapshot, a request for a per-key cell from outside a transaction can no longer deadlock with one from inside,
+and making a cell for each key of a large collection no longer takes time that grows with the square of the number of
+keys. That package's notes have the details.
 
 Changed, through SodaFlow.Collections.Core 3.0.0: an order with three levels or more, from ThenBy and the methods with
 it, holds each sort value as an object, where each level made a deeper generic type before. A level whose sort value is
@@ -68,6 +88,11 @@ net472, net6.0, and netstandard2.0 builds are not marked, because the SDK has no
 Added: each assembly in the package carries its PDB, with Source Link to the commit on GitHub. A debugger can step into
 the source with no symbol server, and a stack trace on .NET shows line numbers. The package has a readme, and its
 metadata gives the URL of the repository.
+
+Fixed: each dependency on a package of this repository now ends its range before the prereleases of the next major, as
+in [6.0.0, 7.0.0-0), where it ended at the next major, as in [6.0.0, 7.0.0). NuGet sorts a prerelease such as 7.0.0-rc.1
+before 7.0.0, so the old range let a restore take a prerelease of the next major with no warning. Such a restore now
+gives NU1608, as a restore of the next major itself does.
 
 2.0.0
 

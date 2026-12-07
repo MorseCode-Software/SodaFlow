@@ -71,22 +71,24 @@ public sealed class CollectionViewChange<TKey, TIdentity, TState>
         this.KeyEqualityComparer = keyEqualityComparer;
     }
 
-    /// <summary>The store as this transaction left it.</summary>
+    /// <summary>The content of this collection as this transaction left it.</summary>
     /// <remarks>
-    ///     This is the store and not the content of this view, which is
-    ///     <see cref="Keys" />. It comes with <see cref="Before" />, which is the same
-    ///     store from before the transaction.
-    ///     Thus, a delta across a value of an item needs no other data.
+    ///     On the root, this is the store. On a view, it holds the items of this view
+    ///     only, thus a key out of the view is not in it. <see cref="Keys" /> gives
+    ///     the same keys in the sequence of the view. It comes with
+    ///     <see cref="Before" />, the same content from before the transaction. Thus,
+    ///     a delta across a value of an item needs no other data.
     /// </remarks>
     public CollectionSnapshot<TKey, TIdentity, TState> After { get; }
 
-    /// <summary>The store as this transaction found it.</summary>
+    /// <summary>The content of this collection as this transaction found it.</summary>
     /// <remarks>
-    ///     This is the same instance as the <see cref="After" /> of the previous
-    ///     change. Thus, a listener on a sequence of these changes keeps no more
-    ///     memory than a listener on their <see cref="After" /> alone. A transaction
-    ///     that changes only a criteria does not change the store, and this field and
-    ///     <see cref="After" /> are then the same object.
+    ///     On a view, it holds the items of this view from before the transaction. On
+    ///     the root, this is the same instance as the <see cref="After" /> of the
+    ///     previous change. Thus, a listener on a sequence of these changes keeps no
+    ///     more memory than a listener on their <see cref="After" /> alone. On the
+    ///     root, a transaction that changes only a criteria does not change the store,
+    ///     and this field and <see cref="After" /> are then the same object.
     /// </remarks>
     public CollectionSnapshot<TKey, TIdentity, TState> Before { get; }
 

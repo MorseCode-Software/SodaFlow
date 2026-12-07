@@ -34,6 +34,10 @@
 #addin nuget:?package=Cake.Issues.Sarif&version=6.0.0
 
 using System.Globalization;
+using System.IO.Compression;
+using System.Net;
+using System.Net.Http;
+using System.Text.Json;
 using System.Xml.Linq;
 
 var target = Argument("target", "Default");
@@ -882,81 +886,18 @@ Task("Inspect-Sample")
         $"the {sampleName} sample");
 });
 
-Task("Publish")
-    .Description("Pushes the one package this build's tag names to nuget.org.")
-    .Does(() =>
+// The package of each MinVerTagPrefix under src, with its project. Read from the projects, where
+// MinVerTagPrefix and PackageId already live, rather than kept as a second copy here that could
+// drift from them - which has happened before, in a comment. Verify-Release-Order,
+// Verify-Published-Dependencies, and Publish all read this one map, thus they cannot disagree about
+// the package of a tag.
+//
+// A project with a MinVerTagPrefix and no PackageId is not a package, and is not in the map. The
+// analyzer and its code fixes are such projects: they ship inside SodaFlow and take its prefix,
+// sodaflow-, thus a sodaflow- tag names the SodaFlow package.
+Dictionary<string, (string Id, FilePath Project)> PackagesByPrefix()
 {
-    // Publishing is gated on a tag, which is what makes the release schedule per-package: MinVer
-    // gives a tagged build a stable version and every other build a prerelease one, so only
-    // deliberate tags can ever produce something publishable.
-    //
-    // A tag build publishes exactly one package: the one its own tag names. A run sees the whole
-    // artifacts directory, holding every package the solution produces, so pushing all of them from
-    // every tag build made the publish order the order the builds happened to run in - which is not
-    // something a release can control, and which let a package reach nuget.org before the
-    // dependency it was built against.
-    //
-    // Note what this does and does not do. It makes the order controllable; it does not impose one.
-    // Push the tags in dependency order, and wait for each run to publish before pushing the next.
-    // That advice does not depend on how many runs a multi-tag push produces, because each run
-    // publishes only the package named by the tag it was started for.
-    //
-    // GitHub Actions is the only place this pushes from, and the only CI there is. AppVeyor
-    // published until the main build moved, and stopped in the same commit that gave the workflow
-    // its publish step, so no commit ever had both able to push one tag.
-    //
-    // --tag rehearses a release on a machine. It stands in for the tag that GitHub Actions builds, and
-    // the push goes to the folder that --nuget-source names. A rehearsal refuses a URL, because from a
-    // machine a push to nuget.org is a real release. A folder needs no key.
-    var isTagBuild = BuildSystem.IsRunningOnGitHubActions &&
-                     GitHubActions.Environment.Workflow.RefType == GitHubActionsRefType.Tag;
-    var tag = Argument("tag", isTagBuild ? GitHubActions.Environment.Workflow.RefName : string.Empty);
-    if (isTagBuild && string.IsNullOrEmpty(tag))
-    {
-        throw new Exception(
-            "This is a tag build but the tag name is empty, so there is no way to tell which " +
-            "package it releases.");
-    }
-
-    if (string.IsNullOrEmpty(tag))
-    {
-        Information("Not a tag build, and no --tag was given - skipping NuGet push.");
-        return;
-    }
-
-    if (!isTagBuild &&
-        Uri.TryCreate(nugetSource, UriKind.Absolute, out var source) &&
-        (source.Scheme == Uri.UriSchemeHttp || source.Scheme == Uri.UriSchemeHttps))
-    {
-        throw new Exception(
-            $"--tag rehearses a release, and a rehearsal pushes only to a folder, not to {nugetSource}. " +
-            "Give --nuget-source=<folder>. A release pushes its tag, and GitHub Actions publishes it.");
-    }
-
-    // Read from the environment, and deliberately incurious about where it came from. Nothing here
-    // stores a key: the workflow trades this run's OIDC token with nuget.org for one that expires
-    // shortly afterwards - trusted publishing - and hands it to this task the same way a stored
-    // secret used to be handed over. That is why moving off a stored key changed nothing here.
-    //
-    // Thrown rather than skipped, unlike every other missing-credential check here. Those guard
-    // work that is worth doing anyway; this one guards the release itself, and a tag build that
-    // quietly published nothing is the failure that is hardest to notice - the tag exists, the run
-    // is green, and only nuget.org disagrees.
-    var apiKey = EnvironmentVariable("NUGET_API_KEY");
-    if (isTagBuild && string.IsNullOrEmpty(apiKey))
-    {
-        throw new Exception(
-            "NUGET_API_KEY is not set. It is minted by the NuGet login step in "
-            + ".github/workflows/build.yml, which exchanges this run's OIDC token for a short-lived "
-            + "key. An empty value means that exchange did not happen or was refused - check that a "
-            + "trusted publishing policy for this repository and workflow exists on nuget.org under "
-            + "the jam40jeff account, which owns the packages.");
-    }
-
-    // The tag prefix to package id map is read from the projects rather than written out here. Both
-    // halves already live in every packable project, as MinVerTagPrefix and PackageId, and a second
-    // copy would be free to drift from them - which has happened before, in a comment.
-    var packageIdByPrefix = new Dictionary<string, string>(StringComparer.Ordinal);
+    var packages = new Dictionary<string, (string Id, FilePath Project)>(StringComparer.Ordinal);
     foreach (var project in GetFiles("./src/**/*.csproj") + GetFiles("./src/**/*.fsproj"))
     {
         var document = XDocument.Load(project.FullPath);
@@ -964,40 +905,52 @@ Task("Publish")
         var id = document.Descendants("PackageId").FirstOrDefault();
         if (prefix != null && id != null)
         {
-            packageIdByPrefix[prefix.Value] = id.Value;
+            packages[prefix.Value] = (id.Value, project);
         }
     }
 
-    if (packageIdByPrefix.Count == 0)
+    if (packages.Count == 0)
     {
         throw new Exception("Found no project under src declaring both MinVerTagPrefix and PackageId.");
     }
 
-    // A tag belongs to the package whose prefix it starts with, the rest of it being the version.
-    // The rest has to start with a digit, or sodaflow- would claim sodaflow-core-3.0.0.
-    //
-    // More than one match is refused rather than tie-broken. It takes one prefix extending another
-    // by something starting with a digit, which none of these do, so this cannot fire today; if a
-    // prefix added later made it fire, picking a winner would mean guessing which package the tag
-    // meant. The costs of the two failures are not comparable. Throwing loses a release until
-    // someone renames a prefix, and the packages are still sitting in the build artifacts. Guessing
-    // wrong publishes the wrong package, and nuget.org does not allow a version to be deleted or
-    // reused - only unlisted.
-    var prefixes = packageIdByPrefix.Keys
-        .Where(p =>
-            tag.StartsWith(p, StringComparison.Ordinal) &&
-            tag.Length > p.Length &&
-            char.IsDigit(tag[p.Length]))
+    return packages;
+}
+
+// The prefixes that a tag starts with. The rest of the tag is the version, thus it must start with a
+// digit. Otherwise sodaflow- would claim sodaflow-core-3.0.0.
+List<string> PrefixesOf(string tag, IEnumerable<string> prefixes) =>
+    prefixes
+        .Where(p => IsTagOf(tag, p))
         .OrderBy(p => p, StringComparer.Ordinal)
         .ToList();
 
+bool IsTagOf(string tag, string prefix) =>
+    tag.StartsWith(prefix, StringComparison.Ordinal) && tag.Length > prefix.Length && char.IsDigit(tag[prefix.Length]);
+
+// The one package that a tag releases. It throws for a tag that names no package, and for a tag that
+// names more than one. A tag build that releases nothing and stays green is the failure that is
+// hardest to see. A tag build that publishes the wrong package cannot be undone, because nuget.org
+// does not let a version be deleted or used again, only unlisted.
+//
+// More than one match needs one prefix that extends another with a digit, which no prefix here does.
+// If a prefix that is added later does that, the tag build fails until somebody renames one of them.
+// Picking one would be a guess.
+//
+// The likely way to name no package is a tag with an old prefix, or with a typing error. The message
+// lists the prefixes that the projects declare now.
+(string Id, FilePath Project) PackageOfTag(string tag, Dictionary<string, (string Id, FilePath Project)> packages)
+{
+    var prefixes = PrefixesOf(tag, packages.Keys);
+
     if (prefixes.Count == 0)
     {
-        Information("Tag '{0}' does not name a package in this repository - skipping NuGet push.", tag);
-        Information(
-            "Known prefixes: {0}",
-            string.Join(", ", packageIdByPrefix.Keys.OrderBy(p => p, StringComparer.Ordinal)));
-        return;
+        throw new Exception(
+            $"Tag '{tag}' does not name a package in this repository, so this build would release " +
+            "nothing. A release tag is the MinVerTagPrefix of a project under src followed by its version. " +
+            "The prefixes are: " +
+            string.Join(", ", packages.Keys.OrderBy(p => p, StringComparer.Ordinal)) + ". " +
+            "Delete the tag, and push one with the prefix of the package.");
     }
 
     if (prefixes.Count > 1)
@@ -1007,9 +960,197 @@ Task("Publish")
             "Rename one of them so that neither extends the other.");
     }
 
-    var packageId = packageIdByPrefix[prefixes[0]];
-    Information("Tag '{0}' releases {1}.", tag, packageId);
+    return packages[prefixes[0]];
+}
 
+// The projects that a project file names in a ProjectReference, for a .csproj and an .fsproj alike.
+// The reference to the analyzer that src/Directory.Build.targets gives each C# project is not in the
+// project file, and a package does not depend on it. A reference with ReferenceOutputAssembly="false",
+// such as the one from SodaFlow to the code fixes, is in the list. The walk goes through it, but such a
+// project is not a package, thus the check finds nothing to release there.
+List<FilePath> ProjectReferencesOf(FilePath project) =>
+    XDocument.Load(project.FullPath)
+        .Descendants("ProjectReference")
+        .Select(reference => reference.Attribute("Include")?.Value)
+        .Where(include => !string.IsNullOrEmpty(include))
+        .Select(include => new FilePath(System.IO.Path.GetFullPath(
+            System.IO.Path.Combine(project.GetDirectory().FullPath, include.Replace('\\', '/')))))
+        .ToList();
+
+// The last tag of a package: the highest version with its prefix, of the tags in the history of this
+// commit. With MinVerIgnoreHeight, that is the version that MinVer gives the package here.
+string LastTag(string prefix)
+{
+    var exitCode = StartProcess(
+        "git",
+        new ProcessSettings
+        {
+            Arguments = new ProcessArgumentBuilder()
+                .Append("tag").Append("--merged").Append("HEAD")
+                .Append("--list").AppendQuoted(prefix + "*")
+                .Append("--sort=-v:refname"),
+            RedirectStandardOutput = true,
+        },
+        out var tags);
+
+    if (exitCode != 0)
+    {
+        throw new Exception($"git tag failed with exit code {exitCode}.");
+    }
+
+    return tags.FirstOrDefault(tag => IsTagOf(tag, prefix));
+}
+
+// True when a folder is different at this commit and at a tag. A Markdown file does not count: the
+// release notes and the readme of a package are in its folder, and a change to them does not change
+// what the build compiles.
+bool ChangedSince(string tag, DirectoryPath folder)
+{
+    // git diff --quiet gives 1 for a difference and 0 for none. A larger code is a failure of git.
+    var exitCode = StartProcess(
+        "git",
+        new ProcessSettings
+        {
+            Arguments = new ProcessArgumentBuilder()
+                .Append("diff").Append("--quiet").Append(tag).Append("HEAD")
+                .Append("--")
+                .AppendQuoted(folder.FullPath)
+                .AppendQuoted($":(exclude,glob){folder.FullPath}/**/*.md"),
+        });
+
+    if (exitCode > 1)
+    {
+        throw new Exception($"git diff failed with exit code {exitCode}.");
+    }
+
+    return exitCode == 1;
+}
+
+// Each package of this repository that a project compiles against, directly or through a different
+// project, and that changed after its last tag. The list puts a package after the packages that it
+// compiles against, which is the order to release them in.
+List<string> UnreleasedReferences(FilePath project, Dictionary<string, (string Id, FilePath Project)> packages)
+{
+    var prefixByProject = packages.ToDictionary(
+        package => package.Value.Project.FullPath,
+        package => package.Key,
+        StringComparer.OrdinalIgnoreCase);
+    var visited = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+    var unreleased = new List<string>();
+
+    void Visit(FilePath reference)
+    {
+        if (!visited.Add(reference.FullPath))
+        {
+            return;
+        }
+
+        foreach (var next in ProjectReferencesOf(reference))
+        {
+            Visit(next);
+        }
+
+        if (!prefixByProject.TryGetValue(reference.FullPath, out var prefix))
+        {
+            return;
+        }
+
+        var id = packages[prefix].Id;
+        var folder = Context.Environment.WorkingDirectory.GetRelativePath(reference.GetDirectory());
+        var lastTag = LastTag(prefix);
+        if (lastTag == null)
+        {
+            unreleased.Add($"{id}: there is no tag {prefix}<version> in the history of this commit.");
+        }
+        else if (ChangedSince(lastTag, folder))
+        {
+            unreleased.Add($"{id}: {folder.FullPath} changed after {lastTag}.");
+        }
+    }
+
+    foreach (var reference in ProjectReferencesOf(project))
+    {
+        Visit(reference);
+    }
+
+    return unreleased;
+}
+
+// A tag build packs all packages from the source at its commit. A package that the tagged package
+// references declares the version of its last tag. But the build compiles the tagged package against
+// the source of that package at this commit. If that source changed after its last tag, the release
+// names a version of it that does not have what the build used. Nobody can replace a version after
+// it is on nuget.org. Thus, a tag build runs this check before it builds, and the check names each
+// package to release first.
+//
+// The check compares the folder of each project that the tagged project references, directly or
+// through a different project, with the last tag of that project. It does not see a change that is
+// not in those folders, for example in src/Directory.Build.props or src/Directory.Build.targets. A
+// change there can change each package, and a person must decide which packages to release for it.
+// The check also does not see a Markdown file in a folder. See ChangedSince.
+Task("Verify-Release-Order")
+    .Description(
+        "Fails when the tag names no package, or when the tagged package compiles against a package here that " +
+        "changed after its last tag.")
+    .Does(() =>
+{
+    // With --tag, the check runs for a tag before the push.
+    var tag = ReleaseTag();
+    if (string.IsNullOrEmpty(tag))
+    {
+        Information("Not a tag build, and no --tag was given - nothing to check.");
+        return;
+    }
+
+    // Fails here, before the build and the tests, for a tag that names no package or more than one. This
+    // failure skips the publish job, which would otherwise release nothing or the wrong package.
+    var packages = PackagesByPrefix();
+    var (packageId, project) = PackageOfTag(tag, packages);
+    var unreleased = UnreleasedReferences(project, packages);
+
+    if (unreleased.Count > 0)
+    {
+        throw new Exception(
+            $"Tag '{tag}' releases {packageId}, which compiles against packages of this repository that " +
+            "changed after their last tag. Release them first, in this order:" + Environment.NewLine +
+            string.Join(Environment.NewLine, unreleased.Select(entry => "  " + entry)) + Environment.NewLine +
+            "Tag each one on this commit, and wait until nuget.org lists its version. Then run this build " +
+            "again. The \"How to release\" section of CONTRIBUTING.md gives the steps.");
+    }
+
+    Information("Tag '{0}' releases {1}, and each package that it compiles against is released.", tag, packageId);
+});
+
+// True for the build of a tag in GitHub Actions, which is the one build that publishes.
+bool IsTagBuild() =>
+    BuildSystem.IsRunningOnGitHubActions &&
+    GitHubActions.Environment.Workflow.RefType == GitHubActionsRefType.Tag;
+
+// The tag that this run releases: --tag, or else the tag of a tag build. Empty for each other run. Thus,
+// --tag runs the release tasks on a machine, for a rehearsal, with the tag that a push gives.
+string ReleaseTag()
+{
+    var tag = Argument("tag", IsTagBuild() ? GitHubActions.Environment.Workflow.RefName : string.Empty);
+    if (IsTagBuild() && string.IsNullOrEmpty(tag))
+    {
+        throw new Exception(
+            "This is a tag build but the tag name is empty, so there is no way to tell which " +
+            "package it releases.");
+    }
+
+    return tag;
+}
+
+// The feed as a URL, or null when it is a folder.
+Uri FeedUrl() =>
+    Uri.TryCreate(nugetSource, UriKind.Absolute, out var source) &&
+    (source.Scheme == Uri.UriSchemeHttp || source.Scheme == Uri.UriSchemeHttps)
+        ? source
+        : null;
+
+// The one package file of a package in artifacts.
+FilePath PackageFileOf(string packageId)
+{
     // Matched by name rather than by glob: SodaFlow.* would also match SodaFlow.Core and every
     // other package here. dotnet pack names a file Id.Version.nupkg, so what follows the id and its
     // dot is the start of the version.
@@ -1034,18 +1175,654 @@ Task("Publish")
             $"Expected exactly one {packageId} package in artifacts, found {packages.Count}.");
     }
 
-    Information("Pushing {0} to {1}", packages[0].GetFilename(), nugetSource);
+    return packages[0];
+}
+
+// The dependencies that the nuspec of a package declares, each with the lowest version of its
+// range. Each target framework has its own group, thus a dependency can occur more than once.
+List<(string Id, string Version)> DependenciesOf(FilePath package) =>
+    NuspecOf(package)
+        .Descendants()
+        .Where(element => element.Name.LocalName == "dependency")
+        .Select(element => (
+            Id: element.Attribute("id")?.Value
+                ?? throw new Exception($"A dependency in {package.GetFilename()} has no id."),
+            Version: LowestVersionOf(element.Attribute("version")?.Value ?? string.Empty)))
+        .Distinct()
+        .ToList();
+
+// The lowest version that a NuGet range accepts. A version with no brackets is the lowest version. A
+// range with no lowest version, or one that does not include it, has no one version to look for.
+string LowestVersionOf(string range)
+{
+    var text = range.Trim();
+    if (text.StartsWith("[", StringComparison.Ordinal))
+    {
+        text = text.Substring(1).Split(',', ']')[0].Trim();
+    }
+    else if (text.StartsWith("(", StringComparison.Ordinal))
+    {
+        text = string.Empty;
+    }
+
+    if (text.Length == 0)
+    {
+        throw new Exception(
+            $"The range '{range}' has no lowest version that it includes, so there is no version to look for.");
+    }
+
+    return text;
+}
+
+// True when the feed has the version of a package. For nuget.org, that is true only after it
+// validates and indexes the package, and not when it accepts the push. A folder feed is for a
+// rehearsal.
+async Task<bool> IsOnFeed(HttpClient client, string id, string version)
+{
+    // The feed keeps IDs and versions in lowercase, and a version with no build metadata.
+    var lowerId = id.ToLowerInvariant();
+    var lowerVersion = version.Split('+')[0].ToLowerInvariant();
+
+    var source = FeedUrl();
+    if (source == null)
+    {
+        return FolderFeedHas(lowerId, lowerVersion);
+    }
+
+    // The service index gives the address of the flat container, and the flat container gives the
+    // versions of a package. A package with no versions gives 404.
+    using var index = JsonDocument.Parse(await client.GetStringAsync(source));
+    var baseAddress = index.RootElement.GetProperty("resources")
+        .EnumerateArray()
+        .Where(resource => resource.GetProperty("@type").GetString() == "PackageBaseAddress/3.0.0")
+        .Select(resource => resource.GetProperty("@id").GetString())
+        .FirstOrDefault()
+        ?? throw new Exception($"The service index at {nugetSource} has no PackageBaseAddress/3.0.0 resource.");
+
+    var versionsAddress = new Uri(new Uri(baseAddress.TrimEnd('/') + "/"), $"{lowerId}/index.json");
+    using var response = await client.GetAsync(versionsAddress);
+    if (response.StatusCode == HttpStatusCode.NotFound)
+    {
+        return false;
+    }
+
+    response.EnsureSuccessStatusCode();
+
+    using var versions = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+    return versions.RootElement.GetProperty("versions")
+        .EnumerateArray()
+        .Any(listed => string.Equals(listed.GetString(), lowerVersion, StringComparison.OrdinalIgnoreCase));
+}
+
+// dotnet nuget push puts a package at the top of a folder feed, with the case of its ID. Thus, this
+// compares the name with no case, which also holds on a file system that has case.
+bool FolderFeedHas(string lowerId, string lowerVersion)
+{
+    var folder = MakeAbsolute(Directory(nugetSource)).FullPath;
+    if (!System.IO.Directory.Exists(folder))
+    {
+        throw new Exception($"The feed {nugetSource} is not a URL, and no folder of that name exists.");
+    }
+
+    var name = $"{lowerId}.{lowerVersion}.nupkg";
+    return System.IO.Directory.EnumerateFiles(folder, "*.nupkg")
+        .Any(file => string.Equals(System.IO.Path.GetFileName(file), name, StringComparison.OrdinalIgnoreCase));
+}
+
+// nuget.org accepts a package whose dependency it does not have, and nobody can replace a version
+// on it. The tag build of a package can push before the tag build of its dependency, or the build
+// of the dependency can fail. Thus, before the push, this check reads the dependencies from the
+// package itself, and it does not use the tags. Each dependency that is a package of this repository
+// must be on the feed at the lowest version of its range. The publish job has no history, and this
+// check needs none.
+Task("Verify-Published-Dependencies")
+    .Description("Fails when the package to publish depends on a package here that is not on the feed yet.")
+    .Does(async () =>
+{
+    var tag = ReleaseTag();
+    if (string.IsNullOrEmpty(tag))
+    {
+        Information("Not a tag build, and no --tag was given - nothing to check.");
+        return;
+    }
+
+    var packages = PackagesByPrefix();
+    var (packageId, _) = PackageOfTag(tag, packages);
+    Information("Tag '{0}' releases {1}.", tag, packageId);
+
+    var package = PackageFileOf(packageId);
+    var ours = new HashSet<string>(packages.Values.Select(p => p.Id), StringComparer.OrdinalIgnoreCase);
+    var dependencies = DependenciesOf(package).Where(dependency => ours.Contains(dependency.Id)).ToList();
+
+    using var client = new HttpClient();
+    var missing = new List<string>();
+    foreach (var (id, version) in dependencies)
+    {
+        if (await IsOnFeed(client, id, version))
+        {
+            Information("{0} {1} is on {2}.", id, version, nugetSource);
+        }
+        else
+        {
+            missing.Add($"{id} {version}");
+        }
+    }
+
+    if (missing.Count > 0)
+    {
+        throw new Exception(
+            $"{package.GetFilename()} depends on packages of this repository that are not on {nugetSource} yet:" +
+            Environment.NewLine +
+            string.Join(Environment.NewLine, missing.Select(entry => "  " + entry)) + Environment.NewLine +
+            "Nothing was pushed. Wait until the feed lists each one, then run the failed jobs of this run " +
+            "again. The \"How to release\" section of CONTRIBUTING.md gives the steps.");
+    }
+
+    if (dependencies.Count == 0)
+    {
+        Information("{0} depends on no package of this repository.", package.GetFilename());
+    }
+    else
+    {
+        Information(
+            "{0} depends on {1} package(s) of this repository, and the feed has each one.",
+            package.GetFilename(),
+            dependencies.Count);
+    }
+});
+
+Task("Publish")
+    .Description("Pushes the one package this build's tag names to nuget.org.")
+    .IsDependentOn("Verify-Published-Dependencies")
+    .Does(() =>
+{
+    // Publishing is gated on a tag, which is what makes the release schedule per-package: MinVer
+    // gives a tagged build a stable version and every other build a prerelease one, so only
+    // deliberate tags can ever produce something publishable.
+    //
+    // A tag build publishes exactly one package: the one its own tag names. A run sees the whole
+    // artifacts directory, holding every package the solution produces, so pushing all of them from
+    // every tag build made the publish order the order the builds happened to run in - which is not
+    // something a release can control, and which let a package reach nuget.org before the
+    // dependency it was built against.
+    //
+    // The "How to release" section of CONTRIBUTING.md gives the order of the tags and the steps of a
+    // release. Verify-Release-Order and Verify-Published-Dependencies stop a tag that is out of order.
+    //
+    // GitHub Actions is the only place this pushes from, and the only CI there is. AppVeyor
+    // published until the main build moved, and stopped in the same commit that gave the workflow
+    // its publish step, so no commit ever had both able to push one tag.
+    //
+    // --tag rehearses a release on a machine. It stands in for the tag that GitHub Actions builds, and
+    // the push goes to the folder that --nuget-source names. A rehearsal refuses a URL, because from a
+    // machine a push to nuget.org is a real release. A folder needs no key.
+    var tag = ReleaseTag();
+    if (string.IsNullOrEmpty(tag))
+    {
+        Information("Not a tag build, and no --tag was given - skipping NuGet push.");
+        return;
+    }
+
+    if (!IsTagBuild() && FeedUrl() != null)
+    {
+        throw new Exception(
+            $"--tag rehearses a release, and a rehearsal pushes only to a folder, not to {nugetSource}. " +
+            "Give --nuget-source=<folder>. A release pushes its tag, and GitHub Actions publishes it.");
+    }
+
+    // Read from the environment, and deliberately incurious about where it came from. Nothing here
+    // stores a key: the workflow trades this run's OIDC token with nuget.org for one that expires
+    // shortly afterwards - trusted publishing - and hands it to this task the same way a stored
+    // secret used to be handed over. That is why moving off a stored key changed nothing here.
+    //
+    // Thrown rather than skipped, unlike every other missing-credential check here. Those guard
+    // work that is worth doing anyway; this one guards the release itself, and a tag build that
+    // quietly published nothing is the failure that is hardest to notice - the tag exists, the run
+    // is green, and only nuget.org disagrees.
+    var apiKey = EnvironmentVariable("NUGET_API_KEY");
+    if (IsTagBuild() && string.IsNullOrEmpty(apiKey))
+    {
+        throw new Exception(
+            "NUGET_API_KEY is not set. It is minted by the NuGet login step in "
+            + ".github/workflows/build.yml, which exchanges this run's OIDC token for a short-lived "
+            + "key. An empty value means that exchange did not happen or was refused - check that a "
+            + "trusted publishing policy for this repository and workflow exists on nuget.org under "
+            + "the jam40jeff account, which owns the packages.");
+    }
+
+    // Verify-Release-Order already failed for a tag that names no package or more than one, and its
+    // failure skips the publish job. Checked again, so that this target alone never pushes the wrong
+    // package or quietly pushes none.
+    var (packageId, _) = PackageOfTag(tag, PackagesByPrefix());
+    Information("Tag '{0}' releases {1}.", tag, packageId);
+
+    var package = PackageFileOf(packageId);
+    Information("Pushing {0} to {1}", package.GetFilename(), nugetSource);
 
     // --skip-duplicate means re-running a build over an already published version is a no-op rather
     // than a failure, so re-running a tag build does not fail on the package it already pushed.
     DotNetNuGetPush(
-        packages[0].FullPath,
+        package.FullPath,
         new DotNetNuGetPushSettings
         {
             ApiKey = string.IsNullOrEmpty(apiKey) ? null : apiKey,
             Source = nugetSource,
             SkipDuplicate = true,
         });
+});
+
+// A GitHub Release for each release tag. The publish job makes the release of its tag after the push to
+// nuget.org. Backfill-GitHub-Releases makes the releases of the earlier tags.
+//
+// The release that GitHub marks "Latest" is the newest stable release of the SodaFlow package. The 13
+// packages release on their own schedules. Thus, the newest release is often a core package or an add-on
+// that few readers look for. SodaFlow is the package that the getting-started page installs, and the
+// package that most readers want to see. The task marks no other release.
+//
+// A stable release of SodaFlow takes the mark only when its version is higher than the version of the
+// release that has the mark now. Thus, a patch of an earlier major does not take the mark from a later
+// major. See TakesLatest.
+const string LatestReleasePackageId = "SodaFlow";
+
+// The title, the text, and the kind of one GitHub Release.
+sealed record GitHubReleasePlan(string Tag, string Title, string Notes, bool Prerelease, bool Latest);
+
+// The nuspec of a package file.
+XDocument NuspecOf(FilePath package)
+{
+    using var archive = ZipFile.OpenRead(package.FullPath);
+    var nuspec = archive.Entries.Single(entry =>
+        !entry.FullName.Contains('/') && entry.FullName.EndsWith(".nuspec", StringComparison.OrdinalIgnoreCase));
+
+    using var stream = nuspec.Open();
+    return XDocument.Load(stream);
+}
+
+// The value of a metadata element of a nuspec, such as version or releaseNotes. The nuspec has a
+// namespace, thus the match is on the local name.
+string NuspecValue(XDocument nuspec, string name) =>
+    nuspec.Descendants().FirstOrDefault(element => element.Name.LocalName == name)?.Value
+    ?? throw new Exception($"The nuspec has no {name} element.");
+
+// The section of one version in a PackageReleaseNotes.md file, or null when the file has no such section.
+// The rule is the rule of the pack in src/Directory.Build.props. A section starts at a line that holds
+// only its version. It stops before the next such line. The text starts with the line of the version, as
+// the notes in a package do.
+string NotesSectionOf(FilePath notesFile, string version)
+{
+    var lines = System.IO.File.ReadAllText(notesFile.FullPath).Replace("\r\n", "\n").Split('\n');
+    var isVersionLine = new System.Text.RegularExpressions.Regex(@"^[0-9]+\.[0-9]+\.[0-9]+[ \t]*$");
+
+    var start = Array.FindIndex(lines, line => line.TrimEnd() == version);
+    if (start < 0)
+    {
+        return null;
+    }
+
+    var end = Array.FindIndex(lines, start + 1, line => isVersionLine.IsMatch(line));
+    return string.Join("\n", lines.Skip(start).Take((end < 0 ? lines.Length : end) - start)).TrimEnd();
+}
+
+// True when a version has a prerelease label, such as 4.0.0-rc.1.
+bool IsPrerelease(string version) => version.Split('+')[0].Contains('-');
+
+// Runs gh, and gives its exit code and its output. gh takes the repository from GH_REPO, or else from
+// the remote of the checkout, and the token from GH_TOKEN, or else from its own login. The calls go to
+// the REST API of GitHub through gh api, and {owner}/{repo} in a path is the repository that gh takes.
+(int ExitCode, string Output) Gh(ProcessArgumentBuilder arguments)
+{
+    var exitCode = StartProcess(
+        "gh",
+        new ProcessSettings
+        {
+            Arguments = arguments,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+        },
+        out var output,
+        out var error);
+
+    return (exitCode, string.Join(Environment.NewLine, output.Concat(error)));
+}
+
+// True when a GET of a path of the REST API finds what it names, and false for HTTP 404. Each other
+// failure throws, thus a failure of the login does not look like a missing release or tag.
+bool GitHubHas(string path)
+{
+    var (exitCode, output) = Gh(new ProcessArgumentBuilder().Append("api").AppendQuoted(path));
+    if (exitCode == 0)
+    {
+        return true;
+    }
+
+    if (output.Contains("(HTTP 404)", StringComparison.Ordinal))
+    {
+        return false;
+    }
+
+    throw new Exception($"gh api {path} failed with exit code {exitCode}:{Environment.NewLine}{output}");
+}
+
+bool GitHubReleaseExists(string tag) => GitHubHas($"repos/{{owner}}/{{repo}}/releases/tags/{tag}");
+
+// Makes the release of a plan. The tag must already be on GitHub. For a tag that is not there, the API
+// makes a new tag on the default branch. That tag can name the wrong commit. The text goes through a
+// file, because a command line has a limit on its length.
+void CreateGitHubRelease(GitHubReleasePlan plan)
+{
+    if (!GitHubHas($"repos/{{owner}}/{{repo}}/git/ref/tags/{plan.Tag}"))
+    {
+        throw new Exception($"Tag '{plan.Tag}' is not on GitHub, thus its release is not made.");
+    }
+
+    var notesFile = System.IO.Path.GetTempFileName();
+    try
+    {
+        System.IO.File.WriteAllText(notesFile, plan.Notes + "\n");
+
+        // -f sends a value as a string, and -F converts true and false to JSON booleans. make_latest is a
+        // string in the API, and prerelease is a boolean. -F with @ reads the value of body from the file.
+        var (exitCode, output) = Gh(new ProcessArgumentBuilder()
+            .Append("api").Append("--method").Append("POST").AppendQuoted("repos/{owner}/{repo}/releases")
+            .Append("-f").AppendQuoted($"tag_name={plan.Tag}")
+            .Append("-f").AppendQuoted($"name={plan.Title}")
+            .Append("-F").AppendQuoted($"body=@{notesFile}")
+            .Append("-F").Append(plan.Prerelease ? "prerelease=true" : "prerelease=false")
+            .Append("-f").Append(plan.Latest ? "make_latest=true" : "make_latest=false")
+            .Append("--silent"));
+        if (exitCode != 0)
+        {
+            throw new Exception(
+                $"The release of tag '{plan.Tag}' was not made. gh api exited with {exitCode}:" +
+                Environment.NewLine + output);
+        }
+    }
+    finally
+    {
+        System.IO.File.Delete(notesFile);
+    }
+}
+
+// The tag of the release that GitHub marks "Latest" now, or null when no release has the mark. GitHub
+// answers 404 when no release has the mark. Each other failure throws, as the other reads do.
+//
+// A rehearsal can give --current-latest=<tag>, or --current-latest=none, in place of the read. Thus, a
+// rehearsal can show the plan against a state that GitHub does not have. A tag build always reads GitHub.
+string CurrentLatestTag()
+{
+    if (!IsTagBuild() && HasArgument("current-latest"))
+    {
+        var given = Argument<string>("current-latest");
+        return given == "none" ? null : given;
+    }
+
+    var path = "repos/{owner}/{repo}/releases/latest";
+    var (exitCode, output) = Gh(
+        new ProcessArgumentBuilder().Append("api").AppendQuoted(path).Append("--jq").AppendQuoted(".tag_name"));
+    if (exitCode == 0)
+    {
+        return output.Trim();
+    }
+
+    if (output.Contains("(HTTP 404)", StringComparison.Ordinal))
+    {
+        return null;
+    }
+
+    throw new Exception($"gh api {path} failed with exit code {exitCode}:{Environment.NewLine}{output}");
+}
+
+// True when a stable release of SodaFlow takes the mark "Latest" from the release that has it now. That is
+// so when no release has the mark, or when this version is higher than the version of that release.
+//
+// The mark can be on a release of a different package, because a person can move it by hand. Then the
+// release of SodaFlow takes the mark, because the rule is that the mark is on SodaFlow.
+bool TakesLatest(string version, string currentLatestTag, string prefix)
+{
+    if (currentLatestTag == null || !IsTagOf(currentLatestTag, prefix))
+    {
+        return true;
+    }
+
+    return Version.Parse(version) > Version.Parse(currentLatestTag.Substring(prefix.Length));
+}
+
+void WritePlan(GitHubReleasePlan plan) =>
+    Information(
+        "{0}: \"{1}\", {2}{3}, {4} characters of notes",
+        plan.Tag,
+        plan.Title,
+        plan.Prerelease ? "prerelease" : "release",
+        plan.Latest ? ", marked Latest" : string.Empty,
+        plan.Notes.Length);
+
+// The release of the tag of this tag build, after Publish pushed its package. The text is the
+// releaseNotes of the nuspec in the package that Publish pushed, thus the release and the package
+// cannot have different notes. A run again finds the release, and does not fail.
+//
+// Only a tag build makes the release. With --tag on a machine, this task shows the plan of the release
+// and makes nothing, as Publish pushes only to a folder there.
+Task("Create-GitHub-Release")
+    .Description("Makes the GitHub Release of the tag that this build publishes, from the notes in its package.")
+    .Does(() =>
+{
+    var tag = ReleaseTag();
+    if (string.IsNullOrEmpty(tag))
+    {
+        Information("Not a tag build, and no --tag was given - no release to make.");
+        return;
+    }
+
+    var packages = PackagesByPrefix();
+    var (packageId, _) = PackageOfTag(tag, packages);
+    var prefix = PrefixesOf(tag, packages.Keys).Single();
+    var nuspec = NuspecOf(PackageFileOf(packageId));
+    var version = NuspecValue(nuspec, "version");
+
+    // The version of the tag and the version of the package must agree, or the release names a version
+    // that its text does not describe.
+    if (tag.Substring(prefix.Length) != version)
+    {
+        throw new Exception(
+            $"Tag '{tag}' names version {tag.Substring(prefix.Length)}, and the {packageId} package in " +
+            $"artifacts has version {version}.");
+    }
+
+    if (IsTagBuild())
+    {
+        if (string.IsNullOrEmpty(EnvironmentVariable("GH_TOKEN")))
+        {
+            throw new Exception(
+                "GH_TOKEN is not set. The Create GitHub Release step in .github/workflows/build.yml gives it " +
+                "the token of the run, which needs contents: write.");
+        }
+
+        if (GitHubReleaseExists(tag))
+        {
+            Information("The release of tag '{0}' is already on GitHub - nothing to make.", tag);
+            return;
+        }
+    }
+
+    // Only a stable release of SodaFlow can take the mark. Thus, only such a release reads the mark now.
+    var prerelease = IsPrerelease(version);
+    var latest = packageId == LatestReleasePackageId &&
+                 !prerelease &&
+                 TakesLatest(version, CurrentLatestTag(), prefix);
+
+    var plan = new GitHubReleasePlan(
+        Tag: tag,
+        Title: $"{packageId} {version}",
+        Notes: NuspecValue(nuspec, "releaseNotes").Replace("\r\n", "\n").Trim(),
+        Prerelease: prerelease,
+        Latest: latest);
+
+    if (!IsTagBuild())
+    {
+        Information("--tag rehearses a release, and a rehearsal makes no GitHub Release. The plan:");
+        WritePlan(plan);
+        return;
+    }
+
+    WritePlan(plan);
+    CreateGitHubRelease(plan);
+    Information("Made the release of tag '{0}'.", tag);
+});
+
+// The releases of the tags that are on GitHub from before the publish job made releases. The owner runs
+// it one time, on a machine with gh logged in. It lists the plan of each release and makes nothing.
+// With --create=true, it makes the releases. The "How to release" section of CONTRIBUTING.md gives the
+// commands.
+//
+// The text of each release is the section of its version in the PackageReleaseNotes.md of its package.
+// The task reads the file in this checkout, with the rule of the pack. The task lists a tag whose version
+// has no section, and gives it no release, because an empty release says less than no release.
+//
+// The task makes the releases in the order of the dates of their tags. Thus, the list of releases on
+// GitHub shows them in the order of the tags. The task marks the newest stable release of SodaFlow as
+// Latest, and makes it last, as the publish job does for a new release.
+Task("Backfill-GitHub-Releases")
+    .Description("Lists, or with --create=true makes, the GitHub Releases of the release tags on the remote.")
+    .Does(() =>
+{
+    var create = Argument("create", false);
+    var remote = Argument("remote", "origin");
+
+    // The tags on the remote, because a release attaches to a tag there.
+    var exitCode = StartProcess(
+        "git",
+        new ProcessSettings
+        {
+            Arguments = new ProcessArgumentBuilder().Append("ls-remote").Append("--tags").AppendQuoted(remote),
+            RedirectStandardOutput = true,
+        },
+        out var refs);
+    if (exitCode != 0)
+    {
+        throw new Exception($"git ls-remote --tags {remote} failed with exit code {exitCode}.");
+    }
+
+    var remoteTags = refs
+        .Select(line => line.Split('\t').Last())
+        .Where(name =>
+            name.StartsWith("refs/tags/", StringComparison.Ordinal) && !name.EndsWith("^{}", StringComparison.Ordinal))
+        .Select(name => name.Substring("refs/tags/".Length))
+        .ToHashSet(StringComparer.Ordinal);
+
+    // The local tags give the dates. A tag that is on the remote and not here stops the run, because its
+    // place in the order is not known.
+    exitCode = StartProcess(
+        "git",
+        new ProcessSettings
+        {
+            Arguments = new ProcessArgumentBuilder()
+                .Append("for-each-ref").Append("refs/tags")
+                .Append("--sort=creatordate").Append("--format=%(refname:short)"),
+            RedirectStandardOutput = true,
+        },
+        out var localTags);
+    if (exitCode != 0)
+    {
+        throw new Exception($"git for-each-ref failed with exit code {exitCode}.");
+    }
+
+    var ordered = localTags.Where(remoteTags.Contains).ToList();
+    var notFetched = remoteTags.Except(ordered).OrderBy(tag => tag, StringComparer.Ordinal).ToList();
+    if (notFetched.Count > 0)
+    {
+        throw new Exception(
+            $"These tags are on {remote} and not in this clone: {string.Join(", ", notFetched)}. " +
+            $"Run git fetch --tags {remote}, and run this again.");
+    }
+
+    var packages = PackagesByPrefix();
+    var plans = new List<GitHubReleasePlan>();
+    var noPackage = new List<string>();
+    var noSection = new List<string>();
+    foreach (var tag in ordered)
+    {
+        var prefixes = PrefixesOf(tag, packages.Keys);
+        if (prefixes.Count != 1)
+        {
+            noPackage.Add(tag);
+            continue;
+        }
+
+        var (packageId, project) = packages[prefixes[0]];
+        var version = tag.Substring(prefixes[0].Length);
+        var notes = NotesSectionOf(project.GetDirectory().CombineWithFilePath("PackageReleaseNotes.md"), version);
+        if (notes == null)
+        {
+            noSection.Add(tag);
+            continue;
+        }
+
+        plans.Add(new GitHubReleasePlan(tag, $"{packageId} {version}", notes, IsPrerelease(version), Latest: false));
+    }
+
+    // The newest stable release of SodaFlow gets the mark Latest, and goes last.
+    var latest = plans
+        .Where(plan =>
+            plan.Title.StartsWith(LatestReleasePackageId + " ", StringComparison.Ordinal) && !plan.Prerelease)
+        .OrderByDescending(plan => Version.Parse(plan.Title.Substring(LatestReleasePackageId.Length + 1)))
+        .FirstOrDefault();
+    if (latest != null)
+    {
+        plans.Remove(latest);
+        plans.Add(latest with { Latest = true });
+    }
+
+    foreach (var plan in plans)
+    {
+        WritePlan(plan);
+    }
+
+    foreach (var tag in noPackage)
+    {
+        Warning("{0}: names no package of this repository - no release.", tag);
+    }
+
+    foreach (var tag in noSection)
+    {
+        Warning("{0}: the notes of its package have no section for its version - no release.", tag);
+    }
+
+    Information(
+        "{0} tags on {1}: {2} releases to make, {3} of them prereleases; {4} tags with no section; " +
+        "{5} tags that name no package.",
+        ordered.Count,
+        remote,
+        plans.Count,
+        plans.Count(plan => plan.Prerelease),
+        noSection.Count,
+        noPackage.Count);
+
+    if (!create)
+    {
+        Information("Nothing was made. Give --create=true to make the releases above.");
+        return;
+    }
+
+    var latestPrefix = packages.Single(package => package.Value.Id == LatestReleasePackageId).Key;
+    var made = 0;
+    foreach (var plan in plans)
+    {
+        if (GitHubReleaseExists(plan.Tag))
+        {
+            Information("{0}: already on GitHub - skipped.", plan.Tag);
+            continue;
+        }
+
+        // The publish job can have made a later release of SodaFlow before this run. That release keeps
+        // the mark.
+        var takesLatest = plan.Latest &&
+                          TakesLatest(plan.Tag.Substring(latestPrefix.Length), CurrentLatestTag(), latestPrefix);
+        CreateGitHubRelease(plan with { Latest = takesLatest });
+        made++;
+        Information("{0}: made.", plan.Tag);
+    }
+
+    Information("Made {0} releases.", made);
 });
 
 // Inspect-Code depends on Build, which is the truth, rather than being chained behind Pack the way

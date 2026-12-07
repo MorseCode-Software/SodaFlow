@@ -32,15 +32,15 @@ public sealed class IssueTests
                     // The current level of the pool
                     Cell<int> poolLocal =
                         poolAddByInput
-                            .Merge(s2: poolRemoveByUsage, f: static (f, g) => x => g(f(x)))
+                            .Merge(stream2: poolRemoveByUsage, f: static (f, g) => x => g(f(x)))
                             .Accum(initialState: 0, f: static (f, x) => f(x));
 
                     // The current input changes combined with the pool as a stream
                     Stream<int> inputByAdded =
                         poolAddByInput
                             .Snapshot(
-                                c1: poolLocal,
-                                c2: threshold,
+                                cell1: poolLocal,
+                                cell2: threshold,
                                 f: static (f, x, t) =>
                                     f(x) >= t
                                         ? Maybe.Some(f(x))
@@ -51,8 +51,8 @@ public sealed class IssueTests
                     Stream<int> inputBySatisfaction =
                         poolLocal.Updates()
                             .Snapshot(
-                                c1: poolLocal,
-                                c2: threshold,
+                                cell1: poolLocal,
+                                cell2: threshold,
                                 f: static (neu, alt, t) =>
                                     neu >= t && alt < t
                                         ? Maybe.Some(neu)
@@ -60,7 +60,7 @@ public sealed class IssueTests
                             .FilterSome();
 
 #pragma warning disable SF1002 // The cycle is the subject of this test.
-                    return (Stream: inputByAdded.Merge(s2: inputBySatisfaction, f: Math.Max), Captures: poolLocal);
+                    return (Stream: inputByAdded.Merge(stream2: inputBySatisfaction, f: Math.Max), Captures: poolLocal);
 #pragma warning restore SF1002 // The cycle is the subject of this test.
                 });
         }
@@ -92,15 +92,15 @@ public sealed class IssueTests
                     // The current level of the pool
                     Cell<int> poolLocal =
                         poolAddByInput
-                            .Merge(s2: poolRemoveByUsage, f: static (f, g) => x => g(f(x)))
+                            .Merge(stream2: poolRemoveByUsage, f: static (f, g) => x => g(f(x)))
                             .Accum(initialState: 0, f: static (f, x) => f(x));
 
                     // The current input changes combined with the pool as a stream
                     Stream<int> inputByAdded =
                         poolAddByInput
                             .Snapshot(
-                                c1: poolLocal,
-                                c2: threshold,
+                                cell1: poolLocal,
+                                cell2: threshold,
                                 f: static (f, x, t) =>
                                     f(x) >= t
                                         ? Maybe.Some(f(x))
@@ -111,15 +111,15 @@ public sealed class IssueTests
                     Stream<int> inputBySatisfaction =
                         poolLocal.Updates()
                             .Snapshot(
-                                c1: poolLocal,
-                                c2: threshold,
+                                cell1: poolLocal,
+                                cell2: threshold,
                                 f: static (neu, alt, t) =>
                                     neu >= t && alt < t
                                         ? Maybe.Some(neu)
                                         : Maybe.None)
                             .FilterSome();
 
-                    return (Stream: inputByAdded.Merge(s2: inputBySatisfaction, f: Math.Max), Captures: poolLocal);
+                    return (Stream: inputByAdded.Merge(stream2: inputBySatisfaction, f: Math.Max), Captures: poolLocal);
                 });
 
         List<int> submissions = [];

@@ -34,6 +34,47 @@ public sealed class StreamTests
         await Assert.That(@out).IsEquivalentTo(expected: [5], ordering: CollectionOrdering.Matching);
     }
 
+    // A stream sink with no function that combines the values takes one send in each transaction. The
+    // message names the factories that make a sink that takes more. A cell sink and a behavior sink
+    // keep the last value, thus they do not throw.
+    [Test]
+    public async Task ASecondSendInATransactionNamesTheFactoriesThatCombineTheValues()
+    {
+        StreamSink<int> streamSink = Stream.CreateSink<int>();
+        CellSink<int> cellSink = Cell.CreateSink(0);
+        BehaviorSink<int> behaviorSink = Behavior.CreateSink(0);
+
+        InvalidOperationException? actual = null;
+
+        try
+        {
+            Transaction.RunVoid(() =>
+            {
+                streamSink.Send(1);
+                streamSink.Send(2);
+            });
+        }
+        catch (InvalidOperationException e)
+        {
+            actual = e;
+        }
+
+        Transaction.RunVoid(() =>
+        {
+            cellSink.Send(1);
+            cellSink.Send(2);
+            behaviorSink.Send(1);
+            behaviorSink.Send(2);
+        });
+
+        await Assert.That(actual?.Message)
+            .IsEqualTo(
+                "A stream sink takes one send in each transaction. To send to it more than once in a transaction, make it with a function that combines the values: Stream.CreateSink(coalesce) in C#, or StreamSink.createWithCoalesce or sinkWithCoalesceS in F#.");
+
+        await Assert.That(cellSink.Sample()).IsEqualTo(2);
+        await Assert.That(behaviorSink.Sample()).IsEqualTo(2);
+    }
+
     [Test]
     public async Task TestStreamSendInCallbackThrowsException()
     {
@@ -55,7 +96,7 @@ public sealed class StreamTests
         }
 
         await Assert.That(actual).IsNotNull();
-        await Assert.That(actual?.Message).IsEqualTo("Send may not be called inside a callback.");
+        await Assert.That(actual?.Message).IsEqualTo("Send may not be called inside a callback, such as a listener or the function of Map. To send from there, call Transaction.Post (Transaction.post in F#), which sends after this transaction, or compute the value in the graph.");
     }
 
     [Test]
@@ -86,7 +127,7 @@ public sealed class StreamTests
         }
 
         await Assert.That(actual).IsNotNull();
-        await Assert.That(actual?.Message).IsEqualTo("Send may not be called inside a callback.");
+        await Assert.That(actual?.Message).IsEqualTo("Send may not be called inside a callback, such as a listener or the function of Map. To send from there, call Transaction.Post (Transaction.post in F#), which sends after this transaction, or compute the value in the graph.");
     }
 
     [Test]
@@ -116,7 +157,7 @@ public sealed class StreamTests
         }
 
         await Assert.That(actual).IsNotNull();
-        await Assert.That(actual?.Message).IsEqualTo("Send may not be called inside a callback.");
+        await Assert.That(actual?.Message).IsEqualTo("Send may not be called inside a callback, such as a listener or the function of Map. To send from there, call Transaction.Post (Transaction.post in F#), which sends after this transaction, or compute the value in the graph.");
     }
 
     [Test]
@@ -131,7 +172,7 @@ public sealed class StreamTests
         try
         {
             using (c.Lift(
-                           c2: c2,
+                           cell2: c2,
                            f: (_, _) =>
                            {
                                s2.Send(5);
@@ -149,7 +190,7 @@ public sealed class StreamTests
         }
 
         await Assert.That(actual).IsNotNull();
-        await Assert.That(actual?.Message).IsEqualTo("Send may not be called inside a callback.");
+        await Assert.That(actual?.Message).IsEqualTo("Send may not be called inside a callback, such as a listener or the function of Map. To send from there, call Transaction.Post (Transaction.post in F#), which sends after this transaction, or compute the value in the graph.");
     }
 
     [Test]
@@ -182,7 +223,7 @@ public sealed class StreamTests
         }
 
         await Assert.That(actual).IsNotNull();
-        await Assert.That(actual?.Message).IsEqualTo("Send may not be called inside a callback.");
+        await Assert.That(actual?.Message).IsEqualTo("Send may not be called inside a callback, such as a listener or the function of Map. To send from there, call Transaction.Post (Transaction.post in F#), which sends after this transaction, or compute the value in the graph.");
     }
 
     [Test]
@@ -291,7 +332,7 @@ public sealed class StreamTests
         StreamSink<int> s1 = Stream.CreateSink<int>();
         StreamSink<int> s2 = Stream.CreateSink<int>();
         List<int> @out = [];
-        IListener l = s1.Merge(s2: s2, f: static (x, y) => x + y).Listen(@out.Add);
+        IListener l = s1.Merge(stream2: s2, f: static (x, y) => x + y).Listen(@out.Add);
         s1.Send(7);
         s2.Send(9);
         s1.Send(8);
@@ -339,7 +380,7 @@ public sealed class StreamTests
         StreamSink<int> s = Stream.CreateSink<int>();
         Stream<int> s2 = s.Map(static x => 2 * x);
         List<int> @out = [];
-        IListener l = s.Merge(s2: s2, f: static (x, y) => x + y).Listen(@out.Add);
+        IListener l = s.Merge(stream2: s2, f: static (x, y) => x + y).Listen(@out.Add);
         s.Send(7);
         s.Send(9);
         l.Dispose();
@@ -542,7 +583,7 @@ public sealed class StreamTests
             Stream.Loop<int>()
                 .WithCaptures(sbLocal =>
                 {
-                    Stream<int> scLocal = sa.Map(static x => x % 10).Merge(s2: sbLocal, f: static (x, y) => x * y);
+                    Stream<int> scLocal = sa.Map(static x => x % 10).Merge(stream2: sbLocal, f: static (x, y) => x * y);
                     Stream<int> sbOut = sa.Map(static x => x / 10).Filter(static x => x != 0);
                     return (Stream: sbOut, Captures: (sbLocal.AsStream(), sbOut, scLocal));
                 })
@@ -573,7 +614,7 @@ public sealed class StreamTests
             Cell.Loop<int>()
                 .WithCaptures(cbLocal =>
                 {
-                    Cell<int> ccLocal = ca.Map(static x => x % 10).Lift(c2: cbLocal, f: static (x, y) => x * y);
+                    Cell<int> ccLocal = ca.Map(static x => x % 10).Lift(cell2: cbLocal, f: static (x, y) => x * y);
                     Cell<int> cbOut = ca.Map(static x => x / 10);
                     return (Cell: cbOut, Captures: (cbLocal.AsCell(), cbOut, ccLocal));
                 })
@@ -702,7 +743,7 @@ public sealed class StreamTests
     {
         StreamSink<int> a = Stream.CreateSink<int>();
         StreamSink<int> b = Stream.CreateSink<int>();
-        Stream<int> merged = a.Merge(s2: b, f: static (x, y) => x + y);
+        Stream<int> merged = a.Merge(stream2: b, f: static (x, y) => x + y);
 
         List<int> @out = [];
         IListener l = merged.Calm().Listen(@out.Add);
@@ -787,7 +828,7 @@ public sealed class StreamTests
     {
         StreamSink<int> a = Stream.CreateSink<int>();
         StreamSink<int> b = Stream.CreateSink<int>();
-        Stream<int> merged = a.Merge(s2: b, f: static (x, y) => x + y);
+        Stream<int> merged = a.Merge(stream2: b, f: static (x, y) => x + y);
 
         List<string> @out = [];
 
@@ -826,7 +867,7 @@ public sealed class StreamTests
     {
         StreamSink<int> a = Stream.CreateSink<int>();
         StreamSink<int> b = Stream.CreateSink<int>();
-        Stream<int> merged = a.Merge(s2: b, f: static (x, y) => x + y);
+        Stream<int> merged = a.Merge(stream2: b, f: static (x, y) => x + y);
 
         List<int> @out = [];
         IListener l = merged.Accum(initialState: 0, f: static (v, s) => s + v).Listen(@out.Add);
@@ -928,10 +969,10 @@ public sealed class StreamTests
         List<string> latest = [];
 
         IListener l1 =
-            c1.Updates().Snapshot(c: c2, f: static (a, b) => $"{a},{b}").Listen(snapshot.Add);
+            c1.Updates().Snapshot(cell: c2, f: static (a, b) => $"{a},{b}").Listen(snapshot.Add);
 
         IListener l2 =
-            c1.Updates().SnapshotLatest(c: c2, f: static (a, b) => $"{a},{b}").Listen(latest.Add);
+            c1.Updates().SnapshotLatest(cell: c2, f: static (a, b) => $"{a},{b}").Listen(latest.Add);
 
         // The cell updates after the stream fires.
         Transaction.RunVoid(() =>
@@ -974,7 +1015,7 @@ public sealed class StreamTests
         IListener l1 = Reference(c1: c1, c2: c2, f: static (a, b) => $"{a},{b}").Listen(expected.Add);
 
         IListener l2 =
-            c1.Updates().SnapshotLatest(c: c2, f: static (a, b) => $"{a},{b}").Listen(actual.Add);
+            c1.Updates().SnapshotLatest(cell: c2, f: static (a, b) => $"{a},{b}").Listen(actual.Add);
 
         Random random = new(1234);
 
@@ -1019,7 +1060,7 @@ public sealed class StreamTests
             c1.Updates()
                 .Map(static _ => (fromC1: true, value: string.Empty))
                 .Merge(
-                    s2: c1.Lift(c2: c2, f: f).Updates().Map(static v => (fromC1: false, value: v)),
+                    stream2: c1.Lift(cell2: c2, f: f).Updates().Map(static v => (fromC1: false, value: v)),
                     f: static (_, r) => r with { fromC1 = true })
                 .Filter(static t => t.fromC1)
                 .Map(static t => t.value);
@@ -1042,88 +1083,88 @@ public sealed class StreamTests
         List<string> lift2 =
             ListenTo(
                 s.SnapshotLatest(
-                    c: c1.Lift(c2: c2, f: static (v1, v2) => $"{v1},{v2}"),
+                    cell: c1.Lift(cell2: c2, f: static (v1, v2) => $"{v1},{v2}"),
                     f: static (a, v) => $"{a}:{v}"));
 
-        List<string> actual2 = ListenTo(s.SnapshotLatest(c1: c1, c2: c2, f: static (a, v1, v2) => $"{a}:{v1},{v2}"));
+        List<string> actual2 = ListenTo(s.SnapshotLatest(cell1: c1, cell2: c2, f: static (a, v1, v2) => $"{a}:{v1},{v2}"));
 
         List<string> actual2B =
             ListenTo(
                 s.SnapshotLatest(
-                    b1: c1.AsBehavior(),
-                    b2: c2.AsBehavior(),
+                    behavior1: c1.AsBehavior(),
+                    behavior2: c2.AsBehavior(),
                     f: static (a, v1, v2) => $"{a}:{v1},{v2}"));
 
         List<string> lift3 =
             ListenTo(
                 s.SnapshotLatest(
-                    c: c1.Lift(c2: c2, c3: c3, f: static (v1, v2, v3) => $"{v1},{v2},{v3}"),
+                    cell: c1.Lift(cell2: c2, cell3: c3, f: static (v1, v2, v3) => $"{v1},{v2},{v3}"),
                     f: static (a, v) => $"{a}:{v}"));
 
         List<string> actual3 =
-            ListenTo(s.SnapshotLatest(c1: c1, c2: c2, c3: c3, f: static (a, v1, v2, v3) => $"{a}:{v1},{v2},{v3}"));
+            ListenTo(s.SnapshotLatest(cell1: c1, cell2: c2, cell3: c3, f: static (a, v1, v2, v3) => $"{a}:{v1},{v2},{v3}"));
 
         List<string> actual3B =
             ListenTo(
                 s.SnapshotLatest(
-                    b1: c1.AsBehavior(),
-                    b2: c2.AsBehavior(),
-                    b3: c3.AsBehavior(),
+                    behavior1: c1.AsBehavior(),
+                    behavior2: c2.AsBehavior(),
+                    behavior3: c3.AsBehavior(),
                     f: static (a, v1, v2, v3) => $"{a}:{v1},{v2},{v3}"));
 
         List<string> lift4 =
             ListenTo(
                 s.SnapshotLatest(
-                    c: c1.Lift(c2: c2, c3: c3, c4: c4, f: static (v1, v2, v3, v4) => $"{v1},{v2},{v3},{v4}"),
+                    cell: c1.Lift(cell2: c2, cell3: c3, cell4: c4, f: static (v1, v2, v3, v4) => $"{v1},{v2},{v3},{v4}"),
                     f: static (a, v) => $"{a}:{v}"));
 
         List<string> actual4 =
             ListenTo(
                 s.SnapshotLatest(
-                    c1: c1,
-                    c2: c2,
-                    c3: c3,
-                    c4: c4,
+                    cell1: c1,
+                    cell2: c2,
+                    cell3: c3,
+                    cell4: c4,
                     f: static (a, v1, v2, v3, v4) => $"{a}:{v1},{v2},{v3},{v4}"));
 
         List<string> actual4B =
             ListenTo(
                 s.SnapshotLatest(
-                    b1: c1.AsBehavior(),
-                    b2: c2.AsBehavior(),
-                    b3: c3.AsBehavior(),
-                    b4: c4.AsBehavior(),
+                    behavior1: c1.AsBehavior(),
+                    behavior2: c2.AsBehavior(),
+                    behavior3: c3.AsBehavior(),
+                    behavior4: c4.AsBehavior(),
                     f: static (a, v1, v2, v3, v4) => $"{a}:{v1},{v2},{v3},{v4}"));
 
         List<string> lift5 =
             ListenTo(
                 s.SnapshotLatest(
-                    c: c1.Lift(
-                        c2: c2,
-                        c3: c3,
-                        c4: c4,
-                        c5: c5,
+                    cell: c1.Lift(
+                        cell2: c2,
+                        cell3: c3,
+                        cell4: c4,
+                        cell5: c5,
                         f: static (v1, v2, v3, v4, v5) => $"{v1},{v2},{v3},{v4},{v5}"),
                     f: static (a, v) => $"{a}:{v}"));
 
         List<string> actual5 =
             ListenTo(
                 s.SnapshotLatest(
-                    c1: c1,
-                    c2: c2,
-                    c3: c3,
-                    c4: c4,
-                    c5: c5,
+                    cell1: c1,
+                    cell2: c2,
+                    cell3: c3,
+                    cell4: c4,
+                    cell5: c5,
                     f: static (a, v1, v2, v3, v4, v5) => $"{a}:{v1},{v2},{v3},{v4},{v5}"));
 
         List<string> actual5B =
             ListenTo(
                 s.SnapshotLatest(
-                    b1: c1.AsBehavior(),
-                    b2: c2.AsBehavior(),
-                    b3: c3.AsBehavior(),
-                    b4: c4.AsBehavior(),
-                    b5: c5.AsBehavior(),
+                    behavior1: c1.AsBehavior(),
+                    behavior2: c2.AsBehavior(),
+                    behavior3: c3.AsBehavior(),
+                    behavior4: c4.AsBehavior(),
+                    behavior5: c5.AsBehavior(),
                     f: static (a, v1, v2, v3, v4, v5) => $"{a}:{v1},{v2},{v3},{v4},{v5}"));
 
         IReadOnlyList<Action<int>> sends = [s.Send, c1.Send, c2.Send, c3.Send, c4.Send, c5.Send];
@@ -1225,7 +1266,7 @@ public sealed class StreamTests
             ListenTo(
                 s1.Map(static a => (Maybe.Some(a), Maybe<string>.None))
                     .Merge(
-                        s2: s2.Map(static b => (Maybe<int>.None, Maybe.Some(b))),
+                        stream2: s2.Map(static b => (Maybe<int>.None, Maybe.Some(b))),
                         f: static (l, r) => (l.Item1.OrElse(r.Item1), l.Item2.OrElse(r.Item2))));
 
         List<(Maybe<int>, Maybe<string>)> merge2 = ListenTo(s1.Merge(s2));
@@ -1234,29 +1275,29 @@ public sealed class StreamTests
             ListenTo(
                 s1.Map(static a => (Maybe.Some(a), Maybe<string>.None, Maybe<char>.None))
                     .Merge(
-                        s2: s2.Map(static b => (Maybe<int>.None, Maybe.Some(b), Maybe<char>.None)),
+                        stream2: s2.Map(static b => (Maybe<int>.None, Maybe.Some(b), Maybe<char>.None)),
                         f: Combine3)
                     .Merge(
-                        s2: s3.Map(static c => (Maybe<int>.None, Maybe<string>.None, Maybe.Some(c))),
+                        stream2: s3.Map(static c => (Maybe<int>.None, Maybe<string>.None, Maybe.Some(c))),
                         f: Combine3));
 
-        List<(Maybe<int>, Maybe<string>, Maybe<char>)> merge3 = ListenTo(s1.Merge(s2: s2, s3: s3));
+        List<(Maybe<int>, Maybe<string>, Maybe<char>)> merge3 = ListenTo(s1.Merge(stream2: s2, s3: s3));
 
         List<(Maybe<int>, Maybe<string>, Maybe<char>, Maybe<long>)> expected4 =
             ListenTo(
                 s1.Map(static a => (Maybe.Some(a), Maybe<string>.None, Maybe<char>.None, Maybe<long>.None))
                     .Merge(
-                        s2: s2.Map(static b => (Maybe<int>.None, Maybe.Some(b), Maybe<char>.None, Maybe<long>.None)),
+                        stream2: s2.Map(static b => (Maybe<int>.None, Maybe.Some(b), Maybe<char>.None, Maybe<long>.None)),
                         f: Combine4)
                     .Merge(
-                        s2: s3.Map(static c => (Maybe<int>.None, Maybe<string>.None, Maybe.Some(c), Maybe<long>.None)),
+                        stream2: s3.Map(static c => (Maybe<int>.None, Maybe<string>.None, Maybe.Some(c), Maybe<long>.None)),
                         f: Combine4)
                     .Merge(
-                        s2: s4.Map(static d => (Maybe<int>.None, Maybe<string>.None, Maybe<char>.None, Maybe.Some(d))),
+                        stream2: s4.Map(static d => (Maybe<int>.None, Maybe<string>.None, Maybe<char>.None, Maybe.Some(d))),
                         f: Combine4));
 
         List<(Maybe<int>, Maybe<string>, Maybe<char>, Maybe<long>)> merge4 =
-            ListenTo(s1.Merge(s2: s2, s3: s3, s4: s4));
+            ListenTo(s1.Merge(stream2: s2, s3: s3, s4: s4));
 
         IReadOnlyList<Action<int>> sends =
         [
@@ -1386,11 +1427,11 @@ public sealed class StreamTests
         // and each input starts with a different value.
         Cell<string> lift6 =
             c1.Lift(
-                c2: c2,
-                c3: c3,
-                c4: c4,
-                c5: c5,
-                c6: c6,
+                cell2: c2,
+                cell3: c3,
+                cell4: c4,
+                cell5: c5,
+                cell6: c6,
                 f: static (v1, v2, v3, v4, v5, v6) => Join(v1, v2, v3, v4, v5, v6));
 
         Check(name: "Updates of a Lift of six cells", actual: lift6.Updates(), expected: LiftCells(6).Updates());
@@ -1398,12 +1439,12 @@ public sealed class StreamTests
 
         Cell<string> lift7 =
             c1.Lift(
-                c2: c2,
-                c3: c3,
-                c4: c4,
-                c5: c5,
-                c6: c6,
-                c7: c7,
+                cell2: c2,
+                cell3: c3,
+                cell4: c4,
+                cell5: c5,
+                cell6: c6,
+                cell7: c7,
                 f: static (v1, v2, v3, v4, v5, v6, v7) => Join(v1, v2, v3, v4, v5, v6, v7));
 
         Check(name: "Updates of a Lift of seven cells", actual: lift7.Updates(), expected: LiftCells(7).Updates());
@@ -1411,13 +1452,13 @@ public sealed class StreamTests
 
         Cell<string> lift8 =
             c1.Lift(
-                c2: c2,
-                c3: c3,
-                c4: c4,
-                c5: c5,
-                c6: c6,
-                c7: c7,
-                c8: c8,
+                cell2: c2,
+                cell3: c3,
+                cell4: c4,
+                cell5: c5,
+                cell6: c6,
+                cell7: c7,
+                cell8: c8,
                 f: static (v1, v2, v3, v4, v5, v6, v7, v8) => Join(v1, v2, v3, v4, v5, v6, v7, v8));
 
         Check(name: "Updates of a Lift of eight cells", actual: lift8.Updates(), expected: LiftCells(8).Updates());
@@ -1425,23 +1466,23 @@ public sealed class StreamTests
 
         Check(
             name: "Lift of three behaviors",
-            actual: s.SnapshotLatest(b1.Lift(b2: b2, b3: b3, f: static (v1, v2, v3) => Join(v1, v2, v3))),
+            actual: s.SnapshotLatest(b1.Lift(behavior2: b2, behavior3: b3, f: static (v1, v2, v3) => Join(v1, v2, v3))),
             expected: s.SnapshotLatest(LiftBehaviors(3)));
 
         Check(
             name: "Lift of four behaviors",
             actual: s.SnapshotLatest(
-                b1.Lift(b2: b2, b3: b3, b4: b4, f: static (v1, v2, v3, v4) => Join(v1, v2, v3, v4))),
+                b1.Lift(behavior2: b2, behavior3: b3, behavior4: b4, f: static (v1, v2, v3, v4) => Join(v1, v2, v3, v4))),
             expected: s.SnapshotLatest(LiftBehaviors(4)));
 
         Check(
             name: "Lift of five behaviors",
             actual: s.SnapshotLatest(
                 b1.Lift(
-                    b2: b2,
-                    b3: b3,
-                    b4: b4,
-                    b5: b5,
+                    behavior2: b2,
+                    behavior3: b3,
+                    behavior4: b4,
+                    behavior5: b5,
                     f: static (v1, v2, v3, v4, v5) => Join(v1, v2, v3, v4, v5))),
             expected: s.SnapshotLatest(LiftBehaviors(5)));
 
@@ -1449,11 +1490,11 @@ public sealed class StreamTests
             name: "Lift of six behaviors",
             actual: s.SnapshotLatest(
                 b1.Lift(
-                    b2: b2,
-                    b3: b3,
-                    b4: b4,
-                    b5: b5,
-                    b6: b6,
+                    behavior2: b2,
+                    behavior3: b3,
+                    behavior4: b4,
+                    behavior5: b5,
+                    behavior6: b6,
                     f: static (v1, v2, v3, v4, v5, v6) => Join(v1, v2, v3, v4, v5, v6))),
             expected: s.SnapshotLatest(LiftBehaviors(6)));
 
@@ -1468,12 +1509,12 @@ public sealed class StreamTests
             name: "Lift of seven behaviors",
             actual: s.SnapshotLatest(
                 b1.Lift(
-                    b2: b2,
-                    b3: b3,
-                    b4: b4,
-                    b5: b5,
-                    b6: b6,
-                    b7: b7,
+                    behavior2: b2,
+                    behavior3: b3,
+                    behavior4: b4,
+                    behavior5: b5,
+                    behavior6: b6,
+                    behavior7: b7,
                     f: static (v1, v2, v3, v4, v5, v6, v7) => Join(v1, v2, v3, v4, v5, v6, v7))),
             expected: s.SnapshotLatest(LiftBehaviors(7)));
 
@@ -1481,233 +1522,233 @@ public sealed class StreamTests
             name: "Lift of eight behaviors",
             actual: s.SnapshotLatest(
                 b1.Lift(
-                    b2: b2,
-                    b3: b3,
-                    b4: b4,
-                    b5: b5,
-                    b6: b6,
-                    b7: b7,
-                    b8: b8,
+                    behavior2: b2,
+                    behavior3: b3,
+                    behavior4: b4,
+                    behavior5: b5,
+                    behavior6: b6,
+                    behavior7: b7,
+                    behavior8: b8,
                     f: static (v1, v2, v3, v4, v5, v6, v7, v8) => Join(v1, v2, v3, v4, v5, v6, v7, v8))),
             expected: s.SnapshotLatest(LiftBehaviors(8)));
 
         Check(
             name: "Snapshot of three cells",
-            actual: s.Snapshot(c1: c1, c2: c2, c3: c3, f: static (a, v1, v2, v3) => $"{a}:{Join(v1, v2, v3)}"),
-            expected: s.Snapshot(c: LiftCells(3), f: static (a, v) => $"{a}:{v}"));
+            actual: s.Snapshot(cell1: c1, cell2: c2, cell3: c3, f: static (a, v1, v2, v3) => $"{a}:{Join(v1, v2, v3)}"),
+            expected: s.Snapshot(cell: LiftCells(3), f: static (a, v) => $"{a}:{v}"));
 
         Check(
             name: "Snapshot of four cells",
             actual: s.Snapshot(
-                c1: c1,
-                c2: c2,
-                c3: c3,
-                c4: c4,
+                cell1: c1,
+                cell2: c2,
+                cell3: c3,
+                cell4: c4,
                 f: static (a, v1, v2, v3, v4) => $"{a}:{Join(v1, v2, v3, v4)}"),
-            expected: s.Snapshot(c: LiftCells(4), f: static (a, v) => $"{a}:{v}"));
+            expected: s.Snapshot(cell: LiftCells(4), f: static (a, v) => $"{a}:{v}"));
 
         Check(
             name: "Snapshot of one behavior with no function",
             actual: s.Snapshot(LiftBehaviors(2)),
-            expected: s.Snapshot(b: LiftBehaviors(2), f: static (_, v) => v));
+            expected: s.Snapshot(behavior: LiftBehaviors(2), f: static (_, v) => v));
 
         Check(
             name: "Snapshot of two behaviors",
-            actual: s.Snapshot(b1: b1, b2: b2, f: static (a, v1, v2) => $"{a}:{Join(v1, v2)}"),
-            expected: s.Snapshot(b: LiftBehaviors(2), f: static (a, v) => $"{a}:{v}"));
+            actual: s.Snapshot(behavior1: b1, behavior2: b2, f: static (a, v1, v2) => $"{a}:{Join(v1, v2)}"),
+            expected: s.Snapshot(behavior: LiftBehaviors(2), f: static (a, v) => $"{a}:{v}"));
 
         Check(
             name: "Snapshot of three behaviors",
-            actual: s.Snapshot(b1: b1, b2: b2, b3: b3, f: static (a, v1, v2, v3) => $"{a}:{Join(v1, v2, v3)}"),
-            expected: s.Snapshot(b: LiftBehaviors(3), f: static (a, v) => $"{a}:{v}"));
+            actual: s.Snapshot(behavior1: b1, behavior2: b2, behavior3: b3, f: static (a, v1, v2, v3) => $"{a}:{Join(v1, v2, v3)}"),
+            expected: s.Snapshot(behavior: LiftBehaviors(3), f: static (a, v) => $"{a}:{v}"));
 
         Check(
             name: "Snapshot of four behaviors",
             actual: s.Snapshot(
-                b1: b1,
-                b2: b2,
-                b3: b3,
-                b4: b4,
+                behavior1: b1,
+                behavior2: b2,
+                behavior3: b3,
+                behavior4: b4,
                 f: static (a, v1, v2, v3, v4) => $"{a}:{Join(v1, v2, v3, v4)}"),
-            expected: s.Snapshot(b: LiftBehaviors(4), f: static (a, v) => $"{a}:{v}"));
+            expected: s.Snapshot(behavior: LiftBehaviors(4), f: static (a, v) => $"{a}:{v}"));
 
         Check(
             name: "Snapshot of five cells",
             actual: s.Snapshot(
-                c1: c1,
-                c2: c2,
-                c3: c3,
-                c4: c4,
-                c5: c5,
+                cell1: c1,
+                cell2: c2,
+                cell3: c3,
+                cell4: c4,
+                cell5: c5,
                 f: static (a, v1, v2, v3, v4, v5) => $"{a}:{Join(v1, v2, v3, v4, v5)}"),
-            expected: s.Snapshot(c: LiftCells(5), f: static (a, v) => $"{a}:{v}"));
+            expected: s.Snapshot(cell: LiftCells(5), f: static (a, v) => $"{a}:{v}"));
 
         Check(
             name: "Snapshot of five behaviors",
             actual: s.Snapshot(
-                b1: b1,
-                b2: b2,
-                b3: b3,
-                b4: b4,
-                b5: b5,
+                behavior1: b1,
+                behavior2: b2,
+                behavior3: b3,
+                behavior4: b4,
+                behavior5: b5,
                 f: static (a, v1, v2, v3, v4, v5) => $"{a}:{Join(v1, v2, v3, v4, v5)}"),
-            expected: s.Snapshot(b: LiftBehaviors(5), f: static (a, v) => $"{a}:{v}"));
+            expected: s.Snapshot(behavior: LiftBehaviors(5), f: static (a, v) => $"{a}:{v}"));
 
         Check(
             name: "Snapshot of six cells",
             actual: s.Snapshot(
-                c1: c1,
-                c2: c2,
-                c3: c3,
-                c4: c4,
-                c5: c5,
-                c6: c6,
+                cell1: c1,
+                cell2: c2,
+                cell3: c3,
+                cell4: c4,
+                cell5: c5,
+                cell6: c6,
                 f: static (a, v1, v2, v3, v4, v5, v6) => $"{a}:{Join(v1, v2, v3, v4, v5, v6)}"),
-            expected: s.Snapshot(c: LiftCells(6), f: static (a, v) => $"{a}:{v}"));
+            expected: s.Snapshot(cell: LiftCells(6), f: static (a, v) => $"{a}:{v}"));
 
         Check(
             name: "Snapshot of six behaviors",
             actual: s.Snapshot(
-                b1: b1,
-                b2: b2,
-                b3: b3,
-                b4: b4,
-                b5: b5,
-                b6: b6,
+                behavior1: b1,
+                behavior2: b2,
+                behavior3: b3,
+                behavior4: b4,
+                behavior5: b5,
+                behavior6: b6,
                 f: static (a, v1, v2, v3, v4, v5, v6) => $"{a}:{Join(v1, v2, v3, v4, v5, v6)}"),
-            expected: s.Snapshot(b: LiftBehaviors(6), f: static (a, v) => $"{a}:{v}"));
+            expected: s.Snapshot(behavior: LiftBehaviors(6), f: static (a, v) => $"{a}:{v}"));
 
         Check(
             name: "Snapshot of seven cells",
             actual: s.Snapshot(
-                c1: c1,
-                c2: c2,
-                c3: c3,
-                c4: c4,
-                c5: c5,
-                c6: c6,
-                c7: c7,
+                cell1: c1,
+                cell2: c2,
+                cell3: c3,
+                cell4: c4,
+                cell5: c5,
+                cell6: c6,
+                cell7: c7,
                 f: static (a, v1, v2, v3, v4, v5, v6, v7) => $"{a}:{Join(v1, v2, v3, v4, v5, v6, v7)}"),
-            expected: s.Snapshot(c: LiftCells(7), f: static (a, v) => $"{a}:{v}"));
+            expected: s.Snapshot(cell: LiftCells(7), f: static (a, v) => $"{a}:{v}"));
 
         Check(
             name: "Snapshot of seven behaviors",
             actual: s.Snapshot(
-                b1: b1,
-                b2: b2,
-                b3: b3,
-                b4: b4,
-                b5: b5,
-                b6: b6,
-                b7: b7,
+                behavior1: b1,
+                behavior2: b2,
+                behavior3: b3,
+                behavior4: b4,
+                behavior5: b5,
+                behavior6: b6,
+                behavior7: b7,
                 f: static (a, v1, v2, v3, v4, v5, v6, v7) => $"{a}:{Join(v1, v2, v3, v4, v5, v6, v7)}"),
-            expected: s.Snapshot(b: LiftBehaviors(7), f: static (a, v) => $"{a}:{v}"));
+            expected: s.Snapshot(behavior: LiftBehaviors(7), f: static (a, v) => $"{a}:{v}"));
 
         Check(
             name: "Snapshot of eight cells",
             actual: s.Snapshot(
-                c1: c1,
-                c2: c2,
-                c3: c3,
-                c4: c4,
-                c5: c5,
-                c6: c6,
-                c7: c7,
-                c8: c8,
+                cell1: c1,
+                cell2: c2,
+                cell3: c3,
+                cell4: c4,
+                cell5: c5,
+                cell6: c6,
+                cell7: c7,
+                cell8: c8,
                 f: static (a, v1, v2, v3, v4, v5, v6, v7, v8) => $"{a}:{Join(v1, v2, v3, v4, v5, v6, v7, v8)}"),
-            expected: s.Snapshot(c: LiftCells(8), f: static (a, v) => $"{a}:{v}"));
+            expected: s.Snapshot(cell: LiftCells(8), f: static (a, v) => $"{a}:{v}"));
 
         Check(
             name: "Snapshot of eight behaviors",
             actual: s.Snapshot(
-                b1: b1,
-                b2: b2,
-                b3: b3,
-                b4: b4,
-                b5: b5,
-                b6: b6,
-                b7: b7,
-                b8: b8,
+                behavior1: b1,
+                behavior2: b2,
+                behavior3: b3,
+                behavior4: b4,
+                behavior5: b5,
+                behavior6: b6,
+                behavior7: b7,
+                behavior8: b8,
                 f: static (a, v1, v2, v3, v4, v5, v6, v7, v8) => $"{a}:{Join(v1, v2, v3, v4, v5, v6, v7, v8)}"),
-            expected: s.Snapshot(b: LiftBehaviors(8), f: static (a, v) => $"{a}:{v}"));
+            expected: s.Snapshot(behavior: LiftBehaviors(8), f: static (a, v) => $"{a}:{v}"));
 
         Check(
             name: "SnapshotLatest of six cells",
             actual: s.SnapshotLatest(
-                c1: c1,
-                c2: c2,
-                c3: c3,
-                c4: c4,
-                c5: c5,
-                c6: c6,
+                cell1: c1,
+                cell2: c2,
+                cell3: c3,
+                cell4: c4,
+                cell5: c5,
+                cell6: c6,
                 f: static (a, v1, v2, v3, v4, v5, v6) => $"{a}:{Join(v1, v2, v3, v4, v5, v6)}"),
-            expected: s.SnapshotLatest(c: LiftCells(6), f: static (a, v) => $"{a}:{v}"));
+            expected: s.SnapshotLatest(cell: LiftCells(6), f: static (a, v) => $"{a}:{v}"));
 
         Check(
             name: "SnapshotLatest of six behaviors",
             actual: s.SnapshotLatest(
-                b1: b1,
-                b2: b2,
-                b3: b3,
-                b4: b4,
-                b5: b5,
-                b6: b6,
+                behavior1: b1,
+                behavior2: b2,
+                behavior3: b3,
+                behavior4: b4,
+                behavior5: b5,
+                behavior6: b6,
                 f: static (a, v1, v2, v3, v4, v5, v6) => $"{a}:{Join(v1, v2, v3, v4, v5, v6)}"),
-            expected: s.SnapshotLatest(b: LiftBehaviors(6), f: static (a, v) => $"{a}:{v}"));
+            expected: s.SnapshotLatest(behavior: LiftBehaviors(6), f: static (a, v) => $"{a}:{v}"));
 
         Check(
             name: "SnapshotLatest of seven cells",
             actual: s.SnapshotLatest(
-                c1: c1,
-                c2: c2,
-                c3: c3,
-                c4: c4,
-                c5: c5,
-                c6: c6,
-                c7: c7,
+                cell1: c1,
+                cell2: c2,
+                cell3: c3,
+                cell4: c4,
+                cell5: c5,
+                cell6: c6,
+                cell7: c7,
                 f: static (a, v1, v2, v3, v4, v5, v6, v7) => $"{a}:{Join(v1, v2, v3, v4, v5, v6, v7)}"),
-            expected: s.SnapshotLatest(c: LiftCells(7), f: static (a, v) => $"{a}:{v}"));
+            expected: s.SnapshotLatest(cell: LiftCells(7), f: static (a, v) => $"{a}:{v}"));
 
         Check(
             name: "SnapshotLatest of seven behaviors",
             actual: s.SnapshotLatest(
-                b1: b1,
-                b2: b2,
-                b3: b3,
-                b4: b4,
-                b5: b5,
-                b6: b6,
-                b7: b7,
+                behavior1: b1,
+                behavior2: b2,
+                behavior3: b3,
+                behavior4: b4,
+                behavior5: b5,
+                behavior6: b6,
+                behavior7: b7,
                 f: static (a, v1, v2, v3, v4, v5, v6, v7) => $"{a}:{Join(v1, v2, v3, v4, v5, v6, v7)}"),
-            expected: s.SnapshotLatest(b: LiftBehaviors(7), f: static (a, v) => $"{a}:{v}"));
+            expected: s.SnapshotLatest(behavior: LiftBehaviors(7), f: static (a, v) => $"{a}:{v}"));
 
         Check(
             name: "SnapshotLatest of eight cells",
             actual: s.SnapshotLatest(
-                c1: c1,
-                c2: c2,
-                c3: c3,
-                c4: c4,
-                c5: c5,
-                c6: c6,
-                c7: c7,
-                c8: c8,
+                cell1: c1,
+                cell2: c2,
+                cell3: c3,
+                cell4: c4,
+                cell5: c5,
+                cell6: c6,
+                cell7: c7,
+                cell8: c8,
                 f: static (a, v1, v2, v3, v4, v5, v6, v7, v8) => $"{a}:{Join(v1, v2, v3, v4, v5, v6, v7, v8)}"),
-            expected: s.SnapshotLatest(c: LiftCells(8), f: static (a, v) => $"{a}:{v}"));
+            expected: s.SnapshotLatest(cell: LiftCells(8), f: static (a, v) => $"{a}:{v}"));
 
         Check(
             name: "SnapshotLatest of eight behaviors",
             actual: s.SnapshotLatest(
-                b1: b1,
-                b2: b2,
-                b3: b3,
-                b4: b4,
-                b5: b5,
-                b6: b6,
-                b7: b7,
-                b8: b8,
+                behavior1: b1,
+                behavior2: b2,
+                behavior3: b3,
+                behavior4: b4,
+                behavior5: b5,
+                behavior6: b6,
+                behavior7: b7,
+                behavior8: b8,
                 f: static (a, v1, v2, v3, v4, v5, v6, v7, v8) => $"{a}:{Join(v1, v2, v3, v4, v5, v6, v7, v8)}"),
-            expected: s.SnapshotLatest(b: LiftBehaviors(8), f: static (a, v) => $"{a}:{v}"));
+            expected: s.SnapshotLatest(behavior: LiftBehaviors(8), f: static (a, v) => $"{a}:{v}"));
 
         IReadOnlyList<Action<int>> sends =
         [
@@ -1805,7 +1846,7 @@ public sealed class StreamTests
             (
                 "Merge of five streams",
                 ListenTo(
-                    s1.Merge(s2: s2, s3: s3, s4: s4, s5: s5)
+                    s1.Merge(stream2: s2, s3: s3, s4: s4, s5: s5)
                         .Map(static t =>
                             Show(
                                 Slot(t.Item1),
@@ -1817,7 +1858,7 @@ public sealed class StreamTests
             (
                 "Merge of six streams",
                 ListenTo(
-                    s1.Merge(s2: s2, s3: s3, s4: s4, s5: s5, s6: s6)
+                    s1.Merge(stream2: s2, s3: s3, s4: s4, s5: s5, s6: s6)
                         .Map(static t =>
                             Show(
                                 Slot(t.Item1),
@@ -1830,7 +1871,7 @@ public sealed class StreamTests
             (
                 "Merge of seven streams",
                 ListenTo(
-                    s1.Merge(s2: s2, s3: s3, s4: s4, s5: s5, s6: s6, s7: s7)
+                    s1.Merge(stream2: s2, s3: s3, s4: s4, s5: s5, s6: s6, s7: s7)
                         .Map(static t =>
                             Show(
                                 Slot(t.Item1),
@@ -1844,7 +1885,7 @@ public sealed class StreamTests
             (
                 "Merge of eight streams",
                 ListenTo(
-                    s1.Merge(s2: s2, s3: s3, s4: s4, s5: s5, s6: s6, s7: s7, s8: s8)
+                    s1.Merge(stream2: s2, s3: s3, s4: s4, s5: s5, s6: s6, s7: s7, s8: s8)
                         .Map(static t =>
                             Show(
                                 Slot(t.Item1),
@@ -1941,7 +1982,7 @@ public sealed class StreamTests
 
         IListener l =
             Transaction.Run(() =>
-                c1.Values().SnapshotLatest(c: c2, f: static (a, b) => a + b).Listen(@out.Add));
+                c1.Values().SnapshotLatest(cell: c2, f: static (a, b) => a + b).Listen(@out.Add));
 
         Transaction.RunVoid(() =>
         {
@@ -1959,7 +2000,7 @@ public sealed class StreamTests
         StreamSink<int> s = Stream.CreateSink<int>();
         BehaviorSink<int> b = Behavior.CreateSink(0);
         List<int> @out = [];
-        IListener l = s.SnapshotLatest(b: b, f: static (a, v) => a + v).Listen(@out.Add);
+        IListener l = s.SnapshotLatest(behavior: b, f: static (a, v) => a + v).Listen(@out.Add);
 
         Transaction.RunVoid(() =>
         {
@@ -1982,7 +2023,7 @@ public sealed class StreamTests
 
         IListener l =
             c1.Updates()
-                .SnapshotLatest(c2.Lift(c2: c3, f: static (b, c) => b + c))
+                .SnapshotLatest(c2.Lift(cell2: c3, f: static (b, c) => b + c))
                 .Listen(@out.Add);
 
         Transaction.RunVoid(() =>
@@ -2539,7 +2580,7 @@ public sealed class StreamTests
         (Cell<int> called, IListener l) =
             Transaction.Run(() =>
             {
-                Cell<int> result = a1.Lift(c2: a2, f: static (x, y) => x + y);
+                Cell<int> result = a1.Lift(cell2: a2, f: static (x, y) => x + y);
                 Stream<Unit> incrementStream = result.Values().MapTo(Unit.Value);
                 StreamSink<Unit> decrementStream = Stream.CreateSink<Unit>();
 
@@ -2547,8 +2588,8 @@ public sealed class StreamTests
                     Cell.Loop<int>()
                         .WithoutCaptures(calledLoop =>
                             incrementStream.MapTo(1)
-                                .Merge(s2: decrementStream.MapTo(-1), f: static (x, y) => x + y)
-                                .Snapshot(c: calledLoop, f: static (u, c) => c + u)
+                                .Merge(stream2: decrementStream.MapTo(-1), f: static (x, y) => x + y)
+                                .Snapshot(cell: calledLoop, f: static (u, c) => c + u)
                                 .Hold(0));
 
                 IListener lLocal =
@@ -2590,7 +2631,7 @@ public sealed class StreamTests
                 .WithoutCaptures(sl =>
                 {
                     Cell<int> c = sl.Map(static v => v + 2).Hold(0);
-                    return streamSink.Snapshot(c: c, f: static (x, y) => x + y);
+                    return streamSink.Snapshot(cell: c, f: static (x, y) => x + y);
                 });
 
         List<int> @out = [];

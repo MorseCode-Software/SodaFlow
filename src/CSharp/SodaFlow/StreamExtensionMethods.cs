@@ -27,14 +27,14 @@ public static class StreamExtensionMethods
     ///     <see cref="Stream{T}" />.
     /// </summary>
     /// <typeparam name="T">The type of the stream.</typeparam>
-    /// <param name="s">The stream.</param>
+    /// <param name="stream">The stream.</param>
     /// <returns>This stream.</returns>
     /// <remarks>
     ///     This does nothing at run time. It is the twin of
     ///     <see cref="CellExtensionMethods.AsCell{T}(Cell{T})" /> for a stream, so
     ///     that the three names work on each plain type as they do on a placeholder.
     /// </remarks>
-    public static Stream<T> AsStream<T>(this Stream<T> s) => s;
+    public static Stream<T> AsStream<T>(this Stream<T> stream) => stream;
 
     /// <summary>
     ///     Listen for events/firings on this stream. The listener from this call
@@ -44,7 +44,7 @@ public static class StreamExtensionMethods
     ///     for interfacing between the world of I/O and FRP.
     /// </summary>
     /// <typeparam name="T">The type of the stream.</typeparam>
-    /// <param name="s">The stream.</param>
+    /// <param name="stream">The stream.</param>
     /// <param name="handler">The handler to run with each value the stream fires.</param>
     /// <returns>
     ///     An <see cref="IListener" />. Keep it for as long as the handler must run.
@@ -67,13 +67,13 @@ public static class StreamExtensionMethods
     ///         handler then stops with no message when a GC collects the listener.
     ///     </para>
     /// </remarks>
-    public static IListener Listen<T>(this Stream<T> s, Action<T> handler) => s.ListenImpl(handler);
+    public static IListener Listen<T>(this Stream<T> stream, Action<T> handler) => stream.ListenImpl(handler);
 
     /// <summary>
     ///     Handle the first event on this stream and then automatically unregister.
     /// </summary>
     /// <typeparam name="T">The type of the stream.</typeparam>
-    /// <param name="s">The stream.</param>
+    /// <param name="stream">The stream.</param>
     /// <param name="handler">
     ///     The handler to run with the first value this stream
     ///     fires.
@@ -91,13 +91,13 @@ public static class StreamExtensionMethods
     ///     Use <see cref="ListenOnceAsync{T}(Stream{T})" /> where the caller cannot
     ///     keep a listener.
     /// </remarks>
-    public static IListener ListenOnce<T>(this Stream<T> s, Action<T> handler) => s.ListenOnceImpl(handler);
+    public static IListener ListenOnce<T>(this Stream<T> stream, Action<T> handler) => stream.ListenOnceImpl(handler);
 
     /// <summary>
     ///     Handle the first event on this stream and then automatically unregister.
     /// </summary>
     /// <typeparam name="T">The type of the stream.</typeparam>
-    /// <param name="s">The stream.</param>
+    /// <param name="stream">The stream.</param>
     /// <returns>A task that completes at the next firing of this stream.</returns>
     /// <remarks>
     ///     <para>
@@ -111,13 +111,13 @@ public static class StreamExtensionMethods
     ///         a transaction that fails.
     ///     </para>
     /// </remarks>
-    public static Task<T> ListenOnceAsync<T>(this Stream<T> s) => s.ListenOnceAsync(CancellationToken.None);
+    public static Task<T> ListenOnceAsync<T>(this Stream<T> stream) => stream.ListenOnceAsync(CancellationToken.None);
 
     /// <summary>
     ///     Handle the first event on this stream and then automatically unregister.
     /// </summary>
     /// <typeparam name="T">The type of the stream.</typeparam>
-    /// <param name="s">The stream.</param>
+    /// <param name="stream">The stream.</param>
     /// <param name="token">The cancellation token.</param>
     /// <returns>A task that completes at the next firing of this stream.</returns>
     /// <remarks>
@@ -140,7 +140,7 @@ public static class StreamExtensionMethods
     ///         also keeps the wait and this stream in memory until the task completes.
     ///     </para>
     /// </remarks>
-    public static Task<T> ListenOnceAsync<T>(this Stream<T> s, CancellationToken token)
+    public static Task<T> ListenOnceAsync<T>(this Stream<T> stream, CancellationToken token)
     {
         TaskCompletionSource<T> tcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
@@ -149,7 +149,7 @@ public static class StreamExtensionMethods
         // task holds no listener, and the caller keeps none. Thus, the stream must root the
         // listener from the start, or the garbage collector can remove the wait.
         IRootableListener listener =
-            s.ListenOnceWithOutcomeRootableImpl(
+            stream.ListenOnceWithOutcomeRootableImpl(
                 onCommitted: a => tcs.TrySetResult(a),
                 onFailed: e => tcs.TrySetException(e));
 
@@ -183,7 +183,7 @@ public static class StreamExtensionMethods
     /// </summary>
     /// <typeparam name="T">The type of the stream.</typeparam>
     /// <typeparam name="TResult">The type of values fired by the returned stream.</typeparam>
-    /// <param name="s">The stream.</param>
+    /// <param name="stream">The stream.</param>
     /// <param name="f">
     ///     Function to apply to change the values. It can make FRP logic or use
     ///     <see cref="CellExtensionMethods.Sample{T}(Cell{T})" />, in which case it is
@@ -195,7 +195,7 @@ public static class StreamExtensionMethods
     ///     A stream which fires values transformed by <paramref name="f" /> for each
     ///     value fired by this stream.
     /// </returns>
-    public static Stream<TResult> Map<T, TResult>(this Stream<T> s, Func<T, TResult> f) => s.MapImpl(f);
+    public static Stream<TResult> Map<T, TResult>(this Stream<T> stream, Func<T, TResult> f) => stream.MapImpl(f);
 
     /// <summary>
     ///     Transform the stream values to the specified constant value.
@@ -205,7 +205,7 @@ public static class StreamExtensionMethods
     ///     The type of the constant value fired by the returned
     ///     stream.
     /// </typeparam>
-    /// <param name="s">The stream.</param>
+    /// <param name="stream">The stream.</param>
     /// <param name="value">
     ///     The constant value to return from this mapping.
     /// </param>
@@ -213,14 +213,14 @@ public static class StreamExtensionMethods
     ///     A stream which fires the constant value for each value fired by this
     ///     stream.
     /// </returns>
-    public static Stream<TResult> MapTo<T, TResult>(this Stream<T> s, TResult value) => s.MapToImpl(value);
+    public static Stream<TResult> MapTo<T, TResult>(this Stream<T> stream, TResult value) => stream.MapToImpl(value);
 
     /// <summary>
     ///     Makes a cell with the given initial value, and the values of this stream
     ///     update it.
     /// </summary>
     /// <typeparam name="T">The type of the stream.</typeparam>
-    /// <param name="s">The stream.</param>
+    /// <param name="stream">The stream.</param>
     /// <param name="initialValue">The initial value of the cell.</param>
     /// <returns>
     ///     A cell with the given initial value, which the values of this stream
@@ -237,14 +237,14 @@ public static class StreamExtensionMethods
     ///     always sees the value of a cell as it was before any state changes from the
     ///     current transaction.
     /// </remarks>
-    public static Cell<T> Hold<T>(this Stream<T> s, T initialValue) => s.HoldImpl(initialValue);
+    public static Cell<T> Hold<T>(this Stream<T> stream, T initialValue) => stream.HoldImpl(initialValue);
 
     /// <summary>
     ///     Makes a cell with the given lazy initial value, and the values of this
     ///     stream update it.
     /// </summary>
     /// <typeparam name="T">The type of the stream.</typeparam>
-    /// <param name="s">The stream.</param>
+    /// <param name="stream">The stream.</param>
     /// <param name="initialValue">
     ///     The lazy sample that gives the initial value of the cell.
     ///     <see cref="CellExtensionMethods.SampleLazy{T}" /> gives one, and so does
@@ -254,8 +254,8 @@ public static class StreamExtensionMethods
     ///     A cell with the given lazy initial value, which the values of this
     ///     stream update.
     /// </returns>
-    public static Cell<T> HoldLazy<T>(this Stream<T> s, LazySample<T> initialValue) =>
-        s.HoldLazyImpl(initialValue);
+    public static Cell<T> HoldLazy<T>(this Stream<T> stream, LazySample<T> initialValue) =>
+        stream.HoldLazyImpl(initialValue);
 
     /// <summary>
     ///     Gives a stream that fires the value of the cell at the moment of each
@@ -263,13 +263,13 @@ public static class StreamExtensionMethods
     /// </summary>
     /// <typeparam name="T">The type of the stream.</typeparam>
     /// <typeparam name="TResult">The return type.</typeparam>
-    /// <param name="s">The stream.</param>
-    /// <param name="c">The cell to put together with this one.</param>
+    /// <param name="stream">The stream.</param>
+    /// <param name="cell">The cell to put together with this one.</param>
     /// <returns>
     ///     A stream that fires the value of the cell at the moment of each
     ///     firing.
     /// </returns>
-    public static Stream<TResult> Snapshot<T, TResult>(this Stream<T> s, Cell<TResult> c) => s.SnapshotImpl(c);
+    public static Stream<TResult> Snapshot<T, TResult>(this Stream<T> stream, Cell<TResult> cell) => stream.SnapshotImpl(cell);
 
     /// <summary>
     ///     Gives a stream that fires the value of the behavior at the moment of each
@@ -277,13 +277,13 @@ public static class StreamExtensionMethods
     /// </summary>
     /// <typeparam name="T">The type of the stream.</typeparam>
     /// <typeparam name="TResult">The return type.</typeparam>
-    /// <param name="s">The stream.</param>
-    /// <param name="b">The behavior to put together with this one.</param>
+    /// <param name="stream">The stream.</param>
+    /// <param name="behavior">The behavior to put together with this one.</param>
     /// <returns>
     ///     A stream that fires the value of the behavior at the moment of each
     ///     firing.
     /// </returns>
-    public static Stream<TResult> Snapshot<T, TResult>(this Stream<T> s, Behavior<TResult> b) => s.SnapshotImpl(b);
+    public static Stream<TResult> Snapshot<T, TResult>(this Stream<T> stream, Behavior<TResult> behavior) => stream.SnapshotImpl(behavior);
 
     /// <summary>
     ///     Gives a stream that fires the result of the given function on the fired
@@ -292,8 +292,8 @@ public static class StreamExtensionMethods
     /// <typeparam name="T">The type of the stream.</typeparam>
     /// <typeparam name="T1">The type of the cell.</typeparam>
     /// <typeparam name="TResult">The return type.</typeparam>
-    /// <param name="s">The stream.</param>
-    /// <param name="c">The cell to put together with this one.</param>
+    /// <param name="stream">The stream.</param>
+    /// <param name="cell">The cell to put together with this one.</param>
     /// <param name="f">
     ///     A function to change the stream value and cell value into a
     ///     return value.
@@ -302,8 +302,8 @@ public static class StreamExtensionMethods
     ///     A stream that fires the result of the given function on the fired value and
     ///     the value of the cell.
     /// </returns>
-    public static Stream<TResult> Snapshot<T, T1, TResult>(this Stream<T> s, Cell<T1> c, Func<T, T1, TResult> f) =>
-        s.SnapshotImpl(b: c, f: f);
+    public static Stream<TResult> Snapshot<T, T1, TResult>(this Stream<T> stream, Cell<T1> cell, Func<T, T1, TResult> f) =>
+        stream.SnapshotImpl(b: cell, f: f);
 
     /// <summary>
     ///     Gives a stream that fires the result of the given function on the fired
@@ -312,8 +312,8 @@ public static class StreamExtensionMethods
     /// <typeparam name="T">The type of the stream.</typeparam>
     /// <typeparam name="T1">The type of the behavior.</typeparam>
     /// <typeparam name="TResult">The return type.</typeparam>
-    /// <param name="s">The stream.</param>
-    /// <param name="b">The behavior to put together with this one.</param>
+    /// <param name="stream">The stream.</param>
+    /// <param name="behavior">The behavior to put together with this one.</param>
     /// <param name="f">
     ///     A function to change the stream value and behavior value into a
     ///     return value.
@@ -323,10 +323,10 @@ public static class StreamExtensionMethods
     ///     the value of the behavior.
     /// </returns>
     public static Stream<TResult> Snapshot<T, T1, TResult>(
-        this Stream<T> s,
-        Behavior<T1> b,
+        this Stream<T> stream,
+        Behavior<T1> behavior,
         Func<T, T1, TResult> f) =>
-        s.SnapshotImpl(b: b, f: f);
+        stream.SnapshotImpl(b: behavior, f: f);
 
     /// <summary>
     ///     Gives a stream that fires the result of the given function on the fired
@@ -336,9 +336,9 @@ public static class StreamExtensionMethods
     /// <typeparam name="T1">The type of the first cell.</typeparam>
     /// <typeparam name="T2">The type of the second cell.</typeparam>
     /// <typeparam name="TResult">The return type.</typeparam>
-    /// <param name="s">The stream.</param>
-    /// <param name="c1">The first cell to put together with this one.</param>
-    /// <param name="c2">The second cell to put together with this one.</param>
+    /// <param name="stream">The stream.</param>
+    /// <param name="cell1">The first cell to put together with this one.</param>
+    /// <param name="cell2">The second cell to put together with this one.</param>
     /// <param name="f">
     ///     A function to change the stream value and cell values into a
     ///     return value.
@@ -348,11 +348,11 @@ public static class StreamExtensionMethods
     ///     the values of the cells.
     /// </returns>
     public static Stream<TResult> Snapshot<T, T1, T2, TResult>(
-        this Stream<T> s,
-        Cell<T1> c1,
-        Cell<T2> c2,
+        this Stream<T> stream,
+        Cell<T1> cell1,
+        Cell<T2> cell2,
         Func<T, T1, T2, TResult> f) =>
-        s.SnapshotImpl(b1: c1, b2: c2, f: f);
+        stream.SnapshotImpl(b1: cell1, b2: cell2, f: f);
 
     /// <summary>
     ///     Gives a stream that fires the result of the given function on the fired
@@ -362,9 +362,9 @@ public static class StreamExtensionMethods
     /// <typeparam name="T1">The type of the first behavior.</typeparam>
     /// <typeparam name="T2">The type of the second behavior.</typeparam>
     /// <typeparam name="TResult">The return type.</typeparam>
-    /// <param name="s">The stream.</param>
-    /// <param name="b1">The first behavior to put together with this one.</param>
-    /// <param name="b2">The second behavior to put together with this one.</param>
+    /// <param name="stream">The stream.</param>
+    /// <param name="behavior1">The first behavior to put together with this one.</param>
+    /// <param name="behavior2">The second behavior to put together with this one.</param>
     /// <param name="f">
     ///     A function to change the stream value and behavior values into
     ///     a return value.
@@ -374,11 +374,11 @@ public static class StreamExtensionMethods
     ///     the values of the behaviors.
     /// </returns>
     public static Stream<TResult> Snapshot<T, T1, T2, TResult>(
-        this Stream<T> s,
-        Behavior<T1> b1,
-        Behavior<T2> b2,
+        this Stream<T> stream,
+        Behavior<T1> behavior1,
+        Behavior<T2> behavior2,
         Func<T, T1, T2, TResult> f) =>
-        s.SnapshotImpl(b1: b1, b2: b2, f: f);
+        stream.SnapshotImpl(b1: behavior1, b2: behavior2, f: f);
 
     /// <summary>
     ///     Gives a stream that fires the result of the given function on the fired
@@ -389,10 +389,10 @@ public static class StreamExtensionMethods
     /// <typeparam name="T2">The type of the second cell.</typeparam>
     /// <typeparam name="T3">The type of the third cell.</typeparam>
     /// <typeparam name="TResult">The return type.</typeparam>
-    /// <param name="s">The stream.</param>
-    /// <param name="c1">The first cell to put together with this one.</param>
-    /// <param name="c2">The second cell to put together with this one.</param>
-    /// <param name="c3">The third cell to put together with this one.</param>
+    /// <param name="stream">The stream.</param>
+    /// <param name="cell1">The first cell to put together with this one.</param>
+    /// <param name="cell2">The second cell to put together with this one.</param>
+    /// <param name="cell3">The third cell to put together with this one.</param>
     /// <param name="f">
     ///     A function to change the stream value and cell values into a
     ///     return value.
@@ -402,12 +402,12 @@ public static class StreamExtensionMethods
     ///     the values of the cells.
     /// </returns>
     public static Stream<TResult> Snapshot<T, T1, T2, T3, TResult>(
-        this Stream<T> s,
-        Cell<T1> c1,
-        Cell<T2> c2,
-        Cell<T3> c3,
+        this Stream<T> stream,
+        Cell<T1> cell1,
+        Cell<T2> cell2,
+        Cell<T3> cell3,
         Func<T, T1, T2, T3, TResult> f) =>
-        s.SnapshotImpl(b1: c1, b2: c2, b3: c3, f: f);
+        stream.SnapshotImpl(b1: cell1, b2: cell2, b3: cell3, f: f);
 
     /// <summary>
     ///     Gives a stream that fires the result of the given function on the fired
@@ -418,10 +418,10 @@ public static class StreamExtensionMethods
     /// <typeparam name="T2">The type of the second behavior.</typeparam>
     /// <typeparam name="T3">The type of the third behavior.</typeparam>
     /// <typeparam name="TResult">The return type.</typeparam>
-    /// <param name="s">The stream.</param>
-    /// <param name="b1">The first behavior to put together with this one.</param>
-    /// <param name="b2">The second behavior to put together with this one.</param>
-    /// <param name="b3">The third behavior to put together with this one.</param>
+    /// <param name="stream">The stream.</param>
+    /// <param name="behavior1">The first behavior to put together with this one.</param>
+    /// <param name="behavior2">The second behavior to put together with this one.</param>
+    /// <param name="behavior3">The third behavior to put together with this one.</param>
     /// <param name="f">
     ///     A function to change the stream value and behavior values into
     ///     a return value.
@@ -431,12 +431,12 @@ public static class StreamExtensionMethods
     ///     the values of the behaviors.
     /// </returns>
     public static Stream<TResult> Snapshot<T, T1, T2, T3, TResult>(
-        this Stream<T> s,
-        Behavior<T1> b1,
-        Behavior<T2> b2,
-        Behavior<T3> b3,
+        this Stream<T> stream,
+        Behavior<T1> behavior1,
+        Behavior<T2> behavior2,
+        Behavior<T3> behavior3,
         Func<T, T1, T2, T3, TResult> f) =>
-        s.SnapshotImpl(b1: b1, b2: b2, b3: b3, f: f);
+        stream.SnapshotImpl(b1: behavior1, b2: behavior2, b3: behavior3, f: f);
 
     /// <summary>
     ///     Gives a stream that fires the result of the given function on the fired
@@ -448,11 +448,11 @@ public static class StreamExtensionMethods
     /// <typeparam name="T3">The type of the third cell.</typeparam>
     /// <typeparam name="T4">The type of the fourth cell.</typeparam>
     /// <typeparam name="TResult">The return type.</typeparam>
-    /// <param name="s">The stream.</param>
-    /// <param name="c1">The first cell to put together with this one.</param>
-    /// <param name="c2">The second cell to put together with this one.</param>
-    /// <param name="c3">The third cell to put together with this one.</param>
-    /// <param name="c4">The fourth cell to put together with this one.</param>
+    /// <param name="stream">The stream.</param>
+    /// <param name="cell1">The first cell to put together with this one.</param>
+    /// <param name="cell2">The second cell to put together with this one.</param>
+    /// <param name="cell3">The third cell to put together with this one.</param>
+    /// <param name="cell4">The fourth cell to put together with this one.</param>
     /// <param name="f">
     ///     A function to change the stream value and cell values into a
     ///     return value.
@@ -462,13 +462,13 @@ public static class StreamExtensionMethods
     ///     the values of the cells.
     /// </returns>
     public static Stream<TResult> Snapshot<T, T1, T2, T3, T4, TResult>(
-        this Stream<T> s,
-        Cell<T1> c1,
-        Cell<T2> c2,
-        Cell<T3> c3,
-        Cell<T4> c4,
+        this Stream<T> stream,
+        Cell<T1> cell1,
+        Cell<T2> cell2,
+        Cell<T3> cell3,
+        Cell<T4> cell4,
         Func<T, T1, T2, T3, T4, TResult> f) =>
-        s.SnapshotImpl(b1: c1, b2: c2, b3: c3, b4: c4, f: f);
+        stream.SnapshotImpl(b1: cell1, b2: cell2, b3: cell3, b4: cell4, f: f);
 
     /// <summary>
     ///     Gives a stream that fires the result of the given function on the fired
@@ -480,11 +480,11 @@ public static class StreamExtensionMethods
     /// <typeparam name="T3">The type of the third behavior.</typeparam>
     /// <typeparam name="T4">The type of the fourth behavior.</typeparam>
     /// <typeparam name="TResult">The return type.</typeparam>
-    /// <param name="s">The stream.</param>
-    /// <param name="b1">The first behavior to put together with this one.</param>
-    /// <param name="b2">The second behavior to put together with this one.</param>
-    /// <param name="b3">The third behavior to put together with this one.</param>
-    /// <param name="b4">The fourth behavior to put together with this one.</param>
+    /// <param name="stream">The stream.</param>
+    /// <param name="behavior1">The first behavior to put together with this one.</param>
+    /// <param name="behavior2">The second behavior to put together with this one.</param>
+    /// <param name="behavior3">The third behavior to put together with this one.</param>
+    /// <param name="behavior4">The fourth behavior to put together with this one.</param>
     /// <param name="f">
     ///     A function to change the stream value and behavior values into
     ///     a return value.
@@ -494,13 +494,13 @@ public static class StreamExtensionMethods
     ///     the values of the behaviors.
     /// </returns>
     public static Stream<TResult> Snapshot<T, T1, T2, T3, T4, TResult>(
-        this Stream<T> s,
-        Behavior<T1> b1,
-        Behavior<T2> b2,
-        Behavior<T3> b3,
-        Behavior<T4> b4,
+        this Stream<T> stream,
+        Behavior<T1> behavior1,
+        Behavior<T2> behavior2,
+        Behavior<T3> behavior3,
+        Behavior<T4> behavior4,
         Func<T, T1, T2, T3, T4, TResult> f) =>
-        s.SnapshotImpl(b1: b1, b2: b2, b3: b3, b4: b4, f: f);
+        stream.SnapshotImpl(b1: behavior1, b2: behavior2, b3: behavior3, b4: behavior4, f: f);
 
     /// <summary>
     ///     Gives a stream that fires the result of the given function on the fired
@@ -513,12 +513,12 @@ public static class StreamExtensionMethods
     /// <typeparam name="T4">The type of the fourth cell.</typeparam>
     /// <typeparam name="T5">The type of the fifth cell.</typeparam>
     /// <typeparam name="TResult">The return type.</typeparam>
-    /// <param name="s">The stream.</param>
-    /// <param name="c1">The first cell to put together with this one.</param>
-    /// <param name="c2">The second cell to put together with this one.</param>
-    /// <param name="c3">The third cell to put together with this one.</param>
-    /// <param name="c4">The fourth cell to put together with this one.</param>
-    /// <param name="c5">The fifth cell to put together with this one.</param>
+    /// <param name="stream">The stream.</param>
+    /// <param name="cell1">The first cell to put together with this one.</param>
+    /// <param name="cell2">The second cell to put together with this one.</param>
+    /// <param name="cell3">The third cell to put together with this one.</param>
+    /// <param name="cell4">The fourth cell to put together with this one.</param>
+    /// <param name="cell5">The fifth cell to put together with this one.</param>
     /// <param name="f">
     ///     A function to change the stream value and cell values into a
     ///     return value.
@@ -528,14 +528,14 @@ public static class StreamExtensionMethods
     ///     the values of the cells.
     /// </returns>
     public static Stream<TResult> Snapshot<T, T1, T2, T3, T4, T5, TResult>(
-        this Stream<T> s,
-        Cell<T1> c1,
-        Cell<T2> c2,
-        Cell<T3> c3,
-        Cell<T4> c4,
-        Cell<T5> c5,
+        this Stream<T> stream,
+        Cell<T1> cell1,
+        Cell<T2> cell2,
+        Cell<T3> cell3,
+        Cell<T4> cell4,
+        Cell<T5> cell5,
         Func<T, T1, T2, T3, T4, T5, TResult> f) =>
-        s.SnapshotImpl(b1: c1, b2: c2, b3: c3, b4: c4, b5: c5, f: f);
+        stream.SnapshotImpl(b1: cell1, b2: cell2, b3: cell3, b4: cell4, b5: cell5, f: f);
 
     /// <summary>
     ///     Gives a stream that fires the result of the given function on the fired
@@ -548,12 +548,12 @@ public static class StreamExtensionMethods
     /// <typeparam name="T4">The type of the fourth behavior.</typeparam>
     /// <typeparam name="T5">The type of the fifth behavior.</typeparam>
     /// <typeparam name="TResult">The return type.</typeparam>
-    /// <param name="s">The stream.</param>
-    /// <param name="b1">The first behavior to put together with this one.</param>
-    /// <param name="b2">The second behavior to put together with this one.</param>
-    /// <param name="b3">The third behavior to put together with this one.</param>
-    /// <param name="b4">The fourth behavior to put together with this one.</param>
-    /// <param name="b5">The fifth behavior to put together with this one.</param>
+    /// <param name="stream">The stream.</param>
+    /// <param name="behavior1">The first behavior to put together with this one.</param>
+    /// <param name="behavior2">The second behavior to put together with this one.</param>
+    /// <param name="behavior3">The third behavior to put together with this one.</param>
+    /// <param name="behavior4">The fourth behavior to put together with this one.</param>
+    /// <param name="behavior5">The fifth behavior to put together with this one.</param>
     /// <param name="f">
     ///     A function to change the stream value and behavior values into
     ///     a return value.
@@ -563,14 +563,14 @@ public static class StreamExtensionMethods
     ///     the values of the behaviors.
     /// </returns>
     public static Stream<TResult> Snapshot<T, T1, T2, T3, T4, T5, TResult>(
-        this Stream<T> s,
-        Behavior<T1> b1,
-        Behavior<T2> b2,
-        Behavior<T3> b3,
-        Behavior<T4> b4,
-        Behavior<T5> b5,
+        this Stream<T> stream,
+        Behavior<T1> behavior1,
+        Behavior<T2> behavior2,
+        Behavior<T3> behavior3,
+        Behavior<T4> behavior4,
+        Behavior<T5> behavior5,
         Func<T, T1, T2, T3, T4, T5, TResult> f) =>
-        s.SnapshotImpl(b1: b1, b2: b2, b3: b3, b4: b4, b5: b5, f: f);
+        stream.SnapshotImpl(b1: behavior1, b2: behavior2, b3: behavior3, b4: behavior4, b5: behavior5, f: f);
 
     /// <summary>
     ///     Gives a stream that fires the result of the given function on the fired
@@ -584,13 +584,13 @@ public static class StreamExtensionMethods
     /// <typeparam name="T5">The type of the fifth cell.</typeparam>
     /// <typeparam name="T6">The type of the sixth cell.</typeparam>
     /// <typeparam name="TResult">The return type.</typeparam>
-    /// <param name="s">The stream.</param>
-    /// <param name="c1">The first cell to put together with this one.</param>
-    /// <param name="c2">The second cell to put together with this one.</param>
-    /// <param name="c3">The third cell to put together with this one.</param>
-    /// <param name="c4">The fourth cell to put together with this one.</param>
-    /// <param name="c5">The fifth cell to put together with this one.</param>
-    /// <param name="c6">The sixth cell to put together with this one.</param>
+    /// <param name="stream">The stream.</param>
+    /// <param name="cell1">The first cell to put together with this one.</param>
+    /// <param name="cell2">The second cell to put together with this one.</param>
+    /// <param name="cell3">The third cell to put together with this one.</param>
+    /// <param name="cell4">The fourth cell to put together with this one.</param>
+    /// <param name="cell5">The fifth cell to put together with this one.</param>
+    /// <param name="cell6">The sixth cell to put together with this one.</param>
     /// <param name="f">
     ///     A function to change the stream value and cell values into a
     ///     return value.
@@ -600,15 +600,15 @@ public static class StreamExtensionMethods
     ///     the values of the cells.
     /// </returns>
     public static Stream<TResult> Snapshot<T, T1, T2, T3, T4, T5, T6, TResult>(
-        this Stream<T> s,
-        Cell<T1> c1,
-        Cell<T2> c2,
-        Cell<T3> c3,
-        Cell<T4> c4,
-        Cell<T5> c5,
-        Cell<T6> c6,
+        this Stream<T> stream,
+        Cell<T1> cell1,
+        Cell<T2> cell2,
+        Cell<T3> cell3,
+        Cell<T4> cell4,
+        Cell<T5> cell5,
+        Cell<T6> cell6,
         Func<T, T1, T2, T3, T4, T5, T6, TResult> f) =>
-        s.SnapshotImpl(b1: c1, b2: c2, b3: c3, b4: c4, b5: c5, b6: c6, f: f);
+        stream.SnapshotImpl(b1: cell1, b2: cell2, b3: cell3, b4: cell4, b5: cell5, b6: cell6, f: f);
 
     /// <summary>
     ///     Gives a stream that fires the result of the given function on the fired
@@ -622,13 +622,13 @@ public static class StreamExtensionMethods
     /// <typeparam name="T5">The type of the fifth behavior.</typeparam>
     /// <typeparam name="T6">The type of the sixth behavior.</typeparam>
     /// <typeparam name="TResult">The return type.</typeparam>
-    /// <param name="s">The stream.</param>
-    /// <param name="b1">The first behavior to put together with this one.</param>
-    /// <param name="b2">The second behavior to put together with this one.</param>
-    /// <param name="b3">The third behavior to put together with this one.</param>
-    /// <param name="b4">The fourth behavior to put together with this one.</param>
-    /// <param name="b5">The fifth behavior to put together with this one.</param>
-    /// <param name="b6">The sixth behavior to put together with this one.</param>
+    /// <param name="stream">The stream.</param>
+    /// <param name="behavior1">The first behavior to put together with this one.</param>
+    /// <param name="behavior2">The second behavior to put together with this one.</param>
+    /// <param name="behavior3">The third behavior to put together with this one.</param>
+    /// <param name="behavior4">The fourth behavior to put together with this one.</param>
+    /// <param name="behavior5">The fifth behavior to put together with this one.</param>
+    /// <param name="behavior6">The sixth behavior to put together with this one.</param>
     /// <param name="f">
     ///     A function to change the stream value and behavior values into
     ///     a return value.
@@ -638,15 +638,15 @@ public static class StreamExtensionMethods
     ///     the values of the behaviors.
     /// </returns>
     public static Stream<TResult> Snapshot<T, T1, T2, T3, T4, T5, T6, TResult>(
-        this Stream<T> s,
-        Behavior<T1> b1,
-        Behavior<T2> b2,
-        Behavior<T3> b3,
-        Behavior<T4> b4,
-        Behavior<T5> b5,
-        Behavior<T6> b6,
+        this Stream<T> stream,
+        Behavior<T1> behavior1,
+        Behavior<T2> behavior2,
+        Behavior<T3> behavior3,
+        Behavior<T4> behavior4,
+        Behavior<T5> behavior5,
+        Behavior<T6> behavior6,
         Func<T, T1, T2, T3, T4, T5, T6, TResult> f) =>
-        s.SnapshotImpl(b1: b1, b2: b2, b3: b3, b4: b4, b5: b5, b6: b6, f: f);
+        stream.SnapshotImpl(b1: behavior1, b2: behavior2, b3: behavior3, b4: behavior4, b5: behavior5, b6: behavior6, f: f);
 
     /// <summary>
     ///     Gives a stream that fires the result of the given function on the fired
@@ -661,14 +661,14 @@ public static class StreamExtensionMethods
     /// <typeparam name="T6">The type of the sixth cell.</typeparam>
     /// <typeparam name="T7">The type of the seventh cell.</typeparam>
     /// <typeparam name="TResult">The return type.</typeparam>
-    /// <param name="s">The stream.</param>
-    /// <param name="c1">The first cell to put together with this one.</param>
-    /// <param name="c2">The second cell to put together with this one.</param>
-    /// <param name="c3">The third cell to put together with this one.</param>
-    /// <param name="c4">The fourth cell to put together with this one.</param>
-    /// <param name="c5">The fifth cell to put together with this one.</param>
-    /// <param name="c6">The sixth cell to put together with this one.</param>
-    /// <param name="c7">The seventh cell to put together with this one.</param>
+    /// <param name="stream">The stream.</param>
+    /// <param name="cell1">The first cell to put together with this one.</param>
+    /// <param name="cell2">The second cell to put together with this one.</param>
+    /// <param name="cell3">The third cell to put together with this one.</param>
+    /// <param name="cell4">The fourth cell to put together with this one.</param>
+    /// <param name="cell5">The fifth cell to put together with this one.</param>
+    /// <param name="cell6">The sixth cell to put together with this one.</param>
+    /// <param name="cell7">The seventh cell to put together with this one.</param>
     /// <param name="f">
     ///     A function to change the stream value and cell values into a
     ///     return value.
@@ -678,16 +678,16 @@ public static class StreamExtensionMethods
     ///     the values of the cells.
     /// </returns>
     public static Stream<TResult> Snapshot<T, T1, T2, T3, T4, T5, T6, T7, TResult>(
-        this Stream<T> s,
-        Cell<T1> c1,
-        Cell<T2> c2,
-        Cell<T3> c3,
-        Cell<T4> c4,
-        Cell<T5> c5,
-        Cell<T6> c6,
-        Cell<T7> c7,
+        this Stream<T> stream,
+        Cell<T1> cell1,
+        Cell<T2> cell2,
+        Cell<T3> cell3,
+        Cell<T4> cell4,
+        Cell<T5> cell5,
+        Cell<T6> cell6,
+        Cell<T7> cell7,
         Func<T, T1, T2, T3, T4, T5, T6, T7, TResult> f) =>
-        s.SnapshotImpl(b1: c1, b2: c2, b3: c3, b4: c4, b5: c5, b6: c6, b7: c7, f: f);
+        stream.SnapshotImpl(b1: cell1, b2: cell2, b3: cell3, b4: cell4, b5: cell5, b6: cell6, b7: cell7, f: f);
 
     /// <summary>
     ///     Gives a stream that fires the result of the given function on the fired
@@ -702,14 +702,14 @@ public static class StreamExtensionMethods
     /// <typeparam name="T6">The type of the sixth behavior.</typeparam>
     /// <typeparam name="T7">The type of the seventh behavior.</typeparam>
     /// <typeparam name="TResult">The return type.</typeparam>
-    /// <param name="s">The stream.</param>
-    /// <param name="b1">The first behavior to put together with this one.</param>
-    /// <param name="b2">The second behavior to put together with this one.</param>
-    /// <param name="b3">The third behavior to put together with this one.</param>
-    /// <param name="b4">The fourth behavior to put together with this one.</param>
-    /// <param name="b5">The fifth behavior to put together with this one.</param>
-    /// <param name="b6">The sixth behavior to put together with this one.</param>
-    /// <param name="b7">The seventh behavior to put together with this one.</param>
+    /// <param name="stream">The stream.</param>
+    /// <param name="behavior1">The first behavior to put together with this one.</param>
+    /// <param name="behavior2">The second behavior to put together with this one.</param>
+    /// <param name="behavior3">The third behavior to put together with this one.</param>
+    /// <param name="behavior4">The fourth behavior to put together with this one.</param>
+    /// <param name="behavior5">The fifth behavior to put together with this one.</param>
+    /// <param name="behavior6">The sixth behavior to put together with this one.</param>
+    /// <param name="behavior7">The seventh behavior to put together with this one.</param>
     /// <param name="f">
     ///     A function to change the stream value and behavior values into
     ///     a return value.
@@ -719,16 +719,16 @@ public static class StreamExtensionMethods
     ///     the values of the behaviors.
     /// </returns>
     public static Stream<TResult> Snapshot<T, T1, T2, T3, T4, T5, T6, T7, TResult>(
-        this Stream<T> s,
-        Behavior<T1> b1,
-        Behavior<T2> b2,
-        Behavior<T3> b3,
-        Behavior<T4> b4,
-        Behavior<T5> b5,
-        Behavior<T6> b6,
-        Behavior<T7> b7,
+        this Stream<T> stream,
+        Behavior<T1> behavior1,
+        Behavior<T2> behavior2,
+        Behavior<T3> behavior3,
+        Behavior<T4> behavior4,
+        Behavior<T5> behavior5,
+        Behavior<T6> behavior6,
+        Behavior<T7> behavior7,
         Func<T, T1, T2, T3, T4, T5, T6, T7, TResult> f) =>
-        s.SnapshotImpl(b1: b1, b2: b2, b3: b3, b4: b4, b5: b5, b6: b6, b7: b7, f: f);
+        stream.SnapshotImpl(b1: behavior1, b2: behavior2, b3: behavior3, b4: behavior4, b5: behavior5, b6: behavior6, b7: behavior7, f: f);
 
     /// <summary>
     ///     Gives a stream that fires the result of the given function on the fired
@@ -744,15 +744,15 @@ public static class StreamExtensionMethods
     /// <typeparam name="T7">The type of the seventh cell.</typeparam>
     /// <typeparam name="T8">The type of the eighth cell.</typeparam>
     /// <typeparam name="TResult">The return type.</typeparam>
-    /// <param name="s">The stream.</param>
-    /// <param name="c1">The first cell to put together with this one.</param>
-    /// <param name="c2">The second cell to put together with this one.</param>
-    /// <param name="c3">The third cell to put together with this one.</param>
-    /// <param name="c4">The fourth cell to put together with this one.</param>
-    /// <param name="c5">The fifth cell to put together with this one.</param>
-    /// <param name="c6">The sixth cell to put together with this one.</param>
-    /// <param name="c7">The seventh cell to put together with this one.</param>
-    /// <param name="c8">The eighth cell to put together with this one.</param>
+    /// <param name="stream">The stream.</param>
+    /// <param name="cell1">The first cell to put together with this one.</param>
+    /// <param name="cell2">The second cell to put together with this one.</param>
+    /// <param name="cell3">The third cell to put together with this one.</param>
+    /// <param name="cell4">The fourth cell to put together with this one.</param>
+    /// <param name="cell5">The fifth cell to put together with this one.</param>
+    /// <param name="cell6">The sixth cell to put together with this one.</param>
+    /// <param name="cell7">The seventh cell to put together with this one.</param>
+    /// <param name="cell8">The eighth cell to put together with this one.</param>
     /// <param name="f">
     ///     A function to change the stream value and cell values into a
     ///     return value.
@@ -762,17 +762,17 @@ public static class StreamExtensionMethods
     ///     the values of the cells.
     /// </returns>
     public static Stream<TResult> Snapshot<T, T1, T2, T3, T4, T5, T6, T7, T8, TResult>(
-        this Stream<T> s,
-        Cell<T1> c1,
-        Cell<T2> c2,
-        Cell<T3> c3,
-        Cell<T4> c4,
-        Cell<T5> c5,
-        Cell<T6> c6,
-        Cell<T7> c7,
-        Cell<T8> c8,
+        this Stream<T> stream,
+        Cell<T1> cell1,
+        Cell<T2> cell2,
+        Cell<T3> cell3,
+        Cell<T4> cell4,
+        Cell<T5> cell5,
+        Cell<T6> cell6,
+        Cell<T7> cell7,
+        Cell<T8> cell8,
         Func<T, T1, T2, T3, T4, T5, T6, T7, T8, TResult> f) =>
-        s.SnapshotImpl(b1: c1, b2: c2, b3: c3, b4: c4, b5: c5, b6: c6, b7: c7, b8: c8, f: f);
+        stream.SnapshotImpl(b1: cell1, b2: cell2, b3: cell3, b4: cell4, b5: cell5, b6: cell6, b7: cell7, b8: cell8, f: f);
 
     /// <summary>
     ///     Gives a stream that fires the result of the given function on the fired
@@ -788,15 +788,15 @@ public static class StreamExtensionMethods
     /// <typeparam name="T7">The type of the seventh behavior.</typeparam>
     /// <typeparam name="T8">The type of the eighth behavior.</typeparam>
     /// <typeparam name="TResult">The return type.</typeparam>
-    /// <param name="s">The stream.</param>
-    /// <param name="b1">The first behavior to put together with this one.</param>
-    /// <param name="b2">The second behavior to put together with this one.</param>
-    /// <param name="b3">The third behavior to put together with this one.</param>
-    /// <param name="b4">The fourth behavior to put together with this one.</param>
-    /// <param name="b5">The fifth behavior to put together with this one.</param>
-    /// <param name="b6">The sixth behavior to put together with this one.</param>
-    /// <param name="b7">The seventh behavior to put together with this one.</param>
-    /// <param name="b8">The eighth behavior to put together with this one.</param>
+    /// <param name="stream">The stream.</param>
+    /// <param name="behavior1">The first behavior to put together with this one.</param>
+    /// <param name="behavior2">The second behavior to put together with this one.</param>
+    /// <param name="behavior3">The third behavior to put together with this one.</param>
+    /// <param name="behavior4">The fourth behavior to put together with this one.</param>
+    /// <param name="behavior5">The fifth behavior to put together with this one.</param>
+    /// <param name="behavior6">The sixth behavior to put together with this one.</param>
+    /// <param name="behavior7">The seventh behavior to put together with this one.</param>
+    /// <param name="behavior8">The eighth behavior to put together with this one.</param>
     /// <param name="f">
     ///     A function to change the stream value and behavior values into
     ///     a return value.
@@ -806,17 +806,17 @@ public static class StreamExtensionMethods
     ///     the values of the behaviors.
     /// </returns>
     public static Stream<TResult> Snapshot<T, T1, T2, T3, T4, T5, T6, T7, T8, TResult>(
-        this Stream<T> s,
-        Behavior<T1> b1,
-        Behavior<T2> b2,
-        Behavior<T3> b3,
-        Behavior<T4> b4,
-        Behavior<T5> b5,
-        Behavior<T6> b6,
-        Behavior<T7> b7,
-        Behavior<T8> b8,
+        this Stream<T> stream,
+        Behavior<T1> behavior1,
+        Behavior<T2> behavior2,
+        Behavior<T3> behavior3,
+        Behavior<T4> behavior4,
+        Behavior<T5> behavior5,
+        Behavior<T6> behavior6,
+        Behavior<T7> behavior7,
+        Behavior<T8> behavior8,
         Func<T, T1, T2, T3, T4, T5, T6, T7, T8, TResult> f) =>
-        s.SnapshotImpl(b1: b1, b2: b2, b3: b3, b4: b4, b5: b5, b6: b6, b7: b7, b8: b8, f: f);
+        stream.SnapshotImpl(b1: behavior1, b2: behavior2, b3: behavior3, b4: behavior4, b5: behavior5, b6: behavior6, b7: behavior7, b8: behavior8, f: f);
 
     /// <summary>
     ///     Gives a stream that fires the latest value of the cell at the moment of
@@ -824,8 +824,8 @@ public static class StreamExtensionMethods
     /// </summary>
     /// <typeparam name="T">The type of the stream.</typeparam>
     /// <typeparam name="TResult">The return type.</typeparam>
-    /// <param name="s">The stream.</param>
-    /// <param name="c">The cell to put together with this one.</param>
+    /// <param name="stream">The stream.</param>
+    /// <param name="cell">The cell to put together with this one.</param>
     /// <returns>
     ///     A stream that fires the value of the cell at the end of the transaction of
     ///     each firing.
@@ -845,8 +845,8 @@ public static class StreamExtensionMethods
     ///         cref="CellExtensionMethods.Lift{T, T2, TResult}(Cell{T}, Cell{T2}, Func{T, T2, TResult})" />
     ///     .
     /// </remarks>
-    public static Stream<TResult> SnapshotLatest<T, TResult>(this Stream<T> s, Cell<TResult> c) =>
-        s.SnapshotLatestImpl(c);
+    public static Stream<TResult> SnapshotLatest<T, TResult>(this Stream<T> stream, Cell<TResult> cell) =>
+        stream.SnapshotLatestImpl(cell);
 
     /// <summary>
     ///     Gives a stream that fires the latest value of the behavior at the moment of
@@ -854,8 +854,8 @@ public static class StreamExtensionMethods
     /// </summary>
     /// <typeparam name="T">The type of the stream.</typeparam>
     /// <typeparam name="TResult">The return type.</typeparam>
-    /// <param name="s">The stream.</param>
-    /// <param name="b">The behavior to put together with this one.</param>
+    /// <param name="stream">The stream.</param>
+    /// <param name="behavior">The behavior to put together with this one.</param>
     /// <returns>
     ///     A stream that fires the value of the behavior at the end of the transaction
     ///     of each firing.
@@ -870,8 +870,8 @@ public static class StreamExtensionMethods
     ///     this cannot close a loop. Do not give a behavior that the stream from this
     ///     call updates in the same transaction.
     /// </remarks>
-    public static Stream<TResult> SnapshotLatest<T, TResult>(this Stream<T> s, Behavior<TResult> b) =>
-        s.SnapshotLatestImpl(b);
+    public static Stream<TResult> SnapshotLatest<T, TResult>(this Stream<T> stream, Behavior<TResult> behavior) =>
+        stream.SnapshotLatestImpl(behavior);
 
     /// <summary>
     ///     Gives a stream that fires the result of the given function on the fired
@@ -880,8 +880,8 @@ public static class StreamExtensionMethods
     /// <typeparam name="T">The type of the stream.</typeparam>
     /// <typeparam name="T1">The type of the cell.</typeparam>
     /// <typeparam name="TResult">The return type.</typeparam>
-    /// <param name="s">The stream.</param>
-    /// <param name="c">The cell to put together with this one.</param>
+    /// <param name="stream">The stream.</param>
+    /// <param name="cell">The cell to put together with this one.</param>
     /// <param name="f">
     ///     A function to change the stream value and cell value into a
     ///     return value.
@@ -911,10 +911,10 @@ public static class StreamExtensionMethods
     ///     .
     /// </remarks>
     public static Stream<TResult> SnapshotLatest<T, T1, TResult>(
-        this Stream<T> s,
-        Cell<T1> c,
+        this Stream<T> stream,
+        Cell<T1> cell,
         Func<T, T1, TResult> f) =>
-        s.SnapshotLatestImpl(b: c, f: f);
+        stream.SnapshotLatestImpl(b: cell, f: f);
 
     /// <summary>
     ///     Gives a stream that fires the result of the given function on the fired
@@ -923,8 +923,8 @@ public static class StreamExtensionMethods
     /// <typeparam name="T">The type of the stream.</typeparam>
     /// <typeparam name="T1">The type of the behavior.</typeparam>
     /// <typeparam name="TResult">The return type.</typeparam>
-    /// <param name="s">The stream.</param>
-    /// <param name="b">The behavior to put together with this one.</param>
+    /// <param name="stream">The stream.</param>
+    /// <param name="behavior">The behavior to put together with this one.</param>
     /// <param name="f">
     ///     A function to change the stream value and behavior value into a
     ///     return value.
@@ -947,10 +947,10 @@ public static class StreamExtensionMethods
     ///     this call updates in the same transaction.
     /// </remarks>
     public static Stream<TResult> SnapshotLatest<T, T1, TResult>(
-        this Stream<T> s,
-        Behavior<T1> b,
+        this Stream<T> stream,
+        Behavior<T1> behavior,
         Func<T, T1, TResult> f) =>
-        s.SnapshotLatestImpl(b: b, f: f);
+        stream.SnapshotLatestImpl(b: behavior, f: f);
 
     /// <summary>
     ///     Gives a stream that fires the result of the given function on the fired
@@ -960,9 +960,9 @@ public static class StreamExtensionMethods
     /// <typeparam name="T1">The type of the first cell.</typeparam>
     /// <typeparam name="T2">The type of the second cell.</typeparam>
     /// <typeparam name="TResult">The return type.</typeparam>
-    /// <param name="s">The stream.</param>
-    /// <param name="c1">The first cell to put together with this one.</param>
-    /// <param name="c2">The second cell to put together with this one.</param>
+    /// <param name="stream">The stream.</param>
+    /// <param name="cell1">The first cell to put together with this one.</param>
+    /// <param name="cell2">The second cell to put together with this one.</param>
     /// <param name="f">
     ///     A function to change the stream value and cell values into a
     ///     return value.
@@ -980,11 +980,11 @@ public static class StreamExtensionMethods
     ///     stream from this call updates in the same transaction.
     /// </remarks>
     public static Stream<TResult> SnapshotLatest<T, T1, T2, TResult>(
-        this Stream<T> s,
-        Cell<T1> c1,
-        Cell<T2> c2,
+        this Stream<T> stream,
+        Cell<T1> cell1,
+        Cell<T2> cell2,
         Func<T, T1, T2, TResult> f) =>
-        s.SnapshotLatestImpl(b1: c1, b2: c2, f: f);
+        stream.SnapshotLatestImpl(b1: cell1, b2: cell2, f: f);
 
     /// <summary>
     ///     Gives a stream that fires the result of the given function on the fired
@@ -994,9 +994,9 @@ public static class StreamExtensionMethods
     /// <typeparam name="T1">The type of the first behavior.</typeparam>
     /// <typeparam name="T2">The type of the second behavior.</typeparam>
     /// <typeparam name="TResult">The return type.</typeparam>
-    /// <param name="s">The stream.</param>
-    /// <param name="b1">The first behavior to put together with this one.</param>
-    /// <param name="b2">The second behavior to put together with this one.</param>
+    /// <param name="stream">The stream.</param>
+    /// <param name="behavior1">The first behavior to put together with this one.</param>
+    /// <param name="behavior2">The second behavior to put together with this one.</param>
     /// <param name="f">
     ///     A function to change the stream value and behavior values into
     ///     a return value.
@@ -1015,11 +1015,11 @@ public static class StreamExtensionMethods
     ///     transaction.
     /// </remarks>
     public static Stream<TResult> SnapshotLatest<T, T1, T2, TResult>(
-        this Stream<T> s,
-        Behavior<T1> b1,
-        Behavior<T2> b2,
+        this Stream<T> stream,
+        Behavior<T1> behavior1,
+        Behavior<T2> behavior2,
         Func<T, T1, T2, TResult> f) =>
-        s.SnapshotLatestImpl(b1: b1, b2: b2, f: f);
+        stream.SnapshotLatestImpl(b1: behavior1, b2: behavior2, f: f);
 
     /// <summary>
     ///     Gives a stream that fires the result of the given function on the fired
@@ -1030,10 +1030,10 @@ public static class StreamExtensionMethods
     /// <typeparam name="T2">The type of the second cell.</typeparam>
     /// <typeparam name="T3">The type of the third cell.</typeparam>
     /// <typeparam name="TResult">The return type.</typeparam>
-    /// <param name="s">The stream.</param>
-    /// <param name="c1">The first cell to put together with this one.</param>
-    /// <param name="c2">The second cell to put together with this one.</param>
-    /// <param name="c3">The third cell to put together with this one.</param>
+    /// <param name="stream">The stream.</param>
+    /// <param name="cell1">The first cell to put together with this one.</param>
+    /// <param name="cell2">The second cell to put together with this one.</param>
+    /// <param name="cell3">The third cell to put together with this one.</param>
     /// <param name="f">
     ///     A function to change the stream value and cell values into a
     ///     return value.
@@ -1051,12 +1051,12 @@ public static class StreamExtensionMethods
     ///     stream from this call updates in the same transaction.
     /// </remarks>
     public static Stream<TResult> SnapshotLatest<T, T1, T2, T3, TResult>(
-        this Stream<T> s,
-        Cell<T1> c1,
-        Cell<T2> c2,
-        Cell<T3> c3,
+        this Stream<T> stream,
+        Cell<T1> cell1,
+        Cell<T2> cell2,
+        Cell<T3> cell3,
         Func<T, T1, T2, T3, TResult> f) =>
-        s.SnapshotLatestImpl(b1: c1, b2: c2, b3: c3, f: f);
+        stream.SnapshotLatestImpl(b1: cell1, b2: cell2, b3: cell3, f: f);
 
     /// <summary>
     ///     Gives a stream that fires the result of the given function on the fired
@@ -1067,10 +1067,10 @@ public static class StreamExtensionMethods
     /// <typeparam name="T2">The type of the second behavior.</typeparam>
     /// <typeparam name="T3">The type of the third behavior.</typeparam>
     /// <typeparam name="TResult">The return type.</typeparam>
-    /// <param name="s">The stream.</param>
-    /// <param name="b1">The first behavior to put together with this one.</param>
-    /// <param name="b2">The second behavior to put together with this one.</param>
-    /// <param name="b3">The third behavior to put together with this one.</param>
+    /// <param name="stream">The stream.</param>
+    /// <param name="behavior1">The first behavior to put together with this one.</param>
+    /// <param name="behavior2">The second behavior to put together with this one.</param>
+    /// <param name="behavior3">The third behavior to put together with this one.</param>
     /// <param name="f">
     ///     A function to change the stream value and behavior values into
     ///     a return value.
@@ -1089,12 +1089,12 @@ public static class StreamExtensionMethods
     ///     transaction.
     /// </remarks>
     public static Stream<TResult> SnapshotLatest<T, T1, T2, T3, TResult>(
-        this Stream<T> s,
-        Behavior<T1> b1,
-        Behavior<T2> b2,
-        Behavior<T3> b3,
+        this Stream<T> stream,
+        Behavior<T1> behavior1,
+        Behavior<T2> behavior2,
+        Behavior<T3> behavior3,
         Func<T, T1, T2, T3, TResult> f) =>
-        s.SnapshotLatestImpl(b1: b1, b2: b2, b3: b3, f: f);
+        stream.SnapshotLatestImpl(b1: behavior1, b2: behavior2, b3: behavior3, f: f);
 
     /// <summary>
     ///     Gives a stream that fires the result of the given function on the fired
@@ -1106,11 +1106,11 @@ public static class StreamExtensionMethods
     /// <typeparam name="T3">The type of the third cell.</typeparam>
     /// <typeparam name="T4">The type of the fourth cell.</typeparam>
     /// <typeparam name="TResult">The return type.</typeparam>
-    /// <param name="s">The stream.</param>
-    /// <param name="c1">The first cell to put together with this one.</param>
-    /// <param name="c2">The second cell to put together with this one.</param>
-    /// <param name="c3">The third cell to put together with this one.</param>
-    /// <param name="c4">The fourth cell to put together with this one.</param>
+    /// <param name="stream">The stream.</param>
+    /// <param name="cell1">The first cell to put together with this one.</param>
+    /// <param name="cell2">The second cell to put together with this one.</param>
+    /// <param name="cell3">The third cell to put together with this one.</param>
+    /// <param name="cell4">The fourth cell to put together with this one.</param>
     /// <param name="f">
     ///     A function to change the stream value and cell values into a
     ///     return value.
@@ -1128,13 +1128,13 @@ public static class StreamExtensionMethods
     ///     stream from this call updates in the same transaction.
     /// </remarks>
     public static Stream<TResult> SnapshotLatest<T, T1, T2, T3, T4, TResult>(
-        this Stream<T> s,
-        Cell<T1> c1,
-        Cell<T2> c2,
-        Cell<T3> c3,
-        Cell<T4> c4,
+        this Stream<T> stream,
+        Cell<T1> cell1,
+        Cell<T2> cell2,
+        Cell<T3> cell3,
+        Cell<T4> cell4,
         Func<T, T1, T2, T3, T4, TResult> f) =>
-        s.SnapshotLatestImpl(b1: c1, b2: c2, b3: c3, b4: c4, f: f);
+        stream.SnapshotLatestImpl(b1: cell1, b2: cell2, b3: cell3, b4: cell4, f: f);
 
     /// <summary>
     ///     Gives a stream that fires the result of the given function on the fired
@@ -1146,11 +1146,11 @@ public static class StreamExtensionMethods
     /// <typeparam name="T3">The type of the third behavior.</typeparam>
     /// <typeparam name="T4">The type of the fourth behavior.</typeparam>
     /// <typeparam name="TResult">The return type.</typeparam>
-    /// <param name="s">The stream.</param>
-    /// <param name="b1">The first behavior to put together with this one.</param>
-    /// <param name="b2">The second behavior to put together with this one.</param>
-    /// <param name="b3">The third behavior to put together with this one.</param>
-    /// <param name="b4">The fourth behavior to put together with this one.</param>
+    /// <param name="stream">The stream.</param>
+    /// <param name="behavior1">The first behavior to put together with this one.</param>
+    /// <param name="behavior2">The second behavior to put together with this one.</param>
+    /// <param name="behavior3">The third behavior to put together with this one.</param>
+    /// <param name="behavior4">The fourth behavior to put together with this one.</param>
     /// <param name="f">
     ///     A function to change the stream value and behavior values into
     ///     a return value.
@@ -1169,13 +1169,13 @@ public static class StreamExtensionMethods
     ///     transaction.
     /// </remarks>
     public static Stream<TResult> SnapshotLatest<T, T1, T2, T3, T4, TResult>(
-        this Stream<T> s,
-        Behavior<T1> b1,
-        Behavior<T2> b2,
-        Behavior<T3> b3,
-        Behavior<T4> b4,
+        this Stream<T> stream,
+        Behavior<T1> behavior1,
+        Behavior<T2> behavior2,
+        Behavior<T3> behavior3,
+        Behavior<T4> behavior4,
         Func<T, T1, T2, T3, T4, TResult> f) =>
-        s.SnapshotLatestImpl(b1: b1, b2: b2, b3: b3, b4: b4, f: f);
+        stream.SnapshotLatestImpl(b1: behavior1, b2: behavior2, b3: behavior3, b4: behavior4, f: f);
 
     /// <summary>
     ///     Gives a stream that fires the result of the given function on the fired
@@ -1188,12 +1188,12 @@ public static class StreamExtensionMethods
     /// <typeparam name="T4">The type of the fourth cell.</typeparam>
     /// <typeparam name="T5">The type of the fifth cell.</typeparam>
     /// <typeparam name="TResult">The return type.</typeparam>
-    /// <param name="s">The stream.</param>
-    /// <param name="c1">The first cell to put together with this one.</param>
-    /// <param name="c2">The second cell to put together with this one.</param>
-    /// <param name="c3">The third cell to put together with this one.</param>
-    /// <param name="c4">The fourth cell to put together with this one.</param>
-    /// <param name="c5">The fifth cell to put together with this one.</param>
+    /// <param name="stream">The stream.</param>
+    /// <param name="cell1">The first cell to put together with this one.</param>
+    /// <param name="cell2">The second cell to put together with this one.</param>
+    /// <param name="cell3">The third cell to put together with this one.</param>
+    /// <param name="cell4">The fourth cell to put together with this one.</param>
+    /// <param name="cell5">The fifth cell to put together with this one.</param>
     /// <param name="f">
     ///     A function to change the stream value and cell values into a
     ///     return value.
@@ -1211,14 +1211,14 @@ public static class StreamExtensionMethods
     ///     stream from this call updates in the same transaction.
     /// </remarks>
     public static Stream<TResult> SnapshotLatest<T, T1, T2, T3, T4, T5, TResult>(
-        this Stream<T> s,
-        Cell<T1> c1,
-        Cell<T2> c2,
-        Cell<T3> c3,
-        Cell<T4> c4,
-        Cell<T5> c5,
+        this Stream<T> stream,
+        Cell<T1> cell1,
+        Cell<T2> cell2,
+        Cell<T3> cell3,
+        Cell<T4> cell4,
+        Cell<T5> cell5,
         Func<T, T1, T2, T3, T4, T5, TResult> f) =>
-        s.SnapshotLatestImpl(b1: c1, b2: c2, b3: c3, b4: c4, b5: c5, f: f);
+        stream.SnapshotLatestImpl(b1: cell1, b2: cell2, b3: cell3, b4: cell4, b5: cell5, f: f);
 
     /// <summary>
     ///     Gives a stream that fires the result of the given function on the fired
@@ -1231,12 +1231,12 @@ public static class StreamExtensionMethods
     /// <typeparam name="T4">The type of the fourth behavior.</typeparam>
     /// <typeparam name="T5">The type of the fifth behavior.</typeparam>
     /// <typeparam name="TResult">The return type.</typeparam>
-    /// <param name="s">The stream.</param>
-    /// <param name="b1">The first behavior to put together with this one.</param>
-    /// <param name="b2">The second behavior to put together with this one.</param>
-    /// <param name="b3">The third behavior to put together with this one.</param>
-    /// <param name="b4">The fourth behavior to put together with this one.</param>
-    /// <param name="b5">The fifth behavior to put together with this one.</param>
+    /// <param name="stream">The stream.</param>
+    /// <param name="behavior1">The first behavior to put together with this one.</param>
+    /// <param name="behavior2">The second behavior to put together with this one.</param>
+    /// <param name="behavior3">The third behavior to put together with this one.</param>
+    /// <param name="behavior4">The fourth behavior to put together with this one.</param>
+    /// <param name="behavior5">The fifth behavior to put together with this one.</param>
     /// <param name="f">
     ///     A function to change the stream value and behavior values into
     ///     a return value.
@@ -1255,14 +1255,14 @@ public static class StreamExtensionMethods
     ///     transaction.
     /// </remarks>
     public static Stream<TResult> SnapshotLatest<T, T1, T2, T3, T4, T5, TResult>(
-        this Stream<T> s,
-        Behavior<T1> b1,
-        Behavior<T2> b2,
-        Behavior<T3> b3,
-        Behavior<T4> b4,
-        Behavior<T5> b5,
+        this Stream<T> stream,
+        Behavior<T1> behavior1,
+        Behavior<T2> behavior2,
+        Behavior<T3> behavior3,
+        Behavior<T4> behavior4,
+        Behavior<T5> behavior5,
         Func<T, T1, T2, T3, T4, T5, TResult> f) =>
-        s.SnapshotLatestImpl(b1: b1, b2: b2, b3: b3, b4: b4, b5: b5, f: f);
+        stream.SnapshotLatestImpl(b1: behavior1, b2: behavior2, b3: behavior3, b4: behavior4, b5: behavior5, f: f);
 
     /// <summary>
     ///     Gives a stream that fires the result of the given function on the fired
@@ -1276,13 +1276,13 @@ public static class StreamExtensionMethods
     /// <typeparam name="T5">The type of the fifth cell.</typeparam>
     /// <typeparam name="T6">The type of the sixth cell.</typeparam>
     /// <typeparam name="TResult">The return type.</typeparam>
-    /// <param name="s">The stream.</param>
-    /// <param name="c1">The first cell to put together with this one.</param>
-    /// <param name="c2">The second cell to put together with this one.</param>
-    /// <param name="c3">The third cell to put together with this one.</param>
-    /// <param name="c4">The fourth cell to put together with this one.</param>
-    /// <param name="c5">The fifth cell to put together with this one.</param>
-    /// <param name="c6">The sixth cell to put together with this one.</param>
+    /// <param name="stream">The stream.</param>
+    /// <param name="cell1">The first cell to put together with this one.</param>
+    /// <param name="cell2">The second cell to put together with this one.</param>
+    /// <param name="cell3">The third cell to put together with this one.</param>
+    /// <param name="cell4">The fourth cell to put together with this one.</param>
+    /// <param name="cell5">The fifth cell to put together with this one.</param>
+    /// <param name="cell6">The sixth cell to put together with this one.</param>
     /// <param name="f">
     ///     A function to change the stream value and cell values into a
     ///     return value.
@@ -1300,15 +1300,15 @@ public static class StreamExtensionMethods
     ///     stream from this call updates in the same transaction.
     /// </remarks>
     public static Stream<TResult> SnapshotLatest<T, T1, T2, T3, T4, T5, T6, TResult>(
-        this Stream<T> s,
-        Cell<T1> c1,
-        Cell<T2> c2,
-        Cell<T3> c3,
-        Cell<T4> c4,
-        Cell<T5> c5,
-        Cell<T6> c6,
+        this Stream<T> stream,
+        Cell<T1> cell1,
+        Cell<T2> cell2,
+        Cell<T3> cell3,
+        Cell<T4> cell4,
+        Cell<T5> cell5,
+        Cell<T6> cell6,
         Func<T, T1, T2, T3, T4, T5, T6, TResult> f) =>
-        s.SnapshotLatestImpl(b1: c1, b2: c2, b3: c3, b4: c4, b5: c5, b6: c6, f: f);
+        stream.SnapshotLatestImpl(b1: cell1, b2: cell2, b3: cell3, b4: cell4, b5: cell5, b6: cell6, f: f);
 
     /// <summary>
     ///     Gives a stream that fires the result of the given function on the fired
@@ -1322,13 +1322,13 @@ public static class StreamExtensionMethods
     /// <typeparam name="T5">The type of the fifth behavior.</typeparam>
     /// <typeparam name="T6">The type of the sixth behavior.</typeparam>
     /// <typeparam name="TResult">The return type.</typeparam>
-    /// <param name="s">The stream.</param>
-    /// <param name="b1">The first behavior to put together with this one.</param>
-    /// <param name="b2">The second behavior to put together with this one.</param>
-    /// <param name="b3">The third behavior to put together with this one.</param>
-    /// <param name="b4">The fourth behavior to put together with this one.</param>
-    /// <param name="b5">The fifth behavior to put together with this one.</param>
-    /// <param name="b6">The sixth behavior to put together with this one.</param>
+    /// <param name="stream">The stream.</param>
+    /// <param name="behavior1">The first behavior to put together with this one.</param>
+    /// <param name="behavior2">The second behavior to put together with this one.</param>
+    /// <param name="behavior3">The third behavior to put together with this one.</param>
+    /// <param name="behavior4">The fourth behavior to put together with this one.</param>
+    /// <param name="behavior5">The fifth behavior to put together with this one.</param>
+    /// <param name="behavior6">The sixth behavior to put together with this one.</param>
     /// <param name="f">
     ///     A function to change the stream value and behavior values into
     ///     a return value.
@@ -1347,15 +1347,15 @@ public static class StreamExtensionMethods
     ///     transaction.
     /// </remarks>
     public static Stream<TResult> SnapshotLatest<T, T1, T2, T3, T4, T5, T6, TResult>(
-        this Stream<T> s,
-        Behavior<T1> b1,
-        Behavior<T2> b2,
-        Behavior<T3> b3,
-        Behavior<T4> b4,
-        Behavior<T5> b5,
-        Behavior<T6> b6,
+        this Stream<T> stream,
+        Behavior<T1> behavior1,
+        Behavior<T2> behavior2,
+        Behavior<T3> behavior3,
+        Behavior<T4> behavior4,
+        Behavior<T5> behavior5,
+        Behavior<T6> behavior6,
         Func<T, T1, T2, T3, T4, T5, T6, TResult> f) =>
-        s.SnapshotLatestImpl(b1: b1, b2: b2, b3: b3, b4: b4, b5: b5, b6: b6, f: f);
+        stream.SnapshotLatestImpl(b1: behavior1, b2: behavior2, b3: behavior3, b4: behavior4, b5: behavior5, b6: behavior6, f: f);
 
     /// <summary>
     ///     Gives a stream that fires the result of the given function on the fired
@@ -1370,14 +1370,14 @@ public static class StreamExtensionMethods
     /// <typeparam name="T6">The type of the sixth cell.</typeparam>
     /// <typeparam name="T7">The type of the seventh cell.</typeparam>
     /// <typeparam name="TResult">The return type.</typeparam>
-    /// <param name="s">The stream.</param>
-    /// <param name="c1">The first cell to put together with this one.</param>
-    /// <param name="c2">The second cell to put together with this one.</param>
-    /// <param name="c3">The third cell to put together with this one.</param>
-    /// <param name="c4">The fourth cell to put together with this one.</param>
-    /// <param name="c5">The fifth cell to put together with this one.</param>
-    /// <param name="c6">The sixth cell to put together with this one.</param>
-    /// <param name="c7">The seventh cell to put together with this one.</param>
+    /// <param name="stream">The stream.</param>
+    /// <param name="cell1">The first cell to put together with this one.</param>
+    /// <param name="cell2">The second cell to put together with this one.</param>
+    /// <param name="cell3">The third cell to put together with this one.</param>
+    /// <param name="cell4">The fourth cell to put together with this one.</param>
+    /// <param name="cell5">The fifth cell to put together with this one.</param>
+    /// <param name="cell6">The sixth cell to put together with this one.</param>
+    /// <param name="cell7">The seventh cell to put together with this one.</param>
     /// <param name="f">
     ///     A function to change the stream value and cell values into a
     ///     return value.
@@ -1395,16 +1395,16 @@ public static class StreamExtensionMethods
     ///     stream from this call updates in the same transaction.
     /// </remarks>
     public static Stream<TResult> SnapshotLatest<T, T1, T2, T3, T4, T5, T6, T7, TResult>(
-        this Stream<T> s,
-        Cell<T1> c1,
-        Cell<T2> c2,
-        Cell<T3> c3,
-        Cell<T4> c4,
-        Cell<T5> c5,
-        Cell<T6> c6,
-        Cell<T7> c7,
+        this Stream<T> stream,
+        Cell<T1> cell1,
+        Cell<T2> cell2,
+        Cell<T3> cell3,
+        Cell<T4> cell4,
+        Cell<T5> cell5,
+        Cell<T6> cell6,
+        Cell<T7> cell7,
         Func<T, T1, T2, T3, T4, T5, T6, T7, TResult> f) =>
-        s.SnapshotLatestImpl(b1: c1, b2: c2, b3: c3, b4: c4, b5: c5, b6: c6, b7: c7, f: f);
+        stream.SnapshotLatestImpl(b1: cell1, b2: cell2, b3: cell3, b4: cell4, b5: cell5, b6: cell6, b7: cell7, f: f);
 
     /// <summary>
     ///     Gives a stream that fires the result of the given function on the fired
@@ -1419,14 +1419,14 @@ public static class StreamExtensionMethods
     /// <typeparam name="T6">The type of the sixth behavior.</typeparam>
     /// <typeparam name="T7">The type of the seventh behavior.</typeparam>
     /// <typeparam name="TResult">The return type.</typeparam>
-    /// <param name="s">The stream.</param>
-    /// <param name="b1">The first behavior to put together with this one.</param>
-    /// <param name="b2">The second behavior to put together with this one.</param>
-    /// <param name="b3">The third behavior to put together with this one.</param>
-    /// <param name="b4">The fourth behavior to put together with this one.</param>
-    /// <param name="b5">The fifth behavior to put together with this one.</param>
-    /// <param name="b6">The sixth behavior to put together with this one.</param>
-    /// <param name="b7">The seventh behavior to put together with this one.</param>
+    /// <param name="stream">The stream.</param>
+    /// <param name="behavior1">The first behavior to put together with this one.</param>
+    /// <param name="behavior2">The second behavior to put together with this one.</param>
+    /// <param name="behavior3">The third behavior to put together with this one.</param>
+    /// <param name="behavior4">The fourth behavior to put together with this one.</param>
+    /// <param name="behavior5">The fifth behavior to put together with this one.</param>
+    /// <param name="behavior6">The sixth behavior to put together with this one.</param>
+    /// <param name="behavior7">The seventh behavior to put together with this one.</param>
     /// <param name="f">
     ///     A function to change the stream value and behavior values into
     ///     a return value.
@@ -1445,16 +1445,16 @@ public static class StreamExtensionMethods
     ///     transaction.
     /// </remarks>
     public static Stream<TResult> SnapshotLatest<T, T1, T2, T3, T4, T5, T6, T7, TResult>(
-        this Stream<T> s,
-        Behavior<T1> b1,
-        Behavior<T2> b2,
-        Behavior<T3> b3,
-        Behavior<T4> b4,
-        Behavior<T5> b5,
-        Behavior<T6> b6,
-        Behavior<T7> b7,
+        this Stream<T> stream,
+        Behavior<T1> behavior1,
+        Behavior<T2> behavior2,
+        Behavior<T3> behavior3,
+        Behavior<T4> behavior4,
+        Behavior<T5> behavior5,
+        Behavior<T6> behavior6,
+        Behavior<T7> behavior7,
         Func<T, T1, T2, T3, T4, T5, T6, T7, TResult> f) =>
-        s.SnapshotLatestImpl(b1: b1, b2: b2, b3: b3, b4: b4, b5: b5, b6: b6, b7: b7, f: f);
+        stream.SnapshotLatestImpl(b1: behavior1, b2: behavior2, b3: behavior3, b4: behavior4, b5: behavior5, b6: behavior6, b7: behavior7, f: f);
 
     /// <summary>
     ///     Gives a stream that fires the result of the given function on the fired
@@ -1470,15 +1470,15 @@ public static class StreamExtensionMethods
     /// <typeparam name="T7">The type of the seventh cell.</typeparam>
     /// <typeparam name="T8">The type of the eighth cell.</typeparam>
     /// <typeparam name="TResult">The return type.</typeparam>
-    /// <param name="s">The stream.</param>
-    /// <param name="c1">The first cell to put together with this one.</param>
-    /// <param name="c2">The second cell to put together with this one.</param>
-    /// <param name="c3">The third cell to put together with this one.</param>
-    /// <param name="c4">The fourth cell to put together with this one.</param>
-    /// <param name="c5">The fifth cell to put together with this one.</param>
-    /// <param name="c6">The sixth cell to put together with this one.</param>
-    /// <param name="c7">The seventh cell to put together with this one.</param>
-    /// <param name="c8">The eighth cell to put together with this one.</param>
+    /// <param name="stream">The stream.</param>
+    /// <param name="cell1">The first cell to put together with this one.</param>
+    /// <param name="cell2">The second cell to put together with this one.</param>
+    /// <param name="cell3">The third cell to put together with this one.</param>
+    /// <param name="cell4">The fourth cell to put together with this one.</param>
+    /// <param name="cell5">The fifth cell to put together with this one.</param>
+    /// <param name="cell6">The sixth cell to put together with this one.</param>
+    /// <param name="cell7">The seventh cell to put together with this one.</param>
+    /// <param name="cell8">The eighth cell to put together with this one.</param>
     /// <param name="f">
     ///     A function to change the stream value and cell values into a
     ///     return value.
@@ -1496,17 +1496,17 @@ public static class StreamExtensionMethods
     ///     stream from this call updates in the same transaction.
     /// </remarks>
     public static Stream<TResult> SnapshotLatest<T, T1, T2, T3, T4, T5, T6, T7, T8, TResult>(
-        this Stream<T> s,
-        Cell<T1> c1,
-        Cell<T2> c2,
-        Cell<T3> c3,
-        Cell<T4> c4,
-        Cell<T5> c5,
-        Cell<T6> c6,
-        Cell<T7> c7,
-        Cell<T8> c8,
+        this Stream<T> stream,
+        Cell<T1> cell1,
+        Cell<T2> cell2,
+        Cell<T3> cell3,
+        Cell<T4> cell4,
+        Cell<T5> cell5,
+        Cell<T6> cell6,
+        Cell<T7> cell7,
+        Cell<T8> cell8,
         Func<T, T1, T2, T3, T4, T5, T6, T7, T8, TResult> f) =>
-        s.SnapshotLatestImpl(b1: c1, b2: c2, b3: c3, b4: c4, b5: c5, b6: c6, b7: c7, b8: c8, f: f);
+        stream.SnapshotLatestImpl(b1: cell1, b2: cell2, b3: cell3, b4: cell4, b5: cell5, b6: cell6, b7: cell7, b8: cell8, f: f);
 
     /// <summary>
     ///     Gives a stream that fires the result of the given function on the fired
@@ -1522,15 +1522,15 @@ public static class StreamExtensionMethods
     /// <typeparam name="T7">The type of the seventh behavior.</typeparam>
     /// <typeparam name="T8">The type of the eighth behavior.</typeparam>
     /// <typeparam name="TResult">The return type.</typeparam>
-    /// <param name="s">The stream.</param>
-    /// <param name="b1">The first behavior to put together with this one.</param>
-    /// <param name="b2">The second behavior to put together with this one.</param>
-    /// <param name="b3">The third behavior to put together with this one.</param>
-    /// <param name="b4">The fourth behavior to put together with this one.</param>
-    /// <param name="b5">The fifth behavior to put together with this one.</param>
-    /// <param name="b6">The sixth behavior to put together with this one.</param>
-    /// <param name="b7">The seventh behavior to put together with this one.</param>
-    /// <param name="b8">The eighth behavior to put together with this one.</param>
+    /// <param name="stream">The stream.</param>
+    /// <param name="behavior1">The first behavior to put together with this one.</param>
+    /// <param name="behavior2">The second behavior to put together with this one.</param>
+    /// <param name="behavior3">The third behavior to put together with this one.</param>
+    /// <param name="behavior4">The fourth behavior to put together with this one.</param>
+    /// <param name="behavior5">The fifth behavior to put together with this one.</param>
+    /// <param name="behavior6">The sixth behavior to put together with this one.</param>
+    /// <param name="behavior7">The seventh behavior to put together with this one.</param>
+    /// <param name="behavior8">The eighth behavior to put together with this one.</param>
     /// <param name="f">
     ///     A function to change the stream value and behavior values into
     ///     a return value.
@@ -1549,25 +1549,25 @@ public static class StreamExtensionMethods
     ///     transaction.
     /// </remarks>
     public static Stream<TResult> SnapshotLatest<T, T1, T2, T3, T4, T5, T6, T7, T8, TResult>(
-        this Stream<T> s,
-        Behavior<T1> b1,
-        Behavior<T2> b2,
-        Behavior<T3> b3,
-        Behavior<T4> b4,
-        Behavior<T5> b5,
-        Behavior<T6> b6,
-        Behavior<T7> b7,
-        Behavior<T8> b8,
+        this Stream<T> stream,
+        Behavior<T1> behavior1,
+        Behavior<T2> behavior2,
+        Behavior<T3> behavior3,
+        Behavior<T4> behavior4,
+        Behavior<T5> behavior5,
+        Behavior<T6> behavior6,
+        Behavior<T7> behavior7,
+        Behavior<T8> behavior8,
         Func<T, T1, T2, T3, T4, T5, T6, T7, T8, TResult> f) =>
-        s.SnapshotLatestImpl(b1: b1, b2: b2, b3: b3, b4: b4, b5: b5, b6: b6, b7: b7, b8: b8, f: f);
+        stream.SnapshotLatestImpl(b1: behavior1, b2: behavior2, b3: behavior3, b4: behavior4, b5: behavior5, b6: behavior6, b7: behavior7, b8: behavior8, f: f);
 
     /// <summary>
     ///     Merges this stream with a second stream and drops the value of the second
     ///     stream when they are simultaneous.
     /// </summary>
     /// <typeparam name="T">The type of the stream.</typeparam>
-    /// <param name="s">The stream.</param>
-    /// <param name="s2">The stream to merge with.</param>
+    /// <param name="stream">The stream.</param>
+    /// <param name="stream2">The stream to merge with.</param>
     /// <returns>
     ///     A stream from a merge of this stream with a second stream. It drops the
     ///     value of the second stream when the two are simultaneous.
@@ -1577,7 +1577,7 @@ public static class StreamExtensionMethods
     ///         Where two stream events are simultaneous, which means that the two are
     ///         in the same transaction, the event value from this stream has
     ///         precedence. The result drops the event value from
-    ///         <paramref name="s2" />. To specify a custom combining function, use
+    ///         <paramref name="stream2" />. To specify a custom combining function, use
     ///         <see
     ///             cref="StreamExtensionMethods.Merge{T}(Stream{T}, Stream{T}, Func{T, T, T})" />
     ///         . s1.OrElse(s2) is equivalent to s1.Merge(s2, (l, r) =&gt; l).
@@ -1587,15 +1587,15 @@ public static class StreamExtensionMethods
     ///         precaution is necessary, because the result can drop a stream event.
     ///     </para>
     /// </remarks>
-    public static Stream<T> OrElse<T>(this Stream<T> s, Stream<T> s2) => s.OrElseImpl(s2);
+    public static Stream<T> OrElse<T>(this Stream<T> stream, Stream<T> stream2) => stream.OrElseImpl(stream2);
 
     /// <summary>
     ///     Merges two streams of the same type into one. An event value on one input
     ///     goes to the stream from this call.
     /// </summary>
     /// <typeparam name="T">The type of the stream.</typeparam>
-    /// <param name="s">The stream.</param>
-    /// <param name="s2">The stream to merge this stream with.</param>
+    /// <param name="stream">The stream.</param>
+    /// <param name="stream2">The stream to merge this stream with.</param>
     /// <param name="f">
     ///     Function to put the values together. It can make FRP logic or use
     ///     <see cref="CellExtensionMethods.Sample{T}" />. Apart from this the function
@@ -1603,17 +1603,17 @@ public static class StreamExtensionMethods
     /// </param>
     /// <returns>
     ///     A stream which is the combination of event values from this stream and
-    ///     stream <paramref name="s2" />.
+    ///     stream <paramref name="stream2" />.
     /// </returns>
     /// <remarks>
     ///     The events are simultaneous when one event from this stream and one event
-    ///     from <paramref name="s2" /> occur in the same transaction. The given
+    ///     from <paramref name="stream2" /> occur in the same transaction. The given
     ///     function then puts the two together into one. Thus, the stream from this
     ///     call always has one event or none in each transaction. The event from this
     ///     stream goes to the left input of that function. The event from
-    ///     <paramref name="s2" /> goes to the right.
+    ///     <paramref name="stream2" /> goes to the right.
     /// </remarks>
-    public static Stream<T> Merge<T>(this Stream<T> s, Stream<T> s2, Func<T, T, T> f) => s.MergeImpl(s: s2, f: f);
+    public static Stream<T> Merge<T>(this Stream<T> stream, Stream<T> stream2, Func<T, T, T> f) => stream.MergeImpl(s: stream2, f: f);
 
     /// <summary>
     ///     Merges this stream with a stream of a different type. The stream from this
@@ -1621,8 +1621,8 @@ public static class StreamExtensionMethods
     /// </summary>
     /// <typeparam name="T">The type of this stream.</typeparam>
     /// <typeparam name="T2">The type of the second stream.</typeparam>
-    /// <param name="s">The stream.</param>
-    /// <param name="s2">The second stream to merge with this one.</param>
+    /// <param name="stream">The stream.</param>
+    /// <param name="stream2">The second stream to merge with this one.</param>
     /// <returns>
     ///     A stream of tuples with one element for each of the two streams, in the
     ///     sequence of the parameters. An element has the value of its stream if that
@@ -1633,8 +1633,8 @@ public static class StreamExtensionMethods
     ///     the other inputs. Thus, the sequence of the parameters changes only the
     ///     sequence of the elements.
     /// </remarks>
-    public static Stream<(Maybe<T>, Maybe<T2>)> Merge<T, T2>(this Stream<T> s, Stream<T2> s2) =>
-        s.MergeMaybesImpl(s2: s2, f: static (m1, m2) => (ToMaybe(m1), ToMaybe(m2)));
+    public static Stream<(Maybe<T>, Maybe<T2>)> Merge<T, T2>(this Stream<T> stream, Stream<T2> stream2) =>
+        stream.MergeMaybesImpl(s2: stream2, f: static (m1, m2) => (ToMaybe(m1), ToMaybe(m2)));
 
     /// <summary>
     ///     Merges this stream with two streams of other types. The stream from this
@@ -1644,8 +1644,8 @@ public static class StreamExtensionMethods
     /// <typeparam name="T">The type of this stream.</typeparam>
     /// <typeparam name="T2">The type of the second stream.</typeparam>
     /// <typeparam name="T3">The type of the third stream.</typeparam>
-    /// <param name="s">The stream.</param>
-    /// <param name="s2">The second stream to merge with this one.</param>
+    /// <param name="stream">The stream.</param>
+    /// <param name="stream2">The second stream to merge with this one.</param>
     /// <param name="s3">The third stream to merge with this one.</param>
     /// <returns>
     ///     A stream of tuples with one element for each of the three streams, in the
@@ -1658,11 +1658,11 @@ public static class StreamExtensionMethods
     ///     sequence of the elements.
     /// </remarks>
     public static Stream<(Maybe<T>, Maybe<T2>, Maybe<T3>)> Merge<T, T2, T3>(
-        this Stream<T> s,
-        Stream<T2> s2,
+        this Stream<T> stream,
+        Stream<T2> stream2,
         Stream<T3> s3) =>
-        s.MergeMaybesImpl(
-            s2: s2,
+        stream.MergeMaybesImpl(
+            s2: stream2,
             s3: s3,
             f: static (m1, m2, m3) => (ToMaybe(m1), ToMaybe(m2), ToMaybe(m3)));
 
@@ -1675,8 +1675,8 @@ public static class StreamExtensionMethods
     /// <typeparam name="T2">The type of the second stream.</typeparam>
     /// <typeparam name="T3">The type of the third stream.</typeparam>
     /// <typeparam name="T4">The type of the fourth stream.</typeparam>
-    /// <param name="s">The stream.</param>
-    /// <param name="s2">The second stream to merge with this one.</param>
+    /// <param name="stream">The stream.</param>
+    /// <param name="stream2">The second stream to merge with this one.</param>
     /// <param name="s3">The third stream to merge with this one.</param>
     /// <param name="s4">The fourth stream to merge with this one.</param>
     /// <returns>
@@ -1690,12 +1690,12 @@ public static class StreamExtensionMethods
     ///     sequence of the elements.
     /// </remarks>
     public static Stream<(Maybe<T>, Maybe<T2>, Maybe<T3>, Maybe<T4>)> Merge<T, T2, T3, T4>(
-        this Stream<T> s,
-        Stream<T2> s2,
+        this Stream<T> stream,
+        Stream<T2> stream2,
         Stream<T3> s3,
         Stream<T4> s4) =>
-        s.MergeMaybesImpl(
-            s2: s2,
+        stream.MergeMaybesImpl(
+            s2: stream2,
             s3: s3,
             s4: s4,
             f: static (m1, m2, m3, m4) => (ToMaybe(m1), ToMaybe(m2), ToMaybe(m3), ToMaybe(m4)));
@@ -1710,8 +1710,8 @@ public static class StreamExtensionMethods
     /// <typeparam name="T3">The type of the third stream.</typeparam>
     /// <typeparam name="T4">The type of the fourth stream.</typeparam>
     /// <typeparam name="T5">The type of the fifth stream.</typeparam>
-    /// <param name="s">The stream.</param>
-    /// <param name="s2">The second stream to merge with this one.</param>
+    /// <param name="stream">The stream.</param>
+    /// <param name="stream2">The second stream to merge with this one.</param>
     /// <param name="s3">The third stream to merge with this one.</param>
     /// <param name="s4">The fourth stream to merge with this one.</param>
     /// <param name="s5">The fifth stream to merge with this one.</param>
@@ -1726,13 +1726,13 @@ public static class StreamExtensionMethods
     ///     sequence of the elements.
     /// </remarks>
     public static Stream<(Maybe<T>, Maybe<T2>, Maybe<T3>, Maybe<T4>, Maybe<T5>)> Merge<T, T2, T3, T4, T5>(
-        this Stream<T> s,
-        Stream<T2> s2,
+        this Stream<T> stream,
+        Stream<T2> stream2,
         Stream<T3> s3,
         Stream<T4> s4,
         Stream<T5> s5) =>
-        s.MergeMaybesImpl(
-            s2: s2,
+        stream.MergeMaybesImpl(
+            s2: stream2,
             s3: s3,
             s4: s4,
             s5: s5,
@@ -1750,8 +1750,8 @@ public static class StreamExtensionMethods
     /// <typeparam name="T4">The type of the fourth stream.</typeparam>
     /// <typeparam name="T5">The type of the fifth stream.</typeparam>
     /// <typeparam name="T6">The type of the sixth stream.</typeparam>
-    /// <param name="s">The stream.</param>
-    /// <param name="s2">The second stream to merge with this one.</param>
+    /// <param name="stream">The stream.</param>
+    /// <param name="stream2">The second stream to merge with this one.</param>
     /// <param name="s3">The third stream to merge with this one.</param>
     /// <param name="s4">The fourth stream to merge with this one.</param>
     /// <param name="s5">The fifth stream to merge with this one.</param>
@@ -1768,14 +1768,14 @@ public static class StreamExtensionMethods
     /// </remarks>
     public static Stream<(Maybe<T>, Maybe<T2>, Maybe<T3>, Maybe<T4>, Maybe<T5>, Maybe<T6>)>
         Merge<T, T2, T3, T4, T5, T6>(
-            this Stream<T> s,
-            Stream<T2> s2,
+            this Stream<T> stream,
+            Stream<T2> stream2,
             Stream<T3> s3,
             Stream<T4> s4,
             Stream<T5> s5,
             Stream<T6> s6) =>
-        s.MergeMaybesImpl(
-            s2: s2,
+        stream.MergeMaybesImpl(
+            s2: stream2,
             s3: s3,
             s4: s4,
             s5: s5,
@@ -1795,8 +1795,8 @@ public static class StreamExtensionMethods
     /// <typeparam name="T5">The type of the fifth stream.</typeparam>
     /// <typeparam name="T6">The type of the sixth stream.</typeparam>
     /// <typeparam name="T7">The type of the seventh stream.</typeparam>
-    /// <param name="s">The stream.</param>
-    /// <param name="s2">The second stream to merge with this one.</param>
+    /// <param name="stream">The stream.</param>
+    /// <param name="stream2">The second stream to merge with this one.</param>
     /// <param name="s3">The third stream to merge with this one.</param>
     /// <param name="s4">The fourth stream to merge with this one.</param>
     /// <param name="s5">The fifth stream to merge with this one.</param>
@@ -1814,15 +1814,15 @@ public static class StreamExtensionMethods
     /// </remarks>
     public static Stream<(Maybe<T>, Maybe<T2>, Maybe<T3>, Maybe<T4>, Maybe<T5>, Maybe<T6>, Maybe<T7>)>
         Merge<T, T2, T3, T4, T5, T6, T7>(
-            this Stream<T> s,
-            Stream<T2> s2,
+            this Stream<T> stream,
+            Stream<T2> stream2,
             Stream<T3> s3,
             Stream<T4> s4,
             Stream<T5> s5,
             Stream<T6> s6,
             Stream<T7> s7) =>
-        s.MergeMaybesImpl(
-            s2: s2,
+        stream.MergeMaybesImpl(
+            s2: stream2,
             s3: s3,
             s4: s4,
             s5: s5,
@@ -1844,8 +1844,8 @@ public static class StreamExtensionMethods
     /// <typeparam name="T6">The type of the sixth stream.</typeparam>
     /// <typeparam name="T7">The type of the seventh stream.</typeparam>
     /// <typeparam name="T8">The type of the eighth stream.</typeparam>
-    /// <param name="s">The stream.</param>
-    /// <param name="s2">The second stream to merge with this one.</param>
+    /// <param name="stream">The stream.</param>
+    /// <param name="stream2">The second stream to merge with this one.</param>
     /// <param name="s3">The third stream to merge with this one.</param>
     /// <param name="s4">The fourth stream to merge with this one.</param>
     /// <param name="s5">The fifth stream to merge with this one.</param>
@@ -1864,16 +1864,16 @@ public static class StreamExtensionMethods
     /// </remarks>
     public static Stream<(Maybe<T>, Maybe<T2>, Maybe<T3>, Maybe<T4>, Maybe<T5>, Maybe<T6>, Maybe<T7>, Maybe<T8>)>
         Merge<T, T2, T3, T4, T5, T6, T7, T8>(
-            this Stream<T> s,
-            Stream<T2> s2,
+            this Stream<T> stream,
+            Stream<T2> stream2,
             Stream<T3> s3,
             Stream<T4> s4,
             Stream<T5> s5,
             Stream<T6> s6,
             Stream<T7> s7,
             Stream<T8> s8) =>
-        s.MergeMaybesImpl(
-            s2: s2,
+        stream.MergeMaybesImpl(
+            s2: stream2,
             s3: s3,
             s4: s4,
             s5: s5,
@@ -1908,13 +1908,13 @@ public static class StreamExtensionMethods
     ///     <code>true</code>.
     /// </summary>
     /// <typeparam name="T">The type of the stream.</typeparam>
-    /// <param name="s">The stream.</param>
+    /// <param name="stream">The stream.</param>
     /// <param name="predicate">The predicate used to filter the stream.</param>
     /// <returns>
     ///     A stream that only outputs events for which the predicate returns
     ///     <code>true</code>.
     /// </returns>
-    public static Stream<T> Filter<T>(this Stream<T> s, Func<T, bool> predicate) => s.FilterImpl(predicate);
+    public static Stream<T> Filter<T>(this Stream<T> stream, Func<T, bool> predicate) => stream.FilterImpl(predicate);
 
     /// <summary>
     ///     Return a stream that only outputs events from the input stream when the
@@ -1922,14 +1922,14 @@ public static class StreamExtensionMethods
     ///     <code>true</code>.
     /// </summary>
     /// <typeparam name="T">The type of the stream.</typeparam>
-    /// <param name="s">The stream.</param>
-    /// <param name="c">The cell that acts as a gate.</param>
+    /// <param name="stream">The stream.</param>
+    /// <param name="cell">The cell that acts as a gate.</param>
     /// <returns>
     ///     A stream that only outputs events from the input stream when the specified
     ///     cell's value is
     ///     <code>true</code>.
     /// </returns>
-    public static Stream<T> Gate<T>(this Stream<T> s, Cell<bool> c) => s.GateImpl(c);
+    public static Stream<T> Gate<T>(this Stream<T> stream, Cell<bool> cell) => stream.GateImpl(cell);
 
     /// <summary>
     ///     Return a stream that only outputs events from the input stream when the
@@ -1938,33 +1938,33 @@ public static class StreamExtensionMethods
     ///     .
     /// </summary>
     /// <typeparam name="T">The type of the stream.</typeparam>
-    /// <param name="s">The stream.</param>
-    /// <param name="b">The behavior that acts as a gate.</param>
+    /// <param name="stream">The stream.</param>
+    /// <param name="behavior">The behavior that acts as a gate.</param>
     /// <returns>
     ///     A stream that only outputs events from the input stream when the specified
     ///     behavior's value is
     ///     <code>true</code>.
     /// </returns>
-    public static Stream<T> Gate<T>(this Stream<T> s, Behavior<bool> b) => s.GateImpl(b);
+    public static Stream<T> Gate<T>(this Stream<T> stream, Behavior<bool> behavior) => stream.GateImpl(behavior);
 
     /// <summary>
     ///     Return a stream that sends only the events whose value is different from
     ///     the last value that it sent.
     /// </summary>
     /// <typeparam name="T">The type of the stream.</typeparam>
-    /// <param name="s">The stream.</param>
+    /// <param name="stream">The stream.</param>
     /// <returns>
     ///     A stream that sends only the events whose value is different from the
     ///     last value that it sent.
     /// </returns>
-    public static Stream<T> Calm<T>(this Stream<T> s) => s.CalmImpl(EqualityComparer<T>.Default.Equals);
+    public static Stream<T> Calm<T>(this Stream<T> stream) => stream.CalmImpl(EqualityComparer<T>.Default.Equals);
 
     /// <summary>
     ///     Return a stream that sends only the events whose value is different from
     ///     the last value that it sent.
     /// </summary>
     /// <typeparam name="T">The type of the stream.</typeparam>
-    /// <param name="s">The stream.</param>
+    /// <param name="stream">The stream.</param>
     /// <param name="comparer">
     ///     The equality comparer that gives true when two items are
     ///     equal.
@@ -1973,20 +1973,20 @@ public static class StreamExtensionMethods
     ///     A stream that sends only the events whose value is different from the
     ///     last value that it sent.
     /// </returns>
-    public static Stream<T> Calm<T>(this Stream<T> s, IEqualityComparer<T> comparer) => s.CalmImpl(comparer.Equals);
+    public static Stream<T> Calm<T>(this Stream<T> stream, IEqualityComparer<T> comparer) => stream.CalmImpl(comparer.Equals);
 
     /// <summary>
     ///     Return a stream that sends only the events whose value is different from
     ///     the last value that it sent.
     /// </summary>
     /// <typeparam name="T">The type of the stream.</typeparam>
-    /// <param name="s">The stream.</param>
+    /// <param name="stream">The stream.</param>
     /// <param name="areEqual">The function that gives true when two items are equal.</param>
     /// <returns>
     ///     A stream that sends only the events whose value is different from the
     ///     last value that it sent.
     /// </returns>
-    public static Stream<T> Calm<T>(this Stream<T> s, Func<T, T, bool> areEqual) => s.CalmImpl(areEqual);
+    public static Stream<T> Calm<T>(this Stream<T> stream, Func<T, T, bool> areEqual) => stream.CalmImpl(areEqual);
 
     /// <summary>
     ///     Transform a stream with a generalized state loop (a Mealy machine). This
@@ -1996,7 +1996,7 @@ public static class StreamExtensionMethods
     /// <typeparam name="T">The type of the stream.</typeparam>
     /// <typeparam name="TState">The type of the state of the Mealy machine.</typeparam>
     /// <typeparam name="TReturn">The type of the return value.</typeparam>
-    /// <param name="s">The stream.</param>
+    /// <param name="stream">The stream.</param>
     /// <param name="initialState">The initial state of the Mealy machine.</param>
     /// <param name="f">
     ///     Function to apply to update the state.  It can make FRP logic or use
@@ -2010,10 +2010,10 @@ public static class StreamExtensionMethods
     ///     machine.
     /// </returns>
     public static Stream<TReturn> Collect<T, TState, TReturn>(
-        this Stream<T> s,
+        this Stream<T> stream,
         TState initialState,
         Func<T, TState, (TReturn ReturnValue, TState State)> f) =>
-        s.CollectImpl(initialState: initialState, f: f);
+        stream.CollectImpl(initialState: initialState, f: f);
 
     /// <summary>
     ///     Transform a stream with a generalized state loop (a Mealy machine) using a
@@ -2024,7 +2024,7 @@ public static class StreamExtensionMethods
     /// <typeparam name="T">The type of the stream.</typeparam>
     /// <typeparam name="TState">The type of the state of the Mealy machine.</typeparam>
     /// <typeparam name="TReturn">The type of the return value.</typeparam>
-    /// <param name="s">The stream.</param>
+    /// <param name="stream">The stream.</param>
     /// <param name="initialState">
     ///     The lazily evaluated initial state of the Mealy
     ///     machine.
@@ -2041,10 +2041,10 @@ public static class StreamExtensionMethods
     ///     machine.
     /// </returns>
     public static Stream<TReturn> CollectLazy<T, TState, TReturn>(
-        this Stream<T> s,
+        this Stream<T> stream,
         LazySample<TState> initialState,
         Func<T, TState, (TReturn ReturnValue, TState State)> f) =>
-        s.CollectLazyImpl(initialState: initialState, f: f);
+        stream.CollectLazyImpl(initialState: initialState, f: f);
 
     /// <summary>
     ///     Accumulate on this stream, outputting the new state each time an event
@@ -2052,7 +2052,7 @@ public static class StreamExtensionMethods
     /// </summary>
     /// <typeparam name="T">The type of the stream.</typeparam>
     /// <typeparam name="TReturn">The type of the accumulated state.</typeparam>
-    /// <param name="s">The stream.</param>
+    /// <param name="stream">The stream.</param>
     /// <param name="initialState">The initial state.</param>
     /// <param name="f">
     ///     Function to apply to update the state.  It can make FRP logic or use
@@ -2063,10 +2063,10 @@ public static class StreamExtensionMethods
     /// </param>
     /// <returns>A cell holding the accumulated state of this stream.</returns>
     public static Cell<TReturn> Accum<T, TReturn>(
-        this Stream<T> s,
+        this Stream<T> stream,
         TReturn initialState,
         Func<T, TReturn, TReturn> f) =>
-        s.AccumImpl(initialState: initialState, f: f);
+        stream.AccumImpl(initialState: initialState, f: f);
 
     /// <summary>
     ///     Accumulate on this stream, outputting the new state each time an event
@@ -2074,7 +2074,7 @@ public static class StreamExtensionMethods
     /// </summary>
     /// <typeparam name="T">The type of the stream.</typeparam>
     /// <typeparam name="TReturn">The type of the accumulated state.</typeparam>
-    /// <param name="s">The stream.</param>
+    /// <param name="stream">The stream.</param>
     /// <param name="initialState">The lazily evaluated initial state.</param>
     /// <param name="f">
     ///     Function to apply to update the state.  It can make FRP logic or use
@@ -2085,39 +2085,39 @@ public static class StreamExtensionMethods
     /// </param>
     /// <returns>A cell holding the accumulated state of this stream.</returns>
     public static Cell<TReturn> AccumLazy<T, TReturn>(
-        this Stream<T> s,
+        this Stream<T> stream,
         LazySample<TReturn> initialState,
         Func<T, TReturn, TReturn> f) =>
-        s.AccumLazyImpl(initialState: initialState, f: f);
+        stream.AccumLazyImpl(initialState: initialState, f: f);
 
     /// <summary>
     ///     Return a stream that outputs only one value: the next event of the input
     ///     stream starting from the transaction of this call.
     /// </summary>
     /// <typeparam name="T">The type of the stream.</typeparam>
-    /// <param name="s">The stream.</param>
+    /// <param name="stream">The stream.</param>
     /// <returns>
     ///     A stream that outputs only one value: the next event of the input stream
     ///     starting from the transaction of this call.
     /// </returns>
-    public static Stream<T> Once<T>(this Stream<T> s) => s.OnceImpl();
+    public static Stream<T> Once<T>(this Stream<T> stream) => stream.OnceImpl();
 
     /// <summary>
     ///     Merges a collection of streams and drops the value of the stream earlier in
     ///     the collection when they are simultaneous.
     /// </summary>
-    /// <param name="s">The collection of streams to merge.</param>
+    /// <param name="streams">The collection of streams to merge.</param>
     /// <returns>
     ///     A stream from a merge of the collection of streams. It drops the value of
     ///     the stream earlier in the collection when the two are simultaneous.
     /// </returns>
-    public static Stream<T> OrElse<T>(this IEnumerable<Stream<T>> s) => s.OrElseImpl<T, Stream<T>>();
+    public static Stream<T> OrElse<T>(this IEnumerable<Stream<T>> streams) => streams.OrElseImpl<T, Stream<T>>();
 
     /// <summary>
     ///     Merges a collection of streams of the same type into one. An event on each
     ///     input goes to the stream from this call.
     /// </summary>
-    /// <param name="s">The collection of streams to merge.</param>
+    /// <param name="streams">The collection of streams to merge.</param>
     /// <param name="f">
     ///     Function to put the values together. It can make FRP logic or use
     ///     <see cref="CellExtensionMethods.Sample{T}" />. Apart from this the function
@@ -2125,7 +2125,7 @@ public static class StreamExtensionMethods
     /// </param>
     /// <returns>
     ///     A stream which is the combination of event values from the collection of
-    ///     streams <paramref name="s" />.
+    ///     streams <paramref name="streams" />.
     /// </returns>
     /// <remarks>
     ///     The events are simultaneous when more than one stream has an event in the
@@ -2135,26 +2135,26 @@ public static class StreamExtensionMethods
     ///     the left input of that function. The event from the stream after it goes to
     ///     the right.
     /// </remarks>
-    public static Stream<T> Merge<T>(this IEnumerable<Stream<T>> s, Func<T, T, T> f) => s.MergeImpl(f);
+    public static Stream<T> Merge<T>(this IEnumerable<Stream<T>> streams, Func<T, T, T> f) => streams.MergeImpl(f);
 
     /// <summary>
     ///     Return a stream that only outputs events that have values, removing the
     ///     <see cref="Maybe{T}" /> wrapper, and discarding <see cref="Maybe.None" />
     ///     values.
     /// </summary>
-    /// <param name="s">The stream of <see cref="Maybe{T}" /> values to filter.</param>
+    /// <param name="stream">The stream of <see cref="Maybe{T}" /> values to filter.</param>
     /// <returns>
     ///     A stream that only outputs events that have values, removing the
     ///     <see cref="Maybe{T}" /> wrapper, and discarding <see cref="Maybe.None" />
     ///     values.
     /// </returns>
-    public static Stream<T> FilterSome<T>(this Stream<Maybe<T>> s) => s.ChooseInternal(ToMaybeInternal);
+    public static Stream<T> FilterSome<T>(this Stream<Maybe<T>> stream) => stream.ChooseInternal(ToMaybeInternal);
 
     /// <summary>
     ///     Transform the stream values with a function which can give no value, and
     ///     fire only the values it gives.
     /// </summary>
-    /// <param name="s">The stream to transform.</param>
+    /// <param name="stream">The stream to transform.</param>
     /// <param name="f">
     ///     Function to apply to each value. It can make FRP logic or use
     ///     <see cref="CellExtensionMethods.Sample{T}" />. Apart from this the function
@@ -2164,7 +2164,7 @@ public static class StreamExtensionMethods
     /// <typeparam name="TResult">The type of the values fired by the returned stream.</typeparam>
     /// <returns>
     ///     A stream that fires the value from <paramref name="f" />, for each firing
-    ///     of <paramref name="s" /> that gives one. It does not fire for the other
+    ///     of <paramref name="stream" /> that gives one. It does not fire for the other
     ///     firings.
     /// </returns>
     /// <remarks>
@@ -2173,8 +2173,8 @@ public static class StreamExtensionMethods
     ///     parse, a lookup, and a narrower type. This is <c>s.Map(f).FilterSome()</c>,
     ///     with the same transaction semantics.
     /// </remarks>
-    public static Stream<TResult> Choose<T, TResult>(this Stream<T> s, Func<T, Maybe<TResult>> f) =>
-        s.ChooseInternal<T, TResult>(value => ToMaybeInternal(f(value)));
+    public static Stream<TResult> Choose<T, TResult>(this Stream<T> stream, Func<T, Maybe<TResult>> f) =>
+        stream.ChooseInternal<T, TResult>(value => ToMaybeInternal(f(value)));
 
     /// <summary>
     ///     Fires the last value after a time with no other value. Each firing moves
@@ -2186,7 +2186,7 @@ public static class StreamExtensionMethods
     ///     The type that the timer system uses for a point in
     ///     time.
     /// </typeparam>
-    /// <param name="s">The stream to debounce.</param>
+    /// <param name="stream">The stream to debounce.</param>
     /// <param name="timers">The timer system that gives the clock and the alarms.</param>
     /// <param name="deadline">
     ///     The time to fire at, from the time of a firing. For a
@@ -2194,7 +2194,7 @@ public static class StreamExtensionMethods
     ///     <c>static now =&gt; now.AddMilliseconds(300)</c>.
     /// </param>
     /// <returns>
-    ///     A stream that fires the last value of <paramref name="s" />, one time,
+    ///     A stream that fires the last value of <paramref name="stream" />, one time,
     ///     after a time with no other value.
     /// </returns>
     /// <remarks>
@@ -2222,11 +2222,11 @@ public static class StreamExtensionMethods
     ///     </para>
     /// </remarks>
     public static Stream<T> Debounce<T, TTime>(
-        this Stream<T> s,
+        this Stream<T> stream,
         ITimerSystem<TTime> timers,
         Func<TTime, TTime> deadline)
         where TTime : IComparable<TTime> =>
-        s.DebounceImpl(
+        stream.DebounceImpl(
             time: timers.Time,
             at: timers.At,
             arm: now => Maybe.Some(deadline(now)),

@@ -54,7 +54,7 @@
         <Compile Include="StreamExtensionMethods.cs"/>
         <Compile Include="StreamSinkExtensionMethods.cs"/>
         <Compile Include="Transaction.cs"/>
-        <Compile Include="Time\ITimer.cs"/>
+        <Compile Include="Time\ITimerHandle.cs"/>
         <Compile Include="Time\ITimerSystem.cs"/>
         <Compile Include="Time\ITimerSystemImplementation.cs"/>
         <Compile Include="Time\SecondsTimerSystem.cs"/>

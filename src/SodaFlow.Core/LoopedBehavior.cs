@@ -35,5 +35,5 @@ public class LoopedBehavior<T> : Behavior<T>
     internal override T SampleNoTransaction() =>
         this.streamLoop.IsAssigned
             ? base.SampleNoTransaction()
-            : throw new InvalidOperationException("LoopedBehavior was sampled before it was looped.");
+            : throw new InvalidOperationException("LoopedBehavior was sampled before it was looped. Inside the loop, use SampleLazy, which gives the value after the loop closes.");
 }

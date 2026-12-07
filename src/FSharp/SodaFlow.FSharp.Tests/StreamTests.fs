@@ -149,7 +149,7 @@ type ``Stream Tests``() =
 
             do!
                 actual
-                |> assertExceptionExists (fun e -> Expect.Equal("Send may not be called inside a callback.", e.Message))
+                |> assertExceptionExists (fun e -> Expect.Equal("Send may not be called inside a callback, such as a listener or the function of Map. To send from there, call Transaction.Post (Transaction.post in F#), which sends after this transaction, or compute the value in the graph.", e.Message))
         }
 
     [<Test>]
@@ -169,7 +169,7 @@ type ``Stream Tests``() =
 
             do!
                 actual
-                |> assertExceptionExists (fun e -> Expect.Equal("Send may not be called inside a callback.", e.Message))
+                |> assertExceptionExists (fun e -> Expect.Equal("Send may not be called inside a callback, such as a listener or the function of Map. To send from there, call Transaction.Post (Transaction.post in F#), which sends after this transaction, or compute the value in the graph.", e.Message))
         }
 
     [<Test>]
@@ -187,7 +187,7 @@ type ``Stream Tests``() =
 
             do!
                 actual
-                |> assertExceptionExists (fun e -> Expect.Equal("Send may not be called inside a callback.", e.Message))
+                |> assertExceptionExists (fun e -> Expect.Equal("Send may not be called inside a callback, such as a listener or the function of Map. To send from there, call Transaction.Post (Transaction.post in F#), which sends after this transaction, or compute the value in the graph.", e.Message))
         }
 
     [<Test>]
@@ -206,7 +206,7 @@ type ``Stream Tests``() =
 
             do!
                 actual
-                |> assertExceptionExists (fun e -> Expect.Equal("Send may not be called inside a callback.", e.Message))
+                |> assertExceptionExists (fun e -> Expect.Equal("Send may not be called inside a callback, such as a listener or the function of Map. To send from there, call Transaction.Post (Transaction.post in F#), which sends after this transaction, or compute the value in the graph.", e.Message))
         }
 
     [<Test>]
@@ -225,7 +225,7 @@ type ``Stream Tests``() =
 
             do!
                 actual
-                |> assertExceptionExists (fun e -> Expect.Equal("Send may not be called inside a callback.", e.Message))
+                |> assertExceptionExists (fun e -> Expect.Equal("Send may not be called inside a callback, such as a listener or the function of Map. To send from there, call Transaction.Post (Transaction.post in F#), which sends after this transaction, or compute the value in the graph.", e.Message))
         }
 
     [<Test>]

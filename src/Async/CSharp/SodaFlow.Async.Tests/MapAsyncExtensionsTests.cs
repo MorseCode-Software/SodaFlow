@@ -2,6 +2,7 @@ using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Threading.Tasks;
 using SodaFlow.Functional;
@@ -68,6 +69,62 @@ public sealed class MapAsyncExtensionsTests
         await Assert.That(report.InnerException).IsSameReferenceAs(listenerError);
         await Assert.That(report.UndeliveredError).IsEqualTo(Maybe<Exception>.None);
 
+        status.Dispose();
+    }
+
+    // A listener on Items throws while the item leaves Items. Thus, the two transactions of the end fail,
+    // and the item stays in Items.
+    [Test]
+    public async Task Execute_BothTransactionsOfTheEndFail_FailsWithAMapAsyncEndNotRecordedException()
+    {
+        StreamSink<int> sourceStreamSink = Stream.CreateSink<int>();
+        StreamSink<int> resultsStreamSink = Stream.CreateSink<int>();
+        StreamSink<Exception> errorsStreamSink = Stream.CreateSink<Exception>();
+        ControlledOperation<int, int> operation = new();
+        ConcurrentQueue<Exception> reported = new();
+        ConcurrentQueue<Exception> unhandled = new();
+        StrongBox<bool> failing = new(false);
+
+        AsyncMapStatus<int, int> status =
+            sourceStreamSink.MapAsync(
+                results: resultsStreamSink,
+                errors: errorsStreamSink,
+                handleException: unhandled.Enqueue,
+                operation: operation.Operation,
+                strategy: AsyncConcurrencyStrategy.Queue());
+
+        using IListener errorsListener = errorsStreamSink.Listen(reported.Enqueue);
+
+        using IListener itemsListener =
+            status.Items.Updates()
+                .Listen(items =>
+                {
+                    if (Volatile.Read(ref failing.Value) && items.Count == 0)
+                    {
+                        throw new InvalidOperationException("items listener");
+                    }
+                });
+
+        Task<int> task = status.Execute(1);
+        TestUtil.WaitUntil(() => operation.HasStarted(1));
+
+        Volatile.Write(location: ref failing.Value, value: true);
+        operation.Release(input: 1, result: 10);
+
+        // The pipeline fails the task before it sends the report to the errors.
+        TestUtil.WaitUntil(() => task.IsCompleted && !reported.IsEmpty);
+
+        await Assert.That(task.Exception?.InnerException).IsTypeOf<MapAsyncEndNotRecordedException>();
+
+        MapAsyncEndNotRecordedException notRecorded =
+            task.Exception?.InnerException as MapAsyncEndNotRecordedException ??
+            throw new InvalidOperationException("The task has no MapAsyncEndNotRecordedException.");
+
+        await Assert.That(notRecorded.Report).IsSameReferenceAs(reported.Single());
+        await Assert.That(notRecorded.InnerException).IsSameReferenceAs(notRecorded.Report);
+        await Assert.That(Transaction.Run(status.Items.Sample).Count).IsEqualTo(1);
+
+        Volatile.Write(location: ref failing.Value, value: false);
         status.Dispose();
     }
 
@@ -1770,7 +1827,7 @@ public sealed class MapAsyncExtensionsTests
             Transaction.Run(() =>
                 results
                     .Snapshot(
-                        c: tracked,
+                        cell: tracked,
                         f: static (r, items) => r + " with queue of " + items.Count)
                     .Listen(seen.Add));
 

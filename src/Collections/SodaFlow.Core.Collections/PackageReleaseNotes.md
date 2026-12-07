@@ -1,11 +1,15 @@
 3.0.0
 
-Requires SodaFlow.Core 6.x, which ships in the same release. The major version is for that move: a consumer
-that moves to this version moves to that SodaFlow.Core, whose SampleLazy and HoldLazy changed shape. In that
-release, a per-key cell made during a transaction that then fails no longer keeps an item from the snapshot the
-failure discarded, which the cache of per-key cells made visible: the cell stayed cached, and each later reader saw
-the phantom item until that key changed again. The seed of the root snapshot now builds its state inside the function
-that SodaFlow can run again after such a failure.
+Requires SodaFlow.Core 6.x, which ships in the same release.
+
+Upgrading from an earlier major version: https://morsecode-software.github.io/SodaFlow/docs/upgrading.html lists each
+change to make, for this package and the others.
+
+The major version is for that move: a consumer that moves to this version moves to that SodaFlow.Core, whose SampleLazy
+and HoldLazy changed shape. In that release, a per-key cell made during a transaction that then fails no longer keeps an
+item from the snapshot the failure discarded, which the cache of per-key cells made visible: the cell stayed cached, and
+each later reader saw the phantom item until that key changed again. The seed of the root snapshot now builds its state
+inside the function that SodaFlow can run again after such a failure.
 
 BREAKING: an order that is given no comparer compares a string by ordinal, with StringComparer.Ordinal, where it used
 Comparer<string>.Default, which reads the culture of the calling thread at each call. This holds for the sort value and
@@ -25,10 +29,14 @@ that throws no longer fails the edit that evicted the object: the edit commits, 
 the exception comes out of the call that opened the transaction. At a disposal the callbacks also run after the
 transaction of the disposal, where they ran inside it and a send from one joined it.
 
-Fixed: a disposal of a projection whose eviction callback throws releases every object once and leaves the projection
-released. Before, the throw left every object in the cache, the projection ran again at the next change of the keys,
-and a second disposal called the callback again for the first objects. The exception comes out of Dispose after the
-last callback, and two or more come out in an AggregateException.
+BREAKING: an order by a value that is given no key comparer breaks a tie by arrival, where it compared the two keys
+with the default comparer of the key type. This holds for KeyOrder.By, ByDescending, ByIdentity, and
+ByIdentityDescending with one argument, and for each order that ThenBy makes from one of them. Two keys with equal sort
+values stay in the sequence of their arrival, in each direction, as a stable sort keeps them, and a key that an edit
+removes and then adds is a new arrival. Such an order compares no two keys, thus the type of the keys needs no order.
+Before, a key type that implements no comparison threw at the first tie of two sort values, in the transaction of an
+edit. The order of tied keys changes for code that relied on key order: give such an order a keyComparer, which keeps
+the key as the last level.
 
 BREAKING: Take(int) and Slice(int, int) throw ArgumentOutOfRangeException for a negative count or offset, where before
 they clamped it to zero and gave an empty or shifted view with nothing to show for the error. A negative constant is
@@ -44,6 +52,27 @@ re-key, as before. For the same reason, two updates of one key now throw when th
 keys one, as "a" and "A" are under StringComparer.OrdinalIgnoreCase; before, they composed in the order of the merge.
 The check for two adds comes before the check for a key already in the store, so a remove and two adds of a key in the
 store now report the two adds and not that the key already exists.
+
+BREAKING: ReactiveCollection.Create, the form that takes the key from the identity, names its initial contents
+initialItems, as the selector form does, where it named them initialEntries. A call that gives the argument by name must
+use initialItems.
+
+BREAKING: Item<TIdentity, TState> is a sealed record. Two items are equal when their identities and their states are
+equal, each with its default equality comparer, where before each item equaled only itself. ToString shows the two
+parts, and Deconstruct gives them. Thus, ItemCell(key).Calm() skips an edit that leaves the item equal. Code that keeps
+items in a set or a dictionary, or that compares them, now compares their parts.
+
+Added: KeyOrder.By and KeyOrder.ByIdentity with a selector, a sortComparer, and a direction, and no keyComparer. They
+break a tie by arrival.
+
+Changed: KeyOrder.ByKey and ByKeyDescending with no comparer throw InvalidOperationException at the call for a key type
+that implements neither IComparable<TKey> nor IComparable, and the message names the type. Before, the default
+comparer threw at the first comparison of two keys, in the transaction that built the view or edited it.
+
+Fixed: a disposal of a projection whose eviction callback throws releases every object once and leaves the projection
+released. Before, the throw left every object in the cache, the projection ran again at the next change of the keys,
+and a second disposal called the callback again for the first objects. The exception comes out of Dispose after the
+last callback, and two or more come out in an AggregateException.
 
 Fixed: under a key comparer that makes several spellings one key, such as StringComparer.OrdinalIgnoreCase, an update or
 a removal that named a key in a spelling other than the one its item arrived with carried the spelling of the edit. The
@@ -77,10 +106,10 @@ with its own node chain and subscription; both were correct, but the sharing the
 the spellings. One key now gives one cell, on the collection and on each view of it.
 
 Added: ReactiveCollection.Create, the form that takes the key from an identity that implements IIdentity<TKey>, has an
-overload with an IEqualityComparer<TKey> before the initial entries. The selector forms already had one; the identity
+overload with an IEqualityComparer<TKey> before the initial items. The selector forms already had one; the identity
 form had the default comparer only, so an identity that carries its own key forced strict equality on it.
 
-Added: the same identity form has two overloads that take the initial entries as a Cell<IEnumerable<Item<TIdentity,
+Added: the same identity form has two overloads that take the initial items as a Cell<IEnumerable<Item<TIdentity,
 TState>>>, with and without a comparer, as the selector form already did. The transaction that builds the collection
 samples the cell at its close.
 
@@ -197,6 +226,16 @@ which lowers the count. An order of three levels or more adds no type. An app on
 Added: each assembly in the package carries its PDB, with Source Link to the commit on GitHub. A debugger can step into
 the source with no symbol server, and a stack trace on .NET shows line numbers. The package has a readme, and its
 metadata gives the URL of the repository.
+
+Fixed: each dependency on a package of this repository now ends its range before the prereleases of the next major, as
+in [6.0.0, 7.0.0-0), where it ended at the next major, as in [6.0.0, 7.0.0). NuGet sorts a prerelease such as 7.0.0-rc.1
+before 7.0.0, so the old range let a restore take a prerelease of the next major with no warning. Such a restore now
+gives NU1608, as a restore of the next major itself does.
+
+Changed: on a view, TryGetValue of Identities and TryGetState of States give the default value for a key that is out of
+the view, with false. They gave the value from the store, with false. A caller that reads the value only after true sees
+no change. The XMLDoc of CollectionViewChange and the page on reactive collections now say that on a view, Before and
+After hold the items of that view, and the delta helper on that page counts a key that is on one side only.
 
 2.0.0
 

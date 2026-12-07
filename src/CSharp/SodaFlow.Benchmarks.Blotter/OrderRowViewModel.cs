@@ -156,7 +156,7 @@ internal sealed class OrderRowViewModel : IOrderRowViewModel
                     current.Match(onSome: static value => Orders.Money(value.LastCents), onNone: static () => string.Empty))),
             notional: bindableFactory.CreateOneWay(
                 state.Lift(
-                    c2: quote,
+                    cell2: quote,
                     f: static (currentState, currentQuote) =>
                         currentState.Match(
                             onSome: value =>
@@ -164,7 +164,7 @@ internal sealed class OrderRowViewModel : IOrderRowViewModel
                                     onSome: market => Orders.Money(value.Remaining * market.LastCents),
                                     onNone: static () => string.Empty),
                             onNone: static () => string.Empty))),
-            edge: bindableFactory.CreateOneWay(identity.Lift(c2: state, c3: quote, f: EdgeText)),
+            edge: bindableFactory.CreateOneWay(identity.Lift(cell2: state, cell3: quote, f: EdgeText)),
             status: bindableFactory.CreateOneWay(StateText(state: state, text: static value => value.Status.ToString())),
             isWorking: bindableFactory.CreateOneWay(isWorking),
             cancel: bindableFactory.CreateBindableAction(firingsStreamSink: cancel, isEnabledCell: isWorking),

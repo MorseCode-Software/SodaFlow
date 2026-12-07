@@ -2,6 +2,10 @@
 using SodaFlow.Functional;
 using SodaFlow.Time;
 
+// ReSharper disable ArgumentsStyleNamedExpression - this file gives some arguments by position on purpose.
+// SodaFlow 5.0.1, which this sample pins, and the release after it give those parameters different names, and
+// an argument with no name compiles against the two.
+
 namespace SodaFlow.Samples.Bounce.ViewModels;
 
 /// <summary>
@@ -49,7 +53,7 @@ internal sealed class WallsScene : IScene
             // Below one each ball stops, and this scene has no pointer for a user to hold a ball
             // that stopped. Thus, the selection of the tab starts the scene again. The restart is an
             // input that the axes accept, and it is the input for a throw in the adjacent scene.
-            Stream<double> restarted = restarts.Snapshot(b: timers.Time, f: static (_, time) => time);
+            Stream<double> restarted = restarts.Snapshot(timers.Time, f: static (_, time) => time);
 
             Ball[] balls = new Ball[Arrangement.Starts.Count];
 

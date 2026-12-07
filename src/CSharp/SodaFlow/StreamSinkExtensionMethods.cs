@@ -23,19 +23,19 @@ public static class StreamSinkExtensionMethods
     ///     of a new primitive.
     /// </summary>
     /// <typeparam name="T">The type of the stream sink.</typeparam>
-    /// <param name="s">The stream sink.</param>
-    /// <param name="a">The value to send.</param>
-    public static void Send<T>(this StreamSink<T> s, T a) => s.SendImpl(a);
+    /// <param name="streamSink">The stream sink.</param>
+    /// <param name="value">The value to send.</param>
+    public static void Send<T>(this StreamSink<T> streamSink, T value) => streamSink.SendImpl(value);
 
     /// <summary>
     ///     Return a reference to this <see cref="StreamSink{T}" /> as a
     ///     <see cref="Stream{T}" />.
     /// </summary>
     /// <typeparam name="T">The type of the stream sink.</typeparam>
-    /// <param name="s">The stream sink.</param>
+    /// <param name="streamSink">The stream sink.</param>
     /// <returns>
     ///     A reference to this <see cref="StreamSink{T}" /> as a
     ///     <see cref="Stream{T}" />.
     /// </returns>
-    public static Stream<T> AsStream<T>(this StreamSink<T> s) => s;
+    public static Stream<T> AsStream<T>(this StreamSink<T> streamSink) => streamSink;
 }
