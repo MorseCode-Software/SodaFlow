@@ -11,11 +11,12 @@
 ///
 ///     Build the graph in <c>Transaction.run</c> so the graph keeps the first firing.
 /// </remarks>
-module SodaFlow.Behavior
+module SodaFlow.FSharp.Behavior
 
 open System
 open System.Collections.Generic
 open System.Runtime.CompilerServices
+open SodaFlow
 
 /// <summary>
 ///     Creates a behavior with a value that never changes.

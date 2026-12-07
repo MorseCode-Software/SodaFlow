@@ -1,4 +1,4 @@
-﻿namespace SodaFlow.Bindable.ObjectModel
+﻿namespace SodaFlow.FSharp.Bindable.ObjectModel
 
 open System
 open SodaFlow

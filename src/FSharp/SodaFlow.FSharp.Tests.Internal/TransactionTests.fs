@@ -1,8 +1,9 @@
-module SodaFlow.Tests.Internal.Transaction
+module SodaFlow.FSharp.Tests.Internal.Transaction
 
 open System
 open System.Threading
 open SodaFlow
+open SodaFlow.FSharp
 open SodaFlow.Tests
 open TUnit.Core
 

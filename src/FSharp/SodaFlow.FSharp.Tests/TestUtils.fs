@@ -1,4 +1,4 @@
-namespace SodaFlow.Tests
+namespace SodaFlow.FSharp.Tests
 
 [<AutoOpen>]
 module internal Utils =

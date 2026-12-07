@@ -12,6 +12,13 @@ process, as a throw from the handler of a timer system does. Before, those excep
 or came out of an unrelated transaction. Every mapAsync and mapAsyncWithInputConverter call needs the new argument, and
 a call without it does not compile.
 
+BREAKING: the module moves from SodaFlow.Async to SodaFlow.FSharp.Async, the name of this package, with the types in it:
+EmptyState, MapAsyncDeliveryException, and the short base classes AsyncConcurrencyStrategy<'TState> and
+AsyncConcurrencyStrategy. Open SodaFlow.FSharp.Async to call mapAsync. The types of SodaFlow.Async.Core stay in
+SodaFlow.Async, where open SodaFlow.Async also reached the module before, so a file that names one of them opens both.
+With this, a C# project that sees this package and SodaFlow.Async no longer finds a type with the name of the namespace
+SodaFlow.Async. An F# assembly built on 5.x must be built again.
+
 BREAKING, and the break is in SodaFlow.Async.Core 6.0.0, which this release takes: a custom strategy returns its next
 state, where it changed its state in place. Admit and OnCanceled return an AsyncStrategyStep<TInput, TState>, with the
 state for the next call and the items to start, and OnCompleted returns an AsyncStrategyResult<TInput, TState>, with the

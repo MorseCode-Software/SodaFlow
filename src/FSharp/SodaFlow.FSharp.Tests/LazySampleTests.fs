@@ -1,6 +1,8 @@
-module SodaFlow.Tests.LazySample
+module SodaFlow.FSharp.Tests.LazySample
 
 open SodaFlow
+open SodaFlow.FSharp
+open SodaFlow.Tests
 open TUnit.Core
 
 type ``Lazy Sample Tests``() =

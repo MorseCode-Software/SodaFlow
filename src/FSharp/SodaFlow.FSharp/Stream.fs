@@ -9,13 +9,14 @@
 ///     Build the graph in <c>Transaction.run</c> so the graph keeps the first firing. Everything
 ///     here takes the stream last so it composes with <c>|&gt;</c>.
 /// </remarks>
-module SodaFlow.Stream
+module SodaFlow.FSharp.Stream
 
 open System
 open System.Threading
 open System.Threading.Tasks
 open System.Collections.Generic
 open System.Runtime.CompilerServices
+open SodaFlow
 
 /// <summary>
 ///     Creates a stream which never fires.

@@ -880,8 +880,7 @@ a chain reads in the order it runs — and F# functions rather than `Func` for p
 selectors.
 
 ```fsharp
-open SodaFlow
-open SodaFlow.Collections
+open SodaFlow.FSharp.Collections
 
 let accounts = create keyOf initialAccounts [ fromAdds opened; fromRemoves closed ]
 

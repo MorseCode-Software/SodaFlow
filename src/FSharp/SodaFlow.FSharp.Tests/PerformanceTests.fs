@@ -1,7 +1,9 @@
-module SodaFlow.Tests.Performance
+module SodaFlow.FSharp.Tests.Performance
 
 open System.Collections.Generic
 open SodaFlow
+open SodaFlow.FSharp
+open SodaFlow.Tests
 open TUnit.Core
 
 [<AutoOpen>]
