@@ -174,6 +174,12 @@ let listen handler (cell: Cell<_>) : IListener =
 ///     <paramref name="f" /> can build FRP logic, and it can sample a behavior and a cell. It must
 ///     be pure in each other operation, because this code can call it more than one time for one
 ///     input.
+///     <para>
+///         When nothing listens to the result, the function runs only when a read
+///         or a listen needs the value. Thus, a throw from the function comes from
+///         that read or that listen, and the send that changed the input commits.
+///         Give the function a result for each input.
+///     </para>
 /// </remarks>
 [<MethodImpl(MethodImplOptions.NoInlining)>]
 let map f (cell: Cell<_>) = cell.MapImpl(Func<_, _> f)
@@ -208,6 +214,12 @@ let apply f (cell: Cell<_>) =
 /// <remarks>
 ///     There is no glitch. When some of the inputs change in one transaction, the result updates one
 ///     time, with each new value, and not one time for each input.
+///     <para>
+///         When nothing listens to the result, the function runs only when a read
+///         or a listen needs the value. Thus, a throw from the function comes from
+///         that read or that listen, and the send that changed the input commits.
+///         Give the function a result for each input.
+///     </para>
 /// </remarks>
 [<MethodImpl(MethodImplOptions.NoInlining)>]
 let lift2 f (cell: Cell<_>, cell2) = cell.LiftImpl(cell2, Func<_, _, _> f)
@@ -226,6 +238,12 @@ let lift2 f (cell: Cell<_>, cell2) = cell.LiftImpl(cell2, Func<_, _, _> f)
 /// <remarks>
 ///     There is no glitch. When some of the inputs change in one transaction, the result updates one
 ///     time, with each new value, and not one time for each input.
+///     <para>
+///         When nothing listens to the result, the function runs only when a read
+///         or a listen needs the value. Thus, a throw from the function comes from
+///         that read or that listen, and the send that changed the input commits.
+///         Give the function a result for each input.
+///     </para>
 /// </remarks>
 [<MethodImpl(MethodImplOptions.NoInlining)>]
 let lift3 f (cell: Cell<_>, cell2, cell3) =
@@ -246,6 +264,12 @@ let lift3 f (cell: Cell<_>, cell2, cell3) =
 /// <remarks>
 ///     There is no glitch. When some of the inputs change in one transaction, the result updates one
 ///     time, with each new value, and not one time for each input.
+///     <para>
+///         When nothing listens to the result, the function runs only when a read
+///         or a listen needs the value. Thus, a throw from the function comes from
+///         that read or that listen, and the send that changed the input commits.
+///         Give the function a result for each input.
+///     </para>
 /// </remarks>
 [<MethodImpl(MethodImplOptions.NoInlining)>]
 let lift4 f (cell: Cell<_>, cell2, cell3, cell4) =
@@ -267,6 +291,12 @@ let lift4 f (cell: Cell<_>, cell2, cell3, cell4) =
 /// <remarks>
 ///     There is no glitch. When some of the inputs change in one transaction, the result updates one
 ///     time, with each new value, and not one time for each input.
+///     <para>
+///         When nothing listens to the result, the function runs only when a read
+///         or a listen needs the value. Thus, a throw from the function comes from
+///         that read or that listen, and the send that changed the input commits.
+///         Give the function a result for each input.
+///     </para>
 /// </remarks>
 [<MethodImpl(MethodImplOptions.NoInlining)>]
 let lift5 f (cell: Cell<_>, cell2, cell3, cell4, cell5) =
@@ -289,6 +319,12 @@ let lift5 f (cell: Cell<_>, cell2, cell3, cell4, cell5) =
 /// <remarks>
 ///     There is no glitch. When some of the inputs change in one transaction, the result updates one
 ///     time, with each new value, and not one time for each input.
+///     <para>
+///         When nothing listens to the result, the function runs only when a read
+///         or a listen needs the value. Thus, a throw from the function comes from
+///         that read or that listen, and the send that changed the input commits.
+///         Give the function a result for each input.
+///     </para>
 /// </remarks>
 [<MethodImpl(MethodImplOptions.NoInlining)>]
 let lift6 f (cell: Cell<_>, cell2, cell3, cell4, cell5, cell6) =
@@ -312,6 +348,12 @@ let lift6 f (cell: Cell<_>, cell2, cell3, cell4, cell5, cell6) =
 /// <remarks>
 ///     There is no glitch. When some of the inputs change in one transaction, the result updates one
 ///     time, with each new value, and not one time for each input.
+///     <para>
+///         When nothing listens to the result, the function runs only when a read
+///         or a listen needs the value. Thus, a throw from the function comes from
+///         that read or that listen, and the send that changed the input commits.
+///         Give the function a result for each input.
+///     </para>
 /// </remarks>
 [<MethodImpl(MethodImplOptions.NoInlining)>]
 let lift7 f (cell: Cell<_>, cell2, cell3, cell4, cell5, cell6, cell7) =
@@ -336,6 +378,12 @@ let lift7 f (cell: Cell<_>, cell2, cell3, cell4, cell5, cell6, cell7) =
 /// <remarks>
 ///     There is no glitch. When some of the inputs change in one transaction, the result updates one
 ///     time, with each new value, and not one time for each input.
+///     <para>
+///         When nothing listens to the result, the function runs only when a read
+///         or a listen needs the value. Thus, a throw from the function comes from
+///         that read or that listen, and the send that changed the input commits.
+///         Give the function a result for each input.
+///     </para>
 /// </remarks>
 [<MethodImpl(MethodImplOptions.NoInlining)>]
 let lift8 f (cell: Cell<_>, cell2, cell3, cell4, cell5, cell6, cell7, cell8) =
@@ -404,6 +452,12 @@ let private liftAllSeq f (cells: seq<'Cell>) =
 ///     The <c>lift</c> family where the number of inputs is not known until run time. Glitch-free
 ///     in the same manner. At each count of the inputs that change in one transaction, the result
 ///     updates one time.
+///     <para>
+///         When nothing listens to the result, the function runs only when a read
+///         or a listen needs the value. Thus, a throw from the function comes from
+///         that read or that listen, and the send that changed the input commits.
+///         Give the function a result for each input.
+///     </para>
 /// </remarks>
 let liftAll f (cells: seq<'Cell>) =
     match cells with

@@ -18,8 +18,11 @@ namespace SodaFlow.Async;
 ///     <para>
 ///         The pipeline then ends the item, and sends nothing for it. The next item
 ///         can start. The pipeline sends this exception after that end, in a
-///         transaction of its own. The Task of an Execute call for that item fails
-///         with this same exception.
+///         transaction of its own. Where that end commits, the Task of an Execute
+///         call for that item fails with this same exception. Where that end also
+///         fails, the Task fails with a
+///         <see cref="MapAsyncEndNotRecordedExceptionBase" />, and this exception is
+///         its inner exception.
 ///     </para>
 ///     <para>
 ///         Each language package derives one sealed type from this base, with the

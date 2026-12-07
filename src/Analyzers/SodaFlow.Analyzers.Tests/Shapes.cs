@@ -543,7 +543,7 @@ public static class Shapes
 
     private static ReactiveCollection<int, ItemId, int> Items() =>
         ReactiveCollection.Create<int, ItemId, int>(
-            initialEntries: [new Item<ItemId, int>(identity: new ItemId(1), state: 10)],
+            initialItems: [new Item<ItemId, int>(identity: new ItemId(1), state: 10)],
             Stream.Never<CollectionEdit<int, ItemId, int>>());
 
     // S72. A read through a conditional access.
@@ -598,7 +598,7 @@ public static class Shapes
     public static Cell<int> StaticFormNamedMapSample() =>
         Cell.Loop<int>().WithoutCaptures(l =>
         {
-            int x = CellExtensionMethods.Map(f: v => v + 1, c: l).Sample();
+            int x = CellExtensionMethods.Map(f: v => v + 1, cell: l).Sample();
             return S.Hold(x);
         });
 
@@ -2016,7 +2016,7 @@ public static class Shapes
 
     private static ReactiveCollection<int, ItemId, int> TwoItems() =>
         ReactiveCollection.Create<int, ItemId, int>(
-            initialEntries:
+            initialItems:
             [
                 new Item<ItemId, int>(identity: new ItemId(1), state: 10),
                 new Item<ItemId, int>(identity: new ItemId(2), state: 20)
@@ -2267,7 +2267,7 @@ public static class Shapes
             ReactiveCollection<int, ItemId, int> items =
                 ReactiveCollection.Create<int, ItemId, int>(
                     keyEqualityComparer: new ReadingEquality(l.Map(v => v)),
-                    initialEntries: [new Item<ItemId, int>(identity: new ItemId(1), state: 10)],
+                    initialItems: [new Item<ItemId, int>(identity: new ItemId(1), state: 10)],
                     Stream.Never<CollectionEdit<int, ItemId, int>>());
 
             return S.Hold(items.KeysCell.Sample().Count);
@@ -2280,7 +2280,7 @@ public static class Shapes
             Kept.Add(
                 ReactiveCollection.Create<int, ItemId, int>(
                     keyEqualityComparer: new ReadingEquality(l.Map(v => v)),
-                    initialEntries: [new Item<ItemId, int>(identity: new ItemId(1), state: 10)],
+                    initialItems: [new Item<ItemId, int>(identity: new ItemId(1), state: 10)],
                     Stream.Never<CollectionEdit<int, ItemId, int>>()));
 
             return S.Hold(0);
@@ -13374,7 +13374,7 @@ public static class Shapes
 
     // S3014. FoldByIdentity samples the snapshot lazily, at the close of the transaction. Thus, the initial items of a collection made from a pending cell come after the loop closes.
     public static Cell<int> R2ApiFoldByIdentityOfACollectionFromAPendingCell() =>
-        Cell.Loop<int>().WithoutCaptures(l => { Cell<int> count = ReactiveCollection.Create<int, ItemId, int>(initialEntries: l.Map<int, IEnumerable<Item<ItemId, int>>>(v => [new Item<ItemId, int>(identity: new ItemId(v), state: v)]), Stream.Never<CollectionEdit<int, ItemId, int>>()).FoldByIdentity(select: id => id.Number, zero: 0, add: (a, b) => a + b, subtract: (a, b) => a - b); return S.Snapshot(count, (a, b) => a + b).Hold(0); });
+        Cell.Loop<int>().WithoutCaptures(l => { Cell<int> count = ReactiveCollection.Create<int, ItemId, int>(initialItems: l.Map<int, IEnumerable<Item<ItemId, int>>>(v => [new Item<ItemId, int>(identity: new ItemId(v), state: v)]), Stream.Never<CollectionEdit<int, ItemId, int>>()).FoldByIdentity(select: id => id.Number, zero: 0, add: (a, b) => a + b, subtract: (a, b) => a - b); return S.Snapshot(count, (a, b) => a + b).Hold(0); });
 
     // S3015. Execute of a bindable action reads its enablement cell before it sends, as CanExecute does.
     public static Cell<int> R2ApiExecuteOfAnActionWithAPendingEnablement() =>
@@ -13434,23 +13434,23 @@ public static class Shapes
 
     // S3029. A collection samples its cell of initial items lazily and has no link to it. Thus, a close with its keys is an initial value that forces itself, and not a cycle.
     public static Cell<int> R2ApiCollectionFromALinkedCellAsTheClose() =>
-        Cell.Loop<int>().WithoutCaptures(l => ReactiveCollection.Create<int, ItemId, int>(initialEntries: l.Map<int, IEnumerable<Item<ItemId, int>>>(v => [new Item<ItemId, int>(identity: new ItemId(v), state: v)]), Stream.Never<CollectionEdit<int, ItemId, int>>()).KeysCell.Map(keys => keys.Count));
+        Cell.Loop<int>().WithoutCaptures(l => ReactiveCollection.Create<int, ItemId, int>(initialItems: l.Map<int, IEnumerable<Item<ItemId, int>>>(v => [new Item<ItemId, int>(identity: new ItemId(v), state: v)]), Stream.Never<CollectionEdit<int, ItemId, int>>()).KeysCell.Map(keys => keys.Count));
 
     // S3030. A collection from a plain cell listens to its edit stream, and that stream comes from the placeholder. Thus, a close with its keys is a cycle.
     public static Cell<int> Ab105CollectionWithALinkedEditStreamAsTheClose() =>
-        Cell.Loop<int>().WithoutCaptures(l => ReactiveCollection.Create<int, ItemId, int>(initialEntries: Plain.Map<int, IEnumerable<Item<ItemId, int>>>(v => [new Item<ItemId, int>(identity: new ItemId(v), state: v)]), l.Updates().Map(v => CollectionEdit<int, ItemId, int>.Add(new Item<ItemId, int>(identity: new ItemId(v), state: v)))).KeysCell.Map(keys => keys.Count));
+        Cell.Loop<int>().WithoutCaptures(l => ReactiveCollection.Create<int, ItemId, int>(initialItems: Plain.Map<int, IEnumerable<Item<ItemId, int>>>(v => [new Item<ItemId, int>(identity: new ItemId(v), state: v)]), l.Updates().Map(v => CollectionEdit<int, ItemId, int>.Add(new Item<ItemId, int>(identity: new ItemId(v), state: v)))).KeysCell.Map(keys => keys.Count));
 
     // S3031. A collection keeps the sequence of its initial items in a constant cell and enumerates it at the end of the transaction. Thus, a query in it that samples the placeholder runs after the close.
     public static Cell<int> R2ApiCollectionFromADeferredQueryThatReads() =>
-        Cell.Loop<int>().WithoutCaptures(l => { ReactiveCollection<int, ItemId, int> items = ReactiveCollection.Create<int, ItemId, int>(initialEntries: Enumerable.Range(1, 1).Select(i => new Item<ItemId, int>(identity: new ItemId(i), state: l.Sample())), Stream.Never<CollectionEdit<int, ItemId, int>>()); return S.Snapshot(items.KeysCell, (a, keys) => a + keys.Count).Hold(0); });
+        Cell.Loop<int>().WithoutCaptures(l => { ReactiveCollection<int, ItemId, int> items = ReactiveCollection.Create<int, ItemId, int>(initialItems: Enumerable.Range(1, 1).Select(i => new Item<ItemId, int>(identity: new ItemId(i), state: l.Sample())), Stream.Never<CollectionEdit<int, ItemId, int>>()); return S.Snapshot(items.KeysCell, (a, keys) => a + keys.Count).Hold(0); });
 
     // S3032. A sample of the keys of a collection from a deferred query enumerates the query in the block, and the query samples the placeholder.
     public static Cell<int> Ab106CollectionFromADeferredQueryThatReadsSampledInTheBlock() =>
-        Cell.Loop<int>().WithoutCaptures(l => { ReactiveCollection<int, ItemId, int> items = ReactiveCollection.Create<int, ItemId, int>(initialEntries: Enumerable.Range(1, 1).Select(i => new Item<ItemId, int>(identity: new ItemId(i), state: l.Sample())), Stream.Never<CollectionEdit<int, ItemId, int>>()); int count = items.KeysCell.Sample().Count; return S.Hold(count); });
+        Cell.Loop<int>().WithoutCaptures(l => { ReactiveCollection<int, ItemId, int> items = ReactiveCollection.Create<int, ItemId, int>(initialItems: Enumerable.Range(1, 1).Select(i => new Item<ItemId, int>(identity: new ItemId(i), state: l.Sample())), Stream.Never<CollectionEdit<int, ItemId, int>>()); int count = items.KeysCell.Sample().Count; return S.Hold(count); });
 
     // S3033. A collection from a list keeps the list, and a sample of its keys in the block reads the list, which has no pending value.
     public static Cell<int> Ab106CollectionFromAListSampledInTheBlock() =>
-        Cell.Loop<int>().WithoutCaptures(l => { ReactiveCollection<int, ItemId, int> items = ReactiveCollection.Create<int, ItemId, int>(initialEntries: new List<Item<ItemId, int>> { new Item<ItemId, int>(identity: new ItemId(1), state: 1) }, Stream.Never<CollectionEdit<int, ItemId, int>>()); int count = items.KeysCell.Sample().Count; return S.Hold(count + 0 * l.SampleLazy().GetHashCode()); });
+        Cell.Loop<int>().WithoutCaptures(l => { ReactiveCollection<int, ItemId, int> items = ReactiveCollection.Create<int, ItemId, int>(initialItems: new List<Item<ItemId, int>> { new Item<ItemId, int>(identity: new ItemId(1), state: 1) }, Stream.Never<CollectionEdit<int, ItemId, int>>()); int count = items.KeysCell.Sample().Count; return S.Hold(count + 0 * l.SampleLazy().GetHashCode()); });
 
     // S3034. A lift whose function gives a cell linked to the placeholder, switched, as the close.
     public static Cell<int> R2ApiLiftThatGivesALinkedCellSwitchedAsTheClose() =>
@@ -14601,7 +14601,7 @@ public static class Shapes
             CellSink<bool> showDone = Cell.CreateSink(true);
             Stream<DvVmTodoEdit> editsLoop = viewModelLoop.Map(static vm => vm.edits).SwitchS();
             Cell<Maybe<int>> selectedLoop = viewModelLoop.Map(static vm => vm.selected).SwitchC();
-            DvVmTodos todos = ReactiveCollection.Create(initialEntries: DvVmTodoSeed(), editsLoop);
+            DvVmTodos todos = ReactiveCollection.Create(initialItems: DvVmTodoSeed(), editsLoop);
             DvVmTodos visible =
                 todos
                     .Filter(criteriaCell: showDone, predicate: static (showing, _, state) => showing || !state.Done)
@@ -14612,10 +14612,10 @@ public static class Shapes
                     onEvicted: static row => row.Dispose());
             Stream<DvVmTodoEdit> rowEdits = rows.Items.Map(static items => items.Select(static row => row.Edits).OrElse()).SwitchS();
             Stream<Maybe<int>> selects = rows.Items.Map(static items => items.Select(static row => row.Selects).OrElse()).SwitchS();
-            Stream<DvVmTodoEdit> clears = clearAll.Snapshot(c: todos.KeysCell, f: static (_, keys) => DvVmClearAll(keys));
+            Stream<DvVmTodoEdit> clears = clearAll.Snapshot(cell: todos.KeysCell, f: static (_, keys) => DvVmClearAll(keys));
             Stream<DvVmTodoEdit> removals =
                 removeSelected.Snapshot(
-                    c: selectedLoop,
+                    cell: selectedLoop,
                     f: static (_, current) => current.Match(onSome: static key => DvVmTodoEdit.Remove(key), onNone: static () => DvVmTodoEdit.Empty));
             Cell<Maybe<int>> selected = selects.OrElse(removals.MapTo(Maybe<int>.None)).Hold(Maybe<int>.None);
             Cell<int> remaining =
@@ -14648,7 +14648,7 @@ public static class Shapes
             CellSink<bool> showDone = Cell.CreateSink(true);
             Stream<DvVmTodoEdit> editsLoop = viewModelLoop.Map(static vm => vm.edits).SwitchS();
             Cell<Maybe<int>> selectedLoop = viewModelLoop.Map(static vm => vm.selected).SwitchC();
-            DvVmTodos todos = ReactiveCollection.Create(initialEntries: DvVmTodoSeed(), editsLoop);
+            DvVmTodos todos = ReactiveCollection.Create(initialItems: DvVmTodoSeed(), editsLoop);
             DvVmTodos visible =
                 todos
                     .Filter(criteriaCell: showDone, predicate: static (showing, _, state) => showing || !state.Done)
@@ -14659,10 +14659,10 @@ public static class Shapes
                     onEvicted: static row => row.Dispose());
             Stream<DvVmTodoEdit> rowEdits = rows.Items.Map(static items => items.Select(static row => row.Edits).OrElse()).SwitchS();
             Stream<Maybe<int>> selects = rows.Items.Map(static items => items.Select(static row => row.Selects).OrElse()).SwitchS();
-            Stream<DvVmTodoEdit> clears = clearAll.Snapshot(c: todos.KeysCell, f: static (_, keys) => DvVmClearAll(keys));
+            Stream<DvVmTodoEdit> clears = clearAll.Snapshot(cell: todos.KeysCell, f: static (_, keys) => DvVmClearAll(keys));
             Stream<DvVmTodoEdit> removals =
                 removeSelected.Snapshot(
-                    c: selectedLoop,
+                    cell: selectedLoop,
                     f: static (_, current) => current.Match(onSome: static key => DvVmTodoEdit.Remove(key), onNone: static () => DvVmTodoEdit.Empty));
             Cell<Maybe<int>> selected = selects.OrElse(removals.MapTo(Maybe<int>.None)).Hold(Maybe<int>.None);
             Cell<int> remaining =
@@ -14967,7 +14967,7 @@ public static class Shapes
             CellSink<bool> showDone = Cell.CreateSink(true);
             Stream<DvVmTodoEdit> editsLoop = viewModelLoop.Map(static vm => vm.edits).SwitchS();
             Cell<Maybe<int>> selectedLoop = viewModelLoop.Map(static vm => vm.selected).SwitchC();
-            DvVmTodos todos = ReactiveCollection.Create(initialEntries: DvVmTodoSeed(), editsLoop);
+            DvVmTodos todos = ReactiveCollection.Create(initialItems: DvVmTodoSeed(), editsLoop);
             DvVmTodos visible =
                 todos
                     .Filter(criteriaCell: showDone, predicate: static (showing, _, state) => showing || !state.Done)
@@ -14978,10 +14978,10 @@ public static class Shapes
                     onEvicted: static row => row.Dispose());
             Stream<DvVmTodoEdit> rowEdits = rows.Items.Map(static items => items.Select(static row => row.Edits).OrElse()).SwitchS();
             Stream<Maybe<int>> selects = rows.Items.Map(static items => items.Select(static row => row.Selects).OrElse()).SwitchS();
-            Stream<DvVmTodoEdit> clears = clearAll.Snapshot(c: todos.KeysCell, f: static (_, keys) => DvVmClearAll(keys));
+            Stream<DvVmTodoEdit> clears = clearAll.Snapshot(cell: todos.KeysCell, f: static (_, keys) => DvVmClearAll(keys));
             Stream<DvVmTodoEdit> removals =
                 removeSelected.Snapshot(
-                    c: Cell.Constant(Maybe<int>.None),
+                    cell: Cell.Constant(Maybe<int>.None),
                     f: static (_, current) => current.Match(onSome: static key => DvVmTodoEdit.Remove(key), onNone: static () => DvVmTodoEdit.Empty));
             Cell<Maybe<int>> selected = selects.OrElse(removals.MapTo(Maybe<int>.None)).Hold(Maybe<int>.None);
             Cell<int> remaining =
@@ -15014,7 +15014,7 @@ public static class Shapes
             CellSink<bool> showDone = Cell.CreateSink(true);
             Stream<DvVmTodoEdit> editsLoop = viewModelLoop.Map(static vm => vm.edits).SwitchS();
             Cell<Maybe<int>> selectedLoop = viewModelLoop.Map(static vm => vm.selected).SwitchC();
-            DvVmTodos todos = ReactiveCollection.Create(initialEntries: DvVmTodoSeed(), editsLoop);
+            DvVmTodos todos = ReactiveCollection.Create(initialItems: DvVmTodoSeed(), editsLoop);
             DvVmTodos visible =
                 todos
                     .Filter(criteriaCell: showDone, predicate: static (showing, _, state) => showing || !state.Done)
@@ -15025,10 +15025,10 @@ public static class Shapes
                     onEvicted: static row => row.Dispose());
             Stream<DvVmTodoEdit> rowEdits = rows.Items.Map(static items => items.Select(static row => row.Edits).OrElse()).SwitchS();
             Stream<Maybe<int>> selects = rows.Items.Map(static items => items.Select(static row => row.Selects).OrElse()).SwitchS();
-            Stream<DvVmTodoEdit> clears = clearAll.Snapshot(c: todos.KeysCell, f: static (_, keys) => DvVmClearAll(keys));
+            Stream<DvVmTodoEdit> clears = clearAll.Snapshot(cell: todos.KeysCell, f: static (_, keys) => DvVmClearAll(keys));
             Stream<DvVmTodoEdit> removals =
                 removeSelected.Snapshot(
-                    c: Cell.Constant(Maybe<int>.None),
+                    cell: Cell.Constant(Maybe<int>.None),
                     f: static (_, current) => current.Match(onSome: static key => DvVmTodoEdit.Remove(key), onNone: static () => DvVmTodoEdit.Empty));
             Cell<Maybe<int>> selected = selects.OrElse(removals.MapTo(Maybe<int>.None)).Hold(Maybe<int>.None);
             Cell<int> remaining =
@@ -21022,19 +21022,19 @@ public static class Shapes
 
     // S4769. The block sends an add of an item whose state is a linked cell. The state cell of that key then holds it, and its switch as the close selects it.
     public static Cell<int> R4ApiStateCellOfAnAddedLinkedStateSwitched() =>
-        Cell.Loop<int>().WithoutCaptures(l => { StreamSink<CollectionEdit<int, ItemId, Cell<int>>> edits = Stream.CreateSink<CollectionEdit<int, ItemId, Cell<int>>>(); ReactiveCollection<int, ItemId, Cell<int>> all = ReactiveCollection.Create<int, ItemId, Cell<int>>(initialEntries: Array.Empty<Item<ItemId, Cell<int>>>(), edits); Cell<int> sw = all.StateCell(1).Map(m => m.Match(onSome: c => c, onNone: () => Plain)).SwitchC(); edits.Send(CollectionEdit<int, ItemId, Cell<int>>.Add(new Item<ItemId, Cell<int>>(identity: new ItemId(1), state: l.Map(v => v)))); return sw; });
+        Cell.Loop<int>().WithoutCaptures(l => { StreamSink<CollectionEdit<int, ItemId, Cell<int>>> edits = Stream.CreateSink<CollectionEdit<int, ItemId, Cell<int>>>(); ReactiveCollection<int, ItemId, Cell<int>> all = ReactiveCollection.Create<int, ItemId, Cell<int>>(initialItems: Array.Empty<Item<ItemId, Cell<int>>>(), edits); Cell<int> sw = all.StateCell(1).Map(m => m.Match(onSome: c => c, onNone: () => Plain)).SwitchC(); edits.Send(CollectionEdit<int, ItemId, Cell<int>>.Add(new Item<ItemId, Cell<int>>(identity: new ItemId(1), state: l.Map(v => v)))); return sw; });
 
     // S4770. The same as the add of a linked state, but the state has no link.
     public static Cell<int> R4ApiStateCellOfAnAddedPlainStateSwitched() =>
-        Cell.Loop<int>().WithoutCaptures(l => { StreamSink<CollectionEdit<int, ItemId, Cell<int>>> edits = Stream.CreateSink<CollectionEdit<int, ItemId, Cell<int>>>(); ReactiveCollection<int, ItemId, Cell<int>> all = ReactiveCollection.Create<int, ItemId, Cell<int>>(initialEntries: Array.Empty<Item<ItemId, Cell<int>>>(), edits); Cell<int> sw = all.StateCell(1).Map(m => m.Match(onSome: c => c, onNone: () => Plain)).SwitchC(); edits.Send(CollectionEdit<int, ItemId, Cell<int>>.Add(new Item<ItemId, Cell<int>>(identity: new ItemId(1), state: Cell.Constant(4)))); return sw; });
+        Cell.Loop<int>().WithoutCaptures(l => { StreamSink<CollectionEdit<int, ItemId, Cell<int>>> edits = Stream.CreateSink<CollectionEdit<int, ItemId, Cell<int>>>(); ReactiveCollection<int, ItemId, Cell<int>> all = ReactiveCollection.Create<int, ItemId, Cell<int>>(initialItems: Array.Empty<Item<ItemId, Cell<int>>>(), edits); Cell<int> sw = all.StateCell(1).Map(m => m.Match(onSome: c => c, onNone: () => Plain)).SwitchC(); edits.Send(CollectionEdit<int, ItemId, Cell<int>>.Add(new Item<ItemId, Cell<int>>(identity: new ItemId(1), state: Cell.Constant(4)))); return sw; });
 
     // S4771. The same as the update to a linked state, but the transform returns a cell with no link.
     public static Cell<int> R4ApiStateCellOfAnUpdateToAPlainStateSwitched() =>
-        Cell.Loop<int>().WithoutCaptures(l => { StreamSink<CollectionEdit<int, ItemId, Cell<int>>> edits = Stream.CreateSink<CollectionEdit<int, ItemId, Cell<int>>>(); ReactiveCollection<int, ItemId, Cell<int>> all = ReactiveCollection.Create<int, ItemId, Cell<int>>(initialEntries: [new Item<ItemId, Cell<int>>(identity: new ItemId(1), state: Plain)], edits); Cell<int> sw = all.StateCell(1).Map(m => m.Match(onSome: c => c, onNone: () => Plain)).SwitchC(); edits.Send(CollectionEdit<int, ItemId, Cell<int>>.Update(key: 1, transform: _ => Cell.Constant(4))); return sw; });
+        Cell.Loop<int>().WithoutCaptures(l => { StreamSink<CollectionEdit<int, ItemId, Cell<int>>> edits = Stream.CreateSink<CollectionEdit<int, ItemId, Cell<int>>>(); ReactiveCollection<int, ItemId, Cell<int>> all = ReactiveCollection.Create<int, ItemId, Cell<int>>(initialItems: [new Item<ItemId, Cell<int>>(identity: new ItemId(1), state: Plain)], edits); Cell<int> sw = all.StateCell(1).Map(m => m.Match(onSome: c => c, onNone: () => Plain)).SwitchC(); edits.Send(CollectionEdit<int, ItemId, Cell<int>>.Update(key: 1, transform: _ => Cell.Constant(4))); return sw; });
 
     // S4772. FromStates of a stream gives the edits of a collection, and the block sends a linked cell into that stream. The state cell then holds it, and its switch as the close selects it.
     public static Cell<int> R4ApiFromStatesOfALinkedCellSwitched() =>
-        Cell.Loop<int>().WithoutCaptures(l => { StreamSink<Cell<int>> states = Stream.CreateSink<Cell<int>>(); ReactiveCollection<int, ItemId, Cell<int>> all = ReactiveCollection.Create<int, ItemId, Cell<int>>(initialEntries: [new Item<ItemId, Cell<int>>(identity: new ItemId(1), state: Plain)], CollectionEdit<int, ItemId, Cell<int>>.FromStates(key: 1, statesStream: states)); Cell<int> sw = all.StateCell(1).Map(m => m.Match(onSome: c => c, onNone: () => Plain)).SwitchC(); states.Send(l.Map(v => v)); return sw; });
+        Cell.Loop<int>().WithoutCaptures(l => { StreamSink<Cell<int>> states = Stream.CreateSink<Cell<int>>(); ReactiveCollection<int, ItemId, Cell<int>> all = ReactiveCollection.Create<int, ItemId, Cell<int>>(initialItems: [new Item<ItemId, Cell<int>>(identity: new ItemId(1), state: Plain)], CollectionEdit<int, ItemId, Cell<int>>.FromStates(key: 1, statesStream: states)); Cell<int> sw = all.StateCell(1).Map(m => m.Match(onSome: c => c, onNone: () => Plain)).SwitchC(); states.Send(l.Map(v => v)); return sw; });
 
     // S4773. A calm cell compares only at an update. Thus, a comparer that samples the placeholder does not run at a sample in the block.
     public static Cell<int> R4ApiCalmWithAReadingComparerSampledInTheBlock() =>
@@ -27786,79 +27786,79 @@ public static class Shapes
 
     // S6460. A fold of a collection that holds a pending cell as a state counts the items. The fold reads the snapshot at construction, which does not sample the cell. Thus, it does not throw.
     public static Cell<int> R4ApiFoldCountOfACollectionWithAPendingCellAsState() =>
-        Cell.Loop<int>().WithoutCaptures(l => { Cell<int> count = ReactiveCollection.Create<int, ItemId, Cell<int>>(initialEntries: [new Item<ItemId, Cell<int>>(identity: new ItemId(1), state: l.Map(v => v))], Stream.Never<CollectionEdit<int, ItemId, Cell<int>>>()).FoldByIdentity(select: _ => 1, zero: 0, add: (a, b) => a + b, subtract: (a, b) => a - b); return S.Snapshot(count, (a, b) => a + b).Hold(0); });
+        Cell.Loop<int>().WithoutCaptures(l => { Cell<int> count = ReactiveCollection.Create<int, ItemId, Cell<int>>(initialItems: [new Item<ItemId, Cell<int>>(identity: new ItemId(1), state: l.Map(v => v))], Stream.Never<CollectionEdit<int, ItemId, Cell<int>>>()).FoldByIdentity(select: _ => 1, zero: 0, add: (a, b) => a + b, subtract: (a, b) => a - b); return S.Snapshot(count, (a, b) => a + b).Hold(0); });
 
     // S6461. A fold of a collection takes its first value from the items at construction. The state of the item is a linked cell, and the switch of the fold as the close selects it.
     public static Cell<int> R4ApiFoldOfLinkedStatesSwitched() =>
-        Cell.Loop<int>().WithoutCaptures(l => ReactiveCollection.Create<int, ItemId, Cell<int>>(initialEntries: [new Item<ItemId, Cell<int>>(identity: new ItemId(1), state: l.Map(v => v))], Stream.Never<CollectionEdit<int, ItemId, Cell<int>>>()).Fold(select: (_, c) => c, zero: Plain, add: (_, b) => b, subtract: (a, _) => a).SwitchC());
+        Cell.Loop<int>().WithoutCaptures(l => ReactiveCollection.Create<int, ItemId, Cell<int>>(initialItems: [new Item<ItemId, Cell<int>>(identity: new ItemId(1), state: l.Map(v => v))], Stream.Never<CollectionEdit<int, ItemId, Cell<int>>>()).Fold(select: (_, c) => c, zero: Plain, add: (_, b) => b, subtract: (a, _) => a).SwitchC());
 
     // S6462. A collection holds a pending cell as the state of an item. A read of its keys does not sample that cell, thus it does not throw.
     public static Cell<int> R4ApiKeysOfACollectionWithAPendingCellAsState() =>
-        Cell.Loop<int>().WithoutCaptures(l => { int count = ReactiveCollection.Create<int, ItemId, Cell<int>>(initialEntries: [new Item<ItemId, Cell<int>>(identity: new ItemId(1), state: l.Map(v => v))], Stream.Never<CollectionEdit<int, ItemId, Cell<int>>>()).KeysCell.Sample().Count; return S.Hold(count); });
+        Cell.Loop<int>().WithoutCaptures(l => { int count = ReactiveCollection.Create<int, ItemId, Cell<int>>(initialItems: [new Item<ItemId, Cell<int>>(identity: new ItemId(1), state: l.Map(v => v))], Stream.Never<CollectionEdit<int, ItemId, Cell<int>>>()).KeysCell.Sample().Count; return S.Hold(count); });
 
     // S6463. A collection holds a pending cell as the state of an item. A sample of the state cell of that key gives the cell and does not sample it, thus it does not throw.
     public static Cell<int> R4ApiStateCellOfACollectionWithAPendingCellAsStateSampled() =>
-        Cell.Loop<int>().WithoutCaptures(l => { bool has = ReactiveCollection.Create<int, ItemId, Cell<int>>(initialEntries: [new Item<ItemId, Cell<int>>(identity: new ItemId(1), state: l.Map(v => v))], Stream.Never<CollectionEdit<int, ItemId, Cell<int>>>()).StateCell(1).Sample().HasValue(); return S.Hold(has ? 1 : 0); });
+        Cell.Loop<int>().WithoutCaptures(l => { bool has = ReactiveCollection.Create<int, ItemId, Cell<int>>(initialItems: [new Item<ItemId, Cell<int>>(identity: new ItemId(1), state: l.Map(v => v))], Stream.Never<CollectionEdit<int, ItemId, Cell<int>>>()).StateCell(1).Sample().HasValue(); return S.Hold(has ? 1 : 0); });
 
     // S6464. The select of a fold samples the state of each item in a lazy sample, for its first value. The state is a map of the placeholder, and the fold closes the loop, thus that sample reads the fold itself.
     public static Cell<int> Ab240FoldThatSamplesAPendingState() =>
-        Cell.Loop<int>().WithoutCaptures(l => ReactiveCollection.Create<int, ItemId, Cell<int>>(initialEntries: [new Item<ItemId, Cell<int>>(identity: new ItemId(1), state: l.Map(v => v))], Stream.Never<CollectionEdit<int, ItemId, Cell<int>>>()).Fold(select: (_, c) => c.Sample(), zero: 0, add: (a, b) => a + b, subtract: (a, b) => a - b));
+        Cell.Loop<int>().WithoutCaptures(l => ReactiveCollection.Create<int, ItemId, Cell<int>>(initialItems: [new Item<ItemId, Cell<int>>(identity: new ItemId(1), state: l.Map(v => v))], Stream.Never<CollectionEdit<int, ItemId, Cell<int>>>()).Fold(select: (_, c) => c.Sample(), zero: 0, add: (a, b) => a + b, subtract: (a, b) => a - b));
 
     // S6465. The switch of the state cell of a key gives the pending cell that the item holds. A sample of the switch in the block samples that cell, thus it throws.
     public static Cell<int> Ab240StateCellOfAPendingStateSwitchedAndSampled() =>
-        Cell.Loop<int>().WithoutCaptures(l => { int v = ReactiveCollection.Create<int, ItemId, Cell<int>>(initialEntries: [new Item<ItemId, Cell<int>>(identity: new ItemId(1), state: l.Map(v => v))], Stream.Never<CollectionEdit<int, ItemId, Cell<int>>>()).StateCell(1).Map(m => m.Match(onSome: c => c, onNone: () => Plain)).SwitchC().Sample(); return S.Hold(v); });
+        Cell.Loop<int>().WithoutCaptures(l => { int v = ReactiveCollection.Create<int, ItemId, Cell<int>>(initialItems: [new Item<ItemId, Cell<int>>(identity: new ItemId(1), state: l.Map(v => v))], Stream.Never<CollectionEdit<int, ItemId, Cell<int>>>()).StateCell(1).Map(m => m.Match(onSome: c => c, onNone: () => Plain)).SwitchC().Sample(); return S.Hold(v); });
 
     // S6466. The items of the collection are from a local array. The state of the item is a pending cell, and a read of the keys does not sample it.
     public static Cell<int> Ab240KeysOfACollectionOfItemsInALocal() =>
-        Cell.Loop<int>().WithoutCaptures(l => { Item<ItemId, Cell<int>>[] items = [new Item<ItemId, Cell<int>>(identity: new ItemId(1), state: l.Map(v => v))]; int count = ReactiveCollection.Create<int, ItemId, Cell<int>>(initialEntries: items, Stream.Never<CollectionEdit<int, ItemId, Cell<int>>>()).KeysCell.Sample().Count; return S.Hold(count); });
+        Cell.Loop<int>().WithoutCaptures(l => { Item<ItemId, Cell<int>>[] items = [new Item<ItemId, Cell<int>>(identity: new ItemId(1), state: l.Map(v => v))]; int count = ReactiveCollection.Create<int, ItemId, Cell<int>>(initialItems: items, Stream.Never<CollectionEdit<int, ItemId, Cell<int>>>()).KeysCell.Sample().Count; return S.Hold(count); });
 
     // S6467. A collection from a pending cell of items reads that cell at the first read. Thus, a read of its keys in the block throws.
     public static Cell<int> Ab240KeysOfACollectionFromAPendingCell() =>
-        Cell.Loop<int>().WithoutCaptures(l => { int count = ReactiveCollection.Create<int, ItemId, int>(initialEntries: l.Map<int, IEnumerable<Item<ItemId, int>>>(v => [new Item<ItemId, int>(identity: new ItemId(v), state: v)]), Stream.Never<CollectionEdit<int, ItemId, int>>()).KeysCell.Sample().Count; return S.Hold(count); });
+        Cell.Loop<int>().WithoutCaptures(l => { int count = ReactiveCollection.Create<int, ItemId, int>(initialItems: l.Map<int, IEnumerable<Item<ItemId, int>>>(v => [new Item<ItemId, int>(identity: new ItemId(v), state: v)]), Stream.Never<CollectionEdit<int, ItemId, int>>()).KeysCell.Sample().Count; return S.Hold(count); });
 
     // S6468. The edits of the collection are from the updates of the placeholder, in an array of streams. The keys of the collection, as the close, are a cycle.
     public static Cell<int> Ab240KeysOfACollectionWithAnArrayOfLinkedEdits() =>
-        Cell.Loop<int>().WithoutCaptures(l => ReactiveCollection.Create<int, ItemId, int>(initialEntries: Array.Empty<Item<ItemId, int>>(), new[] { l.Updates().Map(v => CollectionEdit<int, ItemId, int>.Remove(v)) }).KeysCell.Map(k => k.Count));
+        Cell.Loop<int>().WithoutCaptures(l => ReactiveCollection.Create<int, ItemId, int>(initialItems: Array.Empty<Item<ItemId, int>>(), new[] { l.Updates().Map(v => CollectionEdit<int, ItemId, int>.Remove(v)) }).KeysCell.Map(k => k.Count));
 
     // S6469. The edits of the collection are from the updates of the placeholder. The keys of the collection, as the close, are a cycle.
     public static Cell<int> Ab240KeysOfACollectionWithLinkedEdits() =>
-        Cell.Loop<int>().WithoutCaptures(l => ReactiveCollection.Create<int, ItemId, int>(initialEntries: Array.Empty<Item<ItemId, int>>(), l.Updates().Map(v => CollectionEdit<int, ItemId, int>.Remove(v))).KeysCell.Map(k => k.Count));
+        Cell.Loop<int>().WithoutCaptures(l => ReactiveCollection.Create<int, ItemId, int>(initialItems: Array.Empty<Item<ItemId, int>>(), l.Updates().Map(v => CollectionEdit<int, ItemId, int>.Remove(v))).KeysCell.Map(k => k.Count));
 
     // S6470. The block sends an update whose transform returns a linked cell. The state cell of that key then holds it, and its switch as the close selects it.
     public static Cell<int> R4ApiStateCellOfAnUpdateToALinkedStateSwitched() =>
-        Cell.Loop<int>().WithoutCaptures(l => { StreamSink<CollectionEdit<int, ItemId, Cell<int>>> edits = Stream.CreateSink<CollectionEdit<int, ItemId, Cell<int>>>(); ReactiveCollection<int, ItemId, Cell<int>> all = ReactiveCollection.Create<int, ItemId, Cell<int>>(initialEntries: [new Item<ItemId, Cell<int>>(identity: new ItemId(1), state: Plain)], edits); Cell<int> sw = all.StateCell(1).Map(m => m.Match(onSome: c => c, onNone: () => Plain)).SwitchC(); edits.Send(CollectionEdit<int, ItemId, Cell<int>>.Update(key: 1, transform: _ => l.Map(v => v))); return sw; });
+        Cell.Loop<int>().WithoutCaptures(l => { StreamSink<CollectionEdit<int, ItemId, Cell<int>>> edits = Stream.CreateSink<CollectionEdit<int, ItemId, Cell<int>>>(); ReactiveCollection<int, ItemId, Cell<int>> all = ReactiveCollection.Create<int, ItemId, Cell<int>>(initialItems: [new Item<ItemId, Cell<int>>(identity: new ItemId(1), state: Plain)], edits); Cell<int> sw = all.StateCell(1).Map(m => m.Match(onSome: c => c, onNone: () => Plain)).SwitchC(); edits.Send(CollectionEdit<int, ItemId, Cell<int>>.Update(key: 1, transform: _ => l.Map(v => v))); return sw; });
 
     // S6471. The transform of an update comes from a local. It returns a linked cell, and the switch of the state cell of that key as the close selects it.
     public static Cell<int> Ab230UpdateOfATransformInALocal() =>
-        Cell.Loop<int>().WithoutCaptures(l => { Func<Cell<int>, Cell<int>> t = _ => l.Map(v => v); StreamSink<CollectionEdit<int, ItemId, Cell<int>>> edits = Stream.CreateSink<CollectionEdit<int, ItemId, Cell<int>>>(); ReactiveCollection<int, ItemId, Cell<int>> all = ReactiveCollection.Create<int, ItemId, Cell<int>>(initialEntries: [new Item<ItemId, Cell<int>>(identity: new ItemId(1), state: Plain)], edits); Cell<int> sw = all.StateCell(1).Map(m => m.Match(onSome: c => c, onNone: () => Plain)).SwitchC(); edits.Send(CollectionEdit<int, ItemId, Cell<int>>.Update(key: 1, transform: t)); return sw; });
+        Cell.Loop<int>().WithoutCaptures(l => { Func<Cell<int>, Cell<int>> t = _ => l.Map(v => v); StreamSink<CollectionEdit<int, ItemId, Cell<int>>> edits = Stream.CreateSink<CollectionEdit<int, ItemId, Cell<int>>>(); ReactiveCollection<int, ItemId, Cell<int>> all = ReactiveCollection.Create<int, ItemId, Cell<int>>(initialItems: [new Item<ItemId, Cell<int>>(identity: new ItemId(1), state: Plain)], edits); Cell<int> sw = all.StateCell(1).Map(m => m.Match(onSome: c => c, onNone: () => Plain)).SwitchC(); edits.Send(CollectionEdit<int, ItemId, Cell<int>>.Update(key: 1, transform: t)); return sw; });
 
     // S6472. Control: the transform of an update keeps the state of the item, which has no link. Thus, the switch of the state cell as the close is not a cycle.
     public static Cell<int> Ab230UpdateThatKeepsAPlainState() =>
-        Cell.Loop<int>().WithoutCaptures(l => { StreamSink<CollectionEdit<int, ItemId, Cell<int>>> edits = Stream.CreateSink<CollectionEdit<int, ItemId, Cell<int>>>(); ReactiveCollection<int, ItemId, Cell<int>> all = ReactiveCollection.Create<int, ItemId, Cell<int>>(initialEntries: [new Item<ItemId, Cell<int>>(identity: new ItemId(1), state: Plain)], edits); Cell<int> sw = all.StateCell(1).Map(m => m.Match(onSome: c => c, onNone: () => Plain)).SwitchC(); edits.Send(CollectionEdit<int, ItemId, Cell<int>>.Update(key: 1, transform: c => c)); return sw; });
+        Cell.Loop<int>().WithoutCaptures(l => { StreamSink<CollectionEdit<int, ItemId, Cell<int>>> edits = Stream.CreateSink<CollectionEdit<int, ItemId, Cell<int>>>(); ReactiveCollection<int, ItemId, Cell<int>> all = ReactiveCollection.Create<int, ItemId, Cell<int>>(initialItems: [new Item<ItemId, Cell<int>>(identity: new ItemId(1), state: Plain)], edits); Cell<int> sw = all.StateCell(1).Map(m => m.Match(onSome: c => c, onNone: () => Plain)).SwitchC(); edits.Send(CollectionEdit<int, ItemId, Cell<int>>.Update(key: 1, transform: c => c)); return sw; });
 
     // S6473. The transform of an update runs when the edit fires, at the end of the transaction. Thus, a sample of the switch of the state cell in the block gives the first state, and does not throw.
     public static Cell<int> Ab230UpdateToAPendingStateSampledInTheBlock() =>
-        Cell.Loop<int>().WithoutCaptures(l => { StreamSink<CollectionEdit<int, ItemId, Cell<int>>> edits = Stream.CreateSink<CollectionEdit<int, ItemId, Cell<int>>>(); ReactiveCollection<int, ItemId, Cell<int>> all = ReactiveCollection.Create<int, ItemId, Cell<int>>(initialEntries: [new Item<ItemId, Cell<int>>(identity: new ItemId(1), state: Plain)], edits); Cell<int> sw = all.StateCell(1).Map(m => m.Match(onSome: c => c, onNone: () => Plain)).SwitchC(); edits.Send(CollectionEdit<int, ItemId, Cell<int>>.Update(key: 1, transform: _ => l.Map(v => v))); int v = sw.Sample(); return S.Hold(v); });
+        Cell.Loop<int>().WithoutCaptures(l => { StreamSink<CollectionEdit<int, ItemId, Cell<int>>> edits = Stream.CreateSink<CollectionEdit<int, ItemId, Cell<int>>>(); ReactiveCollection<int, ItemId, Cell<int>> all = ReactiveCollection.Create<int, ItemId, Cell<int>>(initialItems: [new Item<ItemId, Cell<int>>(identity: new ItemId(1), state: Plain)], edits); Cell<int> sw = all.StateCell(1).Map(m => m.Match(onSome: c => c, onNone: () => Plain)).SwitchC(); edits.Send(CollectionEdit<int, ItemId, Cell<int>>.Update(key: 1, transform: _ => l.Map(v => v))); int v = sw.Sample(); return S.Hold(v); });
 
     // S6474. Control: FromUpdates of a stream of transforms that return a cell with no link. Thus, the switch of the state cell as the close is not a cycle.
     public static Cell<int> Ab230FromUpdatesOfAPlainTransform() =>
-        Cell.Loop<int>().WithoutCaptures(l => { StreamSink<Func<Cell<int>, Cell<int>>> transforms = Stream.CreateSink<Func<Cell<int>, Cell<int>>>(); ReactiveCollection<int, ItemId, Cell<int>> all = ReactiveCollection.Create<int, ItemId, Cell<int>>(initialEntries: [new Item<ItemId, Cell<int>>(identity: new ItemId(1), state: Plain)], CollectionEdit<int, ItemId, Cell<int>>.FromUpdates(key: 1, transformsStream: transforms)); Cell<int> sw = all.StateCell(1).Map(m => m.Match(onSome: c => c, onNone: () => Plain)).SwitchC(); transforms.Send(_ => Cell.Constant(4)); return sw; });
+        Cell.Loop<int>().WithoutCaptures(l => { StreamSink<Func<Cell<int>, Cell<int>>> transforms = Stream.CreateSink<Func<Cell<int>, Cell<int>>>(); ReactiveCollection<int, ItemId, Cell<int>> all = ReactiveCollection.Create<int, ItemId, Cell<int>>(initialItems: [new Item<ItemId, Cell<int>>(identity: new ItemId(1), state: Plain)], CollectionEdit<int, ItemId, Cell<int>>.FromUpdates(key: 1, transformsStream: transforms)); Cell<int> sw = all.StateCell(1).Map(m => m.Match(onSome: c => c, onNone: () => Plain)).SwitchC(); transforms.Send(_ => Cell.Constant(4)); return sw; });
 
     // S6475. The transforms of FromUpdates are from a map of a stream, whose function returns a transform. The block sends into the stream, and the transform returns a linked cell. The switch of the state cell as the close selects it.
     public static Cell<int> Ab230FromUpdatesOfAMapToATransformThatReturnsALinkedCell() =>
-        Cell.Loop<int>().WithoutCaptures(l => { StreamSink<int> trigger = Stream.CreateSink<int>(); ReactiveCollection<int, ItemId, Cell<int>> all = ReactiveCollection.Create<int, ItemId, Cell<int>>(initialEntries: [new Item<ItemId, Cell<int>>(identity: new ItemId(1), state: Plain)], CollectionEdit<int, ItemId, Cell<int>>.FromUpdates(key: 1, transformsStream: trigger.Map<int, Func<Cell<int>, Cell<int>>>(_ => _ => l.Map(v => v)))); Cell<int> sw = all.StateCell(1).Map(m => m.Match(onSome: c => c, onNone: () => Plain)).SwitchC(); trigger.Send(1); return sw; });
+        Cell.Loop<int>().WithoutCaptures(l => { StreamSink<int> trigger = Stream.CreateSink<int>(); ReactiveCollection<int, ItemId, Cell<int>> all = ReactiveCollection.Create<int, ItemId, Cell<int>>(initialItems: [new Item<ItemId, Cell<int>>(identity: new ItemId(1), state: Plain)], CollectionEdit<int, ItemId, Cell<int>>.FromUpdates(key: 1, transformsStream: trigger.Map<int, Func<Cell<int>, Cell<int>>>(_ => _ => l.Map(v => v)))); Cell<int> sw = all.StateCell(1).Map(m => m.Match(onSome: c => c, onNone: () => Plain)).SwitchC(); trigger.Send(1); return sw; });
 
     // S6476. Control: the transforms of FromUpdates are from a map of a stream, and each returns a cell with no link. Thus, the switch of the state cell as the close is not a cycle.
     public static Cell<int> Ab230FromUpdatesOfAMapToAPlainTransform() =>
-        Cell.Loop<int>().WithoutCaptures(l => { StreamSink<int> trigger = Stream.CreateSink<int>(); ReactiveCollection<int, ItemId, Cell<int>> all = ReactiveCollection.Create<int, ItemId, Cell<int>>(initialEntries: [new Item<ItemId, Cell<int>>(identity: new ItemId(1), state: Plain)], CollectionEdit<int, ItemId, Cell<int>>.FromUpdates(key: 1, transformsStream: trigger.Map<int, Func<Cell<int>, Cell<int>>>(_ => _ => Cell.Constant(4)))); Cell<int> sw = all.StateCell(1).Map(m => m.Match(onSome: c => c, onNone: () => Plain)).SwitchC(); trigger.Send(1); return sw; });
+        Cell.Loop<int>().WithoutCaptures(l => { StreamSink<int> trigger = Stream.CreateSink<int>(); ReactiveCollection<int, ItemId, Cell<int>> all = ReactiveCollection.Create<int, ItemId, Cell<int>>(initialItems: [new Item<ItemId, Cell<int>>(identity: new ItemId(1), state: Plain)], CollectionEdit<int, ItemId, Cell<int>>.FromUpdates(key: 1, transformsStream: trigger.Map<int, Func<Cell<int>, Cell<int>>>(_ => _ => Cell.Constant(4)))); Cell<int> sw = all.StateCell(1).Map(m => m.Match(onSome: c => c, onNone: () => Plain)).SwitchC(); trigger.Send(1); return sw; });
 
     // S6477. FromUpdates of a map to pairs of a key and a transform gets each transform. The transform returns a linked cell. The switch of the state cell as the close selects it.
     public static Cell<int> Ab230FromUpdatesOfAMapToPairs() =>
-        Cell.Loop<int>().WithoutCaptures(l => { StreamSink<int> trigger = Stream.CreateSink<int>(); ReactiveCollection<int, ItemId, Cell<int>> all = ReactiveCollection.Create<int, ItemId, Cell<int>>(initialEntries: [new Item<ItemId, Cell<int>>(identity: new ItemId(1), state: Plain)], CollectionEdit<int, ItemId, Cell<int>>.FromUpdates(updatesStream: trigger.Map<int, (int Key, Func<Cell<int>, Cell<int>> Transform)>(_ => (1, _ => l.Map(v => v))))); Cell<int> sw = all.StateCell(1).Map(m => m.Match(onSome: c => c, onNone: () => Plain)).SwitchC(); trigger.Send(1); return sw; });
+        Cell.Loop<int>().WithoutCaptures(l => { StreamSink<int> trigger = Stream.CreateSink<int>(); ReactiveCollection<int, ItemId, Cell<int>> all = ReactiveCollection.Create<int, ItemId, Cell<int>>(initialItems: [new Item<ItemId, Cell<int>>(identity: new ItemId(1), state: Plain)], CollectionEdit<int, ItemId, Cell<int>>.FromUpdates(updatesStream: trigger.Map<int, (int Key, Func<Cell<int>, Cell<int>> Transform)>(_ => (1, _ => l.Map(v => v))))); Cell<int> sw = all.StateCell(1).Map(m => m.Match(onSome: c => c, onNone: () => Plain)).SwitchC(); trigger.Send(1); return sw; });
 
     // S6478. Control: the transforms of FromUpdates return a linked cell, which is content of the collection. The keys do not use it, thus their map as the close is not a cycle.
     public static Cell<int> Ab230KeysOfACollectionWithLinkedTransforms() =>
-        Cell.Loop<int>().WithoutCaptures(l => { StreamSink<int> trigger = Stream.CreateSink<int>(); ReactiveCollection<int, ItemId, Cell<int>> all = ReactiveCollection.Create<int, ItemId, Cell<int>>(initialEntries: [new Item<ItemId, Cell<int>>(identity: new ItemId(1), state: Plain)], CollectionEdit<int, ItemId, Cell<int>>.FromUpdates(key: 1, transformsStream: trigger.Map<int, Func<Cell<int>, Cell<int>>>(_ => _ => l.Map(v => v)))); trigger.Send(1); return all.KeysCell.Map(k => k.Count); });
+        Cell.Loop<int>().WithoutCaptures(l => { StreamSink<int> trigger = Stream.CreateSink<int>(); ReactiveCollection<int, ItemId, Cell<int>> all = ReactiveCollection.Create<int, ItemId, Cell<int>>(initialItems: [new Item<ItemId, Cell<int>>(identity: new ItemId(1), state: Plain)], CollectionEdit<int, ItemId, Cell<int>>.FromUpdates(key: 1, transformsStream: trigger.Map<int, Func<Cell<int>, Cell<int>>>(_ => _ => l.Map(v => v)))); trigger.Send(1); return all.KeysCell.Map(k => k.Count); });
 
     // S6479. Operational.Updates of a behavior sink does not fire its initial value, which is a linked cell. Thus, the switch of a hold of it as the close is not a cycle.
     public static Cell<int> R4ApiOperationalUpdatesOfABehaviorSinkWithALinkedInitialValue() =>
@@ -29186,39 +29186,39 @@ public static class Shapes
 
     // S6810. Control: the constructor of CollectionEdit gets a transform that returns a plain cell. The switch of the state cell as the close is not a cycle.
     public static Cell<int> R5ApiEditConstructorWithAPlainTransform() =>
-        Cell.Loop<int>().WithoutCaptures(l => { StreamSink<CollectionEdit<int, ItemId, Cell<int>>> edits = Stream.CreateSink<CollectionEdit<int, ItemId, Cell<int>>>(); ReactiveCollection<int, ItemId, Cell<int>> all = ReactiveCollection.Create<int, ItemId, Cell<int>>(initialEntries: [new Item<ItemId, Cell<int>>(identity: new ItemId(1), state: Plain)], edits); Cell<int> sw = all.StateCell(1).Map(m => m.Match(onSome: c => c, onNone: () => Plain)).SwitchC(); edits.Send(new CollectionEdit<int, ItemId, Cell<int>>(updates: new Dictionary<int, Func<Cell<int>, Cell<int>>> { [1] = _ => Cell.Constant(4) }, adds: Array.Empty<Item<ItemId, Cell<int>>>(), removes: Array.Empty<int>())); return sw; });
+        Cell.Loop<int>().WithoutCaptures(l => { StreamSink<CollectionEdit<int, ItemId, Cell<int>>> edits = Stream.CreateSink<CollectionEdit<int, ItemId, Cell<int>>>(); ReactiveCollection<int, ItemId, Cell<int>> all = ReactiveCollection.Create<int, ItemId, Cell<int>>(initialItems: [new Item<ItemId, Cell<int>>(identity: new ItemId(1), state: Plain)], edits); Cell<int> sw = all.StateCell(1).Map(m => m.Match(onSome: c => c, onNone: () => Plain)).SwitchC(); edits.Send(new CollectionEdit<int, ItemId, Cell<int>>(updates: new Dictionary<int, Func<Cell<int>, Cell<int>>> { [1] = _ => Cell.Constant(4) }, adds: Array.Empty<Item<ItemId, Cell<int>>>(), removes: Array.Empty<int>())); return sw; });
 
     // S6811. The constructor of CollectionEdit gets an add of an item whose state is a linked cell. The switch of the state cell of that key as the close selects it.
     public static Cell<int> R5ApiEditConstructorWithALinkedAdd() =>
-        Cell.Loop<int>().WithoutCaptures(l => { StreamSink<CollectionEdit<int, ItemId, Cell<int>>> edits = Stream.CreateSink<CollectionEdit<int, ItemId, Cell<int>>>(); ReactiveCollection<int, ItemId, Cell<int>> all = ReactiveCollection.Create<int, ItemId, Cell<int>>(initialEntries: Array.Empty<Item<ItemId, Cell<int>>>(), edits); Cell<int> sw = all.StateCell(1).Map(m => m.Match(onSome: c => c, onNone: () => Plain)).SwitchC(); edits.Send(new CollectionEdit<int, ItemId, Cell<int>>(updates: new Dictionary<int, Func<Cell<int>, Cell<int>>>(), adds: [new Item<ItemId, Cell<int>>(identity: new ItemId(1), state: l.Map(v => v))], removes: Array.Empty<int>())); return sw; });
+        Cell.Loop<int>().WithoutCaptures(l => { StreamSink<CollectionEdit<int, ItemId, Cell<int>>> edits = Stream.CreateSink<CollectionEdit<int, ItemId, Cell<int>>>(); ReactiveCollection<int, ItemId, Cell<int>> all = ReactiveCollection.Create<int, ItemId, Cell<int>>(initialItems: Array.Empty<Item<ItemId, Cell<int>>>(), edits); Cell<int> sw = all.StateCell(1).Map(m => m.Match(onSome: c => c, onNone: () => Plain)).SwitchC(); edits.Send(new CollectionEdit<int, ItemId, Cell<int>>(updates: new Dictionary<int, Func<Cell<int>, Cell<int>>>(), adds: [new Item<ItemId, Cell<int>>(identity: new ItemId(1), state: l.Map(v => v))], removes: Array.Empty<int>())); return sw; });
 
     // S6812. CombineWith joins a remove and an update whose transform returns a linked cell. The switch of the state cell of that key as the close selects it.
     public static Cell<int> R5ApiCombineWithOfALinkedTransform() =>
-        Cell.Loop<int>().WithoutCaptures(l => { StreamSink<CollectionEdit<int, ItemId, Cell<int>>> edits = Stream.CreateSink<CollectionEdit<int, ItemId, Cell<int>>>(); ReactiveCollection<int, ItemId, Cell<int>> all = ReactiveCollection.Create<int, ItemId, Cell<int>>(initialEntries: [new Item<ItemId, Cell<int>>(identity: new ItemId(1), state: Plain)], edits); Cell<int> sw = all.StateCell(1).Map(m => m.Match(onSome: c => c, onNone: () => Plain)).SwitchC(); edits.Send(CollectionEdit<int, ItemId, Cell<int>>.Remove(2).CombineWith(CollectionEdit<int, ItemId, Cell<int>>.Update(key: 1, transform: _ => l.Map(v => v)))); return sw; });
+        Cell.Loop<int>().WithoutCaptures(l => { StreamSink<CollectionEdit<int, ItemId, Cell<int>>> edits = Stream.CreateSink<CollectionEdit<int, ItemId, Cell<int>>>(); ReactiveCollection<int, ItemId, Cell<int>> all = ReactiveCollection.Create<int, ItemId, Cell<int>>(initialItems: [new Item<ItemId, Cell<int>>(identity: new ItemId(1), state: Plain)], edits); Cell<int> sw = all.StateCell(1).Map(m => m.Match(onSome: c => c, onNone: () => Plain)).SwitchC(); edits.Send(CollectionEdit<int, ItemId, Cell<int>>.Remove(2).CombineWith(CollectionEdit<int, ItemId, Cell<int>>.Update(key: 1, transform: _ => l.Map(v => v)))); return sw; });
 
     // S6813. The edits are from FromAdds of a stream, and the block sends an item whose state is a linked cell. The switch of the state cell of that key as the close selects it.
     public static Cell<int> R5ApiFromAddsOfALinkedState() =>
-        Cell.Loop<int>().WithoutCaptures(l => { StreamSink<Item<ItemId, Cell<int>>> adds = Stream.CreateSink<Item<ItemId, Cell<int>>>(); ReactiveCollection<int, ItemId, Cell<int>> all = ReactiveCollection.Create<int, ItemId, Cell<int>>(initialEntries: Array.Empty<Item<ItemId, Cell<int>>>(), CollectionEdit<int, ItemId, Cell<int>>.FromAdds(adds)); Cell<int> sw = all.StateCell(1).Map(m => m.Match(onSome: c => c, onNone: () => Plain)).SwitchC(); adds.Send(new Item<ItemId, Cell<int>>(identity: new ItemId(1), state: l.Map(v => v))); return sw; });
+        Cell.Loop<int>().WithoutCaptures(l => { StreamSink<Item<ItemId, Cell<int>>> adds = Stream.CreateSink<Item<ItemId, Cell<int>>>(); ReactiveCollection<int, ItemId, Cell<int>> all = ReactiveCollection.Create<int, ItemId, Cell<int>>(initialItems: Array.Empty<Item<ItemId, Cell<int>>>(), CollectionEdit<int, ItemId, Cell<int>>.FromAdds(adds)); Cell<int> sw = all.StateCell(1).Map(m => m.Match(onSome: c => c, onNone: () => Plain)).SwitchC(); adds.Send(new Item<ItemId, Cell<int>>(identity: new ItemId(1), state: l.Map(v => v))); return sw; });
 
     // S6814. The block sends an add of an item whose state is a linked cell. The item cell of that key holds it, and a switch of its state as the close selects it.
     public static Cell<int> R5ApiItemCellOfAnAddedLinkedStateSwitched() =>
-        Cell.Loop<int>().WithoutCaptures(l => { StreamSink<CollectionEdit<int, ItemId, Cell<int>>> edits = Stream.CreateSink<CollectionEdit<int, ItemId, Cell<int>>>(); ReactiveCollection<int, ItemId, Cell<int>> all = ReactiveCollection.Create<int, ItemId, Cell<int>>(initialEntries: Array.Empty<Item<ItemId, Cell<int>>>(), edits); Cell<int> sw = all.ItemCell(1).Map(m => m.Match(onSome: i => i.State, onNone: () => Plain)).SwitchC(); edits.Send(CollectionEdit<int, ItemId, Cell<int>>.Add(new Item<ItemId, Cell<int>>(identity: new ItemId(1), state: l.Map(v => v)))); return sw; });
+        Cell.Loop<int>().WithoutCaptures(l => { StreamSink<CollectionEdit<int, ItemId, Cell<int>>> edits = Stream.CreateSink<CollectionEdit<int, ItemId, Cell<int>>>(); ReactiveCollection<int, ItemId, Cell<int>> all = ReactiveCollection.Create<int, ItemId, Cell<int>>(initialItems: Array.Empty<Item<ItemId, Cell<int>>>(), edits); Cell<int> sw = all.ItemCell(1).Map(m => m.Match(onSome: i => i.State, onNone: () => Plain)).SwitchC(); edits.Send(CollectionEdit<int, ItemId, Cell<int>>.Add(new Item<ItemId, Cell<int>>(identity: new ItemId(1), state: l.Map(v => v)))); return sw; });
 
     // S6815. The initial items of a collection are in a constant cell, and the state of an item is a linked cell. The switch of the state cell of that key as the close selects it.
     public static Cell<int> R5ApiInitialCellOfALinkedStateSwitched() =>
-        Cell.Loop<int>().WithoutCaptures(l => { ReactiveCollection<int, ItemId, Cell<int>> all = ReactiveCollection.Create<int, ItemId, Cell<int>>(initialEntries: Cell.Constant<IEnumerable<Item<ItemId, Cell<int>>>>(new[] { new Item<ItemId, Cell<int>>(identity: new ItemId(1), state: l.Map(v => v)) }), Stream.Never<CollectionEdit<int, ItemId, Cell<int>>>()); return all.StateCell(1).Map(m => m.Match(onSome: c => c, onNone: () => Plain)).SwitchC(); });
+        Cell.Loop<int>().WithoutCaptures(l => { ReactiveCollection<int, ItemId, Cell<int>> all = ReactiveCollection.Create<int, ItemId, Cell<int>>(initialItems: Cell.Constant<IEnumerable<Item<ItemId, Cell<int>>>>(new[] { new Item<ItemId, Cell<int>>(identity: new ItemId(1), state: l.Map(v => v)) }), Stream.Never<CollectionEdit<int, ItemId, Cell<int>>>()); return all.StateCell(1).Map(m => m.Match(onSome: c => c, onNone: () => Plain)).SwitchC(); });
 
     // S6816. Control: the initial items of a collection are in a constant cell, and the state of the item is a plain cell. The switch of the state cell as the close is not a cycle.
     public static Cell<int> R5ApiInitialCellOfAPlainStateSwitched() =>
-        Cell.Loop<int>().WithoutCaptures(l => { ReactiveCollection<int, ItemId, Cell<int>> all = ReactiveCollection.Create<int, ItemId, Cell<int>>(initialEntries: Cell.Constant<IEnumerable<Item<ItemId, Cell<int>>>>(new[] { new Item<ItemId, Cell<int>>(identity: new ItemId(1), state: Cell.Constant(4)) }), Stream.Never<CollectionEdit<int, ItemId, Cell<int>>>()); return all.StateCell(1).Map(m => m.Match(onSome: c => c, onNone: () => Plain)).SwitchC(); });
+        Cell.Loop<int>().WithoutCaptures(l => { ReactiveCollection<int, ItemId, Cell<int>> all = ReactiveCollection.Create<int, ItemId, Cell<int>>(initialItems: Cell.Constant<IEnumerable<Item<ItemId, Cell<int>>>>(new[] { new Item<ItemId, Cell<int>>(identity: new ItemId(1), state: Cell.Constant(4)) }), Stream.Never<CollectionEdit<int, ItemId, Cell<int>>>()); return all.StateCell(1).Map(m => m.Match(onSome: c => c, onNone: () => Plain)).SwitchC(); });
 
     // S6817. The initial items of a collection are in a constant cell, and the state of an item is a pending cell. A read of the keys does not sample that cell, thus it does not throw.
     public static Cell<int> R5ApiInitialCellOfAPendingStateKeysSampled() =>
-        Cell.Loop<int>().WithoutCaptures(l => { int count = ReactiveCollection.Create<int, ItemId, Cell<int>>(initialEntries: Cell.Constant<IEnumerable<Item<ItemId, Cell<int>>>>(new[] { new Item<ItemId, Cell<int>>(identity: new ItemId(1), state: l.Map(v => v)) }), Stream.Never<CollectionEdit<int, ItemId, Cell<int>>>()).KeysCell.Sample().Count; return S.Hold(count); });
+        Cell.Loop<int>().WithoutCaptures(l => { int count = ReactiveCollection.Create<int, ItemId, Cell<int>>(initialItems: Cell.Constant<IEnumerable<Item<ItemId, Cell<int>>>>(new[] { new Item<ItemId, Cell<int>>(identity: new ItemId(1), state: l.Map(v => v)) }), Stream.Never<CollectionEdit<int, ItemId, Cell<int>>>()).KeysCell.Sample().Count; return S.Hold(count); });
 
     // S6818. A filter view of a collection keeps the item whose state is a linked cell. An add put that item into the collection. The switch of the state cell of the view as the close selects it.
     public static Cell<int> R5ApiFilterViewOfAnAddedLinkedStateSwitched() =>
-        Cell.Loop<int>().WithoutCaptures(l => { StreamSink<CollectionEdit<int, ItemId, Cell<int>>> edits = Stream.CreateSink<CollectionEdit<int, ItemId, Cell<int>>>(); ReactiveCollection<int, ItemId, Cell<int>> all = ReactiveCollection.Create<int, ItemId, Cell<int>>(initialEntries: Array.Empty<Item<ItemId, Cell<int>>>(), edits); Cell<int> sw = all.Filter((_, _) => true).StateCell(1).Map(m => m.Match(onSome: c => c, onNone: () => Plain)).SwitchC(); edits.Send(CollectionEdit<int, ItemId, Cell<int>>.Add(new Item<ItemId, Cell<int>>(identity: new ItemId(1), state: l.Map(v => v)))); return sw; });
+        Cell.Loop<int>().WithoutCaptures(l => { StreamSink<CollectionEdit<int, ItemId, Cell<int>>> edits = Stream.CreateSink<CollectionEdit<int, ItemId, Cell<int>>>(); ReactiveCollection<int, ItemId, Cell<int>> all = ReactiveCollection.Create<int, ItemId, Cell<int>>(initialItems: Array.Empty<Item<ItemId, Cell<int>>>(), edits); Cell<int> sw = all.Filter((_, _) => true).StateCell(1).Map(m => m.Match(onSome: c => c, onNone: () => Plain)).SwitchC(); edits.Send(CollectionEdit<int, ItemId, Cell<int>>.Add(new Item<ItemId, Cell<int>>(identity: new ItemId(1), state: l.Map(v => v)))); return sw; });
 
     // S6819. Execute of a bindable action of Maybe, through ICommand, posts a send of Some of its parameter. The parameter is a linked cell, and the switch of a hold of the value in the sink as the close selects it.
     public static Cell<int> R5ApiMaybeActionExecuteSendsALinkedCell() =>
@@ -29242,7 +29242,7 @@ public static class Shapes
 
     // S6824. Control: the block cancels a different timer of the same clock, thus the callback that samples runs in RunTimersTo and throws.
     public static Cell<int> R5ApiRunTimersToAfterACancelOfAnotherTimer() =>
-        Cell.Loop<int>().WithoutCaptures(l => { R5ApiStepClock clock = new(); SodaFlow.Time.ITimer other = clock.SetTimer(0, () => { }); clock.SetTimer(0, () => Kept.Add(l.Sample())); other.Cancel(); clock.RunTimersTo(0); return S.Hold(0); });
+        Cell.Loop<int>().WithoutCaptures(l => { R5ApiStepClock clock = new(); SodaFlow.Time.ITimerHandle other = clock.SetTimer(0, () => { }); clock.SetTimer(0, () => Kept.Add(l.Sample())); other.Cancel(); clock.RunTimersTo(0); return S.Hold(0); });
 
     // S6825. Control: System.Text.Json does not obey IgnoreDataMember, and the getter samples.
     public static Cell<int> R5ApiSystemTextJsonReadsAnIgnoreDataMemberProperty() =>
@@ -29326,7 +29326,7 @@ public static class Shapes
 
     // S6845. Control: the state cell of a key holds the linked state that an add put into it, and its switch as the close selects it. This is the cell next to the snapshot cell and the change streams.
     public static Cell<int> R5ApiStateCellNextToTheSnapshotCellSwitched() =>
-        Cell.Loop<int>().WithoutCaptures(l => { StreamSink<CollectionEdit<int, ItemId, Cell<int>>> edits = Stream.CreateSink<CollectionEdit<int, ItemId, Cell<int>>>(); ReactiveCollection<int, ItemId, Cell<int>> all = ReactiveCollection.Create<int, ItemId, Cell<int>>(initialEntries: Array.Empty<Item<ItemId, Cell<int>>>(), edits); Cell<int> sw = all.StateCell(1).Map(m => m.Match(onSome: c => c, onNone: () => Plain)).SwitchC(); Kept.Add(all.SnapshotCell); edits.Send(CollectionEdit<int, ItemId, Cell<int>>.Add(new Item<ItemId, Cell<int>>(identity: new ItemId(1), state: l.Map(v => v)))); return sw; });
+        Cell.Loop<int>().WithoutCaptures(l => { StreamSink<CollectionEdit<int, ItemId, Cell<int>>> edits = Stream.CreateSink<CollectionEdit<int, ItemId, Cell<int>>>(); ReactiveCollection<int, ItemId, Cell<int>> all = ReactiveCollection.Create<int, ItemId, Cell<int>>(initialItems: Array.Empty<Item<ItemId, Cell<int>>>(), edits); Cell<int> sw = all.StateCell(1).Map(m => m.Match(onSome: c => c, onNone: () => Plain)).SwitchC(); Kept.Add(all.SnapshotCell); edits.Send(CollectionEdit<int, ItemId, Cell<int>>.Add(new Item<ItemId, Cell<int>>(identity: new ItemId(1), state: l.Map(v => v)))); return sw; });
 
     // S6846. A control: the block is a delegate creation of a local function by its name. The local function samples the placeholder.
     public static Cell<int> R5LimBlockInADelegateCreationOfALocalFunctionNameSamples() =>
@@ -29938,7 +29938,7 @@ public static class Shapes
 
     // S6998. FromUpdates of a map to pairs of a key and a transform that returns a linked cell. The switch of the state cell as the close selects it.
     public static Cell<int> R5FuFromUpdatesOfAMapToPairs() =>
-        Cell.Loop<int>().WithoutCaptures(l => { StreamSink<int> trigger = Stream.CreateSink<int>(); ReactiveCollection<int, ItemId, Cell<int>> all = ReactiveCollection.Create<int, ItemId, Cell<int>>(initialEntries: [new Item<ItemId, Cell<int>>(identity: new ItemId(1), state: Plain)], CollectionEdit<int, ItemId, Cell<int>>.FromUpdates(updatesStream: trigger.Map<int, (int Key, Func<Cell<int>, Cell<int>> Transform)>(_ => (1, _ => l.Map(v => v))))); Cell<int> sw = all.StateCell(1).Map(m => m.Match(onSome: c => c, onNone: () => Plain)).SwitchC(); trigger.Send(1); return sw; });
+        Cell.Loop<int>().WithoutCaptures(l => { StreamSink<int> trigger = Stream.CreateSink<int>(); ReactiveCollection<int, ItemId, Cell<int>> all = ReactiveCollection.Create<int, ItemId, Cell<int>>(initialItems: [new Item<ItemId, Cell<int>>(identity: new ItemId(1), state: Plain)], CollectionEdit<int, ItemId, Cell<int>>.FromUpdates(updatesStream: trigger.Map<int, (int Key, Func<Cell<int>, Cell<int>> Transform)>(_ => (1, _ => l.Map(v => v))))); Cell<int> sw = all.StateCell(1).Map(m => m.Match(onSome: c => c, onNone: () => Plain)).SwitchC(); trigger.Send(1); return sw; });
 
     // S6999. The block sends a linked cell into a cell sink in a local, whose initial value has no link. The updates fire the sent cell, and the switch of their hold as the close is a cycle.
     public static Cell<int> R5FuUpdatesOfACellSinkThatGetsALinkedCell() =>
@@ -40386,43 +40386,43 @@ public static class Shapes
 
     // S9610. The block sends an edit that the constructor of CollectionEdit makes from a dictionary of transforms. The transform returns a linked cell, and the switch of the state cell of that key as the close selects it.
     public static Cell<int> R5ApiEditConstructorWithALinkedTransform() =>
-        Cell.Loop<int>().WithoutCaptures(l => { StreamSink<CollectionEdit<int, ItemId, Cell<int>>> edits = Stream.CreateSink<CollectionEdit<int, ItemId, Cell<int>>>(); ReactiveCollection<int, ItemId, Cell<int>> all = ReactiveCollection.Create<int, ItemId, Cell<int>>(initialEntries: [new Item<ItemId, Cell<int>>(identity: new ItemId(1), state: Plain)], edits); Cell<int> sw = all.StateCell(1).Map(m => m.Match(onSome: c => c, onNone: () => Plain)).SwitchC(); edits.Send(new CollectionEdit<int, ItemId, Cell<int>>(updates: new Dictionary<int, Func<Cell<int>, Cell<int>>> { [1] = _ => l.Map(v => v) }, adds: Array.Empty<Item<ItemId, Cell<int>>>(), removes: Array.Empty<int>())); return sw; });
+        Cell.Loop<int>().WithoutCaptures(l => { StreamSink<CollectionEdit<int, ItemId, Cell<int>>> edits = Stream.CreateSink<CollectionEdit<int, ItemId, Cell<int>>>(); ReactiveCollection<int, ItemId, Cell<int>> all = ReactiveCollection.Create<int, ItemId, Cell<int>>(initialItems: [new Item<ItemId, Cell<int>>(identity: new ItemId(1), state: Plain)], edits); Cell<int> sw = all.StateCell(1).Map(m => m.Match(onSome: c => c, onNone: () => Plain)).SwitchC(); edits.Send(new CollectionEdit<int, ItemId, Cell<int>>(updates: new Dictionary<int, Func<Cell<int>, Cell<int>>> { [1] = _ => l.Map(v => v) }, adds: Array.Empty<Item<ItemId, Cell<int>>>(), removes: Array.Empty<int>())); return sw; });
 
     // S9611. The block sends an edit that the constructor of CollectionEdit makes from a dictionary in a local. The transform returns a linked cell, and the switch of the state cell of that key as the close selects it.
     public static Cell<int> Ab310EditConstructorWithADictionaryInALocal() =>
-        Cell.Loop<int>().WithoutCaptures(l => { StreamSink<CollectionEdit<int, ItemId, Cell<int>>> edits = Stream.CreateSink<CollectionEdit<int, ItemId, Cell<int>>>(); ReactiveCollection<int, ItemId, Cell<int>> all = ReactiveCollection.Create<int, ItemId, Cell<int>>(initialEntries: [new Item<ItemId, Cell<int>>(identity: new ItemId(1), state: Plain)], edits); Cell<int> sw = all.StateCell(1).Map(m => m.Match(onSome: c => c, onNone: () => Plain)).SwitchC(); Dictionary<int, Func<Cell<int>, Cell<int>>> updates = new() { [1] = _ => l.Map(v => v) }; edits.Send(new CollectionEdit<int, ItemId, Cell<int>>(updates: updates, adds: Array.Empty<Item<ItemId, Cell<int>>>(), removes: Array.Empty<int>())); return sw; });
+        Cell.Loop<int>().WithoutCaptures(l => { StreamSink<CollectionEdit<int, ItemId, Cell<int>>> edits = Stream.CreateSink<CollectionEdit<int, ItemId, Cell<int>>>(); ReactiveCollection<int, ItemId, Cell<int>> all = ReactiveCollection.Create<int, ItemId, Cell<int>>(initialItems: [new Item<ItemId, Cell<int>>(identity: new ItemId(1), state: Plain)], edits); Cell<int> sw = all.StateCell(1).Map(m => m.Match(onSome: c => c, onNone: () => Plain)).SwitchC(); Dictionary<int, Func<Cell<int>, Cell<int>>> updates = new() { [1] = _ => l.Map(v => v) }; edits.Send(new CollectionEdit<int, ItemId, Cell<int>>(updates: updates, adds: Array.Empty<Item<ItemId, Cell<int>>>(), removes: Array.Empty<int>())); return sw; });
 
     // S9612. The block sends an edit that the constructor of CollectionEdit makes. The transform is in a local and returns a linked cell. The switch of the state cell of that key as the close selects it.
     public static Cell<int> Ab310EditConstructorWithATransformInALocal() =>
-        Cell.Loop<int>().WithoutCaptures(l => { StreamSink<CollectionEdit<int, ItemId, Cell<int>>> edits = Stream.CreateSink<CollectionEdit<int, ItemId, Cell<int>>>(); ReactiveCollection<int, ItemId, Cell<int>> all = ReactiveCollection.Create<int, ItemId, Cell<int>>(initialEntries: [new Item<ItemId, Cell<int>>(identity: new ItemId(1), state: Plain)], edits); Cell<int> sw = all.StateCell(1).Map(m => m.Match(onSome: c => c, onNone: () => Plain)).SwitchC(); Func<Cell<int>, Cell<int>> link = _ => l.Map(v => v); edits.Send(new CollectionEdit<int, ItemId, Cell<int>>(updates: new Dictionary<int, Func<Cell<int>, Cell<int>>> { [1] = link }, adds: Array.Empty<Item<ItemId, Cell<int>>>(), removes: Array.Empty<int>())); return sw; });
+        Cell.Loop<int>().WithoutCaptures(l => { StreamSink<CollectionEdit<int, ItemId, Cell<int>>> edits = Stream.CreateSink<CollectionEdit<int, ItemId, Cell<int>>>(); ReactiveCollection<int, ItemId, Cell<int>> all = ReactiveCollection.Create<int, ItemId, Cell<int>>(initialItems: [new Item<ItemId, Cell<int>>(identity: new ItemId(1), state: Plain)], edits); Cell<int> sw = all.StateCell(1).Map(m => m.Match(onSome: c => c, onNone: () => Plain)).SwitchC(); Func<Cell<int>, Cell<int>> link = _ => l.Map(v => v); edits.Send(new CollectionEdit<int, ItemId, Cell<int>>(updates: new Dictionary<int, Func<Cell<int>, Cell<int>>> { [1] = link }, adds: Array.Empty<Item<ItemId, Cell<int>>>(), removes: Array.Empty<int>())); return sw; });
 
     // S9613. The block sends an edit that the constructor of CollectionEdit makes from a dictionary that gets its transform from Add. The transform returns a linked cell, and the switch of the state cell of that key as the close selects it.
     public static Cell<int> Ab310EditConstructorWithADictionaryThatAddFills() =>
-        Cell.Loop<int>().WithoutCaptures(l => { StreamSink<CollectionEdit<int, ItemId, Cell<int>>> edits = Stream.CreateSink<CollectionEdit<int, ItemId, Cell<int>>>(); ReactiveCollection<int, ItemId, Cell<int>> all = ReactiveCollection.Create<int, ItemId, Cell<int>>(initialEntries: [new Item<ItemId, Cell<int>>(identity: new ItemId(1), state: Plain)], edits); Cell<int> sw = all.StateCell(1).Map(m => m.Match(onSome: c => c, onNone: () => Plain)).SwitchC(); Dictionary<int, Func<Cell<int>, Cell<int>>> updates = []; updates.Add(1, _ => l.Map(v => v)); edits.Send(new CollectionEdit<int, ItemId, Cell<int>>(updates: updates, adds: Array.Empty<Item<ItemId, Cell<int>>>(), removes: Array.Empty<int>())); return sw; });
+        Cell.Loop<int>().WithoutCaptures(l => { StreamSink<CollectionEdit<int, ItemId, Cell<int>>> edits = Stream.CreateSink<CollectionEdit<int, ItemId, Cell<int>>>(); ReactiveCollection<int, ItemId, Cell<int>> all = ReactiveCollection.Create<int, ItemId, Cell<int>>(initialItems: [new Item<ItemId, Cell<int>>(identity: new ItemId(1), state: Plain)], edits); Cell<int> sw = all.StateCell(1).Map(m => m.Match(onSome: c => c, onNone: () => Plain)).SwitchC(); Dictionary<int, Func<Cell<int>, Cell<int>>> updates = []; updates.Add(1, _ => l.Map(v => v)); edits.Send(new CollectionEdit<int, ItemId, Cell<int>>(updates: updates, adds: Array.Empty<Item<ItemId, Cell<int>>>(), removes: Array.Empty<int>())); return sw; });
 
     // S9614. The block sends an add of an item whose state is a linked cell. The snapshot cell of the collection holds it, and a switch of its state as the close selects it.
     public static Cell<int> R5ApiSnapshotCellOfAnAddedLinkedStateSwitched() =>
-        Cell.Loop<int>().WithoutCaptures(l => { StreamSink<CollectionEdit<int, ItemId, Cell<int>>> edits = Stream.CreateSink<CollectionEdit<int, ItemId, Cell<int>>>(); ReactiveCollection<int, ItemId, Cell<int>> all = ReactiveCollection.Create<int, ItemId, Cell<int>>(initialEntries: Array.Empty<Item<ItemId, Cell<int>>>(), edits); Cell<int> sw = all.SnapshotCell.Map(s => s.Lookup(1).Match(onSome: i => i.State, onNone: () => Plain)).SwitchC(); edits.Send(CollectionEdit<int, ItemId, Cell<int>>.Add(new Item<ItemId, Cell<int>>(identity: new ItemId(1), state: l.Map(v => v)))); return sw; });
+        Cell.Loop<int>().WithoutCaptures(l => { StreamSink<CollectionEdit<int, ItemId, Cell<int>>> edits = Stream.CreateSink<CollectionEdit<int, ItemId, Cell<int>>>(); ReactiveCollection<int, ItemId, Cell<int>> all = ReactiveCollection.Create<int, ItemId, Cell<int>>(initialItems: Array.Empty<Item<ItemId, Cell<int>>>(), edits); Cell<int> sw = all.SnapshotCell.Map(s => s.Lookup(1).Match(onSome: i => i.State, onNone: () => Plain)).SwitchC(); edits.Send(CollectionEdit<int, ItemId, Cell<int>>.Add(new Item<ItemId, Cell<int>>(identity: new ItemId(1), state: l.Map(v => v)))); return sw; });
 
     // S9615. The block sends an add of an item whose state is a linked cell. The stream of item changes fires it, and the switch of a hold of its state as the close selects it.
     public static Cell<int> R5ApiItemChangesOfAnAddedLinkedStateSwitched() =>
-        Cell.Loop<int>().WithoutCaptures(l => { StreamSink<CollectionEdit<int, ItemId, Cell<int>>> edits = Stream.CreateSink<CollectionEdit<int, ItemId, Cell<int>>>(); ReactiveCollection<int, ItemId, Cell<int>> all = ReactiveCollection.Create<int, ItemId, Cell<int>>(initialEntries: Array.Empty<Item<ItemId, Cell<int>>>(), edits); Cell<int> sw = all.ItemChangesStream.Map(ch => ch.After.Lookup(1).Match(onSome: i => i.State, onNone: () => Plain)).Hold(Plain).SwitchC(); edits.Send(CollectionEdit<int, ItemId, Cell<int>>.Add(new Item<ItemId, Cell<int>>(identity: new ItemId(1), state: l.Map(v => v)))); return sw; });
+        Cell.Loop<int>().WithoutCaptures(l => { StreamSink<CollectionEdit<int, ItemId, Cell<int>>> edits = Stream.CreateSink<CollectionEdit<int, ItemId, Cell<int>>>(); ReactiveCollection<int, ItemId, Cell<int>> all = ReactiveCollection.Create<int, ItemId, Cell<int>>(initialItems: Array.Empty<Item<ItemId, Cell<int>>>(), edits); Cell<int> sw = all.ItemChangesStream.Map(ch => ch.After.Lookup(1).Match(onSome: i => i.State, onNone: () => Plain)).Hold(Plain).SwitchC(); edits.Send(CollectionEdit<int, ItemId, Cell<int>>.Add(new Item<ItemId, Cell<int>>(identity: new ItemId(1), state: l.Map(v => v)))); return sw; });
 
     // S9616. The block sends an add of an item whose state is a linked cell. The stream of key changes fires it, and the switch of a hold of its state as the close selects it.
     public static Cell<int> R5ApiKeyChangesOfAnAddedLinkedStateSwitched() =>
-        Cell.Loop<int>().WithoutCaptures(l => { StreamSink<CollectionEdit<int, ItemId, Cell<int>>> edits = Stream.CreateSink<CollectionEdit<int, ItemId, Cell<int>>>(); ReactiveCollection<int, ItemId, Cell<int>> all = ReactiveCollection.Create<int, ItemId, Cell<int>>(initialEntries: Array.Empty<Item<ItemId, Cell<int>>>(), edits); Cell<int> sw = all.KeyChangesStream.Map(ch => ch.After.Lookup(1).Match(onSome: i => i.State, onNone: () => Plain)).Hold(Plain).SwitchC(); edits.Send(CollectionEdit<int, ItemId, Cell<int>>.Add(new Item<ItemId, Cell<int>>(identity: new ItemId(1), state: l.Map(v => v)))); return sw; });
+        Cell.Loop<int>().WithoutCaptures(l => { StreamSink<CollectionEdit<int, ItemId, Cell<int>>> edits = Stream.CreateSink<CollectionEdit<int, ItemId, Cell<int>>>(); ReactiveCollection<int, ItemId, Cell<int>> all = ReactiveCollection.Create<int, ItemId, Cell<int>>(initialItems: Array.Empty<Item<ItemId, Cell<int>>>(), edits); Cell<int> sw = all.KeyChangesStream.Map(ch => ch.After.Lookup(1).Match(onSome: i => i.State, onNone: () => Plain)).Hold(Plain).SwitchC(); edits.Send(CollectionEdit<int, ItemId, Cell<int>>.Add(new Item<ItemId, Cell<int>>(identity: new ItemId(1), state: l.Map(v => v)))); return sw; });
 
     // S9617. Control: the block sends an add of an item whose state is a plain cell. The snapshot cell of the collection holds it, and a switch of its state as the close is not a cycle.
     public static Cell<int> Ab311SnapshotCellOfAnAddedPlainStateSwitched() =>
-        Cell.Loop<int>().WithoutCaptures(l => { StreamSink<CollectionEdit<int, ItemId, Cell<int>>> edits = Stream.CreateSink<CollectionEdit<int, ItemId, Cell<int>>>(); ReactiveCollection<int, ItemId, Cell<int>> all = ReactiveCollection.Create<int, ItemId, Cell<int>>(initialEntries: Array.Empty<Item<ItemId, Cell<int>>>(), edits); Cell<int> sw = all.SnapshotCell.Map(s => s.Lookup(1).Match(onSome: i => i.State, onNone: () => Plain)).SwitchC(); edits.Send(CollectionEdit<int, ItemId, Cell<int>>.Add(new Item<ItemId, Cell<int>>(identity: new ItemId(1), state: Plain))); return sw; });
+        Cell.Loop<int>().WithoutCaptures(l => { StreamSink<CollectionEdit<int, ItemId, Cell<int>>> edits = Stream.CreateSink<CollectionEdit<int, ItemId, Cell<int>>>(); ReactiveCollection<int, ItemId, Cell<int>> all = ReactiveCollection.Create<int, ItemId, Cell<int>>(initialItems: Array.Empty<Item<ItemId, Cell<int>>>(), edits); Cell<int> sw = all.SnapshotCell.Map(s => s.Lookup(1).Match(onSome: i => i.State, onNone: () => Plain)).SwitchC(); edits.Send(CollectionEdit<int, ItemId, Cell<int>>.Add(new Item<ItemId, Cell<int>>(identity: new ItemId(1), state: Plain))); return sw; });
 
     // S9618. The block sends an add of an item whose state is a linked cell. The states of the snapshot cell hold it, and a switch of the state that Lookup of the states gives as the close selects it.
     public static Cell<int> Ab311StatesOfTheSnapshotCellLookedUpAndSwitched() =>
-        Cell.Loop<int>().WithoutCaptures(l => { StreamSink<CollectionEdit<int, ItemId, Cell<int>>> edits = Stream.CreateSink<CollectionEdit<int, ItemId, Cell<int>>>(); ReactiveCollection<int, ItemId, Cell<int>> all = ReactiveCollection.Create<int, ItemId, Cell<int>>(initialEntries: Array.Empty<Item<ItemId, Cell<int>>>(), edits); Cell<int> sw = all.SnapshotCell.Map(s => s.States.Lookup(1).Match(onSome: c => c, onNone: () => Plain)).SwitchC(); edits.Send(CollectionEdit<int, ItemId, Cell<int>>.Add(new Item<ItemId, Cell<int>>(identity: new ItemId(1), state: l.Map(v => v)))); return sw; });
+        Cell.Loop<int>().WithoutCaptures(l => { StreamSink<CollectionEdit<int, ItemId, Cell<int>>> edits = Stream.CreateSink<CollectionEdit<int, ItemId, Cell<int>>>(); ReactiveCollection<int, ItemId, Cell<int>> all = ReactiveCollection.Create<int, ItemId, Cell<int>>(initialItems: Array.Empty<Item<ItemId, Cell<int>>>(), edits); Cell<int> sw = all.SnapshotCell.Map(s => s.States.Lookup(1).Match(onSome: c => c, onNone: () => Plain)).SwitchC(); edits.Send(CollectionEdit<int, ItemId, Cell<int>>.Add(new Item<ItemId, Cell<int>>(identity: new ItemId(1), state: l.Map(v => v)))); return sw; });
 
     // S9619. The block sends an add of an item whose state is a linked cell. ChangeFor of the item change gives that state, and the switch of a hold of it as the close selects it.
     public static Cell<int> Ab311ChangeForOfAnAddedLinkedStateSwitched() =>
-        Cell.Loop<int>().WithoutCaptures(l => { StreamSink<CollectionEdit<int, ItemId, Cell<int>>> edits = Stream.CreateSink<CollectionEdit<int, ItemId, Cell<int>>>(); ReactiveCollection<int, ItemId, Cell<int>> all = ReactiveCollection.Create<int, ItemId, Cell<int>>(initialEntries: Array.Empty<Item<ItemId, Cell<int>>>(), edits); Cell<int> sw = all.ItemChangesStream.Map(ch => ch.ChangeFor(1).Match(onSome: m => m.Match(onSome: c => c, onNone: () => Plain), onNone: () => Plain)).Hold(Plain).SwitchC(); edits.Send(CollectionEdit<int, ItemId, Cell<int>>.Add(new Item<ItemId, Cell<int>>(identity: new ItemId(1), state: l.Map(v => v)))); return sw; });
+        Cell.Loop<int>().WithoutCaptures(l => { StreamSink<CollectionEdit<int, ItemId, Cell<int>>> edits = Stream.CreateSink<CollectionEdit<int, ItemId, Cell<int>>>(); ReactiveCollection<int, ItemId, Cell<int>> all = ReactiveCollection.Create<int, ItemId, Cell<int>>(initialItems: Array.Empty<Item<ItemId, Cell<int>>>(), edits); Cell<int> sw = all.ItemChangesStream.Map(ch => ch.ChangeFor(1).Match(onSome: m => m.Match(onSome: c => c, onNone: () => Plain), onNone: () => Plain)).Hold(Plain).SwitchC(); edits.Send(CollectionEdit<int, ItemId, Cell<int>>.Add(new Item<ItemId, Cell<int>>(identity: new ItemId(1), state: l.Map(v => v)))); return sw; });
 
     // S9620. The block reads the transform of an update back through Updates and calls it. The transform samples the placeholder.
     public static Cell<int> R5ApiTransformCalledThroughUpdates() =>
@@ -40610,7 +40610,7 @@ public static class Shapes
 
     // S9666. A clock of the library base keeps a callback that samples the placeholder, and the block cancels the timer before RunTimersTo. Thus, the callback does not run.
     public static Cell<int> R5ApiRunTimersToAfterACancel() =>
-        Cell.Loop<int>().WithoutCaptures(l => { R5ApiStepClock clock = new(); SodaFlow.Time.ITimer t = clock.SetTimer(0, () => Kept.Add(l.Sample())); t.Cancel(); clock.RunTimersTo(0); return S.Hold(0); });
+        Cell.Loop<int>().WithoutCaptures(l => { R5ApiStepClock clock = new(); SodaFlow.Time.ITimerHandle t = clock.SetTimer(0, () => Kept.Add(l.Sample())); t.Cancel(); clock.RunTimersTo(0); return S.Hold(0); });
 
     // S9667. A clock of the library base keeps a callback that samples the placeholder, and the block disposes the timer before RunTimersTo. Thus, the callback does not run.
     public static Cell<int> R5ApiRunTimersToAfterADisposeOfTheTimer() =>
@@ -40618,23 +40618,23 @@ public static class Shapes
 
     // S9668. The block cancels the timer only in a branch that does not run. Thus, RunTimersTo runs the callback that samples the placeholder, and the sample throws.
     public static Cell<int> Ab315CancelInABranchKeepsTheTimer() =>
-        Cell.Loop<int>().WithoutCaptures(l => { R5ApiStepClock clock = new(); SodaFlow.Time.ITimer t = clock.SetTimer(0, () => Kept.Add(l.Sample())); if (Kept.Count < 0) { t.Cancel(); } clock.RunTimersTo(0); return S.Hold(0); });
+        Cell.Loop<int>().WithoutCaptures(l => { R5ApiStepClock clock = new(); SodaFlow.Time.ITimerHandle t = clock.SetTimer(0, () => Kept.Add(l.Sample())); if (Kept.Count < 0) { t.Cancel(); } clock.RunTimersTo(0); return S.Hold(0); });
 
     // S9669. A clock of the library base keeps a callback that samples the placeholder. The block disposes the timer through its local before RunTimersTo, thus the callback does not run.
     public static Cell<int> Ab315DisposeOfTheTimerThroughALocal() =>
-        Cell.Loop<int>().WithoutCaptures(l => { R5ApiStepClock clock = new(); SodaFlow.Time.ITimer t = clock.SetTimer(0, () => Kept.Add(l.Sample())); t.Dispose(); clock.RunTimersTo(0); return S.Hold(0); });
+        Cell.Loop<int>().WithoutCaptures(l => { R5ApiStepClock clock = new(); SodaFlow.Time.ITimerHandle t = clock.SetTimer(0, () => Kept.Add(l.Sample())); t.Dispose(); clock.RunTimersTo(0); return S.Hold(0); });
 
     // S9670. A using declaration disposes the timer at the end of the block, after RunTimersTo. Thus, the callback that samples the placeholder runs, and the sample throws.
     public static Cell<int> Ab315UsingDeclarationOfTheTimerRunsItFirst() =>
-        Cell.Loop<int>().WithoutCaptures(l => { R5ApiStepClock clock = new(); using SodaFlow.Time.ITimer t = clock.SetTimer(0, () => Kept.Add(l.Sample())); clock.RunTimersTo(0); return S.Hold(0); });
+        Cell.Loop<int>().WithoutCaptures(l => { R5ApiStepClock clock = new(); using SodaFlow.Time.ITimerHandle t = clock.SetTimer(0, () => Kept.Add(l.Sample())); clock.RunTimersTo(0); return S.Hold(0); });
 
     // S9671. The block cancels the timer after RunTimersTo. Thus, the callback that samples the placeholder runs before the cancel, and the sample throws.
     public static Cell<int> Ab315CancelAfterTheRunOfTheTimer() =>
-        Cell.Loop<int>().WithoutCaptures(l => { R5ApiStepClock clock = new(); SodaFlow.Time.ITimer t = clock.SetTimer(0, () => Kept.Add(l.Sample())); clock.RunTimersTo(0); t.Cancel(); return S.Hold(0); });
+        Cell.Loop<int>().WithoutCaptures(l => { R5ApiStepClock clock = new(); SodaFlow.Time.ITimerHandle t = clock.SetTimer(0, () => Kept.Add(l.Sample())); clock.RunTimersTo(0); t.Cancel(); return S.Hold(0); });
 
     // S9672. A using statement of the timer is only in a branch that does not run. Thus, RunTimersTo runs the callback that samples the placeholder, and the sample throws.
     public static Cell<int> Ab315UsingInABranchKeepsTheTimer() =>
-        Cell.Loop<int>().WithoutCaptures(l => { R5ApiStepClock clock = new(); SodaFlow.Time.ITimer t = clock.SetTimer(0, () => Kept.Add(l.Sample())); if (Kept.Count < 0) { using (t) { } } clock.RunTimersTo(0); return S.Hold(0); });
+        Cell.Loop<int>().WithoutCaptures(l => { R5ApiStepClock clock = new(); SodaFlow.Time.ITimerHandle t = clock.SetTimer(0, () => Kept.Add(l.Sample())); if (Kept.Count < 0) { using (t) { } } clock.RunTimersTo(0); return S.Hold(0); });
 
     // S9673. A clock of the library base is in a static field. The block sets a timer that samples the placeholder, and RunTimersTo of the field runs it in the call.
     public static Cell<int> R5ApiRunTimersToOfAClockInAField() =>
@@ -42398,7 +42398,7 @@ public static class Shapes
 
     // S10113. Control: the Cancel is a statement of the block.
     public static Cell<int> R6FuTimerCancelledInTheBlock() =>
-        Cell.Loop<int>().WithoutCaptures(l => { R5ApiStepClock clock = new(); SodaFlow.Time.ITimer t = clock.SetTimer(0, () => Kept.Add(l.Sample())); t.Cancel(); clock.RunTimersTo(0); return S.Hold(0); });
+        Cell.Loop<int>().WithoutCaptures(l => { R5ApiStepClock clock = new(); SodaFlow.Time.ITimerHandle t = clock.SetTimer(0, () => Kept.Add(l.Sample())); t.Cancel(); clock.RunTimersTo(0); return S.Hold(0); });
 
     // S10114. Control: the same, with a branch that runs.
     public static Cell<int> R6FuLocalSetInABranchThatRunsBeforeTheBuild() =>
@@ -42594,11 +42594,11 @@ public static class Shapes
 
     // S10162. Control: the block calls the lambda that cancels the timer on all paths.
     public static Cell<int> R6PathCancelInALambdaOnEveryPath() =>
-        Cell.Loop<int>().WithoutCaptures(l => { R4ApiStepClock clock = new(); SodaFlow.Time.ITimer t = clock.SetTimer(0, () => Kept.Add(l.Sample())); Action stop = () => t.Cancel(); stop(); clock.RunTimersTo(0); return S.Hold(0); });
+        Cell.Loop<int>().WithoutCaptures(l => { R4ApiStepClock clock = new(); SodaFlow.Time.ITimerHandle t = clock.SetTimer(0, () => Kept.Add(l.Sample())); Action stop = () => t.Cancel(); stop(); clock.RunTimersTo(0); return S.Hold(0); });
 
     // S10163. Control: the block cancels the timer in the branch of an if on the constant true.
     public static Cell<int> R6PathCancelInAnIfOnTrue() =>
-        Cell.Loop<int>().WithoutCaptures(l => { R4ApiStepClock clock = new(); SodaFlow.Time.ITimer t = clock.SetTimer(0, () => Kept.Add(l.Sample())); if (!R6PathOff) { t.Cancel(); } clock.RunTimersTo(0); return S.Hold(0); });
+        Cell.Loop<int>().WithoutCaptures(l => { R4ApiStepClock clock = new(); SodaFlow.Time.ITimerHandle t = clock.SetTimer(0, () => Kept.Add(l.Sample())); if (!R6PathOff) { t.Cancel(); } clock.RunTimersTo(0); return S.Hold(0); });
 
     // S10164. Control: a method of this code disposes the map that it gets on all paths. The eviction handler samples.
     public static Cell<int> R6PathMapHelperDisposes() =>
@@ -42654,7 +42654,7 @@ public static class Shapes
 
     // S10177. Control: the same method gets true and calls the lambda, which cancels the timer.
     public static Cell<int> R6PathCancelInALambdaThatAHelperCalls() =>
-        Cell.Loop<int>().WithoutCaptures(l => { R4ApiStepClock clock = new(); SodaFlow.Time.ITimer t = clock.SetTimer(0, () => Kept.Add(l.Sample())); R6PathCallIf(() => t.Cancel(), true); clock.RunTimersTo(0); return S.Hold(0); });
+        Cell.Loop<int>().WithoutCaptures(l => { R4ApiStepClock clock = new(); SodaFlow.Time.ITimerHandle t = clock.SetTimer(0, () => Kept.Add(l.Sample())); R6PathCallIf(() => t.Cancel(), true); clock.RunTimersTo(0); return S.Hold(0); });
 
     // S10178. A lambda writes a plain cell into a static field. The block calls it only in a branch that does not run, thus the field keeps the pending cell.
     public static Cell<int> R6PathFieldWrittenInALambdaOfABranch() =>
@@ -42746,15 +42746,15 @@ public static class Shapes
 
     // S10200. The constructor of an edit gets a dictionary of transforms from a local. A transform returns a linked cell.
     public static Cell<int> R6ApiEditConstructorOfADictionaryInALocal() =>
-        Cell.Loop<int>().WithoutCaptures(l => { StreamSink<CollectionEdit<int, ItemId, Cell<int>>> edits = Stream.CreateSink<CollectionEdit<int, ItemId, Cell<int>>>(); ReactiveCollection<int, ItemId, Cell<int>> all = ReactiveCollection.Create<int, ItemId, Cell<int>>(initialEntries: [new Item<ItemId, Cell<int>>(identity: new ItemId(1), state: Plain)], edits); Cell<int> sw = all.StateCell(1).Map(m => m.Match(onSome: c => c, onNone: () => Plain)).SwitchC(); Dictionary<int, Func<Cell<int>, Cell<int>>> ups = new() { [1] = _ => l.Map(v => v) }; edits.Send(new CollectionEdit<int, ItemId, Cell<int>>(updates: ups, adds: Array.Empty<Item<ItemId, Cell<int>>>(), removes: Array.Empty<int>())); return sw; });
+        Cell.Loop<int>().WithoutCaptures(l => { StreamSink<CollectionEdit<int, ItemId, Cell<int>>> edits = Stream.CreateSink<CollectionEdit<int, ItemId, Cell<int>>>(); ReactiveCollection<int, ItemId, Cell<int>> all = ReactiveCollection.Create<int, ItemId, Cell<int>>(initialItems: [new Item<ItemId, Cell<int>>(identity: new ItemId(1), state: Plain)], edits); Cell<int> sw = all.StateCell(1).Map(m => m.Match(onSome: c => c, onNone: () => Plain)).SwitchC(); Dictionary<int, Func<Cell<int>, Cell<int>>> ups = new() { [1] = _ => l.Map(v => v) }; edits.Send(new CollectionEdit<int, ItemId, Cell<int>>(updates: ups, adds: Array.Empty<Item<ItemId, Cell<int>>>(), removes: Array.Empty<int>())); return sw; });
 
     // S10201. The constructor of an edit gets a dictionary written with Add pairs. A transform returns a linked cell.
     public static Cell<int> R6ApiEditConstructorOfAnAddPair() =>
-        Cell.Loop<int>().WithoutCaptures(l => { StreamSink<CollectionEdit<int, ItemId, Cell<int>>> edits = Stream.CreateSink<CollectionEdit<int, ItemId, Cell<int>>>(); ReactiveCollection<int, ItemId, Cell<int>> all = ReactiveCollection.Create<int, ItemId, Cell<int>>(initialEntries: [new Item<ItemId, Cell<int>>(identity: new ItemId(1), state: Plain)], edits); Cell<int> sw = all.StateCell(1).Map(m => m.Match(onSome: c => c, onNone: () => Plain)).SwitchC(); edits.Send(new CollectionEdit<int, ItemId, Cell<int>>(updates: new Dictionary<int, Func<Cell<int>, Cell<int>>> { { 1, _ => l.Map(v => v) } }, adds: Array.Empty<Item<ItemId, Cell<int>>>(), removes: Array.Empty<int>())); return sw; });
+        Cell.Loop<int>().WithoutCaptures(l => { StreamSink<CollectionEdit<int, ItemId, Cell<int>>> edits = Stream.CreateSink<CollectionEdit<int, ItemId, Cell<int>>>(); ReactiveCollection<int, ItemId, Cell<int>> all = ReactiveCollection.Create<int, ItemId, Cell<int>>(initialItems: [new Item<ItemId, Cell<int>>(identity: new ItemId(1), state: Plain)], edits); Cell<int> sw = all.StateCell(1).Map(m => m.Match(onSome: c => c, onNone: () => Plain)).SwitchC(); edits.Send(new CollectionEdit<int, ItemId, Cell<int>>(updates: new Dictionary<int, Func<Cell<int>, Cell<int>>> { { 1, _ => l.Map(v => v) } }, adds: Array.Empty<Item<ItemId, Cell<int>>>(), removes: Array.Empty<int>())); return sw; });
 
     // S10202. The constructor of an edit is in a local before the send. A transform returns a linked cell.
     public static Cell<int> R6ApiEditConstructorInALocal() =>
-        Cell.Loop<int>().WithoutCaptures(l => { StreamSink<CollectionEdit<int, ItemId, Cell<int>>> edits = Stream.CreateSink<CollectionEdit<int, ItemId, Cell<int>>>(); ReactiveCollection<int, ItemId, Cell<int>> all = ReactiveCollection.Create<int, ItemId, Cell<int>>(initialEntries: [new Item<ItemId, Cell<int>>(identity: new ItemId(1), state: Plain)], edits); Cell<int> sw = all.StateCell(1).Map(m => m.Match(onSome: c => c, onNone: () => Plain)).SwitchC(); CollectionEdit<int, ItemId, Cell<int>> e = new CollectionEdit<int, ItemId, Cell<int>>(updates: new Dictionary<int, Func<Cell<int>, Cell<int>>> { [1] = _ => l.Map(v => v) }, adds: Array.Empty<Item<ItemId, Cell<int>>>(), removes: Array.Empty<int>()); edits.Send(e); return sw; });
+        Cell.Loop<int>().WithoutCaptures(l => { StreamSink<CollectionEdit<int, ItemId, Cell<int>>> edits = Stream.CreateSink<CollectionEdit<int, ItemId, Cell<int>>>(); ReactiveCollection<int, ItemId, Cell<int>> all = ReactiveCollection.Create<int, ItemId, Cell<int>>(initialItems: [new Item<ItemId, Cell<int>>(identity: new ItemId(1), state: Plain)], edits); Cell<int> sw = all.StateCell(1).Map(m => m.Match(onSome: c => c, onNone: () => Plain)).SwitchC(); CollectionEdit<int, ItemId, Cell<int>> e = new CollectionEdit<int, ItemId, Cell<int>>(updates: new Dictionary<int, Func<Cell<int>, Cell<int>>> { [1] = _ => l.Map(v => v) }, adds: Array.Empty<Item<ItemId, Cell<int>>>(), removes: Array.Empty<int>()); edits.Send(e); return sw; });
 
     // S10203. The operation of MapAsync is a method group that gives its input as the result.
     public static Cell<int> R6ApiMapAsyncOperationOfAMethodGroup() =>
@@ -42782,7 +42782,7 @@ public static class Shapes
 
     // S10209. A second local of a timer cancels it before the clock runs the timers.
     public static Cell<int> R6ApiCancelThroughASecondLocal() =>
-        Cell.Loop<int>().WithoutCaptures(l => { R5ApiStepClock clock = new(); SodaFlow.Time.ITimer t = clock.SetTimer(0, () => Kept.Add(l.Sample())); SodaFlow.Time.ITimer u = t; u.Cancel(); clock.RunTimersTo(0); return S.Hold(0); });
+        Cell.Loop<int>().WithoutCaptures(l => { R5ApiStepClock clock = new(); SodaFlow.Time.ITimerHandle t = clock.SetTimer(0, () => Kept.Add(l.Sample())); SodaFlow.Time.ITimerHandle u = t; u.Cancel(); clock.RunTimersTo(0); return S.Hold(0); });
 
     // S10210. Debounce gets a timer system from a property of a holder, and the system reads its cell at Time.
     public static Cell<int> R6ApiDebounceOfATimerSystemInAProperty() =>
@@ -42862,11 +42862,11 @@ public static class Shapes
 
     // S10229. A helper that does not cancel the timer gets it before the clock runs the timers.
     public static Cell<int> R6ApiHelperThatKeepsTheTimer() =>
-        Cell.Loop<int>().WithoutCaptures(l => { R5ApiStepClock clock = new(); SodaFlow.Time.ITimer t = clock.SetTimer(0, () => Kept.Add(l.Sample())); R6ApiKeep(t); clock.RunTimersTo(0); return S.Hold(0); });
+        Cell.Loop<int>().WithoutCaptures(l => { R5ApiStepClock clock = new(); SodaFlow.Time.ITimerHandle t = clock.SetTimer(0, () => Kept.Add(l.Sample())); R6ApiKeep(t); clock.RunTimersTo(0); return S.Hold(0); });
 
     // S10230. The code does not cancel a timer in a list before the clock runs the timers.
     public static Cell<int> R6ApiTimerInAListNotCancelled() =>
-        Cell.Loop<int>().WithoutCaptures(l => { R5ApiStepClock clock = new(); List<SodaFlow.Time.ITimer> timers = [clock.SetTimer(0, () => Kept.Add(l.Sample()))]; clock.RunTimersTo(0); return S.Hold(0); });
+        Cell.Loop<int>().WithoutCaptures(l => { R5ApiStepClock clock = new(); List<SodaFlow.Time.ITimerHandle> timers = [clock.SetTimer(0, () => Kept.Add(l.Sample()))]; clock.RunTimersTo(0); return S.Hold(0); });
 
     // S10231. An enabled action in a local executes with a linked cell.
     public static Cell<int> R6ApiEnabledActionExecuteSendsALinkedCell() =>
@@ -60834,15 +60834,15 @@ public static class Shapes
 
     // S14722. The same, with the Cancel in a for loop from 0 to 1.
     public static Cell<int> R6FuTimerCancelledInALoopThatRunsOnce() =>
-        Cell.Loop<int>().WithoutCaptures(l => { R5ApiStepClock clock = new(); SodaFlow.Time.ITimer t = clock.SetTimer(0, () => Kept.Add(l.Sample())); for (int i = 0; i < 1; i++) { t.Cancel(); } clock.RunTimersTo(0); return S.Hold(0); });
+        Cell.Loop<int>().WithoutCaptures(l => { R5ApiStepClock clock = new(); SodaFlow.Time.ITimerHandle t = clock.SetTimer(0, () => Kept.Add(l.Sample())); for (int i = 0; i < 1; i++) { t.Cancel(); } clock.RunTimersTo(0); return S.Hold(0); });
 
     // S14723. The block cancels the timer in a try with a finally block, which runs on all paths.
     public static Cell<int> R6PathCancelInATry() =>
-        Cell.Loop<int>().WithoutCaptures(l => { R4ApiStepClock clock = new(); SodaFlow.Time.ITimer t = clock.SetTimer(0, () => Kept.Add(l.Sample())); try { t.Cancel(); } finally { Kept.Add(0); } clock.RunTimersTo(0); return S.Hold(0); });
+        Cell.Loop<int>().WithoutCaptures(l => { R4ApiStepClock clock = new(); SodaFlow.Time.ITimerHandle t = clock.SetTimer(0, () => Kept.Add(l.Sample())); try { t.Cancel(); } finally { Kept.Add(0); } clock.RunTimersTo(0); return S.Hold(0); });
 
     // S14724. The block cancels the timer in the else branch of an if on the constant false.
     public static Cell<int> R6PathCancelInTheElseOfAConstant() =>
-        Cell.Loop<int>().WithoutCaptures(l => { R4ApiStepClock clock = new(); SodaFlow.Time.ITimer t = clock.SetTimer(0, () => Kept.Add(l.Sample())); if (R6PathOff) { } else { t.Cancel(); } clock.RunTimersTo(0); return S.Hold(0); });
+        Cell.Loop<int>().WithoutCaptures(l => { R4ApiStepClock clock = new(); SodaFlow.Time.ITimerHandle t = clock.SetTimer(0, () => Kept.Add(l.Sample())); if (R6PathOff) { } else { t.Cancel(); } clock.RunTimersTo(0); return S.Hold(0); });
 
     // S14725. The block removes the handler in a try with a finally block.
     public static Cell<int> R6PathHandlerRemovedInATry() =>
@@ -60854,7 +60854,7 @@ public static class Shapes
 
     // S14727. The block cancels the timer in a try block after a call that throws. The finally block runs the timers, thus the callback samples.
     public static Cell<int> Ab368CancelAfterAThrowInATry() =>
-        Cell.Loop<int>().WithoutCaptures(l => { R4ApiStepClock clock = new(); SodaFlow.Time.ITimer t = clock.SetTimer(0, () => Kept.Add(l.Sample())); try { Ab364Fail(); t.Cancel(); } finally { clock.RunTimersTo(0); } return S.Hold(0); });
+        Cell.Loop<int>().WithoutCaptures(l => { R4ApiStepClock clock = new(); SodaFlow.Time.ITimerHandle t = clock.SetTimer(0, () => Kept.Add(l.Sample())); try { Ab364Fail(); t.Cancel(); } finally { clock.RunTimersTo(0); } return S.Hold(0); });
 
     // S14728. The block removes the handler in the branch of an if on the constant true.
     public static Cell<int> Ab368HandlerRemovedInAnIfOnTrue() =>
@@ -60990,67 +60990,67 @@ public static class Shapes
 
     // S14761. A lambda cancels the timer. The block calls the lambda only in a branch that does not run, thus RunTimersTo runs the callback.
     public static Cell<int> R6PathCancelInALambdaOfABranch() =>
-        Cell.Loop<int>().WithoutCaptures(l => { R4ApiStepClock clock = new(); SodaFlow.Time.ITimer t = clock.SetTimer(0, () => Kept.Add(l.Sample())); Action stop = () => t.Cancel(); if (Kept.Count < 0) { stop(); } clock.RunTimersTo(0); return S.Hold(0); });
+        Cell.Loop<int>().WithoutCaptures(l => { R4ApiStepClock clock = new(); SodaFlow.Time.ITimerHandle t = clock.SetTimer(0, () => Kept.Add(l.Sample())); Action stop = () => t.Cancel(); if (Kept.Count < 0) { stop(); } clock.RunTimersTo(0); return S.Hold(0); });
 
     // S14762. A local function cancels the timer. The block calls it only in a branch that does not run.
     public static Cell<int> R6PathCancelInALocalFunctionOfABranch() =>
-        Cell.Loop<int>().WithoutCaptures(l => { R4ApiStepClock clock = new(); SodaFlow.Time.ITimer t = clock.SetTimer(0, () => Kept.Add(l.Sample())); if (Kept.Count < 0) { Stop(); } clock.RunTimersTo(0); return S.Hold(0); void Stop() => t.Cancel(); });
+        Cell.Loop<int>().WithoutCaptures(l => { R4ApiStepClock clock = new(); SodaFlow.Time.ITimerHandle t = clock.SetTimer(0, () => Kept.Add(l.Sample())); if (Kept.Count < 0) { Stop(); } clock.RunTimersTo(0); return S.Hold(0); void Stop() => t.Cancel(); });
 
     // S14763. A lambda disposes the timer. The block calls the lambda only in a branch that does not run.
     public static Cell<int> R6PathDisposeOfATimerInALambdaOfABranch() =>
-        Cell.Loop<int>().WithoutCaptures(l => { R4ApiStepClock clock = new(); SodaFlow.Time.ITimer t = clock.SetTimer(0, () => Kept.Add(l.Sample())); Action stop = () => t.Dispose(); if (Kept.Count < 0) { stop(); } clock.RunTimersTo(0); return S.Hold(0); });
+        Cell.Loop<int>().WithoutCaptures(l => { R4ApiStepClock clock = new(); SodaFlow.Time.ITimerHandle t = clock.SetTimer(0, () => Kept.Add(l.Sample())); Action stop = () => t.Dispose(); if (Kept.Count < 0) { stop(); } clock.RunTimersTo(0); return S.Hold(0); });
 
     // S14764. A lambda cancels the timer. The block gives the lambda to a method of this code that calls it only for true, and gives false.
     public static Cell<int> R6PathCancelInALambdaThatAHelperSkips() =>
-        Cell.Loop<int>().WithoutCaptures(l => { R4ApiStepClock clock = new(); SodaFlow.Time.ITimer t = clock.SetTimer(0, () => Kept.Add(l.Sample())); R6PathCallIf(() => t.Cancel(), false); clock.RunTimersTo(0); return S.Hold(0); });
+        Cell.Loop<int>().WithoutCaptures(l => { R4ApiStepClock clock = new(); SodaFlow.Time.ITimerHandle t = clock.SetTimer(0, () => Kept.Add(l.Sample())); R6PathCallIf(() => t.Cancel(), false); clock.RunTimersTo(0); return S.Hold(0); });
 
     // S14765. A lambda cancels the timer. The block calls it only in the arm of a ?: that does not run.
     public static Cell<int> R6PathCancelInALambdaOfAnArm() =>
-        Cell.Loop<int>().WithoutCaptures(l => { R4ApiStepClock clock = new(); SodaFlow.Time.ITimer t = clock.SetTimer(0, () => Kept.Add(l.Sample())); Func<int> stop = () => { t.Cancel(); return 0; }; int k = Kept.Count < 0 ? stop() : 1; clock.RunTimersTo(0); return S.Hold(k); });
+        Cell.Loop<int>().WithoutCaptures(l => { R4ApiStepClock clock = new(); SodaFlow.Time.ITimerHandle t = clock.SetTimer(0, () => Kept.Add(l.Sample())); Func<int> stop = () => { t.Cancel(); return 0; }; int k = Kept.Count < 0 ? stop() : 1; clock.RunTimersTo(0); return S.Hold(k); });
 
     // S14766. A lambda cancels the timer. The block calls it through a conditional access on a null delegate.
     public static Cell<int> R6PathCancelInALambdaOfANullDelegate() =>
-        Cell.Loop<int>().WithoutCaptures(l => { R4ApiStepClock clock = new(); SodaFlow.Time.ITimer t = clock.SetTimer(0, () => Kept.Add(l.Sample())); Action? stop = Kept.Count < 0 ? () => t.Cancel() : null; stop?.Invoke(); clock.RunTimersTo(0); return S.Hold(0); });
+        Cell.Loop<int>().WithoutCaptures(l => { R4ApiStepClock clock = new(); SodaFlow.Time.ITimerHandle t = clock.SetTimer(0, () => Kept.Add(l.Sample())); Action? stop = Kept.Count < 0 ? () => t.Cancel() : null; stop?.Invoke(); clock.RunTimersTo(0); return S.Hold(0); });
 
     // S14767. A lambda cancels the timer. The block calls it only after a return guard that returns.
     public static Cell<int> R6PathCancelInALambdaAfterAnEarlyExit() =>
-        Cell.Loop<int>().WithoutCaptures(l => { R4ApiStepClock clock = new(); SodaFlow.Time.ITimer t = clock.SetTimer(0, () => Kept.Add(l.Sample())); Action stop = () => t.Cancel(); Func<bool> run = () => { if (Kept.Count >= 0) { return false; } stop(); return true; }; _ = run(); clock.RunTimersTo(0); return S.Hold(0); });
+        Cell.Loop<int>().WithoutCaptures(l => { R4ApiStepClock clock = new(); SodaFlow.Time.ITimerHandle t = clock.SetTimer(0, () => Kept.Add(l.Sample())); Action stop = () => t.Cancel(); Func<bool> run = () => { if (Kept.Count >= 0) { return false; } stop(); return true; }; _ = run(); clock.RunTimersTo(0); return S.Hold(0); });
 
     // S14768. A lambda cancels the timer. The block calls it in a try block after a call that throws. The finally block runs the timers, thus the callback samples.
     public static Cell<int> Ab367CancelInALambdaAfterAThrowInATry() =>
-        Cell.Loop<int>().WithoutCaptures(l => { R4ApiStepClock clock = new(); SodaFlow.Time.ITimer t = clock.SetTimer(0, () => Kept.Add(l.Sample())); Action stop = () => t.Cancel(); try { Ab364Fail(); stop(); } finally { clock.RunTimersTo(0); } return S.Hold(0); });
+        Cell.Loop<int>().WithoutCaptures(l => { R4ApiStepClock clock = new(); SodaFlow.Time.ITimerHandle t = clock.SetTimer(0, () => Kept.Add(l.Sample())); Action stop = () => t.Cancel(); try { Ab364Fail(); stop(); } finally { clock.RunTimersTo(0); } return S.Hold(0); });
 
     // S14776. The same, with the Cancel in a method that the block calls.
     public static Cell<int> R6FuTimerCancelledInACallee() =>
-        Cell.Loop<int>().WithoutCaptures(l => { R5ApiStepClock clock = new(); SodaFlow.Time.ITimer t = clock.SetTimer(0, () => Kept.Add(l.Sample())); R6FuCancel(t); clock.RunTimersTo(0); return S.Hold(0); });
+        Cell.Loop<int>().WithoutCaptures(l => { R5ApiStepClock clock = new(); SodaFlow.Time.ITimerHandle t = clock.SetTimer(0, () => Kept.Add(l.Sample())); R6FuCancel(t); clock.RunTimersTo(0); return S.Hold(0); });
 
     // S14777. A method of this code cancels the timer that it gets. Thus, RunTimersTo runs no callback.
     public static Cell<int> R6PathCancelInAHelper() =>
-        Cell.Loop<int>().WithoutCaptures(l => { R4ApiStepClock clock = new(); SodaFlow.Time.ITimer t = clock.SetTimer(0, () => Kept.Add(l.Sample())); R6PathCancel(t); clock.RunTimersTo(0); return S.Hold(0); });
+        Cell.Loop<int>().WithoutCaptures(l => { R4ApiStepClock clock = new(); SodaFlow.Time.ITimerHandle t = clock.SetTimer(0, () => Kept.Add(l.Sample())); R6PathCancel(t); clock.RunTimersTo(0); return S.Hold(0); });
 
     // S14778. A helper cancels a timer before the clock runs the timers.
     public static Cell<int> R6ApiCancelInAHelper() =>
-        Cell.Loop<int>().WithoutCaptures(l => { R5ApiStepClock clock = new(); SodaFlow.Time.ITimer t = clock.SetTimer(0, () => Kept.Add(l.Sample())); R6ApiCancel(t); clock.RunTimersTo(0); return S.Hold(0); });
+        Cell.Loop<int>().WithoutCaptures(l => { R5ApiStepClock clock = new(); SodaFlow.Time.ITimerHandle t = clock.SetTimer(0, () => Kept.Add(l.Sample())); R6ApiCancel(t); clock.RunTimersTo(0); return S.Hold(0); });
 
     // S14779. The block cancels a timer in a list before the clock runs the timers.
     public static Cell<int> R6ApiCancelOfATimerInAList() =>
-        Cell.Loop<int>().WithoutCaptures(l => { R5ApiStepClock clock = new(); List<SodaFlow.Time.ITimer> timers = [clock.SetTimer(0, () => Kept.Add(l.Sample()))]; timers[0].Cancel(); clock.RunTimersTo(0); return S.Hold(0); });
+        Cell.Loop<int>().WithoutCaptures(l => { R5ApiStepClock clock = new(); List<SodaFlow.Time.ITimerHandle> timers = [clock.SetTimer(0, () => Kept.Add(l.Sample()))]; timers[0].Cancel(); clock.RunTimersTo(0); return S.Hold(0); });
 
     // S14780. A local of a timer from a list cancels it before the clock runs the timers.
     public static Cell<int> R6ApiCancelOfALocalFromAList() =>
-        Cell.Loop<int>().WithoutCaptures(l => { R5ApiStepClock clock = new(); List<SodaFlow.Time.ITimer> timers = [clock.SetTimer(0, () => Kept.Add(l.Sample()))]; SodaFlow.Time.ITimer t = timers[0]; t.Cancel(); clock.RunTimersTo(0); return S.Hold(0); });
+        Cell.Loop<int>().WithoutCaptures(l => { R5ApiStepClock clock = new(); List<SodaFlow.Time.ITimerHandle> timers = [clock.SetTimer(0, () => Kept.Add(l.Sample()))]; SodaFlow.Time.ITimerHandle t = timers[0]; t.Cancel(); clock.RunTimersTo(0); return S.Hold(0); });
 
     // S14781. A local is one of two timers. The block cancels it, and the timer that it does not name samples at RunTimersTo.
     public static Cell<int> Ab434CancelOfOneOfTwoTimers() =>
-        Cell.Loop<int>().WithoutCaptures(l => { R4ApiStepClock clock = new(); SodaFlow.Time.ITimer a = clock.SetTimer(0, () => Kept.Add(l.Sample())); SodaFlow.Time.ITimer b = clock.SetTimer(0, () => Kept.Add(0)); SodaFlow.Time.ITimer t = Kept.Count < 0 ? a : b; t.Cancel(); clock.RunTimersTo(0); return S.Hold(0); });
+        Cell.Loop<int>().WithoutCaptures(l => { R4ApiStepClock clock = new(); SodaFlow.Time.ITimerHandle a = clock.SetTimer(0, () => Kept.Add(l.Sample())); SodaFlow.Time.ITimerHandle b = clock.SetTimer(0, () => Kept.Add(0)); SodaFlow.Time.ITimerHandle t = Kept.Count < 0 ? a : b; t.Cancel(); clock.RunTimersTo(0); return S.Hold(0); });
 
     // S14782. A loop sets a timer in each of two turns, and a local keeps the last one. The block cancels it, and the timer of the first turn samples at RunTimersTo.
     public static Cell<int> Ab434CancelOfTheTimerOfTheLastTurn() =>
-        Cell.Loop<int>().WithoutCaptures(l => { R4ApiStepClock clock = new(); SodaFlow.Time.ITimer? t = null; for (int i = 0; i < 2; i++) { t = clock.SetTimer(0, () => Kept.Add(l.Sample())); } t!.Cancel(); clock.RunTimersTo(0); return S.Hold(0); });
+        Cell.Loop<int>().WithoutCaptures(l => { R4ApiStepClock clock = new(); SodaFlow.Time.ITimerHandle? t = null; for (int i = 0; i < 2; i++) { t = clock.SetTimer(0, () => Kept.Add(l.Sample())); } t!.Cancel(); clock.RunTimersTo(0); return S.Hold(0); });
 
     // S14783. A local is a timer or null, and it is null at run time. The block cancels it only when it is not null, thus the timer samples at RunTimersTo.
     public static Cell<int> Ab434CancelOfANullableTimerUnderATest() =>
-        Cell.Loop<int>().WithoutCaptures(l => { R4ApiStepClock clock = new(); SodaFlow.Time.ITimer a = clock.SetTimer(0, () => Kept.Add(l.Sample())); SodaFlow.Time.ITimer? t = Kept.Count < 0 ? a : null; if (t != null) { t.Cancel(); } clock.RunTimersTo(0); return S.Hold(0); });
+        Cell.Loop<int>().WithoutCaptures(l => { R4ApiStepClock clock = new(); SodaFlow.Time.ITimerHandle a = clock.SetTimer(0, () => Kept.Add(l.Sample())); SodaFlow.Time.ITimerHandle? t = Kept.Count < 0 ? a : null; if (t != null) { t.Cancel(); } clock.RunTimersTo(0); return S.Hold(0); });
 
     // S14784. A map function calls an extension method of this code on its parameter. The method samples a static field that the block sets pending after the build.
     public static Cell<int> R6SmpMapExtensionOnTheParameterReadsAStaticSetAfter() =>
@@ -61330,11 +61330,11 @@ public static class Shapes
 
     // S14853. FromUpdates of a stream of pairs gives the edits, and the block sends a pair whose transform returns a linked cell. The switch of the state cell of that key as the close selects it. (Left out in Round 5 as R5ApiFromUpdatesOfASentPairWithALinkedTransform, AG97.)
     public static Cell<int> R6FuCApiFromUpdatesOfASentPairWithALinkedTransform() =>
-        Cell.Loop<int>().WithoutCaptures(l => { StreamSink<(int Key, Func<Cell<int>, Cell<int>> Transform)> ups = Stream.CreateSink<(int Key, Func<Cell<int>, Cell<int>> Transform)>(); ReactiveCollection<int, ItemId, Cell<int>> all = ReactiveCollection.Create<int, ItemId, Cell<int>>(initialEntries: [new Item<ItemId, Cell<int>>(identity: new ItemId(1), state: Plain)], CollectionEdit<int, ItemId, Cell<int>>.FromUpdates(ups)); Cell<int> sw = all.StateCell(1).Map(m => m.Match(onSome: c => c, onNone: () => Plain)).SwitchC(); ups.Send((1, _ => l.Map(v => v))); return sw; });
+        Cell.Loop<int>().WithoutCaptures(l => { StreamSink<(int Key, Func<Cell<int>, Cell<int>> Transform)> ups = Stream.CreateSink<(int Key, Func<Cell<int>, Cell<int>> Transform)>(); ReactiveCollection<int, ItemId, Cell<int>> all = ReactiveCollection.Create<int, ItemId, Cell<int>>(initialItems: [new Item<ItemId, Cell<int>>(identity: new ItemId(1), state: Plain)], CollectionEdit<int, ItemId, Cell<int>>.FromUpdates(ups)); Cell<int> sw = all.StateCell(1).Map(m => m.Match(onSome: c => c, onNone: () => Plain)).SwitchC(); ups.Send((1, _ => l.Map(v => v))); return sw; });
 
     // S14854. FromUpdates of a key and a stream of transforms gives the edits, and the block sends a transform that returns a linked cell. The switch of the state cell as the close selects it. (Left out in Round 5 as R5ApiFromUpdatesOfASentLinkedTransform, AG97.)
     public static Cell<int> R6FuCApiFromUpdatesOfASentLinkedTransform() =>
-        Cell.Loop<int>().WithoutCaptures(l => { StreamSink<Func<Cell<int>, Cell<int>>> ts = Stream.CreateSink<Func<Cell<int>, Cell<int>>>(); ReactiveCollection<int, ItemId, Cell<int>> all = ReactiveCollection.Create<int, ItemId, Cell<int>>(initialEntries: [new Item<ItemId, Cell<int>>(identity: new ItemId(1), state: Plain)], CollectionEdit<int, ItemId, Cell<int>>.FromUpdates(key: 1, transformsStream: ts)); Cell<int> sw = all.StateCell(1).Map(m => m.Match(onSome: c => c, onNone: () => Plain)).SwitchC(); ts.Send(_ => l.Map(v => v)); return sw; });
+        Cell.Loop<int>().WithoutCaptures(l => { StreamSink<Func<Cell<int>, Cell<int>>> ts = Stream.CreateSink<Func<Cell<int>, Cell<int>>>(); ReactiveCollection<int, ItemId, Cell<int>> all = ReactiveCollection.Create<int, ItemId, Cell<int>>(initialItems: [new Item<ItemId, Cell<int>>(identity: new ItemId(1), state: Plain)], CollectionEdit<int, ItemId, Cell<int>>.FromUpdates(key: 1, transformsStream: ts)); Cell<int> sw = all.StateCell(1).Map(m => m.Match(onSome: c => c, onNone: () => Plain)).SwitchC(); ts.Send(_ => l.Map(v => v)); return sw; });
 
     // S14855. The block sends a function that returns a linked cell into a sink, and Apply runs the function that the hold of the sink holds. The switch of the result as the close is a cycle. (Left out in Round 5 as R5ApiApplyOfASentLinkedFunction, AG97.)
     public static Cell<int> R6FuCApiApplyOfASentLinkedFunction() =>
@@ -61342,7 +61342,7 @@ public static class Shapes
 
     // S14856. Carried from Round 4 (AB230, R4ApiFromUpdatesOfATransformThatReturnsALinkedCell). FromUpdates of a stream of transforms gives the edits of a collection. The block sends a transform that returns a linked cell, and the switch of the state cell as the close selects it. (Left out in Round 5 as R5FuCApiFromUpdatesOfATransformThatReturnsALinkedCell, AG97.)
     public static Cell<int> R6FuCFuCApiFromUpdatesOfATransformThatReturnsALinkedCell() =>
-        Cell.Loop<int>().WithoutCaptures(l => { StreamSink<Func<Cell<int>, Cell<int>>> transforms = Stream.CreateSink<Func<Cell<int>, Cell<int>>>(); ReactiveCollection<int, ItemId, Cell<int>> all = ReactiveCollection.Create<int, ItemId, Cell<int>>(initialEntries: [new Item<ItemId, Cell<int>>(identity: new ItemId(1), state: Plain)], CollectionEdit<int, ItemId, Cell<int>>.FromUpdates(key: 1, transformsStream: transforms)); Cell<int> sw = all.StateCell(1).Map(m => m.Match(onSome: c => c, onNone: () => Plain)).SwitchC(); transforms.Send(_ => l.Map(v => v)); return sw; });
+        Cell.Loop<int>().WithoutCaptures(l => { StreamSink<Func<Cell<int>, Cell<int>>> transforms = Stream.CreateSink<Func<Cell<int>, Cell<int>>>(); ReactiveCollection<int, ItemId, Cell<int>> all = ReactiveCollection.Create<int, ItemId, Cell<int>>(initialItems: [new Item<ItemId, Cell<int>>(identity: new ItemId(1), state: Plain)], CollectionEdit<int, ItemId, Cell<int>>.FromUpdates(key: 1, transformsStream: transforms)); Cell<int> sw = all.StateCell(1).Map(m => m.Match(onSome: c => c, onNone: () => Plain)).SwitchC(); transforms.Send(_ => l.Map(v => v)); return sw; });
 
     // S14857. The block sends a function that returns a linked cell into the cell of an apply. The switch of the result as the close selects that cell. (Left out in Round 5 as R5FuApplyOfASinkThatGetsAFunctionThatReturnsALinkedCell, AG97.)
     public static Cell<int> R6FuCFuApplyOfASinkThatGetsAFunctionThatReturnsALinkedCell() =>
@@ -61350,7 +61350,7 @@ public static class Shapes
 
     // S14858. FromUpdates of a sink of pairs of a key and a transform gives the edits. The block sends a transform that returns a linked cell, and the switch of the state cell as the close selects it. (Left out in Round 5 as R5FuFromUpdatesOfASinkOfPairs, AG97.)
     public static Cell<int> R6FuCFuFromUpdatesOfASinkOfPairs() =>
-        Cell.Loop<int>().WithoutCaptures(l => { StreamSink<(int Key, Func<Cell<int>, Cell<int>> Transform)> updates = Stream.CreateSink<(int Key, Func<Cell<int>, Cell<int>> Transform)>(); ReactiveCollection<int, ItemId, Cell<int>> all = ReactiveCollection.Create<int, ItemId, Cell<int>>(initialEntries: [new Item<ItemId, Cell<int>>(identity: new ItemId(1), state: Plain)], CollectionEdit<int, ItemId, Cell<int>>.FromUpdates(updatesStream: updates)); Cell<int> sw = all.StateCell(1).Map(m => m.Match(onSome: c => c, onNone: () => Plain)).SwitchC(); updates.Send((1, _ => l.Map(v => v))); return sw; });
+        Cell.Loop<int>().WithoutCaptures(l => { StreamSink<(int Key, Func<Cell<int>, Cell<int>> Transform)> updates = Stream.CreateSink<(int Key, Func<Cell<int>, Cell<int>> Transform)>(); ReactiveCollection<int, ItemId, Cell<int>> all = ReactiveCollection.Create<int, ItemId, Cell<int>>(initialItems: [new Item<ItemId, Cell<int>>(identity: new ItemId(1), state: Plain)], CollectionEdit<int, ItemId, Cell<int>>.FromUpdates(updatesStream: updates)); Cell<int> sw = all.StateCell(1).Map(m => m.Match(onSome: c => c, onNone: () => Plain)).SwitchC(); updates.Send((1, _ => l.Map(v => v))); return sw; });
 
     // S14859. Control: the block sends a function that returns a plain cell into a sink. Apply runs the function that the hold of the sink holds. The switch of the result as the close selects the plain cell.
     public static Cell<int> Ab424ApplyOfASentPlainFunction() =>
@@ -61358,7 +61358,7 @@ public static class Shapes
 
     // S14860. Control: the block sends a transform that returns a plain cell, and FromUpdates of the stream of transforms edits the collection. The switch of the state cell as the close selects the plain cell.
     public static Cell<int> Ab424FromUpdatesOfASentPlainTransform() =>
-        Cell.Loop<int>().WithoutCaptures(l => { StreamSink<Func<Cell<int>, Cell<int>>> ts = Stream.CreateSink<Func<Cell<int>, Cell<int>>>(); ReactiveCollection<int, ItemId, Cell<int>> all = ReactiveCollection.Create<int, ItemId, Cell<int>>(initialEntries: [new Item<ItemId, Cell<int>>(identity: new ItemId(1), state: Plain)], CollectionEdit<int, ItemId, Cell<int>>.FromUpdates(key: 1, transformsStream: ts)); Cell<int> sw = all.StateCell(1).Map(m => m.Match(onSome: c => c, onNone: () => Plain)).SwitchC(); ts.Send(_ => Plain.Map(v => v + 1)); return sw; });
+        Cell.Loop<int>().WithoutCaptures(l => { StreamSink<Func<Cell<int>, Cell<int>>> ts = Stream.CreateSink<Func<Cell<int>, Cell<int>>>(); ReactiveCollection<int, ItemId, Cell<int>> all = ReactiveCollection.Create<int, ItemId, Cell<int>>(initialItems: [new Item<ItemId, Cell<int>>(identity: new ItemId(1), state: Plain)], CollectionEdit<int, ItemId, Cell<int>>.FromUpdates(key: 1, transformsStream: ts)); Cell<int> sw = all.StateCell(1).Map(m => m.Match(onSome: c => c, onNone: () => Plain)).SwitchC(); ts.Send(_ => Plain.Map(v => v + 1)); return sw; });
 
     // S14861. A null-conditional element access reads the pending element of an array.
     public static Cell<int> R6CsNullConditionalElementReadGetsThePendingElement() =>
@@ -69151,12 +69151,12 @@ public static class Shapes
 
         public void Stop() { }
 
-        public SodaFlow.Time.ITimer SetTimer(double time, Action callback) => new DvVmNoTimer();
+        public SodaFlow.Time.ITimerHandle SetTimer(double time, Action callback) => new DvVmNoTimer();
 
         public void RunTimersTo(double now) { }
     }
 
-    public sealed class DvVmNoTimer : SodaFlow.Time.ITimer
+    public sealed class DvVmNoTimer : SodaFlow.Time.ITimerHandle
     {
         public void Cancel() { }
 
@@ -71456,7 +71456,7 @@ public static class Shapes
         {
         }
 
-        public SodaFlow.Time.ITimer SetTimer(int time, Action callback)
+        public SodaFlow.Time.ITimerHandle SetTimer(int time, Action callback)
         {
             Ag89Timer timer = new();
             this.timers.Add((time, callback, timer));
@@ -71477,7 +71477,7 @@ public static class Shapes
         }
     }
 
-    public sealed class Ag89Timer : SodaFlow.Time.ITimer
+    public sealed class Ag89Timer : SodaFlow.Time.ITimerHandle
     {
         public bool Canceled { get; private set; }
 
@@ -73961,7 +73961,7 @@ public static class Shapes
         {
         }
 
-        public SodaFlow.Time.ITimer SetTimer(int time, Action callback) => new R4ApiTimer();
+        public SodaFlow.Time.ITimerHandle SetTimer(int time, Action callback) => new R4ApiTimer();
 
         public void RunTimersTo(int now)
         {
@@ -73981,7 +73981,7 @@ public static class Shapes
 
         public void Stop() => Kept.Add(this.share.Sample());
 
-        public SodaFlow.Time.ITimer SetTimer(int time, Action callback) => new R4ApiTimer();
+        public SodaFlow.Time.ITimerHandle SetTimer(int time, Action callback) => new R4ApiTimer();
 
         public void RunTimersTo(int now)
         {
@@ -74003,14 +74003,14 @@ public static class Shapes
         {
         }
 
-        public SodaFlow.Time.ITimer SetTimer(int time, Action callback) => new R4ApiTimer();
+        public SodaFlow.Time.ITimerHandle SetTimer(int time, Action callback) => new R4ApiTimer();
 
         public void RunTimersTo(int now)
         {
         }
     }
 
-    public sealed class R4ApiTimer : SodaFlow.Time.ITimer
+    public sealed class R4ApiTimer : SodaFlow.Time.ITimerHandle
     {
         public void Cancel()
         {
@@ -76813,7 +76813,7 @@ public static class Shapes
         {
         }
 
-        public SodaFlow.Time.ITimer SetTimer(int time, Action callback) => new R4ApiTimer();
+        public SodaFlow.Time.ITimerHandle SetTimer(int time, Action callback) => new R4ApiTimer();
 
         public void RunTimersTo(int now)
         {
@@ -85690,7 +85690,7 @@ public static class Shapes
     private static void R6FuRunTimers(R5ApiStepClock clock) => clock.RunTimersTo(0);
 
     private static Delegate[] R6FuInvocationList = [];
-    private static void R6FuCancel(SodaFlow.Time.ITimer t) => t.Cancel();
+    private static void R6FuCancel(SodaFlow.Time.ITimerHandle t) => t.Cancel();
 
     public sealed class R6FuLocalSetInABranch
     {
@@ -86128,7 +86128,7 @@ public static class Shapes
     private static void R6PathSetTimer(R4ApiStepClock clock, Cell<int> share) =>
         clock.SetTimer(0, () => Kept.Add(share.Sample()));
 
-    private static void R6PathCancel(SodaFlow.Time.ITimer timer) => timer.Cancel();
+    private static void R6PathCancel(SodaFlow.Time.ITimerHandle timer) => timer.Cancel();
 
     private static void R6PathDispose(IDisposable d) => d.Dispose();
 
@@ -86322,7 +86322,7 @@ public static class Shapes
     private static Task<MapAsyncResult<Cell<int>>> R6ApiPass(Cell<int> value, ResultFactory<Cell<int>> results, CancellationToken token) =>
         Task.FromResult(results.FromValue(value));
 
-    private static void R6ApiCancel(SodaFlow.Time.ITimer timer) => timer.Cancel();
+    private static void R6ApiCancel(SodaFlow.Time.ITimerHandle timer) => timer.Cancel();
 
     public sealed class R6ApiTimersHolder(ITimerSystem<int> timers)
     {
@@ -86335,7 +86335,7 @@ public static class Shapes
 
     public sealed record R6ApiTitledPair(Titled A, Titled B);
 
-    private static void R6ApiKeep(SodaFlow.Time.ITimer timer) => Kept.Add(timer);
+    private static void R6ApiKeep(SodaFlow.Time.ITimerHandle timer) => Kept.Add(timer);
 
     public sealed class R6ApiTwoStjBoxes(R6ApiStjBox first, R6ApiStjBox second)
     {

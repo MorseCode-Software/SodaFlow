@@ -75,9 +75,7 @@ its listener, and the scope does that here and stops the listener at its end. Se
 
 The block cannot get a loop wrong. The placeholder has no method that closes it, so you cannot
 close it twice, forget to close it, or close it in a different transaction. The block's return
-value is the definition. Versions before 6.0.0 also had `Stream.CreateLoop`, `Cell.CreateLoop`,
-and `Behavior.CreateLoop`, which a later statement closed. Version 6.0.0 removes them, so write
-each such loop as a block.
+value is the definition.
 
 ### Capturing extra values
 
@@ -201,7 +199,7 @@ public static IAccountsViewModel Create() =>
             Stream<Edit> depositsLoop = viewModelLoop.Map(static vm => vm.deposits).SwitchS();
 
             ReactiveCollection<int, AccountIdentity, AccountState> accounts =
-                ReactiveCollection.Create(initialEntries: AccountSeed.Items, depositsLoop);
+                ReactiveCollection.Create(initialItems: AccountSeed.Items, depositsLoop);
 
             // ... the rest of the graph, ending with the deposits the rows on the page send ...
 

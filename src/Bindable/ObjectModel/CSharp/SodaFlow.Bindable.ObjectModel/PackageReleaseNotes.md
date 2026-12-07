@@ -1,17 +1,43 @@
 5.0.0
 
+Requires SodaFlow.Bindable.ObjectModel.Core 5.x, SodaFlow 6.x, and SodaFlow.Functional 4.x, which ship in the same
+release.
+
+Upgrading from an earlier major version: https://morsecode-software.github.io/SodaFlow/docs/upgrading.html lists each
+change to make, for this package and the others.
+
 BREAKING: CreateOneWayToSource is gone, in both overloads, with IOneWayToSourceBindableValue behind it. A value the
 view writes and also shows is a two-way value: CreateTwoWay on a CellSink, or on a Cell with a StreamSink for the
 edits. Something the view only sends is a bindable action whose CommandParameter carries the value. The core package's
 notes say why the write-only value went.
 
-This release also raises the dependency floor, so that a new install gets SodaFlow.Bindable.ObjectModel.Core 5.0.0. In
-that release, a transaction that posts to the binding thread through SynchronizationContextBindingScheduler no longer
-runs the transaction start hooks a second time, which made a TimerSystem read its clock and send Time twice. In the
-same release, a one-way bindable value and a command's CanExecute no longer show a value from a transaction that
-failed. Also in that release, a refresh, a two-way write, or a command that a nested message loop delivers into a
-transaction that then fails is no longer lost, and a command disposed before its deferred send no longer fires. That
-package's notes have the details of each.
+BREAKING: IBindableFactory shows no null for a default. Each of its six members that took an optional comparer or an
+optional enablement cell is now two members: one without the argument, and one that requires it. A call that omits the
+argument, or names it, compiles as before, and an omitted argument still gives the default comparer or a command that
+is always enabled. A class that implements the interface now writes twelve members where it wrote six. A call that
+passes null on purpose no longer compiles under nullable annotations, and the member that requires the argument throws
+ArgumentNullException for a null at run time. Omit the argument instead.
+
+BREAKING: BindableFactory is sealed. It has no virtual member, and a test replaces IBindableFactory, not the class, so
+class MyFactory : BindableFactory no longer compiles; implement IBindableFactory, or wrap a BindableFactory, instead.
+
+Changed: CreateBindableAction<T> on a StreamSink<T> no longer builds a command that no view can execute. The compiler
+selects a different overload for a StreamSink<Unit> and for a StreamSink<Maybe<T>>, but a method that is generic in T,
+or a call with the type argument written, reaches this one with those types. For Unit, BindableFactory now builds the
+command that ignores its CommandParameter, where it built one that accepted only a Unit. For a Maybe<T>, it throws
+ArgumentException at the call, where it built a command that threw at each Execute for a null and for a value of the
+inner type. Call the overload for StreamSink<Maybe<T>>, with no type argument.
+
+In SodaFlow.Bindable.ObjectModel.Core 5.0.0, a transaction that posts to the binding thread through
+SynchronizationContextBindingScheduler no longer runs the transaction start hooks a second time, which made a
+TimerSystem read its clock and send Time twice. In the same release, a one-way bindable value and a command's CanExecute
+no longer show a value from a transaction that failed. Also in that release, a refresh, a two-way write, or a command
+that a nested message loop delivers into a transaction that then fails is no longer lost, and a command disposed before
+its deferred send no longer fires. That package's notes have the details of each.
+
+Fixed, through SodaFlow.Bindable.ObjectModel.Core 5.0.0: with BindingScheduler.Immediate, a chain of more than 32
+notifications whose handlers each send no longer throws DeferredChainLimitException. A notification caused by a send in
+a handler now arrives after that handler returns, as on a dispatcher. That package's notes have the details.
 
 Added: a net8.0 build, beside the net472, net6.0, and netstandard2.0 builds. It compiles the same source. A project on
 .NET 8 or later now takes it in place of the net6.0 build, and a project on .NET 6 or .NET 7 still takes the net6.0
@@ -25,6 +51,11 @@ net472, net6.0, and netstandard2.0 builds are not marked, because the SDK has no
 Added: each assembly in the package carries its PDB, with Source Link to the commit on GitHub. A debugger can step into
 the source with no symbol server, and a stack trace on .NET shows line numbers. The package has a readme, and its
 metadata gives the URL of the repository.
+
+Fixed: each dependency on a package of this repository now ends its range before the prereleases of the next major, as
+in [6.0.0, 7.0.0-0), where it ended at the next major, as in [6.0.0, 7.0.0). NuGet sorts a prerelease such as 7.0.0-rc.1
+before 7.0.0, so the old range let a restore take a prerelease of the next major with no warning. Such a restore now
+gives NU1608, as a restore of the next major itself does.
 
 4.0.4
 

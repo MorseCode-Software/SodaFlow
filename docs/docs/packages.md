@@ -51,7 +51,7 @@ every observer waking for every edit — see [Reactive collections](collections.
 ## Why `SodaFlow` and `SodaFlow.Core` are separate
 
 `SodaFlow.Core` is the engine. It declares the types you actually hold — `Stream<T>`,
-`Cell<T>`, `Behavior<T>`, `Transaction`, the listener interfaces — along with the transaction
+`Cell<T>`, `Behavior<T>`, `IListener`, `LazySample<T>` — along with the transaction
 machinery and dependency graph that make updates atomic. It is language-neutral.
 
 `SodaFlow` and `SodaFlow.FSharp` are thin language surfaces over that engine. C# gets
@@ -77,11 +77,11 @@ WPF and Avalonia can bind to a SodaFlow graph without either side knowing about 
 
 Every bindable comes from an `IBindableFactory`, which holds the scheduler that all of them use.
 
-| You have | You call (C# / F#) | You bind to |
+| You have | You call (C# and F#) | You bind to |
 | --- | --- | --- |
-| `Cell<T>` | `CreateOneWay` / `ToOneWay` | `IOneWayBindableValue<T>` — read-only |
-| `CellSink<T>`, or a `Cell<T>` plus a `StreamSink<T>` | `CreateTwoWay` / `ToTwoWay` | `ITwoWayBindableValue<T>` — reads and writes |
-| `StreamSink<T>` | `CreateBindableAction` / `ToBindableAction` | `IBindableAction` — an `ICommand` |
+| `Cell<T>` | `CreateOneWay` | `IOneWayBindableValue<T>` — read-only |
+| `CellSink<T>`, or a `Cell<T>` plus a `StreamSink<T>` | `CreateTwoWay` | `ITwoWayBindableValue<T>` — reads and writes |
+| `StreamSink<T>` | `CreateBindableAction` | `IBindableAction` — an `ICommand` |
 
 Bind to `SomeProperty.Value`, not `SomeProperty`: a bindable value is an object whose `Value`
 changes, not the value itself. Bindable actions are the exception, being `ICommand`
@@ -92,7 +92,8 @@ factory at startup, on the UI thread, with `SynchronizationContextBindingSchedul
 and hand it to each view model; the thread a view model is built on then changes nothing.
 There is no process-wide default and no fallback. `BindingScheduler.Immediate` runs handlers on
 the calling thread, for tests and headless hosts: at once with no transaction open, or as soon
-as the open transaction ends.
+as the open transaction ends. A notification that a handler causes waits until that handler
+returns, as on a dispatcher.
 
 ## Versioning
 
@@ -106,9 +107,11 @@ core even when no public API moved. Upgrade a wrapper and the core packages unde
 When a change binds the wrappers to a new core, the whole group takes a major version together.
 A package depends on each package of this repository from the version it was built against up to,
 but not including, that package's next major, so a wrapper built against 6.1.0 of a dependency
-declares `[6.1.0, 7.0.0)`. NuGet never resolves past that bound on its own. A project that
-references a newer major directly still gets it, with warning NU1608, which a build that treats
-warnings as errors fails on.
+declares `[6.1.0, 7.0.0-0)`. The `-0` keeps out the prereleases of 7.0.0 too, which NuGet sorts
+before 7.0.0. NuGet never resolves past that bound on its own. A project that references a newer
+major directly, or a prerelease of it, still gets it, with warning NU1608, which a build that
+treats warnings as errors fails on. To move a project from the 5.x packages, see
+[Upgrading to 6.0](upgrading.md).
 
 ## Supported frameworks
 
@@ -128,10 +131,8 @@ every generic type before the app runs. Where a type nests inside itself with no
 can prove, it stops at a fixed depth and reports IL3054, and code that needed an expansion past
 that depth throws at run time.
 
-So the build also publishes a small app with native AOT, treats every warning from the compiler as
-an error, and runs the result. The app uses the stream and cell operations and sorts a collection
-by more levels than that depth. It covers only what it calls, so read the output of your own
-publish for IL3054 as well.
+So read the output of your own native AOT publish for IL3054, and treat that warning as an error:
+it marks code that can throw at run time.
 
 Native AOT also has a cost that no warning reports. An order with two levels makes the compiler
 build one type for each pairing of the sort value types an app uses, so the publish slows down as

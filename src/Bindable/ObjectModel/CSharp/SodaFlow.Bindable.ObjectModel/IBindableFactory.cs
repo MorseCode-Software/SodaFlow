@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using JetBrains.Annotations;
 using SodaFlow.Functional;
@@ -9,55 +10,181 @@ namespace SodaFlow.Bindable.ObjectModel;
 ///     <see cref="IBindingScheduler" /> through the constructor, thus a test can
 ///     replace it.
 /// </summary>
+/// <remarks>
+///     A comparer and an enablement cell each have a pair of members. One member
+///     does not take the argument, and the other member requires it. Thus, no
+///     member uses <see langword="null" /> to mean a default.
+/// </remarks>
 [PublicAPI]
 public interface IBindableFactory
 {
-    /// <summary>Shows a cell as a bindable property that a caller cannot write.</summary>
-    IOneWayBindableValue<T> CreateOneWay<T>(Cell<T> cell, IEqualityComparer<T>? comparer = null);
+    /// <summary>
+    ///     Shows a cell as a bindable property that a caller cannot write. The default
+    ///     equality comparer of <typeparamref name="T" /> tells if the value changed.
+    /// </summary>
+    /// <param name="cell">The cell that the property shows.</param>
+    IOneWayBindableValue<T> CreateOneWay<T>(Cell<T> cell);
+
+    /// <summary>
+    ///     Shows a cell as a bindable property that a caller cannot write.
+    /// </summary>
+    /// <param name="cell">The cell that the property shows.</param>
+    /// <param name="comparer">Tells if the value changed.</param>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="comparer" /> is null.
+    /// </exception>
+    IOneWayBindableValue<T> CreateOneWay<T>(Cell<T> cell, IEqualityComparer<T> comparer);
+
+    /// <summary>
+    ///     Shows a cell as a two-way bindable property, and sends the writes of the
+    ///     view into <paramref name="editsStreamSink" />. The default equality
+    ///     comparer of <typeparamref name="T" /> tells if a value changed.
+    /// </summary>
+    /// <param name="cell">The cell that the property shows.</param>
+    /// <param name="editsStreamSink">The sink that gets the writes of the view.</param>
+    ITwoWayBindableValue<T> CreateTwoWay<T>(Cell<T> cell, StreamSink<T> editsStreamSink);
 
     /// <summary>
     ///     Shows a cell as a two-way bindable property, and sends the writes of the
     ///     view into <paramref name="editsStreamSink" />.
     /// </summary>
+    /// <param name="cell">The cell that the property shows.</param>
+    /// <param name="editsStreamSink">The sink that gets the writes of the view.</param>
+    /// <param name="comparer">Tells if a value changed.</param>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="comparer" /> is null.
+    /// </exception>
     ITwoWayBindableValue<T> CreateTwoWay<T>(
         Cell<T> cell,
         StreamSink<T> editsStreamSink,
-        IEqualityComparer<T>? comparer = null);
+        IEqualityComparer<T> comparer);
+
+    /// <summary>
+    ///     Shows a cell sink as a two-way bindable property. This is the simplest
+    ///     condition. The view is the only writer, and the sink holds the value that
+    ///     is the authority. The default equality comparer of
+    ///     <typeparamref name="T" /> tells if a value changed.
+    /// </summary>
+    /// <param name="sink">The sink that the property shows and writes.</param>
+    ITwoWayBindableValue<T> CreateTwoWay<T>(CellSink<T> sink);
 
     /// <summary>
     ///     Shows a cell sink as a two-way bindable property. This is the simplest
     ///     condition. The view is the only writer, and the sink holds the value that
     ///     is the authority.
     /// </summary>
-    ITwoWayBindableValue<T> CreateTwoWay<T>(CellSink<T> sink, IEqualityComparer<T>? comparer = null);
+    /// <param name="sink">The sink that the property shows and writes.</param>
+    /// <param name="comparer">Tells if a value changed.</param>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="comparer" /> is null.
+    /// </exception>
+    ITwoWayBindableValue<T> CreateTwoWay<T>(CellSink<T> sink, IEqualityComparer<T> comparer);
+
+    /// <summary>
+    ///     Shows a sink that exists as a command that carries its
+    ///     <c>CommandParameter</c>. The command is always available.
+    /// </summary>
+    /// <param name="firingsStreamSink">The sink that gets each parameter.</param>
+    /// <remarks>
+    ///     <para>
+    ///         For a <c>StreamSink&lt;Unit&gt;</c> the compiler selects the overload
+    ///         with no type parameter, whose command ignores its
+    ///         <c>CommandParameter</c>. For a <c>StreamSink&lt;Maybe&lt;T&gt;&gt;</c>
+    ///         it selects the overload whose command accepts a null, a value, or a
+    ///         <see cref="Maybe{T}" />.
+    ///     </para>
+    ///     <para>
+    ///         A method that is generic in <typeparamref name="T" />, or a call with
+    ///         the type argument written, comes to this overload with each type. A
+    ///         command whose parameter must be a <c>Unit</c> or a
+    ///         <see cref="Maybe{T}" /> throws at each <c>Execute</c> from a view,
+    ///         because no binding gives such a parameter. Thus,
+    ///         <see cref="BindableFactory" /> builds the command that ignores its
+    ///         parameter for <c>Unit</c>, and throws for a <see cref="Maybe{T}" />.
+    ///     </para>
+    /// </remarks>
+    /// <exception cref="System.ArgumentException">
+    ///     <typeparamref name="T" /> is a <see cref="Maybe{T}" />. Call the overload
+    ///     for a <c>StreamSink&lt;Maybe&lt;T&gt;&gt;</c>.
+    /// </exception>
+    IBindableAction<T> CreateBindableAction<T>(StreamSink<T> firingsStreamSink)
+        where T : notnull;
 
     /// <summary>
     ///     Shows a sink that exists as a command that carries its
     ///     <c>CommandParameter</c>.
     /// </summary>
+    /// <param name="firingsStreamSink">The sink that gets each parameter.</param>
+    /// <param name="isEnabledCell">Tells when the command is available.</param>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="isEnabledCell" /> is null.
+    /// </exception>
+    /// <exception cref="System.ArgumentException">
+    ///     <typeparamref name="T" /> is a <see cref="Maybe{T}" />. Call the overload
+    ///     for a <c>StreamSink&lt;Maybe&lt;T&gt;&gt;</c>.
+    /// </exception>
     /// <remarks>
-    ///     For a <c>StreamSink&lt;Unit&gt;</c> the compiler selects the overload with
-    ///     no type parameter, whose command ignores its <c>CommandParameter</c>. That
-    ///     is the correct one: a command from this overload with <c>Unit</c> as
-    ///     <typeparamref name="T" /> accepts only a <c>Unit</c> as its parameter, and
-    ///     no binding supplies one.
+    ///     <para>
+    ///         For a <c>StreamSink&lt;Unit&gt;</c> the compiler selects the overload
+    ///         with no type parameter, whose command ignores its
+    ///         <c>CommandParameter</c>. For a <c>StreamSink&lt;Maybe&lt;T&gt;&gt;</c>
+    ///         it selects the overload whose command accepts a null, a value, or a
+    ///         <see cref="Maybe{T}" />.
+    ///     </para>
+    ///     <para>
+    ///         A method that is generic in <typeparamref name="T" />, or a call with
+    ///         the type argument written, comes to this overload with each type. A
+    ///         command whose parameter must be a <c>Unit</c> or a
+    ///         <see cref="Maybe{T}" /> throws at each <c>Execute</c> from a view,
+    ///         because no binding gives such a parameter. Thus,
+    ///         <see cref="BindableFactory" /> builds the command that ignores its
+    ///         parameter for <c>Unit</c>, and throws for a <see cref="Maybe{T}" />.
+    ///     </para>
     /// </remarks>
-    IBindableAction<T> CreateBindableAction<T>(StreamSink<T> firingsStreamSink, Cell<bool>? isEnabledCell = null)
+    IBindableAction<T> CreateBindableAction<T>(StreamSink<T> firingsStreamSink, Cell<bool> isEnabledCell)
         where T : notnull;
+
+    /// <summary>
+    ///     Shows a sink that exists as a command with no parameter. Use this when you
+    ///     build the graph on the sink and then attach the command to it. The command
+    ///     is always available.
+    /// </summary>
+    /// <param name="firingsStreamSink">The sink that gets a value for each firing.</param>
+    IBindableAction CreateBindableAction(StreamSink<Unit> firingsStreamSink);
 
     /// <summary>
     ///     Shows a sink that exists as a command with no parameter. Use this when you
     ///     build the graph on the sink and then attach the command to it.
     /// </summary>
-    IBindableAction CreateBindableAction(StreamSink<Unit> firingsStreamSink, Cell<bool>? isEnabledCell = null);
+    /// <param name="firingsStreamSink">The sink that gets a value for each firing.</param>
+    /// <param name="isEnabledCell">Tells when the command is available.</param>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="isEnabledCell" /> is null.
+    /// </exception>
+    IBindableAction CreateBindableAction(StreamSink<Unit> firingsStreamSink, Cell<bool> isEnabledCell);
+
+    /// <summary>
+    ///     Shows a sink that exists as a command with an optional parameter. The
+    ///     <c>CommandParameter</c> can be <see langword="null" />, an object of type
+    ///     <typeparamref name="T" />, or a <see cref="Maybe{T}" />. The command is
+    ///     always available.
+    /// </summary>
+    /// <param name="firingsStreamSink">The sink that gets each parameter.</param>
+    IBindableAction<Maybe<T>> CreateBindableAction<T>(StreamSink<Maybe<T>> firingsStreamSink)
+        where T : notnull;
 
     /// <summary>
     ///     Shows a sink that exists as a command with an optional parameter. The
     ///     <c>CommandParameter</c> can be <see langword="null" />, an object of type
     ///     <typeparamref name="T" />, or a <see cref="Maybe{T}" />.
     /// </summary>
+    /// <param name="firingsStreamSink">The sink that gets each parameter.</param>
+    /// <param name="isEnabledCell">Tells when the command is available.</param>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="isEnabledCell" /> is null.
+    /// </exception>
     IBindableAction<Maybe<T>> CreateBindableAction<T>(
         StreamSink<Maybe<T>> firingsStreamSink,
-        Cell<bool>? isEnabledCell = null)
+        Cell<bool> isEnabledCell)
         where T : notnull;
 }

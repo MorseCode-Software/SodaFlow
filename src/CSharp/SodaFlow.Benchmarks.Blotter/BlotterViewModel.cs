@@ -274,13 +274,13 @@ internal sealed class BlotterViewModel : IBlotterViewModel
 
                 ReactiveCollection<string, SymbolIdentity, Quote> quotes =
                     ReactiveCollection.Create(
-                        initialEntries: Orders.Quotes,
+                        initialItems: Orders.Quotes,
                         ticksStream.Map(static tick =>
                             QuoteEdit.Update(key: tick.Symbol, transform: quote => quote.Trade(tick.LastCents))));
 
                 ReactiveCollection<int, OrderIdentity, OrderState> orders =
                     ReactiveCollection.Create(
-                        initialEntries: Orders.Seed(orderCount),
+                        initialItems: Orders.Seed(orderCount),
                         fillsStream.Map(static fill =>
                             OrderEdit.Update(key: fill.OrderId, transform: state => state.Fill(fill.Quantity))),
                         rowEditsLoop,
@@ -357,9 +357,9 @@ internal sealed class BlotterViewModel : IBlotterViewModel
 
                 Cell<EntryResult> entry =
                     entrySymbol.Lift(
-                        c2: entryQuantity,
-                        c3: entryLimit,
-                        c4: entryIsBuy,
+                        cell2: entryQuantity,
+                        cell3: entryLimit,
+                        cell4: entryIsBuy,
                         f: EntryResult.Validate);
 
                 (Cell<int> _, Stream<OrderItem> accepted) =
@@ -368,9 +368,9 @@ internal sealed class BlotterViewModel : IBlotterViewModel
                         {
                             Stream<OrderItem> acceptedOrders =
                                 submit
-                                    .Snapshot(c: entry, f: static (_, result) => result.Request)
+                                    .Snapshot(cell: entry, f: static (_, result) => result.Request)
                                     .FilterSome()
-                                    .Snapshot(c: nextId, f: static (request, id) => request.ToItem(id));
+                                    .Snapshot(cell: nextId, f: static (request, id) => request.ToItem(id));
 
                             return (
                                 Cell: acceptedOrders.Accum(initialState: orderCount + 1, f: static (_, id) => id + 1),
@@ -395,7 +395,7 @@ internal sealed class BlotterViewModel : IBlotterViewModel
 
                 Stream<OrderEdit> cancelSelectedEdits =
                     cancelSelected
-                        .Snapshot(c: selected, f: static (_, key) => key)
+                        .Snapshot(cell: selected, f: static (_, key) => key)
                         .FilterSome()
                         .Map(static key => OrderEdit.Update(key: key, transform: static state => state.Cancel()));
 
@@ -405,7 +405,7 @@ internal sealed class BlotterViewModel : IBlotterViewModel
                     orders.Filter(static (_, state) => !state.IsWorking);
 
                 Stream<OrderEdit> clears =
-                    clearInactive.Snapshot(c: inactive.KeysCell, f: static (_, keys) => OrderEdit.Remove([.. keys]));
+                    clearInactive.Snapshot(cell: inactive.KeysCell, f: static (_, keys) => OrderEdit.Remove([.. keys]));
 
                 Cell<int> working =
                     orders.Fold(
@@ -443,7 +443,7 @@ internal sealed class BlotterViewModel : IBlotterViewModel
                     workingOnly: bindableFactory.CreateTwoWay(workingOnly),
                     page: bindableFactory.CreateOneWay(
                         offset.Lift(
-                            c2: pageCount,
+                            cell2: pageCount,
                             f: static (at, count) =>
                                 string.Format(
                                     provider: CultureInfo.InvariantCulture,
@@ -452,7 +452,7 @@ internal sealed class BlotterViewModel : IBlotterViewModel
                                     arg1: count))),
                     nextPage: bindableFactory.CreateBindableAction(
                         firingsStreamSink: nextPage,
-                        isEnabledCell: offset.Lift(c2: visible.KeysCell, f: static (at, keys) => at + PageSize < keys.Count)),
+                        isEnabledCell: offset.Lift(cell2: visible.KeysCell, f: static (at, keys) => at + PageSize < keys.Count)),
                     previousPage: bindableFactory.CreateBindableAction(
                         firingsStreamSink: previousPage,
                         isEnabledCell: offset.Map(static at => at > 0)),

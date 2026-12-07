@@ -37,7 +37,8 @@ listener until the firing that you wait for.
 
 The library keeps its own wiring alive. A combinator such as [`Switch`](switch.md) holds the
 subscriptions it makes for as long as the stream it returns lives, so the only listener you hold
-is your own.
+is your own. A `MapAsync` pipeline returns no stream: what you hold is its status, and the pipeline
+stops when nothing holds that. See [Keep the status](async.md#keep-the-status).
 
 Wiring that nothing listens to stops costing anything. A map, a lift, a filter, a merge, a
 snapshot, or a switch whose result has no listener disconnects from its inputs after the next
@@ -45,21 +46,11 @@ time one of them fires, so later sends skip it. It still gives the right value: 
 disconnected cell computes the value from its inputs, at most once for each change of those
 inputs, and listening to it again reconnects it with the value of that moment. The function you
 pass to `Map` or `Lift` therefore runs when its value is needed, not on every update, so keep
-those functions free of side effects. Stateful operations such as `Hold` and `Accum` stay
-connected, because they have to see every update to keep their state.
-
-> **Upgrading:** `ListenStrong` and `ListenOnceStrong` are gone, and so are `IStrongListener`
-> and `IWeakListener`. A strong listener kept firing after you dropped it, for as long as a
-> source of its stream lived, and then nothing could stop it. Each call to a strong form stops
-> compiling, which marks every place to change. Call `Listen` or `ListenOnce` there, and keep
-> the result. Code that calls `Listen` and discards the result compiles, and it is
-> [the mistake that fails silently](#the-mistake-that-fails-silently). Rename `IWeakListener`
-> to `IListener`, and the weak and strong forms of `Listener.Empty`, `CreateComposite`, and
-> `Append` to the plain ones. `Unlisten()` is gone also, because `Dispose()` does the same thing.
-> Change each call to `Dispose()`, and a type that implements `IListener` renames its `Unlisten`.
-> In F#, the same applies to `listenStrong`, `listenOnceStrong`, and their `S` and `C` aliases,
-> and the `WeakListener` and `StrongListener` modules are now `Listener`. `Listener.unlisten`
-> and `unlistenL` stay, and they call `Dispose()`.
+those functions free of side effects. A function that throws for some input throws from the read
+or the listen that needs its value, not from the send that changed the input, and that send
+commits. So give such a function an answer for every input, for example a `Maybe`. Stateful
+operations such as `Hold` and `Accum` stay connected, because they have to see every update to
+keep their state.
 
 ## Waiting for one firing
 

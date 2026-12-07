@@ -118,6 +118,12 @@ let sampleLazy (behavior: Behavior<_>) = behavior.SampleLazyImpl()
 ///     <paramref name="f" /> can build FRP logic, and it can sample a behavior and a cell. It must
 ///     be pure in each other operation, because this code can call it more than one time for one
 ///     input.
+///     <para>
+///         When nothing listens to the result, the function runs only when a read
+///         or a listen needs the value. Thus, a throw from the function comes from
+///         that read or that listen, and the send that changed the input commits.
+///         Give the function a result for each input.
+///     </para>
 /// </remarks>
 [<MethodImpl(MethodImplOptions.NoInlining)>]
 let map f (behavior: Behavior<_>) = behavior.MapImpl(Func<_, _> f)
@@ -152,6 +158,12 @@ let apply f (behavior: Behavior<_>) =
 /// <remarks>
 ///     There is no glitch. When some of the inputs change in one transaction, the result updates one
 ///     time, with each new value, and not one time for each input.
+///     <para>
+///         When nothing listens to the result, the function runs only when a read
+///         or a listen needs the value. Thus, a throw from the function comes from
+///         that read or that listen, and the send that changed the input commits.
+///         Give the function a result for each input.
+///     </para>
 /// </remarks>
 [<MethodImpl(MethodImplOptions.NoInlining)>]
 let lift2 f (behavior: Behavior<_>, behavior2) =
@@ -171,6 +183,12 @@ let lift2 f (behavior: Behavior<_>, behavior2) =
 /// <remarks>
 ///     There is no glitch. When some of the inputs change in one transaction, the result updates one
 ///     time, with each new value, and not one time for each input.
+///     <para>
+///         When nothing listens to the result, the function runs only when a read
+///         or a listen needs the value. Thus, a throw from the function comes from
+///         that read or that listen, and the send that changed the input commits.
+///         Give the function a result for each input.
+///     </para>
 /// </remarks>
 [<MethodImpl(MethodImplOptions.NoInlining)>]
 let lift3 f (behavior: Behavior<_>, behavior2, behavior3) =
@@ -191,6 +209,12 @@ let lift3 f (behavior: Behavior<_>, behavior2, behavior3) =
 /// <remarks>
 ///     There is no glitch. When some of the inputs change in one transaction, the result updates one
 ///     time, with each new value, and not one time for each input.
+///     <para>
+///         When nothing listens to the result, the function runs only when a read
+///         or a listen needs the value. Thus, a throw from the function comes from
+///         that read or that listen, and the send that changed the input commits.
+///         Give the function a result for each input.
+///     </para>
 /// </remarks>
 [<MethodImpl(MethodImplOptions.NoInlining)>]
 let lift4 f (behavior: Behavior<_>, behavior2, behavior3, behavior4) =
@@ -212,6 +236,12 @@ let lift4 f (behavior: Behavior<_>, behavior2, behavior3, behavior4) =
 /// <remarks>
 ///     There is no glitch. When some of the inputs change in one transaction, the result updates one
 ///     time, with each new value, and not one time for each input.
+///     <para>
+///         When nothing listens to the result, the function runs only when a read
+///         or a listen needs the value. Thus, a throw from the function comes from
+///         that read or that listen, and the send that changed the input commits.
+///         Give the function a result for each input.
+///     </para>
 /// </remarks>
 [<MethodImpl(MethodImplOptions.NoInlining)>]
 let lift5 f (behavior: Behavior<_>, behavior2, behavior3, behavior4, behavior5) =
@@ -234,6 +264,12 @@ let lift5 f (behavior: Behavior<_>, behavior2, behavior3, behavior4, behavior5) 
 /// <remarks>
 ///     There is no glitch. When some of the inputs change in one transaction, the result updates one
 ///     time, with each new value, and not one time for each input.
+///     <para>
+///         When nothing listens to the result, the function runs only when a read
+///         or a listen needs the value. Thus, a throw from the function comes from
+///         that read or that listen, and the send that changed the input commits.
+///         Give the function a result for each input.
+///     </para>
 /// </remarks>
 [<MethodImpl(MethodImplOptions.NoInlining)>]
 let lift6 f (behavior: Behavior<_>, behavior2, behavior3, behavior4, behavior5, behavior6) =
@@ -257,6 +293,12 @@ let lift6 f (behavior: Behavior<_>, behavior2, behavior3, behavior4, behavior5, 
 /// <remarks>
 ///     There is no glitch. When some of the inputs change in one transaction, the result updates one
 ///     time, with each new value, and not one time for each input.
+///     <para>
+///         When nothing listens to the result, the function runs only when a read
+///         or a listen needs the value. Thus, a throw from the function comes from
+///         that read or that listen, and the send that changed the input commits.
+///         Give the function a result for each input.
+///     </para>
 /// </remarks>
 [<MethodImpl(MethodImplOptions.NoInlining)>]
 let lift7 f (behavior: Behavior<_>, behavior2, behavior3, behavior4, behavior5, behavior6, behavior7) =
@@ -281,6 +323,12 @@ let lift7 f (behavior: Behavior<_>, behavior2, behavior3, behavior4, behavior5, 
 /// <remarks>
 ///     There is no glitch. When some of the inputs change in one transaction, the result updates one
 ///     time, with each new value, and not one time for each input.
+///     <para>
+///         When nothing listens to the result, the function runs only when a read
+///         or a listen needs the value. Thus, a throw from the function comes from
+///         that read or that listen, and the send that changed the input commits.
+///         Give the function a result for each input.
+///     </para>
 /// </remarks>
 [<MethodImpl(MethodImplOptions.NoInlining)>]
 let lift8 f (behavior: Behavior<_>, behavior2, behavior3, behavior4, behavior5, behavior6, behavior7, behavior8) =
@@ -313,6 +361,12 @@ let private liftAllSeq f (behaviors: seq<'Behavior>) =
 ///     The <c>lift</c> family where the number of inputs is not known until run time. Glitch-free
 ///     in the same manner. At each count of the inputs that change in one transaction, the result
 ///     updates one time.
+///     <para>
+///         When nothing listens to the result, the function runs only when a read
+///         or a listen needs the value. Thus, a throw from the function comes from
+///         that read or that listen, and the send that changed the input commits.
+///         Give the function a result for each input.
+///     </para>
 /// </remarks>
 let liftAll f (behaviors: seq<'Behavior>) =
     match behaviors with

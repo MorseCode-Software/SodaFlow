@@ -1,9 +1,9 @@
 5.0.0
 
-Changed: BindableCoreExtensionMethods is internal. It was public with no public member, so it reached the API reference
-as an empty page, and its summary miscounted the public types of the package. Its members were internal already, and
-SodaFlow.Bindable.ObjectModel and SodaFlow.FSharp.Bindable.ObjectModel reach it through InternalsVisibleTo, as before.
-No code outside those packages could call it, so nothing that compiled stops compiling.
+Requires SodaFlow.Core 6.x, which ships in the same release.
+
+Upgrading from an earlier major version: https://morsecode-software.github.io/SodaFlow/docs/upgrading.html lists each
+change to make, for this package and the others.
 
 BREAKING: IOneWayToSourceBindableValue is gone, with the write-only value behind it. That value kept the last value
 the view wrote and had no cell to correct it from. When the graph refused a write, the value went on holding what the
@@ -13,143 +13,91 @@ leaves it showing what the graph holds. A value the view writes and also shows i
 on a Cell with a StreamSink for the edits. Something the view only sends is a bindable action whose CommandParameter
 carries the value.
 
+BREAKING: ITwoWayBindableValue<T> derives from IReadableBindableValue<T> and IWritableBindableValue<T>, where it derived
+from IOneWayBindableValue<T>. A two-way value no longer converts to IOneWayBindableValue<T>, so code that gets that type
+knows that no binding writes the value. Code that passed a two-way value where an IOneWayBindableValue<T> was wanted
+changes the target type to IReadableBindableValue<T>, which takes either kind.
+
+Changed: BindableCoreExtensionMethods is internal. It was public with no public member, so it reached the API reference
+as an empty page. SodaFlow.Bindable.ObjectModel and SodaFlow.FSharp.Bindable.ObjectModel reach it through
+InternalsVisibleTo, as before, and no code outside those packages could call it.
+
 Fixed: with SynchronizationContextBindingScheduler, every transaction that posted to the binding thread ran the
-transaction start hooks a second time. To send its batch of posts even when a transaction fails, the scheduler also
-posted an empty action with a failure handler, and SodaFlow runs each posted action in a transaction of its own, which
-runs the start hooks. An application with a TimerSystem therefore read the clock and sent Time a second time for each
-such transaction, and anything that listened to the updates of Time saw the extra send. The scheduler now asks the
-transaction directly to send the batch if it fails, and posts nothing extra. What reaches the binding thread is
-unchanged. After a transaction that fails, the batch is still sent, now at the point where the transaction discards
-its last actions, which comes after the failure handlers of other posted actions rather than among them.
+transaction start hooks a second time. To send its batch of posts even when a transaction failed, the scheduler posted
+an empty action with a failure handler, and that action ran in a transaction of its own. An application with a
+TimerSystem therefore read the clock and sent Time a second time for each such transaction. The scheduler now asks the
+transaction to send the batch if it fails, and posts nothing extra. What reaches the binding thread does not change.
+After a transaction that fails, the batch goes out after the failure handlers of other posted actions, where it went
+out among them.
 
-Fixed: a one-way bindable value, and the copy of a command's enablement that CanExecute answers from, no longer show a
-value from a transaction that failed. The value's listener runs while the transaction propagates and posts the value
-it saw; a transaction that failed after that point discarded the cell's update but the batch still reached the
-binding thread, so the screen showed a value the cell never took, until the next update. The two-way value was
-immune because it reads its cell on the binding thread. The posted action now asks the transaction how it ended, which
-SodaFlow.Core 6.0.0 records before any discard runs, and reads the cell only then; a transaction that commits costs
-one more reference in the closure the value already allocates and reads no cell on the binding thread. The
-scheduler sends its batch after every last action and every discard, so the answer is known before the batch leaves.
-Measured with 10,000 one-way values updated in one transaction and every notification delivered, the cost against
-the previous release is inside the noise of the runs: 20.2 ms to 19.5 ms on .NET 10 and 23.7 ms to 21.5 ms on .NET
-Framework 4.7.2 for the 10,000 notifications, and 383 ns to 389 ns for one update. A read of the cell on every
-notification, the alternative, measured 26.8 ms and 27.0 ms. OneWayScaleBenchmarks in SodaFlow.Benchmarks measures it.
-A scheduler of your own that hands each action to the binding thread as it arrives can run the action before the
-transaction ends. The value then finds the outcome still unknown and reads the cell, and that read waits for the
-transaction, so the fix holds for any scheduler that keeps the Post contract, not only for the two in this package.
+Fixed: a one-way value, and the copy of a command's enablement that CanExecute answers from, no longer show a value from
+a transaction that failed. The listener posted the value that it saw while the transaction ran, and a transaction that
+failed after that point still sent its batch, so the screen showed a value that the cell never took. A refresh now asks
+how the transaction ended and reads the cell when it did not commit. A bindable made in a transaction that fails takes
+its first value from its cell in the same way. A scheduler of your own that runs an action before the transaction ends
+gets the same answer, because the refresh then finds the outcome unknown and reads the cell, which waits for the
+transaction.
 
-Fixed: a bindable made in a transaction that fails after its sample phase no longer shows the value that the failed
-transaction was about to commit. The first value is now set when the transaction commits, and a bindable whose
-transaction failed reads its cell instead.
+Changed: a bindable value and a command keep one refresh in the queue at a time, and each refresh reads the newest
+value. A one-way value posted one action for each update, and the binding thread announced each value in turn; a burst
+of updates that the binding thread drains together now announces once, with the last value, as a two-way value already
+did. A command raises CanExecuteChanged once for a burst of changes of its enablement, for the last value, and not at
+all when the burst ends where CanExecute already stood. A refresh that a nested message loop runs inside the open
+transaction of the newest update waits until that transaction releases its lock, whether it commits or fails, and then
+runs.
 
-Changed: a one-way value, a two-way value, and a command allocate nothing of their own per change on the paths that post
-to the binding thread. A one-way value captured each update's value and its transaction's outcome in a closure and
-posted that, two objects per change of each bound property. It now keeps the newest pair in a slot that the binding
-thread reads without a lock, and posts one delegate it holds. Each refresh reads the newest pair, so a burst of updates
-that the binding thread drains together now announces once, with the last value, as a two-way value already did; before,
-the drain announced each value in sequence. A refresh that finds the newest transaction not committed reads the cell, as
-before. A two-way value's refresh posted a new delegate each time, and its setter captured the written value in a
-closure that Transaction.Post then wrapped twice more. The refresh is one held delegate, and the write goes through a
-post that carries the value as its state and runs it at once when no transaction is open, which is the usual case. A
-command's Execute posts the same way. The one-way announcement is the one observable change. Measured in the scratch
-harness on .NET 10, per change, with a scheduler that queues: a send delivered to a one-way value 904 bytes to 800, to a
-two-way value 1,016 to 952, and a write to a two-way value 1,536 to 1,176; with BindingScheduler.Immediate, a send 1,328
-to 1,184 and a write 2,032 to 1,448. Of each figure that remains, 544 bytes is the transaction the send or the write
-opens. BindableRefreshBenchmarks, on the tree before and after, per send delivered: a one-way value 360 ns to 354 on
-.NET 10 and 674 to 673 on .NET Framework 4.7.2, for 904 bytes to 800 and 924 to 819; a two-way value 406 ns to 392 on
-.NET 10 and 732 to 726 on .NET Framework, for 1,016 bytes to 952 and 1,036 to 972.
-
-Changed: a bindable value posts one refresh to the binding thread while one is in the queue, where every update and
-every write posted its own. When the binding thread drained several at a time, the first refresh did the work and the
-rest found no change, which for a two-way value was a sample and so a transaction each. A refresh that runs from a
-nested message loop while the transaction that updated the cell is still open on the binding thread now waits for that
-transaction to close, through its post queue, instead of reading the value before the update; and a transaction that
-fails after posting clears the way for the next update to post again, which matters with BindingScheduler.Immediate,
-where a failed transaction discards the post. What the binding thread sees is unchanged; it is asked less often.
-
-Changed: a command takes a change of its enablement cell the way a bindable value takes an update. It captured each
-change and its transaction's outcome in a closure and posted that, two objects per change, and each posted action
-compared and raised CanExecuteChanged in turn. The command now keeps the newest pair in a slot, posts the one delegate
-it holds, and posts nothing while a refresh is already in the queue. So a burst of changes that the binding thread
-drains together raises CanExecuteChanged once, for the last value, and not at all when the burst ends where CanExecute
-already stood. Before, the drain raised it for every change that differed from the answer at that moment. That is the
-observable change. The paragraph above that says a command allocates nothing of its own per change was true only of
-Execute until now. BindableRefreshBenchmarks has a new arm for it, one change delivered through a scheduler that queues:
-872 bytes to 768 on .NET 10 and 892 to 787 on .NET Framework 4.7.2. The time did not move outside the noise of two
-back-to-back runs: 391 ns to 394 and 364 to 381 on .NET 10, and 871 to 926 and 1,009 to 922 on .NET Framework.
-
-Fixed: a command no longer keeps a stale CanExecute when its refresh runs inside the transaction that changed its
-enablement cell. A nested message loop can run the binding thread's queue from a callback while that transaction is
-still open on the same thread. The posted action then read the cell inside the transaction, which gives the value from
-before the change, found nothing new, and returned, and nothing posted again until the cell next changed. The refresh
-now waits for that transaction to close, through its post queue, as a bindable value's refresh does. Until now this took
-a scheduler of your own that hands each action to the binding thread as it arrives, because the two schedulers in this
-package hold a transaction's posts until it ends. With the change above it could have happened with them too, through a
-refresh that an earlier transaction left in the queue, so the two changes come together.
-
-Fixed: a bindable value or a command no longer loses its refresh when the transaction it waits for fails. A refresh that
-a nested message loop runs inside the open transaction of the newest update posts itself again for after that
-transaction, as the paragraphs above on posting one refresh at a time and on a command's stale CanExecute describe,
-and it did that through the transaction's queue of posted actions. A transaction that fails discards that queue. The
-refresh had already cleared the mark that keeps a second refresh out of the queue, and the update had found the mark
-set and arranged nothing for a failure, so nothing posted again. Until the cell next changed, the binding showed the
-value from before the last commit, a two-way value sent every write to the graph, including the ones equal to what it
-shows, and a command's CanExecute stayed stale. The refresh now posts again once the transaction releases its lock,
-whether it committed or failed, as BindingScheduler.Immediate does with its posts. Where those two paragraphs say the
-refresh waits through the post queue, they describe it before this change. What the binding thread sees when the
-transaction commits is unchanged.
+Fixed: a command no longer keeps a stale CanExecute when a nested message loop runs its refresh inside the transaction
+that changed its enablement. The refresh read the cell inside that transaction, which gives the value from before the
+change, and nothing posted again until the cell next changed. This took a scheduler of your own that hands each action
+to the binding thread as it arrives.
 
 Fixed: a write to a two-way value, or a command's Execute, that a nested message loop delivers inside an open
-transaction now reaches the graph when that transaction fails for a reason of its own. The send waits for that
-transaction, so that it never runs inside a callback, and it waited in the transaction's queue of posted actions,
-which a failure discards: the cell never got the write, and the command never fired. The send now runs in a
-transaction of its own once the open transaction releases its lock, whatever its outcome. An exception from it still
-comes out of the code that opened the transaction, now together with that transaction's own exception when both
-throw. With no transaction open, which is the usual case, nothing changes, including what a write or an Execute
-allocates.
+transaction now reaches the graph when that transaction fails for a reason of its own. The send waited in the
+transaction's queue of posted actions, which a failure discards. It now runs in a transaction of its own once the open
+transaction releases its lock. An exception from it comes out of the code that opened the transaction, together with
+that transaction's own exception when both throw.
 
 Fixed: a command that is disposed after Execute but before its send runs no longer fires. That can happen only when
-Execute is called inside an open transaction, because the send then waits for the transaction to end. The send read
-the enablement cell again at that point but did not check whether the command had been disposed. A two-way value
-already dropped a write in the same position, so the two now agree.
-
-Changed: SynchronizationContextBindingScheduler keeps the delegate it gives a transaction to send its batch, where it
-made a new one for every transaction that posted. That is 64 bytes less for each transaction that posts to the binding
-thread. One update delivered to a one-way value through this scheduler, a second new arm of BindableRefreshBenchmarks,
-allocates 1,104 bytes to 1,040 on .NET 10 and 1,141 to 1,077 on .NET Framework, and took 458 ns to 441 and 454 to 435 on
-.NET 10, and 1,260 to 1,022 and 1,092 to 1,035 on .NET Framework, in the same two runs. Nothing observable changes.
+Execute is called inside an open transaction, because the send then waits for the transaction to end. A two-way value
+already dropped a write in the same position.
 
 Fixed: with BindingScheduler.Immediate, a bindable value could stop refreshing for good, and a two-way value could stop
-skipping writes equal to what it shows. The scheduler put a post made inside a transaction into that transaction's queue
-of posted actions, and two things dropped the queue. A transaction that failed discarded it, which left a two-way value
-counting a refresh that never came, so its setter sent every write to the graph from then on. And a posted action that
-threw stopped the actions behind it, after the transaction had already run its last actions, so a value whose refresh
-was behind it kept the mark that says a refresh is on its way and never posted again. The scheduler now runs a post made
-inside a transaction on the same thread once the transaction releases its lock, whether it committed or failed, and one
-post that throws no longer stops the others; that is what a dispatcher does, minus the change of thread. With no
-transaction open it still runs a post at once, but no longer inside a transaction it opens for the purpose, which held
-the lock while a handler ran and rolled back what a handler sent if it then threw. The note above that speaks of a
-failed transaction discarding the post describes the scheduler before this change. IBindingScheduler.Post now states the
-rule for any scheduler: run the posts of a transaction even when it fails.
+skipping writes equal to what it shows. The scheduler put a post made inside a transaction into the queue of that
+transaction, which a failure discarded, and a posted action that threw stopped the actions behind it. The scheduler
+now runs a post made inside a transaction on the same thread once the transaction releases its lock, whether it
+committed or failed, and one post that throws does not stop the others. With no transaction open it runs a post at
+once, and no longer inside a transaction that it opens for the purpose, which held the lock while a handler ran and
+rolled back what a handler sent if it then threw. IBindingScheduler.Post states the rule for any scheduler: run the
+posts of a transaction even when it fails.
 
-Fixed: a two-way value no longer sends every write to the graph after a scheduler drops one of its refreshes. It counted
-the refreshes it had in the queue, and its setter skipped a write equal to what it shows only while that count was zero.
-Only a refresh took the count back, so a refresh that never ran kept the count above zero for the life of the value, and
-every write went to the graph, including the ones that change nothing. The value now records how many refreshes it had
-posted when its last refresh sampled the cell, and the setter skips only while no refresh has been posted since, so the
-next refresh puts the equality test back whatever the scheduler did with the one before. A refresh that never ran is not
-something a discard can undo: the schedulers in this package run the posts of a failed transaction, and a discard that
-took the count back would have taken it back twice there. Reaching this took a scheduler of your own that drops the
-posts of a failed transaction, which the contract on IBindingScheduler.Post rules out. That contract and the guide said
-such a scheduler stops a bindable value for good. That stopped being true earlier in this release, when a failed
-transaction began clearing the mark that keeps a second refresh out of the queue, and they now say what such a scheduler
-loses: nothing that the next update does not bring back, except posts that are not refreshes, such as the notification a
-command sends when it is disposed. BindableRefreshBenchmarks, one update delivered to a two-way value, before and after
-in one run: 896 bytes on .NET 10 and 916 on .NET Framework 4.7.2 both times, and 436 ns to 427 and 978 ns to 963, which
-is less than the same code moved against itself in an earlier run.
+Fixed: a two-way value no longer sends every write to the graph after a scheduler drops one of its refreshes. It
+counted the refreshes in the queue, and its setter skipped a write equal to what it shows only while the count was
+zero, so a refresh that never ran kept the count above zero for the life of the value. The value now records how many
+refreshes it had posted when its last refresh read the cell, and the next refresh puts the equality test back. A
+scheduler that drops the posts of a failed transaction breaks the contract on IBindingScheduler.Post. It now loses
+nothing that the next update does not bring back, except posts that are not refreshes, such as the notification that
+a command sends when it is disposed.
 
-Requires SodaFlow.Core 6.0.0, which adds the members this release calls. The floor of the dependency is the version of
-SodaFlow.Core the package is built against, so SodaFlow.Core 6.0.0 has to be released first.
+Changed: with BindingScheduler.Immediate, a chain of notifications whose handlers each send, write a two-way value, or
+execute a command runs one notification after another, at one level, as a dispatcher runs its jobs. A post made while
+the scheduler runs a handler on the same thread waits until that handler returns. So a notification in such a chain
+arrives after the handler that caused it returns, where it arrived before the send in that handler returned. The
+notification of a send outside a handler still arrives before that send returns. A chain of any length runs, and the
+stack does not grow. A handler in the chain that throws stops none after it, and the exception comes out of the call
+that started the chain once the chain is done, with two or more together in an AggregateException; it came out of the
+send in the handler.
+
+Changed: each path to the binding thread allocates less. SynchronizationContextBindingScheduler keeps the delegate that
+sends its batch, a one-way value and a command keep their newest value in a slot and post a delegate that they hold, a
+two-way value posts one held delegate for its refresh, and a write or an Execute with no transaction open runs at once,
+with the value as the state of its post. Bytes for each change on .NET 10, 4.3.0 on SodaFlow.Core 5.0.0 against 5.0.0
+on SodaFlow.Core 6.0.0, with the transaction that the send or the write opens:
+
+- through a scheduler that queues, a send delivered to a one-way value 904 to 544, to a two-way value 1,024 to 648, a
+  write to a two-way value 1,520 to 648, and a change of a command's enablement 880 to 520;
+- with BindingScheduler.Immediate, a send delivered to a one-way value 1,304 to 720, and a write to a two-way value
+  2,016 to 1,016;
+- through SynchronizationContextBindingScheduler, a send delivered to a one-way value 1,520 to 632.
 
 Added: a net8.0 build, beside the net472, net6.0, and netstandard2.0 builds. It compiles the same source. A project on
 .NET 8 or later now takes it in place of the net6.0 build, and a project on .NET 6 or .NET 7 still takes the net6.0
@@ -163,6 +111,11 @@ net472, net6.0, and netstandard2.0 builds are not marked, because the SDK has no
 Added: each assembly in the package carries its PDB, with Source Link to the commit on GitHub. A debugger can step into
 the source with no symbol server, and a stack trace on .NET shows line numbers. The package has a readme, and its
 metadata gives the URL of the repository.
+
+Fixed: each dependency on a package of this repository now ends its range before the prereleases of the next major, as
+in [6.0.0, 7.0.0-0), where it ended at the next major, as in [6.0.0, 7.0.0). NuGet sorts a prerelease such as 7.0.0-rc.1
+before 7.0.0, so the old range let a restore take a prerelease of the next major with no warning. Such a restore now
+gives NU1608, as a restore of the next major itself does.
 
 4.3.0
 

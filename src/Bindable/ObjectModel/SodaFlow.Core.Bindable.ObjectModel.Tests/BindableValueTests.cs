@@ -632,4 +632,19 @@ public sealed class BindableValueTests
         await Assert.That(() => edits.ToBindableActionImpl(scheduler: null!)).ThrowsExactly<ArgumentNullException>();
         // ReSharper restore NullableWarningSuppressionIsUsed
     }
+
+    // A one-way value is one that no binding writes. A two-way value is not one, and the two are
+    // each a readable value.
+    [Test]
+    public async Task ATwoWayValueIsReadableButNotOneWay()
+    {
+        await Assert.That(typeof(IOneWayBindableValue<int>).IsAssignableFrom(typeof(ITwoWayBindableValue<int>)))
+            .IsFalse();
+
+        await Assert.That(typeof(IReadableBindableValue<int>).IsAssignableFrom(typeof(ITwoWayBindableValue<int>)))
+            .IsTrue();
+
+        await Assert.That(typeof(IReadableBindableValue<int>).IsAssignableFrom(typeof(IOneWayBindableValue<int>)))
+            .IsTrue();
+    }
 }

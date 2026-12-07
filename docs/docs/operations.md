@@ -73,6 +73,13 @@ handlers, timers, and network callbacks; everything downstream stays pure.
 The `Snapshot` family is the workhorse. `Gate` is `Snapshot` plus `Filter`; `MapTo` is `Map`
 with a constant. Reach for the specific one — it reads better and does less work.
 
+`Snapshot`, `SnapshotLatest`, and `Gate` also take a `Behavior<T>` wherever the table shows a cell.
+In C# that form is an overload with `Behavior<T>` in place of `Cell<T>`, and its parameters have
+their own names. In F# it is the function or shorthand whose name ends in `B`, such as
+`snapshotB`, `snapshotLatestB`, and `gateB`. A cell is a behavior, so the behavior form also takes
+a cell, and the two forms give the same stream. Which one you call matters only when you name the
+argument.
+
 `Snapshot` sees the value a cell had *before* the current transaction, which is what lets a loop
 read its own last state. When a change of one cell should read another cell *after* the same
 change, use `SnapshotLatest`: `c1.Values().SnapshotLatest(c2, f)` fires only when `c1` changes,
@@ -163,7 +170,7 @@ See [Transactions](transactions.md) for what this buys you and when you need to 
 | `Operational.Updates(b)` | The stream of steps of a behavior. |
 | `Operational.Value(b)` | Fires once on listening with the current value, then on each step. |
 | `Operational.Defer(s)` | Push firings into a subsequent transaction. |
-| `Operational.Split(s)` | Turn a stream of collections into a stream firing once per element, each in its own transaction. |
+| `Operational.Split<T, TCollection>(s)` | Turn a stream of collections into a stream firing once per element, each in its own transaction. C# cannot infer the two type arguments, so write both. |
 
 The source is blunt about the first two: they are "not part of the main SodaFlow API" and they
 break the non-detectability of behavior steps. The stated rule is that you may use them only

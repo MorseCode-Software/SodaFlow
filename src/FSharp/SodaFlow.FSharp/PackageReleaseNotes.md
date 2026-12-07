@@ -1,5 +1,10 @@
 6.0.0
 
+Requires SodaFlow.Core 6.x, which ships in the same release.
+
+Upgrading from an earlier major version: https://morsecode-software.github.io/SodaFlow/docs/upgrading.html lists each
+change to make, for this package and the others.
+
 BREAKING: the modules move from the namespace SodaFlow to SodaFlow.FSharp, the name of this package, so open
 SodaFlow.FSharp to call Stream.map, Cell.listen, the aliases such as mapS, and the rest. The types that they work on,
 such as Stream<'T>, Cell<'T>, and StreamSink<'T>, stay in SodaFlow, so a file that names one of them opens both. The
@@ -23,7 +28,8 @@ use the Listener module and unlistenL. A handler runs while the caller holds its
 collector removes a listener that no caller holds. A strong listener that a caller dropped continued for as long as a
 source of its stream lived, and nothing could stop it after that. Each use of a removed name stops compiling, which
 marks the places to change. Keep the listener there. A call that changes to listen and discards the result compiles, and
-its handler stops at a garbage collection with no message. listenOnceAsync does not change.
+its handler stops at a garbage collection with no message. listenOnceAsync does not change. Listener.fromList takes an
+F# list, where it took any IReadOnlyList, so an array or a ResizeArray gives FS0001; pass those to Listener.fromSeq.
 
 BREAKING: getListenerWithWeakReference in the Listener, WeakListener, StrongListener, and MutableListener modules, and
 Listener.unlistenWeak, are removed, and IListenerWithWeakReference is internal. The MutableListener module is removed
@@ -43,6 +49,10 @@ one per test, taxed every later transaction for the life of the process. Disposi
 and ends the thread, and after that Time does not move and no alarm fires. A custom ITimerSystemImplementation<'T>
 needs a Stop, which can be empty for a clock a test moves by hand.
 
+BREAKING: ITimer is ITimerHandle, as in the C# package. A clock that implements ITimerSystemImplementation<'T> renames
+the return type of SetTimer, in the same change as its Stop. A clock derived from TimerSystemImplementationBase<'T>
+changes only where it names the handle, and a caller that only uses ITimerSystem<'T> never sees the type.
+
 BREAKING: Time updates when the clock moves and holds its value otherwise. The hook that runs at the start of each
 transaction sent the clock's reading to Time every time, so a listener on Operational.updates on Time ran once per
 transaction in the process, with the value Time already held whenever the clock had not moved, which a clock a test
@@ -52,6 +62,33 @@ library. A listener on the updates of Time fires fewer times, which is the break
 a behavior is meant to be read, sees no change, and neither does At. The C# package makes the same change in its 6.0.0,
 and its notes have the figures.
 
+BREAKING: a stopped TimerSystemImplementationBase<'T> throws ObjectDisposedException from SetTimer, and so At on a
+disposed timer system throws it from the transaction that gives the alarm a time, whether that is the construction
+or a later send. Before, the timer was accepted and never fired, and the caller held a handle for an alarm that
+could not come. A cell with no time sets nothing and passes as before. A custom ITimerSystemImplementation<'T>
+should do the same after its Stop.
+
+BREAKING: SimpleTimer<'T> is no longer public. It is the handle that TimerSystemImplementationBase<'T> gives from
+SetTimer, and every caller already reached it as an ITimerHandle. Its documentation said not to make one, and nothing
+outside the package could make one that fires. The C# package's equivalent was always private.
+
+BREAKING: a throw from the body of Transaction.run or Transaction.runVoid fails the transaction that the call opened, so
+the sends made before the throw are discarded. Before, they committed: a cell sink sent 5 in the body and then a throw
+held 5; now it keeps its value from before the call. Code that relied on that has to send before the code that can
+throw, in a transaction of its own.
+
+BREAKING: BehaviorSink.createWithCoalesce and sinkWithCoalesceB take the coalesce as an F# function, 'a -> 'a -> 'a, as
+StreamSink.createWithCoalesce, CellStreamSink.createWithCoalesce, CellSink.createWithCoalesce, and their shorthands
+already did. Before, they took a System.Func<'a, 'a, 'a>, so the call that the other three teach,
+BehaviorSink.createWithCoalesce 0 (fun a b -> a + b), did not compile, and F# gave error FS0002, which does not name the
+cause. A caller that passed a Func now passes the function itself: write (fun a b -> a + b) in place of
+Func<int, int, int>(fun a b -> a + b), or (fun a b -> f.Invoke(a, b)) where f is a Func that you already hold.
+
+BREAKING: SecondsTimerSystem is sealed, and so is the new UtcClockTimerSystem, as in the C# package. A type that
+inherits SecondsTimerSystem no longer compiles. For a clock of your own, derive from TimerSystemImplementationBase and
+give it to TimerSystem, as the page on time shows. SystemClockTimerSystem stays open, because UtcClockTimerSystem
+derives from it.
+
 Added: a constructor on SecondsTimerSystem, SystemClockTimerSystem, and UtcClockTimerSystem that takes a TimeSpan
 resolution, as in the C# package. The clock rounds every reading down to a multiple of it, so a reading inside the step
 of the last one leaves Time as it is and the transaction skips the update and its listeners. An alarm fires in the first
@@ -59,20 +96,10 @@ transaction whose rounded reading reaches it, up to one resolution late, and At 
 TimeSpan.Zero, which the constructors without a resolution use, reads the clock as it is; a negative resolution raises
 ArgumentOutOfRangeException. The C# notes have the figures.
 
-BREAKING: a stopped TimerSystemImplementationBase<'T> throws ObjectDisposedException from SetTimer, and so At on a
-disposed timer system throws it from the transaction that gives the alarm a time, whether that is the construction
-or a later send. Before, the timer was accepted and never fired, and the caller held a handle for an alarm that
-could not come. A cell with no time sets nothing and passes as before. A custom ITimerSystemImplementation<'T>
-should do the same after its Stop.
-
 The timer system's hook also allocates nothing in a transaction with no alarm due while the clock has not moved, where
 before it allocated a list and an enumerator on every transaction in the process, and it no longer takes the
 implementation's lock when no timer is set. A clock that moved makes the hook send the new time, and that send
 allocates. The C# notes have the measurement; the F# hook has the same shape.
-
-BREAKING: SimpleTimer<'T> is no longer public. It is the handle that TimerSystemImplementationBase<'T> gives from
-SetTimer, and every caller already reached it as an ITimer. Its documentation said not to make one, and nothing outside
-the package could make one that fires. The C# package's equivalent was always private.
 
 The timer system is now the one in SodaFlow.Core, which the C# package uses too: TimerSystem, the scheduling in
 TimerSystemImplementationBase, and the three clocks. Before, this package had its own copy of each, and the two copies
@@ -89,20 +116,21 @@ Operational.defer and Operational.split allocate less with SodaFlow.Core 6.0.0, 
 in a list where it kept a dictionary. On .NET 10 a defer measures 1,376 bytes to 1,208, and a defer from each of 8 split
 elements 8,720 to 7,208; the core notes have the rest.
 
-Added: UtcClockTimerSystem, a timer system over DateTime.UtcNow, and a constructor on SystemClockTimerSystem that
-takes the clock as a unit -> DateTime; the existing constructor still reads DateTime.Now. The C# notes say why: local
-time moves with the machine's clock at a daylight saving change, and a wait across that change waits for the wrong
-time, so a wait or a deadline belongs on the UTC one and the local one is for a time a screen shows. The clock
-constructor is also the shortest way to put a clock a test moves by hand under a real TimerSystem<DateTime>.
+Added: UtcClockTimerSystem, a timer system over DateTime.UtcNow, and a constructor on SystemClockTimerSystem that takes
+the clock as a unit -> DateTime; the existing constructor still reads DateTime.Now. The notes of SodaFlow, the C#
+package, say why: local time moves with the machine's clock at a daylight saving change, and a wait across that change
+waits for the wrong time, so a wait or a deadline belongs on the UTC one and the local one is for a time a screen shows.
+The clock constructor is also the shortest way to put a clock a test moves by hand under a real TimerSystem<DateTime>.
 
 With SodaFlow.Core 6.0.0, a derived stream or cell that nothing observes disconnects from its inputs, so a send no
 longer reaches it, and a sample computes its value from its inputs when asked. The function given to map, lift, or a
 switch on a cell that nothing observes then runs when the value is read, once for each change of its inputs, and not on
-each update. A send into a cell with a hundred such maps measures 25.6 µs and 56,288 bytes to 175 ns and 536 bytes on .NET 10;
-the core notes have the rest.
+each update. A function that throws for some input then throws from the read or the listen, and not from the send that
+changed the input, and that send commits; give such a function a result for every input, such as a Maybe. A send into a
+cell with a hundred such maps measures 25.6 µs and 56,288 bytes to 175 ns and 536 bytes on .NET 10; the core notes have
+the rest.
 
-This release also raises the dependency floor, so that a new install gets SodaFlow.Core 6.0.0. That release has fixes
-that reach this package, and its notes have the details of each:
+SodaFlow.Core 6.0.0 has fixes that reach this package, and its notes have the details of each:
 
 - A cell with a lazy initial value, a looped cell, the state of a lazy fold, and the first value of a bindable no
   longer keep a value from a transaction that failed after its sample phase.
@@ -124,6 +152,10 @@ that reach this package, and its notes have the details of each:
   cell of higher rank than its output.
 - A long chain of operations no longer crashes the process with a stack overflow when a link raises the rank of every
   node in it, as closing a loop over a chain of 10,000 maps did.
+- A posted action that throws delivers none of its sends.
+- A posted action that throws no longer stops the posted actions behind it. When more than one throws, the exceptions
+  come out together in one AggregateException.
+- A listener disposed during a transaction no longer gets the firing that the transaction had already queued for it.
 - A posted action, or an element of Operational.split, whose transaction fails no longer leaves behind what it deferred.
   The actions it posted do not run, the release of each one does, and the values it sent through defer or split do not
   arrive.
@@ -239,16 +271,9 @@ internal member of SodaFlow.Core, or another member that your code cannot see. T
 function into the code that calls it, and code in your assembly cannot reach such a member. Cell.asBehavior and
 ForwardReference.create reach only public members and no longer carry the attribute, so the F# compiler and the JIT can
 inline them. Stream.listenOnceAsync reaches an internal member and now carries it, where before it did not. The F#
-compiler of the .NET 10 SDK does not inline a function that reaches a member its caller cannot see, so listenOnceAsync
-worked without the attribute; the attribute makes this certain for each compiler. The behavior of each function does not
-change.
-
-BREAKING: BehaviorSink.createWithCoalesce and sinkWithCoalesceB take the coalesce as an F# function, 'a -> 'a -> 'a, as
-StreamSink.createWithCoalesce, CellStreamSink.createWithCoalesce, CellSink.createWithCoalesce, and their shorthands
-already did. Before, they took a System.Func<'a, 'a, 'a>, so the call that the other three teach,
-BehaviorSink.createWithCoalesce 0 (fun a b -> a + b), did not compile, and F# gave error FS0002, which does not name the
-cause. A caller that passed a Func now passes the function itself: write (fun a b -> a + b) in place of
-Func<int, int, int>(fun a b -> a + b), or (fun a b -> f.Invoke(a, b)) where f is a Func that you already hold.
+compiler does inline a small function that reaches a member its caller cannot see, and the caller then throws
+MethodAccessException; listenOnceAsync worked without the attribute only because it is too large to inline. The
+attribute is what prevents that. The behavior of each function does not change.
 
 Added: a net8.0 build, beside the net472, net6.0, and netstandard2.0 builds. It compiles the same source. A project on
 .NET 8 or later now takes it in place of the net6.0 build, and a project on .NET 6 or .NET 7 still takes the net6.0
@@ -264,6 +289,11 @@ Changed: the package requires FSharp.Core 8.0.100 or later, where it required 11
 FSharp.Core of its own SDK, so on an SDK before .NET 11 the older requirement was a downgrade: NuGet reported NU1605 as
 a warning, the app built, and the first function that needs FSharp.Core threw FileNotFoundException at run time. A
 project that added a PackageReference Update for FSharp.Core 11.0.100 to get around that can remove it.
+
+Fixed: each dependency on a package of this repository now ends its range before the prereleases of the next major, as
+in [6.0.0, 7.0.0-0), where it ended at the next major, as in [6.0.0, 7.0.0). NuGet sorts a prerelease such as 7.0.0-rc.1
+before 7.0.0, so the old range let a restore take a prerelease of the next major with no warning. Such a restore now
+gives NU1608, as a restore of the next major itself does.
 
 5.0.1
 

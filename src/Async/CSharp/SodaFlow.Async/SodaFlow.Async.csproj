@@ -38,6 +38,7 @@
         <Compile Include="AsyncConcurrencyStrategy.cs"/>
         <Compile Include="AsyncMapStatusExtensions.cs"/>
         <Compile Include="MapAsyncDeliveryException.cs"/>
+        <Compile Include="MapAsyncEndNotRecordedException.cs"/>
         <Compile Include="MapAsyncExtensions.cs"/>
     </ItemGroup>
 

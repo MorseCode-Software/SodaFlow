@@ -10,7 +10,6 @@ using TUnit.Assertions;
 using TUnit.Assertions.Enums;
 using TUnit.Assertions.Extensions;
 using TUnit.Core;
-using ITimer = SodaFlow.Time.ITimer;
 
 namespace SodaFlow.Tests;
 
@@ -178,7 +177,7 @@ public sealed class TimerTests
         {
         });
 
-        using ITimer timer = clock.SetTimer(time: clock.Now + 1000, callback: () => fired = true);
+        using ITimerHandle timer = clock.SetTimer(time: clock.Now + 1000, callback: () => fired = true);
 
         clock.Stop();
 
@@ -385,12 +384,12 @@ public sealed class TimerTests
         StopwatchClock clock = new();
         int fired = 0;
 
-        ITimer first = clock.SetTimer(time: clock.Now - 1, callback: () => fired++);
+        ITimerHandle first = clock.SetTimer(time: clock.Now - 1, callback: () => fired++);
         clock.RunTimersTo(clock.Now);
 
         await Assert.That(fired).IsEqualTo(1);
 
-        ITimer second = clock.SetTimer(time: clock.Now - 1, callback: () => fired++);
+        ITimerHandle second = clock.SetTimer(time: clock.Now - 1, callback: () => fired++);
         second.Cancel();
         clock.RunTimersTo(clock.Now);
 
@@ -977,7 +976,7 @@ public sealed class TimerTests
 
         public void Stop() => this.clock.Stop();
 
-        public ITimer SetTimer(double time, Action callback) =>
+        public ITimerHandle SetTimer(double time, Action callback) =>
             this.clock.SetTimer(
                 time: time,
                 callback: () =>
@@ -1035,7 +1034,7 @@ public sealed class TimerTests
 
         public void Stop() => this.Stopped = true;
 
-        public ITimer SetTimer(int time, Action callback)
+        public ITimerHandle SetTimer(int time, Action callback)
         {
             ScriptedTimer timer = new(time: time, callback: callback);
             this.timers.Add(timer);
@@ -1096,7 +1095,7 @@ public sealed class TimerTests
             timer.Fire();
         }
 
-        private sealed class ScriptedTimer(int time, Action callback) : ITimer
+        private sealed class ScriptedTimer(int time, Action callback) : ITimerHandle
         {
             // ReSharper disable once ReplaceWithPrimaryConstructorParameter - This field is needed
             // so callback is not captured into a mutable variable.

@@ -15,6 +15,9 @@ layout: landing
 </div>
 
 ```csharp
+using SodaFlow;
+using Stream = SodaFlow.Stream;
+
 StreamSink<int> s = Stream.CreateSink<int>();
 Cell<int> c = s.Hold(0);
 IListener l = c.Listen(Console.WriteLine);

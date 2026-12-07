@@ -11,6 +11,6 @@ dotnet add package SodaFlow.FSharp.Async
 
 - [Asynchronous work](https://morsecode-software.github.io/SodaFlow/docs/async.html)
 - [Which package do I install?](https://morsecode-software.github.io/SodaFlow/docs/packages.html)
-- [API reference](https://morsecode-software.github.io/SodaFlow/api/index.html)
+- [F# and the API reference](https://morsecode-software.github.io/SodaFlow/docs/fsharp-api.html)
 
 The source is at <https://github.com/MorseCode-Software/SodaFlow>, under the BSD 3-Clause license.

@@ -22,8 +22,10 @@ dotnet add package SodaFlow.Bindable.ObjectModel
 ## The shape of it
 
 ```csharp
+using System;
 using SodaFlow;
 using SodaFlow.Bindable.ObjectModel;
+using SodaFlow.Functional;
 
 StreamSink<Unit> increment = Stream.CreateSink<Unit>();
 StreamSink<Unit> reset = Stream.CreateSink<Unit>();
@@ -74,6 +76,10 @@ Every bindable implements `IBindable`, which is just `IDisposable`. Reading bind
 their backing `Cell<T>`, and bindable actions expose `IsEnabledCell` and `FiringsStream`, so a
 bindable can be composed back into the graph rather than being a dead end.
 
+A one-way value and a two-way value are each an `IReadableBindableValue<T>`, but a two-way value is
+not an `IOneWayBindableValue<T>`: that type promises that no binding writes the value. Type a member
+as `IReadableBindableValue<T>` when it takes either kind.
+
 ## Bind to `.Value`, not to the property
 
 A bindable value is an *object whose `Value` changes*, not the value itself. The property name
@@ -120,12 +126,15 @@ application's unhandled-exception handler, which by default stops the applicatio
 value schedules its refresh first, so by then it already shows the cell's value again.
 
 Two cases still throw where they did. With `BindingScheduler.Immediate` the post runs at once, so
-a test that sets `Value` directly gets the exception from the setter. And a setter called inside
-an open transaction, which happens when a nested message loop delivers the write from a callback,
-holds its write until that transaction ends and releases its lock. The write then runs in a
-transaction of its own, even if the open one failed for some other reason, and its exception comes
-out of the code that opened the transaction, together with that transaction's own exception if it
-had one. A command's `Execute` inside an open transaction waits the same way.
+a test that sets `Value` directly gets the exception from the setter. A setter called from a
+handler that the scheduler is running differs: its post waits for the handler, and the exception
+comes out of the call that started the chain, as the part on the scheduler below describes. And a
+setter called inside an open transaction, which happens when a nested message loop delivers the
+write from a callback, holds its write until that transaction ends and releases its lock. The
+write then runs in a transaction of its own, even if the open one failed for some other reason,
+and its exception comes out of the code that opened the transaction, together with that
+transaction's own exception if it had one. A command's `Execute` inside an open transaction waits
+the same way.
 
 If you write your own `IBindingScheduler`, let a posted action throw. A scheduler that catches it
 and carries on hides the bug again. Two more rules: run posts in the order they were made, and run
@@ -155,10 +164,16 @@ the action is disposed sends nothing, just as a two-way value drops a write that
 it is disposed.
 
 For a `StreamSink<Unit>` the parameterless overload wins overload resolution and yields the
-non-generic `IBindableAction`, whose command ignores its `CommandParameter`. That is the one you
-want: `IBindableAction` is already an `IBindableAction<Unit>`, and the generic form with `Unit`
-would accept only a `Unit` as the parameter, which no binding supplies. A `StreamSink<Maybe<T>>`
-gives a command whose `CommandParameter` can be null, a `T`, or a `Maybe<T>`.
+non-generic `IBindableAction`, whose command ignores its `CommandParameter`. A
+`StreamSink<Maybe<T>>` gives a command whose `CommandParameter` can be null, a `T`, or a
+`Maybe<T>`.
+
+The compiler makes both choices from the type of the sink. A method that is generic in `T`, or a
+call that writes the type argument, as in `CreateBindableAction<Unit>(sink)`, reaches the generic
+overload instead. For `Unit` the factory still builds a command that ignores its
+`CommandParameter`, typed as `IBindableAction<Unit>`. For a `Maybe<T>` it throws an
+`ArgumentException`: that command has to know the inner type, so call `CreateBindableAction` with
+the sink typed as `StreamSink<Maybe<T>>` and no type argument.
 
 ## The binding scheduler
 
@@ -191,6 +206,14 @@ hosts want. With no transaction open it runs them at once. Inside a transaction 
 soon as that transaction ends and releases its lock, whether it committed or failed, which is when
 a dispatcher would run them too. Either way it never opens a transaction around a handler, so each
 value a handler sends commits on its own, as it would on the UI thread.
+
+Inside a handler it keeps the order a dispatcher gives. A notification caused by a send in the
+handler waits until the handler returns, rather than arriving before that send returns, and the
+scheduler then runs the waiting handlers one after another on the same thread, before the first
+send returns. So a chain of handlers that each send the next value runs to its end however long it
+is, and the stack does not grow; as on a dispatcher, a chain that never stops never returns. If one
+of those handlers throws, the rest still run, and the exception comes out of the call that started
+the chain once they have finished. Two or more come out together in an `AggregateException`.
 
 ## Disposal
 
@@ -232,18 +255,24 @@ open SodaFlow.Bindable.ObjectModel
 open SodaFlow.FSharp.Bindable.ObjectModel
 
 let factory =
-    BindableFactory(SynchronizationContextBindingScheduler.Capture()) :> IBindableFactory
+    BindableFactory.create (SynchronizationContextBindingScheduler.Capture())
 
 let incrementSink = sinkS<unit> ()
 let count = incrementSink |> accumS 0 (fun _ n -> n + 1)
 
-let countBindable = factory.ToOneWay count
-let increment = factory.ToBindableAction incrementSink
+let countBindable = factory.CreateOneWay count
+let increment = factory.CreateBindableAction incrementSink
 ```
 
-`ToOneWay`, `ToTwoWay`, and `ToBindableAction` mirror the C# members and take an optional
-comparer or enablement cell. `ToBindableOptionAction` is the command whose
-`CommandParameter` can be null, a `'T`, or a `'T option`.
+`CreateOneWay`, `CreateTwoWay`, and `CreateBindableAction` have the names of the C# members and
+take an optional comparer or enablement cell. `CreateBindableOptionAction` is the command whose
+`CommandParameter` can be null, a `'T`, or a `'T option`. `CreateBindableAction` builds that same
+command when it is given an option sink, and a command that ignores its `CommandParameter` when a
+`unit` sink reaches it from a function that is generic in `'T`.
+
+`BindableFactory.create` gives the factory as an `IBindableFactory`. F# implements an interface
+explicitly, so a `BindableFactory` has no member to call until it is cast to that interface, and
+`create` does the cast for you. A test passes `BindingScheduler.Immediate`.
 
 > [!NOTE]
 > The generated [API reference](../api/index.md) carries the full parameter contract for every

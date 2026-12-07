@@ -1205,6 +1205,55 @@ type ``MapAsync Tests``() =
             e |> unlistenL
         }
 
+    // A listener on Items throws while the item leaves Items. Thus, the two transactions of the end fail,
+    // and the item stays in Items.
+    [<Test>]
+    member _.``Execute fails with a MapAsyncEndNotRecordedException when both transactions of the end fail``() =
+        task {
+            let sourceStreamSink = sinkS<int> ()
+            let resultsStreamSink = sinkS<int> ()
+            let errorsStreamSink = sinkS<exn> ()
+            let op = ControlledOperation<int, int>()
+            let reported = ConcurrentQueue<exn>()
+            let unhandled = ConcurrentQueue<exn>()
+            let mutable failing = false
+
+            let status =
+                sourceStreamSink
+                |> mapAsync resultsStreamSink errorsStreamSink unhandled.Enqueue op.Operation (queueStrategy ()) None None true
+
+            let e = errorsStreamSink |> listenS reported.Enqueue
+
+            let i =
+                status.Items
+                |> updatesC
+                |> listenS (fun items ->
+                    if Volatile.Read(&failing) && items.Count = 0 then
+                        raise (InvalidOperationException("items listener")))
+
+            let executed = status.Execute 1
+            waitUntil (fun () -> op.HasStarted 1)
+
+            Volatile.Write(&failing, true)
+            op.Release(1, 10)
+
+            // The pipeline fails the task before it sends the report to the errors.
+            waitUntil (fun () -> executed.IsCompleted && not reported.IsEmpty)
+
+            match executed.Exception.InnerException with
+            | :? MapAsyncEndNotRecordedException as notRecorded ->
+                do! Expect.Same(Seq.exactlyOne reported, notRecorded.Report)
+                do! Expect.Same(notRecorded.Report, notRecorded.InnerException)
+            | other -> failwith $"The task got {other.GetType()}, and not MapAsyncEndNotRecordedException."
+
+            do! Expect.Equal(1, (status.Items |> sampleC).Count)
+
+            Volatile.Write(&failing, false)
+            status.Dispose()
+            e |> unlistenL
+            i |> unlistenL
+        }
+
     [<Test>]
     member _.``a listener that stops an error gives that error as Some in the report``() =
         task {
