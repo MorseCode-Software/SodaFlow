@@ -49,9 +49,11 @@ internal static class PendingReads
     /// </summary>
     internal static bool HasPendingUpdate<T>(Behavior<T> behavior)
     {
-        if (answers != null && answers.TryGetValue(key: behavior, value: out Answer? known) && known.HasPendingIsKnown)
+        if (answers != null
+            && answers.TryGetValue(key: behavior, value: out Answer? known)
+            && known.HasPending.TryGetValue(out bool knownHasPending))
         {
-            return known.HasPending;
+            return knownHasPending;
         }
 
         if (depth >= MaxDepth && HasAnInputToRead(behavior: behavior, values: false))
@@ -81,10 +83,12 @@ internal static class PendingReads
     /// <summary>The value of the unlinked derived behavior at the end of this transaction.</summary>
     internal static T PendingOrCurrent<T>(Behavior<T> behavior)
     {
-        if (answers != null && answers.TryGetValue(key: behavior, value: out Answer? known) && known.HasValue)
+        if (answers != null
+            && answers.TryGetValue(key: behavior, value: out Answer? known)
+            && known.Value.TryGetValue(out object? knownValue))
         {
-            // ReSharper disable once NullableWarningSuppressionIsUsed - The answer holds a value of T when HasValue is true.
-            return (T)known.Value!;
+            // ReSharper disable once NullableWarningSuppressionIsUsed - The known value is a T, thus it is null only when T can be null.
+            return (T)knownValue!;
         }
 
         if (depth >= MaxDepth && HasAnInputToRead(behavior: behavior, values: true))
@@ -138,7 +142,7 @@ internal static class PendingReads
     internal static bool IsAnswered(IDerivedInput behavior, bool values) =>
         answers != null
         && answers.TryGetValue(key: behavior, value: out Answer? known)
-        && (values ? known.HasValue : known.HasPendingIsKnown);
+        && (values ? known.Value.HasValue() : known.HasPending.HasValue());
 
     private static void Leave()
     {
@@ -220,24 +224,12 @@ internal static class PendingReads
     // a chain have different types. Only a deep read keeps an answer.
     private sealed class Answer
     {
-        internal bool HasPendingIsKnown { get; private set; }
+        internal MaybeInternal<bool> HasPending { get; private set; } = MaybeInternal<bool>.None;
 
-        internal bool HasPending { get; private set; }
+        internal MaybeInternal<object?> Value { get; private set; } = MaybeInternal<object?>.None;
 
-        internal bool HasValue { get; private set; }
+        internal void SetHasPending(bool hasPending) => this.HasPending = MaybeInternal.Some(hasPending);
 
-        internal object? Value { get; private set; }
-
-        internal void SetHasPending(bool hasPending)
-        {
-            this.HasPending = hasPending;
-            this.HasPendingIsKnown = true;
-        }
-
-        internal void SetValue(object? value)
-        {
-            this.Value = value;
-            this.HasValue = true;
-        }
+        internal void SetValue(object? value) => this.Value = MaybeInternal.Some(value);
     }
 }
