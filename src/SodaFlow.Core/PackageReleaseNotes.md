@@ -1,5 +1,8 @@
 6.0.0
 
+Upgrading from an earlier major version: https://morsecode-software.github.io/SodaFlow/docs/upgrading.html lists each
+change to make, for this package and the others.
+
 BREAKING: SampleLazy returns a LazySample<T>, and HoldLazy, AccumLazy, CollectLazy, and ConstantLazy take one, where
 each used a Lazy<T>. Only SodaFlow reads a LazySample, at the end of the transaction that asked for it, so a transaction
 that fails can forget the value the sample took. A Lazy<T> keeps the first value it gives, and that was the defect

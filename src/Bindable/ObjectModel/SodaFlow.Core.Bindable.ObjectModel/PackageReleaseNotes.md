@@ -2,6 +2,9 @@
 
 Requires SodaFlow.Core 6.x, which ships in the same release.
 
+Upgrading from an earlier major version: https://morsecode-software.github.io/SodaFlow/docs/upgrading.html lists each
+change to make, for this package and the others.
+
 BREAKING: IOneWayToSourceBindableValue is gone, with the write-only value behind it. That value kept the last value
 the view wrote and had no cell to correct it from. When the graph refused a write, the value went on holding what the
 graph refused, and its equality test then dropped every retry of the same value, so the view was stuck until it wrote
@@ -9,6 +12,11 @@ something else. The two-way value has no such state: it refreshes from its cell 
 leaves it showing what the graph holds. A value the view writes and also shows is a two-way value on a CellSink, or
 on a Cell with a StreamSink for the edits. Something the view only sends is a bindable action whose CommandParameter
 carries the value.
+
+BREAKING: ITwoWayBindableValue<T> derives from IReadableBindableValue<T> and IWritableBindableValue<T>, where it derived
+from IOneWayBindableValue<T>. A two-way value no longer converts to IOneWayBindableValue<T>, so code that gets that type
+knows that no binding writes the value. Code that passed a two-way value where an IOneWayBindableValue<T> was wanted
+changes the target type to IReadableBindableValue<T>, which takes either kind.
 
 Changed: BindableCoreExtensionMethods is internal. It was public with no public member, so it reached the API reference
 as an empty page. SodaFlow.Bindable.ObjectModel and SodaFlow.FSharp.Bindable.ObjectModel reach it through
@@ -108,11 +116,6 @@ Fixed: each dependency on a package of this repository now ends its range before
 in [6.0.0, 7.0.0-0), where it ended at the next major, as in [6.0.0, 7.0.0). NuGet sorts a prerelease such as 7.0.0-rc.1
 before 7.0.0, so the old range let a restore take a prerelease of the next major with no warning. Such a restore now
 gives NU1608, as a restore of the next major itself does.
-
-BREAKING: ITwoWayBindableValue<T> derives from IReadableBindableValue<T> and IWritableBindableValue<T>, where it derived
-from IOneWayBindableValue<T>. A two-way value no longer converts to IOneWayBindableValue<T>, so code that gets that type
-knows that no binding writes the value. Code that passed a two-way value where an IOneWayBindableValue<T> was wanted
-changes the target type to IReadableBindableValue<T>, which takes either kind.
 
 4.3.0
 

@@ -2,6 +2,9 @@
 
 Requires SodaFlow.Collections.Core 3.x and SodaFlow.FSharp 6.x, which ship in the same release.
 
+Upgrading from an earlier major version: https://morsecode-software.github.io/SodaFlow/docs/upgrading.html lists each
+change to make, for this package and the others.
+
 BREAKING: sortBy, sortByIdentity, sortByKey, orderBy, orderByIdentity, thenBy, thenByIdentity, and the descending form of
 each compare a string by ordinal, through SodaFlow.Collections.Core 3.0.0, where they used Comparer<string>.Default,
 which reads the culture of the calling thread at each call. This holds for the sort value and for the key. A view

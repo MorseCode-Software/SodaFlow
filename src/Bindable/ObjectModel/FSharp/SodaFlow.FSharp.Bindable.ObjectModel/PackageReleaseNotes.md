@@ -2,10 +2,20 @@
 
 Requires SodaFlow.Bindable.ObjectModel.Core 5.x and SodaFlow.FSharp 6.x, which ship in the same release.
 
+Upgrading from an earlier major version: https://morsecode-software.github.io/SodaFlow/docs/upgrading.html lists each
+change to make, for this package and the others.
+
 BREAKING: ToOneWayToSource is gone, in both overloads, with IOneWayToSourceBindableValue behind it. A value the
 view writes and also shows is a two-way value: CreateTwoWay on a CellSink, or on a Cell with a StreamSink for the
 edits. Something the view only sends is a bindable action whose CommandParameter carries the value. The core package's
 notes say why the write-only value went.
+
+BREAKING: BindableFactory is sealed. It has no virtual member, and a test replaces IBindableFactory, not the class, so
+a type that inherits BindableFactory no longer compiles; implement IBindableFactory, or wrap a BindableFactory, instead.
+
+BREAKING: the members of IBindableFactory take the names of the C# members. ToOneWay, ToTwoWay, ToBindableAction,
+and ToBindableOptionAction are now CreateOneWay, CreateTwoWay, CreateBindableAction, and CreateBindableOptionAction.
+They make a bindable and do not convert one, as the C# names say. Rename each call; the parameters did not change.
 
 Changed: CreateBindableAction builds a command that works for each sink that reaches it. For a StreamSink<'T option> it
 builds the command of CreateBindableOptionAction, where it built one that threw at each Execute for a null and for a
@@ -43,13 +53,6 @@ Fixed: each dependency on a package of this repository now ends its range before
 in [6.0.0, 7.0.0-0), where it ended at the next major, as in [6.0.0, 7.0.0). NuGet sorts a prerelease such as 7.0.0-rc.1
 before 7.0.0, so the old range let a restore take a prerelease of the next major with no warning. Such a restore now
 gives NU1608, as a restore of the next major itself does.
-
-BREAKING: BindableFactory is sealed. It has no virtual member, and a test replaces IBindableFactory, not the class, so
-a type that inherits BindableFactory no longer compiles; implement IBindableFactory, or wrap a BindableFactory, instead.
-
-BREAKING: the members of IBindableFactory take the names of the C# members. ToOneWay, ToTwoWay, ToBindableAction,
-and ToBindableOptionAction are now CreateOneWay, CreateTwoWay, CreateBindableAction, and CreateBindableOptionAction.
-They make a bindable and do not convert one, as the C# names say. Rename each call; the parameters did not change.
 
 Added: BindableFactory.create, which takes a scheduler and gives the factory as an IBindableFactory. F# implements an
 interface explicitly, so a BindableFactory has no member to call until it is cast; create does the cast. The

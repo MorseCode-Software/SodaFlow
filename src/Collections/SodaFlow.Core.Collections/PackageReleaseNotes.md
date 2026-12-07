@@ -2,6 +2,9 @@
 
 Requires SodaFlow.Core 6.x, which ships in the same release.
 
+Upgrading from an earlier major version: https://morsecode-software.github.io/SodaFlow/docs/upgrading.html lists each
+change to make, for this package and the others.
+
 The major version is for that move: a consumer that moves to this version moves to that SodaFlow.Core, whose SampleLazy
 and HoldLazy changed shape. In that release, a per-key cell made during a transaction that then fails no longer keeps an
 item from the snapshot the failure discarded, which the cache of per-key cells made visible: the cell stayed cached, and
@@ -26,11 +29,6 @@ that throws no longer fails the edit that evicted the object: the edit commits, 
 the exception comes out of the call that opened the transaction. At a disposal the callbacks also run after the
 transaction of the disposal, where they ran inside it and a send from one joined it.
 
-Fixed: a disposal of a projection whose eviction callback throws releases every object once and leaves the projection
-released. Before, the throw left every object in the cache, the projection ran again at the next change of the keys,
-and a second disposal called the callback again for the first objects. The exception comes out of Dispose after the
-last callback, and two or more come out in an AggregateException.
-
 BREAKING: an order by a value that is given no key comparer breaks a tie by arrival, where it compared the two keys
 with the default comparer of the key type. This holds for KeyOrder.By, ByDescending, ByIdentity, and
 ByIdentityDescending with one argument, and for each order that ThenBy makes from one of them. Two keys with equal sort
@@ -39,13 +37,6 @@ removes and then adds is a new arrival. Such an order compares no two keys, thus
 Before, a key type that implements no comparison threw at the first tie of two sort values, in the transaction of an
 edit. The order of tied keys changes for code that relied on key order: give such an order a keyComparer, which keeps
 the key as the last level.
-
-Added: KeyOrder.By and KeyOrder.ByIdentity with a selector, a sortComparer, and a direction, and no keyComparer. They
-break a tie by arrival.
-
-Changed: KeyOrder.ByKey and ByKeyDescending with no comparer throw InvalidOperationException at the call for a key type
-that implements neither IComparable<TKey> nor IComparable, and the message names the type. Before, the default
-comparer threw at the first comparison of two keys, in the transaction that built the view or edited it.
 
 BREAKING: Take(int) and Slice(int, int) throw ArgumentOutOfRangeException for a negative count or offset, where before
 they clamped it to zero and gave an empty or shifted view with nothing to show for the error. A negative constant is
@@ -70,6 +61,18 @@ BREAKING: Item<TIdentity, TState> is a sealed record. Two items are equal when t
 equal, each with its default equality comparer, where before each item equaled only itself. ToString shows the two
 parts, and Deconstruct gives them. Thus, ItemCell(key).Calm() skips an edit that leaves the item equal. Code that keeps
 items in a set or a dictionary, or that compares them, now compares their parts.
+
+Added: KeyOrder.By and KeyOrder.ByIdentity with a selector, a sortComparer, and a direction, and no keyComparer. They
+break a tie by arrival.
+
+Changed: KeyOrder.ByKey and ByKeyDescending with no comparer throw InvalidOperationException at the call for a key type
+that implements neither IComparable<TKey> nor IComparable, and the message names the type. Before, the default
+comparer threw at the first comparison of two keys, in the transaction that built the view or edited it.
+
+Fixed: a disposal of a projection whose eviction callback throws releases every object once and leaves the projection
+released. Before, the throw left every object in the cache, the projection ran again at the next change of the keys,
+and a second disposal called the callback again for the first objects. The exception comes out of Dispose after the
+last callback, and two or more come out in an AggregateException.
 
 Fixed: under a key comparer that makes several spellings one key, such as StringComparer.OrdinalIgnoreCase, an update or
 a removal that named a key in a spelling other than the one its item arrived with carried the spelling of the edit. The

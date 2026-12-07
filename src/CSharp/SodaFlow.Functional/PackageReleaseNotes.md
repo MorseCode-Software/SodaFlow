@@ -1,5 +1,8 @@
 4.0.0
 
+Upgrading from an earlier major version: https://morsecode-software.github.io/SodaFlow/docs/upgrading.html lists each
+change to make, for this package and the others.
+
 BREAKING: a default Either holds no case. Before, default(Either<T1, T2>), and with it an Either that was never
 assigned, such as a field or an array slot, matched as the first case with the default value of T1, which for a
 reference type handed null to onFirst without a warning. The case index is now 1-based, so the zero an unassigned
@@ -8,13 +11,6 @@ value goes through Match, so it throws too. A default instance is equal to a def
 and its hash code is that of no case. Code that read a default on purpose and expected the first case has to make the
 value with First instead. Maybe<T> already had a safe default, None, and the two structs now agree. The tests that
 pinned the old behavior now pin the throw.
-
-Fixed: ToString on a default Either no longer throws. It went through Match, which throws for a default instance since
-the change above, so string interpolation, string.Join, a log line, the debugger, and the message of a failed
-assertion all met an InvalidOperationException in place of a description, and the assertion lost its expected value
-and its place. ToString now gives {Invalid: default Either} for a default instance, and names the case held as before
-for every other value. A default Either holds no case and is not a valid value, unlike the None of a Maybe<T>, so the
-text says that it is invalid and does not look like a case. Match and the members that read the value still throw.
 
 BREAKING: TryParseEnum and TryParseDefinedEnum constrain TEnum to struct, Enum, where they took any struct.
 Enum.TryParse throws ArgumentException for a struct that is not an enumeration, so "1".TryParseEnum<int>() and
@@ -39,6 +35,13 @@ put it on the stack once it inlines the conversion. Measured on .NET 10 with the
 turned off, a construction with Either.First took 5.2 to 6.7 ns and 24 bytes, and now takes no measurable time and
 allocates nothing, as a construction with Either<int, int>.First does. On .NET Framework 4.7.2, at full optimization,
 the same construction took 2.1 to 2.3 ns and 24 bytes, and now takes no measurable time and allocates nothing.
+
+Fixed: ToString on a default Either no longer throws. It went through Match, which throws for a default instance since
+the change above, so string interpolation, string.Join, a log line, the debugger, and the message of a failed
+assertion all met an InvalidOperationException in place of a description, and the assertion lost its expected value
+and its place. ToString now gives {Invalid: default Either} for a default instance, and names the case held as before
+for every other value. A default Either holds no case and is not a valid value, unlike the None of a Maybe<T>, so the
+text says that it is invalid and does not look like a case. Match and the members that read the value still throw.
 
 Added: overloads of Match, MatchVoid, MatchSome, MatchNone, and Map on Maybe<T>, and of Match and MatchVoid on every
 Either, that take a state as their first argument and hand it to whichever function runs. A lambda that reads a local

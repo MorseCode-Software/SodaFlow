@@ -2,6 +2,9 @@
 
 Requires SodaFlow.Core 6.x, which ships in the same release.
 
+Upgrading from an earlier major version: https://morsecode-software.github.io/SodaFlow/docs/upgrading.html lists each
+change to make, for this package and the others.
+
 BREAKING: sampleLazy returns a LazySample<'T>, and holdLazy, accumLazy, collectLazy, and constantLazy take one, where
 each used a Lazy<'T>, so a lazy expression no longer fits. Only SodaFlow reads a LazySample, which is what lets a
 transaction that fails forget its value; the core notes say why. New: the LazySample module, with defer for one from a
@@ -51,6 +54,33 @@ library. A listener on the updates of Time fires fewer times, which is the break
 a behavior is meant to be read, sees no change, and neither does At. The C# package makes the same change in its 6.0.0,
 and its notes have the figures.
 
+BREAKING: a stopped TimerSystemImplementationBase<'T> throws ObjectDisposedException from SetTimer, and so At on a
+disposed timer system throws it from the transaction that gives the alarm a time, whether that is the construction
+or a later send. Before, the timer was accepted and never fired, and the caller held a handle for an alarm that
+could not come. A cell with no time sets nothing and passes as before. A custom ITimerSystemImplementation<'T>
+should do the same after its Stop.
+
+BREAKING: SimpleTimer<'T> is no longer public. It is the handle that TimerSystemImplementationBase<'T> gives from
+SetTimer, and every caller already reached it as an ITimerHandle. Its documentation said not to make one, and nothing
+outside the package could make one that fires. The C# package's equivalent was always private.
+
+BREAKING: a throw from the body of Transaction.run or Transaction.runVoid fails the transaction that the call opened, so
+the sends made before the throw are discarded. Before, they committed: a cell sink sent 5 in the body and then a throw
+held 5; now it keeps its value from before the call. Code that relied on that has to send before the code that can
+throw, in a transaction of its own.
+
+BREAKING: BehaviorSink.createWithCoalesce and sinkWithCoalesceB take the coalesce as an F# function, 'a -> 'a -> 'a, as
+StreamSink.createWithCoalesce, CellStreamSink.createWithCoalesce, CellSink.createWithCoalesce, and their shorthands
+already did. Before, they took a System.Func<'a, 'a, 'a>, so the call that the other three teach,
+BehaviorSink.createWithCoalesce 0 (fun a b -> a + b), did not compile, and F# gave error FS0002, which does not name the
+cause. A caller that passed a Func now passes the function itself: write (fun a b -> a + b) in place of
+Func<int, int, int>(fun a b -> a + b), or (fun a b -> f.Invoke(a, b)) where f is a Func that you already hold.
+
+BREAKING: SecondsTimerSystem is sealed, and so is the new UtcClockTimerSystem, as in the C# package. A type that
+inherits SecondsTimerSystem no longer compiles. For a clock of your own, derive from TimerSystemImplementationBase and
+give it to TimerSystem, as the page on time shows. SystemClockTimerSystem stays open, because UtcClockTimerSystem
+derives from it.
+
 Added: a constructor on SecondsTimerSystem, SystemClockTimerSystem, and UtcClockTimerSystem that takes a TimeSpan
 resolution, as in the C# package. The clock rounds every reading down to a multiple of it, so a reading inside the step
 of the last one leaves Time as it is and the transaction skips the update and its listeners. An alarm fires in the first
@@ -58,20 +88,10 @@ transaction whose rounded reading reaches it, up to one resolution late, and At 
 TimeSpan.Zero, which the constructors without a resolution use, reads the clock as it is; a negative resolution raises
 ArgumentOutOfRangeException. The C# notes have the figures.
 
-BREAKING: a stopped TimerSystemImplementationBase<'T> throws ObjectDisposedException from SetTimer, and so At on a
-disposed timer system throws it from the transaction that gives the alarm a time, whether that is the construction
-or a later send. Before, the timer was accepted and never fired, and the caller held a handle for an alarm that
-could not come. A cell with no time sets nothing and passes as before. A custom ITimerSystemImplementation<'T>
-should do the same after its Stop.
-
 The timer system's hook also allocates nothing in a transaction with no alarm due while the clock has not moved, where
 before it allocated a list and an enumerator on every transaction in the process, and it no longer takes the
 implementation's lock when no timer is set. A clock that moved makes the hook send the new time, and that send
 allocates. The C# notes have the measurement; the F# hook has the same shape.
-
-BREAKING: SimpleTimer<'T> is no longer public. It is the handle that TimerSystemImplementationBase<'T> gives from
-SetTimer, and every caller already reached it as an ITimerHandle. Its documentation said not to make one, and nothing
-outside the package could make one that fires. The C# package's equivalent was always private.
 
 The timer system is now the one in SodaFlow.Core, which the C# package uses too: TimerSystem, the scheduling in
 TimerSystemImplementationBase, and the three clocks. Before, this package had its own copy of each, and the two copies
@@ -101,11 +121,6 @@ each update. A function that throws for some input then throws from the read or 
 changed the input, and that send commits; give such a function a result for every input, such as a Maybe. A send into a
 cell with a hundred such maps measures 25.6 µs and 56,288 bytes to 175 ns and 536 bytes on .NET 10; the core notes have
 the rest.
-
-BREAKING: a throw from the body of Transaction.run or Transaction.runVoid fails the transaction that the call opened, so
-the sends made before the throw are discarded. Before, they committed: a cell sink sent 5 in the body and then a throw
-held 5; now it keeps its value from before the call. Code that relied on that has to send before the code that can
-throw, in a transaction of its own.
 
 SodaFlow.Core 6.0.0 has fixes that reach this package, and its notes have the details of each:
 
@@ -252,13 +267,6 @@ compiler does inline a small function that reaches a member its caller cannot se
 MethodAccessException; listenOnceAsync worked without the attribute only because it is too large to inline. The
 attribute is what prevents that. The behavior of each function does not change.
 
-BREAKING: BehaviorSink.createWithCoalesce and sinkWithCoalesceB take the coalesce as an F# function, 'a -> 'a -> 'a, as
-StreamSink.createWithCoalesce, CellStreamSink.createWithCoalesce, CellSink.createWithCoalesce, and their shorthands
-already did. Before, they took a System.Func<'a, 'a, 'a>, so the call that the other three teach,
-BehaviorSink.createWithCoalesce 0 (fun a b -> a + b), did not compile, and F# gave error FS0002, which does not name the
-cause. A caller that passed a Func now passes the function itself: write (fun a b -> a + b) in place of
-Func<int, int, int>(fun a b -> a + b), or (fun a b -> f.Invoke(a, b)) where f is a Func that you already hold.
-
 Added: a net8.0 build, beside the net472, net6.0, and netstandard2.0 builds. It compiles the same source. A project on
 .NET 8 or later now takes it in place of the net6.0 build, and a project on .NET 6 or .NET 7 still takes the net6.0
 build. Unlike the net8.0 builds of the C# packages, it is not marked as compatible with trimming and native AOT. The
@@ -278,11 +286,6 @@ Fixed: each dependency on a package of this repository now ends its range before
 in [6.0.0, 7.0.0-0), where it ended at the next major, as in [6.0.0, 7.0.0). NuGet sorts a prerelease such as 7.0.0-rc.1
 before 7.0.0, so the old range let a restore take a prerelease of the next major with no warning. Such a restore now
 gives NU1608, as a restore of the next major itself does.
-
-BREAKING: SecondsTimerSystem is sealed, and so is the new UtcClockTimerSystem, as in the C# package. A type that
-inherits SecondsTimerSystem no longer compiles. For a clock of your own, derive from TimerSystemImplementationBase and
-give it to TimerSystem, as the page on time shows. SystemClockTimerSystem stays open, because UtcClockTimerSystem
-derives from it.
 
 5.0.1
 
