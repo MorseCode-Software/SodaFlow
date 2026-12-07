@@ -225,6 +225,42 @@ type ``Object Model Tests``() =
         }
 
     [<Test>]
+    member _.``each two way value gets the handler of failed writes of the factory``() =
+        task {
+            let defect = System.InvalidOperationException("The graph refused the value.")
+            let failures = List<BindableWriteFailure>()
+
+            let factory =
+                BindableFactory(BindingScheduler.Immediate, failures.Add) :> IBindableFactory
+
+            let edits = sinkS<int> ()
+
+            let accepted =
+                edits |> mapS (fun v -> if v < 0 then raise defect else v) |> holdS 0
+
+            use fromEdits = factory.CreateTwoWay(accepted, edits)
+            let sink = sinkC 0
+
+            // The listener keeps the map linked, thus a send into the sink runs it.
+            use _ = sink |> mapC (fun v -> if v < 0 then raise defect else v) |> listenC ignore
+            use fromSink = factory.CreateTwoWay sink
+            fromEdits.Value <- -1
+            fromSink.Value <- -2
+            do! Expect.Sequence([ box -1; box -2 ], failures |> Seq.map (fun failure -> failure.Value))
+            do! Expect.Same(defect, failures[0].Exception)
+            do! Expect.Equal(0, fromEdits.Value)
+        }
+
+    [<Test>]
+    member _.``the factory rejects a null handler of failed writes``() =
+        task {
+            do!
+                Expect.Throws<System.ArgumentNullException>(fun () ->
+                    BindableFactory(BindingScheduler.Immediate, Unchecked.defaultof<BindableWriteFailure -> unit>)
+                    |> ignore)
+        }
+
+    [<Test>]
     member _.``the factory rejects a null scheduler``() =
         task {
             do!
@@ -252,6 +288,43 @@ type ``Object Model Tests``() =
             do!
                 Expect.Throws<System.ArgumentNullException>(fun () ->
                     BindableFactory.create (Unchecked.defaultof<IBindingScheduler>) |> ignore)
+        }
+
+    // The function gives the handler to the factory that it makes. A factory without it throws each
+    // write that failed on the binding thread.
+    [<Test>]
+    member _.``create with a write failure handler gives a factory that carries its handler``() =
+        task {
+            let defect = System.InvalidOperationException("The graph refused the value.")
+            let failures = List<BindableWriteFailure>()
+            let factory =
+                BindableFactory.createWithWriteFailureHandler BindingScheduler.Immediate failures.Add
+            let sink = sinkC 0
+            use _ = sink |> mapC (fun v -> if v < 0 then raise defect else v) |> listenC ignore
+            use b = factory.CreateTwoWay sink
+            b.Value <- -1
+            do! Expect.Sequence([ box -1 ], failures |> Seq.map (fun failure -> failure.Value))
+            do! Expect.Same(defect, failures[0].Exception)
+        }
+
+    [<Test>]
+    member _.``create with a write failure handler rejects a null handler``() =
+        task {
+            do!
+                Expect.Throws<System.ArgumentNullException>(fun () ->
+                    BindableFactory.createWithWriteFailureHandler
+                        BindingScheduler.Immediate
+                        (Unchecked.defaultof<BindableWriteFailure -> unit>)
+                    |> ignore)
+        }
+
+    [<Test>]
+    member _.``create with a write failure handler rejects a null scheduler``() =
+        task {
+            do!
+                Expect.Throws<System.ArgumentNullException>(fun () ->
+                    BindableFactory.createWithWriteFailureHandler (Unchecked.defaultof<IBindingScheduler>) ignore
+                    |> ignore)
         }
 
     // A test replaces the interface, and not the class. Thus, no code derives from the factory.

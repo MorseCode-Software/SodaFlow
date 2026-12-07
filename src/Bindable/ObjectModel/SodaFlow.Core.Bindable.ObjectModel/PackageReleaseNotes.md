@@ -99,6 +99,11 @@ on SodaFlow.Core 6.0.0, with the transaction that the send or the write opens:
   2,016 to 1,016;
 - through SynchronizationContextBindingScheduler, a send delivered to a one-way value 1,520 to 632.
 
+Added: BindableWriteFailure, which a handler of failed writes receives. It carries the exception that the graph threw
+while a two-way value sent a write from the view, and the value that the view wrote. A two-way value from a factory that
+has such a handler posts a call to it on the binding thread, after its refresh, in place of the exception. Without a
+handler, nothing changes.
+
 Added: a net8.0 build, beside the net472, net6.0, and netstandard2.0 builds. It compiles the same source. A project on
 .NET 8 or later now takes it in place of the net6.0 build, and a project on .NET 6 or .NET 7 still takes the net6.0
 build.

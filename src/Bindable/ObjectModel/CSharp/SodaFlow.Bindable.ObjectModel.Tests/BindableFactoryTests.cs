@@ -293,6 +293,87 @@ public sealed class BindableFactoryTests
         // ReSharper disable once NullableWarningSuppressionIsUsed - Testing for exception on null.
         await Assert.That(static () => new BindableFactory(null!)).ThrowsExactly<ArgumentNullException>();
 
+    [Test]
+    public async Task TheFactoryRejectsANullHandlerOfFailedWrites() =>
+        // ReSharper disable once NullableWarningSuppressionIsUsed - Testing for exception on null.
+        await Assert.That(static () => new BindableFactory(
+                bindingScheduler: BindingScheduler.Immediate,
+                handleWriteFailure: null!))
+            .ThrowsExactly<ArgumentNullException>();
+
+    [Test]
+    public async Task TheFactoryWithAHandlerRejectsANullScheduler() =>
+        // ReSharper disable once NullableWarningSuppressionIsUsed - Testing for exception on null.
+        await Assert.That(static () => new BindableFactory(
+                bindingScheduler: null!,
+                handleWriteFailure: static _ => { }))
+            .ThrowsExactly<ArgumentNullException>();
+
+    /// <summary>
+    ///     Each two-way member must give the handler to the value that it makes. A
+    ///     member that does not give it makes a value that throws on a write that
+    ///     failed. That value operates until the graph throws.
+    /// </summary>
+    [Test]
+    public async Task EachTwoWayValueGetsTheHandlerOfTheFactory()
+    {
+        InvalidOperationException defect = new("The graph refused the value.");
+        List<BindableWriteFailure> failures = [];
+        BindableFactory factory = new(bindingScheduler: BindingScheduler.Immediate, handleWriteFailure: failures.Add);
+
+        StreamSink<int> edits = Stream.CreateSink<int>();
+        Cell<int> accepted = edits.Map(v => v < 0 ? throw defect : v).Hold(0);
+
+        using ITwoWayBindableValue<int> fromEdits = factory.CreateTwoWay(cell: accepted, editsStreamSink: edits);
+
+        CellSink<int> sink = Cell.CreateSink(0);
+        Cell<int> checkedValue = sink.Map(v => v < 0 ? throw defect : v);
+
+        // The listener keeps the map linked, thus a send into the sink runs it.
+        using IListener listener = checkedValue.Listen(static _ => { });
+        using ITwoWayBindableValue<int> fromSink = factory.CreateTwoWay(sink);
+
+        using ITwoWayBindableValue<int> fromEditsWithComparer = factory.CreateTwoWay(
+            cell: accepted,
+            editsStreamSink: edits,
+            comparer: EqualityComparer<int>.Default);
+
+        using ITwoWayBindableValue<int> fromSinkWithComparer =
+            factory.CreateTwoWay(sink: sink, comparer: EqualityComparer<int>.Default);
+
+        fromEdits.Value = -1;
+        fromSink.Value = -2;
+        fromEditsWithComparer.Value = -3;
+        fromSinkWithComparer.Value = -4;
+
+        object?[] expected = [-1, -2, -3, -4];
+
+        await Assert.That(failures.ConvertAll(static failure => failure.Value))
+            .IsEquivalentTo(expected: expected, ordering: CollectionOrdering.Matching);
+    }
+
+    /// <summary>
+    ///     A factory with no handler keeps the throw of a write that failed. With
+    ///     BindingScheduler.Immediate, the setter throws it.
+    /// </summary>
+    [Test]
+    public async Task AFactoryWithNoHandlerThrowsAFailedWrite()
+    {
+        InvalidOperationException defect = new("The graph refused the value.");
+        StreamSink<int> edits = Stream.CreateSink<int>();
+        Cell<int> accepted = edits.Map(v => v < 0 ? throw defect : v).Hold(0);
+
+        using ITwoWayBindableValue<int> b =
+            new BindableFactory(BindingScheduler.Immediate).CreateTwoWay(cell: accepted, editsStreamSink: edits);
+
+        // The assertion runs the lambda before it returns, thus the lambda cannot have a longer life
+        // than the using block.
+        // ReSharper disable once AccessToDisposedClosure
+        Exception? thrown = await Assert.That(() => b.Value = -1).ThrowsExactly<InvalidOperationException>();
+
+        await Assert.That(thrown).IsSameReferenceAs(defect);
+    }
+
     // Each member that takes a comparer has a twin without it, and the twin uses the default
     // comparer. The three tests below show that each member with a comparer gives it to the
     // bindable.

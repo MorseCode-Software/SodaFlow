@@ -83,10 +83,32 @@ type IBindableFactory =
 /// with SynchronizationContextBindingScheduler.Capture, and gives the factory to each view model.
 /// A test supplies BindingScheduler.Immediate.
 [<Sealed>]
-type BindableFactory(scheduler: IBindingScheduler) =
+type BindableFactory private (scheduler: IBindingScheduler, handleWriteFailure: Action<BindableWriteFailure> option) =
     do
         if isNull (box scheduler) then
             raise (ArgumentNullException(nameof scheduler))
+
+    // A null keeps the throw of a write that failed on the binding thread.
+    let handler = handleWriteFailure |> Option.toObj
+
+    static let requireHandler (handleWriteFailure: BindableWriteFailure -> unit) =
+        if isNull (box handleWriteFailure) then
+            raise (ArgumentNullException(nameof handleWriteFailure))
+
+        Action<BindableWriteFailure>(handleWriteFailure)
+
+    /// Builds bindable objects with the given scheduler.
+    new(scheduler: IBindingScheduler) = BindableFactory(scheduler, None)
+
+    /// Builds bindable objects with the given scheduler. Each write from the view that the graph
+    /// throws on in a two-way value goes to handleWriteFailure, on the binding thread. When the
+    /// handler returns, the application continues. When it throws, the exception goes to the
+    /// binding thread, as with no handler. Without a handler, the scheduler throws each such write
+    /// on the binding thread. On a dispatcher, the exception then goes to the unhandled-exception
+    /// event with each other throw. A throw from a handler of PropertyChanged or
+    /// CanExecuteChanged does not come here. See BindableWriteFailure.
+    new(scheduler: IBindingScheduler, handleWriteFailure: BindableWriteFailure -> unit) =
+        BindableFactory(scheduler, Some(requireHandler handleWriteFailure))
 
     interface IBindableFactory with
         member this.CreateOneWay(cell, comparer) =
@@ -97,11 +119,12 @@ type BindableFactory(scheduler: IBindingScheduler) =
                 cell,
                 editsStreamSink,
                 scheduler,
-                comparer |> Option.defaultValue null
+                comparer |> Option.defaultValue null,
+                handler
             )
 
         member this.CreateTwoWay(sink, comparer) =
-            BindableCoreExtensionMethods.ToTwoWayImpl(sink, scheduler, comparer |> Option.defaultValue null)
+            BindableCoreExtensionMethods.ToTwoWayImpl(sink, scheduler, comparer |> Option.defaultValue null, handler)
 
         member this.CreateBindableAction<'T>
             (firingsStreamSink: StreamSink<'T>, isEnabledCell: Cell<bool> option)
@@ -127,3 +150,20 @@ module BindableFactory =
     /// <param name="scheduler">The scheduler that each bindable posts its changes to.</param>
     /// <returns>The factory, as an <c>IBindableFactory</c>.</returns>
     let create (scheduler: IBindingScheduler) : IBindableFactory = BindableFactory(scheduler) :> IBindableFactory
+
+    /// <summary>
+    ///     Makes a factory that gives <paramref name="scheduler" /> to each bindable that it creates,
+    ///     and gives each write that failed in a two-way value to <paramref name="handleWriteFailure" />.
+    ///     It gives the factory as an <c>IBindableFactory</c>, as <c>create</c> does.
+    /// </summary>
+    /// <param name="scheduler">The scheduler that each bindable posts its changes to.</param>
+    /// <param name="handleWriteFailure">
+    ///     Gets each write from the view that the graph threw on, on the binding thread. See the
+    ///     constructor of <c>BindableFactory</c> that takes it.
+    /// </param>
+    /// <returns>The factory, as an <c>IBindableFactory</c>.</returns>
+    let createWithWriteFailureHandler
+        (scheduler: IBindingScheduler)
+        (handleWriteFailure: BindableWriteFailure -> unit)
+        : IBindableFactory =
+        BindableFactory(scheduler, handleWriteFailure) :> IBindableFactory

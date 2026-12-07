@@ -464,6 +464,35 @@ public sealed class BindableValueTests
             .Because("the view that wrote the refused value gets the cell's value back");
     }
 
+    // With a handler of writes that failed, BindingScheduler.Immediate runs the handler before the
+    // setter returns, and the setter does not throw. A test then sees the failure as an application does.
+    [Test]
+    public async Task TwoWayGivesAWriteTheGraphThrowsOnToTheHandler()
+    {
+        InvalidOperationException defect = new("The graph refused the value.");
+        StreamSink<string> edits = Stream.CreateSink<string>();
+        Cell<string> accepted = edits.Map(v => v == "refused" ? throw defect : v).Hold("kept");
+        List<BindableWriteFailure> failures = [];
+
+        using ITwoWayBindableValue<string> b = accepted.ToTwoWayImpl(
+            editsStreamSink: edits,
+            scheduler: BindingScheduler.Immediate,
+            handleWriteFailure: failures.Add);
+
+        b.Value = "refused";
+
+        await Assert.That(failures).Count().IsEqualTo(1);
+        await Assert.That(failures[0].Exception).IsSameReferenceAs(defect);
+        await Assert.That(failures[0].Value).IsEqualTo("refused");
+        await Assert.That(b.Value).IsEqualTo("kept").Because("the cell's value replaces the refused one");
+    }
+
+    [Test]
+    public async Task AWriteFailureRejectsANullException() =>
+        // ReSharper disable once NullableWarningSuppressionIsUsed - Testing for exception on null.
+        await Assert.That(static () => new BindableWriteFailure(exception: null!, value: 1))
+            .ThrowsExactly<ArgumentNullException>();
+
     [Test]
     public async Task TwoWayThrowsOnceDisposed()
     {

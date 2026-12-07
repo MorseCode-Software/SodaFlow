@@ -26,8 +26,14 @@ internal static partial class BindableCoreExtensionMethods
     internal static ITwoWayBindableValue<T> ToTwoWayImpl<T>(
         this CellSink<T> sink,
         IBindingScheduler scheduler,
-        IEqualityComparer<T>? comparer = null) =>
-        new TwoWayBindableValue<T>(cell: sink, write: sink.SendImpl, scheduler: scheduler, comparer: comparer);
+        IEqualityComparer<T>? comparer = null,
+        Action<BindableWriteFailure>? handleWriteFailure = null) =>
+        new TwoWayBindableValue<T>(
+            cell: sink,
+            write: sink.SendImpl,
+            scheduler: scheduler,
+            comparer: comparer,
+            handleWriteFailure: handleWriteFailure);
 
     /// <summary>
     ///     Shows a cell as a two-way bindable property, and sends the writes of the
@@ -37,7 +43,8 @@ internal static partial class BindableCoreExtensionMethods
         this Cell<T> cell,
         StreamSink<T> editsStreamSink,
         IBindingScheduler scheduler,
-        IEqualityComparer<T>? comparer = null)
+        IEqualityComparer<T>? comparer = null,
+        Action<BindableWriteFailure>? handleWriteFailure = null)
     {
         ThrowHelper.ThrowIfNull(argument: editsStreamSink, paramName: nameof(editsStreamSink));
 
@@ -45,7 +52,8 @@ internal static partial class BindableCoreExtensionMethods
             cell: cell,
             write: editsStreamSink.SendImpl,
             scheduler: scheduler,
-            comparer: comparer);
+            comparer: comparer,
+            handleWriteFailure: handleWriteFailure);
     }
 
     /// <summary>

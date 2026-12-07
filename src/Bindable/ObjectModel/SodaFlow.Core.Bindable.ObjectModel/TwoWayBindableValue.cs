@@ -77,6 +77,12 @@ internal static partial class BindableCoreExtensionMethods
         private readonly Action<T> write;
 
         /// <summary>
+        ///     Gets each write that the graph threw on, on the binding thread. When this
+        ///     is null, the scheduler throws the exception on the binding thread.
+        /// </summary>
+        private readonly Action<BindableWriteFailure>? handleWriteFailure;
+
+        /// <summary>
         ///     The last value that the binding engine saw. Only the binding thread reads
         ///     and writes it, which is what lets it be a usual field. See
         ///     <see cref="IWritableBindableValue{T}" /> for the cause. Call
@@ -145,17 +151,23 @@ internal static partial class BindableCoreExtensionMethods
         /// <param name="comparer">
         ///     Tells you if a value changed. A null value selects the default comparer.
         /// </param>
+        /// <param name="handleWriteFailure">
+        ///     Gets each write that the graph threw on. A null value lets the scheduler
+        ///     throw the exception on the binding thread.
+        /// </param>
         // ReSharper disable once InheritdocConsiderUsage - The base is a primary constructor, and its only documentation is the summary of BindableValueBase, which does not describe these parameters.
         internal TwoWayBindableValue(
             Cell<T> cell,
             Action<T> write,
             IBindingScheduler scheduler,
-            IEqualityComparer<T>? comparer)
+            IEqualityComparer<T>? comparer,
+            Action<BindableWriteFailure>? handleWriteFailure)
             : base(scheduler)
         {
             this.Cell = cell ?? throw new ArgumentNullException(nameof(cell));
             this.write = write ?? throw new ArgumentNullException(nameof(write));
             this.comparer = comparer ?? EqualityComparer<T>.Default;
+            this.handleWriteFailure = handleWriteFailure;
 
             // ReSharper disable once NullableWarningSuppressionIsUsed - Never read. ResolveInitialValue
             // replaces it with the sample before the first use of the cached value.
@@ -256,9 +268,27 @@ internal static partial class BindableCoreExtensionMethods
                 // occurs, also on a host that catches the throw and continues.
                 if (failure != null)
                 {
-                    this.Scheduler.Post(failure.Throw);
+                    this.PostFailure(failure: failure, value: value);
                 }
             }
+        }
+
+        // A handler of writes that failed gets the failure in place of the throw, also on the binding
+        // thread and after the refresh. Thus, the handler finds the value of the cell on the
+        // screen, as a throw does.
+        private void PostFailure(ExceptionDispatchInfo failure, T value)
+        {
+            if (this.handleWriteFailure == null)
+            {
+                this.Scheduler.Post(failure.Throw);
+
+                return;
+            }
+
+            Action<BindableWriteFailure> handler = this.handleWriteFailure;
+            BindableWriteFailure writeFailure = new(exception: failure.SourceException, value: value);
+
+            this.Scheduler.Post(() => handler(writeFailure));
         }
 
         /// <summary>
