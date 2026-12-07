@@ -88,6 +88,15 @@ the sends made before the throw are discarded. Before, they committed: a cell si
 held 5; now it keeps its value from before the call. Code that relied on that has to send before the code that can
 throw, in a transaction of its own.
 
+BREAKING: the parameters of the C# wrapper are words, where they were the single letters that came from Sodium. A
+call that names an argument must use the new name. A call that passes its arguments by position does not change. A
+stream, cell, or behavior is stream, cell, or behavior, a sink is streamSink, cellSink, or behaviorSink, and a looped
+value is streamLoop, cellLoop, or behaviorLoop. A second or a numbered one keeps its number: stream2, cell1 to
+cell8, and behavior1 to behavior8. A list of them is streams, cells, or behaviors. The value of Send is value, the
+deadline of At is deadline, and the function of Apply is functionCell or functionBehavior. The f of a function and the
+names that were already words do not change. Thus, total.Lift(c2: rate, f: ...) is now total.Lift(cell2: rate, f: ...),
+and sink.Send(a: 3) is now sink.Send(value: 3).
+
 Added: a Roslyn analyzer, inside this package under analyzers/dotnet/cs, that reports a read of a looped cell or
 behavior before its loop closes, a loop closed with a value linked to its own placeholder, and the other shapes that
 throw at run time; rules SF1001 to SF1007, all warnings but two infos: the escape to unknown code, and a read in a run

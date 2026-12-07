@@ -69,6 +69,7 @@ to write in each place.
 | `Transaction.OnStart(action)` gives nothing | It gives an `IDisposable`; keep it to remove the hook, or ignore it | `Transaction.onStart` gives an `IDisposable`: pipe it to `ignore` |
 | `TryParseEnum<TEnum>` with a `TEnum` that is not an enum | `TEnum` must be a `struct, Enum` | The same |
 | `GetListenerWithWeakReference`, `MutableListener`, `Cleanup` | Gone, with no replacement | Gone, with the `MutableListener` and `Cleanup` modules |
+| A C# call that names an argument of the wrapper, such as `Lift(c2: rate, f: ...)` or `Send(a: 3)` | The word name, such as `Lift(cell2: rate, f: ...)` or `Send(value: 3)`; the notes of SodaFlow list each name. A call that passes its arguments by position does not change | Not applicable |
 
 `Either.First` to `Either.Eighth` give a `readonly struct` now, where they gave a class. Code that
 uses them compiles as before, unless it compares one with `null`, but an assembly that was
@@ -247,6 +248,20 @@ The compiler does not find these. Read each, and look for the code that it descr
 - **An order with no comparer** compares a string by ordinal, where it used the culture of the
   current thread. For the order of a culture, pass one comparer instance and keep it in a field.
   See [Reactive collections](collections.md).
+- **An order by a value with no key comparer** (`KeyOrder.By`, `ByIdentity`, their descending forms,
+  and each order that `ThenBy` makes from one of them; C# `SortBy` and `SortByIdentity`; F#
+  `sortBy`, `sortByIdentity`, `orderBy`, and `orderByIdentity`) breaks a tie by arrival, where it
+  compared the two keys. Two keys with equal sort values stay in the order that they arrived in, and
+  the key type needs no order. For ties in key order, give a key comparer (F# `sortByWith` or
+  `orderByWith`).
+- **`KeyOrder.ByKey` and `ByKeyDescending` with no comparer** (C# `SortByKey` and
+  `SortByKeyDescending`; F# `sortByKey`, `orderByKey`, and their descending forms) throw
+  `InvalidOperationException` at the call for a key type that implements neither `IComparable<TKey>`
+  nor `IComparable`. Before, they threw at the first comparison of two keys, inside the transaction
+  that built or edited the view.
+- **Two items of a collection** are equal when their identities and their states are equal, where
+  each item equaled only itself. `ItemCell(key).Calm()` (F# `calmC` on the cell from `itemCell`)
+  skips an edit that leaves the item equal, and a set or a dictionary of items compares their parts.
 - **A default `Either`** holds no case. `Match`, and each member that reads the value, throw
   `InvalidOperationException`, where they matched the first case with a default value. Make the
   value with `Either.First` and the other factories.

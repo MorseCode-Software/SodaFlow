@@ -225,8 +225,8 @@ public sealed class GarbageCollectionTests
                     a.Map(static v => v + 1).Map(static v => v * 2).Listen(Mark<int>(seen: seen, tag: "map")),
                     a.Filter(static v => v > 0).Listen(Mark<int>(seen: seen, tag: "filter")),
                     a.Choose(Maybe.Some).Listen(Mark<int>(seen: seen, tag: "choose")),
-                    a.Snapshot(c: c, f: static (v, w) => v + w).Listen(Mark<int>(seen: seen, tag: "snapshot")),
-                    a.SnapshotLatest(c: c, f: static (v, w) => v + w)
+                    a.Snapshot(cell: c, f: static (v, w) => v + w).Listen(Mark<int>(seen: seen, tag: "snapshot")),
+                    a.SnapshotLatest(cell: c, f: static (v, w) => v + w)
                         .Listen(Mark<int>(seen: seen, tag: "snapshot latest")),
                     a.OrElse(b).Listen(Mark<int>(seen: seen, tag: "or else")),
                     a.Merge(b).Listen(Mark<(Maybe<int>, Maybe<int>)>(seen: seen, tag: "merge of two types")),
@@ -237,7 +237,7 @@ public sealed class GarbageCollectionTests
                     a.Calm().Listen(Mark<int>(seen: seen, tag: "calm")),
                     a.Collect(initialState: 0, f: static (v, state) => (v, state + 1))
                         .Listen(Mark<int>(seen: seen, tag: "collect")),
-                    c.Map(static v => v + 1).Lift(c2: c, f: static (x, y) => x + y)
+                    c.Map(static v => v + 1).Lift(cell2: c, f: static (x, y) => x + y)
                         .Listen(Mark<int>(seen: seen, tag: "lift")),
                     new[] { c, c.Map(static v => v) }.Lift()
                         .Listen(Mark<IReadOnlyList<int>>(seen: seen, tag: "lift of a list")),
@@ -248,7 +248,7 @@ public sealed class GarbageCollectionTests
                     Operational.Split<int, int[]>(a.Map(static v => new[] { v }))
                         .Listen(Mark<int>(seen: seen, tag: "split")),
                     c.Map(static v => v + 1).Listen(Mark<int>(seen: seen, tag: "map of a cell")),
-                    c.Lift(c2: Cell.Constant(1), f: static (x, y) => x + y)
+                    c.Lift(cell2: Cell.Constant(1), f: static (x, y) => x + y)
                         .Listen(Mark<int>(seen: seen, tag: "lift of two sinks"))
                 });
 
@@ -1182,7 +1182,7 @@ public sealed class GarbageCollectionTests
     private static Task<int> CreateLiftWithADroppedFirstRoot(Cell<int> kept)
     {
         CellSink<int> dropped = Cell.CreateSink(1);
-        return dropped.Lift(c2: kept, f: static (x, y) => x + y).Updates().ListenOnceAsync();
+        return dropped.Lift(cell2: kept, f: static (x, y) => x + y).Updates().ListenOnceAsync();
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
@@ -1272,7 +1272,7 @@ public sealed class GarbageCollectionTests
     private static Stream<int> MapOfALoopStream(Stream<int> source) =>
         Stream.Loop<int>()
             .WithCaptures(l =>
-                (Stream: source.Snapshot(c: l.Hold(0), f: static (n, o) => n + o),
+                (Stream: source.Snapshot(cell: l.Hold(0), f: static (n, o) => n + o),
                     Captures: l.Map(static v => v * 10)))
             .Captures;
 
@@ -1284,7 +1284,7 @@ public sealed class GarbageCollectionTests
     private static Task<int> CreateWaitOnALoopedCell(Stream<int> kept) =>
         Cell.Loop<int>()
             .WithCaptures(l =>
-                (Cell: kept.Snapshot(c: l, f: static (n, o) => n + o).Hold(0),
+                (Cell: kept.Snapshot(cell: l, f: static (n, o) => n + o).Hold(0),
                     Captures: l.Updates().Map(static v => v * 10)))
             .Captures
             .ListenOnceAsync();
@@ -1321,7 +1321,7 @@ public sealed class GarbageCollectionTests
     private static Task<int> CreateWaitOnALoopStreamBeforeItsClose(Stream<int> kept) =>
         Stream.Loop<int>()
             .WithCaptures(l =>
-                (Stream: kept.Snapshot(c: l.Hold(0), f: static (n, o) => n + o),
+                (Stream: kept.Snapshot(cell: l.Hold(0), f: static (n, o) => n + o),
                     Captures: l.Map(static v => v * 10).ListenOnceAsync()))
             .Captures;
 
@@ -1383,7 +1383,7 @@ public sealed class GarbageCollectionTests
             last =
                 Stream.Loop<int>()
                     .WithCaptures(l =>
-                        (Stream: feed.Snapshot(c: l.Hold(0), f: static (n, _) => n), Captures: l.Map(static v => v)))
+                        (Stream: feed.Snapshot(cell: l.Hold(0), f: static (n, _) => n), Captures: l.Map(static v => v)))
                     .Captures;
         }
 
@@ -1501,7 +1501,7 @@ public sealed class GarbageCollectionTests
     private static WeakReference CreateWaitOnALiftAndCancel(Cell<int> first, Cell<int> second)
     {
         using CancellationTokenSource cts = new();
-        Stream<int> updates = first.Lift(c2: second, f: static (x, y) => x + y).Updates();
+        Stream<int> updates = first.Lift(cell2: second, f: static (x, y) => x + y).Updates();
         _ = updates.ListenOnceAsync(cts.Token);
         cts.Cancel();
         return new WeakReference(updates);
@@ -1512,7 +1512,7 @@ public sealed class GarbageCollectionTests
     private static (WeakReference Map, WeakReference Lift) CreateDerivedCells(Cell<int> source, bool readTheUpdates)
     {
         Cell<int> map = source.Map(static v => v + 1);
-        Cell<int> lift = source.Lift(c2: Cell.Constant(1), f: static (x, y) => x + y);
+        Cell<int> lift = source.Lift(cell2: Cell.Constant(1), f: static (x, y) => x + y);
 
         if (readTheUpdates)
         {
@@ -1713,7 +1713,7 @@ public sealed class GarbageCollectionTests
             CellSink<int> b = Cell.CreateSink(2);
             first = a.Updates();
             second = b.Updates();
-            between = a.Lift(c2: b, f: static (x, y) => x + y).Updates();
+            between = a.Lift(cell2: b, f: static (x, y) => x + y).Updates();
             kept.AddRange([a, b]);
         }
 

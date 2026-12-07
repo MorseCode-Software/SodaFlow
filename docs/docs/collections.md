@@ -197,7 +197,7 @@ ReactiveCollection<Guid, AccountId, AccountState> topTen = accounts
 | Operation | Overloads |
 | --- | --- |
 | `Filter` | A predicate, a `Cell<Func<TIdentity, TState, bool>>`, or a criteria cell plus a predicate |
-| `SortBy` / `SortByDescending` | A selector, a selector with explicit comparers, a `KeyOrder<…>`, or a `Cell<KeyOrder<…>>` — see below |
+| `SortBy` / `SortByDescending` | A selector, a selector with a comparer for the sort value, a selector with both comparers, a `KeyOrder<…>`, or a `Cell<KeyOrder<…>>` — see below |
 | `SortByIdentity` / `SortByIdentityDescending` | The same, over the identity alone — see below |
 | `FilterByIdentity` | A predicate over the identity alone — see below |
 | `SortByKey` / `SortByKeyDescending` | Key order, over any stage, or a key comparer with a direction |
@@ -222,10 +222,16 @@ so four combinations, two of which the store cannot produce: there is never an i
 state or a state without an identity. `ItemCell` removes those two dead branches, and costs one
 cell rather than two plus a lift.
 
-It is not the default for a row. Because an item carries the state, `ItemCell` fires on every
-state edit — so anything derived from it recomputes then, including the parts that only depend on
-the identity. When one binding reads the identity and another reads the state, take the two cells:
-that is what lets the identity side sleep, which is the whole point of the paragraph below.
+Two items are equal when their identities are equal and their states are equal, each compared with
+the default equality comparer of its type. So `ItemCell(key).Calm()` skips an edit that leaves the
+item equal, as `StateCell(key).Calm()` does, and an assertion that compares two items compares their
+parts. `Calm` pays for that comparison on each edit of the key; the cell without it does not
+compare.
+
+`ItemCell` is not the default for a row. Because an item carries the state, `ItemCell` fires on
+every state edit — so anything derived from it recomputes then, including the parts that only depend
+on the identity. When one binding reads the identity and another reads the state, take the two
+cells: that is what lets the identity side sleep, which is the whole point of the paragraph below.
 
 `IdentityCell` answers the same way and moves even less: an identity cannot change while its key
 stays put, so only the key entering or leaving reaches it — on a view, that includes a criteria
@@ -247,8 +253,16 @@ a column header that cycles ascending, descending and off.
 Ordering the root is still lazy — a collection nobody lists never builds its ordered key set —
 and the keyed, unordered deltas remain available as `ItemChangesStream`.
 
+A sort by a value compares two keys only when you give it a key comparer. Without one, items with
+equal sort values stay in the order they arrived, in both directions, the way a stable sort leaves
+them. So `TKey` needs no order of its own for `SortBy` either, and a key removed and added back
+goes after the others it ties with. Pass a `keyComparer` when ties should fall in key order
+instead. `SortByKey` with no comparer is the one call that needs the key type to have an order: for
+a key type that has none it throws at the call, and the message names the type.
+
 A sort that is given no comparer uses the default comparer of the type, with one exception: a
-`string` is compared by ordinal, `StringComparer.Ordinal`, whether it is the sort value or the key.
+`string` is compared by ordinal, `StringComparer.Ordinal`, whether it is the sort value or the key
+of a `SortByKey`.
 The default comparer of `string` reads the culture of the current thread on every call. A sorted
 view keeps its keys in a tree, so a view built on one thread and edited from a thread with another
 culture would be searched in an order it was not filed in. For the order of a culture, make one
@@ -361,7 +375,8 @@ the pairs is about 3.5 seconds of that. An app that sorts by many enums can have
 return the enum as an `int`, which makes all of those levels one type. A third level and beyond
 adds nothing here, because those levels are held as objects, and an app on the JIT pays none of it.
 
-The key still breaks the last tie, ascending, with the comparer the first level was given. And an
+The last tie is still broken the way the first level says: by arrival when it was given no key
+comparer, or ascending by key with the comparer it was given. And an
 order is over the identity alone only if every level is: one level that reads the state is enough
 for a state edit to re-file a key.
 

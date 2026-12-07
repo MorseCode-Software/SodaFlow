@@ -59,11 +59,11 @@ public class ListenOnceBenchmarks
     {
         CellSink<int> a = Cell.CreateSink(1);
         CellSink<int> b = Cell.CreateSink(2);
-        Cell<int> total = a.Lift(c2: b, f: static (x, y) => x + y);
+        Cell<int> total = a.Lift(cell2: b, f: static (x, y) => x + y);
 
         for (int i = 0; i < Lifts; i++)
         {
-            total = total.Lift(c2: i % 2 == 0 ? a : b, f: static (x, y) => x + y);
+            total = total.Lift(cell2: i % 2 == 0 ? a : b, f: static (x, y) => x + y);
         }
 
         this.keepsTheChainLinked = total.Listen(Handler);

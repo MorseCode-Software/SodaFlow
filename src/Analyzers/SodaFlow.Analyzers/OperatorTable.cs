@@ -353,6 +353,17 @@ internal static class OperatorTable
             "TryGetNewState",
             "TryGetState",
             "WasChanged",
+            // The members that the compiler adds to a record of the library, such as Item. Equals,
+            // GetHashCode, ToString, and the two operators give a bool, an int, or a string, which
+            // cannot hold a pending read. Deconstruct gives the parts, as Identity and State do.
+            // <Clone>$ gives a copy that holds the same parts.
+            "<Clone>$",
+            "Deconstruct",
+            "Equals",
+            "GetHashCode",
+            "ToString",
+            "op_Equality",
+            "op_Inequality",
             // The cells and streams that a collection holds. They have the state of the collection,
             // thus a cell of a pending collection is pending.
             "ItemChangesStream",
@@ -582,7 +593,7 @@ internal static class OperatorTable
         ImmutableDictionary<string, ImmutableHashSet<string>>.Empty
             .Add(key: "Map", value: ImmutableHashSet.Create("f", "project"))
             .Add(key: "Lift", value: ImmutableHashSet.Create("f"))
-            .Add(key: "Apply", value: ImmutableHashSet.Create("bf", "cf"))
+            .Add(key: "Apply", value: ImmutableHashSet.Create("functionBehavior", "functionCell"))
             .Add(key: "Defer", value: ImmutableHashSet.Create("f"))
             .Add(key: "Filter", value: ImmutableHashSet.Create("predicate", "predicateCell"))
             .Add(key: "FilterByIdentity", value: ImmutableHashSet.Create("predicate", "predicateCell"))

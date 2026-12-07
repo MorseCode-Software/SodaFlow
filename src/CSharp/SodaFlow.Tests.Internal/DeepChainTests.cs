@@ -118,7 +118,7 @@ public sealed class DeepChainTests
 
                 for (int i = 0; i < Length; i++)
                 {
-                    chain = chain.Lift(c2: step, f: static (t, a) => t + a);
+                    chain = chain.Lift(cell2: step, f: static (t, a) => t + a);
                 }
 
                 s.Send(1);
@@ -134,6 +134,187 @@ public sealed class DeepChainTests
             });
 
         await Assert.That(received).IsEquivalentTo([2L + Length]);
+    }
+
+    // A lazy sample of a chain that unlinked reads the pending update of each node of it, and with no
+    // update the committed value.
+    [Test]
+    public async Task ALazySampleReadsALongChainOfMappedCells()
+    {
+        long sampled =
+            RunOnASmallStack(static () =>
+            {
+                CellSink<long> s = Cell.CreateSink(0L);
+                Cell<long> chain = MappedChain(s);
+
+                s.Send(1);
+
+                return Cell.ConstantLazy(chain.SampleLazy()).Sample();
+            });
+
+        await Assert.That(sampled).IsEqualTo(1L + Length);
+    }
+
+    // The sample phase forces a lazy sample after the send of its transaction. Thus, it reads the
+    // value at the end of the transaction through each node of a chain that unlinked.
+    [Test]
+    public async Task ALazySampleReadsTheUpdateOfALongChainOfMappedCells()
+    {
+        long sampled =
+            RunOnASmallStack(static () =>
+            {
+                CellSink<long> s = Cell.CreateSink(0L);
+                Cell<long> chain = MappedChain(s);
+
+                s.Send(1);
+
+                Cell<long> held = Transaction.Run(() =>
+                {
+                    s.Send(5);
+
+                    return Cell.ConstantLazy(chain.SampleLazy());
+                });
+
+                return held.Sample();
+            });
+
+        await Assert.That(sampled).IsEqualTo(5L + Length);
+    }
+
+    // As above, through lifts. A lift reads the pending update of each input.
+    [Test]
+    public async Task ALazySampleReadsTheUpdateOfALongChainOfLiftedCells()
+    {
+        long sampled =
+            RunOnASmallStack(static () =>
+            {
+                CellSink<long> s = Cell.CreateSink(0L);
+                CellSink<long> step = Cell.CreateSink(1L);
+                Cell<long> chain = s;
+
+                for (int i = 0; i < Length; i++)
+                {
+                    chain = chain.Lift(cell2: step, f: static (t, a) => t + a);
+                }
+
+                s.Send(1);
+
+                Cell<long> held = Transaction.Run(() =>
+                {
+                    s.Send(5);
+                    step.Send(2);
+
+                    return Cell.ConstantLazy(chain.SampleLazy());
+                });
+
+                return held.Sample();
+            });
+
+        await Assert.That(sampled).IsEqualTo(5L + 2L * Length);
+    }
+
+    // A sample in the transaction that builds a chain forces the first value of each node of it. The
+    // sample phase of the transaction did not force them before the sample.
+    [Test]
+    public async Task ASampleInTheTransactionThatBuildsALongChainOfMappedCellsForcesEachNode()
+    {
+        long sampled =
+            RunOnASmallStack(static () =>
+                Transaction.Run(static () => MappedChain(Cell.CreateSink(1L)).Sample()));
+
+        await Assert.That(sampled).IsEqualTo(1L + Length);
+    }
+
+    // As above, through lifts. A lift reads the committed value of each input for its first value.
+    [Test]
+    public async Task ASampleInTheTransactionThatBuildsALongChainOfLiftedCellsForcesEachNode()
+    {
+        long sampled =
+            RunOnASmallStack(static () =>
+                Transaction.Run(static () =>
+                {
+                    CellSink<long> step = Cell.CreateSink(1L);
+                    Cell<long> chain = Cell.CreateSink(1L);
+
+                    for (int i = 0; i < Length; i++)
+                    {
+                        chain = chain.Lift(cell2: step, f: static (t, a) => t + a);
+                    }
+
+                    return chain.Sample();
+                }));
+
+        await Assert.That(sampled).IsEqualTo(1L + Length);
+    }
+
+    // A listener on a chain of switches that unlinked links each switch again. Each switch selects the
+    // switch before it, thus the selection is the input that links first.
+    [Test]
+    public async Task AListenLinksALongChainOfSwitchesAgain()
+    {
+        List<long> received =
+            RunOnASmallStack(static () =>
+            {
+                CellSink<long> s = Cell.CreateSink(0L);
+                Cell<long> chain = SwitchedChain(s);
+
+                s.Send(1);
+
+                List<long> values = [];
+
+                using (chain.Updates().Listen(values.Add))
+                {
+                    s.Send(2);
+                }
+
+                return values;
+            });
+
+        await Assert.That(received).IsEquivalentTo([2L]);
+    }
+
+    // A sample of a chain of switches that unlinked reads each selection.
+    [Test]
+    public async Task ASampleReadsALongChainOfSwitches()
+    {
+        long sampled =
+            RunOnASmallStack(static () =>
+            {
+                CellSink<long> s = Cell.CreateSink(0L);
+                Cell<long> chain = SwitchedChain(s);
+
+                s.Send(1);
+
+                return chain.Sample();
+            });
+
+        await Assert.That(sampled).IsEqualTo(1L);
+    }
+
+    // A lazy sample of a chain of switches that unlinked reads the selection at the end of the
+    // transaction of each switch.
+    [Test]
+    public async Task ALazySampleReadsTheUpdateOfALongChainOfSwitches()
+    {
+        long sampled =
+            RunOnASmallStack(static () =>
+            {
+                CellSink<long> s = Cell.CreateSink(0L);
+                Cell<long> chain = SwitchedChain(s);
+
+                s.Send(1);
+
+                Cell<long> held = Transaction.Run(() =>
+                {
+                    s.Send(5);
+
+                    return Cell.ConstantLazy(chain.SampleLazy());
+                });
+
+                return held.Sample();
+            });
+
+        await Assert.That(sampled).IsEqualTo(5L);
     }
 
     // The link again goes from the top of a chain down. A function that throws stops it at its node.
@@ -181,6 +362,32 @@ public sealed class DeepChainTests
         return;
 
         static bool IsUnlinked(Cell<int> cell) => ((DemandStreamNode<int>)cell.Updates().Node).IsUnlinked;
+    }
+
+    // A chain of maps that each add one, on the cell.
+    private static Cell<long> MappedChain(Cell<long> cell)
+    {
+        Cell<long> chain = cell;
+
+        for (int i = 0; i < Length; i++)
+        {
+            chain = chain.Map(static v => v + 1);
+        }
+
+        return chain;
+    }
+
+    // A chain of switches, each of a constant that holds the cell before it.
+    private static Cell<long> SwitchedChain(Cell<long> cell)
+    {
+        Cell<long> chain = cell;
+
+        for (int i = 0; i < Length; i++)
+        {
+            chain = Cell.Constant(chain).SwitchC();
+        }
+
+        return chain;
     }
 
     // Runs the code on a new thread with a small stack, and gives its result or its throw.

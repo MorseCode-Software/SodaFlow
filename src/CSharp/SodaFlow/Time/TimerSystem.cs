@@ -72,9 +72,9 @@ public class TimerSystem<T> : ITimerSystem<T>
     }
 
     /// <inheritdoc />
-    public Stream<T> At(Cell<Maybe<T>> t) =>
+    public Stream<T> At(Cell<Maybe<T>> deadline) =>
         this.timerSystem.At(
-            deadline: t,
+            deadline: deadline,
             read: static m => m.Match(onSome: MaybeInternal.Some, onNone: static () => MaybeInternal<T>.None));
 
     // Passes each member that the Core timer system uses to the public implementation.
