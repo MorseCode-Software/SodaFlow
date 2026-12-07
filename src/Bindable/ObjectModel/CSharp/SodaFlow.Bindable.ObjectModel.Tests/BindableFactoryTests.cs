@@ -333,10 +333,20 @@ public sealed class BindableFactoryTests
         using IListener listener = checkedValue.Listen(static _ => { });
         using ITwoWayBindableValue<int> fromSink = factory.CreateTwoWay(sink);
 
+        using ITwoWayBindableValue<int> fromEditsWithComparer = factory.CreateTwoWay(
+            cell: accepted,
+            editsStreamSink: edits,
+            comparer: EqualityComparer<int>.Default);
+
+        using ITwoWayBindableValue<int> fromSinkWithComparer =
+            factory.CreateTwoWay(sink: sink, comparer: EqualityComparer<int>.Default);
+
         fromEdits.Value = -1;
         fromSink.Value = -2;
+        fromEditsWithComparer.Value = -3;
+        fromSinkWithComparer.Value = -4;
 
-        object?[] expected = [-1, -2];
+        object?[] expected = [-1, -2, -3, -4];
 
         await Assert.That(failures.ConvertAll(static failure => failure.Value))
             .IsEquivalentTo(expected: expected, ordering: CollectionOrdering.Matching);
