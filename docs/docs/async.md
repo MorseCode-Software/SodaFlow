@@ -37,8 +37,8 @@ AsyncMapStatus<string> status = queries.MapAsync(
 # [F#](#tab/fsharp)
 
 ```fsharp
-open SodaFlow
-open SodaFlow.Async
+open SodaFlow.FSharp
+open SodaFlow.FSharp.Async
 
 let queries = sinkS<string> ()
 let results = sinkS<SearchResult> ()
@@ -339,6 +339,7 @@ public sealed class TwoAtATimeNewestFirst : AsyncConcurrencyStrategy
 ```fsharp
 open System.Collections.Generic
 open SodaFlow.Async
+open SodaFlow.FSharp.Async
 
 type TwoAtATimeNewestFirst() =
     inherit AsyncConcurrencyStrategy()

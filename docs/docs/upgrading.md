@@ -37,6 +37,7 @@ to write in each place.
 
 | In 5.x | In C# 6.0 | In F# 6.0 |
 | --- | --- | --- |
+| F# `open SodaFlow`, `open SodaFlow.Async`, `open SodaFlow.Collections`, or `open SodaFlow.Bindable.ObjectModel` to reach a function, an alias such as `mapS`, the `Time` module, or the F# `BindableFactory` | Not applicable | `open SodaFlow.FSharp`, `SodaFlow.FSharp.Async`, `SodaFlow.FSharp.Collections`, or `SodaFlow.FSharp.Bindable.ObjectModel`: each F# package now uses the name of its assembly, and `Time` is `SodaFlow.FSharp.Time`. Keep the old open as well where the file names a type of a core package, such as `Cell<'T>`, `Item<_, _>`, or `IOneWayBindableValue<'T>`, because those stay where they were. An F# assembly built on 5.x must be built again |
 | `ListenStrong`, `ListenOnceStrong` | `Listen`, `ListenOnce`, and keep the listener | `listen`, `listenOnce` (and `listenS`, `listenOnceS`, `listenC`), and keep the listener |
 | `IWeakListener`, `IStrongListener` | `IListener` | `IListener` |
 | `Listener.EmptyWeak`, `CreateWeakComposite`, `AppendWeak`, and the `Strong` forms | `Listener.Empty`, `Listener.CreateComposite`, `Listener.Append` | The `Listener` module: `Listener.empty`, `Listener.fromList`, `Listener.fromSeq`, `Listener.append` |
@@ -105,6 +106,7 @@ public sealed class PriceView : IDisposable
 ```fsharp
 open System
 open SodaFlow
+open SodaFlow.FSharp
 
 type PriceView(priceCell: Cell<decimal>) =
     let priceListener = priceCell |> listenC (printfn "price %M")
