@@ -1,7 +1,9 @@
-module SodaFlow.Tests.Common
+module SodaFlow.FSharp.Tests.Common
 
 open System.Collections.Generic
 open SodaFlow
+open SodaFlow.FSharp
+open SodaFlow.Tests
 open TUnit.Core
 
 type ``Common Tests``() =
