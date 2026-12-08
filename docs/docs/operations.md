@@ -109,9 +109,9 @@ is already the new one.
 | `cs.SwitchS()` | `switchS cs` | Flatten `Cell<Stream<T>>`. |
 | `cb.SwitchB()` | `switchB cb` | Flatten `Cell<Behavior<T>>`. |
 
-The function you give `Map` or `Lift` runs when its value is needed, not on every update. Wiring
-that nothing listens to disconnects from its inputs, and a read computes its value then, so keep
-those functions free of side effects. [Listener lifetimes](lifetimes.md#one-rule) explains how this
+The function you give `Map` or `Lift` does not run on every update. Wiring that nothing listens to
+disconnects from its inputs at their next update, and a read then computes its value, so keep those
+functions free of side effects. [Listener lifetimes](lifetimes.md#one-rule) explains how this
 works.
 
 ### `Updates` versus `Values`
