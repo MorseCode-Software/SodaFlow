@@ -783,7 +783,10 @@ internal sealed class TransactionInternal
 
         while (true)
         {
-            Action[] found = Interlocked.CompareExchange(location1: ref onStartHooks, value: [.. hooks, action], comparand: hooks);
+            Action[] found = Interlocked.CompareExchange(
+                location1: ref onStartHooks,
+                value: [.. hooks, action],
+                comparand: hooks);
 
             if (ReferenceEquals(objA: found, objB: hooks))
             {
@@ -1765,7 +1768,10 @@ internal sealed class TransactionInternal
 
                 while (true)
                 {
-                    Action[] found = Interlocked.CompareExchange(location1: ref onStartHooks, value: Without(hooks: hooks, removed: removed), comparand: hooks);
+                    Action[] found = Interlocked.CompareExchange(
+                        location1: ref onStartHooks,
+                        value: Without(hooks: hooks, removed: removed),
+                        comparand: hooks);
 
                     if (ReferenceEquals(objA: found, objB: hooks))
                     {

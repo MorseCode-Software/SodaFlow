@@ -87,7 +87,8 @@ public sealed class PostWhenFreeTests
         bool inATransaction = true;
         int runs = 0;
 
-        using (LockHolder holder = LockHolder.Start(beforeTheEnd: static () => Transaction.OnStart(static () => { }).Dispose()))
+        using (LockHolder holder = LockHolder.Start(
+                   beforeTheEnd: static () => Transaction.OnStart(static () => { }).Dispose()))
         {
             TransactionInternal.PostWhenFree(() =>
             {
@@ -203,7 +204,9 @@ public sealed class PostWhenFreeTests
 
                     TransactionInternal.PostWhenFree(() => Volatile.Write(location: ref ran.Value, value: true));
 
-                    if (!SpinWait.SpinUntil(condition: () => Volatile.Read(ref ran.Value), timeout: TimeSpan.FromSeconds(2)))
+                    if (!SpinWait.SpinUntil(
+                            condition: () => Volatile.Read(ref ran.Value),
+                            timeout: TimeSpan.FromSeconds(2)))
                     {
                         lost++;
                         Volatile.Write(location: ref stop, value: true);
