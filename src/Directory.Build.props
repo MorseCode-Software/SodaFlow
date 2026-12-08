@@ -282,10 +282,19 @@
         eight packages compile against it, so a wrapper built against 3.x works with any later 3.x
         and is not promised anything about 4.0.0.
 
-        The ceiling is written N.0.0-0 and not N.0.0. NuGet orders a prerelease before its release,
+        The ceiling is written N.0.0-0.0 and not N.0.0. NuGet orders a prerelease before its release,
         thus 7.0.0-rc.1 is lower than 7.0.0 and is in the range [6.0.0, 7.0.0). A restore then takes
-        such a prerelease with no warning. N.0.0-0 is the lowest version of the next major, thus
-        [6.0.0, 7.0.0-0) also keeps out each prerelease of 7.0.0, with NU1608 as for 7.0.0 itself.
+        such a prerelease with no warning. [6.0.0, 7.0.0-0.0) also keeps out each prerelease of 7.0.0,
+        with NU1608 as for 7.0.0 itself.
+
+        The ceiling is not N.0.0-0, which is the lowest version of the next major. nuget.org refuses a
+        package with that version in its nuspec. It takes a version only when the version is SemVer
+        2.0.0 or a version that NuGet 2.x clients can read. For NuGet, a SemVer 2.0.0 version has a
+        prerelease label with a dot, or build metadata. A NuGet 2.x version has a label that starts
+        with a letter. N.0.0-0 is neither. Thus, nuget.org can hold no version N.0.0-0, and
+        N.0.0-0.0, the next version after it, is the lowest version that nuget.org can hold. The cost
+        is that each package with this range is a SemVer 2.0.0 package. NuGet clients before 4.3.0 do
+        not see it. The Pack task in build.cake fails for a version that nuget.org refuses.
 
         This works by rewriting the metadata NuGet has just collected. _GetProjectReferenceVersions
         asks each referenced project for its PackageVersion and stores it as ProjectVersion
@@ -299,7 +308,7 @@
             Condition="'$(NuspecFile)' == ''">
         <ItemGroup>
             <_ProjectReferencesWithVersions Update="@(_ProjectReferencesWithVersions)">
-                <ProjectVersion>[%(ProjectVersion), $([MSBuild]::Add($([System.Text.RegularExpressions.Regex]::Match(%(ProjectVersion), `^[0-9]+`).Value), 1)).0.0-0)</ProjectVersion>
+                <ProjectVersion>[%(ProjectVersion), $([MSBuild]::Add($([System.Text.RegularExpressions.Regex]::Match(%(ProjectVersion), `^[0-9]+`).Value), 1)).0.0-0.0)</ProjectVersion>
             </_ProjectReferencesWithVersions>
         </ItemGroup>
     </Target>
