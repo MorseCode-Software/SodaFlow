@@ -491,8 +491,8 @@ public sealed class CollectionFoldTests
     ///     A fold by identity that code outside the library writes over the item
     ///     changes of a view. A reset that hides a replacement names the key in
     ///     <c>NewStates</c> only. Thus, a fold that reads only <c>Added</c> and
-    ///     <c>Removed</c> keeps the old identity, and a fold that reads each key of
-    ///     a reset follows the replacement.
+    ///     <c>Removed</c> keeps the old identity. A fold that reads each key of a
+    ///     reset follows the replacement.
     /// </summary>
     [Test]
     public async Task AHandWrittenFoldByIdentityReadsEachKeyOfAReset()
