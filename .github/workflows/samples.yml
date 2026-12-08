@@ -54,7 +54,7 @@ jobs:
       # One sample failing should not hide the state of the others.
       fail-fast: false
       matrix:
-        sample: [ Counter, Search, Bounce, Accounts ]
+        sample: [ Counter, Search, Bounce, Accounts, FSharpCounter ]
 
     name: ${{ matrix.sample }}
 
