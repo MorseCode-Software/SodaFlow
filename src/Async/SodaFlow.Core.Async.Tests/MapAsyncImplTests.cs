@@ -996,6 +996,47 @@ public sealed class MapAsyncImplTests
         await Assert.That(source.Node.GetListenersCopy().Count).IsEqualTo(0);
     }
 
+    // A transaction that builds the pipeline and then throws keeps the graph that it built. The
+    // pipeline thus gets a send after that transaction, and its operation starts.
+    [Test]
+    public async Task APipelineThatATransactionThatThrowsBuiltStartsTheOperationOfALaterSend()
+    {
+        StreamSink<string> source = Stream.CreateSink<string>();
+        TaskCompletionSource<string> started = new();
+        List<AsyncMapStatus<string>> made = [];
+
+        await Assert.That(() =>
+                Transaction.RunVoid(() =>
+                {
+                    made.Add(
+                        source.MapAsyncImpl(
+                            results: Stream.CreateSink<string>(),
+                            errors: Stream.CreateSink<Exception>(),
+                            handleException: TestUtil.Unexpected,
+                            createDeliveryException: TestDeliveryException.Create,
+                            createEndNotRecordedException: TestEndNotRecordedException.Create,
+                            operation: (input, _, _) =>
+                            {
+                                started.TrySetResult(input);
+
+                                return new TaskCompletionSource<MapAsyncResult<string>>().Task;
+                            },
+                            strategy: AsyncConcurrencyStrategyFactory.Parallel("unused"),
+                            inputConverter: static v => v,
+                            cancelOnDispose: true));
+
+                    throw new InvalidOperationException("body");
+                }))
+            .ThrowsExactly<InvalidOperationException>()
+            .WithMessage("body");
+
+        using AsyncMapStatus<string> status = made[0];
+        source.Send("after");
+        TestUtil.WaitUntil(() => started.Task.IsCompleted);
+
+        await Assert.That(await started.Task).IsEqualTo("after");
+    }
+
     // A disposal in a listener cannot send, and posts the switch and the cancel. A listener after it
     // throws, thus the transaction fails and the core drops the post. The failure action of the post
     // then sends the disposal after the transaction. A running item gets its cancel only where the
