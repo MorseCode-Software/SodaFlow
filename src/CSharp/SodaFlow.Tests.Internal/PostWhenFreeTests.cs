@@ -1,4 +1,5 @@
 using System;
+using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Threading.Tasks;
@@ -226,6 +227,165 @@ public sealed class PostWhenFreeTests
         await Assert.That(holder.Join(TimeSpan.FromMinutes(2))).IsTrue();
         await Assert.That(lost).IsEqualTo(0);
         await Assert.That(failedTries).IsGreaterThan(0).Because("some tries found the lock held");
+    }
+
+    // The disposal of a start hook takes the lock. Its release is then the last one, and it runs
+    // the actions that wait.
+    [Test]
+    public async Task TheDisposalOfAStartHookRunsTheActionsThatWaitAtItsRelease()
+    {
+        int ranOn = 0;
+        IDisposable hook = TransactionInternal.OnStartImpl(static () => { });
+
+        AddAnActionThatNoReleaseTook(() => ranOn = Environment.CurrentManagedThreadId);
+
+        int thisThread = Environment.CurrentManagedThreadId;
+        hook.Dispose();
+
+        await Assert.That(ranOn).IsEqualTo(thisThread);
+    }
+
+    // An add of a start hook takes no lock. Thus, it runs no action that waits. A throw from such
+    // an action cannot leave the call after the add, with the hook added and no registration.
+    [Test]
+    public async Task AnAddOfAStartHookRunsNoActionThatWaitsAndItsDisposalRemovesTheHookAlsoWhenAnActionThrows()
+    {
+        int hookRuns = 0;
+
+        AddAnActionThatNoReleaseTook(static () => throw new InvalidOperationException("the action fails"));
+
+        IDisposable hook = TransactionInternal.OnStartImpl(() => hookRuns++);
+
+        await Assert.That(hook.Dispose).Throws<InvalidOperationException>();
+
+        Transaction.RunVoid(static () => { });
+
+        await Assert.That(hookRuns).IsEqualTo(0).Because("the disposal removed the hook before its release");
+    }
+
+    // At the depth limit, the transaction of TryApply throws before it takes the lock. The release
+    // of the hold of TryApply is then the last one, and it runs the actions that wait.
+    [Test]
+    public async Task TheReleaseOfAHoldOfTryApplyAtTheDepthLimitRunsTheActionsThatWait()
+    {
+        bool ran = false;
+        Exception? thrown = null;
+
+        Level(1);
+
+        await Assert.That(thrown).IsTypeOf<DeferredChainLimitException>();
+        await Assert.That(ran).IsTrue();
+
+        return;
+
+        // Each level runs its action after the release, one level deeper than the level before.
+        void Level(int depth) => Transaction.RunVoid(() => TransactionInternal.AfterReleaseImpl(() =>
+        {
+            if (depth < TransactionInternal.AfterReleaseDepthLimit)
+            {
+                Level(depth + 1);
+
+                return;
+            }
+
+            AddAnActionThatNoReleaseTook(() => ran = true);
+
+            try
+            {
+                _ = TransactionInternal.TryApply(code: static (_, _, _) => 0, state: 0, result: out int _);
+            }
+            catch (Exception e)
+            {
+                thrown = e;
+            }
+        }));
+    }
+
+    // A thread one level below the depth limit frees the lock and takes an action of a different
+    // thread. That action opens a transaction. It runs at depth zero, thus the limit of this thread
+    // does not fail it.
+    [Test]
+    public async Task AnActionThatWaitsRunsAtDepthZeroOnAThreadNearTheDepthLimit()
+    {
+        bool transactionRan = false;
+        Exception? thrown = null;
+
+        Level(1);
+
+        await Assert.That(thrown).IsNull();
+        await Assert.That(transactionRan).IsTrue();
+
+        return;
+
+        // Each level runs its action after the release, one level deeper than the level before.
+        void Level(int depth) => Transaction.RunVoid(() => TransactionInternal.AfterReleaseImpl(() =>
+        {
+            if (depth < TransactionInternal.AfterReleaseDepthLimit - 1)
+            {
+                Level(depth + 1);
+
+                return;
+            }
+
+            Transaction.RunVoid(() => AddAnActionThatNoReleaseTook(() =>
+            {
+                try
+                {
+                    Transaction.RunVoid(() => transactionRan = true);
+                }
+                catch (Exception e)
+                {
+                    thrown = e;
+                }
+            }));
+        }));
+    }
+
+    // Adds the action while a different thread holds the lock, as PostWhenFree does after a failed
+    // try. Where this thread holds the lock, its next release takes the action. Otherwise, the
+    // other thread frees the lock with a plain Monitor.Exit, which takes no action. Thus, the
+    // action waits for the next release that takes the actions, as after a lost race.
+    private static void AddAnActionThatNoReleaseTook(Action action)
+    {
+        object transactionLock =
+            typeof(TransactionInternal)
+                .GetField(name: "TransactionLock", bindingAttr: BindingFlags.NonPublic | BindingFlags.Static)
+                ?.GetValue(null)
+            ?? throw new InvalidOperationException("SodaFlow.Core has no TransactionLock field.");
+
+        if (Monitor.IsEntered(transactionLock))
+        {
+            Add();
+
+            return;
+        }
+
+        Thread holder = new(() =>
+        {
+            Monitor.Enter(transactionLock);
+
+            try
+            {
+                Add();
+            }
+            finally
+            {
+                Monitor.Exit(transactionLock);
+            }
+        }) { IsBackground = true };
+
+        holder.Start();
+        _ = holder.Join(TimeSpan.FromSeconds(10));
+
+        return;
+
+        // On a thread that does not hold the lock, thus the second try of PostWhenFree fails.
+        void Add()
+        {
+            Thread adder = new(() => TransactionInternal.PostWhenFree(action)) { IsBackground = true };
+            adder.Start();
+            _ = adder.Join(TimeSpan.FromSeconds(10));
+        }
     }
 
     // Spins until the condition is true. The spin yields the processor after some rounds, thus it

@@ -94,9 +94,11 @@ internal sealed class TransactionInternal
     // SodaFlow.Transaction class give the guarantee and its results.
     private static readonly object TransactionLock = new();
 
-    // Each change replaces the array, and no change writes into it. RunStartHooks reads the field
-    // one time and runs that array. Thus, a hook that adds or removes a hook changes the next
-    // transaction, and not the current run. Each write holds TransactionLock.
+    // Each change replaces the array with a compare-exchange, and no change writes into it.
+    // RunStartHooks reads the field one time and runs that array. Thus, a hook that adds or
+    // removes a hook changes the next transaction, and not the current run. An add takes no lock,
+    // thus it frees no lock and runs no action of PostWhenFree. A removal takes TransactionLock,
+    // thus it waits for a run of the hooks on a different thread. See StartHookRegistration.
     private static Action[] onStartHooks = [];
 
     // The actions that AfterReleaseImpl holds until the lock is free. Only the thread that holds
@@ -120,6 +122,9 @@ internal sealed class TransactionInternal
     // The actions that wait for the lock to be free, the last added first. See PostWhenFree. Each
     // add and each take is an atomic exchange, thus this needs no lock.
     private static WhenFreeNode? whenFree;
+
+    // True on this thread while it runs the actions of PostWhenFree that it took. See RunWhenFree.
+    [ThreadStatic] private static bool runningWhenFree;
 
     // The number of threads that are in an after-release run. A new root transaction reads the
     // thread-static depth only where this is not zero. Thus, the usual transaction reads one static
@@ -399,7 +404,7 @@ internal sealed class TransactionInternal
 
         if (whenFreeActions != null)
         {
-            exception = RunAfterRelease(actions: whenFreeActions, cause: exception);
+            exception = RunWhenFree(actions: whenFreeActions, cause: exception);
         }
 
         if (exception != null)
@@ -495,7 +500,7 @@ internal sealed class TransactionInternal
 
         if (whenFreeActions != null)
         {
-            exception = RunAfterRelease(actions: whenFreeActions, cause: exception);
+            exception = RunWhenFree(actions: whenFreeActions, cause: exception);
         }
 
         if (exception != null)
@@ -536,11 +541,21 @@ internal sealed class TransactionInternal
     ///     </para>
     ///     <para>
     ///         Each thread that frees the lock takes the actions that wait, and runs
-    ///         them. The release of a root transaction reads one static field when no
-    ///         action waits. A throw from an action does not stop the actions after
-    ///         it. It comes out of the call that freed the lock, after the exception of
-    ///         that transaction. A throw from an action after the release does the
-    ///         same.
+    ///         them in the sequence of their adds. That sequence holds among the
+    ///         actions that one release takes, and not across two releases. When no
+    ///         action waits, the release of a root transaction pays a full fence and
+    ///         the read of one static field. A throw from an action does not stop the
+    ///         actions after it. It comes out of the call that freed the lock, after
+    ///         the exception of that transaction. A throw from an action after the
+    ///         release does the same.
+    ///     </para>
+    ///     <para>
+    ///         The actions came from different threads. Thus, the first run of them on a thread
+    ///         starts at depth zero of the actions after the release. It does not start at the
+    ///         depth of that thread. An action can free the lock again, as an action that runs a
+    ///         transaction does. That release takes the actions that wait then, and runs them
+    ///         inside the action. That nested run counts up from the depth of the first run. Thus,
+    ///         <see cref="AfterReleaseDepthLimit" /> bounds the recursion.
     ///     </para>
     /// </remarks>
     /// <param name="action">The action to run when the lock is free.</param>
@@ -576,7 +591,8 @@ internal sealed class TransactionInternal
     }
 
     // Frees one hold of the lock. Where the lock is then free and actions wait for that, this takes
-    // them and answers with them, the first added first. The caller runs them.
+    // them and answers with them, the first added first. That sequence holds among the actions of
+    // one take. The caller runs them with RunWhenFree.
     private static List<Action>? ExitTheLock()
     {
         Monitor.Exit(TransactionLock);
@@ -585,7 +601,8 @@ internal sealed class TransactionInternal
         // must see the action when that thread found the lock held. Thus, the read must come after
         // the release. Monitor.Exit only orders the writes before it. A processor, also on x64, can
         // then do this read before the write of the release. This full fence keeps the order of
-        // the release and the read.
+        // the release and the read. No test on x64 finds the removal of this fence. Only a
+        // processor with a weaker memory order, such as ARM64, can show the lost action.
         Interlocked.MemoryBarrier();
 
         if (Volatile.Read(ref whenFree) == null || Monitor.IsEntered(TransactionLock))
@@ -614,11 +631,39 @@ internal sealed class TransactionInternal
             return;
         }
 
-        Exception? exception = RunAfterRelease(actions: actions, cause: null);
+        Exception? exception = RunWhenFree(actions: actions, cause: null);
 
         if (exception != null)
         {
             ExceptionDispatchInfo.Capture(exception).Throw();
+        }
+    }
+
+    // Runs the actions that ExitTheLock took, and answers with the exception to throw, as
+    // RunAfterRelease does. The actions came from different threads, and do not continue a chain
+    // of actions after the release on this thread. Thus, the first run on this thread starts at
+    // depth zero. Otherwise, a thread near the depth limit fails a transaction of an action that a
+    // different thread gave. A nested run keeps the depth that the first run counted up to. Thus,
+    // the depth limit still bounds the recursion.
+    private static Exception? RunWhenFree(List<Action> actions, Exception? cause)
+    {
+        if (runningWhenFree)
+        {
+            return RunAfterRelease(actions: actions, cause: cause);
+        }
+
+        int depth = afterReleaseDepth;
+        afterReleaseDepth = 0;
+        runningWhenFree = true;
+
+        try
+        {
+            return RunAfterRelease(actions: actions, cause: cause);
+        }
+        finally
+        {
+            runningWhenFree = false;
+            afterReleaseDepth = depth;
         }
     }
 
@@ -728,26 +773,30 @@ internal sealed class TransactionInternal
         }
     }
 
+    // An add takes no lock. A release of the lock here runs the actions of PostWhenFree. A throw
+    // from one of them then leaves this call after the add. The caller then gets no registration,
+    // and the hook stays. A transaction that runs the hooks now keeps its array, thus the hook runs
+    // from the next transaction.
     internal static IDisposable OnStartImpl(Action action)
     {
-        Monitor.Enter(TransactionLock);
+        Action[] hooks = Volatile.Read(ref onStartHooks);
 
-        try
+        while (true)
         {
-            onStartHooks = [.. onStartHooks, action];
-        }
-        finally
-        {
-            // An action of PostWhenFree can wait for this release.
-            RunNow(ExitTheLock());
-        }
+            Action[] found = Interlocked.CompareExchange(location1: ref onStartHooks, value: [.. hooks, action], comparand: hooks);
 
-        return new StartHookRegistration(action);
+            if (ReferenceEquals(objA: found, objB: hooks))
+            {
+                return new StartHookRegistration(action);
+            }
+
+            hooks = found;
+        }
     }
 
     private static void RunStartHooks(TransactionInternal transaction)
     {
-        Action[] hooks = onStartHooks;
+        Action[] hooks = Volatile.Read(ref onStartHooks);
 
         if (hooks.Length > 0)
         {
@@ -758,9 +807,10 @@ internal sealed class TransactionInternal
 
                 // The array from the start of the run. A hook that adds a hook replaces the field,
                 // and the new hook runs from the next transaction. A hook that removes a hook does
-                // the same, thus each hook of this array runs one time here. No other thread can
-                // write the field here, because each write takes the transaction lock and this
-                // thread holds it.
+                // the same, thus each hook of this array runs one time here. An add on a different
+                // thread can replace the field here, and its hook runs from the next transaction.
+                // A removal on a different thread takes the transaction lock, thus it waits for
+                // this run.
                 foreach (Action hook in hooks)
                 {
                     hook();
@@ -1693,6 +1743,11 @@ internal sealed class TransactionInternal
         // Null after the disposal that removed the hook.
         private Action? hook = hook;
 
+        // The removal takes the lock. Thus, it waits for a run of the hooks on a different thread.
+        // After the disposal, the hook runs in no transaction, except in one of this thread. An add
+        // takes no lock, thus the removal also replaces the array with a compare-exchange. The hook
+        // is out of the array before the release. A throw from an action of PostWhenFree at the
+        // release then leaves no hook behind.
         public void Dispose()
         {
             Monitor.Enter(TransactionLock);
@@ -1706,30 +1761,47 @@ internal sealed class TransactionInternal
 
                 this.hook = null;
 
-                int index = Array.IndexOf(array: onStartHooks, value: removed);
-                Action[] hooks = new Action[onStartHooks.Length - 1];
+                Action[] hooks = Volatile.Read(ref onStartHooks);
 
-                Array.Copy(
-                    sourceArray: onStartHooks,
-                    sourceIndex: 0,
-                    destinationArray: hooks,
-                    destinationIndex: 0,
-                    length: index);
+                while (true)
+                {
+                    Action[] found = Interlocked.CompareExchange(location1: ref onStartHooks, value: Without(hooks: hooks, removed: removed), comparand: hooks);
 
-                Array.Copy(
-                    sourceArray: onStartHooks,
-                    sourceIndex: index + 1,
-                    destinationArray: hooks,
-                    destinationIndex: index,
-                    length: hooks.Length - index);
+                    if (ReferenceEquals(objA: found, objB: hooks))
+                    {
+                        break;
+                    }
 
-                onStartHooks = hooks;
+                    hooks = found;
+                }
             }
             finally
             {
                 // An action of PostWhenFree can wait for this release.
                 RunNow(ExitTheLock());
             }
+        }
+
+        private static Action[] Without(Action[] hooks, Action removed)
+        {
+            int index = Array.IndexOf(array: hooks, value: removed);
+            Action[] remaining = new Action[hooks.Length - 1];
+
+            Array.Copy(
+                sourceArray: hooks,
+                sourceIndex: 0,
+                destinationArray: remaining,
+                destinationIndex: 0,
+                length: index);
+
+            Array.Copy(
+                sourceArray: hooks,
+                sourceIndex: index + 1,
+                destinationArray: remaining,
+                destinationIndex: index,
+                length: remaining.Length - index);
+
+            return remaining;
         }
     }
 
