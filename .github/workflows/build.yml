@@ -208,8 +208,8 @@ jobs:
       # branch of this run.
       #
       # GitHub runs the workflow file of the tagged commit. Thus, this step protects only a commit whose own
-      # file has this step. A branch from before 2026-12-08 that did not merge main since then does not have it,
-      # and a tag on such a branch publishes.
+      # file has this step. A branch from before 2026-12-08 that did not merge main since then does not have it.
+      # The environment of the publish job is the guard for a tag on such a branch.
       - name: Verify the tagged commit is on main or on a maintenance branch
         if: startsWith(github.ref, 'refs/tags/')
         shell: bash
@@ -525,6 +525,14 @@ jobs:
     if: startsWith(github.ref, 'refs/tags/')
     runs-on: windows-latest
     timeout-minutes: 20
+
+    # The guard that holds for each tagged commit, old or new. The environment has a required reviewer. Thus, a
+    # person approves each publish before this job starts. The trusted publishing policy on nuget.org names the
+    # environment, and the token of a job says which environment the job is in. Thus, the workflow file of an
+    # old commit, which does not name the environment, gets no key. GitHub makes an environment that does not
+    # exist, with no reviewer. Thus, the settings come before the first release from this file. See "The
+    # settings that guard a release" in CONTRIBUTING.md.
+    environment: release
 
     permissions:
       # Write, for the GitHub Release that the last step makes. Only this job has it: the workflow
