@@ -42,15 +42,19 @@ public sealed class DisposableGroupTests
         DisposableGroup group = new();
         CellSink<int> cell = Cell.CreateSink(1);
 
-        IOneWayBindableValue<int> value = group.Add(cell.ToOneWayImpl(scheduler: BindingScheduler.Immediate));
+        IOneWayBindableValue<int> built = cell.ToOneWayImpl(scheduler: BindingScheduler.Immediate);
+        IOneWayBindableValue<int> value = group.Add(built);
+        int raised = 0;
 
-        await Assert.That(value.Value).IsEqualTo(1);
-
-        group.Dispose();
+        // A binding attaches a handler. The value follows its cell while it has one.
+        value.PropertyChanged += (_, _) => raised++;
         cell.Send(2);
 
-        // The disposed value stops following its cell.
-        await Assert.That(value.Value).IsEqualTo(1);
+        group.Dispose();
+        cell.Send(3);
+
+        await Assert.That(value).IsSameReferenceAs(built);
+        await Assert.That(raised).IsEqualTo(1).Because("the disposed value stops following its cell");
     }
 
     [Test]
@@ -92,6 +96,39 @@ public sealed class DisposableGroupTests
         await Assert.That(disposed)
             .IsEquivalentTo(
                 expected: ["first", "added during the disposal", "second"],
+                ordering: CollectionOrdering.Matching);
+    }
+
+    // A disposal that waits for an add on a different thread. Dispose holds no lock while it
+    // disposes, thus that add does not wait, and it disposes its object at once.
+    [Test]
+    public async Task ADisposalThatWaitsForAnAddOnADifferentThreadDoesNotDeadlock()
+    {
+        List<string> disposed = [];
+        bool addReturned = false;
+        DisposableGroup group = new();
+
+        _ = group.Add(new Recorder(
+            name: "first",
+            disposed: disposed,
+            onDispose: () =>
+            {
+                // ReSharper disable once AccessToDisposedClosure - The add to the group during its disposal is what this test checks.
+                Thread adder = new(() => group.Add(new Recorder(name: "added by a different thread", disposed: disposed)))
+                {
+                    IsBackground = true
+                };
+
+                adder.Start();
+                addReturned = adder.Join(TimeSpan.FromSeconds(5));
+            }));
+
+        group.Dispose();
+
+        await Assert.That(addReturned).IsTrue().Because("the add of the different thread does not wait for the disposal");
+        await Assert.That(disposed)
+            .IsEquivalentTo(
+                expected: ["first", "added by a different thread"],
                 ordering: CollectionOrdering.Matching);
     }
 
@@ -149,8 +186,8 @@ public sealed class DisposableGroupTests
 
     // Threads add while a different thread disposes. Each object gets one disposal: from the group
     // when it got into the list, or from Add when it came after the disposal. In each round, the
-    // disposal waits until the adders made half of their adds. Thus, adds come before, during, and
-    // after the disposal. Many small rounds give the race many chances.
+    // disposal waits until the adders made half of their adds. Thus, adds come before and during the
+    // disposal, and in many rounds also after it. Many small rounds give the race many chances.
     [Test]
     public async Task AnAddOnADifferentThreadFromTheDisposalDisposesEachObjectOneTime()
     {
