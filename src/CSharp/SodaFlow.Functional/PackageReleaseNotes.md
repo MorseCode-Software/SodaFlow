@@ -1,8 +1,8 @@
 4.1.0
 
 Code that can fail with this version: a type outside this package that implements IMaybe or one of IEitherOfTwo
-through IEitherOfEight, and a build with warnings as errors that calls MatchAsyncVoid. The two paragraphs below say what
-each one sees, and what to change.
+through IEitherOfEight, and a build with warnings as errors that calls MatchAsyncVoid. The paragraphs on MatchVoidAsync
+and MatchAsyncVoid below say what each one sees, and what to change.
 
 Added: MatchVoidAsync on Maybe and on each Either, and on the interfaces IMaybe and IEitherOfTwo through
 IEitherOfEight. It does what MatchAsyncVoid did. The new name puts Async at the end, as on MatchAsync, MatchSomeAsync,
