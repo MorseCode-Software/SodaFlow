@@ -34,36 +34,36 @@
       },
       "SodaFlow": {
         "type": "Direct",
-        "requested": "[5.0.1, )",
-        "resolved": "5.0.1",
-        "contentHash": "CeQyU53++j6pKk3K/hN4mhpyRSX7vDBtPKl5vPrKK+NwIFsvHkNpcVjxmPNqggHTV6XfAa+s/emmaRTEd9yrzA==",
+        "requested": "[6.0.0, )",
+        "resolved": "6.0.0",
+        "contentHash": "EdczibrTD73UhSSaRdx+Zusu3FQKdl9nFWmalvGc63eoB48oQg4Ld5Ob34tzbqT++aB/nBvfrihGxmiZ5S03bA==",
         "dependencies": {
-          "SodaFlow.Core": "[5.0.0, 6.0.0)",
-          "SodaFlow.Functional": "[3.0.2, 4.0.0)",
+          "SodaFlow.Core": "[6.0.0, 7.0.0-0.0)",
+          "SodaFlow.Functional": "[4.0.0, 5.0.0-0.0)",
           "System.ValueTuple": "4.6.2"
         }
       },
       "SodaFlow.Bindable.ObjectModel": {
         "type": "Direct",
-        "requested": "[4.0.4, )",
-        "resolved": "4.0.4",
-        "contentHash": "wwfT+RK2/fOTp2k9Flcgk/EbuBeAI3ttV1H2f+KmoSMm99RiWLzbIs+i5TOqsoY8VQIscCgIfNKr7NNgJM+qsA==",
+        "requested": "[5.0.0, )",
+        "resolved": "5.0.0",
+        "contentHash": "YQx3G/Sn7cF9ohrldNYmKiekJddeG+2PgFv8FQoOF7S7HuAMPdnky/UiWtceKdiTFm+9itf//HzEfYWQYvK+ZA==",
         "dependencies": {
-          "SodaFlow": "[5.0.1, 6.0.0)",
-          "SodaFlow.Bindable.ObjectModel.Core": "[4.3.0, 5.0.0)",
-          "SodaFlow.Functional": "[3.0.2, 4.0.0)",
+          "SodaFlow": "[6.0.0, 7.0.0-0.0)",
+          "SodaFlow.Bindable.ObjectModel.Core": "[5.0.0, 6.0.0-0.0)",
+          "SodaFlow.Functional": "[4.0.0, 5.0.0-0.0)",
           "System.ValueTuple": "4.6.2"
         }
       },
       "SodaFlow.Collections": {
         "type": "Direct",
-        "requested": "[2.0.0, )",
-        "resolved": "2.0.0",
-        "contentHash": "ruQQXiSv524/XsPjA4SWA0yZWlEPmOiOLsE1cJu6Yb3IF/2PRDj+TqFEntk52vqNZT7Ixd55zj94ONgd2UFH0A==",
+        "requested": "[3.0.0, )",
+        "resolved": "3.0.0",
+        "contentHash": "zoovvz13EYFlJHkpchhgKzX4zN6BmmsdN6lUUL/Eu7Mp+RbMRdpqLsLyAyi3AHWgWUeBzjhrqYZ/F6h8wLHnrg==",
         "dependencies": {
-          "SodaFlow": "[5.0.0, 6.0.0)",
-          "SodaFlow.Collections.Core": "[2.0.0, 3.0.0)",
-          "SodaFlow.Functional": "[3.0.1, 4.0.0)",
+          "SodaFlow": "[6.0.0, 7.0.0-0.0)",
+          "SodaFlow.Collections.Core": "[3.0.0, 4.0.0-0.0)",
+          "SodaFlow.Functional": "[4.0.0, 5.0.0-0.0)",
           "System.ValueTuple": "4.6.2"
         }
       },
@@ -197,34 +197,34 @@
       },
       "SodaFlow.Bindable.ObjectModel.Core": {
         "type": "Transitive",
-        "resolved": "4.3.0",
-        "contentHash": "EDZCz3ZXK8BZ4Opn5RM6cB1A9n8TgSfIiVEbzZRKYZJHAFy4r5aNYEy/R+N6G2d3iG1MQo9vavQugl/0pn2t4g==",
+        "resolved": "5.0.0",
+        "contentHash": "7oM/TtDRKivMPNSJ3AuE/MZSGzE8XC7KSUVNV0Tr6XcDsYbvdm0TyBJMq0N8NafUPaLYbyZaOQJpa7c5tLtRpw==",
         "dependencies": {
-          "SodaFlow.Core": "[5.0.0, 6.0.0)",
+          "SodaFlow.Core": "[6.0.0, 7.0.0-0.0)",
           "System.ValueTuple": "4.6.2"
         }
       },
       "SodaFlow.Collections.Core": {
         "type": "Transitive",
-        "resolved": "2.0.0",
-        "contentHash": "JM4UR2x8Bhmla0eacvkk80agQiKyibTPstNDhtfWxwXWhumxgmqj1afUhI5xc6zP/51pLS1mX9MEPCYqYkOJyg==",
+        "resolved": "3.0.0",
+        "contentHash": "AmNxL6reZujfiimTSJR3BWkhmG4HuxRUUgdq0Whzn59drWAJYCYR6Bw01W7Ux7hHG/cxbPirg3PfHOnFy03Vfw==",
         "dependencies": {
-          "SodaFlow.Core": "[5.0.0, 6.0.0)",
+          "SodaFlow.Core": "[6.0.0, 7.0.0-0.0)",
           "System.ValueTuple": "4.6.2"
         }
       },
       "SodaFlow.Core": {
         "type": "Transitive",
-        "resolved": "5.0.0",
-        "contentHash": "LSJtWDGie+NbVqOzY/s9PxiNO3d5hAFgiFqne2I6dYOHH/9zcKd0oVZtlobkQBU1lh7eFB5Qz1pzJHiG7ERlug==",
+        "resolved": "6.0.0",
+        "contentHash": "i8gAbQwCPd0hPnqpFzpGXWhJoEbeTjjyNX6zCQo93ClirDB8AgIPvO3ZdXLsXq3NqXzxbmY14MhhKZXp7Ayyyw==",
         "dependencies": {
           "System.ValueTuple": "4.6.2"
         }
       },
       "SodaFlow.Functional": {
         "type": "Transitive",
-        "resolved": "3.0.2",
-        "contentHash": "KPwRRnnxRodPjPoFXqQ395cym2Je9WT4A907inTAWUIoJaefZaSDNPjadc+74XOi8kLBvBrxOFt5rxbEsgsa7w=="
+        "resolved": "4.0.0",
+        "contentHash": "q0Qtf1XmzQ4ZZi+SfWXh4fgN4Ft/DqvaNl8vMlcWOBYTCo/Sa4ca8NkeGYG1anI1clywrVdrTyjIEjPZXxuIkg=="
       },
       "System.CodeDom": {
         "type": "Transitive",

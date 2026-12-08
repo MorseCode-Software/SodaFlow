@@ -41,7 +41,7 @@ SodaFlowSource=Release dotnet run -c Release --project src/CSharp/SodaFlow.Bench
 ```
 
 Each benchmark process writes a line that names the copy it loaded, such as
-`// SodaFlowSource: Release, SodaFlow.Core 5.0.0+a369c146…`, so the log shows that the inner build used the copy the
+`// SodaFlowSource: Release, SodaFlow.Core 6.0.0+b035191b…`, so the log shows that the inner build used the copy the
 run asked for. Each copy has its own lock file: `packages.lock.json` for the projects and `packages.release.lock.json`
 for the packages.
 
@@ -83,8 +83,10 @@ work:
 Intel Core i7-9700, Windows 11, .NET 10.0.15, BenchmarkDotNet 0.15.8, out of process, measured on 2026-11-20. No other
 build, test, or benchmark ran on the machine during the two runs.
 
-- **Release** is the last tag of each package: SodaFlow 5.0.1, SodaFlow.Core 5.0.0, SodaFlow.Collections 2.0.0 (core
-  2.0.0), and SodaFlow.Bindable.ObjectModel 4.0.4 (core 4.3.0), as `packages.release.lock.json` records.
+- **Release** was the last tag of each package on that date: SodaFlow 5.0.1, SodaFlow.Core 5.0.0, SodaFlow.Collections
+  2.0.0 (core 2.0.0), and SodaFlow.Bindable.ObjectModel 4.0.4 (core 4.3.0). The project now pins the 6.0 release
+  (SodaFlow 6.0.0, SodaFlow.Collections 3.0.0, SodaFlow.Bindable.ObjectModel 5.0.0), so a new run compares `main`
+  with 6.0. These results compare 5.x with `main` as it was on that date, before the 6.0 release.
 - **Main** is `origin/main` at `f0de695`, the merge of #251, with no local change.
 
 Times are medians. Allocation is per operation. A ratio is main divided by the release, so a lower ratio is a larger
