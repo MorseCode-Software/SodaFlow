@@ -466,7 +466,8 @@ the streams that came. The timing is the switch's: a new list takes effect when 
 commits, so a row that leaves still gives its firing of that transaction and a row that arrives
 gives none. When two rows fire in one transaction, the row earlier in the list wins, as with
 `OrElse`. The selector runs for each row of each new list, inside that transaction, so give it the
-stream the row already holds rather than building one there.
+stream the row already holds rather than building one there. It also runs for each row each time
+the merge links again after it had no listener, and a throw there comes out of the `Listen` call.
 
 Measured on .NET 10, with a page of rows sorted by score, each row with a stream sink of its own,
 bytes allocated beyond what the collection itself allocates:
@@ -479,8 +480,9 @@ bytes allocated beyond what the collection itself allocates:
 
 A live merge holds about 80 bytes a row more than the switch does, for the table that keeps each
 link and its position. What is left of the cost of a row that leaves or comes is one array of the
-rows' keep-alive sets, rebuilt when a set comes or goes. Rows whose streams come from one shared
-root share one set, and that array then does not change.
+roots of the rows' streams, which keep the merge's listeners alive. The merge builds that array
+again when a root comes or goes. Rows whose streams come from one shared root share it, and the
+array then does not change.
 
 F# has `mergeStreams`.
 

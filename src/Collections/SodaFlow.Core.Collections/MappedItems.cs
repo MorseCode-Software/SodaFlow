@@ -87,7 +87,9 @@ public sealed class MappedItems<TResult> : IDisposable
     ///         the transaction of that list, as the select of the switch does. Thus,
     ///         give the stream that the object holds, and do not build a stream in it.
     ///         A throw fails that transaction, and the merge keeps the list from
-    ///         before.
+    ///         before. The selector also runs for each object of the list each time
+    ///         the merge links again after it had no listener. A throw there comes out
+    ///         of the call to <c>Listen</c>.
     ///     </para>
     ///     <para>
     ///         Each call gives a new merge. The merge follows <see cref="Items" />,
