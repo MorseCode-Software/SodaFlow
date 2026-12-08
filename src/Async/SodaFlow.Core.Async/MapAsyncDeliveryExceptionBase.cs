@@ -25,13 +25,13 @@ namespace SodaFlow.Async;
 ///         its inner exception.
 ///     </para>
 ///     <para>
-///         A strategy that throws while the pipeline ends an item, or that gives a
-///         list of items to start that the pipeline refuses, stops the send in the
-///         same manner. The pipeline then sends this exception with a message that
-///         names the strategy, and <see cref="Exception.InnerException" /> is the
-///         exception of the strategy. Where the strategy fails in OnCompleted or
-///         after it, the Task of an Execute call for that item fails with this
-///         exception, because the strategy made no decision about the outcome.
+///         A failure of the strategy stops the send in the same manner. The strategy
+///         throws while the pipeline ends an item, or gives a list of items to start
+///         that the pipeline refuses. The pipeline then sends this exception with a
+///         message that names the strategy, and <see cref="Exception.InnerException" />
+///         is the exception of the strategy. Where the strategy fails in OnCompleted or
+///         after it, the strategy makes no decision about the outcome. Thus, the Task
+///         of an Execute call for that item fails with this exception.
 ///     </para>
 ///     <para>
 ///         Each language package derives one sealed type from this base, with the

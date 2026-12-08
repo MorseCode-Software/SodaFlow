@@ -78,8 +78,8 @@ public sealed class MapAsyncStrategyFailureTests
         await Assert.That(pipeline.Unhandled).IsEmpty();
     }
 
-    // OnCanceled throws one time. The report names the strategy. The item ended by a cancellation,
-    // thus the Task of Execute is canceled, as for each other cancellation.
+    // OnCanceled throws one time. The report names the strategy. A cancellation ended the item, thus
+    // the pipeline cancels the Task of Execute, as for each other cancellation.
     [Test]
     public async Task AnOnCanceledThatThrowsOneTimeReportsTheStrategyAndCancelsTheExecuteTask()
     {
