@@ -88,7 +88,8 @@ internal static class Program
             (Name: "MapAsync with the Queue strategy", Check: MapAsyncQueue),
             (Name: "MapAsync with the QueuePerGroup strategy", Check: MapAsyncQueuePerGroup),
             (Name: "MapAsync with the SwitchLatest strategy", Check: MapAsyncSwitchLatest),
-            (Name: "bindable values and a bindable action", Check: Bindables)
+            (Name: "bindable values and a bindable action", Check: Bindables),
+            (Name: "an upcast through each interface", Check: Upcasts)
         ];
 
         return checks.Count(static check => !Passes(name: check.Name, check: check.Check));
@@ -370,6 +371,48 @@ internal static class Program
 
     // The immediate scheduler applies each change on the thread that makes it, thus each read here
     // sees the change before it.
+    // An upcast is a call of a generic method through an interface. The compiler must make its
+    // code for each type of value. The value of a reference type gets a map. Each other value
+    // gets the same object.
+    private static bool Upcasts()
+    {
+        CellSink<string> textCellSink = Cell.CreateSink("a");
+        StreamSink<string> textStreamSink = Stream.CreateSink<string>();
+        BehaviorSink<string> textBehaviorSink = Behavior.CreateSink("a");
+        Cell<object> objectCell = textCellSink.Upcast<object>();
+        Stream<object> objectStream = textStreamSink.Upcast<object>();
+        Behavior<object> objectBehavior = textBehaviorSink.Upcast<object>();
+        List<object> fired = [];
+
+        using (objectStream.Listen(fired.Add))
+        {
+            textCellSink.Send("b");
+            textStreamSink.Send("c");
+            textBehaviorSink.Send("d");
+        }
+
+        return Equals(objA: objectCell.Sample(), objB: "b")
+            && fired.SequenceEqual(["c"])
+            && Equals(objA: objectBehavior.Sample(), objB: "d")
+            && UpcastsToTheSameObject(1)
+            && UpcastsToTheSameObject(new KeyValuePair<int, string>(key: 2, value: "two"))
+            && UpcastsToTheSameObject<int?>(3);
+    }
+
+    private static bool UpcastsToTheSameObject<T>(T value)
+    {
+        Cell<T> cell = Cell.Constant(value);
+        Stream<T> stream = Stream.Never<T>();
+        Behavior<T> behavior = Behavior.Constant(value);
+        ICell<T> cellAsInterface = cell;
+        IStream<T> streamAsInterface = stream;
+        IBehavior<T> behaviorAsInterface = behavior;
+
+        return ReferenceEquals(objA: cellAsInterface.Upcast(), objB: cell)
+            && ReferenceEquals(objA: streamAsInterface.Upcast(), objB: stream)
+            && ReferenceEquals(objA: behaviorAsInterface.Upcast(), objB: behavior);
+    }
+
     private static bool Bindables()
     {
         CellSink<int> number = Cell.CreateSink(initialValue: 1);

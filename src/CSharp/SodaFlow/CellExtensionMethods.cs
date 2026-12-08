@@ -204,7 +204,8 @@ public static class CellExtensionMethods
     ///     <paramref name="cell" /> is not a <see cref="Cell{T}" /> of SodaFlow.
     /// </exception>
     /// <remarks>
-    ///     An upcast costs what a map costs, because it is a map.
+    ///     An upcast to a base type costs what a map costs, because it is a map.
+    ///     An upcast to the type itself gives the same object, and costs nothing.
     /// </remarks>
     public static Cell<TBase> Upcast<TBase>(this ICell<TBase> cell)
     {

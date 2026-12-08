@@ -103,7 +103,9 @@ public class Cell<T> : Behavior<T>, ICell<T>, IUpcastCell
             state: (Self: this, F: f));
 
     // ICell<TBase> lets a caller give this cell only if TBase is a base type of T.
-    Cell<TBase> IUpcastCell.UpcastCell<TBase>() => this.MapImpl(UpcastInternal.As<T, TBase>);
+    // An upcast to the type itself gives this cell, and makes no map.
+    Cell<TBase> IUpcastCell.UpcastCell<TBase>() =>
+        this as Cell<TBase> ?? this.MapImpl(UpcastInternal.As<T, TBase>);
 
     internal Cell<TResult> LiftImpl<T2, TResult>(
         Cell<T2> b2,

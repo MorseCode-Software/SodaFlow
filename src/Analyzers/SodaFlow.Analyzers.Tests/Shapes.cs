@@ -91,6 +91,10 @@ public static class Shapes
     public static Cell<string> UpcastOfAPlainCellSample() =>
         Cell.Loop<string>().WithoutCaptures(_ => { object x = Cell.Constant("a").Upcast<object>().Sample(); return Cell.Constant(x.ToString() ?? ""); });
 
+    // S15828. The block sends a linked cell into the sink of its hold, and then samples Upcast of the hold. Upcast gives the value of the hold, which is the initial value. Thus, a close with it is not a cycle. This is S3944 with Upcast in place of Calm.
+    public static Cell<int> UpcastOfAHoldOfTheBlockSampledAfterASend() =>
+        Cell.Loop<int>().WithoutCaptures(l => { StreamSink<Cell<int>> s = Stream.CreateSink<Cell<int>>(); Cell<Cell<int>> h = s.Hold(Plain); s.Send(l.Map(v => v)); return h.Upcast<Cell<int>>().Sample(); });
+
     // S5. Read through SwitchC on a looped cell of cells.
     public static Cell<Cell<int>> SwitchCSample() =>
         Cell.Loop<Cell<int>>().WithoutCaptures(l => { int x = l.SwitchC().Sample(); return Cell.Constant(Cell.Constant(x)); });

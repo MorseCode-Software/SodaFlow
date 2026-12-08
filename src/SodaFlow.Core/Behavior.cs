@@ -521,7 +521,9 @@ public class Behavior<T> : ISampleSource<T>, ILastAction, IStreamAction<T>, ISam
             state: (Self: this, F: f));
 
     // IBehavior<TBase> lets a caller give this behavior only if TBase is a base type of T.
-    Behavior<TBase> IUpcastBehavior.UpcastBehavior<TBase>() => this.MapImpl(UpcastInternal.As<T, TBase>);
+    // An upcast to the type itself gives this behavior, and makes no map.
+    Behavior<TBase> IUpcastBehavior.UpcastBehavior<TBase>() =>
+        this as Behavior<TBase> ?? this.MapImpl(UpcastInternal.As<T, TBase>);
 
     private Behavior<TResult> Map<TResult>(TransactionInternal trans, Func<T, TResult> f) =>
         new(trans: trans, derivation: MapDerivation<T, TResult>.Create(trans: trans, source: this, f: f));

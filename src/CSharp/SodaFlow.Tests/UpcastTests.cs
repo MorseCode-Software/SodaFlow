@@ -32,16 +32,23 @@ public sealed class UpcastTests
     [Test]
     public async Task StreamUpcastFiresTheSameValuesAsTheBaseType()
     {
-        List<string> value = ["a"];
+        List<string> first = ["a"];
+        List<string> second = ["b"];
         StreamSink<List<string>> sinkStreamSink = Stream.CreateSink<List<string>>();
         Stream<IEnumerable<string>> upcastStream = sinkStreamSink.Upcast<IEnumerable<string>>();
         List<IEnumerable<string>> seen = [];
         using IListener listener = upcastStream.Listen(seen.Add);
 
-        sinkStreamSink.Send(value);
+        sinkStreamSink.Send(first);
+        sinkStreamSink.Send(second);
 
-        await Assert.That(seen).IsEquivalentTo(expected: new IEnumerable<string>[] { value }, ordering: CollectionOrdering.Matching);
-        await Assert.That(seen[0]).IsSameReferenceAs(value);
+        await Assert.That(seen)
+            .IsEquivalentTo(
+                expected: new IEnumerable<string>[] { first, second },
+                ordering: CollectionOrdering.Matching);
+
+        await Assert.That(seen[0]).IsSameReferenceAs(first);
+        await Assert.That(seen[1]).IsSameReferenceAs(second);
     }
 
     [Test]
@@ -117,14 +124,99 @@ public sealed class UpcastTests
         await Assert.That(behaviorException?.ParamName).IsEqualTo("behavior");
     }
 
+    // An upcast to the type itself gives the same object, and makes no map.
+    [Test]
+    public async Task UpcastToTheTypeItselfGivesTheSameObject()
+    {
+        Cell<string> cell = Cell.Constant("a");
+        Stream<string> stream = Stream.Never<string>();
+        Behavior<string> behavior = Behavior.Constant("a");
+        ICell<string> cellAsInterface = cell;
+        IStream<string> streamAsInterface = stream;
+        IBehavior<string> behaviorAsInterface = behavior;
+
+        await Assert.That(cellAsInterface.Upcast()).IsSameReferenceAs(cell);
+        await Assert.That(streamAsInterface.Upcast()).IsSameReferenceAs(stream);
+        await Assert.That(behaviorAsInterface.Upcast()).IsSameReferenceAs(behavior);
+    }
+
+    // The upcast of the placeholder of a loop reads the placeholder only after the loop closes.
+    // Thus, a loop can go through an upcast, and a sample of the upcast in the loop stays lazy.
+    [Test]
+    public async Task ALoopCanGoThroughAnUpcastOfThePlaceholder()
+    {
+        StreamSink<string> sink = Stream.CreateSink<string>();
+
+        (Cell<string> joined, LazySample<object> firstSample) =
+            Cell.Loop<string>()
+                .WithCaptures(l =>
+                {
+                    Cell<object> upcastCell = l.Upcast<object>();
+
+                    Cell<string> next =
+                        sink.Snapshot(cell: upcastCell, f: static (s, previous) => previous + s).Hold("a");
+
+                    return (Cell: next, Captures: upcastCell.SampleLazy());
+                });
+
+        sink.Send("b");
+        sink.Send("c");
+
+        await Assert.That(joined.Sample()).IsEqualTo("abc");
+        await Assert.That(Cell.ConstantLazy(firstSample).Sample()).IsEqualTo("a");
+    }
+
+    // The upcast of a cell from HoldLazy does not read the lazy value at the call. The transaction
+    // reads it one time, at its end.
+    [Test]
+    public async Task UpcastOfAHoldLazyCellDoesNotReadTheLazyValue()
+    {
+        int reads = 0;
+        int readsAtTheUpcast = -1;
+        StreamSink<string> sink = Stream.CreateSink<string>();
+
+        Cell<object> upcastCell = Transaction.Run(() =>
+        {
+            Cell<object> upcast =
+                sink.HoldLazy(
+                        LazySample.Defer(() =>
+                        {
+                            reads++;
+
+                            return "a";
+                        }))
+                    .Upcast<object>();
+
+            readsAtTheUpcast = reads;
+
+            return upcast;
+        });
+
+        await Assert.That(readsAtTheUpcast).IsEqualTo(0);
+        await Assert.That(upcastCell.Sample()).IsEqualTo("a");
+        await Assert.That(reads).IsEqualTo(1);
+    }
+
     [Test]
     public async Task UpcastOfAnotherImplementationThrowsArgumentException()
     {
-        ArgumentException? e =
+        ArgumentException? cellException =
             await Assert.That(static () => new OtherCell().Upcast<object>()).ThrowsExactly<ArgumentException>();
 
-        await Assert.That(e?.ParamName).IsEqualTo("cell");
+        ArgumentException? streamException =
+            await Assert.That(static () => new OtherStream().Upcast<object>()).ThrowsExactly<ArgumentException>();
+
+        ArgumentException? behaviorException =
+            await Assert.That(static () => new OtherBehavior().Upcast<object>()).ThrowsExactly<ArgumentException>();
+
+        await Assert.That(cellException?.ParamName).IsEqualTo("cell");
+        await Assert.That(streamException?.ParamName).IsEqualTo("stream");
+        await Assert.That(behaviorException?.ParamName).IsEqualTo("behavior");
     }
 
     private sealed class OtherCell : ICell<string>;
+
+    private sealed class OtherStream : IStream<string>;
+
+    private sealed class OtherBehavior : IBehavior<string>;
 }

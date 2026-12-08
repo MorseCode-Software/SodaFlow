@@ -438,7 +438,9 @@ public class Stream<T> : ILastAction, IStream<T>, IUpcastStream
     internal Stream<TResult> MapToImpl<TResult>(TResult value) => this.MapImpl(_ => value);
 
     // IStream<TBase> lets a caller give this stream only if TBase is a base type of T.
-    Stream<TBase> IUpcastStream.UpcastStream<TBase>() => this.MapImpl(UpcastInternal.As<T, TBase>);
+    // An upcast to the type itself gives this stream, and makes no map.
+    Stream<TBase> IUpcastStream.UpcastStream<TBase>() =>
+        this as Stream<TBase> ?? this.MapImpl(UpcastInternal.As<T, TBase>);
 
     internal Cell<T> HoldImpl(T initialValue) => new(stream: this, initialValue: initialValue);
 

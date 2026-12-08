@@ -5,9 +5,10 @@ Requires SodaFlow.Core 6.x and SodaFlow.Functional 4.x, which ship in the same r
 New: Upcast gives a cell, a stream, or a behavior as one of a base type of its values. For example,
 cell.Upcast<IReadOnlyList<IRow>>() on a Cell<List<Row>> gives a Cell<IReadOnlyList<IRow>>. It replaces a Map whose
 function only converts a value to its base type, and the compiler checks that the type is a base type. It works only for
-values of a reference type, because .NET has covariance only for those. It is a map, so it costs what a map costs. A
-null argument throws ArgumentNullException. The loop analyzers read an upcast as they read a map: a read of an upcast of
-a placeholder before the loop closes is SF1001, and a loop closed with one is SF1002.
+values of a reference type, because .NET has covariance only for those. To a base type, it is a map, so it costs what a
+map costs. To the type itself, it gives the same object and costs nothing. A null argument throws ArgumentNullException.
+The loop analyzers read an upcast as they read a map: a read of an upcast of a placeholder before the loop closes is
+SF1001, and a loop closed with one is SF1002.
 
 Changed: with SodaFlow.Functional in scope, Upcast<object>() on a cell gave the same cell, typed as object, from the
 Upcast<T> of SodaFlow.Functional. For a cell of values of a reference type, it now gives a new Cell<object> from the new
