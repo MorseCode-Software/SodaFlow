@@ -38,6 +38,7 @@ using System.IO.Compression;
 using System.Net;
 using System.Net.Http;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using System.Xml.Linq;
 
 var target = Argument("target", "Default");
@@ -282,9 +283,21 @@ Task("Pack")
             OutputDirectory = artifactsDirectory,
         });
 
+    var refused = new List<string>();
     foreach (var package in GetFiles($"{artifactsDirectory.Path}/*.nupkg").OrderBy(p => p.FullPath))
     {
         Information(package.GetFilename().FullPath);
+        refused.AddRange(
+            VersionsThatNuGetOrgRefuses(package).Select(version => $"  {package.GetFilename()}: {version}"));
+    }
+
+    // A push to a folder, as in a rehearsal, does not check the versions. nuget.org does, and refuses
+    // the push. Thus, this check finds it before a tag.
+    if (refused.Count > 0)
+    {
+        throw new Exception(
+            "nuget.org refuses a package whose nuspec has one of these versions:" + Environment.NewLine +
+            string.Join(Environment.NewLine, refused));
     }
 });
 
@@ -1191,6 +1204,55 @@ List<(string Id, string Version)> DependenciesOf(FilePath package) =>
         .Distinct()
         .ToList();
 
+// The versions in the nuspec of a package that nuget.org refuses: the version of the package, and each
+// bound of each dependency range. The rule is in ManifestValidator.cs of NuGet/NuGetGallery. A version
+// must be SemVer 2.0.0, or a version that NuGet 2.x clients can read. For NuGet, a SemVer 2.0.0 version
+// has build metadata, or a prerelease label with a dot. A NuGet 2.x version matches the expression
+// below, with its case ignored: its label starts with a letter. Thus, nuget.org refuses 7.0.0-0.
+List<string> VersionsThatNuGetOrgRefuses(FilePath package)
+{
+    var nuspec = NuspecOf(package);
+    var packageVersions = nuspec
+        .Descendants()
+        .Where(element =>
+            element.Name.LocalName == "version" && element.Parent?.Name.LocalName == "metadata")
+        .Select(element => element.Value.Trim());
+    var dependencyBounds = nuspec
+        .Descendants()
+        .Where(element => element.Name.LocalName == "dependency")
+        .SelectMany(element => (element.Attribute("version")?.Value ?? string.Empty)
+            .Trim()
+            .Trim('[', ']', '(', ')')
+            .Split(',')
+            .Select(bound => bound.Trim())
+            .Where(bound => bound.Length > 0));
+
+    return packageVersions
+        .Concat(dependencyBounds)
+        .Where(version => !IsVersionThatNuGetOrgAccepts(version))
+        .Distinct()
+        .ToList();
+}
+
+bool IsVersionThatNuGetOrgAccepts(string version)
+{
+    if (version.Contains('+'))
+    {
+        return true;
+    }
+
+    var dash = version.IndexOf('-');
+    if (dash >= 0 && version.Substring(dash + 1).Contains('.'))
+    {
+        return true;
+    }
+
+    return Regex.IsMatch(
+        version,
+        @"^\d+(\s*\.\s*\d+){0,3}(-[a-z][0-9a-z-]*)?$",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+}
+
 // The lowest version that a NuGet range accepts. A version with no brackets is the lowest version. A
 // range with no lowest version, or one that does not include it, has no one version to look for.
 string LowestVersionOf(string range)
@@ -1451,7 +1513,7 @@ string NuspecValue(XDocument nuspec, string name) =>
 string NotesSectionOf(FilePath notesFile, string version)
 {
     var lines = System.IO.File.ReadAllText(notesFile.FullPath).Replace("\r\n", "\n").Split('\n');
-    var isVersionLine = new System.Text.RegularExpressions.Regex(@"^[0-9]+\.[0-9]+\.[0-9]+[ \t]*$");
+    var isVersionLine = new Regex(@"^[0-9]+\.[0-9]+\.[0-9]+[ \t]*$");
 
     var start = Array.FindIndex(lines, line => line.TrimEnd() == version);
     if (start < 0)
