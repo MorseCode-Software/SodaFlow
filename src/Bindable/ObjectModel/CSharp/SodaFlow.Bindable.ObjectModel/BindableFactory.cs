@@ -75,89 +75,185 @@ public sealed class BindableFactory : IBindableFactory
     }
 
     /// <inheritdoc />
-    public IOneWayBindableValue<T> CreateOneWay<T>(Cell<T> cell) =>
-        cell.ToOneWayImpl(scheduler: this.bindingScheduler, comparer: null);
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="cell" /> is null.
+    /// </exception>
+    public IOneWayBindableValue<T> CreateOneWay<T>(Cell<T> cell)
+    {
+        ThrowHelper.ThrowIfNull(argument: cell, paramName: nameof(cell));
+
+        return cell.ToOneWayImpl(scheduler: this.bindingScheduler, comparer: null);
+    }
 
     /// <inheritdoc />
-    public IOneWayBindableValue<T> CreateOneWay<T>(Cell<T> cell, IEqualityComparer<T> comparer) =>
-        cell.ToOneWayImpl(scheduler: this.bindingScheduler, comparer: RequireComparer(comparer));
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="cell" /> or <paramref name="comparer" /> is null.
+    /// </exception>
+    public IOneWayBindableValue<T> CreateOneWay<T>(Cell<T> cell, IEqualityComparer<T> comparer)
+    {
+        ThrowHelper.ThrowIfNull(argument: cell, paramName: nameof(cell));
+        ThrowHelper.ThrowIfNull(argument: comparer, paramName: nameof(comparer));
+
+        return cell.ToOneWayImpl(scheduler: this.bindingScheduler, comparer: RequireComparer(comparer));
+    }
 
     /// <inheritdoc />
-    public ITwoWayBindableValue<T> CreateTwoWay<T>(Cell<T> cell, StreamSink<T> editsStreamSink) =>
-        cell.ToTwoWayImpl(
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="cell" /> or <paramref name="editsStreamSink" /> is null.
+    /// </exception>
+    public ITwoWayBindableValue<T> CreateTwoWay<T>(Cell<T> cell, StreamSink<T> editsStreamSink)
+    {
+        ThrowHelper.ThrowIfNull(argument: cell, paramName: nameof(cell));
+        ThrowHelper.ThrowIfNull(argument: editsStreamSink, paramName: nameof(editsStreamSink));
+
+        return cell.ToTwoWayImpl(
             editsStreamSink: editsStreamSink,
             scheduler: this.bindingScheduler,
             comparer: null,
             handleWriteFailure: this.handleWriteFailure);
+    }
 
     /// <inheritdoc />
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="cell" />, <paramref name="editsStreamSink" />, or
+    ///     <paramref name="comparer" /> is null.
+    /// </exception>
     public ITwoWayBindableValue<T> CreateTwoWay<T>(
         Cell<T> cell,
         StreamSink<T> editsStreamSink,
-        IEqualityComparer<T> comparer) =>
-        cell.ToTwoWayImpl(
+        IEqualityComparer<T> comparer)
+    {
+        ThrowHelper.ThrowIfNull(argument: cell, paramName: nameof(cell));
+        ThrowHelper.ThrowIfNull(argument: editsStreamSink, paramName: nameof(editsStreamSink));
+        ThrowHelper.ThrowIfNull(argument: comparer, paramName: nameof(comparer));
+
+        return cell.ToTwoWayImpl(
             editsStreamSink: editsStreamSink,
             scheduler: this.bindingScheduler,
             comparer: RequireComparer(comparer),
             handleWriteFailure: this.handleWriteFailure);
+    }
 
     /// <inheritdoc />
-    public ITwoWayBindableValue<T> CreateTwoWay<T>(CellSink<T> sink) =>
-        sink.ToTwoWayImpl(
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="sink" /> is null.
+    /// </exception>
+    public ITwoWayBindableValue<T> CreateTwoWay<T>(CellSink<T> sink)
+    {
+        ThrowHelper.ThrowIfNull(argument: sink, paramName: nameof(sink));
+
+        return sink.ToTwoWayImpl(
             scheduler: this.bindingScheduler,
             comparer: null,
             handleWriteFailure: this.handleWriteFailure);
+    }
 
     /// <inheritdoc />
-    public ITwoWayBindableValue<T> CreateTwoWay<T>(CellSink<T> sink, IEqualityComparer<T> comparer) =>
-        sink.ToTwoWayImpl(
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="sink" /> or <paramref name="comparer" /> is null.
+    /// </exception>
+    public ITwoWayBindableValue<T> CreateTwoWay<T>(CellSink<T> sink, IEqualityComparer<T> comparer)
+    {
+        ThrowHelper.ThrowIfNull(argument: sink, paramName: nameof(sink));
+        ThrowHelper.ThrowIfNull(argument: comparer, paramName: nameof(comparer));
+
+        return sink.ToTwoWayImpl(
             scheduler: this.bindingScheduler,
             comparer: RequireComparer(comparer),
             handleWriteFailure: this.handleWriteFailure);
+    }
 
     /// <inheritdoc />
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="firingsStreamSink" /> is null.
+    /// </exception>
     public IBindableAction<T> CreateBindableAction<T>(StreamSink<T> firingsStreamSink)
-        where T : notnull =>
-        this.CreateGenericBindableAction(firingsStreamSink: firingsStreamSink, isEnabledCell: null);
+        where T : notnull
+    {
+        ThrowHelper.ThrowIfNull(argument: firingsStreamSink, paramName: nameof(firingsStreamSink));
+
+        return this.CreateGenericBindableAction(firingsStreamSink: firingsStreamSink, isEnabledCell: null);
+    }
 
     /// <inheritdoc />
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="firingsStreamSink" /> or <paramref name="isEnabledCell" />
+    ///     is null.
+    /// </exception>
     public IBindableAction<T> CreateBindableAction<T>(StreamSink<T> firingsStreamSink, Cell<bool> isEnabledCell)
-        where T : notnull =>
-        this.CreateGenericBindableAction(
+        where T : notnull
+    {
+        ThrowHelper.ThrowIfNull(argument: firingsStreamSink, paramName: nameof(firingsStreamSink));
+        ThrowHelper.ThrowIfNull(argument: isEnabledCell, paramName: nameof(isEnabledCell));
+
+        return this.CreateGenericBindableAction(
             firingsStreamSink: firingsStreamSink,
             isEnabledCell: RequireIsEnabledCell(isEnabledCell));
+    }
 
     /// <inheritdoc />
-    public IBindableAction CreateBindableAction(StreamSink<Unit> firingsStreamSink) =>
-        new BindableActions.BindableAction(
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="firingsStreamSink" /> is null.
+    /// </exception>
+    public IBindableAction CreateBindableAction(StreamSink<Unit> firingsStreamSink)
+    {
+        ThrowHelper.ThrowIfNull(argument: firingsStreamSink, paramName: nameof(firingsStreamSink));
+
+        return new BindableActions.BindableAction(
             firingsStreamSink: firingsStreamSink,
             isEnabledCell: null,
             scheduler: this.bindingScheduler);
+    }
 
     /// <inheritdoc />
-    public IBindableAction CreateBindableAction(StreamSink<Unit> firingsStreamSink, Cell<bool> isEnabledCell) =>
-        new BindableActions.BindableAction(
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="firingsStreamSink" /> or <paramref name="isEnabledCell" />
+    ///     is null.
+    /// </exception>
+    public IBindableAction CreateBindableAction(StreamSink<Unit> firingsStreamSink, Cell<bool> isEnabledCell)
+    {
+        ThrowHelper.ThrowIfNull(argument: firingsStreamSink, paramName: nameof(firingsStreamSink));
+        ThrowHelper.ThrowIfNull(argument: isEnabledCell, paramName: nameof(isEnabledCell));
+
+        return new BindableActions.BindableAction(
             firingsStreamSink: firingsStreamSink,
             isEnabledCell: RequireIsEnabledCell(isEnabledCell),
             scheduler: this.bindingScheduler);
+    }
 
     /// <inheritdoc />
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="firingsStreamSink" /> is null.
+    /// </exception>
     public IBindableAction<Maybe<T>> CreateBindableAction<T>(StreamSink<Maybe<T>> firingsStreamSink)
-        where T : notnull =>
-        new BindableActions.BindableMaybeAction<T>(
+        where T : notnull
+    {
+        ThrowHelper.ThrowIfNull(argument: firingsStreamSink, paramName: nameof(firingsStreamSink));
+
+        return new BindableActions.BindableMaybeAction<T>(
             firingsStreamSink: firingsStreamSink,
             isEnabledCell: null,
             scheduler: this.bindingScheduler);
+    }
 
     /// <inheritdoc />
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="firingsStreamSink" /> or <paramref name="isEnabledCell" />
+    ///     is null.
+    /// </exception>
     public IBindableAction<Maybe<T>> CreateBindableAction<T>(
         StreamSink<Maybe<T>> firingsStreamSink,
         Cell<bool> isEnabledCell)
-        where T : notnull =>
-        new BindableActions.BindableMaybeAction<T>(
+        where T : notnull
+    {
+        ThrowHelper.ThrowIfNull(argument: firingsStreamSink, paramName: nameof(firingsStreamSink));
+        ThrowHelper.ThrowIfNull(argument: isEnabledCell, paramName: nameof(isEnabledCell));
+
+        return new BindableActions.BindableMaybeAction<T>(
             firingsStreamSink: firingsStreamSink,
             isEnabledCell: RequireIsEnabledCell(isEnabledCell),
             scheduler: this.bindingScheduler);
+    }
 
     // The two generic members of CreateBindableAction come here. A null cell makes a command that is
     // always available, as the member without a cell requires.

@@ -1,3 +1,12 @@
+6.1.0
+
+Requires SodaFlow.Async.Core 6.x, SodaFlow 6.x, and SodaFlow.Functional 4.x, which ship in the same release.
+
+Changed: each public member throws ArgumentNullException at the call when a reference argument that must not be null
+is null, and the exception names that argument. Most members did this already. Two did not: the MapAsync overload with
+an inputConverter kept a null converter, and AsyncConcurrencyStrategy.QueuePerGroup<TInput>().Create kept a null
+getGroup. Each failed later, at the first input. Code that gives no null argument runs as before.
+
 6.0.0
 
 Requires SodaFlow.Async.Core 6.x, SodaFlow 6.x, and SodaFlow.Functional 4.x, which ship in the same release.
