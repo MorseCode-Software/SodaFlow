@@ -1,11 +1,14 @@
 // The check that each public member of a wrapper package throws ArgumentNullException at the call
 // for a null reference argument. The test project of each C# wrapper package links this file.
 //
-// For each public method and constructor, and for each parameter that must not be null, the check
-// calls the member with null for that parameter and a value for each other parameter. The member
-// must throw ArgumentNullException that names the parameter. A parameter must not be null if its
-// type is a reference type, it is not a type parameter, and the nullable annotations do not
-// permit null.
+// The check looks at each public method and constructor, and at each parameter that must not be
+// null. It calls the member with null for that parameter and a value for each other parameter. The
+// member must throw ArgumentNullException that names the parameter.
+//
+// A parameter must not be null if all of these are true:
+// - Its type is a reference type.
+// - Its type is not a type parameter.
+// - The nullable annotations do not permit null.
 
 using System;
 using System.Collections.Generic;
