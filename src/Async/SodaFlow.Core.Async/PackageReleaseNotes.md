@@ -1,6 +1,6 @@
 6.0.1
 
-Requires SodaFlow.Core 6.x.
+Requires SodaFlow.Core 6.1.0, which ships in the same release.
 
 Fixed: after Dispose, each send of the source stream still did work in the pipeline. Items took a new snapshot with the
 same contents and IsRunning took its value again, at each send, and the listeners of each ran. Now the pipeline removes
