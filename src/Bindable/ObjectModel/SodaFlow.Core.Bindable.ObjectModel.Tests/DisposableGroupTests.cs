@@ -126,6 +126,7 @@ public sealed class DisposableGroupTests
         group.Dispose();
 
         await Assert.That(addReturned).IsTrue().Because("the add of the different thread does not wait for the disposal");
+
         await Assert.That(disposed)
             .IsEquivalentTo(
                 expected: ["first", "added by a different thread"],
