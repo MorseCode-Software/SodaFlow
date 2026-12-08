@@ -35,4 +35,11 @@ Cell<string> error = failed
 supersession — stop work rather than merely discard its result. An operation that ignores the
 token still runs to completion; canceling then only means nothing is published.
 
+## Exceptions with no caller
+
+A failed search goes to the `failed` stream, which the screen shows. `MapAsync` also takes a
+`handleException`, for an exception that has no caller to go to and that `failed` cannot take. A
+throw from it would end the process, so `SearchViewModel.Create` takes it from its caller, and each
+head passes a handler that logs the exception with `Trace.TraceError`.
+
 Run either `SodaFlow.Samples.Search.Wpf` or `SodaFlow.Samples.Search.Avalonia`.
