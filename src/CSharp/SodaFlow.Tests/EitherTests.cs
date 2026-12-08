@@ -4078,7 +4078,7 @@ public sealed class EitherTests
     }
 
     // MatchAsyncVoid is the old name of MatchVoidAsync, and it stays until the next major version.
-    // Each test calls it on each case, on the typed Either and on its interface, and expects what
+    // Each test calls it on each case, on the typed Either and on its interface. It expects what
     // MatchVoidAsync does: the action of the case, with the value of the case.
 #pragma warning disable CS0618 // The test calls the obsolete name on purpose.
 
