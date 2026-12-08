@@ -33,7 +33,7 @@ public sealed class MapAsyncDeliveryException : MapAsyncDeliveryExceptionBase
 
     /// <inheritdoc cref="Exception(string, Exception)" path="/summary" />
     /// <param name="message">The message that describes the failure.</param>
-    /// <param name="innerException">The exception of the listener.</param>
+    /// <param name="innerException">The exception of the listener or of the strategy.</param>
     /// <param name="undeliveredError">
     ///     The error that the pipeline did not send, or None where the outcome was a
     ///     result.

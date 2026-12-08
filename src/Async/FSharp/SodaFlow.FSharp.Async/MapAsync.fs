@@ -95,7 +95,7 @@ type MapAsyncDeliveryException =
 
     /// <summary>Makes an exception with a message and an inner exception.</summary>
     /// <param name="message">The message that describes the failure.</param>
-    /// <param name="innerException">The exception of the listener.</param>
+    /// <param name="innerException">The exception of the listener or of the strategy.</param>
     new(message: string, innerException: exn) =
         { inherit MapAsyncDeliveryExceptionBase(message, innerException)
           undeliveredError = None }
@@ -104,7 +104,7 @@ type MapAsyncDeliveryException =
     ///     Makes an exception with a message, an inner exception, and an undelivered error.
     /// </summary>
     /// <param name="message">The message that describes the failure.</param>
-    /// <param name="innerException">The exception of the listener.</param>
+    /// <param name="innerException">The exception of the listener or of the strategy.</param>
     /// <param name="undeliveredError">
     ///     The error that the pipeline did not send, or <c>None</c> where the outcome was a result.
     /// </param>

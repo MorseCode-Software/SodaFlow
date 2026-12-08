@@ -25,6 +25,15 @@ namespace SodaFlow.Async;
 ///         its inner exception.
 ///     </para>
 ///     <para>
+///         A strategy that throws while the pipeline ends an item, or that gives a
+///         list of items to start that the pipeline refuses, stops the send in the
+///         same manner. The pipeline then sends this exception with a message that
+///         names the strategy, and <see cref="Exception.InnerException" /> is the
+///         exception of the strategy. Where the strategy fails in OnCompleted or
+///         after it, the Task of an Execute call for that item fails with this
+///         exception, because the strategy made no decision about the outcome.
+///     </para>
+///     <para>
 ///         Each language package derives one sealed type from this base, with the
 ///         name MapAsyncDeliveryException. A pipeline always sends that type. It adds
 ///         UndeliveredError, which holds the outcome that the pipeline did not send
@@ -44,6 +53,10 @@ public abstract class MapAsyncDeliveryExceptionBase : Exception
     internal const string DefaultMessage =
         "A listener threw while a MapAsync pipeline delivered the outcome of an operation. "
         + "The pipeline delivered nothing for that item. See the inner exception.";
+
+    internal const string StrategyFailedMessage =
+        "The strategy of a MapAsync pipeline threw, or gave a list of items to start that the pipeline refused, "
+        + "while the pipeline ended an item. The pipeline delivered nothing for that item. See the inner exception.";
 
     // Internal, and not protected: only the language packages derive from this base. Each one
     // gives MapAsyncImpl the function that makes its own type.
