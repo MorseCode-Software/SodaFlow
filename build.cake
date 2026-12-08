@@ -144,6 +144,9 @@ Task("Build")
         {
             Configuration = configuration,
             NoRestore = true,
+            // -warnaserror. No project under src sets TreatWarningsAsErrors, and the inspection does not
+            // read F# code. Thus, without this, an F# warning or a NuGet warning can merge.
+            MSBuildSettings = new DotNetMSBuildSettings { TreatAllWarningsAs = MSBuildTreatAllWarningsAs.Error },
         });
 });
 
