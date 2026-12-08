@@ -13380,7 +13380,7 @@ public static class Shapes
     public static Cell<int> R2ApiExecuteOfAnActionWithAPendingEnablement() =>
         Cell.Loop<int>().WithoutCaptures(l => { SodaFlow.Bindable.ObjectModel.IBindableAction a = R2ApiFactory.CreateBindableAction(Stream.CreateSink<Unit>(), l.Map(v => v > 0)); a.Execute(null); return S.Hold(0); });
 
-    // S3016. Dispose of a bindable action reads its enablement cell before it raises the last notification.
+    // S3016. Dispose of a bindable action reads its enablement cell before it raises the last notification, while CanExecuteChanged has a handler. This action has none, thus it is not linked and its Dispose reads nothing. S15821 attaches a handler.
     public static Cell<int> R2ApiDisposeOfAnActionWithAPendingEnablement() =>
         Cell.Loop<int>().WithoutCaptures(l => { SodaFlow.Bindable.ObjectModel.IBindableAction a = R2ApiFactory.CreateBindableAction(Stream.CreateSink<Unit>(), l.Map(v => v > 0)); a.Dispose(); return S.Hold(0); });
 
@@ -65199,6 +65199,10 @@ public static class Shapes
     // S15820. AB468, a control. The same as the first shape, but the local gets the list of a third field. Thus, the link of the first two fields goes when the first field gets a new list.
     public static Cell<int> Ab468ALocalOfAThirdFieldKeepsNoLink() =>
         Cell.Loop<int>().WithoutCaptures(l => { Ab468Other = [Plain]; Ab468List = Ab468Other; List<Cell<int>> xs = Ab468Third; Ab468List = [Plain]; Ab468List.Add(l.Map(v => v)); return S.Hold(Ab468Other[^1].Sample() + xs.Count); });
+
+    // S15821. O49. A bindable action with a handler on CanExecuteChanged is linked to its enablement cell. Its Dispose reads that cell before it raises the last notification.
+    public static Cell<int> O49DisposeOfASubscribedActionWithAPendingEnablement() =>
+        Cell.Loop<int>().WithoutCaptures(l => { SodaFlow.Bindable.ObjectModel.IBindableAction a = R2ApiFactory.CreateBindableAction(Stream.CreateSink<Unit>(), l.Map(v => v > 0)); a.CanExecuteChanged += (_, _) => { }; a.Dispose(); return S.Hold(0); });
 
     public sealed class Scene(Stream<int> restarts)
     {

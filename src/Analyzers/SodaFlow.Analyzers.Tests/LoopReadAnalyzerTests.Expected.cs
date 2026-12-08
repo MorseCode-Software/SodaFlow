@@ -9265,6 +9265,7 @@ internal sealed partial class LoopReadAnalyzerTests
             ["Ab469TwoLambdasGiveTheListAndAdd"] = ["SF1001"],
             ["Ab468ALocalKeepsTheListAfterTheFirstFieldGetsANewList"] = ["SF1001"],
             ["Ab468ALocalKeepsTheListAfterTheSecondFieldGetsANewList"] = ["SF1001"],
-            ["Ab468ALocalKeepsTheListForAPutAtAnIndex"] = ["SF1001"]
+            ["Ab468ALocalKeepsTheListForAPutAtAnIndex"] = ["SF1001"],
+            ["O49DisposeOfASubscribedActionWithAPendingEnablement"] = ["SF1001"]
         };
 }

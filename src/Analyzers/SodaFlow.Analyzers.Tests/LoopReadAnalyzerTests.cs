@@ -86,6 +86,21 @@ internal sealed partial class LoopReadAnalyzerTests
         // The function of a merge runs only when the two streams fire in one transaction. The block
         // sends into one stream only.
         "R4ApiMergeFunctionThatReturnsALinkedCellWithOneSend",
+        // The Dispose of a bindable action reads its enablement cell only while CanExecuteChanged
+        // has a handler, because only then is the action linked to that cell. These shapes attach
+        // none. A bound action has a handler, and its Dispose makes the read that the rule
+        // reports. O49DisposeOfASubscribedActionWithAPendingEnablement shows that read.
+        "R2ApiDisposeOfAnActionWithAPendingEnablement",
+        "Ag72UsingStatementOfAnActionWithAPendingEnablement",
+        "Ag72UsingDeclarationOfAnActionWithAPendingEnablement",
+        "Ag72UsingStatementOfAnActionInALocal",
+        "R4ApiUsingOfABindableActionAsIDisposable",
+        "R4ApiDisposeOfABindableActionThroughIBindable",
+        "R4ApiDisposeOfABindableActionThroughIDisposable",
+        "R4ApiDisposeOfBindableActionsInAList",
+        "Ab238UsingOfALocalOfIDisposableThatHasABindableAction",
+        "R5FuBindableActionInAListDisposed",
+        "R5FuBindableActionInALocalDisposed",
         // The updates of a cell that is not a sink have the content of the cell, with its initial
         // value.
         "R4ApiUpdatesOfAHoldWithALinkedInitialValue",

@@ -279,7 +279,8 @@ internal sealed partial class SinkWalker(in LoopRegion region, in LoopStateEvalu
     }
 
     // The Dispose that a using calls on its resource. An object of this compilation has a body to
-    // read. The Dispose of a bindable action of the library reads its enablement cell. A call of
+    // read. The Dispose of a bindable action of the library reads its enablement cell while
+    // CanExecuteChanged has a handler, and the walk counts that read at each Dispose. A call of
     // that Dispose in the code does the same. The Dispose of a map of a collection runs its
     // eviction handler after the transaction releases its lock, thus not in the block.
     private void CheckDisposed(ExpressionSyntax resource)
@@ -3712,7 +3713,8 @@ internal sealed partial class SinkWalker(in LoopRegion region, in LoopStateEvalu
             // members count on a callee with no body to read, and not only on a library method. The
             // receiver can be of any type, as ICommand is, and its state tells if it holds a
             // pending value. Execute and Dispose of a bindable action read the enablement cell, as
-            // CanExecute does. The Execute of a library method reads nothing in the call.
+            // CanExecute does. Dispose reads it only while the action has a handler, which a
+            // bound action has, thus the walk counts the read at each Dispose. The Execute of a library method reads nothing in the call.
             if ((SodaFlowSymbols.ReadMembers.Contains(operatorName) && kind != CalleeKind.Body)
                 || (operatorName == "Execute" && kind is CalleeKind.Mover or CalleeKind.Unknown)
                 || (operatorName == "Dispose"
