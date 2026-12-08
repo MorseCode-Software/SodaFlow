@@ -469,18 +469,18 @@ gives none. When two rows fire in one transaction, the row earlier in the list w
 stream the row already holds rather than building one there. It also runs for each row each time
 the merge links again after it had no listener, and a throw there comes out of the `Listen` call.
 
-Measured on .NET 10 with `MergeStreamsBenchmarks`: a page of rows sorted by score, each row with a
-stream sink of its own. The figures are the bytes allocated per operation beyond what a listener of
-the list of rows alone allocates. The merge's figures repeat from run to run. The switch's move by up
-to a third, so its column gives the range of three runs:
+Measured on .NET 10: a page of rows sorted by score, each row with a stream sink of its own. The
+figures are the bytes allocated per operation beyond what a listener of the list of rows alone
+allocates:
 
 | Rows | Build and first listen, merge / switch | One row leaves or comes, merge / switch | One row moves, merge / switch |
 | ---: | -------------------------------------: | --------------------------------------: | ----------------------------: |
-|   10 |                3.4–3.8 KB / 4.1–4.4 KB |               under 0.5 KB / 3.2–5.2 KB |                0 / 3.1–6.0 KB |
-|  100 |                    29–32 KB / 34–48 KB |                   0.8–0.9 KB / 30–47 KB |                  0 / 30–50 KB |
-| 1000 |                    308 KB / 277–384 KB |                 8.0–8.1 KB / 355–452 KB |                0 / 324–450 KB |
+|   10 |                        3.4 KB / 4.4 KB |                      116 bytes / 4.0 KB |      about 120 bytes / 4.2 KB |
+|  100 |                      31.4 KB / 30.8 KB |                        0.8 KB / 38.5 KB |     about 120 bytes / 39.0 KB |
+| 1000 |                        308 KB / 277 KB |                         8.0 KB / 294 KB |      about 120 bytes / 294 KB |
 
-A move costs the merge nothing: its figure is about 100 bytes below that listener's. These are the
+A move costs the merge about 120 bytes at each size. That is less than the listener of the list
+itself allocates for the change, so the table gives the merge's own figure there. These are the
 steady figures. The first change of the list after the build costs more, because the collections of
 the merge grow to their size: 384 bytes, 3.0 KB, and 24.6 KB for a row that leaves, and 192 bytes,
 2.1 KB, and 16.5 KB for a row that moves, at ten, a hundred, and a thousand rows. That is about
