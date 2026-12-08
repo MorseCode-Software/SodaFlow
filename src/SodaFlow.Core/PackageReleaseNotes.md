@@ -1,3 +1,10 @@
+6.0.1
+
+Changed: Operational.Updates of a cell now gives the coalesced updates that the cell keeps, where each call built a new
+coalesce of the updates of the behavior. The two fire the same values in the same transactions, so a listener sees no
+difference. Each call after the first on one cell allocates nothing, where each call allocated about 530 bytes on
+.NET 10. Operational.Updates of a behavior that is not a cell is unchanged.
+
 6.0.0
 
 Upgrading from an earlier major version: https://morsecode-software.github.io/SodaFlow/docs/upgrading.html lists each
