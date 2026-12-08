@@ -1,3 +1,10 @@
+6.0.1
+
+Fixed: a link that throws DependencyCycleException stayed in the graph, so the cycle it would make was live. A switch
+that selected a stream or a cell from its own output, or a loop that read itself with no hold, threw as it must, but
+one later send then went around the cycle and gave thousands of values. Now a link that throws leaves no link, and the
+graph works as if the link did not occur.
+
 6.0.0
 
 Upgrading from an earlier major version: https://morsecode-software.github.io/SodaFlow/docs/upgrading.html lists each

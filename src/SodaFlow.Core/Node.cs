@@ -396,7 +396,22 @@ internal class Node<T> : Node
         // transaction lock. Thus, no two walks run at the same time, and no code reads a rank on
         // a different thread. ListenersLock stays, because an unlisten can run with no
         // transaction open.
-        EnsureBiggerThan(trans: trans, node: t.Node, limit: this.Rank);
+        try
+        {
+            EnsureBiggerThan(trans: trans, node: t.Node, limit: this.Rank);
+        }
+        catch
+        {
+            // A link that makes a cycle throws DependencyCycleException. The caller then gets no
+            // listener, thus no code removes this target. With the target in the set, the cycle is
+            // live, and one firing goes around it again and again. Thus, the target goes out here,
+            // and a link that fails leaves no link. A demand node then unlinks the inputs that the
+            // first link linked again. The walk can increase some ranks before it throws. A rank
+            // that is too large changes no result.
+            this.RemoveListener(t);
+
+            throw;
+        }
     }
 
     // Send calls this for each stream that fires. Thus, a read of a current snapshot does not get
