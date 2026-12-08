@@ -62,6 +62,46 @@ public sealed class MappedItems<TResult> : IDisposable
     /// <summary>One object per key, in the collection's order.</summary>
     public Cell<IReadOnlyList<TResult>> Items { get; }
 
+    /// <summary>
+    ///     Merges one stream from each object of <see cref="Items" /> into one stream.
+    /// </summary>
+    /// <remarks>
+    ///     <para>
+    ///         This gives what
+    ///         <c>Items.Map(items => items.Select(selector).OrElse()).SwitchS()</c>
+    ///         gives, at a lower cost. That switch builds a new merge at each new
+    ///         list, with one link for each object, and removes each link of the
+    ///         previous merge. Here, a new list links only each stream that is new and
+    ///         removes only each stream that left. A stream that stays keeps its link.
+    ///     </para>
+    ///     <para>
+    ///         A new list takes effect at the commit of its transaction, as in the
+    ///         switch. Thus, an object that left gives its firing of that transaction,
+    ///         and an object that came gives none. Where two streams fire in one
+    ///         transaction, the stream of the object earlier in the list wins, as in
+    ///         <c>OrElse</c>. Two objects that give the same stream give it one time,
+    ///         at the position of the first.
+    ///     </para>
+    ///     <para>
+    ///         <paramref name="selector" /> runs for each object of each new list, in
+    ///         the transaction of that list, as the select of the switch does. Thus,
+    ///         give the stream that the object holds, and do not build a stream in it.
+    ///         A throw fails that transaction, and the merge keeps the list from
+    ///         before.
+    ///     </para>
+    ///     <para>
+    ///         Each call gives a new merge. The merge follows <see cref="Items" />,
+    ///         thus after <see cref="Dispose" /> it has no stream and gives nothing.
+    ///     </para>
+    /// </remarks>
+    /// <param name="selector">Gives the stream of one object.</param>
+    /// <typeparam name="TEvent">The type of the values of the streams.</typeparam>
+    /// <returns>The first firing of each transaction, from the earliest object that fires.</returns>
+    public Stream<TEvent> MergeStreams<TEvent>(Func<TResult, Stream<TEvent>> selector) =>
+        MergedItemStreams.Create(
+            items: this.Items,
+            selector: selector ?? throw new ArgumentNullException(nameof(selector)));
+
     /// <inheritdoc />
     /// <remarks>
     ///     Releases each object that the projection holds, which is each object that
