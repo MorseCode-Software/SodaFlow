@@ -8,9 +8,9 @@ internal static partial class BindableCoreExtensionMethods
 {
     /// <summary>
     ///     The shared parts of the implementations that give a notification. It
-    ///     supplies one <c>"Value"</c> property-changed notification, access to the
-    ///     scheduler, the link to the graph while a handler is attached, and a Dispose
-    ///     method that a caller can call more than one time.
+    ///     supplies one <c>"Value"</c> property-changed notification and access to the
+    ///     scheduler. It also supplies the link to the graph while a handler is
+    ///     attached, and a Dispose method that a caller can call more than one time.
     /// </summary>
     /// <remarks>
     ///     The bindable listens to its cell only while <see cref="PropertyChanged" />

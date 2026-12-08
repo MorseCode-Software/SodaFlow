@@ -87,9 +87,9 @@ internal sealed partial class LoopReadAnalyzerTests
         // sends into one stream only.
         "R4ApiMergeFunctionThatReturnsALinkedCellWithOneSend",
         // The Dispose of a bindable action reads its enablement cell only while CanExecuteChanged
-        // has a handler, because only then is the action linked to that cell. These shapes attach
-        // none. A bound action has a handler, and its Dispose makes the read that the rule
-        // reports. O49DisposeOfASubscribedActionWithAPendingEnablement shows that read.
+        // has a handler. Only then is the action linked to that cell. These shapes attach none. A
+        // bound action has a handler, and its Dispose makes the read that the rule reports.
+        // O49DisposeOfASubscribedActionWithAPendingEnablement shows that read.
         "R2ApiDisposeOfAnActionWithAPendingEnablement",
         "Ag72UsingStatementOfAnActionWithAPendingEnablement",
         "Ag72UsingDeclarationOfAnActionWithAPendingEnablement",

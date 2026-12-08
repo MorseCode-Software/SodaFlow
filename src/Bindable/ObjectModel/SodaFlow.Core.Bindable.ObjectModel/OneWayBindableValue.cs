@@ -12,7 +12,7 @@ internal static partial class BindableCoreExtensionMethods
     /// </summary>
     /// <remarks>
     ///     You can build this on any thread. The first handler of
-    ///     <c>PropertyChanged</c> links it to the cell: the transaction of that link
+    ///     <c>PropertyChanged</c> links it to the cell. The transaction of that link
     ///     samples the value when it closes, and the scheduler moves each subsequent
     ///     change to the binding thread. Thus, only the binding thread reads the
     ///     sample and writes the cached value. While no handler is attached, the

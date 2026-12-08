@@ -34,11 +34,10 @@ internal static partial class BindableCoreExtensionMethods
     ///     </para>
     ///     <para>
     ///         Each change to the handlers runs in a transaction. The transaction lock
-    ///         puts the changes in sequence, thus a link and an unlink on two threads
+    ///         puts the changes in sequence. Thus, a link and an unlink on two threads
     ///         cannot occur in the incorrect sequence, and this code needs no lock of its
-    ///         own. A second lock would also be a deadlock risk: a callback in a
-    ///         transaction can dispose a bindable, and that thread already holds the
-    ///         transaction lock.
+    ///         own. A second lock also risks a deadlock. A callback in a transaction can
+    ///         dispose a bindable, and that thread already holds the transaction lock.
     ///     </para>
     ///     <para>
     ///         The binding thread takes the transaction lock here, and in a sample of the

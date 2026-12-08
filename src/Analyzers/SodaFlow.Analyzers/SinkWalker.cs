@@ -280,9 +280,9 @@ internal sealed partial class SinkWalker(in LoopRegion region, in LoopStateEvalu
 
     // The Dispose that a using calls on its resource. An object of this compilation has a body to
     // read. The Dispose of a bindable action of the library reads its enablement cell while
-    // CanExecuteChanged has a handler, and the walk counts that read at each Dispose. A call of
-    // that Dispose in the code does the same. The Dispose of a map of a collection runs its
-    // eviction handler after the transaction releases its lock, thus not in the block.
+    // CanExecuteChanged has a handler. The walk counts that read at each Dispose. A call of that
+    // Dispose in the code does the same. The Dispose of a map of a collection runs its eviction
+    // handler after the transaction releases its lock, thus not in the block.
     private void CheckDisposed(ExpressionSyntax resource)
     {
         if (this.evaluator.FollowDispose(resource) is { } followed)

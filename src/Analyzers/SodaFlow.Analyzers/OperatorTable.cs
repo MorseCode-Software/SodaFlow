@@ -385,9 +385,9 @@ internal static class OperatorTable
             "Exception",
             // Execute of ICommand and Dispose of IDisposable. Each reads the enablement of a bindable
             // action, and the walk checks that read. Dispose reads it only while CanExecuteChanged
-            // has a handler, which a bound action has; the walk cannot see the handlers, thus it
-            // checks the read at each Dispose. Each other Dispose releases listeners. The Dispose
-            // of a map of a collection also runs its eviction handler, after the transaction releases
+            // has a handler, which a bound action has. The walk cannot see the handlers, thus it
+            // checks the read at each Dispose. Each other Dispose releases listeners. The Dispose of
+            // a map of a collection also runs its eviction handler, after the transaction releases
             // its lock. Execute of a bindable action also posts a send of its parameter, which the
             // walk reads after the transaction. Execute of an AsyncMapStatus reads its cell in a
             // transaction of its own, after the close.

@@ -32,13 +32,13 @@ internal static partial class BindableCoreExtensionMethods
     ///     </para>
     ///     <para>
     ///         You can build this on any thread. The first handler of
-    ///         <c>PropertyChanged</c> links it to the cell: the transaction of that
-    ///         link samples the value when it closes, and the scheduler moves each
-    ///         subsequent change to the binding thread. While no handler is attached,
-    ///         the bindable is not in the graph. Then <c>Value</c> reads a sample of the
-    ///         cell, and a set sends a value that is not equal to that sample. Only the
-    ///         code that publishes the instance puts the building thread and the binding
-    ///         thread in sequence. That code must do this in all conditions, because
+    ///         <c>PropertyChanged</c> links it to the cell. The transaction of that link
+    ///         samples the value when it closes, and the scheduler moves each subsequent
+    ///         change to the binding thread. While no handler is attached, the bindable
+    ///         is not in the graph. Then <c>Value</c> reads a sample of the cell, and a
+    ///         set sends a value that is not equal to that sample. Only the code that
+    ///         publishes the instance puts the building thread and the binding thread in
+    ///         sequence. That code must do this in all conditions, because
     ///         <c>comparer</c> and <c>write</c> are usual fields that a reader needs.
     ///     </para>
     ///     <para>

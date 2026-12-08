@@ -15,7 +15,7 @@ internal static partial class BindableCoreExtensionMethods
     /// </summary>
     /// <remarks>
     ///     You can build this on any thread. The first handler of
-    ///     <see cref="CanExecuteChanged" /> links it to the availability cell: the
+    ///     <see cref="CanExecuteChanged" /> links it to the availability cell. The
     ///     transaction of that link samples the availability when it closes, and the
     ///     binding thread reads that sample. The scheduler moves each subsequent change
     ///     to the binding thread. While no handler is attached, the command is not in
@@ -291,8 +291,8 @@ internal static partial class BindableCoreExtensionMethods
 
             (bool value, TransactionOutcome outcome, int link) = this.pending.Read();
 
-            // See OneWayBindableValue.Refresh: an update from a previous link can be older than
-            // the sample of this link, and with no link, no handler gets the notification.
+            // See OneWayBindableValue.Refresh. An update from a previous link can be older than
+            // the sample of this link. With no link, no handler gets the notification.
             if (link != Volatile.Read(ref this.links) || !this.link.IsLinked)
             {
                 return;
