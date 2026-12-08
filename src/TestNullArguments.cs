@@ -9,6 +9,10 @@
 // - Its type is a reference type.
 // - Its type is not a type parameter.
 // - The nullable annotations do not permit null.
+//
+// A ref or in parameter is checked as the type that it refers to. A reference parameter whose
+// annotations do not tell if null is permitted is a failure. A member that the compiler made with
+// no nullable annotations has such parameters.
 
 using System;
 using System.Collections.Generic;
@@ -33,8 +37,21 @@ internal static class NullArguments
 
         foreach (MethodBase member in Members(package))
         {
-            foreach (ParameterInfo parameter in member.GetParameters().Where(MustNotBeNull))
+            foreach (ParameterInfo parameter in member.GetParameters())
             {
+                Nullability nullability = NullabilityOf(parameter);
+
+                if (nullability == Nullability.NotKnown)
+                {
+                    failures.Add(
+                        $"{Name(member)}({parameter.Name}): the nullable annotations do not say if null is permitted");
+                }
+
+                if (nullability != Nullability.MustNotBeNull)
+                {
+                    continue;
+                }
+
                 count++;
 
                 string? failure = CheckParameter(member: member, nullParameter: parameter, valueFactory: valueFactory);
@@ -61,16 +78,44 @@ internal static class NullArguments
     private static string Name(MethodBase member) =>
         $"{member.DeclaringType?.Name}.{member.Name}({string.Join(separator: ", ", values: member.GetParameters().Select(static p => p.ParameterType.Name))})";
 
-    private static bool MustNotBeNull(ParameterInfo parameter)
+    // A parameter that the check calls with null, one that it does not, and one whose annotations
+    // do not tell. A member that the compiler made with no nullable annotations gives the third
+    // value for each reference parameter. The check reports it, thus such a member does not pass
+    // with no check.
+    private enum Nullability
+    {
+        MustNotBeNull,
+        CanBeNull,
+        NotKnown
+    }
+
+    // A ref or in parameter has the annotations of the type that it refers to. An out parameter is
+    // not an input.
+    private static Nullability NullabilityOf(ParameterInfo parameter)
     {
         Type type = parameter.ParameterType;
 
-        if (type.IsValueType || type.IsGenericParameter || type.IsByRef || type.IsPointer)
+        if (type.IsByRef)
         {
-            return false;
+            if (parameter.IsOut)
+            {
+                return Nullability.CanBeNull;
+            }
+
+            type = type.GetElementType() ?? type;
         }
 
-        return NullableFlag(parameter) == 1;
+        if (type.IsValueType || type.IsGenericParameter || type.IsPointer)
+        {
+            return Nullability.CanBeNull;
+        }
+
+        return NullableFlag(parameter) switch
+        {
+            1 => Nullability.MustNotBeNull,
+            2 => Nullability.CanBeNull,
+            _ => Nullability.NotKnown
+        };
     }
 
     // The flag of the compiler for the top-level type of the parameter: 0 for oblivious, 1 for not
