@@ -49,10 +49,17 @@ jobs:
       # The step lists the open issues and does not search for the title. The search index does not have an
       # issue in the first seconds after it opens. A search in that time finds nothing, and a second failure
       # then opens a second issue.
+      #
+      # A new issue names the login in the repository variable RED_MAIN_ASSIGNEE as its assignee. GitHub always
+      # notifies an assignee. Without one, GitHub notifies only a person who watches the issues of the repository,
+      # and this workflow cannot read that setting. If the variable is empty, the issue has no assignee. If GitHub
+      # refuses the login, the step opens the issue with no assignee, because an issue that names no person is
+      # better than no issue.
       - name: Open or close the issue
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          ASSIGNEE: ${{ vars.RED_MAIN_ASSIGNEE }}
           WORKFLOW: ${{ github.event.workflow_run.name }}
           CONCLUSION: ${{ github.event.workflow_run.conclusion }}
           RUN_URL: ${{ github.event.workflow_run.html_url }}
@@ -72,8 +79,11 @@ jobs:
             body="$WORKFLOW ended with the conclusion $CONCLUSION on main at $SHA: $RUN_URL"
             if [ -n "$number" ]; then
               gh issue comment "$number" --body "$body"
-            else
+            elif [ -z "$ASSIGNEE" ]; then
               gh issue create --title "$title" --body "$body"
+            else
+              gh issue create --title "$title" --body "$body" --assignee "$ASSIGNEE" ||
+                gh issue create --title "$title" --body "$body"
             fi
           elif [ -n "$number" ]; then
             gh issue close "$number" --comment "$WORKFLOW passed on main at $SHA: $RUN_URL"
