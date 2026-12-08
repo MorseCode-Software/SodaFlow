@@ -109,6 +109,11 @@ is already the new one.
 | `cs.SwitchS()` | `switchS cs` | Flatten `Cell<Stream<T>>`. |
 | `cb.SwitchB()` | `switchB cb` | Flatten `Cell<Behavior<T>>`. |
 
+The function you give `Map` or `Lift` runs when its value is needed, not on every update. Wiring
+that nothing listens to disconnects from its inputs, and a read computes its value then, so keep
+those functions free of side effects. [Listener lifetimes](lifetimes.md#one-rule) explains how this
+works.
+
 ### `Updates` versus `Values`
 
 These differ in exactly one way, and it catches people out.
