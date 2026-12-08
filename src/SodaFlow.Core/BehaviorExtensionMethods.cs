@@ -50,8 +50,12 @@ internal static class BehaviorExtensionMethodsInternal
         // dependency in time and not in the links. With that link, TestCellLoopSwitchS throws
         // DependencyCycleException. SwitchB reads the new inner behavior in the same prioritized
         // step as the outer update, thus its rank is necessary.
-        trans1.PrioritizedAtRankZero(trans2 =>
-            action.Select(trans: trans2, sa: bsa.SampleNoTransaction(), suppressEarlierFirings: false));
+        //
+        // A transaction that fails before this selection runs discards it, but it keeps the switch.
+        // The switch then selects in the transaction that the failure opens. A selection that runs
+        // and throws fails the transaction itself, and the switch does not select again. See
+        // SwitchSAction.FirstSelection.
+        trans1.Prioritized(new SwitchSAction<T, T2>.FirstSelection(action));
 
         IListenerInternal l1 =
             bsa.Updates().Listen(target: new Node<T>(), trans: trans1, action: action, suppressEarlierFirings: false);
@@ -65,7 +69,7 @@ internal static class BehaviorExtensionMethodsInternal
         in Stream<T> @out,
         in Behavior<T2> outer,
         in SwitchKeepListenersAlive keepListenersAlive)
-        : StreamAction<T2>, IDemandOwner
+        : StreamAction<T2>, IDemandOwner, IAfterFailure
         where T2 : Stream<T>
     {
         private readonly SwitchKeepListenersAlive keepListenersAlive = keepListenersAlive;
@@ -101,9 +105,28 @@ internal static class BehaviorExtensionMethodsInternal
         {
         }
 
+        // The transaction that made the switch failed before its first selection ran. The failed
+        // body can link the output again, and that link selects. This selection then replaces it
+        // with an equal selection. A switch whose output has no link selects when it links again.
+        // See IDemandOwner.Relinking. Where the outer behavior reads a loop that the failed body did
+        // not define, the outer behavior has no value. The switch then stays with no selection. See
+        // SwitchFailure.SampleOuter.
+        void IAfterFailure.AfterFailure(TransactionInternal trans)
+        {
+            if (this.@out.Node is DemandStreamNode<T> { IsUnlinked: true })
+            {
+                return;
+            }
+
+            if (SwitchFailure.SampleOuter(this.outer).TryGetValue(out T2 sa))
+            {
+                this.Select(trans: trans, sa: sa, suppressEarlierFirings: false);
+            }
+        }
+
         // Each set stops the previous listener, which the mutable listener holds. The keep-alive
         // set moves its listeners to the root of the new stream at the same time.
-        internal void Select(TransactionInternal trans, Stream<T> sa, bool suppressEarlierFirings)
+        private void Select(TransactionInternal trans, Stream<T> sa, bool suppressEarlierFirings)
         {
             this.Current.SetListener(
                 sa.Listen(
@@ -113,6 +136,22 @@ internal static class BehaviorExtensionMethodsInternal
                     suppressEarlierFirings: suppressEarlierFirings));
 
             this.keepListenersAlive.SetInner(sa.KeepListenersAlive);
+        }
+
+        // The first selection, on the shared rank-zero node. It samples the outer behavior when it
+        // runs. A failure that comes before it gives the switch to the transaction that the failure
+        // opens. An entry of its own allocates less than a delegate with its closure.
+        internal sealed class FirstSelection(in SwitchSAction<T, T2> owner) : TransactionInternal.Entry
+        {
+            private readonly SwitchSAction<T, T2> owner = owner;
+
+            public override void Execute(TransactionInternal trans) =>
+                this.owner.Select(
+                    trans: trans,
+                    sa: this.owner.outer.SampleNoTransaction(),
+                    suppressEarlierFirings: false);
+
+            public override void Discard(Exception cause) => TransactionInternal.AfterFailureImpl(this.owner);
         }
 
         // A selection after the first: the last action that links the output. The pin of Fire

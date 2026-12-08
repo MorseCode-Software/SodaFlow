@@ -141,6 +141,33 @@ public sealed class TimerTests
         await Assert.That(times).IsEquivalentTo(expected: [12], ordering: CollectionOrdering.Matching);
     }
 
+    // The alarm comes due while a body that throws runs. The body made a switch of the alarm. The
+    // selection after the failure runs no start hook, thus the alarm fires at the next transaction,
+    // and the switch gets it.
+    [Test]
+    public async Task AnAlarmThatComesDueInABodyThatThrowsReachesASwitchThatTheBodyMade()
+    {
+        ScriptedClock clock = new();
+        TimerSystem<int> timers = this.Keep(clock.CreateTimerSystem());
+        Stream<int> alarmStream = Transaction.Run(() => timers.At(Cell.Constant(Maybe.Some(10))));
+        using IListener l = alarmStream.Listen(static _ => { });
+        List<Cell<int>> made = [];
+
+        await Assert.That(() =>
+                Transaction.RunVoid(() =>
+                {
+                    clock.MoveTo(12);
+                    made.Add(Cell.Constant(alarmStream.Map(static _ => 1)).SwitchS().Hold(-1));
+                    throw new InvalidOperationException("body");
+                }))
+            .ThrowsExactly<InvalidOperationException>()
+            .WithMessage("body");
+
+        Transaction.RunVoid(static () => { });
+
+        await Assert.That(made[0].Sample()).IsEqualTo(1);
+    }
+
     // A disposed timer system removes its hook and stops its clock. Thus, Time keeps the last value
     // it had, and an alarm that comes due after the disposal does not fire.
     [Test]
