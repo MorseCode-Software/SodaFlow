@@ -139,7 +139,9 @@ public sealed class PostWhenFreeTests
     // A try that fails, and a release on a different thread at about the same time. Each action
     // runs, also where the release came between the try and the add. No release follows the
     // release of an iteration before the check, thus an action that no thread took stays. The
-    // first lost action stops the two threads.
+    // first lost action stops the two threads. The two threads meet by spins, not by an event.
+    // Thus, the time to wake a thread does not decide which comes first, on any runtime. The
+    // holder keeps the lock until the trier is about to try. Then each spins a random count.
     [Test]
     public async Task ARaceOfAFailedTryAndAReleaseRunsEachAction()
     {
@@ -147,22 +149,24 @@ public sealed class PostWhenFreeTests
         int failedTries = 0;
         int lost = 0;
         bool stop = false;
+        int holderIn = 0;
+        int trierReady = 0;
 
-        using ManualResetEventSlim held = new();
         using Barrier endOfIteration = new(2);
 
         Thread holder = new(() =>
         {
             Random random = new(17);
 
-            for (int i = 0; i < iterations; i++)
+            for (int i = 1; i <= iterations; i++)
             {
+                int iteration = i;
                 int spins = random.Next(200);
 
                 Transaction.RunVoid(() =>
                 {
-                    // ReSharper disable once AccessToDisposedClosure - This test joins the thread before the disposal.
-                    held.Set();
+                    Volatile.Write(location: ref holderIn, value: iteration);
+                    SpinUntil(() => Volatile.Read(ref trierReady) == iteration);
                     Thread.SpinWait(spins);
                 });
 
@@ -178,11 +182,16 @@ public sealed class PostWhenFreeTests
 
         Thread trier = new(() =>
         {
-            for (int i = 0; i < iterations; i++)
+            Random random = new(29);
+
+            for (int i = 1; i <= iterations; i++)
             {
-                // ReSharper disable AccessToDisposedClosure - This test joins the thread before the disposal.
-                held.Wait();
-                held.Reset();
+                int iteration = i;
+                int spins = random.Next(200);
+
+                SpinUntil(() => Volatile.Read(ref holderIn) == iteration);
+                Volatile.Write(location: ref trierReady, value: iteration);
+                Thread.SpinWait(spins);
 
                 if (!TransactionInternal.TryApply(code: static (_, _, _) => 0, state: 0, result: out int _))
                 {
@@ -200,8 +209,8 @@ public sealed class PostWhenFreeTests
                     }
                 }
 
+                // ReSharper disable once AccessToDisposedClosure - This test joins the thread before the disposal.
                 endOfIteration.SignalAndWait();
-                // ReSharper restore AccessToDisposedClosure
 
                 if (Volatile.Read(ref stop))
                 {
@@ -217,6 +226,18 @@ public sealed class PostWhenFreeTests
         await Assert.That(holder.Join(TimeSpan.FromMinutes(2))).IsTrue();
         await Assert.That(lost).IsEqualTo(0);
         await Assert.That(failedTries).IsGreaterThan(0).Because("some tries found the lock held");
+    }
+
+    // Spins until the condition is true. The spin yields the processor after some rounds, thus it
+    // also ends on a machine with one processor.
+    private static void SpinUntil(Func<bool> condition)
+    {
+        SpinWait spin = default;
+
+        while (!condition())
+        {
+            spin.SpinOnce();
+        }
     }
 
     // Runs a transaction on a different thread, and answers true when it ends within 5 seconds.
