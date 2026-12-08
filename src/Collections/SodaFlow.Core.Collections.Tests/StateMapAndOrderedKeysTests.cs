@@ -866,4 +866,66 @@ public sealed class OrderedKeysTests
             await Assert.That(keys[index]).IsEqualTo(key);
         }
     }
+
+    /// <summary>
+    ///     Keep gives the keys that pass, in their order, for each size and each
+    ///     share of failed keys. The sizes and shares are on the two sides of each
+    ///     limit of the code. A list of positions changes to bits at one position
+    ///     for each 64 entries. A removal changes to a new build at 40 percent. At
+    ///     the two ends, no key fails or each key fails.
+    /// </summary>
+    [Test]
+    public async Task KeepGivesThePassingKeysInOrderAtEachSizeAndShare()
+    {
+        int[] sizes = [1, 2, 63, 64, 65, 200, 1_000, 3_000];
+
+        foreach (int size in sizes)
+        {
+            CollectionSnapshot<int, ItemIdentity, ItemState> snapshot = Numbered(size);
+
+            OrderedKeys<int, ItemIdentity, ItemState> keys =
+                ByScore(isDescending: true).CreateFrom(keys: Enumerable.Range(start: 1, count: size), snapshot: snapshot);
+
+            List<int> order = TestUtil.Keys(keys);
+
+            // Each rule is a function of the key. A seeded random rule gives each share at random positions.
+            List<(string Name, Func<int, bool> Keeps)> rules =
+            [
+                ("each passes", static _ => true),
+                ("each fails", static _ => false),
+                ("one fails", static key => key != 1),
+                ("one passes", static key => key == 1),
+                ("each second fails", static key => key % 2 != 0),
+                ("each third fails", static key => key % 3 != 0),
+                ("each 64th fails", static key => key % 64 != 0),
+                ("each 65th fails", static key => key % 65 != 0),
+                .. ((double[])[0.01, 0.1, 0.39, 0.41, 0.6, 0.99]).Select((string Name, Func<int, bool> Keeps) (share) =>
+                {
+                    Random random = new(Seed: size * 1_000 + (int)(share * 100));
+                    HashSet<int> failing = [.. order.Where(_ => random.NextDouble() < share)];
+                    return ($"{share:P0} fail at random", key => !failing.Contains(key));
+                })
+            ];
+
+            foreach ((string name, Func<int, bool> keeps) in rules)
+            {
+                OrderedKeys<int, ItemIdentity, ItemState> kept = keys.Keep(keeps: keeps, snapshot: snapshot);
+                List<int> expected = [.. order.Where(keeps)];
+
+                await Assert.That(TestUtil.Keys(kept))
+                    .IsEquivalentTo(expected: expected, ordering: CollectionOrdering.Matching)
+                    .Because($"{name}, {size} keys");
+
+                if (expected.Count == size)
+                {
+                    await Assert.That(ReferenceEquals(objA: kept, objB: keys)).IsTrue().Because($"{name}, {size} keys");
+                }
+
+                if (size <= 200)
+                {
+                    await AssertConsistent(kept);
+                }
+            }
+        }
+    }
 }

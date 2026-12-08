@@ -1374,7 +1374,8 @@ file sealed class SortedKeys<TKey, TIdentity, TState, TSortKey> : OrderedKeys<TK
     ///         An entry that a filter keeps has the key and the sort value of the
     ///         entry here, because a filter keeps this order. Thus, this code makes
     ///         no entry and reads no sort value. It tests each key one time, and
-    ///         keeps a list of the entries that fail.
+    ///         keeps the positions of the entries that fail in a
+    ///         <see cref="PositionSet" />.
     ///     </para>
     ///     <para>
     ///         When no key fails, the result is this set, and a filter that is off
@@ -1393,16 +1394,17 @@ file sealed class SortedKeys<TKey, TIdentity, TState, TSortKey> : OrderedKeys<TK
         Func<TKey, bool> keeps,
         CollectionSnapshot<TKey, TIdentity, TState> snapshot)
     {
-        List<SortedEntry<TKey, TSortKey>>? failed = null;
+        PositionSet? failed = null;
+        int position = 0;
 
-        // ReSharper disable once ForeachCanBePartlyConvertedToQueryUsingAnotherGetEnumerator - A query
-        // reads the set through IEnumerable, which boxes its enumerator, and allocates a closure.
         foreach (SortedEntry<TKey, TSortKey> entry in this.entries)
         {
             if (!keeps(entry.Key))
             {
-                (failed ??= []).Add(entry);
+                (failed ??= new PositionSet(length: this.entries.Count)).Add(position);
             }
+
+            position++;
         }
 
         if (failed is null)
@@ -1411,6 +1413,15 @@ file sealed class SortedKeys<TKey, TIdentity, TState, TSortKey> : OrderedKeys<TK
         }
 
         int kept = this.entries.Count - failed.Count;
+
+        // When no key passes, the result is empty, and a walk of the entries finds nothing to keep.
+        if (kept == 0)
+        {
+            return new SortedKeys<TKey, TIdentity, TState, TSortKey>(
+                order: this.order,
+                entries: this.entries.Clear(),
+                byKey: this.byKey.Clear());
+        }
 
         return failed.Count * 3 <= kept * 2 ? this.Without(failed) : this.OnlyAround(failed);
     }
@@ -1572,21 +1583,32 @@ file sealed class SortedKeys<TKey, TIdentity, TState, TSortKey> : OrderedKeys<TK
             : this;
 
     /// <summary>This set without <paramref name="failed" />, with one builder for each tree.</summary>
-    /// <param name="failed">Entries of this set.</param>
-    /// <returns>The set without those entries.</returns>
+    /// <param name="failed">Positions in this set.</param>
+    /// <returns>The set without the entries at those positions.</returns>
     /// <remarks>
-    ///     A builder copies a node of a frozen tree at its first write, and then
-    ///     writes into the copy. Thus, two removals near each other copy their
-    ///     shared path one time. Each node of the result is a node of this set, or
-    ///     one copy of a node.
+    ///     <para>
+    ///         A builder copies a node of a frozen tree at its first write, and then
+    ///         writes into the copy. Thus, two removals near each other copy their
+    ///         shared path one time. Each node of the result is a node of this set,
+    ///         or one copy of a node.
+    ///     </para>
+    ///     <para>
+    ///         The indexer of the set finds an entry at a cost of <c>O(log n)</c>,
+    ///         and does not read the other entries. A second walk reads each entry,
+    ///         which costs more than the removals when few keys fail. Thus, this
+    ///         code uses the indexer.
+    ///     </para>
     /// </remarks>
-    private SortedKeys<TKey, TIdentity, TState, TSortKey> Without(List<SortedEntry<TKey, TSortKey>> failed)
+    private SortedKeys<TKey, TIdentity, TState, TSortKey> Without(PositionSet failed)
     {
         ImmutableSortedSet<SortedEntry<TKey, TSortKey>>.Builder ordering = this.entries.ToBuilder();
         ImmutableDictionary<TKey, SortedEntry<TKey, TSortKey>>.Builder map = this.byKey.ToBuilder();
 
-        foreach (SortedEntry<TKey, TSortKey> entry in failed)
+        int cursor = 0;
+
+        while (failed.TryNext(cursor: ref cursor, position: out int position))
         {
+            SortedEntry<TKey, TSortKey> entry = this.entries[position];
             ordering.Remove(entry);
             map.Remove(entry.Key);
         }
@@ -1598,15 +1620,13 @@ file sealed class SortedKeys<TKey, TIdentity, TState, TSortKey> : OrderedKeys<TK
     }
 
     /// <summary>A new set of the entries of this set that are not in <paramref name="failed" />.</summary>
-    /// <param name="failed">Entries of this set, in the order of this set.</param>
-    /// <returns>The set of the other entries.</returns>
+    /// <param name="failed">Positions in this set.</param>
+    /// <returns>The set of the entries at the other positions.</returns>
     /// <remarks>
-    ///     The failed entries come in the order of this set. Thus, one walk of the
-    ///     two skips each failed entry, with no second test and no lookup.
+    ///     One walk of the entries counts the positions. Thus, it skips each failed
+    ///     entry with no second test of its key and no lookup of the entry.
     /// </remarks>
-    // ReSharper disable once SuggestBaseTypeForParameter - CA1859 asks for the list, which the one caller
-    // gives, and the indexer of a List<T> costs less than the indexer of the interface.
-    private SortedKeys<TKey, TIdentity, TState, TSortKey> OnlyAround(List<SortedEntry<TKey, TSortKey>> failed)
+    private SortedKeys<TKey, TIdentity, TState, TSortKey> OnlyAround(PositionSet failed)
     {
         ImmutableSortedSet<SortedEntry<TKey, TSortKey>>.Builder ordering =
             ImmutableSortedSet.CreateBuilder(this.order.EntryComparer);
@@ -1614,18 +1634,18 @@ file sealed class SortedKeys<TKey, TIdentity, TState, TSortKey> : OrderedKeys<TK
         ImmutableDictionary<TKey, SortedEntry<TKey, TSortKey>>.Builder map =
             ImmutableDictionary.CreateBuilder<TKey, SortedEntry<TKey, TSortKey>>(this.byKey.KeyComparer);
 
-        int next = 0;
+        int position = 0;
 
+        // ReSharper disable once ForeachCanBePartlyConvertedToQueryUsingAnotherGetEnumerator - The loop
+        // counts the positions. A query reads the set through IEnumerable, which boxes its enumerator,
+        // and allocates a closure.
         foreach (SortedEntry<TKey, TSortKey> entry in this.entries)
         {
-            if (next < failed.Count && ReferenceEquals(objA: entry, objB: failed[next]))
+            if (!failed.Contains(position++))
             {
-                next++;
-                continue;
+                ordering.Add(entry);
+                map[entry.Key] = entry;
             }
-
-            ordering.Add(entry);
-            map[entry.Key] = entry;
         }
 
         return new SortedKeys<TKey, TIdentity, TState, TSortKey>(
