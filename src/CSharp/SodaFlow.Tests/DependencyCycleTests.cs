@@ -91,7 +91,8 @@ public sealed class DependencyCycleTests
         await Assert.That(values).IsEquivalentTo(expected: [10], ordering: CollectionOrdering.Matching);
     }
 
-    private static void Collect(ICollection<int> values, int value)
+    // ReSharper disable once SuggestBaseTypeForParameter - CA1859 asks for the list, which each caller gives.
+    private static void Collect(List<int> values, int value)
     {
         values.Add(value);
 
