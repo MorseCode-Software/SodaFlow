@@ -38,5 +38,8 @@ public interface ITimerSystem<T> : IDisposable
     /// </summary>
     /// <param name="deadline">The time to fire at.</param>
     /// <returns>A stream which fires at the specified time.</returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="deadline" /> is null.
+    /// </exception>
     Stream<T> At(Cell<Maybe<T>> deadline);
 }
