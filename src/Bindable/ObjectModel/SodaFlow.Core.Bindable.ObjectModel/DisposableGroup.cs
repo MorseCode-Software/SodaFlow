@@ -47,11 +47,14 @@ public sealed class DisposableGroup : IDisposable
 
     /// <summary>Adds an object that the group then disposes.</summary>
     /// <param name="item">The object to dispose with the group.</param>
-    /// <typeparam name="T">The type of the object, which the group gives back.</typeparam>
+    /// <typeparam name="T">
+    ///     The type of the object, which the group gives back. A class, thus the
+    ///     group disposes the object that it took and not a boxed copy of it.
+    /// </typeparam>
     /// <returns><paramref name="item" />, thus a caller can store it in the same line.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="item" /> is null.</exception>
     public T Add<T>(T item)
-        where T : IDisposable
+        where T : class, IDisposable
     {
         ThrowHelper.ThrowIfNull(argument: item, paramName: nameof(item));
 

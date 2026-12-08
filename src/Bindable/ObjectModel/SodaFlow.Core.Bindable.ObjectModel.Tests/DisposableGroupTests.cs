@@ -148,47 +148,67 @@ public sealed class DisposableGroupTests
     }
 
     // Threads add while a different thread disposes. Each object gets one disposal: from the group
-    // when it got into the list, or from Add when it came after the disposal.
+    // when it got into the list, or from Add when it came after the disposal. In each round, the
+    // disposal waits until the adders made half of their adds. Thus, adds come before, during, and
+    // after the disposal. Many small rounds give the race many chances.
     [Test]
     public async Task AnAddOnADifferentThreadFromTheDisposalDisposesEachObjectOneTime()
     {
+        const int rounds = 300;
         const int threads = 4;
-        const int perThread = 2_000;
+        const int perThread = 64;
 
-        DisposableGroup group = new();
-        Counter[] counters = [.. Enumerable.Range(start: 0, count: threads * perThread).Select(static _ => new Counter())];
-        using Barrier start = new(threads + 1);
+        int notOnce = 0;
 
-        Thread[] adders =
-        [
-            .. Enumerable.Range(start: 0, count: threads)
-                .Select(thread => new Thread(() =>
-                {
-                    // ReSharper disable once AccessToDisposedClosure - The test joins each thread before the disposal of the barrier.
-                    start.SignalAndWait();
+        for (int round = 0; round < rounds; round++)
+        {
+            DisposableGroup group = new();
+            Counter[] counters = [.. Enumerable.Range(start: 0, count: threads * perThread).Select(static _ => new Counter())];
+            int added = 0;
+            using Barrier start = new(threads);
 
-                    for (int index = thread * perThread; index < (thread + 1) * perThread; index++)
+            Thread[] adders =
+            [
+                .. Enumerable.Range(start: 0, count: threads)
+                    .Select(thread => new Thread(() =>
                     {
-                        // ReSharper disable once AccessToDisposedClosure - An add during and after the disposal is what this test checks.
-                        _ = group.Add(counters[index]);
-                    }
-                }))
-        ];
+                        // ReSharper disable once AccessToDisposedClosure - The test joins each thread before the disposal of the barrier.
+                        start.SignalAndWait();
 
-        foreach (Thread adder in adders)
-        {
-            adder.Start();
+                        for (int index = thread * perThread; index < (thread + 1) * perThread; index++)
+                        {
+                            // ReSharper disable once AccessToDisposedClosure - An add during and after the disposal is what this test checks.
+                            _ = group.Add(counters[index]);
+
+                            // ReSharper disable once AccessToModifiedClosure - The adders count their adds here, and the disposal waits for half of them.
+                            _ = Interlocked.Increment(ref added);
+                        }
+                    }))
+            ];
+
+            foreach (Thread adder in adders)
+            {
+                adder.Start();
+            }
+
+            SpinWait spin = default;
+
+            while (Volatile.Read(ref added) < threads * perThread / 2)
+            {
+                spin.SpinOnce();
+            }
+
+            group.Dispose();
+
+            foreach (Thread adder in adders)
+            {
+                adder.Join();
+            }
+
+            notOnce += counters.Count(static counter => counter.Count != 1);
         }
 
-        start.SignalAndWait();
-        group.Dispose();
-
-        foreach (Thread adder in adders)
-        {
-            adder.Join();
-        }
-
-        await Assert.That(counters.Count(static counter => counter.Count != 1)).IsEqualTo(0);
+        await Assert.That(notOnce).IsEqualTo(0);
     }
 
     private static Exception? Catch(Action action)

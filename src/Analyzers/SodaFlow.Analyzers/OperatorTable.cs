@@ -472,8 +472,7 @@ internal static class OperatorTable
             // A group of disposables keeps the objects that Add gives it, and Add gives back its
             // object with the state of that object. The walk does not follow the Dispose of the
             // group into the objects that it holds. A bindable action in the group reads its
-            // enablement at that Dispose only while CanExecuteChanged has a handler. The walk
-            // does not report that read.
+            // enablement at that Dispose, and the walk does not report that read.
             "DisposableGroup",
             "DeferredChainLimitException",
             "DependencyCycleException",
