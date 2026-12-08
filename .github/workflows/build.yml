@@ -200,21 +200,28 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/')
         run: dotnet cake --target=Verify-Release-Order --exclusive --configuration=${{ env.CONFIGURATION }}
 
-      # A tag build publishes only a commit of main. A tag on a commit of a feature branch stops here, and the
-      # publish job does not run. A tag from an incorrect checkout also stops here. The checkout above gets all
-      # branches. Thus, origin/main is the main of this run.
+      # A tag build publishes only a commit of main or of a maintenance branch. A maintenance branch holds the
+      # patches of an earlier major. Its name is release/ and a name that ends in .x, such as release/5.x. Other
+      # branches also start with release/, and the end of the name tells a maintenance branch from them. A tag on
+      # a commit of a feature branch stops here, and the publish job does not run. A tag from an incorrect
+      # checkout also stops here. The checkout above gets all branches. Thus, each origin branch here is the
+      # branch of this run.
       #
       # GitHub runs the workflow file of the tagged commit. Thus, this step protects only a commit whose own
       # file has this step. A branch from before 2026-12-08 that did not merge main since then does not have it,
       # and a tag on such a branch publishes.
-      - name: Verify the tagged commit is on main
+      - name: Verify the tagged commit is on main or on a maintenance branch
         if: startsWith(github.ref, 'refs/tags/')
         shell: bash
         run: |
-          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
-            echo "::error::The tag $GITHUB_REF_NAME is on $GITHUB_SHA, which is not on main. Tag a commit of main."
-            exit 1
-          fi
+          for branch in origin/main $(git for-each-ref --format='%(refname:short)' 'refs/remotes/origin/release/*.x'); do
+            if git merge-base --is-ancestor "$GITHUB_SHA" "$branch"; then
+              echo "The tag $GITHUB_REF_NAME is on $GITHUB_SHA, which is on $branch."
+              exit 0
+            fi
+          done
+          echo "::error::The tag $GITHUB_REF_NAME is on $GITHUB_SHA, which is not on main or on a maintenance branch (release/<name>.x). Tag a commit of main."
+          exit 1
 
       # One step per phase, so a failure is attributed to the phase it happened in rather than to
       # the build as a whole: a failing test reads as a failed test step, not a failed build.

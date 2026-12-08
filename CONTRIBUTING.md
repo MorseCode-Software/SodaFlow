@@ -237,7 +237,8 @@ below come before it.
 
 1. Choose one commit on `main` whose build on GitHub is green, and tag every package of the release on that commit. A
    package declares each dependency at the version that the dependency has on the same commit, so tags on different
-   commits can pair a package with a dependency that was built from other source.
+   commits can pair a package with a dependency that was built from other source. A patch of an earlier major comes
+   from a maintenance branch in place of `main`; see [A patch of an earlier major](#a-patch-of-an-earlier-major).
 2. Run `dotnet cake --target=Pack` on that commit. It builds and tests first. It fails for a package whose newest
    section of release notes is longer than nuget.org accepts, for any warning from the pack, and for a package with a
    stable version that depends on a prerelease.
@@ -283,10 +284,11 @@ Thus, a run that went red before its Publish step published nothing, and the ver
 - A red "Verify release order" step lists the packages to release first. Tag them on the same commit, push those tags
   and wait for them as above, and then run the failed jobs again. For a tag that names no package, delete the tag and
   push the right one.
-- A red "Verify the tagged commit is on main" step means that the tag is on a commit that `main` does not contain.
-  Nothing was published. Delete the tag from GitHub and from your clone, and tag a commit of `main`. The step runs
-  from the workflow file of the tagged commit, so it only stops a tag on a branch that already has the step: a branch
-  cut before 2026-12-08 and not updated from `main` since would publish.
+- A red "Verify the tagged commit is on main or on a maintenance branch" step means that the tag is on a commit that
+  neither `main` nor a maintenance branch contains. Nothing was published. Delete the tag from GitHub and from your
+  clone, and tag a commit of `main`. The step runs from the workflow file of the tagged commit, so it only stops a tag
+  on a branch that already has the step: a branch cut before 2026-12-08 and not updated from `main` since would
+  publish.
 - A red "Verify dependencies are published" step names each dependency that is not on nuget.org yet. Wait until
   nuget.org lists it, and run the failed jobs again.
 - A red "Create GitHub Release" step comes after the push: the package is on nuget.org, and only its GitHub Release
@@ -312,6 +314,24 @@ has.
 - The next change to a package starts a new section at the top of its `PackageReleaseNotes.md`, with the next version on
   a line of its own. The pack takes the notes from the first line of the file to the next line that holds only a
   version.
+
+#### A patch of an earlier major
+
+A fix for a major that `main` has moved past cannot be a commit of `main`, so it is released from a maintenance
+branch. Name the branch `release/` followed by a name that ends in `.x`: `release/5.x` for the packages as they were
+at `SodaFlow.Core` 5, or `release/collections-2.x` for one package. The ending matters. The tag build accepts a tagged
+commit only when it is on `main` or on a branch that matches `release/*.x`, and the other branches that start with
+`release/` do not match.
+
+- Cut the branch from the last tag of that major, push it, and send each fix to it through a pull request, as for
+  `main`.
+- Tag and release from a commit of the branch, with the same checks and in the same order as above.
+  `Verify-Release-Order` and MinVer read the tags that the tagged commit can reach, which on the branch are the tags of
+  the earlier major.
+- The "Latest" mark stays on the later major; see [GitHub Releases](#github-releases).
+
+No maintenance branch exists yet, so this path has not been used. Rehearse it in a separate clone, as in step 4 above,
+before the first tag.
 
 #### GitHub Releases
 
