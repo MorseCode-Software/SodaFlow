@@ -2,12 +2,13 @@
 
 Requires SodaFlow.Core 6.x, as 5.0.0 did.
 
-DisposableGroup holds the objects that a view model must dispose and disposes them together. Add(item) takes any
-IDisposable and gives it back, so one line builds a bindable, adds it, and stores it. Dispose disposes each object in
-the order the group took it, once; a second call does nothing, and an object added after the disposal is disposed at
-once. A disposal that throws does not stop the ones after it: the exception comes out of Dispose after the last one,
-and two or more come out together in an AggregateException, as the binding scheduler does. The C# and F# packages get
-the type through this one, in the namespace SodaFlow.Bindable.ObjectModel.
+DisposableGroup holds the objects that a view model must dispose and disposes them together. Add(item) takes an
+IDisposable of a reference type and gives it back, so one line builds a bindable, adds it, and stores it. A struct such
+as a CancellationTokenRegistration goes in as Add<IDisposable>(registration). Dispose disposes each object in the order
+the group took it, once; a second call does nothing, and an object added after the disposal is disposed at once. A
+disposal that throws does not stop the ones after it: the exception comes out of Dispose after the last one, and two or
+more come out together in an AggregateException, as the binding scheduler does. The C# and F# packages get the type
+through this one, in the namespace SodaFlow.Bindable.ObjectModel.
 
 5.0.0
 

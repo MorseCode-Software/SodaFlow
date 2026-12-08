@@ -12,9 +12,12 @@ namespace SodaFlow.Bindable.ObjectModel;
 /// </summary>
 /// <remarks>
 ///     <para>
-///         The group takes each <see cref="IDisposable" />: a bindable, a projection of a
-///         collection, a listener. <see cref="Add{T}" /> gives back the object that it
-///         takes. Thus, one line builds a bindable, adds it, and stores it.
+///         The group takes each <see cref="IDisposable" /> of a reference type: a
+///         bindable, a projection of a collection, a listener. A struct such as a
+///         <see cref="System.Threading.CancellationTokenRegistration" /> goes in as
+///         <c>Add&lt;IDisposable&gt;(registration)</c>. <see cref="Add{T}" /> gives back
+///         the object that it takes. Thus, one line builds a bindable, adds it, and
+///         stores it.
 ///     </para>
 ///     <para>
 ///         <see cref="Dispose" /> disposes each object in the sequence that the group

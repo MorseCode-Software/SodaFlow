@@ -252,13 +252,14 @@ public IBindableAction<decimal> Deposit { get; }
 public void Dispose() => this.disposables.Dispose();
 ```
 
-The group takes any `IDisposable`, so a `MappedItems` or a listener the view model holds goes in
-the same place as its bindables. It disposes them in the order it took them, once: a second
-`Dispose` does nothing, and anything added after the dispose is disposed at once rather than
-leaked. If a dispose throws, the rest are still disposed, and the exception comes out of
-`Dispose` after the last one; two or more come out together in an `AggregateException`. That is
-the same rule the binding scheduler follows. See [Listener lifetimes](lifetimes.md) for why the
-subscription needs holding onto in the first place.
+The group takes any `IDisposable` of a reference type, so a `MappedItems` or a listener the view
+model holds goes in the same place as its bindables. A struct such as a
+`CancellationTokenRegistration` goes in as `Add<IDisposable>(registration)`. The group disposes the
+objects in the order it took them, once: a second `Dispose` does nothing, and anything added after
+the dispose is disposed at once rather than leaked. If a dispose throws, the rest are still
+disposed, and the exception comes out of `Dispose` after the last one; two or more come out together
+in an `AggregateException`. That is the same rule the binding scheduler follows. See
+[Listener lifetimes](lifetimes.md) for why the subscription needs holding onto in the first place.
 
 ## Testing, and injecting the scheduler
 
