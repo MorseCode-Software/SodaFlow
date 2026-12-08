@@ -456,6 +456,152 @@ public sealed class CellTests
         return @out;
     }
 
+    // Operational.Updates of a behavior coalesces the updates of that behavior. A cell keeps its
+    // own coalesced updates, and Updates of the cell gives them. The four tests below show that the
+    // two streams fire the same values in the same transactions. Each step ends with a "|" in each
+    // list, thus a firing in the wrong transaction shows.
+    [Test]
+    public async Task OperationalUpdatesOfACellFiresAsItsUpdatesForTwoSendsInOneTransaction()
+    {
+        CellSink<int> a = Cell.CreateSink(1);
+        CellSink<int> b = Cell.CreateSink(10);
+        Cell<int> sum = a.Lift(cell2: b, f: static (x, y) => x + y);
+        List<string> fromBehavior = [];
+        List<string> fromCell = [];
+
+        using (Operational.Updates(sum).Listen(v => fromBehavior.Add(v.ToString())))
+        using (sum.Updates().Listen(v => fromCell.Add(v.ToString())))
+        {
+            Transaction.RunVoid(() =>
+            {
+                a.Send(2);
+                b.Send(20);
+            });
+
+            fromBehavior.Add("|");
+            fromCell.Add("|");
+
+            a.Send(3);
+            fromBehavior.Add("|");
+            fromCell.Add("|");
+        }
+
+        await Assert.That(fromBehavior)
+            .IsEquivalentTo(expected: ["22", "|", "23", "|"], ordering: CollectionOrdering.Matching);
+
+        await Assert.That(fromCell).IsEquivalentTo(expected: fromBehavior, ordering: CollectionOrdering.Matching);
+    }
+
+    [Test]
+    public async Task OperationalUpdatesOfACellFiresAsItsUpdatesForTwoSendsToACoalescingSink()
+    {
+        CellSink<int> sink = Cell.CreateSink(initialValue: 0, coalesce: static (x, y) => x + y);
+        List<string> fromBehavior = [];
+        List<string> fromCell = [];
+
+        using (Operational.Updates(sink).Listen(v => fromBehavior.Add(v.ToString())))
+        using (sink.Updates().Listen(v => fromCell.Add(v.ToString())))
+        {
+            Transaction.RunVoid(() =>
+            {
+                sink.Send(2);
+                sink.Send(5);
+            });
+
+            fromBehavior.Add("|");
+            fromCell.Add("|");
+        }
+
+        await Assert.That(fromBehavior).IsEquivalentTo(expected: ["7", "|"], ordering: CollectionOrdering.Matching);
+        await Assert.That(fromCell).IsEquivalentTo(expected: fromBehavior, ordering: CollectionOrdering.Matching);
+    }
+
+    [Test]
+    public async Task OperationalUpdatesOfACellFiresAsItsUpdatesForASendInTheTransactionThatBuildsTheCell()
+    {
+        StreamSink<int> sink = Stream.CreateSink<int>();
+        List<string> fromBehavior = [];
+        List<string> fromCell = [];
+        List<IListener> listeners = [];
+
+        // One listener of each kind before the send, and one of each kind after it, all in the
+        // transaction that builds the cell.
+        Cell<int> held = Transaction.Run(() =>
+        {
+            Cell<int> c = sink.Hold(0).Map(static v => v * 10);
+            listeners.Add(Operational.Updates(c).Listen(v => fromBehavior.Add("before " + v)));
+            listeners.Add(c.Updates().Listen(v => fromCell.Add("before " + v)));
+            sink.Send(1);
+            listeners.Add(Operational.Updates(c).Listen(v => fromBehavior.Add("after " + v)));
+            listeners.Add(c.Updates().Listen(v => fromCell.Add("after " + v)));
+            return c;
+        });
+
+        fromBehavior.Add("|");
+        fromCell.Add("|");
+
+        sink.Send(2);
+        fromBehavior.Add("|");
+        fromCell.Add("|");
+
+        foreach (IListener listener in listeners)
+        {
+            listener.Dispose();
+        }
+
+        await Assert.That(held.Sample()).IsEqualTo(20);
+
+        await Assert.That(fromBehavior)
+            .IsEquivalentTo(
+                expected: ["before 10", "after 10", "|", "before 20", "after 20", "|"],
+                ordering: CollectionOrdering.Matching);
+
+        await Assert.That(fromCell).IsEquivalentTo(expected: fromBehavior, ordering: CollectionOrdering.Matching);
+    }
+
+    [Test]
+    public async Task OperationalUpdatesOfACellFiresAsItsUpdatesInALoop()
+    {
+        List<string> fromBehavior = [];
+        List<string> fromCell = [];
+        List<IListener> listeners = [];
+
+        // The listeners attach to the looped cell before the loop closes.
+        CellStreamSink<int> sink =
+            Cell.Loop<int>()
+                .WithCaptures(loop =>
+                {
+                    listeners.Add(Operational.Updates(loop).Listen(v => fromBehavior.Add(v.ToString())));
+                    listeners.Add(loop.Updates().Listen(v => fromCell.Add(v.ToString())));
+                    CellStreamSink<int> sinkLocal = Cell.CreateStreamSink<int>();
+                    return (Cell: sinkLocal.Hold(0), Captures: sinkLocal);
+                })
+                .Captures;
+
+        sink.Send(4);
+        fromBehavior.Add("|");
+        fromCell.Add("|");
+
+        Transaction.RunVoid(() =>
+        {
+            sink.Send(5);
+            sink.Send(6);
+        });
+
+        fromBehavior.Add("|");
+        fromCell.Add("|");
+
+        foreach (IListener listener in listeners)
+        {
+            listener.Dispose();
+        }
+
+        await Assert.That(fromBehavior)
+            .IsEquivalentTo(expected: ["4", "|", "6", "|"], ordering: CollectionOrdering.Matching);
+
+        await Assert.That(fromCell).IsEquivalentTo(expected: fromBehavior, ordering: CollectionOrdering.Matching);
+    }
+
     private sealed class Test(int initialValue)
     {
         public CellSink<int> Value { get; } = Cell.CreateSink(initialValue);
