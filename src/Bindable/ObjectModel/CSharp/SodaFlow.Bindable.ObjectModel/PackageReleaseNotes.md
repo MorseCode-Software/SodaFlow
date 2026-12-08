@@ -1,3 +1,13 @@
+5.1.0
+
+Requires SodaFlow.Bindable.ObjectModel.Core 5.x, SodaFlow 6.x, and SodaFlow.Functional 4.x, which ship in the same
+release.
+
+New: ListenOn, for a Stream and a Cell, takes an IBindingScheduler, such as the one given to the BindableFactory. It is
+the ListenOn of SodaFlow 6.1.0 with the scheduler's Post as the post function, so the handler runs on the UI thread
+after the transaction has ended, sees the values in order, and can send to a sink. Use it in place of a Listen handler
+that calls Dispatcher.Invoke, which deadlocks with any transaction the UI thread opens, such as the one of a command.
+
 5.0.0
 
 Requires SodaFlow.Bindable.ObjectModel.Core 5.x, SodaFlow 6.x, and SodaFlow.Functional 4.x, which ship in the same

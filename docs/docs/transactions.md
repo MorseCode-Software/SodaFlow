@@ -153,7 +153,9 @@ the program, where a value has to leave the graph for code that knows nothing ab
 
 `Transaction.Post(action)` defers work until after the current transaction closes — or runs it
 immediately if there is no current transaction. Use it for side effects that must not run
-inside the propagation: touching UI, writing to disk, sending into another sink. The action runs
+inside the propagation, such as writing to disk or sending into another sink. It does not
+release the lock, so it is not the place to wait for the UI thread: see
+[Running work outside the lock](#running-work-outside-the-lock). The action runs
 in a transaction of its own, under the same rule as a block: if it throws, nothing it sent
 reaches the graph, every cell keeps its previous value, and the exception continues to whoever
 ran the transaction that posted it.
@@ -224,6 +226,60 @@ in the process, so it has a cost, and it stays until something disposes the regi
 
 `Transaction.IsActive()` reports whether a transaction is currently running, which is
 occasionally useful in library code that must behave differently depending on its caller.
+
+## Running work outside the lock
+
+A transaction holds one lock for the whole process from its start to its end, and everything that
+runs as part of it runs under that lock. That is what makes it atomic. It also means that code
+inside a transaction must not wait for another thread: if that thread opens a transaction of its
+own, it waits for the lock, and the lock is not released until the wait ends. On a UI thread this
+is not a rare case, because commands and two-way writes open transactions there.
+
+Where each kind of callback runs:
+
+- A `Listen` handler runs inside the transaction, under the lock. Keep it short, and never wait in
+  it for another thread.
+- An action passed to `Transaction.Post` runs after the transaction commits, but in a transaction
+  of its own, so it holds the lock too. It is the place to send into a sink, not to wait for
+  another thread.
+- A `ListenOn` handler runs outside the lock. `ListenOn` takes a post function as well as the
+  handler. It calls the post function inside the transaction with each value, and the handler runs
+  wherever that queue runs it: on the UI thread, for the `Post` of a dispatcher or a
+  `SynchronizationContext`.
+- The functions given to `MapAsync` start after the lock is released. See
+  [Asynchronous work](async.md).
+
+# [C#](#tab/csharp)
+
+```csharp
+// Captured on the UI thread.
+SynchronizationContext ui = SynchronizationContext.Current!;
+
+IListener chartListener = prices.ListenOn(post: a => ui.Post(_ => a(), null), handler: p => chart.Add(p));
+```
+
+# [F#](#tab/fsharp)
+
+```fsharp
+// Captured on the UI thread.
+let ui = SynchronizationContext.Current
+
+let chartListener =
+    prices |> Stream.listenOn (fun a -> ui.Post((fun _ -> a.Invoke()), null)) chart.Add
+```
+
+---
+
+Because the post function is called inside the transaction, the queue receives the values in
+transaction order, even when the transactions come from different threads. For the same reason,
+the post function must only queue the action: if it ran the action, or waited for it, the handler
+would be back under the lock. A cell's handler gets the current value first and then each update,
+as with `Listen`, and the listener has to be kept for as long as the handler should run. Once
+`Dispose` returns on the thread that runs the queue, the handler does not run again, even for a
+value that was already queued.
+
+In an application that uses data binding, pass the binding scheduler instead. See
+[Running a listener on the UI thread](bindable.md#running-a-listener-on-the-ui-thread).
 
 ## Simultaneity
 

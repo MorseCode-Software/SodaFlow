@@ -230,6 +230,30 @@ is, and the stack does not grow; as on a dispatcher, a chain that never stops ne
 of those handlers throws, the rest still run, and the exception comes out of the call that started
 the chain once they have finished. Two or more come out together in an `AggregateException`.
 
+## Running a listener on the UI thread
+
+A handler passed to `Listen` runs inside the transaction, which holds a lock for the whole process
+until it ends. A handler that waits for the UI thread, as `Dispatcher.Invoke` does, therefore
+deadlocks as soon as the UI thread opens a transaction of its own, and commands and two-way writes
+do exactly that. A listener must not wait for the UI thread.
+
+`ListenOn` gives each value to the binding scheduler instead, which runs the handler on the UI
+thread after the transaction has ended:
+
+```csharp
+// The handler runs on the UI thread, with no transaction open.
+IListener statusListener = status.ListenOn(scheduler: scheduler, handler: s => statusBar.Text = s);
+```
+
+Pass the scheduler that the `BindableFactory` was given, so that the handler and the bindables
+reach the UI through the same queue, in the order of their transactions. The handler can send to
+a sink. In F#, pass the scheduler's `Post` as the post function:
+`status |> Cell.listenOn scheduler.Post (fun s -> statusBar.Text <- s)`.
+
+This is the `ListenOn` of SodaFlow with the scheduler's `Post` as its post function.
+[Running work outside the lock](transactions.md#running-work-outside-the-lock) says what that
+function must do, and what else runs inside the lock and outside it.
+
 ## Disposal
 
 Every bindable owns a subscription into the graph, which is why `IBindable` is `IDisposable`.

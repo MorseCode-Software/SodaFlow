@@ -1,3 +1,8 @@
+6.1.0
+
+No change to the public API of this package from ListenOn. It holds the code behind ListenOn of SodaFlow 6.1.0 and
+listenOn of SodaFlow.FSharp 6.1.0, which require this version.
+
 6.0.0
 
 Upgrading from an earlier major version: https://morsecode-software.github.io/SodaFlow/docs/upgrading.html lists each
