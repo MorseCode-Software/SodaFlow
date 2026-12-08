@@ -78,6 +78,7 @@ public sealed class CellFuzzTests
             }
 
             this.log.AddRange(this.cells.Select(static node => $"node {node.Describe()}"));
+            this.log.AddRange(this.slots.Select(static slot => $"node listen {slot.Name}->{slot.Node.Name}"));
             this.Check();
         }
 

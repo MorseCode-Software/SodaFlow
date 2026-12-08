@@ -14,8 +14,9 @@ internal static class FuzzSupport
 
     // Runs each seed from firstSeed. Gives an empty string if each seed passed. Otherwise, gives
     // the number of seeds that failed, then one message for each. The run continues after a
-    // failure, thus one report shows each seed that fails. A hang stops the run, because the
-    // threads of that seed can still use the graph.
+    // failure, thus one report shows each seed that fails. A hang stops the run, because a thread of
+    // that seed can still hold the transaction lock. Then no transaction can run in the process
+    // again. Thus, a hang writes the report and ends the process at once.
     internal static string RunSeeds(int firstSeed, int count, Action<int, List<string>> run)
     {
         List<string> failures = [];
@@ -45,12 +46,29 @@ internal static class FuzzSupport
 
         string stop = hung ? $" The run stopped after seed {firstSeed + seedsRun - 1}, because it hung." : string.Empty;
 
-        return $"{failures.Count} of {seedsRun} seeds failed.{stop}{Environment.NewLine}"
+        string report = $"{failures.Count} of {seedsRun} seeds failed.{stop}{Environment.NewLine}"
             + string.Join(separator: Environment.NewLine, values: failures);
+
+        if (hung)
+        {
+#if NETFRAMEWORK
+            // On .NET Framework, FailFast does not write its message to the error output. The test
+            // framework keeps what a test writes to Console.Error, and the process ends before it
+            // shows it. Thus, the report goes to the error output of the process here.
+            using (System.IO.Stream error = Console.OpenStandardError())
+            {
+                byte[] bytes = System.Text.Encoding.UTF8.GetBytes(report + Environment.NewLine);
+                error.Write(buffer: bytes, offset: 0, count: bytes.Length);
+            }
+#endif
+            Environment.FailFast(report);
+        }
+
+        return report;
     }
 
     // Fails the test with the whole report. An assertion that compares the report with an empty
-    // string does not show a long report. Thus, the count of failed seeds would not show.
+    // string does not show a long report. Thus, the count of failed seeds does not show.
     internal static void FailOn(string failures)
     {
         if (failures.Length > 0)

@@ -48,6 +48,7 @@ public sealed class StreamFuzzTests
     // a handler starts a listener on a snapshot, and the snapshot then fires late in the transaction.
     // The test names this seed, thus a smaller SeedCount keeps it. A change to the fuzzer changes the
     // graph of each seed. After such a change, make sure that this seed still makes that case.
+    // StreamTests in SodaFlow.Tests has a plain test of the same case.
     [Test]
     public void Seed441StartsAListenerOnASnapshotLateInATransaction()
     {
@@ -98,6 +99,7 @@ public sealed class StreamFuzzTests
             }
 
             this.log.AddRange(this.nodes.Select(static node => $"node {node.Describe()}"));
+            this.log.AddRange(this.slots.Select(static slot => $"node listen {slot.Name}->{slot.Node.Name}"));
             this.Check();
         }
 
