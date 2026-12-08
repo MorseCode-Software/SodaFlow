@@ -203,6 +203,10 @@ jobs:
       # A tag build publishes only a commit of main. A tag on a commit of a feature branch stops here, and the
       # publish job does not run. A tag from an incorrect checkout also stops here. The checkout above gets all
       # branches. Thus, origin/main is the main of this run.
+      #
+      # GitHub runs the workflow file of the tagged commit. Thus, this step protects only a commit whose own
+      # file has this step. A branch from before 2026-12-08 that did not merge main since then does not have it,
+      # and a tag on such a branch publishes.
       - name: Verify the tagged commit is on main
         if: startsWith(github.ref, 'refs/tags/')
         shell: bash

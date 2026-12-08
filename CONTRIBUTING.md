@@ -283,6 +283,10 @@ Thus, a run that went red before its Publish step published nothing, and the ver
 - A red "Verify release order" step lists the packages to release first. Tag them on the same commit, push those tags
   and wait for them as above, and then run the failed jobs again. For a tag that names no package, delete the tag and
   push the right one.
+- A red "Verify the tagged commit is on main" step means that the tag is on a commit that `main` does not contain.
+  Nothing was published. Delete the tag from GitHub and from your clone, and tag a commit of `main`. The step runs
+  from the workflow file of the tagged commit, so it only stops a tag on a branch that already has the step: a branch
+  cut before 2026-12-08 and not updated from `main` since would publish.
 - A red "Verify dependencies are published" step names each dependency that is not on nuget.org yet. Wait until
   nuget.org lists it, and run the failed jobs again.
 - A red "Create GitHub Release" step comes after the push: the package is on nuget.org, and only its GitHub Release
