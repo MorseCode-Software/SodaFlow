@@ -65200,6 +65200,10 @@ public static class Shapes
     public static Cell<int> Ab468ALocalOfAThirdFieldKeepsNoLink() =>
         Cell.Loop<int>().WithoutCaptures(l => { Ab468Other = [Plain]; Ab468List = Ab468Other; List<Cell<int>> xs = Ab468Third; Ab468List = [Plain]; Ab468List.Add(l.Map(v => v)); return S.Hold(Ab468Other[^1].Sample() + xs.Count); });
 
+    // S15822. G48, a control. The selector of MergeStreams runs after the block: at rank zero of the transaction of the call, and at each new list of the map. Thus, its sample of the loop reads the value that the loop got.
+    public static Cell<int> G48MergeStreamsWithASelectorThatSamplesTheLoop() =>
+        Cell.Loop<int>().WithoutCaptures(l => { MappedItems<int> m = Items().Map(project: k => k, onEvicted: _ => { }); Stream<int> merged = m.MergeStreams(_ => { Kept.Add(l.Sample()); return S; }); return merged.Hold(0); });
+
     public sealed class Scene(Stream<int> restarts)
     {
         public Cell<int> Count { get; } = restarts.Accum(0, (_, n) => n + 1);

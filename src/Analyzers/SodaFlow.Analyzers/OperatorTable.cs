@@ -308,6 +308,11 @@ internal static class OperatorTable
             "SortByKey",
             "SortByKeyDescending",
             "Take",
+            // The merge of one stream from each object of a map of a collection. The result is a
+            // stream, which has the state of the map. The selector runs after the block: at rank
+            // zero of the transaction of the call, and at each new list of the map. Thus, it is in
+            // FunctionsAfterTheCall also.
+            "MergeStreams",
             // A bindable is pending when its cell is. A read of its value is a read of the cell.
             "CreateOneWay",
             "CreateTwoWay",
@@ -560,6 +565,7 @@ internal static class OperatorTable
             "Map",
             "MapAsync",
             "Merge",
+            "MergeStreams",
             "OnStart",
             "Post",
             "SetTimer",
