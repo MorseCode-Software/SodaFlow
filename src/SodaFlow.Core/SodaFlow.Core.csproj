@@ -57,6 +57,7 @@
         <Compile Include="DerivedReads.cs"/>
         <Compile Include="EntryPriorityQueue.cs"/>
         <Compile Include="GenerationalRegistry.cs"/>
+        <Compile Include="IAfterFailure.cs"/>
         <Compile Include="InputCapture.cs"/>
         <Compile Include="ITimerSystemImplementationInternal.cs"/>
         <Compile Include="KeepListenersAlive.cs"/>
@@ -83,6 +84,7 @@
         <Compile Include="StreamExtensionMethods.cs"/>
         <Compile Include="StreamListenerManager.cs"/>
         <Compile Include="StreamSink.cs"/>
+        <Compile Include="SwitchFailure.cs"/>
         <Compile Include="SystemClock.cs"/>
         <Compile Include="ThrowHelper.cs"/>
         <Compile Include="TimerScheduler.cs"/>
