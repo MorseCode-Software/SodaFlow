@@ -65200,7 +65200,7 @@ public static class Shapes
     public static Cell<int> Ab468ALocalOfAThirdFieldKeepsNoLink() =>
         Cell.Loop<int>().WithoutCaptures(l => { Ab468Other = [Plain]; Ab468List = Ab468Other; List<Cell<int>> xs = Ab468Third; Ab468List = [Plain]; Ab468List.Add(l.Map(v => v)); return S.Hold(Ab468Other[^1].Sample() + xs.Count); });
 
-    // S15829. O49. A bindable action with a handler on CanExecuteChanged. The handler posts the link, which runs after the transaction of the block. Thus, the Dispose in the block reads nothing, and the shape returns. After the link, a Dispose reads the enablement cell before it raises the last notification, and the rule reports that read.
+    // S15829. O49. A bindable action with a handler on CanExecuteChanged. The handler posts the link, which runs after the transaction of the block. The availability at the build counts as given, thus the Dispose in the block reads the enablement cell before it raises the last notification. The rule reports that read.
     public static Cell<int> O49DisposeOfASubscribedActionWithAPendingEnablement() =>
         Cell.Loop<int>().WithoutCaptures(l => { SodaFlow.Bindable.ObjectModel.IBindableAction a = R2ApiFactory.CreateBindableAction(Stream.CreateSink<Unit>(), l.Map(v => v > 0)); a.CanExecuteChanged += (_, _) => { }; a.Dispose(); return S.Hold(0); });
 

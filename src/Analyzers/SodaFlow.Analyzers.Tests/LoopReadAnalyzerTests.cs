@@ -101,14 +101,6 @@ internal sealed partial class LoopReadAnalyzerTests
         "Ab238UsingOfALocalOfIDisposableThatHasABindableAction",
         "R5FuBindableActionInAListDisposed",
         "R5FuBindableActionInALocalDisposed",
-        // These shapes attach a handler in the block. The handler posts the link, and the link runs
-        // after the transaction of the block releases the lock. Thus, the Dispose in the block
-        // finds no link. It reads no enablement cell, and it raises no handler, because no binding
-        // asked CanExecute. A bound action whose link ran makes the read, and raises its handlers
-        // when the binding saw it available, as the rules say.
-        "O49DisposeOfASubscribedActionWithAPendingEnablement",
-        "R4ApiActionDisposeRaisesAHandlerThatSendsALinkedCell",
-        "Ab233HandlerOfACommandThatIsABindableAction",
         // The updates of a cell that is not a sink have the content of the cell, with its initial
         // value.
         "R4ApiUpdatesOfAHoldWithALinkedInitialValue",

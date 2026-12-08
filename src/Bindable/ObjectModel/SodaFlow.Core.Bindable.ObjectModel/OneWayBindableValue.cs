@@ -11,13 +11,15 @@ internal static partial class BindableCoreExtensionMethods
     ///     <see cref="System.ComponentModel.INotifyPropertyChanged" />.
     /// </summary>
     /// <remarks>
-    ///     You can build this on any thread. The first handler of
+    ///     You can build this on any thread. The build takes the value of the cell. See
+    ///     <see cref="SampleAtTheBuild{T}" />. The first handler of
     ///     <c>PropertyChanged</c> posts the link to the cell. The transaction of that
     ///     link samples the value when it closes, and the scheduler moves each
     ///     subsequent change to the binding thread. Thus, only the binding thread reads
-    ///     the sample and writes the cached value. While no handler is attached, and
-    ///     until the posted link runs, the bindable is not in the graph, and
-    ///     <c>Value</c> reads a sample of the cell.
+    ///     the sample and writes the cached value. While no handler is attached, the
+    ///     bindable is not in the graph, and <c>Value</c> reads a sample of the cell.
+    ///     While the posted link is in the queue, <c>Value</c> gives the last value
+    ///     that the bindable gave, or the value at the build, and does not wait.
     ///     Only the code that publishes the instance puts the building thread and the
     ///     binding thread in sequence. That code must do this in all conditions,
     ///     because <c>comparer</c> is a usual field that a reader needs.
@@ -92,9 +94,11 @@ internal static partial class BindableCoreExtensionMethods
             this.Cell = cell ?? throw new ArgumentNullException(nameof(cell));
             this.comparer = comparer ?? EqualityComparer<T>.Default;
 
-            // ReSharper disable once NullableWarningSuppressionIsUsed - Never read while unlinked. Each
-            // link stores a sample, and ResolveInitialValue puts it here before the first use.
-            this.cachedValue = default!;
+            // A read while the link of the first handler is in the queue gives this value, and
+            // does not wait. In a transaction, the value comes at its close, and
+            // ResolveInitialValue puts it here before the first use.
+            this.initialValue = SampleAtTheBuild(cell: cell, value: out this.cachedValue);
+            this.hasValue = this.initialValue == null;
 
             // ReSharper disable once NullableWarningSuppressionIsUsed - Read only while announceAtLink is true.
             this.valueBeforeLink = default!;
@@ -111,18 +115,24 @@ internal static partial class BindableCoreExtensionMethods
             {
                 this.Scheduler.VerifyAccess("IOneWayBindableValue<T>.Value");
 
-                // With no handler, no update reaches this object. Thus, the value comes from
-                // the cell, and the sample waits for a transaction that is open on a different
-                // thread. The same holds after the first handler, until its posted link runs,
-                // and after the last handler, until its posted unlink runs.
-                if (!this.IsFollowed)
+                // A binding engine reads at once after it attaches its handler, before the posted
+                // link runs. That read gives the last value given, or the value at the build, and
+                // does not wait: a transaction on a different thread can wait for this thread, and
+                // WPF calls Dispatcher.Invoke from a listener. The link then raises the event when
+                // its sample differs. A disposed bindable does not follow its cell, thus it gives
+                // the same value.
+                if (this.HasHandlers || this.IsDisposed)
                 {
-                    return this.ReadUnlinked();
+                    this.ResolveInitialValue();
+
+                    return this.cachedValue;
                 }
 
-                this.ResolveInitialValue();
-
-                return this.cachedValue;
+                // With no handler, no update reaches this object and nothing corrects a value
+                // that it keeps. Thus, the value comes from the cell, and the sample waits for a
+                // transaction that is open on a different thread. The same holds after the last
+                // handler, until its posted unlink runs.
+                return this.ReadUnlinked();
             }
         }
 
@@ -189,7 +199,10 @@ internal static partial class BindableCoreExtensionMethods
             Interlocked.Increment(ref this.links);
 
             // The value that the bindable gave last, before the link writes over it. A read with
-            // no handler gave a sample, and a previous link gave its own values.
+            // no handler gave a sample, and a previous link gave its own values. A read while
+            // this link was in the queue gave the value at the build, and put it here. With no
+            // read since a build in a transaction, nothing was given, and the link announces
+            // nothing.
             this.announceAtLink = this.hasValue;
             this.valueBeforeLink = this.cachedValue;
 
@@ -302,20 +315,15 @@ internal static partial class BindableCoreExtensionMethods
         }
 
         /// <summary>
-        ///     Gives the value while no handler is attached: a sample of the cell. A
-        ///     disposed bindable does not follow its cell, thus it gives the last value
-        ///     that it gave, and samples only when it never gave one.
+        ///     Gives the value while no handler is attached: a sample of the cell. The
+        ///     sample is newer than a sample of the build or of a previous link that no
+        ///     read used, thus this discards that one.
         /// </summary>
         private T ReadUnlinked()
         {
-            if (this.IsDisposed)
+            if (Volatile.Read(ref this.initialValue) != null)
             {
-                this.ResolveInitialValue();
-
-                if (this.hasValue)
-                {
-                    return this.cachedValue;
-                }
+                Interlocked.Exchange(location1: ref this.initialValue, value: null);
             }
 
             this.cachedValue = this.Cell.SampleImpl();

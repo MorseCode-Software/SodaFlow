@@ -31,12 +31,16 @@ internal static partial class BindableCoreExtensionMethods
     ///         optimistic value. Thus, it announces no value that the graph refused.
     ///     </para>
     ///     <para>
-    ///         You can build this on any thread. The first handler of
-    ///         <c>PropertyChanged</c> links it to the cell. The transaction of that link
-    ///         samples the value when it closes, and the scheduler moves each subsequent
-    ///         change to the binding thread. While no handler is attached, the bindable
-    ///         is not in the graph. Then <c>Value</c> reads a sample of the cell, and a
-    ///         set sends a value that is not equal to that sample. Only the code that
+    ///         You can build this on any thread. The build takes the value of the cell.
+    ///         See <see cref="SampleAtTheBuild{T}" />. The first handler of
+    ///         <c>PropertyChanged</c> posts the link to the cell. The transaction of that
+    ///         link samples the value when it closes, and the scheduler moves each
+    ///         subsequent change to the binding thread. While no handler is attached, the
+    ///         bindable is not in the graph. Then <c>Value</c> reads a sample of the cell,
+    ///         and a set sends a value that is not equal to that sample. While the posted
+    ///         link is in the queue, <c>Value</c> gives the last value that the bindable
+    ///         gave, or the value at the build, and does not wait. A set then keeps its
+    ///         value for the reads, and sends it as a set with no handler does. Only the code that
     ///         publishes the instance puts the building thread and the binding thread in
     ///         sequence. That code must do this in all conditions, because
     ///         <c>comparer</c> and <c>write</c> are usual fields that a reader needs.
@@ -185,12 +189,11 @@ internal static partial class BindableCoreExtensionMethods
             this.comparer = comparer ?? EqualityComparer<T>.Default;
             this.handleWriteFailure = handleWriteFailure;
 
-            // ReSharper disable once NullableWarningSuppressionIsUsed - Never read while unlinked. Each
-            // link stores a sample, and ResolveInitialValue puts it here before the first use.
-            this.cachedValue = default!;
-
-            // ReSharper disable once NullableWarningSuppressionIsUsed - As above.
-            this.lastNotifiedValue = default!;
+            // See OneWayBindableValue: a read while the link of the first handler is in the queue
+            // gives this value, and does not wait.
+            this.initialValue = SampleAtTheBuild(cell: cell, value: out this.cachedValue);
+            this.hasValue = this.initialValue == null;
+            this.lastNotifiedValue = this.cachedValue;
 
             // ReSharper disable once NullableWarningSuppressionIsUsed - Read only while announceAtLink is true.
             this.valueBeforeLink = default!;
@@ -207,16 +210,17 @@ internal static partial class BindableCoreExtensionMethods
             {
                 this.Scheduler.VerifyAccess("ITwoWayBindableValue<T>.Value");
 
-                // See OneWayBindableValue.Value: with no handler, and until a posted link runs,
-                // the value comes from the cell.
-                if (!this.IsFollowed)
+                // See OneWayBindableValue.Value: while a handler is attached, also before its
+                // posted link runs, the read does not wait. With no handler, the value comes from
+                // the cell.
+                if (this.HasHandlers || this.IsDisposed)
                 {
-                    return this.ReadUnlinked();
+                    this.ResolveInitialValue();
+
+                    return this.cachedValue;
                 }
 
-                this.ResolveInitialValue();
-
-                return this.cachedValue;
+                return this.ReadUnlinked();
             }
 
             set
@@ -226,6 +230,17 @@ internal static partial class BindableCoreExtensionMethods
 
                 if (!this.IsFollowed)
                 {
+                    // While the link of the first handler is in the queue, a read gives the cached
+                    // value. Thus, the binding engine reads back the value that it wrote. No refresh
+                    // corrects the value before the link, thus the send compares with the cell, as
+                    // a set with no handler does. The link raises the event when the graph refused
+                    // the value.
+                    if (this.HasHandlers)
+                    {
+                        this.ResolveInitialValue();
+                        this.cachedValue = value;
+                    }
+
                     this.SetUnlinked(value);
 
                     return;
@@ -518,20 +533,15 @@ internal static partial class BindableCoreExtensionMethods
         }
 
         /// <summary>
-        ///     Gives the value while no handler is attached: a sample of the cell. A
-        ///     disposed bindable does not follow its cell, thus it gives the last value
-        ///     that it gave, and samples only when it never gave one.
+        ///     Gives the value while no handler is attached: a sample of the cell. See
+        ///     <see cref="OneWayBindableValue{T}" />: this discards a sample that no read
+        ///     used.
         /// </summary>
         private T ReadUnlinked()
         {
-            if (this.IsDisposed)
+            if (Volatile.Read(ref this.initialValue) != null)
             {
-                this.ResolveInitialValue();
-
-                if (this.hasValue)
-                {
-                    return this.cachedValue;
-                }
+                Interlocked.Exchange(location1: ref this.initialValue, value: null);
             }
 
             this.cachedValue = this.Cell.SampleImpl();

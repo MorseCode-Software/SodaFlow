@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using System.ComponentModel;
 using System.Threading;
 using System.Threading.Tasks;
@@ -69,8 +70,11 @@ public sealed class BindableLinkTests
             .Because("the link announces the 3, which differs from the 2 that the value gave before it");
     }
 
+    // The last handler goes, the cell changes, and a handler comes again. While its link is in
+    // the queue, a read gives the last value that the bindable gave, and the link announces the
+    // change.
     [Test]
-    public async Task AChangeWhileUnsubscribedIsTheValueOfTheNextSubscriber()
+    public async Task AChangeWhileUnsubscribedIsAnnouncedAtTheNextLink()
     {
         QueueingScheduler scheduler = new();
         CellSink<int> c = Cell.CreateSink(0);
@@ -90,14 +94,18 @@ public sealed class BindableLinkTests
 
         using (b.ListenForValueChanges(seen.Add))
         {
-            await Assert.That(b.Value).IsEqualTo(5).Because("before the link runs, the value samples the cell");
+            await Assert.That(b.Value)
+                .IsEqualTo(0)
+                .Because("while the link is in the queue, the read gives the last value given");
 
             _ = scheduler.RunAll();
 
             await Assert.That(b.Value).IsEqualTo(5).Because("the link samples the cell");
         }
 
-        await Assert.That(seen).IsEmpty().Because("a subscriber reads the value when it attaches");
+        await Assert.That(seen)
+            .IsEquivalentTo(expected: [5], ordering: CollectionOrdering.Matching)
+            .Because("the link announces the change");
     }
 
     [Test]
@@ -169,7 +177,10 @@ public sealed class BindableLinkTests
                 .Because("precondition: the refresh from the first link is still in the queue");
 
             await Assert.That(b.Value).IsEqualTo(2);
-            await Assert.That(seen).IsEmpty();
+
+            await Assert.That(seen)
+                .IsEquivalentTo(expected: [2], ordering: CollectionOrdering.Matching)
+                .Because("the link announces 2, which differs from the value at the build, and the refresh adds nothing");
         }
     }
 
@@ -251,7 +262,7 @@ public sealed class BindableLinkTests
         c.Send(1);
 
         await Assert.That(scheduler.RunAll()).IsEqualTo(0).Because("a link posts a refresh, and nothing linked");
-        await Assert.That(b.Value).IsEqualTo(1).Because("the value never gave one, thus it samples");
+        await Assert.That(b.Value).IsEqualTo(0).Because("a disposed value gives its value at the build when it gave none");
     }
 
     /// <summary>
@@ -609,7 +620,9 @@ public sealed class BindableLinkTests
 
         using (b.ListenForValueChanges(seen.Add))
         {
-            await Assert.That(b.Value).IsEqualTo(2);
+            await Assert.That(b.Value)
+                .IsEqualTo(1)
+                .Because("while the link is in the queue, the read gives the last value given");
 
             c.Send(3);
             _ = scheduler.RunAll();
@@ -740,34 +753,311 @@ public sealed class BindableLinkTests
     }
 
     /// <summary>
-    ///     The first handler posts its link and returns. The read after it samples, thus
-    ///     it waits for a transaction on a different thread and gets the value that it
-    ///     committed. The posted link then follows the cell.
+    ///     The shape of the deadlock that WPF showed after the first redesign, with a
+    ///     wait of the test in place of <c>Dispatcher.Invoke</c>. A listener in a
+    ///     transaction on a different thread waits for the binding thread. The binding
+    ///     thread attaches a handler and reads at once, as <c>SetBinding</c> does. The
+    ///     link is in the queue, thus the read gives the value at the build and does not
+    ///     wait for the transaction lock. The binding thread then answers the listener,
+    ///     the transaction closes, and the link announces the value that it committed.
+    ///     Before, the read sampled the cell, and each thread waited for the other.
     /// </summary>
     [Test]
-    public async Task AReadAfterTheFirstHandlerWaitsForATransactionOnAnotherThreadAndTheLinkFollows()
+    public async Task AReadAfterTheFirstHandlerDoesNotWaitForATransactionThatWaitsForTheBindingThread()
     {
         QueueingScheduler scheduler = new();
         CellSink<int> c = Cell.CreateSink(0);
+        int raised = 0;
 
         using IOneWayBindableValue<int> b = c.ToOneWayImpl(scheduler: scheduler);
-        using IOneWayBindableValue<int> linked = c.ToOneWayImpl(scheduler: scheduler).Linked();
 
-        int read = await ReadWhileAnotherThreadHoldsTheLock(
+        int read = await ReadAfterTheFirstHandlerWhileATransactionWaitsForTheBindingThread(
             c: c,
-            readOnTheBindingThread: () =>
-            {
-                b.PropertyChanged += static (_, _) => { };
+            // ReSharper disable once AccessToDisposedClosure - The helper joins the binding thread before the disposal.
+            attach: () => b.PropertyChanged += (_, _) => raised++,
+            // ReSharper disable once AccessToDisposedClosure - The helper joins the binding thread before the disposal.
+            read: () => b.Value);
 
-                return b.Value;
-            });
+        await Assert.That(read).IsEqualTo(0).Because("the link is in the queue, thus the read gives the value at the build");
 
-        await Assert.That(read).IsEqualTo(7);
-
-        c.Send(8);
         _ = scheduler.RunAll();
 
-        await Assert.That(b.Value).IsEqualTo(8).Because("the value is linked");
+        await Assert.That(raised).IsEqualTo(1).Because("the link announces the value that the transaction committed");
+        await Assert.That(b.Value).IsEqualTo(7);
+    }
+
+    /// <summary>The same with a two-way value.</summary>
+    [Test]
+    public async Task ATwoWayReadAfterTheFirstHandlerDoesNotWaitForATransactionThatWaitsForTheBindingThread()
+    {
+        QueueingScheduler scheduler = new();
+        CellSink<int> c = Cell.CreateSink(0);
+        int raised = 0;
+
+        using ITwoWayBindableValue<int> b = c.ToTwoWayImpl(scheduler: scheduler);
+
+        int read = await ReadAfterTheFirstHandlerWhileATransactionWaitsForTheBindingThread(
+            c: c,
+            // ReSharper disable once AccessToDisposedClosure - The helper joins the binding thread before the disposal.
+            attach: () => b.PropertyChanged += (_, _) => raised++,
+            // ReSharper disable once AccessToDisposedClosure - The helper joins the binding thread before the disposal.
+            read: () => b.Value);
+
+        await Assert.That(read).IsEqualTo(0).Because("the link is in the queue, thus the read gives the value at the build");
+
+        _ = scheduler.RunAll();
+
+        await Assert.That(raised).IsEqualTo(1).Because("the link announces the value that the transaction committed");
+        await Assert.That(b.Value).IsEqualTo(7);
+    }
+
+    /// <summary>
+    ///     The same with a command: <c>CanExecute</c> after the first handler of
+    ///     <c>CanExecuteChanged</c> gives the availability at the build and does not
+    ///     wait.
+    /// </summary>
+    [Test]
+    public async Task ACanExecuteAfterTheFirstHandlerDoesNotWaitForATransactionThatWaitsForTheBindingThread()
+    {
+        QueueingScheduler scheduler = new();
+        CellSink<int> c = Cell.CreateSink(0);
+        Cell<bool> enabledCell = c.Map(static value => value == 7);
+        int raised = 0;
+
+        using IBindableAction<int> a =
+            Stream.CreateSink<int>().ToBindableActionImpl(isEnabledCell: enabledCell, scheduler: scheduler);
+
+        bool read = await ReadAfterTheFirstHandlerWhileATransactionWaitsForTheBindingThread(
+            c: c,
+            // ReSharper disable once AccessToDisposedClosure - The helper joins the binding thread before the disposal.
+            attach: () => a.CanExecuteChanged += (_, _) => raised++,
+            // ReSharper disable once AccessToDisposedClosure - The helper joins the binding thread before the disposal.
+            read: () => a.CanExecute(null));
+
+        await Assert.That(read).IsFalse().Because("the link is in the queue, thus the read gives the availability at the build");
+
+        _ = scheduler.RunAll();
+
+        await Assert.That(raised).IsEqualTo(1).Because("the link announces the availability that the transaction committed");
+        await Assert.That(a.CanExecute(null)).IsTrue();
+    }
+
+    /// <summary>
+    ///     A binding that attaches late, with a scheduler that holds its posts: it reads
+    ///     the value at the build, a send before the queue runs does not change the read,
+    ///     the link announces the send, and the value then follows the cell.
+    /// </summary>
+    [Test]
+    public async Task ALateBindingReadsTheValueAtTheBuildUntilTheLinkRuns()
+    {
+        QueueingScheduler scheduler = new();
+        CellSink<int> c = Cell.CreateSink(0);
+        List<int> seen = [];
+
+        using IOneWayBindableValue<int> b = c.ToOneWayImpl(scheduler: scheduler);
+        using IDisposable listening = b.ListenForValueChanges(seen.Add);
+
+        int bound = b.Value;
+        c.Send(5);
+        int beforeTheQueueRuns = b.Value;
+        _ = scheduler.RunAll();
+        int afterTheLink = b.Value;
+        c.Send(6);
+        _ = scheduler.RunAll();
+
+        await Assert.That(bound).IsEqualTo(0);
+        await Assert.That(beforeTheQueueRuns).IsEqualTo(0).Because("the link is in the queue, and nothing corrects the read before it");
+        await Assert.That(afterTheLink).IsEqualTo(5);
+        await Assert.That(b.Value).IsEqualTo(6);
+        await Assert.That(seen).IsEquivalentTo(expected: [5, 6], ordering: CollectionOrdering.Matching);
+    }
+
+    /// <summary>
+    ///     The value at the build counts as given. The cell changes with no handler and
+    ///     no read, a handler comes, and the read before the link gives the value at the
+    ///     build. The link announces the change one time.
+    /// </summary>
+    [Test]
+    public async Task AChangeAfterTheBuildWithNoHandlerIsAnnouncedAtTheLink()
+    {
+        QueueingScheduler scheduler = new();
+        CellSink<int> c = Cell.CreateSink(0);
+        int raised = 0;
+
+        using IOneWayBindableValue<int> b = c.ToOneWayImpl(scheduler: scheduler);
+
+        c.Send(5);
+        b.PropertyChanged += (_, _) => raised++;
+
+        await Assert.That(b.Value).IsEqualTo(0).Because("the link is in the queue, thus the read gives the value at the build");
+
+        _ = scheduler.RunAll();
+
+        await Assert.That(raised).IsEqualTo(1);
+        await Assert.That(b.Value).IsEqualTo(5);
+    }
+
+    /// <summary>
+    ///     A bindable that a loop block builds over the cell loop: the cell has no value
+    ///     there. The value at the build comes at the close of the transaction, after the
+    ///     loop closes. A read while the link is in the queue gives it.
+    /// </summary>
+    [Test]
+    public async Task ABindableOverACellLoopTakesTheLoopedValueAtTheBuild()
+    {
+        QueueingScheduler scheduler = new();
+        CellSink<int> c = Cell.CreateSink(3);
+        int raised = 0;
+
+        (Cell<int> _, IOneWayBindableValue<int> b) =
+            Cell.Loop<int>()
+                .WithCaptures(loop => (Cell: c.Map(static value => value * 2), Captures: loop.ToOneWayImpl(scheduler: scheduler)));
+
+        using (b)
+        {
+            b.PropertyChanged += (_, _) => raised++;
+
+            await Assert.That(b.Value).IsEqualTo(6).Because("the value at the build is the looped value");
+
+            _ = scheduler.RunAll();
+            c.Send(4);
+            _ = scheduler.RunAll();
+
+            await Assert.That(b.Value).IsEqualTo(8);
+            await Assert.That(raised).IsEqualTo(1);
+        }
+    }
+
+    /// <summary>
+    ///     Outside a transaction, the build takes a sample of the cell. A read while the
+    ///     link is in the queue gives it, also after the cell changes.
+    /// </summary>
+    [Test]
+    public async Task AReadWhileTheLinkIsInTheQueueGivesTheSampleAtTheBuild()
+    {
+        QueueingScheduler scheduler = new();
+        CellSink<string> c = Cell.CreateSink("built");
+        Cell<bool> enabled = c.Map(static value => value == "built");
+
+        using IOneWayBindableValue<string> oneWay = c.ToOneWayImpl(scheduler: scheduler);
+        using ITwoWayBindableValue<string> twoWay = c.ToTwoWayImpl(scheduler: scheduler);
+
+        using IBindableAction<int> action =
+            Stream.CreateSink<int>().ToBindableActionImpl(isEnabledCell: enabled, scheduler: scheduler);
+
+        c.Send("sent");
+
+        oneWay.PropertyChanged += static (_, _) => { };
+        twoWay.PropertyChanged += static (_, _) => { };
+        action.CanExecuteChanged += static (_, _) => { };
+
+        await Assert.That(oneWay.Value).IsEqualTo("built");
+        await Assert.That(twoWay.Value).IsEqualTo("built");
+        await Assert.That(action.CanExecute(null)).IsTrue();
+
+        _ = scheduler.RunAll();
+
+        await Assert.That(oneWay.Value).IsEqualTo("sent");
+        await Assert.That(twoWay.Value).IsEqualTo("sent");
+        await Assert.That(action.CanExecute(null)).IsFalse();
+    }
+
+    /// <summary>
+    ///     A binding attaches, reads the availability at the build while the link is in
+    ///     the queue, and the command is disposed before the link runs. The binding gets
+    ///     the last notification, and the command is then not executable.
+    /// </summary>
+    [Test]
+    public async Task ADisposeWhileTheLinkIsInTheQueueNotifiesABindingThatReadTheAvailabilityAtTheBuild()
+    {
+        QueueingScheduler scheduler = new();
+
+        IBindableAction<int> action =
+            Stream.CreateSink<int>().ToBindableActionImpl(isEnabledCell: Cell.Constant(true), scheduler: scheduler);
+
+        int raised = 0;
+
+        action.CanExecuteChanged += (_, _) => raised++;
+
+        await Assert.That(action.CanExecute(null)).IsTrue();
+
+        action.Dispose();
+        _ = scheduler.RunAll();
+
+        await Assert.That(raised).IsEqualTo(1);
+        await Assert.That(action.CanExecute(null)).IsFalse();
+    }
+
+    /// <summary>
+    ///     A read with no handler gives a sample, which is newer than the value at a
+    ///     build in a transaction. A read while the link is in the queue then gives the
+    ///     sample, and not the value at the build. The link has nothing to announce.
+    /// </summary>
+    [Test]
+    public async Task AReadWithNoHandlerAfterABuildInATransactionIsNotTakenBackByTheValueAtTheBuild()
+    {
+        QueueingScheduler scheduler = new();
+        CellSink<int> c = Cell.CreateSink(3);
+        int raised = 0;
+
+        (IOneWayBindableValue<int> oneWayBuilt, ITwoWayBindableValue<int> twoWayBuilt) =
+            Transaction.Run(() => (c.ToOneWayImpl(scheduler: scheduler), c.ToTwoWayImpl(scheduler: scheduler)));
+
+        using IOneWayBindableValue<int> oneWay = oneWayBuilt;
+        using ITwoWayBindableValue<int> twoWay = twoWayBuilt;
+
+        c.Send(5);
+
+        await Assert.That(oneWay.Value).IsEqualTo(5);
+        await Assert.That(twoWay.Value).IsEqualTo(5);
+
+        oneWay.PropertyChanged += (_, _) => raised++;
+        twoWay.PropertyChanged += (_, _) => raised++;
+
+        await Assert.That(oneWay.Value).IsEqualTo(5).Because("the read with no handler gave 5 after the build gave 3");
+        await Assert.That(twoWay.Value).IsEqualTo(5).Because("the read with no handler gave 5 after the build gave 3");
+
+        _ = scheduler.RunAll();
+
+        await Assert.That(raised).IsEqualTo(0);
+        await Assert.That(oneWay.Value).IsEqualTo(5);
+        await Assert.That(twoWay.Value).IsEqualTo(5);
+    }
+
+    /// <summary>
+    ///     A bindable built in a transaction whose body then throws. The failure runs no
+    ///     last action, thus the value at the build has no sample, and the first read
+    ///     samples the cell. The bindable then works as any other.
+    /// </summary>
+    [Test]
+    public async Task ABindableBuiltInATransactionThatFailsWorks()
+    {
+        QueueingScheduler scheduler = new();
+        CellSink<int> c = Cell.CreateSink(3);
+        IOneWayBindableValue<int>? built = null;
+        int raised = 0;
+
+        await Assert.That(() => Transaction.RunVoid(() =>
+            {
+                built = c.ToOneWayImpl(scheduler: scheduler);
+
+                throw new InvalidOperationException("the body fails");
+            }))
+            .Throws<InvalidOperationException>();
+
+        // ReSharper disable once NullableWarningSuppressionIsUsed - The body ran up to the throw, thus it built the value.
+        using IOneWayBindableValue<int> b = built!;
+
+        b.PropertyChanged += (_, _) => raised++;
+
+        await Assert.That(b.Value).IsEqualTo(3);
+
+        _ = scheduler.RunAll();
+        c.Send(4);
+        _ = scheduler.RunAll();
+
+        await Assert.That(b.Value).IsEqualTo(4);
+        await Assert.That(raised).IsEqualTo(1);
     }
 
     [Test]
@@ -830,5 +1120,57 @@ public sealed class BindableLinkTests
         await Assert.That(bindingThreadFinished).IsTrue().Because("the binding thread gets the lock after the close");
 
         return read;
+    }
+
+    // The binding thread here is a thread of its own, and the scheduler queues. A listener in a
+    // transaction on a different thread waits for the binding thread, as Dispatcher.Invoke does,
+    // with a limit of 5 seconds. The binding thread attaches the first handler and reads, and then
+    // answers the listener, as a dispatcher does after SetBinding returns. A read that waits for
+    // the transaction lock makes the listener give up at the limit, and the test then fails.
+    private static async Task<T> ReadAfterTheFirstHandlerWhileATransactionWaitsForTheBindingThread<T>(
+        CellSink<int> c,
+        Action attach,
+        Func<T> read)
+        where T : struct
+    {
+        using ManualResetEventSlim asked = new();
+        using ManualResetEventSlim answered = new();
+        StrongBox<bool> listenerGotTheAnswer = new();
+        T value = default;
+
+        using IListener waitsForTheBindingThread = c.Updates().Listen(_ =>
+        {
+            // ReSharper disable AccessToDisposedClosure - This method joins both threads before the disposal. A thread that does not end in time fails the test.
+            asked.Set();
+            listenerGotTheAnswer.Value = answered.Wait(TimeSpan.FromSeconds(5));
+            // ReSharper restore AccessToDisposedClosure
+        });
+
+        Thread bindingThread = new(() =>
+        {
+            // ReSharper disable AccessToDisposedClosure - This method joins the thread before the disposal. A thread that does not end in time fails the test.
+            _ = asked.Wait(TimeSpan.FromSeconds(10));
+            attach();
+            value = read();
+            answered.Set();
+            // ReSharper restore AccessToDisposedClosure
+        }) { IsBackground = true };
+
+        Thread transaction = new(() => Transaction.RunVoid(() => c.Send(7))) { IsBackground = true };
+
+        bindingThread.Start();
+        transaction.Start();
+
+        bool bindingThreadFinished = bindingThread.Join(TimeSpan.FromSeconds(15));
+        bool transactionFinished = transaction.Join(TimeSpan.FromSeconds(15));
+
+        await Assert.That(listenerGotTheAnswer.Value)
+            .IsTrue()
+            .Because("the read does not wait for the transaction, thus the binding thread answers the listener");
+
+        await Assert.That(bindingThreadFinished).IsTrue();
+        await Assert.That(transactionFinished).IsTrue();
+
+        return value;
     }
 }

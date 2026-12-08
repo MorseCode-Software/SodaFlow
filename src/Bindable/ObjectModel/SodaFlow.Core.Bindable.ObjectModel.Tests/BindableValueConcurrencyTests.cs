@@ -705,14 +705,14 @@ public sealed class BindableValueConcurrencyTests
 
     // This is the test above, with one more update after the close and before the reader gets
     // the lock. The post runs in that interval, because the building transaction runs its posts
-    // before it releases the lock. A handler that a transaction attaches posts the link after
-    // that transaction releases the lock. Thus, nothing was linked in the building transaction,
-    // and no delivery of its update is in the queue. The reader takes a sample, which is the
-    // value after the post, and the link that comes after finds that value and announces
-    // nothing. Before the link was posted, it ran in the building transaction, and the reader
-    // had to get the value at the close, or the delivery in the queue moved the value back.
+    // before it releases the lock. The handler is attached, and its link is in the queue, thus
+    // the read gives the value at the build, which comes at the close of the building
+    // transaction. The reader waits for that close, because the value is not there before it.
+    // It gets the value at the close and not the newer sample, as InitialSample.Read says. The
+    // link that comes after samples the newer value and announces it. Thus, the value moves
+    // forward only.
     [Test]
-    public async Task AReadOnAnotherThreadThatAnUpdateAfterTheCloseOvertakesGetsTheNewerValue()
+    public async Task AReadOnAnotherThreadThatAnUpdateAfterTheCloseOvertakesGetsTheValueAtTheCloseAndTheLinkAnnouncesTheNewer()
     {
         CellSink<int> c = Cell.CreateSink(2);
         QueueingScheduler scheduler = new();
@@ -752,8 +752,8 @@ public sealed class BindableValueConcurrencyTests
             _ = scheduler.RunAll();
 
             await Assert.That(seen)
-                .IsEquivalentTo(expected: [9], ordering: CollectionOrdering.Matching)
-                .Because("the value moves forward only, and the link finds no change");
+                .IsEquivalentTo(expected: [5, 9], ordering: CollectionOrdering.Matching)
+                .Because("the read gives the value at the close, and the link announces the newer value");
         }
     }
 

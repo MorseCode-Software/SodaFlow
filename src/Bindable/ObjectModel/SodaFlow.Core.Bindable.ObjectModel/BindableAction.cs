@@ -14,12 +14,16 @@ internal static partial class BindableCoreExtensionMethods
     ///     command is available.
     /// </summary>
     /// <remarks>
-    ///     You can build this on any thread. The first handler of
-    ///     <see cref="CanExecuteChanged" /> links it to the availability cell. The
-    ///     transaction of that link samples the availability when it closes, and the
-    ///     binding thread reads that sample. The scheduler moves each subsequent change
-    ///     to the binding thread. While no handler is attached, the command is not in
-    ///     the graph, and <see cref="CanExecute" /> reads a sample of the cell.
+    ///     You can build this on any thread. The build takes the availability. See
+    ///     <see cref="SampleAtTheBuild{T}" />. The first handler of
+    ///     <see cref="CanExecuteChanged" /> posts the link to the availability cell.
+    ///     The transaction of that link samples the availability when it closes, and
+    ///     the binding thread reads that sample. The scheduler moves each subsequent
+    ///     change to the binding thread. While no handler is attached, the command is
+    ///     not in the graph, and <see cref="CanExecute" /> reads a sample of the cell.
+    ///     While the posted link is in the queue, <see cref="CanExecute" /> gives the
+    ///     last availability that the command gave, or the availability at the build,
+    ///     and does not wait.
     ///     <see cref="Dispose" /> can run on any thread, thus only atomic operations
     ///     change the field that holds the availability.
     /// </remarks>
@@ -98,6 +102,17 @@ internal static partial class BindableCoreExtensionMethods
             this.scheduler = scheduler ?? throw new ArgumentNullException(nameof(scheduler));
 
             this.IsEnabledCell = isEnabledCell ?? CellInternal.ConstantImpl(true);
+
+            // See OneWayBindableValue: a read while the link of the first handler is in the queue
+            // gives this availability, and does not wait. In a transaction, it comes at the close,
+            // and ReadCanExecute takes it while the field holds NotSampled.
+            this.initialCanExecute = SampleAtTheBuild(cell: this.IsEnabledCell, value: out bool atTheBuild);
+
+            if (this.initialCanExecute == null)
+            {
+                this.canExecute = atTheBuild ? Executable : NotExecutable;
+            }
+
             this.refresh = this.Refresh;
             this.link = new SubscriberLink<EventHandler>(owner: this, scheduler: this.scheduler);
         }
@@ -123,11 +138,12 @@ internal static partial class BindableCoreExtensionMethods
         /// <inheritdoc />
         public bool IsDisposed => Volatile.Read(ref this.disposed) != 0;
 
-        // With no handler, no update reaches this object, thus the availability comes from the
-        // cell. The sample waits for a transaction that is open on a different thread. The same
-        // holds after the first handler, until its posted link runs. The field keeps the sample,
-        // thus the link can tell if the availability changed after this read, and a Dispose can
-        // tell if the binding showed the command as available.
+        // While a handler is attached, also before its posted link runs, this gives the field and
+        // does not wait. See OneWayBindableValue.Value for the cause. With no handler, no update
+        // reaches this object, thus the availability comes from the cell, and the sample waits for
+        // a transaction that is open on a different thread. The field keeps the sample, thus the
+        // link can tell if the availability changed after this read, and a Dispose can tell if the
+        // binding showed the command as available.
         public bool CanExecute(object? parameter)
         {
             if (this.IsDisposed)
@@ -135,7 +151,7 @@ internal static partial class BindableCoreExtensionMethods
                 return false;
             }
 
-            if (this.link.IsFollowed)
+            if (this.link.Handlers != null)
             {
                 return this.ReadCanExecute();
             }
@@ -154,8 +170,10 @@ internal static partial class BindableCoreExtensionMethods
             (InitialSample<bool> sample, IListener listener) =
                 SampleAtCloseAndListenToUpdates(cell: this.IsEnabledCell, handler: this.OnIsEnabledChanged);
 
-            // The availability that the field holds is from a previous link, thus the next read
-            // takes this sample. Dispose writes the field too, and CanExecute tests the disposal
+            // The field holds the availability that the command gave last: from a read, a
+            // previous link, or the build. It holds NotSampled when nothing read it since a build
+            // in a transaction, and then the link announces nothing. The next read takes this
+            // sample. Dispose writes the field too, and CanExecute tests the disposal
             // first, thus that write needs no protection here.
             Volatile.Write(location: ref this.initialCanExecute, value: sample);
             this.givenBeforeLink = Interlocked.Exchange(location1: ref this.canExecute, value: NotSampled);

@@ -279,11 +279,10 @@ internal sealed partial class SinkWalker(in LoopRegion region, in LoopStateEvalu
     }
 
     // The Dispose that a using calls on its resource. An object of this compilation has a body to
-    // read. The Dispose of a bindable action of the library reads its enablement cell after the
-    // link that the first handler of CanExecuteChanged posts has run. The walk counts that read at
-    // each Dispose. A call of that
-    // Dispose in the code does the same. The Dispose of a map of a collection runs its eviction
-    // handler after the transaction releases its lock, thus not in the block.
+    // read. The Dispose of a bindable action of the library reads its enablement cell while a
+    // handler of CanExecuteChanged is attached. The walk counts that read at each Dispose. A call
+    // of that Dispose in the code does the same. The Dispose of a map of a collection runs its
+    // eviction handler after the transaction releases its lock, thus not in the block.
     private void CheckDisposed(ExpressionSyntax resource)
     {
         if (this.evaluator.FollowDispose(resource) is { } followed)
@@ -3714,9 +3713,8 @@ internal sealed partial class SinkWalker(in LoopRegion region, in LoopStateEvalu
             // members count on a callee with no body to read, and not only on a library method. The
             // receiver can be of any type, as ICommand is, and its state tells if it holds a
             // pending value. Execute and Dispose of a bindable action read the enablement cell, as
-            // CanExecute does. Dispose reads it only after the link that the first handler
-            // posts has run, which a bound action has, thus the walk counts the read at each
-            // Dispose. The Execute of a library method reads nothing in the call.
+            // CanExecute does. Dispose reads it only while a handler is attached, which a bound
+            // action has, thus the walk counts the read at each Dispose. The Execute of a library method reads nothing in the call.
             if ((SodaFlowSymbols.ReadMembers.Contains(operatorName) && kind != CalleeKind.Body)
                 || (operatorName == "Execute" && kind is CalleeKind.Mover or CalleeKind.Unknown)
                 || (operatorName == "Dispose"

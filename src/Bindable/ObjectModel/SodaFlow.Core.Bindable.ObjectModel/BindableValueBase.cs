@@ -16,7 +16,9 @@ internal static partial class BindableCoreExtensionMethods
     /// <remarks>
     ///     The bindable listens to its cell only while <see cref="PropertyChanged" />
     ///     has a handler. While no handler is attached, <c>Value</c> reads a sample of
-    ///     the cell. See <see cref="SubscriberLink{THandler}" />.
+    ///     the cell. While the link of the first handler is in the queue, <c>Value</c>
+    ///     gives the last value that the bindable gave, or its value at the build. See
+    ///     <see cref="SubscriberLink{THandler}" />.
     /// </remarks>
     // ReSharper disable once InheritdocConsiderUsage
     private abstract class BindableValueBase : INotifyPropertyChanged, IDisposable, ILinkedBindable
@@ -42,10 +44,16 @@ internal static partial class BindableCoreExtensionMethods
 
         /// <summary>
         ///     This is true while a handler is attached and the bindable listens to its
-        ///     cell. A read gives the cached value only then, and a sample of the cell in
-        ///     each other state.
+        ///     cell.
         /// </summary>
         protected bool IsFollowed => this.link.IsFollowed;
+
+        /// <summary>
+        ///     This is true while a handler is attached, also before its posted link
+        ///     runs. A read then gives the cached value and does not wait, and the link
+        ///     corrects that value. With no handler, a read samples the cell.
+        /// </summary>
+        protected bool HasHandlers => this.link.Handlers != null;
 
         /// <inheritdoc />
         public bool IsDisposed => Volatile.Read(ref this.disposed) != 0;

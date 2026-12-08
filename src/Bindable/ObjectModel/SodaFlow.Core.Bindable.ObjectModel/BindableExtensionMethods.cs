@@ -111,6 +111,39 @@ internal static partial class BindableCoreExtensionMethods
             state: (Cell: cell, Handler: handler));
 
     /// <summary>
+    ///     The value of a cell for a bindable that its constructor builds. A read while
+    ///     the link of the first handler is in the queue gives this value until the
+    ///     bindable gives one of its own, thus that read never waits for a transaction.
+    /// </summary>
+    /// <remarks>
+    ///     With no transaction open, this samples the cell now, and that sample waits
+    ///     for a transaction that is open on a different thread. In a transaction, it
+    ///     takes an <see cref="InitialSample{T}" /> that gets its value when that
+    ///     transaction closes. Thus, a bindable over a cell loop that the same
+    ///     transaction loops later gets the looped value. See
+    ///     <see cref="InitialSample{T}" /> for a read before that close.
+    /// </remarks>
+    /// <param name="cell">The cell of the bindable.</param>
+    /// <param name="value">The sample, when no transaction is open.</param>
+    /// <returns>The sample at the close of the open transaction, or null when none is open.</returns>
+    private static InitialSample<T>? SampleAtTheBuild<T>(Cell<T> cell, out T value)
+    {
+        if (TransactionInternal.HasCurrentTransaction())
+        {
+            // ReSharper disable once NullableWarningSuppressionIsUsed - The caller reads the sample that this gives, and not this value.
+            value = default!;
+
+            return TransactionInternal.Apply(
+                code: static (transaction, _, state) => InitialSample<T>.Take(transaction: transaction, cell: state),
+                state: cell);
+        }
+
+        value = cell.SampleImpl();
+
+        return null;
+    }
+
+    /// <summary>
     ///     Sends a value into the graph after the current
     ///     <see cref="TransactionInternal" /> ends. Thus, the send cannot run in a
     ///     callback.
