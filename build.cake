@@ -990,7 +990,7 @@ bool IsTagOf(string tag, string prefix) =>
 // Throws when the package in artifacts does not have the version that the tag names. MinVer gives a
 // package the highest version of the tags on its commit. Thus, a second tag of the package on the commit
 // of this tag gives a package that this tag does not name. Publish calls this before the push, because
-// nuget.org does not let a version be replaced.
+// a version that is on nuget.org stays there.
 void VerifyPackageHasVersionOfTag(string tag, IEnumerable<string> prefixes, string packageId, FilePath package)
 {
     var tagVersion = tag.Substring(PrefixesOf(tag, prefixes).Single().Length);
@@ -1024,8 +1024,9 @@ List<FilePath> ProjectReferencesOf(FilePath project) =>
 // With MinVerIgnoreHeight, MinVer gives the package the highest version of the nearest tags: it goes
 // back from this commit and stops at the first tag on each path. That is the highest tag of the history
 // while no version is on an ancestor of a lower version, which is true for each tag of this repository.
-// If a lower version is tagged after a higher one, MinVer gives the lower one and this function gives
-// the higher one. The check then compares the package with a tag that the build does not use.
+// If the tag of a lower version comes after the tag of a higher one, MinVer gives the lower one and this
+// function gives the higher one. The check then compares the package with a tag that the build does not
+// use.
 //
 // The order is that of CompareSemVer, and not that of git. With --sort=-v:refname, git puts
 // 4.1.0-rc.1 before 4.1.0, and the check then compares a package with its release candidate.
