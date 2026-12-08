@@ -91,9 +91,10 @@ public sealed class DependencyCycleTests
         await Assert.That(values).IsEquivalentTo(expected: [10], ordering: CollectionOrdering.Matching);
     }
 
-    // A node beside the cycle: the walk raises the path of the cycle, and not the merge that listens
-    // to a node on that path. The ranks go back when the link throws, thus the merge still runs
-    // after the node that it listens to, and fires one time with the two values.
+    // A node beside the cycle: the walk increases the ranks of the path of the cycle, and not the
+    // rank of the merge that listens to a node on that path. The ranks go back when the link
+    // throws. Thus, the merge still runs after the node that it listens to, and it fires one time
+    // with two values.
     [Test]
     [Arguments(true)]
     [Arguments(false)]

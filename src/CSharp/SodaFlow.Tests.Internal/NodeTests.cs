@@ -214,8 +214,9 @@ public sealed class NodeTests
         await Assert.That(order).IsEquivalentTo(expected: ["b", "c", "other"], ordering: CollectionOrdering.Matching);
     }
 
-    // The walk raises c two times: through a, and then through the longer path of b1, b2, and b3. The
-    // last raise goes back first, thus c gets the rank that it had before the link.
+    // The walk increases the rank of c two times: through a, and then through the longer path of
+    // b1, b2, and b3. The last increase goes back first, thus c gets the rank that it had before
+    // the link.
     [Test]
     public async Task ACycleThatRaisesANodeTwoTimesPutsBackItsFirstRank()
     {

@@ -77,18 +77,18 @@ internal abstract class Node
     protected static readonly object ListenersLock = new();
 
     // The largest stack that a walk gives back to walkFrames, and the largest array that it gives
-    // back to raisedRanks. A chain of this depth or less then allocates nothing for the stack of the
-    // walk. A cascade that raises this number of nodes or less allocates nothing for their ranks. One
-    // larger walk does not keep a large array for the life of the process.
+    // back to raisedRanks. A chain of this depth or less then allocates nothing for the stack of
+    // the walk. A cascade that increases the rank of this number of nodes or less allocates nothing
+    // for their ranks. One larger walk does not keep a large array for the life of the process.
     private const int MaxWalkFramesToKeep = 1024;
 
     // The stack of the walk in EnsureDescendantsBiggerThan. Only code that holds ListenersLock
     // walks, thus one array serves each walk, and no two walks use it at the same time.
     private static Frame[] walkFrames = [];
 
-    // The nodes that a walk raised, each with its rank before the walk. A cycle puts each rank back.
-    // Only code that holds ListenersLock walks, thus one array serves each walk, as walkFrames does.
-    // Each walk clears the entries that it used, and keeps the array only up to
+    // The nodes whose rank a walk increased, each with its rank before the walk. A cycle puts each
+    // rank back. Only code that holds ListenersLock walks, thus one array serves each walk, as
+    // walkFrames does. Each walk clears the entries that it used, and keeps the array only up to
     // MaxWalkFramesToKeep.
     private static RankBefore[] raisedRanks = [];
 
@@ -179,7 +179,7 @@ internal abstract class Node
             }
             catch
             {
-                // The walk put back the rank of each node that it raised. This node is the last.
+                // The walk put back the rank of each node that it increased. This node is the last.
                 node.Rank = rankBefore;
 
                 throw;
@@ -256,12 +256,12 @@ internal abstract class Node
         }
         catch
         {
-            // A link that fails leaves no link. Thus, each rank goes back, and the graph has the ranks
-            // that it had before the link. A rank above the rank of a listener runs the two nodes in
-            // the wrong sequence, and a merge then fires two times in one transaction. The last raise
-            // goes back first, thus a node that the walk raised two times gets its first rank. A node
-            // that the walk gave to the transaction to rerank keeps its entries. The rerank then
-            // moves them to the rank that they had.
+            // A link that fails leaves no link. Thus, each rank goes back, and the graph has the
+            // ranks that it had before the link. A rank above the rank of a listener runs the two
+            // nodes in the wrong sequence. A merge then fires two times in one transaction. The
+            // last increase goes back first, thus a node that the walk increased two times gets its
+            // first rank. A node that the walk gave to the transaction to rerank keeps its entries.
+            // The rerank then moves them to the rank that they had.
             for (int i = raisedCount - 1; i >= 0; i--)
             {
                 raised[i].Node.Rank = raised[i].Rank;
@@ -309,7 +309,7 @@ internal abstract class Node
         public TargetSnapshot<Target>.Enumerator Targets = targets;
     }
 
-    // A node that a walk raised, and its rank before the raise. See raisedRanks.
+    // A node whose rank a walk increased, and its rank before the increase. See raisedRanks.
     private readonly struct RankBefore(in Node node, in int rank)
     {
         public readonly Node Node = node;
