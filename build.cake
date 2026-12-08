@@ -1401,9 +1401,10 @@ Task("Publish")
     .IsDependentOn("Verify-Published-Dependencies")
     .Does(() =>
 {
-    // Publishing is gated on a tag, which is what makes the release schedule per-package: MinVer
-    // gives a tagged build a stable version and every other build a prerelease one, so only
-    // deliberate tags can ever produce something publishable.
+    // Publication needs a tag. Thus, each package has its own release schedule. The version does not
+    // stop an untagged build: MinVerIgnoreHeight gives such a build the stable version of the last
+    // tag, and each CI run uploads those packages as an artifact. Two things stop them. This target
+    // pushes only in a tag build, and --skip-duplicate below ignores a version that nuget.org has.
     //
     // A tag build publishes exactly one package: the one its own tag names. A run sees the whole
     // artifacts directory, holding every package the solution produces, so pushing all of them from
