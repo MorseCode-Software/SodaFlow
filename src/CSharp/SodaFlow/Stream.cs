@@ -36,7 +36,15 @@ public static class Stream
     ///     more than one call per transaction.
     /// </param>
     /// <typeparam name="T">The type of values fired by the stream sink.</typeparam>
-    public static StreamSink<T> CreateSink<T>(Func<T, T, T> coalesce) => StreamInternal.CreateSinkImpl(coalesce);
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="coalesce" /> is null.
+    /// </exception>
+    public static StreamSink<T> CreateSink<T>(Func<T, T, T> coalesce)
+    {
+        ThrowHelper.ThrowIfNull(argument: coalesce, paramName: nameof(coalesce));
+
+        return StreamInternal.CreateSinkImpl(coalesce);
+    }
 
     /// <summary>
     ///     Creates a helper to loop over a stream for the specified type.
@@ -63,10 +71,17 @@ public struct StreamLooper<T>
     ///     the resulting stream and captures.
     /// </param>
     /// <returns>A value tuple containing the resulting stream and captures.</returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="f" /> is null.
+    /// </exception>
     [Pure]
     public (Stream<T> Stream, TCaptures Captures) WithCaptures<TCaptures>(
-        [InstantHandle] Func<LoopedStream<T>, (Stream<T> Stream, TCaptures Captures)> f) =>
-        TransactionInternal.Apply(code: static (trans, _, f) => WithCaptures(trans: trans, f: f), state: f);
+        [InstantHandle] Func<LoopedStream<T>, (Stream<T> Stream, TCaptures Captures)> f)
+    {
+        ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
+
+        return TransactionInternal.Apply(code: static (trans, _, f) => WithCaptures(trans: trans, f: f), state: f);
+    }
 
     private static (Stream<T> Stream, TCaptures Captures) WithCaptures<TCaptures>(
         TransactionInternal trans,
@@ -86,7 +101,14 @@ public struct StreamLooper<T>
     ///     resulting stream.
     /// </param>
     /// <returns>The resulting stream.</returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="f" /> is null.
+    /// </exception>
     [Pure]
-    public Stream<T> WithoutCaptures([InstantHandle] Func<LoopedStream<T>, Stream<T>> f) =>
-        this.WithCaptures(l => (Stream: f(l), Captures: UnitInternal.Value)).Stream;
+    public Stream<T> WithoutCaptures([InstantHandle] Func<LoopedStream<T>, Stream<T>> f)
+    {
+        ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
+
+        return this.WithCaptures(l => (Stream: f(l), Captures: UnitInternal.Value)).Stream;
+    }
 }

@@ -23,7 +23,15 @@ public static class Cell
     /// <typeparam name="T">The type of the value of the cell.</typeparam>
     /// <param name="value">The lazy value of the cell.</param>
     /// <returns>A cell with a lazy constant value.</returns>
-    public static Cell<T> ConstantLazy<T>(LazySample<T> value) => CellInternal.ConstantLazyImpl(value);
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="value" /> is null.
+    /// </exception>
+    public static Cell<T> ConstantLazy<T>(LazySample<T> value)
+    {
+        ThrowHelper.ThrowIfNull(argument: value, paramName: nameof(value));
+
+        return CellInternal.ConstantLazyImpl(value);
+    }
 
     /// <summary>
     ///     Makes a writable cell that uses the last value if
@@ -47,8 +55,15 @@ public static class Cell
     ///     <see cref="CellSinkExtensionMethods.Send{T}(CellSink{T}, T)" /> gets more
     ///     than one call in each transaction.
     /// </param>
-    public static CellSink<T> CreateSink<T>(T initialValue, Func<T, T, T> coalesce) =>
-        CellInternal.CreateSinkImpl(initialValue: initialValue, coalesce: coalesce);
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="coalesce" /> is null.
+    /// </exception>
+    public static CellSink<T> CreateSink<T>(T initialValue, Func<T, T, T> coalesce)
+    {
+        ThrowHelper.ThrowIfNull(argument: coalesce, paramName: nameof(coalesce));
+
+        return CellInternal.CreateSinkImpl(initialValue: initialValue, coalesce: coalesce);
+    }
 
     /// <summary>
     ///     Makes a writable cell stream sink that uses the last value if
@@ -74,8 +89,15 @@ public static class Cell
     ///     <see cref="StreamSinkExtensionMethods.Send{T}(StreamSink{T}, T)" /> gets
     ///     more than one call in each transaction.
     /// </param>
-    public static CellStreamSink<T> CreateStreamSink<T>(Func<T, T, T> coalesce) =>
-        CellInternal.CreateStreamSinkImpl(coalesce);
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="coalesce" /> is null.
+    /// </exception>
+    public static CellStreamSink<T> CreateStreamSink<T>(Func<T, T, T> coalesce)
+    {
+        ThrowHelper.ThrowIfNull(argument: coalesce, paramName: nameof(coalesce));
+
+        return CellInternal.CreateStreamSinkImpl(coalesce);
+    }
 
     /// <summary>
     ///     Creates a helper to loop over a cell for the specified type.
@@ -102,10 +124,17 @@ public struct CellLooper<T>
     ///     the resulting cell and captures.
     /// </param>
     /// <returns>A value tuple containing the resulting cell and captures.</returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="f" /> is null.
+    /// </exception>
     [Pure]
     public (Cell<T> Cell, TCaptures Captures) WithCaptures<TCaptures>(
-        [InstantHandle] Func<LoopedCell<T>, (Cell<T> Cell, TCaptures Captures)> f) =>
-        TransactionInternal.Apply(code: static (trans, _, f) => WithCaptures(trans: trans, f: f), state: f);
+        [InstantHandle] Func<LoopedCell<T>, (Cell<T> Cell, TCaptures Captures)> f)
+    {
+        ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
+
+        return TransactionInternal.Apply(code: static (trans, _, f) => WithCaptures(trans: trans, f: f), state: f);
+    }
 
     private static (Cell<T> Cell, TCaptures Captures) WithCaptures<TCaptures>(
         TransactionInternal trans,
@@ -125,9 +154,16 @@ public struct CellLooper<T>
     ///     cell.
     /// </param>
     /// <returns>The resulting cell.</returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="f" /> is null.
+    /// </exception>
     [Pure]
-    public Cell<T> WithoutCaptures([InstantHandle] Func<LoopedCell<T>, Cell<T>> f) =>
+    public Cell<T> WithoutCaptures([InstantHandle] Func<LoopedCell<T>, Cell<T>> f)
+    {
+        ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
+
 #pragma warning disable SF1003 // The function is the block of the caller, which the analyzer cannot see into.
-        this.WithCaptures(l => (Cell: f(l), Captures: UnitInternal.Value)).Cell;
+        return this.WithCaptures(l => (Cell: f(l), Captures: UnitInternal.Value)).Cell;
 #pragma warning restore SF1003 // The function is the block of the caller, which the analyzer cannot see into.
+    }
 }
