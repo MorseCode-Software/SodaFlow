@@ -108,6 +108,10 @@ internal sealed class TransactionInternal
     // The depth of the after-release runs on this thread. See AfterReleaseDepthLimit.
     [ThreadStatic] private static int afterReleaseDepth;
 
+    // True on this thread from the TryEnter of TryApply until the code of its transaction runs.
+    // The transaction then holds the lock, and TryApply gives back its own hold. See TryApply.
+    [ThreadStatic] private static bool heldByTryApply;
+
     // The number of threads that are in an after-release run. A new root transaction reads the
     // thread-static depth only where this is not zero. Thus, the usual transaction reads one static
     // field and no TLS, which costs more on .NET Framework. A thread in a run counts itself before
@@ -391,6 +395,78 @@ internal sealed class TransactionInternal
         // ReSharper disable once NullableWarningSuppressionIsUsed - returnValue must be non-null if exception
         // is null.
         return returnValue!;
+    }
+
+    /// <summary>
+    ///     Runs the code as <see cref="Apply{TState,TResult}" /> does, but only when
+    ///     this thread can take the transaction lock at once.
+    /// </summary>
+    /// <remarks>
+    ///     <para>
+    ///         A thread that must not wait for a different thread, such as the thread
+    ///         of a message loop, calls this. A listener in a transaction on a
+    ///         different thread can wait for that thread, and a wait for the lock then
+    ///         never ends. When the lock is not free, this runs nothing and answers
+    ///         false, and the caller tries again later.
+    ///     </para>
+    ///     <para>
+    ///         This takes the lock with a TryEnter, and then calls
+    ///         <see cref="Apply{TState,TResult}" /> with no change. Its transaction
+    ///         takes the lock again, and the code first gives back the hold of the
+    ///         TryEnter. Thus, the actions after the release run with the lock free, as
+    ///         they do after <see cref="Apply{TState,TResult}" />. Where a transaction
+    ///         is open on this thread, this thread holds the lock, and the TryEnter
+    ///         succeeds.
+    ///     </para>
+    /// </remarks>
+    /// <param name="code">The code to run in the transaction.</param>
+    /// <param name="state">The state for the code.</param>
+    /// <param name="result">The result of the code, or the default when this answers false.</param>
+    /// <returns>True when the code ran; false when a different thread holds the lock.</returns>
+    internal static bool TryApply<TState, TResult>(
+        [InstantHandle] Func<TransactionInternal, bool, TState, TResult> code,
+        TState state,
+        out TResult result)
+    {
+        if (!Monitor.TryEnter(TransactionLock))
+        {
+            // ReSharper disable once NullableWarningSuppressionIsUsed - The answer false says that the result has no value, as with TryGetValue.
+            result = default!;
+
+            return false;
+        }
+
+        heldByTryApply = true;
+
+        try
+        {
+            result = Apply(
+                code: static (transaction, created, s) =>
+                {
+                    ReleaseTheHoldOfTryApply();
+
+                    return s.Code(arg1: transaction, arg2: created, arg3: s.State);
+                },
+                state: (Code: code, State: state));
+        }
+        finally
+        {
+            // The code did not run: a throw came before it, such as from a start hook.
+            ReleaseTheHoldOfTryApply();
+        }
+
+        return true;
+    }
+
+    private static void ReleaseTheHoldOfTryApply()
+    {
+        if (!heldByTryApply)
+        {
+            return;
+        }
+
+        heldByTryApply = false;
+        Monitor.Exit(TransactionLock);
     }
 
     /// <summary>

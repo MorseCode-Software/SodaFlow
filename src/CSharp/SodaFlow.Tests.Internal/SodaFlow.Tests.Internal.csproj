@@ -61,6 +61,7 @@
         <Compile Include="SnapshotLatestTests.cs"/>
         <Compile Include="TransactionIdSequenceTests.cs"/>
         <Compile Include="TransactionTests.cs"/>
+        <Compile Include="TryApplyTests.cs"/>
         <Compile Include="VersionCacheTests.cs"/>
     </ItemGroup>
 
