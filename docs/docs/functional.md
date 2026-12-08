@@ -45,7 +45,7 @@ The full set:
 | `MatchVoid(onSome, onNone)` | Both cases, producing nothing. |
 | `MatchSome(onSome)` | Act only when present. |
 | `MatchNone(onNone)` | Act only when absent. |
-| `MatchAsync`, `MatchAsyncVoid`, `MatchSomeAsync`, `MatchNoneAsync` | The same, returning `Task`. |
+| `MatchAsync`, `MatchVoidAsync`, `MatchSomeAsync`, `MatchNoneAsync` | The same, returning `Task`. `MatchAsyncVoid` is the old name of `MatchVoidAsync`. It is obsolete, and the next major version removes it. |
 | `Match(state, ...)`, `MatchVoid(state, ...)`, `MatchSome(state, ...)`, `MatchNone(state, ...)` | The same, handing `state` to the function that runs. See [Matching without a closure](#matching-without-a-closure). |
 | `HasValue()` | A plain boolean test, for when matching is overkill. |
 

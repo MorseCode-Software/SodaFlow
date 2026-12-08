@@ -1,3 +1,18 @@
+4.1.0
+
+Added: MatchVoidAsync on Maybe and on each Either, and on the interfaces IMaybe and IEitherOfTwo through
+IEitherOfEight. It does what MatchAsyncVoid did. The new name puts Async at the end, as on MatchAsync, MatchSomeAsync,
+and MatchNoneAsync, and puts Void after Match, as on MatchVoid.
+
+This adds a member to public interfaces. A type outside this package that implements IMaybe or one of IEitherOfTwo
+through IEitherOfEight must add MatchVoidAsync, or it no longer compiles. That is the only break. It ships in a minor
+because these interfaces exist as non-generic views of Maybe and Either, which implement the new member here. Code that
+only calls members of the interfaces compiles and runs as before.
+
+Changed: MatchAsyncVoid is obsolete on each type and interface above, and the compiler gives warning CS0618 at each
+call, which a build with warnings as errors stops on. It still works: on Maybe and Either it does what MatchVoidAsync
+does. The next major version removes it. Change each call to MatchVoidAsync, with the same arguments.
+
 4.0.0
 
 Upgrading from an earlier major version: https://morsecode-software.github.io/SodaFlow/docs/upgrading.html lists each

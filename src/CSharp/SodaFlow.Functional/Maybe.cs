@@ -499,12 +499,29 @@ public readonly struct Maybe<T> : IMaybe, IEquatable<Maybe<T>>, IComparable<Mayb
     /// <param name="onSome">Run with the contained value when there is one.</param>
     /// <param name="onNone">Run when there is no value.</param>
     /// <returns>A task that completes at the end of the selected action.</returns>
-    public Task MatchAsyncVoid(
+    public Task MatchVoidAsync(
         [InstantHandle] Func<T, Task> onSome,
         [InstantHandle] Func<Task> onNone) =>
         // ReSharper disable once NullableWarningSuppressionIsUsed - If hasValue is true, then value will have a
         // non-null value.
         this.hasValue ? AsyncActions.Run(action: onSome, value: this.value!) : AsyncActions.Run(onNone);
+
+    /// <summary>
+    ///     Runs one asynchronous action when there is a value, and a different one
+    ///     when there is none.
+    /// </summary>
+    /// <param name="onSome">Run with the contained value when there is one.</param>
+    /// <param name="onNone">Run when there is no value.</param>
+    /// <returns>A task that completes at the end of the selected action.</returns>
+    /// <remarks>
+    ///     This is the old name of <see cref="MatchVoidAsync" />, and it calls
+    ///     that method. The next major version removes it.
+    /// </remarks>
+    [Obsolete("Use MatchVoidAsync. The next major version removes MatchAsyncVoid.")]
+    public Task MatchAsyncVoid(
+        [InstantHandle] Func<T, Task> onSome,
+        [InstantHandle] Func<Task> onNone) =>
+        this.MatchVoidAsync(onSome: onSome, onNone: onNone);
 
     /// <summary>
     ///     Runs an asynchronous action with the contained value when there is one, and
@@ -610,6 +627,9 @@ public readonly struct Maybe<T> : IMaybe, IEquatable<Maybe<T>>, IComparable<Mayb
 
     Task<TResult> IMaybe.MatchAsync<TResult>(Func<object?, Task<TResult>> onSome, Func<Task<TResult>> onNone) =>
         this.Upcast<IMaybe>().Match(onSome: onSome, onNone: onNone);
+
+    Task IMaybe.MatchVoidAsync(Func<object?, Task> onSome, Func<Task> onNone) =>
+        this.hasValue ? AsyncActions.Run(action: onSome, value: this.value) : AsyncActions.Run(onNone);
 
     Task IMaybe.MatchAsyncVoid(Func<object?, Task> onSome, Func<Task> onNone) =>
         this.hasValue ? AsyncActions.Run(action: onSome, value: this.value) : AsyncActions.Run(onNone);
