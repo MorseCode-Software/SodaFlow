@@ -1,0 +1,414 @@
+// The check that each public member of a wrapper package throws ArgumentNullException at the call
+// for a null reference argument. The test project of each C# wrapper package links this file.
+//
+// For each public method and constructor, and for each parameter that must not be null, the check
+// calls the member with null for that parameter and a value for each other parameter. The member
+// must throw ArgumentNullException that names the parameter. A parameter must not be null if its
+// type is a reference type, it is not a type parameter, and the nullable annotations do not
+// permit null.
+
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Linq.Expressions;
+using System.Reflection;
+
+namespace SodaFlow.Tests.Support;
+
+internal static class NullArguments
+{
+    // The types that the check tries, in sequence, for each type parameter.
+    private static readonly Type[] TypeArgumentCandidates = [typeof(object), typeof(int), typeof(string), typeof(object[])];
+
+    // The count of the parameters that the check called with null, and each failure as a line of
+    // text. No failures means that each member checks its arguments. valueFactory gives a value
+    // for a type that the check cannot make itself, or null.
+    internal static (int Checked, List<string> Failures) Check(Assembly package, Func<Type, object?> valueFactory)
+    {
+        int count = 0;
+        List<string> failures = [];
+
+        foreach (MethodBase member in Members(package))
+        {
+            foreach (ParameterInfo parameter in member.GetParameters().Where(MustNotBeNull))
+            {
+                count++;
+
+                string? failure = CheckParameter(member: member, nullParameter: parameter, valueFactory: valueFactory);
+
+                if (failure != null)
+                {
+                    failures.Add($"{Name(member)}({parameter.Name}): {failure}");
+                }
+            }
+        }
+
+        return (Checked: count, Failures: failures);
+    }
+
+    private static IEnumerable<MethodBase> Members(Assembly package) =>
+        WrapperMethods.PublicMethods(package)
+            .Where(static m => !m.IsAbstract)
+            .Cast<MethodBase>()
+            .Concat(
+                package.GetTypes()
+                    .Where(static t => t is { IsVisible: true, IsAbstract: false })
+                    .SelectMany(static t => t.GetConstructors(BindingFlags.Public | BindingFlags.Instance)));
+
+    private static string Name(MethodBase member) =>
+        $"{member.DeclaringType?.Name}.{member.Name}({string.Join(separator: ", ", values: member.GetParameters().Select(static p => p.ParameterType.Name))})";
+
+    private static bool MustNotBeNull(ParameterInfo parameter)
+    {
+        Type type = parameter.ParameterType;
+
+        if (type.IsValueType || type.IsGenericParameter || type.IsByRef || type.IsPointer)
+        {
+            return false;
+        }
+
+        return NullableFlag(parameter) == 1;
+    }
+
+    // The flag of the compiler for the top-level type of the parameter: 0 for oblivious, 1 for not
+    // null, and 2 for nullable. The NullableAttribute of the parameter has it. If the parameter has
+    // none, the nearest NullableContextAttribute has it.
+    private static byte NullableFlag(ParameterInfo parameter)
+    {
+        byte? own = FirstFlag(
+            attributes: parameter.GetCustomAttributesData(),
+            attributeName: "System.Runtime.CompilerServices.NullableAttribute");
+
+        if (own != null)
+        {
+            return own.Value;
+        }
+
+        for (MemberInfo? scope = parameter.Member; scope != null; scope = scope.DeclaringType)
+        {
+            byte? context =
+                FirstFlag(
+                    attributes: scope.GetCustomAttributesData(),
+                    attributeName: "System.Runtime.CompilerServices.NullableContextAttribute");
+
+            if (context != null)
+            {
+                return context.Value;
+            }
+        }
+
+        return 0;
+    }
+
+    private static byte? FirstFlag(IEnumerable<CustomAttributeData> attributes, string attributeName)
+    {
+        CustomAttributeData? attribute = attributes.FirstOrDefault(a => a.AttributeType.FullName == attributeName);
+
+        if (attribute == null)
+        {
+            return null;
+        }
+
+        object? argument = attribute.ConstructorArguments[0].Value;
+
+        return argument switch
+        {
+            byte flag => flag,
+            IReadOnlyCollection<CustomAttributeTypedArgument> flags => flags.First().Value as byte?,
+            _ => null
+        };
+    }
+
+    private static string? CheckParameter(MethodBase member, ParameterInfo nullParameter, Func<Type, object?> valueFactory)
+    {
+        MethodBase? concrete = MakeConcrete(member);
+
+        if (concrete == null)
+        {
+            return "no type arguments satisfy the constraints";
+        }
+
+        ParameterInfo[] parameters = concrete.GetParameters();
+        object?[] arguments = new object?[parameters.Length];
+
+        for (int i = 0; i < parameters.Length; i++)
+        {
+            if (i == nullParameter.Position)
+            {
+                continue;
+            }
+
+            object? value = Value(type: parameters[i].ParameterType, valueFactory: valueFactory);
+
+            if (value == null)
+            {
+                return $"no value for the parameter {parameters[i].Name} of the type {parameters[i].ParameterType}";
+            }
+
+            arguments[i] = value;
+        }
+
+        object? target = null;
+
+        if (concrete is MethodInfo { IsStatic: false } method)
+        {
+            target = method.DeclaringType == null ? null : Value(type: method.DeclaringType, valueFactory: valueFactory);
+
+            if (target == null)
+            {
+                return $"no instance of {method.DeclaringType}";
+            }
+        }
+
+        Exception? thrown = null;
+
+        try
+        {
+            object? result = concrete is ConstructorInfo constructor
+                ? constructor.Invoke(arguments)
+                : concrete.Invoke(obj: target, parameters: arguments);
+
+            DisposeQuietly(result);
+        }
+        catch (TargetInvocationException e)
+        {
+            thrown = e.InnerException;
+        }
+        finally
+        {
+            DisposeQuietly(target);
+
+            foreach (object? argument in arguments)
+            {
+                DisposeQuietly(argument);
+            }
+        }
+
+        if (thrown is ArgumentNullException argumentNull && argumentNull.ParamName == nullParameter.Name)
+        {
+            return null;
+        }
+
+        return thrown == null
+            ? "no exception"
+            : $"{thrown.GetType().Name}{(thrown is ArgumentException a ? $" for {a.ParamName}" : string.Empty)}";
+    }
+
+    // A member that does not check its arguments can give an object that holds a null, which
+    // throws when the check disposes it. The check reports the member for the null, thus it
+    // ignores that exception.
+    private static void DisposeQuietly(object? value)
+    {
+        try
+        {
+            (value as IDisposable)?.Dispose();
+        }
+        catch (NullReferenceException)
+        {
+            // See the comment of the method.
+        }
+    }
+
+    private static MethodBase? MakeConcrete(MethodBase member)
+    {
+        Type? declaringType = member.DeclaringType;
+
+        if (declaringType is { IsGenericTypeDefinition: true })
+        {
+            Type? concreteType = MakeConcreteType(declaringType);
+
+            if (concreteType == null)
+            {
+                return null;
+            }
+
+            MethodBase? concreteMember =
+                MethodBase.GetMethodFromHandle(handle: member.MethodHandle, declaringType: concreteType.TypeHandle);
+
+            if (concreteMember == null)
+            {
+                return null;
+            }
+
+            member = concreteMember;
+        }
+
+        if (member is MethodInfo { IsGenericMethodDefinition: true } method)
+        {
+            return MakeConcreteMethod(method);
+        }
+
+        return member;
+    }
+
+    private static Type? MakeConcreteType(Type type)
+    {
+        foreach (Type[] arguments in Combinations(type.GetGenericArguments().Length))
+        {
+            try
+            {
+                return type.MakeGenericType(arguments);
+            }
+            catch (ArgumentException)
+            {
+                // The constraints do not accept these type arguments. Try the next.
+            }
+        }
+
+        return null;
+    }
+
+    private static MethodInfo? MakeConcreteMethod(MethodInfo method)
+    {
+        foreach (Type[] arguments in Combinations(method.GetGenericArguments().Length))
+        {
+            try
+            {
+                return method.MakeGenericMethod(arguments);
+            }
+            catch (ArgumentException)
+            {
+                // The constraints do not accept these type arguments. Try the next.
+            }
+        }
+
+        return null;
+    }
+
+    private static IEnumerable<Type[]> Combinations(int count)
+    {
+        if (count == 0)
+        {
+            yield return [];
+
+            yield break;
+        }
+
+        foreach (Type[] rest in Combinations(count - 1))
+        {
+            foreach (Type candidate in TypeArgumentCandidates)
+            {
+                yield return [candidate, .. rest];
+            }
+        }
+    }
+
+    // A value of the type that is not null, or null if the check cannot make one.
+    private static object? Value(Type type, Func<Type, object?> valueFactory)
+    {
+        object? fromFactory = valueFactory(type);
+
+        if (fromFactory != null)
+        {
+            return fromFactory;
+        }
+
+        if (type.IsValueType)
+        {
+            return Activator.CreateInstance(type);
+        }
+
+        if (type == typeof(object))
+        {
+            return new object();
+        }
+
+        if (type == typeof(string))
+        {
+            return "value";
+        }
+
+        if (typeof(Delegate).IsAssignableFrom(type))
+        {
+            return Delegate(type);
+        }
+
+        if (type.IsArray && type.GetElementType() is { } elementType)
+        {
+            return Array.CreateInstance(elementType: elementType, length: 0);
+        }
+
+        if (type is { IsInterface: true, IsGenericType: true } && type.GetGenericArguments().Length == 1)
+        {
+            Array empty = Array.CreateInstance(elementType: type.GetGenericArguments()[0], length: 0);
+
+            if (type.IsInstanceOfType(empty))
+            {
+                return empty;
+            }
+        }
+
+        if (type.IsGenericType)
+        {
+            Type definition = type.GetGenericTypeDefinition();
+            Type argument = type.GetGenericArguments()[0];
+            object? argumentDefault = argument.IsValueType ? Activator.CreateInstance(argument) : null;
+
+            if (definition == typeof(Cell<>) || definition == typeof(CellSink<>))
+            {
+                return Invoke(type: typeof(Cell), name: nameof(Cell.CreateSink), typeArgument: argument, argumentDefault);
+            }
+
+            if (definition == typeof(Behavior<>) || definition == typeof(BehaviorSink<>))
+            {
+                return Invoke(type: typeof(Behavior), name: nameof(Behavior.CreateSink), typeArgument: argument, argumentDefault);
+            }
+
+            if (definition == typeof(Stream<>) || definition == typeof(StreamSink<>))
+            {
+                return Invoke(type: typeof(Stream), name: nameof(Stream.CreateSink), typeArgument: argument);
+            }
+
+            if (definition == typeof(CellStreamSink<>))
+            {
+                return Invoke(type: typeof(Cell), name: nameof(Cell.CreateStreamSink), typeArgument: argument);
+            }
+
+            if (definition == typeof(LazySample<>))
+            {
+                return Invoke(
+                    type: typeof(LazySample),
+                    name: nameof(LazySample.Defer),
+                    typeArgument: argument,
+                    Delegate(typeof(Func<>).MakeGenericType(argument)));
+            }
+
+            if (definition == typeof(IEqualityComparer<>))
+            {
+                return typeof(EqualityComparer<>).MakeGenericType(argument).GetProperty("Default")?.GetValue(null);
+            }
+
+            if (definition == typeof(IComparer<>))
+            {
+                return typeof(Comparer<>).MakeGenericType(argument).GetProperty("Default")?.GetValue(null);
+            }
+        }
+
+        if (type == typeof(IListener))
+        {
+            return Listener.Empty;
+        }
+
+        ConstructorInfo? parameterless = type.GetConstructor(Type.EmptyTypes);
+
+        return type.IsAbstract || parameterless == null ? null : parameterless.Invoke([]);
+    }
+
+    private static object? Invoke(IReflect type, string name, Type typeArgument, params object?[] arguments) =>
+        type.GetMethods(BindingFlags.Public | BindingFlags.Static)
+            .Single(m => m.Name == name && m.GetParameters().Length == arguments.Length)
+            .MakeGenericMethod(typeArgument)
+            .Invoke(obj: null, parameters: arguments);
+
+    // A delegate of the type that returns the default value of its return type.
+    private static Delegate Delegate(Type type)
+    {
+        MethodInfo invoke = type.GetMethod("Invoke") ??
+            throw new ArgumentException(message: $"{type} has no Invoke method.", paramName: nameof(type));
+
+        ParameterExpression[] parameters = [.. invoke.GetParameters().Select(static p => Expression.Parameter(p.ParameterType))];
+        Expression body = invoke.ReturnType == typeof(void) ? Expression.Empty() : Expression.Default(invoke.ReturnType);
+
+        return Expression.Lambda(delegateType: type, body: body, parameters: parameters).Compile();
+    }
+}
