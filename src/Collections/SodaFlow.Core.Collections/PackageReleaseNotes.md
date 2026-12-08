@@ -6,9 +6,11 @@ MappedItems<TResult>.MergeStreams(selector) merges one stream from each projecte
 Items.Map(items => items.Select(selector).OrElse()).SwitchS() gives: a new list takes effect at the commit of its
 transaction, and the stream of the object earlier in the list wins a transaction in which two fire. That switch builds a
 new merge, one link per object, at each new list. MergeStreams keeps the link of each stream that stays and links only
-the streams that came, so one row that comes, leaves, or moves in a page of a thousand rows allocates about 8 KB in place
-of about 310 KB. The build costs about the same, and a live merge holds about 80 bytes a row more. docs/collections.md
-has the figures.
+the streams that came. In a page of a thousand rows, one row that comes or leaves allocates about 8 KB in place of 355
+to 452 KB, and one row that moves allocates nothing in place of 324 to 450 KB. The first change after the build costs
+about three times the steady figure. The build costs about the same. Right after it, a live merge holds about 85 bytes a
+row more than the switch; after a row leaves and comes back, the switch holds about 240 bytes a row more.
+docs/collections.md has the figures.
 
 3.0.0
 

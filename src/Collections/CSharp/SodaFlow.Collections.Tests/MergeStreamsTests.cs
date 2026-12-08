@@ -453,6 +453,7 @@ public sealed class MergeStreamsTests
         IListener? listener = null;
 
         // The handler of the firing runs in the drain, after the row fired.
+        // ReSharper disable once AccessToDisposedClosure - The handler runs in the send below, before the disposal.
         using (sinks.For(1).Listen(_ => listener ??= merge.Listen(merged.Add)))
         {
             sinks.For(1).Send("one");
@@ -666,7 +667,7 @@ public sealed class MergeStreamsTests
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static Task<string> WaitOnTwoMapsOfOneSinkAfterOneLeft(StreamSink<string> shared)
+    private static Task<string> WaitOnTwoMapsOfOneSinkAfterOneLeft(Stream<string> shared)
     {
         StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();

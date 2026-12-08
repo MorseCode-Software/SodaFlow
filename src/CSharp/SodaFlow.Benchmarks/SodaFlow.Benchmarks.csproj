@@ -66,6 +66,7 @@
         <Compile Include="MatchWithStateBenchmarks.cs"/>
         <Compile Include="MaybeBenchmarks.cs"/>
         <Compile Include="MaybeCompareBenchmarks.cs"/>
+        <Compile Include="MergeStreamsBenchmarks.cs"/>
         <Compile Include="OneWayScaleBenchmarks.cs"/>
         <Compile Include="PerKeyCellBenchmarks.cs"/>
         <Compile Include="PerKeyEditBenchmarks.cs"/>

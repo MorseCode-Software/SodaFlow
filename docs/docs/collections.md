@@ -469,20 +469,30 @@ gives none. When two rows fire in one transaction, the row earlier in the list w
 stream the row already holds rather than building one there. It also runs for each row each time
 the merge links again after it had no listener, and a throw there comes out of the `Listen` call.
 
-Measured on .NET 10, with a page of rows sorted by score, each row with a stream sink of its own,
-bytes allocated beyond what the collection itself allocates:
+Measured on .NET 10 with `MergeStreamsBenchmarks`: a page of rows sorted by score, each row with a
+stream sink of its own. The figures are the bytes allocated per operation beyond what a listener of
+the list of rows alone allocates. The merge's figures repeat from run to run. The switch's move by up
+to a third, so its column gives the range of three runs:
 
 | Rows | Build and first listen, merge / switch | One row leaves or comes, merge / switch | One row moves, merge / switch |
-|-----:|---------------------------------------:|----------------------------------------:|------------------------------:|
-|   10 |                          5,465 / 5,695 |                                 321 / 3,469 |                       120 / 3,689 |
-|  100 |                        38,484 / 39,327 |                             1,041 / 33,119 |                      120 / 33,186 |
-| 1000 |                     370,556 / 354,967 |                             8,246 / 316,795 |                     120 / 306,904 |
+| ---: | -------------------------------------: | --------------------------------------: | ----------------------------: |
+|   10 |                3.4–3.8 KB / 4.1–4.4 KB |               under 0.5 KB / 3.2–5.2 KB |                0 / 3.1–6.0 KB |
+|  100 |                    29–32 KB / 34–48 KB |                   0.8–0.9 KB / 30–47 KB |                  0 / 30–50 KB |
+| 1000 |                    308 KB / 277–384 KB |                 8.0–8.1 KB / 355–452 KB |                0 / 324–450 KB |
 
-A live merge holds about 80 bytes a row more than the switch does, for the table that keeps each
-link and its position. What is left of the cost of a row that leaves or comes is one array of the
-roots of the rows' streams, which keep the merge's listeners alive. The merge builds that array
-again when a root comes or goes. Rows whose streams come from one shared root share it, and the
-array then does not change.
+A move costs the merge nothing: its figure is about 100 bytes below that listener's. These are the
+steady figures. The first change of the list after the build costs more, because the collections of
+the merge grow to their size: 384 bytes, 3.0 KB, and 24.6 KB for a row that leaves, and 192 bytes,
+2.1 KB, and 16.5 KB for a row that moves, at ten, a hundred, and a thousand rows. That is about
+three times the steady figure at a thousand rows.
+
+What is left of the cost of a row that leaves or comes is one array of the roots of the rows'
+streams, which keep the merge's listeners alive. The merge builds that array again when a root comes
+or goes. Rows whose streams come from one shared root share it, and the array then does not change.
+
+Right after the build, a live merge holds about 85 bytes a row more than the switch does, for the
+table that keeps each link and its position. After one row has left and come back, the switch holds
+about 240 bytes a row more than the merge.
 
 F# has `mergeStreams`.
 
