@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <PropertyGroup>
+        <!--
+            netstandard2.0, as the view model of the C# Counter is. This project is the whole sample,
+            and it does not need a UI framework to compile.
+        -->
+        <TargetFramework>netstandard2.0</TargetFramework>
+        <IsPackable>false</IsPackable>
+        <!--
+            The F# SDK references FSharp.Core implicitly, at the version of the SDK that builds it. A
+            lock file written by one SDK then fails a locked restore on another, so this project names
+            the version. The F# packages need 8.0.100 or later.
+        -->
+        <FSharpCoreImplicitPackageVersion>10.0.100</FSharpCoreImplicitPackageVersion>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <!--
+            Published packages, not project references into src/, for the reason given in the view
+            model project of the C# Counter. Both are named, although SodaFlow.FSharp also arrives
+            through the bindable package, because a sample shows what it depends on.
+        -->
+        <PackageReference Include="SodaFlow.FSharp" Version="6.0.0"/>
+        <PackageReference Include="SodaFlow.FSharp.Bindable.ObjectModel" Version="5.0.0"/>
+    </ItemGroup>
+
+    <ItemGroup>
+        <Compile Include="ICounterViewModel.fs"/>
+        <Compile Include="CounterViewModel.fs"/>
+    </ItemGroup>
+
+</Project>
