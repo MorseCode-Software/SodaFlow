@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Avalonia;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
@@ -36,7 +37,8 @@ internal sealed class App : Application
             ISearchViewModel viewModel =
                 SearchViewModel.Create(
                     bindableFactory: new BindableFactory(SynchronizationContextBindingScheduler.Capture()),
-                    search: Catalog.SearchAsync);
+                    search: Catalog.SearchAsync,
+                    handleException: static exception => Trace.TraceError(exception.ToString()));
 
             // This code assigns the window and does not show it. The lifetime shows this window
             // after this method returns, thus the window has its data context before it is on

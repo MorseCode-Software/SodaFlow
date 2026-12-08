@@ -56,7 +56,7 @@ internal static class Growth
                 + $"retained +{retained,6:F2} MB  Rows changed {rowsChanged - changesBefore}");
         }
 
-        rowsListener.Unlisten();
+        rowsListener.Dispose();
         GC.KeepAlive(viewModel);
         viewModel.Dispose();
     }

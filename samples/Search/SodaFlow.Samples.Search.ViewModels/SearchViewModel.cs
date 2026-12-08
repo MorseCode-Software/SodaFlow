@@ -112,7 +112,15 @@ public sealed class SearchViewModel : ISearchViewModel
     ///     <see cref="Catalog.SearchAsync" />, and a test can give a function that
     ///     replies immediately.
     /// </param>
-    public static ISearchViewModel Create(IBindableFactory bindableFactory, CatalogSearch search) =>
+    /// <param name="handleException">
+    ///     Gets each exception of the search pipeline that has no caller and that
+    ///     the errors stream cannot get. It must not throw. Each head logs the
+    ///     exception.
+    /// </param>
+    public static ISearchViewModel Create(
+        IBindableFactory bindableFactory,
+        CatalogSearch search,
+        Action<Exception> handleException) =>
         Transaction.Run(() =>
         {
             CellSink<string> query = Cell.CreateSink(string.Empty);
@@ -139,6 +147,7 @@ public sealed class SearchViewModel : ISearchViewModel
                 searches.MapAsync(
                     results: found,
                     errors: failed,
+                    handleException: handleException,
                     operation: async (query, factory, token) =>
                         factory.FromValue(await search(query: query, cancellationToken: token)),
 
@@ -167,7 +176,7 @@ public sealed class SearchViewModel : ISearchViewModel
 
             Cell<string> summary =
                 results.Lift(
-                    c2: busy,
+                    cell2: busy,
                     f: static (r, isBusy) =>
                         isBusy
                             ? "Searching..."

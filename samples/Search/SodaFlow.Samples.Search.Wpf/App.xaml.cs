@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Windows;
 using SodaFlow.Bindable.ObjectModel;
 using SodaFlow.Samples.Search.ViewModels;
@@ -36,7 +37,8 @@ internal sealed partial class App
         this.viewModel =
             SearchViewModel.Create(
                 bindableFactory: new BindableFactory(SynchronizationContextBindingScheduler.Capture()),
-                search: Catalog.SearchAsync);
+                search: Catalog.SearchAsync,
+                handleException: static exception => Trace.TraceError(exception.ToString()));
 
         MainWindow window = new() { DataContext = this.viewModel };
 

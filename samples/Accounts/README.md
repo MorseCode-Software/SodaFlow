@@ -95,7 +95,7 @@ disables the button from a copy of that cell on the binding thread, and the copy
 graph. The command reads the cell itself in the transaction that sends the deposit, so a click
 that lands while the copy is stale pays nothing. That is the check a `Gate` on the same cell would
 make, so the sample does not add one. Commands have done this since
-`SodaFlow.Bindable.ObjectModel.Core` 4.3.0, which `SodaFlow.Bindable.ObjectModel` 4.0.4 requires.
+`SodaFlow.Bindable.ObjectModel.Core` 4.3.0, and this sample is on 5.0.0.
 
 The header row is one piece of state — a column and a direction — and everything else follows
 from it: the order the sort holds, and the caption each header shows with its marker. Three
@@ -111,13 +111,13 @@ Like the others here, this one takes its libraries from nuget.org at a pinned ve
 an application outside this repository would:
 
 ```xml
-<PackageReference Include="SodaFlow" Version="5.0.1" />
-<PackageReference Include="SodaFlow.Collections" Version="2.0.0" />
-<PackageReference Include="SodaFlow.Bindable.ObjectModel" Version="4.0.4" />
+<PackageReference Include="SodaFlow" Version="6.0.0" />
+<PackageReference Include="SodaFlow.Collections" Version="3.0.0" />
+<PackageReference Include="SodaFlow.Bindable.ObjectModel" Version="5.0.0" />
 ```
 
 It referenced the projects under `src/` until recently, and the reason is worth recording because it
 was spent rather than abandoned: the collections packages were unpublished, and this sample existed
 partly to find out whether their API needed changing before they shipped — which it did, twice.
-`SodaFlow.Collections` 2.0.0 is released, so the sample now tracks a released version like the rest,
+Since `SodaFlow.Collections` 2.0.0 was released, the sample tracks a released version like the rest,
 and the samples workflow inspects it as well as building it.
