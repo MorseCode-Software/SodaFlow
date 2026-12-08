@@ -7,8 +7,8 @@ namespace SodaFlow.Bindable.ObjectModel;
 
 /// <summary>
 ///     An object that this library gives to a view. Each bindable owns a
-///     subscription into the FRP graph and a caller must dispose it. This lets a
-///     view model keep all of them in one collection.
+///     subscription into the FRP graph while its event has a handler, and a caller
+///     must dispose it. This lets a view model keep all of them in one collection.
 /// </summary>
 [PublicAPI]
 // ReSharper disable once InheritdocConsiderUsage
@@ -76,7 +76,9 @@ public interface IReadableBindableValue<T> : IBindable, INotifyPropertyChanged
 ///         That wait is usually too small to measure, and it is the same guarantee
 ///         that makes synchronization by hand unnecessary. But a transaction that
 ///         runs for a long time on a background thread delays the setter, and with
-///         it the binding thread, for the full time that it runs.
+///         it the binding thread, for the full time that it runs. A read with no
+///         handler waits in the same way, and so do the attach of the first handler
+///         and the detach of the last.
 ///     </para>
 ///     <para>
 ///         A throw from the graph does not leave the setter. A binding engine
@@ -120,7 +122,10 @@ public interface IWritableBindableValue<T> : IBindable
 // ReSharper disable once InheritdocConsiderUsage
 public interface IOneWayBindableValue<T> : IReadableBindableValue<T>
 {
-    /// <summary>The last value that SodaFlow gave to the binding thread.</summary>
+    /// <summary>
+    ///     The last value that SodaFlow gave to the binding thread, while a handler is
+    ///     attached. With no handler, a sample of the cell.
+    /// </summary>
     new T Value { get; }
 }
 
@@ -141,7 +146,8 @@ public interface ITwoWayBindableValue<T> : IReadableBindableValue<T>, IWritableB
 {
     /// <summary>
     ///     Gets the last value that SodaFlow gave to the binding thread, or writes a
-    ///     new value into the FRP graph.
+    ///     new value into the FRP graph. With no handler, a get gives a sample of the
+    ///     cell.
     /// </summary>
     /// <remarks>
     ///     <para>

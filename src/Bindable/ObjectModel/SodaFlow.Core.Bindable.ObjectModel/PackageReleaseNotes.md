@@ -2,10 +2,11 @@
 
 Requires SodaFlow.Core 6.x, as 5.0.0 did.
 
-A bindable listens to its cell only while its event has a handler: PropertyChanged for a value, CanExecuteChanged for
-a command. Before, each bindable listened from its construction until its disposal, also when no binding used it. The
+A bindable listens to its cell only while its event has a handler: PropertyChanged for a value, CanExecuteChanged for a
+command. Before, each bindable listened from its construction until its disposal, also when no binding used it. The
 first handler links the bindable to its cell, in one transaction with a sample of the cell. The last handler to go
-unlinks it. A binding engine attaches a handler for each binding, thus a bound property behaves as before.
+unlinks it. WPF and Avalonia attach one handler for each source object, and the bindings to that object share it. Thus,
+a bound property behaves as before.
 
 While no handler is attached, Value is read by pull: each read samples the cell. CanExecute does the same. A sample
 waits for a transaction that is open on a different thread, as a set of Value already does. No transaction waits for

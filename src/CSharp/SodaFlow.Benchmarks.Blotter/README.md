@@ -62,7 +62,8 @@ only while a handler is attached. Without the view, a tick or a fill reaches no 
 work than a bound screen does. With the view, a run of `main` measures the same linked path as the 6.0 release, whose
 bindables always follow their cells.
 
-`BlotterBuildBenchmarks.BuildAndDispose` builds the blotter and disposes it, at 1,000 and at 10,000 orders.
+`BlotterBuildBenchmarks.BuildAndDispose` builds the blotter, binds a view to it, unbinds the view, and disposes the
+blotter, at 1,000 and at 10,000 orders.
 
 `BlotterSendBenchmarks` builds one blotter and measures each interaction against it. The setup clears the inactive
 orders, submits two more large orders than a page holds, all on one symbol, through the form, and sorts by identifier with the newest first, so the

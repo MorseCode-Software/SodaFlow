@@ -233,9 +233,10 @@ the chain once they have finished. Two or more come out together in an `Aggregat
 ## While nothing is bound
 
 A bindable joins the graph when the first handler attaches to its `PropertyChanged`, or to its
-`CanExecuteChanged` for a command, and leaves when the last one detaches. A binding engine attaches
-one for each binding, so a bound property follows its cell as this page describes. The handler that
-joins samples the cell in the same transaction, so no update falls between the two.
+`CanExecuteChanged` for a command, and leaves when the last one detaches. WPF and Avalonia attach
+one handler for each source object, and the bindings to that object share it, so a bound property
+follows its cell as this page describes. The handler that joins samples the cell in the same
+transaction, so no update falls between the two.
 
 While no handler is attached, `Value` and `CanExecute` read the cell by sampling it, each time they
 are read. A sample waits for a transaction that is open on another thread, as a setter does, so a
@@ -274,6 +275,10 @@ Because a view model takes its `IBindableFactory` through its constructor, a tes
 `new BindableFactory(BindingScheduler.Immediate)` in place of the real one. Without that
 substitution, assertions would race the UI thread's message pump. `IBindableFactory` is an
 interface, so a test can also supply its own.
+
+The scheduler matters only once a handler is attached. With no handler, a read samples the cell
+and nothing is posted. A test that checks what a binding sees attaches a handler first; a test that
+reads with no handler checks the sample.
 
 ## F#
 
