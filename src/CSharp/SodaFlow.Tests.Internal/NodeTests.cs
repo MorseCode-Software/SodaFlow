@@ -1,7 +1,9 @@
 using System;
+using System.Collections.Generic;
 using System.Threading.Tasks;
 using SodaFlow.Functional;
 using TUnit.Assertions;
+using TUnit.Assertions.Enums;
 using TUnit.Assertions.Extensions;
 using TUnit.Core;
 
@@ -170,5 +172,91 @@ public sealed class NodeTests
         await Assert.That(bRankAfterSecondRemoval).IsEqualTo(21);
         await Assert.That(eRankAfterSecondRemoval).IsEqualTo(12);
         await Assert.That(e.Rank).IsEqualTo(22);
+    }
+
+    // Code in a transaction catches the cycle of a link, and the transaction goes on. Two nodes of the
+    // path have entries in the queue, thus the walk gives them to the transaction to rerank. The
+    // ranks go back, thus each entry runs one time, before the entry of the node of rank 3.
+    [Test]
+    public async Task ACycleThatATransactionCatchesKeepsTheEntriesOfThePathInTheirSequence()
+    {
+        Node<int> a = new();
+        Node<int> b = new();
+        Node<int> c = new();
+        Node<int> other = new() { Rank = 3 };
+        List<string> order = [];
+        bool threw = false;
+
+        TransactionInternal.Apply((trans, _) =>
+        {
+            a.Link(trans: trans, action: NoAction, target: b);
+            b.Link(trans: trans, action: NoAction, target: c);
+            trans.Prioritized(node: other, action: _ => order.Add("other"));
+            trans.Prioritized(node: b, action: _ => order.Add("b"));
+            trans.Prioritized(node: c, action: _ => order.Add("c"));
+
+            try
+            {
+                c.Link(trans: trans, action: NoAction, target: a);
+            }
+            catch (DependencyCycleException)
+            {
+                threw = true;
+            }
+
+            return UnitInternal.Value;
+        });
+
+        await Assert.That(threw).IsTrue();
+        await Assert.That(a.Rank).IsEqualTo(0);
+        await Assert.That(b.Rank).IsEqualTo(1);
+        await Assert.That(c.Rank).IsEqualTo(2);
+        await Assert.That(order).IsEquivalentTo(expected: ["b", "c", "other"], ordering: CollectionOrdering.Matching);
+    }
+
+    // The walk raises c two times: through a, and then through the longer path of b1, b2, and b3. The
+    // last raise goes back first, thus c gets the rank that it had before the link.
+    [Test]
+    public async Task ACycleThatRaisesANodeTwoTimesPutsBackItsFirstRank()
+    {
+        Node<int> o = new();
+        Node<int> a = new();
+        Node<int> b1 = new();
+        Node<int> b2 = new();
+        Node<int> b3 = new();
+        Node<int> c = new();
+        Node<int> d = new();
+        Node<int> s = new() { Rank = 20 };
+        int cRankBefore = 0;
+        int cRankAfter = 0;
+
+        TransactionInternal.Apply((trans, _) =>
+        {
+            o.Link(trans: trans, action: NoAction, target: a);
+            a.Link(trans: trans, action: NoAction, target: c);
+            o.Link(trans: trans, action: NoAction, target: b1);
+            b1.Link(trans: trans, action: NoAction, target: b2);
+            b2.Link(trans: trans, action: NoAction, target: b3);
+            b3.Link(trans: trans, action: NoAction, target: c);
+            o.Link(trans: trans, action: NoAction, target: d);
+            d.Link(trans: trans, action: NoAction, target: s);
+            cRankBefore = c.Rank;
+
+            try
+            {
+                s.Link(trans: trans, action: NoAction, target: o);
+            }
+            catch (DependencyCycleException)
+            {
+                cRankAfter = c.Rank;
+            }
+
+            return UnitInternal.Value;
+        });
+
+        await Assert.That(cRankBefore).IsEqualTo(4);
+        await Assert.That(cRankAfter).IsEqualTo(4);
+        await Assert.That(o.Rank).IsEqualTo(0);
+        await Assert.That(s.Rank).IsEqualTo(20);
     }
 }

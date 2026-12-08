@@ -1,9 +1,11 @@
-6.0.1
+6.1.0
 
 Fixed: a link that throws DependencyCycleException stayed in the graph, so the cycle it would make was live. A switch
-that selected a stream or a cell from its own output, or a loop that read itself with no hold, threw as it must, but
-one later send then went around the cycle and gave thousands of values. Now a link that throws leaves no link, and the
-graph works as if the link did not occur.
+that selected a stream or a cell from its own output, or a loop that read itself with no hold, threw as it must, but one
+later send then went around the cycle and gave thousands of values. The rank walk also raised the nodes on the path of
+the cycle before it threw, and they kept those ranks, so a node beside the cycle could run before a node it listens to:
+a merge then fired two times in one transaction. Now a link that throws leaves no link and puts back each rank that it
+raised, and the graph works as if the link did not occur.
 
 6.0.0
 
