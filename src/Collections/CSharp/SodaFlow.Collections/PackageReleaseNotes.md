@@ -2,13 +2,14 @@
 
 Requires SodaFlow.Collections.Core 3.x, SodaFlow 6.x, and SodaFlow.Functional 4.x, which ship in the same release.
 
-Changed: each public member of the views, the folds, and the collection extension methods throws ArgumentNullException
-at the call when a reference argument that must not be null is null, and the exception names that argument. Before, a
-null collection, function, comparer, cell, or order to a view or a fold threw NullReferenceException from inside
-SodaFlow, or was kept. Some of those failed later, often at the first change of the collection, and others ran correctly
-as long as the view never needed the null. ReactiveCollection.Create, KeyOrder, and CollectionEdit come from
-SodaFlow.Collections.Core, and this change does not cover them. Code that gives no null argument runs as before. A key,
-identity, or state, whose type is a type parameter, can still be null where it could before.
+Changed: code that gives a null collection, function, comparer, cell, or order to a view, a fold, or a collection
+extension method now gets ArgumentNullException at the call. On 3.0.0, some of those calls ran while the view never
+needed the null. Others threw NullReferenceException or InvalidOperationException from inside SodaFlow, or failed later,
+often at the first change of the collection. Each public member of the views, the folds, and the collection extension
+methods now throws ArgumentNullException at the call when a reference argument that must not be null is null, and the
+exception names that argument. This covers the members of SodaFlow.Collections. ReactiveCollection.Create, KeyOrder, and
+CollectionEdit come from SodaFlow.Collections.Core, and they are not covered yet. Code that gives no null argument runs
+as before. A key, identity, or state, whose type is a type parameter, can still be null where it could before.
 
 3.0.0
 
