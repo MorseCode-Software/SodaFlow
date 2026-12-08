@@ -18,9 +18,10 @@ namespace SodaFlow.Bindable.ObjectModel;
 ///     </para>
 ///     <para>
 ///         <see cref="Dispose" /> disposes each object in the sequence that the group
-///         took them, one time. A second call does nothing. An object that the group
-///         takes after its disposal is disposed at once. Thus, an object that arrives
-///         late, such as from a callback during the disposal, does not leak.
+///         took them, one time. A second call does nothing. If the group takes an
+///         object after its disposal, it disposes that object at once. Thus, an
+///         object that arrives late, such as from a callback during the disposal,
+///         does not leak.
 ///     </para>
 ///     <para>
 ///         An object whose disposal throws does not stop the objects after it. After the
@@ -31,7 +32,7 @@ namespace SodaFlow.Bindable.ObjectModel;
 ///     </para>
 ///     <para>
 ///         <see cref="Add{T}" /> and <see cref="Dispose" /> can run on different threads.
-///         The group holds a lock only to take the list. No object is disposed while it
+///         The group holds a lock only to take the list. It disposes no object while it
 ///         holds the lock, thus a disposal that adds to the group does not wait.
 ///     </para>
 /// </remarks>

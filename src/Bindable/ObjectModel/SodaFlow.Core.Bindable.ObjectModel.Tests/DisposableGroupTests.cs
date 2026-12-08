@@ -11,9 +11,9 @@ using TUnit.Core;
 namespace SodaFlow.Bindable.ObjectModel.Tests;
 
 /// <summary>
-///     Tests the group that disposes the objects of a view model: the sequence, a
-///     second disposal, an object that comes after the disposal, and a disposal that
-///     throws.
+///     Tests the group that disposes the objects of a view model. The tests cover
+///     the sequence, a second disposal, an object that comes after the disposal, and
+///     a disposal that throws.
 /// </summary>
 public sealed class DisposableGroupTests
 {
@@ -72,7 +72,7 @@ public sealed class DisposableGroupTests
     }
 
     // A disposal that adds to the group runs while the group disposes. The group has let go of its
-    // list, thus the new object is disposed at once, and nothing waits.
+    // list, thus Add disposes the new object at once, and nothing waits.
     [Test]
     public async Task AnObjectThatADisposalAddsIsDisposedAtOnce()
     {
@@ -147,8 +147,8 @@ public sealed class DisposableGroupTests
         await Assert.That(() => group.Add<IDisposable>(null!)).Throws<ArgumentNullException>();
     }
 
-    // Threads add while a different thread disposes. Each object is disposed one time: by the group
-    // when it got into the list, or by Add when it came after the disposal.
+    // Threads add while a different thread disposes. Each object gets one disposal: from the group
+    // when it got into the list, or from Add when it came after the disposal.
     [Test]
     public async Task AnAddOnADifferentThreadFromTheDisposalDisposesEachObjectOneTime()
     {
