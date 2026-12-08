@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
 using System.Threading;
 using System.Threading.Tasks;
 using TUnit.Assertions;
@@ -278,6 +279,35 @@ public sealed class BindableLinkTests
         }
 
         await Assert.That(seen).IsEquivalentTo(expected: [1, 3], ordering: CollectionOrdering.Matching);
+    }
+
+    // A refresh in the queue at the unlink still takes its sample. Thus, after the next link, a
+    // write of the value that the cell has sends nothing.
+    [Test]
+    public async Task ATwoWayValueThatUnlinksWithARefreshInTheQueueDoesNotSendAnEqualValueAgain()
+    {
+        QueueingScheduler scheduler = new();
+        StreamSink<int> edits = Stream.CreateSink<int>();
+        Cell<int> c = edits.Hold(0);
+        List<int> sent = [];
+
+        using IListener records = edits.Listen(sent.Add);
+        using ITwoWayBindableValue<int> b = c.ToTwoWayImpl(editsStreamSink: edits, scheduler: scheduler);
+
+        PropertyChangedEventHandler handler = static (_, _) => { };
+
+        b.PropertyChanged += handler;
+        b.Value = 5;
+        b.PropertyChanged -= handler;
+        _ = scheduler.RunAll();
+
+        b.PropertyChanged += handler;
+        b.Value = 5;
+        b.PropertyChanged -= handler;
+
+        await Assert.That(sent)
+            .IsEquivalentTo(expected: [5], ordering: CollectionOrdering.Matching)
+            .Because("the cell has 5 at the second write");
     }
 
     [Test]

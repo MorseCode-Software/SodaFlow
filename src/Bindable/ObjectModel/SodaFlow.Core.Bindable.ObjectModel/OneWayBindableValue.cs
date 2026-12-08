@@ -282,6 +282,12 @@ internal static partial class BindableCoreExtensionMethods
         /// </summary>
         private void ResolveInitialValue()
         {
+            // A volatile read costs less than the exchange, and each linked read comes here.
+            if (Volatile.Read(ref this.initialValue) == null)
+            {
+                return;
+            }
+
             InitialSample<T>? sample = Interlocked.Exchange(location1: ref this.initialValue, value: null);
 
             if (sample == null)

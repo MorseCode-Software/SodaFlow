@@ -279,9 +279,6 @@ internal static partial class BindableCoreExtensionMethods
             }
         }
 
-        // A handler of writes that failed gets the failure in place of the throw, also on the binding
-        // thread and after the refresh. Thus, the handler finds the value of the cell on the
-        // screen, as a throw does.
         /// <summary>
         ///     Sends a value while no handler is attached. No binding shows the value, thus
         ///     this keeps no cached value and posts no refresh. A value that is equal to
@@ -306,6 +303,9 @@ internal static partial class BindableCoreExtensionMethods
             }
         }
 
+        // A handler of writes that failed gets the failure in place of the throw, also on the binding
+        // thread and after the refresh. Thus, the handler finds the value of the cell on the
+        // screen, as a throw does.
         private void PostFailure(ExceptionDispatchInfo failure, T value)
         {
             if (this.handleWriteFailure == null)
@@ -432,8 +432,10 @@ internal static partial class BindableCoreExtensionMethods
         {
             Interlocked.Exchange(location1: ref this.refreshPosted, value: 0);
 
-            // With no link, no handler gets the notification, and Value reads the cell.
-            if (this.IsDisposed || !this.IsLinked)
+            // An unlink with this refresh in the queue does not stop it. The refresh then takes the
+            // sample and the count of the posts at that sample. Thus, the next link does not send
+            // again a value that the cell already has.
+            if (this.IsDisposed)
             {
                 return;
             }
@@ -531,6 +533,12 @@ internal static partial class BindableCoreExtensionMethods
         /// </remarks>
         private void ResolveInitialValue()
         {
+            // A volatile read costs less than the exchange, and each linked read comes here.
+            if (Volatile.Read(ref this.initialValue) == null)
+            {
+                return;
+            }
+
             InitialSample<T>? sample = Interlocked.Exchange(location1: ref this.initialValue, value: null);
 
             if (sample == null)
