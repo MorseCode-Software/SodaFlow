@@ -1,3 +1,7 @@
+6.0.1
+
+No change to the code of the package. It is built against SodaFlow.Core 6.0.1, and requires that version or later.
+
 6.0.0
 
 Requires SodaFlow.Core 6.x, which ships in the same release.

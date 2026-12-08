@@ -30,7 +30,6 @@
     </PropertyGroup>
 
     <ItemGroup>
-        <PackageReference Include="System.ValueTuple" Version="4.6.2"/>
         <!--
             The AVL tree of hash buckets behind ImmutableStateMap, and the sorted set behind
             SortedKeys. Version 8.0.0 is newer than the copy in each framework that this library
