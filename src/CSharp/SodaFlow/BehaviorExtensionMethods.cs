@@ -108,6 +108,34 @@ public static class BehaviorExtensionMethods
     public static Behavior<TResult> Map<T, TResult>(this Behavior<T> behavior, Func<T, TResult> f) => behavior.MapImpl(f);
 
     /// <summary>
+    ///     Gives the behavior as a behavior of a base type of its values. This replaces
+    ///     a map with a function that only converts a value to its base type.
+    /// </summary>
+    /// <typeparam name="TBase">
+    ///     The type of values of the returned behavior. For values of a reference type,
+    ///     the compiler accepts a base type or the type itself. For values of a value
+    ///     type, it accepts only the type itself.
+    /// </typeparam>
+    /// <param name="behavior">The behavior.</param>
+    /// <returns>
+    ///     A behavior that holds the same values as <paramref name="behavior" />, as
+    ///     <typeparamref name="TBase" />.
+    /// </returns>
+    /// <exception cref="ArgumentNullException"><paramref name="behavior" /> is null.</exception>
+    /// <exception cref="ArgumentException">
+    ///     <paramref name="behavior" /> is not a <see cref="Behavior{T}" /> of SodaFlow.
+    /// </exception>
+    /// <remarks>
+    ///     An upcast costs what a map costs, because it is a map.
+    /// </remarks>
+    public static Behavior<TBase> Upcast<TBase>(this IBehavior<TBase> behavior)
+    {
+        ThrowHelper.ThrowIfNull(argument: behavior, paramName: nameof(behavior));
+
+        return behavior.UpcastImpl();
+    }
+
+    /// <summary>
     ///     Lift a binary function into behaviors, so the returned behavior always
     ///     reflects the specified function applied to the input behaviors' values.
     /// </summary>

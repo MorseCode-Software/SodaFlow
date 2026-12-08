@@ -75,6 +75,22 @@ public static class Shapes
     public static Cell<int> CalmSample() =>
         Cell.Loop<int>().WithoutCaptures(l => { int x = l.Calm().Sample(); return S.Hold(x); });
 
+    // S15824. Read through Upcast. An upcast is a map, thus the read is as in S2.
+    public static Cell<string> UpcastSample() =>
+        Cell.Loop<string>().WithoutCaptures(l => { object x = l.Upcast<object>().Sample(); return Cell.Constant(x.ToString() ?? ""); });
+
+    // S15825. Read through Upcast of a behavior.
+    public static Behavior<string> BehaviorUpcastSample() =>
+        Behavior.Loop<string>().WithoutCaptures(l => { object x = l.Upcast<object>().Sample(); return Behavior.Constant(x.ToString() ?? ""); });
+
+    // S15826. Close with an upcast of the placeholder.
+    public static Cell<object> CloseWithUpcast() =>
+        Cell.Loop<object>().WithoutCaptures(l => l.Upcast<object>());
+
+    // S15827. Read through Upcast of a cell that is not from the loop. The read is safe.
+    public static Cell<string> UpcastOfAPlainCellSample() =>
+        Cell.Loop<string>().WithoutCaptures(_ => { object x = Cell.Constant("a").Upcast<object>().Sample(); return Cell.Constant(x.ToString() ?? ""); });
+
     // S5. Read through SwitchC on a looped cell of cells.
     public static Cell<Cell<int>> SwitchCSample() =>
         Cell.Loop<Cell<int>>().WithoutCaptures(l => { int x = l.SwitchC().Sample(); return Cell.Constant(Cell.Constant(x)); });

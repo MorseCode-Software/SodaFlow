@@ -1,3 +1,10 @@
+6.1.0
+
+New: IBehavior<T>, ICell<T>, and IStream<T>, covariant interfaces that Behavior<T>, Cell<T>, and Stream<T> implement. A
+cell of values of a reference type is also an ICell of each base type of that type. The Upcast operation of SodaFlow
+takes them, so it needs only the base type as a type argument, and the compiler checks it. Do not implement these
+interfaces: Upcast throws ArgumentException for an object that is not a cell, a stream, or a behavior of SodaFlow.
+
 6.0.0
 
 Upgrading from an earlier major version: https://morsecode-software.github.io/SodaFlow/docs/upgrading.html lists each

@@ -186,6 +186,34 @@ public static class CellExtensionMethods
     public static Cell<TResult> Map<T, TResult>(this Cell<T> cell, Func<T, TResult> f) => cell.MapImpl(f);
 
     /// <summary>
+    ///     Gives the cell as a cell of a base type of its values. This replaces
+    ///     a map with a function that only converts a value to its base type.
+    /// </summary>
+    /// <typeparam name="TBase">
+    ///     The type of values of the returned cell. For values of a reference type,
+    ///     the compiler accepts a base type or the type itself. For values of a value
+    ///     type, it accepts only the type itself.
+    /// </typeparam>
+    /// <param name="cell">The cell.</param>
+    /// <returns>
+    ///     A cell that holds the same values as <paramref name="cell" />, as
+    ///     <typeparamref name="TBase" />.
+    /// </returns>
+    /// <exception cref="ArgumentNullException"><paramref name="cell" /> is null.</exception>
+    /// <exception cref="ArgumentException">
+    ///     <paramref name="cell" /> is not a <see cref="Cell{T}" /> of SodaFlow.
+    /// </exception>
+    /// <remarks>
+    ///     An upcast costs what a map costs, because it is a map.
+    /// </remarks>
+    public static Cell<TBase> Upcast<TBase>(this ICell<TBase> cell)
+    {
+        ThrowHelper.ThrowIfNull(argument: cell, paramName: nameof(cell));
+
+        return cell.UpcastImpl();
+    }
+
+    /// <summary>
     ///     Lift a binary function into cells, so the returned cell always reflects the
     ///     specified function applied to the input cells' values.
     /// </summary>

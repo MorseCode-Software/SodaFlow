@@ -41,6 +41,7 @@ handlers, timers, and network callbacks; everything downstream stays pure.
 | C# | F# alias | Meaning |
 | --- | --- | --- |
 | `s.Map(f)` | `mapS f s` | Transform each value. |
+| `s.Upcast<TBase>()` | — | The same values as a base type, for values of a reference type. The compiler checks the type. F# uses `mapS (fun x -> x :> TBase) s`. |
 | `s.MapTo(v)` | `mapToS v s` | Replace each value with a constant. |
 | `s.Filter(pred)` | `filterS pred s` | Drop firings failing the predicate. |
 | `s.FilterSome()` | `filterSomeS s` | Unwrap `Maybe<T>` / `option`, dropping empties. |
@@ -97,6 +98,7 @@ is already the new one.
 | `a.Lift(b, f)` | `LazySample.lift2 f (a, b)` | A `LazySample<T>` combining two to eight samples, which F# takes as one tuple, as `lift2C` takes its cells. |
 | `LazySample.Defer(f)` | `lazySample f` | A `LazySample<T>` from a function, for a starting value that is not a sample of the graph. |
 | `c.Map(f)` | `mapC f c` | Transform the value. |
+| `c.Upcast<TBase>()` | — | The same value as a base type, for values of a reference type. The compiler checks the type. |
 | `c.Lift(c2, f)` | `lift2C f (c, c2)` | Combine two cells. Overloads up to 8 cells in both languages. |
 | `cells.Lift()` | `liftAllC id cells` | Combine a collection into `Cell<IReadOnlyList<T>>`. F#'s `liftAllC` always takes a combining function; C# also has `cells.Lift(f)`. |
 | `c.Apply(cf)` | `applyC cf c` | Apply a function held in a cell. The primitive `Lift` is built from. |
@@ -133,6 +135,7 @@ that and needs none of the ceremony.
 | --- | --- | --- |
 | `b.Sample()` | `sampleB b` | Read the current value. |
 | `b.Map(f)` | `mapB f b` | Transform the value. |
+| `b.Upcast<TBase>()` | — | The same value as a base type, for values of a reference type. The compiler checks the type. |
 | `b.Lift(b2, f)` | `lift2B f (b, b2)` | Combine behaviors. |
 | `b.Apply(bf)` | `applyB bf b` | Apply a function held in a behavior. |
 | `bb.SwitchB()` | `switchBB bb` | Flatten `Behavior<Behavior<T>>`. |

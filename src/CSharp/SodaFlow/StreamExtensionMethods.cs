@@ -198,6 +198,34 @@ public static class StreamExtensionMethods
     public static Stream<TResult> Map<T, TResult>(this Stream<T> stream, Func<T, TResult> f) => stream.MapImpl(f);
 
     /// <summary>
+    ///     Gives the stream as a stream of a base type of its values. This replaces
+    ///     a map with a function that only converts a value to its base type.
+    /// </summary>
+    /// <typeparam name="TBase">
+    ///     The type of values of the returned stream. For values of a reference type,
+    ///     the compiler accepts a base type or the type itself. For values of a value
+    ///     type, it accepts only the type itself.
+    /// </typeparam>
+    /// <param name="stream">The stream.</param>
+    /// <returns>
+    ///     A stream that fires the same values as <paramref name="stream" />, as
+    ///     <typeparamref name="TBase" />.
+    /// </returns>
+    /// <exception cref="ArgumentNullException"><paramref name="stream" /> is null.</exception>
+    /// <exception cref="ArgumentException">
+    ///     <paramref name="stream" /> is not a <see cref="Stream{T}" /> of SodaFlow.
+    /// </exception>
+    /// <remarks>
+    ///     An upcast costs what a map costs, because it is a map.
+    /// </remarks>
+    public static Stream<TBase> Upcast<TBase>(this IStream<TBase> stream)
+    {
+        ThrowHelper.ThrowIfNull(argument: stream, paramName: nameof(stream));
+
+        return stream.UpcastImpl();
+    }
+
+    /// <summary>
     ///     Transform the stream values to the specified constant value.
     /// </summary>
     /// <typeparam name="T">The type of the stream.</typeparam>

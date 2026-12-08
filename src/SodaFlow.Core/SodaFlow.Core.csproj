@@ -49,6 +49,7 @@
         <Compile Include="CellSink.cs"/>
         <Compile Include="CellStreamSink.cs"/>
         <Compile Include="ClockResolution.cs"/>
+        <Compile Include="Covariance.cs"/>
         <Compile Include="CoalesceAction.cs"/>
         <Compile Include="DeferredChainLimitException.cs"/>
         <Compile Include="DemandStreamNode.cs"/>

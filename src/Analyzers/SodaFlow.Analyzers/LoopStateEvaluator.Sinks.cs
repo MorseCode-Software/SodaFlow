@@ -87,18 +87,18 @@ internal sealed partial class LoopStateEvaluator
     }
 
     // The value that a read in the transaction gives for an operator of a hold of the block. A map,
-    // a lift, and a calm cell compute their first value from the value of the input, at the first
-    // read. A cell as a cell is its receiver. A bindable reads its cell, and a constant of a lazy
-    // sample forces the sample at the read. A switch takes the sent cell at the end of the
-    // transaction, thus it is not such an operator. Null for each other cell.
+    // an upcast, a lift, and a calm cell compute their first value from the value of the input, at
+    // the first read. A cell as a cell is its receiver. A bindable reads its cell, and a constant
+    // of a lazy sample forces the sample at the read. A switch takes the sent cell at the end of
+    // the transaction, thus it is not such an operator. Null for each other cell.
     private LoopState? FirstValueThrough(ExpressionSyntax cell, SyntaxNode read)
     {
         if (this.ValueOfALocalThatNoCodeWrites(cell) is not InvocationExpressionSyntax
             {
                 Expression: MemberAccessExpressionSyntax
                 {
-                    Name.Identifier.ValueText: "Map" or "Calm" or "AsCell" or "AsBehavior" or "Lift" or "ConstantLazy"
-                    or "CreateOneWay" or "CreateTwoWay"
+                    Name.Identifier.ValueText: "Map" or "Upcast" or "Calm" or "AsCell" or "AsBehavior" or "Lift"
+                    or "ConstantLazy" or "CreateOneWay" or "CreateTwoWay"
                 }
             } call
             || this.region.SymbolOf(call) is not IMethodSymbol method
