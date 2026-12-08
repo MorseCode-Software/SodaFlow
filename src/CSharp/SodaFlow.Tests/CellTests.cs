@@ -457,9 +457,10 @@ public sealed class CellTests
     }
 
     // Operational.Updates of a behavior coalesces the updates of that behavior. A cell keeps its
-    // own coalesced updates, and Updates of the cell gives them. The four tests below show that the
-    // two streams fire the same values in the same transactions. Each step ends with a "|" in each
-    // list, thus a firing in the wrong transaction shows.
+    // own coalesced updates, and Operational.Updates of a cell now gives that same stream, as
+    // Updates of the cell does. The tests below show that this stream fires one value in each
+    // transaction, as the coalesce of the updates of the behavior did before. Each step ends with
+    // a "|" in each list, thus a firing in the wrong transaction shows.
     [Test]
     public async Task OperationalUpdatesOfACellFiresAsItsUpdatesForTwoSendsInOneTransaction()
     {
@@ -489,6 +490,37 @@ public sealed class CellTests
         await Assert.That(fromBehavior)
             .IsEquivalentTo(expected: ["22", "|", "23", "|"], ordering: CollectionOrdering.Matching);
 
+        await Assert.That(fromCell).IsEquivalentTo(expected: fromBehavior, ordering: CollectionOrdering.Matching);
+    }
+
+    // In one transaction, the switch gives the send to the old inner cell and the send to the new
+    // inner cell. Thus, the updates of the switch fire two times before the coalesce. The coalesce
+    // gives only the last value.
+    [Test]
+    public async Task OperationalUpdatesOfACellFiresOneValueWhenTheUpdatesBeforeTheCoalesceFireTwice()
+    {
+        CellSink<int> inner1 = Cell.CreateSink(1);
+        CellSink<int> inner2 = Cell.CreateSink(2);
+        CellSink<Cell<int>> outer = Cell.CreateSink<Cell<int>>(inner1);
+        Cell<int> switched = outer.SwitchC();
+        List<string> fromBehavior = [];
+        List<string> fromCell = [];
+
+        using (Operational.Updates(switched).Listen(v => fromBehavior.Add(v.ToString())))
+        using (switched.Updates().Listen(v => fromCell.Add(v.ToString())))
+        {
+            Transaction.RunVoid(() =>
+            {
+                outer.Send(inner2);
+                inner1.Send(3);
+                inner2.Send(101);
+            });
+
+            fromBehavior.Add("|");
+            fromCell.Add("|");
+        }
+
+        await Assert.That(fromBehavior).IsEquivalentTo(expected: ["101", "|"], ordering: CollectionOrdering.Matching);
         await Assert.That(fromCell).IsEquivalentTo(expected: fromBehavior, ordering: CollectionOrdering.Matching);
     }
 
