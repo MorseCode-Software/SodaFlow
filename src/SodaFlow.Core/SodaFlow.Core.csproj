@@ -57,6 +57,7 @@
         <Compile Include="DerivedReads.cs"/>
         <Compile Include="EntryPriorityQueue.cs"/>
         <Compile Include="GenerationalRegistry.cs"/>
+        <Compile Include="IAfterFailure.cs"/>
         <Compile Include="InputCapture.cs"/>
         <Compile Include="ITimerSystemImplementationInternal.cs"/>
         <Compile Include="KeepListenersAlive.cs"/>

@@ -2,10 +2,15 @@
 
 Fixed: a SwitchS, SwitchB, or SwitchC that a transaction built did not follow its first inner stream or behavior when
 that transaction failed. The switch selects its first inner value after the body of the transaction, and a failure
-discarded that selection but kept the switch, so a send to the inner stream or behavior never reached it. Now the switch
-selects after the failure, in a new transaction, from the value of the outer behavior. The caller still gets the
-exception that failed the transaction, and only it: where the outer behavior has no value, as a loop that the failed
-body did not define, the switch stays without a selection.
+discarded that selection but kept the switch, so a send to the inner stream or behavior never reached it. Now each
+switch whose first selection the failure discarded selects from the committed value of its outer behavior, in one new
+transaction for all of them. A first selection that ran and threw is not tried again: its exception is the one that
+failed the transaction. That transaction runs before the lock is free, and before the next posted action where a posted
+action failed, so no other transaction comes between the failure and the selection. Its start hooks run, as for any
+transaction. If the selection throws, the caller now gets an AggregateException with the exception that failed the
+transaction first and the exception of the selection second. Where the outer behavior reads a loop that the failed body
+did not define, the behavior has no value, the switch stays without a selection, and the caller gets only the exception
+that failed the transaction.
 
 6.0.0
 

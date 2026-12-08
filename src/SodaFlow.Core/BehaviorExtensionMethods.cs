@@ -50,12 +50,15 @@ internal static class BehaviorExtensionMethodsInternal
         // dependency in time and not in the links. With that link, TestCellLoopSwitchS throws
         // DependencyCycleException. SwitchB reads the new inner behavior in the same prioritized
         // step as the outer update, thus its rank is necessary.
-        trans1.PrioritizedAtRankZero(trans2 =>
-            action.Select(trans: trans2, sa: bsa.SampleNoTransaction(), suppressEarlierFirings: false));
-
-        // A transaction that fails discards the first selection, but it keeps the switch. See
-        // SwitchSAction.Discard.
-        trans1.Last(action);
+        //
+        // A transaction that fails before this selection runs discards it, but it keeps the switch.
+        // The switch then selects in the transaction that the failure opens. A selection that runs
+        // and throws fails the transaction itself, and the switch does not select again. See
+        // SwitchSAction.AfterFailure.
+        trans1.PrioritizedAtRankZero(
+            action: trans2 =>
+                action.Select(trans: trans2, sa: bsa.SampleNoTransaction(), suppressEarlierFirings: false),
+            discard: () => TransactionInternal.AfterFailureImpl(action));
 
         IListenerInternal l1 =
             bsa.Updates().Listen(target: new Node<T>(), trans: trans1, action: action, suppressEarlierFirings: false);
@@ -69,7 +72,7 @@ internal static class BehaviorExtensionMethodsInternal
         in Stream<T> @out,
         in Behavior<T2> outer,
         in SwitchKeepListenersAlive keepListenersAlive)
-        : StreamAction<T2>, IDemandOwner, ILastAction
+        : StreamAction<T2>, IDemandOwner, IAfterFailure
         where T2 : Stream<T>
     {
         private readonly SwitchKeepListenersAlive keepListenersAlive = keepListenersAlive;
@@ -105,33 +108,24 @@ internal static class BehaviorExtensionMethodsInternal
         {
         }
 
-        // The transaction that made the switch queues this. The first selection then has run.
-        void ILastAction.Commit(TransactionInternal trans)
+        // The transaction that made the switch failed before its first selection ran. Only the
+        // discard of that selection gives this switch, thus it has no selection here. A start hook
+        // of the transaction can unlink the output. A switch with no link selects when it links again.
+        // See IDemandOwner.Relinking. Where the outer behavior reads a loop that the failed body did
+        // not define, the outer behavior has no value, and the switch stays with no selection. See
+        // SwitchFailure.SampleOuter.
+        void IAfterFailure.AfterFailure(TransactionInternal trans)
         {
+            if (this.@out.Node is DemandStreamNode<T> { IsUnlinked: true })
+            {
+                return;
+            }
+
+            if (SwitchFailure.SampleOuter(this.outer).TryGetValue(out T2 sa))
+            {
+                this.Select(trans: trans, sa: sa, suppressEarlierFirings: false);
+            }
         }
-
-        // The transaction that made the switch failed. The switch stays in the graph, but the
-        // failure discards the first selection when it did not run. Thus, the switch selects after
-        // the lock is free, in a new transaction.
-        void ILastAction.Discard(TransactionInternal trans) =>
-            TransactionInternal.AfterReleaseImpl(this.SelectAfterAFailure);
-
-        // A selection that a different transaction made is correct, thus this does not change it. A
-        // switch with no link selects when it links again. See IDemandOwner.Relinking.
-        private void SelectAfterAFailure() =>
-            SwitchFailure.SelectAfterAFailure(
-                select: static (trans, action) =>
-                {
-                    if (!action.Current.HasListener &&
-                        action.@out.Node is not DemandStreamNode<T> { IsUnlinked: true })
-                    {
-                        action.Select(
-                            trans: trans,
-                            sa: action.outer.SampleNoTransaction(),
-                            suppressEarlierFirings: false);
-                    }
-                },
-                state: this);
 
         // Each set stops the previous listener, which the mutable listener holds. The keep-alive
         // set moves its listeners to the root of the new stream at the same time.

@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 using SodaFlow.Functional;
@@ -717,4 +717,845 @@ public sealed class FailedTransactionTests
                         })))
             .ThrowsExactly<InvalidOperationException>()
             .WithMessage("body");
+
+    // A failure in the last phase, after the commit of the switch and before the commit of its first
+    // selection. The cyclic selection of a different switch throws there, because its last action
+    // comes first.
+    [Test]
+    public async Task ASwitchCWhoseFirstSelectionAFailureInTheLastPhaseDiscardedFollowsItsFirstCell()
+    {
+        CellSink<int> c = Cell.CreateSink(0);
+        CellSink<Stream<int>> selectCellSink = Cell.CreateSink(Stream.Never<int>());
+        Stream<int> switchedStream = selectCellSink.SwitchS();
+        using IListener l = switchedStream.Listen(static _ => { });
+        List<Cell<int>> made = [];
+
+#pragma warning disable SF1002 // The cycle is the subject of this test.
+        await Assert.That(() =>
+                Transaction.RunVoid(() =>
+                {
+                    made.Add(
+                        Cell.Constant(c.Map(static x => x))
+                            .Map(static x => x)
+                            .Map(static x => x)
+                            .SwitchC()
+                            .Updates()
+                            .Hold(-1));
+
+                    selectCellSink.Send(switchedStream.Map(static x => x + 1));
+                }))
+            .Throws<DependencyCycleException>();
+#pragma warning restore SF1002 // The cycle is the subject of this test.
+
+        c.Send(6);
+
+        await Assert.That(made[0].Sample()).IsEqualTo(6);
+    }
+
+    [Test]
+    public async Task ASwitchBWhoseFirstSelectionAFailureInTheLastPhaseDiscardedFollowsItsFirstBehavior()
+    {
+        BehaviorSink<int> b = Behavior.CreateSink(0);
+        CellSink<Stream<int>> selectCellSink = Cell.CreateSink(Stream.Never<int>());
+        Stream<int> switchedStream = selectCellSink.SwitchS();
+        using IListener l = switchedStream.Listen(static _ => { });
+        List<Cell<int>> made = [];
+
+#pragma warning disable SF1002 // The cycle is the subject of this test.
+        await Assert.That(() =>
+                Transaction.RunVoid(() =>
+                {
+                    made.Add(
+                        Operational.Updates(
+                                Cell.Constant(b.Map(static x => x))
+                                    .Map(static x => x)
+                                    .Map(static x => x)
+                                    .SwitchB())
+                            .Hold(-1));
+
+                    selectCellSink.Send(switchedStream.Map(static x => x + 1));
+                }))
+            .Throws<DependencyCycleException>();
+#pragma warning restore SF1002 // The cycle is the subject of this test.
+
+        b.Send(7);
+
+        await Assert.That(made[0].Sample()).IsEqualTo(7);
+    }
+
+    // A start hook of the transaction that selects sends to a stream that the output of the switch
+    // merges with. That send unlinks the output, which has no listener, before the switch selects.
+    // The switch then must not link its inner stream, and it selects at its next link.
+    [Test]
+    public async Task ASwitchSWhoseOutputUnlinkedBeforeItsSelectionAfterAFailureDoesNotLinkItsInnerStream()
+    {
+        StreamSink<int> s = Stream.CreateSink<int>();
+        StreamSink<int> other = Stream.CreateSink<int>();
+        int calls = 0;
+        List<Stream<int>> made = [];
+        bool[] armed = [false];
+        using IDisposable hook = SendOnceAtTheNextStart(armed: armed, other: other);
+
+        await Assert.That(() =>
+                Transaction.RunVoid(() =>
+                {
+                    Stream<int> switchedStream =
+                        Cell.Constant(
+                                s.Map(x =>
+                                {
+                                    calls++;
+                                    return x;
+                                }))
+                            .SwitchS();
+
+                    made.Add(switchedStream.OrElse(other));
+                    armed[0] = true;
+                    throw new InvalidOperationException("body");
+                }))
+            .ThrowsExactly<InvalidOperationException>()
+            .WithMessage("body");
+
+        for (int i = 0; i < 5; i++)
+        {
+            s.Send(i);
+        }
+
+        int callsWithNoListener = calls;
+        List<int> @out = [];
+        IListener l = made[0].Listen(@out.Add);
+        s.Send(9);
+        l.Dispose();
+
+        await Assert.That(callsWithNoListener).IsLessThanOrEqualTo(1);
+        await Assert.That(@out).IsEquivalentTo(expected: [9], ordering: CollectionOrdering.Matching);
+    }
+
+    [Test]
+    public async Task ASwitchCWhoseOutputUnlinkedBeforeItsSelectionAfterAFailureDoesNotLinkItsInnerCell()
+    {
+        CellSink<int> c = Cell.CreateSink(0);
+        StreamSink<int> other = Stream.CreateSink<int>();
+        int calls = 0;
+        List<Stream<int>> made = [];
+        bool[] armed = [false];
+        using IDisposable hook = SendOnceAtTheNextStart(armed: armed, other: other);
+
+        await Assert.That(() =>
+                Transaction.RunVoid(() =>
+                {
+                    Cell<int> switchedCell =
+                        Cell.Constant(
+                                c.Map(x =>
+                                {
+                                    calls++;
+                                    return x;
+                                }))
+                            .SwitchC();
+
+                    made.Add(switchedCell.Updates().OrElse(other));
+                    armed[0] = true;
+                    throw new InvalidOperationException("body");
+                }))
+            .ThrowsExactly<InvalidOperationException>()
+            .WithMessage("body");
+
+        for (int i = 1; i <= 5; i++)
+        {
+            c.Send(i);
+        }
+
+        int callsWithNoListener = calls;
+        List<int> @out = [];
+        IListener l = made[0].Listen(@out.Add);
+        c.Send(9);
+        l.Dispose();
+
+        await Assert.That(callsWithNoListener).IsLessThanOrEqualTo(1);
+        await Assert.That(@out).IsEquivalentTo(expected: [9], ordering: CollectionOrdering.Matching);
+    }
+
+    // The selection after a failure gives no initial value. The behavior already has that value,
+    // and an update in a transaction that sends nothing is not an update.
+    [Test]
+    public async Task ASwitchCThatABodyThatThrowsMadeFiresNoUpdateAtTheSelectionAfterTheFailure()
+    {
+        CellSink<int> c = Cell.CreateSink(0);
+        List<int> @out = [];
+        List<IListener> listeners = [];
+
+        await Assert.That(() =>
+                Transaction.RunVoid(() =>
+                {
+                    listeners.Add(Cell.Constant(c.Map(static x => x)).SwitchC().Updates().Listen(@out.Add));
+                    throw new InvalidOperationException("body");
+                }))
+            .ThrowsExactly<InvalidOperationException>()
+            .WithMessage("body");
+
+        List<int> afterTheFailure = [.. @out];
+        c.Send(5);
+        listeners[0].Dispose();
+
+        await Assert.That(afterTheFailure).IsEmpty();
+        await Assert.That(@out).IsEquivalentTo(expected: [5], ordering: CollectionOrdering.Matching);
+    }
+
+    [Test]
+    public async Task ASwitchBThatABodyThatThrowsMadeFiresNoUpdateAtTheSelectionAfterTheFailure()
+    {
+        BehaviorSink<int> b = Behavior.CreateSink(0);
+        List<int> @out = [];
+        List<IListener> listeners = [];
+
+        await Assert.That(() =>
+                Transaction.RunVoid(() =>
+                {
+                    listeners.Add(
+                        Operational.Updates(Cell.Constant(b.Map(static x => x)).SwitchB()).Listen(@out.Add));
+
+                    throw new InvalidOperationException("body");
+                }))
+            .ThrowsExactly<InvalidOperationException>()
+            .WithMessage("body");
+
+        List<int> afterTheFailure = [.. @out];
+        b.Send(5);
+        listeners[0].Dispose();
+
+        await Assert.That(afterTheFailure).IsEmpty();
+        await Assert.That(@out).IsEquivalentTo(expected: [5], ordering: CollectionOrdering.Matching);
+    }
+
+    // A listener that throws in the drain fails the transaction after the body built the switch.
+    [Test]
+    public async Task ASwitchCThatATransactionThatFailedInItsDrainMadeFollowsItsFirstCell()
+    {
+        CellSink<int> c = Cell.CreateSink(0);
+        StreamSink<int> trigger = Stream.CreateSink<int>();
+        using IListener thrower = trigger.Listen(static _ => throw new InvalidOperationException("drain"));
+        List<Cell<int>> made = [];
+
+        await Assert.That(() =>
+                Transaction.RunVoid(() =>
+                {
+                    made.Add(Cell.Constant(c.Map(static x => x)).SwitchC().Updates().Hold(-1));
+                    trigger.Send(0);
+                }))
+            .ThrowsExactly<InvalidOperationException>()
+            .WithMessage("drain");
+
+        c.Send(5);
+
+        await Assert.That(made[0].Sample()).IsEqualTo(5);
+    }
+
+    [Test]
+    public async Task ASwitchBThatATransactionThatFailedInItsDrainMadeFollowsItsFirstBehavior()
+    {
+        BehaviorSink<int> b = Behavior.CreateSink(0);
+        StreamSink<int> trigger = Stream.CreateSink<int>();
+        using IListener thrower = trigger.Listen(static _ => throw new InvalidOperationException("drain"));
+        List<Cell<int>> made = [];
+
+        await Assert.That(() =>
+                Transaction.RunVoid(() =>
+                {
+                    made.Add(Operational.Updates(Cell.Constant(b.Map(static x => x)).SwitchB()).Hold(-1));
+                    trigger.Send(0);
+                }))
+            .ThrowsExactly<InvalidOperationException>()
+            .WithMessage("drain");
+
+        b.Send(5);
+
+        await Assert.That(made[0].Sample()).IsEqualTo(5);
+    }
+
+    // The outer cell is three maps of a sink, thus the send of its initial value ranks above the
+    // merge, whose function throws when its two inputs fire together. The failure discards that send
+    // before the switch gets the value.
+    [Test]
+    public async Task ASwitchCWhoseFirstSendAFailureInTheDrainDiscardedFollowsItsFirstCell()
+    {
+        CellSink<int> c = Cell.CreateSink(0);
+        CellSink<Cell<int>> outerCellSink = Cell.CreateSink<Cell<int>>(c);
+        StreamSink<int> first = Stream.CreateSink<int>();
+        StreamSink<int> second = Stream.CreateSink<int>();
+
+        using IListener l = first
+            .Merge(stream2: second, f: static (_, _) => throw new InvalidOperationException("drain"))
+            .Listen(static _ => { });
+
+        List<Cell<int>> made = [];
+
+        await Assert.That(() =>
+                Transaction.RunVoid(() =>
+                {
+                    made.Add(
+                        outerCellSink
+                            .Map(static x => x)
+                            .Map(static x => x)
+                            .Map(static x => x)
+                            .SwitchC()
+                            .Updates()
+                            .Hold(-1));
+
+                    first.Send(0);
+                    second.Send(0);
+                }))
+            .ThrowsExactly<InvalidOperationException>()
+            .WithMessage("drain");
+
+        c.Send(5);
+
+        await Assert.That(made[0].Sample()).IsEqualTo(5);
+    }
+
+    [Test]
+    public async Task ASwitchBWhoseFirstSendAFailureInTheDrainDiscardedFollowsItsFirstBehavior()
+    {
+        BehaviorSink<int> b = Behavior.CreateSink(0);
+        CellSink<Behavior<int>> outerCellSink = Cell.CreateSink<Behavior<int>>(b);
+        StreamSink<int> first = Stream.CreateSink<int>();
+        StreamSink<int> second = Stream.CreateSink<int>();
+
+        using IListener l = first
+            .Merge(stream2: second, f: static (_, _) => throw new InvalidOperationException("drain"))
+            .Listen(static _ => { });
+
+        List<Cell<int>> made = [];
+
+        await Assert.That(() =>
+                Transaction.RunVoid(() =>
+                {
+                    made.Add(
+                        Operational.Updates(
+                                outerCellSink
+                                    .Map(static x => x)
+                                    .Map(static x => x)
+                                    .Map(static x => x)
+                                    .SwitchB())
+                            .Hold(-1));
+
+                    first.Send(0);
+                    second.Send(0);
+                }))
+            .ThrowsExactly<InvalidOperationException>()
+            .WithMessage("drain");
+
+        b.Send(5);
+
+        await Assert.That(made[0].Sample()).IsEqualTo(5);
+    }
+
+    // A nested Run joins the transaction of its parent, thus the throw of the parent fails it.
+    [Test]
+    public async Task ASwitchSThatANestedRunInABodyThatThrowsMadeSendsTheFiringsOfItsFirstStream()
+    {
+        StreamSink<int> s = Stream.CreateSink<int>();
+        List<Cell<int>> made = [];
+
+        await Assert.That(() =>
+                Transaction.RunVoid(() =>
+                {
+                    made.Add(Transaction.Run(() => Cell.Constant(s.Map(static x => x)).SwitchS().Hold(-1)));
+                    throw new InvalidOperationException("body");
+                }))
+            .ThrowsExactly<InvalidOperationException>()
+            .WithMessage("body");
+
+        s.Send(5);
+
+        await Assert.That(made[0].Sample()).IsEqualTo(5);
+    }
+
+    // The body sends a different stream to the outer cell. The failure discards that send, thus the
+    // switch selects the stream that the outer cell holds.
+    [Test]
+    public async Task ASwitchSWhoseOuterCellABodyThatThrowsSentToSelectsTheCommittedStream()
+    {
+        StreamSink<int> first = Stream.CreateSink<int>();
+        StreamSink<int> second = Stream.CreateSink<int>();
+        CellSink<Stream<int>> selectCellSink = Cell.CreateSink<Stream<int>>(first);
+        List<Stream<int>> made = [];
+
+        await Assert.That(() =>
+                Transaction.RunVoid(() =>
+                {
+                    made.Add(selectCellSink.SwitchS());
+                    selectCellSink.Send(second);
+                    throw new InvalidOperationException("body");
+                }))
+            .ThrowsExactly<InvalidOperationException>()
+            .WithMessage("body");
+
+        List<int> @out = [];
+        IListener l = made[0].Listen(@out.Add);
+        first.Send(1);
+        second.Send(2);
+        l.Dispose();
+
+        await Assert.That(@out).IsEquivalentTo(expected: [1], ordering: CollectionOrdering.Matching);
+    }
+
+    // The body defines the loop and then throws. The switch selects from the value of the loop.
+    [Test]
+    public async Task ASwitchSOnALoopThatABodyThatThrowsDefinedSendsTheFiringsOfItsFirstStream()
+    {
+        StreamSink<int> s = Stream.CreateSink<int>();
+        List<Stream<int>> made = [];
+
+        await Assert.That(() =>
+                Transaction.RunVoid(() =>
+                {
+                    _ = Cell.Loop<Stream<int>>()
+                        .WithoutCaptures(loop =>
+                        {
+                            made.Add(loop.SwitchS());
+
+                            return Cell.Constant(s.Map(static x => x));
+                        });
+
+                    throw new InvalidOperationException("body");
+                }))
+            .ThrowsExactly<InvalidOperationException>()
+            .WithMessage("body");
+
+        List<int> @out = [];
+        IListener l = made[0].Listen(@out.Add);
+        s.Send(5);
+        l.Dispose();
+
+        await Assert.That(@out).IsEquivalentTo(expected: [5], ordering: CollectionOrdering.Matching);
+    }
+
+    [Test]
+    public async Task ASwitchCThatAPostedActionThatThrowsMadeFollowsItsFirstCell()
+    {
+        CellSink<int> c = Cell.CreateSink(0);
+        List<Cell<int>> made = [];
+
+        await Assert.That(() =>
+                Transaction.RunVoid(() =>
+                    Transaction.Post(() =>
+                    {
+                        made.Add(Cell.Constant(c.Map(static x => x)).SwitchC().Updates().Hold(-1));
+                        throw new InvalidOperationException("posted");
+                    })))
+            .ThrowsExactly<InvalidOperationException>()
+            .WithMessage("posted");
+
+        c.Send(5);
+
+        await Assert.That(made[0].Sample()).IsEqualTo(5);
+    }
+
+    [Test]
+    public async Task ASwitchBThatAPostedActionThatThrowsMadeFollowsItsFirstBehavior()
+    {
+        BehaviorSink<int> b = Behavior.CreateSink(0);
+        List<Cell<int>> made = [];
+
+        await Assert.That(() =>
+                Transaction.RunVoid(() =>
+                    Transaction.Post(() =>
+                    {
+                        made.Add(Operational.Updates(Cell.Constant(b.Map(static x => x)).SwitchB()).Hold(-1));
+                        throw new InvalidOperationException("posted");
+                    })))
+            .ThrowsExactly<InvalidOperationException>()
+            .WithMessage("posted");
+
+        b.Send(5);
+
+        await Assert.That(made[0].Sample()).IsEqualTo(5);
+    }
+
+    // The root posts two actions. The first builds the switches and throws. The second sends to the
+    // inner cells. The switches select before the second action runs, thus they get its values.
+    [Test]
+    public async Task SwitchesThatAPostedActionThatThrowsMadeGetTheSendsOfTheNextPostedAction()
+    {
+        StreamSink<int> s = Stream.CreateSink<int>();
+        CellSink<int> c = Cell.CreateSink(0);
+        List<Cell<int>> made = [];
+
+        await Assert.That(() =>
+                Transaction.RunVoid(() =>
+                {
+                    Transaction.Post(() =>
+                    {
+                        made.Add(Cell.Constant(s.Map(static x => x)).SwitchS().Hold(-1));
+                        made.Add(Cell.Constant(c.Map(static x => x)).SwitchC().Updates().Hold(-1));
+                        throw new InvalidOperationException("posted");
+                    });
+
+                    Transaction.Post(() =>
+                    {
+                        s.Send(9);
+                        c.Send(9);
+                    });
+                }))
+            .ThrowsExactly<InvalidOperationException>()
+            .WithMessage("posted");
+
+        await Assert.That(made[0].Sample()).IsEqualTo(9);
+        await Assert.That(made[1].Sample()).IsEqualTo(9);
+    }
+
+    // The release of a post runs after the lock is free. The switches select before that, thus they
+    // get the send of the release.
+    [Test]
+    public async Task SwitchesThatABodyThatThrowsMadeGetTheSendOfAReleaseOfThatBody()
+    {
+        StreamSink<int> s = Stream.CreateSink<int>();
+        CellSink<int> c = Cell.CreateSink(0);
+        List<Cell<int>> made = [];
+
+        await Assert.That(() =>
+                Transaction.RunVoid(() =>
+                {
+                    made.Add(Cell.Constant(s.Map(static x => x)).SwitchS().Hold(-1));
+                    made.Add(Cell.Constant(c.Map(static x => x)).SwitchC().Updates().Hold(-1));
+
+                    Transaction.Post(
+                        action: static () => { },
+                        onFailure: _ =>
+                        {
+                            s.Send(7);
+                            c.Send(7);
+                        });
+
+                    throw new InvalidOperationException("body");
+                }))
+            .ThrowsExactly<InvalidOperationException>()
+            .WithMessage("body");
+
+        await Assert.That(made[0].Sample()).IsEqualTo(7);
+        await Assert.That(made[1].Sample()).IsEqualTo(7);
+    }
+
+    // The switches of one failure select in one transaction. A start hook counts the transactions of
+    // this thread, because the tests of other classes run at the same time.
+    [Test]
+    public async Task TenThousandSwitchesThatABodyThatThrowsMadeSelectInOneTransaction()
+    {
+        StreamSink<int> s = Stream.CreateSink<int>();
+        int thread = Environment.CurrentManagedThreadId;
+        int starts = 0;
+        List<Cell<int>> made = [];
+        Exception? thrown = null;
+
+        using (Transaction.OnStart(() =>
+               {
+                   if (Environment.CurrentManagedThreadId == thread)
+                   {
+                       starts++;
+                   }
+               }))
+        {
+            try
+            {
+                Transaction.RunVoid(() =>
+                {
+                    Stream<int> mapped = s.Map(static x => x);
+
+                    for (int i = 0; i < 10_000; i++)
+                    {
+                        made.Add(Cell.Constant(mapped).SwitchS().Hold(-1));
+                    }
+
+                    throw new InvalidOperationException("body");
+                });
+            }
+            catch (InvalidOperationException e)
+            {
+                thrown = e;
+            }
+        }
+
+        s.Send(5);
+
+        await Assert.That(thrown?.Message).IsEqualTo("body");
+        await Assert.That(starts).IsEqualTo(2);
+        await Assert.That(made[0].Sample()).IsEqualTo(5);
+        // ReSharper disable once UseIndexFromEndExpression - net472 has no System.Index.
+        await Assert.That(made[made.Count - 1].Sample()).IsEqualTo(5);
+    }
+
+    // Each switch selected in the drain before the failure. Thus, the failure opens no transaction.
+    [Test]
+    public async Task SwitchesThatSelectedBeforeAFailureInTheDrainOpenNoTransaction()
+    {
+        StreamSink<int> s = Stream.CreateSink<int>();
+        StreamSink<int> trigger = Stream.CreateSink<int>();
+
+        using IListener thrower = trigger
+            .Map(static x => x)
+            .Map(static x => x)
+            .Listen(static _ => throw new InvalidOperationException("drain"));
+
+        int thread = Environment.CurrentManagedThreadId;
+        int starts = 0;
+        List<Cell<int>> made = [];
+        Exception? thrown = null;
+
+        using (Transaction.OnStart(() =>
+               {
+                   if (Environment.CurrentManagedThreadId == thread)
+                   {
+                       starts++;
+                   }
+               }))
+        {
+            try
+            {
+                Transaction.RunVoid(() =>
+                {
+                    Stream<int> mapped = s.Map(static x => x);
+
+                    for (int i = 0; i < 100; i++)
+                    {
+                        made.Add(Cell.Constant(mapped).SwitchS().Hold(-1));
+                    }
+
+                    trigger.Send(0);
+                });
+            }
+            catch (InvalidOperationException e)
+            {
+                thrown = e;
+            }
+        }
+
+        s.Send(5);
+
+        await Assert.That(thrown?.Message).IsEqualTo("drain");
+        await Assert.That(starts).IsEqualTo(1);
+        await Assert.That(made[0].Sample()).IsEqualTo(5);
+        // ReSharper disable once UseIndexFromEndExpression - net472 has no System.Index.
+        await Assert.That(made[made.Count - 1].Sample()).IsEqualTo(5);
+    }
+
+    // A failed update of the outer cell discards a selection after the first. The switch keeps its
+    // selection, thus the failure opens no transaction.
+    [Test]
+    public async Task AFailedUpdateOfTheOuterCellOfASwitchCOpensNoTransaction()
+    {
+        CellSink<int> first = Cell.CreateSink(1);
+        CellSink<Cell<int>> outer = Cell.CreateSink<Cell<int>>(first);
+        Cell<int> switchedCell = outer.SwitchC();
+        using IListener l = switchedCell.Updates().Listen(static _ => { });
+
+        using IListener thrower = outer
+            .Updates()
+            .Map(static x => x)
+            .Map(static x => x)
+            .Listen(static _ => throw new InvalidOperationException("drain"));
+
+        int thread = Environment.CurrentManagedThreadId;
+        int starts = 0;
+        Exception? thrown = null;
+
+        using (Transaction.OnStart(() =>
+               {
+                   if (Environment.CurrentManagedThreadId == thread)
+                   {
+                       starts++;
+                   }
+               }))
+        {
+            try
+            {
+                outer.Send(Cell.Constant(2));
+            }
+            catch (InvalidOperationException e)
+            {
+                thrown = e;
+            }
+        }
+
+        await Assert.That(thrown?.Message).IsEqualTo("drain");
+        await Assert.That(starts).IsEqualTo(1);
+        await Assert.That(switchedCell.Sample()).IsEqualTo(1);
+    }
+
+    // The first selection runs and throws. That throw fails the transaction, and the switch does not
+    // select again. Thus, the caller gets the one exception and no AggregateException.
+    [Test]
+    public async Task ASwitchCWhoseFirstSelectionMakesACycleGivesOnlyTheCycle() =>
+#pragma warning disable SF1002 // The cycle is the subject of this test.
+        await Assert.That(static () =>
+                Transaction.Run(static () =>
+                    Cell.Loop<int>()
+                        .WithoutCaptures(static loop =>
+                            Cell.Constant(loop.Map(static x => x + 1)).SwitchC().Updates().Hold(0))))
+            .ThrowsExactly<DependencyCycleException>();
+#pragma warning restore SF1002 // The cycle is the subject of this test.
+
+    [Test]
+    public async Task ASwitchSWhoseFirstSelectionThrowsGivesOnlyThatException() =>
+        await Assert.That(static () =>
+                Transaction.RunVoid(static () =>
+                    _ = Cell.Constant(0)
+                        .Map(static Stream<int> (_) => throw new InvalidOperationException("function"))
+                        .SwitchS()))
+            .ThrowsExactly<InvalidOperationException>()
+            .WithMessage("function");
+
+    // A start hook that throws in the transaction of the selection. The caller gets the two
+    // exceptions, the exception of the body first.
+    [Test]
+    public async Task AStartHookThatThrowsAtTheSelectionAfterAFailureGivesTheTwoExceptions()
+    {
+        StreamSink<int> s = Stream.CreateSink<int>();
+        int thread = Environment.CurrentManagedThreadId;
+        bool armed = false;
+        Exception? thrown = null;
+
+        using (Transaction.OnStart(() =>
+               {
+                   if (armed && Environment.CurrentManagedThreadId == thread)
+                   {
+                       throw new InvalidOperationException("hook");
+                   }
+               }))
+        {
+            try
+            {
+                Transaction.RunVoid(() =>
+                {
+                    armed = true;
+                    _ = Cell.Constant(s.Map(static x => x)).SwitchS();
+                    throw new InvalidOperationException("body");
+                });
+            }
+            catch (Exception e)
+            {
+                thrown = e;
+            }
+        }
+
+        await AssertBodyThen(thrown: thrown, second: "hook");
+    }
+
+    // The outer cell is a map of a cell that the body made. Its function throws at the first read,
+    // which is the sample of the selection.
+    [Test]
+    public async Task AFunctionOfTheOuterCellThatThrowsAtTheSelectionAfterAFailureGivesTheTwoExceptions()
+    {
+        Exception? thrown = null;
+
+        try
+        {
+            Transaction.RunVoid(static () =>
+            {
+                _ = Cell.Constant(0)
+                    .Map(static Stream<int> (_) => throw new InvalidOperationException("function"))
+                    .SwitchS();
+
+                throw new InvalidOperationException("body");
+            });
+        }
+        catch (Exception e)
+        {
+            thrown = e;
+        }
+
+        await AssertBodyThen(thrown: thrown, second: "function");
+    }
+
+    // The selection links the inner cell to the switch, and that link makes a cycle.
+    [Test]
+    public async Task ACycleAtTheSelectionAfterAFailureGivesTheTwoExceptions()
+    {
+        Exception? thrown = null;
+
+        try
+        {
+#pragma warning disable SF1002 // The cycle is the subject of this test.
+            Transaction.RunVoid(static () =>
+            {
+                _ = Cell.Loop<int>()
+                    .WithoutCaptures(static loop =>
+                    {
+                        Cell<int> switchedCell = Cell.Constant(loop.Map(static x => x + 1)).SwitchC();
+
+                        return switchedCell.Updates().Hold(0);
+                    });
+
+                throw new InvalidOperationException("body");
+            });
+#pragma warning restore SF1002 // The cycle is the subject of this test.
+        }
+        catch (Exception e)
+        {
+            thrown = e;
+        }
+
+        await Assert.That(thrown).IsTypeOf<AggregateException>();
+        // ReSharper disable once NullableWarningSuppressionIsUsed - The assertion above checks it.
+        AggregateException aggregate = (AggregateException)thrown!;
+        await Assert.That(aggregate.InnerExceptions.Count).IsEqualTo(2);
+        await Assert.That(aggregate.InnerExceptions[0].Message).IsEqualTo("body");
+        await Assert.That(aggregate.InnerExceptions[1]).IsTypeOf<DependencyCycleException>();
+    }
+
+    // An InvalidOperationException that is not the sample of a loop with no definition reaches the
+    // caller.
+    [Test]
+    public async Task AnInvalidOperationExceptionAtTheSelectionAfterAFailureThatNoLoopThrewGivesTheTwoExceptions()
+    {
+        Exception? thrown = null;
+
+        try
+        {
+            Transaction.RunVoid(static () =>
+            {
+                _ = Cell.Constant(0)
+                    .Map(static Stream<int> (_) => throw new InvalidOperationException(LoopMessage))
+                    .SwitchS();
+
+                throw new InvalidOperationException("body");
+            });
+        }
+        catch (Exception e)
+        {
+            thrown = e;
+        }
+
+        await AssertBodyThen(thrown: thrown, second: LoopMessage);
+    }
+
+    // A start hook that sends one time, at the next start on this thread after the body arms it.
+    // The tests of other classes run at the same time, thus the hook tests the thread.
+    // ReSharper disable once SuggestBaseTypeForParameter - CA1859 asks for the array, which every caller gives.
+    private static IDisposable SendOnceAtTheNextStart(bool[] armed, StreamSink<int> other)
+    {
+        int thread = Environment.CurrentManagedThreadId;
+
+        return Transaction.OnStart(() =>
+        {
+            if (!armed[0] || Environment.CurrentManagedThreadId != thread)
+            {
+                return;
+            }
+
+            armed[0] = false;
+            other.Send(1);
+        });
+    }
+
+    private const string LoopMessage =
+        "LoopedCell was sampled before it was looped. Inside the loop, use SampleLazy, which gives the value after the loop closes.";
+
+    private static async Task AssertBodyThen(Exception? thrown, string second)
+    {
+        await Assert.That(thrown).IsTypeOf<AggregateException>();
+        // ReSharper disable once NullableWarningSuppressionIsUsed - The assertion above checks it.
+        AggregateException aggregate = (AggregateException)thrown!;
+        await Assert.That(aggregate.InnerExceptions.Count).IsEqualTo(2);
+        await Assert.That(aggregate.InnerExceptions[0].Message).IsEqualTo("body");
+        await Assert.That(aggregate.InnerExceptions[1].Message).IsEqualTo(second);
+    }
 }

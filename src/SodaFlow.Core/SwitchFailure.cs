@@ -4,30 +4,53 @@ namespace SodaFlow;
 
 // The first selection of a switch after the transaction that made the switch failed. A failure
 // discards the sends of a transaction, and not the graph that it made. The switch stays in the
-// graph, but the failure can discard its first selection. SwitchS, SwitchB, and SwitchC come here
-// from the discard of a last action, after the lock is free.
+// graph, but the failure can discard its first selection. SwitchS, SwitchB, and SwitchC then
+// select in the transaction that the failure opens. See TransactionInternal.AfterFailureImpl.
 internal static class SwitchFailure
 {
-    // The selection runs in a new transaction. A throw from it does not go to the caller. The
-    // caller gets the exception that failed the transaction, which is the cause. Such a throw
-    // occurs where the outer behavior has no value, as a loop that the failed body did not define.
-    // The switch then has no selection, and nothing can give it one.
-    internal static void SelectAfterAFailure<TState>(Action<TransactionInternal, TState> select, TState state)
+    // True while this thread samples an outer behavior for a selection after a failure.
+    [ThreadStatic] private static bool sampling;
+
+    // The exception from a loop with no definition, in the sample above.
+    [ThreadStatic] private static Exception? loopNotDefined;
+
+    // Samples the outer behavior of a switch for the selection after a failure. Answers no value
+    // where the sample reads a loop that has no definition. The failed body did not define that
+    // loop, and no later code can define it. Thus, the outer behavior has no value, and the switch
+    // stays with no selection. Each other throw goes to the caller, after the exception that failed the transaction. The test is
+    // on the instance that the loop threw. Thus, an InvalidOperationException from different code
+    // goes to the caller.
+    internal static MaybeInternal<T> SampleOuter<T>(Behavior<T> outer)
     {
+        bool outerSampling = sampling;
+        sampling = true;
+
         try
         {
-            TransactionInternal.ApplyInNewTransaction(
-                code: static (trans, s) =>
-                {
-                    s.Select(arg1: trans, arg2: s.State);
-
-                    return UnitInternal.Value;
-                },
-                state: (Select: select, State: state));
+            return MaybeInternal<T>.Some(outer.SampleNoTransaction());
         }
-        catch (Exception)
+        catch (InvalidOperationException e) when (ReferenceEquals(objA: e, objB: loopNotDefined))
         {
-            // See the comment of this method.
+            return MaybeInternal<T>.None;
         }
+        finally
+        {
+            sampling = outerSampling;
+            loopNotDefined = null;
+        }
+    }
+
+    // The exception for a sample of a loop that has no definition. The type and the message are the
+    // same in each condition. In the sample above, this records the instance.
+    internal static InvalidOperationException LoopNotDefined(string message)
+    {
+        InvalidOperationException exception = new(message);
+
+        if (sampling)
+        {
+            loopNotDefined = exception;
+        }
+
+        return exception;
     }
 }

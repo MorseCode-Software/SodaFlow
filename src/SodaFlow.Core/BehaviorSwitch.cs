@@ -19,7 +19,7 @@ namespace SodaFlow;
 // stale. With no listener on the updates, the switch unlinks from the outer behavior and from the
 // selection after one value. A read then selects from the outer behavior as it is now.
 internal sealed class BehaviorSwitch<T, T2>
-    : ValueListener<T2>, IDerivation<T>, IDemandOwner, IDemandOwnerWithSelection, ILastAction
+    : ValueListener<T2>, IDerivation<T>, IDemandOwner, IDemandOwnerWithSelection, IAfterFailure
 {
     private readonly MutableListener current = new();
     private readonly SwitchKeepListenersAlive keepListenersAlive;
@@ -106,10 +106,6 @@ internal sealed class BehaviorSwitch<T, T2>
         node.Attach(stream: @switch, listener: @switch.GetListenerWithWeakReference());
         node.Attach(stream: @switch, listener: @switch.current.GetListenerWithWeakReference());
 
-        // A transaction that fails discards the first selection, but it keeps the switch. See
-        // ILastAction.Discard.
-        trans.Last(@switch);
-
         return @switch;
     }
 
@@ -168,39 +164,46 @@ internal sealed class BehaviorSwitch<T, T2>
 
     void IDemandOwner.Unlinked(TransactionInternal trans) => this.core.Unlinked(trans);
 
-    // The transaction that made the switch queues this. The first selection then has a commit of its
-    // own, which comes after this.
-    void ILastAction.Commit(TransactionInternal trans)
+    // The transaction that made the switch failed before the first selection committed. The switch
+    // stays in the graph, but the failure discards the initial value, its send, or the selection
+    // that Consume made. Selection.Discard gives the last case. In each case, the switch selects in
+    // the transaction that the failure opens, before the lock is free. A step that runs and throws
+    // fails the transaction itself, and the switch does not select again. A switch that has a
+    // selection gives nothing. Thus, a failed update of the outer behavior opens no transaction.
+    protected override void ValueDiscarded() => this.SelectAfterTheFailure();
+
+    // The selection gives no initial value, as a selection after a new link does not, because the
+    // behavior has that value. More than one discard can give the switch, thus the second time
+    // finds the selection of the first. A start hook of the transaction can unlink the switch. A
+    // switch with no link selects when it links again. See IDemandOwner.Relinking. Where the outer
+    // behavior reads a loop that the failed body did not define, the outer behavior has no value,
+    // and the switch stays with no selection. See SwitchFailure.SampleOuter.
+    void IAfterFailure.AfterFailure(TransactionInternal trans)
     {
+        if (this.current.HasListener || this.core.IsUnlinked)
+        {
+            return;
+        }
+
+        if (SwitchFailure.SampleOuter(this.Source).TryGetValue(out T2 outer))
+        {
+            this.Use(
+                new Selection(
+                    trans: trans,
+                    @switch: this,
+                    source: this.select(outer),
+                    giveInitial: false,
+                    initial: false));
+        }
     }
 
-    // The transaction that made the switch failed. The switch stays in the graph, but the failure
-    // discards the first selection, at each step before its commit. Thus, the switch selects after
-    // the lock is free, in a new transaction. The selection gives no initial value, as a selection
-    // after a new link does not, because the behavior has that value.
-    void ILastAction.Discard(TransactionInternal trans) =>
-        TransactionInternal.AfterReleaseImpl(this.SelectAfterAFailure);
-
-    // A selection that a different transaction made is correct, thus this does not change it. A
-    // switch with no link selects when it links again. See IDemandOwner.Relinking.
-    private void SelectAfterAFailure() =>
-        SwitchFailure.SelectAfterAFailure(
-            select: static (trans, @switch) =>
-            {
-                if (@switch.current.HasListener || @switch.core.IsUnlinked)
-                {
-                    return;
-                }
-
-                @switch.Use(
-                    new Selection(
-                        trans: trans,
-                        @switch: @switch,
-                        source: @switch.select(@switch.Source.SampleNoTransaction()),
-                        giveInitial: false,
-                        initial: false));
-            },
-            state: this);
+    private void SelectAfterTheFailure()
+    {
+        if (!this.current.HasListener)
+        {
+            TransactionInternal.AfterFailureImpl(this);
+        }
+    }
 
     // The selection that Relinking makes. Its node links before the node of the switch, as the node
     // of an input does. Then the listen of the selection finds it linked, and does not link a chain of
@@ -271,7 +274,13 @@ internal sealed class BehaviorSwitch<T, T2>
             this.@switch.Use(this);
         }
 
-        void ILastAction.Discard(TransactionInternal trans) => this.Dispose();
+        // A selection that the failure discards before its commit. Where the switch has no other
+        // selection, this was the first selection, and the switch selects after the failure.
+        void ILastAction.Discard(TransactionInternal trans)
+        {
+            this.Dispose();
+            this.@switch.SelectAfterTheFailure();
+        }
 
         protected override void Consume(TransactionInternal trans, T value, bool onlyTheInitialValue)
         {

@@ -105,6 +105,12 @@ internal sealed class TransactionInternal
     // transaction, and on .NET Framework that measured more than the eight bytes.
     private static List<Action>? afterReleaseQueue;
 
+    // The work that a failed transaction leaves, which AfterFailureImpl holds. Only the discard of a
+    // failed transaction adds to it, and the thread that holds TransactionLock runs each discard.
+    // Thus, the lock guards it, as it guards afterReleaseQueue. A root takes it in Apply, and a
+    // child in the Close of its root, before the next posted action. See RunAfterFailure.
+    private static List<IAfterFailure>? afterFailureQueue;
+
     // The depth of the after-release runs on this thread. See AfterReleaseDepthLimit.
     [ThreadStatic] private static int afterReleaseDepth;
 
@@ -340,22 +346,32 @@ internal sealed class TransactionInternal
         {
             if (transaction == null && newTransaction != null)
             {
-                if (exception == null)
+                try
                 {
-                    newTransaction.Close();
+                    if (exception == null)
+                    {
+                        newTransaction.Close();
+                    }
+                    else
+                    {
+                        // A throw from the body fails the transaction. No send that the body made
+                        // runs, and the discards run as they do when a listener throws. See
+                        // Discard.
+                        newTransaction.Discard(exception);
+                    }
                 }
-                else
+                catch (Exception e)
                 {
-                    // A throw from the body fails the transaction. No send that the body made
-                    // runs, and the discards run as they do when a listener throws. See
-                    // Discard.
-                    newTransaction.Discard(exception);
+                    exception = exception == null ? e : new AggregateException(exception, e);
+                }
+
+                // The work that the failure left runs before the lock is free. See
+                // RunAfterFailure.
+                if (afterFailureQueue != null)
+                {
+                    exception = RunAfterFailure(exception);
                 }
             }
-        }
-        catch (Exception e)
-        {
-            exception = exception == null ? e : new AggregateException(exception, e);
         }
         finally
         {
@@ -415,6 +431,91 @@ internal sealed class TransactionInternal
         }
 
         (afterReleaseQueue ??= []).Add(action);
+    }
+
+    /// <summary>
+    ///     Holds work that a failed transaction leaves, until the failure completes.
+    /// </summary>
+    /// <remarks>
+    ///     Call this only from the discard of a failed transaction. The item runs in
+    ///     one new transaction, after the discard and before the lock is free. A
+    ///     child runs its items before the next posted action of its root.
+    /// </remarks>
+    /// <param name="item">The work to run after the failure.</param>
+    internal static void AfterFailureImpl(IAfterFailure item) => (afterFailureQueue ??= []).Add(item);
+
+    // Runs the work that a failure left, in one new transaction, and answers with the exception to
+    // throw. The thread holds the lock, thus no transaction of a different thread runs between the
+    // failure and this work. A throw from this work comes after the cause, in one
+    // AggregateException. A failure of the new transaction can leave work too. That work does not
+    // run, thus each failure opens one transaction at most.
+    private static Exception? RunAfterFailure(Exception? cause)
+    {
+        List<IAfterFailure>? items = afterFailureQueue;
+        afterFailureQueue = null;
+
+        if (items == null)
+        {
+            return cause;
+        }
+
+        TransactionInternal? failed = localTransaction;
+        TransactionInternal transaction = new();
+        Exception? failure = null;
+
+        localTransaction = transaction;
+
+        try
+        {
+            try
+            {
+                // The lock is held here, thus the enter only adds a count. The start hooks run,
+                // because this is a transaction of its own.
+                EnsureElevated(transaction);
+
+                foreach (IAfterFailure item in items)
+                {
+                    item.AfterFailure(transaction);
+                }
+            }
+            catch (Exception e)
+            {
+                failure = e;
+            }
+
+            try
+            {
+                if (failure == null)
+                {
+                    transaction.Close();
+                }
+                else
+                {
+                    transaction.Discard(failure);
+                }
+            }
+            catch (Exception e)
+            {
+                failure = failure == null ? e : new AggregateException(failure, e);
+            }
+        }
+        finally
+        {
+            if (transaction.obtainedLock)
+            {
+                Monitor.Exit(TransactionLock);
+            }
+
+            localTransaction = failed;
+            afterFailureQueue = null;
+        }
+
+        if (failure == null)
+        {
+            return cause;
+        }
+
+        return cause == null ? failure : new AggregateException(cause, failure);
     }
 
     // Runs the actions that the transaction held, after the lock is free, and answers with the
@@ -545,13 +646,6 @@ internal sealed class TransactionInternal
         this.Prioritized(new ActionEntry(node: node, action: action));
 
     /// <summary>
-    ///     Queues an action at rank zero, on the shared node that nothing links into.
-    ///     See <see cref="Node.RankZero" />.
-    /// </summary>
-    internal void PrioritizedAtRankZero(Action<TransactionInternal> action) =>
-        this.Prioritized(new ActionEntry(action));
-
-    /// <summary>
     ///     Queues an action on a node, and an alternative action for a
     ///     transaction that fails before the first action runs.
     /// </summary>
@@ -560,6 +654,18 @@ internal sealed class TransactionInternal
     /// </remarks>
     internal void Prioritized(Node node, Action<TransactionInternal> action, Action discard) =>
         this.Prioritized(new DiscardableActionEntry(node: node, action: action, discard: discard));
+
+    /// <summary>
+    ///     Queues an action at rank zero, on the shared node that nothing links into,
+    ///     and an alternative action for a transaction that fails before the first
+    ///     action runs.
+    /// </summary>
+    /// <remarks>
+    ///     An action that runs and throws is not discarded. Thus, the alternative
+    ///     runs only for an action that did not start. See <see cref="Node.RankZero" />.
+    /// </remarks>
+    internal void PrioritizedAtRankZero(Action<TransactionInternal> action, Action discard) =>
+        this.Prioritized(new DiscardableActionEntry(action: action, discard: discard));
 
     // ReSharper disable once MemberCanBeMadeStatic.Global - This is static to discourage this method from being called
     // outside of a transaction.
@@ -965,6 +1071,15 @@ internal sealed class TransactionInternal
                     {
                         this.TakeQueuesOf(transaction);
                         this.DropChildWork(firstPost: firstPost, firstSplit: firstSplit, cause: childFailure);
+
+                        // The work that the failure of the child left runs before the next posted
+                        // action. See RunAfterFailure.
+                        if (afterFailureQueue != null &&
+                            RunAfterFailure(childFailure) is { } failure &&
+                            !ReferenceEquals(objA: failure, objB: childFailure))
+                        {
+                            throw failure;
+                        }
 
                         throw;
                     }
@@ -1620,29 +1735,31 @@ internal sealed class TransactionInternal
     // The general entry. Use it at a call site that runs one time for each construction, or
     // one time for each transaction, because such a site gets no benefit from the removal of the
     // delegate.
-    private sealed class ActionEntry : Entry
+    private sealed class ActionEntry(in Node node, in Action<TransactionInternal> action) : Entry(node)
     {
-        private readonly Action<TransactionInternal> action;
-
-        public ActionEntry(Node node, Action<TransactionInternal> action)
-            : base(node) =>
-            this.action = action;
-
-        public ActionEntry(Action<TransactionInternal> action) => this.action = action;
+        private readonly Action<TransactionInternal> action = action;
 
         public override void Execute(TransactionInternal trans) => this.action(trans);
     }
 
-    private sealed class DiscardableActionEntry(Node node, Action<TransactionInternal> action, Action discard)
-        : Entry(node)
+    private sealed class DiscardableActionEntry : Entry
     {
-        // ReSharper disable once ReplaceWithPrimaryConstructorParameter - This field is needed so action is not
-        // captured into a mutable variable.
-        private readonly Action<TransactionInternal> action = action;
+        private readonly Action<TransactionInternal> action;
+        private readonly Action discard;
 
-        // ReSharper disable once ReplaceWithPrimaryConstructorParameter - This field is needed so discard is not
-        // captured into a mutable variable.
-        private readonly Action discard = discard;
+        public DiscardableActionEntry(Node node, Action<TransactionInternal> action, Action discard)
+            : base(node)
+        {
+            this.action = action;
+            this.discard = discard;
+        }
+
+        // An entry on the shared rank-zero node.
+        public DiscardableActionEntry(Action<TransactionInternal> action, Action discard)
+        {
+            this.action = action;
+            this.discard = discard;
+        }
 
         public override void Execute(TransactionInternal trans) => this.action(trans);
 
