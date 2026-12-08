@@ -779,7 +779,7 @@ public readonly struct Either<T1, T2> : IEitherOfTwo, IEquatable<Either<T1, T2>>
     /// </summary>
     /// <param name="onFirst">Run with the value when the first case is held.</param>
     /// <param name="onSecond">Run with the value when the second case is held.</param>
-    public void MatchVoid(Action<T1> onFirst, Action<T2> onSecond)
+    public void MatchVoid([InstantHandle] Action<T1> onFirst, [InstantHandle] Action<T2> onSecond)
     {
         switch (this.valueType)
         {

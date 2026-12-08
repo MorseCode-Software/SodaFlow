@@ -1994,6 +1994,17 @@ public sealed class EitherTests
 
         static int WithAState(Either<int, int> two, Either8 eight, int offset, int[] total)
         {
+            // One Map with a state on each size of either. Each either is a struct, thus making
+            // one here allocates nothing.
+            _ = two.MapSecond(state: offset, f: static (state, v) => state + v);
+            _ = Either3.Third(3).MapThird(state: offset, f: static (state, v) => state + v);
+            _ = Either4.Fourth(4).MapFourth(state: offset, f: static (state, v) => state + v);
+            _ = Either5.Fifth(5).MapFifth(state: offset, f: static (state, v) => state + v);
+            _ = Either6.Sixth(6).MapSixth(state: offset, f: static (state, v) => state + v);
+            _ = Either7.Seventh(7).MapSeventh(state: offset, f: static (state, v) => state + v);
+
+            _ = eight.MapEighth(state: offset, f: static (state, v) => state + v);
+
             two.MatchVoid(
                 state: total,
                 onFirst: static (state, v) => state[0] += v,

@@ -9,9 +9,9 @@ Changed: Maybe.NoneType, the type of Maybe.None, is a readonly struct, because i
 a readonly field or gives it as an in parameter now calls it with no defensive copy. Code that uses one compiles and
 runs as before.
 
-Changed: the two functions of Maybe.Match have the InstantHandle annotation, as on each other member that runs a
-function before it returns. Thus, the code analysis of ReSharper and Rider no longer reports a captured variable in a
-lambda given to Match as one that the lambda can keep after the call.
+Changed: the two functions of Maybe.Match and the two actions of MatchVoid on Either<T1, T2> have the InstantHandle
+annotation, as on each other member that runs a function before it returns. Thus, the code analysis of ReSharper and
+Rider no longer reports a captured variable in a lambda given to them as one that the lambda can keep after the call.
 
 4.0.0
 
