@@ -19,7 +19,7 @@ namespace SodaFlow;
 // stale. With no listener on the updates, the switch unlinks from the outer behavior and from the
 // selection after one value. A read then selects from the outer behavior as it is now.
 internal sealed class BehaviorSwitch<T, T2>
-    : ValueListener<T2>, IDerivation<T>, IDemandOwner, IDemandOwnerWithSelection
+    : ValueListener<T2>, IDerivation<T>, IDemandOwner, IDemandOwnerWithSelection, ILastAction
 {
     private readonly MutableListener current = new();
     private readonly SwitchKeepListenersAlive keepListenersAlive;
@@ -106,6 +106,10 @@ internal sealed class BehaviorSwitch<T, T2>
         node.Attach(stream: @switch, listener: @switch.GetListenerWithWeakReference());
         node.Attach(stream: @switch, listener: @switch.current.GetListenerWithWeakReference());
 
+        // A transaction that fails discards the first selection, but it keeps the switch. See
+        // ILastAction.Discard.
+        trans.Last(@switch);
+
         return @switch;
     }
 
@@ -163,6 +167,40 @@ internal sealed class BehaviorSwitch<T, T2>
     }
 
     void IDemandOwner.Unlinked(TransactionInternal trans) => this.core.Unlinked(trans);
+
+    // The transaction that made the switch queues this. The first selection then has a commit of its
+    // own, which comes after this.
+    void ILastAction.Commit(TransactionInternal trans)
+    {
+    }
+
+    // The transaction that made the switch failed. The switch stays in the graph, but the failure
+    // discards the first selection, at each step before its commit. Thus, the switch selects after
+    // the lock is free, in a new transaction. The selection gives no initial value, as a selection
+    // after a new link does not, because the behavior has that value.
+    void ILastAction.Discard(TransactionInternal trans) =>
+        TransactionInternal.AfterReleaseImpl(this.SelectAfterAFailure);
+
+    // A selection that a different transaction made is correct, thus this does not change it. A
+    // switch with no link selects when it links again. See IDemandOwner.Relinking.
+    private void SelectAfterAFailure() =>
+        SwitchFailure.SelectAfterAFailure(
+            select: static (trans, @switch) =>
+            {
+                if (@switch.current.HasListener || @switch.core.IsUnlinked)
+                {
+                    return;
+                }
+
+                @switch.Use(
+                    new Selection(
+                        trans: trans,
+                        @switch: @switch,
+                        source: @switch.select(@switch.Source.SampleNoTransaction()),
+                        giveInitial: false,
+                        initial: false));
+            },
+            state: this);
 
     // The selection that Relinking makes. Its node links before the node of the switch, as the node
     // of an input does. Then the listen of the selection finds it linked, and does not link a chain of

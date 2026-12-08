@@ -1,3 +1,12 @@
+6.0.1
+
+Fixed: a SwitchS, SwitchB, or SwitchC that a transaction built did not follow its first inner stream or behavior when
+that transaction failed. The switch selects its first inner value after the body of the transaction, and a failure
+discarded that selection but kept the switch, so a send to the inner stream or behavior never reached it. Now the switch
+selects after the failure, in a new transaction, from the value of the outer behavior. The caller still gets the
+exception that failed the transaction, and only it: where the outer behavior has no value, as a loop that the failed
+body did not define, the switch stays without a selection.
+
 6.0.0
 
 Upgrading from an earlier major version: https://morsecode-software.github.io/SodaFlow/docs/upgrading.html lists each

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 using SodaFlow.Functional;
@@ -567,4 +567,154 @@ public sealed class FailedTransactionTests
 
         await Assert.That(@out).IsEquivalentTo(expected: [105], ordering: CollectionOrdering.Matching);
     }
+
+    // A switch selects its first inner value in the drain, after the body. A body that throws
+    // stops the drain, but the switch that it built stays in the graph. Thus, the switch must
+    // select its first stream after the failure, and the stream must then reach the output.
+    [Test]
+    public async Task ASwitchSThatABodyThatThrowsMadeSendsTheFiringsOfItsFirstStream()
+    {
+        StreamSink<int> s = Stream.CreateSink<int>();
+        List<Cell<int>> made = [];
+
+        await Assert.That(() =>
+                Transaction.RunVoid(() =>
+                {
+                    made.Add(Cell.Constant(s.Map(static x => x)).SwitchS().Hold(-1));
+                    throw new InvalidOperationException("body");
+                }))
+            .ThrowsExactly<InvalidOperationException>()
+            .WithMessage("body");
+
+        s.Send(5);
+
+        await Assert.That(made[0].Sample()).IsEqualTo(5);
+    }
+
+    // The same for a switch with a listener that a later transaction adds.
+    [Test]
+    public async Task ASwitchSThatABodyThatThrowsMadeFiresInALaterTransaction()
+    {
+        StreamSink<int> s = Stream.CreateSink<int>();
+        List<Stream<int>> made = [];
+
+        await Assert.That(() =>
+                Transaction.RunVoid(() =>
+                {
+                    made.Add(Cell.Constant(s.Map(static x => x + 100)).SwitchS());
+                    throw new InvalidOperationException("body");
+                }))
+            .ThrowsExactly<InvalidOperationException>()
+            .WithMessage("body");
+
+        List<int> @out = [];
+        IListener l = made[0].Listen(@out.Add);
+        s.Send(5);
+        l.Dispose();
+
+        await Assert.That(@out).IsEquivalentTo(expected: [105], ordering: CollectionOrdering.Matching);
+    }
+
+    // A posted action runs in a transaction of its own, which fails in the same manner.
+    [Test]
+    public async Task ASwitchSThatAPostedActionThatThrowsMadeFiresInALaterTransaction()
+    {
+        StreamSink<int> s = Stream.CreateSink<int>();
+        List<Stream<int>> made = [];
+
+        await Assert.That(() =>
+                Transaction.RunVoid(() =>
+                    Transaction.Post(() =>
+                    {
+                        made.Add(Cell.Constant(s.Map(static x => x + 100)).SwitchS());
+                        throw new InvalidOperationException("posted");
+                    })))
+            .ThrowsExactly<InvalidOperationException>()
+            .WithMessage("posted");
+
+        List<int> @out = [];
+        IListener l = made[0].Listen(@out.Add);
+        s.Send(5);
+        l.Dispose();
+
+        await Assert.That(@out).IsEquivalentTo(expected: [105], ordering: CollectionOrdering.Matching);
+    }
+
+    [Test]
+    public async Task ASwitchCThatABodyThatThrowsMadeFollowsItsFirstCell()
+    {
+        CellSink<int> c = Cell.CreateSink(0);
+        List<Cell<int>> made = [];
+
+        await Assert.That(() =>
+                Transaction.RunVoid(() =>
+                {
+                    made.Add(Cell.Constant(c.Map(static x => x)).SwitchC().Map(static x => x));
+                    throw new InvalidOperationException("body");
+                }))
+            .ThrowsExactly<InvalidOperationException>()
+            .WithMessage("body");
+
+        List<int> @out = [];
+        IListener l = made[0].Updates().Listen(@out.Add);
+        c.Send(5);
+        l.Dispose();
+
+        await Assert.That(made[0].Sample()).IsEqualTo(5);
+        await Assert.That(@out).IsEquivalentTo(expected: [5], ordering: CollectionOrdering.Matching);
+    }
+
+    [Test]
+    public async Task ASwitchBThatABodyThatThrowsMadeFollowsItsFirstBehavior()
+    {
+        BehaviorSink<int> b = Behavior.CreateSink(0);
+        List<Behavior<int>> made = [];
+
+        await Assert.That(() =>
+                Transaction.RunVoid(() =>
+                {
+                    made.Add(Cell.Constant(b.Map(static x => x)).SwitchB().Map(static x => x));
+                    throw new InvalidOperationException("body");
+                }))
+            .ThrowsExactly<InvalidOperationException>()
+            .WithMessage("body");
+
+        List<int> @out = [];
+        IListener l = Operational.Updates(made[0]).Listen(@out.Add);
+        b.Send(5);
+        l.Dispose();
+
+        await Assert.That(made[0].Sample()).IsEqualTo(5);
+        await Assert.That(@out).IsEquivalentTo(expected: [5], ordering: CollectionOrdering.Matching);
+    }
+
+    // A loop that the body did not define has no value. The switch then cannot select, and the
+    // caller gets the exception of the body and no other.
+    [Test]
+    public async Task ASwitchSOnALoopThatABodyThatThrowsDidNotDefineGivesTheExceptionOfTheBody() =>
+        await Assert.That(static () =>
+                Transaction.RunVoid(static () =>
+                    Cell.Loop<Stream<int>>()
+                        .WithoutCaptures(static loop =>
+                        {
+                            // ReSharper disable once ReturnValueOfPureMethodIsNotUsed - The switch is the subject of this test.
+                            loop.SwitchS();
+                            throw new InvalidOperationException("body");
+                        })))
+            .ThrowsExactly<InvalidOperationException>()
+            .WithMessage("body");
+
+    [Test]
+    public async Task ASwitchCOnALoopThatABodyThatThrowsDidNotDefineGivesTheExceptionOfTheBody() =>
+        await Assert.That(static () =>
+                Transaction.RunVoid(static () =>
+                    Cell.Loop<Cell<int>>()
+                        .WithoutCaptures(static loop =>
+                        {
+                            // ReSharper disable once ReturnValueOfPureMethodIsNotUsed - The switch is the subject of this test.
+                            loop.SwitchC();
+                            throw new InvalidOperationException("body");
+                        })))
+            .ThrowsExactly<InvalidOperationException>()
+            .WithMessage("body");
 }
