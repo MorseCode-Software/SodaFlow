@@ -628,9 +628,10 @@ public sealed class MaybeTests
         await Assert.That(calls).IsEquivalentTo(expected: [0], ordering: CollectionOrdering.Matching);
     }
 
-    // NoneType holds no state. As a readonly struct, a caller can keep one in a readonly field or
-    // give it as an in parameter, and a call on it makes no copy. The name of the attribute is
-    // compared, because the compiler puts IsReadOnlyAttribute in the assembly for net472.
+    // NoneType holds no state. It is a readonly struct. Thus, a caller can keep one in a readonly
+    // field or give it as an in parameter, and a call on it makes no copy. The test compares the
+    // name of the attribute, because the compiler puts IsReadOnlyAttribute in the assembly for
+    // net472.
     [Test]
     public async Task NoneTypeIsAReadonlyStruct()
     {

@@ -47,7 +47,7 @@ public static class MaybeMonad
     /// </param>
     /// <param name="state">A value that this method gives to the transformation.</param>
     /// <param name="transformation">
-    ///     The transformation function, which takes the state and the value of type
+    ///     The transformation function. It takes the state and the value of type
     ///     <typeparamref name="T" /> contained in the monad, and transforms them into
     ///     a new monad of type <see cref="Maybe{TResult}" />.
     /// </param>
