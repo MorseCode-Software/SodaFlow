@@ -1,3 +1,8 @@
+6.0.1
+
+Changed: the package does not depend on System.ValueTuple. The ValueTuple types are part of every framework
+that this package targets, and on each of them the System.ValueTuple package gives only an empty marker.
+
 6.0.0
 
 Upgrading from an earlier major version: https://morsecode-software.github.io/SodaFlow/docs/upgrading.html lists each

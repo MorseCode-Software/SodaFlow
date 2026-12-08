@@ -290,15 +290,11 @@
       "SodaFlow.Bindable.ObjectModel.Core": {
         "type": "Project",
         "dependencies": {
-          "SodaFlow.Core": "[1.0.0, )",
-          "System.ValueTuple": "[4.6.2, )"
+          "SodaFlow.Core": "[1.0.0, )"
         }
       },
       "sodaflow.core": {
-        "type": "Project",
-        "dependencies": {
-          "System.ValueTuple": "[4.6.2, )"
-        }
+        "type": "Project"
       },
       "sodaflow.fsharp": {
         "type": "Project",
@@ -439,11 +435,6 @@
           "Microsoft.Testing.Platform": "[2.4.0, 3.0.0)"
         }
       },
-      "System.ValueTuple": {
-        "type": "Transitive",
-        "resolved": "4.6.2",
-        "contentHash": "yQgmjfFximrNm9LIV3mL6T5MzjeC+epeE5rl4hXxAlYmxby7RM1dPSkIKXk9HNkl6G54h2JHOmLD46+Pey+IRg=="
-      },
       "TUnit.Assertions": {
         "type": "Transitive",
         "resolved": "1.66.27",
@@ -468,15 +459,11 @@
       "SodaFlow.Bindable.ObjectModel.Core": {
         "type": "Project",
         "dependencies": {
-          "SodaFlow.Core": "[1.0.0, )",
-          "System.ValueTuple": "[4.6.2, )"
+          "SodaFlow.Core": "[1.0.0, )"
         }
       },
       "sodaflow.core": {
-        "type": "Project",
-        "dependencies": {
-          "System.ValueTuple": "[4.6.2, )"
-        }
+        "type": "Project"
       },
       "sodaflow.fsharp": {
         "type": "Project",

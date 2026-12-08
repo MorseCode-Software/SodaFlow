@@ -1,3 +1,10 @@
+3.0.1
+
+Requires SodaFlow.Collections.Core 3.x, SodaFlow 6.x, and SodaFlow.Functional 4.x, which ship in the same release.
+
+Changed: the package does not depend on System.ValueTuple. The ValueTuple types are part of every framework
+that this package targets, and on each of them the System.ValueTuple package gives only an empty marker.
+
 3.0.0
 
 Requires SodaFlow.Collections.Core 3.x, SodaFlow 6.x, and SodaFlow.Functional 4.x, which ship in the same release.

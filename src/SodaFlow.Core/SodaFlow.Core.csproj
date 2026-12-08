@@ -33,10 +33,6 @@
     </PropertyGroup>
 
     <ItemGroup>
-        <PackageReference Include="System.ValueTuple" Version="4.6.2"/>
-    </ItemGroup>
-
-    <ItemGroup>
         <Compile Include="AssemblyInfo.cs"/>
         <Compile Include="Behavior.cs"/>
         <Compile Include="CaptureSlot.cs"/>

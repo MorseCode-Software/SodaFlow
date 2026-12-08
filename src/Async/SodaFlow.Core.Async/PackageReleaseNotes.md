@@ -1,3 +1,10 @@
+6.0.1
+
+Requires SodaFlow.Core 6.x, which ships in the same release.
+
+Changed: the package does not depend on System.ValueTuple. The ValueTuple types are part of every framework
+that this package targets, and on each of them the System.ValueTuple package gives only an empty marker.
+
 6.0.0
 
 Requires SodaFlow.Core 6.x, which ships in the same release.

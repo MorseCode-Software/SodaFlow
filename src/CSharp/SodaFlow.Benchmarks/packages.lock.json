@@ -387,15 +387,14 @@
       },
       "System.ValueTuple": {
         "type": "Transitive",
-        "resolved": "4.6.2",
-        "contentHash": "yQgmjfFximrNm9LIV3mL6T5MzjeC+epeE5rl4hXxAlYmxby7RM1dPSkIKXk9HNkl6G54h2JHOmLD46+Pey+IRg=="
+        "resolved": "4.5.0",
+        "contentHash": "okurQJO6NRE/apDIP23ajJ0hpiNmJ+f0BwOlB/cSqTLQlw5upkf+5+96+iG2Jw40G1fCVCyPz/FhIABUjMR+RQ=="
       },
       "sodaflow": {
         "type": "Project",
         "dependencies": {
           "SodaFlow.Core": "[1.0.0, )",
-          "SodaFlow.Functional": "[1.0.0, )",
-          "System.ValueTuple": "[4.6.2, )"
+          "SodaFlow.Functional": "[1.0.0, )"
         }
       },
       "sodaflow.async": {
@@ -403,15 +402,13 @@
         "dependencies": {
           "SodaFlow": "[1.0.0, )",
           "SodaFlow.Async.Core": "[1.0.0, )",
-          "SodaFlow.Functional": "[1.0.0, )",
-          "System.ValueTuple": "[4.6.2, )"
+          "SodaFlow.Functional": "[1.0.0, )"
         }
       },
       "SodaFlow.Async.Core": {
         "type": "Project",
         "dependencies": {
-          "SodaFlow.Core": "[1.0.0, )",
-          "System.ValueTuple": "[4.6.2, )"
+          "SodaFlow.Core": "[1.0.0, )"
         }
       },
       "sodaflow.bindable.objectmodel": {
@@ -419,15 +416,13 @@
         "dependencies": {
           "SodaFlow": "[1.0.0, )",
           "SodaFlow.Bindable.ObjectModel.Core": "[1.0.0, )",
-          "SodaFlow.Functional": "[1.0.0, )",
-          "System.ValueTuple": "[4.6.2, )"
+          "SodaFlow.Functional": "[1.0.0, )"
         }
       },
       "SodaFlow.Bindable.ObjectModel.Core": {
         "type": "Project",
         "dependencies": {
-          "SodaFlow.Core": "[1.0.0, )",
-          "System.ValueTuple": "[4.6.2, )"
+          "SodaFlow.Core": "[1.0.0, )"
         }
       },
       "sodaflow.collections": {
@@ -435,23 +430,18 @@
         "dependencies": {
           "SodaFlow": "[1.0.0, )",
           "SodaFlow.Collections.Core": "[1.0.0, )",
-          "SodaFlow.Functional": "[1.0.0, )",
-          "System.ValueTuple": "[4.6.2, )"
+          "SodaFlow.Functional": "[1.0.0, )"
         }
       },
       "SodaFlow.Collections.Core": {
         "type": "Project",
         "dependencies": {
           "SodaFlow.Core": "[1.0.0, )",
-          "System.Collections.Immutable": "[8.0.0, )",
-          "System.ValueTuple": "[4.6.2, )"
+          "System.Collections.Immutable": "[8.0.0, )"
         }
       },
       "sodaflow.core": {
-        "type": "Project",
-        "dependencies": {
-          "System.ValueTuple": "[4.6.2, )"
-        }
+        "type": "Project"
       },
       "sodaflow.functional": {
         "type": "Project"
@@ -668,17 +658,11 @@
         "resolved": "4.7.0",
         "contentHash": "VybpaOQQhqE6siHppMktjfGBw1GCwvCqiufqmP8F1nj7fTUNtW35LOEt3UZTEsECfo+ELAl/9o9nJx3U91i7vA=="
       },
-      "System.ValueTuple": {
-        "type": "Transitive",
-        "resolved": "4.6.2",
-        "contentHash": "yQgmjfFximrNm9LIV3mL6T5MzjeC+epeE5rl4hXxAlYmxby7RM1dPSkIKXk9HNkl6G54h2JHOmLD46+Pey+IRg=="
-      },
       "sodaflow": {
         "type": "Project",
         "dependencies": {
           "SodaFlow.Core": "[1.0.0, )",
-          "SodaFlow.Functional": "[1.0.0, )",
-          "System.ValueTuple": "[4.6.2, )"
+          "SodaFlow.Functional": "[1.0.0, )"
         }
       },
       "sodaflow.async": {
@@ -686,15 +670,13 @@
         "dependencies": {
           "SodaFlow": "[1.0.0, )",
           "SodaFlow.Async.Core": "[1.0.0, )",
-          "SodaFlow.Functional": "[1.0.0, )",
-          "System.ValueTuple": "[4.6.2, )"
+          "SodaFlow.Functional": "[1.0.0, )"
         }
       },
       "SodaFlow.Async.Core": {
         "type": "Project",
         "dependencies": {
-          "SodaFlow.Core": "[1.0.0, )",
-          "System.ValueTuple": "[4.6.2, )"
+          "SodaFlow.Core": "[1.0.0, )"
         }
       },
       "sodaflow.bindable.objectmodel": {
@@ -702,15 +684,13 @@
         "dependencies": {
           "SodaFlow": "[1.0.0, )",
           "SodaFlow.Bindable.ObjectModel.Core": "[1.0.0, )",
-          "SodaFlow.Functional": "[1.0.0, )",
-          "System.ValueTuple": "[4.6.2, )"
+          "SodaFlow.Functional": "[1.0.0, )"
         }
       },
       "SodaFlow.Bindable.ObjectModel.Core": {
         "type": "Project",
         "dependencies": {
-          "SodaFlow.Core": "[1.0.0, )",
-          "System.ValueTuple": "[4.6.2, )"
+          "SodaFlow.Core": "[1.0.0, )"
         }
       },
       "sodaflow.collections": {
@@ -718,22 +698,17 @@
         "dependencies": {
           "SodaFlow": "[1.0.0, )",
           "SodaFlow.Collections.Core": "[1.0.0, )",
-          "SodaFlow.Functional": "[1.0.0, )",
-          "System.ValueTuple": "[4.6.2, )"
+          "SodaFlow.Functional": "[1.0.0, )"
         }
       },
       "SodaFlow.Collections.Core": {
         "type": "Project",
         "dependencies": {
-          "SodaFlow.Core": "[1.0.0, )",
-          "System.ValueTuple": "[4.6.2, )"
+          "SodaFlow.Core": "[1.0.0, )"
         }
       },
       "sodaflow.core": {
-        "type": "Project",
-        "dependencies": {
-          "System.ValueTuple": "[4.6.2, )"
-        }
+        "type": "Project"
       },
       "sodaflow.functional": {
         "type": "Project"
