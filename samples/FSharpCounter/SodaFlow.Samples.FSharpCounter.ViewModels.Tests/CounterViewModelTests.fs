@@ -65,3 +65,17 @@ type ``Counter view model``() =
             let! _ = Assert.That(canClick viewModel.Reset).IsFalse()
             ()
         }
+
+    // A bindable that was disposed keeps its last value, and a command that was disposed sends
+    // nothing and cannot execute. Thus, a click after Dispose changes nothing.
+    [<Test>]
+    member _.``does nothing after Dispose``() =
+        task {
+            let viewModel = create ()
+            click viewModel.Increment
+            viewModel.Dispose()
+            click viewModel.Increment
+            let! _ = Assert.That(viewModel.Count.Value).IsEqualTo 1
+            let! _ = Assert.That(canClick viewModel.Reset).IsFalse()
+            ()
+        }
