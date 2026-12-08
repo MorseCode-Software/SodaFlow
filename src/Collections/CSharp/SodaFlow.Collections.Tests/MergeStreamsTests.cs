@@ -635,6 +635,146 @@ public sealed class MergeStreamsTests
         GC.KeepAlive(merge);
     }
 
+    // The merge selects its first list in the drain, after the body. A body that throws stops the
+    // drain, but the merge that it built stays in the graph. Thus, the merge selects its first list
+    // after the failure, and each stream of the list then reaches the output.
+    [Test]
+    public async Task AMergeThatABodyThatThrowsMadeSendsTheFiringsOfItsRows()
+    {
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+            Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
+
+        Sinks sinks = new();
+
+        using MappedItems<Row> rows = Rows(collection: Create(edits: edits, numbers: [1, 2]), sinks: sinks);
+
+        List<Cell<string>> made = [];
+
+        await Assert.That(() =>
+                Transaction.RunVoid(() =>
+                {
+                    // ReSharper disable once AccessToDisposedClosure - The body runs in the call, before the disposal.
+                    made.Add(rows.MergeStreams(static row => row.Events).Hold("none"));
+                    throw new InvalidOperationException("body");
+                }))
+            .ThrowsExactly<InvalidOperationException>()
+            .WithMessage("body");
+
+        sinks.For(2).Send("two");
+
+        await Assert.That(made[0].Sample()).IsEqualTo("two");
+
+        sinks.For(1).Send("one");
+
+        await Assert.That(made[0].Sample()).IsEqualTo("one");
+    }
+
+    // The same for a merge with no listener, which a later transaction links.
+    [Test]
+    public async Task AMergeThatABodyThatThrowsMadeFiresInALaterTransaction()
+    {
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+            Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
+
+        Sinks sinks = new();
+
+        using MappedItems<Row> rows = Rows(collection: Create(edits: edits, numbers: [1, 2]), sinks: sinks);
+
+        List<Stream<string>> made = [];
+
+        await Assert.That(() =>
+                Transaction.RunVoid(() =>
+                {
+                    // ReSharper disable once AccessToDisposedClosure - The body runs in the call, before the disposal.
+                    made.Add(rows.MergeStreams(static row => row.Events));
+                    throw new InvalidOperationException("body");
+                }))
+            .ThrowsExactly<InvalidOperationException>()
+            .WithMessage("body");
+
+        List<string> merged = [];
+
+        using (made[0].Listen(merged.Add))
+        {
+            sinks.For(1).Send("one");
+            sinks.For(2).Send("two");
+        }
+
+        await Assert.That(merged).IsEquivalentTo(expected: ["one", "two"], ordering: CollectionOrdering.Matching);
+    }
+
+    // The body adds a listener to the merge, then removes it. The merge selects after the failure.
+    // The first firing after that finds no listener, and it unlinks the output and each row. The
+    // merge then selects again at its next link.
+    [Test]
+    public async Task AMergeWithNoListenerAfterAFailureUnlinksEachRowAndSelectsAtItsNextLink()
+    {
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+            Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
+
+        Sinks sinks = new();
+
+        using MappedItems<Row> rows = Rows(collection: Create(edits: edits, numbers: [1, 2]), sinks: sinks);
+
+        List<Stream<string>> made = [];
+
+        await Assert.That(() =>
+                Transaction.RunVoid(() =>
+                {
+                    // ReSharper disable once AccessToDisposedClosure - The body runs in the call, before the disposal.
+                    Stream<string> merge = rows.MergeStreams(static row => row.Events);
+
+                    made.Add(merge);
+                    merge.Listen(static _ => { }).Dispose();
+                    throw new InvalidOperationException("body");
+                }))
+            .ThrowsExactly<InvalidOperationException>()
+            .WithMessage("body");
+
+        sinks.For(1).Send("one with no listener");
+
+        int[] links = [LinkCount(sinks.For(1)), LinkCount(sinks.For(2))];
+
+        List<string> merged = [];
+
+        using (made[0].Listen(merged.Add))
+        {
+            sinks.For(2).Send("two");
+        }
+
+        await Assert.That(links).IsEquivalentTo(expected: [0, 0], ordering: CollectionOrdering.Matching);
+        await Assert.That(merged).IsEquivalentTo(expected: ["two"], ordering: CollectionOrdering.Matching);
+    }
+
+    // A posted action runs in a transaction of its own, which fails in the same manner.
+    [Test]
+    public async Task AMergeThatAPostedActionThatThrowsMadeSendsTheFiringsOfItsRows()
+    {
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+            Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
+
+        Sinks sinks = new();
+
+        using MappedItems<Row> rows = Rows(collection: Create(edits: edits, numbers: [1, 2]), sinks: sinks);
+
+        List<Cell<string>> made = [];
+
+        await Assert.That(() =>
+                Transaction.RunVoid(() =>
+                    Transaction.Post(() =>
+                    {
+                        // ReSharper disable once AccessToDisposedClosure - The body runs in the call, before the disposal.
+                        made.Add(rows.MergeStreams(static row => row.Events).Hold("none"));
+                        throw new InvalidOperationException("posted");
+                    })))
+            .ThrowsExactly<InvalidOperationException>()
+            .WithMessage("posted");
+
+        sinks.For(1).Send("one");
+
+        await Assert.That(made[0].Sample()).IsEqualTo("one");
+    }
+
     private static MappedItems<Stream<string>> StreamRows(
         ReactiveCollection<int, ItemIdentity, ItemState> collection,
         Func<int, Stream<string>> streamOf) =>

@@ -54,7 +54,7 @@ internal static class MergedItemStreams
 /// <typeparam name="TEvent">The type of the values of the streams.</typeparam>
 // ReSharper disable once InheritdocConsiderUsage - The type documents itself.
 internal sealed class MergedItemStreams<TItem, TEvent>
-    : StreamAction<IReadOnlyList<TItem>>, IDemandOwner, ILastAction
+    : StreamAction<IReadOnlyList<TItem>>, IDemandOwner, ILastAction, IAfterFailure
 {
     private readonly Gate gate;
     private readonly Cell<IReadOnlyList<TItem>> items;
@@ -108,8 +108,9 @@ internal sealed class MergedItemStreams<TItem, TEvent>
 
     private Stream<TEvent> Out => this.gate.Out;
 
-    // The shape of SwitchS. The first selection runs at rank zero, and the link of the list gets a
-    // node of its own. Each subsequent list links its new streams in the last phase. See SwitchS.
+    // The shape of SwitchS. The first selection is an entry on the shared rank-zero node, and the
+    // link of the list gets a node of its own. Each subsequent list links its new streams in the
+    // last phase. See SwitchS.
     internal static Stream<TEvent> Create(
         TransactionInternal trans,
         Cell<IReadOnlyList<TItem>> items,
@@ -119,7 +120,7 @@ internal sealed class MergedItemStreams<TItem, TEvent>
         Stream<TEvent> @out = new(keepListenersAlive: keepListenersAlive, node: new DemandStreamNode<TEvent>());
         MergedItemStreams<TItem, TEvent> merge = new(@out: @out, items: items, selector: selector, keepListenersAlive: keepListenersAlive);
 
-        trans.PrioritizedAtRankZero(merge.SelectFromTheList);
+        trans.Prioritized(new FirstSelection(merge));
 
         IListenerInternal outer =
             items.Updates().Listen(target: new Node<TEvent>(), trans: trans, action: merge, suppressEarlierFirings: false);
@@ -193,6 +194,24 @@ internal sealed class MergedItemStreams<TItem, TEvent>
         }
     }
 
+    // The transaction that made the merge failed before its first selection ran. The failed body
+    // can link the output again, and that link selects. This selection then keeps each link that
+    // the list reaches. A merge whose output has no link selects when it links again. See
+    // IDemandOwner.Relinking. Where the cell reads a loop that the failed body did not define, the
+    // cell has no value. The merge then stays with no link. See SwitchFailure.SampleOuter.
+    void IAfterFailure.AfterFailure(TransactionInternal trans)
+    {
+        if (this.Out.Node is DemandStreamNode<TEvent> { IsUnlinked: true })
+        {
+            return;
+        }
+
+        if (SwitchFailure.SampleOuter(this.items).TryGetValue(out IReadOnlyList<TItem> list))
+        {
+            this.SelectFrom(trans: trans, list: list);
+        }
+    }
+
     private void EndSelection()
     {
         this.selectionQueued = false;
@@ -206,12 +225,14 @@ internal sealed class MergedItemStreams<TItem, TEvent>
         this.pinned.Clear();
     }
 
+    private void SelectFromTheList(TransactionInternal trans) =>
+        this.SelectFrom(trans: trans, list: this.items.SampleNoTransaction());
+
     // The selector runs on each object before this code changes a link. Thus, a throw leaves the
-    // links as they were. This runs at the build and at a link again, thus the list is not a field,
-    // and the merge does not hold its capacity.
-    private void SelectFromTheList(TransactionInternal trans)
+    // links as they were. This runs at the build, after a failure, and at a link again. Thus, the
+    // list is not a field, and the merge does not hold its capacity.
+    private void SelectFrom(TransactionInternal trans, IReadOnlyCollection<TItem> list)
     {
-        IReadOnlyList<TItem> list = this.items.SampleNoTransaction();
         List<Stream<TEvent>> streams = new(list.Count);
 
         // ReSharper disable once LoopCanBeConvertedToQuery - The list gets its capacity one time, which a query does not give.
@@ -382,6 +403,18 @@ internal sealed class MergedItemStreams<TItem, TEvent>
     ///     number of streams.
     /// </summary>
     // ReSharper disable once InheritdocConsiderUsage - The summary says what this gate keeps, which the base does not.
+    // The first selection, on the shared rank-zero node. It samples the list when it runs. A
+    // failure that comes before it gives the merge to the transaction that the failure opens. An
+    // entry of its own allocates less than a delegate with its closure.
+    private sealed class FirstSelection(in MergedItemStreams<TItem, TEvent> owner) : TransactionInternal.Entry
+    {
+        private readonly MergedItemStreams<TItem, TEvent> owner = owner;
+
+        public override void Execute(TransactionInternal trans) => this.owner.SelectFromTheList(trans);
+
+        public override void Discard(Exception cause) => TransactionInternal.AfterFailureImpl(this.owner);
+    }
+
     private sealed class Gate(in Stream<TEvent> @out) : OnceGate
     {
         internal readonly Stream<TEvent> Out = @out;
