@@ -65200,6 +65200,14 @@ public static class Shapes
     public static Cell<int> Ab468ALocalOfAThirdFieldKeepsNoLink() =>
         Cell.Loop<int>().WithoutCaptures(l => { Ab468Other = [Plain]; Ab468List = Ab468Other; List<Cell<int>> xs = Ab468Third; Ab468List = [Plain]; Ab468List.Add(l.Map(v => v)); return S.Hold(Ab468Other[^1].Sample() + xs.Count); });
 
+    // S15823. G48. Add of a DisposableGroup gives back its object with the state of that object. Thus, a read of the value of the bindable that it gives back reads the pending cell, as a read of the bindable itself does.
+    public static Cell<int> G48ValueOfABindableThatADisposableGroupGivesBack() =>
+        Cell.Loop<int>().WithoutCaptures(l => { SodaFlow.Bindable.ObjectModel.DisposableGroup g = new(); int x = g.Add(R2ApiFactory.CreateOneWay(l.Map(v => v))).Value; g.Dispose(); return S.Hold(x); });
+
+    // S15824. G48, a control. The same read with no group.
+    public static Cell<int> G48ValueOfABindableWithNoGroup() =>
+        Cell.Loop<int>().WithoutCaptures(l => { SodaFlow.Bindable.ObjectModel.IOneWayBindableValue<int> b = R2ApiFactory.CreateOneWay(l.Map(v => v)); int x = b.Value; b.Dispose(); return S.Hold(x); });
+
     public sealed class Scene(Stream<int> restarts)
     {
         public Cell<int> Count { get; } = restarts.Accum(0, (_, n) => n + 1);
