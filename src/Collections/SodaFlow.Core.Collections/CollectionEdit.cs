@@ -65,7 +65,7 @@ public sealed class CollectionEdit<TKey, TIdentity, TState>
     {
         ThrowHelper.ThrowIfNull(argument: transform, paramName: nameof(transform));
 
-        return new(
+        return new CollectionEdit<TKey, TIdentity, TState>(
             updates: new Dictionary<TKey, Func<TState, TState>> { [key] = transform },
             adds: [],
             removes: []);
@@ -81,7 +81,10 @@ public sealed class CollectionEdit<TKey, TIdentity, TState>
     {
         ThrowHelper.ThrowIfNull(argument: items, paramName: nameof(items));
 
-        return new(updates: new Dictionary<TKey, Func<TState, TState>>(), adds: items, removes: []);
+        return new CollectionEdit<TKey, TIdentity, TState>(
+            updates: new Dictionary<TKey, Func<TState, TState>>(),
+            adds: items,
+            removes: []);
     }
 
     /// <summary>An edit removing one or more keys.</summary>
@@ -94,7 +97,7 @@ public sealed class CollectionEdit<TKey, TIdentity, TState>
     {
         ThrowHelper.ThrowIfNull(argument: keys, paramName: nameof(keys));
 
-        return new(
+        return new CollectionEdit<TKey, TIdentity, TState>(
             updates: new Dictionary<TKey, Func<TState, TState>>(),
             adds: [],
             removes: keys);

@@ -1,7 +1,8 @@
 // The public methods of a wrapper package, and the check of NoInlining on one method, for the rule
-// that CONTRIBUTING.md gives. SodaFlow.Tests, SodaFlow.Collections.Tests, and
-// SodaFlow.FSharp.Tests.Assertions each link this file. Thus, the C# check and the F# check read
-// each package with the same methods.
+// that CONTRIBUTING.md gives. The test project of each wrapper package and
+// SodaFlow.FSharp.Tests.Assertions link this file. Thus, the C# check and the F# check read each
+// package with the same methods. The null argument check also uses PublicMethods. Thus, the test
+// projects of SodaFlow.Collections.Core and SodaFlow.Async.Core link this file also.
 
 using System.Collections.Generic;
 using System.Linq;
@@ -27,8 +28,10 @@ internal static class WrapperMethods
 
     // MethodImplAttributes holds flags, though it has no Flags attribute.
     // ReSharper disable once BitwiseOperatorOnEnumWithoutFlags
+    // ReSharper disable once UnusedMember.Global - The test projects of the core packages use only PublicMethods.
     internal static bool IsNotToBeInlined(MethodBase method) =>
         (method.MethodImplementationFlags & MethodImplAttributes.NoInlining) != 0;
 
+    // ReSharper disable once UnusedMember.Global - The test projects of the core packages use only PublicMethods.
     internal static string Name(MethodBase method) => method.DeclaringType?.FullName + "." + method.Name;
 }

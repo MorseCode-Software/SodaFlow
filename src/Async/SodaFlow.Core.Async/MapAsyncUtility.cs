@@ -298,7 +298,7 @@ public sealed class ResultFactory<TResult>
     {
         ThrowHelper.ThrowIfNull(argument: makeResult, paramName: nameof(makeResult));
 
-        return new(makeResult);
+        return new MapAsyncResult<TResult>(makeResult);
     }
 }
 
@@ -1379,7 +1379,7 @@ public sealed class AsyncCompletion
     {
         ThrowHelper.ThrowIfNull(argument: error, paramName: nameof(error));
 
-        return new(kind: AsyncCompletionKind.Failed, error: error);
+        return new AsyncCompletion(kind: AsyncCompletionKind.Failed, error: error);
     }
 
     /// <summary>The two ends that a strategy can publish.</summary>
