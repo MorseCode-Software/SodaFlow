@@ -284,14 +284,36 @@ Task("Pack")
         {
             Configuration = configuration,
             OutputDirectory = artifactsDirectory,
+            // -warnaserror, as in the Build task. A pack warning is about the package that ships, and
+            // without this it fails nothing. src/Directory.Build.props turns NU5104 off, which each
+            // package with a range on a package of this repository gets for the ceiling of the range.
+            MSBuildSettings = new DotNetMSBuildSettings { TreatAllWarningsAs = MSBuildTreatAllWarningsAs.Error },
         });
 
     var refused = new List<string>();
+    var prereleaseDependencies = new List<string>();
     foreach (var package in GetFiles($"{artifactsDirectory.Path}/*.nupkg").OrderBy(p => p.FullPath))
     {
         Information(package.GetFilename().FullPath);
         refused.AddRange(
             VersionsThatNuGetOrgRefuses(package).Select(version => $"  {package.GetFilename()}: {version}"));
+
+        if (!IsPrerelease(NuspecValue(NuspecOf(package), "version")))
+        {
+            prereleaseDependencies.AddRange(
+                DependenciesOf(package)
+                    .Where(dependency => IsPrerelease(dependency.Version))
+                    .Select(dependency => $"  {package.GetFilename()}: {dependency.Id} {dependency.Version}"));
+        }
+    }
+
+    // The check of NU5104, which is off, on the lowest version of each range. A stable package must
+    // not need a prerelease: a restore of the stable package then brings in the prerelease.
+    if (prereleaseDependencies.Count > 0)
+    {
+        throw new Exception(
+            "A package with a stable version depends on a prerelease version:" + Environment.NewLine +
+            string.Join(Environment.NewLine, prereleaseDependencies));
     }
 
     // A push to a folder, as in a rehearsal, does not check the versions. nuget.org does, and refuses

@@ -238,8 +238,9 @@ below come before it.
 1. Choose one commit on `main` whose build on GitHub is green, and tag every package of the release on that commit. A
    package declares each dependency at the version that the dependency has on the same commit, so tags on different
    commits can pair a package with a dependency that was built from other source.
-2. Run `dotnet cake --target=Pack` on that commit. It builds and tests first, and it fails for a package whose newest
-   section of release notes is longer than nuget.org accepts.
+2. Run `dotnet cake --target=Pack` on that commit. It builds and tests first. It fails for a package whose newest
+   section of release notes is longer than nuget.org accepts, for any warning from the pack, and for a package with a
+   stable version that depends on a prerelease.
 3. For each tag, run `dotnet cake --target=Verify-Release-Order --exclusive --tag=<tag>`. It fails for a tag that names
    no package, and for a package that compiles against a package here whose folder changed after that package's last
    tag, and it lists the packages to release first, in order. It does not see a change outside the folders of the
