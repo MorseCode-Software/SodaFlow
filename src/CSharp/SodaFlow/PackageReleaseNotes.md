@@ -4,11 +4,15 @@ Requires SodaFlow.Core 6.x and SodaFlow.Functional 4.x, which ship in the same r
 
 Changed: each public member throws ArgumentNullException at the call when a reference argument that must not be null is
 null, and the exception names that argument. Before, some members threw NullReferenceException from inside SodaFlow, and
-others kept the null and failed later, often at the first firing and in the transaction of whatever code sent, which
-then failed. One of the later failures lasted past one transaction: after Transaction.OnStart(null), each later
-transaction in the process threw. Listener.Append with a null listener gave a listener that skipped the null, and it now
-throws too. Code that gives no null argument runs as before. Code that gives one now gets ArgumentNullException at the
-call. A value of a type parameter, such as the value of Send or the initial value of Hold, can still be null.
+others kept the null. Some of those failed later, often at the first firing and in the transaction of whatever code
+sent, which then failed. One of the later failures lasted past one transaction: after Transaction.OnStart(null), each
+later transaction in the process threw. Other calls ran correctly as long as SodaFlow never needed the null: Merge with
+a null function when the two streams never fire in the same transaction, a stream sink with a null coalesce and at most
+one send in each transaction, Transaction.Post with a null onFailure when the action completes, a SecondsTimerSystem
+with a null handleException when no callback throws, AsStream and AsCell of a null sink, which gave null, and
+Listener.Append with a null listener, which skipped it. Those calls now throw too. Code that gives no null argument runs
+as before. Code that gives one now gets ArgumentNullException at the call. A value of a type parameter, such as the
+value of Send or the initial value of Hold, can still be null.
 
 Changed: a list of cells, streams, behaviors, or listeners that contains null throws ArgumentException at the call. The
 exception names the argument and the index of the null. This covers the list forms of Lift for cells and behaviors,
