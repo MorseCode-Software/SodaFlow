@@ -25,8 +25,7 @@ internal static class BehaviorInternal
 /// <typeparam name="T">The type of values in the behavior.</typeparam>
 [PublicAPI]
 // ReSharper disable once InheritdocConsiderUsage - The type documents itself, and IBehavior<T> adds nothing to it.
-public class Behavior<T> : ISampleSource<T>, ILastAction, IStreamAction<T>, ISampleAction, IDerivedInput, IBehavior<T>,
-    IUpcastBehavior
+public class Behavior<T> : ISampleSource<T>, ILastAction, IStreamAction<T>, ISampleAction, IDerivedInput, IBehavior<T>
 {
     // A constant behavior and a derived behavior have no stream until a caller asks for the
     // updates. Most of them are only sampled or lifted. Updates makes the stream in the
@@ -521,9 +520,9 @@ public class Behavior<T> : ISampleSource<T>, ILastAction, IStreamAction<T>, ISam
             state: (Self: this, F: f));
 
     // IBehavior<TBase> lets a caller give this behavior only if TBase is a base type of T.
-    // An upcast to the type itself gives this behavior, and makes no map.
-    Behavior<TBase> IUpcastBehavior.UpcastBehavior<TBase>() =>
-        this as Behavior<TBase> ?? this.MapImpl(UpcastInternal.As<T, TBase>);
+    // Widen to the type itself gives this behavior, and makes no map.
+    Behavior<TBase> IBehavior<T>.WidenBehavior<TBase>() =>
+        this as Behavior<TBase> ?? this.MapImpl(WidenInternal.As<T, TBase>);
 
     private Behavior<TResult> Map<TResult>(TransactionInternal trans, Func<T, TResult> f) =>
         new(trans: trans, derivation: MapDerivation<T, TResult>.Create(trans: trans, source: this, f: f));

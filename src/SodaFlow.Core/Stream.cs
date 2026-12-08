@@ -51,7 +51,7 @@ internal static class StreamInternal
 /// <typeparam name="T">The type of values fired by the stream.</typeparam>
 [PublicAPI]
 // ReSharper disable once InheritdocConsiderUsage - The type documents itself, and IStream<T> adds nothing to it.
-public class Stream<T> : ILastAction, IStream<T>, IUpcastStream
+public class Stream<T> : ILastAction, IStream<T>
 {
     internal readonly IKeepListenersAlive KeepListenersAlive;
     internal readonly StreamNode<T> Node;
@@ -438,9 +438,9 @@ public class Stream<T> : ILastAction, IStream<T>, IUpcastStream
     internal Stream<TResult> MapToImpl<TResult>(TResult value) => this.MapImpl(_ => value);
 
     // IStream<TBase> lets a caller give this stream only if TBase is a base type of T.
-    // An upcast to the type itself gives this stream, and makes no map.
-    Stream<TBase> IUpcastStream.UpcastStream<TBase>() =>
-        this as Stream<TBase> ?? this.MapImpl(UpcastInternal.As<T, TBase>);
+    // Widen to the type itself gives this stream, and makes no map.
+    Stream<TBase> IStream<T>.WidenStream<TBase>() =>
+        this as Stream<TBase> ?? this.MapImpl(WidenInternal.As<T, TBase>);
 
     internal Cell<T> HoldImpl(T initialValue) => new(stream: this, initialValue: initialValue);
 

@@ -2,18 +2,13 @@
 
 Requires SodaFlow.Core 6.x and SodaFlow.Functional 4.x, which ship in the same release.
 
-New: Upcast gives a cell, a stream, or a behavior as one of a base type of its values. For example,
-cell.Upcast<IReadOnlyList<IRow>>() on a Cell<List<Row>> gives a Cell<IReadOnlyList<IRow>>. It replaces a Map whose
-function only converts a value to its base type, and the compiler checks that the type is a base type. It works only for
-values of a reference type, because .NET has covariance only for those. To a base type, it is a map, so it costs what a
-map costs. To the type itself, it gives the same object and costs nothing. A null argument throws ArgumentNullException.
-The loop analyzers read an upcast as they read a map: a read of an upcast of a placeholder before the loop closes is
-SF1001, and a loop closed with one is SF1002.
-
-Changed: with SodaFlow.Functional in scope, Upcast<object>() on a cell gave the same cell, typed as object, from the
-Upcast<T> of SodaFlow.Functional. For a cell of values of a reference type, it now gives a new Cell<object> from the new
-Upcast, because that overload is more specific. The same is true for a stream and a behavior. Code that stores the
-result as an object still compiles, but the object is a new cell. For values of a value type, nothing changes.
+New: Widen gives a cell, a stream, or a behavior as one of a base type of its values. It is the covariant upcast. For
+example, cell.Widen<IReadOnlyList<IRow>>() on a Cell<List<Row>> gives a Cell<IReadOnlyList<IRow>>. It replaces a Map
+whose function only converts a value to its base type, and the compiler checks that the type is a base type. It works
+only for values of a reference type, because .NET has covariance only for those. To a base type, it is a map, so it
+costs what a map costs. To the type itself, it gives the same object and costs nothing. A null argument throws
+ArgumentNullException. The loop analyzers read Widen as they read a map: a read of Widen of a placeholder before the loop
+closes is SF1001, and a loop closed with one is SF1002.
 
 6.0.0
 

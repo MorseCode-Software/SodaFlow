@@ -69,7 +69,7 @@
         <Compile Include="TimerTests.cs"/>
         <Compile Include="TransactionTests.cs"/>
         <Compile Include="UnitExtensionMethodsTests.cs"/>
-        <Compile Include="UpcastTests.cs"/>
+        <Compile Include="WidenTests.cs"/>
         <Compile Include="WrapperInliningTests.cs"/>
     </ItemGroup>
 

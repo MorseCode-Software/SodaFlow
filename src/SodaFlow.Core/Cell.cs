@@ -33,7 +33,7 @@ internal static class CellInternal
 /// <typeparam name="T">The type of the value.</typeparam>
 [PublicAPI]
 // ReSharper disable once InheritdocConsiderUsage - The type documents itself.
-public class Cell<T> : Behavior<T>, ICell<T>, IUpcastCell
+public class Cell<T> : Behavior<T>, ICell<T>
 {
     // SodaFlow builds this on first use and does not hold it in a Lazy. A Lazy and its
     // necessary closure are three objects for each cell. SodaFlow makes a cell for each Hold,
@@ -103,9 +103,9 @@ public class Cell<T> : Behavior<T>, ICell<T>, IUpcastCell
             state: (Self: this, F: f));
 
     // ICell<TBase> lets a caller give this cell only if TBase is a base type of T.
-    // An upcast to the type itself gives this cell, and makes no map.
-    Cell<TBase> IUpcastCell.UpcastCell<TBase>() =>
-        this as Cell<TBase> ?? this.MapImpl(UpcastInternal.As<T, TBase>);
+    // Widen to the type itself gives this cell, and makes no map.
+    Cell<TBase> ICell<T>.WidenCell<TBase>() =>
+        this as Cell<TBase> ?? this.MapImpl(WidenInternal.As<T, TBase>);
 
     internal Cell<TResult> LiftImpl<T2, TResult>(
         Cell<T2> b2,

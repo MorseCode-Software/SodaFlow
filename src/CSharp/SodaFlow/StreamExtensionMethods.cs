@@ -212,18 +212,15 @@ public static class StreamExtensionMethods
     ///     <typeparamref name="TBase" />.
     /// </returns>
     /// <exception cref="ArgumentNullException"><paramref name="stream" /> is null.</exception>
-    /// <exception cref="ArgumentException">
-    ///     <paramref name="stream" /> is not a <see cref="Stream{T}" /> of SodaFlow.
-    /// </exception>
     /// <remarks>
-    ///     An upcast to a base type costs what a map costs, because it is a map.
-    ///     An upcast to the type itself gives the same object, and costs nothing.
+    ///     Widen to a base type costs what a map costs, because it is a map.
+    ///     Widen to the type itself gives the same object, and costs nothing.
     /// </remarks>
-    public static Stream<TBase> Upcast<TBase>(this IStream<TBase> stream)
+    public static Stream<TBase> Widen<TBase>(this IStream<TBase> stream)
     {
         ThrowHelper.ThrowIfNull(argument: stream, paramName: nameof(stream));
 
-        return stream.UpcastImpl();
+        return stream.WidenImpl();
     }
 
     /// <summary>

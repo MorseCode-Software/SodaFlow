@@ -87,7 +87,7 @@ internal sealed partial class LoopStateEvaluator
     }
 
     // The value that a read in the transaction gives for an operator of a hold of the block. A map,
-    // an upcast, a lift, and a calm cell compute their first value from the value of the input, at
+    // Widen, a lift, and a calm cell compute their first value from the value of the input, at
     // the first read. A cell as a cell is its receiver. A bindable reads its cell, and a constant
     // of a lazy sample forces the sample at the read. A switch takes the sent cell at the end of
     // the transaction, thus it is not such an operator. Null for each other cell.
@@ -97,7 +97,7 @@ internal sealed partial class LoopStateEvaluator
             {
                 Expression: MemberAccessExpressionSyntax
                 {
-                    Name.Identifier.ValueText: "Map" or "Upcast" or "Calm" or "AsCell" or "AsBehavior" or "Lift"
+                    Name.Identifier.ValueText: "Map" or "Widen" or "Calm" or "AsCell" or "AsBehavior" or "Lift"
                     or "ConstantLazy" or "CreateOneWay" or "CreateTwoWay"
                 }
             } call

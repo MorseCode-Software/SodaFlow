@@ -122,18 +122,15 @@ public static class BehaviorExtensionMethods
     ///     <typeparamref name="TBase" />.
     /// </returns>
     /// <exception cref="ArgumentNullException"><paramref name="behavior" /> is null.</exception>
-    /// <exception cref="ArgumentException">
-    ///     <paramref name="behavior" /> is not a <see cref="Behavior{T}" /> of SodaFlow.
-    /// </exception>
     /// <remarks>
-    ///     An upcast to a base type costs what a map costs, because it is a map.
-    ///     An upcast to the type itself gives the same object, and costs nothing.
+    ///     Widen to a base type costs what a map costs, because it is a map.
+    ///     Widen to the type itself gives the same object, and costs nothing.
     /// </remarks>
-    public static Behavior<TBase> Upcast<TBase>(this IBehavior<TBase> behavior)
+    public static Behavior<TBase> Widen<TBase>(this IBehavior<TBase> behavior)
     {
         ThrowHelper.ThrowIfNull(argument: behavior, paramName: nameof(behavior));
 
-        return behavior.UpcastImpl();
+        return behavior.WidenImpl();
     }
 
     /// <summary>

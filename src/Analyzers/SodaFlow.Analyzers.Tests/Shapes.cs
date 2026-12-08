@@ -75,25 +75,25 @@ public static class Shapes
     public static Cell<int> CalmSample() =>
         Cell.Loop<int>().WithoutCaptures(l => { int x = l.Calm().Sample(); return S.Hold(x); });
 
-    // S15824. Read through Upcast. An upcast is a map, thus the read is as in S2.
-    public static Cell<string> UpcastSample() =>
-        Cell.Loop<string>().WithoutCaptures(l => { object x = l.Upcast<object>().Sample(); return Cell.Constant(x.ToString() ?? ""); });
+    // S15824. Read through Widen. Widen is a map, thus the read is as in S2.
+    public static Cell<string> WidenSample() =>
+        Cell.Loop<string>().WithoutCaptures(l => { object x = l.Widen<object>().Sample(); return Cell.Constant(x.ToString() ?? ""); });
 
-    // S15825. Read through Upcast of a behavior.
-    public static Behavior<string> BehaviorUpcastSample() =>
-        Behavior.Loop<string>().WithoutCaptures(l => { object x = l.Upcast<object>().Sample(); return Behavior.Constant(x.ToString() ?? ""); });
+    // S15825. Read through Widen of a behavior.
+    public static Behavior<string> BehaviorWidenSample() =>
+        Behavior.Loop<string>().WithoutCaptures(l => { object x = l.Widen<object>().Sample(); return Behavior.Constant(x.ToString() ?? ""); });
 
-    // S15826. Close with an upcast of the placeholder.
-    public static Cell<object> CloseWithUpcast() =>
-        Cell.Loop<object>().WithoutCaptures(l => l.Upcast<object>());
+    // S15826. Close with Widen of the placeholder.
+    public static Cell<object> CloseWithWiden() =>
+        Cell.Loop<object>().WithoutCaptures(l => l.Widen<object>());
 
-    // S15827. Read through Upcast of a cell that is not from the loop. The read is safe.
-    public static Cell<string> UpcastOfAPlainCellSample() =>
-        Cell.Loop<string>().WithoutCaptures(_ => { object x = Cell.Constant("a").Upcast<object>().Sample(); return Cell.Constant(x.ToString() ?? ""); });
+    // S15827. Read through Widen of a cell that is not from the loop. The read is safe.
+    public static Cell<string> WidenOfAPlainCellSample() =>
+        Cell.Loop<string>().WithoutCaptures(_ => { object x = Cell.Constant("a").Widen<object>().Sample(); return Cell.Constant(x.ToString() ?? ""); });
 
-    // S15828. The block sends a linked cell into the sink of its hold, and then samples Upcast of the hold. Upcast gives the value of the hold, which is the initial value. Thus, a close with it is not a cycle. This is S3944 with Upcast in place of Calm.
-    public static Cell<int> UpcastOfAHoldOfTheBlockSampledAfterASend() =>
-        Cell.Loop<int>().WithoutCaptures(l => { StreamSink<Cell<int>> s = Stream.CreateSink<Cell<int>>(); Cell<Cell<int>> h = s.Hold(Plain); s.Send(l.Map(v => v)); return h.Upcast<Cell<int>>().Sample(); });
+    // S15828. The block sends a linked cell into the sink of its hold, and then samples Widen of the hold. Widen gives the value of the hold, which is the initial value. Thus, a close with it is not a cycle. This is S3944 with Widen in place of Calm.
+    public static Cell<int> WidenOfAHoldOfTheBlockSampledAfterASend() =>
+        Cell.Loop<int>().WithoutCaptures(l => { StreamSink<Cell<int>> s = Stream.CreateSink<Cell<int>>(); Cell<Cell<int>> h = s.Hold(Plain); s.Send(l.Map(v => v)); return h.Widen<Cell<int>>().Sample(); });
 
     // S5. Read through SwitchC on a looped cell of cells.
     public static Cell<Cell<int>> SwitchCSample() =>
