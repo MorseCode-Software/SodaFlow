@@ -43,7 +43,7 @@ public sealed class BindableValueConcurrencyTests
     {
         CellSink<int> c = Cell.CreateSink(0);
 
-        using IOneWayBindableValue<int> b = c.ToOneWayImpl(scheduler: BindingScheduler.Immediate);
+        using IOneWayBindableValue<int> b = c.ToOneWayImpl(scheduler: BindingScheduler.Immediate).Linked();
 
         List<int> observed = [];
 
@@ -66,7 +66,7 @@ public sealed class BindableValueConcurrencyTests
     {
         CellSink<int> c = Cell.CreateSink(0);
 
-        ITwoWayBindableValue<int> b = c.ToTwoWayImpl(scheduler: BindingScheduler.Immediate);
+        ITwoWayBindableValue<int> b = c.ToTwoWayImpl(scheduler: BindingScheduler.Immediate).Linked();
 
         // This uses a TaskCompletionSource and not an event, because no object here needs a call
         // to Dispose. Thus, the threads below capture no object with a life shorter than their
@@ -129,7 +129,7 @@ public sealed class BindableValueConcurrencyTests
         QueueingScheduler scheduler = new();
         CellSink<int> c = Cell.CreateSink(0);
 
-        using ITwoWayBindableValue<int> b = c.ToTwoWayImpl(scheduler: scheduler);
+        using ITwoWayBindableValue<int> b = c.ToTwoWayImpl(scheduler: scheduler).Linked();
 
         List<int> observed = [];
 
@@ -167,7 +167,7 @@ public sealed class BindableValueConcurrencyTests
         Cell<string> upperCased = edits.Map(static v => v.ToUpperInvariant()).Hold(string.Empty);
 
         using ITwoWayBindableValue<string> b =
-            upperCased.ToTwoWayImpl(editsStreamSink: edits, scheduler: scheduler);
+            upperCased.ToTwoWayImpl(editsStreamSink: edits, scheduler: scheduler).Linked();
 
         List<string> observed = [];
 
@@ -243,7 +243,7 @@ public sealed class BindableValueConcurrencyTests
         using IOneWayBindableValue<int> b =
             Transaction.Run(() =>
             {
-                IOneWayBindableValue<int> created = c.ToOneWayImpl(scheduler: BindingScheduler.Immediate);
+                IOneWayBindableValue<int> created = c.ToOneWayImpl(scheduler: BindingScheduler.Immediate).Linked();
 
                 c.Send(5);
 
@@ -263,7 +263,7 @@ public sealed class BindableValueConcurrencyTests
         using ITwoWayBindableValue<int> b =
             Transaction.Run(() =>
             {
-                ITwoWayBindableValue<int> created = c.ToTwoWayImpl(scheduler: BindingScheduler.Immediate);
+                ITwoWayBindableValue<int> created = c.ToTwoWayImpl(scheduler: BindingScheduler.Immediate).Linked();
 
                 c.Send(5);
 
@@ -286,7 +286,7 @@ public sealed class BindableValueConcurrencyTests
             {
                 IBindableAction<int> created =
                     Stream.CreateSink<int>()
-                        .ToBindableActionImpl(isEnabledCell: enabled, scheduler: BindingScheduler.Immediate);
+                        .ToBindableActionImpl(isEnabledCell: enabled, scheduler: BindingScheduler.Immediate).LinkedCommand();
 
                 enabled.Send(true);
 
@@ -308,7 +308,7 @@ public sealed class BindableValueConcurrencyTests
             {
                 IBindableAction<int> created =
                     Stream.CreateSink<int>()
-                        .ToBindableActionImpl(isEnabledCell: enabled, scheduler: BindingScheduler.Immediate);
+                        .ToBindableActionImpl(isEnabledCell: enabled, scheduler: BindingScheduler.Immediate).LinkedCommand();
 
                 enabled.Send(false);
 
@@ -520,7 +520,7 @@ public sealed class BindableValueConcurrencyTests
         QueueingScheduler scheduler = new();
         CellSink<string> c = Cell.CreateSink("sampled");
 
-        using IOneWayBindableValue<string> b = c.ToOneWayImpl(scheduler: scheduler);
+        using IOneWayBindableValue<string> b = c.ToOneWayImpl(scheduler: scheduler).Linked();
 
         c.Send("updated");
         _ = scheduler.RunAll();
@@ -534,7 +534,7 @@ public sealed class BindableValueConcurrencyTests
         QueueingScheduler scheduler = new();
         CellSink<string> c = Cell.CreateSink("sampled");
 
-        using ITwoWayBindableValue<string> b = c.ToTwoWayImpl(scheduler: scheduler);
+        using ITwoWayBindableValue<string> b = c.ToTwoWayImpl(scheduler: scheduler).Linked();
 
         c.Send("updated");
         _ = scheduler.RunAll();
@@ -550,7 +550,7 @@ public sealed class BindableValueConcurrencyTests
         QueueingScheduler scheduler = new();
         CellSink<string> c = Cell.CreateSink("sampled");
 
-        using ITwoWayBindableValue<string> b = c.ToTwoWayImpl(scheduler: scheduler);
+        using ITwoWayBindableValue<string> b = c.ToTwoWayImpl(scheduler: scheduler).Linked();
 
         c.Send("updated");
 
@@ -676,7 +676,7 @@ public sealed class BindableValueConcurrencyTests
         (IOneWayBindableValue<int> b, Thread reader, bool readerBlocked) =
             Transaction.Run(() =>
             {
-                IOneWayBindableValue<int> created = c.ToOneWayImpl(scheduler: scheduler);
+                IOneWayBindableValue<int> created = c.ToOneWayImpl(scheduler: scheduler).Linked();
 
                 Thread thread = new(() => read.Value = created.Value) { IsBackground = true };
                 thread.Start();
@@ -810,7 +810,7 @@ public sealed class BindableValueConcurrencyTests
     {
         CellSink<int> c = Cell.CreateSink(0);
 
-        using IOneWayBindableValue<int> b = c.ToOneWayImpl(scheduler: AffineScheduler());
+        using IOneWayBindableValue<int> b = c.ToOneWayImpl(scheduler: AffineScheduler()).Linked();
 
         await Assert.That(b.Value)
             .IsEqualTo(0)
@@ -828,7 +828,7 @@ public sealed class BindableValueConcurrencyTests
     {
         CellSink<int> c = Cell.CreateSink(0);
 
-        using ITwoWayBindableValue<int> b = c.ToTwoWayImpl(scheduler: AffineScheduler());
+        using ITwoWayBindableValue<int> b = c.ToTwoWayImpl(scheduler: AffineScheduler()).Linked();
 
         await Assert.That(b.Value)
             .IsEqualTo(0)
@@ -846,7 +846,7 @@ public sealed class BindableValueConcurrencyTests
     {
         CellSink<int> c = Cell.CreateSink(0);
 
-        using ITwoWayBindableValue<int> b = c.ToTwoWayImpl(scheduler: AffineScheduler());
+        using ITwoWayBindableValue<int> b = c.ToTwoWayImpl(scheduler: AffineScheduler()).Linked();
 
         Exception? caught = CaughtOffTheBindingThread(state: b, body: static target => target.Value = 5);
 
@@ -866,7 +866,7 @@ public sealed class BindableValueConcurrencyTests
         StreamSink<string> edits = Stream.CreateSink<string>();
         Cell<string> accepted = edits.Map(v => v == "refused" ? throw defect : v).Hold("kept");
 
-        using ITwoWayBindableValue<string> b = accepted.ToTwoWayImpl(editsStreamSink: edits, scheduler: scheduler);
+        using ITwoWayBindableValue<string> b = accepted.ToTwoWayImpl(editsStreamSink: edits, scheduler: scheduler).Linked();
 
         List<string> observed = [];
 
@@ -910,7 +910,7 @@ public sealed class BindableValueConcurrencyTests
             {
                 failures.Add(failure);
                 events.Add("failure of " + failure.Value);
-            });
+            }).Linked();
 
         using IDisposable _ = b.ListenForValueChanges(v => events.Add("value " + v));
 
@@ -949,7 +949,7 @@ public sealed class BindableValueConcurrencyTests
         using ITwoWayBindableValue<string> b = accepted.ToTwoWayImpl(
             editsStreamSink: edits,
             scheduler: scheduler,
-            handleWriteFailure: _ => throw fromHandler);
+            handleWriteFailure: _ => throw fromHandler).Linked();
 
         b.Value = "refused";
 
@@ -973,7 +973,7 @@ public sealed class BindableValueConcurrencyTests
         using ITwoWayBindableValue<string> b = accepted.ToTwoWayImpl(
             editsStreamSink: edits,
             scheduler: scheduler,
-            handleWriteFailure: failures.Add);
+            handleWriteFailure: failures.Add).Linked();
 
         // The lambda runs immediately in RunVoid, thus it cannot have a longer life than the
         // using block.
@@ -1004,7 +1004,7 @@ public sealed class BindableValueConcurrencyTests
         StreamSink<string> edits = Stream.CreateSink<string>();
         Cell<string> accepted = edits.Map(v => v == "refused" ? throw defect : v).Hold("kept");
 
-        using ITwoWayBindableValue<string> b = accepted.ToTwoWayImpl(editsStreamSink: edits, scheduler: scheduler);
+        using ITwoWayBindableValue<string> b = accepted.ToTwoWayImpl(editsStreamSink: edits, scheduler: scheduler).Linked();
 
         // The lambda runs immediately in RunVoid, thus it cannot have a longer life than the
         // using block.
@@ -1032,7 +1032,7 @@ public sealed class BindableValueConcurrencyTests
         CellSink<int> c = Cell.CreateSink(0);
         CellSink<int> other = Cell.CreateSink(0);
 
-        using ITwoWayBindableValue<int> b = c.ToTwoWayImpl(scheduler: scheduler);
+        using ITwoWayBindableValue<int> b = c.ToTwoWayImpl(scheduler: scheduler).Linked();
 
         _ = b.Value;
 
@@ -1072,7 +1072,7 @@ public sealed class BindableValueConcurrencyTests
     {
         CellSink<int> c = Cell.CreateSink(0);
 
-        using ITwoWayBindableValue<int> b = c.ToTwoWayImpl(scheduler: BindingScheduler.Immediate);
+        using ITwoWayBindableValue<int> b = c.ToTwoWayImpl(scheduler: BindingScheduler.Immediate).Linked();
 
         Exception? caught = CaughtOffTheBindingThread(state: b, body: static target => target.Value = 5);
 
@@ -1089,7 +1089,7 @@ public sealed class BindableValueConcurrencyTests
         QueueingScheduler scheduler = new();
         CellSink<int> c = Cell.CreateSink(0);
 
-        using ITwoWayBindableValue<int> b = c.ToTwoWayImpl(scheduler: scheduler);
+        using ITwoWayBindableValue<int> b = c.ToTwoWayImpl(scheduler: scheduler).Linked();
 
         List<int> observed = [];
 
@@ -1121,7 +1121,7 @@ public sealed class BindableValueConcurrencyTests
         QueueingScheduler scheduler = new();
         CellSink<int> c = Cell.CreateSink(0);
 
-        using IOneWayBindableValue<int> b = c.ToOneWayImpl(scheduler: scheduler);
+        using IOneWayBindableValue<int> b = c.ToOneWayImpl(scheduler: scheduler).Linked();
 
         List<int> observed = [];
 
@@ -1152,7 +1152,7 @@ public sealed class BindableValueConcurrencyTests
         QueueingScheduler scheduler = new();
         CellSink<int> c = Cell.CreateSink(0);
 
-        using IOneWayBindableValue<int> b = c.ToOneWayImpl(scheduler: scheduler);
+        using IOneWayBindableValue<int> b = c.ToOneWayImpl(scheduler: scheduler).Linked();
 
         List<int> observed = [];
 
@@ -1194,7 +1194,7 @@ public sealed class BindableValueConcurrencyTests
         QueueingScheduler scheduler = new();
         CellSink<int> c = Cell.CreateSink(0);
 
-        using IOneWayBindableValue<int> b = c.ToOneWayImpl(scheduler: scheduler);
+        using IOneWayBindableValue<int> b = c.ToOneWayImpl(scheduler: scheduler).Linked();
 
         List<int> observed = [];
 
@@ -1237,7 +1237,7 @@ public sealed class BindableValueConcurrencyTests
         QueueingScheduler scheduler = new();
         CellSink<int> c = Cell.CreateSink(0);
 
-        using ITwoWayBindableValue<int> b = c.ToTwoWayImpl(scheduler: scheduler);
+        using ITwoWayBindableValue<int> b = c.ToTwoWayImpl(scheduler: scheduler).Linked();
 
         List<int> observed = [];
 
@@ -1281,7 +1281,7 @@ public sealed class BindableValueConcurrencyTests
         QueueingScheduler scheduler = new();
         CellSink<int> c = Cell.CreateSink(0);
 
-        using IOneWayBindableValue<int> b = c.ToOneWayImpl(scheduler: scheduler);
+        using IOneWayBindableValue<int> b = c.ToOneWayImpl(scheduler: scheduler).Linked();
 
         List<int> observed = [];
 
@@ -1331,7 +1331,7 @@ public sealed class BindableValueConcurrencyTests
         QueueingScheduler scheduler = new();
         CellSink<int> c = Cell.CreateSink(0);
 
-        using ITwoWayBindableValue<int> b = c.ToTwoWayImpl(scheduler: scheduler);
+        using ITwoWayBindableValue<int> b = c.ToTwoWayImpl(scheduler: scheduler).Linked();
 
         List<int> observed = [];
 
@@ -1392,7 +1392,7 @@ public sealed class BindableValueConcurrencyTests
         DroppingScheduler scheduler = new();
         CellSink<int> c = Cell.CreateSink(0);
 
-        using ITwoWayBindableValue<int> b = c.ToTwoWayImpl(scheduler: scheduler);
+        using ITwoWayBindableValue<int> b = c.ToTwoWayImpl(scheduler: scheduler).Linked();
 
         _ = b.Value;
 
@@ -1433,7 +1433,7 @@ public sealed class BindableValueConcurrencyTests
         DroppingScheduler scheduler = new();
         CellSink<int> c = Cell.CreateSink(0);
 
-        using IOneWayBindableValue<int> b = c.ToOneWayImpl(scheduler: scheduler);
+        using IOneWayBindableValue<int> b = c.ToOneWayImpl(scheduler: scheduler).Linked();
 
         _ = b.Value;
 
@@ -1466,7 +1466,7 @@ public sealed class BindableValueConcurrencyTests
         QueueingScheduler scheduler = new();
         CellSink<int> c = Cell.CreateSink(0);
 
-        using IOneWayBindableValue<int> b = c.ToOneWayImpl(scheduler: scheduler);
+        using IOneWayBindableValue<int> b = c.ToOneWayImpl(scheduler: scheduler).Linked();
 
         List<int> observed = [];
 
@@ -1511,7 +1511,7 @@ public sealed class BindableValueConcurrencyTests
         QueueingScheduler scheduler = new();
         CellSink<int> c = Cell.CreateSink(0);
 
-        using ITwoWayBindableValue<int> b = c.ToTwoWayImpl(scheduler: scheduler);
+        using ITwoWayBindableValue<int> b = c.ToTwoWayImpl(scheduler: scheduler).Linked();
 
         List<int> observed = [];
 

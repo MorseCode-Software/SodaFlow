@@ -21,10 +21,10 @@ namespace SodaFlow.Bindable.ObjectModel.Tests;
 public sealed class BindableValueTests
 {
     private static IOneWayBindableValue<T> OneWay<T>(Cell<T> cell) =>
-        cell.ToOneWayImpl(scheduler: BindingScheduler.Immediate);
+        cell.ToOneWayImpl(scheduler: BindingScheduler.Immediate).Linked();
 
     private static ITwoWayBindableValue<T> TwoWay<T>(CellSink<T> sink) =>
-        sink.ToTwoWayImpl(scheduler: BindingScheduler.Immediate);
+        sink.ToTwoWayImpl(scheduler: BindingScheduler.Immediate).Linked();
 
     private static List<string?> RecordNotifications(INotifyPropertyChanged source)
     {
@@ -40,7 +40,7 @@ public sealed class BindableValueTests
     public async Task OneWayShowsTheCommittedValueAfterATransactionThatFails()
     {
         CellSink<int> cell = Cell.CreateSink(1);
-        IOneWayBindableValue<int> oneWay = cell.ToOneWayImpl(scheduler: BindingScheduler.Immediate);
+        IOneWayBindableValue<int> oneWay = cell.ToOneWayImpl(scheduler: BindingScheduler.Immediate).Linked();
         int initial = oneWay.Value;
         int notifications = 0;
         oneWay.PropertyChanged += (_, _) => notifications++;
@@ -207,7 +207,7 @@ public sealed class BindableValueTests
         await Assert.That(() =>
                 Transaction.RunVoid(() =>
                 {
-                    oneWay = cell.ToOneWayImpl(scheduler: BindingScheduler.Immediate);
+                    oneWay = cell.ToOneWayImpl(scheduler: BindingScheduler.Immediate).Linked();
                     cell.Send(5);
 
                     Stream.Never<int>()
@@ -395,7 +395,7 @@ public sealed class BindableValueTests
         CellSink<string> c = Cell.CreateSink("abc");
 
         using ITwoWayBindableValue<string> b =
-            c.ToTwoWayImpl(scheduler: BindingScheduler.Immediate, comparer: StringComparer.OrdinalIgnoreCase);
+            c.ToTwoWayImpl(scheduler: BindingScheduler.Immediate, comparer: StringComparer.OrdinalIgnoreCase).Linked();
 
         List<string?> names = RecordNotifications(b);
 
@@ -417,7 +417,7 @@ public sealed class BindableValueTests
         Cell<string> upperCased = edits.Map(static v => v.ToUpperInvariant()).Hold(string.Empty);
 
         using ITwoWayBindableValue<string> b =
-            upperCased.ToTwoWayImpl(editsStreamSink: edits, scheduler: BindingScheduler.Immediate);
+            upperCased.ToTwoWayImpl(editsStreamSink: edits, scheduler: BindingScheduler.Immediate).Linked();
 
         List<string?> names = RecordNotifications(b);
 
@@ -443,7 +443,7 @@ public sealed class BindableValueTests
         Cell<string> accepted = edits.Map(v => v == "refused" ? throw defect : v).Hold("kept");
 
         using ITwoWayBindableValue<string> b =
-            accepted.ToTwoWayImpl(editsStreamSink: edits, scheduler: BindingScheduler.Immediate);
+            accepted.ToTwoWayImpl(editsStreamSink: edits, scheduler: BindingScheduler.Immediate).Linked();
 
         List<string?> names = RecordNotifications(b);
 
@@ -477,7 +477,7 @@ public sealed class BindableValueTests
         using ITwoWayBindableValue<string> b = accepted.ToTwoWayImpl(
             editsStreamSink: edits,
             scheduler: BindingScheduler.Immediate,
-            handleWriteFailure: failures.Add);
+            handleWriteFailure: failures.Add).Linked();
 
         b.Value = "refused";
 
@@ -610,7 +610,7 @@ public sealed class BindableValueTests
                 Stream.CreateSink<int>()
                     .ToBindableActionImpl(
                         isEnabledCell: enabled,
-                        scheduler: BindingScheduler.Immediate));
+                        scheduler: BindingScheduler.Immediate).LinkedCommand());
 
         await Assert.That(a.CanExecute(null)).IsTrue().Because("the sampled enablement survived the handover");
 
@@ -631,7 +631,7 @@ public sealed class BindableValueTests
         [
             OneWay(c),
             TwoWay(c),
-            edits.ToBindableActionImpl(scheduler: BindingScheduler.Immediate)
+            edits.ToBindableActionImpl(scheduler: BindingScheduler.Immediate).LinkedCommand()
         ];
 
         foreach (IBindable bindable in all)
