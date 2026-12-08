@@ -178,12 +178,19 @@ internal sealed class MergedItemStreams<TItem, TEvent>
     // The output links again. Each link went at the unlink, thus each stream of the list is new.
     void IDemandOwner.Relinking(TransactionInternal trans) => this.SelectFromTheList(trans);
 
-    // The unlink stopped each link through the weak view. Thus, this code forgets them.
+    // The unlink stopped each link through the weak view. Thus, this code forgets them. The switch
+    // then gets the set with no root. Otherwise, a listener that roots itself in the merge before
+    // the next list stays in the sets of the streams that left.
     void IDemandOwner.Unlinked(TransactionInternal trans)
     {
         this.current.Clear();
         this.links.Clear();
-        this.innerSets.Clear();
+
+        if (this.innerSets.Count > 0)
+        {
+            this.innerSets.Clear();
+            this.keepListenersAlive.SetInner(this.InnerSet());
+        }
     }
 
     private void EndSelection()
@@ -218,9 +225,9 @@ internal sealed class MergedItemStreams<TItem, TEvent>
 
     // Links each new stream, gives each stream that stays its new position, and stops each stream
     // that left. One dictionary holds the links, and a link that the new list reaches takes the
-    // number of that list. Thus, a list that moves its streams allocates nothing. A link that throws
-    // keeps each stream that this code did not get to, after the streams that it got to. Thus, each
-    // linked stream has one position, and none is lost.
+    // number of that list. Thus, a list that moves its streams allocates nothing. If a link throws,
+    // the catch gives each stream that this code did not get to a position after the streams that it
+    // got to. No test reaches this catch.
     private void Apply(TransactionInternal trans, List<Stream<TEvent>> streams, bool suppressEarlierFirings)
     {
         int reached = ++this.generation;
