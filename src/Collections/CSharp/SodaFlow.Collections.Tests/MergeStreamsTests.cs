@@ -12,8 +12,9 @@ namespace SodaFlow.Collections.Tests;
 
 /// <summary>
 ///     Covers <c>MappedItems.MergeStreams</c>: the streams that it follows, the
-///     stream that wins a transaction, the transaction in which a new list takes
-///     effect, and the same results as the switch of a merge.
+///     stream that wins a transaction, and the transaction in which a new list
+///     takes effect. It also checks that the merge gives the same results as the
+///     switch of a merge.
 /// </summary>
 public sealed class MergeStreamsTests
 {
@@ -277,7 +278,8 @@ public sealed class MergeStreamsTests
 
         await Assert.That(merge.IsAlive).IsFalse();
 
-        // The sinks and the rows stay alive to here, thus only the merge could go.
+        // The sinks and the rows stay alive to here. Thus, the garbage collector frees only the
+        // merge.
         sinks.For(1).Send("one");
         GC.KeepAlive(rows);
     }

@@ -128,9 +128,9 @@ internal sealed class MergedItemStreams<TItem, TEvent>
         return @out.UnsafeAttachListener(outer).UnsafeAttachListener(new LinksListener(merge));
     }
 
-    // A new list. The selector runs here, in the drain, thus a throw fails the transaction. Each new
-    // stream that is a demand node is pinned here, thus its inputs link again in the drain, and its
-    // link in the last phase links no input. See SwitchSAction.Fire.
+    // A new list. The selector runs here, in the drain, thus a throw fails the transaction. This
+    // code pins each new stream that is a demand node. Thus, its inputs link again in the drain, and
+    // its link in the last phase links no input. See SwitchSAction.Fire.
     public override void Fire(TransactionInternal trans, IReadOnlyList<TItem> value)
     {
         if (!this.selectionQueued)
