@@ -46,9 +46,12 @@ public static class Listener
     public static IListener CreateComposite(IReadOnlyList<IListener> listeners)
     {
         ThrowHelper.ThrowIfNull(argument: listeners, paramName: nameof(listeners));
-        Elements.ThrowIfAnyNull(items: listeners, paramName: nameof(listeners));
 
-        return ListenerInternal.CreateCompositeImpl(listeners);
+        // The composite gets a copy. Thus, a change to the list after the call does not change the
+        // composite, and a null cannot enter after the check.
+        IListener[] copy = [.. Elements.CheckEach(items: listeners, paramName: nameof(listeners))];
+
+        return ListenerInternal.CreateCompositeImpl(copy);
     }
 
     /// <summary>

@@ -69,9 +69,72 @@ public sealed class NullElementTests
 
     // Before, the composite kept the null, and its disposal skipped it.
     [Test]
-    public async Task CreateCompositeWithANullListenerThrowsAtTheCall() =>
+    public async Task CreateCompositeWithANullListenerThrowsAtTheCall()
+    {
         // ReSharper disable once NullableWarningSuppressionIsUsed - Testing for exception on null.
         await ThrowsFor(paramName: "listeners", call: static () => Listener.CreateComposite([Listener.Empty, null!]));
+
+        await ThrowsFor(
+            paramName: "listeners",
+            // ReSharper disable once NullableWarningSuppressionIsUsed - Testing for exception on null.
+            call: static () => Listener.CreateComposite([Listener.Empty, Listener.Empty, null!]),
+            index: 2);
+    }
+
+    // Before, OrElse and Merge of a list with only one element gave that element, thus they gave null.
+    [Test]
+    public async Task OrElseAndMergeOfAListWithOnlyANullThrowAtTheCall()
+    {
+        // ReSharper disable once NullableWarningSuppressionIsUsed - Testing for exception on null.
+        await ThrowsFor(paramName: "streams", call: static () => new Stream<int>[] { null! }.OrElse(), index: 0);
+
+        await ThrowsFor(
+            paramName: "streams",
+            // ReSharper disable once NullableWarningSuppressionIsUsed - Testing for exception on null.
+            call: static () => new Stream<int>[] { null! }.Merge(static (x, _) => x),
+            index: 0);
+    }
+
+    // The composite copies the list at the call. Before, it read the list when disposed. Thus, it
+    // stopped a listener that was added after the call.
+    [Test]
+    public async Task CreateCompositeDoesNotStopAListenerAddedAfterTheCall()
+    {
+        StreamSink<int> sink = Stream.CreateSink<int>();
+        List<int> first = [];
+        List<int> added = [];
+        List<IListener> listeners = [sink.Listen(first.Add)];
+        IListener composite = Listener.CreateComposite(listeners);
+        IListener extra = sink.Listen(added.Add);
+
+        listeners.Add(extra);
+        // ReSharper disable once NullableWarningSuppressionIsUsed - Testing a null that enters after the check.
+        listeners.Add(null!);
+        composite.Dispose();
+        sink.Send(1);
+        extra.Dispose();
+
+        await Assert.That(first).IsEmpty();
+        await Assert.That(added).IsEquivalentTo([1]);
+    }
+
+    // Before, the composite read the list when disposed. Thus, it did not stop a listener that was
+    // replaced by null after the call.
+    [Test]
+    public async Task CreateCompositeStopsAListenerReplacedByNullAfterTheCall()
+    {
+        StreamSink<int> sink = Stream.CreateSink<int>();
+        List<int> first = [];
+        List<IListener> listeners = [sink.Listen(first.Add)];
+        IListener composite = Listener.CreateComposite(listeners);
+
+        // ReSharper disable once NullableWarningSuppressionIsUsed - Testing a null that enters after the check.
+        listeners[0] = null!;
+        composite.Dispose();
+        sink.Send(1);
+
+        await Assert.That(first).IsEmpty();
+    }
 
     // The check reads a sequence while the operation copies it. Thus, the call reads the sequence
     // one time, as before.
@@ -91,12 +154,12 @@ public sealed class NullElementTests
         await Assert.That(liftReads).IsEqualTo(1);
     }
 
-    private static async Task ThrowsFor(string paramName, Func<object> call)
+    private static async Task ThrowsFor(string paramName, Func<object> call, int index = 1)
     {
         ArgumentException? e = await Assert.That(call).ThrowsExactly<ArgumentException>();
 
         await Assert.That(e?.ParamName).IsEqualTo(paramName);
-        await Assert.That(e?.Message).Contains("index 1");
+        await Assert.That(e?.Message).Contains($"index {index} ");
     }
 
     // A sequence that is not a collection, thus the operation cannot read its count.
