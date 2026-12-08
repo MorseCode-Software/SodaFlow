@@ -458,7 +458,7 @@ let filter (predicate: 'TIdentity -> 'TState -> bool) (upstream: ReactiveCollect
 
 /// <summary>
 ///     Narrows the view with a predicate that can change. Each change to the predicate tests each
-///     item of the upstream again, and reports the keys that entered and left as inserts and
+///     item of the upstream again. The view reports the keys that entered and left as inserts and
 ///     removals, not as a reset. Thus, a criteria from a keystroke needs a Calm stage above this
 ///     one.
 /// </summary>
@@ -466,8 +466,8 @@ let filter (predicate: 'TIdentity -> 'TState -> bool) (upstream: ReactiveCollect
 /// <param name="upstream">The collection or view to narrow.</param>
 /// <returns>A view with the items that the predicate accepts.</returns>
 /// <remarks>
-///     When more keys move than a list of them is worth, this stage builds again, at a cost of
-///     <c>O(m log m)</c> in the size of the upstream, and reports a reset.
+///     When more keys move than a list of them is worth, this stage builds again and reports a
+///     reset. That build costs <c>O(m log m)</c> in the size of the upstream.
 /// </remarks>
 [<MethodImpl(MethodImplOptions.NoInlining)>]
 let filterC
@@ -478,9 +478,9 @@ let filterC
 
 /// <summary>
 ///     Narrows the view with a predicate that reads criteria from a cell, such as the text of a
-///     search box or a toggle. Each change to the criteria tests each item of the upstream again,
-///     and reports the keys that entered and left as inserts and removals, not as a reset. Thus, a
-///     criteria from a keystroke needs a Calm stage above this one.
+///     search box or a toggle. Each change to the criteria tests each item of the upstream again.
+///     The view reports the keys that entered and left as inserts and removals, not as a reset.
+///     Thus, a criteria from a keystroke needs a Calm stage above this one.
 /// </summary>
 /// <param name="criteriaCell">The criteria in force.</param>
 /// <param name="predicate">True when an item is in the view, from the criteria and the item.</param>
@@ -489,8 +489,8 @@ let filterC
 /// <remarks>
 ///     This is <c>filterC</c> with the criteria apart from the function, thus the caller does not
 ///     map the cell to a function. When more keys move than a list of them is worth, this stage
-///     builds again, at a cost of <c>O(m log m)</c> in the size of the upstream, and reports a
-///     reset.
+///     builds again and reports a reset. That build costs <c>O(m log m)</c> in the size of the
+///     upstream.
 /// </remarks>
 [<MethodImpl(MethodImplOptions.NoInlining)>]
 let filterCriteriaC
@@ -566,8 +566,8 @@ let filterByIdentity (predicate: 'TIdentity -> bool) (upstream: ReactiveCollecti
     CollectionViewUtility.FilterByIdentityImpl(upstream, CellInternal.ConstantImpl(Func<_, _> predicate))
 
 /// <summary>
-///     Narrows the view with a predicate on the identity of each item that can change. Each
-///     change to the predicate tests each item of the upstream again, and reports the keys that
+///     Narrows the view with a predicate on the identity of each item that can change. Each change
+///     to the predicate tests each item of the upstream again. The view reports the keys that
 ///     entered and left as inserts and removals, not as a reset. Thus, a criteria from a keystroke
 ///     needs a Calm stage above this one.
 /// </summary>
@@ -576,8 +576,8 @@ let filterByIdentity (predicate: 'TIdentity -> bool) (upstream: ReactiveCollecti
 /// <returns>A view with the items that the predicate accepts.</returns>
 /// <remarks>
 ///     See <c>filterByIdentity</c>. A state edit still does not test the predicate. When a change
-///     to the predicate moves more keys than a list of them is worth, this stage builds again, at a
-///     cost of <c>O(m log m)</c> in the size of the upstream, and reports a reset.
+///     to the predicate moves more keys than a list of them is worth, this stage builds again and
+///     reports a reset. That build costs <c>O(m log m)</c> in the size of the upstream.
 /// </remarks>
 [<MethodImpl(MethodImplOptions.NoInlining)>]
 let filterByIdentityC
@@ -588,9 +588,9 @@ let filterByIdentityC
 
 /// <summary>
 ///     Narrows the view with a predicate on the identity of each item that reads criteria from a
-///     cell. Each change to the criteria tests each item of the upstream again, and reports the
-///     keys that entered and left as inserts and removals, not as a reset. Thus, a criteria from a
-///     keystroke needs a Calm stage above this one.
+///     cell. Each change to the criteria tests each item of the upstream again. The view reports
+///     the keys that entered and left as inserts and removals, not as a reset. Thus, a criteria
+///     from a keystroke needs a Calm stage above this one.
 /// </summary>
 /// <param name="criteriaCell">The criteria in force.</param>
 /// <param name="predicate">True when an item is in the view, from the criteria and its identity.</param>
@@ -599,8 +599,8 @@ let filterByIdentityC
 /// <remarks>
 ///     This is <c>filterByIdentityC</c> with the criteria apart from the function. A state edit
 ///     still does not test the predicate. When a change to the criteria moves more keys than a
-///     list of them is worth, this stage builds again, at a cost of <c>O(m log m)</c> in the size
-///     of the upstream, and reports a reset.
+///     list of them is worth, this stage builds again and reports a reset. That build costs
+///     <c>O(m log m)</c> in the size of the upstream.
 /// </remarks>
 [<MethodImpl(MethodImplOptions.NoInlining)>]
 let filterByIdentityCriteriaC
