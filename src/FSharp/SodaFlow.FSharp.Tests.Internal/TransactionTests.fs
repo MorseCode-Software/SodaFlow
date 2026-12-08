@@ -22,7 +22,9 @@ type ``Transaction Tests``() =
                         async {
                             Transaction.post (fun () ->
                                 re.Set() |> ignore
-                                Thread.Sleep 5000
+                                // The posted action waits for the cancel, and not for a fixed time. The
+                                // timeout only ends a test that is defective.
+                                cts.Token.WaitHandle.WaitOne(TimeSpan.FromSeconds 30.0) |> ignore
                                 cts.Token.ThrowIfCancellationRequested())
                         }
                         |> Async.StartChild
