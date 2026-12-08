@@ -5,9 +5,10 @@ IEitherOfEight. It does what MatchAsyncVoid did. The new name puts Async at the 
 and MatchNoneAsync, and puts Void after Match, as on MatchVoid.
 
 This adds a member to public interfaces. A type outside this package that implements IMaybe or one of IEitherOfTwo
-through IEitherOfEight must add MatchVoidAsync, or it no longer compiles. That is the only break. It ships in a minor
-because these interfaces exist as non-generic views of Maybe and Either, which implement the new member here. Code that
-only calls members of the interfaces compiles and runs as before.
+through IEitherOfEight must add MatchVoidAsync. Without it, its source no longer compiles, and an assembly that was
+compiled against 4.0.0 throws TypeLoadException at the first use of the type with 4.1.0. It ships in a minor because
+these interfaces exist as non-generic views of Maybe and Either, which implement the new member here. Code that only
+calls members of the interfaces compiles and runs as before, except for the warning that the next paragraph describes.
 
 Changed: MatchAsyncVoid is obsolete on each type and interface above, and the compiler gives warning CS0618 at each
 call, which a build with warnings as errors stops on. It still works: on Maybe and Either it does what MatchVoidAsync
