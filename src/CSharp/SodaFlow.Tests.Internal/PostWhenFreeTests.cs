@@ -188,7 +188,7 @@ public sealed class PostWhenFreeTests
                 {
                     failedTries++;
 
-                    // A box and not an event: a lost action can run in a later test, after this one.
+                    // A box, not an event: a lost action can run in a test after this one.
                     StrongBox<bool> ran = new();
 
                     TransactionInternal.PostWhenFree(() => Volatile.Write(location: ref ran.Value, value: true));

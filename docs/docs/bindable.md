@@ -240,16 +240,20 @@ follows its cell as this page describes.
 Attaching or detaching a handler takes no lock and waits for nothing. The first handler posts the
 link through the bindable's scheduler, so the link runs on the UI thread at a later turn of its
 message loop, and the last handler posts the unlink the same way. The link samples the cell in its
-own transaction, which it opens only when no transaction on another thread holds the lock; otherwise
-it posts itself again and lets the message loop go on, so the UI thread never waits for it. When that
-sample differs from the value the bindable last gave, the link raises the
-event, so a binding that read before it attached, or while the link waited in the queue, reads the
-value again and loses no update.
+own transaction, which it opens only when no transaction on another thread holds the lock. Otherwise
+the link returns, and the UI thread goes on with its message loop; the thread that holds the lock
+posts the link again, one time, when it releases the lock. When the sample differs from the value
+the bindable last gave, the link raises the event, so a binding that read before it attached, or
+while the link waited in the queue, reads the value again and loses no update.
+
+`BindingScheduler.Immediate` runs a post inside the call when no transaction is open, so there the
+attach runs the link. When another thread holds the lock, the attach still returns without waiting,
+and that thread runs the link, and raises the event, when it releases the lock.
 
 While the posted link waits in the queue, `Value` and `CanExecute` give the value the bindable last
-gave, or its value at construction, and wait for nothing. A bindable built inside a transaction takes
-its value at construction when that transaction closes, and a read on another thread before then
-waits for the close.
+gave, or its value at construction, and wait for nothing. A bindable built inside a transaction
+takes its value at construction when that transaction closes, and a read on another thread before
+then waits for the close.
 
 A listener must not wait for the UI thread inside a transaction, as one that calls
 `Dispatcher.Invoke` does. Any transaction that the UI thread opens, such as a command that sends or
@@ -261,17 +265,17 @@ sample waits for a transaction that is open on another thread, as a setter does,
 transaction on a background thread delays that read too. No transaction waits for the UI thread
 because of a post, since a scheduler only queues what a transaction posts. A binding engine that
 attaches a handler while it holds a lock of its own cannot deadlock with a transaction that waits
-for that lock, because the accessor waits for nothing; WPF holds the lock of its weak-event table
+for that lock, because the attach waits for nothing; WPF holds the lock of its weak-event table
 while it attaches. A read with no handler, or a set, does wait, so do not do either while holding a
 lock that a listener in a transaction can wait for. A `Value` set with no handler sends the value
 into the graph when it differs from the cell. A disposed bindable keeps the last value it gave.
 
-What this costs, measured on .NET 10: a read with a handler attached costs what it did, a few
-nanoseconds and no allocation. A read with no handler is a sample of the cell, about 50 to 60 ns and
-104 bytes, where a bindable that followed its cell from its construction answered in about 4 ns.
-Attaching the first handler and detaching the last one, a link and an unlink, cost about 0.7 to 0.8
-µs and 737 bytes together. A bindable that no binding ever uses costs about 150 to 180 ns and 528
-bytes to create and dispose, where it cost about 550 to 600 ns and 657 bytes when it linked at construction.
+What this costs, measured on .NET 10: a read with a handler attached costs a few nanoseconds and no
+allocation. A read with no handler is a sample of the cell, about 60 ns and 104 bytes. Attaching the
+first handler and detaching the last one, a link and an unlink, cost about 0.8 to 0.9 µs and
+561 bytes together through a scheduler that queues, and about 0.8 to 1 µs and 737 bytes through
+`BindingScheduler.Immediate`. A bindable that no binding ever uses costs about 150 to 200 ns and
+520 bytes to create and dispose.
 
 ## Disposal
 

@@ -2,34 +2,40 @@
 
 Requires SodaFlow.Core 6.1.0, which ships in the same release.
 
-Existing code can see a different result in two places, both usual in tests. A read of Value, or a call of CanExecute,
-with no handler attached now gives the value of the cell, and not one that the scheduler holds in its queue. And with a
-scheduler that holds its posts, the first handler links the bindable only after that queue runs: attach the handler,
-run the queue once, and then send. One rule is not new, but is now written down: a listener must not wait for the UI
-thread inside a transaction, as one that calls Dispatcher.Invoke does. Any transaction that the UI thread opens, such as
-a command that sends or a set of a two-way Value, deadlocks with it, in 5.0.0 as in this version. Post the work to the
-UI thread and do not wait for it.
+Existing code can see a different result, mostly in tests. A read of Value, or a call of CanExecute, with no handler
+attached now gives the value of the cell, and not one that the scheduler holds in its queue. And with a scheduler that
+holds its posts, the first handler links the bindable only after that queue runs: attach the handler, run the queue
+once, and then send. One rule is not new, but is now written down: a listener must not wait for the UI thread inside a
+transaction, as one that calls Dispatcher.Invoke does. Any transaction that the UI thread opens, such as a command that
+sends or a set of a two-way Value, deadlocks with it, in 5.0.0 as in this version. Post the work to the UI thread and do
+not wait for it.
 
 A bindable listens to its cell only while its event has a handler: PropertyChanged for a value, CanExecuteChanged for a
 command. Before, each bindable listened from its construction until its disposal, also when no binding used it. WPF and
 Avalonia attach one handler for each source object, and the bindings to that object share it. Thus, a bound property
 behaves as before.
 
-Attaching or removing a handler takes no lock and waits for nothing. The first handler posts the link through
-IBindingScheduler.Post, and the last handler posts the unlink. The link samples the cell in its own transaction, on the
-binding thread, and raises the event when that sample differs from the last value that the bindable gave. Thus, a
-binding that read before it attached, or while the link was in the queue, loses no update. The link opens its
-transaction only when no transaction on a different thread holds the lock. Otherwise it posts itself again and returns,
-so the binding thread goes on with its message loop and never waits for the link; with a view that only shows values,
-a listener that calls Dispatcher.Invoke no longer deadlocks at the first binding. BindingScheduler.Immediate has no
-message loop, and there the link waits for the lock, as a send does. A binding engine that
+The first handler posts the link through IBindingScheduler.Post, and the last handler posts the unlink. The link samples
+the cell in its own transaction, on the binding thread, and raises the event when that sample differs from the last
+value that the bindable gave. Thus, a binding that read before it attached, or while the link was in the queue, loses no
+update. The link opens its transaction only when no transaction on a different thread holds the lock. Otherwise the link
+returns, and the thread that holds the lock posts it again, one time, when it releases the lock. Thus, the binding
+thread goes on with its message loop and never waits for the link. With a view that only shows values, a listener that
+calls Dispatcher.Invoke no longer deadlocks at the first binding.
+
+Attaching or removing a handler takes no lock and waits for nothing, with any scheduler. Thus, a binding engine that
 attaches a handler while it holds a lock of its own cannot deadlock with a transaction that waits for that lock. WPF
-holds the lock of its weak-event table while it attaches.
+holds the lock of its weak-event table while it attaches. A scheduler that runs a post inside the call when no
+transaction is open, as BindingScheduler.Immediate does, runs the link inside the attach. When a transaction on a
+different thread holds the lock, the link returns, and that thread posts the link when it releases the lock. Thus,
+SodaFlow can now call IBindingScheduler.Post on a thread that is not the binding thread. IBindingScheduler.Post now says
+that an implementation must run the action on the binding thread. BindingScheduler.Immediate runs it on the calling
+thread.
 
 While the posted link is in the queue, Value and CanExecute give the last value that the bindable gave, or the value at
-its construction, and wait for nothing. Thus, a binding engine that reads at once after it attaches, as WPF does, does
-not wait for a transaction on a different thread. A bindable built inside a transaction takes its value at construction when that transaction
-closes, and a read on a different thread before the close waits for it.
+its construction, and wait for nothing. Thus, a binding engine that reads right after it attaches, as WPF does, does not
+wait for a transaction on a different thread. A bindable built inside a transaction takes its value at construction when
+that transaction closes, and a read on a different thread before the close waits for it.
 
 While no handler is attached, Value is read by pull: each read samples the cell. CanExecute does the same. A sample
 waits for a transaction that is open on a different thread, as a set of Value already does. A set of a two-way Value
@@ -37,11 +43,12 @@ with no handler sends the value when it is not equal to the sample of the cell. 
 that it gave.
 
 The costs, measured on .NET 10: a read with a handler costs what it did in 5.0.0, a few nanoseconds and no allocation. A
-read with no handler samples the cell, about 50 to 60 ns and 104 bytes, where 5.0.0 answered in about 4 ns. Attaching
-the first handler and removing the last, a link and an unlink, cost about 0.7 to 0.8 µs and 737 bytes together, where
-5.0.0 paid about 50 ns. A bindable that no binding uses costs about 150 to 180 ns and 528 bytes to create and dispose,
-where 5.0.0 took about 550 to 600 ns and 657 bytes; with one handler, about 0.8 µs and 1,073 bytes, where 5.0.0 took
-about 0.55 to 0.6 µs and 657 bytes.
+read with no handler samples the cell, about 60 ns and 104 bytes, where 5.0.0 answered in about 4 ns. Attaching the
+first handler and removing the last, a link and an unlink, cost about 0.8 to 0.9 µs and 561 bytes together through a
+scheduler that queues, and about 0.8 to 1 µs and 737 bytes through BindingScheduler.Immediate, where 5.0.0 paid about
+50 ns. A bindable that no binding uses costs about 150 to 200 ns and 520 bytes to create and dispose, where 5.0.0 took
+about 550 to 600 ns and 657 bytes; with one handler, through BindingScheduler.Immediate, about 0.85 to 1 µs and
+1,065 bytes, where 5.0.0 took about 0.55 to 0.6 µs and 657 bytes.
 
 5.0.0
 

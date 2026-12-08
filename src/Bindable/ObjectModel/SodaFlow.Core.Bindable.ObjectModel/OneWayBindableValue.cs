@@ -115,12 +115,12 @@ internal static partial class BindableCoreExtensionMethods
             {
                 this.Scheduler.VerifyAccess("IOneWayBindableValue<T>.Value");
 
-                // A binding engine reads at once after it attaches its handler, before the posted
-                // link runs. That read gives the last value given, or the value at the build, and
+                // A binding engine reads right after it attaches its handler, before the posted
+                // link runs. That read gives the last value given, or the value at the build. It
                 // does not wait for a transaction on a different thread. A layout pass waits for
-                // that read, and a long transaction would then hold the view. The link then raises
-                // the event when its sample differs. A disposed bindable does not follow its cell,
-                // thus it gives the same value.
+                // that read. Thus, a wait there holds the view for the full time of a long
+                // transaction. The link then raises the event when its sample differs. A disposed
+                // bindable does not follow its cell, thus it gives the same value.
                 if (this.HasHandlers || this.IsDisposed)
                 {
                     this.ResolveInitialValue();

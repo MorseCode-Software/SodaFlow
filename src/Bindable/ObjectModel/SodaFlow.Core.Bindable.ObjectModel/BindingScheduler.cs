@@ -59,6 +59,14 @@ public interface IBindingScheduler
     ///         careful.
     ///     </para>
     ///     <para>
+    ///         SodaFlow can call this method from a thread that is not the binding
+    ///         thread. A link that finds the lock held gives its post to the thread
+    ///         that holds the lock. That thread posts it when it releases the lock.
+    ///         An implementation MUST then run the action on the binding thread, not on
+    ///         the thread that calls it. <see cref="BindingScheduler.Immediate" /> has
+    ///         no binding thread, and it runs the action on the thread that calls it.
+    ///     </para>
+    ///     <para>
     ///         An implementation does not have to hold the action until the
     ///         transaction ends. A bindable value that runs its action before the
     ///         transaction ran its last actions reads its cell, and that read waits

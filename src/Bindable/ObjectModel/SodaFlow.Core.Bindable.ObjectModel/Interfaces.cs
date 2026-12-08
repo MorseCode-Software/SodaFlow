@@ -77,12 +77,16 @@ public interface IReadableBindableValue<T> : IBindable, INotifyPropertyChanged
 ///         that makes synchronization by hand unnecessary. But a transaction that
 ///         runs for a long time on a background thread delays the setter, and with
 ///         it the binding thread, for the full time that it runs. A read with no
-///         handler waits in the same way. The attach and the detach of a handler
-///         wait for nothing. The link that the first handler posts, and the unlink
-///         that the last handler posts, take the lock only when it is free, and
-///         otherwise post themselves again. A read while that link is in the queue
-///         gives the last value that the bindable gave, or the value at its
-///         construction, and waits for nothing.
+///         handler waits in the same way.
+///     </para>
+///     <para>
+///         The attach and the detach of a handler wait for nothing. The first
+///         handler posts a link, and the last handler posts an unlink. Each takes
+///         the lock only when it is free. Otherwise, the thread that holds the lock
+///         posts it again when it releases the lock. A read while the link is in
+///         the queue gives the last value that the bindable gave. Before the first
+///         link, that is the value at the construction. That read waits for
+///         nothing.
 ///     </para>
 ///     <para>
 ///         A listener must not wait for the binding thread inside a transaction, as

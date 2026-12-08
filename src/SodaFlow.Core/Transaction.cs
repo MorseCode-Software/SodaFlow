@@ -487,8 +487,8 @@ internal sealed class TransactionInternal
             result = default!;
         }
 
-        // Where the transaction did not take the lock, such as at the depth limit. This hold is then
-        // the last one, and the actions that wait for a free lock run here.
+        // The transaction did not take the lock, such as at the depth limit. This hold is then the
+        // last one, and the actions that wait for a free lock run here.
         List<Action>? whenFreeActions = ReleaseTheHoldOfTryApply();
 
         heldByTryApply = heldBefore;
