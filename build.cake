@@ -991,7 +991,11 @@ List<FilePath> ProjectReferencesOf(FilePath project) =>
         .ToList();
 
 // The last tag of a package: the highest version with its prefix, of the tags in the history of this
-// commit. With MinVerIgnoreHeight, that is the version that MinVer gives the package here.
+// commit. With MinVerIgnoreHeight, that is the version that MinVer gives the package here. MinVer reads
+// only a SemVer 2.0.0 version from a tag, thus a tag with a different version does not count.
+//
+// The order is that of CompareSemVer, and not that of git. With --sort=-v:refname, git puts
+// 4.1.0-rc.1 before 4.1.0, and the check then compares a package with its release candidate.
 string LastTag(string prefix)
 {
     var exitCode = StartProcess(
@@ -1000,8 +1004,7 @@ string LastTag(string prefix)
         {
             Arguments = new ProcessArgumentBuilder()
                 .Append("tag").Append("--merged").Append("HEAD")
-                .Append("--list").AppendQuoted(prefix + "*")
-                .Append("--sort=-v:refname"),
+                .Append("--list").AppendQuoted(prefix + "*"),
             RedirectStandardOutput = true,
         },
         out var tags);
@@ -1011,7 +1014,75 @@ string LastTag(string prefix)
         throw new Exception($"git tag failed with exit code {exitCode}.");
     }
 
-    return tags.FirstOrDefault(tag => IsTagOf(tag, prefix));
+    return tags
+        .Where(tag => IsTagOf(tag, prefix) && IsSemVer(tag.Substring(prefix.Length)))
+        .OrderByDescending(tag => tag.Substring(prefix.Length), Comparer<string>.Create(CompareSemVer))
+        .FirstOrDefault();
+}
+
+// True for a version as SemVer 2.0.0 writes it: three numbers, an optional prerelease part, and
+// optional build metadata. A number has no zero before it. This is the expression of semver.org, but it
+// uses [0-9] and not \d, and \z and not $. In .NET, \d also matches the digits of other scripts, and $
+// also matches before a newline at the end.
+bool IsSemVer(string text) =>
+    Regex.IsMatch(
+        text,
+        @"^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)"
+            + @"(?:-((?:0|[1-9][0-9]*|[0-9]*[a-zA-Z-][0-9a-zA-Z-]*)"
+            + @"(?:\.(?:0|[1-9][0-9]*|[0-9]*[a-zA-Z-][0-9a-zA-Z-]*))*))?"
+            + @"(?:\+([0-9a-zA-Z-]+(?:\.[0-9a-zA-Z-]+)*))?\z",
+        RegexOptions.CultureInvariant);
+
+// Compares two versions that IsSemVer accepts, in the order that SemVer 2.0.0 gives them. A version is
+// after each of its prereleases: 4.1.0-0.1, 4.1.0-rc.1, 4.1.0-rc.2, 4.1.0, 4.10.0. Build metadata
+// does not change the order.
+int CompareSemVer(string left, string right)
+{
+    static string WithoutMetadata(string version) => version.Split('+')[0];
+
+    static string[] NumbersOf(string version) => WithoutMetadata(version).Split('-')[0].Split('.');
+
+    static string[] LabelsOf(string version)
+    {
+        var withoutMetadata = WithoutMetadata(version);
+        return withoutMetadata.Contains('-')
+            ? withoutMetadata.Substring(withoutMetadata.IndexOf('-') + 1).Split('.')
+            : Array.Empty<string>();
+    }
+
+    static bool IsNumber(string label) => label.All(character => character >= '0' && character <= '9');
+
+    // A number has no zero before it, thus the longer number is the larger one.
+    static int CompareNumbers(string left, string right) =>
+        left.Length != right.Length ? left.Length.CompareTo(right.Length) : string.CompareOrdinal(left, right);
+
+    // A label that is a number is before a label that is not one. Two other labels are in ASCII order.
+    static int CompareLabels(string left, string right) =>
+        (IsNumber(left), IsNumber(right)) switch
+        {
+            (true, true) => CompareNumbers(left, right),
+            (true, false) => -1,
+            (false, true) => 1,
+            _ => string.CompareOrdinal(left, right),
+        };
+
+    var numbers = NumbersOf(left).Zip(NumbersOf(right), CompareNumbers).FirstOrDefault(result => result != 0);
+    if (numbers != 0)
+    {
+        return numbers;
+    }
+
+    // A version with no prerelease part is after each version with one.
+    var leftLabels = LabelsOf(left);
+    var rightLabels = LabelsOf(right);
+    if (leftLabels.Length == 0 || rightLabels.Length == 0)
+    {
+        return (leftLabels.Length == 0 ? 1 : 0) - (rightLabels.Length == 0 ? 1 : 0);
+    }
+
+    // When each label of the shorter list is the same, the longer list is the higher version.
+    var labels = leftLabels.Zip(rightLabels, CompareLabels).FirstOrDefault(result => result != 0);
+    return labels != 0 ? labels : leftLabels.Length.CompareTo(rightLabels.Length);
 }
 
 // True when a folder is different at this commit and at a tag. A Markdown file does not count: the
