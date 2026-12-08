@@ -1,0 +1,237 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using TUnit.Assertions;
+using TUnit.Assertions.Enums;
+using TUnit.Assertions.Extensions;
+using TUnit.Core;
+
+namespace SodaFlow.Bindable.ObjectModel.Tests;
+
+/// <summary>
+///     Tests the group that disposes the objects of a view model: the sequence, a
+///     second disposal, an object that comes after the disposal, and a disposal that
+///     throws.
+/// </summary>
+public sealed class DisposableGroupTests
+{
+    [Test]
+    public async Task DisposesEachObjectOneTimeInTheSequenceOfTheAdds()
+    {
+        List<string> disposed = [];
+        DisposableGroup group = new();
+
+        _ = group.Add(new Recorder(name: "first", disposed: disposed));
+        _ = group.Add(new Recorder(name: "second", disposed: disposed));
+        _ = group.Add(new Recorder(name: "third", disposed: disposed));
+
+        await Assert.That(disposed).IsEmpty();
+
+        group.Dispose();
+        group.Dispose();
+
+        await Assert.That(disposed)
+            .IsEquivalentTo(expected: ["first", "second", "third"], ordering: CollectionOrdering.Matching);
+    }
+
+    [Test]
+    public async Task AddGivesBackTheObjectThatItTakes()
+    {
+        using DisposableGroup group = new();
+        CellSink<int> cell = Cell.CreateSink(1);
+
+        IOneWayBindableValue<int> value = group.Add(cell.ToOneWayImpl(scheduler: BindingScheduler.Immediate));
+
+        await Assert.That(value.Value).IsEqualTo(1);
+
+        group.Dispose();
+        cell.Send(2);
+
+        // The disposed value stops following its cell.
+        await Assert.That(value.Value).IsEqualTo(1);
+    }
+
+    [Test]
+    public async Task AnObjectAddedAfterTheDisposalIsDisposedAtOnce()
+    {
+        List<string> disposed = [];
+        DisposableGroup group = new();
+
+        group.Dispose();
+
+        Recorder late = group.Add(new Recorder(name: "late", disposed: disposed));
+
+        await Assert.That(late.Name).IsEqualTo("late");
+        await Assert.That(disposed).IsEquivalentTo(expected: ["late"], ordering: CollectionOrdering.Matching);
+
+        group.Dispose();
+
+        await Assert.That(disposed.Count).IsEqualTo(1);
+    }
+
+    // A disposal that adds to the group runs while the group disposes. The group has let go of its
+    // list, thus the new object is disposed at once, and nothing waits.
+    [Test]
+    public async Task AnObjectThatADisposalAddsIsDisposedAtOnce()
+    {
+        List<string> disposed = [];
+        DisposableGroup group = new();
+
+        _ = group.Add(new Recorder(
+            name: "first",
+            disposed: disposed,
+            onDispose: () => group.Add(new Recorder(name: "added during the disposal", disposed: disposed))));
+
+        _ = group.Add(new Recorder(name: "second", disposed: disposed));
+
+        group.Dispose();
+
+        await Assert.That(disposed)
+            .IsEquivalentTo(
+                expected: ["first", "added during the disposal", "second"],
+                ordering: CollectionOrdering.Matching);
+    }
+
+    [Test]
+    public async Task OneThrowComesOutAfterTheOtherObjects()
+    {
+        List<string> disposed = [];
+        InvalidOperationException failure = new("first");
+        DisposableGroup group = new();
+
+        _ = group.Add(new Recorder(name: "first", disposed: disposed, onDispose: () => throw failure));
+        _ = group.Add(new Recorder(name: "second", disposed: disposed));
+
+        Exception? thrown = Catch(group.Dispose);
+
+        await Assert.That(thrown).IsSameReferenceAs(failure);
+        await Assert.That(disposed).IsEquivalentTo(expected: ["first", "second"], ordering: CollectionOrdering.Matching);
+
+        // The group is disposed, also after a throw.
+        await Assert.That(Catch(group.Dispose)).IsNull();
+    }
+
+    [Test]
+    public async Task TwoThrowsComeOutTogetherInTheSequenceOfTheObjects()
+    {
+        List<string> disposed = [];
+        InvalidOperationException first = new("first");
+        InvalidOperationException third = new("third");
+        DisposableGroup group = new();
+
+        _ = group.Add(new Recorder(name: "first", disposed: disposed, onDispose: () => throw first));
+        _ = group.Add(new Recorder(name: "second", disposed: disposed));
+        _ = group.Add(new Recorder(name: "third", disposed: disposed, onDispose: () => throw third));
+
+        Exception? thrown = Catch(group.Dispose);
+
+        await Assert.That(thrown).IsTypeOf<AggregateException>();
+
+        await Assert.That(((AggregateException)thrown!).InnerExceptions)
+            .IsEquivalentTo(expected: new Exception[] { first, third }, ordering: CollectionOrdering.Matching);
+
+        await Assert.That(disposed)
+            .IsEquivalentTo(expected: ["first", "second", "third"], ordering: CollectionOrdering.Matching);
+    }
+
+    [Test]
+    public async Task AddRefusesNull()
+    {
+        using DisposableGroup group = new();
+
+        await Assert.That(() => group.Add<IDisposable>(null!)).Throws<ArgumentNullException>();
+    }
+
+    // Threads add while a different thread disposes. Each object is disposed one time: by the group
+    // when it got into the list, or by Add when it came after the disposal.
+    [Test]
+    public async Task AnAddOnADifferentThreadFromTheDisposalDisposesEachObjectOneTime()
+    {
+        const int Threads = 4;
+        const int PerThread = 2_000;
+
+        DisposableGroup group = new();
+        Counter[] counters = [.. Enumerable.Range(start: 0, count: Threads * PerThread).Select(static _ => new Counter())];
+        using Barrier start = new(Threads + 1);
+
+        Thread[] adders =
+        [
+            .. Enumerable.Range(start: 0, count: Threads)
+                .Select(thread => new Thread(() =>
+                {
+                    // ReSharper disable once AccessToDisposedClosure - The test joins each thread before the disposal of the barrier.
+                    start.SignalAndWait();
+
+                    for (int index = thread * PerThread; index < (thread + 1) * PerThread; index++)
+                    {
+                        _ = group.Add(counters[index]);
+                    }
+                }))
+        ];
+
+        foreach (Thread adder in adders)
+        {
+            adder.Start();
+        }
+
+        start.SignalAndWait();
+        group.Dispose();
+
+        foreach (Thread adder in adders)
+        {
+            adder.Join();
+        }
+
+        await Assert.That(counters.Count(static counter => counter.Count != 1)).IsEqualTo(0);
+    }
+
+    private static Exception? Catch(Action action)
+    {
+        try
+        {
+            action();
+
+            return null;
+        }
+        catch (Exception e)
+        {
+            return e;
+        }
+    }
+
+    // A primary constructor cannot satisfy the settings of this solution here, as ActionDisposable in
+    // TestUtility says.
+    private sealed class Recorder : IDisposable
+    {
+        private readonly List<string> disposed;
+        private readonly Action? onDispose;
+
+        public Recorder(string name, List<string> disposed, Action? onDispose = null)
+        {
+            this.Name = name;
+            this.disposed = disposed;
+            this.onDispose = onDispose;
+        }
+
+        internal string Name { get; }
+
+        /// <inheritdoc />
+        public void Dispose()
+        {
+            this.disposed.Add(this.Name);
+            this.onDispose?.Invoke();
+        }
+    }
+
+    private sealed class Counter : IDisposable
+    {
+        private int count;
+
+        internal int Count => Volatile.Read(ref this.count);
+
+        /// <inheritdoc />
+        public void Dispose() => Interlocked.Increment(ref this.count);
+    }
+}

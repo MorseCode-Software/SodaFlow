@@ -40,6 +40,7 @@
         <Compile Include="BindableValueBase.cs"/>
         <Compile Include="BindableWriteFailure.cs"/>
         <Compile Include="BindingScheduler.cs"/>
+        <Compile Include="DisposableGroup.cs"/>
         <Compile Include="InitialSample.cs"/>
         <Compile Include="Interfaces.cs"/>
         <Compile Include="OneWayBindableValue.cs"/>
