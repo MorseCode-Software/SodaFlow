@@ -695,10 +695,10 @@ public sealed class FailedTransactionTests
         await Assert.That(static () =>
                 Transaction.RunVoid(static () =>
                     Cell.Loop<Stream<int>>()
+                        // ReSharper disable once ReturnValueOfPureMethodIsNotUsed - The body throws before the loop has a value.
                         .WithoutCaptures(static loop =>
                         {
-                            // ReSharper disable once ReturnValueOfPureMethodIsNotUsed - The switch is the subject of this test.
-                            loop.SwitchS();
+                            _ = loop.SwitchS();
                             throw new InvalidOperationException("body");
                         })))
             .ThrowsExactly<InvalidOperationException>()
@@ -709,10 +709,10 @@ public sealed class FailedTransactionTests
         await Assert.That(static () =>
                 Transaction.RunVoid(static () =>
                     Cell.Loop<Cell<int>>()
+                        // ReSharper disable once ReturnValueOfPureMethodIsNotUsed - The body throws before the loop has a value.
                         .WithoutCaptures(static loop =>
                         {
-                            // ReSharper disable once ReturnValueOfPureMethodIsNotUsed - The switch is the subject of this test.
-                            loop.SwitchC();
+                            _ = loop.SwitchC();
                             throw new InvalidOperationException("body");
                         })))
             .ThrowsExactly<InvalidOperationException>()
