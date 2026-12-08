@@ -3,10 +3,11 @@
 Requires SodaFlow.Bindable.ObjectModel.Core 5.x, SodaFlow 6.x, and SodaFlow.Functional 4.x, which ship in the same
 release.
 
-Changed: each public member of BindableFactory throws ArgumentNullException at the call when a reference argument
-that must not be null is null, and the exception names that argument. Most members did this already. CreateTwoWay with
-a null CellSink threw ArgumentException with no parameter name; it now throws ArgumentNullException for sink, which is
-an ArgumentException too. Code that gives no null argument runs as before.
+Changed: code that gives a null CellSink to CreateTwoWay now gets ArgumentNullException for sink, where it got
+ArgumentException with no parameter name. ArgumentNullException is an ArgumentException, thus a catch of
+ArgumentException still catches it. Each public member of BindableFactory now throws ArgumentNullException at the call
+when a reference argument that must not be null is null, and the exception names that argument. The other members did
+this already. Code that gives no null argument runs as before.
 
 5.0.0
 
