@@ -156,7 +156,7 @@ public sealed class BindableValueTests
     {
         CellSink<int> cell = Cell.CreateSink(1);
         ThreadPerActionScheduler scheduler = new();
-        IOneWayBindableValue<int> oneWay = cell.ToOneWayImpl(scheduler: scheduler);
+        IOneWayBindableValue<int> oneWay = cell.ToOneWayImpl(scheduler: scheduler).Linked();
         bool finishedWhileTheTransactionWasOpen = false;
 
         // This listener runs after the listener of the value. The value posted, the thread runs
@@ -286,7 +286,7 @@ public sealed class BindableValueTests
     public async Task OneWayStopsFollowingOnceDisposed()
     {
         CellSink<int> c = Cell.CreateSink(0);
-        IOneWayBindableValue<int> b = OneWay(c);
+        IOneWayBindableValue<int> b = OneWay(c).Linked();
 
         b.Dispose();
         c.Send(9);

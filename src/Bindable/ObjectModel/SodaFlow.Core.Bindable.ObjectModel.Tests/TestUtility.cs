@@ -1,5 +1,6 @@
 using System;
 using System.ComponentModel;
+using System.Windows.Input;
 
 namespace SodaFlow.Bindable.ObjectModel.Tests;
 
@@ -19,6 +20,31 @@ internal static class TestUtility
                 action(notified.Value);
             }
         }
+    }
+
+    /// <summary>
+    ///     Attaches a handler that does nothing, as a binding engine attaches one. A
+    ///     bindable follows its cell only while a handler is attached.
+    /// </summary>
+    internal static T Linked<T>(this T bindable)
+        where T : INotifyPropertyChanged
+    {
+        bindable.PropertyChanged += static (_, _) => { };
+
+        return bindable;
+    }
+
+    /// <summary>
+    ///     Attaches a handler that does nothing to <see cref="ICommand.CanExecuteChanged" />,
+    ///     as a binding engine attaches one. A command follows its availability cell only
+    ///     while a handler is attached.
+    /// </summary>
+    internal static T LinkedCommand<T>(this T command)
+        where T : ICommand
+    {
+        command.CanExecuteChanged += static (_, _) => { };
+
+        return command;
     }
 
     // ReSharper disable once ConvertToPrimaryConstructor - a primary constructor here cannot satisfy

@@ -31,12 +31,15 @@ internal static partial class BindableCoreExtensionMethods
     ///         optimistic value. Thus, it announces no value that the graph refused.
     ///     </para>
     ///     <para>
-    ///         You can build this on any thread. The building transaction samples the
-    ///         initial value when it closes, and the scheduler moves each subsequent
-    ///         change to the binding thread. Only the code that publishes the instance
-    ///         puts the building thread and the binding thread in sequence. That code
-    ///         must do this in all conditions, because <c>comparer</c>,
-    ///         <c>listener</c>, and <c>write</c> are usual fields that a reader needs.
+    ///         You can build this on any thread. The first handler of
+    ///         <c>PropertyChanged</c> links it to the cell: the transaction of that
+    ///         link samples the value when it closes, and the scheduler moves each
+    ///         subsequent change to the binding thread. While no handler is attached,
+    ///         the bindable is not in the graph. Then <c>Value</c> reads a sample of the
+    ///         cell, and a set sends a value that is not equal to that sample. Only the
+    ///         code that publishes the instance puts the building thread and the binding
+    ///         thread in sequence. That code must do this in all conditions, because
+    ///         <c>comparer</c> and <c>write</c> are usual fields that a reader needs.
     ///     </para>
     ///     <para>
     ///         The setter writes the cached value on the calling thread and does not
@@ -51,12 +54,6 @@ internal static partial class BindableCoreExtensionMethods
     private sealed class TwoWayBindableValue<T> : BindableValueBase, ITwoWayBindableValue<T>, ILastAction
     {
         private readonly IEqualityComparer<T> comparer;
-
-        /// <summary>
-        ///     This field is necessary. The subscription is weak, thus this field keeps it
-        ///     alive. Do not make it a local variable.
-        /// </summary>
-        private readonly IListener listener;
 
         /// <summary>The one delegate that each refresh posts.</summary>
         private readonly Action refreshFromCell;
@@ -91,10 +88,16 @@ internal static partial class BindableCoreExtensionMethods
         private T cachedValue;
 
         /// <summary>
-        ///     The sample from the constructor, until the first use of the cached value.
-        ///     Then it is null. See <see cref="SampleAtCloseAndListenToUpdates{T}" /> for
-        ///     the cause. Only the binding thread touches this field, for the cause that
-        ///     applies to the cached value.
+        ///     True after <see cref="cachedValue" /> got a value from a sample or a link.
+        ///     Only the binding thread reads and writes it.
+        /// </summary>
+        private bool hasValue;
+
+        /// <summary>
+        ///     The sample from the newest link, until the first use of the cached value
+        ///     after that link. Then it is null. See
+        ///     <see cref="SampleAtCloseAndListenToUpdates{T}" /> for the cause. A link can
+        ///     occur on any thread, thus each access is atomic.
         /// </summary>
         private InitialSample<T>? initialValue;
 
@@ -169,24 +172,13 @@ internal static partial class BindableCoreExtensionMethods
             this.comparer = comparer ?? EqualityComparer<T>.Default;
             this.handleWriteFailure = handleWriteFailure;
 
-            // ReSharper disable once NullableWarningSuppressionIsUsed - Never read. ResolveInitialValue
-            // replaces it with the sample before the first use of the cached value.
+            // ReSharper disable once NullableWarningSuppressionIsUsed - Never read while unlinked. Each
+            // link stores a sample, and ResolveInitialValue puts it here before the first use.
             this.cachedValue = default!;
 
             // ReSharper disable once NullableWarningSuppressionIsUsed - As above.
             this.lastNotifiedValue = default!;
             this.refreshFromCell = this.RefreshFromCell;
-
-            // The attachment of the listener puts this object into the graph before the
-            // constructor returns. Thus, the listener can fire while the constructor runs. This
-            // occurs when SodaFlow builds this object in a transaction that then updates the
-            // same cell. The structure makes this safe, and not the sequence of events.
-            // OnSourceChanged does not touch the cached value. It only posts to the scheduler.
-            // Thus, the listener cannot write over the sample that this code takes. The scheduled
-            // work runs after that, on the binding thread, and a newer update wins.
-
-            (this.initialValue, this.listener) =
-                SampleAtCloseAndListenToUpdates(cell: cell, handler: this.OnSourceChanged);
         }
 
         /// <inheritdoc />
@@ -198,6 +190,13 @@ internal static partial class BindableCoreExtensionMethods
             get
             {
                 this.Scheduler.VerifyAccess("ITwoWayBindableValue<T>.Value");
+
+                // See OneWayBindableValue.Value: with no handler, the value comes from the cell.
+                if (!this.IsLinked)
+                {
+                    return this.ReadUnlinked();
+                }
+
                 this.ResolveInitialValue();
 
                 return this.cachedValue;
@@ -207,6 +206,13 @@ internal static partial class BindableCoreExtensionMethods
             {
                 this.Scheduler.VerifyAccess("ITwoWayBindableValue<T>.Value");
                 this.ThrowIfDisposed();
+
+                if (!this.IsLinked)
+                {
+                    this.SetUnlinked(value);
+
+                    return;
+                }
 
                 // This must occur before the equality test below, and not in it. While the queue
                 // holds a refresh, that test does not run. If the setter writes the cached value
@@ -276,6 +282,30 @@ internal static partial class BindableCoreExtensionMethods
         // A handler of writes that failed gets the failure in place of the throw, also on the binding
         // thread and after the refresh. Thus, the handler finds the value of the cell on the
         // screen, as a throw does.
+        /// <summary>
+        ///     Sends a value while no handler is attached. No binding shows the value, thus
+        ///     this keeps no cached value and posts no refresh. A value that is equal to
+        ///     the cell is not sent, as the linked setter does not send it.
+        /// </summary>
+        private void SetUnlinked(T value)
+        {
+            if (this.comparer.Equals(x: this.Cell.SampleImpl(), y: value))
+            {
+                return;
+            }
+
+            try
+            {
+                PostWrite(write: static s => s.Self.WriteToGraph(s.Value), state: (Self: this, Value: value));
+            }
+            catch (Exception e)
+            {
+                // See the linked setter: the scheduler throws a failure of the graph on the binding
+                // thread.
+                this.PostFailure(failure: ExceptionDispatchInfo.Capture(e), value: value);
+            }
+        }
+
         private void PostFailure(ExceptionDispatchInfo failure, T value)
         {
             if (this.handleWriteFailure == null)
@@ -402,7 +432,8 @@ internal static partial class BindableCoreExtensionMethods
         {
             Interlocked.Exchange(location1: ref this.refreshPosted, value: 0);
 
-            if (this.IsDisposed)
+            // With no link, no handler gets the notification, and Value reads the cell.
+            if (this.IsDisposed || !this.IsLinked)
             {
                 return;
             }
@@ -468,8 +499,31 @@ internal static partial class BindableCoreExtensionMethods
         }
 
         /// <summary>
-        ///     Puts the sample from the constructor into the cached value and the last
-        ///     notified value, one time only.
+        ///     Gives the value while no handler is attached: a sample of the cell. A
+        ///     disposed bindable does not follow its cell, thus it gives the last value
+        ///     that it gave, and samples only when it never gave one.
+        /// </summary>
+        private T ReadUnlinked()
+        {
+            if (this.IsDisposed)
+            {
+                this.ResolveInitialValue();
+
+                if (this.hasValue)
+                {
+                    return this.cachedValue;
+                }
+            }
+
+            this.cachedValue = this.Cell.SampleImpl();
+            this.hasValue = true;
+
+            return this.cachedValue;
+        }
+
+        /// <summary>
+        ///     Puts the sample from the newest link into the cached value and the last
+        ///     notified value, one time for each link.
         /// </summary>
         /// <remarks>
         ///     This announces nothing, and it must announce nothing. A binding reads the
@@ -477,16 +531,32 @@ internal static partial class BindableCoreExtensionMethods
         /// </remarks>
         private void ResolveInitialValue()
         {
-            if (this.initialValue == null)
+            InitialSample<T>? sample = Interlocked.Exchange(location1: ref this.initialValue, value: null);
+
+            if (sample == null)
             {
                 return;
             }
 
-            this.cachedValue = this.initialValue.Read();
+            this.cachedValue = sample.Read();
+            this.hasValue = true;
             this.lastNotifiedValue = this.cachedValue;
-            this.initialValue = null;
         }
 
-        protected override void DisposeCore() => this.listener.Dispose();
+        /// <summary>
+        ///     Takes a sample of the cell at the close of the transaction and listens to
+        ///     its updates. See <see cref="OneWayBindableValue{T}.Link" />: the listener can
+        ///     fire before this method returns, and it only posts.
+        /// </summary>
+        /// <returns>The listener, which keeps the subscription alive.</returns>
+        public override IListener Link()
+        {
+            (InitialSample<T> sample, IListener listener) =
+                SampleAtCloseAndListenToUpdates(cell: this.Cell, handler: this.OnSourceChanged);
+
+            Interlocked.Exchange(location1: ref this.initialValue, value: sample);
+
+            return listener;
+        }
     }
 }

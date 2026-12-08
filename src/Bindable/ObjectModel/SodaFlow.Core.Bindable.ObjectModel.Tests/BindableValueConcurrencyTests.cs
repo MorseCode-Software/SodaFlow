@@ -205,7 +205,7 @@ public sealed class BindableValueConcurrencyTests
         QueueingScheduler scheduler = new();
         CellSink<int> c = Cell.CreateSink(0);
 
-        using ITwoWayBindableValue<int> b = c.ToTwoWayImpl(scheduler: scheduler);
+        using ITwoWayBindableValue<int> b = c.ToTwoWayImpl(scheduler: scheduler).Linked();
 
         // The graph changes without a write. The refresh that this queues did not run, thus the
         // cached value is 0. That was correct before this point and is not correct now.
@@ -575,7 +575,7 @@ public sealed class BindableValueConcurrencyTests
         QueueingScheduler scheduler = new();
         CellSink<string> c = Cell.CreateSink("built");
 
-        using IOneWayBindableValue<string> b = c.ToOneWayImpl(scheduler: scheduler);
+        using IOneWayBindableValue<string> b = c.ToOneWayImpl(scheduler: scheduler).Linked();
 
         c.Send("first");
         c.Send("second");
@@ -719,7 +719,7 @@ public sealed class BindableValueConcurrencyTests
         (IOneWayBindableValue<int> b, Thread reader, bool readerBlocked) =
             Transaction.Run(() =>
             {
-                IOneWayBindableValue<int> created = c.ToOneWayImpl(scheduler: scheduler);
+                IOneWayBindableValue<int> created = c.ToOneWayImpl(scheduler: scheduler).Linked();
 
                 Thread thread = new(() => read.Value = created.Value) { IsBackground = true };
                 thread.Start();

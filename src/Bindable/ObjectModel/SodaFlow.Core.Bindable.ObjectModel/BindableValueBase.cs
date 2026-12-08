@@ -9,23 +9,41 @@ internal static partial class BindableCoreExtensionMethods
     /// <summary>
     ///     The shared parts of the implementations that give a notification. It
     ///     supplies one <c>"Value"</c> property-changed notification, access to the
-    ///     scheduler, and a Dispose method that a caller can call more than one time.
+    ///     scheduler, the link to the graph while a handler is attached, and a Dispose
+    ///     method that a caller can call more than one time.
     /// </summary>
+    /// <remarks>
+    ///     The bindable listens to its cell only while <see cref="PropertyChanged" />
+    ///     has a handler. While no handler is attached, <c>Value</c> reads a sample of
+    ///     the cell. See <see cref="SubscriberLink{THandler}" />.
+    /// </remarks>
     // ReSharper disable once InheritdocConsiderUsage
-    private abstract class BindableValueBase(in IBindingScheduler scheduler)
-        : INotifyPropertyChanged, IDisposable
+    private abstract class BindableValueBase : INotifyPropertyChanged, IDisposable, ILinkedBindable
     {
         /// <summary>This is cached, thus each notification makes no allocation.</summary>
         private static readonly PropertyChangedEventArgs ValueChangedEventArgs = new("Value");
 
+        private readonly SubscriberLink<PropertyChangedEventHandler> link;
+
         private int disposed;
 
+        protected BindableValueBase(IBindingScheduler scheduler)
+        {
+            this.Scheduler = scheduler ?? throw new ArgumentNullException(nameof(scheduler));
+            this.link = new SubscriberLink<PropertyChangedEventHandler>(this);
+        }
+
         /// <summary>The scheduler that moves a notification to the binding thread.</summary>
-        protected IBindingScheduler Scheduler { get; } =
-            scheduler ?? throw new ArgumentNullException(nameof(scheduler));
+        protected IBindingScheduler Scheduler { get; }
+
+        /// <summary>
+        ///     This is true while a handler is attached, and the bindable listens to its
+        ///     cell.
+        /// </summary>
+        protected bool IsLinked => this.link.IsLinked;
 
         /// <summary>This is true after <see cref="Dispose" /> runs.</summary>
-        protected bool IsDisposed => Volatile.Read(ref this.disposed) != 0;
+        public bool IsDisposed => Volatile.Read(ref this.disposed) != 0;
 
         public void Dispose()
         {
@@ -34,21 +52,28 @@ internal static partial class BindableCoreExtensionMethods
                 return;
             }
 
-            this.DisposeCore();
-            this.PropertyChanged = null;
+            _ = this.link.Dispose();
         }
 
-        public event PropertyChangedEventHandler? PropertyChanged;
+        /// <summary>
+        ///     The first handler links this bindable to its cell, in one transaction with
+        ///     a sample of the cell. The last handler to go unlinks it.
+        /// </summary>
+        public event PropertyChangedEventHandler? PropertyChanged
+        {
+            add => this.link.Add(value);
+            remove => this.link.Remove(value);
+        }
+
+        /// <inheritdoc />
+        public abstract IListener Link();
 
         /// <summary>
         ///     Raises <see cref="PropertyChanged" /> for <c>Value</c>. Call this on
         ///     the binding thread.
         /// </summary>
-        protected void RaiseValueChanged() => this.PropertyChanged?.Invoke(sender: this, e: ValueChangedEventArgs);
+        protected void RaiseValueChanged() => this.link.Handlers?.Invoke(sender: this, e: ValueChangedEventArgs);
 
         protected void ThrowIfDisposed() => ThrowHelper.ThrowIfDisposed(condition: this.IsDisposed, instance: this);
-
-        /// <summary>Stops the subscription to the FRP graph. SodaFlow calls this one time.</summary>
-        protected abstract void DisposeCore();
     }
 }

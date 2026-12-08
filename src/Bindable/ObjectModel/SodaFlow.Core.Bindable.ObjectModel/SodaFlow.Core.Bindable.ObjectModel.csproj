@@ -44,6 +44,7 @@
         <Compile Include="Interfaces.cs"/>
         <Compile Include="OneWayBindableValue.cs"/>
         <Compile Include="SingleWriterSlot.cs"/>
+        <Compile Include="SubscriberLink.cs"/>
         <Compile Include="TwoWayBindableValue.cs"/>
     </ItemGroup>
 

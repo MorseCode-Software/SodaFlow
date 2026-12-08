@@ -99,6 +99,8 @@ type ``Object Model Tests``() =
             let enabled = sinkC false
             let factory = BindableFactory(scheduler) :> IBindableFactory
             use a = factory.CreateBindableAction(sinkS<int> (), enabled)
+            // A command follows its cell only while a handler is attached.
+            a.CanExecuteChanged.Add ignore
             enabled |> sendC true
             do! Expect.True(a.CanExecute null)
             do! Expect.Equal(1, scheduler.Posts)
@@ -111,6 +113,8 @@ type ``Object Model Tests``() =
             let c = sinkC 0
             let factory = BindableFactory(scheduler) :> IBindableFactory
             use b = factory.CreateOneWay c
+            // A bindable follows its cell only while a handler is attached.
+            b.PropertyChanged.Add ignore
             c |> sendC 1
             do! Expect.Equal(1, b.Value)
             do! Expect.Equal(1, scheduler.Posts)
@@ -277,6 +281,7 @@ type ``Object Model Tests``() =
             let factory = BindableFactory.create scheduler
             let c = sinkC 0
             use b = factory.CreateOneWay c
+            b.PropertyChanged.Add ignore
             c |> sendC 3
             do! Expect.Equal(3, b.Value)
             do! Expect.Equal(1, scheduler.Posts)

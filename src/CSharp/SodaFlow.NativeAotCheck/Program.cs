@@ -385,6 +385,12 @@ internal static class Program
         using IBindableAction<int> action =
             factory.CreateBindableAction(firingsStreamSink: firings, isEnabledCell: isEnabled);
 
+        // A bindable follows its cell only while a handler is attached. The handlers here make the
+        // check take the path that a binding engine takes.
+        oneWay.PropertyChanged += static (_, _) => { };
+        twoWay.PropertyChanged += static (_, _) => { };
+        action.CanExecuteChanged += static (_, _) => { };
+
         twoWay.Value = 3;
         bool wasEnabled = action.CanExecute(parameter: 4);
         isEnabled.Send(value: true);

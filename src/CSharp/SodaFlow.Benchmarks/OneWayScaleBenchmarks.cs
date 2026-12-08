@@ -42,6 +42,10 @@ public class OneWayScaleBenchmarks
         {
             this.cells[i] = Cell.CreateSink(0);
             this.values[i] = factory.CreateOneWay(this.cells[i]);
+
+            // A bindable follows its cell only while a handler is attached, as a binding engine
+            // attaches one.
+            this.values[i].PropertyChanged += static (_, _) => { };
             _ = this.values[i].Value;
         }
     }

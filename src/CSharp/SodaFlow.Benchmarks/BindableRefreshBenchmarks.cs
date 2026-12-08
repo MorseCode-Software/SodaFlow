@@ -96,6 +96,14 @@ public class BindableRefreshBenchmarks
         this.oneWayOnAContext =
             new BindableFactory(new SynchronizationContextBindingScheduler(this.context))
                 .CreateOneWay(this.oneWayOnAContextCell);
+
+        // A bindable follows its cell only while a handler is attached, as a binding engine
+        // attaches one. Without these, each benchmark below measures a send that reaches no
+        // bindable.
+        this.oneWay.PropertyChanged += static (_, _) => { };
+        this.twoWay.PropertyChanged += static (_, _) => { };
+        this.command.CanExecuteChanged += static (_, _) => { };
+        this.oneWayOnAContext.PropertyChanged += static (_, _) => { };
     }
 
     /// <summary>

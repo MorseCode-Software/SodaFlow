@@ -27,6 +27,10 @@ public sealed class BindableFactoryTests
 
         using IOneWayBindableValue<int> b = new BindableFactory(scheduler).CreateOneWay(c);
 
+        // A bindable follows its cell only while a handler is attached, as a binding engine
+        // attaches one.
+        b.PropertyChanged += static (_, _) => { };
+
         c.Send(1);
 
         await Assert.That(b.Value).IsEqualTo(1);
@@ -40,6 +44,10 @@ public sealed class BindableFactoryTests
         CellSink<int> c = Cell.CreateSink(0);
 
         using ITwoWayBindableValue<int> b = new BindableFactory(scheduler).CreateTwoWay(c);
+
+        // A bindable follows its cell only while a handler is attached, as a binding engine
+        // attaches one.
+        b.PropertyChanged += static (_, _) => { };
 
         c.Send(1);
 
@@ -61,6 +69,10 @@ public sealed class BindableFactoryTests
                 firingsStreamSink: Stream.CreateSink<int>(),
                 isEnabledCell: enabled);
 
+        // A bindable follows its cell only while a handler is attached, as a binding engine
+        // attaches one.
+        a.CanExecuteChanged += static (_, _) => { };
+
         enabled.Send(true);
 
         await Assert.That(a.CanExecute(null)).IsTrue();
@@ -80,6 +92,10 @@ public sealed class BindableFactoryTests
             new BindableFactory(scheduler).CreateBindableAction(
                 firingsStreamSink: Stream.CreateSink<Unit>(),
                 isEnabledCell: enabled);
+
+        // A bindable follows its cell only while a handler is attached, as a binding engine
+        // attaches one.
+        a.CanExecuteChanged += static (_, _) => { };
 
         enabled.Send(true);
 
@@ -385,6 +401,10 @@ public sealed class BindableFactoryTests
 
         using IOneWayBindableValue<int> b = Factory().CreateOneWay(cell: c, comparer: comparer);
 
+        // A bindable follows its cell only while a handler is attached, as a binding engine
+        // attaches one.
+        b.PropertyChanged += static (_, _) => { };
+
         c.Send(1);
 
         await Assert.That(b.Value).IsEqualTo(1);
@@ -401,6 +421,10 @@ public sealed class BindableFactoryTests
         using ITwoWayBindableValue<int> b =
             Factory().CreateTwoWay(cell: c, editsStreamSink: edits, comparer: comparer);
 
+        // A bindable follows its cell only while a handler is attached, as a binding engine
+        // attaches one.
+        b.PropertyChanged += static (_, _) => { };
+
         c.Send(1);
 
         await Assert.That(b.Value).IsEqualTo(1);
@@ -414,6 +438,10 @@ public sealed class BindableFactoryTests
         CellSink<int> c = Cell.CreateSink(0);
 
         using ITwoWayBindableValue<int> b = Factory().CreateTwoWay(sink: c, comparer: comparer);
+
+        // A bindable follows its cell only while a handler is attached, as a binding engine
+        // attaches one.
+        b.PropertyChanged += static (_, _) => { };
 
         c.Send(1);
 
