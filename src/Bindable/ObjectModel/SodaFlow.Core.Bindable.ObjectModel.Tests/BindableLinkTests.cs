@@ -15,7 +15,7 @@ namespace SodaFlow.Bindable.ObjectModel.Tests;
 /// <summary>
 ///     A bindable listens to its cell only while its event has a handler. The first
 ///     handler posts the link, and the last posts the unlink. While no handler is
-///     attached, and until the link runs, it reads a sample of the cell.
+///     attached, it reads a sample of the cell.
 /// </summary>
 public sealed class BindableLinkTests
 {

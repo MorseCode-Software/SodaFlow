@@ -17,6 +17,9 @@ internal sealed class QueueingScheduler : IBindingScheduler
     /// <inheritdoc />
     public bool CheckAccess() => true;
 
+    /// <summary>The number of actions in the queue.</summary>
+    internal int Count => this.queue.Count;
+
     /// <inheritdoc />
     public void Post(Action action) => this.queue.Add(action);
 
