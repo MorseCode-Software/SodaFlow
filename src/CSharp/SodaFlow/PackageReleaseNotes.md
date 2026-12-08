@@ -10,6 +10,12 @@ transaction in the process threw. Listener.Append with a null listener gave a li
 throws too. Code that gives no null argument runs as before. Code that gives one now gets ArgumentNullException at the
 call. A value of a type parameter, such as the value of Send or the initial value of Hold, can still be null.
 
+Changed: a list of cells, streams, behaviors, or listeners that contains null throws ArgumentException at the call. The
+exception names the argument and the index of the null. This covers the list forms of Lift for cells and behaviors,
+OrElse and Merge of a list of streams, and Listener.CreateComposite. Before, Lift, OrElse, and Merge threw
+NullReferenceException from inside SodaFlow, and Listener.CreateComposite kept the null and skipped it when disposed. A
+list that is a sequence and not a collection is still read once.
+
 6.0.0
 
 Requires SodaFlow.Core 6.x and SodaFlow.Functional 4.x, which ship in the same release.

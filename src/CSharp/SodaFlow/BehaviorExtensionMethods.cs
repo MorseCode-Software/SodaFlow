@@ -585,6 +585,9 @@ public static class BehaviorExtensionMethods
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="behaviors" /> or <paramref name="f" /> is null.
     /// </exception>
+    /// <exception cref="ArgumentException">
+    ///     <paramref name="behaviors" /> contains null.
+    /// </exception>
     /// <remarks>
     ///     When nothing listens to the result, the function runs only when a read
     ///     or a listen needs the value. Thus, a throw from the function comes from
@@ -598,7 +601,7 @@ public static class BehaviorExtensionMethods
         ThrowHelper.ThrowIfNull(argument: behaviors, paramName: nameof(behaviors));
         ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
 
-        return behaviors.LiftBehaviorsImpl(f);
+        return Elements.CheckEach(items: behaviors, paramName: nameof(behaviors)).LiftBehaviorsImpl(f);
     }
 
     /// <summary>
@@ -617,6 +620,9 @@ public static class BehaviorExtensionMethods
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="behaviors" /> or <paramref name="f" /> is null.
     /// </exception>
+    /// <exception cref="ArgumentException">
+    ///     <paramref name="behaviors" /> contains null.
+    /// </exception>
     /// <remarks>
     ///     When nothing listens to the result, the function runs only when a read
     ///     or a listen needs the value. Thus, a throw from the function comes from
@@ -629,6 +635,7 @@ public static class BehaviorExtensionMethods
     {
         ThrowHelper.ThrowIfNull(argument: behaviors, paramName: nameof(behaviors));
         ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
+        Elements.ThrowIfAnyNull(items: behaviors, paramName: nameof(behaviors));
 
         return behaviors.LiftBehaviorsImpl(f);
     }
@@ -643,6 +650,9 @@ public static class BehaviorExtensionMethods
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="behaviors" /> is null.
     /// </exception>
+    /// <exception cref="ArgumentException">
+    ///     <paramref name="behaviors" /> contains null.
+    /// </exception>
     /// <remarks>
     ///     When nothing listens to the result, the function runs only when a read
     ///     or a listen needs the value. Thus, a throw from the function comes from
@@ -653,7 +663,8 @@ public static class BehaviorExtensionMethods
     {
         ThrowHelper.ThrowIfNull(argument: behaviors, paramName: nameof(behaviors));
 
-        return behaviors.LiftBehaviorsImpl<T, Behavior<T>, IReadOnlyList<T>>(static v => v);
+        return Elements.CheckEach(items: behaviors, paramName: nameof(behaviors))
+            .LiftBehaviorsImpl<T, Behavior<T>, IReadOnlyList<T>>(static v => v);
     }
 
     /// <summary>
@@ -666,6 +677,9 @@ public static class BehaviorExtensionMethods
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="behaviors" /> is null.
     /// </exception>
+    /// <exception cref="ArgumentException">
+    ///     <paramref name="behaviors" /> contains null.
+    /// </exception>
     /// <remarks>
     ///     When nothing listens to the result, the function runs only when a read
     ///     or a listen needs the value. Thus, a throw from the function comes from
@@ -675,6 +689,7 @@ public static class BehaviorExtensionMethods
     public static Behavior<IReadOnlyList<T>> Lift<T>(this IReadOnlyCollection<Behavior<T>> behaviors)
     {
         ThrowHelper.ThrowIfNull(argument: behaviors, paramName: nameof(behaviors));
+        Elements.ThrowIfAnyNull(items: behaviors, paramName: nameof(behaviors));
 
         return behaviors.LiftBehaviorsImpl<T, Behavior<T>, IReadOnlyList<T>>(static v => v);
     }

@@ -1,0 +1,123 @@
+using System;
+using System.Collections.Generic;
+using System.Threading.Tasks;
+using TUnit.Assertions;
+using TUnit.Assertions.Extensions;
+using TUnit.Core;
+
+namespace SodaFlow.Tests;
+
+// A list argument with a null element throws ArgumentException at the call, and names the
+// argument. Before, Lift, OrElse, and Merge threw NullReferenceException from inside SodaFlow.
+public sealed class NullElementTests
+{
+    private static readonly Cell<int> PlainCell = Cell.Constant(1);
+    private static readonly Behavior<int> PlainBehavior = Behavior.Constant(1);
+    private static readonly Stream<int> PlainStream = Stream.Never<int>();
+
+    [Test]
+    public async Task CellLiftOfASequenceWithANullThrowsAtTheCall()
+    {
+        await ThrowsFor(paramName: "cells", call: static () => Sequence(first: PlainCell, second: null).Lift());
+
+        await ThrowsFor(
+            paramName: "cells",
+            call: static () => Sequence(first: PlainCell, second: null).Lift(static v => v.Count));
+    }
+
+    [Test]
+    public async Task CellLiftOfACollectionWithANullThrowsAtTheCall()
+    {
+        await ThrowsFor(paramName: "cells", call: static () => Collection(first: PlainCell, second: null).Lift());
+
+        await ThrowsFor(
+            paramName: "cells",
+            call: static () => Collection(first: PlainCell, second: null).Lift(static v => v.Count));
+    }
+
+    [Test]
+    public async Task BehaviorLiftOfASequenceWithANullThrowsAtTheCall()
+    {
+        await ThrowsFor(paramName: "behaviors", call: static () => Sequence(first: PlainBehavior, second: null).Lift());
+
+        await ThrowsFor(
+            paramName: "behaviors",
+            call: static () => Sequence(first: PlainBehavior, second: null).Lift(static v => v.Count));
+    }
+
+    [Test]
+    public async Task BehaviorLiftOfACollectionWithANullThrowsAtTheCall()
+    {
+        await ThrowsFor(
+            paramName: "behaviors",
+            call: static () => Collection(first: PlainBehavior, second: null).Lift());
+
+        await ThrowsFor(
+            paramName: "behaviors",
+            call: static () => Collection(first: PlainBehavior, second: null).Lift(static v => v.Count));
+    }
+
+    [Test]
+    public async Task OrElseAndMergeOfASequenceWithANullThrowAtTheCall()
+    {
+        await ThrowsFor(paramName: "streams", call: static () => Sequence(first: PlainStream, second: null).OrElse());
+
+        await ThrowsFor(
+            paramName: "streams",
+            call: static () => Sequence(first: PlainStream, second: null).Merge(static (x, _) => x));
+    }
+
+    // Before, the composite kept the null, and its disposal skipped it.
+    [Test]
+    public async Task CreateCompositeWithANullListenerThrowsAtTheCall() =>
+        // ReSharper disable once NullableWarningSuppressionIsUsed - Testing for exception on null.
+        await ThrowsFor(paramName: "listeners", call: static () => Listener.CreateComposite([Listener.Empty, null!]));
+
+    // The check reads a sequence while the operation copies it. Thus, the call reads the sequence
+    // one time, as before.
+    [Test]
+    public async Task OrElseAndLiftReadASequenceOneTime()
+    {
+        int orElseReads = 0;
+        int liftReads = 0;
+        int[] expected = [1, 1];
+
+        Stream<int> merged = Counted(items: [PlainStream, PlainStream], onRead: () => orElseReads++).OrElse();
+        Cell<IReadOnlyList<int>> lifted = Counted(items: [PlainCell, PlainCell], onRead: () => liftReads++).Lift();
+
+        await Assert.That(merged).IsNotNull();
+        await Assert.That(lifted.Sample()).IsEquivalentTo(expected);
+        await Assert.That(orElseReads).IsEqualTo(1);
+        await Assert.That(liftReads).IsEqualTo(1);
+    }
+
+    private static async Task ThrowsFor(string paramName, Func<object> call)
+    {
+        ArgumentException? e = await Assert.That(call).ThrowsExactly<ArgumentException>();
+
+        await Assert.That(e?.ParamName).IsEqualTo(paramName);
+        await Assert.That(e?.Message).Contains("index 1");
+    }
+
+    // A sequence that is not a collection, thus the operation cannot read its count.
+    private static IEnumerable<T> Sequence<T>(T first, T? second)
+        where T : class
+    {
+        yield return first;
+        // ReSharper disable once NullableWarningSuppressionIsUsed - Testing for exception on null.
+        yield return second!;
+    }
+
+    // ReSharper disable once NullableWarningSuppressionIsUsed - Testing for exception on null.
+    private static IReadOnlyCollection<T> Collection<T>(T first, T? second) where T : class => [first, second!];
+
+    private static IEnumerable<T> Counted<T>(IEnumerable<T> items, Action onRead)
+    {
+        onRead();
+
+        foreach (T item in items)
+        {
+            yield return item;
+        }
+    }
+}

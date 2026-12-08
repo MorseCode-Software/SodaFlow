@@ -203,6 +203,11 @@ of an exception are not checked either, as in `Exception`. `NullArgumentTests`, 
 packages, calls each public member with each such argument null in turn. The test projects share that check in
 `src/TestNullArguments.cs`.
 
+A list argument whose elements are cells, streams, behaviors, or listeners is also checked for a null element, with
+`Elements` in `SodaFlow`. The member then throws an `ArgumentException` that names the argument and the index. A
+sequence is checked while the operation in Core makes its copy at the call, so the member still reads the sequence only
+once and makes no second copy. `NullElementTests` covers each such member.
+
 ### Versions and tags
 
 Each package versions independently from its own git tag prefix, via [MinVer](https://github.com/adamralph/minver).
