@@ -244,24 +244,29 @@ own transaction. When that sample differs from the value the bindable last gave,
 event, so a binding that read before it attached, or while the link waited in the queue, reads the
 value again and loses no update.
 
-While no handler is attached, and until the posted link runs, `Value` and `CanExecute` sample the
-cell each time they are read. A sample waits for a transaction that is open on another thread, as a
-setter does, so a long transaction on a background thread delays that read too. No transaction waits
-for the UI thread, because a scheduler only queues what a transaction posts. A binding engine that
+While the posted link waits in the queue, `Value` and `CanExecute` give the value the bindable last
+gave, or its value at construction, and wait for nothing. So a binding engine that attaches a handler
+and reads at once, as WPF and Avalonia do, gets an answer even while a transaction on another thread
+waits for the UI thread, as a listener that calls `Dispatcher.Invoke` does. A bindable built inside a
+transaction takes its value at construction when that transaction closes, and a read on another
+thread before then waits for the close.
+
+While no handler is attached, `Value` and `CanExecute` sample the cell each time they are read. A
+sample waits for a transaction that is open on another thread, as a setter does, so a long
+transaction on a background thread delays that read too. No transaction waits for the UI thread
+because of a post, since a scheduler only queues what a transaction posts. A binding engine that
 attaches a handler while it holds a lock of its own cannot deadlock with a transaction that waits
 for that lock, because the accessor waits for nothing; WPF holds the lock of its weak-event table
-while it attaches. A read or a set does wait, so do not read or set a bindable while holding a lock
-that a listener in a transaction can wait for. A `Value` set with no handler sends the value into
-the graph when it differs from the cell. A disposed bindable with no handler keeps the last value it
-gave.
+while it attaches. A read with no handler, or a set, does wait, so do not do either while holding a
+lock that a listener in a transaction can wait for. A `Value` set with no handler sends the value
+into the graph when it differs from the cell. A disposed bindable keeps the last value it gave.
 
-What this costs, measured with `BindingScheduler.Immediate` on .NET 10: a read with a handler
-attached costs what it did, a few nanoseconds and no allocation. A read with no handler is a sample
-of the cell, about 50 to 80 ns and 104 bytes, where a bindable that followed its cell from its
-construction answered in about 5 ns. Attaching the first handler and detaching the last one, a link
-and an unlink, cost about 0.7 to 0.9 µs and 737 bytes together. A bindable that no binding ever
-uses costs about 130 ns and 416 bytes to create and dispose, where it cost about 600 ns and 657
-bytes when it linked at construction.
+What this costs, measured on .NET 10: a read with a handler attached costs what it did, a few
+nanoseconds and no allocation. A read with no handler is a sample of the cell, about 50 to 60 ns and
+104 bytes, where a bindable that followed its cell from its construction answered in about 4 ns.
+Attaching the first handler and detaching the last one, a link and an unlink, cost about 0.7 to 0.8
+µs and 737 bytes together. A bindable that no binding ever uses costs about 150 ns and 520 bytes to
+create and dispose, where it cost about 550 to 600 ns and 657 bytes when it linked at construction.
 
 ## Disposal
 
@@ -295,7 +300,8 @@ substitution, assertions would race the UI thread's message pump. `IBindableFact
 interface, so a test can also supply its own.
 
 The scheduler matters only once a handler is attached. The first handler posts the link to it, so
-with a scheduler that holds its posts, run its queue once after attaching, and then send. With no
+with a scheduler that holds its posts, run its queue once after attaching, and then send. Until the
+queue runs, a read gives the value at construction, or the value the bindable last gave. With no
 handler, a read samples the cell and nothing is posted. A test that checks what a binding sees
 attaches a handler first; a test that reads with no handler checks the sample.
 

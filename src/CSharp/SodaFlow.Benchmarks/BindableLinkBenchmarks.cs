@@ -20,7 +20,8 @@ namespace SodaFlow.Benchmarks;
 ///         posts the unlink. The immediate scheduler runs each post at once. Thus,
 ///         an attach and a detach of the only handler measure one link and one
 ///         unlink. A value that is created and disposed with no handler never
-///         links.
+///         links. Its construction takes a sample of the cell, which a read while
+///         the link is in the queue gives.
 ///     </para>
 /// </remarks>
 [MemoryDiagnoser]
@@ -66,4 +67,13 @@ public class BindableLinkBenchmarks
     /// <summary>A value that is created and disposed with no handler.</summary>
     [Benchmark(Description = "Create and Dispose, no handler")]
     public void CreateAndDisposeWithNoHandler() => this.factory.CreateOneWay(this.cell).Dispose();
+
+    /// <summary>A value that is created, gets one handler, and is disposed: one link.</summary>
+    [Benchmark(Description = "Create, +=, Dispose")]
+    public void CreateAttachAndDispose()
+    {
+        IOneWayBindableValue<int> value = this.factory.CreateOneWay(this.cell);
+        value.PropertyChanged += Handler;
+        value.Dispose();
+    }
 }

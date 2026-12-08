@@ -68,6 +68,14 @@ scheduler that queues, and to a one-way value through `SynchronizationContextBin
 measures many one-way values updated in one transaction. The allocations in the 5.0.0 notes of
 SodaFlow.Bindable.ObjectModel.Core are of these paths and of the same paths with `BindingScheduler.Immediate`.
 
+`BindableLinkBenchmarks` measures what the link of a one-way value to its cell costs, with `BindingScheduler.Immediate`,
+which runs the posted link and unlink at once: a read with a handler, a read with no handler, the attach and detach of
+the only handler, a value created and disposed with no handler, and one created, given a handler, and disposed. The
+figures in the section "While nothing is bound" of `docs/docs/bindable.md` and in the 5.1.0 notes of
+SodaFlow.Bindable.ObjectModel.Core were taken with a Stopwatch loop over the same five operations on .NET 10 (seven
+rounds, the median, and the bytes from `GC.GetAllocatedBytesForCurrentThread`), with the build of 5.0.0 and the build of
+5.1.0 run back to back, two times each. BenchmarkDotNet stalled in the container where they were taken.
+
 ## Measurements behind the release notes
 
 The release notes of a package give only the headline results of the changes that made something cost less. The

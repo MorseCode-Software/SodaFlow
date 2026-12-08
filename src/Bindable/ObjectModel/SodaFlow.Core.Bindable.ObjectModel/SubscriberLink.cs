@@ -50,7 +50,9 @@ internal static partial class BindableCoreExtensionMethods
     ///         scheduler. The posted action links or unlinks in a transaction, on the
     ///         binding thread, and the event is raised there when the sample of the link
     ///         differs from the last value that the bindable gave. Until it runs, a read
-    ///         takes a sample of the cell.
+    ///         gives that last value, or the value at the construction, and waits for
+    ///         nothing: a transaction on a different thread can wait for the binding
+    ///         thread, as a listener that calls Dispatcher.Invoke does.
     ///     </para>
     ///     <para>
     ///         The posted action reads the handlers when it runs, in its transaction, and

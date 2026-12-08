@@ -79,7 +79,9 @@ public interface IReadableBindableValue<T> : IBindable, INotifyPropertyChanged
 ///         it the binding thread, for the full time that it runs. A read with no
 ///         handler waits in the same way, and so do the link that the first
 ///         handler posts and the unlink that the last handler posts. The attach and
-///         the detach of a handler wait for nothing.
+///         the detach of a handler wait for nothing. A read while that link is in
+///         the queue gives the last value that the bindable gave, or the value at
+///         its construction, and waits for nothing.
 ///     </para>
 ///     <para>
 ///         A throw from the graph does not leave the setter. A binding engine
@@ -124,8 +126,10 @@ public interface IWritableBindableValue<T> : IBindable
 public interface IOneWayBindableValue<T> : IReadableBindableValue<T>
 {
     /// <summary>
-    ///     The last value that SodaFlow gave to the binding thread, while a handler is
-    ///     attached and its posted link ran. In each other state, a sample of the cell.
+    ///     While a handler is attached, the last value that SodaFlow gave to the
+    ///     binding thread. Until the posted link of the first handler runs, that is
+    ///     the value at the construction, or the last value that a read gave. With no
+    ///     handler, a sample of the cell. After the disposal, the last value given.
     /// </summary>
     new T Value { get; }
 }
@@ -147,8 +151,9 @@ public interface ITwoWayBindableValue<T> : IReadableBindableValue<T>, IWritableB
 {
     /// <summary>
     ///     Gets the last value that SodaFlow gave to the binding thread, or writes a
-    ///     new value into the FRP graph. With no handler, and until the posted link of
-    ///     the first handler runs, a get gives a sample of the cell.
+    ///     new value into the FRP graph. Until the posted link of the first handler
+    ///     runs, a get gives the value at the construction, or the last value that it
+    ///     gave. With no handler, a get gives a sample of the cell.
     /// </summary>
     /// <remarks>
     ///     <para>

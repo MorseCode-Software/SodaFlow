@@ -16,8 +16,9 @@ internal static partial class BindableCoreExtensionMethods
     ///     </para>
     ///     <para>
     ///         A <see cref="Read" /> before that phase samples the cell. That occurs
-    ///         only when code reads the bindable before the building transaction
-    ///         closes. On a different thread, that sample waits for the transaction
+    ///         when code reads the bindable before the building transaction closes,
+    ///         and after a building transaction that failed, because a failure runs no
+    ///         sample phase. On a different thread, that sample waits for the transaction
     ///         lock. Then the read gives the value from the sample phase. On the
     ///         building thread, it gets the value of the cell at that time. In the
     ///         loop block, it throws, as a sample of the looped cell throws there.

@@ -19,18 +19,23 @@ binding that read before it attached, or while the link was in the queue, loses 
 attaches a handler while it holds a lock of its own cannot deadlock with a transaction that waits for that lock. WPF
 holds the lock of its weak-event table while it attaches.
 
-While no handler is attached, and until the posted link runs, Value is read by pull: each read samples the cell.
-CanExecute does the same. A sample waits for a transaction that is open on a different thread, as a set of Value already
-does. No transaction waits for the binding thread, because IBindingScheduler.Post must not wait for its action. A set of
-a two-way Value with no handler sends the value when it is not equal to the sample of the cell. A disposed bindable with
-no handler gives the last value that it gave.
+While the posted link is in the queue, Value and CanExecute give the last value that the bindable gave, or the value at
+its construction, and wait for nothing. Thus, a binding engine that reads at once after it attaches, as WPF does, gets
+an answer while a transaction on a different thread waits for the binding thread, as a listener that calls
+Dispatcher.Invoke does. A bindable built inside a transaction takes its value at construction when that transaction
+closes, and a read on a different thread before the close waits for it.
 
-The costs, measured with BindingScheduler.Immediate on .NET 10: a read with a handler costs what it did in 5.0.0, a few
-nanoseconds and no allocation. A read with no handler samples the cell, about 50 to 80 ns and 104 bytes, where 5.0.0
-answered in about 5 ns. Attaching the first handler and removing the last, a link and an unlink, cost about 0.7 to 0.9
-µs and 737 bytes together, where 5.0.0 paid about 50 ns. A bindable that no binding uses costs about 130 ns and 416
-bytes to create and dispose, where 5.0.0 took about 600 ns and 657 bytes; with one handler, about 0.75 µs and 961 bytes,
-where 5.0.0 took about 0.6 µs and 657 bytes.
+While no handler is attached, Value is read by pull: each read samples the cell. CanExecute does the same. A sample
+waits for a transaction that is open on a different thread, as a set of Value already does. A set of a two-way Value
+with no handler sends the value when it is not equal to the sample of the cell. A disposed bindable gives the last value
+that it gave.
+
+The costs, measured on .NET 10: a read with a handler costs what it did in 5.0.0, a few nanoseconds and no allocation. A
+read with no handler samples the cell, about 50 to 60 ns and 104 bytes, where 5.0.0 answered in about 4 ns. Attaching
+the first handler and removing the last, a link and an unlink, cost about 0.7 to 0.8 µs and 737 bytes together, where
+5.0.0 paid about 50 ns. A bindable that no binding uses costs about 150 ns and 520 bytes to create and dispose, where
+5.0.0 took about 550 to 600 ns and 657 bytes; with one handler, about 0.8 µs and 1,065 bytes, where 5.0.0 took about
+0.55 to 0.6 µs and 657 bytes.
 
 5.0.0
 
