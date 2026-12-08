@@ -397,6 +397,26 @@ public sealed class MergeStreamsTests
         sinks.For(1).Send("one");
     }
 
+    // The merge had a listener when its one row left, and the listener then went. Nothing fired.
+    // The removal of the row takes its set out of the merge, thus a wait on the merge that nothing
+    // else holds is not kept alive by the sink of the row that left.
+    [Test]
+    public async Task ARowThatLeftWhileTheMergeWasLinkedDoesNotKeepAWaitOnTheMerge()
+    {
+        Sinks sinks = new();
+
+        WeakReference merge = WaitOnAMergeWhoseRowLeftWhileLinked(sinks);
+
+        CollectAll();
+
+        await Assert.That(merge.IsAlive)
+            .IsFalse()
+            .Because("the sink of the row that left holds no set of the merge");
+
+        // The sink of the row that left stays alive to here.
+        sinks.For(1).Send("one");
+    }
+
     // A row that comes with a stream that ranks above the list, and that stream fires later in the
     // same transaction. The new list takes effect at the commit, thus the firing does not come out,
     // and the link in the last phase queues no firing of that transaction.
@@ -557,6 +577,20 @@ public sealed class MergeStreamsTests
         await Assert.That(await wait).IsEqualTo("one");
     }
 
+    // The same with three rows, where only the sink of the last row lives on. Each linked stream
+    // holds the wait, not only the first one.
+    [Test]
+    public async Task TheSinkOfTheLastOfThreeRowsKeepsAWaitOnTheMergeAlive()
+    {
+        (Task<string> wait, StreamSink<string> last) = WaitOnAMergeThatOnlyTheLastSinkHolds();
+
+        CollectAll();
+        last.Send("three");
+
+        await Assert.That(wait.IsCompleted).IsTrue();
+        await Assert.That(await wait).IsEqualTo("three");
+    }
+
     // Two rows with two maps of one sink share one set. The set stays while one of the two rows
     // stays.
     [Test]
@@ -653,6 +687,36 @@ public sealed class MergeStreamsTests
         _ = merge.ListenOnceAsync();
 
         return new WeakReference(merge);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static WeakReference WaitOnAMergeWhoseRowLeftWhileLinked(Sinks sinks)
+    {
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+            Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
+
+        MappedItems<Row> rows = Rows(collection: Create(edits: edits, numbers: [1]), sinks: sinks);
+        Stream<string> merge = rows.MergeStreams(static row => row.Events);
+
+        IListener listener = merge.Listen(static _ => { });
+        edits.Send(TestUtil.Remove(1));
+        listener.Dispose();
+        _ = merge.ListenOnceAsync();
+
+        return new WeakReference(merge);
+    }
+
+    // The sinks of the first two rows go with this frame. The caller keeps the sink of the third.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static (Task<string> Wait, StreamSink<string> Last) WaitOnAMergeThatOnlyTheLastSinkHolds()
+    {
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+            Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
+
+        Sinks sinks = new();
+        MappedItems<Row> rows = Rows(collection: Create(edits: edits, numbers: [1, 2, 3]), sinks: sinks);
+
+        return (rows.MergeStreams(static row => row.Events).ListenOnceAsync(), sinks.For(3));
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
