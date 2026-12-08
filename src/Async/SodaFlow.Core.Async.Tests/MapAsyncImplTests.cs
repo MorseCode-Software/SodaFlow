@@ -996,6 +996,54 @@ public sealed class MapAsyncImplTests
         await Assert.That(source.Node.GetListenersCopy().Count).IsEqualTo(0);
     }
 
+    // A disposal in a listener cannot send, and posts the switch and the cancel. A listener after it
+    // throws, thus the transaction fails and the core drops the post. The failure action of the post
+    // then sends the disposal after the transaction. A running item gets its cancel only where the
+    // pipeline cancels on a disposal.
+    [Test]
+    [Arguments(true)]
+    [Arguments(false)]
+    public async Task Dispose_InAListenerOfATransactionThatFailsSendsTheDisposalAfterTheTransaction(
+        bool cancelOnDispose)
+    {
+        StreamSink<string> source = Stream.CreateSink<string>();
+        StreamSink<int> disposals = Stream.CreateSink<int>();
+        TaskCompletionSource<CancellationToken> tokenSource = new();
+
+        AsyncMapStatus<string> status =
+            source.MapAsyncImpl(
+                results: Stream.CreateSink<string>(),
+                errors: Stream.CreateSink<Exception>(),
+                handleException: TestUtil.Unexpected,
+                createDeliveryException: TestDeliveryException.Create,
+                createEndNotRecordedException: TestEndNotRecordedException.Create,
+                operation: (_, _, token) =>
+                {
+                    tokenSource.TrySetResult(token);
+
+                    return new TaskCompletionSource<MapAsyncResult<string>>().Task;
+                },
+                strategy: AsyncConcurrencyStrategyFactory.Parallel("unused"),
+                inputConverter: static v => v,
+                cancelOnDispose: cancelOnDispose);
+
+        source.Send("running");
+        TestUtil.WaitUntil(() => tokenSource.Task.IsCompleted);
+        CancellationToken token = await tokenSource.Task;
+
+        // The map gives the second listener a higher rank. Thus, it runs after the disposal.
+        using IListener disposer = disposals.Listen(_ => status.Dispose());
+
+        using IListener thrower =
+            disposals.Map(static v => v)
+                .Listen(static _ => throw new InvalidOperationException("The transaction fails."));
+
+        await Assert.That(() => disposals.Send(0)).Throws<InvalidOperationException>();
+
+        await Assert.That(source.Node.GetListenersCopy().Count).IsEqualTo(0);
+        await Assert.That(token.IsCancellationRequested).IsEqualTo(cancelOnDispose);
+    }
+
     // The switch removes the link at the commit of the disposal. A send in that transaction, after
     // the disposal, comes before the commit. The pipeline must give that send no queue, thus Items
     // and IsRunning get no new value.
