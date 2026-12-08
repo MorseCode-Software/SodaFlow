@@ -42,7 +42,7 @@ internal static partial class BindableCoreExtensionMethods
         /// </summary>
         protected bool IsLinked => this.link.IsLinked;
 
-        /// <summary>This is true after <see cref="Dispose" /> runs.</summary>
+        /// <inheritdoc />
         public bool IsDisposed => Volatile.Read(ref this.disposed) != 0;
 
         public void Dispose()
@@ -59,6 +59,7 @@ internal static partial class BindableCoreExtensionMethods
         ///     The first handler links this bindable to its cell, in one transaction with
         ///     a sample of the cell. The last handler to go unlinks it.
         /// </summary>
+        // ReSharper disable once InheritdocConsiderUsage - The link to the cell is what this event adds to the interface.
         public event PropertyChangedEventHandler? PropertyChanged
         {
             add => this.link.Add(value);

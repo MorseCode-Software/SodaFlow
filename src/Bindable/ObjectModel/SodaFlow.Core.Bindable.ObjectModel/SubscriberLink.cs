@@ -49,7 +49,7 @@ internal static partial class BindableCoreExtensionMethods
     ///     </para>
     /// </remarks>
     /// <typeparam name="THandler">The type of the handlers of the event.</typeparam>
-    private sealed class SubscriberLink<THandler>(ILinkedBindable owner)
+    private sealed class SubscriberLink<THandler>(in ILinkedBindable owner)
         where THandler : Delegate
     {
         private readonly ILinkedBindable owner = owner;
@@ -137,6 +137,7 @@ internal static partial class BindableCoreExtensionMethods
                 return;
             }
 
+            // ReSharper disable once ConstantConditionalAccessQualifier - Dispose on a different thread can take the listener first.
             Interlocked.Exchange(location1: ref this.listener, value: null)?.Dispose();
             Interlocked.Exchange(location1: ref this.handlers, value: null);
         }

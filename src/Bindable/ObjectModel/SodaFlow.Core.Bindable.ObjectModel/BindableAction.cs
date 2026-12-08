@@ -99,6 +99,7 @@ internal static partial class BindableCoreExtensionMethods
         ///     The first handler links this command to its availability cell, in one
         ///     transaction with a sample of the cell. The last handler to go unlinks it.
         /// </summary>
+        // ReSharper disable once InheritdocConsiderUsage - The link to the cell is what this event adds to the interface.
         public event EventHandler? CanExecuteChanged
         {
             add => this.link.Add(value);

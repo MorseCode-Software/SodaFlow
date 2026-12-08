@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.ComponentModel;
 using System.Threading;
 using System.Threading.Tasks;
 using TUnit.Assertions;
@@ -346,16 +345,20 @@ public sealed class BindableLinkTests
     private static async Task<T> ReadWhileAnotherThreadHoldsTheLock<T>(
         CellSink<int> c,
         Func<T> readOnTheBindingThread)
+        where T : struct
     {
         using ManualResetEventSlim entered = new();
         using ManualResetEventSlim release = new();
-        T read = default!;
+        T read = default;
 
         Thread holder = new(() => Transaction.RunVoid(() =>
         {
             c.Send(7);
+
+            // ReSharper disable AccessToDisposedClosure - This method joins the thread before the disposal. A thread that does not end in time fails the test.
             entered.Set();
             release.Wait(TimeSpan.FromSeconds(10));
+            // ReSharper restore AccessToDisposedClosure
         })) { IsBackground = true };
 
         holder.Start();

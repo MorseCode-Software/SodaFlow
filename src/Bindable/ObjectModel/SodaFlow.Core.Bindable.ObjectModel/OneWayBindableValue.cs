@@ -165,6 +165,7 @@ internal static partial class BindableCoreExtensionMethods
         ///     wins.
         /// </summary>
         /// <returns>The listener, which keeps the subscription alive.</returns>
+        // ReSharper disable once InheritdocConsiderUsage - This states what the base does not: the listener can fire before the return.
         public override IListener Link()
         {
             Interlocked.Increment(ref this.links);
