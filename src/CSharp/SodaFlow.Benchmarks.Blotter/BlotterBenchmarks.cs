@@ -29,8 +29,8 @@ public class BlotterBuildBenchmarks
     public void Setup() => Library.Report();
 
     /// <summary>
-    ///     Builds the blotter and disposes it. The disposal is part of the
-    ///     measurement, because a screen that opens also closes.
+    ///     Builds the blotter, binds a view to it, and disposes both. The disposal is
+    ///     part of the measurement, because a screen that opens also closes.
     /// </summary>
     [Benchmark]
     public void BuildAndDispose()
@@ -41,6 +41,8 @@ public class BlotterBuildBenchmarks
                 orderCount: this.OrderCount,
                 ticksStream: this.ticks,
                 fillsStream: this.fills);
+
+        using BoundView view = new(viewModel);
     }
 }
 
@@ -84,6 +86,7 @@ public class BlotterSendBenchmarks
     private int onPageOrder;
     private string onPageSymbol = string.Empty;
     private long tickCents;
+    private BoundView? view;
     private IBlotterViewModel? viewModel;
 
     [Params(1_000, 10_000)]
@@ -105,6 +108,7 @@ public class BlotterSendBenchmarks
                 fillsStream: this.fills);
 
         this.viewModel = built;
+        this.view = new BoundView(built);
         this.onPageSymbol = Orders.Symbols[0];
         this.offPageSymbol = Orders.Symbols[1];
         this.tickCents = Orders.InitialLastCents(this.onPageSymbol);
@@ -132,7 +136,11 @@ public class BlotterSendBenchmarks
     }
 
     [GlobalCleanup]
-    public void Cleanup() => this.viewModel?.Dispose();
+    public void Cleanup()
+    {
+        this.view?.Dispose();
+        this.viewModel?.Dispose();
+    }
 
     /// <summary>A trade on the symbol of each row on the page.</summary>
     [Benchmark]

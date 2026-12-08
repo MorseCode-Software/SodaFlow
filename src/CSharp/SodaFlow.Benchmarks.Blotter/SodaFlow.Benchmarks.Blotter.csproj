@@ -55,6 +55,7 @@
     <ItemGroup>
         <Compile Include="BlotterBenchmarks.cs"/>
         <Compile Include="BlotterViewModel.cs"/>
+        <Compile Include="BoundView.cs"/>
         <Compile Include="IBlotterViewModel.cs"/>
         <Compile Include="OrderRowViewModel.cs"/>
         <Compile Include="Orders.cs"/>

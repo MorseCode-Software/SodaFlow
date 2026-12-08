@@ -56,6 +56,12 @@ deep clone and fail to build; every result then reads `NA`. Clone somewhere shor
 
 ## What is measured
 
+Each blotter has a view bound to it. `BoundView` attaches a handler to each bindable of the blotter and of each row on
+the page. When the page shows new rows, it moves those handlers, as a list control does. A bindable follows its cell
+only while a handler is attached. Without the view, a tick or a fill reaches no bindable, and a benchmark measures less
+work than a bound screen does. With the view, a run of `main` measures the same linked path as the 6.0 release, whose
+bindables always follow their cells.
+
 `BlotterBuildBenchmarks.BuildAndDispose` builds the blotter and disposes it, at 1,000 and at 10,000 orders.
 
 `BlotterSendBenchmarks` builds one blotter and measures each interaction against it. The setup clears the inactive
