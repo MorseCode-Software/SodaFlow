@@ -493,6 +493,10 @@ public sealed class CollectionFoldTests
     ///     <c>NewStates</c> only. Thus, a fold that reads only <c>Added</c> and
     ///     <c>Removed</c> keeps the old identity. A fold that reads each key of a
     ///     reset follows the replacement.
+    ///     A view can also name one key in <c>Added</c> and in <c>Removed</c>.
+    ///     A replacement on a sorted view does that, and so does a key that moves
+    ///     in a window. The fold must then not subtract that key two times. At each
+    ///     step, the fold gives what <c>FoldByIdentity</c> gives.
     /// </summary>
     [Test]
     public async Task AHandWrittenFoldByIdentityReadsEachKeyOfAReset()
@@ -510,22 +514,35 @@ public sealed class CollectionFoldTests
                     TestUtil.Item(number: 3, name: "c", score: 30)
                 ]);
 
-        CellSink<int> limit = Cell.CreateSink(5);
+        CellSink<int> limitCellSink = Cell.CreateSink(5);
+
+        ReactiveCollection<int, ItemIdentity, ItemState> sorted = Transaction.Run(collection.SortByKey);
 
         ReactiveCollection<int, ItemIdentity, ItemState> window =
-            Transaction.Run(() => collection.SortByKey().Take(limit.AsCell()));
+            Transaction.Run(() => sorted.Take(limitCellSink.AsCell()));
 
-        Cell<int> addedAndRemovedOnly =
+        Cell<int> addedAndRemovedOnlyCell =
             Transaction.Run(() => HandWrittenWeightByIdentity(view: window, readEachKeyOfAReset: false));
 
-        Cell<int> eachKeyOfAReset =
+        Cell<int> eachKeyOfAResetCell =
             Transaction.Run(() => HandWrittenWeightByIdentity(view: window, readEachKeyOfAReset: true));
 
-        await Assert.That(Transaction.Run(addedAndRemovedOnly.Sample)).IsEqualTo(600);
-        await Assert.That(Transaction.Run(eachKeyOfAReset.Sample)).IsEqualTo(600);
+        Cell<int> windowByLibraryCell = Transaction.Run(() => WeightedByIdentity(window));
+
+        Cell<int> sortedByHandCell =
+            Transaction.Run(() => HandWrittenWeightByIdentity(view: sorted, readEachKeyOfAReset: true));
+
+        Cell<int> sortedByLibraryCell = Transaction.Run(() => WeightedByIdentity(sorted));
+
+        await Assert.That(Transaction.Run(addedAndRemovedOnlyCell.Sample)).IsEqualTo(600);
+        await Assert.That(Transaction.Run(eachKeyOfAResetCell.Sample)).IsEqualTo(600);
+        await Assert.That(Transaction.Run(windowByLibraryCell.Sample)).IsEqualTo(600);
+        await Assert.That(Transaction.Run(sortedByHandCell.Sample)).IsEqualTo(600);
+        await Assert.That(Transaction.Run(sortedByLibraryCell.Sample)).IsEqualTo(600);
 
         // The change of the limit builds the window again, and the window keeps the same keys. Key 2
-        // gets a new identity in the same transaction.
+        // gets a new identity in the same transaction. The sorted view names key 2 in Added and in
+        // Removed.
         Transaction.RunVoid(() =>
         {
             edits.Send(
@@ -536,16 +553,35 @@ public sealed class CollectionFoldTests
                                 identity: new ItemIdentity(Number: 2, Code: "R2"),
                                 state: new ItemState(Name: "r", Score: 20)))));
 
-            limit.Send(4);
+            limitCellSink.Send(4);
         });
 
-        await Assert.That(Transaction.Run(addedAndRemovedOnly.Sample))
+        await Assert.That(Transaction.Run(addedAndRemovedOnlyCell.Sample))
             .IsEqualTo(600)
             .Because("the reset names the replacement of key 2 in NewStates only");
 
-        await Assert.That(Transaction.Run(eachKeyOfAReset.Sample))
+        await Assert.That(Transaction.Run(eachKeyOfAResetCell.Sample))
             .IsEqualTo(1600)
             .Because("the fold reads each key of the reset, and thus the new identity of key 2");
+
+        await Assert.That(Transaction.Run(windowByLibraryCell.Sample)).IsEqualTo(1600);
+
+        await Assert.That(Transaction.Run(sortedByHandCell.Sample))
+            .IsEqualTo(1600)
+            .Because("the fold does not subtract the old identity of key 2 two times");
+
+        await Assert.That(Transaction.Run(sortedByLibraryCell.Sample)).IsEqualTo(1600);
+
+        // A plain removal. The window names key 3 in Added and in Removed.
+        edits.Send(TestUtil.Remove(2));
+
+        await Assert.That(Transaction.Run(eachKeyOfAResetCell.Sample))
+            .IsEqualTo(400)
+            .Because("the fold does not subtract key 3 for its move in the window");
+
+        await Assert.That(Transaction.Run(windowByLibraryCell.Sample)).IsEqualTo(400);
+        await Assert.That(Transaction.Run(sortedByHandCell.Sample)).IsEqualTo(400);
+        await Assert.That(Transaction.Run(sortedByLibraryCell.Sample)).IsEqualTo(400);
     }
 
     [Test]
@@ -900,13 +936,11 @@ public sealed class CollectionFoldTests
             subtract: static (a, b) => a - b);
 
     /// <summary>
-    ///     A fold that reads the identity alone, with the weight that
-    ///     <see cref="Weighted" /> gives it.
-    /// </summary>
-    /// <summary>
     ///     The sum of the identity weights of a view, folded by hand over its item
     ///     changes. With <paramref name="readEachKeyOfAReset" />, the fold reads
     ///     each key of a reset, as the remarks of <c>ItemChange.IsReset</c> tell.
+    ///     A removed key that <c>NewStates</c> names is also in the first sum. Thus,
+    ///     the fold does not subtract it again, as the fold of the library does.
     /// </summary>
     private static Cell<int> HandWrittenWeightByIdentity(
         ReactiveCollection<int, ItemIdentity, ItemState> view,
@@ -923,9 +957,15 @@ public sealed class CollectionFoldTests
                         - (change.Before.Identities.TryGetValue(key: key, value: out ItemIdentity? was)
                             ? IdentityWeightOf(was)
                             : 0))
-                    - change.Removed.Sum(key => IdentityWeightOf(change.Before.Identities[key]));
+                    - change.Removed
+                        .Where(key => !change.NewStates.ContainsKey(key))
+                        .Sum(key => IdentityWeightOf(change.Before.Identities[key]));
             });
 
+    /// <summary>
+    ///     A fold that reads the identity alone, with the weight that
+    ///     <see cref="Weighted" /> gives it.
+    /// </summary>
     private static Cell<int> WeightedByIdentity(ReactiveCollection<int, ItemIdentity, ItemState> collection) =>
         collection.FoldByIdentity(
             select: IdentityWeightOf,
