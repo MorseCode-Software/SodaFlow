@@ -1,3 +1,21 @@
+5.1.0
+
+Requires SodaFlow.Core 6.x, as 5.0.0 did.
+
+A bindable listens to its cell only while its event has a handler: PropertyChanged for a value, CanExecuteChanged for
+a command. Before, each bindable listened from its construction until its disposal, also when no binding used it. The
+first handler links the bindable to its cell, in one transaction with a sample of the cell. The last handler to go
+unlinks it. A binding engine attaches a handler for each binding, thus a bound property behaves as before.
+
+While no handler is attached, Value is read by pull: each read samples the cell. CanExecute does the same. A sample
+waits for a transaction that is open on a different thread, as a set of Value already does. No transaction waits for
+the binding thread, because IBindingScheduler.Post must not wait for its action. A set of a two-way Value with no
+handler sends the value when it is not equal to the sample of the cell. A disposed bindable with no handler gives the
+last value that it gave.
+
+A test that reads Value with no handler, and expects the value from before an update that the scheduler holds in its
+queue, now gets the value of the cell. Attach a handler to the bindable to test the delivery through the scheduler.
+
 5.0.0
 
 Requires SodaFlow.Core 6.x, which ships in the same release.

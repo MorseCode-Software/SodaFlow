@@ -230,9 +230,24 @@ is, and the stack does not grow; as on a dispatcher, a chain that never stops ne
 of those handlers throws, the rest still run, and the exception comes out of the call that started
 the chain once they have finished. Two or more come out together in an `AggregateException`.
 
+## While nothing is bound
+
+A bindable joins the graph when the first handler attaches to its `PropertyChanged`, or to its
+`CanExecuteChanged` for a command, and leaves when the last one detaches. A binding engine attaches
+one for each binding, so a bound property follows its cell as this page describes. The handler that
+joins samples the cell in the same transaction, so no update falls between the two.
+
+While no handler is attached, `Value` and `CanExecute` read the cell by sampling it, each time they
+are read. A sample waits for a transaction that is open on another thread, as a setter does, so a
+long transaction on a background thread delays that read too. This does not deadlock: a transaction
+never waits for the UI thread, because a scheduler only queues what a transaction posts. A
+`Value` set with no handler sends the value into the graph when it differs from the cell. A
+disposed bindable with no handler keeps the last value it gave.
+
 ## Disposal
 
-Every bindable owns a subscription into the graph, which is why `IBindable` is `IDisposable`.
+Every bindable holds a subscription into the graph while it is bound, and a disposal ends it
+even while a binding is still attached. That is why `IBindable` is `IDisposable`.
 A view model typically keeps them in one list and disposes them together:
 
 ```csharp
