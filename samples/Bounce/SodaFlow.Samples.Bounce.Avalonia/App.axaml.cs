@@ -51,8 +51,9 @@ internal sealed class App : Application
 
             // Only the bindable properties use this. The balls do not use it, because they are
             // behaviors and no code subscribes to a behavior. The code that built the view model
-            // releases it, and that is the sample and not the window. The timer system stops its
-            // thread last, after no bindable can read the time.
+            // releases it, and that is the sample and not the window. The timer system stops last. A
+            // write of the selection starts a scene again, and the scene asks the timer system for an
+            // alarm. A timer system that stopped refuses the alarm with an ObjectDisposedException.
             desktop.Exit += (_, _) =>
             {
                 viewModel.Dispose();
