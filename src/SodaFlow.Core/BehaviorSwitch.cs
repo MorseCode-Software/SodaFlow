@@ -174,10 +174,10 @@ internal sealed class BehaviorSwitch<T, T2>
 
     // The selection gives no initial value, as a selection after a new link does not, because the
     // behavior has that value. More than one discard can give the switch, thus the second time
-    // finds the selection of the first. A start hook of the transaction can unlink the switch. A
-    // switch with no link selects when it links again. See IDemandOwner.Relinking. Where the outer
-    // behavior reads a loop that the failed body did not define, the outer behavior has no value,
-    // and the switch stays with no selection. See SwitchFailure.SampleOuter.
+    // finds the selection of the first. A switch with no link selects when it links again. See
+    // IDemandOwner.Relinking. Where the outer behavior reads a loop that the failed body did not
+    // define, the outer behavior has no value. The switch then stays with no selection. See
+    // SwitchFailure.SampleOuter.
     void IAfterFailure.AfterFailure(TransactionInternal trans)
     {
         if (this.current.HasListener || this.core.IsUnlinked)

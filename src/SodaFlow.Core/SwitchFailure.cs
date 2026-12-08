@@ -17,9 +17,9 @@ internal static class SwitchFailure
     // Samples the outer behavior of a switch for the selection after a failure. Answers no value
     // where the sample reads a loop that has no definition. The failed body did not define that
     // loop, and no later code can define it. Thus, the outer behavior has no value, and the switch
-    // stays with no selection. Each other throw goes to the caller, after the exception that failed the transaction. The test is
-    // on the instance that the loop threw. Thus, an InvalidOperationException from different code
-    // goes to the caller.
+    // stays with no selection. Each other throw goes to the caller, after the exception that failed
+    // the transaction. The test is on the instance that the loop threw. Thus, an
+    // InvalidOperationException from different code goes to the caller.
     internal static MaybeInternal<T> SampleOuter<T>(Behavior<T> outer)
     {
         bool outerSampling = sampling;

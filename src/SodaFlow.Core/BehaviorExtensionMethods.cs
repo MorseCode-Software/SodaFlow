@@ -54,11 +54,8 @@ internal static class BehaviorExtensionMethodsInternal
         // A transaction that fails before this selection runs discards it, but it keeps the switch.
         // The switch then selects in the transaction that the failure opens. A selection that runs
         // and throws fails the transaction itself, and the switch does not select again. See
-        // SwitchSAction.AfterFailure.
-        trans1.PrioritizedAtRankZero(
-            action: trans2 =>
-                action.Select(trans: trans2, sa: bsa.SampleNoTransaction(), suppressEarlierFirings: false),
-            discard: () => TransactionInternal.AfterFailureImpl(action));
+        // SwitchSAction.FirstSelection.
+        trans1.Prioritized(new SwitchSAction<T, T2>.FirstSelection(action));
 
         IListenerInternal l1 =
             bsa.Updates().Listen(target: new Node<T>(), trans: trans1, action: action, suppressEarlierFirings: false);
@@ -108,11 +105,11 @@ internal static class BehaviorExtensionMethodsInternal
         {
         }
 
-        // The transaction that made the switch failed before its first selection ran. Only the
-        // discard of that selection gives this switch, thus it has no selection here. A start hook
-        // of the transaction can unlink the output. A switch with no link selects when it links again.
+        // The transaction that made the switch failed before its first selection ran. The failed
+        // body can link the output again, and that link selects. This selection then replaces it
+        // with an equal selection. A switch whose output has no link selects when it links again.
         // See IDemandOwner.Relinking. Where the outer behavior reads a loop that the failed body did
-        // not define, the outer behavior has no value, and the switch stays with no selection. See
+        // not define, the outer behavior has no value. The switch then stays with no selection. See
         // SwitchFailure.SampleOuter.
         void IAfterFailure.AfterFailure(TransactionInternal trans)
         {
@@ -129,7 +126,7 @@ internal static class BehaviorExtensionMethodsInternal
 
         // Each set stops the previous listener, which the mutable listener holds. The keep-alive
         // set moves its listeners to the root of the new stream at the same time.
-        internal void Select(TransactionInternal trans, Stream<T> sa, bool suppressEarlierFirings)
+        private void Select(TransactionInternal trans, Stream<T> sa, bool suppressEarlierFirings)
         {
             this.Current.SetListener(
                 sa.Listen(
@@ -139,6 +136,22 @@ internal static class BehaviorExtensionMethodsInternal
                     suppressEarlierFirings: suppressEarlierFirings));
 
             this.keepListenersAlive.SetInner(sa.KeepListenersAlive);
+        }
+
+        // The first selection, on the shared rank-zero node. It samples the outer behavior when it
+        // runs. A failure that comes before it gives the switch to the transaction that the failure
+        // opens. An entry of its own allocates less than a delegate with its closure.
+        internal sealed class FirstSelection(in SwitchSAction<T, T2> owner) : TransactionInternal.Entry
+        {
+            private readonly SwitchSAction<T, T2> owner = owner;
+
+            public override void Execute(TransactionInternal trans) =>
+                this.owner.Select(
+                    trans: trans,
+                    sa: this.owner.outer.SampleNoTransaction(),
+                    suppressEarlierFirings: false);
+
+            public override void Discard(Exception cause) => TransactionInternal.AfterFailureImpl(this.owner);
         }
 
         // A selection after the first: the last action that links the output. The pin of Fire

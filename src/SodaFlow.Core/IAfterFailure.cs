@@ -5,7 +5,8 @@
 // free. A switch that the failed transaction made selects here.
 internal interface IAfterFailure
 {
-    // Runs in the transaction that the failure opens. A throw fails that transaction, and the caller
-    // gets it after the exception that failed the first transaction.
+    // Runs in the transaction that the failure opens. A throw does not stop the other items, and
+    // that transaction commits their work. The caller gets the throw after the exception that failed
+    // the first transaction.
     void AfterFailure(TransactionInternal trans);
 }

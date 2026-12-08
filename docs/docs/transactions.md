@@ -86,13 +86,14 @@ A switch that the block made (`SwitchS`, `SwitchB`, or `SwitchC`) normally picks
 stream or cell as the transaction closes, so a failure would leave it with none. Instead, SodaFlow
 gives every such switch its first pick from the committed value of its outer cell, in one extra
 transaction, before the failed one releases the transaction lock. No other transaction can run in
-between, so the next send to the inner stream or cell reaches the switch. A switch that a failed
-posted action made gets its pick the same way, before the next posted action runs. If that pick
-throws, the exception comes after the one from the block, together in an `AggregateException`. A
-first pick that ran in the failed transaction and threw is not tried again, because its exception is
-the failure. The one exception to this is an outer cell that reads a loop the block did not define.
-Such a loop never gets a value, so the switch never picks anything, and the caller gets only the
-exception from the block.
+between, and the extra transaction runs no start hooks, so the next send to the inner stream or cell
+reaches the switch, even a send from a start hook or a timer alarm that is due. A switch that a
+failed posted action made gets its pick the same way, before the next posted action runs. Each
+switch picks even when the pick of another one throws. The exceptions of those picks come after the
+one from the block, all in one `AggregateException`. The one exception to this is an outer cell that
+reads a loop the block did not define. Such a loop never gets a value, so the switch never picks
+anything, and the caller gets only the exception from the block. A first pick that ran in the failed
+transaction and threw is not tried again, because its exception is the failure.
 
 ### Building a graph that must be observed from its first moment
 

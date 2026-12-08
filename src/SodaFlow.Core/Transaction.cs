@@ -322,6 +322,10 @@ internal sealed class TransactionInternal
         TransactionInternal? newTransaction = transaction;
         List<Action>? afterRelease = null;
 
+        // The throws of the work after the failure and of the releases. They come after the
+        // exception of the transaction, in one list.
+        List<Exception>? laterFailures = null;
+
         try
         {
             bool createdNewTransaction = newTransaction == null;
@@ -369,7 +373,7 @@ internal sealed class TransactionInternal
                 // RunAfterFailure.
                 if (afterFailureQueue != null)
                 {
-                    exception = RunAfterFailure(exception);
+                    RunAfterFailure(ref laterFailures);
                 }
             }
         }
@@ -396,7 +400,12 @@ internal sealed class TransactionInternal
 
         if (afterRelease != null)
         {
-            exception = RunAfterRelease(actions: afterRelease, cause: exception);
+            RunAfterRelease(actions: afterRelease, failures: ref laterFailures);
+        }
+
+        if (laterFailures != null)
+        {
+            exception = CauseThen(cause: exception, failures: laterFailures);
         }
 
         if (exception != null)
@@ -444,87 +453,82 @@ internal sealed class TransactionInternal
     /// <param name="item">The work to run after the failure.</param>
     internal static void AfterFailureImpl(IAfterFailure item) => (afterFailureQueue ??= []).Add(item);
 
-    // Runs the work that a failure left, in one new transaction, and answers with the exception to
-    // throw. The thread holds the lock, thus no transaction of a different thread runs between the
-    // failure and this work. A throw from this work comes after the cause, in one
-    // AggregateException. A failure of the new transaction can leave work too. That work does not
-    // run, thus each failure opens one transaction at most.
-    private static Exception? RunAfterFailure(Exception? cause)
+    // Runs the work that a failure left, in one new transaction, and adds each throw to failures.
+    // The thread holds the lock, thus no transaction of a different thread runs between the
+    // failure and this work. A throw from one item does not stop the items after it, and the
+    // transaction commits the work of the other items. A failure of the new transaction can leave
+    // work too. That work does not run, thus each failure opens one transaction at most.
+    private static void RunAfterFailure(ref List<Exception>? failures)
     {
         List<IAfterFailure>? items = afterFailureQueue;
         afterFailureQueue = null;
 
         if (items == null)
         {
-            return cause;
+            return;
         }
 
         TransactionInternal? failed = localTransaction;
-        TransactionInternal transaction = new();
-        Exception? failure = null;
+
+        // The start hooks do not run, as for the transaction of a split. A hook can send, or a timer
+        // can fire an alarm that is due. That send must reach each switch, thus it waits for the next
+        // transaction. The thread holds the lock, thus this transaction does not enter it.
+        TransactionInternal transaction = new()
+        {
+            isElevated = true,
+            Id = TransactionIdSequence.Next(ref lastId)
+        };
 
         localTransaction = transaction;
 
         try
         {
-            try
+            foreach (IAfterFailure item in items)
             {
-                // The lock is held here, thus the enter only adds a count. The start hooks run,
-                // because this is a transaction of its own.
-                EnsureElevated(transaction);
-
-                foreach (IAfterFailure item in items)
+                try
                 {
                     item.AfterFailure(transaction);
                 }
-            }
-            catch (Exception e)
-            {
-                failure = e;
+                catch (Exception e)
+                {
+                    (failures ??= []).Add(e);
+                }
             }
 
             try
             {
-                if (failure == null)
-                {
-                    transaction.Close();
-                }
-                else
-                {
-                    transaction.Discard(failure);
-                }
+                transaction.Close();
             }
             catch (Exception e)
             {
-                failure = failure == null ? e : new AggregateException(failure, e);
+                (failures ??= []).Add(e);
             }
         }
         finally
         {
-            if (transaction.obtainedLock)
-            {
-                Monitor.Exit(TransactionLock);
-            }
-
             localTransaction = failed;
             afterFailureQueue = null;
         }
-
-        if (failure == null)
-        {
-            return cause;
-        }
-
-        return cause == null ? failure : new AggregateException(cause, failure);
     }
 
-    // Runs the actions that the transaction held, after the lock is free, and answers with the
-    // exception to throw. A throw from an action comes after the exception of the transaction, in
-    // one AggregateException, thus no code loses either one.
-    private static Exception? RunAfterRelease(List<Action> actions, Exception? cause)
+    // The exception that the caller gets: the cause first, then each throw after it. One exception
+    // stays as it is.
+    // ReSharper disable once SuggestBaseTypeForParameter - Both callers give the list, and Insert on a
+    // List<T> costs less than a call through an interface.
+    private static Exception CauseThen(Exception? cause, List<Exception> failures)
     {
-        List<Exception>? failures = null;
+        if (cause != null)
+        {
+            failures.Insert(index: 0, item: cause);
+        }
 
+        return failures.Count == 1 ? failures[0] : new AggregateException(failures);
+    }
+
+    // Runs the actions that the transaction held, after the lock is free, and adds each throw to
+    // failures. The caller puts the exception of the transaction first, thus no code loses one.
+    private static void RunAfterRelease(List<Action> actions, ref List<Exception>? failures)
+    {
         if (afterReleaseDepth++ == 0)
         {
             Interlocked.Increment(ref threadsInAfterRelease);
@@ -551,19 +555,6 @@ internal sealed class TransactionInternal
                 Interlocked.Decrement(ref threadsInAfterRelease);
             }
         }
-
-        if (failures == null)
-        {
-            return cause;
-        }
-
-        if (cause != null)
-        {
-            failures.Insert(index: 0, item: cause);
-            return new AggregateException(failures);
-        }
-
-        return failures.Count == 1 ? failures[0] : new AggregateException(failures);
     }
 
     private static void EnsureElevated(TransactionInternal? transaction)
@@ -654,18 +645,6 @@ internal sealed class TransactionInternal
     /// </remarks>
     internal void Prioritized(Node node, Action<TransactionInternal> action, Action discard) =>
         this.Prioritized(new DiscardableActionEntry(node: node, action: action, discard: discard));
-
-    /// <summary>
-    ///     Queues an action at rank zero, on the shared node that nothing links into,
-    ///     and an alternative action for a transaction that fails before the first
-    ///     action runs.
-    /// </summary>
-    /// <remarks>
-    ///     An action that runs and throws is not discarded. Thus, the alternative
-    ///     runs only for an action that did not start. See <see cref="Node.RankZero" />.
-    /// </remarks>
-    internal void PrioritizedAtRankZero(Action<TransactionInternal> action, Action discard) =>
-        this.Prioritized(new DiscardableActionEntry(action: action, discard: discard));
 
     // ReSharper disable once MemberCanBeMadeStatic.Global - This is static to discourage this method from being called
     // outside of a transaction.
@@ -778,7 +757,7 @@ internal sealed class TransactionInternal
     // the release runs on this thread after the lock is free, with no transaction open. A send or
     // a post from the release then opens a transaction of its own, and it arrives. Before, the
     // release ran in place, in a transaction that had drained its sends or that failed, and a
-    // send from it went nowhere. RunAfterRelease keeps the order of the exceptions: the cause
+    // send from it went nowhere. Apply keeps the order of the exceptions: the cause
     // first, and a throw from a release after it. A throw from a release does not stop the
     // releases after it.
     private static void ReleaseAfterTheLock(Action<Exception> onFailure, Exception cause) =>
@@ -1074,11 +1053,16 @@ internal sealed class TransactionInternal
 
                         // The work that the failure of the child left runs before the next posted
                         // action. See RunAfterFailure.
-                        if (afterFailureQueue != null &&
-                            RunAfterFailure(childFailure) is { } failure &&
-                            !ReferenceEquals(objA: failure, objB: childFailure))
+                        List<Exception>? laterFailures = null;
+
+                        if (afterFailureQueue != null)
                         {
-                            throw failure;
+                            RunAfterFailure(ref laterFailures);
+                        }
+
+                        if (laterFailures != null)
+                        {
+                            throw CauseThen(cause: childFailure, failures: laterFailures);
                         }
 
                         throw;
@@ -1671,6 +1655,8 @@ internal sealed class TransactionInternal
         // An entry on the shared rank-zero node. It goes into no list, because the rank of the
         // node does not change, and a rerank is the only reader of the list. Dispose then finds
         // the index below zero and does nothing.
+        // ReSharper disable once UnusedMember.Global - SwitchSAction.FirstSelection calls it with no
+        // base call written.
         protected Entry()
         {
             this.Node = Node.RankZero;
@@ -1742,24 +1728,16 @@ internal sealed class TransactionInternal
         public override void Execute(TransactionInternal trans) => this.action(trans);
     }
 
-    private sealed class DiscardableActionEntry : Entry
+    private sealed class DiscardableActionEntry(Node node, Action<TransactionInternal> action, Action discard)
+        : Entry(node)
     {
-        private readonly Action<TransactionInternal> action;
-        private readonly Action discard;
+        // ReSharper disable once ReplaceWithPrimaryConstructorParameter - This field is needed so action is not
+        // captured into a mutable variable.
+        private readonly Action<TransactionInternal> action = action;
 
-        public DiscardableActionEntry(Node node, Action<TransactionInternal> action, Action discard)
-            : base(node)
-        {
-            this.action = action;
-            this.discard = discard;
-        }
-
-        // An entry on the shared rank-zero node.
-        public DiscardableActionEntry(Action<TransactionInternal> action, Action discard)
-        {
-            this.action = action;
-            this.discard = discard;
-        }
+        // ReSharper disable once ReplaceWithPrimaryConstructorParameter - This field is needed so discard is not
+        // captured into a mutable variable.
+        private readonly Action discard = discard;
 
         public override void Execute(TransactionInternal trans) => this.action(trans);
 
