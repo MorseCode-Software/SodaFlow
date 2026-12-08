@@ -1,25 +1,33 @@
 // The check that each public member of a wrapper package throws ArgumentNullException at the call
 // for a null reference argument. The test project of each C# wrapper package links this file.
 //
-// The check looks at each public method and constructor, and at each parameter that must not be
-// null. It calls the member with null for that parameter and a value for each other parameter. The
-// member must throw ArgumentNullException that names the parameter. The check does not look at the
-// members of a delegate type, because the code that makes the delegate supplies its body.
+// The check looks at each public or protected method and constructor, and at each parameter that
+// must not be null. It calls the member with null for that parameter and a value for each other
+// parameter. The member must throw ArgumentNullException that names the parameter.
+//
+// The check also calls each method of a public interface of the package through each visible type
+// that implements it with a method that is not public. Thus, an explicit implementation is checked.
+//
+// The check does not look at these members:
+// - The members of a delegate type. The code that makes the delegate supplies its body.
+// - The constructors of an abstract type. Only a derived type can call them.
 //
 // A parameter must not be null if all of these are true:
 // - Its type is a reference type.
 // - Its type is not a type parameter.
 // - The nullable annotations do not permit null.
 //
-// A ref or in parameter is checked as the type that it refers to. A reference parameter whose
-// annotations do not tell if null is permitted is a failure. A member that the compiler made with
-// no nullable annotations has such parameters.
+// A ref or in parameter is checked as the type that it refers to. An out parameter is not an
+// input, thus the check gives it no value. A reference parameter whose annotations do not tell if
+// null is permitted is a failure. A member that the compiler made with no nullable annotations has
+// such parameters.
 
 using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Linq.Expressions;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 
 namespace SodaFlow.Tests.Support;
 
@@ -36,16 +44,17 @@ internal static class NullArguments
         int count = 0;
         List<string> failures = [];
 
-        foreach (MethodBase member in Members(package))
+        foreach ((MethodBase member, Type? implementer) in Members(package))
         {
+            string name = implementer == null ? Name(member) : $"{implementer.Name} via {Name(member)}";
+
             foreach (ParameterInfo parameter in member.GetParameters())
             {
                 Nullability nullability = NullabilityOf(parameter);
 
                 if (nullability == Nullability.NotKnown)
                 {
-                    failures.Add(
-                        $"{Name(member)}({parameter.Name}): the nullable annotations do not say if null is permitted");
+                    failures.Add($"{name}({parameter.Name}): the nullable annotations do not say if null is permitted");
                 }
 
                 if (nullability != Nullability.MustNotBeNull)
@@ -55,11 +64,12 @@ internal static class NullArguments
 
                 count++;
 
-                string? failure = CheckParameter(member: member, nullParameter: parameter, valueFactory: valueFactory);
+                string? failure =
+                    CheckParameter(member: member, implementer: implementer, nullParameter: parameter, valueFactory: valueFactory);
 
                 if (failure != null)
                 {
-                    failures.Add($"{Name(member)}({parameter.Name}): {failure}");
+                    failures.Add($"{name}({parameter.Name}): {failure}");
                 }
             }
         }
@@ -67,15 +77,45 @@ internal static class NullArguments
         return (Checked: count, Failures: failures);
     }
 
-    private static IEnumerable<MethodBase> Members(Assembly package) =>
+    // Each member to check. The implementer is null, or the type through which the check calls a
+    // method of an interface.
+    private static IEnumerable<(MethodBase Member, Type? Implementer)> Members(Assembly package) =>
         WrapperMethods.PublicMethods(package)
+            .Concat(ProtectedMethods(package))
             .Where(static m => !m.IsAbstract)
             .Cast<MethodBase>()
             .Concat(
                 package.GetTypes()
                     .Where(static t => t is { IsVisible: true, IsAbstract: false })
-                    .SelectMany(static t => t.GetConstructors(BindingFlags.Public | BindingFlags.Instance)))
-            .Where(static m => !typeof(Delegate).IsAssignableFrom(m.DeclaringType));
+                    .SelectMany(static t =>
+                        t.GetConstructors(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)
+                            .Where(c => c.IsPublic || (!t.IsSealed && IsProtected(c)))))
+            .Where(static m => !typeof(Delegate).IsAssignableFrom(m.DeclaringType))
+            .Select(static m => (Member: m, Implementer: (Type?)null))
+            .Concat(InterfaceMembers(package));
+
+    // A code outside the package can call a protected member of a type that it can derive from.
+    private static IEnumerable<MethodInfo> ProtectedMethods(Assembly package) =>
+        package.GetTypes()
+            .Where(static t => t is { IsVisible: true, IsSealed: false })
+            .SelectMany(static t =>
+                t.GetMethods(BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.Instance | BindingFlags.DeclaredOnly))
+            .Where(static m => IsProtected(m) && !m.IsDefined(attributeType: typeof(CompilerGeneratedAttribute), inherit: false));
+
+    private static bool IsProtected(MethodBase member) => member.IsFamily || member.IsFamilyOrAssembly;
+
+    // Each method of a public interface of the package, with each visible type of the package that
+    // implements it with a method that is not public. A public method of the type is a member of
+    // the check already.
+    private static IEnumerable<(MethodBase Member, Type? Implementer)> InterfaceMembers(Assembly package) =>
+        from type in package.GetTypes()
+        where type is { IsVisible: true, IsAbstract: false, IsInterface: false } && !typeof(Delegate).IsAssignableFrom(type)
+        from face in type.GetInterfaces()
+        where face.IsVisible && face.Assembly == package
+        let map = type.GetInterfaceMap(face)
+        from index in Enumerable.Range(start: 0, count: map.InterfaceMethods.Length)
+        where !map.InterfaceMethods[index].IsStatic && !map.TargetMethods[index].IsPublic
+        select (Member: (MethodBase)map.InterfaceMethods[index], Implementer: (Type?)type);
 
     private static string Name(MethodBase member) =>
         $"{member.DeclaringType?.Name}.{member.Name}({string.Join(separator: ", ", values: member.GetParameters().Select(static p => p.ParameterType.Name))})";
@@ -169,30 +209,50 @@ internal static class NullArguments
         };
     }
 
-    private static string? CheckParameter(MethodBase member, ParameterInfo nullParameter, Func<Type, object?> valueFactory)
+    private static string? CheckParameter(
+        MethodBase member,
+        Type? implementer,
+        ParameterInfo nullParameter,
+        Func<Type, object?> valueFactory)
     {
-        MethodBase? concrete = MakeConcrete(member);
+        Type? targetType =
+            implementer is { IsGenericTypeDefinition: true } ? MakeConcreteType(implementer) : implementer;
+
+        MethodBase? concrete =
+            implementer == null ? MakeConcrete(member)
+            : targetType == null ? null
+            : InterfaceMethodOf(type: targetType, method: member);
 
         if (concrete == null)
         {
             return "no type arguments satisfy the constraints";
         }
 
+        targetType ??= concrete.DeclaringType;
+
         ParameterInfo[] parameters = concrete.GetParameters();
         object?[] arguments = new object?[parameters.Length];
 
         for (int i = 0; i < parameters.Length; i++)
         {
-            if (i == nullParameter.Position)
+            ParameterInfo parameter = parameters[i];
+
+            // An out parameter gets no value. A ref or in parameter gets a value of the type that it
+            // refers to.
+            if (i == nullParameter.Position || parameter.IsOut)
             {
                 continue;
             }
 
-            object? value = Value(type: parameters[i].ParameterType, valueFactory: valueFactory);
+            Type type = parameter.ParameterType.IsByRef
+                ? parameter.ParameterType.GetElementType() ?? parameter.ParameterType
+                : parameter.ParameterType;
+
+            object? value = Value(type: type, valueFactory: valueFactory);
 
             if (value == null)
             {
-                return $"no value for the parameter {parameters[i].Name} of the type {parameters[i].ParameterType}";
+                return $"no value for the parameter {parameter.Name} of the type {type}";
             }
 
             arguments[i] = value;
@@ -200,13 +260,13 @@ internal static class NullArguments
 
         object? target = null;
 
-        if (concrete is MethodInfo { IsStatic: false } method)
+        if (concrete is MethodInfo { IsStatic: false })
         {
-            target = method.DeclaringType == null ? null : Value(type: method.DeclaringType, valueFactory: valueFactory);
+            target = targetType == null ? null : Value(type: targetType, valueFactory: valueFactory);
 
             if (target == null)
             {
-                return $"no instance of {method.DeclaringType}";
+                return $"no instance of {targetType}";
             }
         }
 
@@ -257,6 +317,27 @@ internal static class NullArguments
         {
             // See the comment of the method.
         }
+    }
+
+    // The method of the interface, as the type implements it, with type arguments.
+    private static MethodInfo? InterfaceMethodOf(Type type, MemberInfo method)
+    {
+        if (method.DeclaringType is not { } face)
+        {
+            return null;
+        }
+
+        Type? concreteFace =
+            face.IsGenericType
+                ? type.GetInterfaces()
+                    .FirstOrDefault(i => i.IsGenericType && i.GetGenericTypeDefinition() == face.GetGenericTypeDefinition())
+                : face;
+
+        MethodInfo? concrete =
+            concreteFace?.GetMethods()
+                .FirstOrDefault(m => m.MetadataToken == method.MetadataToken && m.Module == method.Module);
+
+        return concrete is { IsGenericMethodDefinition: true } ? MakeConcreteMethod(concrete) : concrete;
     }
 
     private static MethodBase? MakeConcrete(MethodBase member)
