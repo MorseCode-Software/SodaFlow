@@ -94,7 +94,7 @@ public sealed class BindableFactory : IBindableFactory
         ThrowHelper.ThrowIfNull(argument: cell, paramName: nameof(cell));
         ThrowHelper.ThrowIfNull(argument: comparer, paramName: nameof(comparer));
 
-        return cell.ToOneWayImpl(scheduler: this.bindingScheduler, comparer: RequireComparer(comparer));
+        return cell.ToOneWayImpl(scheduler: this.bindingScheduler, comparer: comparer);
     }
 
     /// <inheritdoc />
@@ -130,7 +130,7 @@ public sealed class BindableFactory : IBindableFactory
         return cell.ToTwoWayImpl(
             editsStreamSink: editsStreamSink,
             scheduler: this.bindingScheduler,
-            comparer: RequireComparer(comparer),
+            comparer: comparer,
             handleWriteFailure: this.handleWriteFailure);
     }
 
@@ -159,7 +159,7 @@ public sealed class BindableFactory : IBindableFactory
 
         return sink.ToTwoWayImpl(
             scheduler: this.bindingScheduler,
-            comparer: RequireComparer(comparer),
+            comparer: comparer,
             handleWriteFailure: this.handleWriteFailure);
     }
 
@@ -188,7 +188,7 @@ public sealed class BindableFactory : IBindableFactory
 
         return this.CreateGenericBindableAction(
             firingsStreamSink: firingsStreamSink,
-            isEnabledCell: RequireIsEnabledCell(isEnabledCell));
+            isEnabledCell: isEnabledCell);
     }
 
     /// <inheritdoc />
@@ -217,7 +217,7 @@ public sealed class BindableFactory : IBindableFactory
 
         return new BindableActions.BindableAction(
             firingsStreamSink: firingsStreamSink,
-            isEnabledCell: RequireIsEnabledCell(isEnabledCell),
+            isEnabledCell: isEnabledCell,
             scheduler: this.bindingScheduler);
     }
 
@@ -251,7 +251,7 @@ public sealed class BindableFactory : IBindableFactory
 
         return new BindableActions.BindableMaybeAction<T>(
             firingsStreamSink: firingsStreamSink,
-            isEnabledCell: RequireIsEnabledCell(isEnabledCell),
+            isEnabledCell: isEnabledCell,
             scheduler: this.bindingScheduler);
     }
 
@@ -294,13 +294,4 @@ public sealed class BindableFactory : IBindableFactory
 
         return firingsStreamSink.ToBindableActionImpl(scheduler: this.bindingScheduler, isEnabledCell: isEnabledCell);
     }
-
-    // The members without the argument give null to the implementation, and the implementation uses
-    // its default for null. Thus, a member that requires the argument throws for null. Otherwise, a
-    // caller that ignores the annotations and gives null gets the default with no error.
-    private static IEqualityComparer<T> RequireComparer<T>(IEqualityComparer<T> comparer) =>
-        comparer ?? throw new ArgumentNullException(nameof(comparer));
-
-    private static Cell<bool> RequireIsEnabledCell(Cell<bool> isEnabledCell) =>
-        isEnabledCell ?? throw new ArgumentNullException(nameof(isEnabledCell));
 }

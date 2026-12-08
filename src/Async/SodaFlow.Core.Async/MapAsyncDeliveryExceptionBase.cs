@@ -47,12 +47,12 @@ public abstract class MapAsyncDeliveryExceptionBase : Exception
 
     // Internal, and not protected: only the language packages derive from this base. Each one
     // gives MapAsyncImpl the function that makes its own type.
-    internal MapAsyncDeliveryExceptionBase(string message)
+    internal MapAsyncDeliveryExceptionBase(string? message)
         : base(message)
     {
     }
 
-    internal MapAsyncDeliveryExceptionBase(string message, Exception innerException)
+    internal MapAsyncDeliveryExceptionBase(string? message, Exception? innerException)
         : base(message: message, innerException: innerException)
     {
     }
