@@ -146,6 +146,10 @@ public abstract class ReactiveCollection<TKey, TIdentity, TState>
     /// <param name="initialItems">The collection's initial contents.</param>
     /// <param name="editStreams">Each stream that edits the collection.</param>
     /// <returns>The collection.</returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="keySelector" />, <paramref name="initialItems" />, or
+    ///     <paramref name="editStreams" /> is null.
+    /// </exception>
     /// <remarks>
     ///     Use the lifting factories of
     ///     <see cref="CollectionEdit{TKey,TIdentity,TState}" /> to change a domain
@@ -155,12 +159,18 @@ public abstract class ReactiveCollection<TKey, TIdentity, TState>
     public static ReactiveCollection<TKey, TIdentity, TState> Create(
         Func<TIdentity, TKey> keySelector,
         IEnumerable<Item<TIdentity, TState>> initialItems,
-        params Stream<CollectionEdit<TKey, TIdentity, TState>>[] editStreams) =>
-        Create(
+        params Stream<CollectionEdit<TKey, TIdentity, TState>>[] editStreams)
+    {
+        ThrowHelper.ThrowIfNull(argument: keySelector, paramName: nameof(keySelector));
+        ThrowHelper.ThrowIfNull(argument: initialItems, paramName: nameof(initialItems));
+        ThrowHelper.ThrowIfNull(argument: editStreams, paramName: nameof(editStreams));
+
+        return Create(
             keySelector: keySelector,
             keyEqualityComparer: EqualityComparer<TKey>.Default,
             initialItems: initialItems,
             editStreams: editStreams);
+    }
 
     /// <summary>
     ///     Defines a collection from its initial contents and each stream that edits
@@ -173,6 +183,10 @@ public abstract class ReactiveCollection<TKey, TIdentity, TState>
     /// <param name="initialItems">The collection's initial contents.</param>
     /// <param name="editStreams">Each stream that edits the collection.</param>
     /// <returns>The collection.</returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="keySelector" />, <paramref name="keyEqualityComparer" />,
+    ///     <paramref name="initialItems" />, or <paramref name="editStreams" /> is null.
+    /// </exception>
     /// <remarks>
     ///     Use the lifting factories of
     ///     <see cref="CollectionEdit{TKey,TIdentity,TState}" /> to change a domain
@@ -183,12 +197,19 @@ public abstract class ReactiveCollection<TKey, TIdentity, TState>
         Func<TIdentity, TKey> keySelector,
         IEqualityComparer<TKey> keyEqualityComparer,
         IEnumerable<Item<TIdentity, TState>> initialItems,
-        params Stream<CollectionEdit<TKey, TIdentity, TState>>[] editStreams) =>
-        Create(
+        params Stream<CollectionEdit<TKey, TIdentity, TState>>[] editStreams)
+    {
+        ThrowHelper.ThrowIfNull(argument: keySelector, paramName: nameof(keySelector));
+        ThrowHelper.ThrowIfNull(argument: keyEqualityComparer, paramName: nameof(keyEqualityComparer));
+        ThrowHelper.ThrowIfNull(argument: initialItems, paramName: nameof(initialItems));
+        ThrowHelper.ThrowIfNull(argument: editStreams, paramName: nameof(editStreams));
+
+        return Create(
             keySelector: keySelector,
             keyEqualityComparer: keyEqualityComparer,
             initialItems: CellInternal.ConstantImpl(initialItems),
             editStreams: editStreams);
+    }
 
     /// <summary>
     ///     Defines a collection from its initial contents and each stream that edits
@@ -200,6 +221,10 @@ public abstract class ReactiveCollection<TKey, TIdentity, TState>
     /// <param name="initialItems">The collection's initial contents, sampled lazily.</param>
     /// <param name="editStreams">Each stream that edits the collection.</param>
     /// <returns>The collection.</returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="keySelector" />, <paramref name="initialItems" />, or
+    ///     <paramref name="editStreams" /> is null.
+    /// </exception>
     /// <remarks>
     ///     Use the lifting factories of
     ///     <see cref="CollectionEdit{TKey,TIdentity,TState}" /> to change a domain
@@ -209,12 +234,18 @@ public abstract class ReactiveCollection<TKey, TIdentity, TState>
     public static ReactiveCollection<TKey, TIdentity, TState> Create(
         Func<TIdentity, TKey> keySelector,
         Cell<IEnumerable<Item<TIdentity, TState>>> initialItems,
-        params Stream<CollectionEdit<TKey, TIdentity, TState>>[] editStreams) =>
-        Create(
+        params Stream<CollectionEdit<TKey, TIdentity, TState>>[] editStreams)
+    {
+        ThrowHelper.ThrowIfNull(argument: keySelector, paramName: nameof(keySelector));
+        ThrowHelper.ThrowIfNull(argument: initialItems, paramName: nameof(initialItems));
+        ThrowHelper.ThrowIfNull(argument: editStreams, paramName: nameof(editStreams));
+
+        return Create(
             keySelector: keySelector,
             keyEqualityComparer: EqualityComparer<TKey>.Default,
             initialItems: initialItems,
             editStreams: editStreams);
+    }
 
     /// <summary>
     ///     Defines a collection from its initial contents and each stream that edits
@@ -227,6 +258,10 @@ public abstract class ReactiveCollection<TKey, TIdentity, TState>
     /// <param name="initialItems">The collection's initial contents, sampled lazily.</param>
     /// <param name="editStreams">Each stream that edits the collection.</param>
     /// <returns>The collection.</returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="keySelector" />, <paramref name="keyEqualityComparer" />,
+    ///     <paramref name="initialItems" />, or <paramref name="editStreams" /> is null.
+    /// </exception>
     /// <remarks>
     ///     Use the lifting factories of
     ///     <see cref="CollectionEdit{TKey,TIdentity,TState}" /> to change a domain
@@ -237,12 +272,19 @@ public abstract class ReactiveCollection<TKey, TIdentity, TState>
         Func<TIdentity, TKey> keySelector,
         IEqualityComparer<TKey> keyEqualityComparer,
         Cell<IEnumerable<Item<TIdentity, TState>>> initialItems,
-        params Stream<CollectionEdit<TKey, TIdentity, TState>>[] editStreams) =>
-        RootCollection<TKey, TIdentity, TState>.CreateImpl(
+        params Stream<CollectionEdit<TKey, TIdentity, TState>>[] editStreams)
+    {
+        ThrowHelper.ThrowIfNull(argument: keySelector, paramName: nameof(keySelector));
+        ThrowHelper.ThrowIfNull(argument: keyEqualityComparer, paramName: nameof(keyEqualityComparer));
+        ThrowHelper.ThrowIfNull(argument: initialItems, paramName: nameof(initialItems));
+        ThrowHelper.ThrowIfNull(argument: editStreams, paramName: nameof(editStreams));
+
+        return RootCollection<TKey, TIdentity, TState>.CreateImpl(
             keySelector: keySelector,
             keyEqualityComparer: keyEqualityComparer,
             initialItems: initialItems,
             editStreams: editStreams);
+    }
 
     /// <summary>
     ///     A cell that follows the mutable part of one item, as this collection reads
@@ -534,15 +576,23 @@ public static class ReactiveCollection
     /// <param name="initialItems">The collection's initial contents.</param>
     /// <param name="editStreams">Each stream that edits the collection.</param>
     /// <returns>The collection.</returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="initialItems" /> or <paramref name="editStreams" /> is null.
+    /// </exception>
     public static ReactiveCollection<TKey, TIdentity, TState> Create<TKey, TIdentity, TState>(
         IEnumerable<Item<TIdentity, TState>> initialItems,
         params Stream<CollectionEdit<TKey, TIdentity, TState>>[] editStreams)
         where TKey : notnull
-        where TIdentity : IIdentity<TKey> =>
-        ReactiveCollection<TKey, TIdentity, TState>.Create(
+        where TIdentity : IIdentity<TKey>
+    {
+        ThrowHelper.ThrowIfNull(argument: initialItems, paramName: nameof(initialItems));
+        ThrowHelper.ThrowIfNull(argument: editStreams, paramName: nameof(editStreams));
+
+        return ReactiveCollection<TKey, TIdentity, TState>.Create(
             keySelector: static identity => identity.Key,
             initialItems: initialItems,
             editStreams: editStreams);
+    }
 
     /// <summary>
     ///     Defines a collection from its initial contents and each stream that edits
@@ -556,17 +606,27 @@ public static class ReactiveCollection
     /// <param name="initialItems">The collection's initial contents.</param>
     /// <param name="editStreams">Each stream that edits the collection.</param>
     /// <returns>The collection.</returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="keyEqualityComparer" />, <paramref name="initialItems" />, or
+    ///     <paramref name="editStreams" /> is null.
+    /// </exception>
     public static ReactiveCollection<TKey, TIdentity, TState> Create<TKey, TIdentity, TState>(
         IEqualityComparer<TKey> keyEqualityComparer,
         IEnumerable<Item<TIdentity, TState>> initialItems,
         params Stream<CollectionEdit<TKey, TIdentity, TState>>[] editStreams)
         where TKey : notnull
-        where TIdentity : IIdentity<TKey> =>
-        ReactiveCollection<TKey, TIdentity, TState>.Create(
+        where TIdentity : IIdentity<TKey>
+    {
+        ThrowHelper.ThrowIfNull(argument: keyEqualityComparer, paramName: nameof(keyEqualityComparer));
+        ThrowHelper.ThrowIfNull(argument: initialItems, paramName: nameof(initialItems));
+        ThrowHelper.ThrowIfNull(argument: editStreams, paramName: nameof(editStreams));
+
+        return ReactiveCollection<TKey, TIdentity, TState>.Create(
             keySelector: static identity => identity.Key,
             keyEqualityComparer: keyEqualityComparer,
             initialItems: initialItems,
             editStreams: editStreams);
+    }
 
     /// <summary>
     ///     Defines a collection from a cell of initial contents and each stream that
@@ -578,15 +638,23 @@ public static class ReactiveCollection
     /// <param name="initialItems">The collection's initial contents, sampled lazily.</param>
     /// <param name="editStreams">Each stream that edits the collection.</param>
     /// <returns>The collection.</returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="initialItems" /> or <paramref name="editStreams" /> is null.
+    /// </exception>
     public static ReactiveCollection<TKey, TIdentity, TState> Create<TKey, TIdentity, TState>(
         Cell<IEnumerable<Item<TIdentity, TState>>> initialItems,
         params Stream<CollectionEdit<TKey, TIdentity, TState>>[] editStreams)
         where TKey : notnull
-        where TIdentity : IIdentity<TKey> =>
-        ReactiveCollection<TKey, TIdentity, TState>.Create(
+        where TIdentity : IIdentity<TKey>
+    {
+        ThrowHelper.ThrowIfNull(argument: initialItems, paramName: nameof(initialItems));
+        ThrowHelper.ThrowIfNull(argument: editStreams, paramName: nameof(editStreams));
+
+        return ReactiveCollection<TKey, TIdentity, TState>.Create(
             keySelector: static identity => identity.Key,
             initialItems: initialItems,
             editStreams: editStreams);
+    }
 
     /// <summary>
     ///     Defines a collection from a cell of initial contents and each stream that
@@ -600,15 +668,25 @@ public static class ReactiveCollection
     /// <param name="initialItems">The collection's initial contents, sampled lazily.</param>
     /// <param name="editStreams">Each stream that edits the collection.</param>
     /// <returns>The collection.</returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="keyEqualityComparer" />, <paramref name="initialItems" />, or
+    ///     <paramref name="editStreams" /> is null.
+    /// </exception>
     public static ReactiveCollection<TKey, TIdentity, TState> Create<TKey, TIdentity, TState>(
         IEqualityComparer<TKey> keyEqualityComparer,
         Cell<IEnumerable<Item<TIdentity, TState>>> initialItems,
         params Stream<CollectionEdit<TKey, TIdentity, TState>>[] editStreams)
         where TKey : notnull
-        where TIdentity : IIdentity<TKey> =>
-        ReactiveCollection<TKey, TIdentity, TState>.Create(
+        where TIdentity : IIdentity<TKey>
+    {
+        ThrowHelper.ThrowIfNull(argument: keyEqualityComparer, paramName: nameof(keyEqualityComparer));
+        ThrowHelper.ThrowIfNull(argument: initialItems, paramName: nameof(initialItems));
+        ThrowHelper.ThrowIfNull(argument: editStreams, paramName: nameof(editStreams));
+
+        return ReactiveCollection<TKey, TIdentity, TState>.Create(
             keySelector: static identity => identity.Key,
             keyEqualityComparer: keyEqualityComparer,
             initialItems: initialItems,
             editStreams: editStreams);
+    }
 }

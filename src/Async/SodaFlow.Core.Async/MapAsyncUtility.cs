@@ -291,7 +291,15 @@ public sealed class ResultFactory<TResult>
     /// </summary>
     /// <param name="makeResult">Makes the value to publish.</param>
     /// <returns>The answer to return from the operation.</returns>
-    public MapAsyncResult<TResult> Construct(Func<TResult> makeResult) => new(makeResult);
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="makeResult" /> is null.
+    /// </exception>
+    public MapAsyncResult<TResult> Construct(Func<TResult> makeResult)
+    {
+        ThrowHelper.ThrowIfNull(argument: makeResult, paramName: nameof(makeResult));
+
+        return new(makeResult);
+    }
 }
 
 /// <summary>
@@ -1306,10 +1314,17 @@ public sealed class AsyncCompletion
     ///     operation.
     /// </param>
     /// <returns>The value that the handler returned.</returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="onSucceeded" /> or <paramref name="onFailed" /> is null.
+    /// </exception>
     public T Match<T>(
         [InstantHandle] Func<T> onSucceeded,
-        [InstantHandle] Func<Exception, T> onFailed) =>
-        this.kind switch
+        [InstantHandle] Func<Exception, T> onFailed)
+    {
+        ThrowHelper.ThrowIfNull(argument: onSucceeded, paramName: nameof(onSucceeded));
+        ThrowHelper.ThrowIfNull(argument: onFailed, paramName: nameof(onFailed));
+
+        return this.kind switch
         {
             AsyncCompletionKind.Succeeded => onSucceeded(),
             // ReSharper disable once NullableWarningSuppressionIsUsed - This object can only be constructed with
@@ -1317,6 +1332,7 @@ public sealed class AsyncCompletion
             AsyncCompletionKind.Failed => onFailed(this.error!),
             _ => throw new InvalidOperationException("Unknown value for kind.")
         };
+    }
 
     /// <summary>
     ///     Runs the handler for the end of this item. The two handlers are
@@ -1327,10 +1343,16 @@ public sealed class AsyncCompletion
     /// <param name="onFailed">
     ///     Handles a run with an error, with the exception from the operation.
     /// </param>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="onSucceeded" /> or <paramref name="onFailed" /> is null.
+    /// </exception>
     public void MatchVoid(
         [InstantHandle] Action onSucceeded,
         [InstantHandle] Action<Exception> onFailed)
     {
+        ThrowHelper.ThrowIfNull(argument: onSucceeded, paramName: nameof(onSucceeded));
+        ThrowHelper.ThrowIfNull(argument: onFailed, paramName: nameof(onFailed));
+
         switch (this.kind)
         {
             case AsyncCompletionKind.Succeeded:
@@ -1350,7 +1372,15 @@ public sealed class AsyncCompletion
     public static AsyncCompletion Succeeded() => new(kind: AsyncCompletionKind.Succeeded, error: null);
 
     /// <summary>Builds a Failed end with the exception from the operation.</summary>
-    public static AsyncCompletion Failed(Exception error) => new(kind: AsyncCompletionKind.Failed, error: error);
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="error" /> is null.
+    /// </exception>
+    public static AsyncCompletion Failed(Exception error)
+    {
+        ThrowHelper.ThrowIfNull(argument: error, paramName: nameof(error));
+
+        return new(kind: AsyncCompletionKind.Failed, error: error);
+    }
 
     /// <summary>The two ends that a strategy can publish.</summary>
     private enum AsyncCompletionKind

@@ -6,8 +6,8 @@ Changed: code that gives a null inputConverter to the MapAsync overload that tak
 AsyncConcurrencyStrategy.QueuePerGroup<TInput>().Create, ran on 6.0.0 while no input came, and now gets
 ArgumentNullException at the call. On 6.0.0, each failed at the first input. Each public member now throws
 ArgumentNullException at the call when a reference argument that must not be null is null, and the exception names that
-argument. The other members did this already. This covers the members of SodaFlow.Async. The members of
-SodaFlow.Async.Core, such as AsyncCompletion, are not covered yet. Code that gives no null argument runs as before.
+argument. The other members did this already. SodaFlow.Async.Core 6.1.0 does the same for its members, such as
+AsyncCompletion. Code that gives no null argument runs as before.
 
 6.0.0
 

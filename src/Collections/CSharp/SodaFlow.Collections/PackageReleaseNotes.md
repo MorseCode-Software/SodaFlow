@@ -7,9 +7,9 @@ extension method now gets ArgumentNullException at the call. On 3.0.0, some of t
 needed the null. Others threw NullReferenceException or InvalidOperationException from inside SodaFlow, or failed later,
 often at the first change of the collection. Each public member of the views, the folds, and the collection extension
 methods now throws ArgumentNullException at the call when a reference argument that must not be null is null, and the
-exception names that argument. This covers the members of SodaFlow.Collections. ReactiveCollection.Create, KeyOrder, and
-CollectionEdit come from SodaFlow.Collections.Core, and they are not covered yet. Code that gives no null argument runs
-as before. A key, identity, or state, whose type is a type parameter, can still be null where it could before.
+exception names that argument. ReactiveCollection.Create, KeyOrder, and CollectionEdit come from
+SodaFlow.Collections.Core, and SodaFlow.Collections.Core 3.1.0 does the same for them. Code that gives no null argument
+runs as before. A key, identity, or state, whose type is a type parameter, can still be null where it could before.
 
 3.0.0
 

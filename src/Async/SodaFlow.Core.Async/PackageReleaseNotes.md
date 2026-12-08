@@ -1,3 +1,13 @@
+6.1.0
+
+Requires SodaFlow.Core 6.x, which ships in the same release.
+
+Changed: code that gives a null error to AsyncCompletion.Failed, or a null function to AsyncCompletion.Match,
+AsyncCompletion.MatchVoid, or ResultFactory.Construct, now gets ArgumentNullException at the call. On 6.0.0, those
+calls kept the null or threw NullReferenceException from inside SodaFlow. Each public member of this package now throws
+ArgumentNullException at the call when a reference argument that must not be null is null, and the exception names that
+argument. The other members did this already. Code that gives no null argument runs as before.
+
 6.0.0
 
 Requires SodaFlow.Core 6.x, which ships in the same release.
