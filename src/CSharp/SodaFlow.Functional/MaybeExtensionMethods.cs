@@ -102,6 +102,9 @@ public static class MaybeExtensionMethods
     ///     and no value if it did not give one for any. An empty sequence gives an
     ///     empty sequence rather than no value.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="f" /> is null.
+    /// </exception>
     /// <remarks>
     ///     This is the all-or-nothing counterpart to
     ///     <see
@@ -117,8 +120,12 @@ public static class MaybeExtensionMethods
     [Pure]
     public static Maybe<IEnumerable<TResult>> AllSomeOrNone<T, TResult>(
         this IEnumerable<T>? o,
-        [InstantHandle] Func<T, Maybe<TResult>> f) =>
-        (o ?? []).Select(f).AllSomeOrNone();
+        [InstantHandle] Func<T, Maybe<TResult>> f)
+    {
+        ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
+
+        return (o ?? []).Select(f).AllSomeOrNone();
+    }
 
     /// <summary>
     ///     Views a <see cref="Maybe{T}" /> as a sequence of one element, or of no
@@ -231,6 +238,9 @@ public static class MaybeExtensionMethods
     ///     The contained value, or the result of
     ///     <paramref name="defaultValueFactory" /> if there is none.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="defaultValueFactory" /> is null.
+    /// </exception>
     /// <remarks>
     ///     <paramref name="defaultValueFactory" /> is run only when there is no
     ///     contained value.
@@ -238,8 +248,12 @@ public static class MaybeExtensionMethods
     [Pure]
     public static T ValueOr<T>(
         this Maybe<T> a,
-        [InstantHandle] Func<T> defaultValueFactory) =>
-        a.TryGetValue(out T value) ? value : defaultValueFactory();
+        [InstantHandle] Func<T> defaultValueFactory)
+    {
+        ThrowHelper.ThrowIfNull(argument: defaultValueFactory, paramName: nameof(defaultValueFactory));
+
+        return a.TryGetValue(out T value) ? value : defaultValueFactory();
+    }
 
     /// <summary>
     ///     Returns the contained value if there is one, and the default for its type
@@ -272,6 +286,9 @@ public static class MaybeExtensionMethods
     ///     Whatever <paramref name="onNone" /> produced, when there is no contained
     ///     value.
     /// </exception>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="onNone" /> is null.
+    /// </exception>
     /// <remarks>
     ///     The deliberate exit, for the boundary where the absence of a value really
     ///     is a failure - a necessary configuration value, for example. It makes the
@@ -280,8 +297,12 @@ public static class MaybeExtensionMethods
     /// </remarks>
     public static T ValueOrThrow<T>(
         this Maybe<T> a,
-        [InstantHandle] Func<Exception> onNone) =>
-        a.TryGetValue(out T value) ? value : throw onNone();
+        [InstantHandle] Func<Exception> onNone)
+    {
+        ThrowHelper.ThrowIfNull(argument: onNone, paramName: nameof(onNone));
+
+        return a.TryGetValue(out T value) ? value : throw onNone();
+    }
 
     /// <summary>
     ///     Returns this value if it has one, and the given value otherwise.
@@ -314,6 +335,9 @@ public static class MaybeExtensionMethods
     ///     <paramref name="a" /> if it contains a value, and the result of
     ///     <paramref name="b" /> otherwise.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="b" /> is null.
+    /// </exception>
     /// <remarks>
     ///     <paramref name="b" /> runs only when <paramref name="a" /> has no value.
     ///     Thus, use this version when a read of the fallback costs something, such as
@@ -322,8 +346,12 @@ public static class MaybeExtensionMethods
     [Pure]
     public static Maybe<T> OrElse<T>(
         this Maybe<T> a,
-        [InstantHandle] Func<Maybe<T>> b) =>
-        a.HasValue() ? a : b();
+        [InstantHandle] Func<Maybe<T>> b)
+    {
+        ThrowHelper.ThrowIfNull(argument: b, paramName: nameof(b));
+
+        return a.HasValue() ? a : b();
+    }
 
     /// <summary>
     ///     Lift a binary function into values that can be missing, so the result has a
@@ -340,6 +368,9 @@ public static class MaybeExtensionMethods
     ///     the two <paramref name="a" /> and <paramref name="b" /> contain values, and
     ///     one containing no value otherwise.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="f" /> is null.
+    /// </exception>
     /// <remarks>
     ///     <paramref name="f" /> runs only when each input has a value. Thus, this is
     ///     the procedure to put some parsed or looked-up values together, with no
@@ -349,8 +380,12 @@ public static class MaybeExtensionMethods
     public static Maybe<TResult> Lift<T1, T2, TResult>(
         this Maybe<T1> a,
         Maybe<T2> b,
-        [InstantHandle] Func<T1, T2, TResult> f) =>
-        a.TryGetValue(out T1 v1) && b.TryGetValue(out T2 v2) ? Maybe.Some(f(arg1: v1, arg2: v2)) : Maybe<TResult>.None;
+        [InstantHandle] Func<T1, T2, TResult> f)
+    {
+        ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
+
+        return a.TryGetValue(out T1 v1) && b.TryGetValue(out T2 v2) ? Maybe.Some(f(arg1: v1, arg2: v2)) : Maybe<TResult>.None;
+    }
 
     /// <summary>
     ///     Lift a ternary function into values that can be missing, so the result has
@@ -372,15 +407,22 @@ public static class MaybeExtensionMethods
     ///     <paramref name="a" />, <paramref name="b" /> and <paramref name="c" /> all
     ///     contain values, and one containing no value otherwise.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="f" /> is null.
+    /// </exception>
     [Pure]
     public static Maybe<TResult> Lift<T1, T2, T3, TResult>(
         this Maybe<T1> a,
         Maybe<T2> b,
         Maybe<T3> c,
-        [InstantHandle] Func<T1, T2, T3, TResult> f) =>
-        a.TryGetValue(out T1 v1) && b.TryGetValue(out T2 v2) && c.TryGetValue(out T3 v3)
+        [InstantHandle] Func<T1, T2, T3, TResult> f)
+    {
+        ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
+
+        return a.TryGetValue(out T1 v1) && b.TryGetValue(out T2 v2) && c.TryGetValue(out T3 v3)
             ? Maybe.Some(f(arg1: v1, arg2: v2, arg3: v3))
             : Maybe<TResult>.None;
+    }
 
     /// <summary>
     ///     Lift a quaternary function into values that can be missing, so the result
@@ -402,19 +444,26 @@ public static class MaybeExtensionMethods
     ///     <paramref name="d" /> all contain values, and one containing no value
     ///     otherwise.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="f" /> is null.
+    /// </exception>
     [Pure]
     public static Maybe<TResult> Lift<T1, T2, T3, T4, TResult>(
         this Maybe<T1> a,
         Maybe<T2> b,
         Maybe<T3> c,
         Maybe<T4> d,
-        [InstantHandle] Func<T1, T2, T3, T4, TResult> f) =>
-        a.TryGetValue(out T1 v1)
+        [InstantHandle] Func<T1, T2, T3, T4, TResult> f)
+    {
+        ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
+
+        return a.TryGetValue(out T1 v1)
         && b.TryGetValue(out T2 v2)
         && c.TryGetValue(out T3 v3)
         && d.TryGetValue(out T4 v4)
             ? Maybe.Some(f(arg1: v1, arg2: v2, arg3: v3, arg4: v4))
             : Maybe<TResult>.None;
+    }
 
     // The iterator of WhereSome. An iterator runs only when its result is enumerated, thus
     // WhereSome stays lazy.

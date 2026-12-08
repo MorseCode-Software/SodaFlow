@@ -203,6 +203,10 @@ of an exception are not checked either, as in `Exception`. `NullArgumentTests`, 
 packages, calls each public member with each such argument null in turn. The test projects share that check in
 `src/TestNullArguments.cs`.
 
+`SodaFlow.Functional` follows the same rule, with a `ThrowHelper` of its own, because it does not use `SodaFlow.Core`.
+Its `async` members check in a member that is not `async`, and await in a static local function, so the exception comes
+at the call and not in the returned task. `FunctionalNullArgumentTests`, in `SodaFlow.Tests`, runs the check for it.
+
 ### Versions and tags
 
 Each package versions independently from its own git tag prefix, via [MinVer](https://github.com/adamralph/minver).

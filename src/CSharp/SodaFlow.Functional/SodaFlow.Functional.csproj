@@ -51,6 +51,7 @@
         <Compile Include="Polyfills.cs"/>
         <Compile Include="ReadOnlyDictionaryExtensionMethods.cs"/>
         <Compile Include="StringExtensionMethods.cs"/>
+        <Compile Include="ThrowHelper.cs"/>
         <Compile Include="TryGet.cs"/>
         <Compile Include="Unit.cs"/>
         <Compile Include="UnitExtensionMethods.cs"/>

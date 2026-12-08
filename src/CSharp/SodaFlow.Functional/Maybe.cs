@@ -87,6 +87,9 @@ public static class Maybe
     ///     <paramref name="valueFactory" /> if <paramref name="condition" /> is
     ///     <see langword="true" />, and one containing no value otherwise.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="valueFactory" /> is null.
+    /// </exception>
     /// <remarks>
     ///     <paramref name="valueFactory" /> runs only when
     ///     <paramref name="condition" /> holds. Thus, use this version when the value
@@ -95,8 +98,12 @@ public static class Maybe
     [Pure]
     public static Maybe<T> SomeIf<T>(
         bool condition,
-        [InstantHandle] Func<T> valueFactory) =>
-        condition ? Some(valueFactory()) : None;
+        [InstantHandle] Func<T> valueFactory)
+    {
+        ThrowHelper.ThrowIfNull(argument: valueFactory, paramName: nameof(valueFactory));
+
+        return condition ? Some(valueFactory()) : None;
+    }
 
     /// <summary>
     ///     Creates a <see cref="Maybe{T}" /> containing the given reference, unless it
@@ -153,6 +160,9 @@ public static class Maybe
     ///     <paramref name="tryGet" /> if it returned <see langword="true" />, and one
     ///     containing no value otherwise.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="tryGet" /> is null.
+    /// </exception>
     /// <remarks>
     ///     The wrappers this library ships - on <see cref="StringExtensionMethods" />
     ///     and <see cref="ReadOnlyDictionaryExtensionMethods" /> - cover the usual
@@ -160,8 +170,12 @@ public static class Maybe
     ///     different library.
     /// </remarks>
     [Pure]
-    public static Maybe<TResult> FromTryGet<TResult>([InstantHandle] TryGet<TResult> tryGet) =>
-        tryGet(out TResult result) ? Some(result) : None;
+    public static Maybe<TResult> FromTryGet<TResult>([InstantHandle] TryGet<TResult> tryGet)
+    {
+        ThrowHelper.ThrowIfNull(argument: tryGet, paramName: nameof(tryGet));
+
+        return tryGet(out TResult result) ? Some(result) : None;
+    }
 
     /// <summary>
     ///     Runs a method of the <c>bool Try...(T, out TResult)</c> shape against the
@@ -176,6 +190,9 @@ public static class Maybe
     ///     <paramref name="tryGet" /> if it returned <see langword="true" />, and one
     ///     containing no value otherwise.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="tryGet" /> is null.
+    /// </exception>
     /// <remarks>
     ///     A caller must write the two type arguments. A method group carries no type
     ///     of its own for type inference to work from:
@@ -184,8 +201,12 @@ public static class Maybe
     [Pure]
     public static Maybe<TResult> FromTryGet<T, TResult>(
         T value,
-        [InstantHandle] TryGet<T, TResult> tryGet) =>
-        tryGet(value: value, result: out TResult result) ? Some(result) : None;
+        [InstantHandle] TryGet<T, TResult> tryGet)
+    {
+        ThrowHelper.ThrowIfNull(argument: tryGet, paramName: nameof(tryGet));
+
+        return tryGet(value: value, result: out TResult result) ? Some(result) : None;
+    }
 
     /// <summary>
     ///     Runs a method of the <c>bool Try...(T1, T2, out TResult)</c> shape against
@@ -202,12 +223,19 @@ public static class Maybe
     ///     <paramref name="tryGet" /> if it returned <see langword="true" />, and one
     ///     containing no value otherwise.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="tryGet" /> is null.
+    /// </exception>
     [Pure]
     public static Maybe<TResult> FromTryGet<T1, T2, TResult>(
         T1 value1,
         T2 value2,
-        [InstantHandle] TryGet<T1, T2, TResult> tryGet) =>
-        tryGet(value1: value1, value2: value2, result: out TResult result) ? Some(result) : None;
+        [InstantHandle] TryGet<T1, T2, TResult> tryGet)
+    {
+        ThrowHelper.ThrowIfNull(argument: tryGet, paramName: nameof(tryGet));
+
+        return tryGet(value1: value1, value2: value2, result: out TResult result) ? Some(result) : None;
+    }
 
     /// <summary>
     ///     Runs a method of the <c>bool Try...(T1, T2, T3, out TResult)</c> shape
@@ -226,13 +254,20 @@ public static class Maybe
     ///     <paramref name="tryGet" /> if it returned <see langword="true" />, and one
     ///     containing no value otherwise.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="tryGet" /> is null.
+    /// </exception>
     [Pure]
     public static Maybe<TResult> FromTryGet<T1, T2, T3, TResult>(
         T1 value1,
         T2 value2,
         T3 value3,
-        [InstantHandle] TryGet<T1, T2, T3, TResult> tryGet) =>
-        tryGet(value1: value1, value2: value2, value3: value3, result: out TResult result) ? Some(result) : None;
+        [InstantHandle] TryGet<T1, T2, T3, TResult> tryGet)
+    {
+        ThrowHelper.ThrowIfNull(argument: tryGet, paramName: nameof(tryGet));
+
+        return tryGet(value1: value1, value2: value2, value3: value3, result: out TResult result) ? Some(result) : None;
+    }
 
     /// <summary>
     ///     The type of <see cref="Maybe.None" />: a value carrying no information,
@@ -324,15 +359,23 @@ public readonly struct Maybe<T> : IMaybe, IEquatable<Maybe<T>>, IComparable<Mayb
     /// <param name="onSome">Run with the contained value when there is one.</param>
     /// <param name="onNone">Run when there is no value.</param>
     /// <returns>Whatever the function that was run returned.</returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="onSome" /> or <paramref name="onNone" /> is null.
+    /// </exception>
     /// <remarks>
     ///     This is the member that gives the contained value to the caller. The
     ///     other members read the fields, thus a call to one of them allocates
     ///     nothing. This calls one function of the two, before this method returns.
     /// </remarks>
-    public TResult Match<TResult>(Func<T, TResult> onSome, Func<TResult> onNone) =>
-        // ReSharper disable once NullableWarningSuppressionIsUsed - If hasValue is true, then value will have a
+    public TResult Match<TResult>(Func<T, TResult> onSome, Func<TResult> onNone)
+    {
+        ThrowHelper.ThrowIfNull(argument: onSome, paramName: nameof(onSome));
+        ThrowHelper.ThrowIfNull(argument: onNone, paramName: nameof(onNone));
+
+        return // ReSharper disable once NullableWarningSuppressionIsUsed - If hasValue is true, then value will have a
         // non-null value.
         this.hasValue ? onSome(this.value!) : onNone();
+    }
 
     /// <summary>
     ///     Runs one function when there is a value, and a different one when there is
@@ -344,6 +387,9 @@ public readonly struct Maybe<T> : IMaybe, IEquatable<Maybe<T>>, IComparable<Mayb
     /// <param name="onSome">Run with the state and the contained value when there is one.</param>
     /// <param name="onNone">Run with the state when there is no value.</param>
     /// <returns>Whatever the function that was run returned.</returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="onSome" /> or <paramref name="onNone" /> is null.
+    /// </exception>
     /// <remarks>
     ///     A lambda that reads a local captures it, and that capture allocates for
     ///     each call. Give the local as <paramref name="state" /> and make each
@@ -353,10 +399,15 @@ public readonly struct Maybe<T> : IMaybe, IEquatable<Maybe<T>>, IComparable<Mayb
     public TResult Match<TState, TResult>(
         TState state,
         [InstantHandle] Func<TState, T, TResult> onSome,
-        [InstantHandle] Func<TState, TResult> onNone) =>
-        // ReSharper disable once NullableWarningSuppressionIsUsed - If hasValue is true, then value will have a
+        [InstantHandle] Func<TState, TResult> onNone)
+    {
+        ThrowHelper.ThrowIfNull(argument: onSome, paramName: nameof(onSome));
+        ThrowHelper.ThrowIfNull(argument: onNone, paramName: nameof(onNone));
+
+        return // ReSharper disable once NullableWarningSuppressionIsUsed - If hasValue is true, then value will have a
         // non-null value.
         this.hasValue ? onSome(arg1: state, arg2: this.value!) : onNone(state);
+    }
 
     #endregion
 
@@ -368,10 +419,16 @@ public readonly struct Maybe<T> : IMaybe, IEquatable<Maybe<T>>, IComparable<Mayb
     /// </summary>
     /// <param name="onSome">Run with the contained value when there is one.</param>
     /// <param name="onNone">Run when there is no value.</param>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="onSome" /> or <paramref name="onNone" /> is null.
+    /// </exception>
     public void MatchVoid(
         [InstantHandle] Action<T> onSome,
         [InstantHandle] Action onNone)
     {
+        ThrowHelper.ThrowIfNull(argument: onSome, paramName: nameof(onSome));
+        ThrowHelper.ThrowIfNull(argument: onNone, paramName: nameof(onNone));
+
         if (this.TryGetValue(out T value))
         {
             onSome(value);
@@ -390,6 +447,9 @@ public readonly struct Maybe<T> : IMaybe, IEquatable<Maybe<T>>, IComparable<Mayb
     /// <param name="state">A value that this method gives to the action that it runs.</param>
     /// <param name="onSome">Run with the state and the contained value when there is one.</param>
     /// <param name="onNone">Run with the state when there is no value.</param>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="onSome" /> or <paramref name="onNone" /> is null.
+    /// </exception>
     /// <remarks>
     ///     See <see cref="Maybe{T}.Match{TState,TResult}(TState,Func{TState,T,TResult},Func{TState,TResult})" />
     ///     for the purpose of the state.
@@ -399,6 +459,9 @@ public readonly struct Maybe<T> : IMaybe, IEquatable<Maybe<T>>, IComparable<Mayb
         [InstantHandle] Action<TState, T> onSome,
         [InstantHandle] Action<TState> onNone)
     {
+        ThrowHelper.ThrowIfNull(argument: onSome, paramName: nameof(onSome));
+        ThrowHelper.ThrowIfNull(argument: onNone, paramName: nameof(onNone));
+
         if (this.TryGetValue(out T value))
         {
             onSome(arg1: state, arg2: value);
@@ -414,8 +477,13 @@ public readonly struct Maybe<T> : IMaybe, IEquatable<Maybe<T>>, IComparable<Mayb
     ///     does nothing.
     /// </summary>
     /// <param name="onSome">Run with the contained value when there is one.</param>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="onSome" /> is null.
+    /// </exception>
     public void MatchSome([InstantHandle] Action<T> onSome)
     {
+        ThrowHelper.ThrowIfNull(argument: onSome, paramName: nameof(onSome));
+
         if (this.TryGetValue(out T value))
         {
             onSome(value);
@@ -429,12 +497,17 @@ public readonly struct Maybe<T> : IMaybe, IEquatable<Maybe<T>>, IComparable<Mayb
     /// <typeparam name="TState">The type of the state.</typeparam>
     /// <param name="state">A value that this method gives to the action.</param>
     /// <param name="onSome">Run with the state and the contained value when there is one.</param>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="onSome" /> is null.
+    /// </exception>
     /// <remarks>
     ///     See <see cref="Maybe{T}.Match{TState,TResult}(TState,Func{TState,T,TResult},Func{TState,TResult})" />
     ///     for the purpose of the state.
     /// </remarks>
     public void MatchSome<TState>(TState state, [InstantHandle] Action<TState, T> onSome)
     {
+        ThrowHelper.ThrowIfNull(argument: onSome, paramName: nameof(onSome));
+
         if (this.TryGetValue(out T value))
         {
             onSome(arg1: state, arg2: value);
@@ -445,8 +518,13 @@ public readonly struct Maybe<T> : IMaybe, IEquatable<Maybe<T>>, IComparable<Mayb
     ///     Runs an action when there is no value, and otherwise does nothing.
     /// </summary>
     /// <param name="onNone">Run when there is no value.</param>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="onNone" /> is null.
+    /// </exception>
     public void MatchNone([InstantHandle] Action onNone)
     {
+        ThrowHelper.ThrowIfNull(argument: onNone, paramName: nameof(onNone));
+
         if (!this.hasValue)
         {
             onNone();
@@ -460,12 +538,17 @@ public readonly struct Maybe<T> : IMaybe, IEquatable<Maybe<T>>, IComparable<Mayb
     /// <typeparam name="TState">The type of the state.</typeparam>
     /// <param name="state">A value that this method gives to the action.</param>
     /// <param name="onNone">Run with the state when there is no value.</param>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="onNone" /> is null.
+    /// </exception>
     /// <remarks>
     ///     See <see cref="Maybe{T}.Match{TState,TResult}(TState,Func{TState,T,TResult},Func{TState,TResult})" />
     ///     for the purpose of the state.
     /// </remarks>
     public void MatchNone<TState>(TState state, [InstantHandle] Action<TState> onNone)
     {
+        ThrowHelper.ThrowIfNull(argument: onNone, paramName: nameof(onNone));
+
         if (!this.hasValue)
         {
             onNone(state);
@@ -480,6 +563,9 @@ public readonly struct Maybe<T> : IMaybe, IEquatable<Maybe<T>>, IComparable<Mayb
     /// <param name="onSome">Run with the contained value when there is one.</param>
     /// <param name="onNone">Run when there is no value.</param>
     /// <returns>The task returned by whichever function was run.</returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="onSome" /> or <paramref name="onNone" /> is null.
+    /// </exception>
     /// <remarks>
     ///     Only the selected function runs. The task from this call is its task, and
     ///     not a wrapper.
@@ -489,8 +575,13 @@ public readonly struct Maybe<T> : IMaybe, IEquatable<Maybe<T>>, IComparable<Mayb
     /// </remarks>
     public Task<TResult> MatchAsync<TResult>(
         [InstantHandle] Func<T, Task<TResult>> onSome,
-        [InstantHandle] Func<Task<TResult>> onNone) =>
-        this.Match(onSome: onSome, onNone: onNone);
+        [InstantHandle] Func<Task<TResult>> onNone)
+    {
+        ThrowHelper.ThrowIfNull(argument: onSome, paramName: nameof(onSome));
+        ThrowHelper.ThrowIfNull(argument: onNone, paramName: nameof(onNone));
+
+        return this.Match(onSome: onSome, onNone: onNone);
+    }
 
     /// <summary>
     ///     Runs one asynchronous action when there is a value, and a different one
@@ -499,12 +590,20 @@ public readonly struct Maybe<T> : IMaybe, IEquatable<Maybe<T>>, IComparable<Mayb
     /// <param name="onSome">Run with the contained value when there is one.</param>
     /// <param name="onNone">Run when there is no value.</param>
     /// <returns>A task that completes at the end of the selected action.</returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="onSome" /> or <paramref name="onNone" /> is null.
+    /// </exception>
     public Task MatchAsyncVoid(
         [InstantHandle] Func<T, Task> onSome,
-        [InstantHandle] Func<Task> onNone) =>
-        // ReSharper disable once NullableWarningSuppressionIsUsed - If hasValue is true, then value will have a
+        [InstantHandle] Func<Task> onNone)
+    {
+        ThrowHelper.ThrowIfNull(argument: onSome, paramName: nameof(onSome));
+        ThrowHelper.ThrowIfNull(argument: onNone, paramName: nameof(onNone));
+
+        return // ReSharper disable once NullableWarningSuppressionIsUsed - If hasValue is true, then value will have a
         // non-null value.
         this.hasValue ? AsyncActions.Run(action: onSome, value: this.value!) : AsyncActions.Run(onNone);
+    }
 
     /// <summary>
     ///     Runs an asynchronous action with the contained value when there is one, and
@@ -515,10 +614,17 @@ public readonly struct Maybe<T> : IMaybe, IEquatable<Maybe<T>>, IComparable<Mayb
     ///     A task that completes at the end of the action, or a completed task if no
     ///     value is there.
     /// </returns>
-    public Task MatchSomeAsync([InstantHandle] Func<T, Task> onSome) =>
-        // ReSharper disable once NullableWarningSuppressionIsUsed - If hasValue is true, then value will have a
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="onSome" /> is null.
+    /// </exception>
+    public Task MatchSomeAsync([InstantHandle] Func<T, Task> onSome)
+    {
+        ThrowHelper.ThrowIfNull(argument: onSome, paramName: nameof(onSome));
+
+        return // ReSharper disable once NullableWarningSuppressionIsUsed - If hasValue is true, then value will have a
         // non-null value.
         this.hasValue ? AsyncActions.Run(action: onSome, value: this.value!) : Task.CompletedTask;
+    }
 
     /// <summary>
     ///     Runs an asynchronous action when there is no value, and otherwise does
@@ -529,8 +635,15 @@ public readonly struct Maybe<T> : IMaybe, IEquatable<Maybe<T>>, IComparable<Mayb
     ///     A task that completes at the end of the action, or a completed task if a
     ///     value is there.
     /// </returns>
-    public Task MatchNoneAsync([InstantHandle] Func<Task> onNone) =>
-        this.hasValue ? Task.CompletedTask : AsyncActions.Run(onNone);
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="onNone" /> is null.
+    /// </exception>
+    public Task MatchNoneAsync([InstantHandle] Func<Task> onNone)
+    {
+        ThrowHelper.ThrowIfNull(argument: onNone, paramName: nameof(onNone));
+
+        return this.hasValue ? Task.CompletedTask : AsyncActions.Run(onNone);
+    }
 
     /// <summary>
     ///     Maps the value with the given function when there is one, and gives no
@@ -542,8 +655,15 @@ public readonly struct Maybe<T> : IMaybe, IEquatable<Maybe<T>>, IComparable<Mayb
     ///     The <see cref="Maybe{TResult}" /> which results from transforming this
     ///     <see cref="Maybe{T}" /> using <paramref name="f" />.
     /// </returns>
-    public Maybe<TResult> Map<TResult>([InstantHandle] Func<T, TResult> f) =>
-        this.TryGetValue(out T value) ? Maybe.Some(f(value)) : Maybe<TResult>.None;
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="f" /> is null.
+    /// </exception>
+    public Maybe<TResult> Map<TResult>([InstantHandle] Func<T, TResult> f)
+    {
+        ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
+
+        return this.TryGetValue(out T value) ? Maybe.Some(f(value)) : Maybe<TResult>.None;
+    }
 
     /// <summary>
     ///     Maps the value with the given function and a state when there is one, and
@@ -557,12 +677,19 @@ public readonly struct Maybe<T> : IMaybe, IEquatable<Maybe<T>>, IComparable<Mayb
     ///     The <see cref="Maybe{TResult}" /> which results from transforming this
     ///     <see cref="Maybe{T}" /> using <paramref name="f" />.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="f" /> is null.
+    /// </exception>
     /// <remarks>
     ///     See <see cref="Maybe{T}.Match{TState,TResult}(TState,Func{TState,T,TResult},Func{TState,TResult})" />
     ///     for the purpose of the state.
     /// </remarks>
-    public Maybe<TResult> Map<TState, TResult>(TState state, [InstantHandle] Func<TState, T, TResult> f) =>
-        this.TryGetValue(out T value) ? Maybe.Some(f(arg1: state, arg2: value)) : Maybe<TResult>.None;
+    public Maybe<TResult> Map<TState, TResult>(TState state, [InstantHandle] Func<TState, T, TResult> f)
+    {
+        ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
+
+        return this.TryGetValue(out T value) ? Maybe.Some(f(arg1: state, arg2: value)) : Maybe<TResult>.None;
+    }
 
     /// <summary>
     ///     Gives true when there is a value.
