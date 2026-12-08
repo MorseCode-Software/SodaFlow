@@ -1,4 +1,4 @@
-6.0.1
+6.1.0
 
 Changed: Operational.Updates of a cell now gives the coalesced updates that the cell keeps, where each call built a new
 coalesce of the updates of the behavior. The two fire the same values in the same transactions, so a listener sees no
