@@ -1,3 +1,18 @@
+4.1.0
+
+Added: overloads with a state for Maybe.SomeIf; for Bind, Where, ValueOr, OrElse, and ValueOrThrow on Maybe; and for
+MapFirst through MapEighth on each Either. Each takes a state and gives it to the function, as the overloads of Match
+and Map with a state already did. A static lambda that reads its values from the state captures nothing, so the call
+allocates nothing.
+
+Changed: Maybe.NoneType, the type of Maybe.None, is a readonly struct, because it holds no state. Code that keeps one in
+a readonly field or gives it as an in parameter now calls it with no defensive copy. Code that uses one compiles and
+runs as before.
+
+Changed: the two functions of Maybe.Match have the InstantHandle annotation, as on each other member that runs a
+function before it returns. Thus, the code analysis of ReSharper and Rider no longer reports a captured variable in a
+lambda given to Match as one that the lambda can keep after the call.
+
 4.0.0
 
 Upgrading from an earlier major version: https://morsecode-software.github.io/SodaFlow/docs/upgrading.html lists each
