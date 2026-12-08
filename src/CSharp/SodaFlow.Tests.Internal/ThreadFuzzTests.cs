@@ -3,8 +3,6 @@ using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
-using System.Threading.Tasks;
-using TUnit.Assertions;
 using TUnit.Core;
 
 namespace SodaFlow.Tests.Internal;
@@ -34,15 +32,15 @@ public sealed class ThreadFuzzTests
     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(30);
 
     [Test]
-    public async Task FourThreadsOnOneGraphKeepTheInvariants()
+    public void FourThreadsOnOneGraphKeepTheInvariants()
     {
-        List<string> failures =
+        string failures =
             FuzzSupport.RunSeeds(
                 firstSeed: FirstSeed,
                 count: SeedCount,
                 run: static (seed, log) => new ThreadFuzz(seed: seed, log: log).Run());
 
-        await Assert.That(failures).IsEmpty();
+        FuzzSupport.FailOn(failures);
     }
 
     private sealed class ThreadFuzz
@@ -83,7 +81,7 @@ public sealed class ThreadFuzzTests
 
             if (threads.Any(static thread => !thread.Join(Timeout)))
             {
-                throw new FuzzMismatchException($"A thread did not end in {Timeout.TotalSeconds} seconds.");
+                throw new FuzzHangException($"A thread did not end in {Timeout.TotalSeconds} seconds.");
             }
 
             foreach (Worker worker in workers)

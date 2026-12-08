@@ -1,8 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Threading.Tasks;
-using TUnit.Assertions;
 using TUnit.Core;
 
 namespace SodaFlow.Tests.Internal;
@@ -28,19 +26,19 @@ namespace SodaFlow.Tests.Internal;
 public sealed class CellFuzzTests
 {
     private const int FirstSeed = 1;
-    private const int SeedCount = 150;
+    private const int SeedCount = 500;
     private const int Steps = 60;
 
     [Test]
-    public async Task RandomCellGraphsAgreeWithTheModel()
+    public void RandomCellGraphsAgreeWithTheModel()
     {
-        List<string> failures =
+        string failures =
             FuzzSupport.RunSeeds(
                 firstSeed: FirstSeed,
                 count: SeedCount,
                 run: static (seed, log) => new CellFuzz(seed: seed, log: log).Run(Steps));
 
-        await Assert.That(failures).IsEmpty();
+        FuzzSupport.FailOn(failures);
     }
 
     private sealed class CellFuzz(int seed, in List<string> log)
@@ -122,7 +120,9 @@ public sealed class CellFuzzTests
                                     .Select(_ => this.PickCell())
                             ]),
                         6 => new CalmNode(name: name, source: this.PickCell()),
-                        7 => new HeldSnapshotNode(name: name, trigger: this.PickStream(), source: this.PickCell()),
+                        7 => this.random.Next(2) == 0
+                            ? new HeldSnapshotNode(name: name, trigger: this.PickStream(), source: this.PickCell())
+                            : new HeldSnapshotNode(name: name, trigger: this.PickCell(), source: this.PickCell()),
                         _ => new HeldSwitchSNode(
                             name: name,
                             selector: this.PickCell(),
@@ -317,8 +317,8 @@ public sealed class CellFuzzTests
                 if (slot == stopInHandler && handlerRan)
                 {
                     // The order of the handlers in a transaction is not part of the contract. Thus,
-                    // the stopped listener can get the firing of this transaction or not.
-                    slot.AcceptZeroOrOne(fired: slot.Node.Fired, value: slot.Node.Value);
+                    // the stopped listener can get the firing of this transaction before the stop.
+                    slot.AcceptZeroOrOneBeforeTheStop(fired: slot.Node.Fired, value: slot.Node.Value);
 
                     continue;
                 }
@@ -782,29 +782,47 @@ public sealed class CellFuzzTests
         internal override string Describe() => $"{this.Name} = calm {this.source.Name}";
     }
 
-    // A snapshot reads the value of the cell at the start of the transaction.
+    // A snapshot reads the value of the cell at the start of the transaction. The trigger is a stream
+    // sink, or the updates of a cell of the graph. The update of a held or derived cell arrives after
+    // all the ranked entries of the transaction. Thus, in the graphs of this fuzzer, each snapshot
+    // fires before its source has the new value. A Snapshot that reads the new value does not fail
+    // here. StreamFuzzTests finds it, because a handler there can start a listener late.
     private sealed class HeldSnapshotNode : CellNode
     {
-        private readonly StreamSinkNode trigger;
+        private readonly Func<bool> triggerFired;
+        private readonly Func<int> triggerValue;
+        private readonly string triggerName;
         private readonly CellNode source;
 
         internal HeldSnapshotNode(string name, StreamSinkNode trigger, CellNode source)
             : base(name)
         {
-            this.trigger = trigger;
+            this.triggerFired = () => trigger.Fired;
+            this.triggerValue = () => trigger.Value;
+            this.triggerName = trigger.Name;
             this.source = source;
             this.Cell = trigger.Sink.Snapshot(cell: source.Cell, f: F).Hold(0);
+        }
+
+        internal HeldSnapshotNode(string name, CellNode trigger, CellNode source)
+            : base(name)
+        {
+            this.triggerFired = () => trigger.Fired;
+            this.triggerValue = () => trigger.Value;
+            this.triggerName = $"updates {trigger.Name}";
+            this.source = source;
+            this.Cell = trigger.Cell.Updates().Snapshot(cell: source.Cell, f: F).Hold(0);
         }
 
         private static int F(int s, int c) => (s + c) % 7;
 
         internal override void Compute()
         {
-            this.Fired = this.trigger.Fired;
-            this.Value = this.trigger.Fired ? F(s: this.trigger.Value, c: this.source.Old) : this.Old;
+            this.Fired = this.triggerFired();
+            this.Value = this.Fired ? F(s: this.triggerValue(), c: this.source.Old) : this.Old;
         }
 
-        internal override string Describe() => $"{this.Name} = hold (snapshot {this.trigger.Name} {this.source.Name})";
+        internal override string Describe() => $"{this.Name} = hold (snapshot {this.triggerName} {this.source.Name})";
     }
 
     // SwitchS fires the stream that the selector held at the start of the transaction.

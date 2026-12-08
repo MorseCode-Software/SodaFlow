@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Runtime.CompilerServices;
+using TUnit.Assertions;
 
 namespace SodaFlow.Tests.Internal;
 
@@ -11,15 +12,20 @@ internal static class FuzzSupport
 {
     private const int StepsInReport = 20;
 
-    // Runs each seed from firstSeed, and gives one message for each seed that failed. The run
-    // continues after a failure, thus one report shows each seed that fails.
-    internal static List<string> RunSeeds(int firstSeed, int count, Action<int, List<string>> run)
+    // Runs each seed from firstSeed. Gives an empty string if each seed passed. Otherwise, gives
+    // the number of seeds that failed, then one message for each. The run continues after a
+    // failure, thus one report shows each seed that fails. A hang stops the run, because the
+    // threads of that seed can still use the graph.
+    internal static string RunSeeds(int firstSeed, int count, Action<int, List<string>> run)
     {
         List<string> failures = [];
+        int seedsRun = 0;
+        bool hung = false;
 
-        for (int seed = firstSeed; seed < firstSeed + count; seed++)
+        for (int seed = firstSeed; seed < firstSeed + count && !hung; seed++)
         {
             List<string> log = [];
+            seedsRun++;
 
             try
             {
@@ -27,22 +33,50 @@ internal static class FuzzSupport
             }
             catch (Exception e)
             {
-                int first = Math.Max(val1: 0, val2: log.Count - StepsInReport);
-
-                // The lines of the graph come first, and each starts with "node".
-                List<string> graph = log.FindAll(static line => line.StartsWith(value: "node ", comparisonType: StringComparison.Ordinal));
-
-                failures.Add(
-                    $"Seed {seed} failed at step {log.Count}: {e.GetType().Name}: {e.Message}{Environment.NewLine}"
-                    + $"  Graph:{Environment.NewLine}    "
-                    + string.Join(separator: Environment.NewLine + "    ", values: graph)
-                    + $"{Environment.NewLine}  Last steps:{Environment.NewLine}    "
-                    + string.Join(separator: Environment.NewLine + "    ", values: log.GetRange(index: first, count: log.Count - first)));
+                hung = e is FuzzHangException;
+                failures.Add(Failure(seed: seed, log: log, e: e));
             }
         }
 
-        return failures;
+        if (failures.Count == 0)
+        {
+            return string.Empty;
+        }
+
+        string stop = hung ? $" The run stopped after seed {firstSeed + seedsRun - 1}, because it hung." : string.Empty;
+
+        return $"{failures.Count} of {seedsRun} seeds failed.{stop}{Environment.NewLine}"
+            + string.Join(separator: Environment.NewLine, values: failures);
     }
+
+    // Fails the test with the whole report. An assertion that compares the report with an empty
+    // string does not show a long report. Thus, the count of failed seeds would not show.
+    internal static void FailOn(string failures)
+    {
+        if (failures.Length > 0)
+        {
+            Assert.Fail(failures);
+        }
+    }
+
+    // The log has the lines of the build first, then one line for each step.
+    private static string Failure(int seed, List<string> log, Exception e)
+    {
+        List<string> graph = log.FindAll(static line => line.StartsWith(value: "node ", comparisonType: StringComparison.Ordinal));
+        int steps = log.FindAll(static line => !IsBuildLine(line)).Count;
+        int first = Math.Max(val1: 0, val2: log.Count - StepsInReport);
+
+        return $"Seed {seed} failed at step {steps}: {e.GetType().Name}: {e.Message}{Environment.NewLine}"
+            + $"  Graph:{Environment.NewLine}    "
+            + string.Join(separator: Environment.NewLine + "    ", values: graph)
+            + $"{Environment.NewLine}  Last steps:{Environment.NewLine}    "
+            + string.Join(separator: Environment.NewLine + "    ", values: log.GetRange(index: first, count: log.Count - first));
+    }
+
+    private static bool IsBuildLine(string line) =>
+        line.StartsWith(value: "build ", comparisonType: StringComparison.Ordinal)
+        || line.StartsWith(value: "node ", comparisonType: StringComparison.Ordinal)
+        || line.StartsWith(value: "start ", comparisonType: StringComparison.Ordinal);
 
     // A full collection, two times, with the finalizers between. A listener that nothing holds is
     // then gone.
@@ -56,6 +90,9 @@ internal static class FuzzSupport
 
 // The model does not agree with the graph.
 internal sealed class FuzzMismatchException(string message) : Exception(message);
+
+// A thread of the fuzzer did not end in time. The run stops at this seed.
+internal sealed class FuzzHangException(string message) : Exception(message);
 
 // A listener or a transaction body throws this on purpose.
 internal sealed class FuzzThrowException() : Exception("A throw that the fuzzer asked for.");
@@ -123,7 +160,14 @@ internal sealed class FuzzSlot(string name, IFuzzNode node)
 
     internal IListener? Listener { get; set; }
 
-    internal void Listen() => this.Listener = this.Node.Listen(this.Probe);
+    // The count of firings when the listener stopped, or null while it listens.
+    private int? countAtStop;
+
+    internal void Listen()
+    {
+        this.countAtStop = null;
+        this.Listener = this.Node.Listen(this.Probe);
+    }
 
     internal void Expect(int value)
     {
@@ -133,6 +177,7 @@ internal sealed class FuzzSlot(string name, IFuzzNode node)
 
     internal void Stop()
     {
+        this.countAtStop = this.Probe.Count;
         this.Listener?.Dispose();
         this.Listener = null;
     }
@@ -154,6 +199,20 @@ internal sealed class FuzzSlot(string name, IFuzzNode node)
         }
 
         this.Expect(value);
+    }
+
+    // A handler stopped this listener in the transaction. The order of the handlers is not part of
+    // the contract, thus the listener can get the firing of the transaction before the stop. A
+    // listener that stopped gets nothing after the stop.
+    internal void AcceptZeroOrOneBeforeTheStop(bool fired, int value)
+    {
+        if (this.countAtStop is { } atStop && this.Probe.Count != atStop)
+        {
+            throw new FuzzMismatchException(
+                $"{this.Name} on {this.Node.Name}: saw {this.Probe.Count - atStop} firings after its stop.");
+        }
+
+        this.AcceptZeroOrOne(fired: fired, value: value);
     }
 
     internal void Check()

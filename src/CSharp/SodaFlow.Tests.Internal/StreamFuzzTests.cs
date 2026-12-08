@@ -1,9 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Threading.Tasks;
 using SodaFlow.Functional;
-using TUnit.Assertions;
 using TUnit.Core;
 
 namespace SodaFlow.Tests.Internal;
@@ -31,19 +29,35 @@ namespace SodaFlow.Tests.Internal;
 public sealed class StreamFuzzTests
 {
     private const int FirstSeed = 1;
-    private const int SeedCount = 150;
+    private const int SeedCount = 500;
     private const int Steps = 60;
 
     [Test]
-    public async Task RandomStreamGraphsAgreeWithTheModel()
+    public void RandomStreamGraphsAgreeWithTheModel()
     {
-        List<string> failures =
+        string failures =
             FuzzSupport.RunSeeds(
                 firstSeed: FirstSeed,
                 count: SeedCount,
                 run: static (seed, log) => new StreamFuzz(seed: seed, log: log).Run(Steps));
 
-        await Assert.That(failures).IsEmpty();
+        FuzzSupport.FailOn(failures);
+    }
+
+    // A Snapshot that reads the value at the end of the transaction fails this seed at step 9. There,
+    // a handler starts a listener on a snapshot, and the snapshot then fires late in the transaction.
+    // The test names this seed, thus a smaller SeedCount keeps it. A change to the fuzzer changes the
+    // graph of each seed. After such a change, make sure that this seed still makes that case.
+    [Test]
+    public void Seed441StartsAListenerOnASnapshotLateInATransaction()
+    {
+        string failures =
+            FuzzSupport.RunSeeds(
+                firstSeed: 441,
+                count: 1,
+                run: static (seed, log) => new StreamFuzz(seed: seed, log: log).Run(Steps));
+
+        FuzzSupport.FailOn(failures);
     }
 
     private sealed class StreamFuzz(int seed, in List<string> log)
@@ -352,8 +366,8 @@ public sealed class StreamFuzzTests
                 if (slot == stopInHandler && handlerRan)
                 {
                     // The order of the handlers in a transaction is not part of the contract. Thus,
-                    // the stopped listener can get the firing of this transaction or not.
-                    slot.AcceptZeroOrOne(fired: slot.Node.Fired, value: slot.Node.Value);
+                    // the stopped listener can get the firing of this transaction before the stop.
+                    slot.AcceptZeroOrOneBeforeTheStop(fired: slot.Node.Fired, value: slot.Node.Value);
 
                     continue;
                 }
