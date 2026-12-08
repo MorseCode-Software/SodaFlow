@@ -164,6 +164,74 @@ public sealed class BindableLinkTests
     }
 
     [Test]
+    public async Task ADisposedTwoWayValueWithNoHandlerKeepsTheLastValueThatItGave()
+    {
+        CellSink<int> c = Cell.CreateSink(0);
+        ITwoWayBindableValue<int> b = c.ToTwoWayImpl(scheduler: BindingScheduler.Immediate);
+
+        c.Send(1);
+
+        await Assert.That(b.Value).IsEqualTo(1);
+
+        b.Dispose();
+        c.Send(9);
+
+        await Assert.That(b.Value).IsEqualTo(1).Because("a disposed bindable does not follow its cell");
+    }
+
+    /// <summary>
+    ///     A first handler waits for a transaction on a different thread, and that
+    ///     transaction disposes the value. The handler then finds the disposal in its
+    ///     own transaction, and does not link.
+    /// </summary>
+    [Test]
+    public async Task AFirstHandlerThatWaitsForATransactionThatDisposesTheValueDoesNotLink()
+    {
+        QueueingScheduler scheduler = new();
+        CellSink<int> c = Cell.CreateSink(0);
+        IOneWayBindableValue<int> b = c.ToOneWayImpl(scheduler: scheduler);
+
+        using ManualResetEventSlim entered = new();
+        using ManualResetEventSlim release = new();
+
+        Thread holder = new(() => Transaction.RunVoid(() =>
+        {
+            // ReSharper disable AccessToDisposedClosure - This test joins the thread before the disposal. A thread that does not end in time fails the test.
+            entered.Set();
+            release.Wait(TimeSpan.FromSeconds(10));
+            // ReSharper restore AccessToDisposedClosure
+            b.Dispose();
+        })) { IsBackground = true };
+
+        holder.Start();
+        entered.Wait(TimeSpan.FromSeconds(10));
+
+        Thread bindingThread = new(() => b.PropertyChanged += static (_, _) => { }) { IsBackground = true };
+        bindingThread.Start();
+
+        bool bindingThreadWaited = SpinWait.SpinUntil(
+            condition: () => (bindingThread.ThreadState & ThreadState.WaitSleepJoin) != 0,
+            timeout: TimeSpan.FromSeconds(5));
+
+        release.Set();
+
+        bool holderClosed = holder.Join(TimeSpan.FromSeconds(10));
+        bool bindingThreadFinished = bindingThread.Join(TimeSpan.FromSeconds(10));
+
+        await Assert.That(bindingThreadWaited)
+            .IsTrue()
+            .Because("the binding thread must wait for the lock, or this test shows nothing");
+
+        await Assert.That(holderClosed).IsTrue();
+        await Assert.That(bindingThreadFinished).IsTrue();
+
+        c.Send(1);
+
+        await Assert.That(scheduler.RunAll()).IsEqualTo(0).Because("a link posts a refresh, and nothing linked");
+        await Assert.That(b.Value).IsEqualTo(1).Because("the value never gave one, thus it samples");
+    }
+
+    [Test]
     public async Task ATwoWayValueWithNoHandlerWritesAndReadsTheCell()
     {
         QueueingScheduler scheduler = new();
