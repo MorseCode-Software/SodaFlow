@@ -104,6 +104,12 @@ public class BindableRefreshBenchmarks
         this.twoWay.PropertyChanged += static (_, _) => { };
         this.command.CanExecuteChanged += static (_, _) => { };
         this.oneWayOnAContext.PropertyChanged += static (_, _) => { };
+
+        // The first handler of each one posts its link.
+        this.oneWayScheduler.Drain();
+        this.twoWayScheduler.Drain();
+        this.commandScheduler.Drain();
+        this.context.Drain();
     }
 
     /// <summary>

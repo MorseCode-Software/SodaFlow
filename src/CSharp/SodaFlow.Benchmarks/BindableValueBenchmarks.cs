@@ -1,3 +1,5 @@
+using System;
+using System.ComponentModel;
 using System.Threading;
 using BenchmarkDotNet.Attributes;
 using BenchmarkDotNet.Jobs;
@@ -60,12 +62,42 @@ public class BindableValueBenchmarks
 
     private readonly IBindingScheduler immediateScheduler = BindingScheduler.Immediate;
 
-    private readonly IOneWayBindableValue<int> valueWithAffineScheduler =
-        new BindableFactory(new SynchronizationContextBindingScheduler(new SynchronizationContext()))
-            .CreateOneWay(Cell.CreateSink(1));
+    private readonly CellSink<int> cellOfTheAffineValue = Cell.CreateSink(1);
+
+    private readonly IOneWayBindableValue<int> valueWithAffineScheduler;
 
     private readonly IOneWayBindableValue<int> valueWithImmediateScheduler =
         new BindableFactory(BindingScheduler.Immediate).CreateOneWay(Cell.CreateSink(1));
+
+    /// <summary>
+    ///     Attaches a handler to each value, and waits for the link that it posts. A
+    ///     binding engine reads <c>Value</c> with its handler attached. With no
+    ///     handler, a read samples the cell, and <see cref="BindableLinkBenchmarks" />
+    ///     measures that read.
+    /// </summary>
+    public BindableValueBenchmarks()
+    {
+        this.valueWithAffineScheduler =
+            new BindableFactory(new SynchronizationContextBindingScheduler(new SynchronizationContext()))
+                .CreateOneWay(this.cellOfTheAffineValue);
+
+        // The context of the affine value posts to the thread pool, thus its link runs there,
+        // and a read is the linked read only after that. A send notifies only after the link.
+        using ManualResetEventSlim notified = new();
+        // ReSharper disable once AccessToDisposedClosure - Nothing sends after the loop, and the handler goes before the disposal.
+        PropertyChangedEventHandler signal = (_, _) => notified.Set();
+        this.valueWithAffineScheduler.PropertyChanged += signal;
+
+        for (int value = 2; !notified.IsSet; value++)
+        {
+            this.cellOfTheAffineValue.Send(value);
+            _ = notified.Wait(TimeSpan.FromMilliseconds(10));
+        }
+
+        this.valueWithAffineScheduler.PropertyChanged += static (_, _) => { };
+        this.valueWithAffineScheduler.PropertyChanged -= signal;
+        this.valueWithImmediateScheduler.PropertyChanged += static (_, _) => { };
+    }
 
     /// <summary>
     ///     The check where the scheduler has no thread of its own, so it answers

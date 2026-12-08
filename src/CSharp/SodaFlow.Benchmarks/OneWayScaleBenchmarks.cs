@@ -48,6 +48,9 @@ public class OneWayScaleBenchmarks
             this.values[i].PropertyChanged += static (_, _) => { };
             _ = this.values[i].Value;
         }
+
+        // The first handler of each value posts its link.
+        this.scheduler.Drain();
     }
 
     [Benchmark(Description = "send to every cell in one transaction, deliver all")]

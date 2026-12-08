@@ -39,6 +39,7 @@
         <Compile Include="AsyncCompletionBenchmarks.cs"/>
         <Compile Include="AsyncQueueBenchmarks.cs"/>
         <Compile Include="AsyncSnapshotBenchmarks.cs"/>
+        <Compile Include="BindableLinkBenchmarks.cs"/>
         <Compile Include="BindableRefreshBenchmarks.cs"/>
         <Compile Include="BindableValueBenchmarks.cs"/>
         <Compile Include="ClockReadBenchmarks.cs"/>
