@@ -141,6 +141,7 @@ internal sealed class MergedItemStreams<TItem, TEvent>
 
         this.pending.Clear();
 
+        // ReSharper disable once LoopCanBePartlyConvertedToQuery - A query allocates at each new list, and this runs at each one.
         foreach (TItem item in value)
         {
             Stream<TEvent> stream = this.selector(item);
@@ -206,6 +207,7 @@ internal sealed class MergedItemStreams<TItem, TEvent>
         IReadOnlyList<TItem> list = this.items.SampleNoTransaction();
         List<Stream<TEvent>> streams = new(list.Count);
 
+        // ReSharper disable once LoopCanBeConvertedToQuery - The list gets its capacity one time, which a query does not give.
         foreach (TItem item in list)
         {
             streams.Add(this.selector(item));
@@ -266,6 +268,7 @@ internal sealed class MergedItemStreams<TItem, TEvent>
                 setsChanged |= this.AddSet(stream.KeepListenersAlive);
             }
 
+            // ReSharper disable once ForeachCanBePartlyConvertedToQueryUsingAnotherGetEnumerator - A query allocates at each new list.
             foreach (KeyValuePair<Stream<TEvent>, Input> link in this.current)
             {
                 if (link.Value.Generation != reached)
@@ -285,6 +288,7 @@ internal sealed class MergedItemStreams<TItem, TEvent>
         }
         catch
         {
+            // ReSharper disable once ForeachCanBePartlyConvertedToQueryUsingAnotherGetEnumerator - The catch changes each input that it finds.
             foreach (Input input in this.current.Values)
             {
                 if (input.Generation != reached)
@@ -370,6 +374,7 @@ internal sealed class MergedItemStreams<TItem, TEvent>
     ///     the stream at the lowest position. Thus, it holds one value, whatever the
     ///     number of streams.
     /// </summary>
+    // ReSharper disable once InheritdocConsiderUsage - The summary says what this gate keeps, which the base does not.
     private sealed class Gate(in Stream<TEvent> @out) : OnceGate
     {
         internal readonly Stream<TEvent> Out = @out;
@@ -392,6 +397,7 @@ internal sealed class MergedItemStreams<TItem, TEvent>
 
         private protected override void Run(TransactionInternal trans)
         {
+            // ReSharper disable once NullableWarningSuppressionIsUsed - Run comes only after Fire, which sets the value.
             TEvent fired = this.value!;
             this.Discard();
             this.Out.Send(trans: trans, a: fired);
@@ -405,6 +411,7 @@ internal sealed class MergedItemStreams<TItem, TEvent>
     }
 
     /// <summary>The link of one stream, at its position in the list.</summary>
+    // ReSharper disable once InheritdocConsiderUsage - The summary says what this link is here, which the base does not.
     private sealed class Input(in Gate gate, in int position, in int generation) : StreamAction<TEvent>
     {
         private readonly Gate gate = gate;

@@ -19,7 +19,7 @@ public sealed class MergeStreamsTests
 {
     private static ReactiveCollection<int, ItemIdentity, ItemState> Create(
         Stream<CollectionEdit<int, ItemIdentity, ItemState>> edits,
-        params int[] numbers) =>
+        IEnumerable<int> numbers) =>
         ReactiveCollection<int, ItemIdentity, ItemState>.Create(
             keySelector: TestUtil.KeyOf,
             initialItems:
@@ -37,16 +37,17 @@ public sealed class MergeStreamsTests
             .Map(key => new Row(Key: key, Events: sinks.For(key)));
 
     private static Stream<string> TheSwitchOfAMerge(MappedItems<Row> rows) =>
-        rows.Items.Map(static items => items.Select(static row => (Stream<string>)row.Events).OrElse()).SwitchS();
+        rows.Items.Map(static items => items.Select(static Stream<string> (row) => row.Events).OrElse()).SwitchS();
 
     [Test]
     public async Task AMergeGivesTheFiringOfEachRow()
     {
         StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
+
         Sinks sinks = new();
 
-        using MappedItems<Row> rows = Rows(collection: Create(edits, 1, 2, 3), sinks: sinks);
+        using MappedItems<Row> rows = Rows(collection: Create(edits: edits, numbers: [1, 2, 3]), sinks: sinks);
 
         List<string> merged = [];
         using IListener listener = rows.MergeStreams(static row => row.Events).Listen(merged.Add);
@@ -63,9 +64,10 @@ public sealed class MergeStreamsTests
     {
         StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
+
         Sinks sinks = new();
 
-        using MappedItems<Row> rows = Rows(collection: Create(edits, 1, 2, 3), sinks: sinks);
+        using MappedItems<Row> rows = Rows(collection: Create(edits: edits, numbers: [1, 2, 3]), sinks: sinks);
 
         List<string> merged = [];
         using IListener listener = rows.MergeStreams(static row => row.Events).Listen(merged.Add);
@@ -85,9 +87,10 @@ public sealed class MergeStreamsTests
     {
         StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
+
         Sinks sinks = new();
 
-        using MappedItems<Row> rows = Rows(collection: Create(edits, 1, 2, 3), sinks: sinks);
+        using MappedItems<Row> rows = Rows(collection: Create(edits: edits, numbers: [1, 2, 3]), sinks: sinks);
 
         List<string> merged = [];
         using IListener listener = rows.MergeStreams(static row => row.Events).Listen(merged.Add);
@@ -116,9 +119,10 @@ public sealed class MergeStreamsTests
     {
         StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
+
         Sinks sinks = new();
 
-        using MappedItems<Row> rows = Rows(collection: Create(edits, 1, 2), sinks: sinks);
+        using MappedItems<Row> rows = Rows(collection: Create(edits: edits, numbers: [1, 2]), sinks: sinks);
 
         List<string> merged = [];
         using IListener listener = rows.MergeStreams(static row => row.Events).Listen(merged.Add);
@@ -147,10 +151,11 @@ public sealed class MergeStreamsTests
     {
         StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
+
         StreamSink<string> shared = Stream.CreateSink<string>();
 
         using MappedItems<Row> rows =
-            Create(edits, 1, 2, 3).Map(key => new Row(Key: key, Events: key == 3 ? Stream.CreateSink<string>() : shared));
+            Create(edits: edits, numbers: [1, 2, 3]).Map(key => new Row(Key: key, Events: key == 3 ? Stream.CreateSink<string>() : shared));
 
         List<string> merged = [];
         using IListener listener = rows.MergeStreams(static row => row.Events).Listen(merged.Add);
@@ -173,9 +178,10 @@ public sealed class MergeStreamsTests
     {
         StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
+
         Sinks sinks = new();
 
-        using MappedItems<Row> rows = Rows(collection: Create(edits, 1, 2), sinks: sinks);
+        using MappedItems<Row> rows = Rows(collection: Create(edits: edits, numbers: [1, 2]), sinks: sinks);
 
         List<string> merged = [];
 
@@ -203,9 +209,10 @@ public sealed class MergeStreamsTests
     {
         StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
+
         Sinks sinks = new();
 
-        using MappedItems<Row> rows = Rows(collection: Create(edits, 1, 2), sinks: sinks);
+        using MappedItems<Row> rows = Rows(collection: Create(edits: edits, numbers: [1, 2]), sinks: sinks);
 
         Stream<string> merge = rows.MergeStreams(static row => row.Events);
         List<string> merged = [];
@@ -234,9 +241,10 @@ public sealed class MergeStreamsTests
     {
         StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
+
         Sinks sinks = new();
 
-        MappedItems<Row> rows = Rows(collection: Create(edits, 1, 2), sinks: sinks);
+        MappedItems<Row> rows = Rows(collection: Create(edits: edits, numbers: [1, 2]), sinks: sinks);
 
         List<string> merged = [];
         using IListener listener = rows.MergeStreams(static row => row.Events).Listen(merged.Add);
@@ -259,7 +267,7 @@ public sealed class MergeStreamsTests
 
         Sinks sinks = new();
 
-        using MappedItems<Row> rows = Rows(collection: Create(edits, 1, 2), sinks: sinks);
+        using MappedItems<Row> rows = Rows(collection: Create(edits: edits, numbers: [1, 2]), sinks: sinks);
 
         WeakReference merge = MergeAndDrop(rows: rows, sinks: sinks);
 
@@ -296,13 +304,15 @@ public sealed class MergeStreamsTests
     public async Task TheMergeGivesWhatTheSwitchOfAMergeGives(int seed)
     {
         Random random = new(seed);
+
         StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
+
         Sinks sinks = new();
         HashSet<int> present = [.. Enumerable.Range(start: 1, count: 20)];
 
         using MappedItems<Row> rows =
-            Rows(collection: Create(edits, [.. present]), sinks: sinks);
+            Rows(collection: Create(edits: edits, numbers: [.. present]), sinks: sinks);
 
         List<string> merged = [];
         List<string> switched = [];
@@ -327,8 +337,10 @@ public sealed class MergeStreamsTests
                 {
                     case 0 when !present.Contains(key):
                         edited = present.Add(key);
+
                         actions.Add(() =>
                             edits.Send(TestUtil.Add(TestUtil.Item(number: key, name: "k" + key, score: score))));
+
                         break;
                     case 1 when present.Contains(key):
                         edited = present.Remove(key);
@@ -362,7 +374,7 @@ public sealed class MergeStreamsTests
         await Assert.That(merged).IsEquivalentTo(expected: switched, ordering: CollectionOrdering.Matching);
     }
 
-    internal sealed record Row(int Key, StreamSink<string> Events);
+    private sealed record Row(int Key, StreamSink<string> Events);
 
     private sealed class Sinks
     {
