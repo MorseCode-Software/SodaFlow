@@ -10,11 +10,6 @@ model that knows about neither. Counter has a third head, on .NET Framework.
 | [Bounce](Bounce) | `SodaFlow`, `SodaFlow.Bindable.ObjectModel` | Continuous time: motion as a function of `Time` |
 | [Accounts](Accounts) | those two plus `SodaFlow.Collections` | A large keyed collection behind a paged list |
 
-Accounts used to be the odd one out, referencing the projects under `src/` while the collections
-packages were unpublished and the sample was part of deciding what their API should be. That is
-over: the collections packages are released, so Accounts pins packages like the rest, and the
-samples workflow builds it, inspects it, and gates a merge on it exactly as it does the others.
-
 Each sample is a folder with its own solution. Open the one beside the sample —
 `Counter/SodaFlow.Samples.Counter.slnx`, `Search/SodaFlow.Samples.Search.slnx`,
 `Bounce/SodaFlow.Samples.Bounce.slnx` or `Accounts/SodaFlow.Samples.Accounts.slnx` — and run
