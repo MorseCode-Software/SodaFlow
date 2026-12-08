@@ -1,3 +1,12 @@
+3.1.0
+
+Requires SodaFlow.Collections.Core 3.x and SodaFlow.FSharp 6.x, as 3.0.0 did.
+
+mergeStreams selector mapped merges one stream from each object of a map into one stream, as
+mapped.Items |> Cell.map (Seq.map selector >> Stream.orElseAll) |> Cell.switchS does, and keeps the link of each stream
+that stays in the list. It calls MappedItems.MergeStreams, which SodaFlow.Collections.Core adds in 3.1.0, and the range
+that the packing writes takes this package to that version or a later 3.x.
+
 3.0.0
 
 Requires SodaFlow.Collections.Core 3.x and SodaFlow.FSharp 6.x, which ship in the same release.

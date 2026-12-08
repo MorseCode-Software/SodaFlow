@@ -1,3 +1,15 @@
+3.1.0
+
+Requires SodaFlow.Core 6.x, as 3.0.0 did.
+
+MappedItems<TResult>.MergeStreams(selector) merges one stream from each projected object into one stream. It gives what
+Items.Map(items => items.Select(selector).OrElse()).SwitchS() gives: a new list takes effect at the commit of its
+transaction, and the stream of the object earlier in the list wins a transaction in which two fire. That switch builds a
+new merge, one link per object, at each new list. MergeStreams keeps the link of each stream that stays and links only
+the streams that came, so one row that comes, leaves, or moves in a page of a thousand rows allocates about 8 KB in place
+of about 310 KB. The build costs about the same, and a live merge holds about 80 bytes a row more. docs/collections.md
+has the figures.
+
 3.0.0
 
 Requires SodaFlow.Core 6.x, which ships in the same release.
