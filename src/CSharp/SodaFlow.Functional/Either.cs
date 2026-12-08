@@ -694,13 +694,18 @@ public readonly struct Either<T1, T2> : IEitherOfTwo, IEquatable<Either<T1, T2>>
 
     #region Base Functionality
 
-    T IEitherOfTwo.Match<T>(Func<object?, T> onFirst, Func<object?, T> onSecond) =>
-        this.valueType switch
+    T IEitherOfTwo.Match<T>(Func<object?, T> onFirst, Func<object?, T> onSecond)
+    {
+        ThrowHelper.ThrowIfNull(argument: onFirst, paramName: nameof(onFirst));
+        ThrowHelper.ThrowIfNull(argument: onSecond, paramName: nameof(onSecond));
+
+        return this.valueType switch
         {
             1 => onFirst(this.value1),
             2 => onSecond(this.value2),
             _ => throw Either.NoCase()
         };
+    }
 
     object IEither.GetValueAsObject() => Either.GetValueAs<object>().From(this);
 
@@ -1061,6 +1066,9 @@ public readonly struct Either<T1, T2> : IEitherOfTwo, IEquatable<Either<T1, T2>>
 
     void IEitherOfTwo.MatchVoid(Action<object?> onFirst, Action<object?> onSecond)
     {
+        ThrowHelper.ThrowIfNull(argument: onFirst, paramName: nameof(onFirst));
+        ThrowHelper.ThrowIfNull(argument: onSecond, paramName: nameof(onSecond));
+
         switch (this.valueType)
         {
             case 1:
@@ -1078,16 +1086,26 @@ public readonly struct Either<T1, T2> : IEitherOfTwo, IEquatable<Either<T1, T2>>
         }
     }
 
-    Task<T> IEitherOfTwo.MatchAsync<T>(Func<object?, Task<T>> onFirst, Func<object?, Task<T>> onSecond) =>
-        this.Upcast<IEitherOfTwo>().Match(onFirst: onFirst, onSecond: onSecond);
+    Task<T> IEitherOfTwo.MatchAsync<T>(Func<object?, Task<T>> onFirst, Func<object?, Task<T>> onSecond)
+    {
+        ThrowHelper.ThrowIfNull(argument: onFirst, paramName: nameof(onFirst));
+        ThrowHelper.ThrowIfNull(argument: onSecond, paramName: nameof(onSecond));
 
-    Task IEitherOfTwo.MatchAsyncVoid(Func<object?, Task> onFirst, Func<object?, Task> onSecond) =>
-        this.valueType switch
+        return this.Upcast<IEitherOfTwo>().Match(onFirst: onFirst, onSecond: onSecond);
+    }
+
+    Task IEitherOfTwo.MatchAsyncVoid(Func<object?, Task> onFirst, Func<object?, Task> onSecond)
+    {
+        ThrowHelper.ThrowIfNull(argument: onFirst, paramName: nameof(onFirst));
+        ThrowHelper.ThrowIfNull(argument: onSecond, paramName: nameof(onSecond));
+
+        return this.valueType switch
         {
             1 => AsyncActions.Run(action: onFirst, value: this.value1),
             2 => AsyncActions.Run(action: onSecond, value: this.value2),
             _ => throw Either.NoCase()
         };
+    }
 
     #endregion
 
@@ -1299,14 +1317,20 @@ public readonly struct Either<T1, T2, T3> : IEitherOfThree, IEquatable<Either<T1
 
     #region Base Functionality
 
-    T IEitherOfThree.Match<T>(Func<object?, T> onFirst, Func<object?, T> onSecond, Func<object?, T> onThird) =>
-        this.valueType switch
+    T IEitherOfThree.Match<T>(Func<object?, T> onFirst, Func<object?, T> onSecond, Func<object?, T> onThird)
+    {
+        ThrowHelper.ThrowIfNull(argument: onFirst, paramName: nameof(onFirst));
+        ThrowHelper.ThrowIfNull(argument: onSecond, paramName: nameof(onSecond));
+        ThrowHelper.ThrowIfNull(argument: onThird, paramName: nameof(onThird));
+
+        return this.valueType switch
         {
             1 => onFirst(this.value1),
             2 => onSecond(this.value2),
             3 => onThird(this.value3),
             _ => throw Either.NoCase()
         };
+    }
 
     object IEither.GetValueAsObject() => Either.GetValueAs<object>().From(this);
 
@@ -1754,6 +1778,10 @@ public readonly struct Either<T1, T2, T3> : IEitherOfThree, IEquatable<Either<T1
 
     void IEitherOfThree.MatchVoid(Action<object?> onFirst, Action<object?> onSecond, Action<object?> onThird)
     {
+        ThrowHelper.ThrowIfNull(argument: onFirst, paramName: nameof(onFirst));
+        ThrowHelper.ThrowIfNull(argument: onSecond, paramName: nameof(onSecond));
+        ThrowHelper.ThrowIfNull(argument: onThird, paramName: nameof(onThird));
+
         switch (this.valueType)
         {
             case 1:
@@ -1779,20 +1807,32 @@ public readonly struct Either<T1, T2, T3> : IEitherOfThree, IEquatable<Either<T1
     Task<T> IEitherOfThree.MatchAsync<T>(
         Func<object?, Task<T>> onFirst,
         Func<object?, Task<T>> onSecond,
-        Func<object?, Task<T>> onThird) =>
-        this.Upcast<IEitherOfThree>().Match(onFirst: onFirst, onSecond: onSecond, onThird: onThird);
+        Func<object?, Task<T>> onThird)
+    {
+        ThrowHelper.ThrowIfNull(argument: onFirst, paramName: nameof(onFirst));
+        ThrowHelper.ThrowIfNull(argument: onSecond, paramName: nameof(onSecond));
+        ThrowHelper.ThrowIfNull(argument: onThird, paramName: nameof(onThird));
+
+        return this.Upcast<IEitherOfThree>().Match(onFirst: onFirst, onSecond: onSecond, onThird: onThird);
+    }
 
     Task IEitherOfThree.MatchAsyncVoid(
         Func<object?, Task> onFirst,
         Func<object?, Task> onSecond,
-        Func<object?, Task> onThird) =>
-        this.valueType switch
+        Func<object?, Task> onThird)
+    {
+        ThrowHelper.ThrowIfNull(argument: onFirst, paramName: nameof(onFirst));
+        ThrowHelper.ThrowIfNull(argument: onSecond, paramName: nameof(onSecond));
+        ThrowHelper.ThrowIfNull(argument: onThird, paramName: nameof(onThird));
+
+        return this.valueType switch
         {
             1 => AsyncActions.Run(action: onFirst, value: this.value1),
             2 => AsyncActions.Run(action: onSecond, value: this.value2),
             3 => AsyncActions.Run(action: onThird, value: this.value3),
             _ => throw Either.NoCase()
         };
+    }
 
     #endregion
 
@@ -2046,8 +2086,14 @@ public readonly struct Either<T1, T2, T3, T4> : IEitherOfFour, IEquatable<Either
         Func<object?, T> onFirst,
         Func<object?, T> onSecond,
         Func<object?, T> onThird,
-        Func<object?, T> onFourth) =>
-        this.valueType switch
+        Func<object?, T> onFourth)
+    {
+        ThrowHelper.ThrowIfNull(argument: onFirst, paramName: nameof(onFirst));
+        ThrowHelper.ThrowIfNull(argument: onSecond, paramName: nameof(onSecond));
+        ThrowHelper.ThrowIfNull(argument: onThird, paramName: nameof(onThird));
+        ThrowHelper.ThrowIfNull(argument: onFourth, paramName: nameof(onFourth));
+
+        return this.valueType switch
         {
             1 => onFirst(this.value1),
             2 => onSecond(this.value2),
@@ -2055,6 +2101,7 @@ public readonly struct Either<T1, T2, T3, T4> : IEitherOfFour, IEquatable<Either
             4 => onFourth(this.value4),
             _ => throw Either.NoCase()
         };
+    }
 
     object IEither.GetValueAsObject() => Either.GetValueAs<object>().From(this);
 
@@ -2635,6 +2682,11 @@ public readonly struct Either<T1, T2, T3, T4> : IEitherOfFour, IEquatable<Either
         Action<object?> onThird,
         Action<object?> onFourth)
     {
+        ThrowHelper.ThrowIfNull(argument: onFirst, paramName: nameof(onFirst));
+        ThrowHelper.ThrowIfNull(argument: onSecond, paramName: nameof(onSecond));
+        ThrowHelper.ThrowIfNull(argument: onThird, paramName: nameof(onThird));
+        ThrowHelper.ThrowIfNull(argument: onFourth, paramName: nameof(onFourth));
+
         switch (this.valueType)
         {
             case 1:
@@ -2666,15 +2718,29 @@ public readonly struct Either<T1, T2, T3, T4> : IEitherOfFour, IEquatable<Either
         Func<object?, Task<T>> onFirst,
         Func<object?, Task<T>> onSecond,
         Func<object?, Task<T>> onThird,
-        Func<object?, Task<T>> onFourth) =>
-        this.Upcast<IEitherOfFour>().Match(onFirst: onFirst, onSecond: onSecond, onThird: onThird, onFourth: onFourth);
+        Func<object?, Task<T>> onFourth)
+    {
+        ThrowHelper.ThrowIfNull(argument: onFirst, paramName: nameof(onFirst));
+        ThrowHelper.ThrowIfNull(argument: onSecond, paramName: nameof(onSecond));
+        ThrowHelper.ThrowIfNull(argument: onThird, paramName: nameof(onThird));
+        ThrowHelper.ThrowIfNull(argument: onFourth, paramName: nameof(onFourth));
+
+        return this.Upcast<IEitherOfFour>()
+            .Match(onFirst: onFirst, onSecond: onSecond, onThird: onThird, onFourth: onFourth);
+    }
 
     Task IEitherOfFour.MatchAsyncVoid(
         Func<object?, Task> onFirst,
         Func<object?, Task> onSecond,
         Func<object?, Task> onThird,
-        Func<object?, Task> onFourth) =>
-        this.valueType switch
+        Func<object?, Task> onFourth)
+    {
+        ThrowHelper.ThrowIfNull(argument: onFirst, paramName: nameof(onFirst));
+        ThrowHelper.ThrowIfNull(argument: onSecond, paramName: nameof(onSecond));
+        ThrowHelper.ThrowIfNull(argument: onThird, paramName: nameof(onThird));
+        ThrowHelper.ThrowIfNull(argument: onFourth, paramName: nameof(onFourth));
+
+        return this.valueType switch
         {
             1 => AsyncActions.Run(action: onFirst, value: this.value1),
             2 => AsyncActions.Run(action: onSecond, value: this.value2),
@@ -2682,6 +2748,7 @@ public readonly struct Either<T1, T2, T3, T4> : IEitherOfFour, IEquatable<Either
             4 => AsyncActions.Run(action: onFourth, value: this.value4),
             _ => throw Either.NoCase()
         };
+    }
 
     #endregion
 
@@ -3002,8 +3069,15 @@ public readonly struct Either<T1, T2, T3, T4, T5> : IEitherOfFive, IEquatable<Ei
         Func<object?, T> onSecond,
         Func<object?, T> onThird,
         Func<object?, T> onFourth,
-        Func<object?, T> onFifth) =>
-        this.valueType switch
+        Func<object?, T> onFifth)
+    {
+        ThrowHelper.ThrowIfNull(argument: onFirst, paramName: nameof(onFirst));
+        ThrowHelper.ThrowIfNull(argument: onSecond, paramName: nameof(onSecond));
+        ThrowHelper.ThrowIfNull(argument: onThird, paramName: nameof(onThird));
+        ThrowHelper.ThrowIfNull(argument: onFourth, paramName: nameof(onFourth));
+        ThrowHelper.ThrowIfNull(argument: onFifth, paramName: nameof(onFifth));
+
+        return this.valueType switch
         {
             1 => onFirst(this.value1),
             2 => onSecond(this.value2),
@@ -3012,6 +3086,7 @@ public readonly struct Either<T1, T2, T3, T4, T5> : IEitherOfFive, IEquatable<Ei
             5 => onFifth(this.value5),
             _ => throw Either.NoCase()
         };
+    }
 
     object IEither.GetValueAsObject() => Either.GetValueAs<object>().From(this);
 
@@ -3716,6 +3791,12 @@ public readonly struct Either<T1, T2, T3, T4, T5> : IEitherOfFive, IEquatable<Ei
         Action<object?> onFourth,
         Action<object?> onFifth)
     {
+        ThrowHelper.ThrowIfNull(argument: onFirst, paramName: nameof(onFirst));
+        ThrowHelper.ThrowIfNull(argument: onSecond, paramName: nameof(onSecond));
+        ThrowHelper.ThrowIfNull(argument: onThird, paramName: nameof(onThird));
+        ThrowHelper.ThrowIfNull(argument: onFourth, paramName: nameof(onFourth));
+        ThrowHelper.ThrowIfNull(argument: onFifth, paramName: nameof(onFifth));
+
         switch (this.valueType)
         {
             case 1:
@@ -3753,17 +3834,32 @@ public readonly struct Either<T1, T2, T3, T4, T5> : IEitherOfFive, IEquatable<Ei
         Func<object?, Task<T>> onSecond,
         Func<object?, Task<T>> onThird,
         Func<object?, Task<T>> onFourth,
-        Func<object?, Task<T>> onFifth) =>
-        this.Upcast<IEitherOfFive>()
+        Func<object?, Task<T>> onFifth)
+    {
+        ThrowHelper.ThrowIfNull(argument: onFirst, paramName: nameof(onFirst));
+        ThrowHelper.ThrowIfNull(argument: onSecond, paramName: nameof(onSecond));
+        ThrowHelper.ThrowIfNull(argument: onThird, paramName: nameof(onThird));
+        ThrowHelper.ThrowIfNull(argument: onFourth, paramName: nameof(onFourth));
+        ThrowHelper.ThrowIfNull(argument: onFifth, paramName: nameof(onFifth));
+
+        return this.Upcast<IEitherOfFive>()
             .Match(onFirst: onFirst, onSecond: onSecond, onThird: onThird, onFourth: onFourth, onFifth: onFifth);
+    }
 
     Task IEitherOfFive.MatchAsyncVoid(
         Func<object?, Task> onFirst,
         Func<object?, Task> onSecond,
         Func<object?, Task> onThird,
         Func<object?, Task> onFourth,
-        Func<object?, Task> onFifth) =>
-        this.valueType switch
+        Func<object?, Task> onFifth)
+    {
+        ThrowHelper.ThrowIfNull(argument: onFirst, paramName: nameof(onFirst));
+        ThrowHelper.ThrowIfNull(argument: onSecond, paramName: nameof(onSecond));
+        ThrowHelper.ThrowIfNull(argument: onThird, paramName: nameof(onThird));
+        ThrowHelper.ThrowIfNull(argument: onFourth, paramName: nameof(onFourth));
+        ThrowHelper.ThrowIfNull(argument: onFifth, paramName: nameof(onFifth));
+
+        return this.valueType switch
         {
             1 => AsyncActions.Run(action: onFirst, value: this.value1),
             2 => AsyncActions.Run(action: onSecond, value: this.value2),
@@ -3772,6 +3868,7 @@ public readonly struct Either<T1, T2, T3, T4, T5> : IEitherOfFive, IEquatable<Ei
             5 => AsyncActions.Run(action: onFifth, value: this.value5),
             _ => throw Either.NoCase()
         };
+    }
 
     #endregion
 
@@ -4141,8 +4238,16 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6> : IEitherOfSix, IEquatable
         Func<object?, T> onThird,
         Func<object?, T> onFourth,
         Func<object?, T> onFifth,
-        Func<object?, T> onSixth) =>
-        this.valueType switch
+        Func<object?, T> onSixth)
+    {
+        ThrowHelper.ThrowIfNull(argument: onFirst, paramName: nameof(onFirst));
+        ThrowHelper.ThrowIfNull(argument: onSecond, paramName: nameof(onSecond));
+        ThrowHelper.ThrowIfNull(argument: onThird, paramName: nameof(onThird));
+        ThrowHelper.ThrowIfNull(argument: onFourth, paramName: nameof(onFourth));
+        ThrowHelper.ThrowIfNull(argument: onFifth, paramName: nameof(onFifth));
+        ThrowHelper.ThrowIfNull(argument: onSixth, paramName: nameof(onSixth));
+
+        return this.valueType switch
         {
             1 => onFirst(this.value1),
             2 => onSecond(this.value2),
@@ -4152,6 +4257,7 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6> : IEitherOfSix, IEquatable
             6 => onSixth(this.value6),
             _ => throw Either.NoCase()
         };
+    }
 
     object IEither.GetValueAsObject() => Either.GetValueAs<object>().From(this);
 
@@ -4986,6 +5092,13 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6> : IEitherOfSix, IEquatable
         Action<object?> onFifth,
         Action<object?> onSixth)
     {
+        ThrowHelper.ThrowIfNull(argument: onFirst, paramName: nameof(onFirst));
+        ThrowHelper.ThrowIfNull(argument: onSecond, paramName: nameof(onSecond));
+        ThrowHelper.ThrowIfNull(argument: onThird, paramName: nameof(onThird));
+        ThrowHelper.ThrowIfNull(argument: onFourth, paramName: nameof(onFourth));
+        ThrowHelper.ThrowIfNull(argument: onFifth, paramName: nameof(onFifth));
+        ThrowHelper.ThrowIfNull(argument: onSixth, paramName: nameof(onSixth));
+
         switch (this.valueType)
         {
             case 1:
@@ -5029,8 +5142,16 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6> : IEitherOfSix, IEquatable
         Func<object?, Task<T>> onThird,
         Func<object?, Task<T>> onFourth,
         Func<object?, Task<T>> onFifth,
-        Func<object?, Task<T>> onSixth) =>
-        this.Upcast<IEitherOfSix>()
+        Func<object?, Task<T>> onSixth)
+    {
+        ThrowHelper.ThrowIfNull(argument: onFirst, paramName: nameof(onFirst));
+        ThrowHelper.ThrowIfNull(argument: onSecond, paramName: nameof(onSecond));
+        ThrowHelper.ThrowIfNull(argument: onThird, paramName: nameof(onThird));
+        ThrowHelper.ThrowIfNull(argument: onFourth, paramName: nameof(onFourth));
+        ThrowHelper.ThrowIfNull(argument: onFifth, paramName: nameof(onFifth));
+        ThrowHelper.ThrowIfNull(argument: onSixth, paramName: nameof(onSixth));
+
+        return this.Upcast<IEitherOfSix>()
             .Match(
                 onFirst: onFirst,
                 onSecond: onSecond,
@@ -5038,6 +5159,7 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6> : IEitherOfSix, IEquatable
                 onFourth: onFourth,
                 onFifth: onFifth,
                 onSixth: onSixth);
+    }
 
     Task IEitherOfSix.MatchAsyncVoid(
         Func<object?, Task> onFirst,
@@ -5045,8 +5167,16 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6> : IEitherOfSix, IEquatable
         Func<object?, Task> onThird,
         Func<object?, Task> onFourth,
         Func<object?, Task> onFifth,
-        Func<object?, Task> onSixth) =>
-        this.valueType switch
+        Func<object?, Task> onSixth)
+    {
+        ThrowHelper.ThrowIfNull(argument: onFirst, paramName: nameof(onFirst));
+        ThrowHelper.ThrowIfNull(argument: onSecond, paramName: nameof(onSecond));
+        ThrowHelper.ThrowIfNull(argument: onThird, paramName: nameof(onThird));
+        ThrowHelper.ThrowIfNull(argument: onFourth, paramName: nameof(onFourth));
+        ThrowHelper.ThrowIfNull(argument: onFifth, paramName: nameof(onFifth));
+        ThrowHelper.ThrowIfNull(argument: onSixth, paramName: nameof(onSixth));
+
+        return this.valueType switch
         {
             1 => AsyncActions.Run(action: onFirst, value: this.value1),
             2 => AsyncActions.Run(action: onSecond, value: this.value2),
@@ -5056,6 +5186,7 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6> : IEitherOfSix, IEquatable
             6 => AsyncActions.Run(action: onSixth, value: this.value6),
             _ => throw Either.NoCase()
         };
+    }
 
     #endregion
 
@@ -5479,8 +5610,17 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6, T7>
         Func<object?, T> onFourth,
         Func<object?, T> onFifth,
         Func<object?, T> onSixth,
-        Func<object?, T> onSeventh) =>
-        this.valueType switch
+        Func<object?, T> onSeventh)
+    {
+        ThrowHelper.ThrowIfNull(argument: onFirst, paramName: nameof(onFirst));
+        ThrowHelper.ThrowIfNull(argument: onSecond, paramName: nameof(onSecond));
+        ThrowHelper.ThrowIfNull(argument: onThird, paramName: nameof(onThird));
+        ThrowHelper.ThrowIfNull(argument: onFourth, paramName: nameof(onFourth));
+        ThrowHelper.ThrowIfNull(argument: onFifth, paramName: nameof(onFifth));
+        ThrowHelper.ThrowIfNull(argument: onSixth, paramName: nameof(onSixth));
+        ThrowHelper.ThrowIfNull(argument: onSeventh, paramName: nameof(onSeventh));
+
+        return this.valueType switch
         {
             1 => onFirst(this.value1),
             2 => onSecond(this.value2),
@@ -5491,6 +5631,7 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6, T7>
             7 => onSeventh(this.value7),
             _ => throw Either.NoCase()
         };
+    }
 
     object IEither.GetValueAsObject() => Either.GetValueAs<object>().From(this);
 
@@ -6462,6 +6603,14 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6, T7>
         Action<object?> onSixth,
         Action<object?> onSeventh)
     {
+        ThrowHelper.ThrowIfNull(argument: onFirst, paramName: nameof(onFirst));
+        ThrowHelper.ThrowIfNull(argument: onSecond, paramName: nameof(onSecond));
+        ThrowHelper.ThrowIfNull(argument: onThird, paramName: nameof(onThird));
+        ThrowHelper.ThrowIfNull(argument: onFourth, paramName: nameof(onFourth));
+        ThrowHelper.ThrowIfNull(argument: onFifth, paramName: nameof(onFifth));
+        ThrowHelper.ThrowIfNull(argument: onSixth, paramName: nameof(onSixth));
+        ThrowHelper.ThrowIfNull(argument: onSeventh, paramName: nameof(onSeventh));
+
         switch (this.valueType)
         {
             case 1:
@@ -6511,8 +6660,17 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6, T7>
         Func<object?, Task<T>> onFourth,
         Func<object?, Task<T>> onFifth,
         Func<object?, Task<T>> onSixth,
-        Func<object?, Task<T>> onSeventh) =>
-        this.Upcast<IEitherOfSeven>()
+        Func<object?, Task<T>> onSeventh)
+    {
+        ThrowHelper.ThrowIfNull(argument: onFirst, paramName: nameof(onFirst));
+        ThrowHelper.ThrowIfNull(argument: onSecond, paramName: nameof(onSecond));
+        ThrowHelper.ThrowIfNull(argument: onThird, paramName: nameof(onThird));
+        ThrowHelper.ThrowIfNull(argument: onFourth, paramName: nameof(onFourth));
+        ThrowHelper.ThrowIfNull(argument: onFifth, paramName: nameof(onFifth));
+        ThrowHelper.ThrowIfNull(argument: onSixth, paramName: nameof(onSixth));
+        ThrowHelper.ThrowIfNull(argument: onSeventh, paramName: nameof(onSeventh));
+
+        return this.Upcast<IEitherOfSeven>()
             .Match(
                 onFirst: onFirst,
                 onSecond: onSecond,
@@ -6521,6 +6679,7 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6, T7>
                 onFifth: onFifth,
                 onSixth: onSixth,
                 onSeventh: onSeventh);
+    }
 
     Task IEitherOfSeven.MatchAsyncVoid(
         Func<object?, Task> onFirst,
@@ -6529,8 +6688,17 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6, T7>
         Func<object?, Task> onFourth,
         Func<object?, Task> onFifth,
         Func<object?, Task> onSixth,
-        Func<object?, Task> onSeventh) =>
-        this.valueType switch
+        Func<object?, Task> onSeventh)
+    {
+        ThrowHelper.ThrowIfNull(argument: onFirst, paramName: nameof(onFirst));
+        ThrowHelper.ThrowIfNull(argument: onSecond, paramName: nameof(onSecond));
+        ThrowHelper.ThrowIfNull(argument: onThird, paramName: nameof(onThird));
+        ThrowHelper.ThrowIfNull(argument: onFourth, paramName: nameof(onFourth));
+        ThrowHelper.ThrowIfNull(argument: onFifth, paramName: nameof(onFifth));
+        ThrowHelper.ThrowIfNull(argument: onSixth, paramName: nameof(onSixth));
+        ThrowHelper.ThrowIfNull(argument: onSeventh, paramName: nameof(onSeventh));
+
+        return this.valueType switch
         {
             1 => AsyncActions.Run(action: onFirst, value: this.value1),
             2 => AsyncActions.Run(action: onSecond, value: this.value2),
@@ -6541,6 +6709,7 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6, T7>
             7 => AsyncActions.Run(action: onSeventh, value: this.value7),
             _ => throw Either.NoCase()
         };
+    }
 
     #endregion
 
@@ -7033,8 +7202,18 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6, T7, T8>
         Func<object?, T> onFifth,
         Func<object?, T> onSixth,
         Func<object?, T> onSeventh,
-        Func<object?, T> onEighth) =>
-        this.valueType switch
+        Func<object?, T> onEighth)
+    {
+        ThrowHelper.ThrowIfNull(argument: onFirst, paramName: nameof(onFirst));
+        ThrowHelper.ThrowIfNull(argument: onSecond, paramName: nameof(onSecond));
+        ThrowHelper.ThrowIfNull(argument: onThird, paramName: nameof(onThird));
+        ThrowHelper.ThrowIfNull(argument: onFourth, paramName: nameof(onFourth));
+        ThrowHelper.ThrowIfNull(argument: onFifth, paramName: nameof(onFifth));
+        ThrowHelper.ThrowIfNull(argument: onSixth, paramName: nameof(onSixth));
+        ThrowHelper.ThrowIfNull(argument: onSeventh, paramName: nameof(onSeventh));
+        ThrowHelper.ThrowIfNull(argument: onEighth, paramName: nameof(onEighth));
+
+        return this.valueType switch
         {
             1 => onFirst(this.value1),
             2 => onSecond(this.value2),
@@ -7046,6 +7225,7 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6, T7, T8>
             8 => onEighth(this.value8),
             _ => throw Either.NoCase()
         };
+    }
 
     object IEither.GetValueAsObject() => Either.GetValueAs<object>().From(this);
 
@@ -8154,6 +8334,15 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6, T7, T8>
         Action<object?> onSeventh,
         Action<object?> onEighth)
     {
+        ThrowHelper.ThrowIfNull(argument: onFirst, paramName: nameof(onFirst));
+        ThrowHelper.ThrowIfNull(argument: onSecond, paramName: nameof(onSecond));
+        ThrowHelper.ThrowIfNull(argument: onThird, paramName: nameof(onThird));
+        ThrowHelper.ThrowIfNull(argument: onFourth, paramName: nameof(onFourth));
+        ThrowHelper.ThrowIfNull(argument: onFifth, paramName: nameof(onFifth));
+        ThrowHelper.ThrowIfNull(argument: onSixth, paramName: nameof(onSixth));
+        ThrowHelper.ThrowIfNull(argument: onSeventh, paramName: nameof(onSeventh));
+        ThrowHelper.ThrowIfNull(argument: onEighth, paramName: nameof(onEighth));
+
         switch (this.valueType)
         {
             case 1:
@@ -8209,8 +8398,18 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6, T7, T8>
         Func<object?, Task<T>> onFifth,
         Func<object?, Task<T>> onSixth,
         Func<object?, Task<T>> onSeventh,
-        Func<object?, Task<T>> onEighth) =>
-        this.Upcast<IEitherOfEight>()
+        Func<object?, Task<T>> onEighth)
+    {
+        ThrowHelper.ThrowIfNull(argument: onFirst, paramName: nameof(onFirst));
+        ThrowHelper.ThrowIfNull(argument: onSecond, paramName: nameof(onSecond));
+        ThrowHelper.ThrowIfNull(argument: onThird, paramName: nameof(onThird));
+        ThrowHelper.ThrowIfNull(argument: onFourth, paramName: nameof(onFourth));
+        ThrowHelper.ThrowIfNull(argument: onFifth, paramName: nameof(onFifth));
+        ThrowHelper.ThrowIfNull(argument: onSixth, paramName: nameof(onSixth));
+        ThrowHelper.ThrowIfNull(argument: onSeventh, paramName: nameof(onSeventh));
+        ThrowHelper.ThrowIfNull(argument: onEighth, paramName: nameof(onEighth));
+
+        return this.Upcast<IEitherOfEight>()
             .Match(
                 onFirst: onFirst,
                 onSecond: onSecond,
@@ -8220,6 +8419,7 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6, T7, T8>
                 onSixth: onSixth,
                 onSeventh: onSeventh,
                 onEighth: onEighth);
+    }
 
     Task IEitherOfEight.MatchAsyncVoid(
         Func<object?, Task> onFirst,
@@ -8229,8 +8429,18 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6, T7, T8>
         Func<object?, Task> onFifth,
         Func<object?, Task> onSixth,
         Func<object?, Task> onSeventh,
-        Func<object?, Task> onEighth) =>
-        this.valueType switch
+        Func<object?, Task> onEighth)
+    {
+        ThrowHelper.ThrowIfNull(argument: onFirst, paramName: nameof(onFirst));
+        ThrowHelper.ThrowIfNull(argument: onSecond, paramName: nameof(onSecond));
+        ThrowHelper.ThrowIfNull(argument: onThird, paramName: nameof(onThird));
+        ThrowHelper.ThrowIfNull(argument: onFourth, paramName: nameof(onFourth));
+        ThrowHelper.ThrowIfNull(argument: onFifth, paramName: nameof(onFifth));
+        ThrowHelper.ThrowIfNull(argument: onSixth, paramName: nameof(onSixth));
+        ThrowHelper.ThrowIfNull(argument: onSeventh, paramName: nameof(onSeventh));
+        ThrowHelper.ThrowIfNull(argument: onEighth, paramName: nameof(onEighth));
+
+        return this.valueType switch
         {
             1 => AsyncActions.Run(action: onFirst, value: this.value1),
             2 => AsyncActions.Run(action: onSecond, value: this.value2),
@@ -8242,6 +8452,7 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6, T7, T8>
             8 => AsyncActions.Run(action: onEighth, value: this.value8),
             _ => throw Either.NoCase()
         };
+    }
 
     #endregion
 

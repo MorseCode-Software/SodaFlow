@@ -1,12 +1,14 @@
 4.1.0
 
-Changed: each public member throws ArgumentNullException at the call when a reference argument that must not be null is
-null, and the exception names that argument. Before, a member threw NullReferenceException only when it called the null
-function, and some members never called it: Match on a Maybe with a value did not call a null onNone, and Match on one
-with no value did not call a null onSome. Other members kept the null and failed later. ToFunc and Map of a Lazy gave a
-function or a Lazy that threw when used, and the members that continue a Task<Maybe<T>> put the failure in the task that
-they returned. AllSomeOrNone threw ArgumentNullException that named selector, from LINQ. Code that gives no null
-argument runs as before. Code that gives one now gets ArgumentNullException at the call.
+Changed: code that gives a null argument to one of these calls ran on 4.0.0, and now gets ArgumentNullException at the
+call: Match with a null function for the case that did not occur, such as a null onNone for a Maybe with a value, Map,
+Lift, and ToFunc of a Lazy or a function, which kept the null in the result, the members that continue a Task<Maybe<T>>,
+which put the failure in the task that they returned, and TryParseGuidExact and TryParseDateTimeExact with a null
+format, which gave no value. Each public member now throws ArgumentNullException at the call when a reference argument
+that must not be null is null, and the exception names that argument. This is also true of a call through IMaybe or one
+of IEitherOfTwo through IEitherOfEight. A member that threw NullReferenceException when it called the null function
+throws ArgumentNullException instead. AllSomeOrNone threw ArgumentNullException that named selector, from LINQ. Code
+that gives no null argument runs as before.
 
 Changed: the provider of each TryParse member of StringExtensionMethods can be null, as in .NET, and null reads with the
 current culture. Before, its annotation did not permit null, though a null provider worked.

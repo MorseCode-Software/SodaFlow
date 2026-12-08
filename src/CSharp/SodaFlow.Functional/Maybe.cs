@@ -348,8 +348,13 @@ public readonly struct Maybe<T> : IMaybe, IEquatable<Maybe<T>>, IComparable<Mayb
         return this.hasValue;
     }
 
-    T1 IMaybe.Match<T1>(Func<object?, T1> onSome, Func<T1> onNone) =>
-        this.hasValue ? onSome(this.value) : onNone();
+    T1 IMaybe.Match<T1>(Func<object?, T1> onSome, Func<T1> onNone)
+    {
+        ThrowHelper.ThrowIfNull(argument: onSome, paramName: nameof(onSome));
+        ThrowHelper.ThrowIfNull(argument: onNone, paramName: nameof(onNone));
+
+        return this.hasValue ? onSome(this.value) : onNone();
+    }
 
     /// <summary>
     ///     Runs one function when there is a value, and a different one when there is
@@ -709,6 +714,9 @@ public readonly struct Maybe<T> : IMaybe, IEquatable<Maybe<T>>, IComparable<Mayb
 
     void IMaybe.MatchVoid(Action<object?> onSome, Action onNone)
     {
+        ThrowHelper.ThrowIfNull(argument: onSome, paramName: nameof(onSome));
+        ThrowHelper.ThrowIfNull(argument: onNone, paramName: nameof(onNone));
+
         if (this.hasValue)
         {
             onSome(this.value);
@@ -721,6 +729,8 @@ public readonly struct Maybe<T> : IMaybe, IEquatable<Maybe<T>>, IComparable<Mayb
 
     void IMaybe.MatchSome(Action<object?> onSome)
     {
+        ThrowHelper.ThrowIfNull(argument: onSome, paramName: nameof(onSome));
+
         if (this.hasValue)
         {
             onSome(this.value);
@@ -729,22 +739,43 @@ public readonly struct Maybe<T> : IMaybe, IEquatable<Maybe<T>>, IComparable<Mayb
 
     void IMaybe.MatchNone(Action onNone)
     {
+        ThrowHelper.ThrowIfNull(argument: onNone, paramName: nameof(onNone));
+
         if (!this.hasValue)
         {
             onNone();
         }
     }
 
-    Task<TResult> IMaybe.MatchAsync<TResult>(Func<object?, Task<TResult>> onSome, Func<Task<TResult>> onNone) =>
-        this.Upcast<IMaybe>().Match(onSome: onSome, onNone: onNone);
+    Task<TResult> IMaybe.MatchAsync<TResult>(Func<object?, Task<TResult>> onSome, Func<Task<TResult>> onNone)
+    {
+        ThrowHelper.ThrowIfNull(argument: onSome, paramName: nameof(onSome));
+        ThrowHelper.ThrowIfNull(argument: onNone, paramName: nameof(onNone));
 
-    Task IMaybe.MatchAsyncVoid(Func<object?, Task> onSome, Func<Task> onNone) =>
-        this.hasValue ? AsyncActions.Run(action: onSome, value: this.value) : AsyncActions.Run(onNone);
+        return this.Upcast<IMaybe>().Match(onSome: onSome, onNone: onNone);
+    }
 
-    Task IMaybe.MatchSomeAsync(Func<object?, Task> onSome) =>
-        this.hasValue ? AsyncActions.Run(action: onSome, value: this.value) : Task.CompletedTask;
+    Task IMaybe.MatchAsyncVoid(Func<object?, Task> onSome, Func<Task> onNone)
+    {
+        ThrowHelper.ThrowIfNull(argument: onSome, paramName: nameof(onSome));
+        ThrowHelper.ThrowIfNull(argument: onNone, paramName: nameof(onNone));
 
-    Task IMaybe.MatchNoneAsync(Func<Task> onNone) => this.hasValue ? Task.CompletedTask : AsyncActions.Run(onNone);
+        return this.hasValue ? AsyncActions.Run(action: onSome, value: this.value) : AsyncActions.Run(onNone);
+    }
+
+    Task IMaybe.MatchSomeAsync(Func<object?, Task> onSome)
+    {
+        ThrowHelper.ThrowIfNull(argument: onSome, paramName: nameof(onSome));
+
+        return this.hasValue ? AsyncActions.Run(action: onSome, value: this.value) : Task.CompletedTask;
+    }
+
+    Task IMaybe.MatchNoneAsync(Func<Task> onNone)
+    {
+        ThrowHelper.ThrowIfNull(argument: onNone, paramName: nameof(onNone));
+
+        return this.hasValue ? Task.CompletedTask : AsyncActions.Run(onNone);
+    }
 
     #endregion
 

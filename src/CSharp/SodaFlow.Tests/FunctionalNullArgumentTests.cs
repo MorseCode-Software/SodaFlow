@@ -52,6 +52,27 @@ public sealed class FunctionalNullArgumentTests
         await Assert.That(e?.ParamName).IsEqualTo("f");
     }
 
+    // Before, the explicit implementation on Maybe had no check. A Maybe with a value did not call
+    // onNone. A Maybe with no value gave a task that faulted with NullReferenceException. The test
+    // does not await the task, thus only an exception at the call passes.
+    [Test]
+    public async Task MatchNoneAsyncThroughIMaybeWithANullFunctionThrowsAtTheCall()
+    {
+        IMaybe some = Maybe.Some(1);
+        IMaybe none = Maybe<int>.None;
+
+        ArgumentNullException? e1 =
+            // ReSharper disable once NullableWarningSuppressionIsUsed - Testing for exception on null.
+            await Assert.That(() => { _ = some.MatchNoneAsync(null!); }).ThrowsExactly<ArgumentNullException>();
+
+        ArgumentNullException? e2 =
+            // ReSharper disable once NullableWarningSuppressionIsUsed - Testing for exception on null.
+            await Assert.That(() => { _ = none.MatchNoneAsync(null!); }).ThrowsExactly<ArgumentNullException>();
+
+        await Assert.That(e1?.ParamName).IsEqualTo("onNone");
+        await Assert.That(e2?.ParamName).IsEqualTo("onNone");
+    }
+
     [Test]
     public async Task TryParseWithANullProviderReadsWithTheCurrentCulture()
     {
