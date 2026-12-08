@@ -46,7 +46,7 @@ public sealed class NullArgumentTests
         await Assert.That(Transaction.Run(static () => 1)).IsEqualTo(1);
     }
 
-    // The composite listener kept the null, and its disposal threw NullReferenceException.
+    // Before, the composite listener kept the null, and its disposal skipped it.
     [Test]
     public async Task AppendWithANullListenerThrowsAtTheCall()
     {
