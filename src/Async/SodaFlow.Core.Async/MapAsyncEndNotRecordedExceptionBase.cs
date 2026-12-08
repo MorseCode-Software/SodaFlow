@@ -46,12 +46,12 @@ public abstract class MapAsyncEndNotRecordedExceptionBase : Exception
 
     // Internal, and not protected: only the language packages derive from this base. Each one
     // gives MapAsyncImpl the function that makes its own type.
-    internal MapAsyncEndNotRecordedExceptionBase(string message)
+    internal MapAsyncEndNotRecordedExceptionBase(string? message)
         : base(message)
     {
     }
 
-    internal MapAsyncEndNotRecordedExceptionBase(string message, Exception innerException)
+    internal MapAsyncEndNotRecordedExceptionBase(string? message, Exception? innerException)
         : base(message: message, innerException: innerException)
     {
     }
