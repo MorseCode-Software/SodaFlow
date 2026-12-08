@@ -3,7 +3,8 @@
 //
 // The check looks at each public method and constructor, and at each parameter that must not be
 // null. It calls the member with null for that parameter and a value for each other parameter. The
-// member must throw ArgumentNullException that names the parameter.
+// member must throw ArgumentNullException that names the parameter. The check does not look at the
+// members of a delegate type, because the code that makes the delegate supplies its body.
 //
 // A parameter must not be null if all of these are true:
 // - Its type is a reference type.
@@ -73,7 +74,8 @@ internal static class NullArguments
             .Concat(
                 package.GetTypes()
                     .Where(static t => t is { IsVisible: true, IsAbstract: false })
-                    .SelectMany(static t => t.GetConstructors(BindingFlags.Public | BindingFlags.Instance)));
+                    .SelectMany(static t => t.GetConstructors(BindingFlags.Public | BindingFlags.Instance)))
+            .Where(static m => !typeof(Delegate).IsAssignableFrom(m.DeclaringType));
 
     private static string Name(MethodBase member) =>
         $"{member.DeclaringType?.Name}.{member.Name}({string.Join(separator: ", ", values: member.GetParameters().Select(static p => p.ParameterType.Name))})";
