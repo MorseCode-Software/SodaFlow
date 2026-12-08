@@ -13,11 +13,11 @@ failed later, often at the first firing, now fails at the call. One such failure
 Transaction.OnStart(null), each later transaction in the process threw. Code that gives no null argument runs as before.
 A value of a type parameter, such as the value of Send or the initial value of Hold, can still be null.
 
-Changed: a list of cells, streams, behaviors, or listeners that contains null throws ArgumentException at the call. The
-exception names the argument and the index of the null. This covers the list forms of Lift for cells and behaviors,
-OrElse and Merge of a list of streams, and Listener.CreateComposite. Before, Lift, OrElse, and Merge threw
-NullReferenceException from inside SodaFlow, and Listener.CreateComposite kept the null and skipped it when disposed. A
-list that is a sequence and not a collection is still read once.
+Changed: code that gives a list with a null element to Listener.CreateComposite ran on 6.0.0, because the composite
+kept the null and skipped it when disposed. It now gets ArgumentException at the call. Code that gives such a list to
+the list forms of Lift for cells and behaviors, or to OrElse or Merge of a list of streams, got NullReferenceException
+from inside SodaFlow, and now gets ArgumentException at the call. The exception names the argument and the index of
+the null. A list that is a sequence and not a collection is still read once.
 
 6.0.0
 
