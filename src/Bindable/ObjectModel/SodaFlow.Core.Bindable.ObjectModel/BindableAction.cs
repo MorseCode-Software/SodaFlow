@@ -273,8 +273,15 @@ internal static partial class BindableCoreExtensionMethods
             this.scheduler.Post(() => handler(sender: this, e: EventArgs.Empty));
         }
 
-        private static InvalidOperationException GetInvalidTypeException() =>
-            new("The command parameter must be of type " + typeof(T).FullName + ".");
+        // The message names the type that the binding supplied, thus the author of the XAML can
+        // find the incorrect binding without a debugger.
+        private static InvalidOperationException GetInvalidTypeException(object? value) =>
+            new(
+                "The command parameter must be of type "
+                + typeof(T).FullName
+                + ", but it is "
+                + (value?.GetType().FullName ?? "null")
+                + ".");
 
         /// <summary>
         ///     Prevents a binding from the author of the XAML that gives a
@@ -294,7 +301,7 @@ internal static partial class BindableCoreExtensionMethods
                 return;
             }
 
-            throw GetInvalidTypeException();
+            throw GetInvalidTypeException(value);
         }
 
         /// <summary>
@@ -306,7 +313,7 @@ internal static partial class BindableCoreExtensionMethods
                 value switch
                 {
                     T typedValue => typedValue,
-                    _ => throw GetInvalidTypeException()
+                    _ => throw GetInvalidTypeException(value)
                 });
 
         // The same structure as OneWayBindableValue.OnSourceChanged, which gives each cause. The

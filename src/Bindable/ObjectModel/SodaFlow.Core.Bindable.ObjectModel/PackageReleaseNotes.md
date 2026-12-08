@@ -50,6 +50,10 @@ scheduler that queues, and about 0.8 to 1 µs and 737 bytes through BindingSched
 about 550 to 600 ns and 657 bytes; with one handler, through BindingScheduler.Immediate, about 0.85 to 1 µs and
 1,065 bytes, where 5.0.0 took about 0.55 to 0.6 µs and 657 bytes.
 
+The message of a command that refuses its parameter names the type of the parameter that the binding supplied, or
+says null: "The command parameter must be of type System.Int32, but it is System.String." Before, it named only the
+type that the command needs, thus the author of the XAML could not see which binding gave the incorrect value.
+
 5.0.0
 
 Requires SodaFlow.Core 6.x, which ships in the same release.
