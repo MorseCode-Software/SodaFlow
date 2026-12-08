@@ -397,12 +397,6 @@ internal sealed class MergedItemStreams<TItem, TEvent>
         return new FanOutKeepListenersAlive(sets);
     }
 
-    /// <summary>
-    ///     The output and the firing that wins the transaction: the first firing of
-    ///     the stream at the lowest position. Thus, it holds one value, whatever the
-    ///     number of streams.
-    /// </summary>
-    // ReSharper disable once InheritdocConsiderUsage - The summary says what this gate keeps, which the base does not.
     // The first selection, on the shared rank-zero node. It samples the list when it runs. A
     // failure that comes before it gives the merge to the transaction that the failure opens. An
     // entry of its own allocates less than a delegate with its closure.
@@ -415,6 +409,12 @@ internal sealed class MergedItemStreams<TItem, TEvent>
         public override void Discard(Exception cause) => TransactionInternal.AfterFailureImpl(this.owner);
     }
 
+    /// <summary>
+    ///     The output and the firing that wins the transaction: the first firing of
+    ///     the stream at the lowest position. Thus, it holds one value, whatever the
+    ///     number of streams.
+    /// </summary>
+    // ReSharper disable once InheritdocConsiderUsage - The summary says what this gate keeps, which the base does not.
     private sealed class Gate(in Stream<TEvent> @out) : OnceGate
     {
         internal readonly Stream<TEvent> Out = @out;
