@@ -86,10 +86,10 @@ internal sealed partial class LoopReadAnalyzerTests
         // The function of a merge runs only when the two streams fire in one transaction. The block
         // sends into one stream only.
         "R4ApiMergeFunctionThatReturnsALinkedCellWithOneSend",
-        // The Dispose of a bindable action reads its enablement cell only while CanExecuteChanged
-        // has a handler. Only then is the action linked to that cell. These shapes attach none. A
-        // bound action has a handler, and its Dispose makes the read that the rule reports.
-        // O49DisposeOfASubscribedActionWithAPendingEnablement shows that read.
+        // The Dispose of a bindable action reads its enablement cell only after the link that the
+        // first handler of CanExecuteChanged posts has run. Only then is the action linked to that
+        // cell. These shapes attach no handler. A bound action has a handler, and its Dispose
+        // after the link makes the read that the rule reports.
         "R2ApiDisposeOfAnActionWithAPendingEnablement",
         "Ag72UsingStatementOfAnActionWithAPendingEnablement",
         "Ag72UsingDeclarationOfAnActionWithAPendingEnablement",
@@ -101,6 +101,14 @@ internal sealed partial class LoopReadAnalyzerTests
         "Ab238UsingOfALocalOfIDisposableThatHasABindableAction",
         "R5FuBindableActionInAListDisposed",
         "R5FuBindableActionInALocalDisposed",
+        // These shapes attach a handler in the block. The handler posts the link, and the link runs
+        // after the transaction of the block releases the lock. Thus, the Dispose in the block
+        // finds no link. It reads no enablement cell, and it raises no handler, because no binding
+        // asked CanExecute. A bound action whose link ran makes the read, and raises its handlers
+        // when the binding saw it available, as the rules say.
+        "O49DisposeOfASubscribedActionWithAPendingEnablement",
+        "R4ApiActionDisposeRaisesAHandlerThatSendsALinkedCell",
+        "Ab233HandlerOfACommandThatIsABindableAction",
         // The updates of a cell that is not a sink have the content of the cell, with its initial
         // value.
         "R4ApiUpdatesOfAHoldWithALinkedInitialValue",

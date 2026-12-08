@@ -77,8 +77,9 @@ public interface IReadableBindableValue<T> : IBindable, INotifyPropertyChanged
 ///         that makes synchronization by hand unnecessary. But a transaction that
 ///         runs for a long time on a background thread delays the setter, and with
 ///         it the binding thread, for the full time that it runs. A read with no
-///         handler waits in the same way, and so do the attach of the first handler
-///         and the detach of the last.
+///         handler waits in the same way, and so do the link that the first
+///         handler posts and the unlink that the last handler posts. The attach and
+///         the detach of a handler wait for nothing.
 ///     </para>
 ///     <para>
 ///         A throw from the graph does not leave the setter. A binding engine
@@ -124,7 +125,7 @@ public interface IOneWayBindableValue<T> : IReadableBindableValue<T>
 {
     /// <summary>
     ///     The last value that SodaFlow gave to the binding thread, while a handler is
-    ///     attached. With no handler, a sample of the cell.
+    ///     attached and its posted link ran. In each other state, a sample of the cell.
     /// </summary>
     new T Value { get; }
 }
@@ -146,8 +147,8 @@ public interface ITwoWayBindableValue<T> : IReadableBindableValue<T>, IWritableB
 {
     /// <summary>
     ///     Gets the last value that SodaFlow gave to the binding thread, or writes a
-    ///     new value into the FRP graph. With no handler, a get gives a sample of the
-    ///     cell.
+    ///     new value into the FRP graph. With no handler, and until the posted link of
+    ///     the first handler runs, a get gives a sample of the cell.
     /// </summary>
     /// <remarks>
     ///     <para>

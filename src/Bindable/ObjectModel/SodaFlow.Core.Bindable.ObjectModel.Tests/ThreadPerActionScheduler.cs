@@ -10,8 +10,8 @@ namespace SodaFlow.Bindable.ObjectModel.Tests;
 // transaction propagates.
 internal sealed class ThreadPerActionScheduler : IBindingScheduler
 {
-    private readonly TaskCompletionSource<bool> started = new();
-    private readonly TaskCompletionSource<bool> finished = new();
+    private TaskCompletionSource<bool> started = new();
+    private TaskCompletionSource<bool> finished = new();
     private readonly List<Thread> threads = [];
 
     /// <summary>Completes when a thread is about to run its action.</summary>
@@ -26,11 +26,14 @@ internal sealed class ThreadPerActionScheduler : IBindingScheduler
     /// <inheritdoc />
     public void Post(Action action)
     {
+        TaskCompletionSource<bool> startedOfThisAction = this.started;
+        TaskCompletionSource<bool> finishedOfThisAction = this.finished;
+
         Thread thread = new(() =>
         {
-            this.started.TrySetResult(true);
+            startedOfThisAction.TrySetResult(true);
             action();
-            this.finished.TrySetResult(true);
+            finishedOfThisAction.TrySetResult(true);
         });
 
         this.threads.Add(thread);
@@ -45,5 +48,17 @@ internal sealed class ThreadPerActionScheduler : IBindingScheduler
         }
 
         this.threads.Clear();
+    }
+
+    /// <summary>
+    ///     Waits for each action, and then forgets that any action started or
+    ///     finished. A test calls this after the posted link of a bindable, thus
+    ///     <see cref="AnActionStarted" /> tells of the action that comes after it.
+    /// </summary>
+    internal void JoinAndForget()
+    {
+        this.Join();
+        this.started = new TaskCompletionSource<bool>();
+        this.finished = new TaskCompletionSource<bool>();
     }
 }

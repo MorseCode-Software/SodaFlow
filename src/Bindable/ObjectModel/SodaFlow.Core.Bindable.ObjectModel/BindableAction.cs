@@ -61,6 +61,13 @@ internal static partial class BindableCoreExtensionMethods
         private int disposed;
 
         /// <summary>
+        ///     The availability that the command gave before the newest link, as
+        ///     <see cref="canExecute" /> holds it. See <see cref="AnnounceLink" />. Only
+        ///     the binding thread reads and writes it.
+        /// </summary>
+        private int givenBeforeLink;
+
+        /// <summary>
         ///     The sample from the newest link. See
         ///     <see cref="SampleAtCloseAndListenToUpdates{T}" /> for the cause.
         ///     <see cref="ReadCanExecute" /> reads it one time for each link.
@@ -92,12 +99,13 @@ internal static partial class BindableCoreExtensionMethods
 
             this.IsEnabledCell = isEnabledCell ?? CellInternal.ConstantImpl(true);
             this.refresh = this.Refresh;
-            this.link = new SubscriberLink<EventHandler>(this);
+            this.link = new SubscriberLink<EventHandler>(owner: this, scheduler: this.scheduler);
         }
 
         /// <summary>
-        ///     The first handler links this command to its availability cell, in one
-        ///     transaction with a sample of the cell. The last handler to go unlinks it.
+        ///     The first handler posts the link of this command to its availability cell,
+        ///     and the last handler to go posts the unlink. The accessors take no lock.
+        ///     See <see cref="SubscriberLink{THandler}" />.
         /// </summary>
         // ReSharper disable once InheritdocConsiderUsage - The link to the cell is what this event adds to the interface.
         public event EventHandler? CanExecuteChanged
@@ -116,9 +124,27 @@ internal static partial class BindableCoreExtensionMethods
         public bool IsDisposed => Volatile.Read(ref this.disposed) != 0;
 
         // With no handler, no update reaches this object, thus the availability comes from the
-        // cell. The sample waits for a transaction that is open on a different thread.
-        public bool CanExecute(object? parameter) =>
-            !this.IsDisposed && (this.link.IsLinked ? this.ReadCanExecute() : this.IsEnabledCell.SampleImpl());
+        // cell. The sample waits for a transaction that is open on a different thread. The same
+        // holds after the first handler, until its posted link runs. The field keeps the sample,
+        // thus the link can tell if the availability changed after this read, and a Dispose can
+        // tell if the binding showed the command as available.
+        public bool CanExecute(object? parameter)
+        {
+            if (this.IsDisposed)
+            {
+                return false;
+            }
+
+            if (this.link.IsFollowed)
+            {
+                return this.ReadCanExecute();
+            }
+
+            bool sampled = this.IsEnabledCell.SampleImpl();
+            Volatile.Write(location: ref this.canExecute, value: sampled ? Executable : NotExecutable);
+
+            return sampled;
+        }
 
         /// <inheritdoc />
         public IListener Link()
@@ -132,9 +158,27 @@ internal static partial class BindableCoreExtensionMethods
             // takes this sample. Dispose writes the field too, and CanExecute tests the disposal
             // first, thus that write needs no protection here.
             Volatile.Write(location: ref this.initialCanExecute, value: sample);
-            Interlocked.Exchange(location1: ref this.canExecute, value: NotSampled);
+            this.givenBeforeLink = Interlocked.Exchange(location1: ref this.canExecute, value: NotSampled);
 
             return listener;
+        }
+
+        /// <inheritdoc />
+        public void AnnounceLink()
+        {
+            int before = this.givenBeforeLink;
+            this.givenBeforeLink = NotSampled;
+
+            // The read puts the sample of the link into the field, also when nothing was given
+            // before. The next link then compares with it.
+            bool now = this.ReadCanExecute();
+
+            if (before == NotSampled || this.IsDisposed || now == (before == Executable))
+            {
+                return;
+            }
+
+            this.link.Handlers?.Invoke(sender: this, e: EventArgs.Empty);
         }
 
         public void Execute(object? parameter)

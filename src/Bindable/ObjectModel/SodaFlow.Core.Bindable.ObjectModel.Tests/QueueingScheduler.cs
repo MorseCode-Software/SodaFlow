@@ -12,13 +12,13 @@ namespace SodaFlow.Bindable.ObjectModel.Tests;
 // ReSharper disable once InheritdocConsiderUsage
 internal sealed class QueueingScheduler : IBindingScheduler
 {
-    private readonly Queue<Action> queue = new();
+    private readonly List<Action> queue = [];
 
     /// <inheritdoc />
     public bool CheckAccess() => true;
 
     /// <inheritdoc />
-    public void Post(Action action) => this.queue.Enqueue(action);
+    public void Post(Action action) => this.queue.Add(action);
 
     /// <summary>
     ///     Runs each action in the queue, and also an action that another action adds
@@ -31,10 +31,25 @@ internal sealed class QueueingScheduler : IBindingScheduler
 
         while (this.queue.Count > 0)
         {
-            this.queue.Dequeue()();
+            Action action = this.queue[0];
+            this.queue.RemoveAt(0);
+            action();
             ran++;
         }
 
         return ran;
+    }
+
+    /// <summary>
+    ///     Runs the action at a position of the queue, out of sequence. A dispatcher
+    ///     does not do this. A test does it to put a refresh after a link that a real
+    ///     queue puts first.
+    /// </summary>
+    /// <param name="position">The position of the action, from zero.</param>
+    internal void RunAt(int position)
+    {
+        Action action = this.queue[position];
+        this.queue.RemoveAt(position);
+        action();
     }
 }

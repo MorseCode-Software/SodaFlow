@@ -102,6 +102,19 @@ internal static partial class BindableCoreExtensionMethods
         private InitialSample<T>? initialValue;
 
         /// <summary>
+        ///     True when the bindable gave a value before the newest link. See
+        ///     <see cref="OneWayBindableValue{T}.AnnounceLink" />. Only the binding thread
+        ///     reads and writes it.
+        /// </summary>
+        private bool announceAtLink;
+
+        /// <summary>
+        ///     The last value that the bindable gave before the newest link. Only the
+        ///     binding thread reads and writes it.
+        /// </summary>
+        private T valueBeforeLink;
+
+        /// <summary>
         ///     The last value that <see cref="BindableValueBase.PropertyChanged" />
         ///     announced.
         ///     Each observer other than the one that wrote shows this value.
@@ -178,6 +191,9 @@ internal static partial class BindableCoreExtensionMethods
 
             // ReSharper disable once NullableWarningSuppressionIsUsed - As above.
             this.lastNotifiedValue = default!;
+
+            // ReSharper disable once NullableWarningSuppressionIsUsed - Read only while announceAtLink is true.
+            this.valueBeforeLink = default!;
             this.refreshFromCell = this.RefreshFromCell;
         }
 
@@ -191,8 +207,9 @@ internal static partial class BindableCoreExtensionMethods
             {
                 this.Scheduler.VerifyAccess("ITwoWayBindableValue<T>.Value");
 
-                // See OneWayBindableValue.Value: with no handler, the value comes from the cell.
-                if (!this.IsLinked)
+                // See OneWayBindableValue.Value: with no handler, and until a posted link runs,
+                // the value comes from the cell.
+                if (!this.IsFollowed)
                 {
                     return this.ReadUnlinked();
                 }
@@ -207,7 +224,7 @@ internal static partial class BindableCoreExtensionMethods
                 this.Scheduler.VerifyAccess("ITwoWayBindableValue<T>.Value");
                 this.ThrowIfDisposed();
 
-                if (!this.IsLinked)
+                if (!this.IsFollowed)
                 {
                     this.SetUnlinked(value);
 
@@ -560,12 +577,40 @@ internal static partial class BindableCoreExtensionMethods
         // ReSharper disable once InheritdocConsiderUsage - This states what the base does not: the listener can fire before the return.
         public override IListener Link()
         {
+            // See OneWayBindableValue.Link.
+            this.announceAtLink = this.hasValue;
+            this.valueBeforeLink = this.cachedValue;
+
             (InitialSample<T> sample, IListener listener) =
                 SampleAtCloseAndListenToUpdates(cell: this.Cell, handler: this.OnSourceChanged);
 
             Interlocked.Exchange(location1: ref this.initialValue, value: sample);
 
             return listener;
+        }
+
+        /// <inheritdoc />
+        public override void AnnounceLink()
+        {
+            if (!this.announceAtLink)
+            {
+                return;
+            }
+
+            this.announceAtLink = false;
+            this.ResolveInitialValue();
+
+            T before = this.valueBeforeLink;
+
+            // ReSharper disable once NullableWarningSuppressionIsUsed - The field keeps no value alive after this.
+            this.valueBeforeLink = default!;
+
+            if (this.comparer.Equals(x: before, y: this.cachedValue))
+            {
+                return;
+            }
+
+            this.RaiseValueChanged();
         }
     }
 }

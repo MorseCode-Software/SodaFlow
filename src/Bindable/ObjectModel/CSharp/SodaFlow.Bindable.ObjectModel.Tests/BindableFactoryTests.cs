@@ -34,7 +34,10 @@ public sealed class BindableFactoryTests
         c.Send(1);
 
         await Assert.That(b.Value).IsEqualTo(1);
-        await Assert.That(scheduler.Posts).IsEqualTo(1);
+
+        await Assert.That(scheduler.Posts)
+            .IsEqualTo(2)
+            .Because("the link of the first handler and the update went through the injected scheduler");
     }
 
     [Test]
@@ -78,8 +81,8 @@ public sealed class BindableFactoryTests
         await Assert.That(a.CanExecute(null)).IsTrue();
 
         await Assert.That(scheduler.Posts)
-            .IsEqualTo(1)
-            .Because("the enablement change went through the injected scheduler");
+            .IsEqualTo(2)
+            .Because("the link of the first handler and the enablement change went through the scheduler");
     }
 
     [Test]
@@ -102,8 +105,8 @@ public sealed class BindableFactoryTests
         await Assert.That(a.CanExecute(null)).IsTrue();
 
         await Assert.That(scheduler.Posts)
-            .IsEqualTo(1)
-            .Because("the enablement change went through the injected scheduler");
+            .IsEqualTo(2)
+            .Because("the link of the first handler and the enablement change went through the scheduler");
     }
 
     [Test]

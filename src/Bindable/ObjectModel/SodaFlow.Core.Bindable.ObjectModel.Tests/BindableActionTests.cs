@@ -72,6 +72,8 @@ public sealed class BindableActionTests
         IBindableAction<int> action =
             Stream.CreateSink<int>().ToBindableActionImpl(isEnabledCell: isEnabled, scheduler: scheduler).LinkedCommand();
 
+        scheduler.JoinAndForget();
+
         int notifications = 0;
         action.CanExecuteChanged += (_, _) => Interlocked.Increment(ref notifications);
         bool finishedWhileTheTransactionWasOpen = false;
@@ -179,7 +181,7 @@ public sealed class BindableActionTests
         StreamSink<int> sink = Stream.CreateSink<int>();
         List<int> fired = [];
 
-        using IBindableAction<int> a = sink.ToBindableActionImpl(isEnabledCell: enabled, scheduler: scheduler).LinkedCommand();
+        using IBindableAction<int> a = sink.ToBindableActionImpl(isEnabledCell: enabled, scheduler: scheduler).LinkedCommand(scheduler.RunAll);
 
         using (a.FiringsStream.Listen(fired.Add))
         {
@@ -419,7 +421,7 @@ public sealed class BindableActionTests
         CellSink<bool> enabled = Cell.CreateSink(false);
 
         IBindableAction<int> a =
-            Stream.CreateSink<int>().ToBindableActionImpl(scheduler: scheduler, isEnabledCell: enabled).LinkedCommand();
+            Stream.CreateSink<int>().ToBindableActionImpl(scheduler: scheduler, isEnabledCell: enabled).LinkedCommand(scheduler.RunAll);
 
         bool initial = a.CanExecute(null);
         int notifications = 0;
@@ -447,7 +449,7 @@ public sealed class BindableActionTests
         CellSink<bool> enabled = Cell.CreateSink(false);
 
         IBindableAction<int> a =
-            Stream.CreateSink<int>().ToBindableActionImpl(scheduler: scheduler, isEnabledCell: enabled).LinkedCommand();
+            Stream.CreateSink<int>().ToBindableActionImpl(scheduler: scheduler, isEnabledCell: enabled).LinkedCommand(scheduler.RunAll);
 
         bool initial = a.CanExecute(null);
         int notifications = 0;
@@ -475,7 +477,7 @@ public sealed class BindableActionTests
         CellSink<bool> enabled = Cell.CreateSink(false);
 
         IBindableAction<int> a =
-            Stream.CreateSink<int>().ToBindableActionImpl(scheduler: scheduler, isEnabledCell: enabled).LinkedCommand();
+            Stream.CreateSink<int>().ToBindableActionImpl(scheduler: scheduler, isEnabledCell: enabled).LinkedCommand(scheduler.RunAll);
 
         bool initial = a.CanExecute(null);
         int notifications = 0;
@@ -522,7 +524,7 @@ public sealed class BindableActionTests
         CellSink<bool> enabled = Cell.CreateSink(false);
 
         IBindableAction<int> a =
-            Stream.CreateSink<int>().ToBindableActionImpl(scheduler: scheduler, isEnabledCell: enabled).LinkedCommand();
+            Stream.CreateSink<int>().ToBindableActionImpl(scheduler: scheduler, isEnabledCell: enabled).LinkedCommand(scheduler.RunAll);
 
         bool initial = a.CanExecute(null);
         int notifications = 0;
@@ -563,7 +565,7 @@ public sealed class BindableActionTests
         CellSink<bool> enabled = Cell.CreateSink(false);
 
         IBindableAction<int> a =
-            Stream.CreateSink<int>().ToBindableActionImpl(scheduler: scheduler, isEnabledCell: enabled).LinkedCommand();
+            Stream.CreateSink<int>().ToBindableActionImpl(scheduler: scheduler, isEnabledCell: enabled).LinkedCommand(scheduler.RunAll);
 
         bool initial = a.CanExecute(null);
         int notifications = 0;
@@ -613,7 +615,7 @@ public sealed class BindableActionTests
         CellSink<bool> enabled = Cell.CreateSink(false);
 
         IBindableAction<int> a =
-            Stream.CreateSink<int>().ToBindableActionImpl(scheduler: scheduler, isEnabledCell: enabled).LinkedCommand();
+            Stream.CreateSink<int>().ToBindableActionImpl(scheduler: scheduler, isEnabledCell: enabled).LinkedCommand(scheduler.RunAll);
 
         bool initial = a.CanExecute(null);
         int notifications = 0;
@@ -708,9 +710,9 @@ public sealed class BindableActionTests
         CellSink<bool> shown = Cell.CreateSink(false);
 
         IBindableAction<int> command =
-            Stream.CreateSink<int>().ToBindableActionImpl(scheduler: scheduler, isEnabledCell: enabled).LinkedCommand();
+            Stream.CreateSink<int>().ToBindableActionImpl(scheduler: scheduler, isEnabledCell: enabled).LinkedCommand(scheduler.RunAll);
 
-        IOneWayBindableValue<bool> value = shown.ToOneWayImpl(scheduler: scheduler).Linked();
+        IOneWayBindableValue<bool> value = shown.ToOneWayImpl(scheduler: scheduler).Linked(scheduler.RunAll);
 
         long forTheCommand = BytesForChanges(sink: enabled, scheduler: scheduler);
         long forTheValue = BytesForChanges(sink: shown, scheduler: scheduler);

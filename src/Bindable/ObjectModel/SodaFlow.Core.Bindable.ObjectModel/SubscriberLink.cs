@@ -15,11 +15,20 @@ internal static partial class BindableCoreExtensionMethods
 
         /// <summary>
         ///     Takes a sample of the cell at the close of the transaction and listens to
-        ///     its updates. SodaFlow calls this in a transaction, when the first handler
-        ///     attaches.
+        ///     its updates. SodaFlow calls this in a transaction on the binding thread,
+        ///     after the first handler attached.
         /// </summary>
         /// <returns>The listener that keeps the subscription alive.</returns>
         IListener Link();
+
+        /// <summary>
+        ///     Raises the event when the sample of the link differs from the last value
+        ///     that the bindable gave. A binding that read before it attached, or that
+        ///     read while the link was in the queue, then reads the value again. SodaFlow
+        ///     calls this on the binding thread, after the transaction of
+        ///     <see cref="Link" /> closed.
+        /// </summary>
+        void AnnounceLink();
     }
 
     /// <summary>
@@ -33,29 +42,46 @@ internal static partial class BindableCoreExtensionMethods
     ///         attached, the bindable reads its value with a sample of the cell.
     ///     </para>
     ///     <para>
-    ///         Each change to the handlers runs in a transaction. The transaction lock
-    ///         puts the changes in sequence. Thus, a link and an unlink on two threads
-    ///         cannot occur in the incorrect sequence, and this code needs no lock of its
-    ///         own. A second lock also risks a deadlock. A callback in a transaction can
-    ///         dispose a bindable, and that thread already holds the transaction lock.
+    ///         A change to the handlers takes no lock and does not wait. A binding engine
+    ///         can attach a handler while it holds a lock of its own, and a callback in a
+    ///         transaction can wait for that lock. WPF does both with the table of its
+    ///         weak events. Thus, the accessors change the list with an atomic exchange,
+    ///         and the first handler and the last only post <see cref="Sync" /> to the
+    ///         scheduler. The posted action links or unlinks in a transaction, on the
+    ///         binding thread, and the event is raised there when the sample of the link
+    ///         differs from the last value that the bindable gave. Until it runs, a read
+    ///         takes a sample of the cell.
     ///     </para>
     ///     <para>
-    ///         The binding thread takes the transaction lock here, and in a sample of the
-    ///         cell while no handler is attached. It already takes that lock in each
-    ///         write of a value and in each click of a command. This is safe because no
-    ///         code that holds the lock waits for the binding thread:
-    ///         <see cref="IBindingScheduler.Post" /> must not wait for its action.
+    ///         The posted action reads the handlers when it runs, in its transaction, and
+    ///         makes the link agree with them. Thus, two posts of a first handler and a
+    ///         last handler give the same result in each sequence, and the transaction
+    ///         lock puts two of them on two threads in sequence. A post from a
+    ///         transaction waits until that transaction releases the lock, thus a
+    ///         scheduler that drops the posts of a transaction that fails does not drop
+    ///         it.
     ///     </para>
     /// </remarks>
     /// <typeparam name="THandler">The type of the handlers of the event.</typeparam>
-    private sealed class SubscriberLink<THandler>(in ILinkedBindable owner)
+    private sealed class SubscriberLink<THandler>
         where THandler : Delegate
     {
-        private readonly ILinkedBindable owner = owner;
+        private readonly ILinkedBindable owner;
+
+        private readonly Action postSync;
+
+        private readonly Action sync;
 
         private THandler? handlers;
 
         private IListener? listener;
+
+        internal SubscriberLink(ILinkedBindable owner, IBindingScheduler scheduler)
+        {
+            this.owner = owner;
+            this.sync = this.Sync;
+            this.postSync = () => scheduler.Post(this.sync);
+        }
 
         /// <summary>The attached handlers, or null when none is attached.</summary>
         internal THandler? Handlers => Volatile.Read(ref this.handlers);
@@ -63,11 +89,53 @@ internal static partial class BindableCoreExtensionMethods
         /// <summary>This is true while the bindable listens to its cell.</summary>
         internal bool IsLinked => Volatile.Read(ref this.listener) != null;
 
-        /// <summary>Attaches a handler, and links the bindable when it is the first.</summary>
-        internal void Add(THandler? handler) => this.Change(handler: handler, add: true);
+        /// <summary>
+        ///     This is true while a handler is attached and the bindable listens to its
+        ///     cell. A read uses the cached value only then.
+        /// </summary>
+        internal bool IsFollowed => Volatile.Read(ref this.handlers) != null && Volatile.Read(ref this.listener) != null;
 
-        /// <summary>Removes a handler, and unlinks the bindable when it is the last.</summary>
-        internal void Remove(THandler? handler) => this.Change(handler: handler, add: false);
+        /// <summary>Attaches a handler, and posts the link when it is the first.</summary>
+        internal void Add(THandler? handler)
+        {
+            if (handler == null || this.owner.IsDisposed)
+            {
+                return;
+            }
+
+            (THandler? before, _) = this.Change(handler: handler, add: true);
+
+            // Dispose can run on a different thread. It records the disposal and then takes the
+            // handlers. This code stores the handler and then reads the disposal. The two are full
+            // fences, thus one of the two threads finds the handler of the other.
+            if (this.owner.IsDisposed)
+            {
+                Interlocked.Exchange(location1: ref this.handlers, value: null);
+
+                return;
+            }
+
+            if (before == null)
+            {
+                TransactionInternal.AfterReleaseImpl(this.postSync);
+            }
+        }
+
+        /// <summary>Removes a handler, and posts the unlink when it is the last.</summary>
+        internal void Remove(THandler? handler)
+        {
+            if (handler == null || this.owner.IsDisposed)
+            {
+                return;
+            }
+
+            (THandler? before, THandler? after) = this.Change(handler: handler, add: false);
+
+            if (before != null && after == null)
+            {
+                TransactionInternal.AfterReleaseImpl(this.postSync);
+            }
+        }
 
         /// <summary>
         ///     Unlinks the bindable and removes each handler. The owner calls this after it
@@ -81,45 +149,82 @@ internal static partial class BindableCoreExtensionMethods
             return Interlocked.Exchange(location1: ref this.handlers, value: null);
         }
 
-        private void Change(THandler? handler, bool add)
+        // Changes the list with an atomic exchange, and answers with the list before and after the
+        // change.
+        private (THandler? Before, THandler? After) Change(THandler handler, bool add)
         {
-            if (handler == null || this.owner.IsDisposed)
+            THandler? before = Volatile.Read(ref this.handlers);
+
+            while (true)
+            {
+                THandler? after = add
+                    ? (THandler?)Delegate.Combine(a: before, b: handler)
+                    : (THandler?)Delegate.Remove(source: before, value: handler);
+
+                THandler? found =
+                    Interlocked.CompareExchange(location1: ref this.handlers, value: after, comparand: before);
+
+                if (ReferenceEquals(objA: found, objB: before))
+                {
+                    return (before, after);
+                }
+
+                before = found;
+            }
+        }
+
+        /// <summary>
+        ///     Links the bindable while a handler is attached, and unlinks it while none is.
+        ///     The scheduler runs this on the binding thread.
+        /// </summary>
+        private void Sync()
+        {
+            bool followed = Volatile.Read(ref this.handlers) != null;
+
+            if (this.owner.IsDisposed || followed == this.IsLinked)
             {
                 return;
             }
 
-            TransactionInternal.Apply(
-                code: static (_, _, s) =>
-                {
-                    s.Self.ChangeInTransaction(handler: s.Handler, add: s.Add);
+            // A nested message loop can run this in a transaction on this thread. The sample of the
+            // link is then not known before that transaction closes.
+            if (TransactionInternal.GetCurrentTransaction() != null)
+            {
+                TransactionInternal.AfterReleaseImpl(this.sync);
 
-                    return UnitInternal.Value;
-                },
-                state: (Self: this, Handler: handler, Add: add));
+                return;
+            }
+
+            bool linked = TransactionInternal.Apply(
+                code: static (_, _, self) => self.SyncInTransaction(),
+                state: this);
+
+            if (linked)
+            {
+                this.owner.AnnounceLink();
+            }
         }
 
-        private void ChangeInTransaction(THandler handler, bool add)
+        // Answers true when this links the bindable.
+        private bool SyncInTransaction()
         {
             if (this.owner.IsDisposed)
             {
-                return;
+                return false;
             }
 
-            THandler? before = this.handlers;
-
-            THandler? after = add
-                ? (THandler?)Delegate.Combine(a: before, b: handler)
-                : (THandler?)Delegate.Remove(source: before, value: handler);
-
-            Volatile.Write(location: ref this.handlers, value: after);
-
-            if (before == null && after != null)
+            switch (Volatile.Read(ref this.handlers) != null)
             {
-                this.Link();
-            }
-            else if (before != null && after == null)
-            {
-                Interlocked.Exchange(location1: ref this.listener, value: null)?.Dispose();
+                case true when !this.IsLinked:
+                    this.Link();
+
+                    return !this.owner.IsDisposed;
+                case true:
+                    return false;
+                default:
+                    Interlocked.Exchange(location1: ref this.listener, value: null)?.Dispose();
+
+                    return false;
             }
         }
 

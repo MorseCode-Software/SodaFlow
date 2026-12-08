@@ -103,7 +103,8 @@ type ``Object Model Tests``() =
             a.CanExecuteChanged.Add ignore
             enabled |> sendC true
             do! Expect.True(a.CanExecute null)
-            do! Expect.Equal(1, scheduler.Posts)
+            // One post for the link of the first handler, and one for the update.
+            do! Expect.Equal(2, scheduler.Posts)
         }
 
     [<Test>]
@@ -117,7 +118,8 @@ type ``Object Model Tests``() =
             b.PropertyChanged.Add ignore
             c |> sendC 1
             do! Expect.Equal(1, b.Value)
-            do! Expect.Equal(1, scheduler.Posts)
+            // One post for the link of the first handler, and one for the update.
+            do! Expect.Equal(2, scheduler.Posts)
         }
 
     [<Test>]
@@ -284,7 +286,8 @@ type ``Object Model Tests``() =
             b.PropertyChanged.Add ignore
             c |> sendC 3
             do! Expect.Equal(3, b.Value)
-            do! Expect.Equal(1, scheduler.Posts)
+            // One post for the link of the first handler, and one for the update.
+            do! Expect.Equal(2, scheduler.Posts)
         }
 
     [<Test>]

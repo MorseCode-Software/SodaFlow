@@ -31,17 +31,21 @@ internal static partial class BindableCoreExtensionMethods
         protected BindableValueBase(IBindingScheduler scheduler)
         {
             this.Scheduler = scheduler ?? throw new ArgumentNullException(nameof(scheduler));
-            this.link = new SubscriberLink<PropertyChangedEventHandler>(this);
+            this.link = new SubscriberLink<PropertyChangedEventHandler>(owner: this, scheduler: this.Scheduler);
         }
 
         /// <summary>The scheduler that moves a notification to the binding thread.</summary>
         protected IBindingScheduler Scheduler { get; }
 
-        /// <summary>
-        ///     This is true while a handler is attached, and the bindable listens to its
-        ///     cell.
-        /// </summary>
+        /// <summary>This is true while the bindable listens to its cell.</summary>
         protected bool IsLinked => this.link.IsLinked;
+
+        /// <summary>
+        ///     This is true while a handler is attached and the bindable listens to its
+        ///     cell. A read gives the cached value only then, and a sample of the cell in
+        ///     each other state.
+        /// </summary>
+        protected bool IsFollowed => this.link.IsFollowed;
 
         /// <inheritdoc />
         public bool IsDisposed => Volatile.Read(ref this.disposed) != 0;
@@ -57,8 +61,9 @@ internal static partial class BindableCoreExtensionMethods
         }
 
         /// <summary>
-        ///     The first handler links this bindable to its cell, in one transaction with
-        ///     a sample of the cell. The last handler to go unlinks it.
+        ///     The first handler posts the link of this bindable to its cell, and the last
+        ///     handler to go posts the unlink. The accessors take no lock. See
+        ///     <see cref="SubscriberLink{THandler}" />.
         /// </summary>
         // ReSharper disable once InheritdocConsiderUsage - The link to the cell is what this event adds to the interface.
         public event PropertyChangedEventHandler? PropertyChanged
@@ -69,6 +74,9 @@ internal static partial class BindableCoreExtensionMethods
 
         /// <inheritdoc />
         public abstract IListener Link();
+
+        /// <inheritdoc />
+        public abstract void AnnounceLink();
 
         /// <summary>
         ///     Raises <see cref="PropertyChanged" /> for <c>Value</c>. Call this on

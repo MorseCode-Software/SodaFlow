@@ -382,6 +382,12 @@ public sealed class SynchronizationContextBindingSchedulerTests
         using IDisposable selectedListener =
             selectedValue.ListenForValueChanges(value => notified.Add($"selected {value}"));
 
+        // The first handler of each value posts its link.
+        while (context.Count > 0)
+        {
+            context.RunNext();
+        }
+
         Transaction.RunVoid(() =>
         {
             items.Send(3);

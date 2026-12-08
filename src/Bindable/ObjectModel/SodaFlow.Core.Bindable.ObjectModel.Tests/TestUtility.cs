@@ -24,7 +24,9 @@ internal static class TestUtility
 
     /// <summary>
     ///     Attaches a handler that does nothing, as a binding engine attaches one. A
-    ///     bindable follows its cell only while a handler is attached.
+    ///     bindable follows its cell only while a handler is attached. The first
+    ///     handler posts the link, thus this links now only with a scheduler that runs
+    ///     a post at once.
     /// </summary>
     internal static T Linked<T>(this T bindable)
         where T : INotifyPropertyChanged
@@ -32,6 +34,34 @@ internal static class TestUtility
         bindable.PropertyChanged += static (_, _) => { };
 
         return bindable;
+    }
+
+    /// <summary>
+    ///     Attaches a handler that does nothing, and runs the queue of a scheduler that
+    ///     holds its posts. The first handler posts the link, thus the bindable follows
+    ///     its cell after that run.
+    /// </summary>
+    internal static T Linked<T>(this T bindable, Func<int> runTheQueue)
+        where T : INotifyPropertyChanged
+    {
+        bindable.PropertyChanged += static (_, _) => { };
+        _ = runTheQueue();
+
+        return bindable;
+    }
+
+    /// <summary>
+    ///     Attaches a handler that does nothing to <see cref="ICommand.CanExecuteChanged" />,
+    ///     and runs the queue of a scheduler that holds its posts. See
+    ///     <see cref="Linked{T}(T, Func{int})" />.
+    /// </summary>
+    internal static T LinkedCommand<T>(this T command, Func<int> runTheQueue)
+        where T : ICommand
+    {
+        command.CanExecuteChanged += static (_, _) => { };
+        _ = runTheQueue();
+
+        return command;
     }
 
     /// <summary>

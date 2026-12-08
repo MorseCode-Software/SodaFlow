@@ -384,9 +384,9 @@ internal static class OperatorTable
             // of a part runs no code of the graph and reads no cell. Value has a row of its own.
             "Exception",
             // Execute of ICommand and Dispose of IDisposable. Each reads the enablement of a bindable
-            // action, and the walk checks that read. Dispose reads it only while CanExecuteChanged
-            // has a handler, which a bound action has. The walk cannot see the handlers, thus it
-            // checks the read at each Dispose. Each other Dispose releases listeners. The Dispose of
+            // action, and the walk checks that read. Dispose reads it only after the link that the
+            // first handler of CanExecuteChanged posts has run, which a bound action has. The walk
+            // cannot see the handlers or the link, thus it checks the read at each Dispose. Each other Dispose releases listeners. The Dispose of
             // a map of a collection also runs its eviction handler, after the transaction releases
             // its lock. Execute of a bindable action also posts a send of its parameter, which the
             // walk reads after the transaction. Execute of an AsyncMapStatus reads its cell in a

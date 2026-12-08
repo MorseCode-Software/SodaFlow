@@ -157,6 +157,7 @@ public sealed class BindableValueTests
         CellSink<int> cell = Cell.CreateSink(1);
         ThreadPerActionScheduler scheduler = new();
         IOneWayBindableValue<int> oneWay = cell.ToOneWayImpl(scheduler: scheduler).Linked();
+        scheduler.JoinAndForget();
         bool finishedWhileTheTransactionWasOpen = false;
 
         // This listener runs after the listener of the value. The value posted, the thread runs

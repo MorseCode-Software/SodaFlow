@@ -12,11 +12,12 @@ internal static partial class BindableCoreExtensionMethods
     /// </summary>
     /// <remarks>
     ///     You can build this on any thread. The first handler of
-    ///     <c>PropertyChanged</c> links it to the cell. The transaction of that link
-    ///     samples the value when it closes, and the scheduler moves each subsequent
-    ///     change to the binding thread. Thus, only the binding thread reads the
-    ///     sample and writes the cached value. While no handler is attached, the
-    ///     bindable is not in the graph, and <c>Value</c> reads a sample of the cell.
+    ///     <c>PropertyChanged</c> posts the link to the cell. The transaction of that
+    ///     link samples the value when it closes, and the scheduler moves each
+    ///     subsequent change to the binding thread. Thus, only the binding thread reads
+    ///     the sample and writes the cached value. While no handler is attached, and
+    ///     until the posted link runs, the bindable is not in the graph, and
+    ///     <c>Value</c> reads a sample of the cell.
     ///     Only the code that publishes the instance puts the building thread and the
     ///     binding thread in sequence. That code must do this in all conditions,
     ///     because <c>comparer</c> is a usual field that a reader needs.
@@ -63,6 +64,19 @@ internal static partial class BindableCoreExtensionMethods
         private InitialSample<T>? initialValue;
 
         /// <summary>
+        ///     True when the bindable gave a value before the newest link, and the link
+        ///     must announce a sample that differs from it. See <see cref="AnnounceLink" />.
+        ///     Only the binding thread reads and writes it.
+        /// </summary>
+        private bool announceAtLink;
+
+        /// <summary>
+        ///     The last value that the bindable gave before the newest link. Only the
+        ///     binding thread reads and writes it.
+        /// </summary>
+        private T valueBeforeLink;
+
+        /// <summary>
         ///     The count of the links. An update records the link that it came from, and a
         ///     refresh ignores an update from a previous link. That update can be older
         ///     than the sample of the newest link.
@@ -81,6 +95,9 @@ internal static partial class BindableCoreExtensionMethods
             // ReSharper disable once NullableWarningSuppressionIsUsed - Never read while unlinked. Each
             // link stores a sample, and ResolveInitialValue puts it here before the first use.
             this.cachedValue = default!;
+
+            // ReSharper disable once NullableWarningSuppressionIsUsed - Read only while announceAtLink is true.
+            this.valueBeforeLink = default!;
             this.refresh = this.Refresh;
         }
 
@@ -96,8 +113,9 @@ internal static partial class BindableCoreExtensionMethods
 
                 // With no handler, no update reaches this object. Thus, the value comes from
                 // the cell, and the sample waits for a transaction that is open on a different
-                // thread.
-                if (!this.IsLinked)
+                // thread. The same holds after the first handler, until its posted link runs,
+                // and after the last handler, until its posted unlink runs.
+                if (!this.IsFollowed)
                 {
                     return this.ReadUnlinked();
                 }
@@ -170,12 +188,41 @@ internal static partial class BindableCoreExtensionMethods
         {
             Interlocked.Increment(ref this.links);
 
+            // The value that the bindable gave last, before the link writes over it. A read with
+            // no handler gave a sample, and a previous link gave its own values.
+            this.announceAtLink = this.hasValue;
+            this.valueBeforeLink = this.cachedValue;
+
             (InitialSample<T> sample, IListener listener) =
                 SampleAtCloseAndListenToUpdates(cell: this.Cell, handler: this.OnSourceChanged);
 
             Interlocked.Exchange(location1: ref this.initialValue, value: sample);
 
             return listener;
+        }
+
+        /// <inheritdoc />
+        public override void AnnounceLink()
+        {
+            if (!this.announceAtLink)
+            {
+                return;
+            }
+
+            this.announceAtLink = false;
+            this.ResolveInitialValue();
+
+            T before = this.valueBeforeLink;
+
+            // ReSharper disable once NullableWarningSuppressionIsUsed - The field keeps no value alive after this.
+            this.valueBeforeLink = default!;
+
+            if (this.comparer.Equals(x: before, y: this.cachedValue))
+            {
+                return;
+            }
+
+            this.RaiseValueChanged();
         }
 
         private void PostRefresh()
