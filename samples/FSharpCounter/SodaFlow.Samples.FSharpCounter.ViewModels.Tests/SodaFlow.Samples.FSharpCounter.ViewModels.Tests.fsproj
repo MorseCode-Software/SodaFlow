@@ -5,8 +5,6 @@
         <!-- TUnit runs under Microsoft.Testing.Platform, which makes the test project an executable. -->
         <OutputType>Exe</OutputType>
         <IsPackable>false</IsPackable>
-        <!-- The same FSharp.Core as the view model, for the cause that its project file gives. -->
-        <FSharpCoreImplicitPackageVersion>10.0.100</FSharpCoreImplicitPackageVersion>
         <!-- Each file opens what it uses. -->
         <TUnitImplicitUsings>disable</TUnitImplicitUsings>
         <TUnitAssertionsImplicitUsings>disable</TUnitAssertionsImplicitUsings>

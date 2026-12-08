@@ -7,12 +7,6 @@
         -->
         <TargetFramework>netstandard2.0</TargetFramework>
         <IsPackable>false</IsPackable>
-        <!--
-            The F# SDK references FSharp.Core implicitly, at the version of the SDK that builds it. A
-            lock file written by one SDK then fails a locked restore on another, so this project names
-            the version. The F# packages need 8.0.100 or later.
-        -->
-        <FSharpCoreImplicitPackageVersion>10.0.100</FSharpCoreImplicitPackageVersion>
     </PropertyGroup>
 
     <ItemGroup>
