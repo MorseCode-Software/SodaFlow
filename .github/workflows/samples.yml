@@ -19,7 +19,7 @@
 #     .csproj - so their runs will pass for reasons that have nothing to do with the change that
 #     started them. Accounts was the exception to this until SodaFlow.Collections 1.0.0 shipped and
 #     it moved onto the packages like the rest; it is inspected and required now, so nothing sets it
-#     apart from the other three any more.
+#     apart from the others any more.
 #   - The other side of that, unchanged: because each sample pins a package version, a newly
 #     released package breaking a sample shows up only when someone bumps that version here.
 #   - build.cake matters to these jobs even though it lives elsewhere, because the inspection step
@@ -45,9 +45,9 @@ permissions:
 
 jobs:
   build:
-    # Windows because WPF only builds there - every sample's .NET 10 WPF head, and Counter's .NET
-    # Framework one. The Avalonia heads and the view models would build anywhere; splitting the job
-    # to save that is not worth the noise.
+    # Windows because WPF only builds there - the .NET 10 WPF heads, and Counter's .NET Framework
+    # one. The Avalonia heads and the view models would build anywhere; splitting the job to save
+    # that is not worth the noise.
     runs-on: windows-latest
 
     strategy:
@@ -74,6 +74,13 @@ jobs:
       # every sample restores its libraries from nuget.org at the version it pins.
       - name: Build
         run: dotnet build samples/${{ matrix.sample }}/SodaFlow.Samples.${{ matrix.sample }}.slnx --configuration Release -warnaserror
+
+      # FSharpCounter is the sample with a test project. The build above built it, so this only
+      # runs it. A sample that builds and inspects clean can still have a command that stops
+      # gating after a package bump, and only the tests say so.
+      - name: Test
+        if: matrix.sample == 'FSharpCounter'
+        run: dotnet run --project samples/FSharpCounter/SodaFlow.Samples.FSharpCounter.ViewModels.Tests --configuration Release --no-build
 
       # The step lives in build.cake rather than here, so it can be run locally the same way:
       #
