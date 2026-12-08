@@ -15,20 +15,24 @@ on:
     branches: [ main ]
 
 permissions:
-  # issues to open, comment on, and close the issue. Naming one permission drops every other to none.
+  # issues to open, comment on, and close the issue. actions to read which run of the workflow is the newest.
+  # Naming these permissions drops every other to none.
   issues: write
+  actions: read
 
 jobs:
   notify:
     name: Notify
     runs-on: ubuntu-latest
     # Only a run on a push to main. A pull request from a branch named main in a fork also matches the branches
-    # filter, and its result is not the result of main. A canceled run has a newer run after it, and gives no
-    # result.
+    # filter, and its result is not the result of main. A skipped run gives no result. Each other conclusion
+    # that is not success is a failure here. A run that passes its time limit, a run that a person cancels,
+    # and a run that does not start each leave main with no green run. A run that GitHub cancels for a newer
+    # run in its concurrency group is not the newest run, and the step below does nothing for it.
     if: >-
       github.event.workflow_run.event == 'push' &&
       github.event.workflow_run.head_repository.full_name == github.repository &&
-      (github.event.workflow_run.conclusion == 'failure' || github.event.workflow_run.conclusion == 'success')
+      github.event.workflow_run.conclusion != 'skipped'
     timeout-minutes: 5
 
     steps:
@@ -37,6 +41,14 @@ jobs:
       #
       # This step finds the issue of a workflow by its title. Thus, each workflow has one issue. A second failure
       # of the same workflow adds a comment to the open issue. A pass of that workflow on main closes the issue.
+      #
+      # Only the newest run of the workflow on a push to main says what main is now. Two pushes can end in the
+      # opposite order, and a person can run an old run again. Such a run changes nothing here. If a newer run
+      # is in progress, that run reports when it ends.
+      #
+      # The step lists the open issues and does not search for the title. The search index does not have an
+      # issue in the first seconds after it opens. A search in that time finds nothing, and a second failure
+      # then opens a second issue.
       - name: Open or close the issue
         env:
           GH_TOKEN: ${{ github.token }}
@@ -44,13 +56,20 @@ jobs:
           WORKFLOW: ${{ github.event.workflow_run.name }}
           CONCLUSION: ${{ github.event.workflow_run.conclusion }}
           RUN_URL: ${{ github.event.workflow_run.html_url }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
           SHA: ${{ github.event.workflow_run.head_sha }}
         run: |
+          newest=$(gh run list --workflow "$WORKFLOW" --branch main --event push --limit 1 \
+            --json databaseId --jq '.[0].databaseId // empty')
+          if [ "$newest" != "$RUN_ID" ]; then
+            echo "Run $RUN_ID is not the newest run of $WORKFLOW on a push to main, which is ${newest:-not known}."
+            exit 0
+          fi
           title="main is failing: $WORKFLOW"
-          number=$(gh issue list --state open --search "\"$title\" in:title" --json number,title \
+          number=$(gh issue list --state open --limit 1000 --json number,title \
             --jq "map(select(.title == \"$title\")) | .[0].number // empty")
-          if [ "$CONCLUSION" = "failure" ]; then
-            body="$WORKFLOW failed on main at $SHA: $RUN_URL"
+          if [ "$CONCLUSION" != "success" ]; then
+            body="$WORKFLOW ended with the conclusion $CONCLUSION on main at $SHA: $RUN_URL"
             if [ -n "$number" ]; then
               gh issue comment "$number" --body "$body"
             else
