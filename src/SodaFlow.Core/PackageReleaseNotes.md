@@ -1,8 +1,9 @@
 6.1.0
 
 New: IBehavior<T>, ICell<T>, and IStream<T>, covariant interfaces that Behavior<T>, Cell<T>, and Stream<T> implement. A
-cell of values of a reference type is also an ICell of each base type of that type. The Widen operation of SodaFlow
-takes them, so it needs only the base type as a type argument, and the compiler checks it.
+cell of values of a reference type is also an ICell of each base type of that type. Code outside SodaFlow cannot
+implement them. The Widen operation of SodaFlow takes them, so it needs only the base type as a type argument, and the
+compiler checks it.
 
 6.0.0
 

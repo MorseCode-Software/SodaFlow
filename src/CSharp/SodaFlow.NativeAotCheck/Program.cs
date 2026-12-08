@@ -369,8 +369,6 @@ internal static class Program
         return ended && failures.IsEmpty ? [.. received] : ["the pipeline did not end, or it failed"];
     }
 
-    // The immediate scheduler applies each change on the thread that makes it, thus each read here
-    // sees the change before it.
     // Widen is a call of a generic method through an interface. The compiler must make its
     // code for each type of value. The value of a reference type gets a map. Each other value
     // gets the same object.
@@ -413,6 +411,8 @@ internal static class Program
             && ReferenceEquals(objA: behaviorAsInterface.Widen(), objB: behavior);
     }
 
+    // The immediate scheduler applies each change on the thread that makes it, thus each read here
+    // sees the change before it.
     private static bool Bindables()
     {
         CellSink<int> number = Cell.CreateSink(initialValue: 1);

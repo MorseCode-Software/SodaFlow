@@ -91,9 +91,13 @@ public static class Shapes
     public static Cell<string> WidenOfAPlainCellSample() =>
         Cell.Loop<string>().WithoutCaptures(_ => { object x = Cell.Constant("a").Widen<object>().Sample(); return Cell.Constant(x.ToString() ?? ""); });
 
-    // S15828. The block sends a linked cell into the sink of its hold, and then samples Widen of the hold. Widen gives the value of the hold, which is the initial value. Thus, a close with it is not a cycle. This is S3944 with Widen in place of Calm.
+    // S15828. The block sends a linked cell into the sink of its hold, and then samples Widen of the hold. Widen gives the value of the hold, which is the initial value. Thus, a close with it is not a cycle. This is S3944 with Widen in place of Calm. Widen goes to a base type, thus it is a map at run time.
     public static Cell<int> WidenOfAHoldOfTheBlockSampledAfterASend() =>
-        Cell.Loop<int>().WithoutCaptures(l => { StreamSink<Cell<int>> s = Stream.CreateSink<Cell<int>>(); Cell<Cell<int>> h = s.Hold(Plain); s.Send(l.Map(v => v)); return h.Widen<Cell<int>>().Sample(); });
+        Cell.Loop<int>().WithoutCaptures(l => { StreamSink<Cell<int>> s = Stream.CreateSink<Cell<int>>(); Cell<Cell<int>> h = s.Hold(Plain); s.Send(l.Map(v => v)); return (Cell<int>)h.Widen<Behavior<int>>().Sample(); });
+
+    // S15833. Widen of a constant that holds a linked cell gives that linked cell. A close with it is a cycle. With the rule of Map in the row of Widen, the analyzer does not see the cycle.
+    public static Cell<int> CloseWithWidenOfAConstantOfALinkedCell() =>
+        Cell.Loop<int>().WithoutCaptures(l => { Cell<Cell<int>> h = Cell.Constant(l.Map(v => v)); return (Cell<int>)h.Widen<Behavior<int>>().Sample(); });
 
     // S5. Read through SwitchC on a looped cell of cells.
     public static Cell<Cell<int>> SwitchCSample() =>

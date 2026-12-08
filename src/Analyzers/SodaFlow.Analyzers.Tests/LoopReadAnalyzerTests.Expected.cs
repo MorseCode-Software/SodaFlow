@@ -15,6 +15,7 @@ internal sealed partial class LoopReadAnalyzerTests
             ["WidenSample"] = ["SF1001"],
             ["BehaviorWidenSample"] = ["SF1001"],
             ["CloseWithWiden"] = ["SF1002"],
+            ["CloseWithWidenOfAConstantOfALinkedCell"] = ["SF1002"],
             ["SwitchCSample"] = ["SF1001"],
             ["HoldLazySample"] = ["SF1001"],
             ["ConstantLazySample"] = ["SF1001"],

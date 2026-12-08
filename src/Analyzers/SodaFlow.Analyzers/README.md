@@ -91,10 +91,10 @@ and the build is quiet.
   value, because a firing of the stream comes after the close. That is also true for a hold that
   the block makes, after a send into its sink in the block: the hold takes the sent value only at
   the end of the transaction. The same goes for an `Accum` and for a cell sink. It also goes for a
-  read through a `Map`, a `Lift`, a `Calm`, or an `AsCell` of such a hold, through a bindable of
-  it, and through a `Cell.ConstantLazy` of its `SampleLazy`: each of these takes its first value
-  from the hold at the read. A switch of the hold is different: it takes the sent value at the end
-  of the transaction.
+  read through a `Map`, a `Lift`, a `Calm`, a `Widen`, an `AsCell`, or an `AsBehavior` of such a
+  hold, through a bindable of it, and through a `Cell.ConstantLazy` of its `SampleLazy`: each of
+  these takes its first value from the hold at the read. A switch of the hold is different: it
+  takes the sent value at the end of the transaction.
 
 ## How far it follows a value
 
@@ -793,9 +793,9 @@ careful side, so it can report a read that does not throw:
 - A sample of a hold gives only the initial value where the hold is made and sampled in the
   transaction of the block: in the block's own code, in a function that `Transaction.Run` runs, in
   the function of a `Map` of a `Cell.Constant`, or in a local function, lambda, or method that such
-  code calls or passes to a call that runs it there. A read through a `Map`, a `Lift`, a `Calm`, an
-  `AsCell`, a bindable, or a `Cell.ConstantLazy` of a `SampleLazy` counts where the same read of the
-  hold counts. A lambda written at a call counts only where the call is one of those two, a method
+  code calls or passes to a call that runs it there. A read through a `Map`, a `Lift`, a `Calm`, a
+  `Widen`, an `AsCell`, an `AsBehavior`, a bindable, or a `Cell.ConstantLazy` of a `SampleLazy`
+  counts where the same read of the hold counts. A lambda written at a call counts only where the call is one of those two, a method
   of your own, a method of an array or a `List<T>` that runs it, such as `ForEach`, `Find`, or
   `Sort`, or a LINQ method that runs it in the call. A method that only keeps the lambda, such as
   `Add` or `Array.Fill`, does not count. A LINQ query such as `Select` counts only where the same
