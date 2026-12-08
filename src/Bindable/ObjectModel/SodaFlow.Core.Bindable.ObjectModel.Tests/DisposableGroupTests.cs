@@ -39,7 +39,7 @@ public sealed class DisposableGroupTests
     [Test]
     public async Task AddGivesBackTheObjectThatItTakes()
     {
-        using DisposableGroup group = new();
+        DisposableGroup group = new();
         CellSink<int> cell = Cell.CreateSink(1);
 
         IOneWayBindableValue<int> value = group.Add(cell.ToOneWayImpl(scheduler: BindingScheduler.Immediate));
@@ -82,6 +82,7 @@ public sealed class DisposableGroupTests
         _ = group.Add(new Recorder(
             name: "first",
             disposed: disposed,
+            // ReSharper disable once AccessToDisposedClosure - The add to the group during its disposal is what this test checks.
             onDispose: () => group.Add(new Recorder(name: "added during the disposal", disposed: disposed))));
 
         _ = group.Add(new Recorder(name: "second", disposed: disposed));
@@ -129,6 +130,7 @@ public sealed class DisposableGroupTests
 
         await Assert.That(thrown).IsTypeOf<AggregateException>();
 
+        // ReSharper disable once NullableWarningSuppressionIsUsed - The assertion before this one checks the type.
         await Assert.That(((AggregateException)thrown!).InnerExceptions)
             .IsEquivalentTo(expected: new Exception[] { first, third }, ordering: CollectionOrdering.Matching);
 
@@ -139,8 +141,9 @@ public sealed class DisposableGroupTests
     [Test]
     public async Task AddRefusesNull()
     {
-        using DisposableGroup group = new();
+        DisposableGroup group = new();
 
+        // ReSharper disable once NullableWarningSuppressionIsUsed - Testing for exception on null.
         await Assert.That(() => group.Add<IDisposable>(null!)).Throws<ArgumentNullException>();
     }
 
@@ -149,23 +152,24 @@ public sealed class DisposableGroupTests
     [Test]
     public async Task AnAddOnADifferentThreadFromTheDisposalDisposesEachObjectOneTime()
     {
-        const int Threads = 4;
-        const int PerThread = 2_000;
+        const int threads = 4;
+        const int perThread = 2_000;
 
         DisposableGroup group = new();
-        Counter[] counters = [.. Enumerable.Range(start: 0, count: Threads * PerThread).Select(static _ => new Counter())];
-        using Barrier start = new(Threads + 1);
+        Counter[] counters = [.. Enumerable.Range(start: 0, count: threads * perThread).Select(static _ => new Counter())];
+        using Barrier start = new(threads + 1);
 
         Thread[] adders =
         [
-            .. Enumerable.Range(start: 0, count: Threads)
+            .. Enumerable.Range(start: 0, count: threads)
                 .Select(thread => new Thread(() =>
                 {
                     // ReSharper disable once AccessToDisposedClosure - The test joins each thread before the disposal of the barrier.
                     start.SignalAndWait();
 
-                    for (int index = thread * PerThread; index < (thread + 1) * PerThread; index++)
+                    for (int index = thread * perThread; index < (thread + 1) * perThread; index++)
                     {
+                        // ReSharper disable once AccessToDisposedClosure - An add during and after the disposal is what this test checks.
                         _ = group.Add(counters[index]);
                     }
                 }))
@@ -201,8 +205,8 @@ public sealed class DisposableGroupTests
         }
     }
 
-    // A primary constructor cannot satisfy the settings of this solution here, as ActionDisposable in
-    // TestUtility says.
+    // ReSharper disable once ConvertToPrimaryConstructor - A primary constructor cannot satisfy the
+    // settings of this solution here, as ActionDisposable in TestUtility says.
     private sealed class Recorder : IDisposable
     {
         private readonly List<string> disposed;
