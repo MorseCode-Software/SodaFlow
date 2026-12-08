@@ -9,6 +9,9 @@
 // - Its type is a reference type.
 // - Its type is not a type parameter.
 // - The nullable annotations do not permit null.
+//
+// The check does not look at the message and the inner exception of the constructor of an
+// exception, because Exception permits null for them.
 
 using System;
 using System.Collections.Generic;
@@ -66,6 +69,15 @@ internal static class NullArguments
         Type type = parameter.ParameterType;
 
         if (type.IsValueType || type.IsGenericParameter || type.IsByRef || type.IsPointer)
+        {
+            return false;
+        }
+
+        // The message and the inner exception of an exception can be null, as in each
+        // constructor of Exception.
+        if (parameter.Member is ConstructorInfo { DeclaringType: { } declaringType }
+            && typeof(Exception).IsAssignableFrom(declaringType)
+            && parameter.Name is "message" or "innerException")
         {
             return false;
         }
