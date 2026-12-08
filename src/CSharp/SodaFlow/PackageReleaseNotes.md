@@ -1,6 +1,7 @@
 6.1.0
 
-Requires SodaFlow.Core 6.x and SodaFlow.Functional 4.x, which ship in the same release.
+Requires SodaFlow.Core 6.1.0 or later and SodaFlow.Functional 4.x, which ship in the same release. ListenOn calls code
+that SodaFlow.Core 6.1.0 adds.
 
 New: ListenOn, for a Stream and a Cell, runs the handler outside the transaction lock. It takes a post function, such as
 the Post of a dispatcher, and calls it inside the transaction with each value; the handler runs wherever that queue runs

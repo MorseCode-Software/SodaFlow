@@ -1,6 +1,7 @@
 6.1.0
 
-Requires SodaFlow.Core 6.x, which ships in the same release.
+Requires SodaFlow.Core 6.1.0 or later, which ships in the same release. listenOn calls code that SodaFlow.Core 6.1.0
+adds.
 
 New: Stream.listenOn and Cell.listenOn, with the shorthands listenOnS and listenOnC, run the handler outside the
 transaction lock. They take a post function, such as the Post of a dispatcher or of an IBindingScheduler, and call it

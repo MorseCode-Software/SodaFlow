@@ -1,7 +1,7 @@
 5.1.0
 
-Requires SodaFlow.Bindable.ObjectModel.Core 5.x, SodaFlow 6.x, and SodaFlow.Functional 4.x, which ship in the same
-release.
+Requires SodaFlow.Bindable.ObjectModel.Core 5.x, SodaFlow 6.1.0 or later, and SodaFlow.Functional 4.x, which ship in
+the same release. ListenOn calls the ListenOn of SodaFlow 6.1.0.
 
 New: ListenOn, for a Stream and a Cell, takes an IBindingScheduler, such as the one given to the BindableFactory. It is
 the ListenOn of SodaFlow 6.1.0 with the scheduler's Post as the post function, so the handler runs on the UI thread
