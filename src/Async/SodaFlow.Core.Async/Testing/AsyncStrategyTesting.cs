@@ -29,8 +29,8 @@ namespace SodaFlow.Async.Testing;
 ///     </para>
 ///     <para>
 ///         The test gives each queue. A pipeline gives Admit the items that it tracks
-///         without the new item, and gives OnCompleted and OnCanceled the items that
-///         it tracks without the items that ended. Give the same queues in a test.
+///         without the new item. It gives OnCompleted and OnCanceled the items that it
+///         tracks without the items that ended. Give the same queues in a test.
 ///     </para>
 /// </remarks>
 [PublicAPI]
