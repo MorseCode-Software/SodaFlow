@@ -371,6 +371,12 @@ let keyChangesStream (collection: ReactiveCollection<'TKey, 'TIdentity, 'TState>
 ///     A move carries no update: the move is the sort, from a change to the value of the key. Thus,
 ///     read a move as an update that also moved the key. A reset carries no operations. Read
 ///     <c>IsReset</c> first, and then read the keys of the change again.
+///     <para>
+///         A match through this pattern allocates the case and its tuple: 56 bytes for each
+///         operation, and 64 for a move, on .NET 10. A type test, such as
+///         <c>:? ViewInsert&lt;_&gt; as insert</c>, allocates nothing. Use a type test in a loop
+///         over the operations of a large change.
+///     </para>
 /// </remarks>
 let (|ViewInsert|ViewRemove|ViewMove|ViewUpdate|) (operation: ViewOperation<'TKey>) =
     match operation with
