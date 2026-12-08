@@ -200,6 +200,7 @@ public sealed class BindableLinkRetryTests
 
         using (LockHolder holder = LockHolder.Start(() => c.Send(5)))
         {
+            // ReSharper disable once AccessToDisposedClosure - The attach ends within the limit, or the test fails.
             await Assert.That(RunsWithin(action: () => b.PropertyChanged += (_, _) => raised++, limit: TimeSpan.FromSeconds(5)))
                 .IsTrue()
                 .Because("the attach does not wait for the lock");
@@ -224,6 +225,7 @@ public sealed class BindableLinkRetryTests
 
         using (LockHolder holder = LockHolder.Start(() => c.Send(5)))
         {
+            // ReSharper disable once AccessToDisposedClosure - The attach ends within the limit, or the test fails.
             await Assert.That(RunsWithin(action: () => b.PropertyChanged += (_, _) => raised++, limit: TimeSpan.FromSeconds(5)))
                 .IsTrue()
                 .Because("the attach does not wait for the lock");

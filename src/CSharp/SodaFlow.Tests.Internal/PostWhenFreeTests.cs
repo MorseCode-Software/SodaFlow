@@ -104,7 +104,7 @@ public sealed class PostWhenFreeTests
     [Test]
     public async Task ActionsRunInTheSequenceOfTheirAdds()
     {
-        string sequence = "";
+        string sequence = string.Empty;
 
         using (LockHolder holder = LockHolder.Start())
         {

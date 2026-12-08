@@ -206,7 +206,7 @@ public sealed class TryApplyTests
                    }
                }))
         {
-            await Assert.That(() => TransactionInternal.TryApply(
+            await Assert.That(static () => TransactionInternal.TryApply(
                     code: static (_, _, _) => 0,
                     state: 0,
                     result: out int _))
@@ -232,6 +232,8 @@ public sealed class TryApplyTests
         await Assert.That(thrown).IsTypeOf<DeferredChainLimitException>();
         await Assert.That(codeRan).IsFalse();
         await Assert.That(lockFree).IsTrue().Because("the hold of TryApply was given back");
+
+        return;
 
         // Each level runs its action after the release, one level deeper than the level before.
         void Level(int depth) => Transaction.RunVoid(() => TransactionInternal.AfterReleaseImpl(() =>
