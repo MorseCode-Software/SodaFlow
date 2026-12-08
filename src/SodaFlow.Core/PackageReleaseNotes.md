@@ -4,9 +4,11 @@ Changed: Operational.Updates of a cell now gives the coalesced updates that the 
 coalesce of the updates of the behavior. The two fire the same values in the same transactions, so a listener sees no
 difference. Each call after the first on one cell allocates nothing, where each call allocated about 530 bytes on .NET
 10. Operational.Updates of a behavior that is not a cell is unchanged. The cell keeps the stream, as it does for
-Updates(), and two calls on one cell give the same stream. Thus, a cell over a sink or a hold keeps the cost of the
-coalesce after the last listener goes: a send to it then allocates about 440 bytes, where it allocated about 288 bytes.
-A cell from Map or Lift is not changed in this way, because its coalesce runs only while something listens.
+Updates(), and two calls on one cell give the same stream. Thus, a cell sink, or a hold directly over a stream sink,
+keeps the cost of the coalesce after the last listener goes: a send to it then allocates about 440 bytes, where it
+allocated about 288 bytes. Accum, and a Calm of a cell sink, keep it too. A cell from Map or Lift, or a hold of a stream
+from Map, Filter, OrElse, or Snapshot, is not changed in this way, because its coalesce runs only while something
+listens.
 
 6.0.0
 
