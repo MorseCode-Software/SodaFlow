@@ -108,9 +108,14 @@ internal sealed class TransactionInternal
     // The depth of the after-release runs on this thread. See AfterReleaseDepthLimit.
     [ThreadStatic] private static int afterReleaseDepth;
 
-    // True on this thread from the TryEnter of TryApply until the code of its transaction runs.
-    // The transaction then holds the lock, and TryApply gives back its own hold. See TryApply.
+    // True on this thread from the TryEnter of TryApply until its transaction holds the lock. The
+    // transaction then gives back the hold of TryApply, before the start hooks. See TryApply.
     [ThreadStatic] private static bool heldByTryApply;
+
+    // The number of holds of TryApply on all threads. A new root transaction reads the
+    // thread-static flag only where this is not zero, as with threadsInAfterRelease. A thread
+    // counts its hold before it sets the flag, thus it always sees its own count.
+    private static int holdsOfTryApply;
 
     // The number of threads that are in an after-release run. A new root transaction reads the
     // thread-static depth only where this is not zero. Thus, the usual transaction reads one static
@@ -399,30 +404,33 @@ internal sealed class TransactionInternal
 
     /// <summary>
     ///     Runs the code as <see cref="Apply{TState,TResult}" /> does, but only when
-    ///     this thread can take the transaction lock at once.
+    ///     the transaction lock is free or this thread holds it.
     /// </summary>
     /// <remarks>
     ///     <para>
-    ///         A thread that must not wait for a different thread, such as the thread
-    ///         of a message loop, calls this. A listener in a transaction on a
-    ///         different thread can wait for that thread, and a wait for the lock then
-    ///         never ends. When the lock is not free, this runs nothing and answers
-    ///         false, and the caller tries again later.
+    ///         A thread that must not wait for a different thread calls this. The
+    ///         thread of a message loop is an example. A listener in a transaction on
+    ///         a different thread can wait for that thread. A wait for the lock then
+    ///         never ends. When a different thread holds the lock, this runs nothing
+    ///         and answers false. The caller then tries again.
     ///     </para>
     ///     <para>
     ///         This takes the lock with a TryEnter, and then calls
     ///         <see cref="Apply{TState,TResult}" /> with no change. Its transaction
-    ///         takes the lock again, and the code first gives back the hold of the
-    ///         TryEnter. Thus, the actions after the release run with the lock free, as
-    ///         they do after <see cref="Apply{TState,TResult}" />. Where a transaction
-    ///         is open on this thread, this thread holds the lock, and the TryEnter
-    ///         succeeds.
+    ///         takes the lock again, and then gives back the hold of the TryEnter
+    ///         before the start hooks run. Thus, the actions after the release run
+    ///         with the lock free, as they do after
+    ///         <see cref="Apply{TState,TResult}" />. This is also true when a start
+    ///         hook throws or calls TryApply. Where a transaction is open on this
+    ///         thread, this thread holds the lock, and the TryEnter succeeds.
     ///     </para>
     /// </remarks>
     /// <param name="code">The code to run in the transaction.</param>
     /// <param name="state">The state for the code.</param>
     /// <param name="result">The result of the code, or the default when this answers false.</param>
-    /// <returns>True when the code ran; false when a different thread holds the lock.</returns>
+    /// <returns>
+    ///     True when the code ran. False when a different thread holds the lock.
+    /// </returns>
     internal static bool TryApply<TState, TResult>(
         [InstantHandle] Func<TransactionInternal, bool, TState, TResult> code,
         TState state,
@@ -436,6 +444,13 @@ internal sealed class TransactionInternal
             return false;
         }
 
+        // The flag holds one hold. Where a TryApply on this thread has not yet given back its
+        // hold, this TryApply puts back its flag at the end. No code runs in that interval now,
+        // because the transaction gives back the hold before the start hooks. This keeps the flag
+        // right if that order changes.
+        bool heldBefore = heldByTryApply;
+
+        Interlocked.Increment(ref holdsOfTryApply);
         heldByTryApply = true;
 
         try
@@ -443,6 +458,7 @@ internal sealed class TransactionInternal
             result = Apply(
                 code: static (transaction, created, s) =>
                 {
+                    // In an open transaction or in a start hook, no new transaction takes the lock.
                     ReleaseTheHoldOfTryApply();
 
                     return s.Code(arg1: transaction, arg2: created, arg3: s.State);
@@ -451,8 +467,9 @@ internal sealed class TransactionInternal
         }
         finally
         {
-            // The code did not run: a throw came before it, such as from a start hook.
+            // Where the transaction did not take the lock, such as at the depth limit.
             ReleaseTheHoldOfTryApply();
+            heldByTryApply = heldBefore;
         }
 
         return true;
@@ -466,6 +483,7 @@ internal sealed class TransactionInternal
         }
 
         heldByTryApply = false;
+        Interlocked.Decrement(ref holdsOfTryApply);
         Monitor.Exit(TransactionLock);
     }
 
@@ -553,6 +571,13 @@ internal sealed class TransactionInternal
                 {
                     Monitor.Enter(TransactionLock);
                     transaction.obtainedLock = true;
+
+                    // Before the start hooks. A hook can call TryApply, and an action after the
+                    // release must run with the lock free also when a hook throws.
+                    if (holdsOfTryApply != 0)
+                    {
+                        ReleaseTheHoldOfTryApply();
+                    }
                 }
 
                 RunStartHooks(transaction);

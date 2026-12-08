@@ -144,6 +144,80 @@ public sealed class TryApplyTests
         await Assert.That(ATransactionOnADifferentThreadRunsNow()).IsTrue();
     }
 
+    // A start hook runs with no transaction open on this thread, thus a hook can call TryApply. The
+    // TryApply of the hook and the TryApply of the transaction each give back their own hold. The
+    // hook calls TryApply only on this thread, one time.
+    [Test]
+    public async Task ATryApplyInAStartHookOfATryApplyLeavesTheLockFree()
+    {
+        int thisThread = Environment.CurrentManagedThreadId;
+        int armed = 1;
+        bool hookCodeRan = false;
+        bool codeRan = false;
+
+        using (Transaction.OnStart(() =>
+               {
+                   if (Environment.CurrentManagedThreadId == thisThread && Interlocked.Exchange(location1: ref armed, value: 0) == 1)
+                   {
+                       _ = TransactionInternal.TryApply(
+                           code: (_, _, _) => hookCodeRan = true,
+                           state: 0,
+                           result: out bool _);
+                   }
+               }))
+        {
+            _ = TransactionInternal.TryApply(
+                code: (_, _, _) => codeRan = true,
+                state: 0,
+                result: out bool _);
+        }
+
+        await Assert.That(hookCodeRan).IsTrue();
+        await Assert.That(codeRan).IsTrue();
+        await Assert.That(ATransactionOnADifferentThreadRunsNow()).IsTrue().Because("this thread holds no lock after TryApply");
+    }
+
+    // A start hook asks for an action after the release, and then throws. The action runs when the
+    // lock is free, and the hold of TryApply is also free then. The action calls TryApply, and the
+    // lock is free after it.
+    [Test]
+    public async Task ATryApplyInAnActionAfterTheReleaseOfAThrowFromAStartHookLeavesTheLockFree()
+    {
+        int thisThread = Environment.CurrentManagedThreadId;
+        int armed = 1;
+        bool otherRanInTheAction = false;
+        bool actionCodeRan = false;
+
+        using (Transaction.OnStart(() =>
+               {
+                   if (Environment.CurrentManagedThreadId == thisThread && Interlocked.Exchange(location1: ref armed, value: 0) == 1)
+                   {
+                       TransactionInternal.AfterReleaseImpl(() =>
+                       {
+                           otherRanInTheAction = ATransactionOnADifferentThreadRunsNow();
+
+                           _ = TransactionInternal.TryApply(
+                               code: (_, _, _) => actionCodeRan = true,
+                               state: 0,
+                               result: out bool _);
+                       });
+
+                       throw new InvalidOperationException("the start hook fails");
+                   }
+               }))
+        {
+            await Assert.That(() => TransactionInternal.TryApply(
+                    code: static (_, _, _) => 0,
+                    state: 0,
+                    result: out int _))
+                .Throws<InvalidOperationException>();
+        }
+
+        await Assert.That(otherRanInTheAction).IsTrue().Because("the action ran with the lock free");
+        await Assert.That(actionCodeRan).IsTrue();
+        await Assert.That(ATransactionOnADifferentThreadRunsNow()).IsTrue().Because("this thread holds no lock after TryApply");
+    }
+
     // Runs a transaction on a different thread, and answers true when it ends within 5 seconds.
     private static bool ATransactionOnADifferentThreadRunsNow()
     {
