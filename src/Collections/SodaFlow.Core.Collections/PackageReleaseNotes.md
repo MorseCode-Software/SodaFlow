@@ -1,3 +1,13 @@
+3.1.0
+
+Requires SodaFlow.Core 6.x, as 3.0.0 did.
+
+ItemChange.IsReset is public. It tells a fold written by hand over ItemChangesStream that the change rebuilt the stage,
+so that the fold reads each key of NewStates and not only Added and Removed. A reset puts a key in Added only when the
+view did not hold it before: a key that stayed in the view but whose state was replaced in the same transaction is in
+NewStates alone. A fold that reads only Added and Removed misses that replacement, and keeps the old value of that key
+until the key changes again. FoldByIdentity already read the flag; a fold written outside this package could not.
+
 3.0.0
 
 Requires SodaFlow.Core 6.x, which ships in the same release.

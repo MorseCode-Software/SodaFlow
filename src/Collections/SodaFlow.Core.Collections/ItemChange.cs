@@ -98,7 +98,7 @@ public sealed class ItemChange<TKey, TIdentity, TState>
     ///     Code that reads the identities from <see cref="Added" /> and
     ///     <see cref="Removed" /> must read each key of a reset.
     /// </remarks>
-    internal bool IsReset { get; }
+    public bool IsReset { get; }
 
     /// <summary>Whether the item count changed or a key changed.</summary>
     public bool IsStructural => this.added.Count > 0 || this.removed.Count > 0;
