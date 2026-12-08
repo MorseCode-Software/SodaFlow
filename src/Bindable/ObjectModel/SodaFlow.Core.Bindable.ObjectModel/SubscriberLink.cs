@@ -43,25 +43,30 @@ internal static partial class BindableCoreExtensionMethods
     ///     </para>
     ///     <para>
     ///         A change to the handlers takes no lock and does not wait. A binding engine
-    ///         can attach a handler while it holds a lock of its own, and a callback in a
+    ///         can attach a handler while it holds a lock of its own. A callback in a
     ///         transaction can wait for that lock. WPF does both with the table of its
-    ///         weak events. Thus, the accessors change the list with an atomic exchange,
-    ///         and the first handler and the last only post <see cref="Sync" /> to the
-    ///         scheduler. The posted action links or unlinks in a transaction, on the
-    ///         binding thread. It opens that transaction only when the lock is free,
-    ///         and otherwise posts itself again, thus the binding thread never waits for
-    ///         a transaction on a different thread there. The event is raised there when the sample of the link
-    ///         differs from the last value that the bindable gave. Until it runs, a read
-    ///         gives that last value, or the value at the construction, and waits for
-    ///         nothing.
+    ///         weak events. Thus, the accessors change the list with an atomic exchange.
+    ///         The first handler and the last only post <see cref="Sync" /> to the
+    ///         scheduler.
     ///     </para>
     ///     <para>
-    ///         The posted action reads the handlers when it runs, in its transaction, and
-    ///         makes the link agree with them. Thus, two posts of a first handler and a
-    ///         last handler give the same result in each sequence, and the transaction
-    ///         lock puts two of them on two threads in sequence. A post from a
-    ///         transaction waits until that transaction releases the lock, thus a
-    ///         scheduler that drops the posts of a transaction that fails does not drop
+    ///         The posted action links or unlinks in a transaction, on the binding
+    ///         thread. It opens that transaction only when the lock is free. Otherwise,
+    ///         it gives the post to the thread that holds the lock, and returns. That
+    ///         thread posts the action again when it frees the lock. Thus, the binding
+    ///         thread never waits for a transaction on a different thread. This is also
+    ///         true with a scheduler that runs a post in the call. When the sample of
+    ///         the link differs from the last value that the bindable gave, the action
+    ///         raises the event. Until the action runs, a read gives that last value,
+    ///         or the value at the construction, and waits for nothing.
+    ///     </para>
+    ///     <para>
+    ///         The posted action reads the handlers when it runs, in its transaction.
+    ///         It then makes the link agree with them. Thus, two posts of a first
+    ///         handler and a last handler give the same result in each sequence. The
+    ///         transaction lock puts two of them on two threads in sequence. A post
+    ///         from a transaction waits until that transaction releases the lock. Thus,
+    ///         a scheduler that drops the posts of a failed transaction does not drop
     ///         it.
     ///     </para>
     /// </remarks>
@@ -69,17 +74,9 @@ internal static partial class BindableCoreExtensionMethods
     private sealed class SubscriberLink<THandler>
         where THandler : Delegate
     {
-        // True on this thread while Sync posts itself again. A scheduler can run a post at once
-        // when no transaction is open, and the Sync that runs inside that post then sees this.
-        // ReSharper disable once StaticMemberInGenericType - One flag for each type of handler is enough: a post again runs the Sync of the same type.
-        [ThreadStatic]
-        private static bool postingAgain;
-
         private readonly ILinkedBindable owner;
 
         private readonly Action postSync;
-
-        private readonly IBindingScheduler scheduler;
 
         private readonly Action sync;
 
@@ -90,7 +87,6 @@ internal static partial class BindableCoreExtensionMethods
         internal SubscriberLink(ILinkedBindable owner, IBindingScheduler scheduler)
         {
             this.owner = owner;
-            this.scheduler = scheduler;
             this.sync = this.Sync;
             this.postSync = () => scheduler.Post(this.sync);
         }
@@ -207,38 +203,16 @@ internal static partial class BindableCoreExtensionMethods
                 return;
             }
 
-            bool linked;
-
-            // A transaction on a different thread can hold the lock, and a listener in it can wait
-            // for this thread, as one that calls Dispatcher.Invoke does. A wait for the lock here
-            // then never ends. Thus, this takes the lock only when it is free, and otherwise posts
-            // itself again and returns to the message loop, which then runs the work of that
-            // listener. Each post tries one time. The immediate scheduler has no message loop: it
-            // runs a post from its action right after that action, thus a post would try again at
-            // once and keep this thread busy. There, this waits for the lock, as a send does. So
-            // does a Sync that its own post ran at once, as a scheduler may do with no transaction
-            // open: a further post would go deeper into the stack each time.
-            if (this.scheduler is ImmediateBindingScheduler || postingAgain)
-            {
-                linked = TransactionInternal.Apply(
+            // A listener in a transaction on a different thread can wait for this thread. The
+            // listener that calls Dispatcher.Invoke is an example. A wait for the lock here then
+            // never ends. Thus, this takes the lock only when it is free. Otherwise, the thread
+            // that frees the lock posts this again, one time, and this thread returns.
+            if (!TransactionInternal.TryApply(
                     code: static (_, _, self) => self.SyncInTransaction(),
-                    state: this);
-            }
-            else if (!TransactionInternal.TryApply(
-                         code: static (_, _, self) => self.SyncInTransaction(),
-                         state: this,
-                         result: out linked))
+                    state: this,
+                    result: out bool linked))
             {
-                postingAgain = true;
-
-                try
-                {
-                    this.scheduler.Post(this.sync);
-                }
-                finally
-                {
-                    postingAgain = false;
-                }
+                TransactionInternal.PostWhenFree(this.postSync);
 
                 return;
             }

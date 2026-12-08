@@ -117,6 +117,10 @@ internal sealed class TransactionInternal
     // counts its hold before it sets the flag, thus it always sees its own count.
     private static int holdsOfTryApply;
 
+    // The actions that wait for the lock to be free, the last added first. See PostWhenFree. Each
+    // add and each take is an atomic exchange, thus this needs no lock.
+    private static WhenFreeNode? whenFree;
+
     // The number of threads that are in an after-release run. A new root transaction reads the
     // thread-static depth only where this is not zero. Thus, the usual transaction reads one static
     // field and no TLS, which costs more on .NET Framework. A thread in a run counts itself before
@@ -324,6 +328,7 @@ internal sealed class TransactionInternal
         Exception? exception = null;
         TransactionInternal? newTransaction = transaction;
         List<Action>? afterRelease = null;
+        List<Action>? whenFreeActions = null;
 
         try
         {
@@ -380,7 +385,7 @@ internal sealed class TransactionInternal
                         afterReleaseQueue = null;
                     }
 
-                    Monitor.Exit(TransactionLock);
+                    whenFreeActions = ExitTheLock();
                 }
 
                 localTransaction = null;
@@ -390,6 +395,11 @@ internal sealed class TransactionInternal
         if (afterRelease != null)
         {
             exception = RunAfterRelease(actions: afterRelease, cause: exception);
+        }
+
+        if (whenFreeActions != null)
+        {
+            exception = RunAfterRelease(actions: whenFreeActions, cause: exception);
         }
 
         if (exception != null)
@@ -412,7 +422,8 @@ internal sealed class TransactionInternal
     ///         thread of a message loop is an example. A listener in a transaction on
     ///         a different thread can wait for that thread. A wait for the lock then
     ///         never ends. When a different thread holds the lock, this runs nothing
-    ///         and answers false. The caller then tries again.
+    ///         and answers false. The caller can then give its work to
+    ///         <see cref="PostWhenFree" />.
     ///     </para>
     ///     <para>
     ///         This takes the lock with a TryEnter, and then calls
@@ -453,38 +464,162 @@ internal sealed class TransactionInternal
         Interlocked.Increment(ref holdsOfTryApply);
         heldByTryApply = true;
 
+        Exception? exception = null;
+
         try
         {
             result = Apply(
                 code: static (transaction, created, s) =>
                 {
                     // In an open transaction or in a start hook, no new transaction takes the lock.
-                    ReleaseTheHoldOfTryApply();
+                    // This thread still holds the lock after this, thus no action waits for it.
+                    _ = ReleaseTheHoldOfTryApply();
 
                     return s.Code(arg1: transaction, arg2: created, arg3: s.State);
                 },
                 state: (Code: code, State: state));
         }
-        finally
+        catch (Exception e)
         {
-            // Where the transaction did not take the lock, such as at the depth limit.
-            ReleaseTheHoldOfTryApply();
-            heldByTryApply = heldBefore;
+            exception = e;
+
+            // ReSharper disable once NullableWarningSuppressionIsUsed - The throw below leaves this method, thus no caller reads the result.
+            result = default!;
+        }
+
+        // Where the transaction did not take the lock, such as at the depth limit. This hold is then
+        // the last one, and the actions that wait for a free lock run here.
+        List<Action>? whenFreeActions = ReleaseTheHoldOfTryApply();
+
+        heldByTryApply = heldBefore;
+
+        if (whenFreeActions != null)
+        {
+            exception = RunAfterRelease(actions: whenFreeActions, cause: exception);
+        }
+
+        if (exception != null)
+        {
+            ExceptionDispatchInfo.Capture(exception).Throw();
         }
 
         return true;
     }
 
-    private static void ReleaseTheHoldOfTryApply()
+    // Answers with the actions that wait for a free lock, where this frees it. See ExitTheLock.
+    private static List<Action>? ReleaseTheHoldOfTryApply()
     {
         if (!heldByTryApply)
         {
-            return;
+            return null;
         }
 
         heldByTryApply = false;
         Interlocked.Decrement(ref holdsOfTryApply);
+
+        return ExitTheLock();
+    }
+
+    /// <summary>
+    ///     Runs the action on the thread that next frees the transaction lock, after
+    ///     it frees it. Where the lock is free now, the action runs now, on this
+    ///     thread.
+    /// </summary>
+    /// <remarks>
+    ///     <para>
+    ///         A caller whose <see cref="TryApply{TState,TResult}" /> answered false
+    ///         calls this. Thus, the caller does not wait for the lock, and it does
+    ///         not try again in a loop. The action runs one time, when the lock is
+    ///         free. It runs with no transaction open, as an action after the release
+    ///         does. It must not wait, because it runs on a thread that the caller does
+    ///         not choose. Post the work to the correct thread.
+    ///     </para>
+    ///     <para>
+    ///         Each thread that frees the lock takes the actions that wait, and runs
+    ///         them. The release of a root transaction reads one static field when no
+    ///         action waits. A throw from an action does not stop the actions after
+    ///         it. It comes out of the call that freed the lock, after the exception of
+    ///         that transaction. A throw from an action after the release does the
+    ///         same.
+    ///     </para>
+    /// </remarks>
+    /// <param name="action">The action to run when the lock is free.</param>
+    internal static void PostWhenFree(Action action)
+    {
+        WhenFreeNode node = new(action);
+        WhenFreeNode? head = Volatile.Read(ref whenFree);
+
+        while (true)
+        {
+            node.Next = head;
+
+            WhenFreeNode? found = Interlocked.CompareExchange(location1: ref whenFree, value: node, comparand: head);
+
+            if (ReferenceEquals(objA: found, objB: head))
+            {
+                break;
+            }
+
+            head = found;
+        }
+
+        // The thread that held the lock can free it after the try of the caller and before the add.
+        // That thread then did not find this action. A second try finds the lock free in that case.
+        // Where a different thread holds the lock now, that thread finds the action when it frees
+        // the lock.
+        if (!Monitor.TryEnter(TransactionLock))
+        {
+            return;
+        }
+
+        RunNow(ExitTheLock());
+    }
+
+    // Frees one hold of the lock. Where the lock is then free and actions wait for that, this takes
+    // them and answers with them, the first added first. The caller runs them.
+    private static List<Action>? ExitTheLock()
+    {
         Monitor.Exit(TransactionLock);
+
+        // A thread that adds an action and then finds the lock held relies on this read. The read
+        // must see the action when that thread found the lock held. Thus, the read must come after
+        // the release. Monitor.Exit only orders the writes before it. A processor, also on x64, can
+        // then do this read before the write of the release. This full fence keeps the order of
+        // the release and the read.
+        Interlocked.MemoryBarrier();
+
+        if (Volatile.Read(ref whenFree) == null || Monitor.IsEntered(TransactionLock))
+        {
+            return null;
+        }
+
+        WhenFreeNode? node = Interlocked.Exchange(location1: ref whenFree, value: null);
+        List<Action> actions = [];
+
+        for (; node != null; node = node.Next)
+        {
+            actions.Add(node.Action);
+        }
+
+        actions.Reverse();
+
+        return actions;
+    }
+
+    // Runs the actions that ExitTheLock took, and throws a throw from them.
+    private static void RunNow(List<Action>? actions)
+    {
+        if (actions == null)
+        {
+            return;
+        }
+
+        Exception? exception = RunAfterRelease(actions: actions, cause: null);
+
+        if (exception != null)
+        {
+            ExceptionDispatchInfo.Capture(exception).Throw();
+        }
     }
 
     /// <summary>
@@ -573,10 +708,11 @@ internal sealed class TransactionInternal
                     transaction.obtainedLock = true;
 
                     // Before the start hooks. A hook can call TryApply, and an action after the
-                    // release must run with the lock free also when a hook throws.
+                    // release must run with the lock free also when a hook throws. This thread
+                    // still holds the lock after this, thus no action waits for it.
                     if (holdsOfTryApply != 0)
                     {
-                        ReleaseTheHoldOfTryApply();
+                        _ = ReleaseTheHoldOfTryApply();
                     }
                 }
 
@@ -594,9 +730,16 @@ internal sealed class TransactionInternal
 
     internal static IDisposable OnStartImpl(Action action)
     {
-        lock (TransactionLock)
+        Monitor.Enter(TransactionLock);
+
+        try
         {
             onStartHooks = [.. onStartHooks, action];
+        }
+        finally
+        {
+            // An action of PostWhenFree can wait for this release.
+            RunNow(ExitTheLock());
         }
 
         return new StartHookRegistration(action);
@@ -1552,7 +1695,9 @@ internal sealed class TransactionInternal
 
         public void Dispose()
         {
-            lock (TransactionLock)
+            Monitor.Enter(TransactionLock);
+
+            try
             {
                 if (this.hook is not { } removed)
                 {
@@ -1580,7 +1725,20 @@ internal sealed class TransactionInternal
 
                 onStartHooks = hooks;
             }
+            finally
+            {
+                // An action of PostWhenFree can wait for this release.
+                RunNow(ExitTheLock());
+            }
         }
+    }
+
+    // An action that waits for the lock to be free. See PostWhenFree.
+    private sealed class WhenFreeNode(Action action)
+    {
+        public Action Action { get; } = action;
+
+        public WhenFreeNode? Next { get; set; }
     }
 
     // One queued send, with its values as fields. A closure and a delegate were two objects for

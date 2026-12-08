@@ -8,7 +8,7 @@ using TUnit.Core;
 namespace SodaFlow.Tests.Internal;
 
 /// <summary>
-///     Covers TryApply: the code runs as Apply runs it when the lock is free, and
+///     Covers TryApply. The code runs as Apply runs it when the lock is free. It
 ///     does not run when a transaction on a different thread holds the lock. The
 ///     lock is free again after it, also for the actions after the release.
 /// </summary>
@@ -66,8 +66,8 @@ public sealed class TryApplyTests
     }
 
     // TryApply holds the lock two times while its transaction runs. It gives back its own hold
-    // before the code, thus the release of the transaction frees the lock, and an action after the
-    // release can wait for a transaction on a different thread.
+    // before the code. Thus, the release of the transaction frees the lock. An action after the
+    // release can then wait for a transaction on a different thread.
     [Test]
     public async Task AnActionAfterTheReleaseRunsWithTheLockFree()
     {
@@ -216,6 +216,47 @@ public sealed class TryApplyTests
         await Assert.That(otherRanInTheAction).IsTrue().Because("the action ran with the lock free");
         await Assert.That(actionCodeRan).IsTrue();
         await Assert.That(ATransactionOnADifferentThreadRunsNow()).IsTrue().Because("this thread holds no lock after TryApply");
+    }
+
+    // At the depth limit of the actions after the release, the transaction throws before it takes
+    // the lock. TryApply then gives back its hold, and the lock is free after the throw.
+    [Test]
+    public async Task AThrowAtTheDepthLimitBeforeTheTransactionTakesTheLockLeavesTheLockFree()
+    {
+        Exception? thrown = null;
+        bool codeRan = false;
+        bool lockFree = false;
+
+        Level(1);
+
+        await Assert.That(thrown).IsTypeOf<DeferredChainLimitException>();
+        await Assert.That(codeRan).IsFalse();
+        await Assert.That(lockFree).IsTrue().Because("the hold of TryApply was given back");
+
+        // Each level runs its action after the release, one level deeper than the level before.
+        void Level(int depth) => Transaction.RunVoid(() => TransactionInternal.AfterReleaseImpl(() =>
+        {
+            if (depth < TransactionInternal.AfterReleaseDepthLimit)
+            {
+                Level(depth + 1);
+
+                return;
+            }
+
+            try
+            {
+                _ = TransactionInternal.TryApply(
+                    code: (_, _, _) => codeRan = true,
+                    state: 0,
+                    result: out bool _);
+            }
+            catch (Exception e)
+            {
+                thrown = e;
+            }
+
+            lockFree = ATransactionOnADifferentThreadRunsNow();
+        }));
     }
 
     // Runs a transaction on a different thread, and answers true when it ends within 5 seconds.
