@@ -240,16 +240,21 @@ follows its cell as this page describes.
 Attaching or detaching a handler takes no lock and waits for nothing. The first handler posts the
 link through the bindable's scheduler, so the link runs on the UI thread at a later turn of its
 message loop, and the last handler posts the unlink the same way. The link samples the cell in its
-own transaction. When that sample differs from the value the bindable last gave, the link raises the
+own transaction, which it opens only when no transaction on another thread holds the lock; otherwise
+it posts itself again and lets the message loop go on, so the UI thread never waits for it. When that
+sample differs from the value the bindable last gave, the link raises the
 event, so a binding that read before it attached, or while the link waited in the queue, reads the
 value again and loses no update.
 
 While the posted link waits in the queue, `Value` and `CanExecute` give the value the bindable last
-gave, or its value at construction, and wait for nothing. So a binding engine that attaches a handler
-and reads at once, as WPF and Avalonia do, gets an answer even while a transaction on another thread
-waits for the UI thread, as a listener that calls `Dispatcher.Invoke` does. A bindable built inside a
-transaction takes its value at construction when that transaction closes, and a read on another
-thread before then waits for the close.
+gave, or its value at construction, and wait for nothing. A bindable built inside a transaction takes
+its value at construction when that transaction closes, and a read on another thread before then
+waits for the close.
+
+A listener must not wait for the UI thread inside a transaction, as one that calls
+`Dispatcher.Invoke` does. Any transaction that the UI thread opens, such as a command that sends or
+a set of a two-way value, waits for the transaction of that listener, which waits for the UI thread,
+and neither ends. Post the work to the UI thread and do not wait for it.
 
 While no handler is attached, `Value` and `CanExecute` sample the cell each time they are read. A
 sample waits for a transaction that is open on another thread, as a setter does, so a long
@@ -265,8 +270,8 @@ What this costs, measured on .NET 10: a read with a handler attached costs what 
 nanoseconds and no allocation. A read with no handler is a sample of the cell, about 50 to 60 ns and
 104 bytes, where a bindable that followed its cell from its construction answered in about 4 ns.
 Attaching the first handler and detaching the last one, a link and an unlink, cost about 0.7 to 0.8
-µs and 737 bytes together. A bindable that no binding ever uses costs about 150 ns and 520 bytes to
-create and dispose, where it cost about 550 to 600 ns and 657 bytes when it linked at construction.
+µs and 737 bytes together. A bindable that no binding ever uses costs about 150 to 180 ns and 528
+bytes to create and dispose, where it cost about 550 to 600 ns and 657 bytes when it linked at construction.
 
 ## Disposal
 
