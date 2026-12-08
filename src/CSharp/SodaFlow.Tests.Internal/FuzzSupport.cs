@@ -109,7 +109,7 @@ internal interface IFuzzNode
     IListener Listen(FuzzProbe probe);
 }
 
-// A listener and what the model expects it to have seen.
+// A listener, and the firings that the model expects it to get.
 internal sealed class FuzzSlot(string name, IFuzzNode node)
 {
     private int expectedCount;

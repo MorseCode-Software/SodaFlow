@@ -7,12 +7,20 @@ using TUnit.Core;
 
 namespace SodaFlow.Tests.Internal;
 
-// A seeded fuzzer for cells. Each seed makes a random graph of sinks, maps, lifts of two and three,
-// list lifts, SwitchC, Calm, held snapshots, and held SwitchS, then does random steps: sends in and
-// out of transactions, listeners that start and stop in and out of transactions and in handlers,
-// bodies and listeners that throw, and listeners that the caller drops for the collector. After each
-// step, the value that Sample gives for each cell, and the count and the last value of each
-// listener, must agree with the model.
+// A seeded fuzzer for cells. Each seed makes a random graph, then does random steps.
+//
+// The graph has these nodes:
+// - sinks, maps, lifts of two and three, and list lifts
+// - SwitchC, Calm, held snapshots, and held SwitchS
+//
+// The steps are:
+// - sends in and out of transactions
+// - listeners that start and stop in and out of transactions and in handlers
+// - bodies and listeners that throw
+// - listeners that the caller drops for the collector
+//
+// After each step, the value that Sample gives for each cell must agree with the model. The count
+// and the last value of each listener must also agree with the model.
 //
 // The model keeps, for each cell, the value at the start of the transaction and the value at its
 // end, and if the cell fired. It computes the nodes in the order of construction, because each node

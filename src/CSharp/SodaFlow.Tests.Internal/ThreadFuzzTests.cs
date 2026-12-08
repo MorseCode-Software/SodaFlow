@@ -9,18 +9,20 @@ using TUnit.Core;
 
 namespace SodaFlow.Tests.Internal;
 
-// A seeded fuzzer for threads. Four threads work on one graph at the same time. Each sends, starts
-// and stops listeners, samples, and drops listeners for the collector, in a sequence from the seed.
-// The interleaving of the threads is not from the seed, thus the checks are invariants that hold
-// for each interleaving:
+// A seeded fuzzer for threads. Four threads work on one graph at the same time. Each thread does a
+// sequence of steps from the seed. A step sends, samples, starts a listener, stops a listener, or
+// drops a listener for the collector.
+//
+// The seed does not set the interleaving of the threads. Thus, the checks are invariants that hold
+// for each interleaving.
 //
 // - Two cell sinks get the same value in one transaction each time. A lift of the two, and each
 //   firing of a listener on it, never shows two different values.
-// - An accum adds positive values. Each listener on it sees a larger value at each firing, and a
-//   sample on one thread never gives less than an earlier sample on that thread.
+// - An accum adds positive values. Each listener on it sees a larger value at each firing. On one
+//   thread, a sample never gives less than an earlier sample.
 // - A switch picks one of the two cell sinks. In one transaction, its value is the value of the
 //   two.
-// - At the end, the accum holds the sum of all the values that the threads sent, and each listener
+// - At the end, the accum holds the sum of all the values that the threads sent. Each listener
 //   that still listens has the last value.
 // - No thread stops for longer than the timeout.
 public sealed class ThreadFuzzTests

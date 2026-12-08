@@ -8,13 +8,22 @@ using TUnit.Core;
 
 namespace SodaFlow.Tests.Internal;
 
-// A seeded fuzzer for streams. Each seed makes a random graph of stream sinks and cell sinks, maps,
-// filters, merges with a function, OrElse of a list, merges into optional values, snapshots,
-// SnapshotLatest, gates, holds, accums, Calm, and SwitchS, then does random steps: sends in and out
-// of transactions, listeners that start and stop in and out of transactions and in handlers, bodies
-// and listeners that throw, and listeners that the caller drops for the collector. In each
-// transaction, each listener must get the firing that the model gives, or none if the model gives
-// none, and the value that Sample gives for each cell must agree with the model.
+// A seeded fuzzer for streams. Each seed makes a random graph, then does random steps.
+//
+// The graph has these nodes:
+// - stream sinks and cell sinks
+// - maps, filters, merges with a function, OrElse of a list, and merges into optional values
+// - snapshots, SnapshotLatest, gates, holds, accums, Calm, and SwitchS
+//
+// The steps are:
+// - sends in and out of transactions
+// - listeners that start and stop in and out of transactions and in handlers
+// - bodies and listeners that throw
+// - listeners that the caller drops for the collector
+//
+// In each transaction, each listener must get the firing that the model gives. If the model gives
+// no firing, the listener must get none. The value that Sample gives for each cell must also agree
+// with the model.
 //
 // The model computes the nodes in the order of construction, because each node reads only nodes
 // made before it. A stream node has a value only in a transaction where it fires. A cell node keeps
