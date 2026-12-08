@@ -973,7 +973,34 @@ bool IsTagOf(string tag, string prefix) =>
             "Rename one of them so that neither extends the other.");
     }
 
+    // MinVer does not read a version that is not SemVer 2.0.0. It then gives the package the version of
+    // an earlier tag, and a push of that package publishes a version that this tag does not name.
+    var version = tag.Substring(prefixes[0].Length);
+    if (!IsSemVer(version))
+    {
+        throw new Exception(
+            $"Tag '{tag}' names the version '{version}', which is not a SemVer 2.0.0 version such as 6.0.1 " +
+            "or 6.1.0-rc.1. MinVer does not read such a tag, so this build would give the package the " +
+            "version of an earlier tag. Delete the tag, and push one with a SemVer version.");
+    }
+
     return packages[prefixes[0]];
+}
+
+// Throws when the package in artifacts does not have the version that the tag names. MinVer gives a
+// package the highest version of the tags on its commit. Thus, a second tag of the package on the commit
+// of this tag gives a package that this tag does not name. Publish calls this before the push, because
+// nuget.org does not let a version be replaced.
+void VerifyPackageHasVersionOfTag(string tag, IEnumerable<string> prefixes, string packageId, FilePath package)
+{
+    var tagVersion = tag.Substring(PrefixesOf(tag, prefixes).Single().Length);
+    var packageVersion = NuspecValue(NuspecOf(package), "version");
+    if (tagVersion != packageVersion)
+    {
+        throw new Exception(
+            $"Tag '{tag}' names version {tagVersion}, and the {packageId} package in artifacts has version " +
+            $"{packageVersion}.");
+    }
 }
 
 // The projects that a project file names in a ProjectReference, for a .csproj and an .fsproj alike.
@@ -1532,10 +1559,15 @@ Task("Publish")
     // Verify-Release-Order already failed for a tag that names no package or more than one, and its
     // failure skips the publish job. Checked again, so that this target alone never pushes the wrong
     // package or quietly pushes none.
-    var (packageId, _) = PackageOfTag(tag, PackagesByPrefix());
+    var packages = PackagesByPrefix();
+    var (packageId, _) = PackageOfTag(tag, packages);
     Information("Tag '{0}' releases {1}.", tag, packageId);
 
     var package = PackageFileOf(packageId);
+
+    // Before the push, and not only when the GitHub Release is made: a version that is on nuget.org
+    // stays there.
+    VerifyPackageHasVersionOfTag(tag, packages.Keys, packageId, package);
     Information("Pushing {0} to {1}", package.GetFilename(), nugetSource);
 
     // --skip-duplicate means re-running a build over an already published version is a no-op rather
@@ -1755,17 +1787,15 @@ Task("Create-GitHub-Release")
     var packages = PackagesByPrefix();
     var (packageId, _) = PackageOfTag(tag, packages);
     var prefix = PrefixesOf(tag, packages.Keys).Single();
-    var nuspec = NuspecOf(PackageFileOf(packageId));
-    var version = NuspecValue(nuspec, "version");
+    var package = PackageFileOf(packageId);
 
     // The version of the tag and the version of the package must agree, or the release names a version
-    // that its text does not describe.
-    if (tag.Substring(prefix.Length) != version)
-    {
-        throw new Exception(
-            $"Tag '{tag}' names version {tag.Substring(prefix.Length)}, and the {packageId} package in " +
-            $"artifacts has version {version}.");
-    }
+    // that its text does not describe. Publish made the same check before its push. This task also runs
+    // alone, thus it checks again.
+    VerifyPackageHasVersionOfTag(tag, packages.Keys, packageId, package);
+
+    var nuspec = NuspecOf(package);
+    var version = NuspecValue(nuspec, "version");
 
     if (IsTagBuild())
     {
