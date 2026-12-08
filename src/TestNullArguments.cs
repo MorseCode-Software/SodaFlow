@@ -12,6 +12,8 @@
 // The check does not look at these members:
 // - The members of a delegate type. The code that makes the delegate supplies its body.
 // - The constructors of an abstract type. Only a derived type can call them.
+// - The methods of a public interface that only types that are not visible implement. The check
+//   cannot get an instance of such a type.
 //
 // A parameter must not be null if all of these are true:
 // - Its type is a reference type.
