@@ -70,6 +70,56 @@ public static class StreamExtensionMethods
     public static IListener Listen<T>(this Stream<T> stream, Action<T> handler) => stream.ListenImpl(handler);
 
     /// <summary>
+    ///     Listens to a stream, and gives each value to the handler through the
+    ///     post function.
+    ///     The handler runs out of the transaction lock.
+    /// </summary>
+    /// <typeparam name="T">The type of the stream.</typeparam>
+    /// <param name="stream">The stream.</param>
+    /// <param name="post">
+    ///     Puts an action in a queue that runs it after this call, such as the
+    ///     <c>Post</c> of a dispatcher. It MUST NOT run the action and MUST NOT
+    ///     wait for it, because SodaFlow calls it in the transaction.
+    /// </param>
+    /// <param name="handler">The handler to run with each value.</param>
+    /// <returns>
+    ///     An <see cref="IListener" />. Keep it for as long as the handler must run.
+    ///     A call to its <see cref="IDisposable.Dispose" /> stops the listener.
+    /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="stream" />, <paramref name="post" />, or
+    ///     <paramref name="handler" /> is null.
+    /// </exception>
+    /// <remarks>
+    ///     <para>
+    ///         Use this method for a handler that waits for a different thread, such
+    ///         as a handler that must run on the UI thread. A handler of
+    ///         <see cref="Listen{T}(Stream{T},Action{T})" /> runs in the
+    ///         transaction, and the transaction holds a lock for the full process.
+    ///         A wait there causes a deadlock with each transaction that the other
+    ///         thread opens.
+    ///     </para>
+    ///     <para>
+    ///         SodaFlow calls <paramref name="post" /> in the transaction. Thus, the
+    ///         queue gets the values in the sequence of the transactions, also from
+    ///         different threads. Where the queue runs the action with no transaction
+    ///         open, the handler can send to a sink.
+    ///     </para>
+    ///     <para>
+    ///         After <see cref="IDisposable.Dispose" /> returns on the thread that
+    ///         runs the queue, the handler does not run again. A value in the queue
+    ///         at that time does not get to the handler.
+    ///     </para>
+    ///     <para>
+    ///         The listener keeps the stream and the graph behind it in memory, as
+    ///         <see cref="Listen{T}(Stream{T},Action{T})" /> does. Only the caller
+    ///         keeps the listener in memory.
+    ///     </para>
+    /// </remarks>
+    public static IListener ListenOn<T>(this Stream<T> stream, Action<Action> post, Action<T> handler) =>
+        PostedListener.ListenOnImpl(stream: stream, post: post, handler: handler);
+
+    /// <summary>
     ///     Handle the first event on this stream and then automatically unregister.
     /// </summary>
     /// <typeparam name="T">The type of the stream.</typeparam>
