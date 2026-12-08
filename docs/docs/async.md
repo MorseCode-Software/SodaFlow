@@ -419,15 +419,16 @@ The returned status is itself reactive, which makes progress reporting straightf
 is a `Cell<bool>`, and `Items` is a `Cell<AsyncItemsSnapshot<TInput>>` describing what is queued and
 running. A snapshot is an `IReadOnlyList<AsyncItem<TInput>>` wherever you need one, and a `foreach`
 over the snapshot type itself allocates nothing. Bind them directly to your UI. Disposing the status
-tears the pipeline down. With `cancelOnDispose`, that cancels what is in flight even when you
-dispose inside a transaction, and even if that transaction then fails: a disposal is not undone.
-Disposing from a listener callback is fine too; the cancel then happens straight after the
-transaction, before any other thread gets a turn, so another thread that finishes a running item
-cannot start a queued one after the disposal. Only when that transaction fails can another thread
-get in first. The tokens follow the same two steps as above, so the code that a disposal's
-cancellation runs is never inside your listener callback, and a callback on a token that throws does
-not make `Dispose` throw: the other items are still canceled, and the exception goes to
-`handleException`.
+tears the pipeline down and unlinks it from the source stream, so a later send of the source does no
+work in the pipeline and leaves `Items` and `IsRunning` as they are. With `cancelOnDispose`,
+disposing also cancels what is in flight even when you dispose inside a transaction, and even if
+that transaction then fails: a disposal is not undone. Disposing from a listener callback is fine
+too; the cancel then happens straight after the transaction, before any other thread gets a turn, so
+another thread that finishes a running item cannot start a queued one after the disposal. Only when
+that transaction fails can another thread get in first. The tokens follow the same two steps as
+above, so the code that a disposal's cancellation runs is never inside your listener callback, and a
+callback on a token that throws does not make `Dispose` throw: the other items are still canceled,
+and the exception goes to `handleException`.
 
 How much of the status you hold is your choice, and you make it by how many type parameters you
 keep. The declared return type is `AsyncMapStatus<TInput, TResult>`, which carries everything;

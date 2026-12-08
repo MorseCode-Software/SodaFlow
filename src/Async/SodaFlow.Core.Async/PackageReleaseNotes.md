@@ -1,3 +1,15 @@
+6.0.1
+
+Requires SodaFlow.Core 6.x.
+
+Fixed: after Dispose, each send of the source stream still did work in the pipeline. Items took a new snapshot with the
+same contents and IsRunning took its value again, at each send, and the listeners of each ran. Now the pipeline removes
+its link from the source stream when the transaction of the disposal ends, so a later send of the source costs what a
+send with no listener costs: 208 bytes, where it was 912, and more with a listener on Items or IsRunning. A send in the
+transaction of the disposal, after Dispose, and an Execute call after Dispose no longer give Items or IsRunning a new
+value either. The Execute task is still canceled. A live pipeline gives each send of its source one more step, which
+allocates 80 bytes.
+
 6.0.0
 
 Requires SodaFlow.Core 6.x, which ships in the same release.

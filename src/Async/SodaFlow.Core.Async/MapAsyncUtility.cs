@@ -512,7 +512,10 @@ public abstract class AsyncMapStatus : IDisposable
 
     /// <summary>
     ///     Stops this pipeline. The pipeline admits no more values from the source
-    ///     stream, and it does not queue them or start them. The cancelOnDispose
+    ///     stream, and it does not queue them or start them. When the transaction of
+    ///     the disposal ends, the pipeline removes its link from the source stream.
+    ///     Thus, a send of the source after that does no work in the pipeline, and
+    ///     IsRunning and Items get no new value from it. The cancelOnDispose
     ///     parameter of MapAsync, which is true by default, sets at the setup if a
     ///     disposal also cancels the tracked items. This method does not make that
     ///     selection, because this IDisposable.Dispose() has no parameter and is the
@@ -2717,6 +2720,12 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
 
     private readonly StreamSink<Exception> errors;
 
+    // The disposal sends a stream that never fires into this sink. The admissions read the source
+    // through a switch on the cell of this sink. Thus, after the disposal, the core removes the link
+    // from the source to this pipeline, and a send of the source does no work here. See Attach and
+    // SendTheDisposal.
+    private readonly StreamSink<Stream<TInput>> sourceSwitch = StreamInternal.CreateSinkImpl<Stream<TInput>>();
+
     // Gets each exception that has no caller and that the errors cannot receive. Report is the one
     // caller. See the handleException parameter of MapAsyncImpl.
     private readonly Action<Exception> handleException;
@@ -2989,12 +2998,19 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
                 // The pipeline tracks each admitted value from this moment. It adds the value with
                 // the Queued status, and then promotes it to Running for each ToStart that Admit
                 // returns. For the strategies in the library, that is usually the value itself.
-                // After a disposal this code does nothing permanently, because no code calls Admit
-                // again and thus no value goes to the queue or starts.
+                //
+                // After a disposal, this code calls no Admit, and gives no queue. Thus, no value
+                // goes to the queue or starts, and Items and IsRunning get no new value. The switch
+                // removes the source at the commit of the disposal. The test of `disposed` below
+                // stops each admission that comes before that commit, and each Execute call after
+                // the disposal.
+                Stream<TInput> admittedSource =
+                    this.sourceSwitch.HoldImpl(source).SwitchSImpl<TInput, Stream<TInput>>();
+
                 Stream<Entry[]> starts =
-                    source.MapImpl(static o => new Admission(value: o, completion: null))
+                    admittedSource.MapImpl(static o => new Admission(value: o, completion: null))
                         .OrElseImpl(this.executeRequests)
-                        .MapImpl(admission =>
+                        .ChooseInternal(admission =>
                         {
                             TransactionInternal transaction = TransactionInternal.CurrentTransaction();
 
@@ -3013,7 +3029,7 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
                                     CancelAtTheCommit(transaction: transaction, completion: admission.Completion);
                                 }
 
-                                return this.CurrentQueue(transaction: transaction, trackedCell: trackedCellLoop);
+                                return MaybeInternal<Entry[]>.None;
                             }
 
                             AsyncItemCancellationSource cancellation = new();
@@ -3074,12 +3090,13 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
                             // One edit: the add of `incoming`, and the promotion of each item that
                             // starts. The promotion applies to `admitted`, thus the promotion of
                             // `incoming` finds the entry that the add put there.
-                            return Apply(
-                                list: admitted,
-                                mutation: new Mutation(
-                                    remove: [],
-                                    promote: promote,
-                                    add: []));
+                            return MaybeInternal.Some(
+                                Apply(
+                                    list: admitted,
+                                    mutation: new Mutation(
+                                        remove: [],
+                                        promote: promote,
+                                        add: [])));
                         });
 
                 // Hold and not Accum. This class makes the queue itself, with Apply, and
@@ -3472,55 +3489,61 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
                     // No send waits for these listeners, thus they go now. A send here also throws
                     // in a callback, and this disposal is legal there.
                     self.RemoveListeners();
-
-                    return UnitInternal.Value;
                 }
 
-                // A send throws in a callback. Thus, the trigger goes in a posted action. The post runs
+                // A send throws in a callback. Thus, the sends go in a posted action. The post runs
                 // after the commit, while the transaction holds the lock. Thus, no transaction on a
                 // different thread can end a Running item before the cancel and promote a Queued item.
                 // A transaction that fails drops the post and calls its failure action. That action
-                // sends the trigger after the release of the lock, because after a failure the
-                // transaction cannot receive a send. Before, this trigger went after the release of the
-                // lock. A different thread that waited for the lock then started a Queued item after the
-                // disposal.
+                // sends after the release of the lock, because after a failure the transaction
+                // cannot receive a send.
                 if (transaction.InCallback > 0)
                 {
                     TransactionInternal.PostImpl(
-                        action: self.SendTheTrigger,
-                        onFailure: _ => self.SendTheTriggerAfterTheTransaction());
+                        action: self.SendTheDisposal,
+                        onFailure: _ => self.SendTheDisposalAfterTheTransaction());
 
                     return UnitInternal.Value;
                 }
 
-                // A transaction that fails discards the send below, but the pipeline stays
-                // disposed. Thus, the discard sends the trigger again after that transaction.
-                // Where the listener ran before the failure, it is gone, and no code gets that
+                // A transaction that fails discards the sends below, but the pipeline stays
+                // disposed. Thus, the discard sends them again after that transaction. Where the
+                // listener of the trigger ran before the failure, it is gone, and no code gets that
                 // send.
                 transaction.Last(
                     commit: static () =>
                     {
                     },
-                    discard: self.SendTheTriggerAfterTheTransaction);
+                    discard: self.SendTheDisposalAfterTheTransaction);
 
-                self.disposeCancelTrigger.SendImpl(UnitInternal.Value);
+                self.SendTheDisposal();
 
                 return UnitInternal.Value;
             },
             state: this);
 
-    // After the release, no transaction is open. Thus, the trigger opens a transaction of its own,
+    // After the release, no transaction is open. Thus, the sends open a transaction of their own,
     // and ApplyInNewTransaction throws where one is open.
-    private void SendTheTriggerAfterTheTransaction() =>
-        TransactionInternal.AfterReleaseImpl(this.SendTheTriggerInNewTransaction);
+    private void SendTheDisposalAfterTheTransaction() =>
+        TransactionInternal.AfterReleaseImpl(this.SendTheDisposalInNewTransaction);
 
-    private void SendTheTrigger() => this.disposeCancelTrigger.SendImpl(UnitInternal.Value);
+    // The switch removes the link from the source at the commit. The trigger cancels the tracked
+    // items, and goes only where cancelOnDispose is true.
+    private void SendTheDisposal()
+    {
+        this.sourceSwitch.SendImpl(StreamInternal.NeverImpl<TInput>());
 
-    private void SendTheTriggerInNewTransaction() =>
+        if (this.cancelOnDispose)
+        {
+            this.disposeCancelTrigger.SendImpl(UnitInternal.Value);
+        }
+    }
+
+    private void SendTheDisposalInNewTransaction() =>
         TransactionInternal.ApplyInNewTransaction(
             code: static (_, self) =>
             {
-                self.SendTheTrigger();
+                self.SendTheDisposal();
 
                 return UnitInternal.Value;
             },
