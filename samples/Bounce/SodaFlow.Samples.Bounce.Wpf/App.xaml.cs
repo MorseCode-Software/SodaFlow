@@ -32,6 +32,8 @@ namespace SodaFlow.Samples.Bounce.Wpf;
 // ReSharper disable once InheritdocConsiderUsage
 internal sealed partial class App
 {
+    private SecondsTimerSystem? timers;
+
     private IBounceViewModel? viewModel;
 
     /// <inheritdoc />
@@ -40,13 +42,13 @@ internal sealed partial class App
         base.OnStartup(e);
 
         // The clock belongs to the startup and not to the view model. The timer system keeps a thread
-        // while the process runs, thus one timer system serves the full sample.
-        SecondsTimerSystem timers = new(handleException: static ex => Trace.WriteLine(ex));
+        // until the startup disposes it at exit, thus one timer system serves the full sample.
+        this.timers = new SecondsTimerSystem(handleException: static ex => Trace.WriteLine(ex));
 
         this.viewModel =
             BounceViewModel.Create(
                 bindableFactory: new BindableFactory(SynchronizationContextBindingScheduler.Capture()),
-                timers: timers);
+                timers: this.timers);
 
         MainWindow window = new() { DataContext = this.viewModel };
 
@@ -58,11 +60,13 @@ internal sealed partial class App
     ///     Only the bindable properties use this. The balls do not use it, because
     ///     they are behaviors and no code subscribes to a behavior. The code that
     ///     built the view model releases it, and that is the sample and not the
-    ///     window.
+    ///     window. The timer system stops its thread last, after no bindable can
+    ///     read the time.
     /// </remarks>
     protected override void OnExit(ExitEventArgs e)
     {
         this.viewModel?.Dispose();
+        this.timers?.Dispose();
 
         base.OnExit(e);
     }

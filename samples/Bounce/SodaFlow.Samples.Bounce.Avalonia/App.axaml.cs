@@ -36,7 +36,7 @@ internal sealed class App : Application
         if (this.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
             // The clock belongs to the startup and not to the view model. The timer system keeps a thread
-            // while the process runs, thus one timer system serves the full sample.
+            // until the startup disposes it at exit, thus one timer system serves the full sample.
             SecondsTimerSystem timers = new(handleException: static ex => Trace.WriteLine(ex));
 
             IBounceViewModel viewModel =
@@ -51,8 +51,13 @@ internal sealed class App : Application
 
             // Only the bindable properties use this. The balls do not use it, because they are
             // behaviors and no code subscribes to a behavior. The code that built the view model
-            // releases it, and that is the sample and not the window.
-            desktop.Exit += (_, _) => viewModel.Dispose();
+            // releases it, and that is the sample and not the window. The timer system stops its
+            // thread last, after no bindable can read the time.
+            desktop.Exit += (_, _) =>
+            {
+                viewModel.Dispose();
+                timers.Dispose();
+            };
         }
 
         base.OnFrameworkInitializationCompleted();

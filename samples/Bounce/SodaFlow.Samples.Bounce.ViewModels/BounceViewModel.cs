@@ -18,10 +18,12 @@ namespace SodaFlow.Samples.Bounce.ViewModels;
 ///         There is one timer system for the full sample. It is the source of
 ///         <see cref="ITimerSystem{T}.Time" />, and the position of each ball is a
 ///         function of that time. It holds a background thread that fires the
-///         alarms of the bounces. That thread runs while the process runs. For
-///         that cause there is one timer system, and not one timer system for each
-///         scene. The startup of each head makes it and gives it to
-///         <see cref="Create" />, thus the view model does not make a clock.
+///         alarms of the bounces. That thread runs until the code that made the
+///         timer system disposes it. For that cause there is one timer system, and
+///         not one timer system for each scene. The startup of each head makes it,
+///         gives it to <see cref="Create" />, and disposes it after the view model
+///         at exit. Thus, the view model does not make a clock and does not dispose
+///         one.
 ///     </para>
 ///     <para>
 ///         The heads give a <see cref="SecondsTimerSystem" />. It measures the
