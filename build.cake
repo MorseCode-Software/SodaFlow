@@ -1017,39 +1017,93 @@ List<FilePath> ProjectReferencesOf(FilePath project) =>
             System.IO.Path.Combine(project.GetDirectory().FullPath, include.Replace('\\', '/')))))
         .ToList();
 
-// The last tag of a package: the highest version with its prefix, of the tags in the history of this
-// commit. MinVer reads only a SemVer 2.0.0 version from a tag, thus a tag with a different version does
-// not count.
-//
-// With MinVerIgnoreHeight, MinVer gives the package the highest version of the nearest tags: it goes
-// back from this commit and stops at the first tag on each path. That is the highest tag of the history
-// while no version is on an ancestor of a lower version, which is true for each tag of this repository.
-// If the tag of a lower version comes after the tag of a higher one, MinVer gives the lower one and this
-// function gives the higher one. The check then compares the package with a tag that the build does not
-// use.
-//
-// The order is that of CompareSemVer, and not that of git. With --sort=-v:refname, git puts
-// 4.1.0-rc.1 before 4.1.0, and the check then compares a package with its release candidate.
-string LastTag(string prefix)
+// The lines that a git command writes. It throws when git ends with a code that is not in exitCodes.
+List<string> GitLines(ProcessArgumentBuilder arguments, int[] exitCodes)
 {
     var exitCode = StartProcess(
         "git",
-        new ProcessSettings
-        {
-            Arguments = new ProcessArgumentBuilder()
-                .Append("tag").Append("--merged").Append("HEAD")
-                .Append("--list").AppendQuoted(prefix + "*"),
-            RedirectStandardOutput = true,
-        },
-        out var tags);
+        new ProcessSettings { Arguments = arguments, RedirectStandardOutput = true },
+        out var lines);
 
-    if (exitCode != 0)
+    if (!exitCodes.Contains(exitCode))
     {
-        throw new Exception($"git tag failed with exit code {exitCode}.");
+        throw new Exception($"git {arguments.Render()} failed with exit code {exitCode}.");
     }
 
-    return tags
-        .Where(tag => IsTagOf(tag, prefix) && IsSemVer(tag.Substring(prefix.Length)))
+    return lines.ToList();
+}
+
+// The last tag of a package: the tag that MinVer takes the version of the package from at this commit.
+//
+// This function goes through the history as MinVer 8.0.0 does in Versioner.GetCandidates. It goes back
+// from this commit through each parent, and stops on each path at the first commit that has a tag of the
+// package. The last tag is the highest version of the tags on those commits. It is not always the highest
+// tag of the history. If each path gets to the tag of a lower version before the tag of a higher one,
+// MinVer gives the lower version to the package, and this function gives that tag. A different result
+// here makes the check compare the package with a tag that the build does not use.
+//
+// A tag of the package is one that MinVer reads as such: the prefix, and then a SemVer 2.0.0 version.
+// MinVer ignores the case of the letters in the prefix.
+//
+// The order is that of CompareSemVer, and not that of git. With --sort=-v:refname, git puts
+// 4.1.0-rc.1 before 4.1.0, and the check then compares a package with its release candidate. For two
+// tags with the same version, MinVer takes the one that it finds first, and OrderByDescending keeps
+// that order.
+string LastTag(string prefix)
+{
+    static string TagOf(string reference)
+    {
+        var tag = reference.Substring("refs/tags/".Length);
+        return tag.EndsWith("^{}", StringComparison.Ordinal) ? tag.Substring(0, tag.Length - "^{}".Length) : tag;
+    }
+
+    // Each line is a commit and then its parents. The first line is this commit.
+    var history = GitLines(
+            new ProcessArgumentBuilder().Append("rev-list").Append("--parents").Append("HEAD"),
+            exitCodes: new[] { 0 })
+        .Select(line => line.Split(' '))
+        .ToList();
+    var parentsOf = history.ToDictionary(shas => shas[0], shas => shas.Skip(1).ToList(), StringComparer.Ordinal);
+
+    // Each line is an object and then a tag that names it. An annotated tag has two lines. The first line
+    // has the tag object, which is not in the history. The second line has the commit, and ^{} after the
+    // tag. git show-ref ends with 1 when the repository has no tag.
+    var tagsOf = GitLines(
+            new ProcessArgumentBuilder().Append("show-ref").Append("--tags").Append("--dereference"),
+            exitCodes: new[] { 0, 1 })
+        .Select(line => line.Split(' '))
+        .Select(fields => (Sha: fields[0], Tag: TagOf(fields[1])))
+        .Where(pair =>
+            pair.Tag.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
+            && IsSemVer(pair.Tag.Substring(prefix.Length)))
+        .ToLookup(pair => pair.Sha, pair => pair.Tag, StringComparer.Ordinal);
+
+    var nearest = new List<string>();
+    var visited = new HashSet<string>(StringComparer.Ordinal);
+    var next = new Stack<string>();
+    next.Push(history[0][0]);
+    while (next.Count > 0)
+    {
+        var commit = next.Pop();
+        if (!visited.Add(commit))
+        {
+            continue;
+        }
+
+        if (tagsOf.Contains(commit))
+        {
+            nearest.AddRange(tagsOf[commit]);
+            continue;
+        }
+
+        // The stack gives the first parent first, which is the order of MinVer.
+        foreach (var parent in Enumerable.Reverse(parentsOf[commit]))
+        {
+            next.Push(parent);
+        }
+    }
+
+    return nearest
         .OrderByDescending(tag => tag.Substring(prefix.Length), Comparer<string>.Create(CompareSemVer))
         .FirstOrDefault();
 }
