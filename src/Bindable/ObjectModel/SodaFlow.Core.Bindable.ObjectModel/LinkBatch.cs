@@ -156,7 +156,7 @@ internal static partial class BindableCoreExtensionMethods
             {
                 // A start hook can throw before the batch took its links. Nothing then posts them
                 // again, thus this takes them here.
-                if (taken.All.Count == 0)
+                if (taken.All.IsEmpty)
                 {
                     this.TakeWaiting(taken);
                 }
@@ -173,9 +173,9 @@ internal static partial class BindableCoreExtensionMethods
                 return;
             }
 
-            if (taken.Linked is { } linked)
+            if (!taken.Linked.IsEmpty)
             {
-                Announce(linked);
+                Announce(taken.Linked);
             }
         }
 
@@ -188,7 +188,7 @@ internal static partial class BindableCoreExtensionMethods
             {
                 if (link.SyncInTransaction())
                 {
-                    (taken.Linked ??= new LinkList()).Add(link);
+                    taken.Linked.Add(link);
                 }
             }
 
@@ -228,12 +228,9 @@ internal static partial class BindableCoreExtensionMethods
         // out. A start hook that threw one time is an example.
         private static void SyncEachAlone(Taken taken, Exception failure)
         {
-            if (taken.Linked is { } linked)
+            foreach (IBatchedLink link in taken.Linked)
             {
-                foreach (IBatchedLink link in linked)
-                {
-                    link.DropListener();
-                }
+                link.DropListener();
             }
 
             List<ExceptionDispatchInfo>? failures = null;
@@ -265,7 +262,7 @@ internal static partial class BindableCoreExtensionMethods
 
         // Raises the event of each link that differs. A throw from one handler does not stop the
         // links after it.
-        private static void Announce(LinkList linked)
+        private static void Announce(in LinkList linked)
         {
             List<ExceptionDispatchInfo>? failures = null;
 
@@ -303,9 +300,10 @@ internal static partial class BindableCoreExtensionMethods
         // The links of one run. The catch reads them after a throw from the transaction.
         private sealed class Taken
         {
-            internal LinkList All { get; } = new();
+            // These are fields and not properties, because an add changes the list in place.
+            internal LinkList All;
 
-            internal LinkList? Linked { get; set; }
+            internal LinkList Linked;
         }
 
         // The links of one run, in the sequence of their adds. A list doubles into a new array and
@@ -314,83 +312,95 @@ internal static partial class BindableCoreExtensionMethods
         // a new one. An array doubles from 4 entries to 1,024 and then stays at 1,024, far below the
         // large object heap. The chain of the links cannot hold a run, because a handler of Announce
         // can run a batch in a nested message loop. That batch can take the same link.
-        private sealed class LinkList
+        //
+        // This is a struct in Taken. Thus, a run of up to 4 links allocates one array for each list
+        // and no other object.
+        private struct LinkList
         {
-            private const int LargestBlock = 1024;
+            private const int LargestArray = 1024;
 
-            private Block? first;
+            // The arrays that are full, in sequence. Only a run of more than 4 links makes this.
+            private List<IBatchedLink[]>? full;
 
-            private Block? last;
+            // The array that the next add fills.
+            private IBatchedLink[]? current;
 
-            internal int Count { get; private set; }
+            private int currentCount;
+
+            internal readonly bool IsEmpty => this.current == null;
 
             internal void Add(IBatchedLink link)
             {
-                Block? block = this.last;
-
-                if (block == null || block.Count == block.Links.Length)
+                if (this.current == null)
                 {
-                    Block added = new(block == null ? 4 : Math.Min(val1: block.Links.Length * 2, val2: LargestBlock));
-
-                    if (block == null)
-                    {
-                        this.first = added;
-                    }
-                    else
-                    {
-                        block.Next = added;
-                    }
-
-                    this.last = block = added;
+                    this.current = new IBatchedLink[4];
+                }
+                else if (this.currentCount == this.current.Length)
+                {
+                    (this.full ??= []).Add(this.current);
+                    this.current = new IBatchedLink[Math.Min(val1: this.current.Length * 2, val2: LargestArray)];
+                    this.currentCount = 0;
                 }
 
-                block.Links[block.Count++] = link;
-                this.Count++;
+                this.current[this.currentCount++] = link;
             }
 
-            // An empty list has no block, thus its enumeration starts at an empty block.
-            public Enumerator GetEnumerator() => new(this.first ?? Block.Empty);
+            public readonly Enumerator GetEnumerator() =>
+                new(full: this.full, last: this.current ?? [], lastCount: this.currentCount);
 
-            internal struct Enumerator(in Block first)
+            // Reads the full arrays, and then the array that the adds fill.
+            internal struct Enumerator(in List<IBatchedLink[]>? full, in IBatchedLink[] last, in int lastCount)
             {
-                private Block block = first;
+                private readonly List<IBatchedLink[]>? full = full;
+
+                private readonly IBatchedLink[] last = last;
+
+                private readonly int lastCount = lastCount;
+
+                private IBatchedLink[] array = full is { Count: > 0 } ? full[0] : last;
+
+                private int count = full is { Count: > 0 } ? full[0].Length : lastCount;
+
+                // The position of array in full. At full.Count, array is last.
+                private int arrayIndex;
 
                 private int index = -1;
 
-                public readonly IBatchedLink Current => this.block.Links[this.index];
+                public readonly IBatchedLink Current => this.array[this.index];
 
                 public bool MoveNext()
                 {
                     while (true)
                     {
-                        if (++this.index < this.block.Count)
+                        if (++this.index < this.count)
                         {
                             return true;
                         }
 
-                        // The enumeration stays at the last block, past its last link.
-                        if (this.block.Next is not { } next)
+                        // The enumeration stays at the last array, past its last link.
+                        if (this.full == null || this.arrayIndex >= this.full.Count)
                         {
-                            this.index = this.block.Count;
+                            this.index = this.count;
 
                             return false;
                         }
 
-                        this.block = next;
+                        this.arrayIndex++;
+
+                        if (this.arrayIndex < this.full.Count)
+                        {
+                            this.array = this.full[this.arrayIndex];
+                            this.count = this.array.Length;
+                        }
+                        else
+                        {
+                            this.array = this.last;
+                            this.count = this.lastCount;
+                        }
+
                         this.index = -1;
                     }
                 }
-            }
-
-            internal sealed class Block(in int size)
-            {
-                internal static readonly Block Empty = new(0);
-
-                internal IBatchedLink[] Links { get; } = new IBatchedLink[size];
-
-                internal int Count { get; set; }
-
-                internal Block? Next { get; set; }
             }
         }
     }
