@@ -69,6 +69,9 @@ public static class MaybeMonad
     ///     The <see cref="Maybe{TResult}" /> which results from transforming
     ///     <paramref name="value" /> using <paramref name="transformation" />.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="transformation" /> is null.
+    /// </exception>
     /// <remarks>
     ///     See <see cref="Maybe{T}.Match{TState,TResult}(TState,Func{TState,T,TResult},Func{TState,TResult})" />
     ///     for the purpose of the state.
@@ -76,8 +79,12 @@ public static class MaybeMonad
     public static Maybe<TResult> Bind<T, TState, TResult>(
         this Maybe<T> value,
         TState state,
-        [InstantHandle] Func<TState, T, Maybe<TResult>> transformation) =>
-        value.TryGetValue(out T v) ? transformation(arg1: state, arg2: v) : Maybe<TResult>.None;
+        [InstantHandle] Func<TState, T, Maybe<TResult>> transformation)
+    {
+        ThrowHelper.ThrowIfNull(argument: transformation, paramName: nameof(transformation));
+
+        return value.TryGetValue(out T v) ? transformation(arg1: state, arg2: v) : Maybe<TResult>.None;
+    }
 
     /// <summary>
     ///     The return method for the <see cref="Maybe{T}" /> monad, which encapsulates
@@ -251,6 +258,9 @@ public static class MaybeMonad
     ///     <paramref name="predicate" />, and a <see cref="Maybe{T}" /> containing no
     ///     value otherwise.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="predicate" /> is null.
+    /// </exception>
     /// <remarks>
     ///     <paramref name="predicate" /> is run only when there is a value.
     ///     See <see cref="Maybe{T}.Match{TState,TResult}(TState,Func{TState,T,TResult},Func{TState,TResult})" />
@@ -259,8 +269,12 @@ public static class MaybeMonad
     public static Maybe<T> Where<T, TState>(
         this Maybe<T> value,
         TState state,
-        [InstantHandle] Func<TState, T, bool> predicate) =>
-        value.TryGetValue(out T v) && predicate(arg1: state, arg2: v) ? value : Maybe<T>.None;
+        [InstantHandle] Func<TState, T, bool> predicate)
+    {
+        ThrowHelper.ThrowIfNull(argument: predicate, paramName: nameof(predicate));
+
+        return value.TryGetValue(out T v) && predicate(arg1: state, arg2: v) ? value : Maybe<T>.None;
+    }
 
     #endregion
 }

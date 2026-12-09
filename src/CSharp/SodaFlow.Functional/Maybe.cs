@@ -126,6 +126,9 @@ public static class Maybe
     ///     <paramref name="valueFactory" /> if <paramref name="condition" /> is
     ///     <see langword="true" />, and one containing no value otherwise.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="valueFactory" /> is null.
+    /// </exception>
     /// <remarks>
     ///     <paramref name="valueFactory" /> runs only when
     ///     <paramref name="condition" /> holds. See
@@ -136,8 +139,12 @@ public static class Maybe
     public static Maybe<T> SomeIf<TState, T>(
         bool condition,
         TState state,
-        [InstantHandle] Func<TState, T> valueFactory) =>
-        condition ? Some(valueFactory(state)) : None;
+        [InstantHandle] Func<TState, T> valueFactory)
+    {
+        ThrowHelper.ThrowIfNull(argument: valueFactory, paramName: nameof(valueFactory));
+
+        return condition ? Some(valueFactory(state)) : None;
+    }
 
     /// <summary>
     ///     Creates a <see cref="Maybe{T}" /> containing the given reference, unless it

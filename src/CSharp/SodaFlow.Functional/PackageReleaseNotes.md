@@ -11,9 +11,10 @@ Lift, and ToFunc of a Lazy or a function, which kept the null in the result, the
 which put the failure in the task that they returned, and TryParseGuidExact and TryParseDateTimeExact with a null
 format, which gave no value. Each public member now throws ArgumentNullException at the call when a reference argument
 that must not be null is null, and the exception names that argument. This is also true of a call through IMaybe or one
-of IEitherOfTwo through IEitherOfEight. A member that threw NullReferenceException when it called the null function
-throws ArgumentNullException instead. AllSomeOrNone threw ArgumentNullException that named selector, from LINQ. Code
-that gives no null argument runs as before.
+of IEitherOfTwo through IEitherOfEight. The overloads with a state that this release adds check their arguments in the
+same way. A member that threw NullReferenceException when it called the null function throws ArgumentNullException
+instead. AllSomeOrNone threw ArgumentNullException that named selector, from LINQ. Code that gives no null argument runs
+as before.
 
 Changed: the provider of each TryParse member of StringExtensionMethods can be null, as in .NET, and null reads with the
 current culture. Before, its annotation did not permit null, though a null provider worked.

@@ -979,14 +979,20 @@ public readonly struct Either<T1, T2> : IEitherOfTwo, IEquatable<Either<T1, T2>>
     ///     result of <paramref name="f" /> if this held the first case, and otherwise
     ///     the same case and value as this.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="f" /> is null.
+    /// </exception>
     /// <remarks>
     ///     This calls <paramref name="f" /> only when this holds the first case.
     ///     See <see cref="Match{TState,T}" /> for the purpose of the state.
     /// </remarks>
     public Either<T, T2> MapFirst<TState, T>(
         TState state,
-        [InstantHandle] Func<TState, T1, T> f) =>
-        this.valueType switch
+        [InstantHandle] Func<TState, T1, T> f)
+    {
+        ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
+
+        return this.valueType switch
         {
             // ReSharper disable NullableWarningSuppressionIsUsed
             1 => Either<T, T2>.First(f(arg1: state, arg2: this.value1!)),
@@ -994,6 +1000,7 @@ public readonly struct Either<T1, T2> : IEitherOfTwo, IEquatable<Either<T1, T2>>
             // ReSharper restore NullableWarningSuppressionIsUsed
             _ => throw Either.NoCase()
         };
+    }
 
     /// <summary>
     ///     Transforms the value if this holds the second case, and passes each other
@@ -1041,14 +1048,20 @@ public readonly struct Either<T1, T2> : IEitherOfTwo, IEquatable<Either<T1, T2>>
     ///     the result of <paramref name="f" /> if this held the second case, and
     ///     otherwise the same case and value as this.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="f" /> is null.
+    /// </exception>
     /// <remarks>
     ///     This calls <paramref name="f" /> only when this holds the second case.
     ///     See <see cref="Match{TState,T}" /> for the purpose of the state.
     /// </remarks>
     public Either<T1, T> MapSecond<TState, T>(
         TState state,
-        [InstantHandle] Func<TState, T2, T> f) =>
-        this.valueType switch
+        [InstantHandle] Func<TState, T2, T> f)
+    {
+        ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
+
+        return this.valueType switch
         {
             // ReSharper disable NullableWarningSuppressionIsUsed
             1 => Either<T1, T>.First(this.value1!),
@@ -1056,6 +1069,7 @@ public readonly struct Either<T1, T2> : IEitherOfTwo, IEquatable<Either<T1, T2>>
             // ReSharper restore NullableWarningSuppressionIsUsed
             _ => throw Either.NoCase()
         };
+    }
 
     /// <summary>
     ///     Exchanges the two cases. The first case becomes the second, and the second
@@ -1711,14 +1725,20 @@ public readonly struct Either<T1, T2, T3> : IEitherOfThree, IEquatable<Either<T1
     ///     result of <paramref name="f" /> if this held the first case, and otherwise
     ///     the same case and value as this.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="f" /> is null.
+    /// </exception>
     /// <remarks>
     ///     This calls <paramref name="f" /> only when this holds the first case.
     ///     See <see cref="Match{TState,T}" /> for the purpose of the state.
     /// </remarks>
     public Either<T, T2, T3> MapFirst<TState, T>(
         TState state,
-        [InstantHandle] Func<TState, T1, T> f) =>
-        this.valueType switch
+        [InstantHandle] Func<TState, T1, T> f)
+    {
+        ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
+
+        return this.valueType switch
         {
             // ReSharper disable NullableWarningSuppressionIsUsed
             1 => Either<T, T2, T3>.First(f(arg1: state, arg2: this.value1!)),
@@ -1727,6 +1747,7 @@ public readonly struct Either<T1, T2, T3> : IEitherOfThree, IEquatable<Either<T1
             // ReSharper restore NullableWarningSuppressionIsUsed
             _ => throw Either.NoCase()
         };
+    }
 
     /// <summary>
     ///     Transforms the value if this holds the second case, and passes each other
@@ -1775,14 +1796,20 @@ public readonly struct Either<T1, T2, T3> : IEitherOfThree, IEquatable<Either<T1
     ///     the result of <paramref name="f" /> if this held the second case, and
     ///     otherwise the same case and value as this.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="f" /> is null.
+    /// </exception>
     /// <remarks>
     ///     This calls <paramref name="f" /> only when this holds the second case.
     ///     See <see cref="Match{TState,T}" /> for the purpose of the state.
     /// </remarks>
     public Either<T1, T, T3> MapSecond<TState, T>(
         TState state,
-        [InstantHandle] Func<TState, T2, T> f) =>
-        this.valueType switch
+        [InstantHandle] Func<TState, T2, T> f)
+    {
+        ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
+
+        return this.valueType switch
         {
             // ReSharper disable NullableWarningSuppressionIsUsed
             1 => Either<T1, T, T3>.First(this.value1!),
@@ -1791,6 +1818,7 @@ public readonly struct Either<T1, T2, T3> : IEitherOfThree, IEquatable<Either<T1
             // ReSharper restore NullableWarningSuppressionIsUsed
             _ => throw Either.NoCase()
         };
+    }
 
     /// <summary>
     ///     Transforms the value if this holds the third case, and passes each other
@@ -1839,14 +1867,20 @@ public readonly struct Either<T1, T2, T3> : IEitherOfThree, IEquatable<Either<T1
     ///     result of <paramref name="f" /> if this held the third case, and otherwise
     ///     the same case and value as this.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="f" /> is null.
+    /// </exception>
     /// <remarks>
     ///     This calls <paramref name="f" /> only when this holds the third case.
     ///     See <see cref="Match{TState,T}" /> for the purpose of the state.
     /// </remarks>
     public Either<T1, T2, T> MapThird<TState, T>(
         TState state,
-        [InstantHandle] Func<TState, T3, T> f) =>
-        this.valueType switch
+        [InstantHandle] Func<TState, T3, T> f)
+    {
+        ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
+
+        return this.valueType switch
         {
             // ReSharper disable NullableWarningSuppressionIsUsed
             1 => Either<T1, T2, T>.First(this.value1!),
@@ -1855,6 +1889,7 @@ public readonly struct Either<T1, T2, T3> : IEitherOfThree, IEquatable<Either<T1
             // ReSharper restore NullableWarningSuppressionIsUsed
             _ => throw Either.NoCase()
         };
+    }
 
     /// <summary>
     ///     Gets the held value if this holds the first case.
@@ -2614,14 +2649,20 @@ public readonly struct Either<T1, T2, T3, T4> : IEitherOfFour, IEquatable<Either
     ///     result of <paramref name="f" /> if this held the first case, and otherwise
     ///     the same case and value as this.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="f" /> is null.
+    /// </exception>
     /// <remarks>
     ///     This calls <paramref name="f" /> only when this holds the first case.
     ///     See <see cref="Match{TState,T}" /> for the purpose of the state.
     /// </remarks>
     public Either<T, T2, T3, T4> MapFirst<TState, T>(
         TState state,
-        [InstantHandle] Func<TState, T1, T> f) =>
-        this.valueType switch
+        [InstantHandle] Func<TState, T1, T> f)
+    {
+        ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
+
+        return this.valueType switch
         {
             // ReSharper disable NullableWarningSuppressionIsUsed
             1 => Either<T, T2, T3, T4>.First(f(arg1: state, arg2: this.value1!)),
@@ -2631,6 +2672,7 @@ public readonly struct Either<T1, T2, T3, T4> : IEitherOfFour, IEquatable<Either
             // ReSharper restore NullableWarningSuppressionIsUsed
             _ => throw Either.NoCase()
         };
+    }
 
     /// <summary>
     ///     Transforms the value if this holds the second case, and passes each other
@@ -2680,14 +2722,20 @@ public readonly struct Either<T1, T2, T3, T4> : IEitherOfFour, IEquatable<Either
     ///     the result of <paramref name="f" /> if this held the second case, and
     ///     otherwise the same case and value as this.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="f" /> is null.
+    /// </exception>
     /// <remarks>
     ///     This calls <paramref name="f" /> only when this holds the second case.
     ///     See <see cref="Match{TState,T}" /> for the purpose of the state.
     /// </remarks>
     public Either<T1, T, T3, T4> MapSecond<TState, T>(
         TState state,
-        [InstantHandle] Func<TState, T2, T> f) =>
-        this.valueType switch
+        [InstantHandle] Func<TState, T2, T> f)
+    {
+        ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
+
+        return this.valueType switch
         {
             // ReSharper disable NullableWarningSuppressionIsUsed
             1 => Either<T1, T, T3, T4>.First(this.value1!),
@@ -2697,6 +2745,7 @@ public readonly struct Either<T1, T2, T3, T4> : IEitherOfFour, IEquatable<Either
             // ReSharper restore NullableWarningSuppressionIsUsed
             _ => throw Either.NoCase()
         };
+    }
 
     /// <summary>
     ///     Transforms the value if this holds the third case, and passes each other
@@ -2746,14 +2795,20 @@ public readonly struct Either<T1, T2, T3, T4> : IEitherOfFour, IEquatable<Either
     ///     result of <paramref name="f" /> if this held the third case, and otherwise
     ///     the same case and value as this.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="f" /> is null.
+    /// </exception>
     /// <remarks>
     ///     This calls <paramref name="f" /> only when this holds the third case.
     ///     See <see cref="Match{TState,T}" /> for the purpose of the state.
     /// </remarks>
     public Either<T1, T2, T, T4> MapThird<TState, T>(
         TState state,
-        [InstantHandle] Func<TState, T3, T> f) =>
-        this.valueType switch
+        [InstantHandle] Func<TState, T3, T> f)
+    {
+        ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
+
+        return this.valueType switch
         {
             // ReSharper disable NullableWarningSuppressionIsUsed
             1 => Either<T1, T2, T, T4>.First(this.value1!),
@@ -2763,6 +2818,7 @@ public readonly struct Either<T1, T2, T3, T4> : IEitherOfFour, IEquatable<Either
             // ReSharper restore NullableWarningSuppressionIsUsed
             _ => throw Either.NoCase()
         };
+    }
 
     /// <summary>
     ///     Transforms the value if this holds the fourth case, and passes each other
@@ -2812,14 +2868,20 @@ public readonly struct Either<T1, T2, T3, T4> : IEitherOfFour, IEquatable<Either
     ///     the result of <paramref name="f" /> if this held the fourth case, and
     ///     otherwise the same case and value as this.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="f" /> is null.
+    /// </exception>
     /// <remarks>
     ///     This calls <paramref name="f" /> only when this holds the fourth case.
     ///     See <see cref="Match{TState,T}" /> for the purpose of the state.
     /// </remarks>
     public Either<T1, T2, T3, T> MapFourth<TState, T>(
         TState state,
-        [InstantHandle] Func<TState, T4, T> f) =>
-        this.valueType switch
+        [InstantHandle] Func<TState, T4, T> f)
+    {
+        ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
+
+        return this.valueType switch
         {
             // ReSharper disable NullableWarningSuppressionIsUsed
             1 => Either<T1, T2, T3, T>.First(this.value1!),
@@ -2829,6 +2891,7 @@ public readonly struct Either<T1, T2, T3, T4> : IEitherOfFour, IEquatable<Either
             // ReSharper restore NullableWarningSuppressionIsUsed
             _ => throw Either.NoCase()
         };
+    }
 
     /// <summary>
     ///     Gets the held value if this holds the first case.
@@ -3773,14 +3836,20 @@ public readonly struct Either<T1, T2, T3, T4, T5> : IEitherOfFive, IEquatable<Ei
     ///     result of <paramref name="f" /> if this held the first case, and otherwise
     ///     the same case and value as this.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="f" /> is null.
+    /// </exception>
     /// <remarks>
     ///     This calls <paramref name="f" /> only when this holds the first case.
     ///     See <see cref="Match{TState,T}" /> for the purpose of the state.
     /// </remarks>
     public Either<T, T2, T3, T4, T5> MapFirst<TState, T>(
         TState state,
-        [InstantHandle] Func<TState, T1, T> f) =>
-        this.valueType switch
+        [InstantHandle] Func<TState, T1, T> f)
+    {
+        ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
+
+        return this.valueType switch
         {
             // ReSharper disable NullableWarningSuppressionIsUsed
             1 => Either<T, T2, T3, T4, T5>.First(f(arg1: state, arg2: this.value1!)),
@@ -3791,6 +3860,7 @@ public readonly struct Either<T1, T2, T3, T4, T5> : IEitherOfFive, IEquatable<Ei
             // ReSharper restore NullableWarningSuppressionIsUsed
             _ => throw Either.NoCase()
         };
+    }
 
     /// <summary>
     ///     Transforms the value if this holds the second case, and passes each other
@@ -3841,14 +3911,20 @@ public readonly struct Either<T1, T2, T3, T4, T5> : IEitherOfFive, IEquatable<Ei
     ///     the result of <paramref name="f" /> if this held the second case, and
     ///     otherwise the same case and value as this.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="f" /> is null.
+    /// </exception>
     /// <remarks>
     ///     This calls <paramref name="f" /> only when this holds the second case.
     ///     See <see cref="Match{TState,T}" /> for the purpose of the state.
     /// </remarks>
     public Either<T1, T, T3, T4, T5> MapSecond<TState, T>(
         TState state,
-        [InstantHandle] Func<TState, T2, T> f) =>
-        this.valueType switch
+        [InstantHandle] Func<TState, T2, T> f)
+    {
+        ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
+
+        return this.valueType switch
         {
             // ReSharper disable NullableWarningSuppressionIsUsed
             1 => Either<T1, T, T3, T4, T5>.First(this.value1!),
@@ -3859,6 +3935,7 @@ public readonly struct Either<T1, T2, T3, T4, T5> : IEitherOfFive, IEquatable<Ei
             // ReSharper restore NullableWarningSuppressionIsUsed
             _ => throw Either.NoCase()
         };
+    }
 
     /// <summary>
     ///     Transforms the value if this holds the third case, and passes each other
@@ -3909,14 +3986,20 @@ public readonly struct Either<T1, T2, T3, T4, T5> : IEitherOfFive, IEquatable<Ei
     ///     result of <paramref name="f" /> if this held the third case, and otherwise
     ///     the same case and value as this.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="f" /> is null.
+    /// </exception>
     /// <remarks>
     ///     This calls <paramref name="f" /> only when this holds the third case.
     ///     See <see cref="Match{TState,T}" /> for the purpose of the state.
     /// </remarks>
     public Either<T1, T2, T, T4, T5> MapThird<TState, T>(
         TState state,
-        [InstantHandle] Func<TState, T3, T> f) =>
-        this.valueType switch
+        [InstantHandle] Func<TState, T3, T> f)
+    {
+        ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
+
+        return this.valueType switch
         {
             // ReSharper disable NullableWarningSuppressionIsUsed
             1 => Either<T1, T2, T, T4, T5>.First(this.value1!),
@@ -3927,6 +4010,7 @@ public readonly struct Either<T1, T2, T3, T4, T5> : IEitherOfFive, IEquatable<Ei
             // ReSharper restore NullableWarningSuppressionIsUsed
             _ => throw Either.NoCase()
         };
+    }
 
     /// <summary>
     ///     Transforms the value if this holds the fourth case, and passes each other
@@ -3977,14 +4061,20 @@ public readonly struct Either<T1, T2, T3, T4, T5> : IEitherOfFive, IEquatable<Ei
     ///     the result of <paramref name="f" /> if this held the fourth case, and
     ///     otherwise the same case and value as this.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="f" /> is null.
+    /// </exception>
     /// <remarks>
     ///     This calls <paramref name="f" /> only when this holds the fourth case.
     ///     See <see cref="Match{TState,T}" /> for the purpose of the state.
     /// </remarks>
     public Either<T1, T2, T3, T, T5> MapFourth<TState, T>(
         TState state,
-        [InstantHandle] Func<TState, T4, T> f) =>
-        this.valueType switch
+        [InstantHandle] Func<TState, T4, T> f)
+    {
+        ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
+
+        return this.valueType switch
         {
             // ReSharper disable NullableWarningSuppressionIsUsed
             1 => Either<T1, T2, T3, T, T5>.First(this.value1!),
@@ -3995,6 +4085,7 @@ public readonly struct Either<T1, T2, T3, T4, T5> : IEitherOfFive, IEquatable<Ei
             // ReSharper restore NullableWarningSuppressionIsUsed
             _ => throw Either.NoCase()
         };
+    }
 
     /// <summary>
     ///     Transforms the value if this holds the fifth case, and passes each other
@@ -4045,14 +4136,20 @@ public readonly struct Either<T1, T2, T3, T4, T5> : IEitherOfFive, IEquatable<Ei
     ///     result of <paramref name="f" /> if this held the fifth case, and otherwise
     ///     the same case and value as this.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="f" /> is null.
+    /// </exception>
     /// <remarks>
     ///     This calls <paramref name="f" /> only when this holds the fifth case.
     ///     See <see cref="Match{TState,T}" /> for the purpose of the state.
     /// </remarks>
     public Either<T1, T2, T3, T4, T> MapFifth<TState, T>(
         TState state,
-        [InstantHandle] Func<TState, T5, T> f) =>
-        this.valueType switch
+        [InstantHandle] Func<TState, T5, T> f)
+    {
+        ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
+
+        return this.valueType switch
         {
             // ReSharper disable NullableWarningSuppressionIsUsed
             1 => Either<T1, T2, T3, T4, T>.First(this.value1!),
@@ -4063,6 +4160,7 @@ public readonly struct Either<T1, T2, T3, T4, T5> : IEitherOfFive, IEquatable<Ei
             // ReSharper restore NullableWarningSuppressionIsUsed
             _ => throw Either.NoCase()
         };
+    }
 
     /// <summary>
     ///     Gets the held value if this holds the first case.
@@ -5156,14 +5254,20 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6> : IEitherOfSix, IEquatable
     ///     result of <paramref name="f" /> if this held the first case, and otherwise
     ///     the same case and value as this.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="f" /> is null.
+    /// </exception>
     /// <remarks>
     ///     This calls <paramref name="f" /> only when this holds the first case.
     ///     See <see cref="Match{TState,T}" /> for the purpose of the state.
     /// </remarks>
     public Either<T, T2, T3, T4, T5, T6> MapFirst<TState, T>(
         TState state,
-        [InstantHandle] Func<TState, T1, T> f) =>
-        this.valueType switch
+        [InstantHandle] Func<TState, T1, T> f)
+    {
+        ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
+
+        return this.valueType switch
         {
             // ReSharper disable NullableWarningSuppressionIsUsed
             1 => Either<T, T2, T3, T4, T5, T6>.First(f(arg1: state, arg2: this.value1!)),
@@ -5175,6 +5279,7 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6> : IEitherOfSix, IEquatable
             // ReSharper restore NullableWarningSuppressionIsUsed
             _ => throw Either.NoCase()
         };
+    }
 
     /// <summary>
     ///     Transforms the value if this holds the second case, and passes each other
@@ -5226,14 +5331,20 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6> : IEitherOfSix, IEquatable
     ///     the result of <paramref name="f" /> if this held the second case, and
     ///     otherwise the same case and value as this.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="f" /> is null.
+    /// </exception>
     /// <remarks>
     ///     This calls <paramref name="f" /> only when this holds the second case.
     ///     See <see cref="Match{TState,T}" /> for the purpose of the state.
     /// </remarks>
     public Either<T1, T, T3, T4, T5, T6> MapSecond<TState, T>(
         TState state,
-        [InstantHandle] Func<TState, T2, T> f) =>
-        this.valueType switch
+        [InstantHandle] Func<TState, T2, T> f)
+    {
+        ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
+
+        return this.valueType switch
         {
             // ReSharper disable NullableWarningSuppressionIsUsed
             1 => Either<T1, T, T3, T4, T5, T6>.First(this.value1!),
@@ -5245,6 +5356,7 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6> : IEitherOfSix, IEquatable
             // ReSharper restore NullableWarningSuppressionIsUsed
             _ => throw Either.NoCase()
         };
+    }
 
     /// <summary>
     ///     Transforms the value if this holds the third case, and passes each other
@@ -5296,14 +5408,20 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6> : IEitherOfSix, IEquatable
     ///     result of <paramref name="f" /> if this held the third case, and otherwise
     ///     the same case and value as this.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="f" /> is null.
+    /// </exception>
     /// <remarks>
     ///     This calls <paramref name="f" /> only when this holds the third case.
     ///     See <see cref="Match{TState,T}" /> for the purpose of the state.
     /// </remarks>
     public Either<T1, T2, T, T4, T5, T6> MapThird<TState, T>(
         TState state,
-        [InstantHandle] Func<TState, T3, T> f) =>
-        this.valueType switch
+        [InstantHandle] Func<TState, T3, T> f)
+    {
+        ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
+
+        return this.valueType switch
         {
             // ReSharper disable NullableWarningSuppressionIsUsed
             1 => Either<T1, T2, T, T4, T5, T6>.First(this.value1!),
@@ -5315,6 +5433,7 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6> : IEitherOfSix, IEquatable
             // ReSharper restore NullableWarningSuppressionIsUsed
             _ => throw Either.NoCase()
         };
+    }
 
     /// <summary>
     ///     Transforms the value if this holds the fourth case, and passes each other
@@ -5366,14 +5485,20 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6> : IEitherOfSix, IEquatable
     ///     the result of <paramref name="f" /> if this held the fourth case, and
     ///     otherwise the same case and value as this.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="f" /> is null.
+    /// </exception>
     /// <remarks>
     ///     This calls <paramref name="f" /> only when this holds the fourth case.
     ///     See <see cref="Match{TState,T}" /> for the purpose of the state.
     /// </remarks>
     public Either<T1, T2, T3, T, T5, T6> MapFourth<TState, T>(
         TState state,
-        [InstantHandle] Func<TState, T4, T> f) =>
-        this.valueType switch
+        [InstantHandle] Func<TState, T4, T> f)
+    {
+        ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
+
+        return this.valueType switch
         {
             // ReSharper disable NullableWarningSuppressionIsUsed
             1 => Either<T1, T2, T3, T, T5, T6>.First(this.value1!),
@@ -5385,6 +5510,7 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6> : IEitherOfSix, IEquatable
             // ReSharper restore NullableWarningSuppressionIsUsed
             _ => throw Either.NoCase()
         };
+    }
 
     /// <summary>
     ///     Transforms the value if this holds the fifth case, and passes each other
@@ -5436,14 +5562,20 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6> : IEitherOfSix, IEquatable
     ///     result of <paramref name="f" /> if this held the fifth case, and otherwise
     ///     the same case and value as this.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="f" /> is null.
+    /// </exception>
     /// <remarks>
     ///     This calls <paramref name="f" /> only when this holds the fifth case.
     ///     See <see cref="Match{TState,T}" /> for the purpose of the state.
     /// </remarks>
     public Either<T1, T2, T3, T4, T, T6> MapFifth<TState, T>(
         TState state,
-        [InstantHandle] Func<TState, T5, T> f) =>
-        this.valueType switch
+        [InstantHandle] Func<TState, T5, T> f)
+    {
+        ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
+
+        return this.valueType switch
         {
             // ReSharper disable NullableWarningSuppressionIsUsed
             1 => Either<T1, T2, T3, T4, T, T6>.First(this.value1!),
@@ -5455,6 +5587,7 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6> : IEitherOfSix, IEquatable
             // ReSharper restore NullableWarningSuppressionIsUsed
             _ => throw Either.NoCase()
         };
+    }
 
     /// <summary>
     ///     Transforms the value if this holds the sixth case, and passes each other
@@ -5506,14 +5639,20 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6> : IEitherOfSix, IEquatable
     ///     result of <paramref name="f" /> if this held the sixth case, and otherwise
     ///     the same case and value as this.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="f" /> is null.
+    /// </exception>
     /// <remarks>
     ///     This calls <paramref name="f" /> only when this holds the sixth case.
     ///     See <see cref="Match{TState,T}" /> for the purpose of the state.
     /// </remarks>
     public Either<T1, T2, T3, T4, T5, T> MapSixth<TState, T>(
         TState state,
-        [InstantHandle] Func<TState, T6, T> f) =>
-        this.valueType switch
+        [InstantHandle] Func<TState, T6, T> f)
+    {
+        ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
+
+        return this.valueType switch
         {
             // ReSharper disable NullableWarningSuppressionIsUsed
             1 => Either<T1, T2, T3, T4, T5, T>.First(this.value1!),
@@ -5525,6 +5664,7 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6> : IEitherOfSix, IEquatable
             // ReSharper restore NullableWarningSuppressionIsUsed
             _ => throw Either.NoCase()
         };
+    }
 
     /// <summary>
     ///     Gets the held value if this holds the first case.
@@ -6783,14 +6923,20 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6, T7>
     ///     result of <paramref name="f" /> if this held the first case, and otherwise
     ///     the same case and value as this.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="f" /> is null.
+    /// </exception>
     /// <remarks>
     ///     This calls <paramref name="f" /> only when this holds the first case.
     ///     See <see cref="Match{TState,T}" /> for the purpose of the state.
     /// </remarks>
     public Either<T, T2, T3, T4, T5, T6, T7> MapFirst<TState, T>(
         TState state,
-        [InstantHandle] Func<TState, T1, T> f) =>
-        this.valueType switch
+        [InstantHandle] Func<TState, T1, T> f)
+    {
+        ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
+
+        return this.valueType switch
         {
             // ReSharper disable NullableWarningSuppressionIsUsed
             1 => Either<T, T2, T3, T4, T5, T6, T7>.First(f(arg1: state, arg2: this.value1!)),
@@ -6803,6 +6949,7 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6, T7>
             // ReSharper restore NullableWarningSuppressionIsUsed
             _ => throw Either.NoCase()
         };
+    }
 
     /// <summary>
     ///     Transforms the value if this holds the second case, and passes each other
@@ -6855,14 +7002,20 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6, T7>
     ///     the result of <paramref name="f" /> if this held the second case, and
     ///     otherwise the same case and value as this.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="f" /> is null.
+    /// </exception>
     /// <remarks>
     ///     This calls <paramref name="f" /> only when this holds the second case.
     ///     See <see cref="Match{TState,T}" /> for the purpose of the state.
     /// </remarks>
     public Either<T1, T, T3, T4, T5, T6, T7> MapSecond<TState, T>(
         TState state,
-        [InstantHandle] Func<TState, T2, T> f) =>
-        this.valueType switch
+        [InstantHandle] Func<TState, T2, T> f)
+    {
+        ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
+
+        return this.valueType switch
         {
             // ReSharper disable NullableWarningSuppressionIsUsed
             1 => Either<T1, T, T3, T4, T5, T6, T7>.First(this.value1!),
@@ -6875,6 +7028,7 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6, T7>
             // ReSharper restore NullableWarningSuppressionIsUsed
             _ => throw Either.NoCase()
         };
+    }
 
     /// <summary>
     ///     Transforms the value if this holds the third case, and passes each other
@@ -6927,14 +7081,20 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6, T7>
     ///     result of <paramref name="f" /> if this held the third case, and otherwise
     ///     the same case and value as this.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="f" /> is null.
+    /// </exception>
     /// <remarks>
     ///     This calls <paramref name="f" /> only when this holds the third case.
     ///     See <see cref="Match{TState,T}" /> for the purpose of the state.
     /// </remarks>
     public Either<T1, T2, T, T4, T5, T6, T7> MapThird<TState, T>(
         TState state,
-        [InstantHandle] Func<TState, T3, T> f) =>
-        this.valueType switch
+        [InstantHandle] Func<TState, T3, T> f)
+    {
+        ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
+
+        return this.valueType switch
         {
             // ReSharper disable NullableWarningSuppressionIsUsed
             1 => Either<T1, T2, T, T4, T5, T6, T7>.First(this.value1!),
@@ -6947,6 +7107,7 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6, T7>
             // ReSharper restore NullableWarningSuppressionIsUsed
             _ => throw Either.NoCase()
         };
+    }
 
     /// <summary>
     ///     Transforms the value if this holds the fourth case, and passes each other
@@ -6999,14 +7160,20 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6, T7>
     ///     the result of <paramref name="f" /> if this held the fourth case, and
     ///     otherwise the same case and value as this.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="f" /> is null.
+    /// </exception>
     /// <remarks>
     ///     This calls <paramref name="f" /> only when this holds the fourth case.
     ///     See <see cref="Match{TState,T}" /> for the purpose of the state.
     /// </remarks>
     public Either<T1, T2, T3, T, T5, T6, T7> MapFourth<TState, T>(
         TState state,
-        [InstantHandle] Func<TState, T4, T> f) =>
-        this.valueType switch
+        [InstantHandle] Func<TState, T4, T> f)
+    {
+        ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
+
+        return this.valueType switch
         {
             // ReSharper disable NullableWarningSuppressionIsUsed
             1 => Either<T1, T2, T3, T, T5, T6, T7>.First(this.value1!),
@@ -7019,6 +7186,7 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6, T7>
             // ReSharper restore NullableWarningSuppressionIsUsed
             _ => throw Either.NoCase()
         };
+    }
 
     /// <summary>
     ///     Transforms the value if this holds the fifth case, and passes each other
@@ -7071,14 +7239,20 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6, T7>
     ///     result of <paramref name="f" /> if this held the fifth case, and otherwise
     ///     the same case and value as this.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="f" /> is null.
+    /// </exception>
     /// <remarks>
     ///     This calls <paramref name="f" /> only when this holds the fifth case.
     ///     See <see cref="Match{TState,T}" /> for the purpose of the state.
     /// </remarks>
     public Either<T1, T2, T3, T4, T, T6, T7> MapFifth<TState, T>(
         TState state,
-        [InstantHandle] Func<TState, T5, T> f) =>
-        this.valueType switch
+        [InstantHandle] Func<TState, T5, T> f)
+    {
+        ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
+
+        return this.valueType switch
         {
             // ReSharper disable NullableWarningSuppressionIsUsed
             1 => Either<T1, T2, T3, T4, T, T6, T7>.First(this.value1!),
@@ -7091,6 +7265,7 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6, T7>
             // ReSharper restore NullableWarningSuppressionIsUsed
             _ => throw Either.NoCase()
         };
+    }
 
     /// <summary>
     ///     Transforms the value if this holds the sixth case, and passes each other
@@ -7143,14 +7318,20 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6, T7>
     ///     result of <paramref name="f" /> if this held the sixth case, and otherwise
     ///     the same case and value as this.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="f" /> is null.
+    /// </exception>
     /// <remarks>
     ///     This calls <paramref name="f" /> only when this holds the sixth case.
     ///     See <see cref="Match{TState,T}" /> for the purpose of the state.
     /// </remarks>
     public Either<T1, T2, T3, T4, T5, T, T7> MapSixth<TState, T>(
         TState state,
-        [InstantHandle] Func<TState, T6, T> f) =>
-        this.valueType switch
+        [InstantHandle] Func<TState, T6, T> f)
+    {
+        ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
+
+        return this.valueType switch
         {
             // ReSharper disable NullableWarningSuppressionIsUsed
             1 => Either<T1, T2, T3, T4, T5, T, T7>.First(this.value1!),
@@ -7163,6 +7344,7 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6, T7>
             // ReSharper restore NullableWarningSuppressionIsUsed
             _ => throw Either.NoCase()
         };
+    }
 
     /// <summary>
     ///     Transforms the value if this holds the seventh case, and passes each other
@@ -7215,14 +7397,20 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6, T7>
     ///     the result of <paramref name="f" /> if this held the seventh case, and
     ///     otherwise the same case and value as this.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="f" /> is null.
+    /// </exception>
     /// <remarks>
     ///     This calls <paramref name="f" /> only when this holds the seventh case.
     ///     See <see cref="Match{TState,T}" /> for the purpose of the state.
     /// </remarks>
     public Either<T1, T2, T3, T4, T5, T6, T> MapSeventh<TState, T>(
         TState state,
-        [InstantHandle] Func<TState, T7, T> f) =>
-        this.valueType switch
+        [InstantHandle] Func<TState, T7, T> f)
+    {
+        ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
+
+        return this.valueType switch
         {
             // ReSharper disable NullableWarningSuppressionIsUsed
             1 => Either<T1, T2, T3, T4, T5, T6, T>.First(this.value1!),
@@ -7235,6 +7423,7 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6, T7>
             // ReSharper restore NullableWarningSuppressionIsUsed
             _ => throw Either.NoCase()
         };
+    }
 
     /// <summary>
     ///     Gets the held value if this holds the first case.
@@ -8666,14 +8855,20 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6, T7, T8>
     ///     result of <paramref name="f" /> if this held the first case, and otherwise
     ///     the same case and value as this.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="f" /> is null.
+    /// </exception>
     /// <remarks>
     ///     This calls <paramref name="f" /> only when this holds the first case.
     ///     See <see cref="Match{TState,T}" /> for the purpose of the state.
     /// </remarks>
     public Either<T, T2, T3, T4, T5, T6, T7, T8> MapFirst<TState, T>(
         TState state,
-        [InstantHandle] Func<TState, T1, T> f) =>
-        this.valueType switch
+        [InstantHandle] Func<TState, T1, T> f)
+    {
+        ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
+
+        return this.valueType switch
         {
             // ReSharper disable NullableWarningSuppressionIsUsed
             1 => Either<T, T2, T3, T4, T5, T6, T7, T8>.First(f(arg1: state, arg2: this.value1!)),
@@ -8687,6 +8882,7 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6, T7, T8>
             // ReSharper restore NullableWarningSuppressionIsUsed
             _ => throw Either.NoCase()
         };
+    }
 
     /// <summary>
     ///     Transforms the value if this holds the second case, and passes each other
@@ -8740,14 +8936,20 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6, T7, T8>
     ///     the result of <paramref name="f" /> if this held the second case, and
     ///     otherwise the same case and value as this.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="f" /> is null.
+    /// </exception>
     /// <remarks>
     ///     This calls <paramref name="f" /> only when this holds the second case.
     ///     See <see cref="Match{TState,T}" /> for the purpose of the state.
     /// </remarks>
     public Either<T1, T, T3, T4, T5, T6, T7, T8> MapSecond<TState, T>(
         TState state,
-        [InstantHandle] Func<TState, T2, T> f) =>
-        this.valueType switch
+        [InstantHandle] Func<TState, T2, T> f)
+    {
+        ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
+
+        return this.valueType switch
         {
             // ReSharper disable NullableWarningSuppressionIsUsed
             1 => Either<T1, T, T3, T4, T5, T6, T7, T8>.First(this.value1!),
@@ -8761,6 +8963,7 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6, T7, T8>
             // ReSharper restore NullableWarningSuppressionIsUsed
             _ => throw Either.NoCase()
         };
+    }
 
     /// <summary>
     ///     Transforms the value if this holds the third case, and passes each other
@@ -8814,14 +9017,20 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6, T7, T8>
     ///     result of <paramref name="f" /> if this held the third case, and otherwise
     ///     the same case and value as this.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="f" /> is null.
+    /// </exception>
     /// <remarks>
     ///     This calls <paramref name="f" /> only when this holds the third case.
     ///     See <see cref="Match{TState,T}" /> for the purpose of the state.
     /// </remarks>
     public Either<T1, T2, T, T4, T5, T6, T7, T8> MapThird<TState, T>(
         TState state,
-        [InstantHandle] Func<TState, T3, T> f) =>
-        this.valueType switch
+        [InstantHandle] Func<TState, T3, T> f)
+    {
+        ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
+
+        return this.valueType switch
         {
             // ReSharper disable NullableWarningSuppressionIsUsed
             1 => Either<T1, T2, T, T4, T5, T6, T7, T8>.First(this.value1!),
@@ -8835,6 +9044,7 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6, T7, T8>
             // ReSharper restore NullableWarningSuppressionIsUsed
             _ => throw Either.NoCase()
         };
+    }
 
     /// <summary>
     ///     Transforms the value if this holds the fourth case, and passes each other
@@ -8888,14 +9098,20 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6, T7, T8>
     ///     the result of <paramref name="f" /> if this held the fourth case, and
     ///     otherwise the same case and value as this.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="f" /> is null.
+    /// </exception>
     /// <remarks>
     ///     This calls <paramref name="f" /> only when this holds the fourth case.
     ///     See <see cref="Match{TState,T}" /> for the purpose of the state.
     /// </remarks>
     public Either<T1, T2, T3, T, T5, T6, T7, T8> MapFourth<TState, T>(
         TState state,
-        [InstantHandle] Func<TState, T4, T> f) =>
-        this.valueType switch
+        [InstantHandle] Func<TState, T4, T> f)
+    {
+        ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
+
+        return this.valueType switch
         {
             // ReSharper disable NullableWarningSuppressionIsUsed
             1 => Either<T1, T2, T3, T, T5, T6, T7, T8>.First(this.value1!),
@@ -8909,6 +9125,7 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6, T7, T8>
             // ReSharper restore NullableWarningSuppressionIsUsed
             _ => throw Either.NoCase()
         };
+    }
 
     /// <summary>
     ///     Transforms the value if this holds the fifth case, and passes each other
@@ -8962,14 +9179,20 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6, T7, T8>
     ///     result of <paramref name="f" /> if this held the fifth case, and otherwise
     ///     the same case and value as this.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="f" /> is null.
+    /// </exception>
     /// <remarks>
     ///     This calls <paramref name="f" /> only when this holds the fifth case.
     ///     See <see cref="Match{TState,T}" /> for the purpose of the state.
     /// </remarks>
     public Either<T1, T2, T3, T4, T, T6, T7, T8> MapFifth<TState, T>(
         TState state,
-        [InstantHandle] Func<TState, T5, T> f) =>
-        this.valueType switch
+        [InstantHandle] Func<TState, T5, T> f)
+    {
+        ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
+
+        return this.valueType switch
         {
             // ReSharper disable NullableWarningSuppressionIsUsed
             1 => Either<T1, T2, T3, T4, T, T6, T7, T8>.First(this.value1!),
@@ -8983,6 +9206,7 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6, T7, T8>
             // ReSharper restore NullableWarningSuppressionIsUsed
             _ => throw Either.NoCase()
         };
+    }
 
     /// <summary>
     ///     Transforms the value if this holds the sixth case, and passes each other
@@ -9036,14 +9260,20 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6, T7, T8>
     ///     result of <paramref name="f" /> if this held the sixth case, and otherwise
     ///     the same case and value as this.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="f" /> is null.
+    /// </exception>
     /// <remarks>
     ///     This calls <paramref name="f" /> only when this holds the sixth case.
     ///     See <see cref="Match{TState,T}" /> for the purpose of the state.
     /// </remarks>
     public Either<T1, T2, T3, T4, T5, T, T7, T8> MapSixth<TState, T>(
         TState state,
-        [InstantHandle] Func<TState, T6, T> f) =>
-        this.valueType switch
+        [InstantHandle] Func<TState, T6, T> f)
+    {
+        ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
+
+        return this.valueType switch
         {
             // ReSharper disable NullableWarningSuppressionIsUsed
             1 => Either<T1, T2, T3, T4, T5, T, T7, T8>.First(this.value1!),
@@ -9057,6 +9287,7 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6, T7, T8>
             // ReSharper restore NullableWarningSuppressionIsUsed
             _ => throw Either.NoCase()
         };
+    }
 
     /// <summary>
     ///     Transforms the value if this holds the seventh case, and passes each other
@@ -9110,14 +9341,20 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6, T7, T8>
     ///     the result of <paramref name="f" /> if this held the seventh case, and
     ///     otherwise the same case and value as this.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="f" /> is null.
+    /// </exception>
     /// <remarks>
     ///     This calls <paramref name="f" /> only when this holds the seventh case.
     ///     See <see cref="Match{TState,T}" /> for the purpose of the state.
     /// </remarks>
     public Either<T1, T2, T3, T4, T5, T6, T, T8> MapSeventh<TState, T>(
         TState state,
-        [InstantHandle] Func<TState, T7, T> f) =>
-        this.valueType switch
+        [InstantHandle] Func<TState, T7, T> f)
+    {
+        ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
+
+        return this.valueType switch
         {
             // ReSharper disable NullableWarningSuppressionIsUsed
             1 => Either<T1, T2, T3, T4, T5, T6, T, T8>.First(this.value1!),
@@ -9131,6 +9368,7 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6, T7, T8>
             // ReSharper restore NullableWarningSuppressionIsUsed
             _ => throw Either.NoCase()
         };
+    }
 
     /// <summary>
     ///     Transforms the value if this holds the eighth case, and passes each other
@@ -9184,14 +9422,20 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6, T7, T8>
     ///     the result of <paramref name="f" /> if this held the eighth case, and
     ///     otherwise the same case and value as this.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="f" /> is null.
+    /// </exception>
     /// <remarks>
     ///     This calls <paramref name="f" /> only when this holds the eighth case.
     ///     See <see cref="Match{TState,T}" /> for the purpose of the state.
     /// </remarks>
     public Either<T1, T2, T3, T4, T5, T6, T7, T> MapEighth<TState, T>(
         TState state,
-        [InstantHandle] Func<TState, T8, T> f) =>
-        this.valueType switch
+        [InstantHandle] Func<TState, T8, T> f)
+    {
+        ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
+
+        return this.valueType switch
         {
             // ReSharper disable NullableWarningSuppressionIsUsed
             1 => Either<T1, T2, T3, T4, T5, T6, T7, T>.First(this.value1!),
@@ -9205,6 +9449,7 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6, T7, T8>
             // ReSharper restore NullableWarningSuppressionIsUsed
             _ => throw Either.NoCase()
         };
+    }
 
     /// <summary>
     ///     Gets the held value if this holds the first case.
