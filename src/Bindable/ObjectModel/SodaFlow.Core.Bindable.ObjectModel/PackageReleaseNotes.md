@@ -1,3 +1,11 @@
+5.0.1
+
+Requires SodaFlow.Core 6.x, as 5.0.0 did.
+
+The message of a command that refuses its parameter names the type of the parameter that the binding supplied, or
+says null: "The command parameter must be of type System.Int32, but it is System.String." Before, it named only the
+type that the command needs, thus the author of the XAML could not see which binding gave the incorrect value.
+
 5.0.0
 
 Requires SodaFlow.Core 6.x, which ships in the same release.

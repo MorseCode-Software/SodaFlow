@@ -243,6 +243,53 @@ type ``Collections Tests``() =
         }
 
     [<Test>]
+    member _.``filterCriteriaC reads its criteria from a cell``() =
+        task {
+            let edits = sinkS<CollectionEdit<int, ItemIdentity, ItemState>> ()
+
+            let collection =
+                create keyOf [ item 1 "one" 10; item 2 "two" 20; item 3 "three" 30 ] [ edits ]
+
+            let minimum = sinkC 15
+
+            let view =
+                collection
+                |> filterCriteriaC minimum (fun least _ state -> state.Score >= least)
+
+            do! Expect.Sequence([ 2; 3 ], keysOf view)
+
+            minimum |> sendC 25
+
+            do! Expect.Sequence([ 3 ], keysOf view)
+
+            // A state edit tests the item against the criteria in force.
+            edits |> sendS (updateEdit 1 (fun state -> { state with Score = 40 }))
+
+            do! Expect.Sequence([ 1; 3 ], keysOf view)
+        }
+
+    [<Test>]
+    member _.``filterByIdentityCriteriaC reads its criteria from a cell``() =
+        task {
+            let edits = sinkS<CollectionEdit<int, ItemIdentity, ItemState>> ()
+
+            let collection =
+                create keyOf [ item 1 "one" 10; item 2 "two" 20; item 3 "three" 30 ] [ edits ]
+
+            let remainder = sinkC 0
+
+            let view =
+                collection
+                |> filterByIdentityCriteriaC remainder (fun wanted identity -> identity.Number % 2 = wanted)
+
+            do! Expect.Sequence([ 2 ], keysOf view)
+
+            remainder |> sendC 1
+
+            do! Expect.Sequence([ 1; 3 ], keysOf view)
+        }
+
+    [<Test>]
     member _.``sortByKey orders by key in either direction``() =
         task {
             let edits = sinkS<CollectionEdit<int, ItemIdentity, ItemState>> ()
@@ -491,6 +538,84 @@ type ``Collections Tests``() =
             (mapped :> System.IDisposable).Dispose()
 
             do! Expect.Sequence([ "row 2"; "row 1" ], released)
+        }
+
+    [<Test>]
+    member _.``mapRetaining keeps the object of a key that left and comes back``() =
+        task {
+            let limit = sinkC 2
+
+            let collection =
+                create keyOf [ item 1 "one" 10; item 2 "two" 20; item 3 "three" 30 ] []
+
+            let projections = ref 0
+
+            use mapped =
+                collection
+                |> sortByKey
+                |> takeC limit
+                |> mapRetaining 1 (fun key ->
+                    incr projections
+                    sprintf "row %d" key)
+
+            let first = List<string>(mapped.Items |> sampleC)
+
+            do! Expect.Sequence([ "row 1"; "row 2" ], first)
+
+            // Key 2 leaves the window, and this limit keeps the object of one key that left.
+            limit |> sendC 1
+            limit |> sendC 2
+
+            let second = List<string>(mapped.Items |> sampleC)
+
+            do! Expect.Equal(2, projections.Value)
+            do! Expect.True(Object.ReferenceEquals(first[1], second[1]), "the same object for key 2")
+
+            // Key 3 enters, and then key 2 and key 3 leave together. This limit keeps the object of
+            // one of them, thus the return of both builds one object again.
+            limit |> sendC 3
+            limit |> sendC 1
+            limit |> sendC 3
+
+            do! Expect.Equal(4, projections.Value)
+        }
+
+    [<Test>]
+    member _.``the view operation pattern names each kind of operation``() =
+        task {
+            let edits = sinkS<CollectionEdit<int, ItemIdentity, ItemState>> ()
+
+            let collection =
+                create keyOf [ item 1 "one" 10; item 2 "two" 20; item 3 "three" 30 ] [ edits ]
+
+            let view = collection |> sortBy (fun _ state -> state.Score)
+            let seen = ResizeArray<string>()
+
+            let describe operation =
+                match operation with
+                | ViewInsert(key, index) -> sprintf "insert %d at %d" key index
+                | ViewRemove(key, index) -> sprintf "remove %d from %d" key index
+                | ViewMove(key, fromIndex, toIndex) -> sprintf "move %d from %d to %d" key fromIndex toIndex
+                | ViewUpdate(key, index) -> sprintf "update %d at %d" key index
+
+            use _ =
+                view
+                |> keyChangesStream
+                |> listenS (fun change -> change.Operations |> Seq.map describe |> seen.AddRange)
+
+            edits |> sendS (addEdit [ item 4 "four" 15 ])
+            edits |> sendS (removeEdit [ 2 ])
+            edits |> sendS (updateEdit 3 (fun state -> { state with Score = 5 }))
+            edits |> sendS (updateEdit 1 (fun state -> { state with Name = "renamed" }))
+
+            do!
+                Expect.Sequence(
+                    [ "insert 4 at 1"
+                      "remove 2 from 2"
+                      "move 3 from 2 to 0"
+                      "update 1 at 1" ],
+                    seen
+                )
         }
 
     [<Test>]
