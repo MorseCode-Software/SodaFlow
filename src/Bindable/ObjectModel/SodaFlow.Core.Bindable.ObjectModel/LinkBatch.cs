@@ -184,12 +184,11 @@ internal static partial class BindableCoreExtensionMethods
         {
             this.TakeWaiting(taken);
 
-            // ReSharper disable once ForeachCanBePartlyConvertedToQueryUsingAnotherGetEnumerator - The test links the bindable, thus a query hides a change of state.
             foreach (IBatchedLink link in taken.All)
             {
                 if (link.SyncInTransaction())
                 {
-                    (taken.Linked ??= []).Add(link);
+                    (taken.Linked ??= new LinkList()).Add(link);
                 }
             }
 
@@ -197,22 +196,29 @@ internal static partial class BindableCoreExtensionMethods
         }
 
         // Takes the links that wait, in the sequence of their adds, and clears the mark of each.
+        // While a link has its mark, no add writes its next link. Thus, this can reverse the chain
+        // in place. A link can join a batch again after its mark is clear, thus this reads the next
+        // link first.
         private void TakeWaiting(Taken taken)
         {
             IBatchedLink? node = Interlocked.Exchange(location1: ref this.waiting, value: null);
+            IBatchedLink? first = null;
 
-            for (; node != null; node = node.NextInBatch)
+            while (node != null)
             {
-                taken.All.Add(node);
+                IBatchedLink? next = node.NextInBatch;
+                node.NextInBatch = first;
+                first = node;
+                node = next;
             }
 
-            // The sequence of the adds.
-            taken.All.Reverse();
-
-            foreach (IBatchedLink link in taken.All)
+            while (first != null)
             {
-                link.NextInBatch = null;
-                link.LeaveBatch();
+                IBatchedLink? next = first.NextInBatch;
+                first.NextInBatch = null;
+                first.LeaveBatch();
+                taken.All.Add(first);
+                first = next;
             }
         }
 
@@ -259,7 +265,7 @@ internal static partial class BindableCoreExtensionMethods
 
         // Raises the event of each link that differs. A throw from one handler does not stop the
         // links after it.
-        private static void Announce(List<IBatchedLink> linked)
+        private static void Announce(LinkList linked)
         {
             List<ExceptionDispatchInfo>? failures = null;
 
@@ -297,9 +303,95 @@ internal static partial class BindableCoreExtensionMethods
         // The links of one run. The catch reads them after a throw from the transaction.
         private sealed class Taken
         {
-            internal List<IBatchedLink> All { get; } = [];
+            internal LinkList All { get; } = new();
 
-            internal List<IBatchedLink>? Linked { get; set; }
+            internal LinkList? Linked { get; set; }
+        }
+
+        // The links of one run, in the sequence of their adds. A list doubles into a new array and
+        // copies. At some thousands of links, that array goes on the large object heap, and a
+        // collection of generation 2 then occurs. This list keeps each array that it fills, and adds
+        // a new one. An array doubles from 4 entries to 1,024 and then stays at 1,024, far below the
+        // large object heap. The chain of the links cannot hold a run, because a handler of Announce
+        // can run a batch in a nested message loop. That batch can take the same link.
+        private sealed class LinkList
+        {
+            private const int LargestBlock = 1024;
+
+            private Block? first;
+
+            private Block? last;
+
+            internal int Count { get; private set; }
+
+            internal void Add(IBatchedLink link)
+            {
+                Block? block = this.last;
+
+                if (block == null || block.Count == block.Links.Length)
+                {
+                    Block added = new(block == null ? 4 : Math.Min(val1: block.Links.Length * 2, val2: LargestBlock));
+
+                    if (block == null)
+                    {
+                        this.first = added;
+                    }
+                    else
+                    {
+                        block.Next = added;
+                    }
+
+                    this.last = block = added;
+                }
+
+                block.Links[block.Count++] = link;
+                this.Count++;
+            }
+
+            // An empty list has no block, thus its enumeration starts at an empty block.
+            public Enumerator GetEnumerator() => new(this.first ?? Block.Empty);
+
+            internal struct Enumerator(in Block first)
+            {
+                private Block block = first;
+
+                private int index = -1;
+
+                public readonly IBatchedLink Current => this.block.Links[this.index];
+
+                public bool MoveNext()
+                {
+                    while (true)
+                    {
+                        if (++this.index < this.block.Count)
+                        {
+                            return true;
+                        }
+
+                        // The enumeration stays at the last block, past its last link.
+                        if (this.block.Next is not { } next)
+                        {
+                            this.index = this.block.Count;
+
+                            return false;
+                        }
+
+                        this.block = next;
+                        this.index = -1;
+                    }
+                }
+            }
+
+            internal sealed class Block(in int size)
+            {
+                internal static readonly Block Empty = new(0);
+
+                internal IBatchedLink[] Links { get; } = new IBatchedLink[size];
+
+                internal int Count { get; set; }
+
+                internal Block? Next { get; set; }
+            }
         }
     }
 }

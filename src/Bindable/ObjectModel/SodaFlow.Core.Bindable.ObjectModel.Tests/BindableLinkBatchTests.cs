@@ -1,7 +1,10 @@
 using System;
+using System.Collections.Generic;
 using System.ComponentModel;
+using System.Linq;
 using System.Threading.Tasks;
 using TUnit.Assertions;
+using TUnit.Assertions.Enums;
 using TUnit.Assertions.Extensions;
 using TUnit.Core;
 
@@ -162,6 +165,70 @@ public sealed class BindableLinkBatchTests
         await Assert.That(alsoReadRaised).IsEqualTo(2);
         await Assert.That(joinedRaised).IsEqualTo(2);
         await Assert.That(joined.Value).IsEqualTo(60);
+    }
+
+    /// <summary>
+    ///     A batch of more links than the largest block of its list. The batch links
+    ///     each value one time, and raises the events in the sequence of the adds.
+    ///     A detach of all of them then unlinks each value.
+    /// </summary>
+    [Test]
+    public async Task ABatchOfMoreLinksThanABlockLinksEachValueOnceInTheSequenceOfTheAdds()
+    {
+        const int count = 2500;
+        QueueingScheduler scheduler = new();
+        CellSink<int> c = Cell.CreateSink(0);
+        IOneWayBindableValue<int>[] values = new IOneWayBindableValue<int>[count];
+        PropertyChangedEventHandler[] handlers = new PropertyChangedEventHandler[count];
+        List<int> raised = [];
+
+        for (int i = 0; i < count; i++)
+        {
+            int index = i;
+            values[i] = c.ToOneWayImpl(scheduler: scheduler);
+            handlers[i] = (_, _) => raised.Add(index);
+
+            await Assert.That(values[i].Value).IsEqualTo(0);
+        }
+
+        try
+        {
+            for (int i = 0; i < count; i++)
+            {
+                values[i].PropertyChanged += handlers[i];
+            }
+
+            c.Send(1);
+
+            await Assert.That(scheduler.RunAll()).IsEqualTo(1).Because("the first link posts the batch");
+            await Assert.That(raised).IsEquivalentTo(expected: Enumerable.Range(start: 0, count: count), ordering: CollectionOrdering.Matching);
+
+            raised.Clear();
+            c.Send(2);
+            _ = scheduler.RunAll();
+
+            await Assert.That(raised.Count).IsEqualTo(count).Because("each value is linked one time");
+
+            for (int i = 0; i < count; i++)
+            {
+                values[i].PropertyChanged -= handlers[i];
+            }
+
+            await Assert.That(scheduler.RunAll()).IsEqualTo(1);
+
+            raised.Clear();
+            c.Send(3);
+
+            await Assert.That(scheduler.RunAll()).IsEqualTo(0).Because("no value is linked");
+            await Assert.That(raised).IsEmpty();
+        }
+        finally
+        {
+            foreach (IOneWayBindableValue<int> value in values)
+            {
+                value.Dispose();
+            }
+        }
     }
 
     /// <summary>
