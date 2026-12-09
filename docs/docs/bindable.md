@@ -313,6 +313,10 @@ command when it is given an option sink, and a command that ignores its `Command
 explicitly, so a `BindableFactory` has no member to call until it is cast to that interface, and
 `create` does the cast for you. A test passes `BindingScheduler.Immediate`.
 
+The [FSharpCounter sample](https://github.com/MorseCode-Software/SodaFlow/tree/main/samples/FSharpCounter)
+is a complete F# view model: its interface, the graph, tests that click its commands, and an
+Avalonia head that binds to it.
+
 > [!NOTE]
 > The generated [API reference](../api/index.md) carries the full parameter contract for every
 > C# overload. It does not cover `SodaFlow.FSharp.Bindable.ObjectModel`: DocFX renders an F#

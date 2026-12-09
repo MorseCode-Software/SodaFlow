@@ -11,6 +11,10 @@ transaction the other thread opens. Because the post function is called inside t
 values in transaction order, even from several threads. A value still queued when the listener is disposed does not
 reach the handler. The analyzer's rule SF2001 reports a ListenOn whose listener nothing holds, as it does for Listen.
 
+Changed: StreamLooper<T>, CellLooper<T>, and BehaviorLooper<T>, which Stream.Loop, Cell.Loop, and Behavior.Loop return,
+are readonly structs, because none of them holds state. Code that keeps one in a readonly field or gives it as an in
+parameter now calls it with no defensive copy. Code that uses one compiles and runs as before.
+
 6.0.0
 
 Requires SodaFlow.Core 6.x and SodaFlow.Functional 4.x, which ship in the same release.
