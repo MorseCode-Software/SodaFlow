@@ -282,9 +282,9 @@ Attaching the first handler and detaching the last one, a link and an unlink, co
 and 1,066 bytes together through `BindingScheduler.Immediate`, which runs each batch with one link.
 In a batch of a thousand, through a scheduler that queues, they cost about 0.56 µs and 550 bytes for
 each bindable. Measured on Windows, attaching a handler to each of a thousand bindables takes about
-1.1 to 1.3 ms through a WPF dispatcher, and about 1.2 ms through Avalonia, where one item of the
-message loop for each link took about 12 ms and 3 ms. Detaching them takes about 0.25 ms on both. A
-bindable that no binding ever uses costs about 130 ns and 376 bytes to create and dispose.
+1.1 to 1.3 ms through a WPF dispatcher, and about 1.2 ms through Avalonia. Detaching them takes
+about 0.25 ms on both. A bindable that no binding ever uses costs about 130 ns and 376 bytes to
+create and dispose.
 
 ## Disposal
 

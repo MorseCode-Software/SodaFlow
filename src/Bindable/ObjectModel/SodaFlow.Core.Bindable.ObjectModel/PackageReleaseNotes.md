@@ -21,11 +21,11 @@ joins it. Thus, a view that shows or hides a thousand bindings in one turn costs
 thousand. The batch samples each cell in one transaction, on the binding thread, and raises the event of each bindable
 whose sample differs from the last value that it gave. Thus, a binding that read before it attached, or while the link
 was in the queue, loses no update. A throw from one handler does not stop the events of the other bindables of the
-batch. It comes out of the batch after them, and two or more come out together in an AggregateException. Before, each
-came out of a post of its own. The batch opens its transaction only when no transaction on a different thread holds the
-lock. Otherwise the batch returns, and the thread that holds the lock posts it again, one time, when it releases the
-lock. Thus, the binding thread goes on with its message loop and never waits for the link. With a view that only shows
-values, a listener that calls Dispatcher.Invoke no longer deadlocks at the first binding.
+batch. It comes out of the batch after them, and two or more come out together in an AggregateException. The batch opens
+its transaction only when no transaction on a different thread holds the lock. Otherwise the batch returns, and the
+thread that holds the lock posts it again, one time, when it releases the lock. Thus, the binding thread goes on with
+its message loop and never waits for the link. With a view that only shows values, a listener that calls
+Dispatcher.Invoke no longer deadlocks at the first binding.
 
 Attaching or removing a handler takes no lock and waits for nothing, with any scheduler. Thus, a binding engine that
 attaches a handler while it holds a lock of its own cannot deadlock with a transaction that waits for that lock. WPF
@@ -52,10 +52,10 @@ the first handler and removing the last, a link and an unlink, cost about 0.9 to
 BindingScheduler.Immediate, which runs each batch with one link, where 5.0.0 paid about 50 ns. In a batch of a thousand,
 through a scheduler that queues, they cost about 0.56 µs and 550 bytes for each bindable. Measured on Windows, attaching
 a handler to each of a thousand bindables takes about 1.1 to 1.3 ms through a WPF dispatcher, and about 1.2 ms through
-Avalonia, where one item of the message loop for each link took about 12 ms and 3 ms. Detaching them takes about 0.25 ms
-on both. A bindable that no binding uses costs about 130 ns and 376 bytes to create and dispose, where 5.0.0 took about
-550 to 600 ns and 657 bytes; with one handler, through BindingScheduler.Immediate, about 0.85 to 0.95 µs and 1,130
-bytes, where 5.0.0 took about 0.55 to 0.6 µs and 657 bytes.
+Avalonia, where 5.0.0 took about 0.05 ms through WPF, because each bindable was linked from its construction. Detaching
+them takes about 0.25 ms on both. A bindable that no binding uses costs about 130 ns and 376 bytes to create and
+dispose, where 5.0.0 took about 550 to 600 ns and 657 bytes; with one handler, through BindingScheduler.Immediate, about
+0.85 to 0.95 µs and 1,130 bytes, where 5.0.0 took about 0.55 to 0.6 µs and 657 bytes.
 
 The message of a command that refuses its parameter names the type of the parameter that the binding supplied, or
 says null: "The command parameter must be of type System.Int32, but it is System.String." Before, it named only the
