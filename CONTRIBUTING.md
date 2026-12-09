@@ -284,6 +284,10 @@ Thus, a run that went red before its Publish step published nothing, and the ver
   push the right one.
 - A red "Verify dependencies are published" step names each dependency that is not on nuget.org yet. Wait until
   nuget.org lists it, and run the failed jobs again.
+- A red "Publish" step that names two versions pushed nothing: the package has a version that the tag does not name.
+  That comes from a second tag of the same package on the same commit. Delete the tag that is wrong. A tag whose
+  version is not a SemVer version, such as `6.0.2.0`, stops earlier, at "Verify release order": delete it, and push
+  the right one.
 - A red "Create GitHub Release" step comes after the push: the package is on nuget.org, and only its GitHub Release
   is missing. Run the failed jobs again. Publish skips the version that nuget.org already has, and the step makes the
   release.

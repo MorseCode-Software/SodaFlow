@@ -90,7 +90,8 @@ public static class Cell
 ///     A helper to complete a loop over a cell.
 /// </summary>
 /// <typeparam name="T">The type of the cell in the loop.</typeparam>
-public struct CellLooper<T>
+[PublicAPI]
+public readonly struct CellLooper<T>
 {
     /// <summary>
     ///     Loop a cell and return a value tuple containing the resulting cell and
