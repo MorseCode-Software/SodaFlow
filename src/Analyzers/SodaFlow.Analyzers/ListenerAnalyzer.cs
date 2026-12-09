@@ -10,13 +10,21 @@ namespace SodaFlow.Analyzers;
 
 /// <summary>
 ///     Finds each call to <c>Listen</c> or <c>ListenOnce</c> of the library
-///     whose listener nothing keeps.
+///     whose listener nothing keeps. It also finds each call that returns the
+///     <c>AsyncMapStatus</c> of a pipeline, such as <c>MapAsync</c> and
+///     <c>ListenAsync</c>, whose status nothing keeps.
 /// </summary>
 /// <remarks>
 ///     <para>
 ///         The listener of such a call holds the handler, and the stream holds the
 ///         listener only through a weak reference. Thus, when nothing holds the
-///         listener, a garbage collection can stop it, and nothing says so.
+///         listener, a garbage collection can stop it, and nothing says so. The
+///         status of a pipeline holds the pipeline in the same way.
+///     </para>
+///     <para>
+///         The rule finds a pipeline by the type of the result, and not by the
+///         name of the method. Thus, it also finds the functions of the F# library
+///         when C# code calls them.
 ///     </para>
 ///     <para>
 ///         The rule reports a call whose result the code drops: a statement of the
@@ -34,6 +42,20 @@ namespace SodaFlow.Analyzers;
 // ReSharper disable once InheritdocConsiderUsage - This class has its own summary, which says more than the base class does.
 public sealed class ListenerAnalyzer : DiagnosticAnalyzer
 {
+    /// <summary>
+    ///     The key of the property of a report that tells what the call returns.
+    ///     The code fixes read it.
+    /// </summary>
+    internal const string HeldKey = "Held";
+
+    // The value of HeldKey for a listener.
+    private const string Listener = "listener";
+
+    /// <summary>The value of <see cref="HeldKey" /> for the status of a pipeline.</summary>
+    internal const string Status = "status";
+
+    private const string StatusMetadataName = "SodaFlow.Async.AsyncMapStatus";
+
     private static readonly ImmutableHashSet<string> ListenNames = ImmutableHashSet.Create("Listen", "ListenOnce");
 
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics =>
@@ -54,18 +76,25 @@ public sealed class ListenerAnalyzer : DiagnosticAnalyzer
                 return;
             }
 
+            // The status type, when the compilation references the async library. A type of the same name in
+            // other code is not the status, and it does not hide the status.
+            INamedTypeSymbol? status =
+                start.Compilation.GetTypesByMetadataName(StatusMetadataName).FirstOrDefault(symbols.IsSodaFlow);
+
             start.RegisterOperationAction(
-                action: operation => AnalyzeCall(context: operation, symbols: symbols),
+                action: operation => AnalyzeCall(context: operation, symbols: symbols, status: status),
                 OperationKind.Invocation);
         });
     }
 
-    private static void AnalyzeCall(OperationAnalysisContext context, SodaFlowSymbols symbols)
+    private static void AnalyzeCall(OperationAnalysisContext context, SodaFlowSymbols symbols, ISymbol? status)
     {
         IInvocationOperation call = (IInvocationOperation)context.Operation;
         IMethodSymbol method = call.TargetMethod;
 
-        if (!ListenNames.Contains(method.Name) || !IsPublicListen(method: method, symbols: symbols) || !IsDropped(call))
+        if (!IsPublic(method: method, symbols: symbols)
+            || Held(method: method, status: status) is not { } held
+            || !IsDropped(call))
         {
             return;
         }
@@ -74,12 +103,34 @@ public sealed class ListenerAnalyzer : DiagnosticAnalyzer
             Diagnostic.Create(
                 descriptor: Diagnostics.DroppedListener,
                 location: NameOf(call.Syntax),
-                messageArgs: method.Name));
+                properties: ImmutableDictionary<string, string?>.Empty.Add(key: HeldKey, value: held),
+                messageArgs: [method.Name, held, held == Status ? "its pipeline" : "it"]));
+    }
+
+    // What the call returns that something must hold: a listener, the status of a pipeline, or
+    // nothing that the rule knows.
+    private static string? Held(IMethodSymbol method, ISymbol? status)
+    {
+        if (ListenNames.Contains(method.Name))
+        {
+            return Listener;
+        }
+
+        for (ITypeSymbol? type = method.ReturnType; status != null && type != null; type = type.BaseType)
+        {
+            if (SymbolEqualityComparer.Default.Equals(x: type.OriginalDefinition, y: status))
+            {
+                return Status;
+            }
+        }
+
+        return null;
     }
 
     // A public method of the library. Core has internal methods with the same names, which link
-    // the operators of a graph, and whose results the library keeps in its own way.
-    private static bool IsPublicListen(ISymbol method, SodaFlowSymbols symbols) =>
+    // the operators of a graph, and whose results the library keeps in its own way. Core of the
+    // async library has internal methods that return a status, which its public methods return.
+    private static bool IsPublic(ISymbol method, SodaFlowSymbols symbols) =>
         symbols.IsSodaFlow(method)
         && method.DeclaredAccessibility == Accessibility.Public
         && method.ContainingType.DeclaredAccessibility == Accessibility.Public;
