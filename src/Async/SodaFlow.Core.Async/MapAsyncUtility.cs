@@ -2560,6 +2560,37 @@ internal static class AsyncMapTrampoline
     }
 
     /// <summary>
+    ///     Gives an exception with no caller to <paramref name="handleException" />.
+    /// </summary>
+    /// <remarks>
+    ///     A throw from <paramref name="handleException" /> is a defect of the
+    ///     caller. It goes to the thread pool, where it ends the process, as a throw
+    ///     from the handler of a timer system does. It must not come back into the
+    ///     pipeline, where a Task holds it and no code observes it. The handler is
+    ///     the code of a user. See <see cref="RunUserCode{TState,TResult}" />.
+    /// </remarks>
+    internal static void Report(Action<Exception> handleException, Exception error)
+    {
+        try
+        {
+            RunUserCode(
+                code: static state =>
+                {
+                    state.Handle(state.Error);
+
+                    return UnitInternal.Value;
+                },
+                state: (Handle: handleException, Error: error));
+        }
+        catch (Exception handlerFailure)
+        {
+            ExceptionDispatchInfo failure = ExceptionDispatchInfo.Capture(handlerFailure);
+
+            ThreadPool.QueueUserWorkItem(callBack: static state => (state as ExceptionDispatchInfo)?.Throw(), state: failure);
+        }
+    }
+
+    /// <summary>
     ///     Runs the code of a user, such as an operation, as if no step runs on this
     ///     thread.
     /// </summary>
@@ -3142,30 +3173,8 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
             scheduler: TaskScheduler.Default);
     }
 
-    // Gives an exception with no caller to handleException. A throw from that action is a defect
-    // of the caller. It goes to the thread pool, where it ends the process, as a throw from the
-    // handler of a timer system does. It must not come back into this class, where a Task holds it
-    // and no code observes it. The handler is the code of a user. See RunUserCode.
-    private void Report(Exception error)
-    {
-        try
-        {
-            AsyncMapTrampoline.RunUserCode(
-                code: static state =>
-                {
-                    state.Handle(state.Error);
-
-                    return UnitInternal.Value;
-                },
-                state: (Handle: this.handleException, Error: error));
-        }
-        catch (Exception handlerFailure)
-        {
-            ExceptionDispatchInfo failure = ExceptionDispatchInfo.Capture(handlerFailure);
-
-            ThreadPool.QueueUserWorkItem(callBack: static state => (state as ExceptionDispatchInfo)?.Throw(), state: failure);
-        }
-    }
+    // Gives an exception with no caller to handleException. See AsyncMapTrampoline.Report.
+    private void Report(Exception error) => AsyncMapTrampoline.Report(handleException: this.handleException, error: error);
 
     // The queue that a strategy reads. A call of Flush in this transaction leaves the queue it made
     // in completedQueueAndOwner, and this gives that value. Where no call of Flush in this

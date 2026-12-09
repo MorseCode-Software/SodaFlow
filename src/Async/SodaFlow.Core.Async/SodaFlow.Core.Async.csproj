@@ -37,6 +37,7 @@
     <ItemGroup>
         <Compile Include="AssemblyInfo.cs"/>
         <Compile Include="AsyncMapPool.cs"/>
+        <Compile Include="ListenAsyncUtility.cs"/>
         <Compile Include="MapAsyncDeliveryExceptionBase.cs"/>
         <Compile Include="MapAsyncEndNotRecordedExceptionBase.cs"/>
         <Compile Include="MapAsyncUtility.cs"/>
