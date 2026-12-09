@@ -446,7 +446,8 @@ thread sees the released rows. Work that the first transaction posted before the
 the refresh of a binding, runs first and does see them. A dispose whose transaction fails also
 empties `Items` after the failure, and there a transaction on another thread can come first.
 
-F# has `map` and `mapWith`, the second taking the bound and the eviction callback.
+F# has `map`, `mapRetaining`, which takes the bound, and `mapWith`, which takes the bound and the
+eviction callback.
 
 ### Paging, and why there is no `Skip`
 
@@ -897,6 +898,30 @@ let topTen =
 
 let selected = accounts |> stateCell selectedKey
 ```
+
+A predicate that reads a criteria from a cell, such as the text of a search box, takes the cell and
+the predicate apart, as the C# overload does: `filterCriteriaC` and `filterByIdentityCriteriaC`.
+`filterC` and `filterByIdentityC` take a cell of the predicate itself.
+
+```fsharp
+let matching = accounts |> filterCriteriaC searchText (fun text identity _ -> identity.Name.Contains text)
+```
+
+An operation of `keyChangesStream` matches on four cases, and the match is complete:
+
+```fsharp
+let describe operation =
+    match operation with
+    | ViewInsert(key, index) -> $"{key} entered at {index}"
+    | ViewRemove(key, index) -> $"{key} left from {index}"
+    | ViewMove(key, fromIndex, toIndex) -> $"{key} changed and moved from {fromIndex} to {toIndex}"
+    | ViewUpdate(key, index) -> $"{key} changed at {index}"
+```
+
+A match through these cases allocates the case and its tuple, which holds the key: for an `int`
+key, 56 bytes for each operation and 64 for a move, on .NET 10, and for a `Guid` key, 72 bytes for
+each. A type test such as `:? ViewInsert<_> as insert` allocates nothing, so use one in a loop over
+the operations of a large change.
 
 Optionality is `option`, not `Maybe`, and it costs nothing to get it: the projection into
 `option` happens inside the same map the per-item cell already had, so there is no extra graph
