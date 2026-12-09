@@ -1,5 +1,10 @@
 4.1.0
 
+Added: overloads with a state for Maybe.SomeIf; for Bind, Where, ValueOr, OrElse, and ValueOrThrow on Maybe; and for
+MapFirst through MapEighth on each Either. Each takes a state and gives it to the function, as the overloads of Match
+and Map with a state already did. A static lambda that reads its values from the state captures nothing, so the call
+allocates nothing.
+
 Changed: code that gives a null argument to one of these calls ran on 4.0.0, and now gets ArgumentNullException at the
 call: Match with a null function for the case that did not occur, such as a null onNone for a Maybe with a value, Map,
 Lift, and ToFunc of a Lazy or a function, which kept the null in the result, the members that continue a Task<Maybe<T>>,
@@ -12,6 +17,14 @@ that gives no null argument runs as before.
 
 Changed: the provider of each TryParse member of StringExtensionMethods can be null, as in .NET, and null reads with the
 current culture. Before, its annotation did not permit null, though a null provider worked.
+
+Changed: Maybe.NoneType, the type of Maybe.None, is a readonly struct, because it holds no state. Code that keeps one in
+a readonly field or gives it as an in parameter now calls it with no defensive copy. Code that uses one compiles and
+runs as before.
+
+Changed: the two functions of Maybe.Match and the two actions of MatchVoid on Either<T1, T2> have the InstantHandle
+annotation, as on each other member that runs a function before it returns. Thus, the code analysis of ReSharper and
+Rider no longer reports a captured variable in a lambda given to them as one that the lambda can keep after the call.
 
 4.0.0
 

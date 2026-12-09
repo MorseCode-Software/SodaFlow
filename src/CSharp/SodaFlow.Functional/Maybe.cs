@@ -106,6 +106,40 @@ public static class Maybe
     }
 
     /// <summary>
+    ///     Creates a <see cref="Maybe{T}" /> containing the result of the given
+    ///     function and a state if a condition holds, and one containing nothing if it
+    ///     does not.
+    /// </summary>
+    /// <typeparam name="TState">The type of the state.</typeparam>
+    /// <typeparam name="T">
+    ///     The type of the value, inferred from
+    ///     <paramref name="valueFactory" />.
+    /// </typeparam>
+    /// <param name="condition">True to make a value and hold it.</param>
+    /// <param name="state">A value that this method gives to the function.</param>
+    /// <param name="valueFactory">
+    ///     Run with the state to give the value when
+    ///     <paramref name="condition" /> holds.
+    /// </param>
+    /// <returns>
+    ///     A <see cref="Maybe{T}" /> containing the result of
+    ///     <paramref name="valueFactory" /> if <paramref name="condition" /> is
+    ///     <see langword="true" />, and one containing no value otherwise.
+    /// </returns>
+    /// <remarks>
+    ///     <paramref name="valueFactory" /> runs only when
+    ///     <paramref name="condition" /> holds. See
+    ///     <see cref="Maybe{T}.Match{TState,TResult}(TState,Func{TState,T,TResult},Func{TState,TResult})" />
+    ///     for the purpose of the state.
+    /// </remarks>
+    [Pure]
+    public static Maybe<T> SomeIf<TState, T>(
+        bool condition,
+        TState state,
+        [InstantHandle] Func<TState, T> valueFactory) =>
+        condition ? Some(valueFactory(state)) : None;
+
+    /// <summary>
     ///     Creates a <see cref="Maybe{T}" /> containing the given reference, unless it
     ///     is <see langword="null" />.
     /// </summary>
@@ -274,7 +308,7 @@ public static class Maybe
     ///     whose only purpose is to change to a <see cref="Maybe{T}" /> containing
     ///     nothing.
     /// </summary>
-    public struct NoneType;
+    public readonly struct NoneType;
 }
 
 /// <summary>
@@ -372,7 +406,9 @@ public readonly struct Maybe<T> : IMaybe, IEquatable<Maybe<T>>, IComparable<Mayb
     ///     other members read the fields, thus a call to one of them allocates
     ///     nothing. This calls one function of the two, before this method returns.
     /// </remarks>
-    public TResult Match<TResult>(Func<T, TResult> onSome, Func<TResult> onNone)
+    public TResult Match<TResult>(
+        [InstantHandle] Func<T, TResult> onSome,
+        [InstantHandle] Func<TResult> onNone)
     {
         ThrowHelper.ThrowIfNull(argument: onSome, paramName: nameof(onSome));
         ThrowHelper.ThrowIfNull(argument: onNone, paramName: nameof(onNone));

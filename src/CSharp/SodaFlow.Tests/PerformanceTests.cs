@@ -45,7 +45,7 @@ public sealed class PerformanceTests
     }
 
     [Test]
-    public void TestRunConstruct()
+    public async Task TestRunConstruct()
     {
         CellSink<IReadOnlyList<TestObject2>> objects =
             Transaction.Run(static () =>
@@ -75,6 +75,11 @@ public sealed class PerformanceTests
 
             return Unit.Value;
         });
+
+        IReadOnlyList<TestObject2> sent = objects.Sample();
+
+        await Assert.That(sent.Count).IsEqualTo(20000);
+        await Assert.That(sent.Count(static o => o.IsSelected.Sample())).IsEqualTo(500);
     }
 
     [Test]
