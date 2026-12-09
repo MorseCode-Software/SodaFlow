@@ -41,13 +41,15 @@ internal static class BindableActions
         {
         }
 
-        private static InvalidOperationException GetInvalidTypeException() =>
+        private static InvalidOperationException GetInvalidTypeException(object value) =>
             new(
                 "The command parameter must be of type "
                 + typeof(T).FullName
                 + ", "
                 + typeof(Maybe<T>).FullName
-                + ", or null.");
+                + ", or null, but it is "
+                + value.GetType().FullName
+                + ".");
 
         /// <inheritdoc />
         /// <remarks>
@@ -62,7 +64,7 @@ internal static class BindableActions
                 return;
             }
 
-            throw GetInvalidTypeException();
+            throw GetInvalidTypeException(value);
         }
 
         /// <inheritdoc />
@@ -73,7 +75,7 @@ internal static class BindableActions
                     Maybe<T> typedMaybeValue => typedMaybeValue,
                     T typedValue => Maybe.Some(typedValue),
                     null => Maybe.None,
-                    _ => throw GetInvalidTypeException()
+                    _ => throw GetInvalidTypeException(value)
                 });
     }
 }
