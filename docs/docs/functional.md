@@ -70,8 +70,9 @@ decimal total = discount.Match(
     onNone: () => price);
 ```
 
-`Match`, `MatchVoid`, `MatchSome`, `MatchNone`, and `Map` each have an overload that takes a
-`state` first and hands it to whichever function runs. Pass the local as the state and mark the
+`Match`, `MatchVoid`, `MatchSome`, `MatchNone`, `Map`, `Bind`, `Where`, `ValueOr`, `OrElse`,
+`ValueOrThrow`, and `Maybe.SomeIf` each have an overload that takes a `state` and hands it to
+whichever function runs. Pass the local as the state and mark the
 lambdas `static`, and the call allocates nothing:
 
 ```csharp
@@ -304,8 +305,9 @@ string described = e.Match(
 Because every case must be supplied, adding an alternative later is a compile error at each
 consumption site rather than a silent fallthrough.
 
-`Match` and `MatchVoid` have the same `state` overloads as `Maybe<T>`, for every number of cases,
-so a match that reads a local can use static lambdas here too:
+`Match`, `MatchVoid`, and `MapFirst` through `MapEighth` have the same `state` overloads as
+`Maybe<T>`, for every number of cases, so a match that reads a local can use static lambdas here
+too:
 
 ```csharp
 string described = e.Match(

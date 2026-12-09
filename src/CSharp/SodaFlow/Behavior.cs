@@ -62,7 +62,8 @@ public static class Behavior
 ///     A helper to complete a loop over a behavior.
 /// </summary>
 /// <typeparam name="T">The type of the behavior in the loop.</typeparam>
-public struct BehaviorLooper<T>
+[PublicAPI]
+public readonly struct BehaviorLooper<T>
 {
     /// <summary>
     ///     Loop a behavior and return a value tuple containing the resulting behavior

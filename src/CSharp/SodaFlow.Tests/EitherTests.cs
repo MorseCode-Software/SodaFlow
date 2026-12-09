@@ -1994,6 +1994,17 @@ public sealed class EitherTests
 
         static int WithAState(Either<int, int> two, Either8 eight, int offset, int[] total)
         {
+            // One Map with a state on each size of either. Each either is a struct, thus making
+            // one here allocates nothing.
+            _ = two.MapSecond(state: offset, f: static (state, v) => state + v);
+            _ = Either3.Third(3).MapThird(state: offset, f: static (state, v) => state + v);
+            _ = Either4.Fourth(4).MapFourth(state: offset, f: static (state, v) => state + v);
+            _ = Either5.Fifth(5).MapFifth(state: offset, f: static (state, v) => state + v);
+            _ = Either6.Sixth(6).MapSixth(state: offset, f: static (state, v) => state + v);
+            _ = Either7.Seventh(7).MapSeventh(state: offset, f: static (state, v) => state + v);
+
+            _ = eight.MapEighth(state: offset, f: static (state, v) => state + v);
+
             two.MatchVoid(
                 state: total,
                 onFirst: static (state, v) => state[0] += v,
@@ -4425,6 +4436,472 @@ public sealed class EitherTests
             };
     }
 #pragma warning restore CS0618
+
+    // A map with a state gives the state and the value to the function, and only for the held
+    // case. Each other case goes through with its value. The function adds each value that it gets
+    // to a list in the state. Thus, the list shows that the function ran one time for each case,
+    // with the value of that case.
+    [Test]
+    public async Task MapsWithAStateTransformOnlyTheHeldCase2()
+    {
+        List<int> calls = [];
+        (int Factor, List<int> Calls) state = (Factor: 10, Calls: calls);
+
+        Func<(int Factor, List<int> Calls), int, int> ten = static (s, v) =>
+        {
+            s.Calls.Add(v);
+
+            return v * s.Factor;
+        };
+
+        await Assert.That(Either<int, int>.First(1).MapFirst(state: state, f: ten))
+            .IsEqualTo(Either<int, int>.First(10));
+
+        await Assert.That(Either<int, int>.First(1).MapSecond(state: state, f: ten))
+            .IsEqualTo(Either<int, int>.First(1));
+
+        await Assert.That(Either<int, int>.Second(2).MapFirst(state: state, f: ten))
+            .IsEqualTo(Either<int, int>.Second(2));
+
+        await Assert.That(Either<int, int>.Second(2).MapSecond(state: state, f: ten))
+            .IsEqualTo(Either<int, int>.Second(20));
+
+        await Assert.That(calls).IsEquivalentTo(expected: [1, 2], ordering: CollectionOrdering.Matching);
+
+        await Assert.That(static () => default(Either<int, int>).MapFirst(state: 0, f: static (_, v) => v))
+            .ThrowsExactly<InvalidOperationException>();
+
+        await Assert.That(static () => default(Either<int, int>).MapSecond(state: 0, f: static (_, v) => v))
+            .ThrowsExactly<InvalidOperationException>();
+    }
+
+    [Test]
+    public async Task MapsWithAStateTransformOnlyTheHeldCase3()
+    {
+        List<int> calls = [];
+        (int Factor, List<int> Calls) state = (Factor: 10, Calls: calls);
+
+        Func<(int Factor, List<int> Calls), int, int> ten = static (s, v) =>
+        {
+            s.Calls.Add(v);
+
+            return v * s.Factor;
+        };
+
+        await Assert.That(Either3.First(1).MapFirst(state: state, f: ten)).IsEqualTo(Either3.First(10));
+        await Assert.That(Either3.First(1).MapSecond(state: state, f: ten)).IsEqualTo(Either3.First(1));
+        await Assert.That(Either3.First(1).MapThird(state: state, f: ten)).IsEqualTo(Either3.First(1));
+
+        await Assert.That(Either3.Second(2).MapFirst(state: state, f: ten)).IsEqualTo(Either3.Second(2));
+        await Assert.That(Either3.Second(2).MapSecond(state: state, f: ten)).IsEqualTo(Either3.Second(20));
+        await Assert.That(Either3.Second(2).MapThird(state: state, f: ten)).IsEqualTo(Either3.Second(2));
+
+        await Assert.That(Either3.Third(3).MapFirst(state: state, f: ten)).IsEqualTo(Either3.Third(3));
+        await Assert.That(Either3.Third(3).MapSecond(state: state, f: ten)).IsEqualTo(Either3.Third(3));
+        await Assert.That(Either3.Third(3).MapThird(state: state, f: ten)).IsEqualTo(Either3.Third(30));
+
+        await Assert.That(calls).IsEquivalentTo(expected: [1, 2, 3], ordering: CollectionOrdering.Matching);
+
+        await Assert.That(static () => default(Either3).MapFirst(state: 0, f: static (_, v) => v))
+            .ThrowsExactly<InvalidOperationException>();
+
+        await Assert.That(static () => default(Either3).MapSecond(state: 0, f: static (_, v) => v))
+            .ThrowsExactly<InvalidOperationException>();
+
+        await Assert.That(static () => default(Either3).MapThird(state: 0, f: static (_, v) => v))
+            .ThrowsExactly<InvalidOperationException>();
+    }
+
+    [Test]
+    public async Task MapsWithAStateTransformOnlyTheHeldCase4()
+    {
+        List<int> calls = [];
+        (int Factor, List<int> Calls) state = (Factor: 10, Calls: calls);
+
+        Func<(int Factor, List<int> Calls), int, int> ten = static (s, v) =>
+        {
+            s.Calls.Add(v);
+
+            return v * s.Factor;
+        };
+
+        await Assert.That(Either4.First(1).MapFirst(state: state, f: ten)).IsEqualTo(Either4.First(10));
+        await Assert.That(Either4.First(1).MapSecond(state: state, f: ten)).IsEqualTo(Either4.First(1));
+        await Assert.That(Either4.First(1).MapThird(state: state, f: ten)).IsEqualTo(Either4.First(1));
+        await Assert.That(Either4.First(1).MapFourth(state: state, f: ten)).IsEqualTo(Either4.First(1));
+
+        await Assert.That(Either4.Second(2).MapFirst(state: state, f: ten)).IsEqualTo(Either4.Second(2));
+        await Assert.That(Either4.Second(2).MapSecond(state: state, f: ten)).IsEqualTo(Either4.Second(20));
+        await Assert.That(Either4.Second(2).MapThird(state: state, f: ten)).IsEqualTo(Either4.Second(2));
+        await Assert.That(Either4.Second(2).MapFourth(state: state, f: ten)).IsEqualTo(Either4.Second(2));
+
+        await Assert.That(Either4.Third(3).MapFirst(state: state, f: ten)).IsEqualTo(Either4.Third(3));
+        await Assert.That(Either4.Third(3).MapSecond(state: state, f: ten)).IsEqualTo(Either4.Third(3));
+        await Assert.That(Either4.Third(3).MapThird(state: state, f: ten)).IsEqualTo(Either4.Third(30));
+        await Assert.That(Either4.Third(3).MapFourth(state: state, f: ten)).IsEqualTo(Either4.Third(3));
+
+        await Assert.That(Either4.Fourth(4).MapFirst(state: state, f: ten)).IsEqualTo(Either4.Fourth(4));
+        await Assert.That(Either4.Fourth(4).MapSecond(state: state, f: ten)).IsEqualTo(Either4.Fourth(4));
+        await Assert.That(Either4.Fourth(4).MapThird(state: state, f: ten)).IsEqualTo(Either4.Fourth(4));
+        await Assert.That(Either4.Fourth(4).MapFourth(state: state, f: ten)).IsEqualTo(Either4.Fourth(40));
+
+        await Assert.That(calls).IsEquivalentTo(expected: [1, 2, 3, 4], ordering: CollectionOrdering.Matching);
+
+        await Assert.That(static () => default(Either4).MapFirst(state: 0, f: static (_, v) => v))
+            .ThrowsExactly<InvalidOperationException>();
+
+        await Assert.That(static () => default(Either4).MapSecond(state: 0, f: static (_, v) => v))
+            .ThrowsExactly<InvalidOperationException>();
+
+        await Assert.That(static () => default(Either4).MapThird(state: 0, f: static (_, v) => v))
+            .ThrowsExactly<InvalidOperationException>();
+
+        await Assert.That(static () => default(Either4).MapFourth(state: 0, f: static (_, v) => v))
+            .ThrowsExactly<InvalidOperationException>();
+    }
+
+    [Test]
+    public async Task MapsWithAStateTransformOnlyTheHeldCase5()
+    {
+        List<int> calls = [];
+        (int Factor, List<int> Calls) state = (Factor: 10, Calls: calls);
+
+        Func<(int Factor, List<int> Calls), int, int> ten = static (s, v) =>
+        {
+            s.Calls.Add(v);
+
+            return v * s.Factor;
+        };
+
+        await Assert.That(Either5.First(1).MapFirst(state: state, f: ten)).IsEqualTo(Either5.First(10));
+        await Assert.That(Either5.First(1).MapSecond(state: state, f: ten)).IsEqualTo(Either5.First(1));
+        await Assert.That(Either5.First(1).MapThird(state: state, f: ten)).IsEqualTo(Either5.First(1));
+        await Assert.That(Either5.First(1).MapFourth(state: state, f: ten)).IsEqualTo(Either5.First(1));
+        await Assert.That(Either5.First(1).MapFifth(state: state, f: ten)).IsEqualTo(Either5.First(1));
+
+        await Assert.That(Either5.Second(2).MapFirst(state: state, f: ten)).IsEqualTo(Either5.Second(2));
+        await Assert.That(Either5.Second(2).MapSecond(state: state, f: ten)).IsEqualTo(Either5.Second(20));
+        await Assert.That(Either5.Second(2).MapThird(state: state, f: ten)).IsEqualTo(Either5.Second(2));
+        await Assert.That(Either5.Second(2).MapFourth(state: state, f: ten)).IsEqualTo(Either5.Second(2));
+        await Assert.That(Either5.Second(2).MapFifth(state: state, f: ten)).IsEqualTo(Either5.Second(2));
+
+        await Assert.That(Either5.Third(3).MapFirst(state: state, f: ten)).IsEqualTo(Either5.Third(3));
+        await Assert.That(Either5.Third(3).MapSecond(state: state, f: ten)).IsEqualTo(Either5.Third(3));
+        await Assert.That(Either5.Third(3).MapThird(state: state, f: ten)).IsEqualTo(Either5.Third(30));
+        await Assert.That(Either5.Third(3).MapFourth(state: state, f: ten)).IsEqualTo(Either5.Third(3));
+        await Assert.That(Either5.Third(3).MapFifth(state: state, f: ten)).IsEqualTo(Either5.Third(3));
+
+        await Assert.That(Either5.Fourth(4).MapFirst(state: state, f: ten)).IsEqualTo(Either5.Fourth(4));
+        await Assert.That(Either5.Fourth(4).MapSecond(state: state, f: ten)).IsEqualTo(Either5.Fourth(4));
+        await Assert.That(Either5.Fourth(4).MapThird(state: state, f: ten)).IsEqualTo(Either5.Fourth(4));
+        await Assert.That(Either5.Fourth(4).MapFourth(state: state, f: ten)).IsEqualTo(Either5.Fourth(40));
+        await Assert.That(Either5.Fourth(4).MapFifth(state: state, f: ten)).IsEqualTo(Either5.Fourth(4));
+
+        await Assert.That(Either5.Fifth(5).MapFirst(state: state, f: ten)).IsEqualTo(Either5.Fifth(5));
+        await Assert.That(Either5.Fifth(5).MapSecond(state: state, f: ten)).IsEqualTo(Either5.Fifth(5));
+        await Assert.That(Either5.Fifth(5).MapThird(state: state, f: ten)).IsEqualTo(Either5.Fifth(5));
+        await Assert.That(Either5.Fifth(5).MapFourth(state: state, f: ten)).IsEqualTo(Either5.Fifth(5));
+        await Assert.That(Either5.Fifth(5).MapFifth(state: state, f: ten)).IsEqualTo(Either5.Fifth(50));
+
+        await Assert.That(calls).IsEquivalentTo(expected: [1, 2, 3, 4, 5], ordering: CollectionOrdering.Matching);
+
+        await Assert.That(static () => default(Either5).MapFirst(state: 0, f: static (_, v) => v))
+            .ThrowsExactly<InvalidOperationException>();
+
+        await Assert.That(static () => default(Either5).MapSecond(state: 0, f: static (_, v) => v))
+            .ThrowsExactly<InvalidOperationException>();
+
+        await Assert.That(static () => default(Either5).MapThird(state: 0, f: static (_, v) => v))
+            .ThrowsExactly<InvalidOperationException>();
+
+        await Assert.That(static () => default(Either5).MapFourth(state: 0, f: static (_, v) => v))
+            .ThrowsExactly<InvalidOperationException>();
+
+        await Assert.That(static () => default(Either5).MapFifth(state: 0, f: static (_, v) => v))
+            .ThrowsExactly<InvalidOperationException>();
+    }
+
+    [Test]
+    public async Task MapsWithAStateTransformOnlyTheHeldCase6()
+    {
+        List<int> calls = [];
+        (int Factor, List<int> Calls) state = (Factor: 10, Calls: calls);
+
+        Func<(int Factor, List<int> Calls), int, int> ten = static (s, v) =>
+        {
+            s.Calls.Add(v);
+
+            return v * s.Factor;
+        };
+
+        await Assert.That(Either6.First(1).MapFirst(state: state, f: ten)).IsEqualTo(Either6.First(10));
+        await Assert.That(Either6.First(1).MapSecond(state: state, f: ten)).IsEqualTo(Either6.First(1));
+        await Assert.That(Either6.First(1).MapThird(state: state, f: ten)).IsEqualTo(Either6.First(1));
+        await Assert.That(Either6.First(1).MapFourth(state: state, f: ten)).IsEqualTo(Either6.First(1));
+        await Assert.That(Either6.First(1).MapFifth(state: state, f: ten)).IsEqualTo(Either6.First(1));
+        await Assert.That(Either6.First(1).MapSixth(state: state, f: ten)).IsEqualTo(Either6.First(1));
+
+        await Assert.That(Either6.Second(2).MapFirst(state: state, f: ten)).IsEqualTo(Either6.Second(2));
+        await Assert.That(Either6.Second(2).MapSecond(state: state, f: ten)).IsEqualTo(Either6.Second(20));
+        await Assert.That(Either6.Second(2).MapThird(state: state, f: ten)).IsEqualTo(Either6.Second(2));
+        await Assert.That(Either6.Second(2).MapFourth(state: state, f: ten)).IsEqualTo(Either6.Second(2));
+        await Assert.That(Either6.Second(2).MapFifth(state: state, f: ten)).IsEqualTo(Either6.Second(2));
+        await Assert.That(Either6.Second(2).MapSixth(state: state, f: ten)).IsEqualTo(Either6.Second(2));
+
+        await Assert.That(Either6.Third(3).MapFirst(state: state, f: ten)).IsEqualTo(Either6.Third(3));
+        await Assert.That(Either6.Third(3).MapSecond(state: state, f: ten)).IsEqualTo(Either6.Third(3));
+        await Assert.That(Either6.Third(3).MapThird(state: state, f: ten)).IsEqualTo(Either6.Third(30));
+        await Assert.That(Either6.Third(3).MapFourth(state: state, f: ten)).IsEqualTo(Either6.Third(3));
+        await Assert.That(Either6.Third(3).MapFifth(state: state, f: ten)).IsEqualTo(Either6.Third(3));
+        await Assert.That(Either6.Third(3).MapSixth(state: state, f: ten)).IsEqualTo(Either6.Third(3));
+
+        await Assert.That(Either6.Fourth(4).MapFirst(state: state, f: ten)).IsEqualTo(Either6.Fourth(4));
+        await Assert.That(Either6.Fourth(4).MapSecond(state: state, f: ten)).IsEqualTo(Either6.Fourth(4));
+        await Assert.That(Either6.Fourth(4).MapThird(state: state, f: ten)).IsEqualTo(Either6.Fourth(4));
+        await Assert.That(Either6.Fourth(4).MapFourth(state: state, f: ten)).IsEqualTo(Either6.Fourth(40));
+        await Assert.That(Either6.Fourth(4).MapFifth(state: state, f: ten)).IsEqualTo(Either6.Fourth(4));
+        await Assert.That(Either6.Fourth(4).MapSixth(state: state, f: ten)).IsEqualTo(Either6.Fourth(4));
+
+        await Assert.That(Either6.Fifth(5).MapFirst(state: state, f: ten)).IsEqualTo(Either6.Fifth(5));
+        await Assert.That(Either6.Fifth(5).MapSecond(state: state, f: ten)).IsEqualTo(Either6.Fifth(5));
+        await Assert.That(Either6.Fifth(5).MapThird(state: state, f: ten)).IsEqualTo(Either6.Fifth(5));
+        await Assert.That(Either6.Fifth(5).MapFourth(state: state, f: ten)).IsEqualTo(Either6.Fifth(5));
+        await Assert.That(Either6.Fifth(5).MapFifth(state: state, f: ten)).IsEqualTo(Either6.Fifth(50));
+        await Assert.That(Either6.Fifth(5).MapSixth(state: state, f: ten)).IsEqualTo(Either6.Fifth(5));
+
+        await Assert.That(Either6.Sixth(6).MapFirst(state: state, f: ten)).IsEqualTo(Either6.Sixth(6));
+        await Assert.That(Either6.Sixth(6).MapSecond(state: state, f: ten)).IsEqualTo(Either6.Sixth(6));
+        await Assert.That(Either6.Sixth(6).MapThird(state: state, f: ten)).IsEqualTo(Either6.Sixth(6));
+        await Assert.That(Either6.Sixth(6).MapFourth(state: state, f: ten)).IsEqualTo(Either6.Sixth(6));
+        await Assert.That(Either6.Sixth(6).MapFifth(state: state, f: ten)).IsEqualTo(Either6.Sixth(6));
+        await Assert.That(Either6.Sixth(6).MapSixth(state: state, f: ten)).IsEqualTo(Either6.Sixth(60));
+
+        await Assert.That(calls).IsEquivalentTo(expected: [1, 2, 3, 4, 5, 6], ordering: CollectionOrdering.Matching);
+
+        await Assert.That(static () => default(Either6).MapFirst(state: 0, f: static (_, v) => v))
+            .ThrowsExactly<InvalidOperationException>();
+
+        await Assert.That(static () => default(Either6).MapSecond(state: 0, f: static (_, v) => v))
+            .ThrowsExactly<InvalidOperationException>();
+
+        await Assert.That(static () => default(Either6).MapThird(state: 0, f: static (_, v) => v))
+            .ThrowsExactly<InvalidOperationException>();
+
+        await Assert.That(static () => default(Either6).MapFourth(state: 0, f: static (_, v) => v))
+            .ThrowsExactly<InvalidOperationException>();
+
+        await Assert.That(static () => default(Either6).MapFifth(state: 0, f: static (_, v) => v))
+            .ThrowsExactly<InvalidOperationException>();
+
+        await Assert.That(static () => default(Either6).MapSixth(state: 0, f: static (_, v) => v))
+            .ThrowsExactly<InvalidOperationException>();
+    }
+
+    [Test]
+    public async Task MapsWithAStateTransformOnlyTheHeldCase7()
+    {
+        List<int> calls = [];
+        (int Factor, List<int> Calls) state = (Factor: 10, Calls: calls);
+
+        Func<(int Factor, List<int> Calls), int, int> ten = static (s, v) =>
+        {
+            s.Calls.Add(v);
+
+            return v * s.Factor;
+        };
+
+        await Assert.That(Either7.First(1).MapFirst(state: state, f: ten)).IsEqualTo(Either7.First(10));
+        await Assert.That(Either7.First(1).MapSecond(state: state, f: ten)).IsEqualTo(Either7.First(1));
+        await Assert.That(Either7.First(1).MapThird(state: state, f: ten)).IsEqualTo(Either7.First(1));
+        await Assert.That(Either7.First(1).MapFourth(state: state, f: ten)).IsEqualTo(Either7.First(1));
+        await Assert.That(Either7.First(1).MapFifth(state: state, f: ten)).IsEqualTo(Either7.First(1));
+        await Assert.That(Either7.First(1).MapSixth(state: state, f: ten)).IsEqualTo(Either7.First(1));
+        await Assert.That(Either7.First(1).MapSeventh(state: state, f: ten)).IsEqualTo(Either7.First(1));
+
+        await Assert.That(Either7.Second(2).MapFirst(state: state, f: ten)).IsEqualTo(Either7.Second(2));
+        await Assert.That(Either7.Second(2).MapSecond(state: state, f: ten)).IsEqualTo(Either7.Second(20));
+        await Assert.That(Either7.Second(2).MapThird(state: state, f: ten)).IsEqualTo(Either7.Second(2));
+        await Assert.That(Either7.Second(2).MapFourth(state: state, f: ten)).IsEqualTo(Either7.Second(2));
+        await Assert.That(Either7.Second(2).MapFifth(state: state, f: ten)).IsEqualTo(Either7.Second(2));
+        await Assert.That(Either7.Second(2).MapSixth(state: state, f: ten)).IsEqualTo(Either7.Second(2));
+        await Assert.That(Either7.Second(2).MapSeventh(state: state, f: ten)).IsEqualTo(Either7.Second(2));
+
+        await Assert.That(Either7.Third(3).MapFirst(state: state, f: ten)).IsEqualTo(Either7.Third(3));
+        await Assert.That(Either7.Third(3).MapSecond(state: state, f: ten)).IsEqualTo(Either7.Third(3));
+        await Assert.That(Either7.Third(3).MapThird(state: state, f: ten)).IsEqualTo(Either7.Third(30));
+        await Assert.That(Either7.Third(3).MapFourth(state: state, f: ten)).IsEqualTo(Either7.Third(3));
+        await Assert.That(Either7.Third(3).MapFifth(state: state, f: ten)).IsEqualTo(Either7.Third(3));
+        await Assert.That(Either7.Third(3).MapSixth(state: state, f: ten)).IsEqualTo(Either7.Third(3));
+        await Assert.That(Either7.Third(3).MapSeventh(state: state, f: ten)).IsEqualTo(Either7.Third(3));
+
+        await Assert.That(Either7.Fourth(4).MapFirst(state: state, f: ten)).IsEqualTo(Either7.Fourth(4));
+        await Assert.That(Either7.Fourth(4).MapSecond(state: state, f: ten)).IsEqualTo(Either7.Fourth(4));
+        await Assert.That(Either7.Fourth(4).MapThird(state: state, f: ten)).IsEqualTo(Either7.Fourth(4));
+        await Assert.That(Either7.Fourth(4).MapFourth(state: state, f: ten)).IsEqualTo(Either7.Fourth(40));
+        await Assert.That(Either7.Fourth(4).MapFifth(state: state, f: ten)).IsEqualTo(Either7.Fourth(4));
+        await Assert.That(Either7.Fourth(4).MapSixth(state: state, f: ten)).IsEqualTo(Either7.Fourth(4));
+        await Assert.That(Either7.Fourth(4).MapSeventh(state: state, f: ten)).IsEqualTo(Either7.Fourth(4));
+
+        await Assert.That(Either7.Fifth(5).MapFirst(state: state, f: ten)).IsEqualTo(Either7.Fifth(5));
+        await Assert.That(Either7.Fifth(5).MapSecond(state: state, f: ten)).IsEqualTo(Either7.Fifth(5));
+        await Assert.That(Either7.Fifth(5).MapThird(state: state, f: ten)).IsEqualTo(Either7.Fifth(5));
+        await Assert.That(Either7.Fifth(5).MapFourth(state: state, f: ten)).IsEqualTo(Either7.Fifth(5));
+        await Assert.That(Either7.Fifth(5).MapFifth(state: state, f: ten)).IsEqualTo(Either7.Fifth(50));
+        await Assert.That(Either7.Fifth(5).MapSixth(state: state, f: ten)).IsEqualTo(Either7.Fifth(5));
+        await Assert.That(Either7.Fifth(5).MapSeventh(state: state, f: ten)).IsEqualTo(Either7.Fifth(5));
+
+        await Assert.That(Either7.Sixth(6).MapFirst(state: state, f: ten)).IsEqualTo(Either7.Sixth(6));
+        await Assert.That(Either7.Sixth(6).MapSecond(state: state, f: ten)).IsEqualTo(Either7.Sixth(6));
+        await Assert.That(Either7.Sixth(6).MapThird(state: state, f: ten)).IsEqualTo(Either7.Sixth(6));
+        await Assert.That(Either7.Sixth(6).MapFourth(state: state, f: ten)).IsEqualTo(Either7.Sixth(6));
+        await Assert.That(Either7.Sixth(6).MapFifth(state: state, f: ten)).IsEqualTo(Either7.Sixth(6));
+        await Assert.That(Either7.Sixth(6).MapSixth(state: state, f: ten)).IsEqualTo(Either7.Sixth(60));
+        await Assert.That(Either7.Sixth(6).MapSeventh(state: state, f: ten)).IsEqualTo(Either7.Sixth(6));
+
+        await Assert.That(Either7.Seventh(7).MapFirst(state: state, f: ten)).IsEqualTo(Either7.Seventh(7));
+        await Assert.That(Either7.Seventh(7).MapSecond(state: state, f: ten)).IsEqualTo(Either7.Seventh(7));
+        await Assert.That(Either7.Seventh(7).MapThird(state: state, f: ten)).IsEqualTo(Either7.Seventh(7));
+        await Assert.That(Either7.Seventh(7).MapFourth(state: state, f: ten)).IsEqualTo(Either7.Seventh(7));
+        await Assert.That(Either7.Seventh(7).MapFifth(state: state, f: ten)).IsEqualTo(Either7.Seventh(7));
+        await Assert.That(Either7.Seventh(7).MapSixth(state: state, f: ten)).IsEqualTo(Either7.Seventh(7));
+        await Assert.That(Either7.Seventh(7).MapSeventh(state: state, f: ten)).IsEqualTo(Either7.Seventh(70));
+
+        await Assert.That(calls).IsEquivalentTo(expected: [1, 2, 3, 4, 5, 6, 7], ordering: CollectionOrdering.Matching);
+
+        await Assert.That(static () => default(Either7).MapFirst(state: 0, f: static (_, v) => v))
+            .ThrowsExactly<InvalidOperationException>();
+
+        await Assert.That(static () => default(Either7).MapSecond(state: 0, f: static (_, v) => v))
+            .ThrowsExactly<InvalidOperationException>();
+
+        await Assert.That(static () => default(Either7).MapThird(state: 0, f: static (_, v) => v))
+            .ThrowsExactly<InvalidOperationException>();
+
+        await Assert.That(static () => default(Either7).MapFourth(state: 0, f: static (_, v) => v))
+            .ThrowsExactly<InvalidOperationException>();
+
+        await Assert.That(static () => default(Either7).MapFifth(state: 0, f: static (_, v) => v))
+            .ThrowsExactly<InvalidOperationException>();
+
+        await Assert.That(static () => default(Either7).MapSixth(state: 0, f: static (_, v) => v))
+            .ThrowsExactly<InvalidOperationException>();
+
+        await Assert.That(static () => default(Either7).MapSeventh(state: 0, f: static (_, v) => v))
+            .ThrowsExactly<InvalidOperationException>();
+    }
+
+    [Test]
+    public async Task MapsWithAStateTransformOnlyTheHeldCase8()
+    {
+        List<int> calls = [];
+        (int Factor, List<int> Calls) state = (Factor: 10, Calls: calls);
+
+        Func<(int Factor, List<int> Calls), int, int> ten = static (s, v) =>
+        {
+            s.Calls.Add(v);
+
+            return v * s.Factor;
+        };
+
+        await Assert.That(Either8.First(1).MapFirst(state: state, f: ten)).IsEqualTo(Either8.First(10));
+        await Assert.That(Either8.First(1).MapSecond(state: state, f: ten)).IsEqualTo(Either8.First(1));
+        await Assert.That(Either8.First(1).MapThird(state: state, f: ten)).IsEqualTo(Either8.First(1));
+        await Assert.That(Either8.First(1).MapFourth(state: state, f: ten)).IsEqualTo(Either8.First(1));
+        await Assert.That(Either8.First(1).MapFifth(state: state, f: ten)).IsEqualTo(Either8.First(1));
+        await Assert.That(Either8.First(1).MapSixth(state: state, f: ten)).IsEqualTo(Either8.First(1));
+        await Assert.That(Either8.First(1).MapSeventh(state: state, f: ten)).IsEqualTo(Either8.First(1));
+        await Assert.That(Either8.First(1).MapEighth(state: state, f: ten)).IsEqualTo(Either8.First(1));
+
+        await Assert.That(Either8.Second(2).MapFirst(state: state, f: ten)).IsEqualTo(Either8.Second(2));
+        await Assert.That(Either8.Second(2).MapSecond(state: state, f: ten)).IsEqualTo(Either8.Second(20));
+        await Assert.That(Either8.Second(2).MapThird(state: state, f: ten)).IsEqualTo(Either8.Second(2));
+        await Assert.That(Either8.Second(2).MapFourth(state: state, f: ten)).IsEqualTo(Either8.Second(2));
+        await Assert.That(Either8.Second(2).MapFifth(state: state, f: ten)).IsEqualTo(Either8.Second(2));
+        await Assert.That(Either8.Second(2).MapSixth(state: state, f: ten)).IsEqualTo(Either8.Second(2));
+        await Assert.That(Either8.Second(2).MapSeventh(state: state, f: ten)).IsEqualTo(Either8.Second(2));
+        await Assert.That(Either8.Second(2).MapEighth(state: state, f: ten)).IsEqualTo(Either8.Second(2));
+
+        await Assert.That(Either8.Third(3).MapFirst(state: state, f: ten)).IsEqualTo(Either8.Third(3));
+        await Assert.That(Either8.Third(3).MapSecond(state: state, f: ten)).IsEqualTo(Either8.Third(3));
+        await Assert.That(Either8.Third(3).MapThird(state: state, f: ten)).IsEqualTo(Either8.Third(30));
+        await Assert.That(Either8.Third(3).MapFourth(state: state, f: ten)).IsEqualTo(Either8.Third(3));
+        await Assert.That(Either8.Third(3).MapFifth(state: state, f: ten)).IsEqualTo(Either8.Third(3));
+        await Assert.That(Either8.Third(3).MapSixth(state: state, f: ten)).IsEqualTo(Either8.Third(3));
+        await Assert.That(Either8.Third(3).MapSeventh(state: state, f: ten)).IsEqualTo(Either8.Third(3));
+        await Assert.That(Either8.Third(3).MapEighth(state: state, f: ten)).IsEqualTo(Either8.Third(3));
+
+        await Assert.That(Either8.Fourth(4).MapFirst(state: state, f: ten)).IsEqualTo(Either8.Fourth(4));
+        await Assert.That(Either8.Fourth(4).MapSecond(state: state, f: ten)).IsEqualTo(Either8.Fourth(4));
+        await Assert.That(Either8.Fourth(4).MapThird(state: state, f: ten)).IsEqualTo(Either8.Fourth(4));
+        await Assert.That(Either8.Fourth(4).MapFourth(state: state, f: ten)).IsEqualTo(Either8.Fourth(40));
+        await Assert.That(Either8.Fourth(4).MapFifth(state: state, f: ten)).IsEqualTo(Either8.Fourth(4));
+        await Assert.That(Either8.Fourth(4).MapSixth(state: state, f: ten)).IsEqualTo(Either8.Fourth(4));
+        await Assert.That(Either8.Fourth(4).MapSeventh(state: state, f: ten)).IsEqualTo(Either8.Fourth(4));
+        await Assert.That(Either8.Fourth(4).MapEighth(state: state, f: ten)).IsEqualTo(Either8.Fourth(4));
+
+        await Assert.That(Either8.Fifth(5).MapFirst(state: state, f: ten)).IsEqualTo(Either8.Fifth(5));
+        await Assert.That(Either8.Fifth(5).MapSecond(state: state, f: ten)).IsEqualTo(Either8.Fifth(5));
+        await Assert.That(Either8.Fifth(5).MapThird(state: state, f: ten)).IsEqualTo(Either8.Fifth(5));
+        await Assert.That(Either8.Fifth(5).MapFourth(state: state, f: ten)).IsEqualTo(Either8.Fifth(5));
+        await Assert.That(Either8.Fifth(5).MapFifth(state: state, f: ten)).IsEqualTo(Either8.Fifth(50));
+        await Assert.That(Either8.Fifth(5).MapSixth(state: state, f: ten)).IsEqualTo(Either8.Fifth(5));
+        await Assert.That(Either8.Fifth(5).MapSeventh(state: state, f: ten)).IsEqualTo(Either8.Fifth(5));
+        await Assert.That(Either8.Fifth(5).MapEighth(state: state, f: ten)).IsEqualTo(Either8.Fifth(5));
+
+        await Assert.That(Either8.Sixth(6).MapFirst(state: state, f: ten)).IsEqualTo(Either8.Sixth(6));
+        await Assert.That(Either8.Sixth(6).MapSecond(state: state, f: ten)).IsEqualTo(Either8.Sixth(6));
+        await Assert.That(Either8.Sixth(6).MapThird(state: state, f: ten)).IsEqualTo(Either8.Sixth(6));
+        await Assert.That(Either8.Sixth(6).MapFourth(state: state, f: ten)).IsEqualTo(Either8.Sixth(6));
+        await Assert.That(Either8.Sixth(6).MapFifth(state: state, f: ten)).IsEqualTo(Either8.Sixth(6));
+        await Assert.That(Either8.Sixth(6).MapSixth(state: state, f: ten)).IsEqualTo(Either8.Sixth(60));
+        await Assert.That(Either8.Sixth(6).MapSeventh(state: state, f: ten)).IsEqualTo(Either8.Sixth(6));
+        await Assert.That(Either8.Sixth(6).MapEighth(state: state, f: ten)).IsEqualTo(Either8.Sixth(6));
+
+        await Assert.That(Either8.Seventh(7).MapFirst(state: state, f: ten)).IsEqualTo(Either8.Seventh(7));
+        await Assert.That(Either8.Seventh(7).MapSecond(state: state, f: ten)).IsEqualTo(Either8.Seventh(7));
+        await Assert.That(Either8.Seventh(7).MapThird(state: state, f: ten)).IsEqualTo(Either8.Seventh(7));
+        await Assert.That(Either8.Seventh(7).MapFourth(state: state, f: ten)).IsEqualTo(Either8.Seventh(7));
+        await Assert.That(Either8.Seventh(7).MapFifth(state: state, f: ten)).IsEqualTo(Either8.Seventh(7));
+        await Assert.That(Either8.Seventh(7).MapSixth(state: state, f: ten)).IsEqualTo(Either8.Seventh(7));
+        await Assert.That(Either8.Seventh(7).MapSeventh(state: state, f: ten)).IsEqualTo(Either8.Seventh(70));
+        await Assert.That(Either8.Seventh(7).MapEighth(state: state, f: ten)).IsEqualTo(Either8.Seventh(7));
+
+        await Assert.That(Either8.Eighth(8).MapFirst(state: state, f: ten)).IsEqualTo(Either8.Eighth(8));
+        await Assert.That(Either8.Eighth(8).MapSecond(state: state, f: ten)).IsEqualTo(Either8.Eighth(8));
+        await Assert.That(Either8.Eighth(8).MapThird(state: state, f: ten)).IsEqualTo(Either8.Eighth(8));
+        await Assert.That(Either8.Eighth(8).MapFourth(state: state, f: ten)).IsEqualTo(Either8.Eighth(8));
+        await Assert.That(Either8.Eighth(8).MapFifth(state: state, f: ten)).IsEqualTo(Either8.Eighth(8));
+        await Assert.That(Either8.Eighth(8).MapSixth(state: state, f: ten)).IsEqualTo(Either8.Eighth(8));
+        await Assert.That(Either8.Eighth(8).MapSeventh(state: state, f: ten)).IsEqualTo(Either8.Eighth(8));
+        await Assert.That(Either8.Eighth(8).MapEighth(state: state, f: ten)).IsEqualTo(Either8.Eighth(80));
+
+        await Assert.That(calls)
+            .IsEquivalentTo(expected: [1, 2, 3, 4, 5, 6, 7, 8], ordering: CollectionOrdering.Matching);
+
+        await Assert.That(static () => default(Either8).MapFirst(state: 0, f: static (_, v) => v))
+            .ThrowsExactly<InvalidOperationException>();
+
+        await Assert.That(static () => default(Either8).MapSecond(state: 0, f: static (_, v) => v))
+            .ThrowsExactly<InvalidOperationException>();
+
+        await Assert.That(static () => default(Either8).MapThird(state: 0, f: static (_, v) => v))
+            .ThrowsExactly<InvalidOperationException>();
+
+        await Assert.That(static () => default(Either8).MapFourth(state: 0, f: static (_, v) => v))
+            .ThrowsExactly<InvalidOperationException>();
+
+        await Assert.That(static () => default(Either8).MapFifth(state: 0, f: static (_, v) => v))
+            .ThrowsExactly<InvalidOperationException>();
+
+        await Assert.That(static () => default(Either8).MapSixth(state: 0, f: static (_, v) => v))
+            .ThrowsExactly<InvalidOperationException>();
+
+        await Assert.That(static () => default(Either8).MapSeventh(state: 0, f: static (_, v) => v))
+            .ThrowsExactly<InvalidOperationException>();
+
+        await Assert.That(static () => default(Either8).MapEighth(state: 0, f: static (_, v) => v))
+            .ThrowsExactly<InvalidOperationException>();
+    }
 
     private sealed class Test1;
 
