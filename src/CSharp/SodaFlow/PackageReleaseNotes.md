@@ -6,6 +6,11 @@ Changed: StreamLooper<T>, CellLooper<T>, and BehaviorLooper<T>, which Stream.Loo
 are readonly structs, because none of them holds state. Code that keeps one in a readonly field or gives it as an in
 parameter now calls it with no defensive copy. Code that uses one compiles and runs as before.
 
+Fixed: the notes of 6.0.0 say that ExcludeAssets="analyzers" on the reference removes the analyzer. It does not, because
+the .NET SDK still gives the analyzer to the compiler. To silence a rule, add its id to NoWarn, or set its severity in
+.editorconfig. To remove the analyzer, for example from a project on a compiler that gives warning CS9057, use the
+target that https://morsecode-software.github.io/SodaFlow/docs/loops.html#the-loop-analyzer gives.
+
 6.0.0
 
 Requires SodaFlow.Core 6.x and SodaFlow.Functional 4.x, which ship in the same release.
