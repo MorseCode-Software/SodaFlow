@@ -128,6 +128,89 @@ public sealed class MapAsyncStrategyFailureTests
         await Assert.That(task.Exception?.InnerException).IsSameReferenceAs(report);
     }
 
+    // OnCompleted throws at each call. The second end fails also, thus the Task fails with the
+    // exception for an end that the pipeline cannot record. The strategy caused the two failures,
+    // thus the message of that exception does not name a listener.
+    [Test]
+    public async Task AnOnCompletedThatThrowsAtEachCallGivesAnEndNotRecordedExceptionThatNamesNoListener()
+    {
+        using Pipeline pipeline = new(new DefectStrategy(DefectStrategy.Defect.ThrowInOnCompletedAtEachCall));
+
+        Task<int> task = pipeline.Status.Execute(DefectStrategy.Defective);
+
+        TestUtil.WaitUntil(() => pipeline.Operation.HasStarted(DefectStrategy.Defective));
+        pipeline.Operation.Release(input: DefectStrategy.Defective, result: 10);
+        TestUtil.WaitUntil(() => task.IsCompleted && !pipeline.Errors.IsEmpty);
+
+        Exception? exception = task.Exception?.InnerException;
+
+        await Assert.That(exception).IsTypeOf<TestEndNotRecordedException>();
+
+        TestEndNotRecordedException notRecorded =
+            exception as TestEndNotRecordedException ??
+            throw new InvalidOperationException("The task has no TestEndNotRecordedException.");
+
+        await Assert.That(notRecorded.Message).IsEqualTo(MapAsyncEndNotRecordedExceptionBase.DefaultMessage);
+        await Assert.That(notRecorded.Message).DoesNotContain("listener");
+        await Assert.That(notRecorded.Report).IsSameReferenceAs(pipeline.Errors.Single());
+        await Assert.That(notRecorded.Report.Message).IsEqualTo(MapAsyncDeliveryExceptionBase.StrategyFailedMessage);
+        await Assert.That(pipeline.Status.Items.Sample().Count).IsEqualTo(1);
+    }
+
+    // The operation fails, and OnCompleted throws before the send of that error. No listener of the
+    // errors got the error, and the Task did not get it. Thus, the report holds it.
+    [Test]
+    public async Task AnOnCompletedThatThrowsAfterAFailedOperationKeepsTheErrorInTheReport()
+    {
+        using Pipeline pipeline = new(new DefectStrategy(DefectStrategy.Defect.ThrowInOnCompleted));
+        InvalidOperationException failure = new("operation");
+
+        Task<int> task = pipeline.Status.Execute(DefectStrategy.Defective);
+
+        TestUtil.WaitUntil(() => pipeline.Operation.HasStarted(DefectStrategy.Defective));
+        pipeline.Operation.Fail(input: DefectStrategy.Defective, error: failure);
+        TestUtil.WaitUntil(() => task.IsCompleted && !pipeline.Errors.IsEmpty);
+
+        await AssertTheStrategyReport(pipeline: pipeline, task: task, innerMessage: DefectStrategy.Thrown);
+
+        TestDeliveryException report = (TestDeliveryException)pipeline.Errors.Single();
+        await Assert.That(report.UndeliveredError.TryGetValue(out Exception undelivered)).IsTrue();
+        await Assert.That(undelivered).IsSameReferenceAs(failure);
+        await Assert.That(pipeline.Unhandled).IsEmpty();
+    }
+
+    // The operation fails, and the strategy does not publish the outcome. A listener stops the
+    // transaction of that end. The strategy dropped the error, thus the report does not hold it.
+    [Test]
+    public async Task AStrategyThatDoesNotPublishAFailedOutcomeGivesAReportWithNoUndeliveredError()
+    {
+        using Pipeline pipeline = new(new DefectStrategy(DefectStrategy.Defect.DropTheOutcome));
+        int throws = 0;
+
+        Task<int> task = pipeline.Status.Execute(DefectStrategy.Defective);
+
+        TestUtil.WaitUntil(() => pipeline.Operation.HasStarted(DefectStrategy.Defective));
+
+        // The listen comes after the admission, thus the first update is the end of the item.
+        using IListener listener =
+            pipeline.Status.Items.Updates()
+                .Listen(_ =>
+                {
+                    if (Interlocked.Increment(ref throws) == 1)
+                    {
+                        throw new InvalidOperationException("listener");
+                    }
+                });
+
+        pipeline.Operation.Fail(input: DefectStrategy.Defective, error: new InvalidOperationException("operation"));
+        TestUtil.WaitUntil(() => task.IsCompleted && !pipeline.Errors.IsEmpty);
+
+        TestDeliveryException report = (TestDeliveryException)pipeline.Errors.Single();
+        await Assert.That(report.Message).IsEqualTo(MapAsyncDeliveryExceptionBase.DefaultMessage);
+        await Assert.That(report.UndeliveredError.TryGetValue(out _)).IsFalse();
+        await Assert.That(task.IsCanceled).IsTrue();
+    }
+
     private static async Task AssertTheStrategyReport(Pipeline pipeline, Task task, string innerMessage)
     {
         Exception report = pipeline.Errors.Single();
@@ -190,7 +273,7 @@ public sealed class MapAsyncStrategyFailureTests
 
     // Starts each value at its admission, as Parallel does, and has one defect for the value
     // Defective. Each hook that throws throws only one time, thus the second end of the pipeline
-    // commits.
+    // commits. ThrowInOnCompletedAtEachCall is the exception: it throws at each call.
     private sealed class DefectStrategy(in DefectStrategy.Defect defect) : AsyncConcurrencyStrategy<int, object?>
     {
         public const int Defective = 7;
@@ -210,7 +293,9 @@ public sealed class MapAsyncStrategyFailureTests
             NullInTheAdmitList,
             ThrowInOnCompleted,
             NullInTheCompletionList,
-            ThrowInOnCanceled
+            ThrowInOnCanceled,
+            ThrowInOnCompletedAtEachCall,
+            DropTheOutcome
         }
 
         protected override object? CreateState() => null;
@@ -229,14 +314,17 @@ public sealed class MapAsyncStrategyFailureTests
             AsyncCompletion completion,
             IReadOnlyList<AsyncTrackedItem<int>> tracked)
         {
-            if (this.FirstTime(Defect.ThrowInOnCompleted))
+            if (this.FirstTime(Defect.ThrowInOnCompleted) || this.defect == Defect.ThrowInOnCompletedAtEachCall)
             {
                 throw new InvalidOperationException(Thrown);
             }
 
             return this.FirstTime(Defect.NullInTheCompletionList)
                 ? new AsyncStrategyResult<int, object?>(state: state, publish: false, next: NullEntry)
-                : new AsyncStrategyResult<int, object?>(state: state, publish: true, next: AsyncToStart<int>.None);
+                : new AsyncStrategyResult<int, object?>(
+                    state: state,
+                    publish: this.defect != Defect.DropTheOutcome,
+                    next: AsyncToStart<int>.None);
         }
 
         protected internal override AsyncStrategyStep<int, object?> OnCanceled(

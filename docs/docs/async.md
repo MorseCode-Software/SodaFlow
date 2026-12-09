@@ -116,9 +116,11 @@ with the same exception. A custom strategy that throws in `OnCompleted` or `OnCa
 returns a list of items to start that the pipeline refuses, stops the delivery in the same way. The
 report then says that the strategy failed, and its `InnerException` is the strategy's exception.
 When that happens in `OnCompleted` or after it, the item's `Execute` task fails with the report,
-because the strategy never decided what to do with the outcome. An item that a cancellation ended
-still has its task canceled. If a listener on `errors` throws on that report as well, the pipeline
-still carries on, and both exceptions go to `handleException` together in an `AggregateException`.
+because the pipeline cannot deliver the outcome: a throw leaves no decision about it, and a refused
+list stops the transaction that carries the decision. If the operation failed, the report carries
+its exception as `UndeliveredError`. An item that a cancellation ended still has its task canceled.
+If a listener on `errors` throws on that report as well, the pipeline still carries on, and both
+exceptions go to `handleException` together in an `AggregateException`.
 
 `handleException` is for exceptions that have no caller to go to and that `errors` cannot take:
 the case above, the rarer one where ending the item fails too, and a bug in the pipeline itself.

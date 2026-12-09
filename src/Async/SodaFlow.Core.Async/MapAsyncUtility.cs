@@ -4092,7 +4092,7 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
                     ? MapAsyncDeliveryExceptionBase.StrategyFailedMessage
                     : MapAsyncDeliveryExceptionBase.DefaultMessage,
                 innerException: failure,
-                undeliveredError: sends ? ends[0].SentError : MaybeInternal<Exception>.None);
+                undeliveredError: sends ? UndeliveredError(ends[0]) : MaybeInternal<Exception>.None);
 
         try
         {
@@ -4121,6 +4121,23 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
         {
             this.Report(new AggregateException(report, reportFailure));
         }
+    }
+
+    // The error that the first transaction sent, where it sent one. A strategy that failed in
+    // OnCompleted, or after it, stops the end before the send. The exception of a failed operation
+    // then goes nowhere else, thus the report holds it. A strategy that did not fail and did not
+    // publish dropped that exception, thus the report does not hold it.
+    private static MaybeInternal<Exception> UndeliveredError(PendingEnd end)
+    {
+        if (end.SentError.TryGetValue(out _) || !end.StrategyFailed)
+        {
+            return end.SentError;
+        }
+
+        return end.Outcome.Match(
+            onSucceeded: static _ => MaybeInternal<Exception>.None,
+            onFailed: MaybeInternal<Exception>.Some,
+            onCanceled: static () => MaybeInternal<Exception>.None);
     }
 
     private static bool AnyStrategyFailed(IReadOnlyList<PendingEnd> ends)
