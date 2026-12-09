@@ -39,6 +39,40 @@ public static class MaybeMonad
         value.TryGetValue(out T v) ? transformation(v) : Maybe<TResult>.None;
 
     /// <summary>
+    ///     The bind method for the <see cref="Maybe{T}" /> monad, with a state that
+    ///     this method gives to the transformation.
+    /// </summary>
+    /// <param name="value">
+    ///     The <see cref="Maybe{T}" /> value to transform.
+    /// </param>
+    /// <param name="state">A value that this method gives to the transformation.</param>
+    /// <param name="transformation">
+    ///     The transformation function. It takes the state and the value of type
+    ///     <typeparamref name="T" /> contained in the monad, and transforms them into
+    ///     a new monad of type <see cref="Maybe{TResult}" />.
+    /// </param>
+    /// <typeparam name="T">
+    ///     The type of the value contained in the monad to transform.
+    /// </typeparam>
+    /// <typeparam name="TState">The type of the state.</typeparam>
+    /// <typeparam name="TResult">
+    ///     The type of the value contained in the resulting monad.
+    /// </typeparam>
+    /// <returns>
+    ///     The <see cref="Maybe{TResult}" /> which results from transforming
+    ///     <paramref name="value" /> using <paramref name="transformation" />.
+    /// </returns>
+    /// <remarks>
+    ///     See <see cref="Maybe{T}.Match{TState,TResult}(TState,Func{TState,T,TResult},Func{TState,TResult})" />
+    ///     for the purpose of the state.
+    /// </remarks>
+    public static Maybe<TResult> Bind<T, TState, TResult>(
+        this Maybe<T> value,
+        TState state,
+        [InstantHandle] Func<TState, T, Maybe<TResult>> transformation) =>
+        value.TryGetValue(out T v) ? transformation(arg1: state, arg2: v) : Maybe<TResult>.None;
+
+    /// <summary>
     ///     The return method for the <see cref="Maybe{T}" /> monad, which encapsulates
     ///     a value of type <typeparamref name="T" /> in an <see cref="Maybe{T}" />
     ///     monad.
@@ -167,6 +201,38 @@ public static class MaybeMonad
         this Maybe<T> value,
         [InstantHandle] Func<T, bool> predicate) =>
         value.TryGetValue(out T v) && predicate(v) ? value : Maybe<T>.None;
+
+    /// <summary>
+    ///     Keeps the contained value only if it satisfies a predicate, which gets a
+    ///     state.
+    /// </summary>
+    /// <param name="value">
+    ///     The <see cref="Maybe{T}" /> value to filter.
+    /// </param>
+    /// <param name="state">A value that this method gives to the predicate.</param>
+    /// <param name="predicate">
+    ///     The predicate, which is run with the state and the contained value if there
+    ///     is one.
+    /// </param>
+    /// <typeparam name="T">
+    ///     The type of the value contained in the monad to filter.
+    /// </typeparam>
+    /// <typeparam name="TState">The type of the state.</typeparam>
+    /// <returns>
+    ///     <paramref name="value" /> if it contains a value which satisfies
+    ///     <paramref name="predicate" />, and a <see cref="Maybe{T}" /> containing no
+    ///     value otherwise.
+    /// </returns>
+    /// <remarks>
+    ///     <paramref name="predicate" /> is run only when there is a value.
+    ///     See <see cref="Maybe{T}.Match{TState,TResult}(TState,Func{TState,T,TResult},Func{TState,TResult})" />
+    ///     for the purpose of the state.
+    /// </remarks>
+    public static Maybe<T> Where<T, TState>(
+        this Maybe<T> value,
+        TState state,
+        [InstantHandle] Func<TState, T, bool> predicate) =>
+        value.TryGetValue(out T v) && predicate(arg1: state, arg2: v) ? value : Maybe<T>.None;
 
     #endregion
 }

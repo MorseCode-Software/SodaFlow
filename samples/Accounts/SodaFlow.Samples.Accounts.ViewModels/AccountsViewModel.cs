@@ -11,10 +11,6 @@ using AccountOrder =
         SodaFlow.Samples.Accounts.ViewModels.AccountIdentity,
         SodaFlow.Samples.Accounts.ViewModels.AccountState>;
 
-// ReSharper disable ArgumentsStyleNamedExpression - this file gives some arguments by position on purpose.
-// The packages that this sample pins and the release after them give those parameters different names. An
-// argument with no name compiles against the two.
-
 namespace SodaFlow.Samples.Accounts.ViewModels;
 
 /// <summary>A column of the list. The list can sort on a column.</summary>
@@ -411,7 +407,7 @@ public sealed class AccountsViewModel : IAccountsViewModel
 
                 // No key selector is necessary, because AccountIdentity is an IIdentity<int>.
                 ReactiveCollection<int, AccountIdentity, AccountState> accounts =
-                    ReactiveCollection.Create(AccountSeed.Items, depositsLoop, drainsLoop);
+                    ReactiveCollection.Create(initialItems: AccountSeed.Items, editStreams: [depositsLoop, drainsLoop]);
 
                 // This is each frozen account with a balance, across the full collection and not
                 // across the page or the filter, because a drain empties accounts that no user
@@ -428,7 +424,7 @@ public sealed class AccountsViewModel : IAccountsViewModel
                 // drain empties only the frozen accounts that had money at the time of the click.
                 Stream<CollectionEdit<int, AccountIdentity, AccountState>> drains =
                     drainFrozenAccounts
-                        .Snapshot(drainable.KeysCell, f: static (_, keys) => Drain(keys));
+                        .Snapshot(cell: drainable.KeysCell, f: static (_, keys) => Drain(keys));
 
                 // The sort reads its order from a cell, thus a click on a header sorts this stage
                 // again and does not build a second chain to select between two. The three orders
@@ -507,7 +503,7 @@ public sealed class AccountsViewModel : IAccountsViewModel
                         total.Map(static cents => "Total across all accounts: " + Money(cents))),
                     page: bindableFactory.CreateOneWay(
                         offset.Lift(
-                            pageCount,
+                            cell2: pageCount,
                             f: static (at, count) =>
                                 string.Format(
                                     provider: CultureInfo.CurrentCulture,
@@ -530,7 +526,7 @@ public sealed class AccountsViewModel : IAccountsViewModel
                     nextPage: bindableFactory.CreateBindableAction(
                         firingsStreamSink: nextPage,
                         isEnabledCell: offset.Lift(
-                            filtered.KeysCell,
+                            cell2: filtered.KeysCell,
                             f: static (at, keys) => at + PageSize < keys.Count)),
                     previousPage: bindableFactory.CreateBindableAction(
                         firingsStreamSink: previousPage,

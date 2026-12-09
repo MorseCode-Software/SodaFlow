@@ -1,9 +1,11 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Runtime.ExceptionServices;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using JetBrains.Annotations;
@@ -115,6 +117,10 @@ public readonly struct AsyncItem<TInput>
 // ReSharper disable once InheritdocConsiderUsage
 public abstract class AsyncItemsSnapshot<TInput> : IReadOnlyList<AsyncItem<TInput>>
 {
+    // The largest number of items that ToString shows. A debugger calls ToString, and a long
+    // queue then gives a long text.
+    private const int ToStringItemLimit = 20;
+
     // The items, from the first read that needs them. A read uses a plain read of this field,
     // and not Volatile.Read. That is safe:
     // - The exchange in Build puts the array here with a full fence, and the array does not
@@ -165,6 +171,35 @@ public abstract class AsyncItemsSnapshot<TInput> : IReadOnlyList<AsyncItem<TInpu
         ((IEnumerable<AsyncItem<TInput>>)(this.items ?? this.Build())).GetEnumerator();
 
     IEnumerator IEnumerable.GetEnumerator() => ((IEnumerable<AsyncItem<TInput>>)this).GetEnumerator();
+
+    /// <summary>
+    ///     Gives the count, and the value and the status of each item, in the
+    ///     sequence of the snapshot. For example: <c>Count = 2: a (Running), b (Queued)</c>.
+    ///     The text shows the first 20 items, and then "..." for the items after them.
+    /// </summary>
+    public override string ToString()
+    {
+        AsyncItem<TInput>[] all = this.items ?? this.Build();
+        StringBuilder text = new("Count = ");
+
+        text.Append(all.Length.ToString(CultureInfo.InvariantCulture));
+
+        for (int i = 0; i < all.Length && i < ToStringItemLimit; i++)
+        {
+            text.Append(i == 0 ? ": " : ", ")
+                .Append(all[i].Value is { } value ? Convert.ToString(value: value, provider: CultureInfo.InvariantCulture) : "null")
+                .Append(" (")
+                .Append(all[i].Status == AsyncItemStatus.Running ? "Running" : "Queued")
+                .Append(')');
+        }
+
+        if (all.Length > ToStringItemLimit)
+        {
+            text.Append(", ...");
+        }
+
+        return text.ToString();
+    }
 
     // The count of the source before the first build. Null after the release of the source.
     private protected abstract int? CountOfTheSource();
@@ -3212,7 +3247,14 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
 
         for (int i = 0; i < toStart.Count; i++)
         {
-            Guid id = toStart[i].Item.Id;
+            // A custom strategy makes the list, and the type of the list does not stop a null entry.
+            // ReSharper disable once ConditionIsAlwaysTrueOrFalseAccordingToNullableAPIContract
+            if (toStart[i] is not { } start)
+            {
+                throw new InvalidOperationException("Could not start item, because the start list holds null.");
+            }
+
+            Guid id = start.Item.Id;
             int position = queueIndex.IndexOf(id);
 
             if (position < 0)
@@ -4054,9 +4096,11 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
         // did not get it. It stays only in the report and in the Task of Execute.
         MapAsyncDeliveryExceptionBase report =
             this.createDeliveryException(
-                message: MapAsyncDeliveryExceptionBase.DefaultMessage,
+                message: AnyStrategyFailed(ends)
+                    ? MapAsyncDeliveryExceptionBase.StrategyFailedMessage
+                    : MapAsyncDeliveryExceptionBase.DefaultMessage,
                 innerException: failure,
-                undeliveredError: sends ? ends[0].SentError : MaybeInternal<Exception>.None);
+                undeliveredError: sends ? UndeliveredError(ends[0]) : MaybeInternal<Exception>.None);
 
         try
         {
@@ -4085,6 +4129,38 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
         {
             this.Report(new AggregateException(report, reportFailure));
         }
+    }
+
+    // The error that the first transaction sent, where it sent one. A strategy that failed in
+    // OnCompleted, or after it, stops the end before the send. The exception of a failed operation
+    // then goes nowhere else, thus the report holds it. A strategy that did not fail and did not
+    // publish dropped that exception, thus the report does not hold it.
+    private static MaybeInternal<Exception> UndeliveredError(PendingEnd end)
+    {
+        if (end.SentError.TryGetValue(out _) || !end.StrategyFailed)
+        {
+            return end.SentError;
+        }
+
+        return end.Outcome.Match(
+            onSucceeded: static _ => MaybeInternal<Exception>.None,
+            onFailed: MaybeInternal<Exception>.Some,
+            onCanceled: static () => MaybeInternal<Exception>.None);
+    }
+
+    private static bool AnyStrategyFailed(IReadOnlyList<PendingEnd> ends)
+    {
+        // ReSharper disable once ForCanBeConvertedToForeach - Done for performance reasons.
+        // ReSharper disable once LoopCanBeConvertedToQuery - Done for performance reasons.
+        for (int i = 0; i < ends.Count; i++)
+        {
+            if (ends[i].StrategyFailed)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     // Answers the Task of each end whose two transactions failed, and keeps the ends for a retry.
@@ -4201,6 +4277,14 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
                     }
                 }
             }
+        }
+    }
+
+    private static void MarkTheStrategyFailure(List<PendingEnd> live)
+    {
+        foreach (PendingEnd end in live)
+        {
+            end.StrategyFailed = true;
         }
     }
 
@@ -4326,19 +4410,30 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
             // strategy reads how the operation ended and not its result, thus this call comes
             // before the construction of a result. See AsyncCompletion for what that gives:
             // the pipeline makes a result only for an item that it publishes.
-            AsyncCompletionDecision<TStrategyInput> decision =
-                this.stateManager.OnCompleted(
-                    item: live[0].Item,
-                    completion: live[0]
-                        .Outcome.Match(
-                            onSucceeded: static _ => AsyncCompletion.Succeeded(),
-                            onFailed: AsyncCompletion.Failed,
+            AsyncCompletionDecision<TStrategyInput> decision;
 
-                            // EndItem gives a canceled end to the other branch, thus this code is
-                            // unreachable. AsyncCompletion has no Canceled value to give here.
-                            onCanceled: static () =>
-                                throw new InvalidOperationException("A canceled end cannot come to OnCompleted.")),
-                    tracked: new TrackedItems(tracked));
+            try
+            {
+                decision =
+                    this.stateManager.OnCompleted(
+                        item: live[0].Item,
+                        completion: live[0]
+                            .Outcome.Match(
+                                onSucceeded: static _ => AsyncCompletion.Succeeded(),
+                                onFailed: AsyncCompletion.Failed,
+
+                                // EndItem gives a canceled end to the other branch, thus this code
+                                // is unreachable. AsyncCompletion has no Canceled value to give here.
+                                onCanceled: static () =>
+                                    throw new InvalidOperationException("A canceled end cannot come to OnCompleted.")),
+                        tracked: new TrackedItems(tracked));
+            }
+            catch (Exception)
+            {
+                live[0].StrategyFailed = true;
+
+                throw;
+            }
 
             // A second end, which has a report, publishes nothing, whatever the strategy says.
             publish = report is null && decision.Publish;
@@ -4356,10 +4451,19 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
 
             // A canceled item sends nothing, thus this method makes no publish decision. It
             // gives the items to start and no more.
-            next =
-                this.stateManager.OnCanceled(
-                    canceled: canceled,
-                    tracked: new TrackedItems(tracked));
+            try
+            {
+                next =
+                    this.stateManager.OnCanceled(
+                        canceled: canceled,
+                        tracked: new TrackedItems(tracked));
+            }
+            catch (Exception)
+            {
+                MarkTheStrategyFailure(live);
+
+                throw;
+            }
 
             publish = false;
         }
@@ -4379,11 +4483,15 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
                 // does not publish says the same. Thus, Execute answers as a cancellation
                 // answers. The remarks of AsyncCompletion give the same rule. An end that the
                 // first transaction published is different: a listener stopped that outcome, and
-                // the Task fails with the report that the errors get.
+                // the Task fails with the report that the errors get. An end whose strategy failed
+                // in OnCompleted, or after it, is the same: the strategy made no decision, and
+                // the outcome is lost.
                 if (completion != null)
                 {
                     (settlements ??= new Action?[live.Count])[i] =
-                        report != null && end.Published ? () => completion.TrySetException(report) : completion.TrySetCanceled;
+                        report != null && (end.Published || (completes && end.StrategyFailed))
+                            ? () => completion.TrySetException(report)
+                            : completion.TrySetCanceled;
                 }
 
                 continue;
@@ -4420,7 +4528,19 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
             }
         }
 
-        (Guid[] promote, TInput[] values) = ReadTheStartList(toStart: next, queue: tracked);
+        Guid[] promote;
+        TInput[] values;
+
+        try
+        {
+            (promote, values) = ReadTheStartList(toStart: next, queue: tracked);
+        }
+        catch (Exception)
+        {
+            MarkTheStrategyFailure(live);
+
+            throw;
+        }
 
         tracked =
             Apply(
@@ -4553,6 +4673,11 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
         // True when a flush published the outcome of this end. The second end reads it, because the
         // strategy can give a different decision on its second call. SwitchLatest does that.
         public bool Published { get; set; }
+
+        // True when the strategy threw in a flush of this end, or gave a start list that the
+        // pipeline refused. Recover reads it for the message of the report, and the second end
+        // reads it for the answer of the Task.
+        public bool StrategyFailed { get; set; }
     }
 
     // One value that this pipeline admits: the value, and the ExecuteCompletion of the Execute

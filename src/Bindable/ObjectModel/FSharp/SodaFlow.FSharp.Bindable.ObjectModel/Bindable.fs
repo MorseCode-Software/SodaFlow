@@ -37,13 +37,15 @@ module internal Bindable =
                 scheduler
             )
 
-        static member private GetInvalidTypeException() =
+        static member private GetInvalidTypeException(value: obj) =
             InvalidOperationException(
                 "The command parameter must be of type "
                 + typeof<'T>.FullName
                 + ", "
                 + typeof<'T option>.FullName
-                + ", or null."
+                + ", or null, but it is "
+                + value.GetType().FullName
+                + "."
             )
 
         override this.ValidateParameter value =
@@ -51,7 +53,7 @@ module internal Bindable =
             | null
             | :? 'T
             | :? ('T option) -> ()
-            | _ -> BindableOptionAction<'T>.GetInvalidTypeException() |> raise
+            | _ -> BindableOptionAction<'T>.GetInvalidTypeException value |> raise
 
         override this.SendValue(streamSink, value) =
             streamSink.SendImpl(
@@ -59,5 +61,5 @@ module internal Bindable =
                 | null -> None
                 | :? 'T as value -> Some value
                 | :? ('T option) as value -> value
-                | _ -> BindableOptionAction<'T>.GetInvalidTypeException() |> raise
+                | _ -> BindableOptionAction<'T>.GetInvalidTypeException value |> raise
             )

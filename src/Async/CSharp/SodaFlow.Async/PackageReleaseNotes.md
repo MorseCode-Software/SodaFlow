@@ -2,6 +2,9 @@
 
 Requires SodaFlow.Async.Core 6.1.0 or later, SodaFlow 6.x, and SodaFlow.Functional 4.x.
 
+Changed: AsyncConcurrencyStrategy.QueuePerGroupHelper<TInput> is sealed. Its constructor is private, so no code could
+derive from it, and no code has to change.
+
 Changed: the package requires SodaFlow.Async.Core 6.1.0 or later, which adds AsyncStrategyTesting. With it, a test calls
 the methods of a custom strategy without a pipeline. The section "Testing a strategy" in the documentation of MapAsync
 shows a test. No code has to change.

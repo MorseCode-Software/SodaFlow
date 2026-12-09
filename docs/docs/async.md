@@ -112,8 +112,15 @@ Each language package has its own sealed `MapAsyncDeliveryException`, derived fr
 `MapAsyncDeliveryExceptionBase` in the SodaFlow.Async.Core package, and a pipeline always sends the
 one from the package that built it, so test for that type. An operation's own failure never arrives
 wrapped, so a handler can tell the two apart. If the item has an `Execute` task, that task fails
-with the same exception. If a listener on `errors` throws on that report as well, the pipeline still
-carries on, and both exceptions go to `handleException` together in an `AggregateException`.
+with the same exception. A custom strategy that throws in `OnCompleted` or `OnCanceled`, or that
+returns a list of items to start that the pipeline refuses, stops the delivery in the same way. The
+report then says that the strategy failed, and its `InnerException` is the strategy's exception.
+When that happens in `OnCompleted` or after it, the item's `Execute` task fails with the report,
+because the pipeline cannot deliver the outcome: a throw leaves no decision about it, and a refused
+list stops the transaction that carries the decision. If the operation failed, the report carries
+its exception as `UndeliveredError`. An item that a cancellation ended still has its task canceled.
+If a listener on `errors` throws on that report as well, the pipeline still carries on, and both
+exceptions go to `handleException` together in an `AggregateException`.
 
 `handleException` is for exceptions that have no caller to go to and that `errors` cannot take:
 the case above, the rarer one where ending the item fails too, and a bug in the pipeline itself.
@@ -646,11 +653,11 @@ difference between it and a value that arrived on the source stream. The result 
 one and the strategy publishes it; it carries the operation's exception when it throws and the
 strategy publishes that, and `errors` gets the same exception; it carries the
 `MapAsyncDeliveryException` that `errors` gets when a listener throws while the pipeline delivers
-the outcome; it carries a `MapAsyncEndNotRecordedException` when ending the item then fails too,
-whether or not the strategy published the outcome, and its `Report` is that same
-`MapAsyncDeliveryException`; and it is canceled when a cancellation stops the value, when the
-strategy refuses it, when the strategy declines to publish the outcome, or when the pipeline was
-already disposed.
+the outcome, or when the strategy fails while it decides on the outcome; it carries a
+`MapAsyncEndNotRecordedException` when ending the item then fails too, whether or not the strategy
+published the outcome, and its `Report` is that same `MapAsyncDeliveryException`; and it is canceled
+when a cancellation stops the value, when the strategy refuses it, when the strategy declines to
+publish the outcome, or when the pipeline was already disposed.
 Declining to publish means nobody wants the result any more, which is a cancellation that arrived
 late, so the task treats it as one.
 

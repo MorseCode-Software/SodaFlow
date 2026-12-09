@@ -8,6 +8,22 @@ first state, and Admit, OnCompleted, and OnCanceled call the methods of the same
 item, because its constructor is internal, and could not call the methods, because they are protected. The section
 "Testing a strategy" in the documentation of MapAsync shows a test.
 
+Fixed: a custom strategy whose Admit returned a start list that holds null made Send throw a NullReferenceException.
+Send now throws an InvalidOperationException that says the start list holds null, as it does for each other start list
+that the pipeline refuses.
+
+Fixed: a custom strategy that threw in OnCompleted or OnCanceled, or that returned a start list that the pipeline
+refused while an item ended, was reported as a listener that threw. The MapAsyncDeliveryException on errors now says
+that the strategy failed, and its InnerException is the exception of the strategy. When that happens in OnCompleted or
+after it, the Execute task of the item fails with that report, as it does when a listener throws. Before, the task was
+canceled and the result was lost. An item that a cancellation ended still has its task canceled. When the operation
+failed and the strategy then failed before the send of that error, the report carries the error as UndeliveredError.
+Before, no code got the error. When the strategy fails in each transaction of the end, the
+MapAsyncEndNotRecordedException no longer says that a listener threw.
+
+Fixed: AsyncItemsSnapshot.ToString() gave the name of an internal type, which a debugger showed for Items. It now gives
+the count and each item with its status, such as "Count = 2: a (Running), b (Queued)", for the first 20 items.
+
 6.0.0
 
 Requires SodaFlow.Core 6.x, which ships in the same release.
