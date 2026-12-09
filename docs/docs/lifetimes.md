@@ -105,7 +105,12 @@ held. So does a `using` declaration, which holds the listener to the end of its 
 sees no further than that: where the listener goes into an object, a list, or a
 lambda that nothing holds, it stops at a collection all the same, and the rule does not report it.
 
-The IDE offers two fixes for `SF2001`. Choose the one whose lifetime is right for the handler:
+The rule reports the status that `MapAsync` and `ListenAsync` return in the same way, because the
+status holds its pipeline as a listener holds its handler. See [Keep the
+status](async.md#keep-the-status).
+
+The IDE offers two fixes for `SF2001`. Choose the one whose lifetime is right for the handler. For
+a status, the fixes say "status" where they say "listener" here:
 
 - **Keep the listener in a field.** The fix adds a private field and puts the listener in it, so
   the handler runs as long as the object lives. The IDE offers it in an instance member of a class

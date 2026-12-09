@@ -99,6 +99,11 @@ public sealed class SearchViewModel : IDisposable
 }
 ```
 
+In C#, the analyzer in the `SodaFlow` package reports a status that nothing holds as `SF2001`, the
+rule for a dropped listener, and the IDE offers the same two fixes. [Listener
+lifetimes](lifetimes.md#the-mistake-that-fails-silently) describes the rule. Code that keeps only
+`IsRunning` or `Items` still holds the pipeline, so the rule does not report that.
+
 A listener can still throw while the pipeline delivers an outcome: one on `results`, on `errors`, or
 on `Items`. Delivering an outcome is a single transaction, so it fails as a whole: a listener that
 ran before the throw has seen the outcome, but no cell keeps it, and the item stays in the queue.

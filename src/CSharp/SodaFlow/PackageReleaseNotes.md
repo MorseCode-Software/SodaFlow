@@ -6,6 +6,13 @@ Changed: StreamLooper<T>, CellLooper<T>, and BehaviorLooper<T>, which Stream.Loo
 are readonly structs, because none of them holds state. Code that keeps one in a readonly field or gives it as an in
 parameter now calls it with no defensive copy. Code that uses one compiles and runs as before.
 
+Changed: rule SF2001 also reports a call to MapAsync or ListenAsync of SodaFlow.Async whose status nothing holds, in
+the forms that it reports for Listen: a statement of the call alone, a discard, or a local that no later code reads.
+The status holds the pipeline, and when nothing holds the status, a garbage collection stops the pipeline with no
+message. A status of which the code keeps only IsRunning or Items is held, because each of those holds the pipeline.
+The two code fixes keep the status in a field or hold it with a using declaration. The rule finds a pipeline by the
+type of the result, so it also reports a call from C# to a function of SodaFlow.FSharp.Async.
+
 Changed: the loop analyzer knows ListenAsync, new in SodaFlow.Async 6.1.0, as it knows MapAsync. Its handler runs after
 the call, so a read in the handler is not a read in the loop block, and its status and its cancelMatchingComparer are
 read as those of MapAsync are.
