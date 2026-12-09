@@ -216,13 +216,29 @@ streams and cells feed back. In F#, the same shape is `forwardReferenceWithNoCap
 
 A read of a looped value before its loop closes throws at run time. The `SodaFlow` package also
 has a Roslyn analyzer that finds the common forms of this mistake when a C# project builds. It runs
-in every C# project that references `SodaFlow`, with no setup. To turn it off, put
-`ExcludeAssets="analyzers"` on that reference. It does not check F#, because a Roslyn analyzer runs
-only in the C# compiler. In F#, the exception at run time is the check.
+in every C# project that references `SodaFlow`, directly or through another SodaFlow package, with
+no setup. It does not check F#, because a Roslyn analyzer runs only in the C# compiler. In F#, the
+exception at run time is the check.
+
+To silence a rule, add its id to `NoWarn` in the project file, or set its severity in
+`.editorconfig`. The analyzer still loads. To remove the analyzer from a project, take it out of the
+list that the build gives the compiler:
+
+```xml
+<Target Name="RemoveSodaFlowAnalyzer" BeforeTargets="CoreCompile">
+  <ItemGroup>
+    <Analyzer Remove="@(Analyzer)" Condition="'%(Analyzer.NuGetPackageId)' == 'SodaFlow'" />
+  </ItemGroup>
+</Target>
+```
+
+`ExcludeAssets="analyzers"` on the package reference does not remove it: the .NET SDK still gives
+the analyzer to the compiler.
 
 The analyzer needs the C# compiler of the .NET 8 SDK or of Visual Studio 2022 17.8, or a later
 one. An older compiler does not run it and gives warning `CS9057` instead, which fails a build that
-treats warnings as errors. If you build with an older compiler, turn the analyzer off as above.
+treats warnings as errors. If you build with an older compiler, remove the analyzer with the target
+above.
 
 The same analyzer also has `SF2001`, for a listener that nothing holds. [Listener
 lifetimes](lifetimes.md#the-mistake-that-fails-silently) describes it.
