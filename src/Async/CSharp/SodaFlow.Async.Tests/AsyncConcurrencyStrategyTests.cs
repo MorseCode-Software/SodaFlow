@@ -136,6 +136,12 @@ public sealed class AsyncConcurrencyStrategyTests
         l.Dispose();
     }
 
+    // The helper only carries the type of the input to Create. Its constructor is private, thus no
+    // code can derive from it, and the sealed modifier says so.
+    [Test]
+    public async Task QueuePerGroupHelperIsSealed() =>
+        await Assert.That(typeof(AsyncConcurrencyStrategy.QueuePerGroupHelper<string>).IsSealed).IsTrue();
+
     [Test]
     public async Task QueuePerGroup_DifferentGroupsRunConcurrentlyButSameGroupSerializes()
     {
