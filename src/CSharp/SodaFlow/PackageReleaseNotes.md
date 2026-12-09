@@ -6,6 +6,10 @@ Changed: StreamLooper<T>, CellLooper<T>, and BehaviorLooper<T>, which Stream.Loo
 are readonly structs, because none of them holds state. Code that keeps one in a readonly field or gives it as an in
 parameter now calls it with no defensive copy. Code that uses one compiles and runs as before.
 
+Changed: the loop analyzer knows ListenAsync, new in SodaFlow.Async 6.1.0, as it knows MapAsync. Its handler runs after
+the call, so a read in the handler is not a read in the loop block, and its status and its cancelMatchingComparer are
+read as those of MapAsync are.
+
 6.0.0
 
 Requires SodaFlow.Core 6.x and SodaFlow.Functional 4.x, which ship in the same release.

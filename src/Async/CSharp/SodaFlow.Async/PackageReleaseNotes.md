@@ -1,3 +1,18 @@
+6.1.0
+
+Requires SodaFlow.Async.Core 6.1.0, which ships in the same release, SodaFlow 6.x, and SodaFlow.Functional 4.x.
+
+Added: ListenAsync, MapAsync with no results, for work that gives the graph nothing back, such as a save or a message.
+It takes the source, a handleException, a handler that gets the input and a CancellationToken and returns a Task, a
+strategy, and the same optional cancelAll, cancelMatching, cancelOnDispose, and cancelMatchingComparer as MapAsync. It
+returns an AsyncMapStatus<TInput, Unit>. The three overloads follow those of MapAsync: one for a strategy that reads no
+input, one where TInput is the input type of the strategy, and one with an explicit inputConverter. It replaces a Listen
+handler that starts a Task. Such a handler starts the Task in the transaction, with the lock held, and no code observes
+a failure of that Task. The handler of ListenAsync starts after the transaction releases the lock, and each failure goes
+to handleException, also outside a transaction, so handleException can send it to a sink. A cancellation from the token
+is not a failure. Execute of the status starts one call and gives a Task<Unit> that ends with it; when the call fails,
+that Task fails and handleException gets the failure as well.
+
 6.0.0
 
 Requires SodaFlow.Async.Core 6.x, SodaFlow 6.x, and SodaFlow.Functional 4.x, which ship in the same release.

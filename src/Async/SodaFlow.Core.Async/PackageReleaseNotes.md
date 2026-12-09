@@ -1,3 +1,12 @@
+6.1.0
+
+Requires SodaFlow.Core 6.x.
+
+Added, for the language packages: the shared pipeline behind ListenAsync in SodaFlow.Async 6.1.0 and listenAsync in
+SodaFlow.FSharp.Async 6.1.0. It is a MapAsync pipeline with no results, whose operation awaits the handler and whose
+errors go to handleException after the transaction releases the lock. The public API of this package does not change,
+and those two packages need this version.
+
 6.0.0
 
 Requires SodaFlow.Core 6.x, which ships in the same release.
