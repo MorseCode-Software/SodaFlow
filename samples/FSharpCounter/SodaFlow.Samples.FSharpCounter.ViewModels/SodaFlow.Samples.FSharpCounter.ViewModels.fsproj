@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <PropertyGroup>
+        <!--
+            netstandard2.0, as the view model of the C# Counter is. This project is the whole sample,
+            and it does not need a UI framework to compile.
+        -->
+        <TargetFramework>netstandard2.0</TargetFramework>
+        <IsPackable>false</IsPackable>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <!--
+            Published packages, not project references into src/, for the reason given in the view
+            model project of the C# Counter. Both are named, although SodaFlow.FSharp also arrives
+            through the bindable package, because a sample shows what it depends on.
+        -->
+        <PackageReference Include="SodaFlow.FSharp" Version="6.0.0"/>
+        <PackageReference Include="SodaFlow.FSharp.Bindable.ObjectModel" Version="5.0.0"/>
+    </ItemGroup>
+
+    <ItemGroup>
+        <Compile Include="ICounterViewModel.fs"/>
+        <Compile Include="CounterViewModel.fs"/>
+    </ItemGroup>
+
+</Project>
