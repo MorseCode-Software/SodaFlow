@@ -248,9 +248,11 @@ below come before it.
 
 1. Choose one commit on `main` whose build on GitHub is green, and tag every package of the release on that commit. A
    package declares each dependency at the version that the dependency has on the same commit, so tags on different
-   commits can pair a package with a dependency that was built from other source.
-2. Run `dotnet cake --target=Pack` on that commit. It builds and tests first, and it fails for a package whose newest
-   section of release notes is longer than nuget.org accepts.
+   commits can pair a package with a dependency that was built from other source. A patch of an earlier major comes
+   from a maintenance branch in place of `main`; see [A patch of an earlier major](#a-patch-of-an-earlier-major).
+2. Run `dotnet cake --target=Pack` on that commit. It builds and tests first. It fails for a package whose newest
+   section of release notes is longer than nuget.org accepts, for any warning from the pack, and for a package with a
+   stable version that depends on a prerelease.
 3. For each tag, run `dotnet cake --target=Verify-Release-Order --exclusive --tag=<tag>`. It fails for a tag that names
    no package, and for a package that compiles against a package here whose folder changed after that package's last
    tag, and it lists the packages to release first, in order. It does not see a change outside the folders of the
@@ -281,9 +283,10 @@ Push at most three tags at a time, with `git push origin <tag> <tag> <tag>`. Git
 three tags are pushed at once ([Events that trigger
 workflows](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#push)), so
 `git push --tags` with more than three new tags starts no build and publishes nothing. This rule comes from GitHub's
-documentation and was not tested here. A wave with more than three packages therefore takes more than one push. Before
-the next wave, wait until each Publish job of the wave is green and nuget.org lists each version. nuget.org validates
-and indexes a package for some minutes after it accepts the push.
+documentation and was not tested here. A wave with more than three packages therefore takes more than one push. Each
+Publish job waits for an approval in the `release` environment before it starts: open the run and choose "Review
+deployments". Before the next wave, wait until each Publish job of the wave is green and nuget.org lists each version.
+nuget.org validates and indexes a package for some minutes after it accepts the push.
 
 #### When a tag build fails
 
@@ -293,8 +296,21 @@ Thus, a run that went red before its Publish step published nothing, and the ver
 - A red "Verify release order" step lists the packages to release first. Tag them on the same commit, push those tags
   and wait for them as above, and then run the failed jobs again. For a tag that names no package, delete the tag and
   push the right one.
+- A red "Verify the tagged commit is on main or on a maintenance branch" step means that the tag is on a commit that
+  neither `main` nor a maintenance branch contains. Nothing was published. Delete the tag from GitHub and from your
+  clone, and tag a commit of `main`. The step runs from the workflow file of the tagged commit, so it only stops a tag
+  on a branch that already has the step. For a branch cut before 2026-12-08 and not updated from `main` since, the
+  `release` environment is the guard; see [The settings that guard a release](#the-settings-that-guard-a-release).
+- A red "NuGet login" step means that nuget.org refused to trade the job's token for a key, so nothing was published.
+  The trusted publishing policy and the job disagree: the workflow file of the tagged commit does not name the
+  `release` environment, or the policy names another one. For a tag on an old commit that is the guard at work, and
+  the tag is the mistake. Otherwise correct the policy on nuget.org and run the failed jobs again.
 - A red "Verify dependencies are published" step names each dependency that is not on nuget.org yet. Wait until
   nuget.org lists it, and run the failed jobs again.
+- A red "Publish" step that names two versions pushed nothing: the package has a version that the tag does not name.
+  That comes from a second tag of the same package on the same commit. Delete the tag that is wrong. A tag whose
+  version is not a SemVer version, such as `6.0.2.0`, stops earlier, at "Verify release order": delete it, and push
+  the right one.
 - A red "Create GitHub Release" step comes after the push: the package is on nuget.org, and only its GitHub Release
   is missing. Run the failed jobs again. Publish skips the version that nuget.org already has, and the step makes the
   release.
@@ -318,6 +334,27 @@ has.
 - The next change to a package starts a new section at the top of its `PackageReleaseNotes.md`, with the next version on
   a line of its own. The pack takes the notes from the first line of the file to the next line that holds only a
   version.
+
+#### A patch of an earlier major
+
+A fix for a major that `main` has moved past cannot be a commit of `main`, so it is released from a maintenance
+branch. Name the branch `release/` followed by a name that ends in `.x`: `release/5.x` for the packages as they were
+at `SodaFlow.Core` 5, or `release/collections-2.x` for one package. The ending matters. The tag build accepts a tagged
+commit only when it is on `main` or on a branch that matches `release/*.x`, and the other branches that start with
+`release/` do not match.
+
+- Cut the branch from the last tag of that major, push it, and send each fix to it through a pull request, as for
+  `main`.
+- Tag and release from a commit of the branch, with the same checks and in the same order as above.
+  `Verify-Release-Order` and MinVer read the tags that the tagged commit can reach, which on the branch are the tags of
+  the earlier major.
+- A branch cut from a commit older than the `release` environment has a workflow file that does not name it, and
+  nuget.org then gives its tag build no key. In the first pull request to the branch, bring
+  `.github/workflows/build.yml`, and the targets of `build.cake` that it calls, up to those of `main`.
+- The "Latest" mark stays on the later major; see [GitHub Releases](#github-releases).
+
+No maintenance branch exists yet, so this path has not been used. Rehearse it in a separate clone, as in step 4 above,
+before the first tag.
 
 #### GitHub Releases
 
@@ -352,6 +389,32 @@ Before a release that follows such a change, a prerelease tag of `SodaFlow.Funct
 `sodaflow-functional-<version>-rc.1`, runs the whole job, the exchange of the publishing key with nuget.org included.
 `SodaFlow.Functional` depends on no package of this repository, so its checks have nothing to wait for. The cost is a
 prerelease version that stays on nuget.org, where it can be unlisted but not deleted.
+
+#### The settings that guard a release
+
+A pushed tag is the release, and the checks in the workflow file only run where the tagged commit has them: GitHub
+runs the workflow file of the tagged commit, so a tag on an old commit runs an old file. These settings live outside
+the files of the repository, so they hold for every commit. A repository admin makes them once, and nothing in the tree
+shows whether they exist, which is why they are listed here.
+
+1. **The `release` environment, with a required reviewer.** The publish job names it (`environment: release` in
+   `build.yml`). In the repository's Settings, under Environments, create `release`, select "Required reviewers", and
+   add the person who releases. Leave "Prevent self-review" off, or the person who pushed the tag cannot approve the
+   job. Each publish job then waits for that approval before it starts. Create the environment before the first tag
+   build from a workflow file that names it: GitHub creates an environment that a workflow names and that does not
+   exist, and the one it creates has no protection rules. To also refuse any ref that is not a release tag, choose
+   "Selected branches and tags" under "Deployment branches and tags" and add a tag rule for `sodaflow-*`.
+2. **The environment in the trusted publishing policy.** On nuget.org, in the policy of the account that the "NuGet
+   login" step names, set "Environment" to `release`. The policy then holds only for a job in that environment. This is
+   what stops a tag on an old commit: its workflow file has no `environment` line, so it gets no key, whatever else
+   that file lacks. Set it when the change that names the environment is on `main`, and not before: until then a tag
+   build of `main` has no environment either.
+3. **A ruleset for the release tags.** A tag ruleset that targets `sodaflow-*` and restricts who may create, update,
+   and delete a matching tag, with the person who releases on its bypass list. Then no other account can start a
+   release or move a tag that published.
+
+The first release after a change to any of these is its test, because only a tag runs the publish job. Do it with a
+prerelease tag, as in [The publish job between releases](#the-publish-job-between-releases).
 
 ## Internal members the language packages build on
 

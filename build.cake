@@ -145,8 +145,9 @@ Task("Build")
         {
             Configuration = configuration,
             NoRestore = true,
-            // -warnaserror. No project under src sets TreatWarningsAsErrors, and the inspection does not
-            // read F# code. Thus, without this, an F# warning or a NuGet warning can merge.
+            // -warnaserror. No library or test project under src sets TreatWarningsAsErrors, and the
+            // inspection does not read F# code. Thus, without this, an F# warning or a NuGet warning can
+            // merge.
             MSBuildSettings = new DotNetMSBuildSettings { TreatAllWarningsAs = MSBuildTreatAllWarningsAs.Error },
         });
 });
@@ -285,14 +286,36 @@ Task("Pack")
         {
             Configuration = configuration,
             OutputDirectory = artifactsDirectory,
+            // -warnaserror, as in the Build task. A pack warning is about the package that ships, and
+            // without this it fails nothing. src/Directory.Build.props turns NU5104 off, which each
+            // package with a range on a package of this repository gets for the ceiling of the range.
+            MSBuildSettings = new DotNetMSBuildSettings { TreatAllWarningsAs = MSBuildTreatAllWarningsAs.Error },
         });
 
     var refused = new List<string>();
+    var prereleaseDependencies = new List<string>();
     foreach (var package in GetFiles($"{artifactsDirectory.Path}/*.nupkg").OrderBy(p => p.FullPath))
     {
         Information(package.GetFilename().FullPath);
         refused.AddRange(
             VersionsThatNuGetOrgRefuses(package).Select(version => $"  {package.GetFilename()}: {version}"));
+
+        if (!IsPrerelease(NuspecValue(NuspecOf(package), "version")))
+        {
+            prereleaseDependencies.AddRange(
+                DependenciesOf(package)
+                    .Where(dependency => IsPrerelease(dependency.Version))
+                    .Select(dependency => $"  {package.GetFilename()}: {dependency.Id} {dependency.Version}"));
+        }
+    }
+
+    // The check of NU5104, which is off, on the lowest version of each range. A stable package must
+    // not need a prerelease: a restore of the stable package then brings in the prerelease.
+    if (prereleaseDependencies.Count > 0)
+    {
+        throw new Exception(
+            "A package with a stable version depends on a prerelease version:" + Environment.NewLine +
+            string.Join(Environment.NewLine, prereleaseDependencies));
     }
 
     // A push to a folder, as in a rehearsal, does not check the versions. nuget.org does, and refuses
@@ -977,7 +1000,34 @@ bool IsTagOf(string tag, string prefix) =>
             "Rename one of them so that neither extends the other.");
     }
 
+    // MinVer does not read a version that is not SemVer 2.0.0. It then gives the package the version of
+    // an earlier tag, and a push of that package publishes a version that this tag does not name.
+    var version = tag.Substring(prefixes[0].Length);
+    if (!IsSemVer(version))
+    {
+        throw new Exception(
+            $"Tag '{tag}' names the version '{version}', which is not a SemVer 2.0.0 version such as 6.0.1 " +
+            "or 6.1.0-rc.1. MinVer does not read such a tag, so this build would give the package the " +
+            "version of an earlier tag. Delete the tag, and push one with a SemVer version.");
+    }
+
     return packages[prefixes[0]];
+}
+
+// Throws when the package in artifacts does not have the version that the tag names. MinVer gives a
+// package the highest version of the tags on its commit. Thus, a second tag of the package on the commit
+// of this tag gives a package that this tag does not name. Publish calls this before the push, because
+// a version that is on nuget.org stays there.
+void VerifyPackageHasVersionOfTag(string tag, IEnumerable<string> prefixes, string packageId, FilePath package)
+{
+    var tagVersion = tag.Substring(PrefixesOf(tag, prefixes).Single().Length);
+    var packageVersion = NuspecValue(NuspecOf(package), "version");
+    if (tagVersion != packageVersion)
+    {
+        throw new Exception(
+            $"Tag '{tag}' names version {tagVersion}, and the {packageId} package in artifacts has version " +
+            $"{packageVersion}.");
+    }
 }
 
 // The projects that a project file names in a ProjectReference, for a .csproj and an .fsproj alike.
@@ -994,28 +1044,160 @@ List<FilePath> ProjectReferencesOf(FilePath project) =>
             System.IO.Path.Combine(project.GetDirectory().FullPath, include.Replace('\\', '/')))))
         .ToList();
 
-// The last tag of a package: the highest version with its prefix, of the tags in the history of this
-// commit. With MinVerIgnoreHeight, that is the version that MinVer gives the package here.
-string LastTag(string prefix)
+// The lines that a git command writes. It throws when git ends with a code that is not in exitCodes.
+List<string> GitLines(ProcessArgumentBuilder arguments, int[] exitCodes)
 {
     var exitCode = StartProcess(
         "git",
-        new ProcessSettings
-        {
-            Arguments = new ProcessArgumentBuilder()
-                .Append("tag").Append("--merged").Append("HEAD")
-                .Append("--list").AppendQuoted(prefix + "*")
-                .Append("--sort=-v:refname"),
-            RedirectStandardOutput = true,
-        },
-        out var tags);
+        new ProcessSettings { Arguments = arguments, RedirectStandardOutput = true },
+        out var lines);
 
-    if (exitCode != 0)
+    if (!exitCodes.Contains(exitCode))
     {
-        throw new Exception($"git tag failed with exit code {exitCode}.");
+        throw new Exception($"git {arguments.Render()} failed with exit code {exitCode}.");
     }
 
-    return tags.FirstOrDefault(tag => IsTagOf(tag, prefix));
+    return lines.ToList();
+}
+
+// The last tag of a package: the tag that MinVer takes the version of the package from at this commit.
+//
+// This function goes through the history as MinVer 8.0.0 does in Versioner.GetCandidates. It goes back
+// from this commit through each parent, and stops on each path at the first commit that has a tag of the
+// package. The last tag is the highest version of the tags on those commits. It is not always the highest
+// tag of the history. If each path gets to the tag of a lower version before the tag of a higher one,
+// MinVer gives the lower version to the package, and this function gives that tag. A different result
+// here makes the check compare the package with a tag that the build does not use.
+//
+// A tag of the package is one that MinVer reads as such: the prefix, and then a SemVer 2.0.0 version.
+// MinVer ignores the case of the letters in the prefix.
+//
+// The order is that of CompareSemVer, and not that of git. With --sort=-v:refname, git puts
+// 4.1.0-rc.1 before 4.1.0, and the check then compares a package with its release candidate. For two
+// tags with the same version, MinVer takes the one that it finds first, and OrderByDescending keeps
+// that order.
+string LastTag(string prefix)
+{
+    static string TagOf(string reference)
+    {
+        var tag = reference.Substring("refs/tags/".Length);
+        return tag.EndsWith("^{}", StringComparison.Ordinal) ? tag.Substring(0, tag.Length - "^{}".Length) : tag;
+    }
+
+    // Each line is a commit and then its parents. The first line is this commit.
+    var history = GitLines(
+            new ProcessArgumentBuilder().Append("rev-list").Append("--parents").Append("HEAD"),
+            exitCodes: new[] { 0 })
+        .Select(line => line.Split(' '))
+        .ToList();
+    var parentsOf = history.ToDictionary(shas => shas[0], shas => shas.Skip(1).ToList(), StringComparer.Ordinal);
+
+    // Each line is an object and then a tag that names it. An annotated tag has two lines. The first line
+    // has the tag object, which is not in the history. The second line has the commit, and ^{} after the
+    // tag. git show-ref ends with 1 when the repository has no tag.
+    var tagsOf = GitLines(
+            new ProcessArgumentBuilder().Append("show-ref").Append("--tags").Append("--dereference"),
+            exitCodes: new[] { 0, 1 })
+        .Select(line => line.Split(' '))
+        .Select(fields => (Sha: fields[0], Tag: TagOf(fields[1])))
+        .Where(pair =>
+            pair.Tag.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
+            && IsSemVer(pair.Tag.Substring(prefix.Length)))
+        .ToLookup(pair => pair.Sha, pair => pair.Tag, StringComparer.Ordinal);
+
+    var nearest = new List<string>();
+    var visited = new HashSet<string>(StringComparer.Ordinal);
+    var next = new Stack<string>();
+    next.Push(history[0][0]);
+    while (next.Count > 0)
+    {
+        var commit = next.Pop();
+        if (!visited.Add(commit))
+        {
+            continue;
+        }
+
+        if (tagsOf.Contains(commit))
+        {
+            nearest.AddRange(tagsOf[commit]);
+            continue;
+        }
+
+        // The stack gives the first parent first, which is the order of MinVer.
+        foreach (var parent in Enumerable.Reverse(parentsOf[commit]))
+        {
+            next.Push(parent);
+        }
+    }
+
+    return nearest
+        .OrderByDescending(tag => tag.Substring(prefix.Length), Comparer<string>.Create(CompareSemVer))
+        .FirstOrDefault();
+}
+
+// True for a version as SemVer 2.0.0 writes it: three numbers, an optional prerelease part, and
+// optional build metadata. A number has no zero before it. This is the expression of semver.org, but it
+// uses [0-9] and not \d, and \z and not $. In .NET, \d also matches the digits of other scripts, and $
+// also matches before a newline at the end.
+bool IsSemVer(string text) =>
+    Regex.IsMatch(
+        text,
+        @"^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)"
+            + @"(?:-((?:0|[1-9][0-9]*|[0-9]*[a-zA-Z-][0-9a-zA-Z-]*)"
+            + @"(?:\.(?:0|[1-9][0-9]*|[0-9]*[a-zA-Z-][0-9a-zA-Z-]*))*))?"
+            + @"(?:\+([0-9a-zA-Z-]+(?:\.[0-9a-zA-Z-]+)*))?\z",
+        RegexOptions.CultureInvariant);
+
+// Compares two versions that IsSemVer accepts, in the order that SemVer 2.0.0 gives them. A version is
+// after each of its prereleases: 4.1.0-0.1, 4.1.0-rc.1, 4.1.0-rc.2, 4.1.0, 4.10.0. Build metadata
+// does not change the order.
+int CompareSemVer(string left, string right)
+{
+    static string WithoutMetadata(string version) => version.Split('+')[0];
+
+    static string[] NumbersOf(string version) => WithoutMetadata(version).Split('-')[0].Split('.');
+
+    static string[] LabelsOf(string version)
+    {
+        var withoutMetadata = WithoutMetadata(version);
+        return withoutMetadata.Contains('-')
+            ? withoutMetadata.Substring(withoutMetadata.IndexOf('-') + 1).Split('.')
+            : Array.Empty<string>();
+    }
+
+    static bool IsNumber(string label) => label.All(character => character >= '0' && character <= '9');
+
+    // A number has no zero before it, thus the longer number is the larger one.
+    static int CompareNumbers(string left, string right) =>
+        left.Length != right.Length ? left.Length.CompareTo(right.Length) : string.CompareOrdinal(left, right);
+
+    // A label that is a number is before a label that is not one. Two other labels are in ASCII order.
+    static int CompareLabels(string left, string right) =>
+        (IsNumber(left), IsNumber(right)) switch
+        {
+            (true, true) => CompareNumbers(left, right),
+            (true, false) => -1,
+            (false, true) => 1,
+            _ => string.CompareOrdinal(left, right),
+        };
+
+    var numbers = NumbersOf(left).Zip(NumbersOf(right), CompareNumbers).FirstOrDefault(result => result != 0);
+    if (numbers != 0)
+    {
+        return numbers;
+    }
+
+    // A version with no prerelease part is after each version with one.
+    var leftLabels = LabelsOf(left);
+    var rightLabels = LabelsOf(right);
+    if (leftLabels.Length == 0 || rightLabels.Length == 0)
+    {
+        return (leftLabels.Length == 0 ? 1 : 0) - (rightLabels.Length == 0 ? 1 : 0);
+    }
+
+    // When each label of the shorter list is the same, the longer list is the higher version.
+    var labels = leftLabels.Zip(rightLabels, CompareLabels).FirstOrDefault(result => result != 0);
+    return labels != 0 ? labels : leftLabels.Length.CompareTo(rightLabels.Length);
 }
 
 // True when a folder is different at this commit and at a tag. A Markdown file does not count: the
@@ -1460,10 +1642,15 @@ Task("Publish")
     // Verify-Release-Order already failed for a tag that names no package or more than one, and its
     // failure skips the publish job. Checked again, so that this target alone never pushes the wrong
     // package or quietly pushes none.
-    var (packageId, _) = PackageOfTag(tag, PackagesByPrefix());
+    var packages = PackagesByPrefix();
+    var (packageId, _) = PackageOfTag(tag, packages);
     Information("Tag '{0}' releases {1}.", tag, packageId);
 
     var package = PackageFileOf(packageId);
+
+    // Before the push, and not only when the GitHub Release is made: a version that is on nuget.org
+    // stays there.
+    VerifyPackageHasVersionOfTag(tag, packages.Keys, packageId, package);
     Information("Pushing {0} to {1}", package.GetFilename(), nugetSource);
 
     // --skip-duplicate means re-running a build over an already published version is a no-op rather
@@ -1683,17 +1870,15 @@ Task("Create-GitHub-Release")
     var packages = PackagesByPrefix();
     var (packageId, _) = PackageOfTag(tag, packages);
     var prefix = PrefixesOf(tag, packages.Keys).Single();
-    var nuspec = NuspecOf(PackageFileOf(packageId));
-    var version = NuspecValue(nuspec, "version");
+    var package = PackageFileOf(packageId);
 
     // The version of the tag and the version of the package must agree, or the release names a version
-    // that its text does not describe.
-    if (tag.Substring(prefix.Length) != version)
-    {
-        throw new Exception(
-            $"Tag '{tag}' names version {tag.Substring(prefix.Length)}, and the {packageId} package in " +
-            $"artifacts has version {version}.");
-    }
+    // that its text does not describe. Publish made the same check before its push. This task also runs
+    // alone, thus it checks again.
+    VerifyPackageHasVersionOfTag(tag, packages.Keys, packageId, package);
+
+    var nuspec = NuspecOf(package);
+    var version = NuspecValue(nuspec, "version");
 
     if (IsTagBuild())
     {
