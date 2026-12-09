@@ -11,6 +11,26 @@ namespace SodaFlow.Tests;
 
 public sealed class LoopTests
 {
+    // A looper holds no state. It is a readonly struct. Thus, a caller can keep one in a readonly
+    // field or give it as an in parameter, and a call on it makes no copy. The test compares the
+    // name of the attribute, because the compiler puts IsReadOnlyAttribute in the assembly for
+    // net472.
+    [Test]
+    public async Task EachLooperIsAReadonlyStruct()
+    {
+        Type[] loopers = [typeof(StreamLooper<int>), typeof(CellLooper<int>), typeof(BehaviorLooper<int>)];
+
+        List<string> notReadonly =
+        [
+            .. loopers
+                .Where(static t => !t.CustomAttributes.Any(static a =>
+                    a.AttributeType.FullName == "System.Runtime.CompilerServices.IsReadOnlyAttribute"))
+                .Select(static t => t.Name)
+        ];
+
+        await Assert.That(notReadonly).IsEmpty();
+    }
+
     [Test]
     public async Task FunctionalStreamLoop()
     {
