@@ -84,10 +84,12 @@ from a probe on Windows, on .NET 10: a WPF `Dispatcher` on an STA thread, and Av
 each through `SynchronizationContextBindingScheduler`. The probe builds N one-way values over maps of one
 `CellSink<int>` in one transaction, attaches a handler to each directly, and drains the dispatcher; then it detaches
 each and drains again. The figures are the median of seven rounds, with main, the build before the batch, and the build
-with it run back to back, two times on each framework. At ten thousand values, the attach grows faster than the count,
-on main as well as with the batch; full garbage collections start there. The 5.0.0 figures came from a Stopwatch loop
-over the same five operations, run back to back with a build of 5.1.0 before the batch (seven rounds, the median, and
-the bytes from `GC.GetAllocatedBytesForCurrentThread`).
+with it run back to back, two times on each framework. At ten thousand values through WPF, the batched attach costs 2.5
+to 3 times what the same links cost inside the build on main. About two thirds of the difference is garbage collection.
+With `DOTNET_GCgen0size=0x20000000`, the attach takes 14.3 ms, against about 5 ms of links in the build on main. At a
+thousand values, no collection runs, and the attach costs about 1.5 times as much. The 5.0.0 figures came from a
+Stopwatch loop over the same five operations, run back to back with a build of 5.1.0 before the batch (seven rounds,
+the median, and the bytes from `GC.GetAllocatedBytesForCurrentThread`).
 
 ## Measurements behind the release notes
 
