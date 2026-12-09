@@ -42,6 +42,7 @@
         <Compile Include="BindingScheduler.cs"/>
         <Compile Include="InitialSample.cs"/>
         <Compile Include="Interfaces.cs"/>
+        <Compile Include="LinkBatch.cs"/>
         <Compile Include="OneWayBindableValue.cs"/>
         <Compile Include="SingleWriterSlot.cs"/>
         <Compile Include="SubscriberLink.cs"/>

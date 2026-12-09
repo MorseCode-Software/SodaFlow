@@ -237,18 +237,21 @@ A bindable joins the graph after the first handler attaches to its `PropertyChan
 one handler for each source object, and the bindings to that object share it, so a bound property
 follows its cell as this page describes.
 
-Attaching or detaching a handler takes no lock and waits for nothing. The first handler posts the
-link through the bindable's scheduler, so the link runs on the UI thread at a later turn of its
-message loop, and the last handler posts the unlink the same way. The link samples the cell in its
-own transaction, which it opens only when no transaction on another thread holds the lock. Otherwise
-the link returns, and the UI thread goes on with its message loop; the thread that holds the lock
-posts the link again, one time, when it releases the lock. When the sample differs from the value
-the bindable last gave, the link raises the event, so a binding that read before it attached, or
-while the link waited in the queue, reads the value again and loses no update.
+Attaching or detaching a handler takes no lock and waits for nothing. The first handler puts the
+link in a batch of the bindable's scheduler, and the last handler puts the unlink there the same
+way. The first link or unlink that waits posts the batch, so the batch runs on the UI thread at a
+later turn of its message loop, and each one that comes before it runs joins it. A view that shows
+or hides a thousand bindings in one turn thus costs its message loop one item, not a thousand. The
+batch samples each cell in one transaction, which it opens only when no transaction on another
+thread holds the lock. Otherwise the batch returns, and the UI thread goes on with its message loop;
+the thread that holds the lock posts the batch again, one time, when it releases the lock. When the
+sample differs from the value the bindable last gave, the link raises the event, so a binding that
+read before it attached, or while the link waited in the queue, reads the value again and loses no
+update.
 
 `BindingScheduler.Immediate` runs a post inside the call when no transaction is open, so there the
 attach runs the link. When another thread holds the lock, the attach still returns without waiting,
-and that thread runs the link, and raises the event, when it releases the lock.
+and that thread runs the batch, and raises the event, when it releases the lock.
 
 While the posted link waits in the queue, `Value` and `CanExecute` give the value the bindable last
 gave, or its value at construction, and wait for nothing. A bindable built inside a transaction
@@ -271,11 +274,13 @@ lock that a listener in a transaction can wait for. A `Value` set with no handle
 into the graph when it differs from the cell. A disposed bindable keeps the last value it gave.
 
 What this costs, measured on .NET 10: a read with a handler attached costs a few nanoseconds and no
-allocation. A read with no handler is a sample of the cell, about 60 ns and 104 bytes. Attaching the
-first handler and detaching the last one, a link and an unlink, cost about 0.8 to 0.9 µs and
-561 bytes together through a scheduler that queues, and about 0.8 to 1 µs and 737 bytes through
-`BindingScheduler.Immediate`. A bindable that no binding ever uses costs about 150 to 200 ns and
-520 bytes to create and dispose.
+allocation. A read with no handler is a sample of the cell, about 50 to 60 ns and 104 bytes.
+Attaching the first handler and detaching the last one, a link and an unlink, cost about 0.9 to 1 µs
+and 1,066 bytes together through `BindingScheduler.Immediate`, which runs each batch with one link.
+In a batch of a thousand, through a scheduler that queues, they cost about 0.56 µs and 550 bytes for
+each bindable. Through a WPF dispatcher, one item of the message loop for each link cost most of the
+time: before the batch, attaching a handler to each of a thousand bindables took about 12 ms. A
+bindable that no binding ever uses costs about 130 ns and 376 bytes to create and dispose.
 
 ## Disposal
 

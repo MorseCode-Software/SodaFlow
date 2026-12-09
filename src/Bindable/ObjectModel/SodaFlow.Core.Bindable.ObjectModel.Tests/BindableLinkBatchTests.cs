@@ -1,0 +1,247 @@
+using System;
+using System.ComponentModel;
+using System.Threading.Tasks;
+using TUnit.Assertions;
+using TUnit.Assertions.Extensions;
+using TUnit.Core;
+
+namespace SodaFlow.Bindable.ObjectModel.Tests;
+
+/// <summary>
+///     The links and unlinks that wait on one scheduler go in one batch. The first
+///     one posts the batch, and one transaction runs all of them.
+/// </summary>
+public sealed class BindableLinkBatchTests
+{
+    /// <summary>
+    ///     Three changes of the handlers give one post. An attach and a detach of one
+    ///     value in that batch leave it unlinked, and raise nothing. The value of the
+    ///     batch that keeps its handler links.
+    /// </summary>
+    [Test]
+    public async Task AnAttachAndADetachInOneBatchLeaveTheValueUnlinkedAndRaiseNothing()
+    {
+        QueueingScheduler scheduler = new();
+        CellSink<int> c = Cell.CreateSink(0);
+        using IOneWayBindableValue<int> detached = c.ToOneWayImpl(scheduler: scheduler);
+        using IOneWayBindableValue<int> kept = c.ToOneWayImpl(scheduler: scheduler);
+        int detachedRaised = 0;
+        int keptRaised = 0;
+        PropertyChangedEventHandler handler = (_, _) => detachedRaised++;
+
+        detached.PropertyChanged += handler;
+        kept.PropertyChanged += (_, _) => keptRaised++;
+        detached.PropertyChanged -= handler;
+
+        await Assert.That(scheduler.Count).IsEqualTo(1).Because("the first change posts the batch");
+        await Assert.That(scheduler.RunAll()).IsEqualTo(1);
+
+        c.Send(3);
+
+        await Assert.That(scheduler.RunAll()).IsEqualTo(1).Because("only the kept value refreshes");
+        await Assert.That(detachedRaised).IsEqualTo(0);
+        await Assert.That(keptRaised).IsEqualTo(1);
+        await Assert.That(detached.Value).IsEqualTo(3).Because("with no handler, a read samples the cell");
+        await Assert.That(kept.Value).IsEqualTo(3);
+    }
+
+    /// <summary>
+    ///     A handler of the first value disposes the second. The batch linked both,
+    ///     and raises the event of the first after its transaction. The disposal
+    ///     removes the link of the second, thus an update reaches only the first.
+    /// </summary>
+    [Test]
+    public async Task ADisposeDuringABatchLeavesNothingLinked()
+    {
+        QueueingScheduler scheduler = new();
+        CellSink<int> c = Cell.CreateSink(0);
+        using IOneWayBindableValue<int> first = c.ToOneWayImpl(scheduler: scheduler);
+        IOneWayBindableValue<int> second = c.ToOneWayImpl(scheduler: scheduler);
+        int firstRaised = 0;
+        int secondRaised = 0;
+
+        await Assert.That(first.Value).IsEqualTo(0);
+
+        first.PropertyChanged += (_, _) =>
+        {
+            firstRaised++;
+            second.Dispose();
+        };
+
+        second.PropertyChanged += (_, _) => secondRaised++;
+
+        // The batch then gives a sample that differs from the read, and raises the event of the
+        // first value.
+        c.Send(1);
+
+        await Assert.That(scheduler.RunAll()).IsEqualTo(1);
+        await Assert.That(firstRaised).IsEqualTo(1);
+
+        c.Send(2);
+
+        await Assert.That(scheduler.RunAll()).IsEqualTo(1).Because("only the first value refreshes");
+        await Assert.That(firstRaised).IsEqualTo(2);
+        await Assert.That(secondRaised).IsEqualTo(0);
+    }
+
+    /// <summary>
+    ///     A disposal while the link waits in the batch. The batch then does nothing
+    ///     for that value, and links the others.
+    /// </summary>
+    [Test]
+    public async Task ADisposeWhileTheLinkWaitsInTheBatchLeavesNothingLinked()
+    {
+        QueueingScheduler scheduler = new();
+        CellSink<int> c = Cell.CreateSink(0);
+        using IOneWayBindableValue<int> kept = c.ToOneWayImpl(scheduler: scheduler);
+        IOneWayBindableValue<int> disposed = c.ToOneWayImpl(scheduler: scheduler);
+        int keptRaised = 0;
+        int disposedRaised = 0;
+
+        kept.PropertyChanged += (_, _) => keptRaised++;
+        disposed.PropertyChanged += (_, _) => disposedRaised++;
+        disposed.Dispose();
+
+        await Assert.That(scheduler.RunAll()).IsEqualTo(1);
+
+        c.Send(2);
+
+        await Assert.That(scheduler.RunAll()).IsEqualTo(1).Because("only the kept value refreshes");
+        await Assert.That(keptRaised).IsEqualTo(1);
+        await Assert.That(disposedRaised).IsEqualTo(0);
+    }
+
+    /// <summary>
+    ///     The batch finds the lock taken. It gives its post to the thread that holds
+    ///     the lock, one time, and the links stay in it. A link that comes then joins
+    ///     the batch. The release posts the batch one time. The batch then links each
+    ///     value one time, and raises the event of each value whose sample differs
+    ///     from the value that it gave.
+    /// </summary>
+    [Test]
+    public async Task AFailedTryOfABatchLinksEachValueOnceAtTheReleaseAndRaisesOnceWhereTheSampleDiffers()
+    {
+        QueueingScheduler scheduler = new();
+        CellSink<int> c = Cell.CreateSink(0);
+        using IOneWayBindableValue<int> read = c.ToOneWayImpl(scheduler: scheduler);
+        using IOneWayBindableValue<int> alsoRead = c.ToOneWayImpl(scheduler: scheduler);
+        using IOneWayBindableValue<int> joined = c.Map(static value => value * 10).ToOneWayImpl(scheduler: scheduler);
+        int readRaised = 0;
+        int alsoReadRaised = 0;
+        int joinedRaised = 0;
+
+        await Assert.That(read.Value).IsEqualTo(0);
+        await Assert.That(alsoRead.Value).IsEqualTo(0);
+
+        read.PropertyChanged += (_, _) => readRaised++;
+        alsoRead.PropertyChanged += (_, _) => alsoReadRaised++;
+
+        using (BindableLinkRetryTests.LockHolder holder = BindableLinkRetryTests.LockHolder.Start(() => c.Send(5)))
+        {
+            scheduler.RunAt(0);
+
+            // This joins the batch that waits for the lock.
+            joined.PropertyChanged += (_, _) => joinedRaised++;
+
+            await Assert.That(scheduler.Count).IsEqualTo(0).Because("the batch posts nothing while the lock is held");
+            await Assert.That(holder.Release()).IsTrue();
+        }
+
+        await Assert.That(scheduler.Count).IsEqualTo(1).Because("the release posted the batch one time");
+        await Assert.That(scheduler.RunAll()).IsEqualTo(1);
+        await Assert.That(readRaised).IsEqualTo(1);
+        await Assert.That(alsoReadRaised).IsEqualTo(1);
+        await Assert.That(joinedRaised).IsEqualTo(1);
+        await Assert.That(read.Value).IsEqualTo(5);
+        await Assert.That(joined.Value).IsEqualTo(50);
+
+        c.Send(6);
+        _ = scheduler.RunAll();
+
+        await Assert.That(readRaised).IsEqualTo(2).Because("each value is linked one time");
+        await Assert.That(alsoReadRaised).IsEqualTo(2);
+        await Assert.That(joinedRaised).IsEqualTo(2);
+        await Assert.That(joined.Value).IsEqualTo(60);
+    }
+
+    /// <summary>
+    ///     The values of two schedulers go in two batches. Each scheduler gets one
+    ///     post, and its batch links only its own values.
+    /// </summary>
+    [Test]
+    public async Task ValuesOnTwoSchedulersGoInTheBatchOfTheirOwnScheduler()
+    {
+        QueueingScheduler first = new();
+        QueueingScheduler second = new();
+        CellSink<int> c = Cell.CreateSink(0);
+        using IOneWayBindableValue<int> onFirst = c.ToOneWayImpl(scheduler: first);
+        using IOneWayBindableValue<int> alsoOnFirst = c.ToOneWayImpl(scheduler: first);
+        using IOneWayBindableValue<int> onSecond = c.ToOneWayImpl(scheduler: second);
+        int onSecondRaised = 0;
+
+        onFirst.PropertyChanged += static (_, _) => { };
+        onSecond.PropertyChanged += (_, _) => onSecondRaised++;
+        alsoOnFirst.PropertyChanged += static (_, _) => { };
+
+        await Assert.That(first.Count).IsEqualTo(1);
+        await Assert.That(second.Count).IsEqualTo(1);
+        await Assert.That(first.RunAll()).IsEqualTo(1);
+
+        c.Send(4);
+
+        await Assert.That(first.RunAll()).IsEqualTo(2).Because("the two values of the first scheduler are linked");
+        await Assert.That(second.Count).IsEqualTo(1).Because("the batch of the second scheduler did not run");
+        await Assert.That(second.RunAll()).IsEqualTo(1);
+
+        c.Send(5);
+
+        await Assert.That(second.RunAll()).IsEqualTo(1);
+        await Assert.That(onSecondRaised).IsEqualTo(2).Because("the link announced 4, and the refresh gave 5");
+        await Assert.That(onSecond.Value).IsEqualTo(5);
+    }
+
+    /// <summary>
+    ///     A throw fails the transaction of the batch. Each link then runs in a
+    ///     transaction of its own, thus each value links. The throw comes out of the
+    ///     batch. A start hook that throws one time causes the throw here.
+    /// </summary>
+    [Test]
+    public async Task AThrowInTheTransactionOfABatchLinksEachValueAloneAndComesOut()
+    {
+        QueueingScheduler scheduler = new();
+        CellSink<int> c = Cell.CreateSink(0);
+        using IOneWayBindableValue<int> first = c.ToOneWayImpl(scheduler: scheduler);
+        using IOneWayBindableValue<int> second = c.ToOneWayImpl(scheduler: scheduler);
+        int firstRaised = 0;
+        int secondRaised = 0;
+        bool thrown = false;
+
+        first.PropertyChanged += (_, _) => firstRaised++;
+        second.PropertyChanged += (_, _) => secondRaised++;
+        c.Send(1);
+
+        using (Transaction.OnStart(() =>
+               {
+                   if (thrown)
+                   {
+                       return;
+                   }
+
+                   thrown = true;
+
+                   throw new InvalidOperationException("the start hook fails");
+               }))
+        {
+            await Assert.That(scheduler.RunAll).Throws<InvalidOperationException>();
+        }
+
+        await Assert.That(firstRaised).IsEqualTo(1).Because("the link of the value alone announced 1");
+        await Assert.That(secondRaised).IsEqualTo(1);
+
+        c.Send(2);
+
+        await Assert.That(scheduler.RunAll()).IsEqualTo(2).Because("each value is linked");
+        await Assert.That(firstRaised).IsEqualTo(2);
+        await Assert.That(secondRaised).IsEqualTo(2);
+    }
+}

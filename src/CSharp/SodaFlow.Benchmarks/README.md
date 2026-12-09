@@ -69,16 +69,20 @@ measures many one-way values updated in one transaction. The allocations in the 
 SodaFlow.Bindable.ObjectModel.Core are of these paths and of the same paths with `BindingScheduler.Immediate`.
 
 `BindableLinkBenchmarks` measures what the link of a one-way value to its cell costs, with `BindingScheduler.Immediate`,
-which runs the posted link and unlink at once when no transaction is open: a read with a handler, a read with no
-handler, the attach and detach of the only handler, a value created and disposed with no handler, and one created, given
-a handler, and disposed. The figures in the section "While nothing is bound" of `docs/docs/bindable.md` and in the 5.1.0
-notes of SodaFlow.Bindable.ObjectModel.Core were taken with a Stopwatch loop over the same five operations on .NET 10
-(seven rounds, the median, and the bytes from `GC.GetAllocatedBytesForCurrentThread`). The same loop also measured the
-attach and detach of the only handler through a scheduler that queues, with each post run before the next step, and an
-empty `Transaction.RunVoid`, which pays for the check of the actions that wait for the lock at each release. The 5.0.0
-figures come from the build of 5.0.0 and a build of 5.1.0, run back to back two times each. The 5.1.0 figures come from
-three runs of the build of 5.1.0, back to back with two earlier builds of it. BenchmarkDotNet stalled in the container
-where they were taken.
+which runs a posted batch at once when no transaction is open: a read with a handler, a read with no handler, the attach
+and detach of the only handler, a value created and disposed with no handler, and one created, given a handler, and
+disposed. A sixth case attaches a handler to each of a thousand values, each over a map of its own cell, through a
+scheduler that queues its posts, runs the queue, detaches each handler, and runs the queue again. The links and unlinks
+of one scheduler go in one batch, thus the queue gets two posts.
+
+The 5.1.0 figures in the section "While nothing is bound" of `docs/docs/bindable.md` and in the 5.1.0 notes of
+SodaFlow.Bindable.ObjectModel.Core come from these six cases, with BenchmarkDotNet on .NET 10 (the default job). The
+build with the batch ran two times, back to back with three runs of the build before it. Before the batch, the thousand
+values took 0.64 to 0.78 ms and 560,000 bytes; with it, 0.55 to 0.56 ms and 550,112 bytes. A queue that holds its posts in a
+list costs little for each post, thus most of that time is the links. The figure through a WPF dispatcher comes from a
+probe on Windows (net10.0-windows, a dispatcher on an STA thread, the median of seven rounds). The 5.0.0 figures came
+from a Stopwatch loop over the same five operations, run back to back with a build of 5.1.0 before the batch (seven
+rounds, the median, and the bytes from `GC.GetAllocatedBytesForCurrentThread`).
 
 ## Measurements behind the release notes
 

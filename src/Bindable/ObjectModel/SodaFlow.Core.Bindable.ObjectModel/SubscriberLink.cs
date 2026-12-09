@@ -46,50 +46,57 @@ internal static partial class BindableCoreExtensionMethods
     ///         can attach a handler while it holds a lock of its own. A callback in a
     ///         transaction can wait for that lock. WPF does both with the table of its
     ///         weak events. Thus, the accessors change the list with an atomic exchange.
-    ///         The first handler and the last only post <see cref="Sync" /> to the
-    ///         scheduler.
+    ///         The first handler and the last only put the link in the batch of its
+    ///         scheduler. See <see cref="LinkBatch" />.
     ///     </para>
     ///     <para>
-    ///         The posted action links or unlinks in a transaction, on the binding
-    ///         thread. It opens that transaction only when the lock is free. Otherwise,
-    ///         it gives the post to the thread that holds the lock, and returns. That
-    ///         thread posts the action again when it frees the lock. Thus, the binding
-    ///         thread never waits for a transaction on a different thread. This is also
-    ///         true with a scheduler that runs a post in the call. When the sample of
-    ///         the link differs from the last value that the bindable gave, the action
-    ///         raises the event. Until the action runs, a read gives that last value,
-    ///         or the value at the construction, and waits for nothing.
+    ///         The batch links or unlinks in a transaction, on the binding thread. It
+    ///         opens that transaction only when the lock is free. Otherwise, it gives
+    ///         its post to the thread that holds the lock, and returns. That thread
+    ///         posts the batch again when it frees the lock. Thus, the binding thread
+    ///         never waits for a transaction on a different thread. This is also true
+    ///         with a scheduler that runs a post in the call. When the sample of the
+    ///         link differs from the last value that the bindable gave, the batch
+    ///         raises the event. Until the batch runs, a read gives that last value, or
+    ///         the value at the construction, and waits for nothing.
     ///     </para>
     ///     <para>
-    ///         The posted action reads the handlers when it runs, in its transaction.
-    ///         It then makes the link agree with them. Thus, two posts of a first
-    ///         handler and a last handler give the same result in each sequence. The
-    ///         transaction lock puts two of them on two threads in sequence. A post
-    ///         from a transaction waits until that transaction releases the lock. Thus,
-    ///         a scheduler that drops the posts of a failed transaction does not drop
-    ///         it.
+    ///         The batch reads the handlers when it runs, in its transaction. It then
+    ///         makes the link agree with them. Thus, a first handler and a last handler
+    ///         give the same result in each sequence. The transaction lock puts two
+    ///         runs on two threads in sequence. A post from a transaction waits until
+    ///         that transaction releases the lock. Thus, a scheduler that drops the
+    ///         posts of a failed transaction does not drop it.
     ///     </para>
     /// </remarks>
     /// <typeparam name="THandler">The type of the handlers of the event.</typeparam>
-    private sealed class SubscriberLink<THandler>
+    // ReSharper disable once InheritdocConsiderUsage - The summary says what this class is. The interface says only what the batch needs from it.
+    private sealed class SubscriberLink<THandler> : IBatchedLink
         where THandler : Delegate
     {
         private readonly ILinkedBindable owner;
 
-        private readonly Action postSync;
+        private readonly IBindingScheduler scheduler;
 
-        private readonly Action sync;
+        // The batch of the scheduler. The first link or unlink finds it. Two threads find the
+        // same batch, thus a race here has no effect.
+        private LinkBatch? batch;
 
         private THandler? handlers;
+
+        // One while the link is in its batch and the batch did not take it.
+        private int inBatch;
 
         private IListener? listener;
 
         internal SubscriberLink(ILinkedBindable owner, IBindingScheduler scheduler)
         {
             this.owner = owner;
-            this.sync = this.Sync;
-            this.postSync = () => scheduler.Post(this.sync);
+            this.scheduler = scheduler;
         }
+
+        /// <inheritdoc />
+        public IBatchedLink? NextInBatch { get; set; }
 
         /// <summary>The attached handlers, or null when none is attached.</summary>
         internal THandler? Handlers => Volatile.Read(ref this.handlers);
@@ -103,7 +110,9 @@ internal static partial class BindableCoreExtensionMethods
         /// </summary>
         internal bool IsFollowed => Volatile.Read(ref this.handlers) != null && Volatile.Read(ref this.listener) != null;
 
-        /// <summary>Attaches a handler, and posts the link when it is the first.</summary>
+        /// <summary>
+        ///     Attaches a handler, and puts the link in the batch when it is the first.
+        /// </summary>
         internal void Add(THandler? handler)
         {
             if (handler == null || this.owner.IsDisposed)
@@ -125,11 +134,13 @@ internal static partial class BindableCoreExtensionMethods
 
             if (before == null)
             {
-                TransactionInternal.AfterReleaseImpl(this.postSync);
+                this.Enqueue();
             }
         }
 
-        /// <summary>Removes a handler, and posts the unlink when it is the last.</summary>
+        /// <summary>
+        ///     Removes a handler, and puts the unlink in the batch when it is the last.
+        /// </summary>
         internal void Remove(THandler? handler)
         {
             if (handler == null || this.owner.IsDisposed)
@@ -141,7 +152,7 @@ internal static partial class BindableCoreExtensionMethods
 
             if (before != null && after == null)
             {
-                TransactionInternal.AfterReleaseImpl(this.postSync);
+                this.Enqueue();
             }
         }
 
@@ -181,50 +192,31 @@ internal static partial class BindableCoreExtensionMethods
             }
         }
 
-        /// <summary>
-        ///     Links the bindable while a handler is attached, and unlinks it while none is.
-        ///     The scheduler runs this on the binding thread.
-        /// </summary>
-        private void Sync()
+        /// <inheritdoc />
+        public void Enqueue()
         {
-            bool followed = Volatile.Read(ref this.handlers) != null;
-
-            if (this.owner.IsDisposed || followed == this.IsLinked)
+            // A change of the handlers stores them and then sets this mark. The batch clears the
+            // mark and then reads the handlers. The two are full fences, thus a change that finds
+            // the mark set is read by the batch.
+            if (Interlocked.Exchange(location1: ref this.inBatch, value: 1) != 0)
             {
                 return;
             }
 
-            // A nested message loop can run this in a transaction on this thread. The sample of the
-            // link is then not known before that transaction closes.
-            if (TransactionInternal.GetCurrentTransaction() != null)
-            {
-                TransactionInternal.AfterReleaseImpl(this.sync);
-
-                return;
-            }
-
-            // A listener in a transaction on a different thread can wait for this thread. The
-            // listener that calls Dispatcher.Invoke is an example. A wait for the lock here then
-            // never ends. Thus, this takes the lock only when it is free. Otherwise, the thread
-            // that frees the lock posts this again, one time, and this thread returns.
-            if (!TransactionInternal.TryApply(
-                    code: static (_, _, self) => self.SyncInTransaction(),
-                    state: this,
-                    result: out bool linked))
-            {
-                TransactionInternal.PostWhenFree(this.postSync);
-
-                return;
-            }
-
-            if (linked)
-            {
-                this.owner.AnnounceLink();
-            }
+            (this.batch ??= LinkBatch.Of(this.scheduler)).Add(this);
         }
 
-        // Answers true when this links the bindable.
-        private bool SyncInTransaction()
+        /// <inheritdoc />
+        public void LeaveBatch() => Interlocked.Exchange(location1: ref this.inBatch, value: 0);
+
+        /// <inheritdoc />
+        public void AnnounceLink() => this.owner.AnnounceLink();
+
+        /// <inheritdoc />
+        public void DropListener() => Interlocked.Exchange(location1: ref this.listener, value: null)?.Dispose();
+
+        /// <inheritdoc />
+        public bool SyncInTransaction()
         {
             if (this.owner.IsDisposed)
             {

@@ -119,7 +119,8 @@ public sealed class BindableLinkRetryTests
 
     /// <summary>
     ///     The last handler goes after the link found the lock taken, and before the
-    ///     release posts the link again. The unlink that it posts wins, and nothing
+    ///     release posts the link again. The unlink joins the batch that waits, thus
+    ///     it posts nothing. The batch reads the handlers when it runs, and nothing
     ///     links.
     /// </summary>
     [Test]
@@ -138,11 +139,11 @@ public sealed class BindableLinkRetryTests
             scheduler.RunAt(0);
             b.PropertyChanged -= handler;
 
-            await Assert.That(scheduler.Count).IsEqualTo(1).Because("the last handler posted the unlink");
+            await Assert.That(scheduler.Count).IsEqualTo(0).Because("the unlink joins the batch that waits");
             await Assert.That(holder.Release()).IsTrue();
         }
 
-        await Assert.That(scheduler.Count).IsEqualTo(2).Because("the release posted the link again");
+        await Assert.That(scheduler.Count).IsEqualTo(1).Because("the release posted the batch again");
 
         _ = scheduler.RunAll();
         c.Send(9);
@@ -322,7 +323,7 @@ public sealed class BindableLinkRetryTests
 
     // A thread that holds the transaction lock in a transaction until the test releases it. The
     // transaction runs its body first.
-    private sealed class LockHolder : IDisposable
+    internal sealed class LockHolder : IDisposable
     {
         private readonly ManualResetEventSlim entered = new();
         private readonly ManualResetEventSlim release = new();
