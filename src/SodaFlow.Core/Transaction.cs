@@ -543,8 +543,9 @@ internal sealed class TransactionInternal
     ///         Each thread that frees the lock takes the actions that wait, and runs
     ///         them in the sequence of their adds. That sequence holds among the
     ///         actions that one release takes, and not across two releases. When no
-    ///         action waits, the release of a root transaction pays a full fence and
-    ///         the read of one static field. A throw from an action does not stop the
+    ///         action waits, the release of a root transaction pays the read of one
+    ///         static field. On .NET Framework and .NET Standard, it also pays a full
+    ///         fence. A throw from an action does not stop the
     ///         actions after it. It comes out of the call that freed the lock, after
     ///         the exception of that transaction. A throw from an action after the
     ///         release does the same.
@@ -582,6 +583,16 @@ internal sealed class TransactionInternal
         // That thread then did not find this action. A second try finds the lock free in that case.
         // Where a different thread holds the lock now, that thread finds the action when it frees
         // the lock.
+#if NET5_0_OR_GREATER
+        // A thread that frees the lock reads the list after its release, with no fence. Its
+        // processor can do that read before the write of the release. This barrier is a full fence
+        // on each processor of the process. It comes after the add and before the second try. Thus,
+        // one of two things occurs. The releasing thread reads the list after the barrier, and
+        // finds this action. Or it read the list before the barrier. The barrier then makes its
+        // release visible, and the second try finds the lock free. Thus, a release pays only a
+        // volatile read. This barrier costs some microseconds, and only a failed try pays it.
+        Interlocked.MemoryBarrierProcessWide();
+#endif
         if (!Monitor.TryEnter(TransactionLock))
         {
             return;
@@ -600,10 +611,13 @@ internal sealed class TransactionInternal
         // A thread that adds an action and then finds the lock held relies on this read. The read
         // must see the action when that thread found the lock held. Thus, the read must come after
         // the release. Monitor.Exit only orders the writes before it. A processor, also on x64, can
-        // then do this read before the write of the release. This full fence keeps the order of
-        // the release and the read. No test on x64 finds the removal of this fence. Only a
-        // processor with a weaker memory order, such as ARM64, can show the lost action.
+        // then do this read before the write of the release. On .NET 5 or a newer .NET, the
+        // barrier in PostWhenFree keeps that order. On the other targets, this full fence keeps it.
+        // No test on x64 finds the removal of the barrier or the fence. Only a processor with a
+        // weaker memory order, such as ARM64, can show the lost action.
+#if !NET5_0_OR_GREATER
         Interlocked.MemoryBarrier();
+#endif
 
         if (Volatile.Read(ref whenFree) == null || Monitor.IsEntered(TransactionLock))
         {
