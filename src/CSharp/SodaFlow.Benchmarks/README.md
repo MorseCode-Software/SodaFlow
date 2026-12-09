@@ -78,11 +78,16 @@ of one scheduler go in one batch, thus the queue gets two posts.
 The 5.1.0 figures in the section "While nothing is bound" of `docs/docs/bindable.md` and in the 5.1.0 notes of
 SodaFlow.Bindable.ObjectModel.Core come from these six cases, with BenchmarkDotNet on .NET 10 (the default job). The
 build with the batch ran two times, back to back with three runs of the build before it. Before the batch, the thousand
-values took 0.64 to 0.78 ms and 560,000 bytes; with it, 0.55 to 0.56 ms and 550,112 bytes. A queue that holds its posts in a
-list costs little for each post, thus most of that time is the links. The figure through a WPF dispatcher comes from a
-probe on Windows (net10.0-windows, a dispatcher on an STA thread, the median of seven rounds). The 5.0.0 figures came
-from a Stopwatch loop over the same five operations, run back to back with a build of 5.1.0 before the batch (seven
-rounds, the median, and the bytes from `GC.GetAllocatedBytesForCurrentThread`).
+values took 0.64 to 0.78 ms and 560,000 bytes; with it, 0.55 to 0.56 ms and 550,112 bytes. A queue that holds its posts
+in a list costs little for each post, thus most of that time is the links. The figures through WPF and Avalonia come
+from a probe on Windows, on .NET 10: a WPF `Dispatcher` on an STA thread, and Avalonia 12.1.3 on its Win32 platform,
+each through `SynchronizationContextBindingScheduler`. The probe builds N one-way values over maps of one
+`CellSink<int>` in one transaction, attaches a handler to each directly, and drains the dispatcher; then it detaches
+each and drains again. The figures are the median of seven rounds, with main, the build before the batch, and the build
+with it run back to back, two times on each framework. At ten thousand values, the attach grows faster than the count,
+on main as well as with the batch; full garbage collections start there. The 5.0.0 figures came from a Stopwatch loop
+over the same five operations, run back to back with a build of 5.1.0 before the batch (seven rounds, the median, and
+the bytes from `GC.GetAllocatedBytesForCurrentThread`).
 
 ## Measurements behind the release notes
 

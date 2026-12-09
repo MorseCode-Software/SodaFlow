@@ -250,8 +250,11 @@ read before it attached, or while the link waited in the queue, reads the value 
 update.
 
 `BindingScheduler.Immediate` runs a post inside the call when no transaction is open, so there the
-attach runs the link. When another thread holds the lock, the attach still returns without waiting,
-and that thread runs the batch, and raises the event, when it releases the lock.
+attach usually runs the link. All threads share its one batch, though: an attach on one thread can
+join a batch that another thread posted and did not yet run. That attach then returns before its
+link runs, and the other thread runs the link, and raises the event, right after. When another
+thread holds the lock, the attach still returns without waiting, and that thread runs the batch,
+and raises the event, when it releases the lock.
 
 While the posted link waits in the queue, `Value` and `CanExecute` give the value the bindable last
 gave, or its value at construction, and wait for nothing. A bindable built inside a transaction
@@ -278,8 +281,9 @@ allocation. A read with no handler is a sample of the cell, about 50 to 60 ns an
 Attaching the first handler and detaching the last one, a link and an unlink, cost about 0.9 to 1 µs
 and 1,066 bytes together through `BindingScheduler.Immediate`, which runs each batch with one link.
 In a batch of a thousand, through a scheduler that queues, they cost about 0.56 µs and 550 bytes for
-each bindable. Through a WPF dispatcher, one item of the message loop for each link cost most of the
-time: before the batch, attaching a handler to each of a thousand bindables took about 12 ms. A
+each bindable. Measured on Windows, attaching a handler to each of a thousand bindables takes about
+1.1 to 1.3 ms through a WPF dispatcher, and about 1.2 ms through Avalonia, where one item of the
+message loop for each link took about 12 ms and 3 ms. Detaching them takes about 0.25 ms on both. A
 bindable that no binding ever uses costs about 130 ns and 376 bytes to create and dispose.
 
 ## Disposal
