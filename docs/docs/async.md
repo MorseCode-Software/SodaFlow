@@ -136,6 +136,57 @@ is most of the time. The other answer, `factory.Construct(() => ...)`, is for a 
 contains part of a SodaFlow graph — see [Building a result in the
 transaction](#building-a-result-in-the-transaction).
 
+## Work with no result
+
+Some work in response to a firing produces nothing for the graph: saving a document, sending a
+message, writing a log. Starting that work from a `Listen` handler goes wrong in two ways. The
+handler runs inside the transaction, so the work before the task's first `await` runs while the
+transaction holds its lock. And the task that the handler starts belongs to nobody, so a failure in
+it goes unobserved.
+
+`ListenAsync` is `MapAsync` with no results. It takes the same strategies and the same cancellation
+arguments, and returns the same kind of status, but it needs no sinks. The handler gets the input
+and a cancellation token, and returns a `Task`:
+
+# [C#](#tab/csharp)
+
+```csharp
+AsyncMapStatus<Document, Unit> saving = saves.ListenAsync(
+    handleException: ReportSaveFailure,
+    handler: (document, token) => SaveAsync(document, token),
+    strategy: AsyncConcurrencyStrategy.Queue());
+```
+
+# [F#](#tab/fsharp)
+
+```fsharp
+let saving =
+    saves
+    |> listenAsync
+        reportSaveFailure
+        (fun document token -> saveAsync document token)
+        (queueStrategy ())
+        None
+        None
+        true
+```
+
+The F# functions follow the `mapAsync` family: `listenAsyncWithInputConverter` for a strategy that
+reads the input, and a `WithCancelMatchingComparer` form of each.
+
+---
+
+The handler starts after the transaction that admitted its input releases the lock, so even its
+code before the first `await` runs outside the lock, and it can send to a sink. A failure goes to
+`handleException`, also outside any transaction, so it can send the failure to a sink of your own.
+A cancellation from the token is not a failure. `handleException` also gets the exceptions that have
+no caller, as it does for `MapAsync`, and the same rule holds: do not throw from it.
+
+Everything else is `MapAsync`. Keep the status, as [Keep the status](#keep-the-status) describes:
+when nothing holds it, the pipeline stops. `IsRunning` and `Items` report the work in flight, and
+`Execute` starts one call and gives you a `Task<Unit>` (`Task<unit>` in F#) that ends with it. If
+the call fails, that task fails, and `handleException` gets the failure as well.
+
 ## Concurrency strategies
 
 The interesting decision is what happens when a firing arrives while earlier work is still in
