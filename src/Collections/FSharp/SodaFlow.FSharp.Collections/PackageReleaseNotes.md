@@ -7,6 +7,17 @@ mapped.Items |> Cell.map (Seq.map selector >> Stream.orElseAll) |> Cell.switchS 
 that stays in the list. It calls MappedItems.MergeStreams, which SodaFlow.Collections.Core adds in 3.1.0, and the range
 that the packing writes takes this package to that version or a later 3.x.
 
+Added:
+
+- filterCriteriaC and filterByIdentityCriteriaC take a cell of criteria and a predicate that reads the criteria and the
+  item, as the C# Filter and FilterByIdentity overloads with a Cell<TCriteria> do. filterC and filterByIdentityC need a
+  cell of the predicate itself, thus the caller had to map the criteria cell to a function.
+- mapRetaining sets the number of keys that left to keep objects for, with no callback at a removal, as the C# Map
+  overload with retainedBeyondTheView alone does. Until now, only mapWith set that number, and it also needed onEvicted.
+- The active pattern (|ViewInsert|ViewRemove|ViewMove|ViewUpdate|) names the kind of an operation of keyChangesStream,
+  with its key and its positions. A match on the four cases is complete, where a match on the types needs a case for
+  other types.
+
 3.0.0
 
 Requires SodaFlow.Collections.Core 3.x and SodaFlow.FSharp 6.x, which ship in the same release.

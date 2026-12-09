@@ -446,7 +446,8 @@ thread sees the released rows. Work that the first transaction posted before the
 the refresh of a binding, runs first and does see them. A dispose whose transaction fails also
 empties `Items` after the failure, and there a transaction on another thread can come first.
 
-F# has `map` and `mapWith`, the second taking the bound and the eviction callback.
+F# has `map`, `mapRetaining`, which takes the bound, and `mapWith`, which takes the bound and the
+eviction callback.
 
 ### Events from the rows
 
@@ -742,6 +743,11 @@ than following their `After` alone would, and a transaction that moved only a cr
 two the same instance. A hand-rolled fold also has to handle `IsReset` itself, which carries no
 operations: recompute from `change.Keys`.
 
+A fold by hand over `ItemChangesStream` reads `ItemChange.IsReset` the same way: on a reset, it reads
+each key of `NewStates`, and not only `Added` and `Removed`. A view can also name one key in `Added`
+and in `Removed`, for a replacement or for a key that moves through a window. `NewStates` then has
+that key, and the fold must not count its removal.
+
 Use `StateMap`'s `Pairs` rather than `Keys` with a lookup for each. Both answer the same question; the second
 costs an O(log n) search of the tree from its root per item rather than one walk of it in storage
 order, which measured three times slower at every size and made summing one field cost more than
@@ -940,6 +946,30 @@ let topTen =
 
 let selected = accounts |> stateCell selectedKey
 ```
+
+A predicate that reads a criteria from a cell, such as the text of a search box, takes the cell and
+the predicate apart, as the C# overload does: `filterCriteriaC` and `filterByIdentityCriteriaC`.
+`filterC` and `filterByIdentityC` take a cell of the predicate itself.
+
+```fsharp
+let matching = accounts |> filterCriteriaC searchText (fun text identity _ -> identity.Name.Contains text)
+```
+
+An operation of `keyChangesStream` matches on four cases, and the match is complete:
+
+```fsharp
+let describe operation =
+    match operation with
+    | ViewInsert(key, index) -> $"{key} entered at {index}"
+    | ViewRemove(key, index) -> $"{key} left from {index}"
+    | ViewMove(key, fromIndex, toIndex) -> $"{key} changed and moved from {fromIndex} to {toIndex}"
+    | ViewUpdate(key, index) -> $"{key} changed at {index}"
+```
+
+A match through these cases allocates the case and its tuple, which holds the key: for an `int`
+key, 56 bytes for each operation and 64 for a move, on .NET 10, and for a `Guid` key, 72 bytes for
+each. A type test such as `:? ViewInsert<_> as insert` allocates nothing, so use one in a loop over
+the operations of a large change.
 
 Optionality is `option`, not `Maybe`, and it costs nothing to get it: the projection into
 `option` happens inside the same map the per-item cell already had, so there is no extra graph

@@ -200,6 +200,29 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/')
         run: dotnet cake --target=Verify-Release-Order --exclusive --configuration=${{ env.CONFIGURATION }}
 
+      # A tag build publishes only a commit of main or of a maintenance branch. A maintenance branch holds the
+      # patches of an earlier major. Its name is release/ and a name that ends in .x, such as release/5.x. Other
+      # branches also start with release/, and the end of the name tells a maintenance branch from them. A tag on
+      # a commit of a feature branch stops here, and the publish job does not run. A tag from an incorrect
+      # checkout also stops here. The checkout above gets all branches. Thus, each origin branch here is the
+      # branch of this run.
+      #
+      # GitHub runs the workflow file of the tagged commit. Thus, this step protects only a commit whose own
+      # file has this step. A branch from before 2026-12-08 that did not merge main since then does not have it.
+      # The environment of the publish job is the guard for a tag on such a branch.
+      - name: Verify the tagged commit is on main or on a maintenance branch
+        if: startsWith(github.ref, 'refs/tags/')
+        shell: bash
+        run: |
+          for branch in origin/main $(git for-each-ref --format='%(refname:short)' 'refs/remotes/origin/release/*.x'); do
+            if git merge-base --is-ancestor "$GITHUB_SHA" "$branch"; then
+              echo "The tag $GITHUB_REF_NAME is on $GITHUB_SHA, which is on $branch."
+              exit 0
+            fi
+          done
+          echo "::error::The tag $GITHUB_REF_NAME is on $GITHUB_SHA, which is not on main or on a maintenance branch (release/<name>.x). Tag a commit of main."
+          exit 1
+
       # One step per phase, so a failure is attributed to the phase it happened in rather than to
       # the build as a whole: a failing test reads as a failed test step, not a failed build.
       #
@@ -502,6 +525,14 @@ jobs:
     if: startsWith(github.ref, 'refs/tags/')
     runs-on: windows-latest
     timeout-minutes: 20
+
+    # The guard that holds for each tagged commit, old or new. The environment has a required reviewer. Thus, a
+    # person approves each publish before this job starts. The trusted publishing policy on nuget.org names the
+    # environment, and the token of a job says which environment the job is in. Thus, the workflow file of an
+    # old commit, which does not name the environment, gets no key. GitHub makes an environment that does not
+    # exist, with no reviewer. Thus, the settings come before the first release from this file. See "The
+    # settings that guard a release" in CONTRIBUTING.md.
+    environment: release
 
     permissions:
       # Write, for the GitHub Release that the last step makes. Only this job has it: the workflow

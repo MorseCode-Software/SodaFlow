@@ -33,9 +33,9 @@
         <PackageReference Include="System.ValueTuple" Version="4.6.2"/>
         <!--
             The AVL tree of hash buckets behind ImmutableStateMap, and the sorted set behind
-            SortedKeys. In the box on net6.0 and a real package on net472 and netstandard2.0, which
-            is why this is unconditional: NuGet resolves the in-box implementation where there is
-            one.
+            SortedKeys. Version 8.0.0 is newer than the copy in net6.0, and net472 and
+            netstandard2.0 have none. On net8.0 the framework has this version, and the build uses
+            that copy. The reference has no condition, thus each dependency group names it.
         -->
         <PackageReference Include="System.Collections.Immutable" Version="8.0.0"/>
     </ItemGroup>
