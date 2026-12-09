@@ -1,3 +1,11 @@
+3.1.0
+
+Requires SodaFlow.Collections.Core 3.x, SodaFlow 6.x, and SodaFlow.Functional 4.x, as 3.0.0 did.
+
+This release depends on SodaFlow.Collections.Core 3.1.0 or later, where 3.0.0 took 3.0.0 or later. NuGet takes the
+lowest version in the range. Thus, a C# project that installs only this package gets ItemChange.IsReset from this
+release on.
+
 3.0.0
 
 Requires SodaFlow.Collections.Core 3.x, SodaFlow 6.x, and SodaFlow.Functional 4.x, which ship in the same release.
