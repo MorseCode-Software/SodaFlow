@@ -2,6 +2,14 @@
 
 Requires SodaFlow.Core 6.x, which ships in the same release.
 
+ItemChange.IsReset is public. It tells a fold written by hand over ItemChangesStream that the change rebuilt the stage.
+The fold then reads each key of NewStates, and not only Added and Removed. A reset puts a key in Added only when the
+view did not hold it before. Thus, a key that stays in the view, and that an edit replaced with a new item in the same
+transaction, is in NewStates alone, with a new identity. A fold that reads only Added and Removed misses that
+replacement, and its total stays wrong, also after later changes of that key. A view can also name one key in Added and
+in Removed, for a replacement or for a key that moves through a window. NewStates then has that key, and a fold must not
+count its removal. FoldByIdentity already read the flag. A fold written outside this package could not.
+
 Changed: code that gives a null argument to ReactiveCollection.Create, to a KeyOrder factory or Then method, or to
 CollectionEdit now gets ArgumentNullException at the call. On 3.0.0, many of those calls kept the null, and failed only
 when the collection used it. Others threw NullReferenceException from inside SodaFlow. A null list of initial items to

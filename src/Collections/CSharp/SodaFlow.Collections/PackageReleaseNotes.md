@@ -2,6 +2,10 @@
 
 Requires SodaFlow.Collections.Core 3.x, SodaFlow 6.x, and SodaFlow.Functional 4.x, which ship in the same release.
 
+This release depends on SodaFlow.Collections.Core 3.1.0 or later, where 3.0.0 took 3.0.0 or later. NuGet takes the
+lowest version in the range. Thus, a C# project that installs only this package gets ItemChange.IsReset from this
+release on.
+
 Changed: code that gives a null collection, function, comparer, cell, or order to a view, a fold, or a collection
 extension method now gets ArgumentNullException at the call. On 3.0.0, some of those calls ran while the view never
 needed the null. Others threw NullReferenceException or InvalidOperationException from inside SodaFlow, or failed later,
