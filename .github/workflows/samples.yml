@@ -19,7 +19,7 @@
 #     .csproj - so their runs will pass for reasons that have nothing to do with the change that
 #     started them. Accounts was the exception to this until SodaFlow.Collections 1.0.0 shipped and
 #     it moved onto the packages like the rest; it is inspected and required now, so nothing sets it
-#     apart from the other three any more.
+#     apart from the others any more.
 #   - The other side of that, unchanged: because each sample pins a package version, a newly
 #     released package breaking a sample shows up only when someone bumps that version here.
 #   - build.cake matters to these jobs even though it lives elsewhere, because the inspection step
@@ -45,16 +45,16 @@ permissions:
 
 jobs:
   build:
-    # Windows because WPF only builds there - every sample's .NET 10 WPF head, and Counter's .NET
-    # Framework one. The Avalonia heads and the view models would build anywhere; splitting the job
-    # to save that is not worth the noise.
+    # Windows because WPF only builds there - the .NET 10 WPF heads, and Counter's .NET Framework
+    # one. The Avalonia heads and the view models would build anywhere; splitting the job to save
+    # that is not worth the noise.
     runs-on: windows-latest
 
     strategy:
       # One sample failing should not hide the state of the others.
       fail-fast: false
       matrix:
-        sample: [ Counter, Search, Bounce, Accounts ]
+        sample: [ Counter, Search, Bounce, Accounts, FSharpCounter ]
 
     name: ${{ matrix.sample }}
 
@@ -75,6 +75,13 @@ jobs:
       - name: Build
         run: dotnet build samples/${{ matrix.sample }}/SodaFlow.Samples.${{ matrix.sample }}.slnx --configuration Release -warnaserror
 
+      # FSharpCounter is the sample with a test project. The build above built it, so this only
+      # runs it. A sample that builds and inspects clean can still have a command that stops
+      # gating after a package bump, and only the tests say so.
+      - name: Test
+        if: matrix.sample == 'FSharpCounter'
+        run: dotnet run --project samples/FSharpCounter/SodaFlow.Samples.FSharpCounter.ViewModels.Tests --configuration Release --no-build
+
       # The step lives in build.cake rather than here, so it can be run locally the same way:
       #
       #     dotnet cake --target=Inspect-Sample --sample=Bounce
@@ -82,11 +89,6 @@ jobs:
       # It reads src/SodaFlow.sln.DotSettings - the one rule set every solution is held to - and
       # fails on anything it finds at any severity, hints included, exactly as the inspection over
       # src does.
-      #
-      # Still on v3 while every other action here is on a Node 24 major. cake-action has moved to
-      # Node 24 on its default branch but has not released it - v3.0.1, and the v3 tag, are still
-      # Node 20 - so this step keeps the deprecation notice until upstream cuts a release. Pinning
-      # to an unreleased commit to silence a warning is the worse trade.
       #
       # cake-version: tool-manifest is the load-bearing input. Without it the action installs a
       # Cake of its own choosing, and CI would stop running the version pinned in

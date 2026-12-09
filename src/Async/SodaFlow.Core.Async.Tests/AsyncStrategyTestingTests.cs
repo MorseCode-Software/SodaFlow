@@ -415,7 +415,7 @@ public sealed class AsyncStrategyTestingTests
 
     // Records, at each step of a pipeline, the values whose operation started since the step
     // before.
-    private sealed class Recorder(ControlledOperation<int, int> operation, IEnumerable<int> values)
+    private sealed class Recorder(in ControlledOperation<int, int> operation, in IEnumerable<int> values)
     {
         private readonly Func<int, bool> hasStarted = operation.HasStarted;
         private readonly int[] values = [.. values];

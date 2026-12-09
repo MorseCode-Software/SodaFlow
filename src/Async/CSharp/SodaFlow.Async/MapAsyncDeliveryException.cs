@@ -33,25 +33,28 @@ public sealed class MapAsyncDeliveryException : MapAsyncDeliveryExceptionBase
 
     /// <inheritdoc cref="Exception(string, Exception)" path="/summary" />
     /// <param name="message">The message that describes the failure.</param>
-    /// <param name="innerException">The exception of the listener.</param>
+    /// <param name="innerException">The exception of the listener or of the strategy.</param>
     /// <param name="undeliveredError">
-    ///     The error that the pipeline did not send, or None where the outcome was a
-    ///     result.
+    ///     The error that the pipeline did not deliver, or None. See
+    ///     <see cref="UndeliveredError" />.
     /// </param>
     public MapAsyncDeliveryException(string message, Exception innerException, Maybe<Exception> undeliveredError)
         : base(message: message, innerException: innerException) =>
         this.UndeliveredError = undeliveredError;
 
     /// <summary>
-    ///     The error that the pipeline sent to the errors in the transaction that a
-    ///     listener stopped. It is None where that transaction sent a result.
+    ///     The error of the item that the failed transaction did not deliver. It is
+    ///     None where the outcome was a result, and where the strategy did not
+    ///     publish the outcome.
     /// </summary>
     /// <remarks>
     ///     An operation that throws gives this error. A function from
     ///     <see cref="ResultFactory{TResult}.Construct" /> that throws gives it also.
-    ///     The failure of the transaction stopped the send of that error. A listener
-    ///     after the throw did not get it, and the Task of Execute did not get it.
-    ///     Thus, this property is the one record of the error.
+    ///     A listener that throws after the send of the error stops that send. A
+    ///     listener after the throw then did not get the error. A strategy that throws
+    ///     in OnCompleted, or after it, stops the end before the send. In the two
+    ///     conditions, the Task of Execute did not get the error. Thus, this property
+    ///     is the one record of the error.
     /// </remarks>
     public Maybe<Exception> UndeliveredError { get; }
 

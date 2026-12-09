@@ -1,0 +1,90 @@
+# Opens an issue when a run on a push to main fails, and closes it when that workflow passes on main again.
+#
+# Each check of a pull request runs on a merge with the main of the time that it ran. Thus, two pull requests
+# that each pass can break main together, and nothing stops the merge of the second. On 2026-11-29 main stayed
+# broken for a day because no person knew. An issue sends a notification to each person who watches the
+# repository. It stays open while main is red. This workflow does not change the merge path.
+#
+# A workflow_run workflow runs only from the default branch. Until this file is on main, nothing opens an issue.
+name: Red main
+
+on:
+  workflow_run:
+    workflows: [ 'Build', 'Samples', 'Documentation' ]
+    types: [ completed ]
+    branches: [ main ]
+
+permissions:
+  # issues to open, comment on, and close the issue. actions to read which run of the workflow is the newest.
+  # Naming these permissions drops every other to none.
+  issues: write
+  actions: read
+
+jobs:
+  notify:
+    name: Notify
+    runs-on: ubuntu-latest
+    # Only a run on a push to main. A pull request from a branch named main in a fork also matches the branches
+    # filter, and its result is not the result of main. A skipped run gives no result. Each other conclusion
+    # that is not success is a failure here. A run that passes its time limit, a run that a person cancels,
+    # and a run that does not start each leave main with no green run. A run that GitHub cancels for a newer
+    # run in its concurrency group is not the newest run, and the step below does nothing for it.
+    if: >-
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      github.event.workflow_run.conclusion != 'skipped'
+    timeout-minutes: 5
+
+    steps:
+      # No checkout. gh takes the repository and the token from the environment, and nothing here runs code
+      # from the repository.
+      #
+      # This step finds the issue of a workflow by its title. Thus, each workflow has one issue. A second failure
+      # of the same workflow adds a comment to the open issue. A pass of that workflow on main closes the issue.
+      #
+      # Only the newest run of the workflow on a push to main says what main is now. Two pushes can end in the
+      # opposite order, and a person can run an old run again. Such a run changes nothing here. If a newer run
+      # is in progress, that run reports when it ends.
+      #
+      # The step lists the open issues and does not search for the title. The search index does not have an
+      # issue in the first seconds after it opens. A search in that time finds nothing, and a second failure
+      # then opens a second issue.
+      #
+      # A new issue names the login in the repository variable RED_MAIN_ASSIGNEE as its assignee. GitHub always
+      # notifies an assignee. Without one, GitHub notifies only a person who watches the issues of the repository,
+      # and this workflow cannot read that setting. If the variable is empty, the issue has no assignee. If GitHub
+      # refuses the login, the step opens the issue with no assignee, because an issue that names no person is
+      # better than no issue.
+      - name: Open or close the issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          ASSIGNEE: ${{ vars.RED_MAIN_ASSIGNEE }}
+          WORKFLOW: ${{ github.event.workflow_run.name }}
+          CONCLUSION: ${{ github.event.workflow_run.conclusion }}
+          RUN_URL: ${{ github.event.workflow_run.html_url }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          newest=$(gh run list --workflow "$WORKFLOW" --branch main --event push --limit 1 \
+            --json databaseId --jq '.[0].databaseId // empty')
+          if [ "$newest" != "$RUN_ID" ]; then
+            echo "Run $RUN_ID is not the newest run of $WORKFLOW on a push to main, which is ${newest:-not known}."
+            exit 0
+          fi
+          title="main is failing: $WORKFLOW"
+          number=$(gh issue list --state open --limit 1000 --json number,title \
+            --jq "map(select(.title == \"$title\")) | .[0].number // empty")
+          if [ "$CONCLUSION" != "success" ]; then
+            body="$WORKFLOW ended with the conclusion $CONCLUSION on main at $SHA: $RUN_URL"
+            if [ -n "$number" ]; then
+              gh issue comment "$number" --body "$body"
+            elif [ -z "$ASSIGNEE" ]; then
+              gh issue create --title "$title" --body "$body"
+            else
+              gh issue create --title "$title" --body "$body" --assignee "$ASSIGNEE" ||
+                gh issue create --title "$title" --body "$body"
+            fi
+          elif [ -n "$number" ]; then
+            gh issue close "$number" --comment "$WORKFLOW passed on main at $SHA: $RUN_URL"
+          fi

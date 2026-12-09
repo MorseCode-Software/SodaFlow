@@ -242,6 +242,35 @@ public static class MaybeExtensionMethods
         a.TryGetValue(out T value) ? value : defaultValueFactory();
 
     /// <summary>
+    ///     Returns the contained value if there is one, and the result of the given
+    ///     function and a state otherwise.
+    /// </summary>
+    /// <typeparam name="T">The type of the value.</typeparam>
+    /// <typeparam name="TState">The type of the state.</typeparam>
+    /// <param name="a">The value to read.</param>
+    /// <param name="state">A value that this method gives to the function.</param>
+    /// <param name="defaultValueFactory">
+    ///     Run with the state to give a value when
+    ///     <paramref name="a" /> contains none.
+    /// </param>
+    /// <returns>
+    ///     The contained value, or the result of
+    ///     <paramref name="defaultValueFactory" /> if there is none.
+    /// </returns>
+    /// <remarks>
+    ///     <paramref name="defaultValueFactory" /> is run only when there is no
+    ///     contained value.
+    ///     See <see cref="Maybe{T}.Match{TState,TResult}(TState,Func{TState,T,TResult},Func{TState,TResult})" />
+    ///     for the purpose of the state.
+    /// </remarks>
+    [Pure]
+    public static T ValueOr<T, TState>(
+        this Maybe<T> a,
+        TState state,
+        [InstantHandle] Func<TState, T> defaultValueFactory) =>
+        a.TryGetValue(out T value) ? value : defaultValueFactory(state);
+
+    /// <summary>
     ///     Returns the contained value if there is one, and the default for its type
     ///     otherwise.
     /// </summary>
@@ -284,6 +313,33 @@ public static class MaybeExtensionMethods
         a.TryGetValue(out T value) ? value : throw onNone();
 
     /// <summary>
+    ///     Returns the contained value if there is one, and throws the exception
+    ///     produced by the given function and a state otherwise.
+    /// </summary>
+    /// <typeparam name="T">The type of the value.</typeparam>
+    /// <typeparam name="TState">The type of the state.</typeparam>
+    /// <param name="a">The value to read.</param>
+    /// <param name="state">A value that this method gives to the function.</param>
+    /// <param name="onNone">
+    ///     Run with the state to give the exception to throw when there is no
+    ///     value.
+    /// </param>
+    /// <returns>The contained value.</returns>
+    /// <exception cref="Exception">
+    ///     Whatever <paramref name="onNone" /> produced, when there is no contained
+    ///     value.
+    /// </exception>
+    /// <remarks>
+    ///     See <see cref="Maybe{T}.Match{TState,TResult}(TState,Func{TState,T,TResult},Func{TState,TResult})" />
+    ///     for the purpose of the state.
+    /// </remarks>
+    public static T ValueOrThrow<T, TState>(
+        this Maybe<T> a,
+        TState state,
+        [InstantHandle] Func<TState, Exception> onNone) =>
+        a.TryGetValue(out T value) ? value : throw onNone(state);
+
+    /// <summary>
     ///     Returns this value if it has one, and the given value otherwise.
     /// </summary>
     /// <typeparam name="T">The type of the value.</typeparam>
@@ -324,6 +380,34 @@ public static class MaybeExtensionMethods
         this Maybe<T> a,
         [InstantHandle] Func<Maybe<T>> b) =>
         a.HasValue() ? a : b();
+
+    /// <summary>
+    ///     Returns this value if it has one, and the result of the given function and
+    ///     a state otherwise.
+    /// </summary>
+    /// <typeparam name="T">The type of the value.</typeparam>
+    /// <typeparam name="TState">The type of the state.</typeparam>
+    /// <param name="a">The value to prefer.</param>
+    /// <param name="state">A value that this method gives to the function.</param>
+    /// <param name="b">
+    ///     Run with the state to give a fallback when <paramref name="a" /> contains
+    ///     no value.
+    /// </param>
+    /// <returns>
+    ///     <paramref name="a" /> if it contains a value, and the result of
+    ///     <paramref name="b" /> otherwise.
+    /// </returns>
+    /// <remarks>
+    ///     <paramref name="b" /> runs only when <paramref name="a" /> has no value.
+    ///     See <see cref="Maybe{T}.Match{TState,TResult}(TState,Func{TState,T,TResult},Func{TState,TResult})" />
+    ///     for the purpose of the state.
+    /// </remarks>
+    [Pure]
+    public static Maybe<T> OrElse<T, TState>(
+        this Maybe<T> a,
+        TState state,
+        [InstantHandle] Func<TState, Maybe<T>> b) =>
+        a.HasValue() ? a : b(state);
 
     /// <summary>
     ///     Lift a binary function into values that can be missing, so the result has a
