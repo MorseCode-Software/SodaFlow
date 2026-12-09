@@ -95,7 +95,7 @@ type MapAsyncDeliveryException =
 
     /// <summary>Makes an exception with a message and an inner exception.</summary>
     /// <param name="message">The message that describes the failure.</param>
-    /// <param name="innerException">The exception of the listener.</param>
+    /// <param name="innerException">The exception of the listener or of the strategy.</param>
     new(message: string, innerException: exn) =
         { inherit MapAsyncDeliveryExceptionBase(message, innerException)
           undeliveredError = None }
@@ -104,23 +104,26 @@ type MapAsyncDeliveryException =
     ///     Makes an exception with a message, an inner exception, and an undelivered error.
     /// </summary>
     /// <param name="message">The message that describes the failure.</param>
-    /// <param name="innerException">The exception of the listener.</param>
+    /// <param name="innerException">The exception of the listener or of the strategy.</param>
     /// <param name="undeliveredError">
-    ///     The error that the pipeline did not send, or <c>None</c> where the outcome was a result.
+    ///     The error that the pipeline did not deliver, or <c>None</c>. See
+    ///     <c>UndeliveredError</c>.
     /// </param>
     new(message: string, innerException: exn, undeliveredError: exn option) =
         { inherit MapAsyncDeliveryExceptionBase(message, innerException)
           undeliveredError = undeliveredError }
 
     /// <summary>
-    ///     The error that the pipeline sent to the errors in the transaction that a listener
-    ///     stopped. It is <c>None</c> where that transaction sent a result.
+    ///     The error of the item that the failed transaction did not deliver. It is <c>None</c>
+    ///     where the outcome was a result, and where the strategy did not publish the outcome.
     /// </summary>
     /// <remarks>
     ///     An operation that throws gives this error. A function from
-    ///     <c>ResultFactory.Construct</c> that throws gives it also. The failure of the transaction
-    ///     stopped the send of that error. A listener after the throw did not get it, and the Task
-    ///     of Execute did not get it. Thus, this property is the one record of the error.
+    ///     <c>ResultFactory.Construct</c> that throws gives it also. A listener that throws after
+    ///     the send of the error stops that send. A listener after the throw then did not get the
+    ///     error. A strategy that throws in <c>OnCompleted</c>, or after it, stops the end before
+    ///     the send. In the two conditions, the Task of Execute did not get the error. Thus, this
+    ///     property is the one record of the error.
     /// </remarks>
     member this.UndeliveredError = this.undeliveredError
 
@@ -166,8 +169,9 @@ type MapAsyncEndNotRecordedException =
     ///     <c>InnerException</c>.
     /// </summary>
     /// <remarks>
-    ///     The report holds the exception of the listener that stopped the first transaction. Where the
-    ///     outcome that the pipeline did not send is an exception, the report holds it also.
+    ///     The report holds the exception of the listener or of the strategy that stopped the
+    ///     first transaction. Where the outcome that the pipeline did not send is an exception, the
+    ///     report holds it also.
     /// </remarks>
     member this.Report = this.report
 
