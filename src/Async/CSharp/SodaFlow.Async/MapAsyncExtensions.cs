@@ -12,7 +12,8 @@ namespace SodaFlow.Async;
 ///     Queued items and the Running items. They can also connect to streams that
 ///     cancel Queued work and Running work. The
 ///     <see cref="AsyncMapStatus{TInput,TResult}" /> that they return is
-///     IDisposable, and a disposal of it stops the full pipeline.
+///     IDisposable, and a disposal of it stops the full pipeline. The ListenAsync
+///     methods are MapAsync with no results, for a handler that only does work.
 ///     <para>
 ///         The overloads are different only in the path from the <c>TInput</c> of
 ///         the call to the input type of the <c>strategy</c> argument. Select the
@@ -28,7 +29,7 @@ namespace SodaFlow.Async;
 ///     </para>
 /// </summary>
 [PublicAPI]
-public static class AsyncStreamExtensions
+public static partial class AsyncStreamExtensions
 {
     /// <summary>
     ///     For a strategy that uses only the schedule and does not read

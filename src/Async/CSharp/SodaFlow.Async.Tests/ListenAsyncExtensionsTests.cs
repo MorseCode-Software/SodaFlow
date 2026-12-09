@@ -1,0 +1,410 @@
+using System;
+using System.Collections.Concurrent;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using SodaFlow.Functional;
+using TUnit.Assertions;
+using TUnit.Assertions.Enums;
+using TUnit.Assertions.Extensions;
+using TUnit.Core;
+
+namespace SodaFlow.Async.Tests;
+
+public sealed class ListenAsyncExtensionsTests
+{
+    [Test]
+    public async Task ListenAsync_RunsTheHandlerForEachSend()
+    {
+        StreamSink<int> source = Stream.CreateSink<int>();
+        ConcurrentQueue<int> handled = new();
+
+        using AsyncMapStatus<int, Unit> status =
+            source.ListenAsync(
+                handleException: TestUtil.Unexpected,
+                handler: (v, _) =>
+                {
+                    handled.Enqueue(v);
+
+                    return Task.CompletedTask;
+                },
+                strategy: AsyncConcurrencyStrategy.Parallel());
+
+        source.Send(1);
+        source.Send(2);
+
+        TestUtil.WaitUntil(() => handled.Count == 2 && status.Items.Sample().Count == 0);
+
+        await Assert.That(handled).IsEquivalentTo([1, 2]);
+        await Assert.That(status.IsRunning.Sample()).IsFalse();
+    }
+
+    // A send in a callback throws. Thus, the send in the handler shows that the handler does not run
+    // in the transaction of the source.
+    [Test]
+    public async Task ListenAsync_TheHandlerStartsAfterTheTransactionReleasesTheLock()
+    {
+        StreamSink<int> source = Stream.CreateSink<int>();
+        StreamSink<int> echo = Stream.CreateSink<int>();
+        ConcurrentQueue<int> echoed = new();
+        using IListener l = echo.Listen(echoed.Enqueue);
+
+        using AsyncMapStatus<int, Unit> status =
+            source.ListenAsync(
+                handleException: TestUtil.Unexpected,
+                handler: (v, _) =>
+                {
+                    echo.Send(v * 10);
+
+                    return Task.CompletedTask;
+                },
+                strategy: AsyncConcurrencyStrategy.Parallel());
+
+        // The send is in a transaction of the test. The handler waits for the end of that
+        // transaction too.
+        Transaction.RunVoid(() => source.Send(1));
+        source.Send(2);
+
+        TestUtil.WaitUntil(() => echoed.Count == 2);
+
+        await Assert.That(echoed).IsEquivalentTo([10, 20]);
+    }
+
+    // A send in a callback throws. Thus, the send in handleException shows that it does not run in
+    // the transaction that records the fault.
+    [Test]
+    public async Task ListenAsync_AFaultGoesToHandleExceptionAfterTheTransaction()
+    {
+        StreamSink<int> source = Stream.CreateSink<int>();
+        StreamSink<Exception> faults = Stream.CreateSink<Exception>();
+        ConcurrentQueue<Exception> reported = new();
+        using IListener l = faults.Listen(reported.Enqueue);
+        InvalidOperationException error = new("handler");
+
+        using AsyncMapStatus<int, Unit> status =
+            source.ListenAsync(
+                handleException: faults.Send,
+                handler: async (_, _) =>
+                {
+                    await Task.Yield();
+
+                    throw error;
+                },
+                strategy: AsyncConcurrencyStrategy.Parallel());
+
+        source.Send(1);
+
+        TestUtil.WaitUntil(() => !reported.IsEmpty);
+
+        await Assert.That(reported.Single()).IsSameReferenceAs(error);
+    }
+
+    [Test]
+    public async Task ListenAsync_AThrowBeforeTheTaskIsAFault()
+    {
+        StreamSink<int> source = Stream.CreateSink<int>();
+        ConcurrentQueue<Exception> reported = new();
+        InvalidOperationException error = new("handler");
+
+        using AsyncMapStatus<int, Unit> status =
+            source.ListenAsync(
+                handleException: reported.Enqueue,
+                handler: (_, _) => throw error,
+                strategy: AsyncConcurrencyStrategy.Parallel());
+
+        source.Send(1);
+
+        TestUtil.WaitUntil(() => !reported.IsEmpty);
+
+        await Assert.That(reported.Single()).IsSameReferenceAs(error);
+    }
+
+    [Test]
+    public async Task ListenAsync_AHandlerThatGivesNullIsAFault()
+    {
+        StreamSink<int> source = Stream.CreateSink<int>();
+        ConcurrentQueue<Exception> reported = new();
+
+        using AsyncMapStatus<int, Unit> status =
+            source.ListenAsync(
+                handleException: reported.Enqueue,
+                // ReSharper disable once NullableWarningSuppressionIsUsed - Testing for a fault on a null Task.
+                handler: static (_, _) => null!,
+                strategy: AsyncConcurrencyStrategy.Parallel());
+
+        source.Send(1);
+
+        TestUtil.WaitUntil(() => !reported.IsEmpty);
+
+        await Assert.That(reported.Single()).IsTypeOf<InvalidOperationException>();
+    }
+
+    [Test]
+    public async Task Execute_FaultsWithTheErrorOfTheHandler_AndHandleExceptionAlsoGetsIt()
+    {
+        StreamSink<int> source = Stream.CreateSink<int>();
+        ConcurrentQueue<Exception> reported = new();
+        InvalidOperationException error = new("handler");
+
+        using AsyncMapStatus<int, Unit> status =
+            source.ListenAsync(
+                handleException: reported.Enqueue,
+                handler: async (_, _) =>
+                {
+                    await Task.Yield();
+
+                    throw error;
+                },
+                strategy: AsyncConcurrencyStrategy.Parallel());
+
+        Task<Unit> task = status.Execute(1);
+
+        await Assert.That(async () => await task).ThrowsExactly<InvalidOperationException>();
+        TestUtil.WaitUntil(() => !reported.IsEmpty);
+
+        await Assert.That(task.Exception?.InnerException).IsSameReferenceAs(error);
+        await Assert.That(reported.Single()).IsSameReferenceAs(error);
+    }
+
+    [Test]
+    public async Task Execute_EndsWhenTheHandlerEnds()
+    {
+        StreamSink<int> source = Stream.CreateSink<int>();
+        TaskCompletionSource<bool> gate = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        using AsyncMapStatus<int, Unit> status =
+            source.ListenAsync(
+                handleException: TestUtil.Unexpected,
+                handler: (_, _) => gate.Task,
+                strategy: AsyncConcurrencyStrategy.Parallel());
+
+        Task<Unit> task = status.Execute(1);
+        TestUtil.WaitUntil(() => status.IsRunning.Sample());
+
+        await Assert.That(task.IsCompleted).IsFalse();
+
+        gate.SetResult(true);
+
+        await Assert.That(await task).IsEqualTo(Unit.Value);
+    }
+
+    // A cancellation is not a fault. Thus, handleException throws if the pipeline gives it one.
+    [Test]
+    public async Task ListenAsync_CancelAllStopsARunningCall_AndReportsNothing()
+    {
+        StreamSink<int> source = Stream.CreateSink<int>();
+        StreamSink<Unit> cancelAll = Stream.CreateSink<Unit>();
+        ConcurrentQueue<int> started = new();
+        ConcurrentQueue<int> canceled = new();
+
+        using AsyncMapStatus<int, Unit> status =
+            source.ListenAsync(
+                handleException: TestUtil.Unexpected,
+                handler: async (v, token) =>
+                {
+                    started.Enqueue(v);
+
+                    try
+                    {
+                        await Task.Delay(millisecondsDelay: Timeout.Infinite, cancellationToken: token);
+                    }
+                    finally
+                    {
+                        canceled.Enqueue(v);
+                    }
+                },
+                strategy: AsyncConcurrencyStrategy.Parallel(),
+                cancelAll: cancelAll);
+
+        source.Send(1);
+        TestUtil.WaitUntil(() => started.Count == 1 && status.IsRunning.Sample());
+
+        cancelAll.Send(Unit.Value);
+
+        TestUtil.WaitUntil(() => canceled.Count == 1 && status.Items.Sample().Count == 0);
+
+        await Assert.That(status.IsRunning.Sample()).IsFalse();
+    }
+
+    [Test]
+    public async Task ListenAsync_CancelMatchingUsesTheComparer()
+    {
+        StreamSink<string> source = Stream.CreateSink<string>();
+        StreamSink<IReadOnlyCollection<string>> cancelMatching = Stream.CreateSink<IReadOnlyCollection<string>>();
+        ConcurrentQueue<string> canceled = new();
+
+        using AsyncMapStatus<string, Unit> status =
+            source.ListenAsync(
+                handleException: TestUtil.Unexpected,
+                handler: async (v, token) =>
+                {
+                    try
+                    {
+                        await Task.Delay(millisecondsDelay: Timeout.Infinite, cancellationToken: token);
+                    }
+                    finally
+                    {
+                        canceled.Enqueue(v);
+                    }
+                },
+                strategy: AsyncConcurrencyStrategy.Parallel(),
+                cancelMatching: cancelMatching,
+                cancelMatchingComparer: StringComparer.OrdinalIgnoreCase);
+
+        source.Send("a");
+        source.Send("b");
+        TestUtil.WaitUntil(() => status.Items.Sample().Count == 2 && status.IsRunning.Sample());
+
+        cancelMatching.Send(["A"]);
+
+        TestUtil.WaitUntil(() => canceled.Count == 1 && status.Items.Sample().Count == 1);
+
+        await Assert.That(canceled.Single()).IsEqualTo("a");
+        await Assert.That(status.Items.Sample().Single().Value).IsEqualTo("b");
+
+        cancelMatching.Send(["b"]);
+        TestUtil.WaitUntil(() => canceled.Count == 2);
+    }
+
+    [Test]
+    public async Task ListenAsync_QueueRunsOneCallAtATime()
+    {
+        StreamSink<int> source = Stream.CreateSink<int>();
+        ConcurrentDictionary<int, TaskCompletionSource<bool>> gates = new();
+        ConcurrentQueue<int> started = new();
+
+        using AsyncMapStatus<int, Unit> status =
+            source.ListenAsync(
+                handleException: TestUtil.Unexpected,
+                handler: (v, _) =>
+                {
+                    started.Enqueue(v);
+
+                    return gates.GetOrAdd(key: v, valueFactory: static _ => new TaskCompletionSource<bool>()).Task;
+                },
+                strategy: AsyncConcurrencyStrategy.Queue());
+
+        source.Send(1);
+        source.Send(2);
+        TestUtil.WaitUntil(() => started.Count == 1);
+
+        // The second call waits for the first.
+        await Task.Delay(50);
+        await Assert.That(started).IsEquivalentTo(expected: [1], ordering: CollectionOrdering.Matching);
+
+        gates.GetOrAdd(key: 1, valueFactory: static _ => new TaskCompletionSource<bool>()).SetResult(true);
+        TestUtil.WaitUntil(() => started.Count == 2);
+        gates.GetOrAdd(key: 2, valueFactory: static _ => new TaskCompletionSource<bool>()).SetResult(true);
+        TestUtil.WaitUntil(() => status.Items.Sample().Count == 0);
+
+        await Assert.That(started).IsEquivalentTo(expected: [1, 2], ordering: CollectionOrdering.Matching);
+    }
+
+    // The strategy reads a string, and the source sends a string. Thus, this call has no converter.
+    [Test]
+    public async Task ListenAsync_StrategyOfTheInputType_NeedsNoConverter()
+    {
+        StreamSink<string> source = Stream.CreateSink<string>();
+        ConcurrentQueue<string> handled = new();
+
+        using AsyncMapStatus<string, Unit> status =
+            source.ListenAsync(
+                handleException: TestUtil.Unexpected,
+                handler: (v, _) =>
+                {
+                    handled.Enqueue(v);
+
+                    return Task.CompletedTask;
+                },
+                strategy: AsyncConcurrencyStrategy.QueuePerGroup<string>().Create(static v => v.Split('-')[0]));
+
+        source.Send("a-1");
+        source.Send("b-1");
+
+        TestUtil.WaitUntil(() => handled.Count == 2);
+
+        await Assert.That(handled).IsEquivalentTo(["a-1", "b-1"]);
+    }
+
+    // The converter puts each int in a group by its parity. One group waits behind its first call,
+    // and the other group does not wait for it.
+    [Test]
+    public async Task ListenAsync_InputConverter_GivesTheStrategyItsInput()
+    {
+        StreamSink<int> source = Stream.CreateSink<int>();
+        TaskCompletionSource<bool> gate = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        ConcurrentQueue<int> started = new();
+
+        using AsyncMapStatus<int, Unit> status =
+            source.ListenAsync(
+                handleException: TestUtil.Unexpected,
+                handler: (v, _) =>
+                {
+                    started.Enqueue(v);
+
+                    return v == 1 ? gate.Task : Task.CompletedTask;
+                },
+                strategy: AsyncConcurrencyStrategy.QueuePerGroup<string>().Create(static v => v),
+                inputConverter: static v => v % 2 == 0 ? "even" : "odd");
+
+        source.Send(1);
+        source.Send(3);
+        source.Send(2);
+
+        TestUtil.WaitUntil(() => started.Count == 2);
+        await Task.Delay(50);
+
+        await Assert.That(started).IsEquivalentTo(expected: [1, 2], ordering: CollectionOrdering.Matching);
+
+        gate.SetResult(true);
+        TestUtil.WaitUntil(() => started.Count == 3 && status.Items.Sample().Count == 0);
+    }
+
+    [Test]
+    public async Task ListenAsync_AfterADisposal_IgnoresEachSend()
+    {
+        StreamSink<int> source = Stream.CreateSink<int>();
+        ConcurrentQueue<int> handled = new();
+
+        AsyncMapStatus<int, Unit> status =
+            source.ListenAsync(
+                handleException: TestUtil.Unexpected,
+                handler: (v, _) =>
+                {
+                    handled.Enqueue(v);
+
+                    return Task.CompletedTask;
+                },
+                strategy: AsyncConcurrencyStrategy.Parallel());
+
+        source.Send(1);
+        TestUtil.WaitUntil(() => handled.Count == 1);
+
+        status.Dispose();
+        source.Send(2);
+        await Task.Delay(50);
+
+        await Assert.That(handled).IsEquivalentTo([1]);
+    }
+
+    [Test]
+    public async Task ListenAsync_NullArguments_Throw()
+    {
+        StreamSink<int> source = Stream.CreateSink<int>();
+
+        await Assert.That(() => source.ListenAsync(
+                // ReSharper disable once NullableWarningSuppressionIsUsed - Testing for exception on null.
+                handleException: null!,
+                handler: static (_, _) => Task.CompletedTask,
+                strategy: AsyncConcurrencyStrategy.Parallel()))
+            .ThrowsExactly<ArgumentNullException>();
+
+        await Assert.That(() => source.ListenAsync(
+                handleException: TestUtil.Unexpected,
+                // ReSharper disable once NullableWarningSuppressionIsUsed - Testing for exception on null.
+                handler: null!,
+                strategy: AsyncConcurrencyStrategy.Parallel()))
+            .ThrowsExactly<ArgumentNullException>();
+    }
+}
