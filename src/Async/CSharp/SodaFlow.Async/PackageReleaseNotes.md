@@ -9,6 +9,9 @@ ArgumentNullException at the call when a reference argument that must not be nul
 argument. The other members did this already. This covers the members of SodaFlow.Async. The members of
 SodaFlow.Async.Core, such as AsyncCompletion, are not covered yet. Code that gives no null argument runs as before.
 
+Changed: AsyncConcurrencyStrategy.QueuePerGroupHelper<TInput> is sealed. Its constructor is private, so no code could
+derive from it, and no code has to change.
+
 6.0.0
 
 Requires SodaFlow.Async.Core 6.x, SodaFlow 6.x, and SodaFlow.Functional 4.x, which ship in the same release.
