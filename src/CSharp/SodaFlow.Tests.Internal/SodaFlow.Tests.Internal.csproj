@@ -44,6 +44,7 @@
         <Compile Include="..\..\TestUnobservedTaskExceptions.cs" Link="TestUnobservedTaskExceptions.cs"/>
         <Compile Include="AfterReleaseTests.cs"/>
         <Compile Include="ApplyInNewTransactionTests.cs"/>
+        <Compile Include="BlockQueueTests.cs"/>
         <Compile Include="CalmTests.cs"/>
         <Compile Include="CellTests.cs"/>
         <Compile Include="DeepChainTests.cs"/>

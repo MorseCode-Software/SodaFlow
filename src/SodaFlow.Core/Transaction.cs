@@ -117,7 +117,9 @@ internal sealed class TransactionInternal
     // The largest queue that a transaction gives back as a spare. A spare stays alive for the
     // life of the process, thus a queue that a large transaction made must not stay. Above this
     // size, the entries of a transaction cost more than its queue, and a new queue is a small part
-    // of that cost. A queue doubles from four entries, thus a queue can have this size.
+    // of that cost. The arrays of a queue double from four entries, thus a spare keeps the arrays
+    // of 4, 8, 16, and 32 entries. A spare that a large transaction used keeps those arrays and
+    // drops the rest. See BlockQueue.
     private const int SpareCapacity = 64;
 
     // An empty queue of each type from a transaction that committed. Each send uses the send
@@ -130,11 +132,11 @@ internal sealed class TransactionInternal
     // hook opens, finds null here while a different transaction holds the spare, and makes its
     // own queue. Only the thread that holds TransactionLock reads or writes these, thus the lock
     // guards them, as it guards afterReleaseQueue. See GiveBackQueues.
-    private static List<SendEntry>? spareSendQueue;
-    private static Queue<LastEntry>? spareLastQueue;
-    private static Queue<LastEntry>? spareAfterLastQueue;
-    private static List<SampleEntry>? spareSampleQueue;
-    private static List<Node.Target>? spareTargets;
+    private static BlockQueue<SendEntry>? spareSendQueue;
+    private static BlockQueue<LastEntry>? spareLastQueue;
+    private static BlockQueue<LastEntry>? spareAfterLastQueue;
+    private static BlockQueue<SampleEntry>? spareSampleQueue;
+    private static BlockQueue<Node.Target>? spareTargets;
 
     // The last id given. Only the thread that holds the transaction lock changes it.
     private static long lastId;
@@ -147,9 +149,9 @@ internal sealed class TransactionInternal
 
     // The actions that run after the last actions. Only the scheduler of a binding uses this today,
     // to send its posts after the outcome of the transaction is known.
-    private Queue<LastEntry>? afterLastQueue;
+    private BlockQueue<LastEntry>? afterLastQueue;
     private bool isElevated;
-    private Queue<LastEntry>? lastQueue;
+    private BlockQueue<LastEntry>? lastQueue;
     private bool obtainedLock;
 
     // SodaFlow allocates this at the first read of Outcome. A transaction that no code asks about
@@ -171,13 +173,13 @@ internal sealed class TransactionInternal
     // The nodes whose rank changed while they had entries in the queue. See CheckRegen.
     private List<Node>? rerankNodes;
 
-    private List<SampleEntry>? sampleQueue;
+    private BlockQueue<SampleEntry>? sampleQueue;
 
     // SodaFlow allocates all of these on first use and not in the constructor. It creates a
     // transaction for each send that is not already in one, and most transactions use only two
     // of these fields. Thus, eager allocation of all seven fields was most of the cost of an
     // empty transaction. The set and the split queue were the largest part of that cost.
-    private List<SendEntry>? sendQueue;
+    private BlockQueue<SendEntry>? sendQueue;
 
     // The splits, in the sequence of their arrival. Close puts the splits of one round in the
     // sequence of their positions, and runs the splits of one position in one child transaction.
@@ -187,7 +189,7 @@ internal sealed class TransactionInternal
     // splits also allocated a dictionary and an array of its keys. Each split after the first at
     // one position allocated a larger delegate.
     private List<SplitEntry>? splitQueue;
-    private List<Node.Target>? targetsToActivate;
+    private BlockQueue<Node.Target>? targetsToActivate;
 
     private TransactionInternal()
     {
@@ -587,8 +589,8 @@ internal sealed class TransactionInternal
     /// </summary>
     /// <param name="action">The action that runs after all prioritized actions.</param>
     internal void Last(Action action) =>
-        (this.lastQueue ??= TakeQueue(ref spareLastQueue))
-            .Enqueue(new LastEntry(commit: action, discard: null, lastAction: null));
+        (this.lastQueue ??= TakeSpare(ref spareLastQueue))
+            .Add(new LastEntry(commit: action, discard: null, lastAction: null));
 
     /// <summary>
     ///     Adds an action that runs after all prioritized actions, and an
@@ -606,8 +608,8 @@ internal sealed class TransactionInternal
     ///     <paramref name="commit" /> runs.
     /// </param>
     internal void Last(Action commit, Action discard) =>
-        (this.lastQueue ??= TakeQueue(ref spareLastQueue))
-            .Enqueue(new LastEntry(commit: commit, discard: discard, lastAction: null));
+        (this.lastQueue ??= TakeSpare(ref spareLastQueue))
+            .Add(new LastEntry(commit: commit, discard: discard, lastAction: null));
 
     /// <summary>
     ///     The same for an object that commits and resets itself. A behavior queues
@@ -616,8 +618,8 @@ internal sealed class TransactionInternal
     ///     value it takes, with a commit that does nothing.
     /// </summary>
     internal void Last(ILastAction lastAction) =>
-        (this.lastQueue ??= TakeQueue(ref spareLastQueue))
-            .Enqueue(new LastEntry(commit: null, discard: null, lastAction: lastAction));
+        (this.lastQueue ??= TakeSpare(ref spareLastQueue))
+            .Add(new LastEntry(commit: null, discard: null, lastAction: lastAction));
 
     /// <summary>
     ///     Adds an action that runs after all last actions, and an alternative
@@ -636,8 +638,8 @@ internal sealed class TransactionInternal
     ///     does.
     /// </remarks>
     internal void AfterLast(Action commit, Action discard) =>
-        (this.afterLastQueue ??= TakeQueue(ref spareAfterLastQueue))
-            .Enqueue(new LastEntry(commit: commit, discard: discard, lastAction: null));
+        (this.afterLastQueue ??= TakeSpare(ref spareAfterLastQueue))
+            .Add(new LastEntry(commit: commit, discard: discard, lastAction: null));
 
     /// <summary>
     ///     The outcome of this transaction, for code that runs after it on a
@@ -798,13 +800,13 @@ internal sealed class TransactionInternal
 
             if (this.sendQueue != null)
             {
-                // ReSharper disable once ForCanBeConvertedToForeach
-                for (int i = 0; i < this.sendQueue.Count; i++)
+                // A send can queue a send. The enumeration reads it too.
+                foreach (SendEntry send in this.sendQueue)
                 {
-                    this.sendQueue[i].Run(this);
+                    send.Run(this);
                 }
 
-                this.sendQueue.Clear();
+                _ = this.sendQueue.ClearTo(capacity: int.MaxValue);
             }
 
             while (!PrioritizedQueue.IsEmpty() || this.sampleQueue?.Count > 0)
@@ -825,7 +827,7 @@ internal sealed class TransactionInternal
                     e.Execute(this);
                 }
 
-                List<SampleEntry>? sq = this.sampleQueue;
+                BlockQueue<SampleEntry>? sq = this.sampleQueue;
                 this.sampleQueue = null;
 
                 if (sq != null)
@@ -839,19 +841,14 @@ internal sealed class TransactionInternal
                     // different list, because the field is null here. Thus, no code reads this
                     // list after the loop, and it goes back here. A sample that throws stops the
                     // loop, and the list does not go back.
-                    GiveBack(list: sq, spare: ref spareSampleQueue);
+                    GiveBack(queue: sq, spare: ref spareSampleQueue);
                 }
             }
 
-            // The largest count of the queue. A queue does not give its capacity on each target
-            // framework, and GiveBackQueues needs the size. A last action can add a last action,
-            // thus the count can increase in this loop.
-            int lastPeak = 0;
-
+            // A last action can add a last action, thus the count can increase in this loop.
             while (this.lastQueue?.Count > 0)
             {
-                lastPeak = Math.Max(val1: lastPeak, val2: this.lastQueue.Count);
-                this.lastQueue.Dequeue().Commit(this);
+                this.lastQueue.Take().Commit(this);
             }
 
             // The last actions ran, thus the outcome is known from here. The after-last actions,
@@ -865,22 +862,17 @@ internal sealed class TransactionInternal
             // did not commit and did not discard: no drain came after it, and the check below
             // does not read the last queue. The last queue is empty at each test of the loop. The
             // drain above empties it, and each cycle of the loop ends with a drain of it. Thus, the
-            // loop tests only the after-last queue. The largest count of each queue includes this
-            // loop, because an action in it can add to either queue.
-            int afterLastPeak = 0;
-
+            // loop tests only the after-last queue.
             while (this.afterLastQueue?.Count > 0)
             {
                 while (this.afterLastQueue?.Count > 0)
                 {
-                    afterLastPeak = Math.Max(val1: afterLastPeak, val2: this.afterLastQueue.Count);
-                    this.afterLastQueue.Dequeue().Commit(this);
+                    this.afterLastQueue.Take().Commit(this);
                 }
 
                 while (this.lastQueue?.Count > 0)
                 {
-                    lastPeak = Math.Max(val1: lastPeak, val2: this.lastQueue.Count);
-                    this.lastQueue.Dequeue().Commit(this);
+                    this.lastQueue.Take().Commit(this);
                 }
             }
 
@@ -898,7 +890,7 @@ internal sealed class TransactionInternal
             // The sends and the last actions of this transaction ran. Thus, no code of this
             // transaction reads the two queues after this point. The queues go back here, and not
             // at the end, thus each child of the drain below can take them.
-            this.GiveBackQueues(lastPeak: lastPeak, afterLastPeak: afterLastPeak);
+            this.GiveBackQueues();
 
             if (!this.hasParentTransaction)
             {
@@ -1181,14 +1173,14 @@ internal sealed class TransactionInternal
         // that the commit resets, thus the next transaction starts as if this one did not occur.
         while (this.lastQueue?.Count > 0)
         {
-            this.lastQueue.Dequeue().Discard(this);
+            this.lastQueue.Take().Discard(this);
         }
 
         this.lastQueue = null;
 
         while (this.afterLastQueue?.Count > 0)
         {
-            this.afterLastQueue.Dequeue().Discard(this);
+            this.afterLastQueue.Take().Discard(this);
         }
 
         this.afterLastQueue = null;
@@ -1206,40 +1198,13 @@ internal sealed class TransactionInternal
     }
 
     // Takes a spare list, or makes a list when a different transaction holds the spare.
-    private static List<T> TakeSpare<T>(ref List<T>? spare)
+    private static BlockQueue<T> TakeSpare<T>(ref BlockQueue<T>? spare)
     {
-        List<T>? list = spare;
-
-        if (list == null)
-        {
-            return [];
-        }
-
-        spare = null;
-
-        return list;
-    }
-
-    // Gives a list back as the spare, clear, when no spare is there and when the list is not
-    // larger than SpareCapacity. The caller sets its own field to null first. See GiveBackQueues.
-    private static void GiveBack<T>(List<T> list, ref List<T>? spare)
-    {
-        if (spare == null && list.Capacity <= SpareCapacity)
-        {
-            list.Clear();
-            spare = list;
-        }
-    }
-
-    // Takes a spare queue of last entries, or makes a queue when a different transaction holds
-    // the spare. The last queue and the after-last queue each have a spare.
-    private static Queue<LastEntry> TakeQueue(ref Queue<LastEntry>? spare)
-    {
-        Queue<LastEntry>? queue = spare;
+        BlockQueue<T>? queue = spare;
 
         if (queue == null)
         {
-            return new Queue<LastEntry>();
+            return new BlockQueue<T>();
         }
 
         spare = null;
@@ -1247,14 +1212,13 @@ internal sealed class TransactionInternal
         return queue;
     }
 
-    // Gives a queue of last entries back as the spare, clear, as GiveBack does for a list. A queue
-    // gives no capacity on each target framework, thus the caller gives the largest count of the
-    // queue in its drain.
-    private static void GiveBack(Queue<LastEntry> queue, int peak, ref Queue<LastEntry>? spare)
+    // Gives a queue back as the spare, clear, when no spare is there. The queue keeps its arrays
+    // up to SpareCapacity entries, and drops the others. A queue whose first array is larger
+    // does not go back. The caller sets its own field to null first. See GiveBackQueues.
+    private static void GiveBack<T>(BlockQueue<T> queue, ref BlockQueue<T>? spare)
     {
-        if (spare == null && Math.Max(val1: peak, val2: queue.Count) <= SpareCapacity)
+        if (spare == null && queue.ClearTo(capacity: SpareCapacity))
         {
-            queue.Clear();
             spare = queue;
         }
     }
@@ -1279,19 +1243,17 @@ internal sealed class TransactionInternal
     ///         them to null, as before.
     ///     </para>
     ///     <para>
-    ///         A queue goes back only when no spare is there, and only when it is not
-    ///         larger than <see cref="SpareCapacity" />. Otherwise, the collector
-    ///         takes it, as before.
+    ///         A queue goes back only when no spare is there. It keeps arrays for no
+    ///         more than <see cref="SpareCapacity" /> entries, and the collector takes
+    ///         the others.
     ///     </para>
     /// </remarks>
-    /// <param name="lastPeak">The largest count of the last queue in its drain.</param>
-    /// <param name="afterLastPeak">The largest count of the after-last queue in its drain.</param>
-    private void GiveBackQueues(int lastPeak, int afterLastPeak)
+    private void GiveBackQueues()
     {
         if (this.sendQueue is { } sends)
         {
             this.sendQueue = null;
-            GiveBack(list: sends, spare: ref spareSendQueue);
+            GiveBack(queue: sends, spare: ref spareSendQueue);
         }
 
         // Close activated each target before the sends. A link after that point is active when
@@ -1299,19 +1261,19 @@ internal sealed class TransactionInternal
         if (this.targetsToActivate is { } targets)
         {
             this.targetsToActivate = null;
-            GiveBack(list: targets, spare: ref spareTargets);
+            GiveBack(queue: targets, spare: ref spareTargets);
         }
 
         if (this.lastQueue is { } lasts)
         {
             this.lastQueue = null;
-            GiveBack(queue: lasts, peak: lastPeak, spare: ref spareLastQueue);
+            GiveBack(queue: lasts, spare: ref spareLastQueue);
         }
 
         if (this.afterLastQueue is { } afterLasts)
         {
             this.afterLastQueue = null;
-            GiveBack(queue: afterLasts, peak: afterLastPeak, spare: ref spareAfterLastQueue);
+            GiveBack(queue: afterLasts, spare: ref spareAfterLastQueue);
         }
     }
 
