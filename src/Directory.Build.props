@@ -313,6 +313,17 @@
         </ItemGroup>
     </Target>
 
+    <!--
+        NU5104 says that a stable package has a prerelease dependency. NuGet reads the two ends of a
+        range, and the ceiling N.0.0-0.0 above is a prerelease version on purpose. Thus, each stable
+        package with such a range gets the warning, and the warning says nothing. With it on, the
+        Pack task in build.cake cannot make each pack warning an error. That task does the check of
+        NU5104 on the lowest version of each range, which is the end that matters.
+    -->
+    <PropertyGroup>
+        <NoWarn>$(NoWarn);NU5104</NoWarn>
+    </PropertyGroup>
+
     <Target Name="SetPackageReleaseNotesFromFile" BeforeTargets="GenerateNuspec" Condition="'$(IsPackable)' != 'false'">
         <PropertyGroup>
             <_ProjectReleaseNotes>$(MSBuildProjectDirectory)\PackageReleaseNotes.md</_ProjectReleaseNotes>
