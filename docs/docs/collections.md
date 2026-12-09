@@ -694,6 +694,11 @@ than following their `After` alone would, and a transaction that moved only a cr
 two the same instance. A hand-rolled fold also has to handle `IsReset` itself, which carries no
 operations: recompute from `change.Keys`.
 
+A fold by hand over `ItemChangesStream` reads `ItemChange.IsReset` the same way: on a reset, it reads
+each key of `NewStates`, and not only `Added` and `Removed`. A view can also name one key in `Added`
+and in `Removed`, for a replacement or for a key that moves through a window. `NewStates` then has
+that key, and the fold must not count its removal.
+
 Use `StateMap`'s `Pairs` rather than `Keys` with a lookup for each. Both answer the same question; the second
 costs an O(log n) search of the tree from its root per item rather than one walk of it in storage
 order, which measured three times slower at every size and made summing one field cost more than
