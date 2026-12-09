@@ -51,7 +51,8 @@ public static class Stream
 ///     A helper to complete a loop over a stream.
 /// </summary>
 /// <typeparam name="T">The type of the stream in the loop.</typeparam>
-public struct StreamLooper<T>
+[PublicAPI]
+public readonly struct StreamLooper<T>
 {
     /// <summary>
     ///     Loop a stream and return a value tuple containing the resulting stream and
