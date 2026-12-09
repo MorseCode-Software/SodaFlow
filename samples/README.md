@@ -1,7 +1,8 @@
 # Samples
 
 Each application here is built twice — once in WPF and once in Avalonia — over one shared view
-model that knows about neither. Counter has a third head, on .NET Framework.
+model that knows about neither. Counter has a third head, on .NET Framework. FSharpCounter is the
+exception: it is Counter with its view model written in F#, and it has one head, in Avalonia.
 
 | Sample | Libraries it uses | What it shows |
 | --- | --- | --- |
@@ -9,20 +10,16 @@ model that knows about neither. Counter has a third head, on .NET Framework.
 | [Search](Search) | those two plus `SodaFlow.Async` | Search-as-you-type against a slow service |
 | [Bounce](Bounce) | `SodaFlow`, `SodaFlow.Bindable.ObjectModel` | Continuous time: motion as a function of `Time` |
 | [Accounts](Accounts) | those two plus `SodaFlow.Collections` | A large keyed collection behind a paged list |
-
-Accounts used to be the odd one out, referencing the projects under `src/` while the collections
-packages were unpublished and the sample was part of deciding what their API should be. That is
-over: the collections packages are released, so Accounts pins packages like the rest, and the
-samples workflow builds it, inspects it, and gates a merge on it exactly as it does the others.
+| [FSharpCounter](FSharpCounter) | `SodaFlow.FSharp`, `SodaFlow.FSharp.Bindable.ObjectModel` | Counter, with an F# view model |
 
 Each sample is a folder with its own solution. Open the one beside the sample —
 `Counter/SodaFlow.Samples.Counter.slnx`, `Search/SodaFlow.Samples.Search.slnx`,
-`Bounce/SodaFlow.Samples.Bounce.slnx` or `Accounts/SodaFlow.Samples.Accounts.slnx` — and run
-either head.
+`Bounce/SodaFlow.Samples.Bounce.slnx`, `Accounts/SodaFlow.Samples.Accounts.slnx`, or
+`FSharpCounter/SodaFlow.Samples.FSharpCounter.slnx` — and run a head.
 
 ## Layout
 
-Each sample has a view model project and a head for each UI framework:
+Each sample has a view model project and one or more heads. Counter has a head for each UI framework:
 
 ```
 Counter/
@@ -37,14 +34,17 @@ lets a .NET Framework 4.8.1 copy of the WPF head reference it unchanged. Both st
 C# 14: the language version is a compiler setting, and the code uses nothing that needs a newer
 runtime.
 
-Search, Bounce and Accounts share one shape: a `net10.0` view model, a `net10.0-windows` WPF head
+Search, Bounce, and Accounts share one shape: a `net10.0` view model, a `net10.0-windows` WPF head,
 and a `net10.0` Avalonia head, all at C# 14. Accounts adds a `net10.0` benchmarks project beside
 them, which measures the drain of its collection.
 
-The split is the point. A SodaFlow view model is built from cells, streams and bindables, none of
+FSharpCounter has an F# view model on `netstandard2.0`, an F# test project on `net10.0` that tests
+the graph with no UI thread, and a C# Avalonia head on `net10.0` that binds to the F# interface.
+
+The split is the point. A SodaFlow view model is built from cells, streams, and bindables, none of
 which come from a UI framework, so the view model project targets a framework with no platform in
-it - `netstandard2.0` for Counter, `net10.0` for the others - and references no UI package at all.
-If it ever needed one to compile, the claim would be empty.
+it - `netstandard2.0` for Counter and FSharpCounter, `net10.0` for the others - and references no
+UI package at all. If it ever needed one to compile, the claim would be empty.
 
 Read the view model first. The two heads are almost entirely XAML, and reading them side by side
 shows how little of an application has to know which framework it is running on.
@@ -71,7 +71,8 @@ application outside this repository would:
 ```
 
 That is Search. Counter and Bounce take the first and the third. Accounts takes `SodaFlow`,
-`SodaFlow.Collections` 3.0.0, and `SodaFlow.Bindable.ObjectModel`.
+`SodaFlow.Collections` 3.0.0, and `SodaFlow.Bindable.ObjectModel`. FSharpCounter takes the F#
+packages: `SodaFlow.FSharp` 6.0.0 and `SodaFlow.FSharp.Bindable.ObjectModel` 5.0.0.
 
 Project references into `src/` would have been easier to set up and worse to live with: a sample
 would then break the moment anyone changed a library API, and it would break in whatever branch

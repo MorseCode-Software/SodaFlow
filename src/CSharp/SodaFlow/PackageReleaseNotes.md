@@ -10,6 +10,10 @@ costs what a map costs. To the type itself, it gives the same object and costs n
 ArgumentNullException. The loop analyzers read Widen as they read a map: a read of Widen of a placeholder before the loop
 closes is SF1001, and a loop closed with one is SF1002.
 
+Changed: StreamLooper<T>, CellLooper<T>, and BehaviorLooper<T>, which Stream.Loop, Cell.Loop, and Behavior.Loop return,
+are readonly structs, because none of them holds state. Code that keeps one in a readonly field or gives it as an in
+parameter now calls it with no defensive copy. Code that uses one compiles and runs as before.
+
 6.0.0
 
 Requires SodaFlow.Core 6.x and SodaFlow.Functional 4.x, which ship in the same release.
