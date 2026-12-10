@@ -52,6 +52,9 @@ public static class ForwardReference<T>
     ///     and returns that value along with the captures.
     /// </param>
     /// <returns>A value tuple containing the constructed value and the captures.</returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="f" /> is null.
+    /// </exception>
     /// <remarks>
     ///     The captures are for the parts that this code makes with the value, and
     ///     that the value does not give. Examples are a sink that sends to it, and an
@@ -64,8 +67,11 @@ public static class ForwardReference<T>
     /// </remarks>
     [Pure]
     public static (T Value, TCaptures Captures) WithCaptures<TCaptures>(
-        [InstantHandle] Func<LoopedCell<T>, (T Value, TCaptures Captures)> f) =>
-        Cell.Loop<T>()
+        [InstantHandle] Func<LoopedCell<T>, (T Value, TCaptures Captures)> f)
+    {
+        ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
+
+        return Cell.Loop<T>()
             .WithCaptures(reference =>
             {
 #pragma warning disable SF1003 // The function is the block of the caller, which the analyzer cannot see into.
@@ -74,6 +80,7 @@ public static class ForwardReference<T>
                 return (Cell: Cell.Constant(result.Value), Captures: result);
             })
             .Captures;
+    }
 
     /// <summary>
     ///     Constructs a value which can refer to itself.
@@ -83,13 +90,19 @@ public static class ForwardReference<T>
     ///     and returns that value.
     /// </param>
     /// <returns>The constructed value.</returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="f" /> is null.
+    /// </exception>
     /// <remarks>
     ///     <see cref="ForwardReference{T}" /> itself names <typeparamref name="T" />,
     ///     since a lambda gives type inference nothing to work from.
     /// </remarks>
     [Pure]
-    public static T WithoutCaptures([InstantHandle] Func<LoopedCell<T>, T> f) =>
-        Cell.Loop<T>()
+    public static T WithoutCaptures([InstantHandle] Func<LoopedCell<T>, T> f)
+    {
+        ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
+
+        return Cell.Loop<T>()
             .WithCaptures(reference =>
             {
 #pragma warning disable SF1003 // The function is the block of the caller, which the analyzer cannot see into.
@@ -98,4 +111,5 @@ public static class ForwardReference<T>
                 return (Cell: Cell.Constant(value), Captures: value);
             })
             .Captures;
+    }
 }

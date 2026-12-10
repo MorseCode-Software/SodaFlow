@@ -10,6 +10,17 @@ costs what a map costs. To the type itself, it gives the same object and costs n
 ArgumentNullException. The loop analyzers read Widen as they read a map: a read of Widen of a placeholder before the loop
 closes is SF1001, and a loop closed with one is SF1002.
 
+Changed: code that gives a null argument to one of these calls ran on 6.0.0, and now gets ArgumentNullException at
+the call: Merge with a null function when the two streams never fire in the same transaction, a stream sink with a null
+coalesce and at most one send in each transaction, Transaction.Post with a null onFailure when the action completes, a
+SecondsTimerSystem with a null handleException when no callback throws, AsStream and AsCell of a null sink, which gave
+null, and Listener.Append with a null listener, which skipped it. Each public member now throws ArgumentNullException at
+the call when a reference argument that must not be null is null, and the exception names that argument. A member that
+threw NullReferenceException from inside SodaFlow throws ArgumentNullException instead. A member that kept the null and
+failed later, often at the first firing, now fails at the call. One such failure lasted past one transaction: after
+Transaction.OnStart(null), each later transaction in the process threw. Code that gives no null argument runs as before.
+A value of a type parameter, such as the value of Send or the initial value of Hold, can still be null.
+
 Changed: StreamLooper<T>, CellLooper<T>, and BehaviorLooper<T>, which Stream.Loop, Cell.Loop, and Behavior.Loop return,
 are readonly structs, because none of them holds state. Code that keeps one in a readonly field or gives it as an in
 parameter now calls it with no defensive copy. Code that uses one compiles and runs as before.
