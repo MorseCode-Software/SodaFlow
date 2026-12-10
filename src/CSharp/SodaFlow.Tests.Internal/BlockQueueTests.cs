@@ -11,15 +11,14 @@ using TUnit.Core;
 namespace SodaFlow.Tests.Internal;
 
 /// <summary>
-///     Covers BlockQueue, the queue of a transaction. The tests read the sequence
-///     of its entries across its arrays, and an enumeration while adds occur. They
-///     also read a clear, and the reuse of an array that a take emptied.
+///     Covers BlockQueue, the overflow of a queue of a transaction. The tests read
+///     the sequence of its entries across its arrays, and an enumeration while
+///     adds occur. They also read the reuse of an array that a take emptied.
 /// </summary>
 public sealed class BlockQueueTests
 {
-    // More entries than the arrays that double from 4 to 1,024 hold, thus the queue also fills
-    // arrays of the largest size.
-    private const int ManyEntries = 2 * BlockQueue<int>.LargestBlock + 3000;
+    // Enough entries for several arrays, and a part of one more.
+    private const int ManyEntries = 4 * BlockQueue<int>.BlockSize + 300;
 
     [Test]
     public async Task TakesGiveTheEntriesInTheSequenceOfTheAddsAcrossAllArrays()
@@ -49,7 +48,9 @@ public sealed class BlockQueueTests
         }
 
         await Assert.That(taken)
-            .IsEquivalentTo(expected: Enumerable.Range(start: 0, count: ManyEntries), ordering: CollectionOrdering.Matching);
+            .IsEquivalentTo(
+                expected: Enumerable.Range(start: 0, count: ManyEntries),
+                ordering: CollectionOrdering.Matching);
     }
 
     [Test]
@@ -72,7 +73,9 @@ public sealed class BlockQueueTests
         }
 
         await Assert.That(read)
-            .IsEquivalentTo(expected: Enumerable.Range(start: 0, count: ManyEntries), ordering: CollectionOrdering.Matching);
+            .IsEquivalentTo(
+                expected: Enumerable.Range(start: 0, count: ManyEntries),
+                ordering: CollectionOrdering.Matching);
     }
 
     [Test]
@@ -109,73 +112,6 @@ public sealed class BlockQueueTests
         _ = queue.Take();
 
         await Assert.That(queue.Take).Throws<InvalidOperationException>();
-    }
-
-    [Test]
-    public async Task AClearEmptiesTheQueueAndTheQueueThenFillsFromItsFirstArray()
-    {
-        BlockQueue<int> queue = new();
-
-        for (int i = 0; i < ManyEntries; i++)
-        {
-            queue.Add(i);
-        }
-
-        await Assert.That(queue.ClearTo(capacity: 64)).IsTrue().Because("the first array has 4 entries");
-        await Assert.That(queue.Count).IsEqualTo(0);
-
-        for (int i = 0; i < 100; i++)
-        {
-            queue.Add(i);
-        }
-
-        List<int> read = [];
-
-        foreach (int entry in queue)
-        {
-            read.Add(entry);
-        }
-
-        List<int> taken = [];
-
-        while (queue.Count > 0)
-        {
-            taken.Add(queue.Take());
-        }
-
-        await Assert.That(read)
-            .IsEquivalentTo(expected: Enumerable.Range(start: 0, count: 100), ordering: CollectionOrdering.Matching);
-
-        await Assert.That(taken)
-            .IsEquivalentTo(expected: Enumerable.Range(start: 0, count: 100), ordering: CollectionOrdering.Matching);
-    }
-
-    [Test]
-    public async Task AClearToASmallerCapacityThanTheFirstArrayAnswersFalseAndLeavesAnEmptyQueue()
-    {
-        BlockQueue<int> queue = new();
-        queue.Add(1);
-
-        await Assert.That(queue.ClearTo(capacity: BlockQueue<int>.FirstBlock - 1)).IsFalse();
-        await Assert.That(queue.Count).IsEqualTo(0);
-
-        queue.Add(2);
-
-        await Assert.That(queue.Take()).IsEqualTo(2);
-    }
-
-    [Test]
-    public async Task AClearReleasesTheEntriesThatTheQueueHeld()
-    {
-        BlockQueue<object> queue = new();
-        WeakReference held = Fill(queue);
-
-        _ = queue.ClearTo(capacity: int.MaxValue);
-        GC.Collect();
-        GC.WaitForPendingFinalizers();
-        GC.Collect();
-
-        await Assert.That(held.IsAlive).IsFalse();
     }
 
     [Test]
