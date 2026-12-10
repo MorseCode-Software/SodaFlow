@@ -24,6 +24,9 @@ public static class BehaviorExtensionMethods
     /// <typeparam name="T">The type of the behavior.</typeparam>
     /// <param name="behavior">The behavior.</param>
     /// <returns>The current value of the behavior.</returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="behavior" /> is null.
+    /// </exception>
     /// <remarks>
     ///     <para>
     ///         The functions that the primitives give to a stream can call this
@@ -49,7 +52,12 @@ public static class BehaviorExtensionMethods
     ///         between the two.
     ///     </para>
     /// </remarks>
-    public static T Sample<T>(this Behavior<T> behavior) => behavior.SampleImpl();
+    public static T Sample<T>(this Behavior<T> behavior)
+    {
+        ThrowHelper.ThrowIfNull(argument: behavior, paramName: nameof(behavior));
+
+        return behavior.SampleImpl();
+    }
 
     /// <summary>
     ///     Return a reference to this <see cref="Behavior{T}" /> as a
@@ -58,13 +66,21 @@ public static class BehaviorExtensionMethods
     /// <typeparam name="T">The type of the behavior.</typeparam>
     /// <param name="behavior">The behavior.</param>
     /// <returns>This behavior.</returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="behavior" /> is null.
+    /// </exception>
     /// <remarks>
     ///     This does nothing at run time. In a loop block, it marks a value that comes
     ///     from the placeholder as one that no callee reads before the loop closes.
     ///     Write it at the argument that the promise is about. A static analyzer reads
     ///     the mark, and the compiler does not.
     /// </remarks>
-    public static Behavior<T> AsBehavior<T>(this Behavior<T> behavior) => behavior;
+    public static Behavior<T> AsBehavior<T>(this Behavior<T> behavior)
+    {
+        ThrowHelper.ThrowIfNull(argument: behavior, paramName: nameof(behavior));
+
+        return behavior;
+    }
 
     /// <summary>
     ///     Sample the current value of the behavior lazily.
@@ -75,6 +91,9 @@ public static class BehaviorExtensionMethods
     ///     A lazy sample of the current value of the behavior. Only SodaFlow reads it,
     ///     at the end of the transaction, and a transaction that fails forgets it.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="behavior" /> is null.
+    /// </exception>
     /// <remarks>
     ///     This is a variant of <see cref="Sample{T}" /> that works with a
     ///     <see cref="LoopedBehavior{T}" /> before its loop closes. Use it in code
@@ -82,7 +101,12 @@ public static class BehaviorExtensionMethods
     ///     <see
     ///         cref="StreamExtensionMethods.HoldLazy{T}(Stream{T}, LazySample{T})" />.
     /// </remarks>
-    public static LazySample<T> SampleLazy<T>(this Behavior<T> behavior) => behavior.SampleLazyImpl();
+    public static LazySample<T> SampleLazy<T>(this Behavior<T> behavior)
+    {
+        ThrowHelper.ThrowIfNull(argument: behavior, paramName: nameof(behavior));
+
+        return behavior.SampleLazyImpl();
+    }
 
     /// <summary>
     ///     Transforms the values of a behavior with the given function. The behavior
@@ -99,13 +123,22 @@ public static class BehaviorExtensionMethods
     ///     A behavior which fires values transformed by <paramref name="f" /> for each
     ///     value fired by this behavior.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="behavior" /> or <paramref name="f" /> is null.
+    /// </exception>
     /// <remarks>
     ///     When nothing listens to the result, the function runs only when a read
     ///     or a listen needs the value. Thus, a throw from the function comes from
     ///     that read or that listen, and the send that changed the input commits.
     ///     Give the function a result for each input.
     /// </remarks>
-    public static Behavior<TResult> Map<T, TResult>(this Behavior<T> behavior, Func<T, TResult> f) => behavior.MapImpl(f);
+    public static Behavior<TResult> Map<T, TResult>(this Behavior<T> behavior, Func<T, TResult> f)
+    {
+        ThrowHelper.ThrowIfNull(argument: behavior, paramName: nameof(behavior));
+        ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
+
+        return behavior.MapImpl(f);
+    }
 
     /// <summary>
     ///     Lift a binary function into behaviors, so the returned behavior always
@@ -121,6 +154,10 @@ public static class BehaviorExtensionMethods
     ///     A behavior containing values resulting from the binary function applied to
     ///     the input behaviors' values.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="behavior" />, <paramref name="behavior2" />, or
+    ///     <paramref name="f" /> is null.
+    /// </exception>
     /// <remarks>
     ///     When nothing listens to the result, the function runs only when a read
     ///     or a listen needs the value. Thus, a throw from the function comes from
@@ -130,8 +167,14 @@ public static class BehaviorExtensionMethods
     public static Behavior<TResult> Lift<T, T2, TResult>(
         this Behavior<T> behavior,
         Behavior<T2> behavior2,
-        Func<T, T2, TResult> f) =>
-        behavior.LiftImpl(b2: behavior2, f: f);
+        Func<T, T2, TResult> f)
+    {
+        ThrowHelper.ThrowIfNull(argument: behavior, paramName: nameof(behavior));
+        ThrowHelper.ThrowIfNull(argument: behavior2, paramName: nameof(behavior2));
+        ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
+
+        return behavior.LiftImpl(b2: behavior2, f: f);
+    }
 
     /// <summary>
     ///     Lift a ternary function into behaviors, so the returned behavior always
@@ -149,6 +192,10 @@ public static class BehaviorExtensionMethods
     ///     A behavior containing values resulting from the ternary function applied to
     ///     the input behaviors' values.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="behavior" />, <paramref name="behavior2" />,
+    ///     <paramref name="behavior3" />, or <paramref name="f" /> is null.
+    /// </exception>
     /// <remarks>
     ///     When nothing listens to the result, the function runs only when a read
     ///     or a listen needs the value. Thus, a throw from the function comes from
@@ -159,8 +206,15 @@ public static class BehaviorExtensionMethods
         this Behavior<T> behavior,
         Behavior<T2> behavior2,
         Behavior<T3> behavior3,
-        Func<T, T2, T3, TResult> f) =>
-        behavior.LiftImpl(b2: behavior2, b3: behavior3, f: f);
+        Func<T, T2, T3, TResult> f)
+    {
+        ThrowHelper.ThrowIfNull(argument: behavior, paramName: nameof(behavior));
+        ThrowHelper.ThrowIfNull(argument: behavior2, paramName: nameof(behavior2));
+        ThrowHelper.ThrowIfNull(argument: behavior3, paramName: nameof(behavior3));
+        ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
+
+        return behavior.LiftImpl(b2: behavior2, b3: behavior3, f: f);
+    }
 
     /// <summary>
     ///     Lift a quaternary function into behaviors, so the returned behavior always
@@ -180,6 +234,11 @@ public static class BehaviorExtensionMethods
     ///     A behavior containing values resulting from the quaternary function applied
     ///     to the input behaviors' values.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="behavior" />, <paramref name="behavior2" />,
+    ///     <paramref name="behavior3" />, <paramref name="behavior4" />, or
+    ///     <paramref name="f" /> is null.
+    /// </exception>
     /// <remarks>
     ///     When nothing listens to the result, the function runs only when a read
     ///     or a listen needs the value. Thus, a throw from the function comes from
@@ -191,8 +250,16 @@ public static class BehaviorExtensionMethods
         Behavior<T2> behavior2,
         Behavior<T3> behavior3,
         Behavior<T4> behavior4,
-        Func<T, T2, T3, T4, TResult> f) =>
-        behavior.LiftImpl(b2: behavior2, b3: behavior3, b4: behavior4, f: f);
+        Func<T, T2, T3, T4, TResult> f)
+    {
+        ThrowHelper.ThrowIfNull(argument: behavior, paramName: nameof(behavior));
+        ThrowHelper.ThrowIfNull(argument: behavior2, paramName: nameof(behavior2));
+        ThrowHelper.ThrowIfNull(argument: behavior3, paramName: nameof(behavior3));
+        ThrowHelper.ThrowIfNull(argument: behavior4, paramName: nameof(behavior4));
+        ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
+
+        return behavior.LiftImpl(b2: behavior2, b3: behavior3, b4: behavior4, f: f);
+    }
 
     /// <summary>
     ///     Lift a 5-argument function into behaviors, so the returned behavior always
@@ -214,6 +281,11 @@ public static class BehaviorExtensionMethods
     ///     A behavior containing values resulting from the 5-argument function applied
     ///     to the input behaviors' values.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="behavior" />, <paramref name="behavior2" />,
+    ///     <paramref name="behavior3" />, <paramref name="behavior4" />,
+    ///     <paramref name="behavior5" />, or <paramref name="f" /> is null.
+    /// </exception>
     /// <remarks>
     ///     When nothing listens to the result, the function runs only when a read
     ///     or a listen needs the value. Thus, a throw from the function comes from
@@ -226,8 +298,17 @@ public static class BehaviorExtensionMethods
         Behavior<T3> behavior3,
         Behavior<T4> behavior4,
         Behavior<T5> behavior5,
-        Func<T, T2, T3, T4, T5, TResult> f) =>
-        behavior.LiftImpl(b2: behavior2, b3: behavior3, b4: behavior4, b5: behavior5, f: f);
+        Func<T, T2, T3, T4, T5, TResult> f)
+    {
+        ThrowHelper.ThrowIfNull(argument: behavior, paramName: nameof(behavior));
+        ThrowHelper.ThrowIfNull(argument: behavior2, paramName: nameof(behavior2));
+        ThrowHelper.ThrowIfNull(argument: behavior3, paramName: nameof(behavior3));
+        ThrowHelper.ThrowIfNull(argument: behavior4, paramName: nameof(behavior4));
+        ThrowHelper.ThrowIfNull(argument: behavior5, paramName: nameof(behavior5));
+        ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
+
+        return behavior.LiftImpl(b2: behavior2, b3: behavior3, b4: behavior4, b5: behavior5, f: f);
+    }
 
     /// <summary>
     ///     Lift a 6-argument function into behaviors, so the returned behavior always
@@ -251,6 +332,12 @@ public static class BehaviorExtensionMethods
     ///     A behavior containing values resulting from the 6-argument function applied
     ///     to the input behaviors' values.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="behavior" />, <paramref name="behavior2" />,
+    ///     <paramref name="behavior3" />, <paramref name="behavior4" />,
+    ///     <paramref name="behavior5" />, <paramref name="behavior6" />, or
+    ///     <paramref name="f" /> is null.
+    /// </exception>
     /// <remarks>
     ///     When nothing listens to the result, the function runs only when a read
     ///     or a listen needs the value. Thus, a throw from the function comes from
@@ -264,8 +351,18 @@ public static class BehaviorExtensionMethods
         Behavior<T4> behavior4,
         Behavior<T5> behavior5,
         Behavior<T6> behavior6,
-        Func<T, T2, T3, T4, T5, T6, TResult> f) =>
-        behavior.LiftImpl(b2: behavior2, b3: behavior3, b4: behavior4, b5: behavior5, b6: behavior6, f: f);
+        Func<T, T2, T3, T4, T5, T6, TResult> f)
+    {
+        ThrowHelper.ThrowIfNull(argument: behavior, paramName: nameof(behavior));
+        ThrowHelper.ThrowIfNull(argument: behavior2, paramName: nameof(behavior2));
+        ThrowHelper.ThrowIfNull(argument: behavior3, paramName: nameof(behavior3));
+        ThrowHelper.ThrowIfNull(argument: behavior4, paramName: nameof(behavior4));
+        ThrowHelper.ThrowIfNull(argument: behavior5, paramName: nameof(behavior5));
+        ThrowHelper.ThrowIfNull(argument: behavior6, paramName: nameof(behavior6));
+        ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
+
+        return behavior.LiftImpl(b2: behavior2, b3: behavior3, b4: behavior4, b5: behavior5, b6: behavior6, f: f);
+    }
 
     /// <summary>
     ///     Lifts a function of seven arguments into behaviors. The behavior from this
@@ -295,6 +392,12 @@ public static class BehaviorExtensionMethods
     ///     A behavior with the value of <paramref name="f" /> on the values of the
     ///     input behaviors.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="behavior" />, <paramref name="behavior2" />,
+    ///     <paramref name="behavior3" />, <paramref name="behavior4" />,
+    ///     <paramref name="behavior5" />, <paramref name="behavior6" />,
+    ///     <paramref name="behavior7" />, or <paramref name="f" /> is null.
+    /// </exception>
     /// <remarks>
     ///     When nothing listens to the result, the function runs only when a read
     ///     or a listen needs the value. Thus, a throw from the function comes from
@@ -309,8 +412,19 @@ public static class BehaviorExtensionMethods
         Behavior<T5> behavior5,
         Behavior<T6> behavior6,
         Behavior<T7> behavior7,
-        Func<T, T2, T3, T4, T5, T6, T7, TResult> f) =>
-        behavior.LiftImpl(b2: behavior2, b3: behavior3, b4: behavior4, b5: behavior5, b6: behavior6, b7: behavior7, f: f);
+        Func<T, T2, T3, T4, T5, T6, T7, TResult> f)
+    {
+        ThrowHelper.ThrowIfNull(argument: behavior, paramName: nameof(behavior));
+        ThrowHelper.ThrowIfNull(argument: behavior2, paramName: nameof(behavior2));
+        ThrowHelper.ThrowIfNull(argument: behavior3, paramName: nameof(behavior3));
+        ThrowHelper.ThrowIfNull(argument: behavior4, paramName: nameof(behavior4));
+        ThrowHelper.ThrowIfNull(argument: behavior5, paramName: nameof(behavior5));
+        ThrowHelper.ThrowIfNull(argument: behavior6, paramName: nameof(behavior6));
+        ThrowHelper.ThrowIfNull(argument: behavior7, paramName: nameof(behavior7));
+        ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
+
+        return behavior.LiftImpl(b2: behavior2, b3: behavior3, b4: behavior4, b5: behavior5, b6: behavior6, b7: behavior7, f: f);
+    }
 
     /// <summary>
     ///     Lifts a function of eight arguments into behaviors. The behavior from this
@@ -342,6 +456,13 @@ public static class BehaviorExtensionMethods
     ///     A behavior with the value of <paramref name="f" /> on the values of the
     ///     input behaviors.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="behavior" />, <paramref name="behavior2" />,
+    ///     <paramref name="behavior3" />, <paramref name="behavior4" />,
+    ///     <paramref name="behavior5" />, <paramref name="behavior6" />,
+    ///     <paramref name="behavior7" />, <paramref name="behavior8" />, or
+    ///     <paramref name="f" /> is null.
+    /// </exception>
     /// <remarks>
     ///     When nothing listens to the result, the function runs only when a read
     ///     or a listen needs the value. Thus, a throw from the function comes from
@@ -357,8 +478,20 @@ public static class BehaviorExtensionMethods
         Behavior<T6> behavior6,
         Behavior<T7> behavior7,
         Behavior<T8> behavior8,
-        Func<T, T2, T3, T4, T5, T6, T7, T8, TResult> f) =>
-        behavior.LiftImpl(b2: behavior2, b3: behavior3, b4: behavior4, b5: behavior5, b6: behavior6, b7: behavior7, b8: behavior8, f: f);
+        Func<T, T2, T3, T4, T5, T6, T7, T8, TResult> f)
+    {
+        ThrowHelper.ThrowIfNull(argument: behavior, paramName: nameof(behavior));
+        ThrowHelper.ThrowIfNull(argument: behavior2, paramName: nameof(behavior2));
+        ThrowHelper.ThrowIfNull(argument: behavior3, paramName: nameof(behavior3));
+        ThrowHelper.ThrowIfNull(argument: behavior4, paramName: nameof(behavior4));
+        ThrowHelper.ThrowIfNull(argument: behavior5, paramName: nameof(behavior5));
+        ThrowHelper.ThrowIfNull(argument: behavior6, paramName: nameof(behavior6));
+        ThrowHelper.ThrowIfNull(argument: behavior7, paramName: nameof(behavior7));
+        ThrowHelper.ThrowIfNull(argument: behavior8, paramName: nameof(behavior8));
+        ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
+
+        return behavior.LiftImpl(b2: behavior2, b3: behavior3, b4: behavior4, b5: behavior5, b6: behavior6, b7: behavior7, b8: behavior8, f: f);
+    }
 
     /// <summary>
     ///     Apply a value in a behavior to a function in a behavior.  This is the
@@ -372,8 +505,17 @@ public static class BehaviorExtensionMethods
     ///     A behavior whose value is the result of applying the current function in
     ///     behavior <paramref name="functionBehavior" /> to this behavior's current value.
     /// </returns>
-    public static Behavior<TResult> Apply<T, TResult>(this Behavior<T> behavior, Behavior<Func<T, TResult>> functionBehavior) =>
-        behavior.ApplyImpl(functionBehavior);
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="behavior" /> or <paramref name="functionBehavior" /> is
+    ///     null.
+    /// </exception>
+    public static Behavior<TResult> Apply<T, TResult>(this Behavior<T> behavior, Behavior<Func<T, TResult>> functionBehavior)
+    {
+        ThrowHelper.ThrowIfNull(argument: behavior, paramName: nameof(behavior));
+        ThrowHelper.ThrowIfNull(argument: functionBehavior, paramName: nameof(functionBehavior));
+
+        return behavior.ApplyImpl(functionBehavior);
+    }
 
     /// <summary>
     ///     Unwrap a behavior in a second behavior to give a time-varying behavior
@@ -382,7 +524,15 @@ public static class BehaviorExtensionMethods
     /// <typeparam name="T">The type of the behavior.</typeparam>
     /// <param name="behavior">The behavior that holds a second behavior.</param>
     /// <returns>The unwrapped behavior.</returns>
-    public static Behavior<T> SwitchB<T>(this Behavior<Behavior<T>> behavior) => behavior.SwitchBImpl<T, Behavior<T>>();
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="behavior" /> is null.
+    /// </exception>
+    public static Behavior<T> SwitchB<T>(this Behavior<Behavior<T>> behavior)
+    {
+        ThrowHelper.ThrowIfNull(argument: behavior, paramName: nameof(behavior));
+
+        return behavior.SwitchBImpl<T, Behavior<T>>();
+    }
 
     /// <summary>
     ///     Unwrap a cell in a behavior to give a time-varying cell implementation.
@@ -390,7 +540,15 @@ public static class BehaviorExtensionMethods
     /// <typeparam name="T">The type of the cell.</typeparam>
     /// <param name="behavior">The behavior containing a cell.</param>
     /// <returns>The unwrapped cell.</returns>
-    public static Cell<T> SwitchC<T>(this Behavior<Cell<T>> behavior) => behavior.SwitchCImpl<T, Cell<T>>();
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="behavior" /> is null.
+    /// </exception>
+    public static Cell<T> SwitchC<T>(this Behavior<Cell<T>> behavior)
+    {
+        ThrowHelper.ThrowIfNull(argument: behavior, paramName: nameof(behavior));
+
+        return behavior.SwitchCImpl<T, Cell<T>>();
+    }
 
     /// <summary>
     ///     Unwrap a stream in a behavior to give a time-varying stream implementation.
@@ -401,7 +559,15 @@ public static class BehaviorExtensionMethods
     /// <typeparam name="T">The type of the stream.</typeparam>
     /// <param name="behavior">The behavior containing the stream.</param>
     /// <returns>The unwrapped stream.</returns>
-    public static Stream<T> SwitchS<T>(this Behavior<Stream<T>> behavior) => behavior.SwitchSImpl<T, Stream<T>>();
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="behavior" /> is null.
+    /// </exception>
+    public static Stream<T> SwitchS<T>(this Behavior<Stream<T>> behavior)
+    {
+        ThrowHelper.ThrowIfNull(argument: behavior, paramName: nameof(behavior));
+
+        return behavior.SwitchSImpl<T, Stream<T>>();
+    }
 
     /// <summary>
     ///     Lift a function into a collection of behaviors, so the returned behavior
@@ -416,6 +582,9 @@ public static class BehaviorExtensionMethods
     ///     A behavior containing values resulting from the function applied to the
     ///     input behaviors' values.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="behaviors" /> or <paramref name="f" /> is null.
+    /// </exception>
     /// <remarks>
     ///     When nothing listens to the result, the function runs only when a read
     ///     or a listen needs the value. Thus, a throw from the function comes from
@@ -424,8 +593,13 @@ public static class BehaviorExtensionMethods
     /// </remarks>
     public static Behavior<TResult> Lift<T, TResult>(
         this IEnumerable<Behavior<T>> behaviors,
-        Func<IReadOnlyList<T>, TResult> f) =>
-        behaviors.LiftBehaviorsImpl(f);
+        Func<IReadOnlyList<T>, TResult> f)
+    {
+        ThrowHelper.ThrowIfNull(argument: behaviors, paramName: nameof(behaviors));
+        ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
+
+        return behaviors.LiftBehaviorsImpl(f);
+    }
 
     /// <summary>
     ///     Lift a function into a collection of behaviors, so the returned behavior
@@ -440,6 +614,9 @@ public static class BehaviorExtensionMethods
     ///     A behavior containing values resulting from the function applied to the
     ///     input behaviors' values.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="behaviors" /> or <paramref name="f" /> is null.
+    /// </exception>
     /// <remarks>
     ///     When nothing listens to the result, the function runs only when a read
     ///     or a listen needs the value. Thus, a throw from the function comes from
@@ -448,8 +625,13 @@ public static class BehaviorExtensionMethods
     /// </remarks>
     public static Behavior<TResult> Lift<T, TResult>(
         this IReadOnlyCollection<Behavior<T>> behaviors,
-        Func<IReadOnlyList<T>, TResult> f) =>
-        behaviors.LiftBehaviorsImpl(f);
+        Func<IReadOnlyList<T>, TResult> f)
+    {
+        ThrowHelper.ThrowIfNull(argument: behaviors, paramName: nameof(behaviors));
+        ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
+
+        return behaviors.LiftBehaviorsImpl(f);
+    }
 
     /// <summary>
     ///     Lift into a collection of behaviors, so the returned behavior always
@@ -458,14 +640,21 @@ public static class BehaviorExtensionMethods
     /// <typeparam name="T">The type of the behaviors.</typeparam>
     /// <param name="behaviors">The collection of behaviors.</param>
     /// <returns>A behavior containing a list of the input behaviors' values.</returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="behaviors" /> is null.
+    /// </exception>
     /// <remarks>
     ///     When nothing listens to the result, the function runs only when a read
     ///     or a listen needs the value. Thus, a throw from the function comes from
     ///     that read or that listen, and the send that changed the input commits.
     ///     Give the function a result for each input.
     /// </remarks>
-    public static Behavior<IReadOnlyList<T>> Lift<T>(this IEnumerable<Behavior<T>> behaviors) =>
-        behaviors.LiftBehaviorsImpl<T, Behavior<T>, IReadOnlyList<T>>(static v => v);
+    public static Behavior<IReadOnlyList<T>> Lift<T>(this IEnumerable<Behavior<T>> behaviors)
+    {
+        ThrowHelper.ThrowIfNull(argument: behaviors, paramName: nameof(behaviors));
+
+        return behaviors.LiftBehaviorsImpl<T, Behavior<T>, IReadOnlyList<T>>(static v => v);
+    }
 
     /// <summary>
     ///     Lift into a collection of behaviors, so the returned behavior always
@@ -474,12 +663,19 @@ public static class BehaviorExtensionMethods
     /// <typeparam name="T">The type of the behaviors.</typeparam>
     /// <param name="behaviors">The collection of behaviors.</param>
     /// <returns>A behavior containing a list of the input behaviors' values.</returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="behaviors" /> is null.
+    /// </exception>
     /// <remarks>
     ///     When nothing listens to the result, the function runs only when a read
     ///     or a listen needs the value. Thus, a throw from the function comes from
     ///     that read or that listen, and the send that changed the input commits.
     ///     Give the function a result for each input.
     /// </remarks>
-    public static Behavior<IReadOnlyList<T>> Lift<T>(this IReadOnlyCollection<Behavior<T>> behaviors) =>
-        behaviors.LiftBehaviorsImpl<T, Behavior<T>, IReadOnlyList<T>>(static v => v);
+    public static Behavior<IReadOnlyList<T>> Lift<T>(this IReadOnlyCollection<Behavior<T>> behaviors)
+    {
+        ThrowHelper.ThrowIfNull(argument: behaviors, paramName: nameof(behaviors));
+
+        return behaviors.LiftBehaviorsImpl<T, Behavior<T>, IReadOnlyList<T>>(static v => v);
+    }
 }
