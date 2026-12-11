@@ -19,6 +19,13 @@ Fixed: a SwitchS, SwitchB, or SwitchC that a transaction built did not follow it
 that transaction failed, so a later firing of that stream, or a change of that behavior, never reached it. Now such a
 switch selects from the current value of its outer behavior, and follows that selection from the next transaction.
 
+Fixed: a link that throws DependencyCycleException stayed in the graph, so the cycle it would make was live. A switch
+that selected a stream or a cell from its own output, or a loop that read itself with no hold, threw as it must, but one
+later send then went around the cycle and gave thousands of values. The rank walk also raised the nodes on the path of
+the cycle before it threw, and they kept those ranks, so a node beside the cycle could run before a node it listens to:
+a merge then fired two times in one transaction. Now a link that throws leaves no link and puts back each rank that it
+raised, and the graph works as if the link did not occur.
+
 6.0.0
 
 Upgrading from an earlier major version: https://morsecode-software.github.io/SodaFlow/docs/upgrading.html lists each
