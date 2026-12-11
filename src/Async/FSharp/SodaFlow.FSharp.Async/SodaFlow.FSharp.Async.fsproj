@@ -39,6 +39,7 @@
 
     <ItemGroup>
         <Compile Include="MapAsync.fs"/>
+        <Compile Include="AsyncStrategyTesting.fs"/>
     </ItemGroup>
 
     <ItemGroup>
