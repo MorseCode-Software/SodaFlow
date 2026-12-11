@@ -9,11 +9,10 @@ namespace SodaFlow;
 // select in the transaction that the failure opens. See TransactionInternal.AfterFailureImpl.
 internal static class SwitchFailure
 {
-    // Each exception that a loop with no definition threw. The table holds each key weakly, thus
-    // it keeps no exception alive. It is safe for each thread.
-    private static readonly ConditionalWeakTable<InvalidOperationException, object> LoopsNotDefined = new();
-
-    private static readonly object Marker = new();
+    // Each exception that a loop with no definition threw. The table uses only the key, and each
+    // value is null. The table holds each key weakly, thus it keeps no exception alive. It is safe
+    // for each thread.
+    private static readonly ConditionalWeakTable<InvalidOperationException, object?> LoopsNotDefined = new();
 
     // Samples the outer behavior of a switch for the selection after a failure. Answers no value
     // where the sample reads a loop that has no definition. The failed body did not define that
@@ -38,7 +37,7 @@ internal static class SwitchFailure
     internal static InvalidOperationException LoopNotDefined(string message)
     {
         InvalidOperationException exception = new(message);
-        LoopsNotDefined.Add(key: exception, value: Marker);
+        LoopsNotDefined.Add(key: exception, value: null);
 
         return exception;
     }
