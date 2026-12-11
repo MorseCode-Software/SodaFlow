@@ -1,6 +1,6 @@
 5.1.0
 
-Requires SodaFlow.Core 6.1.0, which ships in the same release.
+Requires SodaFlow.Core 6.x, as 5.0.0 did.
 
 Existing code can see a different result, mostly in tests. A read of Value, or a call of CanExecute, with no handler
 attached now gives the value of the cell, and not one that the scheduler holds in its queue. And with a scheduler that
@@ -21,20 +21,14 @@ joins it. Thus, a view that shows or hides a thousand bindings in one turn costs
 thousand. The batch samples each cell in one transaction, on the binding thread, and raises the event of each bindable
 whose sample differs from the last value that it gave. Thus, a binding that read before it attached, or while the link
 was in the queue, loses no update. A throw from one handler does not stop the events of the other bindables of the
-batch. It comes out of the batch after them, and two or more come out together in an AggregateException. The batch opens
-its transaction only when no transaction on a different thread holds the lock. Otherwise the batch returns, and the
-thread that holds the lock posts it again, one time, when it releases the lock. Thus, the binding thread goes on with
-its message loop and never waits for the link. With a view that only shows values, a listener that calls
-Dispatcher.Invoke no longer deadlocks at the first binding.
+batch. It comes out of the batch after them, and two or more come out together in an AggregateException. The
+transaction of the batch waits for a transaction on a different thread, as the construction of a bindable does.
 
-Attaching or removing a handler takes no lock and waits for nothing, with any scheduler. Thus, a binding engine that
-attaches a handler while it holds a lock of its own cannot deadlock with a transaction that waits for that lock. WPF
-holds the lock of its weak-event table while it attaches. A scheduler that runs a post inside the call when no
-transaction is open, as BindingScheduler.Immediate does, runs the link inside the attach. When a transaction on a
-different thread holds the lock, the link returns, and that thread posts the link when it releases the lock. Thus,
-SodaFlow can now call IBindingScheduler.Post on a thread that is not the binding thread. IBindingScheduler.Post now says
-that an implementation must run the action on the binding thread. BindingScheduler.Immediate runs it on the calling
-thread.
+Attaching or removing a handler takes no lock, with any scheduler. Thus, with a scheduler that queues its posts, as a
+dispatcher does, a binding engine that attaches a handler while it holds a lock of its own cannot deadlock with a
+transaction that waits for that lock. WPF holds the lock of its weak-event table while it attaches. A scheduler that
+runs a post inside the call when no transaction is open, as BindingScheduler.Immediate does, runs the link inside the
+attach, and that link waits for a transaction on a different thread.
 
 While the posted link is in the queue, Value and CanExecute give the last value that the bindable gave, or the value at
 its construction, and wait for nothing. Thus, a binding engine that reads right after it attaches, as WPF does, does not
