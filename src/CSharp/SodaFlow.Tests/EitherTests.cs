@@ -1012,22 +1012,22 @@ public sealed class EitherTests
             .ThrowsExactly<InvalidOperationException>();
     }
 
-    // MatchAsyncVoid runs only the action of the case. An action that throws before it gives a task
+    // MatchVoidAsync runs only the action of the case. An action that throws before it gives a task
     // gives that throw as a fault on the task of the call, and the call itself does not throw. The
     // actions of the other cases do not run. The interface forms do the same.
     [Test]
-    public async Task MatchAsyncVoidGivesAThrowOfTheActionAsAFaultedTask()
+    public async Task MatchVoidAsyncGivesAThrowOfTheActionAsAFaultedTask()
     {
         Either<int, int> second = Either<int, int>.Second(2);
         Either8 eighth = Either8.Eighth(8);
         IEitherOfTwo secondUntyped = second;
         IEitherOfEight eighthUntyped = eighth;
 
-        await AssertFaulted(second.MatchAsyncVoid(onFirst: Fail, onSecond: Throw));
-        await AssertFaulted(secondUntyped.MatchAsyncVoid(onFirst: Fail, onSecond: Throw));
+        await AssertFaulted(second.MatchVoidAsync(onFirst: Fail, onSecond: Throw));
+        await AssertFaulted(secondUntyped.MatchVoidAsync(onFirst: Fail, onSecond: Throw));
 
         await AssertFaulted(
-            eighth.MatchAsyncVoid(
+            eighth.MatchVoidAsync(
                 onFirst: Fail,
                 onSecond: Fail,
                 onThird: Fail,
@@ -1038,7 +1038,7 @@ public sealed class EitherTests
                 onEighth: Throw));
 
         await AssertFaulted(
-            eighthUntyped.MatchAsyncVoid(
+            eighthUntyped.MatchVoidAsync(
                 onFirst: Fail,
                 onSecond: Fail,
                 onThird: Fail,
@@ -1061,12 +1061,12 @@ public sealed class EitherTests
         }
     }
 
-    // MatchAsyncVoid for each count of cases, on the typed Either and on its interface. Each test makes
+    // MatchVoidAsync for each count of cases, on the typed Either and on its interface. Each test makes
     // one value of each case, and each case holds a different value. Thus, the action of a different
     // case, or the value of a different field, gives a different text. A default instance throws from
     // the call.
     [Test]
-    public async Task Either2MatchAsyncVoidRunsTheActionOfTheCase()
+    public async Task Either2MatchVoidAsyncRunsTheActionOfTheCase()
     {
         Either<int, int>[] cases =
         [
@@ -1078,12 +1078,12 @@ public sealed class EitherTests
 
         foreach (Either<int, int> e in cases)
         {
-            await e.MatchAsyncVoid(onFirst: Record<int>("first"), onSecond: Record<int>("second"));
+            await e.MatchVoidAsync(onFirst: Record<int>("first"), onSecond: Record<int>("second"));
         }
 
         foreach (IEitherOfTwo e in cases)
         {
-            await e.MatchAsyncVoid(onFirst: Record<object?>("first"), onSecond: Record<object?>("second"));
+            await e.MatchVoidAsync(onFirst: Record<object?>("first"), onSecond: Record<object?>("second"));
         }
 
         string[] once = ["first 1", "second 2"];
@@ -1091,13 +1091,13 @@ public sealed class EitherTests
         await Assert.That(ran).IsEquivalentTo(expected: [.. once, .. once], ordering: CollectionOrdering.Matching);
 
         await Assert.That(() =>
-                default(Either<int, int>).MatchAsyncVoid(
+                default(Either<int, int>).MatchVoidAsync(
                     onFirst: Record<int>("first"),
                     onSecond: Record<int>("second")))
             .ThrowsExactly<InvalidOperationException>();
 
         await Assert.That(() =>
-                default(Either<int, int>).Upcast<IEitherOfTwo>().MatchAsyncVoid(
+                default(Either<int, int>).Upcast<IEitherOfTwo>().MatchVoidAsync(
                     onFirst: Record<object?>("first"),
                     onSecond: Record<object?>("second")))
             .ThrowsExactly<InvalidOperationException>();
@@ -1113,7 +1113,7 @@ public sealed class EitherTests
     }
 
     [Test]
-    public async Task Either3MatchAsyncVoidRunsTheActionOfTheCase()
+    public async Task Either3MatchVoidAsyncRunsTheActionOfTheCase()
     {
         Either3[] cases =
         [
@@ -1126,7 +1126,7 @@ public sealed class EitherTests
 
         foreach (Either3 e in cases)
         {
-            await e.MatchAsyncVoid(
+            await e.MatchVoidAsync(
                 onFirst: Record<int>("first"),
                 onSecond: Record<int>("second"),
                 onThird: Record<int>("third"));
@@ -1134,7 +1134,7 @@ public sealed class EitherTests
 
         foreach (IEitherOfThree e in cases)
         {
-            await e.MatchAsyncVoid(
+            await e.MatchVoidAsync(
                 onFirst: Record<object?>("first"),
                 onSecond: Record<object?>("second"),
                 onThird: Record<object?>("third"));
@@ -1145,14 +1145,14 @@ public sealed class EitherTests
         await Assert.That(ran).IsEquivalentTo(expected: [.. once, .. once], ordering: CollectionOrdering.Matching);
 
         await Assert.That(() =>
-                default(Either3).MatchAsyncVoid(
+                default(Either3).MatchVoidAsync(
                     onFirst: Record<int>("first"),
                     onSecond: Record<int>("second"),
                     onThird: Record<int>("third")))
             .ThrowsExactly<InvalidOperationException>();
 
         await Assert.That(() =>
-                default(Either3).Upcast<IEitherOfThree>().MatchAsyncVoid(
+                default(Either3).Upcast<IEitherOfThree>().MatchVoidAsync(
                     onFirst: Record<object?>("first"),
                     onSecond: Record<object?>("second"),
                     onThird: Record<object?>("third")))
@@ -1169,7 +1169,7 @@ public sealed class EitherTests
     }
 
     [Test]
-    public async Task Either4MatchAsyncVoidRunsTheActionOfTheCase()
+    public async Task Either4MatchVoidAsyncRunsTheActionOfTheCase()
     {
         Either4[] cases =
         [
@@ -1183,7 +1183,7 @@ public sealed class EitherTests
 
         foreach (Either4 e in cases)
         {
-            await e.MatchAsyncVoid(
+            await e.MatchVoidAsync(
                 onFirst: Record<int>("first"),
                 onSecond: Record<int>("second"),
                 onThird: Record<int>("third"),
@@ -1192,7 +1192,7 @@ public sealed class EitherTests
 
         foreach (IEitherOfFour e in cases)
         {
-            await e.MatchAsyncVoid(
+            await e.MatchVoidAsync(
                 onFirst: Record<object?>("first"),
                 onSecond: Record<object?>("second"),
                 onThird: Record<object?>("third"),
@@ -1204,7 +1204,7 @@ public sealed class EitherTests
         await Assert.That(ran).IsEquivalentTo(expected: [.. once, .. once], ordering: CollectionOrdering.Matching);
 
         await Assert.That(() =>
-                default(Either4).MatchAsyncVoid(
+                default(Either4).MatchVoidAsync(
                     onFirst: Record<int>("first"),
                     onSecond: Record<int>("second"),
                     onThird: Record<int>("third"),
@@ -1212,7 +1212,7 @@ public sealed class EitherTests
             .ThrowsExactly<InvalidOperationException>();
 
         await Assert.That(() =>
-                default(Either4).Upcast<IEitherOfFour>().MatchAsyncVoid(
+                default(Either4).Upcast<IEitherOfFour>().MatchVoidAsync(
                     onFirst: Record<object?>("first"),
                     onSecond: Record<object?>("second"),
                     onThird: Record<object?>("third"),
@@ -1230,7 +1230,7 @@ public sealed class EitherTests
     }
 
     [Test]
-    public async Task Either5MatchAsyncVoidRunsTheActionOfTheCase()
+    public async Task Either5MatchVoidAsyncRunsTheActionOfTheCase()
     {
         Either5[] cases =
         [
@@ -1245,7 +1245,7 @@ public sealed class EitherTests
 
         foreach (Either5 e in cases)
         {
-            await e.MatchAsyncVoid(
+            await e.MatchVoidAsync(
                 onFirst: Record<int>("first"),
                 onSecond: Record<int>("second"),
                 onThird: Record<int>("third"),
@@ -1255,7 +1255,7 @@ public sealed class EitherTests
 
         foreach (IEitherOfFive e in cases)
         {
-            await e.MatchAsyncVoid(
+            await e.MatchVoidAsync(
                 onFirst: Record<object?>("first"),
                 onSecond: Record<object?>("second"),
                 onThird: Record<object?>("third"),
@@ -1268,7 +1268,7 @@ public sealed class EitherTests
         await Assert.That(ran).IsEquivalentTo(expected: [.. once, .. once], ordering: CollectionOrdering.Matching);
 
         await Assert.That(() =>
-                default(Either5).MatchAsyncVoid(
+                default(Either5).MatchVoidAsync(
                     onFirst: Record<int>("first"),
                     onSecond: Record<int>("second"),
                     onThird: Record<int>("third"),
@@ -1277,7 +1277,7 @@ public sealed class EitherTests
             .ThrowsExactly<InvalidOperationException>();
 
         await Assert.That(() =>
-                default(Either5).Upcast<IEitherOfFive>().MatchAsyncVoid(
+                default(Either5).Upcast<IEitherOfFive>().MatchVoidAsync(
                     onFirst: Record<object?>("first"),
                     onSecond: Record<object?>("second"),
                     onThird: Record<object?>("third"),
@@ -1296,7 +1296,7 @@ public sealed class EitherTests
     }
 
     [Test]
-    public async Task Either6MatchAsyncVoidRunsTheActionOfTheCase()
+    public async Task Either6MatchVoidAsyncRunsTheActionOfTheCase()
     {
         Either6[] cases =
         [
@@ -1312,7 +1312,7 @@ public sealed class EitherTests
 
         foreach (Either6 e in cases)
         {
-            await e.MatchAsyncVoid(
+            await e.MatchVoidAsync(
                 onFirst: Record<int>("first"),
                 onSecond: Record<int>("second"),
                 onThird: Record<int>("third"),
@@ -1323,7 +1323,7 @@ public sealed class EitherTests
 
         foreach (IEitherOfSix e in cases)
         {
-            await e.MatchAsyncVoid(
+            await e.MatchVoidAsync(
                 onFirst: Record<object?>("first"),
                 onSecond: Record<object?>("second"),
                 onThird: Record<object?>("third"),
@@ -1337,7 +1337,7 @@ public sealed class EitherTests
         await Assert.That(ran).IsEquivalentTo(expected: [.. once, .. once], ordering: CollectionOrdering.Matching);
 
         await Assert.That(() =>
-                default(Either6).MatchAsyncVoid(
+                default(Either6).MatchVoidAsync(
                     onFirst: Record<int>("first"),
                     onSecond: Record<int>("second"),
                     onThird: Record<int>("third"),
@@ -1347,7 +1347,7 @@ public sealed class EitherTests
             .ThrowsExactly<InvalidOperationException>();
 
         await Assert.That(() =>
-                default(Either6).Upcast<IEitherOfSix>().MatchAsyncVoid(
+                default(Either6).Upcast<IEitherOfSix>().MatchVoidAsync(
                     onFirst: Record<object?>("first"),
                     onSecond: Record<object?>("second"),
                     onThird: Record<object?>("third"),
@@ -1367,7 +1367,7 @@ public sealed class EitherTests
     }
 
     [Test]
-    public async Task Either7MatchAsyncVoidRunsTheActionOfTheCase()
+    public async Task Either7MatchVoidAsyncRunsTheActionOfTheCase()
     {
         Either7[] cases =
         [
@@ -1384,7 +1384,7 @@ public sealed class EitherTests
 
         foreach (Either7 e in cases)
         {
-            await e.MatchAsyncVoid(
+            await e.MatchVoidAsync(
                 onFirst: Record<int>("first"),
                 onSecond: Record<int>("second"),
                 onThird: Record<int>("third"),
@@ -1396,7 +1396,7 @@ public sealed class EitherTests
 
         foreach (IEitherOfSeven e in cases)
         {
-            await e.MatchAsyncVoid(
+            await e.MatchVoidAsync(
                 onFirst: Record<object?>("first"),
                 onSecond: Record<object?>("second"),
                 onThird: Record<object?>("third"),
@@ -1411,7 +1411,7 @@ public sealed class EitherTests
         await Assert.That(ran).IsEquivalentTo(expected: [.. once, .. once], ordering: CollectionOrdering.Matching);
 
         await Assert.That(() =>
-                default(Either7).MatchAsyncVoid(
+                default(Either7).MatchVoidAsync(
                     onFirst: Record<int>("first"),
                     onSecond: Record<int>("second"),
                     onThird: Record<int>("third"),
@@ -1422,7 +1422,7 @@ public sealed class EitherTests
             .ThrowsExactly<InvalidOperationException>();
 
         await Assert.That(() =>
-                default(Either7).Upcast<IEitherOfSeven>().MatchAsyncVoid(
+                default(Either7).Upcast<IEitherOfSeven>().MatchVoidAsync(
                     onFirst: Record<object?>("first"),
                     onSecond: Record<object?>("second"),
                     onThird: Record<object?>("third"),
@@ -1443,7 +1443,7 @@ public sealed class EitherTests
     }
 
     [Test]
-    public async Task Either8MatchAsyncVoidRunsTheActionOfTheCase()
+    public async Task Either8MatchVoidAsyncRunsTheActionOfTheCase()
     {
         Either8[] cases =
         [
@@ -1461,7 +1461,7 @@ public sealed class EitherTests
 
         foreach (Either8 e in cases)
         {
-            await e.MatchAsyncVoid(
+            await e.MatchVoidAsync(
                 onFirst: Record<int>("first"),
                 onSecond: Record<int>("second"),
                 onThird: Record<int>("third"),
@@ -1474,7 +1474,7 @@ public sealed class EitherTests
 
         foreach (IEitherOfEight e in cases)
         {
-            await e.MatchAsyncVoid(
+            await e.MatchVoidAsync(
                 onFirst: Record<object?>("first"),
                 onSecond: Record<object?>("second"),
                 onThird: Record<object?>("third"),
@@ -1490,7 +1490,7 @@ public sealed class EitherTests
         await Assert.That(ran).IsEquivalentTo(expected: [.. once, .. once], ordering: CollectionOrdering.Matching);
 
         await Assert.That(() =>
-                default(Either8).MatchAsyncVoid(
+                default(Either8).MatchVoidAsync(
                     onFirst: Record<int>("first"),
                     onSecond: Record<int>("second"),
                     onThird: Record<int>("third"),
@@ -1502,7 +1502,7 @@ public sealed class EitherTests
             .ThrowsExactly<InvalidOperationException>();
 
         await Assert.That(() =>
-                default(Either8).Upcast<IEitherOfEight>().MatchAsyncVoid(
+                default(Either8).Upcast<IEitherOfEight>().MatchVoidAsync(
                     onFirst: Record<object?>("first"),
                     onSecond: Record<object?>("second"),
                     onThird: Record<object?>("third"),
@@ -2096,12 +2096,12 @@ public sealed class EitherTests
                 onEighth: static v => v + 80);
     }
 
-    // MatchAsyncVoid picks the case first, and only the action of that case goes into an async
+    // MatchVoidAsync picks the case first, and only the action of that case goes into an async
     // method. An action that gives a completed task makes that method complete at once, with a task
     // that the runtime keeps. Thus, with static lambdas, which the compiler caches, a call allocates
     // nothing. See TheOverloadsWithAStateAllocateNothing in MaybeTests for the guard.
     [Test]
-    public async Task MatchAsyncVoidWithStaticLambdasAllocatesNothing()
+    public async Task MatchVoidAsyncWithStaticLambdasAllocatesNothing()
     {
         const int calls = 1000;
         Either<int, int> second = Either<int, int>.Second(2);
@@ -2123,9 +2123,9 @@ public sealed class EitherTests
         return;
 
         static int CallEach(Either<int, int> second, Either8 eighth) =>
-            Count(second.MatchAsyncVoid(onFirst: static _ => Fail(), onSecond: static _ => Task.CompletedTask))
+            Count(second.MatchVoidAsync(onFirst: static _ => Fail(), onSecond: static _ => Task.CompletedTask))
             + Count(
-                eighth.MatchAsyncVoid(
+                eighth.MatchVoidAsync(
                     onFirst: static _ => Fail(),
                     onSecond: static _ => Fail(),
                     onThird: static _ => Fail(),
@@ -4087,6 +4087,355 @@ public sealed class EitherTests
                 onSeventh: static _ => { },
                 onEighth: static _ => { })).ThrowsExactly<InvalidOperationException>();
     }
+
+    // MatchAsyncVoid is the old name of MatchVoidAsync, and it stays until the next major version.
+    // Each test calls it on each case, on the typed Either and on its interface. It expects what
+    // MatchVoidAsync does: the action of the case, with the value of the case.
+#pragma warning disable CS0618 // The test calls the obsolete name on purpose.
+
+    [Test]
+    public async Task Either2MatchAsyncVoidDoesWhatMatchVoidAsyncDoes()
+    {
+        Either<int, int>[] cases =
+        [
+            Either<int, int>.First(1),
+            Either<int, int>.Second(2)
+        ];
+
+        List<string> ran = [];
+
+        foreach (Either<int, int> e in cases)
+        {
+            await e.MatchAsyncVoid(
+                onFirst: Record<int>("first"),
+                onSecond: Record<int>("second"));
+        }
+
+        foreach (IEitherOfTwo e in cases)
+        {
+            await e.MatchAsyncVoid(
+                onFirst: Record<object?>("first"),
+                onSecond: Record<object?>("second"));
+        }
+
+        string[] once = ["first 1", "second 2"];
+
+        await Assert.That(ran).IsEquivalentTo(expected: [.. once, .. once], ordering: CollectionOrdering.Matching);
+
+        return;
+
+        Func<T, Task> Record<T>(string name) =>
+            v =>
+            {
+                ran.Add($"{name} {v}");
+
+                return Task.CompletedTask;
+            };
+    }
+
+    [Test]
+    public async Task Either3MatchAsyncVoidDoesWhatMatchVoidAsyncDoes()
+    {
+        Either3[] cases =
+        [
+            Either3.First(1),
+            Either3.Second(2),
+            Either3.Third(3)
+        ];
+
+        List<string> ran = [];
+
+        foreach (Either3 e in cases)
+        {
+            await e.MatchAsyncVoid(
+                onFirst: Record<int>("first"),
+                onSecond: Record<int>("second"),
+                onThird: Record<int>("third"));
+        }
+
+        foreach (IEitherOfThree e in cases)
+        {
+            await e.MatchAsyncVoid(
+                onFirst: Record<object?>("first"),
+                onSecond: Record<object?>("second"),
+                onThird: Record<object?>("third"));
+        }
+
+        string[] once = ["first 1", "second 2", "third 3"];
+
+        await Assert.That(ran).IsEquivalentTo(expected: [.. once, .. once], ordering: CollectionOrdering.Matching);
+
+        return;
+
+        Func<T, Task> Record<T>(string name) =>
+            v =>
+            {
+                ran.Add($"{name} {v}");
+
+                return Task.CompletedTask;
+            };
+    }
+
+    [Test]
+    public async Task Either4MatchAsyncVoidDoesWhatMatchVoidAsyncDoes()
+    {
+        Either4[] cases =
+        [
+            Either4.First(1),
+            Either4.Second(2),
+            Either4.Third(3),
+            Either4.Fourth(4)
+        ];
+
+        List<string> ran = [];
+
+        foreach (Either4 e in cases)
+        {
+            await e.MatchAsyncVoid(
+                onFirst: Record<int>("first"),
+                onSecond: Record<int>("second"),
+                onThird: Record<int>("third"),
+                onFourth: Record<int>("fourth"));
+        }
+
+        foreach (IEitherOfFour e in cases)
+        {
+            await e.MatchAsyncVoid(
+                onFirst: Record<object?>("first"),
+                onSecond: Record<object?>("second"),
+                onThird: Record<object?>("third"),
+                onFourth: Record<object?>("fourth"));
+        }
+
+        string[] once = ["first 1", "second 2", "third 3", "fourth 4"];
+
+        await Assert.That(ran).IsEquivalentTo(expected: [.. once, .. once], ordering: CollectionOrdering.Matching);
+
+        return;
+
+        Func<T, Task> Record<T>(string name) =>
+            v =>
+            {
+                ran.Add($"{name} {v}");
+
+                return Task.CompletedTask;
+            };
+    }
+
+    [Test]
+    public async Task Either5MatchAsyncVoidDoesWhatMatchVoidAsyncDoes()
+    {
+        Either5[] cases =
+        [
+            Either5.First(1),
+            Either5.Second(2),
+            Either5.Third(3),
+            Either5.Fourth(4),
+            Either5.Fifth(5)
+        ];
+
+        List<string> ran = [];
+
+        foreach (Either5 e in cases)
+        {
+            await e.MatchAsyncVoid(
+                onFirst: Record<int>("first"),
+                onSecond: Record<int>("second"),
+                onThird: Record<int>("third"),
+                onFourth: Record<int>("fourth"),
+                onFifth: Record<int>("fifth"));
+        }
+
+        foreach (IEitherOfFive e in cases)
+        {
+            await e.MatchAsyncVoid(
+                onFirst: Record<object?>("first"),
+                onSecond: Record<object?>("second"),
+                onThird: Record<object?>("third"),
+                onFourth: Record<object?>("fourth"),
+                onFifth: Record<object?>("fifth"));
+        }
+
+        string[] once = ["first 1", "second 2", "third 3", "fourth 4", "fifth 5"];
+
+        await Assert.That(ran).IsEquivalentTo(expected: [.. once, .. once], ordering: CollectionOrdering.Matching);
+
+        return;
+
+        Func<T, Task> Record<T>(string name) =>
+            v =>
+            {
+                ran.Add($"{name} {v}");
+
+                return Task.CompletedTask;
+            };
+    }
+
+    [Test]
+    public async Task Either6MatchAsyncVoidDoesWhatMatchVoidAsyncDoes()
+    {
+        Either6[] cases =
+        [
+            Either6.First(1),
+            Either6.Second(2),
+            Either6.Third(3),
+            Either6.Fourth(4),
+            Either6.Fifth(5),
+            Either6.Sixth(6)
+        ];
+
+        List<string> ran = [];
+
+        foreach (Either6 e in cases)
+        {
+            await e.MatchAsyncVoid(
+                onFirst: Record<int>("first"),
+                onSecond: Record<int>("second"),
+                onThird: Record<int>("third"),
+                onFourth: Record<int>("fourth"),
+                onFifth: Record<int>("fifth"),
+                onSixth: Record<int>("sixth"));
+        }
+
+        foreach (IEitherOfSix e in cases)
+        {
+            await e.MatchAsyncVoid(
+                onFirst: Record<object?>("first"),
+                onSecond: Record<object?>("second"),
+                onThird: Record<object?>("third"),
+                onFourth: Record<object?>("fourth"),
+                onFifth: Record<object?>("fifth"),
+                onSixth: Record<object?>("sixth"));
+        }
+
+        string[] once = ["first 1", "second 2", "third 3", "fourth 4", "fifth 5", "sixth 6"];
+
+        await Assert.That(ran).IsEquivalentTo(expected: [.. once, .. once], ordering: CollectionOrdering.Matching);
+
+        return;
+
+        Func<T, Task> Record<T>(string name) =>
+            v =>
+            {
+                ran.Add($"{name} {v}");
+
+                return Task.CompletedTask;
+            };
+    }
+
+    [Test]
+    public async Task Either7MatchAsyncVoidDoesWhatMatchVoidAsyncDoes()
+    {
+        Either7[] cases =
+        [
+            Either7.First(1),
+            Either7.Second(2),
+            Either7.Third(3),
+            Either7.Fourth(4),
+            Either7.Fifth(5),
+            Either7.Sixth(6),
+            Either7.Seventh(7)
+        ];
+
+        List<string> ran = [];
+
+        foreach (Either7 e in cases)
+        {
+            await e.MatchAsyncVoid(
+                onFirst: Record<int>("first"),
+                onSecond: Record<int>("second"),
+                onThird: Record<int>("third"),
+                onFourth: Record<int>("fourth"),
+                onFifth: Record<int>("fifth"),
+                onSixth: Record<int>("sixth"),
+                onSeventh: Record<int>("seventh"));
+        }
+
+        foreach (IEitherOfSeven e in cases)
+        {
+            await e.MatchAsyncVoid(
+                onFirst: Record<object?>("first"),
+                onSecond: Record<object?>("second"),
+                onThird: Record<object?>("third"),
+                onFourth: Record<object?>("fourth"),
+                onFifth: Record<object?>("fifth"),
+                onSixth: Record<object?>("sixth"),
+                onSeventh: Record<object?>("seventh"));
+        }
+
+        string[] once = ["first 1", "second 2", "third 3", "fourth 4", "fifth 5", "sixth 6", "seventh 7"];
+
+        await Assert.That(ran).IsEquivalentTo(expected: [.. once, .. once], ordering: CollectionOrdering.Matching);
+
+        return;
+
+        Func<T, Task> Record<T>(string name) =>
+            v =>
+            {
+                ran.Add($"{name} {v}");
+
+                return Task.CompletedTask;
+            };
+    }
+
+    [Test]
+    public async Task Either8MatchAsyncVoidDoesWhatMatchVoidAsyncDoes()
+    {
+        Either8[] cases =
+        [
+            Either8.First(1),
+            Either8.Second(2),
+            Either8.Third(3),
+            Either8.Fourth(4),
+            Either8.Fifth(5),
+            Either8.Sixth(6),
+            Either8.Seventh(7),
+            Either8.Eighth(8)
+        ];
+
+        List<string> ran = [];
+
+        foreach (Either8 e in cases)
+        {
+            await e.MatchAsyncVoid(
+                onFirst: Record<int>("first"),
+                onSecond: Record<int>("second"),
+                onThird: Record<int>("third"),
+                onFourth: Record<int>("fourth"),
+                onFifth: Record<int>("fifth"),
+                onSixth: Record<int>("sixth"),
+                onSeventh: Record<int>("seventh"),
+                onEighth: Record<int>("eighth"));
+        }
+
+        foreach (IEitherOfEight e in cases)
+        {
+            await e.MatchAsyncVoid(
+                onFirst: Record<object?>("first"),
+                onSecond: Record<object?>("second"),
+                onThird: Record<object?>("third"),
+                onFourth: Record<object?>("fourth"),
+                onFifth: Record<object?>("fifth"),
+                onSixth: Record<object?>("sixth"),
+                onSeventh: Record<object?>("seventh"),
+                onEighth: Record<object?>("eighth"));
+        }
+
+        string[] once = ["first 1", "second 2", "third 3", "fourth 4", "fifth 5", "sixth 6", "seventh 7", "eighth 8"];
+
+        await Assert.That(ran).IsEquivalentTo(expected: [.. once, .. once], ordering: CollectionOrdering.Matching);
+
+        return;
+
+        Func<T, Task> Record<T>(string name) =>
+            v =>
+            {
+                ran.Add($"{name} {v}");
+
+                return Task.CompletedTask;
+            };
+    }
+#pragma warning restore CS0618
 
     // A map with a state gives the state and the value to the function, and only for the held
     // case. Each other case goes through with its value. The function adds each value that it gets

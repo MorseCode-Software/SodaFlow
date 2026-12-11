@@ -39,18 +39,27 @@ public class TimerSystem<T> : ITimerSystem<T>
     ///     Called with each exception from a wait for a timer, and from a timer that
     ///     fires.
     /// </param>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="implementation" /> or <paramref name="handleException" />
+    ///     is null.
+    /// </exception>
     /// <remarks>
     ///     Construction starts the implementation and installs a transaction handler.
     ///     The handler runs at the start of each transaction in the process until
     ///     <see cref="Dispose" /> removes it. Thus, make one timer system for the
     ///     process, or dispose each one when its work is complete.
     /// </remarks>
-    public TimerSystem(ITimerSystemImplementation<T> implementation, Action<Exception> handleException) =>
+    public TimerSystem(ITimerSystemImplementation<T> implementation, Action<Exception> handleException)
+    {
+        ThrowHelper.ThrowIfNull(argument: implementation, paramName: nameof(implementation));
+        ThrowHelper.ThrowIfNull(argument: handleException, paramName: nameof(handleException));
+
         this.timerSystem =
             new TimerSystemInternal<T, ITimerHandle>(
                 implementation: new Implementation(implementation),
                 comparer: Comparer<T>.Default,
                 handleException: handleException);
+    }
 
     /// <inheritdoc />
     public Behavior<T> Time => this.timerSystem.Time;
@@ -72,10 +81,17 @@ public class TimerSystem<T> : ITimerSystem<T>
     }
 
     /// <inheritdoc />
-    public Stream<T> At(Cell<Maybe<T>> deadline) =>
-        this.timerSystem.At(
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="deadline" /> is null.
+    /// </exception>
+    public Stream<T> At(Cell<Maybe<T>> deadline)
+    {
+        ThrowHelper.ThrowIfNull(argument: deadline, paramName: nameof(deadline));
+
+        return this.timerSystem.At(
             deadline: deadline,
             read: static m => m.Match(onSome: MaybeInternal.Some, onNone: static () => MaybeInternal<T>.None));
+    }
 
     // Passes each member that the Core timer system uses to the public implementation.
     private sealed class Implementation(in ITimerSystemImplementation<T> implementation)
