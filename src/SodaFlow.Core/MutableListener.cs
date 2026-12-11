@@ -14,6 +14,10 @@ internal sealed class MutableListener : IListenerInternal
     private readonly WeakMutableListener weakMutableListener = new();
     private IListenerInternal? listener;
 
+    // False until the first SetListener. A switch reads it after a failed transaction, to find a
+    // first selection that the failure discarded.
+    internal bool HasListener => this.listener != null;
+
     public void Dispose() => this.listener?.Dispose();
 
     public IListenerWithWeakReference GetListenerWithWeakReference() => this.weakMutableListener;
