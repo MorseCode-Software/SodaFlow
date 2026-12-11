@@ -124,8 +124,8 @@ public sealed class BindableLinkWaitTests
 
     /// <summary>
     ///     A listener in a transaction on a different thread posts its work to the
-    ///     binding thread and does not wait for it, as one that calls
-    ///     <c>Dispatcher.InvokeAsync</c> does. The binding thread reads with no handler,
+    ///     binding thread. It does not wait for it, as with
+    ///     <c>Dispatcher.InvokeAsync</c>. The binding thread reads with no handler,
     ///     attaches a handler, and runs the link. The read waits for the transaction,
     ///     the transaction closes, and the read, the attach, and the link all finish.
     /// </summary>
