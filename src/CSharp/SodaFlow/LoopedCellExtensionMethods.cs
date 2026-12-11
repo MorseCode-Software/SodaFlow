@@ -1,4 +1,5 @@
-﻿using JetBrains.Annotations;
+﻿using System;
+using JetBrains.Annotations;
 
 namespace SodaFlow;
 
@@ -18,5 +19,13 @@ public static class LoopedCellExtensionMethods
     ///     A reference to this <see cref="LoopedCell{T}" /> as a
     ///     <see cref="Cell{T}" />.
     /// </returns>
-    public static Cell<T> AsCell<T>(this LoopedCell<T> cellLoop) => cellLoop;
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="cellLoop" /> is null.
+    /// </exception>
+    public static Cell<T> AsCell<T>(this LoopedCell<T> cellLoop)
+    {
+        ThrowHelper.ThrowIfNull(argument: cellLoop, paramName: nameof(cellLoop));
+
+        return cellLoop;
+    }
 }
