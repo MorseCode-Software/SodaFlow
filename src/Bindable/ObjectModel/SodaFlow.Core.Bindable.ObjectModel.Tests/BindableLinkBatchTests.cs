@@ -1,8 +1,10 @@
 using System;
 using System.ComponentModel;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using TUnit.Assertions;
+using TUnit.Assertions.Enums;
 using TUnit.Assertions.Extensions;
 using TUnit.Core;
 
@@ -245,5 +247,177 @@ public sealed class BindableLinkBatchTests
         await Assert.That(scheduler.RunAll()).IsEqualTo(2).Because("each value is linked");
         await Assert.That(firstRaised).IsEqualTo(2);
         await Assert.That(secondRaised).IsEqualTo(2);
+    }
+
+    /// <summary>
+    ///     The sample of the second value throws at the close of the transaction of a
+    ///     batch, after the links. The batch removes the listener of each of those links.
+    ///     Then, it links each value in a transaction of its own. The first value links
+    ///     and announces its link, and the throw of the second comes out.
+    /// </summary>
+    /// <remarks>
+    ///     A cell samples its lazy value at the close of the transaction that makes it.
+    ///     A sample that throws is not kept, thus the next sample runs the function
+    ///     again. Here, one transaction makes the cell and the second value, and that
+    ///     transaction fails. Thus, the link of the second value samples again.
+    /// </remarks>
+    [Test]
+    public async Task AThrowAfterTheLinksOfABatchRemovesTheirListenersAndLinksEachValueAlone()
+    {
+        QueueingScheduler scheduler = new();
+        CellSink<int> sourceCellSink = Cell.CreateSink(0);
+        using IOneWayBindableValue<int> first = sourceCellSink.ToOneWayImpl(scheduler: scheduler);
+        IOneWayBindableValue<int>? second = null;
+        int firstRaised = 0;
+
+        await Assert.That(() => Transaction.RunVoid(() =>
+            {
+                Cell<int> failsCell = Cell.ConstantLazy(
+                    LazySample.Defer<int>(static () => throw new InvalidOperationException("the sample fails")));
+
+                second = failsCell.ToOneWayImpl(scheduler: scheduler);
+            }))
+            .ThrowsExactly<InvalidOperationException>();
+
+        using IOneWayBindableValue<int> built =
+            second ?? throw new InvalidOperationException("the transaction built no value");
+
+        first.PropertyChanged += (_, _) => firstRaised++;
+        built.PropertyChanged += static (_, _) => { };
+        sourceCellSink.Send(1);
+
+        InvalidOperationException? thrown =
+            await Assert.That(scheduler.RunAll).ThrowsExactly<InvalidOperationException>();
+
+        await Assert.That(thrown?.Message).IsEqualTo("the sample fails");
+        await Assert.That(firstRaised).IsEqualTo(1).Because("the link of the first value alone announced 1");
+
+        sourceCellSink.Send(2);
+
+        await Assert.That(scheduler.RunAll()).IsEqualTo(1).Because("the first value is linked one time");
+        await Assert.That(firstRaised).IsEqualTo(2);
+    }
+
+    /// <summary>
+    ///     The transaction of the batch fails, and then the transaction of the first value
+    ///     alone fails. The second value links alone. The throw from the first value
+    ///     comes out of the batch.
+    /// </summary>
+    [Test]
+    public async Task AThrowInTheLinkOfOneValueAloneComesOutAndTheOtherValueLinks()
+    {
+        QueueingScheduler scheduler = new();
+        CellSink<int> sourceCellSink = Cell.CreateSink(0);
+        using IOneWayBindableValue<int> first = sourceCellSink.ToOneWayImpl(scheduler: scheduler);
+        using IOneWayBindableValue<int> second = sourceCellSink.ToOneWayImpl(scheduler: scheduler);
+        int firstRaised = 0;
+        int secondRaised = 0;
+        int started = 0;
+
+        first.PropertyChanged += (_, _) => firstRaised++;
+        second.PropertyChanged += (_, _) => secondRaised++;
+        sourceCellSink.Send(1);
+
+        // The batch runs the first transaction, and the first value alone runs the second.
+        using (Transaction.OnStart(() =>
+               {
+                   started++;
+
+                   if (started <= 2)
+                   {
+                       throw new InvalidOperationException($"start {started} fails");
+                   }
+               }))
+        {
+            InvalidOperationException? thrown =
+                await Assert.That(scheduler.RunAll).ThrowsExactly<InvalidOperationException>();
+
+            await Assert.That(thrown?.Message).IsEqualTo("start 2 fails");
+        }
+
+        await Assert.That(firstRaised).IsEqualTo(0).Because("the link of the first value failed");
+        await Assert.That(secondRaised).IsEqualTo(1).Because("the link of the second value alone announced 1");
+
+        sourceCellSink.Send(2);
+        _ = scheduler.RunAll();
+
+        await Assert.That(secondRaised).IsEqualTo(2).Because("the second value is linked");
+    }
+
+    /// <summary>
+    ///     The event of the first value throws when the batch announces its link. The
+    ///     batch raises the event of the second value, and then the throw comes out.
+    /// </summary>
+    [Test]
+    public async Task AThrowFromTheEventOfOneValueAtItsLinkRaisesTheEventOfTheOtherAndComesOut()
+    {
+        QueueingScheduler scheduler = new();
+        CellSink<int> sourceCellSink = Cell.CreateSink(0);
+        using IOneWayBindableValue<int> first = sourceCellSink.ToOneWayImpl(scheduler: scheduler);
+        using IOneWayBindableValue<int> second = sourceCellSink.ToOneWayImpl(scheduler: scheduler);
+        int secondRaised = 0;
+
+        first.PropertyChanged += static (_, _) => throw new InvalidOperationException("the first handler fails");
+        second.PropertyChanged += (_, _) => secondRaised++;
+        sourceCellSink.Send(1);
+
+        InvalidOperationException? thrown =
+            await Assert.That(scheduler.RunAll).ThrowsExactly<InvalidOperationException>();
+
+        await Assert.That(thrown?.Message).IsEqualTo("the first handler fails");
+        await Assert.That(secondRaised).IsEqualTo(1).Because("the throw of the first event does not stop the second");
+    }
+
+    /// <summary>
+    ///     The events of two values throw when the batch announces their links. The two
+    ///     throws come out of the batch together, in the order of the links.
+    /// </summary>
+    [Test]
+    public async Task ThrowsFromTheEventsOfTwoValuesAtTheirLinksComeOutTogether()
+    {
+        QueueingScheduler scheduler = new();
+        CellSink<int> sourceCellSink = Cell.CreateSink(0);
+        using IOneWayBindableValue<int> first = sourceCellSink.ToOneWayImpl(scheduler: scheduler);
+        using IOneWayBindableValue<int> second = sourceCellSink.ToOneWayImpl(scheduler: scheduler);
+
+        first.PropertyChanged += static (_, _) => throw new InvalidOperationException("first");
+        second.PropertyChanged += static (_, _) => throw new InvalidOperationException("second");
+        sourceCellSink.Send(1);
+
+        AggregateException? thrown = await Assert.That(scheduler.RunAll).ThrowsExactly<AggregateException>();
+
+        await Assert.That(thrown?.InnerExceptions.Select(static inner => inner.Message))
+            .IsEquivalentTo(expected: ["first", "second"], ordering: CollectionOrdering.Matching);
+    }
+
+    /// <summary>
+    ///     A detach and an attach in one batch, on a linked value. The batch keeps the
+    ///     link, and raises nothing. An update then reaches the value.
+    /// </summary>
+    [Test]
+    public async Task ADetachAndAnAttachInOneBatchKeepTheLinkAndRaiseNothing()
+    {
+        QueueingScheduler scheduler = new();
+        CellSink<int> sourceCellSink = Cell.CreateSink(0);
+        using IOneWayBindableValue<int> value = sourceCellSink.ToOneWayImpl(scheduler: scheduler);
+        int raised = 0;
+        PropertyChangedEventHandler handler = (_, _) => raised++;
+
+        value.PropertyChanged += handler;
+
+        await Assert.That(scheduler.RunAll()).IsEqualTo(1);
+
+        value.PropertyChanged -= handler;
+        value.PropertyChanged += handler;
+
+        await Assert.That(scheduler.Count).IsEqualTo(1).Because("the detach posts the batch, and the attach joins it");
+        await Assert.That(scheduler.RunAll()).IsEqualTo(1);
+        await Assert.That(raised).IsEqualTo(0);
+
+        sourceCellSink.Send(3);
+
+        await Assert.That(scheduler.RunAll()).IsEqualTo(1).Because("the value is still linked");
+        await Assert.That(raised).IsEqualTo(1);
+        await Assert.That(value.Value).IsEqualTo(3);
     }
 }
