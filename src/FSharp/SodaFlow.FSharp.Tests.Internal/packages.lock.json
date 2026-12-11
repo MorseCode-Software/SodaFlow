@@ -304,6 +304,7 @@
       "sodaflow.fsharp.tests.assertions": {
         "type": "Project",
         "dependencies": {
+          "System.Text.Json": "[10.0.16, )",
           "TUnit.Assertions": "[1.66.27, )"
         }
       }
@@ -675,6 +676,7 @@
       "sodaflow.fsharp.tests.assertions": {
         "type": "Project",
         "dependencies": {
+          "System.Text.Json": "[10.0.16, )",
           "TUnit.Assertions": "[1.66.27, )"
         }
       }

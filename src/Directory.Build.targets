@@ -71,29 +71,37 @@
     </Target>
 
     <!--
-        System.Text.Json 10.0.16 for each project that references TUnit, on each target framework
-        whose graph has the package. 10.0.0 to 10.0.15 have a known high severity vulnerability,
-        GHSA-jhxf-6qff-p2jg (CVE-2026-128145). NuGetAudit reports it as NU1903, and a restore that
-        treats warnings as errors fails on it.
+        System.Text.Json 10.0.16 for each project whose graph has the package, on each target
+        framework that does not have it in the shared framework. 10.0.0 to 10.0.15 have a known high
+        severity vulnerability, GHSA-jhxf-6qff-p2jg (CVE-2026-128145). NuGetAudit reports it as
+        NU1903, and a restore that treats warnings as errors fails on it.
 
-        No project here asks for the package. TUnit brings in Microsoft.Testing.Extensions.CodeCoverage,
-        and that package, and Microsoft.Extensions.DependencyModel under it, ask for 10.0.10. On
-        2026-12-10 no release fixed the dependency upstream: CodeCoverage 18.12.0, the newest, still
-        asks for 10.0.10, and so does TUnit 1.91.0 through it. A direct reference is the version that
-        NuGet takes, thus this reference lifts the whole graph to the patched version. Remove it when
-        the TUnit version here brings in 10.0.16 or later by itself; the lock files then show no
-        change.
+        No project here asks for the package. Three packages bring it in:
+
+        - TUnit, through Microsoft.Testing.Extensions.CodeCoverage and
+          Microsoft.Extensions.DependencyModel, at 10.0.10.
+        - TUnit.Assertions, at 9.0.0. SodaFlow.FSharp.Tests.Assertions references it without TUnit.
+        - BenchmarkDotNet, through Microsoft.Diagnostics.Tracing.TraceEvent, at 8.0.5.
+
+        On 2026-12-10 no release fixed the first upstream: CodeCoverage 18.12.0, the newest, still
+        asks for 10.0.10, and so does TUnit 1.91.0 through it. The advisory names neither 8.0.5 nor
+        9.0.0, but those projects take 10.0.16 too. Thus, each project here has one version of the
+        package, and a later advisory on the 8.0 or 9.0 line needs no change of its own.
+
+        A direct reference is the version that NuGet takes, thus this reference lifts the whole graph.
+        Remove it when none of the three brings in an older version by itself; the lock files then
+        show no change.
 
         Not on net10.0. The package is pruned there, because the shared framework holds the assembly,
         and the lock files for net10.0 name no System.Text.Json. On that framework, the patch comes
-        with the runtime. Not in a project without TUnit either. Of those, the benchmarks take 8.0.5
-        and SodaFlow.FSharp.Tests.Assertions takes 9.0.0, and the advisory names neither version.
+        with the runtime. Not in a project without one of the three either. No other project has the
+        package in its graph, and a shipping library must not depend on it.
 
         Here and not in Directory.Build.props, because the condition reads the PackageReference
         items of the project, and those exist only after the project file. Restore reads this file
         as well, so the lock files carry the reference.
     -->
-    <ItemGroup Condition="'@(PackageReference->WithMetadataValue('Identity', 'TUnit'))' != '' and '$(TargetFramework)' != '' and !$([MSBuild]::IsTargetFrameworkCompatible('$(TargetFramework)', 'net10.0'))">
+    <ItemGroup Condition="'@(PackageReference->WithMetadataValue('Identity', 'TUnit'))@(PackageReference->WithMetadataValue('Identity', 'TUnit.Assertions'))@(PackageReference->WithMetadataValue('Identity', 'BenchmarkDotNet'))' != '' and '$(TargetFramework)' != '' and !$([MSBuild]::IsTargetFrameworkCompatible('$(TargetFramework)', 'net10.0'))">
         <PackageReference Include="System.Text.Json" Version="10.0.16"/>
     </ItemGroup>
 
