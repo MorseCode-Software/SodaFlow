@@ -106,13 +106,14 @@ internal static class BehaviorExtensionMethodsInternal
         }
 
         // The transaction that made the switch failed before its first selection ran. The output
-        // links before that selection, and it fires only through a selection. Thus, the output is
-        // linked here, and the switch has no selection. Each check keeps this step correct if a
-        // different path gets here. An output with no link selects when it links again. See
-        // IDemandOwner.Relinking. A switch with a selection keeps it, because a second selection
-        // gives an equal stream. BehaviorSwitch has the same two checks. Where the outer behavior
-        // reads a loop that the failed body did not define, the outer behavior has no value. The
-        // switch then stays with no selection. See SwitchFailure.SampleOuter.
+        // links before that selection, and it fires only through a selection. Thus, the output has
+        // its link here, and the switch has no selection. No path gets here with a selection or
+        // with no link. Each check keeps this step correct if a different path gets here. An output
+        // with no link selects when it links again. See IDemandOwner.Relinking. A switch with a
+        // selection keeps it, because a second selection gives an equal stream. BehaviorSwitch has
+        // the same two checks. Where the outer behavior reads a loop that the failed body did not
+        // define, the outer behavior has no value. The switch then stays with no selection. See
+        // SwitchFailure.SampleOuter.
         void IAfterFailure.AfterFailure(TransactionInternal trans)
         {
             if (this.Current.HasListener || this.@out.Node is DemandStreamNode<T> { IsUnlinked: true })
