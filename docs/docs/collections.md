@@ -449,6 +449,54 @@ empties `Items` after the failure, and there a transaction on another thread can
 F# has `map`, `mapRetaining`, which takes the bound, and `mapWith`, which takes the bound and the
 eviction callback.
 
+### Events from the rows
+
+A row often owns a stream of its own, such as the deposits a row's buttons send, and the screen
+wants one stream of all of them. `MergeStreams` gives it:
+
+```csharp
+Stream<Deposit> deposits = rows.MergeStreams(static row => row.DepositsStream);
+```
+
+It gives what the switch of a merge gives,
+`rows.Items.Map(items => items.Select(row => row.DepositsStream).OrElse()).SwitchS()`, at a lower
+cost. That switch builds a new merge for each new list, one link per row, and drops every link of
+the old one, so a page of a thousand rows pays a thousand links when one row comes or one row moves.
+`MergeStreams` keeps the link of each stream that stays, gives it its new position, and links only
+the streams that came. The timing is the switch's: a new list takes effect when its transaction
+commits, so a row that leaves still gives its firing of that transaction and a row that arrives
+gives none. When two rows fire in one transaction, the row earlier in the list wins, as with
+`OrElse`. The selector runs for each row of each new list, inside that transaction, so give it the
+stream the row already holds rather than building one there. It also runs for each row each time
+the merge links again after it had no listener, and a throw there comes out of the `Listen` call.
+
+Measured on .NET 10: a page of rows sorted by score, each row with a stream sink of its own. The
+figures are the bytes allocated per operation beyond what a listener of the list of rows alone
+allocates:
+
+| Rows | Build and first listen, merge / switch | One row leaves or comes, merge / switch | One row moves, merge / switch |
+| ---: | -------------------------------------: | --------------------------------------: | ----------------------------: |
+|   10 |                        3.4 KB / 4.4 KB |                      116 bytes / 4.0 KB |      about 120 bytes / 4.2 KB |
+|  100 |                      31.4 KB / 30.8 KB |                        0.8 KB / 38.5 KB |     about 120 bytes / 39.0 KB |
+| 1000 |                        308 KB / 277 KB |                         8.0 KB / 294 KB |      about 120 bytes / 294 KB |
+
+A move costs the merge about 120 bytes at each size. That is less than the listener of the list
+itself allocates for the change, so the table gives the merge's own figure there. These are the
+steady figures. The first change of the list after the build costs more, because the collections of
+the merge grow to their size: 384 bytes, 3.0 KB, and 24.6 KB for a row that leaves, and 192 bytes,
+2.1 KB, and 16.5 KB for a row that moves, at ten, a hundred, and a thousand rows. That is about
+three times the steady figure at a thousand rows.
+
+What is left of the cost of a row that leaves or comes is one array of the roots of the rows'
+streams, which keep the merge's listeners alive. The merge builds that array again when a root comes
+or goes. Rows whose streams come from one shared root share it, and the array then does not change.
+
+Right after the build, a live merge holds about 85 bytes a row more than the switch does, for the
+table that keeps each link and its position. After one row has left and come back, the switch holds
+about 240 bytes a row more than the merge.
+
+F# has `mergeStreams`.
+
 ### Paging, and why there is no `Skip`
 
 `Slice(offset, limit)` is the window `Take` is a special case of — a take being a slice whose

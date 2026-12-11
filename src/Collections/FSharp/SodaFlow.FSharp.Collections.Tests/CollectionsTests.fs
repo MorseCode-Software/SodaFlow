@@ -541,6 +541,62 @@ type ``Collections Tests``() =
         }
 
     [<Test>]
+    member _.``mergeStreams follows the stream of each object and gives what a switch of a merge gives``() =
+        task {
+            let edits = sinkS<CollectionEdit<int, ItemIdentity, ItemState>> ()
+            let sinks = Dictionary<int, StreamSink<string>>()
+
+            let sinkFor key =
+                match sinks.TryGetValue key with
+                | true, sink -> sink
+                | _ ->
+                    let sink = sinkS<string> ()
+                    sinks.Add(key, sink)
+                    sink
+
+            let mapped =
+                create keyOf [ item 1 "one" 10; item 2 "two" 20; item 3 "three" 30 ] [ edits ]
+                |> map (fun key -> (key, sinkFor key))
+
+            let selector (_: int, sink: StreamSink<string>) : Stream<string> = sink
+
+            let merged = ResizeArray<string>()
+            let switched = ResizeArray<string>()
+            use _ = mapped |> mergeStreams selector |> listenS merged.Add
+
+            use _ =
+                mapped.Items
+                |> mapC (Seq.map selector >> orElseAllS)
+                |> Cell.switchS
+                |> listenS switched.Add
+
+            sinkFor 2 |> sendS "two"
+
+            // The row earlier in the list wins a transaction.
+            runT (fun () ->
+                sinkFor 3 |> sendS "three"
+                sinkFor 1 |> sendS "one")
+
+            // The row that leaves gives its firing of the transaction, and the row that comes gives
+            // none.
+            runT (fun () ->
+                edits |> sendS (removeEdit [ 1 ])
+                sinkFor 1 |> sendS "one as it leaves")
+
+            runT (fun () ->
+                edits |> sendS (addEdit [ item 4 "four" 40 ])
+                sinkFor 4 |> sendS "four as it comes")
+
+            sinkFor 1 |> sendS "one after it left"
+            sinkFor 4 |> sendS "four"
+
+            do! Expect.Sequence([ "two"; "one"; "one as it leaves"; "four" ], merged)
+            do! Expect.Sequence(switched, merged)
+
+            (mapped :> IDisposable).Dispose()
+        }
+
+    [<Test>]
     member _.``mapRetaining keeps the object of a key that left and comes back``() =
         task {
             let limit = sinkC 2

@@ -37,6 +37,7 @@ measures a `ReactiveCollection` against the shapes people reach for instead.
 | `KeyedCollectionAggregateBenchmarks` | A total over the whole collection folded from the change stream, against one read again from the store. |
 | `PerKeyEditBenchmarks` | One edit of one key in ten thousand items, against the number of per-key cells on the collection or on a view: a hundred, a thousand, or ten thousand. The opening of the page quotes it. Before each collection kept an index from key to cell, each bound row filtered every change, and the same edit took 7.2 µs, 61 µs, and 0.75 to 0.79 ms. |
 | `KeyedCollectionScaleBenchmarks` | One question, what a selective filter costs per edit, up to a million items. |
+| `MergeStreamsBenchmarks` | `MappedItems.MergeStreams` against the switch of a merge of the rows' streams: the build, a row that leaves or comes, a row that moves, and a firing, at ten, a hundred, and a thousand rows. The figures in `docs/docs/collections.md` are from one BenchmarkDotNet run on .NET 10: each arm's allocation minus that of the arm `None`, a listener of the list of rows alone. The merge's move is measured apart, with a listener of the list in both arms, because `None` allocates more for a change than the merge does and the difference reads about -104 bytes. The switch's figures depend on the runtime settings: at a thousand rows, a row that leaves or comes reads 294 KB with the defaults and 372 to 377 KB with TieredPGO and concurrent collection off. |
 
 Run them all with:
 

@@ -58,6 +58,7 @@
         <Compile Include="KeyOrder.cs"/>
         <Compile Include="StateMap.cs"/>
         <Compile Include="MappedItems.cs"/>
+        <Compile Include="MergedItemStreams.cs"/>
         <Compile Include="OrderedKeys.cs"/>
         <Compile Include="ProjectedCellCache.cs"/>
         <Compile Include="ReactiveCollection.cs"/>

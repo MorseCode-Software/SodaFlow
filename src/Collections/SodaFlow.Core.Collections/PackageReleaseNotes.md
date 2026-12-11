@@ -1,6 +1,17 @@
 3.1.0
 
-Requires SodaFlow.Core 6.x, as 3.0.0 did.
+Requires SodaFlow.Core 6.1.0, which ships in the same release.
+
+MappedItems<TResult>.MergeStreams(selector) merges one stream from each projected object into one stream. It gives what
+Items.Map(items => items.Select(selector).OrElse()).SwitchS() gives: a new list takes effect at the commit of its
+transaction, and the stream of the object earlier in the list wins a transaction in which two fire. That switch builds a
+new merge, one link per object, at each new list. MergeStreams keeps the link of each stream that stays and links only
+the streams that came. In a page of a thousand rows, one row that comes or leaves allocates about 8 KB in place of 294
+KB, and one row that moves allocates about 120 bytes in place of 294 KB. The first change after the build costs about
+three times the steady figure. The build costs about the same; at a thousand rows, about a tenth more. Right after it, a
+live merge holds about 85 bytes a row more than the switch; after a row leaves and comes back, the switch holds about
+240 bytes a row more. docs/collections.md has the figures. A merge that a failed transaction built selects its first
+list after the failure, as SwitchS does from SodaFlow.Core 6.1.0.
 
 ItemChange.IsReset is public. It tells a fold written by hand over ItemChangesStream that the change rebuilt the stage.
 The fold then reads each key of NewStates, and not only Added and Removed. A reset puts a key in Added only when the

@@ -1226,6 +1226,36 @@ let mapRetaining
     CollectionViewUtility.MapImpl(collection, Func<_, _> project, retainedBeyondTheView, null)
 
 /// <summary>
+///     Merges one stream from each projected object into one stream.
+/// </summary>
+/// <remarks>
+///     <para>
+///         This gives what a switch of a merge gives:
+///         <c>mapped.Items |> Cell.map (Seq.map selector >> Stream.orElseAll) |> Cell.switchS</c>,
+///         at a lower cost. That switch builds a new merge at each new list, with one link for each
+///         object. Here, a new list links only each stream that is new and removes only each stream
+///         that left. A stream that stays keeps its link.
+///     </para>
+///     <para>
+///         A new list takes effect at the commit of its transaction, as in the switch. Thus, an
+///         object that left gives its firing of that transaction, and an object that came gives
+///         none. Where two streams fire in one transaction, the stream of the object earlier in the
+///         list wins. Two objects that give the same stream give it one time, at the position of the
+///         first.
+///     </para>
+///     <para>
+///         <c>selector</c> runs for each object of each new list, in the transaction of that list.
+///         Thus, give the stream that the object holds, and do not build a stream in it. A throw
+///         fails that transaction, and the merge keeps the list from before.
+///     </para>
+/// </remarks>
+/// <param name="selector">Gives the stream of one object.</param>
+/// <param name="mapped">The projected objects, from <c>map</c> or <c>mapWith</c>.</param>
+/// <returns>The first firing of each transaction, from the earliest object that fires.</returns>
+let mergeStreams (selector: 'TResult -> Stream<'TEvent>) (mapped: MappedItems<'TResult>) =
+    mapped.MergeStreams(Func<_, _> selector)
+
+/// <summary>
 ///     Folds each item into one cell, and keeps that cell current as the collection changes.
 /// </summary>
 /// <remarks>
