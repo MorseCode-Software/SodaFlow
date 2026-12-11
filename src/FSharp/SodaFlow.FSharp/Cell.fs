@@ -469,6 +469,14 @@ let liftAll f (cells: seq<'Cell>) =
 /// </summary>
 /// <param name="cell">The cell holding a behavior.</param>
 /// <returns>A behavior whose value is the current value of the currently held behavior.</returns>
+/// <remarks>
+///     If the transaction that makes this switch fails, the switch selects from the committed value
+///     of <paramref name="cell" /> before a different transaction runs. Thus, the switch follows
+///     that selection in the next transaction. If that selection throws, its exception comes after
+///     the exception that failed the transaction, in one AggregateException. If
+///     <paramref name="cell" /> reads a loop that the failed transaction did not define, the switch
+///     has no selection.
+/// </remarks>
 [<MethodImpl(MethodImplOptions.NoInlining)>]
 let switchB (cell: Cell<'a>) : Behavior<'b> =
     BehaviorExtensionMethodsInternal.SwitchBImpl<'b, 'a> cell
@@ -481,6 +489,14 @@ let switchB (cell: Cell<'a>) : Behavior<'b> =
 /// <remarks>
 ///     This is how a graph changes its shape at run time. The external cell selects the internal
 ///     cell to follow.
+///     <para>
+///         If the transaction that makes this switch fails, the switch selects from the committed
+///         value of <paramref name="cell" /> before a different transaction runs. Thus, the switch
+///         follows that selection in the next transaction. If that selection throws, its exception
+///         comes after the exception that failed the transaction, in one AggregateException. If
+///         <paramref name="cell" /> reads a loop that the failed transaction did not define, the
+///         switch has no selection.
+///     </para>
 /// </remarks>
 [<MethodImpl(MethodImplOptions.NoInlining)>]
 let switchC (cell: Cell<'a>) : Cell<'b> =
@@ -494,6 +510,14 @@ let switchC (cell: Cell<'a>) : Cell<'b> =
 /// <remarks>
 ///     In the transaction where the cell changes, the result takes the firing from the stream at
 ///     the start of that transaction. It does not use the firing from the new stream.
+///     <para>
+///         If the transaction that makes this switch fails, the switch selects from the committed
+///         value of <paramref name="cell" /> before a different transaction runs. Thus, the switch
+///         follows that selection in the next transaction. If that selection throws, its exception
+///         comes after the exception that failed the transaction, in one AggregateException. If
+///         <paramref name="cell" /> reads a loop that the failed transaction did not define, the
+///         switch has no selection.
+///     </para>
 /// </remarks>
 [<MethodImpl(MethodImplOptions.NoInlining)>]
 let switchS (cell: Cell<'a>) : Stream<'b> =

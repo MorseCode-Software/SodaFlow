@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Runtime.CompilerServices;
 
 namespace SodaFlow;
 
@@ -8,48 +9,35 @@ namespace SodaFlow;
 // select in the transaction that the failure opens. See TransactionInternal.AfterFailureImpl.
 internal static class SwitchFailure
 {
-    // True while this thread samples an outer behavior for a selection after a failure.
-    [ThreadStatic] private static bool sampling;
-
-    // The exception from a loop with no definition, in the sample above.
-    [ThreadStatic] private static Exception? loopNotDefined;
+    // Each exception that a loop with no definition threw. The table uses only the key, and each
+    // value is null. The table holds each key weakly, thus it keeps no exception alive. It is safe
+    // for each thread.
+    private static readonly ConditionalWeakTable<InvalidOperationException, object?> LoopsNotDefined = new();
 
     // Samples the outer behavior of a switch for the selection after a failure. Answers no value
     // where the sample reads a loop that has no definition. The failed body did not define that
     // loop, and no later code can define it. Thus, the outer behavior has no value, and the switch
     // stays with no selection. Each other throw goes to the caller, after the exception that failed
-    // the transaction. The test is on the instance that the loop threw. Thus, an
+    // the transaction. The test is on the instance that a loop threw. Thus, an
     // InvalidOperationException from different code goes to the caller.
     internal static MaybeInternal<T> SampleOuter<T>(Behavior<T> outer)
     {
-        bool outerSampling = sampling;
-        sampling = true;
-
         try
         {
             return MaybeInternal<T>.Some(outer.SampleNoTransaction());
         }
-        catch (InvalidOperationException e) when (ReferenceEquals(objA: e, objB: loopNotDefined))
+        catch (InvalidOperationException e) when (LoopsNotDefined.TryGetValue(key: e, value: out _))
         {
             return MaybeInternal<T>.None;
-        }
-        finally
-        {
-            sampling = outerSampling;
-            loopNotDefined = null;
         }
     }
 
     // The exception for a sample of a loop that has no definition. The type and the message are the
-    // same in each condition. In the sample above, this records the instance.
+    // same in each condition. The table above records the instance.
     internal static InvalidOperationException LoopNotDefined(string message)
     {
         InvalidOperationException exception = new(message);
-
-        if (sampling)
-        {
-            loopNotDefined = exception;
-        }
+        LoopsNotDefined.Add(key: exception, value: null);
 
         return exception;
     }
