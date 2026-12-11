@@ -10,6 +10,15 @@ allocated about 288 bytes. Accum, and a Calm of a cell sink, keep it too. A cell
 from Map, Filter, OrElse, or Snapshot, is not changed in this way, because its coalesce runs only while something
 listens.
 
+Changed: when a failed transaction built a SwitchS, SwitchB, or SwitchC, and the late first selection of that switch
+also throws, the caller now gets an AggregateException that holds the exception that failed the transaction first and
+the exception of the selection after it. Before, such a switch did not select at all, and the caller got only the
+exception that failed the transaction. This comes from the fix below.
+
+Fixed: a SwitchS, SwitchB, or SwitchC that a transaction built did not follow its first inner stream or behavior when
+that transaction failed, so a later firing of that stream, or a change of that behavior, never reached it. Now such a
+switch selects from the current value of its outer behavior, and follows that selection from the next transaction.
+
 Fixed: a link that throws DependencyCycleException stayed in the graph, so the cycle it would make was live. A switch
 that selected a stream or a cell from its own output, or a loop that read itself with no hold, threw as it must, but one
 later send then went around the cycle and gave thousands of values. The rank walk also raised the nodes on the path of
