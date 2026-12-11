@@ -20,5 +20,13 @@ public static class LazySample
     ///     it must not send into the graph.
     /// </param>
     /// <returns>The lazy sample.</returns>
-    public static LazySample<T> Defer<T>(Func<T> f) => LazySampleInternal.DeferImpl(f);
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="f" /> is null.
+    /// </exception>
+    public static LazySample<T> Defer<T>(Func<T> f)
+    {
+        ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
+
+        return LazySampleInternal.DeferImpl(f);
+    }
 }
