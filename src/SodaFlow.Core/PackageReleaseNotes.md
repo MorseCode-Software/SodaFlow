@@ -18,6 +18,15 @@ runs as before, and each transaction runs its actions in the same sequence as be
 10,000 bound values in one transaction, the large object heap that the build allocates falls from about 3.5 MB to
 0.8 MB, and the build takes about 20% less time. What stays on the large object heap comes from other code.
 
+Changed: when a failed transaction built a SwitchS, SwitchB, or SwitchC, and the late first selection of that switch
+also throws, the caller now gets an AggregateException that holds the exception that failed the transaction first and
+the exception of the selection after it. Before, such a switch did not select at all, and the caller got only the
+exception that failed the transaction. This comes from the fix below.
+
+Fixed: a SwitchS, SwitchB, or SwitchC that a transaction built did not follow its first inner stream or behavior when
+that transaction failed, so a later firing of that stream, or a change of that behavior, never reached it. Now such a
+switch selects from the current value of its outer behavior, and follows that selection from the next transaction.
+
 6.0.0
 
 Upgrading from an earlier major version: https://morsecode-software.github.io/SodaFlow/docs/upgrading.html lists each
