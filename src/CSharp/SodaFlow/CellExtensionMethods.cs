@@ -24,6 +24,9 @@ public static class CellExtensionMethods
     /// <typeparam name="T">The type of the cell.</typeparam>
     /// <param name="cell">The cell.</param>
     /// <returns>The current value of the cell.</returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="cell" /> is null.
+    /// </exception>
     /// <remarks>
     ///     <para>
     ///         The functions that the primitives give to a stream can call this
@@ -54,7 +57,12 @@ public static class CellExtensionMethods
     ///         between the two.
     ///     </para>
     /// </remarks>
-    public static T Sample<T>(this Cell<T> cell) => cell.SampleImpl();
+    public static T Sample<T>(this Cell<T> cell)
+    {
+        ThrowHelper.ThrowIfNull(argument: cell, paramName: nameof(cell));
+
+        return cell.SampleImpl();
+    }
 
     /// <summary>
     ///     Sample the current value of the cell lazily.
@@ -65,6 +73,9 @@ public static class CellExtensionMethods
     ///     A lazy sample of the current value of the cell. Only SodaFlow reads it,
     ///     at the end of the transaction, and a transaction that fails forgets it.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="cell" /> is null.
+    /// </exception>
     /// <remarks>
     ///     This is a variant of <see cref="Sample{T}" /> that works with a
     ///     <see cref="LoopedCell{T}" /> before its loop closes. Use it in code that
@@ -72,7 +83,12 @@ public static class CellExtensionMethods
     ///     <see
     ///         cref="StreamExtensionMethods.HoldLazy{T}(Stream{T}, LazySample{T})" />.
     /// </remarks>
-    public static LazySample<T> SampleLazy<T>(this Cell<T> cell) => cell.SampleLazyImpl();
+    public static LazySample<T> SampleLazy<T>(this Cell<T> cell)
+    {
+        ThrowHelper.ThrowIfNull(argument: cell, paramName: nameof(cell));
+
+        return cell.SampleLazyImpl();
+    }
 
     /// <summary>
     ///     Gets the stream of discrete updates to this cell.
@@ -82,7 +98,15 @@ public static class CellExtensionMethods
     /// <returns>
     ///     The stream of discrete updates to this cell.
     /// </returns>
-    public static Stream<T> Updates<T>(this Cell<T> cell) => cell.UpdatesImpl;
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="cell" /> is null.
+    /// </exception>
+    public static Stream<T> Updates<T>(this Cell<T> cell)
+    {
+        ThrowHelper.ThrowIfNull(argument: cell, paramName: nameof(cell));
+
+        return cell.UpdatesImpl;
+    }
 
     /// <summary>
     ///     Gets the stream of values of this cell.
@@ -92,6 +116,9 @@ public static class CellExtensionMethods
     /// <returns>
     ///     The stream of values of this cell.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="cell" /> is null.
+    /// </exception>
     /// <remarks>
     ///     This stream is the same as the stream from
     ///     <see cref="Updates{T}(Cell{T})" />, but it also fires during the
@@ -99,7 +126,12 @@ public static class CellExtensionMethods
     ///     To see the first value, call this method and listen to its stream in the
     ///     same explicit transaction.
     /// </remarks>
-    public static Stream<T> Values<T>(this Cell<T> cell) => cell.ValuesImpl;
+    public static Stream<T> Values<T>(this Cell<T> cell)
+    {
+        ThrowHelper.ThrowIfNull(argument: cell, paramName: nameof(cell));
+
+        return cell.ValuesImpl;
+    }
 
     /// <summary>
     ///     Return a reference to this <see cref="Cell{T}" /> as a
@@ -111,7 +143,15 @@ public static class CellExtensionMethods
     ///     A reference to this <see cref="Cell{T}" /> as a
     ///     <see cref="Behavior{T}" />.
     /// </returns>
-    public static Behavior<T> AsBehavior<T>(this Cell<T> cell) => cell;
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="cell" /> is null.
+    /// </exception>
+    public static Behavior<T> AsBehavior<T>(this Cell<T> cell)
+    {
+        ThrowHelper.ThrowIfNull(argument: cell, paramName: nameof(cell));
+
+        return cell;
+    }
 
     /// <summary>
     ///     Return a reference to this <see cref="Cell{T}" /> as a
@@ -120,13 +160,21 @@ public static class CellExtensionMethods
     /// <typeparam name="T">The type of the cell.</typeparam>
     /// <param name="cell">The cell.</param>
     /// <returns>This cell.</returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="cell" /> is null.
+    /// </exception>
     /// <remarks>
     ///     This does nothing at run time. In a loop block, it marks a value that comes
     ///     from the placeholder as one that no callee reads before the loop closes.
     ///     Write it at the argument that the promise is about. A static analyzer reads
     ///     the mark, and the compiler does not.
     /// </remarks>
-    public static Cell<T> AsCell<T>(this Cell<T> cell) => cell;
+    public static Cell<T> AsCell<T>(this Cell<T> cell)
+    {
+        ThrowHelper.ThrowIfNull(argument: cell, paramName: nameof(cell));
+
+        return cell;
+    }
 
     /// <summary>
     ///     Listen to the value of this cell. The handler runs one time with the current
@@ -144,6 +192,9 @@ public static class CellExtensionMethods
     ///     An <see cref="IListener" />. Keep it for as long as the handler must run.
     ///     A call to its <see cref="IDisposable.Dispose" /> stops the listener.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="cell" /> or <paramref name="handler" /> is null.
+    /// </exception>
     /// <remarks>
     ///     <para>
     ///         Make no assumption about the thread that calls the handler, and the
@@ -161,7 +212,13 @@ public static class CellExtensionMethods
     ///         handler then stops with no message when a GC collects the listener.
     ///     </para>
     /// </remarks>
-    public static IListener Listen<T>(this Cell<T> cell, Action<T> handler) => cell.ListenImpl(handler);
+    public static IListener Listen<T>(this Cell<T> cell, Action<T> handler)
+    {
+        ThrowHelper.ThrowIfNull(argument: cell, paramName: nameof(cell));
+        ThrowHelper.ThrowIfNull(argument: handler, paramName: nameof(handler));
+
+        return cell.ListenImpl(handler);
+    }
 
     /// <summary>
     ///     Listens to a cell, and gives the current value and each update to the
@@ -232,13 +289,22 @@ public static class CellExtensionMethods
     ///     A cell which fires values transformed by <paramref name="f" /> for each
     ///     value fired by this cell.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="cell" /> or <paramref name="f" /> is null.
+    /// </exception>
     /// <remarks>
     ///     When nothing listens to the result, the function runs only when a read
     ///     or a listen needs the value. Thus, a throw from the function comes from
     ///     that read or that listen, and the send that changed the input commits.
     ///     Give the function a result for each input.
     /// </remarks>
-    public static Cell<TResult> Map<T, TResult>(this Cell<T> cell, Func<T, TResult> f) => cell.MapImpl(f);
+    public static Cell<TResult> Map<T, TResult>(this Cell<T> cell, Func<T, TResult> f)
+    {
+        ThrowHelper.ThrowIfNull(argument: cell, paramName: nameof(cell));
+        ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
+
+        return cell.MapImpl(f);
+    }
 
     /// <summary>
     ///     Lift a binary function into cells, so the returned cell always reflects the
@@ -254,14 +320,24 @@ public static class CellExtensionMethods
     ///     A cell containing values resulting from the binary function applied to the
     ///     input cells' values.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="cell" />, <paramref name="cell2" />, or
+    ///     <paramref name="f" /> is null.
+    /// </exception>
     /// <remarks>
     ///     When nothing listens to the result, the function runs only when a read
     ///     or a listen needs the value. Thus, a throw from the function comes from
     ///     that read or that listen, and the send that changed the input commits.
     ///     Give the function a result for each input.
     /// </remarks>
-    public static Cell<TResult> Lift<T, T2, TResult>(this Cell<T> cell, Cell<T2> cell2, Func<T, T2, TResult> f) =>
-        cell.LiftImpl(b2: cell2, f: f);
+    public static Cell<TResult> Lift<T, T2, TResult>(this Cell<T> cell, Cell<T2> cell2, Func<T, T2, TResult> f)
+    {
+        ThrowHelper.ThrowIfNull(argument: cell, paramName: nameof(cell));
+        ThrowHelper.ThrowIfNull(argument: cell2, paramName: nameof(cell2));
+        ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
+
+        return cell.LiftImpl(b2: cell2, f: f);
+    }
 
     /// <summary>
     ///     Lift a ternary function into cells, so the returned cell always reflects
@@ -279,6 +355,10 @@ public static class CellExtensionMethods
     ///     A cell containing values resulting from the ternary function applied to the
     ///     input cells' values.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="cell" />, <paramref name="cell2" />,
+    ///     <paramref name="cell3" />, or <paramref name="f" /> is null.
+    /// </exception>
     /// <remarks>
     ///     When nothing listens to the result, the function runs only when a read
     ///     or a listen needs the value. Thus, a throw from the function comes from
@@ -289,8 +369,15 @@ public static class CellExtensionMethods
         this Cell<T> cell,
         Cell<T2> cell2,
         Cell<T3> cell3,
-        Func<T, T2, T3, TResult> f) =>
-        cell.LiftImpl(b2: cell2, b3: cell3, f: f);
+        Func<T, T2, T3, TResult> f)
+    {
+        ThrowHelper.ThrowIfNull(argument: cell, paramName: nameof(cell));
+        ThrowHelper.ThrowIfNull(argument: cell2, paramName: nameof(cell2));
+        ThrowHelper.ThrowIfNull(argument: cell3, paramName: nameof(cell3));
+        ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
+
+        return cell.LiftImpl(b2: cell2, b3: cell3, f: f);
+    }
 
     /// <summary>
     ///     Lift a quaternary function into cells, so the returned cell always reflects
@@ -310,6 +397,11 @@ public static class CellExtensionMethods
     ///     A cell containing values resulting from the quaternary function applied to
     ///     the input cells' values.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="cell" />, <paramref name="cell2" />,
+    ///     <paramref name="cell3" />, <paramref name="cell4" />, or
+    ///     <paramref name="f" /> is null.
+    /// </exception>
     /// <remarks>
     ///     When nothing listens to the result, the function runs only when a read
     ///     or a listen needs the value. Thus, a throw from the function comes from
@@ -321,8 +413,16 @@ public static class CellExtensionMethods
         Cell<T2> cell2,
         Cell<T3> cell3,
         Cell<T4> cell4,
-        Func<T, T2, T3, T4, TResult> f) =>
-        cell.LiftImpl(b2: cell2, b3: cell3, b4: cell4, f: f);
+        Func<T, T2, T3, T4, TResult> f)
+    {
+        ThrowHelper.ThrowIfNull(argument: cell, paramName: nameof(cell));
+        ThrowHelper.ThrowIfNull(argument: cell2, paramName: nameof(cell2));
+        ThrowHelper.ThrowIfNull(argument: cell3, paramName: nameof(cell3));
+        ThrowHelper.ThrowIfNull(argument: cell4, paramName: nameof(cell4));
+        ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
+
+        return cell.LiftImpl(b2: cell2, b3: cell3, b4: cell4, f: f);
+    }
 
     /// <summary>
     ///     Lift a 5-argument function into cells, so the returned cell always reflects
@@ -344,6 +444,11 @@ public static class CellExtensionMethods
     ///     A cell containing values resulting from the 5-argument function applied to
     ///     the input cells' values.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="cell" />, <paramref name="cell2" />,
+    ///     <paramref name="cell3" />, <paramref name="cell4" />,
+    ///     <paramref name="cell5" />, or <paramref name="f" /> is null.
+    /// </exception>
     /// <remarks>
     ///     When nothing listens to the result, the function runs only when a read
     ///     or a listen needs the value. Thus, a throw from the function comes from
@@ -356,8 +461,17 @@ public static class CellExtensionMethods
         Cell<T3> cell3,
         Cell<T4> cell4,
         Cell<T5> cell5,
-        Func<T, T2, T3, T4, T5, TResult> f) =>
-        cell.LiftImpl(b2: cell2, b3: cell3, b4: cell4, b5: cell5, f: f);
+        Func<T, T2, T3, T4, T5, TResult> f)
+    {
+        ThrowHelper.ThrowIfNull(argument: cell, paramName: nameof(cell));
+        ThrowHelper.ThrowIfNull(argument: cell2, paramName: nameof(cell2));
+        ThrowHelper.ThrowIfNull(argument: cell3, paramName: nameof(cell3));
+        ThrowHelper.ThrowIfNull(argument: cell4, paramName: nameof(cell4));
+        ThrowHelper.ThrowIfNull(argument: cell5, paramName: nameof(cell5));
+        ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
+
+        return cell.LiftImpl(b2: cell2, b3: cell3, b4: cell4, b5: cell5, f: f);
+    }
 
     /// <summary>
     ///     Lift a 6-argument function into cells, so the returned cell always reflects
@@ -381,6 +495,12 @@ public static class CellExtensionMethods
     ///     A cell containing values resulting from the 6-argument function applied to
     ///     the input cells' values.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="cell" />, <paramref name="cell2" />,
+    ///     <paramref name="cell3" />, <paramref name="cell4" />,
+    ///     <paramref name="cell5" />, <paramref name="cell6" />, or
+    ///     <paramref name="f" /> is null.
+    /// </exception>
     /// <remarks>
     ///     When nothing listens to the result, the function runs only when a read
     ///     or a listen needs the value. Thus, a throw from the function comes from
@@ -394,8 +514,18 @@ public static class CellExtensionMethods
         Cell<T4> cell4,
         Cell<T5> cell5,
         Cell<T6> cell6,
-        Func<T, T2, T3, T4, T5, T6, TResult> f) =>
-        cell.LiftImpl(b2: cell2, b3: cell3, b4: cell4, b5: cell5, b6: cell6, f: f);
+        Func<T, T2, T3, T4, T5, T6, TResult> f)
+    {
+        ThrowHelper.ThrowIfNull(argument: cell, paramName: nameof(cell));
+        ThrowHelper.ThrowIfNull(argument: cell2, paramName: nameof(cell2));
+        ThrowHelper.ThrowIfNull(argument: cell3, paramName: nameof(cell3));
+        ThrowHelper.ThrowIfNull(argument: cell4, paramName: nameof(cell4));
+        ThrowHelper.ThrowIfNull(argument: cell5, paramName: nameof(cell5));
+        ThrowHelper.ThrowIfNull(argument: cell6, paramName: nameof(cell6));
+        ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
+
+        return cell.LiftImpl(b2: cell2, b3: cell3, b4: cell4, b5: cell5, b6: cell6, f: f);
+    }
 
     /// <summary>
     ///     Lifts a function of seven arguments into cells. The cell from this call
@@ -424,6 +554,12 @@ public static class CellExtensionMethods
     ///     A cell with the value of <paramref name="f" /> on the values of the input
     ///     cells.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="cell" />, <paramref name="cell2" />,
+    ///     <paramref name="cell3" />, <paramref name="cell4" />,
+    ///     <paramref name="cell5" />, <paramref name="cell6" />,
+    ///     <paramref name="cell7" />, or <paramref name="f" /> is null.
+    /// </exception>
     /// <remarks>
     ///     When nothing listens to the result, the function runs only when a read
     ///     or a listen needs the value. Thus, a throw from the function comes from
@@ -438,8 +574,19 @@ public static class CellExtensionMethods
         Cell<T5> cell5,
         Cell<T6> cell6,
         Cell<T7> cell7,
-        Func<T, T2, T3, T4, T5, T6, T7, TResult> f) =>
-        cell.LiftImpl(b2: cell2, b3: cell3, b4: cell4, b5: cell5, b6: cell6, b7: cell7, f: f);
+        Func<T, T2, T3, T4, T5, T6, T7, TResult> f)
+    {
+        ThrowHelper.ThrowIfNull(argument: cell, paramName: nameof(cell));
+        ThrowHelper.ThrowIfNull(argument: cell2, paramName: nameof(cell2));
+        ThrowHelper.ThrowIfNull(argument: cell3, paramName: nameof(cell3));
+        ThrowHelper.ThrowIfNull(argument: cell4, paramName: nameof(cell4));
+        ThrowHelper.ThrowIfNull(argument: cell5, paramName: nameof(cell5));
+        ThrowHelper.ThrowIfNull(argument: cell6, paramName: nameof(cell6));
+        ThrowHelper.ThrowIfNull(argument: cell7, paramName: nameof(cell7));
+        ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
+
+        return cell.LiftImpl(b2: cell2, b3: cell3, b4: cell4, b5: cell5, b6: cell6, b7: cell7, f: f);
+    }
 
     /// <summary>
     ///     Lifts a function of eight arguments into cells. The cell from this call
@@ -470,6 +617,13 @@ public static class CellExtensionMethods
     ///     A cell with the value of <paramref name="f" /> on the values of the input
     ///     cells.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="cell" />, <paramref name="cell2" />,
+    ///     <paramref name="cell3" />, <paramref name="cell4" />,
+    ///     <paramref name="cell5" />, <paramref name="cell6" />,
+    ///     <paramref name="cell7" />, <paramref name="cell8" />, or
+    ///     <paramref name="f" /> is null.
+    /// </exception>
     /// <remarks>
     ///     When nothing listens to the result, the function runs only when a read
     ///     or a listen needs the value. Thus, a throw from the function comes from
@@ -485,8 +639,20 @@ public static class CellExtensionMethods
         Cell<T6> cell6,
         Cell<T7> cell7,
         Cell<T8> cell8,
-        Func<T, T2, T3, T4, T5, T6, T7, T8, TResult> f) =>
-        cell.LiftImpl(b2: cell2, b3: cell3, b4: cell4, b5: cell5, b6: cell6, b7: cell7, b8: cell8, f: f);
+        Func<T, T2, T3, T4, T5, T6, T7, T8, TResult> f)
+    {
+        ThrowHelper.ThrowIfNull(argument: cell, paramName: nameof(cell));
+        ThrowHelper.ThrowIfNull(argument: cell2, paramName: nameof(cell2));
+        ThrowHelper.ThrowIfNull(argument: cell3, paramName: nameof(cell3));
+        ThrowHelper.ThrowIfNull(argument: cell4, paramName: nameof(cell4));
+        ThrowHelper.ThrowIfNull(argument: cell5, paramName: nameof(cell5));
+        ThrowHelper.ThrowIfNull(argument: cell6, paramName: nameof(cell6));
+        ThrowHelper.ThrowIfNull(argument: cell7, paramName: nameof(cell7));
+        ThrowHelper.ThrowIfNull(argument: cell8, paramName: nameof(cell8));
+        ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
+
+        return cell.LiftImpl(b2: cell2, b3: cell3, b4: cell4, b5: cell5, b6: cell6, b7: cell7, b8: cell8, f: f);
+    }
 
     /// <summary>
     ///     Apply a value in a cell to a function in a cell.  This is the primitive for
@@ -500,7 +666,16 @@ public static class CellExtensionMethods
     ///     A cell whose value is the result of applying the current function in cell
     ///     <paramref name="functionCell" /> to this cell's current value.
     /// </returns>
-    public static Cell<TResult> Apply<T, TResult>(this Cell<T> cell, Cell<Func<T, TResult>> functionCell) => cell.ApplyImpl(functionCell);
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="cell" /> or <paramref name="functionCell" /> is null.
+    /// </exception>
+    public static Cell<TResult> Apply<T, TResult>(this Cell<T> cell, Cell<Func<T, TResult>> functionCell)
+    {
+        ThrowHelper.ThrowIfNull(argument: cell, paramName: nameof(cell));
+        ThrowHelper.ThrowIfNull(argument: functionCell, paramName: nameof(functionCell));
+
+        return cell.ApplyImpl(functionCell);
+    }
 
     /// <summary>
     ///     Return a cell that updates only to a value that is different from the
@@ -512,7 +687,15 @@ public static class CellExtensionMethods
     ///     A cell that updates only to a value that is different from the last value
     ///     that it sent.
     /// </returns>
-    public static Cell<T> Calm<T>(this Cell<T> cell) => cell.CalmImpl(EqualityComparer<T>.Default.Equals);
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="cell" /> is null.
+    /// </exception>
+    public static Cell<T> Calm<T>(this Cell<T> cell)
+    {
+        ThrowHelper.ThrowIfNull(argument: cell, paramName: nameof(cell));
+
+        return cell.CalmImpl(EqualityComparer<T>.Default.Equals);
+    }
 
     /// <summary>
     ///     Return a cell that updates only to a value that is different from the
@@ -528,7 +711,16 @@ public static class CellExtensionMethods
     ///     A cell that updates only to a value that is different from the last value
     ///     that it sent.
     /// </returns>
-    public static Cell<T> Calm<T>(this Cell<T> cell, IEqualityComparer<T> comparer) => cell.CalmImpl(comparer.Equals);
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="cell" /> or <paramref name="comparer" /> is null.
+    /// </exception>
+    public static Cell<T> Calm<T>(this Cell<T> cell, IEqualityComparer<T> comparer)
+    {
+        ThrowHelper.ThrowIfNull(argument: cell, paramName: nameof(cell));
+        ThrowHelper.ThrowIfNull(argument: comparer, paramName: nameof(comparer));
+
+        return cell.CalmImpl(comparer.Equals);
+    }
 
     /// <summary>
     ///     Return a cell that updates only to a value that is different from the
@@ -541,7 +733,16 @@ public static class CellExtensionMethods
     ///     A cell that updates only to a value that is different from the last value
     ///     that it sent.
     /// </returns>
-    public static Cell<T> Calm<T>(this Cell<T> cell, Func<T, T, bool> areEqual) => cell.CalmImpl(areEqual);
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="cell" /> or <paramref name="areEqual" /> is null.
+    /// </exception>
+    public static Cell<T> Calm<T>(this Cell<T> cell, Func<T, T, bool> areEqual)
+    {
+        ThrowHelper.ThrowIfNull(argument: cell, paramName: nameof(cell));
+        ThrowHelper.ThrowIfNull(argument: areEqual, paramName: nameof(areEqual));
+
+        return cell.CalmImpl(areEqual);
+    }
 
     /// <summary>
     ///     Unwrap a behavior in a cell to give a time-varying behavior implementation.
@@ -549,7 +750,15 @@ public static class CellExtensionMethods
     /// <typeparam name="T">The type of the behavior.</typeparam>
     /// <param name="cell">The cell containing a behavior.</param>
     /// <returns>The unwrapped behavior.</returns>
-    public static Behavior<T> SwitchB<T>(this Cell<Behavior<T>> cell) => cell.SwitchBImpl<T, Behavior<T>>();
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="cell" /> is null.
+    /// </exception>
+    public static Behavior<T> SwitchB<T>(this Cell<Behavior<T>> cell)
+    {
+        ThrowHelper.ThrowIfNull(argument: cell, paramName: nameof(cell));
+
+        return cell.SwitchBImpl<T, Behavior<T>>();
+    }
 
     /// <summary>
     ///     Unwrap a cell in a second cell to give a time-varying cell implementation.
@@ -557,7 +766,15 @@ public static class CellExtensionMethods
     /// <typeparam name="T">The type of the cell.</typeparam>
     /// <param name="cell">The cell that holds a second cell.</param>
     /// <returns>The unwrapped cell.</returns>
-    public static Cell<T> SwitchC<T>(this Cell<Cell<T>> cell) => cell.SwitchCImpl<T, Cell<T>>();
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="cell" /> is null.
+    /// </exception>
+    public static Cell<T> SwitchC<T>(this Cell<Cell<T>> cell)
+    {
+        ThrowHelper.ThrowIfNull(argument: cell, paramName: nameof(cell));
+
+        return cell.SwitchCImpl<T, Cell<T>>();
+    }
 
     /// <summary>
     ///     Unwrap a stream in a cell to give a time-varying stream implementation. At
@@ -568,7 +785,15 @@ public static class CellExtensionMethods
     /// <typeparam name="T">The type of the stream.</typeparam>
     /// <param name="cell">The cell containing the stream.</param>
     /// <returns>The unwrapped stream.</returns>
-    public static Stream<T> SwitchS<T>(this Cell<Stream<T>> cell) => cell.SwitchSImpl<T, Stream<T>>();
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="cell" /> is null.
+    /// </exception>
+    public static Stream<T> SwitchS<T>(this Cell<Stream<T>> cell)
+    {
+        ThrowHelper.ThrowIfNull(argument: cell, paramName: nameof(cell));
+
+        return cell.SwitchSImpl<T, Stream<T>>();
+    }
 
     /// <summary>
     ///     Lift a function into a collection of cells, so the returned cell always
@@ -582,6 +807,9 @@ public static class CellExtensionMethods
     ///     A cell containing values resulting from the function applied to the
     ///     input cells' values.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="cells" /> or <paramref name="f" /> is null.
+    /// </exception>
     /// <remarks>
     ///     When nothing listens to the result, the function runs only when a read
     ///     or a listen needs the value. Thus, a throw from the function comes from
@@ -590,8 +818,13 @@ public static class CellExtensionMethods
     /// </remarks>
     public static Cell<TResult> Lift<T, TResult>(
         this IEnumerable<Cell<T>> cells,
-        Func<IReadOnlyList<T>, TResult> f) =>
-        cells.LiftCellsImpl(f);
+        Func<IReadOnlyList<T>, TResult> f)
+    {
+        ThrowHelper.ThrowIfNull(argument: cells, paramName: nameof(cells));
+        ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
+
+        return cells.LiftCellsImpl(f);
+    }
 
     /// <summary>
     ///     Lift a function into a collection of cells, so the returned cell always
@@ -605,6 +838,9 @@ public static class CellExtensionMethods
     ///     A cell containing values resulting from the function applied to the
     ///     input cells' values.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="cells" /> or <paramref name="f" /> is null.
+    /// </exception>
     /// <remarks>
     ///     When nothing listens to the result, the function runs only when a read
     ///     or a listen needs the value. Thus, a throw from the function comes from
@@ -613,8 +849,13 @@ public static class CellExtensionMethods
     /// </remarks>
     public static Cell<TResult> Lift<T, TResult>(
         this IReadOnlyCollection<Cell<T>> cells,
-        Func<IReadOnlyList<T>, TResult> f) =>
-        cells.LiftCellsImpl(f);
+        Func<IReadOnlyList<T>, TResult> f)
+    {
+        ThrowHelper.ThrowIfNull(argument: cells, paramName: nameof(cells));
+        ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
+
+        return cells.LiftCellsImpl(f);
+    }
 
     /// <summary>
     ///     Lift into a collection of cells, so the returned cell always reflects a
@@ -623,14 +864,21 @@ public static class CellExtensionMethods
     /// <typeparam name="T">The type of the cells.</typeparam>
     /// <param name="cells">The collection of cells.</param>
     /// <returns>A cell containing a list of the input cells' values.</returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="cells" /> is null.
+    /// </exception>
     /// <remarks>
     ///     When nothing listens to the result, the function runs only when a read
     ///     or a listen needs the value. Thus, a throw from the function comes from
     ///     that read or that listen, and the send that changed the input commits.
     ///     Give the function a result for each input.
     /// </remarks>
-    public static Cell<IReadOnlyList<T>> Lift<T>(this IEnumerable<Cell<T>> cells) =>
-        cells.LiftCellsImpl<T, Cell<T>, IReadOnlyList<T>>(static v => v);
+    public static Cell<IReadOnlyList<T>> Lift<T>(this IEnumerable<Cell<T>> cells)
+    {
+        ThrowHelper.ThrowIfNull(argument: cells, paramName: nameof(cells));
+
+        return cells.LiftCellsImpl<T, Cell<T>, IReadOnlyList<T>>(static v => v);
+    }
 
     /// <summary>
     ///     Lift into a collection of cells, so the returned cell always reflects a
@@ -639,12 +887,19 @@ public static class CellExtensionMethods
     /// <typeparam name="T">The type of the cells.</typeparam>
     /// <param name="cells">The collection of cells.</param>
     /// <returns>A cell containing a list of the input cells' values.</returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="cells" /> is null.
+    /// </exception>
     /// <remarks>
     ///     When nothing listens to the result, the function runs only when a read
     ///     or a listen needs the value. Thus, a throw from the function comes from
     ///     that read or that listen, and the send that changed the input commits.
     ///     Give the function a result for each input.
     /// </remarks>
-    public static Cell<IReadOnlyList<T>> Lift<T>(this IReadOnlyCollection<Cell<T>> cells) =>
-        cells.LiftCellsImpl<T, Cell<T>, IReadOnlyList<T>>(static v => v);
+    public static Cell<IReadOnlyList<T>> Lift<T>(this IReadOnlyCollection<Cell<T>> cells)
+    {
+        ThrowHelper.ThrowIfNull(argument: cells, paramName: nameof(cells));
+
+        return cells.LiftCellsImpl<T, Cell<T>, IReadOnlyList<T>>(static v => v);
+    }
 }

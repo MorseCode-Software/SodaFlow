@@ -29,12 +29,20 @@ public static class StreamExtensionMethods
     /// <typeparam name="T">The type of the stream.</typeparam>
     /// <param name="stream">The stream.</param>
     /// <returns>This stream.</returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="stream" /> is null.
+    /// </exception>
     /// <remarks>
     ///     This does nothing at run time. It is the twin of
     ///     <see cref="CellExtensionMethods.AsCell{T}(Cell{T})" /> for a stream, so
     ///     that the three names work on each plain type as they do on a placeholder.
     /// </remarks>
-    public static Stream<T> AsStream<T>(this Stream<T> stream) => stream;
+    public static Stream<T> AsStream<T>(this Stream<T> stream)
+    {
+        ThrowHelper.ThrowIfNull(argument: stream, paramName: nameof(stream));
+
+        return stream;
+    }
 
     /// <summary>
     ///     Listen for events/firings on this stream. The listener from this call
@@ -50,6 +58,9 @@ public static class StreamExtensionMethods
     ///     An <see cref="IListener" />. Keep it for as long as the handler must run.
     ///     A call to its <see cref="IDisposable.Dispose" /> stops the listener.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="stream" /> or <paramref name="handler" /> is null.
+    /// </exception>
     /// <remarks>
     ///     <para>
     ///         Make no assumption about the thread that calls the handler, and the
@@ -67,7 +78,13 @@ public static class StreamExtensionMethods
     ///         handler then stops with no message when a GC collects the listener.
     ///     </para>
     /// </remarks>
-    public static IListener Listen<T>(this Stream<T> stream, Action<T> handler) => stream.ListenImpl(handler);
+    public static IListener Listen<T>(this Stream<T> stream, Action<T> handler)
+    {
+        ThrowHelper.ThrowIfNull(argument: stream, paramName: nameof(stream));
+        ThrowHelper.ThrowIfNull(argument: handler, paramName: nameof(handler));
+
+        return stream.ListenImpl(handler);
+    }
 
     /// <summary>
     ///     Listens to a stream, and gives each value to the handler through the
@@ -133,6 +150,9 @@ public static class StreamExtensionMethods
     ///     <see cref="IDisposable.Dispose" /> stops the listener
     ///     before that first event arrives.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="stream" /> or <paramref name="handler" /> is null.
+    /// </exception>
     /// <remarks>
     ///     The listener from this call is the only thing that keeps the handler in
     ///     memory. Keep it until that first event arrives. Code that discards it
@@ -141,7 +161,13 @@ public static class StreamExtensionMethods
     ///     Use <see cref="ListenOnceAsync{T}(Stream{T})" /> where the caller cannot
     ///     keep a listener.
     /// </remarks>
-    public static IListener ListenOnce<T>(this Stream<T> stream, Action<T> handler) => stream.ListenOnceImpl(handler);
+    public static IListener ListenOnce<T>(this Stream<T> stream, Action<T> handler)
+    {
+        ThrowHelper.ThrowIfNull(argument: stream, paramName: nameof(stream));
+        ThrowHelper.ThrowIfNull(argument: handler, paramName: nameof(handler));
+
+        return stream.ListenOnceImpl(handler);
+    }
 
     /// <summary>
     ///     Handle the first event on this stream and then automatically unregister.
@@ -149,6 +175,9 @@ public static class StreamExtensionMethods
     /// <typeparam name="T">The type of the stream.</typeparam>
     /// <param name="stream">The stream.</param>
     /// <returns>A task that completes at the next firing of this stream.</returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="stream" /> is null.
+    /// </exception>
     /// <remarks>
     ///     <para>
     ///         The caller keeps no listener. While the task waits, each source that
@@ -161,7 +190,12 @@ public static class StreamExtensionMethods
     ///         a transaction that fails.
     ///     </para>
     /// </remarks>
-    public static Task<T> ListenOnceAsync<T>(this Stream<T> stream) => stream.ListenOnceAsync(CancellationToken.None);
+    public static Task<T> ListenOnceAsync<T>(this Stream<T> stream)
+    {
+        ThrowHelper.ThrowIfNull(argument: stream, paramName: nameof(stream));
+
+        return stream.ListenOnceAsync(CancellationToken.None);
+    }
 
     /// <summary>
     ///     Handle the first event on this stream and then automatically unregister.
@@ -170,6 +204,9 @@ public static class StreamExtensionMethods
     /// <param name="stream">The stream.</param>
     /// <param name="token">The cancellation token.</param>
     /// <returns>A task that completes at the next firing of this stream.</returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="stream" /> is null.
+    /// </exception>
     /// <remarks>
     ///     <para>
     ///         The task gets the value when the transaction of the firing commits.
@@ -192,6 +229,8 @@ public static class StreamExtensionMethods
     /// </remarks>
     public static Task<T> ListenOnceAsync<T>(this Stream<T> stream, CancellationToken token)
     {
+        ThrowHelper.ThrowIfNull(argument: stream, paramName: nameof(stream));
+
         TaskCompletionSource<T> tcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
         // The listener gives the outcome of the transaction of the firing: the value after a
@@ -245,7 +284,16 @@ public static class StreamExtensionMethods
     ///     A stream which fires values transformed by <paramref name="f" /> for each
     ///     value fired by this stream.
     /// </returns>
-    public static Stream<TResult> Map<T, TResult>(this Stream<T> stream, Func<T, TResult> f) => stream.MapImpl(f);
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="stream" /> or <paramref name="f" /> is null.
+    /// </exception>
+    public static Stream<TResult> Map<T, TResult>(this Stream<T> stream, Func<T, TResult> f)
+    {
+        ThrowHelper.ThrowIfNull(argument: stream, paramName: nameof(stream));
+        ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
+
+        return stream.MapImpl(f);
+    }
 
     /// <summary>
     ///     Transform the stream values to the specified constant value.
@@ -263,7 +311,15 @@ public static class StreamExtensionMethods
     ///     A stream which fires the constant value for each value fired by this
     ///     stream.
     /// </returns>
-    public static Stream<TResult> MapTo<T, TResult>(this Stream<T> stream, TResult value) => stream.MapToImpl(value);
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="stream" /> is null.
+    /// </exception>
+    public static Stream<TResult> MapTo<T, TResult>(this Stream<T> stream, TResult value)
+    {
+        ThrowHelper.ThrowIfNull(argument: stream, paramName: nameof(stream));
+
+        return stream.MapToImpl(value);
+    }
 
     /// <summary>
     ///     Makes a cell with the given initial value, and the values of this stream
@@ -276,6 +332,9 @@ public static class StreamExtensionMethods
     ///     A cell with the given initial value, which the values of this stream
     ///     update.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="stream" /> is null.
+    /// </exception>
     /// <remarks>
     ///     There is an implicit interval. State updates from stream event firings do
     ///     not become available as the current value of the cell to
@@ -287,7 +346,12 @@ public static class StreamExtensionMethods
     ///     always sees the value of a cell as it was before any state changes from the
     ///     current transaction.
     /// </remarks>
-    public static Cell<T> Hold<T>(this Stream<T> stream, T initialValue) => stream.HoldImpl(initialValue);
+    public static Cell<T> Hold<T>(this Stream<T> stream, T initialValue)
+    {
+        ThrowHelper.ThrowIfNull(argument: stream, paramName: nameof(stream));
+
+        return stream.HoldImpl(initialValue);
+    }
 
     /// <summary>
     ///     Makes a cell with the given lazy initial value, and the values of this
@@ -304,8 +368,16 @@ public static class StreamExtensionMethods
     ///     A cell with the given lazy initial value, which the values of this
     ///     stream update.
     /// </returns>
-    public static Cell<T> HoldLazy<T>(this Stream<T> stream, LazySample<T> initialValue) =>
-        stream.HoldLazyImpl(initialValue);
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="stream" /> or <paramref name="initialValue" /> is null.
+    /// </exception>
+    public static Cell<T> HoldLazy<T>(this Stream<T> stream, LazySample<T> initialValue)
+    {
+        ThrowHelper.ThrowIfNull(argument: stream, paramName: nameof(stream));
+        ThrowHelper.ThrowIfNull(argument: initialValue, paramName: nameof(initialValue));
+
+        return stream.HoldLazyImpl(initialValue);
+    }
 
     /// <summary>
     ///     Gives a stream that fires the value of the cell at the moment of each
@@ -319,7 +391,16 @@ public static class StreamExtensionMethods
     ///     A stream that fires the value of the cell at the moment of each
     ///     firing.
     /// </returns>
-    public static Stream<TResult> Snapshot<T, TResult>(this Stream<T> stream, Cell<TResult> cell) => stream.SnapshotImpl(cell);
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="stream" /> or <paramref name="cell" /> is null.
+    /// </exception>
+    public static Stream<TResult> Snapshot<T, TResult>(this Stream<T> stream, Cell<TResult> cell)
+    {
+        ThrowHelper.ThrowIfNull(argument: stream, paramName: nameof(stream));
+        ThrowHelper.ThrowIfNull(argument: cell, paramName: nameof(cell));
+
+        return stream.SnapshotImpl(cell);
+    }
 
     /// <summary>
     ///     Gives a stream that fires the value of the behavior at the moment of each
@@ -333,7 +414,16 @@ public static class StreamExtensionMethods
     ///     A stream that fires the value of the behavior at the moment of each
     ///     firing.
     /// </returns>
-    public static Stream<TResult> Snapshot<T, TResult>(this Stream<T> stream, Behavior<TResult> behavior) => stream.SnapshotImpl(behavior);
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="stream" /> or <paramref name="behavior" /> is null.
+    /// </exception>
+    public static Stream<TResult> Snapshot<T, TResult>(this Stream<T> stream, Behavior<TResult> behavior)
+    {
+        ThrowHelper.ThrowIfNull(argument: stream, paramName: nameof(stream));
+        ThrowHelper.ThrowIfNull(argument: behavior, paramName: nameof(behavior));
+
+        return stream.SnapshotImpl(behavior);
+    }
 
     /// <summary>
     ///     Gives a stream that fires the result of the given function on the fired
@@ -352,8 +442,18 @@ public static class StreamExtensionMethods
     ///     A stream that fires the result of the given function on the fired value and
     ///     the value of the cell.
     /// </returns>
-    public static Stream<TResult> Snapshot<T, T1, TResult>(this Stream<T> stream, Cell<T1> cell, Func<T, T1, TResult> f) =>
-        stream.SnapshotImpl(b: cell, f: f);
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="stream" />, <paramref name="cell" />, or
+    ///     <paramref name="f" /> is null.
+    /// </exception>
+    public static Stream<TResult> Snapshot<T, T1, TResult>(this Stream<T> stream, Cell<T1> cell, Func<T, T1, TResult> f)
+    {
+        ThrowHelper.ThrowIfNull(argument: stream, paramName: nameof(stream));
+        ThrowHelper.ThrowIfNull(argument: cell, paramName: nameof(cell));
+        ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
+
+        return stream.SnapshotImpl(b: cell, f: f);
+    }
 
     /// <summary>
     ///     Gives a stream that fires the result of the given function on the fired
@@ -372,11 +472,21 @@ public static class StreamExtensionMethods
     ///     A stream that fires the result of the given function on the fired value and
     ///     the value of the behavior.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="stream" />, <paramref name="behavior" />, or
+    ///     <paramref name="f" /> is null.
+    /// </exception>
     public static Stream<TResult> Snapshot<T, T1, TResult>(
         this Stream<T> stream,
         Behavior<T1> behavior,
-        Func<T, T1, TResult> f) =>
-        stream.SnapshotImpl(b: behavior, f: f);
+        Func<T, T1, TResult> f)
+    {
+        ThrowHelper.ThrowIfNull(argument: stream, paramName: nameof(stream));
+        ThrowHelper.ThrowIfNull(argument: behavior, paramName: nameof(behavior));
+        ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
+
+        return stream.SnapshotImpl(b: behavior, f: f);
+    }
 
     /// <summary>
     ///     Gives a stream that fires the result of the given function on the fired
@@ -397,12 +507,23 @@ public static class StreamExtensionMethods
     ///     A stream that fires the result of the given function on the fired value and
     ///     the values of the cells.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="stream" />, <paramref name="cell1" />,
+    ///     <paramref name="cell2" />, or <paramref name="f" /> is null.
+    /// </exception>
     public static Stream<TResult> Snapshot<T, T1, T2, TResult>(
         this Stream<T> stream,
         Cell<T1> cell1,
         Cell<T2> cell2,
-        Func<T, T1, T2, TResult> f) =>
-        stream.SnapshotImpl(b1: cell1, b2: cell2, f: f);
+        Func<T, T1, T2, TResult> f)
+    {
+        ThrowHelper.ThrowIfNull(argument: stream, paramName: nameof(stream));
+        ThrowHelper.ThrowIfNull(argument: cell1, paramName: nameof(cell1));
+        ThrowHelper.ThrowIfNull(argument: cell2, paramName: nameof(cell2));
+        ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
+
+        return stream.SnapshotImpl(b1: cell1, b2: cell2, f: f);
+    }
 
     /// <summary>
     ///     Gives a stream that fires the result of the given function on the fired
@@ -423,12 +544,23 @@ public static class StreamExtensionMethods
     ///     A stream that fires the result of the given function on the fired value and
     ///     the values of the behaviors.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="stream" />, <paramref name="behavior1" />,
+    ///     <paramref name="behavior2" />, or <paramref name="f" /> is null.
+    /// </exception>
     public static Stream<TResult> Snapshot<T, T1, T2, TResult>(
         this Stream<T> stream,
         Behavior<T1> behavior1,
         Behavior<T2> behavior2,
-        Func<T, T1, T2, TResult> f) =>
-        stream.SnapshotImpl(b1: behavior1, b2: behavior2, f: f);
+        Func<T, T1, T2, TResult> f)
+    {
+        ThrowHelper.ThrowIfNull(argument: stream, paramName: nameof(stream));
+        ThrowHelper.ThrowIfNull(argument: behavior1, paramName: nameof(behavior1));
+        ThrowHelper.ThrowIfNull(argument: behavior2, paramName: nameof(behavior2));
+        ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
+
+        return stream.SnapshotImpl(b1: behavior1, b2: behavior2, f: f);
+    }
 
     /// <summary>
     ///     Gives a stream that fires the result of the given function on the fired
@@ -451,13 +583,26 @@ public static class StreamExtensionMethods
     ///     A stream that fires the result of the given function on the fired value and
     ///     the values of the cells.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="stream" />, <paramref name="cell1" />,
+    ///     <paramref name="cell2" />, <paramref name="cell3" />, or
+    ///     <paramref name="f" /> is null.
+    /// </exception>
     public static Stream<TResult> Snapshot<T, T1, T2, T3, TResult>(
         this Stream<T> stream,
         Cell<T1> cell1,
         Cell<T2> cell2,
         Cell<T3> cell3,
-        Func<T, T1, T2, T3, TResult> f) =>
-        stream.SnapshotImpl(b1: cell1, b2: cell2, b3: cell3, f: f);
+        Func<T, T1, T2, T3, TResult> f)
+    {
+        ThrowHelper.ThrowIfNull(argument: stream, paramName: nameof(stream));
+        ThrowHelper.ThrowIfNull(argument: cell1, paramName: nameof(cell1));
+        ThrowHelper.ThrowIfNull(argument: cell2, paramName: nameof(cell2));
+        ThrowHelper.ThrowIfNull(argument: cell3, paramName: nameof(cell3));
+        ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
+
+        return stream.SnapshotImpl(b1: cell1, b2: cell2, b3: cell3, f: f);
+    }
 
     /// <summary>
     ///     Gives a stream that fires the result of the given function on the fired
@@ -480,13 +625,26 @@ public static class StreamExtensionMethods
     ///     A stream that fires the result of the given function on the fired value and
     ///     the values of the behaviors.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="stream" />, <paramref name="behavior1" />,
+    ///     <paramref name="behavior2" />, <paramref name="behavior3" />, or
+    ///     <paramref name="f" /> is null.
+    /// </exception>
     public static Stream<TResult> Snapshot<T, T1, T2, T3, TResult>(
         this Stream<T> stream,
         Behavior<T1> behavior1,
         Behavior<T2> behavior2,
         Behavior<T3> behavior3,
-        Func<T, T1, T2, T3, TResult> f) =>
-        stream.SnapshotImpl(b1: behavior1, b2: behavior2, b3: behavior3, f: f);
+        Func<T, T1, T2, T3, TResult> f)
+    {
+        ThrowHelper.ThrowIfNull(argument: stream, paramName: nameof(stream));
+        ThrowHelper.ThrowIfNull(argument: behavior1, paramName: nameof(behavior1));
+        ThrowHelper.ThrowIfNull(argument: behavior2, paramName: nameof(behavior2));
+        ThrowHelper.ThrowIfNull(argument: behavior3, paramName: nameof(behavior3));
+        ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
+
+        return stream.SnapshotImpl(b1: behavior1, b2: behavior2, b3: behavior3, f: f);
+    }
 
     /// <summary>
     ///     Gives a stream that fires the result of the given function on the fired
@@ -511,14 +669,28 @@ public static class StreamExtensionMethods
     ///     A stream that fires the result of the given function on the fired value and
     ///     the values of the cells.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="stream" />, <paramref name="cell1" />,
+    ///     <paramref name="cell2" />, <paramref name="cell3" />,
+    ///     <paramref name="cell4" />, or <paramref name="f" /> is null.
+    /// </exception>
     public static Stream<TResult> Snapshot<T, T1, T2, T3, T4, TResult>(
         this Stream<T> stream,
         Cell<T1> cell1,
         Cell<T2> cell2,
         Cell<T3> cell3,
         Cell<T4> cell4,
-        Func<T, T1, T2, T3, T4, TResult> f) =>
-        stream.SnapshotImpl(b1: cell1, b2: cell2, b3: cell3, b4: cell4, f: f);
+        Func<T, T1, T2, T3, T4, TResult> f)
+    {
+        ThrowHelper.ThrowIfNull(argument: stream, paramName: nameof(stream));
+        ThrowHelper.ThrowIfNull(argument: cell1, paramName: nameof(cell1));
+        ThrowHelper.ThrowIfNull(argument: cell2, paramName: nameof(cell2));
+        ThrowHelper.ThrowIfNull(argument: cell3, paramName: nameof(cell3));
+        ThrowHelper.ThrowIfNull(argument: cell4, paramName: nameof(cell4));
+        ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
+
+        return stream.SnapshotImpl(b1: cell1, b2: cell2, b3: cell3, b4: cell4, f: f);
+    }
 
     /// <summary>
     ///     Gives a stream that fires the result of the given function on the fired
@@ -543,14 +715,28 @@ public static class StreamExtensionMethods
     ///     A stream that fires the result of the given function on the fired value and
     ///     the values of the behaviors.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="stream" />, <paramref name="behavior1" />,
+    ///     <paramref name="behavior2" />, <paramref name="behavior3" />,
+    ///     <paramref name="behavior4" />, or <paramref name="f" /> is null.
+    /// </exception>
     public static Stream<TResult> Snapshot<T, T1, T2, T3, T4, TResult>(
         this Stream<T> stream,
         Behavior<T1> behavior1,
         Behavior<T2> behavior2,
         Behavior<T3> behavior3,
         Behavior<T4> behavior4,
-        Func<T, T1, T2, T3, T4, TResult> f) =>
-        stream.SnapshotImpl(b1: behavior1, b2: behavior2, b3: behavior3, b4: behavior4, f: f);
+        Func<T, T1, T2, T3, T4, TResult> f)
+    {
+        ThrowHelper.ThrowIfNull(argument: stream, paramName: nameof(stream));
+        ThrowHelper.ThrowIfNull(argument: behavior1, paramName: nameof(behavior1));
+        ThrowHelper.ThrowIfNull(argument: behavior2, paramName: nameof(behavior2));
+        ThrowHelper.ThrowIfNull(argument: behavior3, paramName: nameof(behavior3));
+        ThrowHelper.ThrowIfNull(argument: behavior4, paramName: nameof(behavior4));
+        ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
+
+        return stream.SnapshotImpl(b1: behavior1, b2: behavior2, b3: behavior3, b4: behavior4, f: f);
+    }
 
     /// <summary>
     ///     Gives a stream that fires the result of the given function on the fired
@@ -577,6 +763,12 @@ public static class StreamExtensionMethods
     ///     A stream that fires the result of the given function on the fired value and
     ///     the values of the cells.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="stream" />, <paramref name="cell1" />,
+    ///     <paramref name="cell2" />, <paramref name="cell3" />,
+    ///     <paramref name="cell4" />, <paramref name="cell5" />, or
+    ///     <paramref name="f" /> is null.
+    /// </exception>
     public static Stream<TResult> Snapshot<T, T1, T2, T3, T4, T5, TResult>(
         this Stream<T> stream,
         Cell<T1> cell1,
@@ -584,8 +776,18 @@ public static class StreamExtensionMethods
         Cell<T3> cell3,
         Cell<T4> cell4,
         Cell<T5> cell5,
-        Func<T, T1, T2, T3, T4, T5, TResult> f) =>
-        stream.SnapshotImpl(b1: cell1, b2: cell2, b3: cell3, b4: cell4, b5: cell5, f: f);
+        Func<T, T1, T2, T3, T4, T5, TResult> f)
+    {
+        ThrowHelper.ThrowIfNull(argument: stream, paramName: nameof(stream));
+        ThrowHelper.ThrowIfNull(argument: cell1, paramName: nameof(cell1));
+        ThrowHelper.ThrowIfNull(argument: cell2, paramName: nameof(cell2));
+        ThrowHelper.ThrowIfNull(argument: cell3, paramName: nameof(cell3));
+        ThrowHelper.ThrowIfNull(argument: cell4, paramName: nameof(cell4));
+        ThrowHelper.ThrowIfNull(argument: cell5, paramName: nameof(cell5));
+        ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
+
+        return stream.SnapshotImpl(b1: cell1, b2: cell2, b3: cell3, b4: cell4, b5: cell5, f: f);
+    }
 
     /// <summary>
     ///     Gives a stream that fires the result of the given function on the fired
@@ -612,6 +814,12 @@ public static class StreamExtensionMethods
     ///     A stream that fires the result of the given function on the fired value and
     ///     the values of the behaviors.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="stream" />, <paramref name="behavior1" />,
+    ///     <paramref name="behavior2" />, <paramref name="behavior3" />,
+    ///     <paramref name="behavior4" />, <paramref name="behavior5" />, or
+    ///     <paramref name="f" /> is null.
+    /// </exception>
     public static Stream<TResult> Snapshot<T, T1, T2, T3, T4, T5, TResult>(
         this Stream<T> stream,
         Behavior<T1> behavior1,
@@ -619,8 +827,18 @@ public static class StreamExtensionMethods
         Behavior<T3> behavior3,
         Behavior<T4> behavior4,
         Behavior<T5> behavior5,
-        Func<T, T1, T2, T3, T4, T5, TResult> f) =>
-        stream.SnapshotImpl(b1: behavior1, b2: behavior2, b3: behavior3, b4: behavior4, b5: behavior5, f: f);
+        Func<T, T1, T2, T3, T4, T5, TResult> f)
+    {
+        ThrowHelper.ThrowIfNull(argument: stream, paramName: nameof(stream));
+        ThrowHelper.ThrowIfNull(argument: behavior1, paramName: nameof(behavior1));
+        ThrowHelper.ThrowIfNull(argument: behavior2, paramName: nameof(behavior2));
+        ThrowHelper.ThrowIfNull(argument: behavior3, paramName: nameof(behavior3));
+        ThrowHelper.ThrowIfNull(argument: behavior4, paramName: nameof(behavior4));
+        ThrowHelper.ThrowIfNull(argument: behavior5, paramName: nameof(behavior5));
+        ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
+
+        return stream.SnapshotImpl(b1: behavior1, b2: behavior2, b3: behavior3, b4: behavior4, b5: behavior5, f: f);
+    }
 
     /// <summary>
     ///     Gives a stream that fires the result of the given function on the fired
@@ -649,6 +867,12 @@ public static class StreamExtensionMethods
     ///     A stream that fires the result of the given function on the fired value and
     ///     the values of the cells.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="stream" />, <paramref name="cell1" />,
+    ///     <paramref name="cell2" />, <paramref name="cell3" />,
+    ///     <paramref name="cell4" />, <paramref name="cell5" />,
+    ///     <paramref name="cell6" />, or <paramref name="f" /> is null.
+    /// </exception>
     public static Stream<TResult> Snapshot<T, T1, T2, T3, T4, T5, T6, TResult>(
         this Stream<T> stream,
         Cell<T1> cell1,
@@ -657,8 +881,19 @@ public static class StreamExtensionMethods
         Cell<T4> cell4,
         Cell<T5> cell5,
         Cell<T6> cell6,
-        Func<T, T1, T2, T3, T4, T5, T6, TResult> f) =>
-        stream.SnapshotImpl(b1: cell1, b2: cell2, b3: cell3, b4: cell4, b5: cell5, b6: cell6, f: f);
+        Func<T, T1, T2, T3, T4, T5, T6, TResult> f)
+    {
+        ThrowHelper.ThrowIfNull(argument: stream, paramName: nameof(stream));
+        ThrowHelper.ThrowIfNull(argument: cell1, paramName: nameof(cell1));
+        ThrowHelper.ThrowIfNull(argument: cell2, paramName: nameof(cell2));
+        ThrowHelper.ThrowIfNull(argument: cell3, paramName: nameof(cell3));
+        ThrowHelper.ThrowIfNull(argument: cell4, paramName: nameof(cell4));
+        ThrowHelper.ThrowIfNull(argument: cell5, paramName: nameof(cell5));
+        ThrowHelper.ThrowIfNull(argument: cell6, paramName: nameof(cell6));
+        ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
+
+        return stream.SnapshotImpl(b1: cell1, b2: cell2, b3: cell3, b4: cell4, b5: cell5, b6: cell6, f: f);
+    }
 
     /// <summary>
     ///     Gives a stream that fires the result of the given function on the fired
@@ -687,6 +922,12 @@ public static class StreamExtensionMethods
     ///     A stream that fires the result of the given function on the fired value and
     ///     the values of the behaviors.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="stream" />, <paramref name="behavior1" />,
+    ///     <paramref name="behavior2" />, <paramref name="behavior3" />,
+    ///     <paramref name="behavior4" />, <paramref name="behavior5" />,
+    ///     <paramref name="behavior6" />, or <paramref name="f" /> is null.
+    /// </exception>
     public static Stream<TResult> Snapshot<T, T1, T2, T3, T4, T5, T6, TResult>(
         this Stream<T> stream,
         Behavior<T1> behavior1,
@@ -695,8 +936,19 @@ public static class StreamExtensionMethods
         Behavior<T4> behavior4,
         Behavior<T5> behavior5,
         Behavior<T6> behavior6,
-        Func<T, T1, T2, T3, T4, T5, T6, TResult> f) =>
-        stream.SnapshotImpl(b1: behavior1, b2: behavior2, b3: behavior3, b4: behavior4, b5: behavior5, b6: behavior6, f: f);
+        Func<T, T1, T2, T3, T4, T5, T6, TResult> f)
+    {
+        ThrowHelper.ThrowIfNull(argument: stream, paramName: nameof(stream));
+        ThrowHelper.ThrowIfNull(argument: behavior1, paramName: nameof(behavior1));
+        ThrowHelper.ThrowIfNull(argument: behavior2, paramName: nameof(behavior2));
+        ThrowHelper.ThrowIfNull(argument: behavior3, paramName: nameof(behavior3));
+        ThrowHelper.ThrowIfNull(argument: behavior4, paramName: nameof(behavior4));
+        ThrowHelper.ThrowIfNull(argument: behavior5, paramName: nameof(behavior5));
+        ThrowHelper.ThrowIfNull(argument: behavior6, paramName: nameof(behavior6));
+        ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
+
+        return stream.SnapshotImpl(b1: behavior1, b2: behavior2, b3: behavior3, b4: behavior4, b5: behavior5, b6: behavior6, f: f);
+    }
 
     /// <summary>
     ///     Gives a stream that fires the result of the given function on the fired
@@ -727,6 +979,13 @@ public static class StreamExtensionMethods
     ///     A stream that fires the result of the given function on the fired value and
     ///     the values of the cells.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="stream" />, <paramref name="cell1" />,
+    ///     <paramref name="cell2" />, <paramref name="cell3" />,
+    ///     <paramref name="cell4" />, <paramref name="cell5" />,
+    ///     <paramref name="cell6" />, <paramref name="cell7" />, or
+    ///     <paramref name="f" /> is null.
+    /// </exception>
     public static Stream<TResult> Snapshot<T, T1, T2, T3, T4, T5, T6, T7, TResult>(
         this Stream<T> stream,
         Cell<T1> cell1,
@@ -736,8 +995,20 @@ public static class StreamExtensionMethods
         Cell<T5> cell5,
         Cell<T6> cell6,
         Cell<T7> cell7,
-        Func<T, T1, T2, T3, T4, T5, T6, T7, TResult> f) =>
-        stream.SnapshotImpl(b1: cell1, b2: cell2, b3: cell3, b4: cell4, b5: cell5, b6: cell6, b7: cell7, f: f);
+        Func<T, T1, T2, T3, T4, T5, T6, T7, TResult> f)
+    {
+        ThrowHelper.ThrowIfNull(argument: stream, paramName: nameof(stream));
+        ThrowHelper.ThrowIfNull(argument: cell1, paramName: nameof(cell1));
+        ThrowHelper.ThrowIfNull(argument: cell2, paramName: nameof(cell2));
+        ThrowHelper.ThrowIfNull(argument: cell3, paramName: nameof(cell3));
+        ThrowHelper.ThrowIfNull(argument: cell4, paramName: nameof(cell4));
+        ThrowHelper.ThrowIfNull(argument: cell5, paramName: nameof(cell5));
+        ThrowHelper.ThrowIfNull(argument: cell6, paramName: nameof(cell6));
+        ThrowHelper.ThrowIfNull(argument: cell7, paramName: nameof(cell7));
+        ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
+
+        return stream.SnapshotImpl(b1: cell1, b2: cell2, b3: cell3, b4: cell4, b5: cell5, b6: cell6, b7: cell7, f: f);
+    }
 
     /// <summary>
     ///     Gives a stream that fires the result of the given function on the fired
@@ -768,6 +1039,13 @@ public static class StreamExtensionMethods
     ///     A stream that fires the result of the given function on the fired value and
     ///     the values of the behaviors.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="stream" />, <paramref name="behavior1" />,
+    ///     <paramref name="behavior2" />, <paramref name="behavior3" />,
+    ///     <paramref name="behavior4" />, <paramref name="behavior5" />,
+    ///     <paramref name="behavior6" />, <paramref name="behavior7" />, or
+    ///     <paramref name="f" /> is null.
+    /// </exception>
     public static Stream<TResult> Snapshot<T, T1, T2, T3, T4, T5, T6, T7, TResult>(
         this Stream<T> stream,
         Behavior<T1> behavior1,
@@ -777,8 +1055,20 @@ public static class StreamExtensionMethods
         Behavior<T5> behavior5,
         Behavior<T6> behavior6,
         Behavior<T7> behavior7,
-        Func<T, T1, T2, T3, T4, T5, T6, T7, TResult> f) =>
-        stream.SnapshotImpl(b1: behavior1, b2: behavior2, b3: behavior3, b4: behavior4, b5: behavior5, b6: behavior6, b7: behavior7, f: f);
+        Func<T, T1, T2, T3, T4, T5, T6, T7, TResult> f)
+    {
+        ThrowHelper.ThrowIfNull(argument: stream, paramName: nameof(stream));
+        ThrowHelper.ThrowIfNull(argument: behavior1, paramName: nameof(behavior1));
+        ThrowHelper.ThrowIfNull(argument: behavior2, paramName: nameof(behavior2));
+        ThrowHelper.ThrowIfNull(argument: behavior3, paramName: nameof(behavior3));
+        ThrowHelper.ThrowIfNull(argument: behavior4, paramName: nameof(behavior4));
+        ThrowHelper.ThrowIfNull(argument: behavior5, paramName: nameof(behavior5));
+        ThrowHelper.ThrowIfNull(argument: behavior6, paramName: nameof(behavior6));
+        ThrowHelper.ThrowIfNull(argument: behavior7, paramName: nameof(behavior7));
+        ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
+
+        return stream.SnapshotImpl(b1: behavior1, b2: behavior2, b3: behavior3, b4: behavior4, b5: behavior5, b6: behavior6, b7: behavior7, f: f);
+    }
 
     /// <summary>
     ///     Gives a stream that fires the result of the given function on the fired
@@ -811,6 +1101,13 @@ public static class StreamExtensionMethods
     ///     A stream that fires the result of the given function on the fired value and
     ///     the values of the cells.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="stream" />, <paramref name="cell1" />,
+    ///     <paramref name="cell2" />, <paramref name="cell3" />,
+    ///     <paramref name="cell4" />, <paramref name="cell5" />,
+    ///     <paramref name="cell6" />, <paramref name="cell7" />,
+    ///     <paramref name="cell8" />, or <paramref name="f" /> is null.
+    /// </exception>
     public static Stream<TResult> Snapshot<T, T1, T2, T3, T4, T5, T6, T7, T8, TResult>(
         this Stream<T> stream,
         Cell<T1> cell1,
@@ -821,8 +1118,21 @@ public static class StreamExtensionMethods
         Cell<T6> cell6,
         Cell<T7> cell7,
         Cell<T8> cell8,
-        Func<T, T1, T2, T3, T4, T5, T6, T7, T8, TResult> f) =>
-        stream.SnapshotImpl(b1: cell1, b2: cell2, b3: cell3, b4: cell4, b5: cell5, b6: cell6, b7: cell7, b8: cell8, f: f);
+        Func<T, T1, T2, T3, T4, T5, T6, T7, T8, TResult> f)
+    {
+        ThrowHelper.ThrowIfNull(argument: stream, paramName: nameof(stream));
+        ThrowHelper.ThrowIfNull(argument: cell1, paramName: nameof(cell1));
+        ThrowHelper.ThrowIfNull(argument: cell2, paramName: nameof(cell2));
+        ThrowHelper.ThrowIfNull(argument: cell3, paramName: nameof(cell3));
+        ThrowHelper.ThrowIfNull(argument: cell4, paramName: nameof(cell4));
+        ThrowHelper.ThrowIfNull(argument: cell5, paramName: nameof(cell5));
+        ThrowHelper.ThrowIfNull(argument: cell6, paramName: nameof(cell6));
+        ThrowHelper.ThrowIfNull(argument: cell7, paramName: nameof(cell7));
+        ThrowHelper.ThrowIfNull(argument: cell8, paramName: nameof(cell8));
+        ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
+
+        return stream.SnapshotImpl(b1: cell1, b2: cell2, b3: cell3, b4: cell4, b5: cell5, b6: cell6, b7: cell7, b8: cell8, f: f);
+    }
 
     /// <summary>
     ///     Gives a stream that fires the result of the given function on the fired
@@ -855,6 +1165,13 @@ public static class StreamExtensionMethods
     ///     A stream that fires the result of the given function on the fired value and
     ///     the values of the behaviors.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="stream" />, <paramref name="behavior1" />,
+    ///     <paramref name="behavior2" />, <paramref name="behavior3" />,
+    ///     <paramref name="behavior4" />, <paramref name="behavior5" />,
+    ///     <paramref name="behavior6" />, <paramref name="behavior7" />,
+    ///     <paramref name="behavior8" />, or <paramref name="f" /> is null.
+    /// </exception>
     public static Stream<TResult> Snapshot<T, T1, T2, T3, T4, T5, T6, T7, T8, TResult>(
         this Stream<T> stream,
         Behavior<T1> behavior1,
@@ -865,8 +1182,21 @@ public static class StreamExtensionMethods
         Behavior<T6> behavior6,
         Behavior<T7> behavior7,
         Behavior<T8> behavior8,
-        Func<T, T1, T2, T3, T4, T5, T6, T7, T8, TResult> f) =>
-        stream.SnapshotImpl(b1: behavior1, b2: behavior2, b3: behavior3, b4: behavior4, b5: behavior5, b6: behavior6, b7: behavior7, b8: behavior8, f: f);
+        Func<T, T1, T2, T3, T4, T5, T6, T7, T8, TResult> f)
+    {
+        ThrowHelper.ThrowIfNull(argument: stream, paramName: nameof(stream));
+        ThrowHelper.ThrowIfNull(argument: behavior1, paramName: nameof(behavior1));
+        ThrowHelper.ThrowIfNull(argument: behavior2, paramName: nameof(behavior2));
+        ThrowHelper.ThrowIfNull(argument: behavior3, paramName: nameof(behavior3));
+        ThrowHelper.ThrowIfNull(argument: behavior4, paramName: nameof(behavior4));
+        ThrowHelper.ThrowIfNull(argument: behavior5, paramName: nameof(behavior5));
+        ThrowHelper.ThrowIfNull(argument: behavior6, paramName: nameof(behavior6));
+        ThrowHelper.ThrowIfNull(argument: behavior7, paramName: nameof(behavior7));
+        ThrowHelper.ThrowIfNull(argument: behavior8, paramName: nameof(behavior8));
+        ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
+
+        return stream.SnapshotImpl(b1: behavior1, b2: behavior2, b3: behavior3, b4: behavior4, b5: behavior5, b6: behavior6, b7: behavior7, b8: behavior8, f: f);
+    }
 
     /// <summary>
     ///     Gives a stream that fires the latest value of the cell at the moment of
@@ -880,6 +1210,9 @@ public static class StreamExtensionMethods
     ///     A stream that fires the value of the cell at the end of the transaction of
     ///     each firing.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="stream" /> or <paramref name="cell" /> is null.
+    /// </exception>
     /// <remarks>
     ///     <see cref="Snapshot{T, TResult}(Stream{T}, Cell{TResult})" /> gives the
     ///     value of the cell from before the transaction. This gives the new value if
@@ -895,8 +1228,13 @@ public static class StreamExtensionMethods
     ///         cref="CellExtensionMethods.Lift{T, T2, TResult}(Cell{T}, Cell{T2}, Func{T, T2, TResult})" />
     ///     .
     /// </remarks>
-    public static Stream<TResult> SnapshotLatest<T, TResult>(this Stream<T> stream, Cell<TResult> cell) =>
-        stream.SnapshotLatestImpl(cell);
+    public static Stream<TResult> SnapshotLatest<T, TResult>(this Stream<T> stream, Cell<TResult> cell)
+    {
+        ThrowHelper.ThrowIfNull(argument: stream, paramName: nameof(stream));
+        ThrowHelper.ThrowIfNull(argument: cell, paramName: nameof(cell));
+
+        return stream.SnapshotLatestImpl(cell);
+    }
 
     /// <summary>
     ///     Gives a stream that fires the latest value of the behavior at the moment of
@@ -910,6 +1248,9 @@ public static class StreamExtensionMethods
     ///     A stream that fires the value of the behavior at the end of the transaction
     ///     of each firing.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="stream" /> or <paramref name="behavior" /> is null.
+    /// </exception>
     /// <remarks>
     ///     <see cref="Snapshot{T, TResult}(Stream{T}, Behavior{TResult})" /> gives the
     ///     value of the behavior from before the transaction. This gives the new value
@@ -920,8 +1261,13 @@ public static class StreamExtensionMethods
     ///     this cannot close a loop. Do not give a behavior that the stream from this
     ///     call updates in the same transaction.
     /// </remarks>
-    public static Stream<TResult> SnapshotLatest<T, TResult>(this Stream<T> stream, Behavior<TResult> behavior) =>
-        stream.SnapshotLatestImpl(behavior);
+    public static Stream<TResult> SnapshotLatest<T, TResult>(this Stream<T> stream, Behavior<TResult> behavior)
+    {
+        ThrowHelper.ThrowIfNull(argument: stream, paramName: nameof(stream));
+        ThrowHelper.ThrowIfNull(argument: behavior, paramName: nameof(behavior));
+
+        return stream.SnapshotLatestImpl(behavior);
+    }
 
     /// <summary>
     ///     Gives a stream that fires the result of the given function on the fired
@@ -940,6 +1286,10 @@ public static class StreamExtensionMethods
     ///     A stream that fires the result of the given function on the fired value and
     ///     the latest value of the cell.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="stream" />, <paramref name="cell" />, or
+    ///     <paramref name="f" /> is null.
+    /// </exception>
     /// <remarks>
     ///     <see
     ///         cref="Snapshot{T, T1, TResult}(Stream{T}, Cell{T1}, Func{T, T1, TResult})" />
@@ -963,8 +1313,14 @@ public static class StreamExtensionMethods
     public static Stream<TResult> SnapshotLatest<T, T1, TResult>(
         this Stream<T> stream,
         Cell<T1> cell,
-        Func<T, T1, TResult> f) =>
-        stream.SnapshotLatestImpl(b: cell, f: f);
+        Func<T, T1, TResult> f)
+    {
+        ThrowHelper.ThrowIfNull(argument: stream, paramName: nameof(stream));
+        ThrowHelper.ThrowIfNull(argument: cell, paramName: nameof(cell));
+        ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
+
+        return stream.SnapshotLatestImpl(b: cell, f: f);
+    }
 
     /// <summary>
     ///     Gives a stream that fires the result of the given function on the fired
@@ -983,6 +1339,10 @@ public static class StreamExtensionMethods
     ///     A stream that fires the result of the given function on the fired value and
     ///     the latest value of the behavior.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="stream" />, <paramref name="behavior" />, or
+    ///     <paramref name="f" /> is null.
+    /// </exception>
     /// <remarks>
     ///     <see
     ///         cref="Snapshot{T, T1, TResult}(Stream{T}, Behavior{T1}, Func{T, T1, TResult})" />
@@ -999,8 +1359,14 @@ public static class StreamExtensionMethods
     public static Stream<TResult> SnapshotLatest<T, T1, TResult>(
         this Stream<T> stream,
         Behavior<T1> behavior,
-        Func<T, T1, TResult> f) =>
-        stream.SnapshotLatestImpl(b: behavior, f: f);
+        Func<T, T1, TResult> f)
+    {
+        ThrowHelper.ThrowIfNull(argument: stream, paramName: nameof(stream));
+        ThrowHelper.ThrowIfNull(argument: behavior, paramName: nameof(behavior));
+        ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
+
+        return stream.SnapshotLatestImpl(b: behavior, f: f);
+    }
 
     /// <summary>
     ///     Gives a stream that fires the result of the given function on the fired
@@ -1021,6 +1387,10 @@ public static class StreamExtensionMethods
     ///     A stream that fires the result of the given function on the fired value and
     ///     the latest values of the cells.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="stream" />, <paramref name="cell1" />,
+    ///     <paramref name="cell2" />, or <paramref name="f" /> is null.
+    /// </exception>
     /// <remarks>
     ///     <c>Snapshot</c> gives the values of the cells from before the transaction.
     ///     This gives the new value of each cell that the same transaction updates,
@@ -1033,8 +1403,15 @@ public static class StreamExtensionMethods
         this Stream<T> stream,
         Cell<T1> cell1,
         Cell<T2> cell2,
-        Func<T, T1, T2, TResult> f) =>
-        stream.SnapshotLatestImpl(b1: cell1, b2: cell2, f: f);
+        Func<T, T1, T2, TResult> f)
+    {
+        ThrowHelper.ThrowIfNull(argument: stream, paramName: nameof(stream));
+        ThrowHelper.ThrowIfNull(argument: cell1, paramName: nameof(cell1));
+        ThrowHelper.ThrowIfNull(argument: cell2, paramName: nameof(cell2));
+        ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
+
+        return stream.SnapshotLatestImpl(b1: cell1, b2: cell2, f: f);
+    }
 
     /// <summary>
     ///     Gives a stream that fires the result of the given function on the fired
@@ -1055,6 +1432,10 @@ public static class StreamExtensionMethods
     ///     A stream that fires the result of the given function on the fired value and
     ///     the latest values of the behaviors.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="stream" />, <paramref name="behavior1" />,
+    ///     <paramref name="behavior2" />, or <paramref name="f" /> is null.
+    /// </exception>
     /// <remarks>
     ///     <c>Snapshot</c> gives the values of the behaviors from before the
     ///     transaction. This gives the new value of each behavior that the same
@@ -1068,8 +1449,15 @@ public static class StreamExtensionMethods
         this Stream<T> stream,
         Behavior<T1> behavior1,
         Behavior<T2> behavior2,
-        Func<T, T1, T2, TResult> f) =>
-        stream.SnapshotLatestImpl(b1: behavior1, b2: behavior2, f: f);
+        Func<T, T1, T2, TResult> f)
+    {
+        ThrowHelper.ThrowIfNull(argument: stream, paramName: nameof(stream));
+        ThrowHelper.ThrowIfNull(argument: behavior1, paramName: nameof(behavior1));
+        ThrowHelper.ThrowIfNull(argument: behavior2, paramName: nameof(behavior2));
+        ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
+
+        return stream.SnapshotLatestImpl(b1: behavior1, b2: behavior2, f: f);
+    }
 
     /// <summary>
     ///     Gives a stream that fires the result of the given function on the fired
@@ -1092,6 +1480,11 @@ public static class StreamExtensionMethods
     ///     A stream that fires the result of the given function on the fired value and
     ///     the latest values of the cells.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="stream" />, <paramref name="cell1" />,
+    ///     <paramref name="cell2" />, <paramref name="cell3" />, or
+    ///     <paramref name="f" /> is null.
+    /// </exception>
     /// <remarks>
     ///     <c>Snapshot</c> gives the values of the cells from before the transaction.
     ///     This gives the new value of each cell that the same transaction updates,
@@ -1105,8 +1498,16 @@ public static class StreamExtensionMethods
         Cell<T1> cell1,
         Cell<T2> cell2,
         Cell<T3> cell3,
-        Func<T, T1, T2, T3, TResult> f) =>
-        stream.SnapshotLatestImpl(b1: cell1, b2: cell2, b3: cell3, f: f);
+        Func<T, T1, T2, T3, TResult> f)
+    {
+        ThrowHelper.ThrowIfNull(argument: stream, paramName: nameof(stream));
+        ThrowHelper.ThrowIfNull(argument: cell1, paramName: nameof(cell1));
+        ThrowHelper.ThrowIfNull(argument: cell2, paramName: nameof(cell2));
+        ThrowHelper.ThrowIfNull(argument: cell3, paramName: nameof(cell3));
+        ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
+
+        return stream.SnapshotLatestImpl(b1: cell1, b2: cell2, b3: cell3, f: f);
+    }
 
     /// <summary>
     ///     Gives a stream that fires the result of the given function on the fired
@@ -1129,6 +1530,11 @@ public static class StreamExtensionMethods
     ///     A stream that fires the result of the given function on the fired value and
     ///     the latest values of the behaviors.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="stream" />, <paramref name="behavior1" />,
+    ///     <paramref name="behavior2" />, <paramref name="behavior3" />, or
+    ///     <paramref name="f" /> is null.
+    /// </exception>
     /// <remarks>
     ///     <c>Snapshot</c> gives the values of the behaviors from before the
     ///     transaction. This gives the new value of each behavior that the same
@@ -1143,8 +1549,16 @@ public static class StreamExtensionMethods
         Behavior<T1> behavior1,
         Behavior<T2> behavior2,
         Behavior<T3> behavior3,
-        Func<T, T1, T2, T3, TResult> f) =>
-        stream.SnapshotLatestImpl(b1: behavior1, b2: behavior2, b3: behavior3, f: f);
+        Func<T, T1, T2, T3, TResult> f)
+    {
+        ThrowHelper.ThrowIfNull(argument: stream, paramName: nameof(stream));
+        ThrowHelper.ThrowIfNull(argument: behavior1, paramName: nameof(behavior1));
+        ThrowHelper.ThrowIfNull(argument: behavior2, paramName: nameof(behavior2));
+        ThrowHelper.ThrowIfNull(argument: behavior3, paramName: nameof(behavior3));
+        ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
+
+        return stream.SnapshotLatestImpl(b1: behavior1, b2: behavior2, b3: behavior3, f: f);
+    }
 
     /// <summary>
     ///     Gives a stream that fires the result of the given function on the fired
@@ -1169,6 +1583,11 @@ public static class StreamExtensionMethods
     ///     A stream that fires the result of the given function on the fired value and
     ///     the latest values of the cells.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="stream" />, <paramref name="cell1" />,
+    ///     <paramref name="cell2" />, <paramref name="cell3" />,
+    ///     <paramref name="cell4" />, or <paramref name="f" /> is null.
+    /// </exception>
     /// <remarks>
     ///     <c>Snapshot</c> gives the values of the cells from before the transaction.
     ///     This gives the new value of each cell that the same transaction updates,
@@ -1183,8 +1602,17 @@ public static class StreamExtensionMethods
         Cell<T2> cell2,
         Cell<T3> cell3,
         Cell<T4> cell4,
-        Func<T, T1, T2, T3, T4, TResult> f) =>
-        stream.SnapshotLatestImpl(b1: cell1, b2: cell2, b3: cell3, b4: cell4, f: f);
+        Func<T, T1, T2, T3, T4, TResult> f)
+    {
+        ThrowHelper.ThrowIfNull(argument: stream, paramName: nameof(stream));
+        ThrowHelper.ThrowIfNull(argument: cell1, paramName: nameof(cell1));
+        ThrowHelper.ThrowIfNull(argument: cell2, paramName: nameof(cell2));
+        ThrowHelper.ThrowIfNull(argument: cell3, paramName: nameof(cell3));
+        ThrowHelper.ThrowIfNull(argument: cell4, paramName: nameof(cell4));
+        ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
+
+        return stream.SnapshotLatestImpl(b1: cell1, b2: cell2, b3: cell3, b4: cell4, f: f);
+    }
 
     /// <summary>
     ///     Gives a stream that fires the result of the given function on the fired
@@ -1209,6 +1637,11 @@ public static class StreamExtensionMethods
     ///     A stream that fires the result of the given function on the fired value and
     ///     the latest values of the behaviors.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="stream" />, <paramref name="behavior1" />,
+    ///     <paramref name="behavior2" />, <paramref name="behavior3" />,
+    ///     <paramref name="behavior4" />, or <paramref name="f" /> is null.
+    /// </exception>
     /// <remarks>
     ///     <c>Snapshot</c> gives the values of the behaviors from before the
     ///     transaction. This gives the new value of each behavior that the same
@@ -1224,8 +1657,17 @@ public static class StreamExtensionMethods
         Behavior<T2> behavior2,
         Behavior<T3> behavior3,
         Behavior<T4> behavior4,
-        Func<T, T1, T2, T3, T4, TResult> f) =>
-        stream.SnapshotLatestImpl(b1: behavior1, b2: behavior2, b3: behavior3, b4: behavior4, f: f);
+        Func<T, T1, T2, T3, T4, TResult> f)
+    {
+        ThrowHelper.ThrowIfNull(argument: stream, paramName: nameof(stream));
+        ThrowHelper.ThrowIfNull(argument: behavior1, paramName: nameof(behavior1));
+        ThrowHelper.ThrowIfNull(argument: behavior2, paramName: nameof(behavior2));
+        ThrowHelper.ThrowIfNull(argument: behavior3, paramName: nameof(behavior3));
+        ThrowHelper.ThrowIfNull(argument: behavior4, paramName: nameof(behavior4));
+        ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
+
+        return stream.SnapshotLatestImpl(b1: behavior1, b2: behavior2, b3: behavior3, b4: behavior4, f: f);
+    }
 
     /// <summary>
     ///     Gives a stream that fires the result of the given function on the fired
@@ -1252,6 +1694,12 @@ public static class StreamExtensionMethods
     ///     A stream that fires the result of the given function on the fired value and
     ///     the latest values of the cells.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="stream" />, <paramref name="cell1" />,
+    ///     <paramref name="cell2" />, <paramref name="cell3" />,
+    ///     <paramref name="cell4" />, <paramref name="cell5" />, or
+    ///     <paramref name="f" /> is null.
+    /// </exception>
     /// <remarks>
     ///     <c>Snapshot</c> gives the values of the cells from before the transaction.
     ///     This gives the new value of each cell that the same transaction updates,
@@ -1267,8 +1715,18 @@ public static class StreamExtensionMethods
         Cell<T3> cell3,
         Cell<T4> cell4,
         Cell<T5> cell5,
-        Func<T, T1, T2, T3, T4, T5, TResult> f) =>
-        stream.SnapshotLatestImpl(b1: cell1, b2: cell2, b3: cell3, b4: cell4, b5: cell5, f: f);
+        Func<T, T1, T2, T3, T4, T5, TResult> f)
+    {
+        ThrowHelper.ThrowIfNull(argument: stream, paramName: nameof(stream));
+        ThrowHelper.ThrowIfNull(argument: cell1, paramName: nameof(cell1));
+        ThrowHelper.ThrowIfNull(argument: cell2, paramName: nameof(cell2));
+        ThrowHelper.ThrowIfNull(argument: cell3, paramName: nameof(cell3));
+        ThrowHelper.ThrowIfNull(argument: cell4, paramName: nameof(cell4));
+        ThrowHelper.ThrowIfNull(argument: cell5, paramName: nameof(cell5));
+        ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
+
+        return stream.SnapshotLatestImpl(b1: cell1, b2: cell2, b3: cell3, b4: cell4, b5: cell5, f: f);
+    }
 
     /// <summary>
     ///     Gives a stream that fires the result of the given function on the fired
@@ -1295,6 +1753,12 @@ public static class StreamExtensionMethods
     ///     A stream that fires the result of the given function on the fired value and
     ///     the latest values of the behaviors.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="stream" />, <paramref name="behavior1" />,
+    ///     <paramref name="behavior2" />, <paramref name="behavior3" />,
+    ///     <paramref name="behavior4" />, <paramref name="behavior5" />, or
+    ///     <paramref name="f" /> is null.
+    /// </exception>
     /// <remarks>
     ///     <c>Snapshot</c> gives the values of the behaviors from before the
     ///     transaction. This gives the new value of each behavior that the same
@@ -1311,8 +1775,18 @@ public static class StreamExtensionMethods
         Behavior<T3> behavior3,
         Behavior<T4> behavior4,
         Behavior<T5> behavior5,
-        Func<T, T1, T2, T3, T4, T5, TResult> f) =>
-        stream.SnapshotLatestImpl(b1: behavior1, b2: behavior2, b3: behavior3, b4: behavior4, b5: behavior5, f: f);
+        Func<T, T1, T2, T3, T4, T5, TResult> f)
+    {
+        ThrowHelper.ThrowIfNull(argument: stream, paramName: nameof(stream));
+        ThrowHelper.ThrowIfNull(argument: behavior1, paramName: nameof(behavior1));
+        ThrowHelper.ThrowIfNull(argument: behavior2, paramName: nameof(behavior2));
+        ThrowHelper.ThrowIfNull(argument: behavior3, paramName: nameof(behavior3));
+        ThrowHelper.ThrowIfNull(argument: behavior4, paramName: nameof(behavior4));
+        ThrowHelper.ThrowIfNull(argument: behavior5, paramName: nameof(behavior5));
+        ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
+
+        return stream.SnapshotLatestImpl(b1: behavior1, b2: behavior2, b3: behavior3, b4: behavior4, b5: behavior5, f: f);
+    }
 
     /// <summary>
     ///     Gives a stream that fires the result of the given function on the fired
@@ -1341,6 +1815,12 @@ public static class StreamExtensionMethods
     ///     A stream that fires the result of the given function on the fired value and
     ///     the latest values of the cells.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="stream" />, <paramref name="cell1" />,
+    ///     <paramref name="cell2" />, <paramref name="cell3" />,
+    ///     <paramref name="cell4" />, <paramref name="cell5" />,
+    ///     <paramref name="cell6" />, or <paramref name="f" /> is null.
+    /// </exception>
     /// <remarks>
     ///     <c>Snapshot</c> gives the values of the cells from before the transaction.
     ///     This gives the new value of each cell that the same transaction updates,
@@ -1357,8 +1837,19 @@ public static class StreamExtensionMethods
         Cell<T4> cell4,
         Cell<T5> cell5,
         Cell<T6> cell6,
-        Func<T, T1, T2, T3, T4, T5, T6, TResult> f) =>
-        stream.SnapshotLatestImpl(b1: cell1, b2: cell2, b3: cell3, b4: cell4, b5: cell5, b6: cell6, f: f);
+        Func<T, T1, T2, T3, T4, T5, T6, TResult> f)
+    {
+        ThrowHelper.ThrowIfNull(argument: stream, paramName: nameof(stream));
+        ThrowHelper.ThrowIfNull(argument: cell1, paramName: nameof(cell1));
+        ThrowHelper.ThrowIfNull(argument: cell2, paramName: nameof(cell2));
+        ThrowHelper.ThrowIfNull(argument: cell3, paramName: nameof(cell3));
+        ThrowHelper.ThrowIfNull(argument: cell4, paramName: nameof(cell4));
+        ThrowHelper.ThrowIfNull(argument: cell5, paramName: nameof(cell5));
+        ThrowHelper.ThrowIfNull(argument: cell6, paramName: nameof(cell6));
+        ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
+
+        return stream.SnapshotLatestImpl(b1: cell1, b2: cell2, b3: cell3, b4: cell4, b5: cell5, b6: cell6, f: f);
+    }
 
     /// <summary>
     ///     Gives a stream that fires the result of the given function on the fired
@@ -1387,6 +1878,12 @@ public static class StreamExtensionMethods
     ///     A stream that fires the result of the given function on the fired value and
     ///     the latest values of the behaviors.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="stream" />, <paramref name="behavior1" />,
+    ///     <paramref name="behavior2" />, <paramref name="behavior3" />,
+    ///     <paramref name="behavior4" />, <paramref name="behavior5" />,
+    ///     <paramref name="behavior6" />, or <paramref name="f" /> is null.
+    /// </exception>
     /// <remarks>
     ///     <c>Snapshot</c> gives the values of the behaviors from before the
     ///     transaction. This gives the new value of each behavior that the same
@@ -1404,8 +1901,19 @@ public static class StreamExtensionMethods
         Behavior<T4> behavior4,
         Behavior<T5> behavior5,
         Behavior<T6> behavior6,
-        Func<T, T1, T2, T3, T4, T5, T6, TResult> f) =>
-        stream.SnapshotLatestImpl(b1: behavior1, b2: behavior2, b3: behavior3, b4: behavior4, b5: behavior5, b6: behavior6, f: f);
+        Func<T, T1, T2, T3, T4, T5, T6, TResult> f)
+    {
+        ThrowHelper.ThrowIfNull(argument: stream, paramName: nameof(stream));
+        ThrowHelper.ThrowIfNull(argument: behavior1, paramName: nameof(behavior1));
+        ThrowHelper.ThrowIfNull(argument: behavior2, paramName: nameof(behavior2));
+        ThrowHelper.ThrowIfNull(argument: behavior3, paramName: nameof(behavior3));
+        ThrowHelper.ThrowIfNull(argument: behavior4, paramName: nameof(behavior4));
+        ThrowHelper.ThrowIfNull(argument: behavior5, paramName: nameof(behavior5));
+        ThrowHelper.ThrowIfNull(argument: behavior6, paramName: nameof(behavior6));
+        ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
+
+        return stream.SnapshotLatestImpl(b1: behavior1, b2: behavior2, b3: behavior3, b4: behavior4, b5: behavior5, b6: behavior6, f: f);
+    }
 
     /// <summary>
     ///     Gives a stream that fires the result of the given function on the fired
@@ -1436,6 +1944,13 @@ public static class StreamExtensionMethods
     ///     A stream that fires the result of the given function on the fired value and
     ///     the latest values of the cells.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="stream" />, <paramref name="cell1" />,
+    ///     <paramref name="cell2" />, <paramref name="cell3" />,
+    ///     <paramref name="cell4" />, <paramref name="cell5" />,
+    ///     <paramref name="cell6" />, <paramref name="cell7" />, or
+    ///     <paramref name="f" /> is null.
+    /// </exception>
     /// <remarks>
     ///     <c>Snapshot</c> gives the values of the cells from before the transaction.
     ///     This gives the new value of each cell that the same transaction updates,
@@ -1453,8 +1968,20 @@ public static class StreamExtensionMethods
         Cell<T5> cell5,
         Cell<T6> cell6,
         Cell<T7> cell7,
-        Func<T, T1, T2, T3, T4, T5, T6, T7, TResult> f) =>
-        stream.SnapshotLatestImpl(b1: cell1, b2: cell2, b3: cell3, b4: cell4, b5: cell5, b6: cell6, b7: cell7, f: f);
+        Func<T, T1, T2, T3, T4, T5, T6, T7, TResult> f)
+    {
+        ThrowHelper.ThrowIfNull(argument: stream, paramName: nameof(stream));
+        ThrowHelper.ThrowIfNull(argument: cell1, paramName: nameof(cell1));
+        ThrowHelper.ThrowIfNull(argument: cell2, paramName: nameof(cell2));
+        ThrowHelper.ThrowIfNull(argument: cell3, paramName: nameof(cell3));
+        ThrowHelper.ThrowIfNull(argument: cell4, paramName: nameof(cell4));
+        ThrowHelper.ThrowIfNull(argument: cell5, paramName: nameof(cell5));
+        ThrowHelper.ThrowIfNull(argument: cell6, paramName: nameof(cell6));
+        ThrowHelper.ThrowIfNull(argument: cell7, paramName: nameof(cell7));
+        ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
+
+        return stream.SnapshotLatestImpl(b1: cell1, b2: cell2, b3: cell3, b4: cell4, b5: cell5, b6: cell6, b7: cell7, f: f);
+    }
 
     /// <summary>
     ///     Gives a stream that fires the result of the given function on the fired
@@ -1485,6 +2012,13 @@ public static class StreamExtensionMethods
     ///     A stream that fires the result of the given function on the fired value and
     ///     the latest values of the behaviors.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="stream" />, <paramref name="behavior1" />,
+    ///     <paramref name="behavior2" />, <paramref name="behavior3" />,
+    ///     <paramref name="behavior4" />, <paramref name="behavior5" />,
+    ///     <paramref name="behavior6" />, <paramref name="behavior7" />, or
+    ///     <paramref name="f" /> is null.
+    /// </exception>
     /// <remarks>
     ///     <c>Snapshot</c> gives the values of the behaviors from before the
     ///     transaction. This gives the new value of each behavior that the same
@@ -1503,8 +2037,20 @@ public static class StreamExtensionMethods
         Behavior<T5> behavior5,
         Behavior<T6> behavior6,
         Behavior<T7> behavior7,
-        Func<T, T1, T2, T3, T4, T5, T6, T7, TResult> f) =>
-        stream.SnapshotLatestImpl(b1: behavior1, b2: behavior2, b3: behavior3, b4: behavior4, b5: behavior5, b6: behavior6, b7: behavior7, f: f);
+        Func<T, T1, T2, T3, T4, T5, T6, T7, TResult> f)
+    {
+        ThrowHelper.ThrowIfNull(argument: stream, paramName: nameof(stream));
+        ThrowHelper.ThrowIfNull(argument: behavior1, paramName: nameof(behavior1));
+        ThrowHelper.ThrowIfNull(argument: behavior2, paramName: nameof(behavior2));
+        ThrowHelper.ThrowIfNull(argument: behavior3, paramName: nameof(behavior3));
+        ThrowHelper.ThrowIfNull(argument: behavior4, paramName: nameof(behavior4));
+        ThrowHelper.ThrowIfNull(argument: behavior5, paramName: nameof(behavior5));
+        ThrowHelper.ThrowIfNull(argument: behavior6, paramName: nameof(behavior6));
+        ThrowHelper.ThrowIfNull(argument: behavior7, paramName: nameof(behavior7));
+        ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
+
+        return stream.SnapshotLatestImpl(b1: behavior1, b2: behavior2, b3: behavior3, b4: behavior4, b5: behavior5, b6: behavior6, b7: behavior7, f: f);
+    }
 
     /// <summary>
     ///     Gives a stream that fires the result of the given function on the fired
@@ -1537,6 +2083,13 @@ public static class StreamExtensionMethods
     ///     A stream that fires the result of the given function on the fired value and
     ///     the latest values of the cells.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="stream" />, <paramref name="cell1" />,
+    ///     <paramref name="cell2" />, <paramref name="cell3" />,
+    ///     <paramref name="cell4" />, <paramref name="cell5" />,
+    ///     <paramref name="cell6" />, <paramref name="cell7" />,
+    ///     <paramref name="cell8" />, or <paramref name="f" /> is null.
+    /// </exception>
     /// <remarks>
     ///     <c>Snapshot</c> gives the values of the cells from before the transaction.
     ///     This gives the new value of each cell that the same transaction updates,
@@ -1555,8 +2108,21 @@ public static class StreamExtensionMethods
         Cell<T6> cell6,
         Cell<T7> cell7,
         Cell<T8> cell8,
-        Func<T, T1, T2, T3, T4, T5, T6, T7, T8, TResult> f) =>
-        stream.SnapshotLatestImpl(b1: cell1, b2: cell2, b3: cell3, b4: cell4, b5: cell5, b6: cell6, b7: cell7, b8: cell8, f: f);
+        Func<T, T1, T2, T3, T4, T5, T6, T7, T8, TResult> f)
+    {
+        ThrowHelper.ThrowIfNull(argument: stream, paramName: nameof(stream));
+        ThrowHelper.ThrowIfNull(argument: cell1, paramName: nameof(cell1));
+        ThrowHelper.ThrowIfNull(argument: cell2, paramName: nameof(cell2));
+        ThrowHelper.ThrowIfNull(argument: cell3, paramName: nameof(cell3));
+        ThrowHelper.ThrowIfNull(argument: cell4, paramName: nameof(cell4));
+        ThrowHelper.ThrowIfNull(argument: cell5, paramName: nameof(cell5));
+        ThrowHelper.ThrowIfNull(argument: cell6, paramName: nameof(cell6));
+        ThrowHelper.ThrowIfNull(argument: cell7, paramName: nameof(cell7));
+        ThrowHelper.ThrowIfNull(argument: cell8, paramName: nameof(cell8));
+        ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
+
+        return stream.SnapshotLatestImpl(b1: cell1, b2: cell2, b3: cell3, b4: cell4, b5: cell5, b6: cell6, b7: cell7, b8: cell8, f: f);
+    }
 
     /// <summary>
     ///     Gives a stream that fires the result of the given function on the fired
@@ -1589,6 +2155,13 @@ public static class StreamExtensionMethods
     ///     A stream that fires the result of the given function on the fired value and
     ///     the latest values of the behaviors.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="stream" />, <paramref name="behavior1" />,
+    ///     <paramref name="behavior2" />, <paramref name="behavior3" />,
+    ///     <paramref name="behavior4" />, <paramref name="behavior5" />,
+    ///     <paramref name="behavior6" />, <paramref name="behavior7" />,
+    ///     <paramref name="behavior8" />, or <paramref name="f" /> is null.
+    /// </exception>
     /// <remarks>
     ///     <c>Snapshot</c> gives the values of the behaviors from before the
     ///     transaction. This gives the new value of each behavior that the same
@@ -1608,8 +2181,21 @@ public static class StreamExtensionMethods
         Behavior<T6> behavior6,
         Behavior<T7> behavior7,
         Behavior<T8> behavior8,
-        Func<T, T1, T2, T3, T4, T5, T6, T7, T8, TResult> f) =>
-        stream.SnapshotLatestImpl(b1: behavior1, b2: behavior2, b3: behavior3, b4: behavior4, b5: behavior5, b6: behavior6, b7: behavior7, b8: behavior8, f: f);
+        Func<T, T1, T2, T3, T4, T5, T6, T7, T8, TResult> f)
+    {
+        ThrowHelper.ThrowIfNull(argument: stream, paramName: nameof(stream));
+        ThrowHelper.ThrowIfNull(argument: behavior1, paramName: nameof(behavior1));
+        ThrowHelper.ThrowIfNull(argument: behavior2, paramName: nameof(behavior2));
+        ThrowHelper.ThrowIfNull(argument: behavior3, paramName: nameof(behavior3));
+        ThrowHelper.ThrowIfNull(argument: behavior4, paramName: nameof(behavior4));
+        ThrowHelper.ThrowIfNull(argument: behavior5, paramName: nameof(behavior5));
+        ThrowHelper.ThrowIfNull(argument: behavior6, paramName: nameof(behavior6));
+        ThrowHelper.ThrowIfNull(argument: behavior7, paramName: nameof(behavior7));
+        ThrowHelper.ThrowIfNull(argument: behavior8, paramName: nameof(behavior8));
+        ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
+
+        return stream.SnapshotLatestImpl(b1: behavior1, b2: behavior2, b3: behavior3, b4: behavior4, b5: behavior5, b6: behavior6, b7: behavior7, b8: behavior8, f: f);
+    }
 
     /// <summary>
     ///     Merges this stream with a second stream and drops the value of the second
@@ -1622,6 +2208,9 @@ public static class StreamExtensionMethods
     ///     A stream from a merge of this stream with a second stream. It drops the
     ///     value of the second stream when the two are simultaneous.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="stream" /> or <paramref name="stream2" /> is null.
+    /// </exception>
     /// <remarks>
     ///     <para>
     ///         Where two stream events are simultaneous, which means that the two are
@@ -1637,7 +2226,13 @@ public static class StreamExtensionMethods
     ///         precaution is necessary, because the result can drop a stream event.
     ///     </para>
     /// </remarks>
-    public static Stream<T> OrElse<T>(this Stream<T> stream, Stream<T> stream2) => stream.OrElseImpl(stream2);
+    public static Stream<T> OrElse<T>(this Stream<T> stream, Stream<T> stream2)
+    {
+        ThrowHelper.ThrowIfNull(argument: stream, paramName: nameof(stream));
+        ThrowHelper.ThrowIfNull(argument: stream2, paramName: nameof(stream2));
+
+        return stream.OrElseImpl(stream2);
+    }
 
     /// <summary>
     ///     Merges two streams of the same type into one. An event value on one input
@@ -1655,6 +2250,10 @@ public static class StreamExtensionMethods
     ///     A stream which is the combination of event values from this stream and
     ///     stream <paramref name="stream2" />.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="stream" />, <paramref name="stream2" />, or
+    ///     <paramref name="f" /> is null.
+    /// </exception>
     /// <remarks>
     ///     The events are simultaneous when one event from this stream and one event
     ///     from <paramref name="stream2" /> occur in the same transaction. The given
@@ -1663,7 +2262,14 @@ public static class StreamExtensionMethods
     ///     stream goes to the left input of that function. The event from
     ///     <paramref name="stream2" /> goes to the right.
     /// </remarks>
-    public static Stream<T> Merge<T>(this Stream<T> stream, Stream<T> stream2, Func<T, T, T> f) => stream.MergeImpl(s: stream2, f: f);
+    public static Stream<T> Merge<T>(this Stream<T> stream, Stream<T> stream2, Func<T, T, T> f)
+    {
+        ThrowHelper.ThrowIfNull(argument: stream, paramName: nameof(stream));
+        ThrowHelper.ThrowIfNull(argument: stream2, paramName: nameof(stream2));
+        ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
+
+        return stream.MergeImpl(s: stream2, f: f);
+    }
 
     /// <summary>
     ///     Merges this stream with a stream of a different type. The stream from this
@@ -1678,13 +2284,21 @@ public static class StreamExtensionMethods
     ///     sequence of the parameters. An element has the value of its stream if that
     ///     stream fired in the transaction, and no value if it did not.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="stream" /> or <paramref name="stream2" /> is null.
+    /// </exception>
     /// <remarks>
     ///     One or more elements of each tuple have a value. No input has priority over
     ///     the other inputs. Thus, the sequence of the parameters changes only the
     ///     sequence of the elements.
     /// </remarks>
-    public static Stream<(Maybe<T>, Maybe<T2>)> Merge<T, T2>(this Stream<T> stream, Stream<T2> stream2) =>
-        stream.MergeMaybesImpl(s2: stream2, f: static (m1, m2) => (ToMaybe(m1), ToMaybe(m2)));
+    public static Stream<(Maybe<T>, Maybe<T2>)> Merge<T, T2>(this Stream<T> stream, Stream<T2> stream2)
+    {
+        ThrowHelper.ThrowIfNull(argument: stream, paramName: nameof(stream));
+        ThrowHelper.ThrowIfNull(argument: stream2, paramName: nameof(stream2));
+
+        return stream.MergeMaybesImpl(s2: stream2, f: static (m1, m2) => (ToMaybe(m1), ToMaybe(m2)));
+    }
 
     /// <summary>
     ///     Merges this stream with two streams of other types. The stream from this
@@ -1702,6 +2316,10 @@ public static class StreamExtensionMethods
     ///     sequence of the parameters. An element has the value of its stream if that
     ///     stream fired in the transaction, and no value if it did not.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="stream" />, <paramref name="stream2" />, or
+    ///     <paramref name="s3" /> is null.
+    /// </exception>
     /// <remarks>
     ///     One or more elements of each tuple have a value. No input has priority over
     ///     the other inputs. Thus, the sequence of the parameters changes only the
@@ -1710,11 +2328,17 @@ public static class StreamExtensionMethods
     public static Stream<(Maybe<T>, Maybe<T2>, Maybe<T3>)> Merge<T, T2, T3>(
         this Stream<T> stream,
         Stream<T2> stream2,
-        Stream<T3> s3) =>
-        stream.MergeMaybesImpl(
+        Stream<T3> s3)
+    {
+        ThrowHelper.ThrowIfNull(argument: stream, paramName: nameof(stream));
+        ThrowHelper.ThrowIfNull(argument: stream2, paramName: nameof(stream2));
+        ThrowHelper.ThrowIfNull(argument: s3, paramName: nameof(s3));
+
+        return stream.MergeMaybesImpl(
             s2: stream2,
             s3: s3,
             f: static (m1, m2, m3) => (ToMaybe(m1), ToMaybe(m2), ToMaybe(m3)));
+    }
 
     /// <summary>
     ///     Merges this stream with three streams of other types. The stream from this
@@ -1734,6 +2358,10 @@ public static class StreamExtensionMethods
     ///     sequence of the parameters. An element has the value of its stream if that
     ///     stream fired in the transaction, and no value if it did not.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="stream" />, <paramref name="stream2" />,
+    ///     <paramref name="s3" />, or <paramref name="s4" /> is null.
+    /// </exception>
     /// <remarks>
     ///     One or more elements of each tuple have a value. No input has priority over
     ///     the other inputs. Thus, the sequence of the parameters changes only the
@@ -1743,12 +2371,19 @@ public static class StreamExtensionMethods
         this Stream<T> stream,
         Stream<T2> stream2,
         Stream<T3> s3,
-        Stream<T4> s4) =>
-        stream.MergeMaybesImpl(
+        Stream<T4> s4)
+    {
+        ThrowHelper.ThrowIfNull(argument: stream, paramName: nameof(stream));
+        ThrowHelper.ThrowIfNull(argument: stream2, paramName: nameof(stream2));
+        ThrowHelper.ThrowIfNull(argument: s3, paramName: nameof(s3));
+        ThrowHelper.ThrowIfNull(argument: s4, paramName: nameof(s4));
+
+        return stream.MergeMaybesImpl(
             s2: stream2,
             s3: s3,
             s4: s4,
             f: static (m1, m2, m3, m4) => (ToMaybe(m1), ToMaybe(m2), ToMaybe(m3), ToMaybe(m4)));
+    }
 
     /// <summary>
     ///     Merges this stream with four streams of other types. The stream from this
@@ -1770,6 +2405,11 @@ public static class StreamExtensionMethods
     ///     sequence of the parameters. An element has the value of its stream if that
     ///     stream fired in the transaction, and no value if it did not.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="stream" />, <paramref name="stream2" />,
+    ///     <paramref name="s3" />, <paramref name="s4" />, or <paramref name="s5" />
+    ///     is null.
+    /// </exception>
     /// <remarks>
     ///     One or more elements of each tuple have a value. No input has priority over
     ///     the other inputs. Thus, the sequence of the parameters changes only the
@@ -1780,14 +2420,22 @@ public static class StreamExtensionMethods
         Stream<T2> stream2,
         Stream<T3> s3,
         Stream<T4> s4,
-        Stream<T5> s5) =>
-        stream.MergeMaybesImpl(
+        Stream<T5> s5)
+    {
+        ThrowHelper.ThrowIfNull(argument: stream, paramName: nameof(stream));
+        ThrowHelper.ThrowIfNull(argument: stream2, paramName: nameof(stream2));
+        ThrowHelper.ThrowIfNull(argument: s3, paramName: nameof(s3));
+        ThrowHelper.ThrowIfNull(argument: s4, paramName: nameof(s4));
+        ThrowHelper.ThrowIfNull(argument: s5, paramName: nameof(s5));
+
+        return stream.MergeMaybesImpl(
             s2: stream2,
             s3: s3,
             s4: s4,
             s5: s5,
             f: static (m1, m2, m3, m4, m5) =>
                 (ToMaybe(m1), ToMaybe(m2), ToMaybe(m3), ToMaybe(m4), ToMaybe(m5)));
+    }
 
     /// <summary>
     ///     Merges this stream with five streams of other types. The stream from this
@@ -1811,6 +2459,11 @@ public static class StreamExtensionMethods
     ///     sequence of the parameters. An element has the value of its stream if that
     ///     stream fired in the transaction, and no value if it did not.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="stream" />, <paramref name="stream2" />,
+    ///     <paramref name="s3" />, <paramref name="s4" />, <paramref name="s5" />, or
+    ///     <paramref name="s6" /> is null.
+    /// </exception>
     /// <remarks>
     ///     One or more elements of each tuple have a value. No input has priority over
     ///     the other inputs. Thus, the sequence of the parameters changes only the
@@ -1823,8 +2476,16 @@ public static class StreamExtensionMethods
             Stream<T3> s3,
             Stream<T4> s4,
             Stream<T5> s5,
-            Stream<T6> s6) =>
-        stream.MergeMaybesImpl(
+            Stream<T6> s6)
+    {
+        ThrowHelper.ThrowIfNull(argument: stream, paramName: nameof(stream));
+        ThrowHelper.ThrowIfNull(argument: stream2, paramName: nameof(stream2));
+        ThrowHelper.ThrowIfNull(argument: s3, paramName: nameof(s3));
+        ThrowHelper.ThrowIfNull(argument: s4, paramName: nameof(s4));
+        ThrowHelper.ThrowIfNull(argument: s5, paramName: nameof(s5));
+        ThrowHelper.ThrowIfNull(argument: s6, paramName: nameof(s6));
+
+        return stream.MergeMaybesImpl(
             s2: stream2,
             s3: s3,
             s4: s4,
@@ -1832,6 +2493,7 @@ public static class StreamExtensionMethods
             s6: s6,
             f: static (m1, m2, m3, m4, m5, m6) =>
                 (ToMaybe(m1), ToMaybe(m2), ToMaybe(m3), ToMaybe(m4), ToMaybe(m5), ToMaybe(m6)));
+    }
 
     /// <summary>
     ///     Merges this stream with six streams of other types. The stream from this
@@ -1857,6 +2519,11 @@ public static class StreamExtensionMethods
     ///     sequence of the parameters. An element has the value of its stream if that
     ///     stream fired in the transaction, and no value if it did not.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="stream" />, <paramref name="stream2" />,
+    ///     <paramref name="s3" />, <paramref name="s4" />, <paramref name="s5" />,
+    ///     <paramref name="s6" />, or <paramref name="s7" /> is null.
+    /// </exception>
     /// <remarks>
     ///     One or more elements of each tuple have a value. No input has priority over
     ///     the other inputs. Thus, the sequence of the parameters changes only the
@@ -1870,8 +2537,17 @@ public static class StreamExtensionMethods
             Stream<T4> s4,
             Stream<T5> s5,
             Stream<T6> s6,
-            Stream<T7> s7) =>
-        stream.MergeMaybesImpl(
+            Stream<T7> s7)
+    {
+        ThrowHelper.ThrowIfNull(argument: stream, paramName: nameof(stream));
+        ThrowHelper.ThrowIfNull(argument: stream2, paramName: nameof(stream2));
+        ThrowHelper.ThrowIfNull(argument: s3, paramName: nameof(s3));
+        ThrowHelper.ThrowIfNull(argument: s4, paramName: nameof(s4));
+        ThrowHelper.ThrowIfNull(argument: s5, paramName: nameof(s5));
+        ThrowHelper.ThrowIfNull(argument: s6, paramName: nameof(s6));
+        ThrowHelper.ThrowIfNull(argument: s7, paramName: nameof(s7));
+
+        return stream.MergeMaybesImpl(
             s2: stream2,
             s3: s3,
             s4: s4,
@@ -1880,6 +2556,7 @@ public static class StreamExtensionMethods
             s7: s7,
             f: static (m1, m2, m3, m4, m5, m6, m7) =>
                 (ToMaybe(m1), ToMaybe(m2), ToMaybe(m3), ToMaybe(m4), ToMaybe(m5), ToMaybe(m6), ToMaybe(m7)));
+    }
 
     /// <summary>
     ///     Merges this stream with seven streams of other types. The stream from this
@@ -1907,6 +2584,12 @@ public static class StreamExtensionMethods
     ///     sequence of the parameters. An element has the value of its stream if that
     ///     stream fired in the transaction, and no value if it did not.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="stream" />, <paramref name="stream2" />,
+    ///     <paramref name="s3" />, <paramref name="s4" />, <paramref name="s5" />,
+    ///     <paramref name="s6" />, <paramref name="s7" />, or <paramref name="s8" />
+    ///     is null.
+    /// </exception>
     /// <remarks>
     ///     One or more elements of each tuple have a value. No input has priority over
     ///     the other inputs. Thus, the sequence of the parameters changes only the
@@ -1921,8 +2604,18 @@ public static class StreamExtensionMethods
             Stream<T5> s5,
             Stream<T6> s6,
             Stream<T7> s7,
-            Stream<T8> s8) =>
-        stream.MergeMaybesImpl(
+            Stream<T8> s8)
+    {
+        ThrowHelper.ThrowIfNull(argument: stream, paramName: nameof(stream));
+        ThrowHelper.ThrowIfNull(argument: stream2, paramName: nameof(stream2));
+        ThrowHelper.ThrowIfNull(argument: s3, paramName: nameof(s3));
+        ThrowHelper.ThrowIfNull(argument: s4, paramName: nameof(s4));
+        ThrowHelper.ThrowIfNull(argument: s5, paramName: nameof(s5));
+        ThrowHelper.ThrowIfNull(argument: s6, paramName: nameof(s6));
+        ThrowHelper.ThrowIfNull(argument: s7, paramName: nameof(s7));
+        ThrowHelper.ThrowIfNull(argument: s8, paramName: nameof(s8));
+
+        return stream.MergeMaybesImpl(
             s2: stream2,
             s3: s3,
             s4: s4,
@@ -1940,6 +2633,7 @@ public static class StreamExtensionMethods
                 ToMaybe(m6),
                 ToMaybe(m7),
                 ToMaybe(m8)));
+    }
 
     private static Maybe<T> ToMaybe<T>(MaybeInternal<T> m) =>
         m.TryGetValue(out T value) ? Maybe.Some(value) : Maybe<T>.None;
@@ -1964,7 +2658,16 @@ public static class StreamExtensionMethods
     ///     A stream that only outputs events for which the predicate returns
     ///     <code>true</code>.
     /// </returns>
-    public static Stream<T> Filter<T>(this Stream<T> stream, Func<T, bool> predicate) => stream.FilterImpl(predicate);
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="stream" /> or <paramref name="predicate" /> is null.
+    /// </exception>
+    public static Stream<T> Filter<T>(this Stream<T> stream, Func<T, bool> predicate)
+    {
+        ThrowHelper.ThrowIfNull(argument: stream, paramName: nameof(stream));
+        ThrowHelper.ThrowIfNull(argument: predicate, paramName: nameof(predicate));
+
+        return stream.FilterImpl(predicate);
+    }
 
     /// <summary>
     ///     Return a stream that only outputs events from the input stream when the
@@ -1979,7 +2682,16 @@ public static class StreamExtensionMethods
     ///     cell's value is
     ///     <code>true</code>.
     /// </returns>
-    public static Stream<T> Gate<T>(this Stream<T> stream, Cell<bool> cell) => stream.GateImpl(cell);
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="stream" /> or <paramref name="cell" /> is null.
+    /// </exception>
+    public static Stream<T> Gate<T>(this Stream<T> stream, Cell<bool> cell)
+    {
+        ThrowHelper.ThrowIfNull(argument: stream, paramName: nameof(stream));
+        ThrowHelper.ThrowIfNull(argument: cell, paramName: nameof(cell));
+
+        return stream.GateImpl(cell);
+    }
 
     /// <summary>
     ///     Return a stream that only outputs events from the input stream when the
@@ -1995,7 +2707,16 @@ public static class StreamExtensionMethods
     ///     behavior's value is
     ///     <code>true</code>.
     /// </returns>
-    public static Stream<T> Gate<T>(this Stream<T> stream, Behavior<bool> behavior) => stream.GateImpl(behavior);
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="stream" /> or <paramref name="behavior" /> is null.
+    /// </exception>
+    public static Stream<T> Gate<T>(this Stream<T> stream, Behavior<bool> behavior)
+    {
+        ThrowHelper.ThrowIfNull(argument: stream, paramName: nameof(stream));
+        ThrowHelper.ThrowIfNull(argument: behavior, paramName: nameof(behavior));
+
+        return stream.GateImpl(behavior);
+    }
 
     /// <summary>
     ///     Return a stream that sends only the events whose value is different from
@@ -2007,7 +2728,15 @@ public static class StreamExtensionMethods
     ///     A stream that sends only the events whose value is different from the
     ///     last value that it sent.
     /// </returns>
-    public static Stream<T> Calm<T>(this Stream<T> stream) => stream.CalmImpl(EqualityComparer<T>.Default.Equals);
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="stream" /> is null.
+    /// </exception>
+    public static Stream<T> Calm<T>(this Stream<T> stream)
+    {
+        ThrowHelper.ThrowIfNull(argument: stream, paramName: nameof(stream));
+
+        return stream.CalmImpl(EqualityComparer<T>.Default.Equals);
+    }
 
     /// <summary>
     ///     Return a stream that sends only the events whose value is different from
@@ -2023,7 +2752,16 @@ public static class StreamExtensionMethods
     ///     A stream that sends only the events whose value is different from the
     ///     last value that it sent.
     /// </returns>
-    public static Stream<T> Calm<T>(this Stream<T> stream, IEqualityComparer<T> comparer) => stream.CalmImpl(comparer.Equals);
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="stream" /> or <paramref name="comparer" /> is null.
+    /// </exception>
+    public static Stream<T> Calm<T>(this Stream<T> stream, IEqualityComparer<T> comparer)
+    {
+        ThrowHelper.ThrowIfNull(argument: stream, paramName: nameof(stream));
+        ThrowHelper.ThrowIfNull(argument: comparer, paramName: nameof(comparer));
+
+        return stream.CalmImpl(comparer.Equals);
+    }
 
     /// <summary>
     ///     Return a stream that sends only the events whose value is different from
@@ -2036,7 +2774,16 @@ public static class StreamExtensionMethods
     ///     A stream that sends only the events whose value is different from the
     ///     last value that it sent.
     /// </returns>
-    public static Stream<T> Calm<T>(this Stream<T> stream, Func<T, T, bool> areEqual) => stream.CalmImpl(areEqual);
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="stream" /> or <paramref name="areEqual" /> is null.
+    /// </exception>
+    public static Stream<T> Calm<T>(this Stream<T> stream, Func<T, T, bool> areEqual)
+    {
+        ThrowHelper.ThrowIfNull(argument: stream, paramName: nameof(stream));
+        ThrowHelper.ThrowIfNull(argument: areEqual, paramName: nameof(areEqual));
+
+        return stream.CalmImpl(areEqual);
+    }
 
     /// <summary>
     ///     Transform a stream with a generalized state loop (a Mealy machine). This
@@ -2059,11 +2806,19 @@ public static class StreamExtensionMethods
     ///     A stream resulting from the transformation of this stream by the Mealy
     ///     machine.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="stream" /> or <paramref name="f" /> is null.
+    /// </exception>
     public static Stream<TReturn> Collect<T, TState, TReturn>(
         this Stream<T> stream,
         TState initialState,
-        Func<T, TState, (TReturn ReturnValue, TState State)> f) =>
-        stream.CollectImpl(initialState: initialState, f: f);
+        Func<T, TState, (TReturn ReturnValue, TState State)> f)
+    {
+        ThrowHelper.ThrowIfNull(argument: stream, paramName: nameof(stream));
+        ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
+
+        return stream.CollectImpl(initialState: initialState, f: f);
+    }
 
     /// <summary>
     ///     Transform a stream with a generalized state loop (a Mealy machine) using a
@@ -2090,11 +2845,21 @@ public static class StreamExtensionMethods
     ///     A stream resulting from the transformation of this stream by the Mealy
     ///     machine.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="stream" />, <paramref name="initialState" />, or
+    ///     <paramref name="f" /> is null.
+    /// </exception>
     public static Stream<TReturn> CollectLazy<T, TState, TReturn>(
         this Stream<T> stream,
         LazySample<TState> initialState,
-        Func<T, TState, (TReturn ReturnValue, TState State)> f) =>
-        stream.CollectLazyImpl(initialState: initialState, f: f);
+        Func<T, TState, (TReturn ReturnValue, TState State)> f)
+    {
+        ThrowHelper.ThrowIfNull(argument: stream, paramName: nameof(stream));
+        ThrowHelper.ThrowIfNull(argument: initialState, paramName: nameof(initialState));
+        ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
+
+        return stream.CollectLazyImpl(initialState: initialState, f: f);
+    }
 
     /// <summary>
     ///     Accumulate on this stream, outputting the new state each time an event
@@ -2112,11 +2877,19 @@ public static class StreamExtensionMethods
     ///     this, the function must be pure.
     /// </param>
     /// <returns>A cell holding the accumulated state of this stream.</returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="stream" /> or <paramref name="f" /> is null.
+    /// </exception>
     public static Cell<TReturn> Accum<T, TReturn>(
         this Stream<T> stream,
         TReturn initialState,
-        Func<T, TReturn, TReturn> f) =>
-        stream.AccumImpl(initialState: initialState, f: f);
+        Func<T, TReturn, TReturn> f)
+    {
+        ThrowHelper.ThrowIfNull(argument: stream, paramName: nameof(stream));
+        ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
+
+        return stream.AccumImpl(initialState: initialState, f: f);
+    }
 
     /// <summary>
     ///     Accumulate on this stream, outputting the new state each time an event
@@ -2134,11 +2907,21 @@ public static class StreamExtensionMethods
     ///     this, the function must be pure.
     /// </param>
     /// <returns>A cell holding the accumulated state of this stream.</returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="stream" />, <paramref name="initialState" />, or
+    ///     <paramref name="f" /> is null.
+    /// </exception>
     public static Cell<TReturn> AccumLazy<T, TReturn>(
         this Stream<T> stream,
         LazySample<TReturn> initialState,
-        Func<T, TReturn, TReturn> f) =>
-        stream.AccumLazyImpl(initialState: initialState, f: f);
+        Func<T, TReturn, TReturn> f)
+    {
+        ThrowHelper.ThrowIfNull(argument: stream, paramName: nameof(stream));
+        ThrowHelper.ThrowIfNull(argument: initialState, paramName: nameof(initialState));
+        ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
+
+        return stream.AccumLazyImpl(initialState: initialState, f: f);
+    }
 
     /// <summary>
     ///     Return a stream that outputs only one value: the next event of the input
@@ -2150,7 +2933,15 @@ public static class StreamExtensionMethods
     ///     A stream that outputs only one value: the next event of the input stream
     ///     starting from the transaction of this call.
     /// </returns>
-    public static Stream<T> Once<T>(this Stream<T> stream) => stream.OnceImpl();
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="stream" /> is null.
+    /// </exception>
+    public static Stream<T> Once<T>(this Stream<T> stream)
+    {
+        ThrowHelper.ThrowIfNull(argument: stream, paramName: nameof(stream));
+
+        return stream.OnceImpl();
+    }
 
     /// <summary>
     ///     Merges a collection of streams and drops the value of the stream earlier in
@@ -2161,7 +2952,15 @@ public static class StreamExtensionMethods
     ///     A stream from a merge of the collection of streams. It drops the value of
     ///     the stream earlier in the collection when the two are simultaneous.
     /// </returns>
-    public static Stream<T> OrElse<T>(this IEnumerable<Stream<T>> streams) => streams.OrElseImpl<T, Stream<T>>();
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="streams" /> is null.
+    /// </exception>
+    public static Stream<T> OrElse<T>(this IEnumerable<Stream<T>> streams)
+    {
+        ThrowHelper.ThrowIfNull(argument: streams, paramName: nameof(streams));
+
+        return streams.OrElseImpl<T, Stream<T>>();
+    }
 
     /// <summary>
     ///     Merges a collection of streams of the same type into one. An event on each
@@ -2177,6 +2976,9 @@ public static class StreamExtensionMethods
     ///     A stream which is the combination of event values from the collection of
     ///     streams <paramref name="streams" />.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="streams" /> or <paramref name="f" /> is null.
+    /// </exception>
     /// <remarks>
     ///     The events are simultaneous when more than one stream has an event in the
     ///     same transaction. The given function then puts them together into one.
@@ -2185,7 +2987,13 @@ public static class StreamExtensionMethods
     ///     the left input of that function. The event from the stream after it goes to
     ///     the right.
     /// </remarks>
-    public static Stream<T> Merge<T>(this IEnumerable<Stream<T>> streams, Func<T, T, T> f) => streams.MergeImpl(f);
+    public static Stream<T> Merge<T>(this IEnumerable<Stream<T>> streams, Func<T, T, T> f)
+    {
+        ThrowHelper.ThrowIfNull(argument: streams, paramName: nameof(streams));
+        ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
+
+        return streams.MergeImpl(f);
+    }
 
     /// <summary>
     ///     Return a stream that only outputs events that have values, removing the
@@ -2198,7 +3006,15 @@ public static class StreamExtensionMethods
     ///     <see cref="Maybe{T}" /> wrapper, and discarding <see cref="Maybe.None" />
     ///     values.
     /// </returns>
-    public static Stream<T> FilterSome<T>(this Stream<Maybe<T>> stream) => stream.ChooseInternal(ToMaybeInternal);
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="stream" /> is null.
+    /// </exception>
+    public static Stream<T> FilterSome<T>(this Stream<Maybe<T>> stream)
+    {
+        ThrowHelper.ThrowIfNull(argument: stream, paramName: nameof(stream));
+
+        return stream.ChooseInternal(ToMaybeInternal);
+    }
 
     /// <summary>
     ///     Transform the stream values with a function which can give no value, and
@@ -2217,14 +3033,22 @@ public static class StreamExtensionMethods
     ///     of <paramref name="stream" /> that gives one. It does not fire for the other
     ///     firings.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="stream" /> or <paramref name="f" /> is null.
+    /// </exception>
     /// <remarks>
     ///     Maps and filters in one step. Use it for the usual condition where a test
     ///     of an event is the same work as the value that goes through. Examples are a
     ///     parse, a lookup, and a narrower type. This is <c>s.Map(f).FilterSome()</c>,
     ///     with the same transaction semantics.
     /// </remarks>
-    public static Stream<TResult> Choose<T, TResult>(this Stream<T> stream, Func<T, Maybe<TResult>> f) =>
-        stream.ChooseInternal<T, TResult>(value => ToMaybeInternal(f(value)));
+    public static Stream<TResult> Choose<T, TResult>(this Stream<T> stream, Func<T, Maybe<TResult>> f)
+    {
+        ThrowHelper.ThrowIfNull(argument: stream, paramName: nameof(stream));
+        ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
+
+        return stream.ChooseInternal<T, TResult>(value => ToMaybeInternal(f(value)));
+    }
 
     /// <summary>
     ///     Fires the last value after a time with no other value. Each firing moves
@@ -2247,6 +3071,10 @@ public static class StreamExtensionMethods
     ///     A stream that fires the last value of <paramref name="stream" />, one time,
     ///     after a time with no other value.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="stream" />, <paramref name="timers" />, or
+    ///     <paramref name="deadline" /> is null.
+    /// </exception>
     /// <remarks>
     ///     Each value that a quiet time follows fires one time, and the values before
     ///     it fire never.
@@ -2275,10 +3103,16 @@ public static class StreamExtensionMethods
         this Stream<T> stream,
         ITimerSystem<TTime> timers,
         Func<TTime, TTime> deadline)
-        where TTime : IComparable<TTime> =>
-        stream.DebounceImpl(
+        where TTime : IComparable<TTime>
+    {
+        ThrowHelper.ThrowIfNull(argument: stream, paramName: nameof(stream));
+        ThrowHelper.ThrowIfNull(argument: timers, paramName: nameof(timers));
+        ThrowHelper.ThrowIfNull(argument: deadline, paramName: nameof(deadline));
+
+        return stream.DebounceImpl(
             time: timers.Time,
             at: timers.At,
             arm: now => Maybe.Some(deadline(now)),
             disarmed: Maybe<TTime>.None);
+    }
 }

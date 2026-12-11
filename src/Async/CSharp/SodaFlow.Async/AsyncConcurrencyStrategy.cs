@@ -89,7 +89,7 @@ public abstract class AsyncConcurrencyStrategy
     ///     two different calls.
     /// </summary>
     [PublicAPI]
-    public class QueuePerGroupHelper<TInput>
+    public sealed class QueuePerGroupHelper<TInput>
     {
         internal static readonly QueuePerGroupHelper<TInput> Instance = new();
 
