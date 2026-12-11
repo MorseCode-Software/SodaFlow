@@ -2,294 +2,297 @@
 
 namespace SodaFlow;
 
-// SwitchB and SwitchC. The switch listens to the value of the outer behavior, and each value it
-// gets selects a behavior. A selection listens to the value of that behavior, and the switch
-// follows it until the next selection. The switch is a ValueListener on the outer behavior, and a
-// selection is a ValueListener on the selected behavior. Before, the switch built a Value and a
-// listener on it for the outer behavior. Each selection built the same for the behavior it
-// selected. The Value, the listener on it, and the closures of the handler and of the last action
-// were most of the cost of a switch.
-//
-// SwitchC selects the behavior of each cell through the select function. Before, it mapped the
-// outer cell to a cell of behaviors and switched on that, which built a cell that only the switch
-// read.
-//
-// The switch is the derivation of the behavior that it gives. Before, it sent into an output
-// stream, and a lazy hold kept the value. A hold cannot unlink, because its value then becomes
-// stale. With no listener on the updates, the switch unlinks from the outer behavior and from the
-// selection after one value. A read then selects from the outer behavior as it is now.
-internal sealed class BehaviorSwitch<T, T2>
-    : ValueListener<T2>, IDerivation<T>, IDemandOwner, IDemandOwnerWithSelection, IAfterFailure
+internal static partial class BehaviorExtensionMethodsInternal
 {
-    private readonly MutableListener current = new();
-    private readonly SwitchKeepListenersAlive keepListenersAlive;
-    private readonly Func<T2, Behavior<T>> select;
-    private DerivedCore<T> core;
-
-    private BehaviorSwitch(
-        TransactionInternal trans,
-        Behavior<T2> outer,
-        Func<T2, Behavior<T>> select,
-        SwitchKeepListenersAlive keepListenersAlive,
-        DemandStreamNode<T> node)
-        : base(trans: trans, source: outer, target: node, giveInitial: true)
+    // SwitchB and SwitchC. The switch listens to the value of the outer behavior, and each value it
+    // gets selects a behavior. A selection listens to the value of that behavior, and the switch
+    // follows it until the next selection. The switch is a ValueListener on the outer behavior, and a
+    // selection is a ValueListener on the selected behavior. Before, the switch built a Value and a
+    // listener on it for the outer behavior. Each selection built the same for the behavior it
+    // selected. The Value, the listener on it, and the closures of the handler and of the last action
+    // were most of the cost of a switch.
+    //
+    // SwitchC selects the behavior of each cell through the select function. Before, it mapped the
+    // outer cell to a cell of behaviors and switched on that, which built a cell that only the switch
+    // read.
+    //
+    // The switch is the derivation of the behavior that it gives. Before, it sent into an output
+    // stream, and a lazy hold kept the value. A hold cannot unlink, because its value then becomes
+    // stale. With no listener on the updates, the switch unlinks from the outer behavior and from the
+    // selection after one value. A read then selects from the outer behavior as it is now.
+    private sealed class BehaviorSwitch<T, T2>
+        : ValueListener<T2>, IDerivation<T>, IDemandOwner, IDemandOwnerWithSelection, IAfterFailure
     {
-        this.keepListenersAlive = keepListenersAlive;
-        this.select = select;
-        this.core = new DerivedCore<T>(keepListenersAlive: keepListenersAlive, node: node);
-    }
+        private readonly MutableListener current = new();
+        private readonly SwitchKeepListenersAlive keepListenersAlive;
+        private readonly Func<T2, Behavior<T>> select;
+        private DerivedCore<T> core;
 
-    /// <inheritdoc />
-    public IKeepListenersAlive KeepListenersAlive => this.core.KeepListenersAlive;
-
-    /// <inheritdoc />
-    public bool IsUnlinked => this.core.IsUnlinked;
-
-    /// <inheritdoc />
-    public long SourceVersion =>
-        this.core.TryGetSourceVersion(out long version)
-            ? version
-            : this.core.KeepSourceVersion(
-                Math.Max(val1: this.Source.Version, val2: this.select(this.Source.SampleNoTransaction()).Version));
-
-    /// <inheritdoc />
-    // The selection is an input also, read from the outer behavior after the outer behavior. In a
-    // chain of switches, each selection is the switch before it.
-    public int InputCount => 2;
-
-    /// <inheritdoc />
-    public bool SourceVersionIsKept => this.core.TryGetSourceVersion(out _);
-
-    /// <inheritdoc />
-    public bool HasKeptValue => this.core.TryGetSourceVersion(out long version) && this.core.HasCached(version);
-
-    /// <inheritdoc />
-    public IDerivedInput InputAt(int index) =>
-        index == 0 ? this.Source : this.select(this.Source.SampleNoTransaction());
-
-    /// <inheritdoc />
-    // The pending update reads the outer behavior and the committed selection. The pending value
-    // reads also the selection from the outer behavior at the end of this transaction, which reads
-    // the outer behavior first.
-    public int PendingInputCount(bool values) => values ? 3 : 2;
-
-    /// <inheritdoc />
-    public IDerivedInput PendingInputAt(int index) =>
-        index switch
+        private BehaviorSwitch(
+            TransactionInternal trans,
+            Behavior<T2> outer,
+            Func<T2, Behavior<T>> select,
+            SwitchKeepListenersAlive keepListenersAlive,
+            DemandStreamNode<T> node)
+            : base(trans: trans, source: outer, target: node, giveInitial: true)
         {
-            0 => this.Source,
-            1 => this.select(this.Source.SampleNoTransaction()),
-            _ => this.select(this.Source.PendingOrCurrent())
-        };
-
-    /// <inheritdoc />
-    public bool SourcesHavePending =>
-        this.Source.HasPendingUpdate || this.select(this.Source.SampleNoTransaction()).HasPendingUpdate;
-
-    // SwitchB holds the switch in a behavior, and SwitchC holds it in a cell.
-    internal static BehaviorSwitch<T, T2> Create(
-        TransactionInternal trans,
-        Behavior<T2> outer,
-        Func<T2, Behavior<T>> select)
-    {
-        DemandStreamNode<T> node = new();
-
-        BehaviorSwitch<T, T2> @switch = new(
-            trans: trans,
-            outer: outer,
-            select: select,
-            keepListenersAlive: new SwitchKeepListenersAlive(outer.KeepListenersAlive),
-            node: node);
-
-        // The outer link is first, thus the node finds the switch as its owner. The registry stops
-        // the two links when no behavior and no stream holds the switch.
-        node.Attach(stream: @switch, listener: @switch.GetListenerWithWeakReference());
-        node.Attach(stream: @switch, listener: @switch.current.GetListenerWithWeakReference());
-
-        return @switch;
-    }
-
-    /// <inheritdoc />
-    public void Bind(Behavior<T> behavior) => this.core.Bind(behavior);
-
-    // The value of the selection at the end of this transaction, as the lazy sample of the hold
-    // read it before.
-    /// <inheritdoc />
-    public T Initial() => this.select(this.Source.PendingOrCurrent()).SampleNoTransaction();
-
-    /// <inheritdoc />
-    // The stream holds the switch, and the switch holds the selection.
-    public Stream<T> CreateUpdates(TransactionInternal trans) =>
-        this.core.CreateUpdates(trans: trans, retained: this);
-
-    /// <inheritdoc />
-    public T Pull(bool pending)
-    {
-        if (pending && this.SourcesHavePending)
-        {
-            return this.select(this.Source.PendingOrCurrent()).PendingOrCurrent();
+            this.keepListenersAlive = keepListenersAlive;
+            this.select = select;
+            this.core = new DerivedCore<T>(keepListenersAlive: keepListenersAlive, node: node);
         }
 
-        long version = this.SourceVersion;
+        /// <inheritdoc />
+        public IKeepListenersAlive KeepListenersAlive => this.core.KeepListenersAlive;
 
-        if (this.core.Cached(version).TryGetValue(out T cached))
+        /// <inheritdoc />
+        public bool IsUnlinked => this.core.IsUnlinked;
+
+        /// <inheritdoc />
+        public long SourceVersion =>
+            this.core.TryGetSourceVersion(out long version)
+                ? version
+                : this.core.KeepSourceVersion(
+                    Math.Max(val1: this.Source.Version, val2: this.select(this.Source.SampleNoTransaction()).Version));
+
+        /// <inheritdoc />
+        // The selection is an input also, read from the outer behavior after the outer behavior. In a
+        // chain of switches, each selection is the switch before it.
+        public int InputCount => 2;
+
+        /// <inheritdoc />
+        public bool SourceVersionIsKept => this.core.TryGetSourceVersion(out _);
+
+        /// <inheritdoc />
+        public bool HasKeptValue => this.core.TryGetSourceVersion(out long version) && this.core.HasCached(version);
+
+        /// <inheritdoc />
+        public IDerivedInput InputAt(int index) =>
+            index == 0 ? this.Source : this.select(this.Source.SampleNoTransaction());
+
+        /// <inheritdoc />
+        // The pending update reads the outer behavior and the committed selection. The pending value
+        // reads also the selection from the outer behavior at the end of this transaction, which reads
+        // the outer behavior first.
+        public int PendingInputCount(bool values) => values ? 3 : 2;
+
+        /// <inheritdoc />
+        public IDerivedInput PendingInputAt(int index) =>
+            index switch
+            {
+                0 => this.Source,
+                1 => this.select(this.Source.SampleNoTransaction()),
+                _ => this.select(this.Source.PendingOrCurrent())
+            };
+
+        /// <inheritdoc />
+        public bool SourcesHavePending =>
+            this.Source.HasPendingUpdate || this.select(this.Source.SampleNoTransaction()).HasPendingUpdate;
+
+        // SwitchB holds the switch in a behavior, and SwitchC holds it in a cell.
+        internal static BehaviorSwitch<T, T2> Create(
+            TransactionInternal trans,
+            Behavior<T2> outer,
+            Func<T2, Behavior<T>> select)
         {
-            return cached;
+            DemandStreamNode<T> node = new();
+
+            BehaviorSwitch<T, T2> @switch = new(
+                trans: trans,
+                outer: outer,
+                select: select,
+                keepListenersAlive: new SwitchKeepListenersAlive(outer.KeepListenersAlive),
+                node: node);
+
+            // The outer link is first, thus the node finds the switch as its owner. The registry stops
+            // the two links when no behavior and no stream holds the switch.
+            node.Attach(stream: @switch, listener: @switch.GetListenerWithWeakReference());
+            node.Attach(stream: @switch, listener: @switch.current.GetListenerWithWeakReference());
+
+            return @switch;
         }
 
-        T value = this.select(this.Source.SampleNoTransaction()).SampleNoTransaction();
-        this.core.SetCached(version: version, value: value);
+        /// <inheritdoc />
+        public void Bind(Behavior<T> behavior) => this.core.Bind(behavior);
 
-        return value;
-    }
+        // The value of the selection at the end of this transaction, as the lazy sample of the hold
+        // read it before.
+        /// <inheritdoc />
+        public T Initial() => this.select(this.Source.PendingOrCurrent()).SampleNoTransaction();
 
-    // The behavior takes its value from the outer behavior, and the switch selects again. The
-    // selection gives no initial value, because the behavior has that value now. The switch uses the
-    // selection immediately, and not at the commit. No previous selection has a link to keep, and a
-    // transaction that fails keeps the listener that linked the switch again. An outer update in
-    // this transaction comes again through the outer link, and selects after this.
-    void IDemandOwner.Relinking(TransactionInternal trans)
-    {
-        this.core.Relinking();
+        /// <inheritdoc />
+        // The stream holds the switch, and the switch holds the selection.
+        public Stream<T> CreateUpdates(TransactionInternal trans) =>
+            this.core.CreateUpdates(trans: trans, retained: this);
 
-        Selection selection = new(
-            trans: trans,
-            @switch: this,
-            source: this.select(this.Source.SampleNoTransaction()),
-            giveInitial: false,
-            initial: false);
-
-        this.Use(selection);
-    }
-
-    void IDemandOwner.Unlinked(TransactionInternal trans) => this.core.Unlinked(trans);
-
-    // The transaction that made the switch failed before the first selection committed. The switch
-    // stays in the graph, but the failure discards the initial value, its send, or the selection
-    // that Consume made. Selection.Discard gives the last case. In each case, the switch selects in
-    // the transaction that the failure opens, before the lock is free. A step that runs and throws
-    // fails the transaction itself, and the switch does not select again. A switch that has a
-    // selection gives nothing. Thus, a failed update of the outer behavior opens no transaction.
-    protected override void ValueDiscarded() => this.SelectAfterTheFailure();
-
-    // The selection gives no initial value, as a selection after a new link does not, because the
-    // behavior has that value. More than one discard can give the switch, thus the second time
-    // finds the selection of the first. A switch with no link selects when it links again. See
-    // IDemandOwner.Relinking. Where the outer behavior reads a loop that the failed body did not
-    // define, the outer behavior has no value. The switch then stays with no selection. See
-    // SwitchFailure.SampleOuter.
-    void IAfterFailure.AfterFailure(TransactionInternal trans)
-    {
-        if (this.current.HasListener || this.core.IsUnlinked)
+        /// <inheritdoc />
+        public T Pull(bool pending)
         {
-            return;
+            if (pending && this.SourcesHavePending)
+            {
+                return this.select(this.Source.PendingOrCurrent()).PendingOrCurrent();
+            }
+
+            long version = this.SourceVersion;
+
+            if (this.core.Cached(version).TryGetValue(out T cached))
+            {
+                return cached;
+            }
+
+            T value = this.select(this.Source.SampleNoTransaction()).SampleNoTransaction();
+            this.core.SetCached(version: version, value: value);
+
+            return value;
         }
 
-        if (SwitchFailure.SampleOuter(this.Source).TryGetValue(out T2 outer))
+        // The behavior takes its value from the outer behavior, and the switch selects again. The
+        // selection gives no initial value, because the behavior has that value now. The switch uses the
+        // selection immediately, and not at the commit. No previous selection has a link to keep, and a
+        // transaction that fails keeps the listener that linked the switch again. An outer update in
+        // this transaction comes again through the outer link, and selects after this.
+        void IDemandOwner.Relinking(TransactionInternal trans)
         {
-            this.Use(
+            this.core.Relinking();
+
+            Selection selection = new(
+                trans: trans,
+                @switch: this,
+                source: this.select(this.Source.SampleNoTransaction()),
+                giveInitial: false,
+                initial: false);
+
+            this.Use(selection);
+        }
+
+        void IDemandOwner.Unlinked(TransactionInternal trans) => this.core.Unlinked(trans);
+
+        // The transaction that made the switch failed before the first selection committed. The switch
+        // stays in the graph, but the failure discards the initial value, its send, or the selection
+        // that Consume made. Selection.Discard gives the last case. In each case, the switch selects in
+        // the transaction that the failure opens, before the lock is free. A step that runs and throws
+        // fails the transaction itself, and the switch does not select again. A switch that has a
+        // selection gives nothing. Thus, a failed update of the outer behavior opens no transaction.
+        protected override void ValueDiscarded() => this.SelectAfterTheFailure();
+
+        // The selection gives no initial value, as a selection after a new link does not, because the
+        // behavior has that value. More than one discard can give the switch, thus the second time
+        // finds the selection of the first. A switch with no link selects when it links again. See
+        // IDemandOwner.Relinking. Where the outer behavior reads a loop that the failed body did not
+        // define, the outer behavior has no value. The switch then stays with no selection. See
+        // SwitchFailure.SampleOuter.
+        void IAfterFailure.AfterFailure(TransactionInternal trans)
+        {
+            if (this.current.HasListener || this.core.IsUnlinked)
+            {
+                return;
+            }
+
+            if (SwitchFailure.SampleOuter(this.Source).TryGetValue(out T2 outer))
+            {
+                this.Use(
+                    new Selection(
+                        trans: trans,
+                        @switch: this,
+                        source: this.select(outer),
+                        giveInitial: false,
+                        initial: false));
+            }
+        }
+
+        private void SelectAfterTheFailure()
+        {
+            if (!this.current.HasListener)
+            {
+                TransactionInternal.AfterFailureImpl(this);
+            }
+        }
+
+        // The selection that Relinking makes. Its node links before the node of the switch, as the node
+        // of an input does. Then the listen of the selection finds it linked, and does not link a chain of
+        // switches with one call for each switch.
+        IDemandNode? IDemandOwnerWithSelection.UnlinkedSelection =>
+            this.select(this.Source.SampleNoTransaction()).Updates().Node is IDemandNode { IsUnlinked: true } node
+                ? node
+                : null;
+
+        // The first selection, from the initial value of the outer behavior, is the initial
+        // selection. Its initial value is the initial value of the switch, which Initial already
+        // gives. Thus, it does not give that value to the core, and Updates of the switch does not
+        // fire in the transaction that builds it, as Updates of each other cell does not. Before, it
+        // gave the value. An update in that transaction, of the outer behavior or of the selected one,
+        // still arrives, as does each later selection. A selection after a new link gives no initial
+        // value at all.
+        protected override void Consume(TransactionInternal trans, T2 value, bool onlyTheInitialValue) =>
+            trans.Last(
                 new Selection(
                     trans: trans,
                     @switch: this,
-                    source: this.select(outer),
-                    giveInitial: false,
-                    initial: false));
-        }
-    }
+                    source: this.select(value),
+                    giveInitial: true,
+                    initial: onlyTheInitialValue));
 
-    private void SelectAfterTheFailure()
-    {
-        if (!this.current.HasListener)
+        // The set stops the previous listener, which the mutable listener holds. The keep-alive set
+        // moves its listeners to the root of the new behavior at the same time.
+        private void Use(Selection selection)
         {
-            TransactionInternal.AfterFailureImpl(this);
+            this.current.SetListener(selection);
+            this.keepListenersAlive.SetInner(selection.Selected.KeepListenersAlive);
         }
-    }
 
-    // The selection that Relinking makes. Its node links before the node of the switch, as the node
-    // of an input does. Then the listen of the selection finds it linked, and does not link a chain of
-    // switches with one call for each switch.
-    IDemandNode? IDemandOwnerWithSelection.UnlinkedSelection =>
-        this.select(this.Source.SampleNoTransaction()).Updates().Node is IDemandNode { IsUnlinked: true } node
-            ? node
-            : null;
-
-    // The first selection, from the initial value of the outer behavior, is the initial
-    // selection. Its initial value is the initial value of the switch, which Initial already
-    // gives. Thus, it does not give that value to the core, and Updates of the switch does not
-    // fire in the transaction that builds it, as Updates of each other cell does not. Before, it
-    // gave the value. An update in that transaction, of the outer behavior or of the selected one,
-    // still arrives, as does each later selection. A selection after a new link gives no initial
-    // value at all.
-    protected override void Consume(TransactionInternal trans, T2 value, bool onlyTheInitialValue) =>
-        trans.Last(
-            new Selection(
-                trans: trans,
-                @switch: this,
-                source: this.select(value),
-                giveInitial: true,
-                initial: onlyTheInitialValue));
-
-    // The set stops the previous listener, which the mutable listener holds. The keep-alive set
-    // moves its listeners to the root of the new behavior at the same time.
-    private void Use(Selection selection)
-    {
-        this.current.SetListener(selection);
-        this.keepListenersAlive.SetInner(selection.Selected.KeepListenersAlive);
-    }
-
-    // The new behavior gets its listener now, thus its value arrives in this transaction. The
-    // previous listener stays until the commit. A transaction that fails discards the update of the
-    // outer behavior. Thus, it must discard the switch too: the discard removes the new listener and
-    // keeps the previous one.
-    //
-    // The previous listener cannot send a stale value after this point. Its arrivals link into the
-    // node of the switch, thus they have a lower rank. The drain ran them before this selection,
-    // which the switch makes on its node. A dependency of an inner behavior on the switch is a
-    // cycle, which Link refuses. FailedTransactionTests holds the two cases.
-    private sealed class Selection(
-        in TransactionInternal trans,
-        in BehaviorSwitch<T, T2> @switch,
-        in Behavior<T> source,
-        in bool giveInitial,
-        in bool initial)
-        : ValueListener<T>(trans: trans, source: source, target: @switch.core.Node, giveInitial: giveInitial),
-            ILastAction
-    {
-        private readonly bool initial = initial;
-        private readonly BehaviorSwitch<T, T2> @switch = @switch;
-
-        internal Behavior<T> Selected => this.Source;
-
-        // An unlink in the last phase sometimes comes before this commit. The selection then has a
-        // link that nothing else removes, thus it removes that link. The next link of the switch
-        // selects again.
-        void ILastAction.Commit(TransactionInternal trans)
+        // The new behavior gets its listener now, thus its value arrives in this transaction. The
+        // previous listener stays until the commit. A transaction that fails discards the update of the
+        // outer behavior. Thus, it must discard the switch too: the discard removes the new listener and
+        // keeps the previous one.
+        //
+        // The previous listener cannot send a stale value after this point. Its arrivals link into the
+        // node of the switch, thus they have a lower rank. The drain ran them before this selection,
+        // which the switch makes on its node. A dependency of an inner behavior on the switch is a
+        // cycle, which Link refuses. FailedTransactionTests holds the two cases.
+        private sealed class Selection(
+            in TransactionInternal trans,
+            in BehaviorSwitch<T, T2> @switch,
+            in Behavior<T> source,
+            in bool giveInitial,
+            in bool initial)
+            : ValueListener<T>(trans: trans, source: source, target: @switch.core.Node, giveInitial: giveInitial),
+                ILastAction
         {
-            if (this.@switch.core.IsUnlinked)
+            private readonly bool initial = initial;
+            private readonly BehaviorSwitch<T, T2> @switch = @switch;
+
+            internal Behavior<T> Selected => this.Source;
+
+            // An unlink in the last phase sometimes comes before this commit. The selection then has a
+            // link that nothing else removes, thus it removes that link. The next link of the switch
+            // selects again.
+            void ILastAction.Commit(TransactionInternal trans)
+            {
+                if (this.@switch.core.IsUnlinked)
+                {
+                    this.Dispose();
+                    return;
+                }
+
+                this.@switch.Use(this);
+            }
+
+            // A selection that the failure discards before its commit. Where the switch has no other
+            // selection, this was the first selection, and the switch selects after the failure.
+            void ILastAction.Discard(TransactionInternal trans)
             {
                 this.Dispose();
-                return;
+                this.@switch.SelectAfterTheFailure();
             }
 
-            this.@switch.Use(this);
-        }
-
-        // A selection that the failure discards before its commit. Where the switch has no other
-        // selection, this was the first selection, and the switch selects after the failure.
-        void ILastAction.Discard(TransactionInternal trans)
-        {
-            this.Dispose();
-            this.@switch.SelectAfterTheFailure();
-        }
-
-        protected override void Consume(TransactionInternal trans, T value, bool onlyTheInitialValue)
-        {
-            if (this.initial && onlyTheInitialValue)
+            protected override void Consume(TransactionInternal trans, T value, bool onlyTheInitialValue)
             {
-                return;
-            }
+                if (this.initial && onlyTheInitialValue)
+                {
+                    return;
+                }
 
-            this.@switch.core.Arrive(trans: trans, value: value);
+                this.@switch.core.Arrive(trans: trans, value: value);
+            }
         }
     }
 }
