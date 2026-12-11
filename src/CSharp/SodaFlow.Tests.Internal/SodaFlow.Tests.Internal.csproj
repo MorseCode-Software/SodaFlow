@@ -46,9 +46,11 @@
         <Compile Include="AfterReleaseTests.cs"/>
         <Compile Include="ApplyInNewTransactionTests.cs"/>
         <Compile Include="CalmTests.cs"/>
+        <Compile Include="CellFuzzTests.cs"/>
         <Compile Include="CellTests.cs"/>
         <Compile Include="DeepChainTests.cs"/>
         <Compile Include="DemandLinkingTests.cs"/>
+        <Compile Include="FuzzSupport.cs"/>
         <Compile Include="GenerationalRegistryTests.cs"/>
         <Compile Include="KeepListenersAliveCombineTests.cs"/>
         <Compile Include="LastPhaseTests.cs"/>
@@ -60,6 +62,8 @@
         <Compile Include="PrioritizedTests.cs"/>
         <Compile Include="SecondsClockTests.cs"/>
         <Compile Include="SnapshotLatestTests.cs"/>
+        <Compile Include="StreamFuzzTests.cs"/>
+        <Compile Include="ThreadFuzzTests.cs"/>
         <Compile Include="TransactionIdSequenceTests.cs"/>
         <Compile Include="TransactionTests.cs"/>
         <Compile Include="VersionCacheTests.cs"/>

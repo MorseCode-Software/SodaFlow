@@ -653,12 +653,12 @@ public sealed class MaybeTests
         IMaybe someUntyped = some;
         IMaybe noneUntyped = none;
 
-        await AssertFaulted(task: some.MatchAsyncVoid(onSome: ThrowSome, onNone: Fail), message: "some");
-        await AssertFaulted(task: none.MatchAsyncVoid(onSome: static _ => Fail(), onNone: ThrowNone), message: "none");
+        await AssertFaulted(task: some.MatchVoidAsync(onSome: ThrowSome, onNone: Fail), message: "some");
+        await AssertFaulted(task: none.MatchVoidAsync(onSome: static _ => Fail(), onNone: ThrowNone), message: "none");
         await AssertFaulted(task: some.MatchSomeAsync(ThrowSome), message: "some");
         await AssertFaulted(task: none.MatchNoneAsync(ThrowNone), message: "none");
-        await AssertFaulted(task: someUntyped.MatchAsyncVoid(onSome: ThrowSomeUntyped, onNone: Fail), message: "some");
-        await AssertFaulted(task: noneUntyped.MatchAsyncVoid(onSome: FailUntyped, onNone: ThrowNone), message: "none");
+        await AssertFaulted(task: someUntyped.MatchVoidAsync(onSome: ThrowSomeUntyped, onNone: Fail), message: "some");
+        await AssertFaulted(task: noneUntyped.MatchVoidAsync(onSome: FailUntyped, onNone: ThrowNone), message: "none");
         await AssertFaulted(task: someUntyped.MatchSomeAsync(ThrowSomeUntyped), message: "some");
         await AssertFaulted(task: noneUntyped.MatchNoneAsync(ThrowNone), message: "none");
 
@@ -794,8 +794,8 @@ public sealed class MaybeTests
         static int CallEach(Maybe<int> some, Maybe<int> none) =>
             Count(none.MatchSomeAsync(static _ => Task.CompletedTask))
             + Count(some.MatchNoneAsync(static () => Task.CompletedTask))
-            + Count(some.MatchAsyncVoid(onSome: static _ => Task.CompletedTask, onNone: static () => Fail()))
-            + Count(none.MatchAsyncVoid(onSome: static _ => Fail(), onNone: static () => Task.CompletedTask));
+            + Count(some.MatchVoidAsync(onSome: static _ => Task.CompletedTask, onNone: static () => Fail()))
+            + Count(none.MatchVoidAsync(onSome: static _ => Fail(), onNone: static () => Task.CompletedTask));
 
         static int Count(Task task) => task.Status == TaskStatus.RanToCompletion ? 1 : 0;
 
@@ -916,5 +916,47 @@ public sealed class MaybeTests
             .IsEquivalentTo(
                 expected: ["void some 2", "void none", "some 2", "none"],
                 ordering: CollectionOrdering.Matching);
+    }
+
+    // MatchAsyncVoid is the old name of MatchVoidAsync, and it stays until the next major version.
+    // The test calls it on a value and on no value, on Maybe and on IMaybe, and expects what
+    // MatchVoidAsync does.
+    [Test]
+    public async Task MatchAsyncVoidDoesWhatMatchVoidAsyncDoes()
+    {
+        List<string> ran = [];
+        Maybe<int>[] values = [Maybe.Some(2), Maybe<int>.None];
+
+#pragma warning disable CS0618 // The test calls the obsolete name on purpose.
+        foreach (Maybe<int> m in values)
+        {
+            await m.MatchAsyncVoid(onSome: Record<int>("some"), onNone: RecordNone);
+        }
+
+        foreach (IMaybe m in values)
+        {
+            await m.MatchAsyncVoid(onSome: Record<object?>("some"), onNone: RecordNone);
+        }
+#pragma warning restore CS0618
+
+        await Assert.That(ran)
+            .IsEquivalentTo(expected: ["some 2", "none", "some 2", "none"], ordering: CollectionOrdering.Matching);
+
+        return;
+
+        Func<T, Task> Record<T>(string name) =>
+            v =>
+            {
+                ran.Add($"{name} {v}");
+
+                return Task.CompletedTask;
+            };
+
+        Task RecordNone()
+        {
+            ran.Add("none");
+
+            return Task.CompletedTask;
+        }
     }
 }

@@ -25,7 +25,15 @@ public static class StreamSinkExtensionMethods
     /// <typeparam name="T">The type of the stream sink.</typeparam>
     /// <param name="streamSink">The stream sink.</param>
     /// <param name="value">The value to send.</param>
-    public static void Send<T>(this StreamSink<T> streamSink, T value) => streamSink.SendImpl(value);
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="streamSink" /> is null.
+    /// </exception>
+    public static void Send<T>(this StreamSink<T> streamSink, T value)
+    {
+        ThrowHelper.ThrowIfNull(argument: streamSink, paramName: nameof(streamSink));
+
+        streamSink.SendImpl(value);
+    }
 
     /// <summary>
     ///     Return a reference to this <see cref="StreamSink{T}" /> as a
@@ -37,5 +45,13 @@ public static class StreamSinkExtensionMethods
     ///     A reference to this <see cref="StreamSink{T}" /> as a
     ///     <see cref="Stream{T}" />.
     /// </returns>
-    public static Stream<T> AsStream<T>(this StreamSink<T> streamSink) => streamSink;
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="streamSink" /> is null.
+    /// </exception>
+    public static Stream<T> AsStream<T>(this StreamSink<T> streamSink)
+    {
+        ThrowHelper.ThrowIfNull(argument: streamSink, paramName: nameof(streamSink));
+
+        return streamSink;
+    }
 }

@@ -4,6 +4,7 @@ using System.Linq;
 using System.Reflection;
 using System.Threading.Tasks;
 using TUnit.Assertions;
+using TUnit.Assertions.Extensions;
 using TUnit.Core;
 
 namespace SodaFlow.Async.Tests;
@@ -42,6 +43,68 @@ public sealed class AsyncItemsSnapshotTests
             select $"{type.Name}: {used}";
 
         await Assert.That(fromMethods.Concat(fromTypes)).IsEmpty();
+    }
+
+    // A debugger shows ToString. The text gives the items and their status, and not the name of
+    // the internal type of the snapshot.
+    [Test]
+    public async Task ToStringGivesTheCountAndEachItemWithItsStatus()
+    {
+        StreamSink<string> source = Stream.CreateSink<string>();
+        ControlledOperation<string, string> operation = new();
+
+        AsyncMapStatus<string> status =
+            source.MapAsyncImpl(
+                results: Stream.CreateSink<string>(),
+                errors: Stream.CreateSink<Exception>(),
+                handleException: TestUtil.Unexpected,
+                createDeliveryException: TestDeliveryException.Create,
+                createEndNotRecordedException: TestEndNotRecordedException.Create,
+                operation: operation.Operation,
+                strategy: AsyncConcurrencyStrategyFactory.Queue<string>(),
+                inputConverter: static v => v);
+
+        await Assert.That(status.Items.Sample().ToString()).IsEqualTo("Count = 0");
+
+        source.Send("a");
+        source.Send("b");
+
+        await Assert.That(status.Items.Sample().ToString()).IsEqualTo("Count = 2: a (Running), b (Queued)");
+
+        status.Dispose();
+    }
+
+    // A long queue gives the first 20 items, and then "...".
+    [Test]
+    public async Task ToStringOfALongQueueGivesTheFirstItemsOnly()
+    {
+        StreamSink<int> source = Stream.CreateSink<int>();
+        ControlledOperation<int, int> operation = new();
+
+        AsyncMapStatus<int> status =
+            source.MapAsyncImpl(
+                results: Stream.CreateSink<int>(),
+                errors: Stream.CreateSink<Exception>(),
+                handleException: TestUtil.Unexpected,
+                createDeliveryException: TestDeliveryException.Create,
+                createEndNotRecordedException: TestEndNotRecordedException.Create,
+                operation: operation.Operation,
+                strategy: AsyncConcurrencyStrategyFactory.Queue<int>(),
+                inputConverter: static v => v);
+
+        for (int i = 0; i < 25; i++)
+        {
+            source.Send(i);
+        }
+
+        string expected =
+            "Count = 25: 0 (Running), "
+            + string.Join(separator: ", ", values: Enumerable.Range(start: 1, count: 19).Select(static i => $"{i} (Queued)"))
+            + ", ...";
+
+        await Assert.That(status.Items.Sample().ToString()).IsEqualTo(expected);
+
+        status.Dispose();
     }
 
     private static bool IsFromSystemCollectionsImmutable(Type type) =>

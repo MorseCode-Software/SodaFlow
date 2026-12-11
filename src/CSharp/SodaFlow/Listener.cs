@@ -1,4 +1,5 @@
-﻿using System.Collections.Generic;
+﻿using System;
+using System.Collections.Generic;
 using JetBrains.Annotations;
 
 namespace SodaFlow;
@@ -32,12 +33,19 @@ public static class Listener
     ///     A listener whose <see cref="System.IDisposable.Dispose" /> stops each listener
     ///     in <paramref name="listeners" />.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="listeners" /> is null.
+    /// </exception>
     /// <remarks>
     ///     This code reads the list at the construction of the composite. A subsequent
     ///     change to the list has no effect.
     /// </remarks>
-    public static IListener CreateComposite(IReadOnlyList<IListener> listeners) =>
-        ListenerInternal.CreateCompositeImpl(listeners);
+    public static IListener CreateComposite(IReadOnlyList<IListener> listeners)
+    {
+        ThrowHelper.ThrowIfNull(argument: listeners, paramName: nameof(listeners));
+
+        return ListenerInternal.CreateCompositeImpl(listeners);
+    }
 
     /// <summary>
     ///     Combines two listeners into one which stops the two.
@@ -45,8 +53,17 @@ public static class Listener
     /// <param name="listener1">The first listener.</param>
     /// <param name="listener2">The second listener.</param>
     /// <returns>A listener which stops the two given listeners.</returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="listener1" /> or <paramref name="listener2" /> is null.
+    /// </exception>
     /// <remarks>
     ///     A convenience over <see cref="CreateComposite" /> for two listeners.
     /// </remarks>
-    public static IListener Append(IListener listener1, IListener listener2) => CreateComposite([listener1, listener2]);
+    public static IListener Append(IListener listener1, IListener listener2)
+    {
+        ThrowHelper.ThrowIfNull(argument: listener1, paramName: nameof(listener1));
+        ThrowHelper.ThrowIfNull(argument: listener2, paramName: nameof(listener2));
+
+        return CreateComposite([listener1, listener2]);
+    }
 }
