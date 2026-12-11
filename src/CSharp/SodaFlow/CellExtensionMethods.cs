@@ -698,6 +698,15 @@ public static class CellExtensionMethods
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="cell" /> is null.
     /// </exception>
+    /// <remarks>
+    ///     If the transaction that makes this switch fails, the switch selects from
+    ///     the committed value of <paramref name="cell" /> before a different
+    ///     transaction runs. Thus, the switch follows that selection in the next
+    ///     transaction. If that selection throws, its exception comes after the
+    ///     exception that failed the transaction, in one AggregateException. If
+    ///     <paramref name="cell" /> reads a loop that the failed transaction did
+    ///     not define, the switch has no selection.
+    /// </remarks>
     public static Behavior<T> SwitchB<T>(this Cell<Behavior<T>> cell)
     {
         ThrowHelper.ThrowIfNull(argument: cell, paramName: nameof(cell));
@@ -714,6 +723,15 @@ public static class CellExtensionMethods
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="cell" /> is null.
     /// </exception>
+    /// <remarks>
+    ///     If the transaction that makes this switch fails, the switch selects from
+    ///     the committed value of <paramref name="cell" /> before a different
+    ///     transaction runs. Thus, the switch follows that selection in the next
+    ///     transaction. If that selection throws, its exception comes after the
+    ///     exception that failed the transaction, in one AggregateException. If
+    ///     <paramref name="cell" /> reads a loop that the failed transaction did
+    ///     not define, the switch has no selection.
+    /// </remarks>
     public static Cell<T> SwitchC<T>(this Cell<Cell<T>> cell)
     {
         ThrowHelper.ThrowIfNull(argument: cell, paramName: nameof(cell));
@@ -733,6 +751,15 @@ public static class CellExtensionMethods
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="cell" /> is null.
     /// </exception>
+    /// <remarks>
+    ///     If the transaction that makes this switch fails, the switch selects from
+    ///     the committed value of <paramref name="cell" /> before a different
+    ///     transaction runs. Thus, the switch follows that selection in the next
+    ///     transaction. If that selection throws, its exception comes after the
+    ///     exception that failed the transaction, in one AggregateException. If
+    ///     <paramref name="cell" /> reads a loop that the failed transaction did
+    ///     not define, the switch has no selection.
+    /// </remarks>
     public static Stream<T> SwitchS<T>(this Cell<Stream<T>> cell)
     {
         ThrowHelper.ThrowIfNull(argument: cell, paramName: nameof(cell));

@@ -79,21 +79,10 @@ The atomicity holds on the way out too. If the block throws, the transaction fai
 sent reaches the graph, every cell keeps its previous value, and the exception continues to the
 caller. A throw from a listener during propagation fails the transaction the same way. So a
 block that sends twice and then throws leaves the graph as it found it, rather than with the
-first send applied and the second lost. What the block built is kept, though: a stream, a cell,
-or a listener that it made works in the next transaction. Only its sends are undone.
-
-A switch that the block made (`SwitchS`, `SwitchB`, or `SwitchC`) normally picks its first inner
-stream or cell as the transaction closes, so a failure would leave it with none. Instead, SodaFlow
-gives every such switch its first pick from the committed value of its outer cell, in one extra
-transaction, before the failed one releases the transaction lock. No other transaction can run in
-between, and the extra transaction runs no start hooks, so the next send to the inner stream or cell
-reaches the switch, even a send from a start hook or a timer alarm that is due. A switch that a
-failed posted action made gets its pick the same way, before the next posted action runs. Each
-switch picks even when the pick of another one throws. The exceptions of those picks come after the
-one from the block, all in one `AggregateException`. The one exception to this is an outer cell that
-reads a loop the block did not define. Such a loop never gets a value, so the switch never picks
-anything, and the caller gets only the exception from the block. A first pick that ran in the failed
-transaction and threw is not tried again, because its exception is the failure.
+first send applied and the second lost. What the block built is kept, though: a stream, a cell, or a
+listener that it made works in the next transaction. That includes a switch: a `SwitchS`, `SwitchB`,
+or `SwitchC` that the block made follows the current value of its outer cell. Only the block's sends
+are undone.
 
 ### Building a graph that must be observed from its first moment
 
@@ -178,13 +167,12 @@ done, a single exception is rethrown as it is, and several come out together in 
 `AggregateException`, in the order the actions were posted. The elements of `Operational.Split`
 follow the same rule: one element whose listeners throw does not stop the elements after it.
 
-An action that a failed transaction drops never runs, which matters when something waits for it: a
-`TaskCompletionSource`, or a callback into another library. For that case, `Post` takes a second
-action, a release: `Transaction.Post(action, onFailure)` in C#, and
+An action that a failed transaction drops never runs, which matters when something waits for it:
+a `TaskCompletionSource`, or a callback into another library. For that case, `Post` takes a
+second action, a release: `Transaction.Post(action, onFailure)` in C#, and
 `Transaction.postWithFailureHandler onFailure action` in F#. The release runs once, only if the
-action does not run or throws, with the exception behind the failure. It runs after the transaction
-lock is free, with no transaction open, so a send or a post from it arrives. A switch that the
-failed transaction made has its first pick by then, so a send from the release reaches it. If it
+action does not run or throws, with the exception behind the failure. It runs after the
+transaction lock is free, with no transaction open, so a send or a post from it arrives. If it
 throws, its exception comes after the one that caused it. Nothing else about it is fixed: a
 transaction on another thread can run first, and its place among the other posted actions can
 change. Use a release to free whatever waits, and not to read cells or to undo state outside the
