@@ -63,6 +63,7 @@
         <Compile Include="PrioritizedTests.cs"/>
         <Compile Include="SecondsClockTests.cs"/>
         <Compile Include="SnapshotLatestTests.cs"/>
+        <Compile Include="SpillQueueTests.cs"/>
         <Compile Include="StreamFuzzTests.cs"/>
         <Compile Include="ThreadFuzzTests.cs"/>
         <Compile Include="TransactionIdSequenceTests.cs"/>
