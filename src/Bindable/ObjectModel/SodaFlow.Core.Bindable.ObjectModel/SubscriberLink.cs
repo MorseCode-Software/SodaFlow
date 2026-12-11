@@ -42,23 +42,21 @@ internal static partial class BindableCoreExtensionMethods
     ///         attached, the bindable reads its value with a sample of the cell.
     ///     </para>
     ///     <para>
-    ///         A change to the handlers takes no lock and does not wait. A binding engine
-    ///         can attach a handler while it holds a lock of its own. A callback in a
-    ///         transaction can wait for that lock. WPF does both with the table of its
-    ///         weak events. Thus, the accessors change the list with an atomic exchange.
-    ///         The first handler and the last only put the link in the batch of its
-    ///         scheduler. See <see cref="LinkBatch" />.
+    ///         A change to the handlers takes no lock. A binding engine can attach a
+    ///         handler while it holds a lock of its own. A callback in a transaction can
+    ///         wait for that lock. WPF does both with the table of its weak events. Thus,
+    ///         the accessors change the list with an atomic exchange. The first handler
+    ///         and the last only put the link in the batch of its scheduler. A scheduler
+    ///         that runs a post in the call runs the batch in the accessor. See
+    ///         <see cref="LinkBatch" />.
     ///     </para>
     ///     <para>
-    ///         The batch links or unlinks in a transaction, on the binding thread. It
-    ///         opens that transaction only when the lock is free. Otherwise, it gives
-    ///         its post to the thread that holds the lock, and returns. That thread
-    ///         posts the batch again when it frees the lock. Thus, the binding thread
-    ///         never waits for a transaction on a different thread. This is also true
-    ///         with a scheduler that runs a post in the call. When the sample of the
-    ///         link differs from the last value that the bindable gave, the batch
-    ///         raises the event. Until the batch runs, a read gives that last value, or
-    ///         the value at the construction, and waits for nothing.
+    ///         The batch links or unlinks in a transaction, on the binding thread. That
+    ///         transaction waits for a transaction on a different thread, as the
+    ///         construction of a bindable does. When the sample of the link differs from
+    ///         the last value that the bindable gave, the batch raises the event. Until
+    ///         the batch runs, a read gives that last value, or the value at the
+    ///         construction, and takes no lock.
     ///     </para>
     ///     <para>
     ///         The batch reads the handlers when it runs, in its transaction. It then
@@ -193,20 +191,6 @@ internal static partial class BindableCoreExtensionMethods
         }
 
         /// <inheritdoc />
-        public void Enqueue()
-        {
-            // A change of the handlers stores them and then sets this mark. The batch clears the
-            // mark and then reads the handlers. The two are full fences, thus a change that finds
-            // the mark set is read by the batch.
-            if (Interlocked.Exchange(location1: ref this.inBatch, value: 1) != 0)
-            {
-                return;
-            }
-
-            (this.batch ??= LinkBatch.Of(this.scheduler)).Add(this);
-        }
-
-        /// <inheritdoc />
         public void LeaveBatch() => Interlocked.Exchange(location1: ref this.inBatch, value: 0);
 
         /// <inheritdoc />
@@ -236,6 +220,20 @@ internal static partial class BindableCoreExtensionMethods
 
                     return false;
             }
+        }
+
+        // Puts the link in the batch of its scheduler, when it is not in it.
+        private void Enqueue()
+        {
+            // A change of the handlers stores them and then sets this mark. The batch clears the
+            // mark and then reads the handlers. The two are full fences, thus a change that finds
+            // the mark set is read by the batch.
+            if (Interlocked.Exchange(location1: ref this.inBatch, value: 1) != 0)
+            {
+                return;
+            }
+
+            (this.batch ??= LinkBatch.Of(this.scheduler)).Add(this);
         }
 
         private void Link()

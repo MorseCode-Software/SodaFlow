@@ -53,14 +53,13 @@
         <Compile Include="..\..\..\TestUnobservedTaskExceptions.cs" Link="TestUnobservedTaskExceptions.cs"/>
         <Compile Include="BindableActionTests.cs"/>
         <Compile Include="BindableLinkBatchTests.cs"/>
-        <Compile Include="BindableLinkRetryTests.cs"/>
         <Compile Include="BindableLinkTests.cs"/>
+        <Compile Include="BindableLinkWaitTests.cs"/>
         <Compile Include="TestUtility.cs"/>
         <Compile Include="BindableValueConcurrencyTests.cs"/>
         <Compile Include="BindableValueTests.cs"/>
         <Compile Include="BindingSchedulerTests.cs"/>
         <Compile Include="ImmediateSchedulerChainTests.cs"/>
-        <Compile Include="MessageLoopScheduler.cs"/>
         <Compile Include="QueueingScheduler.cs"/>
         <Compile Include="SingleWriterSlotTests.cs"/>
         <Compile Include="SynchronizationContextBindingSchedulerTests.cs"/>
