@@ -59,6 +59,13 @@ internal abstract class ValueListener<T> : StreamAction<T>
 
     protected abstract void Consume(TransactionInternal trans, T value, bool onlyTheInitialValue);
 
+    // A transaction that failed discarded the initial value, or a send, before Consume got it. A
+    // value or a send that ran and threw is not discarded. Only a switch does something here. See
+    // BehaviorSwitch.
+    protected virtual void ValueDiscarded()
+    {
+    }
+
     /// <inheritdoc />
     // The arrival of one update.
     public override void Fire(TransactionInternal trans, T value) =>
@@ -103,6 +110,8 @@ internal abstract class ValueListener<T> : StreamAction<T>
 
         public override void Execute(TransactionInternal trans) =>
             this.listener.Arrive(trans: trans, value: this.listener.Source.SampleNoTransaction(), initial: true);
+
+        public override void Discard(Exception cause) => this.listener.ValueDiscarded();
     }
 
     private sealed class SendEntry(in ValueListener<T> listener) : TransactionInternal.Entry(listener.target)
@@ -111,6 +120,10 @@ internal abstract class ValueListener<T> : StreamAction<T>
 
         public override void Execute(TransactionInternal trans) => this.listener.Send(trans);
 
-        public override void Discard(Exception cause) => this.listener.Clear();
+        public override void Discard(Exception cause)
+        {
+            this.listener.Clear();
+            this.listener.ValueDiscarded();
+        }
     }
 }
