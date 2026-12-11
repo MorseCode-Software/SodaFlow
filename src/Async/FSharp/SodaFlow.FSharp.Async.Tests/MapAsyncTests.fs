@@ -55,10 +55,7 @@ type private AlwaysStartStrategy<'TStrategyInput>() =
             incoming: AsyncQueuedItem<'TStrategyInput>,
             _tracked: IReadOnlyList<AsyncTrackedItem<'TStrategyInput>>
         ) =
-        // A closure cannot read the members of the protected-internal item. Read the value into a
-        // local first, and then use that local in the closure.
-        let v = incoming.Value
-        lock admittedValues (fun () -> admittedValues.Add(v))
+        lock admittedValues (fun () -> admittedValues.Add(incoming.Value))
         let toStart = AsyncToStart<'TStrategyInput>(incoming)
         AsyncStrategyStep<'TStrategyInput, EmptyState>(state, ([| toStart |] :> IReadOnlyList<_>))
 
@@ -87,8 +84,7 @@ type private AlwaysStartStrategy<'TStrategyInput>() =
             canceled: IReadOnlyList<AsyncQueuedItem<'TStrategyInput>>,
             _tracked: IReadOnlyList<AsyncTrackedItem<'TStrategyInput>>
         ) =
-        // A for loop and not Seq.iter: F# refuses a protected member in a lambda.
-        for _ in 0 .. canceled.Count - 1 do
+        for _ in canceled do
             lock completions (fun () -> completions.Add("canceled"))
 
         AsyncStrategyStep<'TStrategyInput, EmptyState>(

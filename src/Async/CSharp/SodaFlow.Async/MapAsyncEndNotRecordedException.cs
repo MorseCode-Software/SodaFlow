@@ -33,9 +33,9 @@ public sealed class MapAsyncEndNotRecordedException : MapAsyncEndNotRecordedExce
     ///     <see cref="Exception.InnerException" />.
     /// </summary>
     /// <remarks>
-    ///     The report holds the exception of the listener that stopped the first
-    ///     transaction. Where the outcome that the pipeline did not send is an
-    ///     exception, the report holds it also.
+    ///     The report holds the exception of the listener or of the strategy that
+    ///     stopped the first transaction. Where the outcome that the pipeline did not
+    ///     send is an exception, the report holds it also.
     /// </remarks>
     public MapAsyncDeliveryException Report { get; }
 
