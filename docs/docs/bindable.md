@@ -237,24 +237,22 @@ A bindable joins the graph after the first handler attaches to its `PropertyChan
 one handler for each source object, and the bindings to that object share it, so a bound property
 follows its cell as this page describes.
 
-Attaching or detaching a handler takes no lock and waits for nothing. The first handler puts the
-link in a batch of the bindable's scheduler, and the last handler puts the unlink there the same
-way. The first link or unlink that waits posts the batch, so the batch runs on the UI thread at a
-later turn of its message loop, and each one that comes before it runs joins it. A view that shows
-or hides a thousand bindings in one turn thus costs its message loop one item, not a thousand. The
-batch samples each cell in one transaction, which it opens only when no transaction on another
-thread holds the lock. Otherwise the batch returns, and the UI thread goes on with its message loop;
-the thread that holds the lock posts the batch again, one time, when it releases the lock. When the
-sample differs from the value the bindable last gave, the link raises the event, so a binding that
+Attaching or detaching a handler takes no lock. The first handler puts the link in a batch of the
+bindable's scheduler, and the last handler puts the unlink there the same way. The first link or
+unlink that waits posts the batch, so the batch runs on the UI thread at a later turn of its message
+loop, and each one that comes before it runs joins it. A view that shows or hides a thousand
+bindings in one turn thus costs its message loop one item, not a thousand. The batch samples each
+cell in one transaction on the UI thread. When a transaction on another thread holds the lock, the
+batch waits for it to close, as building a bindable does. When the sample differs from the value the bindable last gave, the link raises the event, so a binding that
 read before it attached, or while the link waited in the queue, reads the value again and loses no
 update.
 
 `BindingScheduler.Immediate` runs a post inside the call when no transaction is open, so there the
 attach usually runs the link. All threads share its one batch, though: an attach on one thread can
 join a batch that another thread posted and did not yet run. That attach then returns before its
-link runs, and the other thread runs the link, and raises the event, right after. When another
-thread holds the lock, the attach still returns without waiting, and that thread runs the batch,
-and raises the event, when it releases the lock.
+link runs, and the other thread runs the link, and raises the event, right after. When a
+transaction on another thread holds the lock, a link that runs inside the attach waits for it to
+close.
 
 While the posted link waits in the queue, `Value` and `CanExecute` give the value the bindable last
 gave, or its value at construction, and wait for nothing. A bindable built inside a transaction
@@ -271,8 +269,8 @@ sample waits for a transaction that is open on another thread, as a setter does,
 transaction on a background thread delays that read too. No transaction waits for the UI thread
 because of a post, since a scheduler only queues what a transaction posts. A binding engine that
 attaches a handler while it holds a lock of its own cannot deadlock with a transaction that waits
-for that lock, because the attach waits for nothing; WPF holds the lock of its weak-event table
-while it attaches. A read with no handler, or a set, does wait, so do not do either while holding a
+for that lock, because the attach takes no lock and a dispatcher runs the link at a later turn of
+its loop; WPF holds the lock of its weak-event table while it attaches. A read with no handler, or a set, does wait, so do not do either while holding a
 lock that a listener in a transaction can wait for. A `Value` set with no handler sends the value
 into the graph when it differs from the cell. A disposed bindable keeps the last value it gave.
 

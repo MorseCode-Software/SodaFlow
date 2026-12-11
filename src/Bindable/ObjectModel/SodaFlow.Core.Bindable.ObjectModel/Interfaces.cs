@@ -80,13 +80,13 @@ public interface IReadableBindableValue<T> : IBindable, INotifyPropertyChanged
 ///         handler waits in the same way.
 ///     </para>
 ///     <para>
-///         The attach and the detach of a handler wait for nothing. The first
-///         handler posts a link, and the last handler posts an unlink. Each takes
-///         the lock only when it is free. Otherwise, the thread that holds the lock
-///         posts it again when it releases the lock. A read while the link is in
-///         the queue gives the last value that the bindable gave. Before the first
-///         link, that is the value at the construction. That read waits for
-///         nothing.
+///         The attach and the detach of a handler take no lock. The first handler
+///         posts a link, and the last handler posts an unlink. The link opens a
+///         transaction on the binding thread. Thus, it waits for a transaction on a
+///         different thread, as the construction of a bindable does. A read while
+///         the link is in the queue gives the last value that the bindable gave.
+///         Before the first link, that is the value at the construction. That read
+///         waits for nothing.
 ///     </para>
 ///     <para>
 ///         A listener must not wait for the binding thread inside a transaction, as

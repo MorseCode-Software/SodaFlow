@@ -18,11 +18,6 @@ internal static partial class BindableCoreExtensionMethods
         IBatchedLink? NextInBatch { get; set; }
 
         /// <summary>
-        ///     Puts the link in the batch of its scheduler, when it is not in it.
-        /// </summary>
-        void Enqueue();
-
-        /// <summary>
         ///     Clears the mark that the link is in the batch. A change of the handlers
         ///     after this puts the link in the batch again.
         /// </summary>
@@ -59,10 +54,10 @@ internal static partial class BindableCoreExtensionMethods
     ///         that wait when it runs. A link that comes after that posts a new batch.
     ///     </para>
     ///     <para>
-    ///         The batch runs in one transaction. It opens that transaction only when the
-    ///         lock is free. Otherwise, it gives its post to the thread that holds the
-    ///         lock, one time, and returns. The links that wait stay in the batch. The
-    ///         post then runs all of them, and also each link that joined meanwhile.
+    ///         The batch runs in one transaction, on the binding thread. When a different
+    ///         thread holds the transaction lock, the batch waits for it, as the
+    ///         construction of a bindable does. Thus, a listener must not wait for the
+    ///         binding thread in a transaction.
     ///     </para>
     ///     <para>
     ///         A throw fails the transaction of the batch. The batch then disposes each
@@ -139,18 +134,13 @@ internal static partial class BindableCoreExtensionMethods
             }
 
             Taken taken = new();
-            bool ran;
+            bool anyLinked;
 
-            // A listener in a transaction on a different thread can wait for this thread. The
-            // listener that calls Dispatcher.Invoke is an example. A wait for the lock here then
-            // never ends. Thus, this takes the lock only when it is free. Otherwise, the thread
-            // that frees the lock posts this again, one time, and this thread returns.
             try
             {
-                ran = TransactionInternal.TryApply(
+                anyLinked = TransactionInternal.Apply(
                     code: static (_, _, state) => state.Batch.SyncAll(state.Taken),
-                    state: (Batch: this, Taken: taken),
-                    result: out bool _);
+                    state: (Batch: this, Taken: taken));
             }
             catch (Exception failure)
             {
@@ -166,20 +156,13 @@ internal static partial class BindableCoreExtensionMethods
                 return;
             }
 
-            if (!ran)
-            {
-                TransactionInternal.PostWhenFree(this.post);
-
-                return;
-            }
-
-            if (!taken.Linked.IsEmpty)
+            if (anyLinked)
             {
                 Announce(taken.Linked);
             }
         }
 
-        // Takes the links that wait and syncs each of them. Answers true, which TryApply needs.
+        // Takes the links that wait and syncs each of them. Answers true when it linked one or more.
         private bool SyncAll(Taken taken)
         {
             this.TakeWaiting(taken);
@@ -192,7 +175,7 @@ internal static partial class BindableCoreExtensionMethods
                 }
             }
 
-            return true;
+            return !taken.Linked.IsEmpty;
         }
 
         // Takes the links that wait, in the sequence of their adds, and clears the mark of each.
@@ -223,9 +206,8 @@ internal static partial class BindableCoreExtensionMethods
         }
 
         // The transaction of the batch failed. Its listeners go, and each link syncs in a
-        // transaction of its own. A link that finds the lock held joins the batch again. The
-        // throws of those transactions come out. Where none throws, the throw of the batch comes
-        // out. A start hook that threw one time is an example.
+        // transaction of its own. The throws of those transactions come out. Where none throws,
+        // the throw of the batch comes out. A start hook that threw one time is an example.
         private static void SyncEachAlone(Taken taken, Exception failure)
         {
             foreach (IBatchedLink link in taken.Linked)
@@ -239,14 +221,9 @@ internal static partial class BindableCoreExtensionMethods
             {
                 try
                 {
-                    if (!TransactionInternal.TryApply(
+                    if (TransactionInternal.Apply(
                             code: static (_, _, self) => self.SyncInTransaction(),
-                            state: link,
-                            result: out bool linkedAlone))
-                    {
-                        link.Enqueue();
-                    }
-                    else if (linkedAlone)
+                            state: link))
                     {
                         link.AnnounceLink();
                     }

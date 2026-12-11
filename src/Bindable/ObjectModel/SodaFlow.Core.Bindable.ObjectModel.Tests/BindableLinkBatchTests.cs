@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using TUnit.Assertions;
 using TUnit.Assertions.Enums;
@@ -115,14 +116,13 @@ public sealed class BindableLinkBatchTests
     }
 
     /// <summary>
-    ///     The batch finds the lock taken. It gives its post to the thread that holds
-    ///     the lock, one time, and the links stay in it. A link that comes then joins
-    ///     the batch. The release posts the batch one time. The batch then links each
-    ///     value one time, and raises the event of each value whose sample differs
-    ///     from the value that it gave.
+    ///     The batch waits for the lock. A link that comes then joins the batch, and
+    ///     posts nothing. After the release, the batch links each value one time, and
+    ///     raises the event of each value whose sample differs from the value that it
+    ///     gave.
     /// </summary>
     [Test]
-    public async Task AFailedTryOfABatchLinksEachValueOnceAtTheReleaseAndRaisesOnceWhereTheSampleDiffers()
+    public async Task ALinkWhileTheBatchWaitsForTheLockJoinsItAndEachValueLinksOnce()
     {
         QueueingScheduler scheduler = new();
         CellSink<int> c = Cell.CreateSink(0);
@@ -139,19 +139,21 @@ public sealed class BindableLinkBatchTests
         read.PropertyChanged += (_, _) => readRaised++;
         alsoRead.PropertyChanged += (_, _) => alsoReadRaised++;
 
-        using (BindableLinkRetryTests.LockHolder holder = BindableLinkRetryTests.LockHolder.Start(() => c.Send(5)))
+        using (BindableLinkWaitTests.LockHolder holder = BindableLinkWaitTests.LockHolder.Start(() => c.Send(5)))
         {
-            scheduler.RunAt(0);
+            Thread batch = BindableLinkWaitTests.RunOnAThreadOfItsOwn(scheduler.Take());
+
+            await Assert.That(BindableLinkWaitTests.WaitsForTheLock(batch)).IsTrue().Because("the batch waits for the lock");
 
             // This joins the batch that waits for the lock.
             joined.PropertyChanged += (_, _) => joinedRaised++;
 
-            await Assert.That(scheduler.Count).IsEqualTo(0).Because("the batch posts nothing while the lock is held");
+            await Assert.That(scheduler.Count).IsEqualTo(0).Because("the link joins the batch that waits");
             await Assert.That(holder.Release()).IsTrue();
+            await Assert.That(batch.Join(TimeSpan.FromSeconds(10))).IsTrue().Because("the batch runs after the release");
         }
 
-        await Assert.That(scheduler.Count).IsEqualTo(1).Because("the release posted the batch one time");
-        await Assert.That(scheduler.RunAll()).IsEqualTo(1);
+        await Assert.That(scheduler.Count).IsEqualTo(0).Because("the batch took each link");
         await Assert.That(readRaised).IsEqualTo(1);
         await Assert.That(alsoReadRaised).IsEqualTo(1);
         await Assert.That(joinedRaised).IsEqualTo(1);

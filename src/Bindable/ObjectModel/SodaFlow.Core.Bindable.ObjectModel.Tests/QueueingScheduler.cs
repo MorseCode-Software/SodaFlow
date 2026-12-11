@@ -44,6 +44,19 @@ internal sealed class QueueingScheduler : IBindingScheduler
     }
 
     /// <summary>
+    ///     Takes the first action out of the queue and does not run it. A test then
+    ///     runs it on a different thread.
+    /// </summary>
+    /// <returns>The first action of the queue.</returns>
+    internal Action Take()
+    {
+        Action action = this.queue[0];
+        this.queue.RemoveAt(0);
+
+        return action;
+    }
+
+    /// <summary>
     ///     Runs the action at a position of the queue, out of sequence. A dispatcher
     ///     does not do this. A test does it to put a refresh after a link that a real
     ///     queue puts first.
