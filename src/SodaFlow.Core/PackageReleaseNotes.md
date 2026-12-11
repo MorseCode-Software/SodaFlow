@@ -16,17 +16,8 @@ the exception of the selection after it. Before, such a switch did not select at
 exception that failed the transaction. This comes from the fix below.
 
 Fixed: a SwitchS, SwitchB, or SwitchC that a transaction built did not follow its first inner stream or behavior when
-that transaction failed. The switch selects its first inner value after the body of the transaction, and a failure
-discarded that selection but kept the switch, so a send to the inner stream or behavior never reached it. Now each
-switch whose first selection the failure discarded selects from the committed value of its outer behavior, in one new
-transaction for all of them, and each one selects even when the selection of another one throws. A first selection that
-ran and threw is not tried again: its exception is the one that failed the transaction. That transaction runs before the
-lock is free, and before the next posted action where a posted action failed, so no other transaction comes between the
-failure and the selection. It runs no start hooks, so a send from a start hook, or a timer alarm that is due, comes in
-the next transaction and reaches the switch. The exceptions of the selections come after the exception that failed the
-transaction, and where a block failed, the exceptions of its releases come after those, all in one AggregateException.
-Where the outer behavior reads a loop that the failed body did not define, the behavior has no value, the switch stays
-without a selection, and the caller gets only the exception that failed the transaction.
+that transaction failed, so a later firing of that stream, or a change of that behavior, never reached it. Now such a
+switch selects from the current value of its outer behavior, and follows that selection from the next transaction.
 
 6.0.0
 
