@@ -1,8 +1,10 @@
 using System;
 using System.Collections.Generic;
 using System.Runtime.CompilerServices;
+using System.Threading;
 using System.Threading.Tasks;
 using SodaFlow;
+using SodaFlow.Async;
 
 namespace SodaFlow.Analyzers.ListenerShapes;
 
@@ -404,6 +406,110 @@ public static class ListenerShapes
         IListener listener = s.Listen(seen.Add);
         Action stop = () => listener.Dispose();
     }
+
+    // A01. The status of ListenAsync, dropped by a statement of the call alone. The status holds
+    // the pipeline as a listener holds its handler. The handler starts on the thread of the send,
+    // after the transaction of the send. Thus, the list has 1 before the send returns.
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+    public static void ListenAsyncAsAStatement(StreamSink<int> s, List<int> seen)
+    {
+        s.ListenAsync( // SF2001
+            handleException: static _ => { },
+            handler: Work.Into(seen),
+            strategy: AsyncConcurrencyStrategy.Parallel());
+    }
+
+    // A02. The same with MapAsync.
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+    public static void MapAsyncAsAStatement(StreamSink<int> s, List<int> seen)
+    {
+        s.MapAsync( // SF2001
+            results: Stream.CreateSink<int>(),
+            errors: Stream.CreateSink<Exception>(),
+            handleException: static _ => { },
+            operation: Work.MapInto(seen),
+            strategy: AsyncConcurrencyStrategy.Parallel());
+    }
+
+    // A03. A discard of the status.
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+    public static void ListenAsyncIntoADiscard(StreamSink<int> s, List<int> seen)
+    {
+        _ = s.ListenAsync( // SF2001
+            handleException: static _ => { },
+            handler: Work.Into(seen),
+            strategy: AsyncConcurrencyStrategy.Parallel());
+    }
+
+    // A04. A local of the base type that nothing reads.
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+    public static void MapAsyncIntoALocalThatNothingReads(StreamSink<int> s, List<int> seen)
+    {
+        AsyncMapStatus status = s.MapAsync( // SF2001
+            results: Stream.CreateSink<int>(),
+            errors: Stream.CreateSink<Exception>(),
+            handleException: static _ => { },
+            operation: Work.MapInto(seen),
+            strategy: AsyncConcurrencyStrategy.Parallel());
+    }
+
+    // A05. A using declaration holds the status to the end of the block.
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+    public static void ListenAsyncIntoAUsingDeclaration(StreamSink<int> s, List<int> seen)
+    {
+        using var status = s.ListenAsync(
+            handleException: static _ => { },
+            handler: Work.Into(seen),
+            strategy: AsyncConcurrencyStrategy.Parallel());
+        Probe.Fire(s);
+    }
+
+    // A06. A local that later code reads.
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+    public static void MapAsyncIntoALocalThatLaterCodeReads(StreamSink<int> s, List<int> seen)
+    {
+        var status = s.MapAsync(
+            results: Stream.CreateSink<int>(),
+            errors: Stream.CreateSink<Exception>(),
+            handleException: static _ => { },
+            operation: Work.MapInto(seen),
+            strategy: AsyncConcurrencyStrategy.Parallel());
+        Probe.Fire(s);
+        GC.KeepAlive(status);
+    }
+
+    // A07. Only IsRunning of the status is kept. The async page says that a cell from the status
+    // holds the pipeline. The rule does not report a call whose result the code reads.
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+    public static void ListenAsyncWhoseIsRunningIsKept(StreamSink<int> s, List<int> seen)
+    {
+        Cell<bool> running = s.ListenAsync(
+            handleException: static _ => { },
+            handler: Work.Into(seen),
+            strategy: AsyncConcurrencyStrategy.Parallel())
+            .IsRunning;
+        Probe.Fire(s);
+        GC.KeepAlive(running);
+    }
+}
+
+public static class Work
+{
+    // A handler of ListenAsync that adds each input to the list.
+    public static Func<int, CancellationToken, Task> Into(List<int> seen) =>
+        (x, _) =>
+        {
+            seen.Add(x);
+            return Task.CompletedTask;
+        };
+
+    // An operation of MapAsync that adds each input to the list.
+    public static MapAsyncOperation<int, int> MapInto(List<int> seen) =>
+        (x, results, _) =>
+        {
+            seen.Add(x);
+            return Task.FromResult(results.FromValue(x));
+        };
 }
 
 public static class Holder
