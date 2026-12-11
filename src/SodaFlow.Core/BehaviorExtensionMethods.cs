@@ -105,15 +105,17 @@ internal static class BehaviorExtensionMethodsInternal
         {
         }
 
-        // The transaction that made the switch failed before its first selection ran. The failed
-        // body can link the output again, and that link selects. This selection then replaces it
-        // with an equal selection. A switch whose output has no link selects when it links again.
-        // See IDemandOwner.Relinking. Where the outer behavior reads a loop that the failed body did
-        // not define, the outer behavior has no value. The switch then stays with no selection. See
-        // SwitchFailure.SampleOuter.
+        // The transaction that made the switch failed before its first selection ran. The output
+        // links before that selection, and it fires only through a selection. Thus, the output is
+        // linked here, and the switch has no selection. Each check keeps this step correct if a
+        // different path gets here. An output with no link selects when it links again. See
+        // IDemandOwner.Relinking. A switch with a selection keeps it, because a second selection
+        // gives an equal stream. BehaviorSwitch has the same two checks. Where the outer behavior
+        // reads a loop that the failed body did not define, the outer behavior has no value. The
+        // switch then stays with no selection. See SwitchFailure.SampleOuter.
         void IAfterFailure.AfterFailure(TransactionInternal trans)
         {
-            if (this.@out.Node is DemandStreamNode<T> { IsUnlinked: true })
+            if (this.Current.HasListener || this.@out.Node is DemandStreamNode<T> { IsUnlinked: true })
             {
                 return;
             }
@@ -140,7 +142,9 @@ internal static class BehaviorExtensionMethodsInternal
 
         // The first selection, on the shared rank-zero node. It samples the outer behavior when it
         // runs. A failure that comes before it gives the switch to the transaction that the failure
-        // opens. An entry of its own allocates less than a delegate with its closure.
+        // opens. A switch that has a selection gives nothing, as in BehaviorSwitch. Thus, the
+        // failure opens no transaction for that switch. An entry of its own allocates less than a
+        // delegate with its closure.
         internal sealed class FirstSelection(in SwitchSAction<T, T2> owner) : TransactionInternal.Entry
         {
             private readonly SwitchSAction<T, T2> owner = owner;
@@ -151,7 +155,13 @@ internal static class BehaviorExtensionMethodsInternal
                     sa: this.owner.outer.SampleNoTransaction(),
                     suppressEarlierFirings: false);
 
-            public override void Discard(Exception cause) => TransactionInternal.AfterFailureImpl(this.owner);
+            public override void Discard(Exception cause)
+            {
+                if (!this.owner.Current.HasListener)
+                {
+                    TransactionInternal.AfterFailureImpl(this.owner);
+                }
+            }
         }
 
         // A selection after the first: the last action that links the output. The pin of Fire
