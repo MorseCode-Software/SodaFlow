@@ -19,6 +19,9 @@ Fixed: a SwitchS, SwitchB, or SwitchC that a transaction built did not follow it
 that transaction failed, so a later firing of that stream, or a change of that behavior, never reached it. Now such a
 switch selects from the current value of its outer behavior, and follows that selection from the next transaction.
 
+No change to the public API of this package from ListenOn. It holds the code behind ListenOn of SodaFlow 6.1.0 and
+listenOn of SodaFlow.FSharp 6.1.0, which require this version.
+
 6.0.0
 
 Upgrading from an earlier major version: https://morsecode-software.github.io/SodaFlow/docs/upgrading.html lists each

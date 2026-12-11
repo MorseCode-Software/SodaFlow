@@ -259,6 +259,7 @@ internal static class OperatorTable
             "Debounce",
             "Post",
             "Listen",
+            "ListenOn",
             "ListenOnce",
             "ListenOnceAsync",
             "Send",
@@ -556,6 +557,7 @@ internal static class OperatorTable
             "FoldByIdentity",
             "Lift",
             "Listen",
+            "ListenOn",
             "ListenOnce",
             "Map",
             "MapAsync",
@@ -800,7 +802,8 @@ internal static class OperatorTable
             "Create" when method.ContainingType.Name == "ReactiveCollection" => OperatorRule.CollectionCreate,
             "Update" or "FromUpdates" when method.ContainingType.Name == "CollectionEdit" =>
                 OperatorRule.CollectionUpdate,
-            "Defer" or "Split" or "At" or "Post" or "Listen" or "ListenOnce" or "ListenOnceAsync" or "Send" or "Loop" => OperatorRule.Break,
+            "Defer" or "Split" or "At" or "Post" or "Listen" or "ListenOn" or "ListenOnce" or "ListenOnceAsync" or "Send" or "Loop" =>
+                OperatorRule.Break,
             _ => OperatorRule.Default
         };
     }

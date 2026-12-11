@@ -48,6 +48,7 @@
         <Compile Include="..\..\..\..\TestUnobservedTaskExceptions.cs" Link="TestUnobservedTaskExceptions.cs"/>
         <Compile Include="..\..\..\..\TestWrapperMethods.cs" Link="TestWrapperMethods.cs"/>
         <Compile Include="BindableFactoryTests.cs"/>
+        <Compile Include="ListenOnExtensionMethodsTests.cs"/>
         <Compile Include="WrapperInliningTests.cs"/>
     </ItemGroup>
 
