@@ -70,4 +70,31 @@
         </PropertyGroup>
     </Target>
 
+    <!--
+        System.Text.Json 10.0.16 for each project that references TUnit, on each target framework
+        whose graph has the package. 10.0.0 to 10.0.15 have a known high severity vulnerability,
+        GHSA-jhxf-6qff-p2jg (CVE-2026-128145). NuGetAudit reports it as NU1903, and a restore that
+        treats warnings as errors fails on it.
+
+        No project here asks for the package. TUnit brings in Microsoft.Testing.Extensions.CodeCoverage,
+        and that package, and Microsoft.Extensions.DependencyModel under it, ask for 10.0.10. On
+        2026-12-10 no release fixed the dependency upstream: CodeCoverage 18.12.0, the newest, still
+        asks for 10.0.10, and so does TUnit 1.91.0 through it. A direct reference is the version that
+        NuGet takes, thus this reference lifts the whole graph to the patched version. Remove it when
+        the TUnit version here brings in 10.0.16 or later by itself; the lock files then show no
+        change.
+
+        Not on net10.0. The package is pruned there, because the shared framework holds the assembly,
+        and the lock files for net10.0 name no System.Text.Json. On that framework, the patch comes
+        with the runtime. Not in a project without TUnit either. Of those, the benchmarks take 8.0.5
+        and SodaFlow.FSharp.Tests.Assertions takes 9.0.0, and the advisory names neither version.
+
+        Here and not in Directory.Build.props, because the condition reads the PackageReference
+        items of the project, and those exist only after the project file. Restore reads this file
+        as well, so the lock files carry the reference.
+    -->
+    <ItemGroup Condition="'@(PackageReference->WithMetadataValue('Identity', 'TUnit'))' != '' and '$(TargetFramework)' != '' and !$([MSBuild]::IsTargetFrameworkCompatible('$(TargetFramework)', 'net10.0'))">
+        <PackageReference Include="System.Text.Json" Version="10.0.16"/>
+    </ItemGroup>
+
 </Project>
