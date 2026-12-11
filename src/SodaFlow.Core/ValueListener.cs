@@ -61,7 +61,7 @@ internal abstract class ValueListener<T> : StreamAction<T>
 
     // A transaction that failed discarded the initial value, or a send, before Consume got it. A
     // value or a send that ran and threw is not discarded. Only a switch does something here. See
-    // BehaviorSwitch.
+    // BehaviorSwitch in BehaviorExtensionMethodsInternal.
     protected virtual void ValueDiscarded()
     {
     }
