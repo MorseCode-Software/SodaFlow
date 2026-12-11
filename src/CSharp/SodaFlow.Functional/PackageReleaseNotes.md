@@ -1,3 +1,36 @@
+4.1.0
+
+Code that can fail with this version: a type outside this package that implements IMaybe or one of IEitherOfTwo
+through IEitherOfEight, and a build with warnings as errors that calls MatchAsyncVoid. The paragraphs on MatchVoidAsync
+and MatchAsyncVoid below say what each one sees, and what to change.
+
+Added: MatchVoidAsync on Maybe and on each Either, and on the interfaces IMaybe and IEitherOfTwo through
+IEitherOfEight. It does what MatchAsyncVoid did. The new name puts Async at the end, as on MatchAsync, MatchSomeAsync,
+and MatchNoneAsync, and puts Void after Match, as on MatchVoid.
+
+This adds a member to public interfaces. A type outside this package that implements IMaybe or one of IEitherOfTwo
+through IEitherOfEight must add MatchVoidAsync. Without it, its source no longer compiles, and an assembly that was
+compiled against 4.0.0 throws TypeLoadException at the first use of the type with 4.1.0. It ships in a minor because
+these interfaces exist as non-generic views of Maybe and Either, which implement the new member here. Code that only
+calls members of the interfaces compiles and runs as before, except for the warning that the next paragraph describes.
+
+Changed: MatchAsyncVoid is obsolete on each type and interface above, and the compiler gives warning CS0618 at each
+call, which a build with warnings as errors stops on. It still works: on Maybe and Either it does what MatchVoidAsync
+does. The next major version removes it. Change each call to MatchVoidAsync, with the same arguments.
+
+Added: overloads with a state for Maybe.SomeIf; for Bind, Where, ValueOr, OrElse, and ValueOrThrow on Maybe; and for
+MapFirst through MapEighth on each Either. Each takes a state and gives it to the function, as the overloads of Match
+and Map with a state already did. A static lambda that reads its values from the state captures nothing, so the call
+allocates nothing.
+
+Changed: Maybe.NoneType, the type of Maybe.None, is a readonly struct, because it holds no state. Code that keeps one in
+a readonly field or gives it as an in parameter now calls it with no defensive copy. Code that uses one compiles and
+runs as before.
+
+Changed: the two functions of Maybe.Match and the two actions of MatchVoid on Either<T1, T2> have the InstantHandle
+annotation, as on each other member that runs a function before it returns. Thus, the code analysis of ReSharper and
+Rider no longer reports a captured variable in a lambda given to them as one that the lambda can keep after the call.
+
 4.0.0
 
 Upgrading from an earlier major version: https://morsecode-software.github.io/SodaFlow/docs/upgrading.html lists each

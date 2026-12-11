@@ -38,6 +38,16 @@
     </PropertyGroup>
 
     <!--
+        The F# SDK references FSharp.Core implicitly, at the version of the SDK that builds it. A
+        lock file written by one SDK then fails a locked restore on another, so the version is named
+        here, once, where a new F# project under samples/ cannot leave it out. Only the F# targets
+        read the property. The F# packages need 8.0.100 or later.
+    -->
+    <PropertyGroup>
+        <FSharpCoreImplicitPackageVersion>10.0.100</FSharpCoreImplicitPackageVersion>
+    </PropertyGroup>
+
+    <!--
         The same .NET Framework reference assembly handling src/Directory.Build.props carries, and
         for the same reason: the SDK adds this package itself when it cannot use an installed
         targeting pack - on Linux and macOS but not on Windows - so a graph that leaves it implicit
@@ -47,8 +57,8 @@
         One project uses it: SodaFlow.Samples.Counter.Wpf.NetFramework, Counter's .NET Framework
         head, which targets net481 and so restores the package below, and whose lock file names
         it. Everything else leaves the condition false - the view models are net10.0
-        (netstandard2.0 for Counter) and the other heads net10.0-windows and net10.0 - so no
-        package is added to them.
+        (netstandard2.0 for Counter and FSharpCounter) and the other heads net10.0-windows and
+        net10.0 - so no package is added to them.
 
         What it buys that head is one restore graph wherever it runs. Left to the SDK, the package
         would appear on a machine without the 4.8.1 targeting pack and not on one with it - which is

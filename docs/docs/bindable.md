@@ -262,7 +262,11 @@ then waits for the close.
 A listener must not wait for the UI thread inside a transaction, as one that calls
 `Dispatcher.Invoke` does. Any transaction that the UI thread opens, such as a command that sends or
 a set of a two-way value, waits for the transaction of that listener, which waits for the UI thread,
-and neither ends. Post the work to the UI thread and do not wait for it.
+and neither ends. In 5.0.x such a listener deadlocked only when the UI thread opened a transaction.
+Now binding a view can deadlock with it too: a read before the first handler attaches samples the
+cell, and the link of that handler opens a transaction on the UI thread, and each waits for the
+transaction of that listener. Post the work to the UI thread, for example with
+`Dispatcher.InvokeAsync`, and do not wait for it.
 
 While no handler is attached, `Value` and `CanExecute` sample the cell each time they are read. A
 sample waits for a transaction that is open on another thread, as a setter does, so a long
@@ -349,6 +353,10 @@ command when it is given an option sink, and a command that ignores its `Command
 `BindableFactory.create` gives the factory as an `IBindableFactory`. F# implements an interface
 explicitly, so a `BindableFactory` has no member to call until it is cast to that interface, and
 `create` does the cast for you. A test passes `BindingScheduler.Immediate`.
+
+The [FSharpCounter sample](https://github.com/MorseCode-Software/SodaFlow/tree/main/samples/FSharpCounter)
+is a complete F# view model: its interface, the graph, tests that click its commands, and an
+Avalonia head that binds to it.
 
 > [!NOTE]
 > The generated [API reference](../api/index.md) carries the full parameter contract for every

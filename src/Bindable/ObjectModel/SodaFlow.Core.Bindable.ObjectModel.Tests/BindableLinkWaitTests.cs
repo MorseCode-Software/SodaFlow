@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.ComponentModel;
 using System.Threading;
 using System.Threading.Tasks;
@@ -119,6 +120,66 @@ public sealed class BindableLinkWaitTests
         await Assert.That(scheduler.RunAll()).IsEqualTo(0).Because("nothing linked, thus no update posts a refresh");
         await Assert.That(raised).IsEqualTo(0);
         await Assert.That(b.Value).IsEqualTo(0).Because("a disposed value keeps the last value it gave");
+    }
+
+    /// <summary>
+    ///     A listener in a transaction on a different thread posts its work to the
+    ///     binding thread. It does not wait for it, as with
+    ///     <c>Dispatcher.InvokeAsync</c>. The binding thread reads with no handler,
+    ///     attaches a handler, and runs the link. The read waits for the transaction,
+    ///     the transaction closes, and the read, the attach, and the link all finish.
+    /// </summary>
+    [Test]
+    public async Task ABindingWhileAListenerPostsToTheBindingThreadWithoutWaitingFinishes()
+    {
+        QueueingScheduler scheduler = new();
+        CellSink<int> c = Cell.CreateSink(0);
+        using IOneWayBindableValue<int> b = c.ToOneWayImpl(scheduler: scheduler);
+        ConcurrentQueue<Action> postedToTheBindingThread = new();
+        int raised = 0;
+        int read = -1;
+        bool listenerSawTheWait = false;
+
+        using ManualResetEventSlim asked = new();
+
+        Thread bindingThread = new(() =>
+        {
+            // ReSharper disable AccessToDisposedClosure - This test joins the thread before the disposal. A thread that does not end in time fails the test.
+            _ = asked.Wait(TimeSpan.FromSeconds(10));
+            read = b.Value;
+            b.PropertyChanged += (_, _) => raised++;
+            // ReSharper restore AccessToDisposedClosure
+            _ = scheduler.RunAll();
+        }) { IsBackground = true };
+
+        using IListener postsToTheBindingThread = c.Updates().Listen(_ =>
+        {
+            // ReSharper disable once AccessToDisposedClosure - This test joins the threads before the disposal. A thread that does not end in time fails the test.
+            asked.Set();
+            listenerSawTheWait = WaitsForTheLock(bindingThread);
+            postedToTheBindingThread.Enqueue(static () => { });
+        });
+
+        Thread transaction = new(() => Transaction.RunVoid(() => c.Send(7))) { IsBackground = true };
+
+        bindingThread.Start();
+        transaction.Start();
+
+        bool transactionFinished = transaction.Join(TimeSpan.FromSeconds(10));
+        bool bindingThreadFinished = bindingThread.Join(TimeSpan.FromSeconds(10));
+
+        await Assert.That(listenerSawTheWait).IsTrue().Because("the read with no handler waits for the transaction, or this test shows nothing");
+        await Assert.That(transactionFinished).IsTrue().Because("the listener does not wait for the binding thread");
+        await Assert.That(bindingThreadFinished).IsTrue().Because("the read, the attach, and the link end after the close");
+        await Assert.That(read).IsEqualTo(7);
+        await Assert.That(raised).IsEqualTo(0).Because("the link finds the value that the read gave");
+        await Assert.That(postedToTheBindingThread.Count).IsEqualTo(1);
+
+        c.Send(8);
+        _ = scheduler.RunAll();
+
+        await Assert.That(raised).IsEqualTo(1).Because("the value is linked");
+        await Assert.That(b.Value).IsEqualTo(8);
     }
 
     // Starts a thread that runs the action. The thread takes the place of the binding thread.
