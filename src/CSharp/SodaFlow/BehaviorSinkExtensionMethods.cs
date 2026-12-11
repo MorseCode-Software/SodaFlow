@@ -26,7 +26,15 @@ public static class BehaviorSinkExtensionMethods
     /// <typeparam name="T">The type of the behavior sink.</typeparam>
     /// <param name="behaviorSink">The behavior sink.</param>
     /// <param name="value">The value to send.</param>
-    public static void Send<T>(this BehaviorSink<T> behaviorSink, T value) => behaviorSink.SendImpl(value);
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="behaviorSink" /> is null.
+    /// </exception>
+    public static void Send<T>(this BehaviorSink<T> behaviorSink, T value)
+    {
+        ThrowHelper.ThrowIfNull(argument: behaviorSink, paramName: nameof(behaviorSink));
+
+        behaviorSink.SendImpl(value);
+    }
 
     /// <summary>
     ///     Return a reference to this <see cref="BehaviorSink{T}" /> as a
@@ -38,5 +46,13 @@ public static class BehaviorSinkExtensionMethods
     ///     A reference to this <see cref="BehaviorSink{T}" /> as a
     ///     <see cref="Behavior{T}" />.
     /// </returns>
-    public static Behavior<T> AsBehavior<T>(this BehaviorSink<T> behaviorSink) => behaviorSink;
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="behaviorSink" /> is null.
+    /// </exception>
+    public static Behavior<T> AsBehavior<T>(this BehaviorSink<T> behaviorSink)
+    {
+        ThrowHelper.ThrowIfNull(argument: behaviorSink, paramName: nameof(behaviorSink));
+
+        return behaviorSink;
+    }
 }
