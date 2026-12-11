@@ -599,6 +599,85 @@ public sealed class BindableLinkTests
         await Assert.That(scheduler.RunAll()).IsEqualTo(0).Because("no refresh is necessary with no handler");
     }
 
+    // The two-way version of ARefreshFromAPreviousLinkDoesNotMoveTheValueBack. A two-way value
+    // keeps no count of its links. Its refresh ignores the value of the update and samples the
+    // cell, thus a refresh from a previous link gives the newest value. A queue runs the refresh
+    // before the unlink and the link that come after it. Thus, this test runs those two out of
+    // sequence. A scheduler that does not keep the sequence of its posts can do this.
+    [Test]
+    public async Task ATwoWayRefreshFromAPreviousLinkDoesNotMoveTheValueBack()
+    {
+        QueueingScheduler scheduler = new();
+        CellSink<int> c = Cell.CreateSink(0);
+        List<int> seen = [];
+
+        using ITwoWayBindableValue<int> b = c.ToTwoWayImpl(scheduler: scheduler);
+
+        using (b.ListenForValueChanges(static _ => { }))
+        {
+            _ = scheduler.RunAll();
+            c.Send(1);
+        }
+
+        // The queue holds the refresh of the first link, and then the unlink.
+        scheduler.RunAt(1);
+        c.Send(2);
+
+        using (b.ListenForValueChanges(seen.Add))
+        {
+            // The link of the second handler, after the refresh of the first link.
+            scheduler.RunAt(1);
+
+            await Assert.That(scheduler.RunAll())
+                .IsEqualTo(1)
+                .Because("precondition: the refresh from the first link is still in the queue");
+
+            await Assert.That(b.Value).IsEqualTo(2).Because("the refresh samples the cell, which holds 2");
+
+            await Assert.That(seen)
+                .IsEquivalentTo(expected: [2], ordering: CollectionOrdering.Matching)
+                .Because("the link announces 2, which differs from the build value, and the refresh adds nothing");
+        }
+    }
+
+    // The refresh of the first link is still in the queue when the cell changes to 3. Thus, the
+    // change posts no new refresh, and the old refresh samples 3 when it runs. The unlink and the
+    // link run out of sequence, as in the test before this one.
+    [Test]
+    public async Task ATwoWayRefreshFromAPreviousLinkThatRunsAfterANewerChangeKeepsTheNewerValue()
+    {
+        QueueingScheduler scheduler = new();
+        CellSink<int> c = Cell.CreateSink(0);
+        List<int> seen = [];
+
+        using ITwoWayBindableValue<int> b = c.ToTwoWayImpl(scheduler: scheduler);
+
+        using (b.ListenForValueChanges(static _ => { }))
+        {
+            _ = scheduler.RunAll();
+            c.Send(1);
+        }
+
+        // The queue holds the refresh of the first link, and then the unlink.
+        scheduler.RunAt(1);
+        c.Send(2);
+
+        using (b.ListenForValueChanges(seen.Add))
+        {
+            // The link of the second handler, after the refresh of the first link.
+            scheduler.RunAt(1);
+            c.Send(3);
+
+            _ = scheduler.RunAll();
+
+            await Assert.That(b.Value).IsEqualTo(3).Because("the old refresh samples the cell after the change to 3");
+
+            await Assert.That(seen)
+                .IsEquivalentTo(expected: [2, 3], ordering: CollectionOrdering.Matching)
+                .Because("the link announces 2, and the old refresh gives 3");
+        }
+    }
+
     [Test]
     public async Task ATwoWayValueFollowsItsCellAgainAfterAResubscribe()
     {
