@@ -9,12 +9,13 @@ namespace SodaFlow.Async;
 /// </summary>
 /// <remarks>
 ///     <para>
-///         A listener that throws can stop the send of an outcome. The pipeline then
-///         ends the item again, in a second transaction that sends nothing. A
-///         listener can stop that second transaction also. Then the pipeline cannot
-///         record the end. The item stays in Items, and IsRunning stays true. The
-///         pipeline tries the end again after each subsequent transaction of the
-///         pipeline. The item stays in Items until a retry commits.
+///         A listener that throws can stop the send of an outcome, and a strategy
+///         that throws can stop the end of an item. The pipeline then ends the item
+///         again, in a second transaction that sends nothing. A throw can stop that
+///         second transaction also. Then the pipeline cannot record the end. The
+///         item stays in Items, and IsRunning stays true. The pipeline tries the end
+///         again after each subsequent transaction of the pipeline. The item stays
+///         in Items until a retry commits.
 ///     </para>
 ///     <para>
 ///         The Task does not wait for a retry. It fails immediately with this
@@ -25,9 +26,9 @@ namespace SodaFlow.Async;
 ///     </para>
 ///     <para>
 ///         <see cref="Exception.InnerException" /> is the report that the errors
-///         get, a <see cref="MapAsyncDeliveryExceptionBase" />. The exception of the
-///         listener that stopped the second transaction goes to handleException,
-///         with the first failure, in an AggregateException.
+///         get, a <see cref="MapAsyncDeliveryExceptionBase" />. The exception that
+///         stopped the second transaction goes to handleException, with the first
+///         failure, in an AggregateException.
 ///     </para>
 ///     <para>
 ///         Each language package derives one sealed type from this base, with the
@@ -40,8 +41,8 @@ namespace SodaFlow.Async;
 public abstract class MapAsyncEndNotRecordedExceptionBase : Exception
 {
     internal const string DefaultMessage =
-        "A MapAsync pipeline could not record the end of an item, because a listener threw in each transaction "
-        + "of that end. The item stays in Items until a retry of the end commits. The pipeline tries the end "
+        "A MapAsync pipeline could not record the end of an item, because each transaction of that end "
+        + "failed. The item stays in Items until a retry of the end commits. The pipeline tries the end "
         + "again after each subsequent transaction of the pipeline. See the inner exception.";
 
     // Internal, and not protected: only the language packages derive from this base. Each one
