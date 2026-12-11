@@ -7,8 +7,11 @@ attached now gives the value of the cell, and not one that the scheduler holds i
 holds its posts, the first handler links the bindable only after that queue runs: attach the handler, run the queue
 once, and then send. One rule is not new, but is now written down: a listener must not wait for the UI thread inside a
 transaction, as one that calls Dispatcher.Invoke does. Any transaction that the UI thread opens, such as a command that
-sends or a set of a two-way Value, deadlocks with it, in 5.0.0 as in this version. Post the work to the UI thread and do
-not wait for it.
+sends or a set of a two-way Value, deadlocks with it, in 5.0.0 as in this version. In 5.0.x, such a listener deadlocked
+only when the UI thread opened a transaction. Now, binding a view to a bindable can deadlock with it too: a read before
+the first handler attaches samples the cell, and the link of that handler opens a transaction on the UI thread. Each
+waits for the transaction of that listener. Post the work to the UI thread, with Dispatcher.InvokeAsync for example, and
+do not wait for it.
 
 A bindable listens to its cell only while its event has a handler: PropertyChanged for a value, CanExecuteChanged for a
 command. Before, each bindable listened from its construction until its disposal, also when no binding used it. WPF and

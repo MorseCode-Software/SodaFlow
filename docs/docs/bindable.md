@@ -262,7 +262,11 @@ then waits for the close.
 A listener must not wait for the UI thread inside a transaction, as one that calls
 `Dispatcher.Invoke` does. Any transaction that the UI thread opens, such as a command that sends or
 a set of a two-way value, waits for the transaction of that listener, which waits for the UI thread,
-and neither ends. Post the work to the UI thread and do not wait for it.
+and neither ends. In 5.0.x such a listener deadlocked only when the UI thread opened a transaction.
+Now binding a view can deadlock with it too: a read before the first handler attaches samples the
+cell, and the link of that handler opens a transaction on the UI thread, and each waits for the
+transaction of that listener. Post the work to the UI thread, for example with
+`Dispatcher.InvokeAsync`, and do not wait for it.
 
 While no handler is attached, `Value` and `CanExecute` sample the cell each time they are read. A
 sample waits for a transaction that is open on another thread, as a setter does, so a long
