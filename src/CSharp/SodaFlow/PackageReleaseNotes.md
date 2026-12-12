@@ -17,6 +17,10 @@ Changed: StreamLooper<T>, CellLooper<T>, and BehaviorLooper<T>, which Stream.Loo
 are readonly structs, because none of them holds state. Code that keeps one in a readonly field or gives it as an in
 parameter now calls it with no defensive copy. Code that uses one compiles and runs as before.
 
+Changed: the loop analyzer knows ListenAsync, new in SodaFlow.Async 6.1.0, as it knows MapAsync. Its handler runs after
+the call, so a read in the handler is not a read in the loop block, and its status and its cancelMatchingComparer are
+read as those of MapAsync are.
+
 Fixed: the notes of 6.0.0 say that ExcludeAssets="analyzers" on the reference removes the analyzer. It does not, because
 the .NET SDK still gives the analyzer to the compiler. To silence a rule, add its id to NoWarn, or set its severity in
 .editorconfig. To remove the analyzer, for example from a project on a compiler that gives warning CS9057, use the

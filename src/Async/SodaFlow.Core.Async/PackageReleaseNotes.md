@@ -1,6 +1,11 @@
-6.0.1
+6.1.0
 
 Requires SodaFlow.Core 6.x.
+
+Added, for the language packages: the shared pipeline behind ListenAsync in SodaFlow.Async 6.1.0 and listenAsync in
+SodaFlow.FSharp.Async 6.1.0. It is a MapAsync pipeline with no results, whose operation awaits the handler and whose
+errors go to handleException after the transaction releases the lock. The public API of this package does not change,
+and those two packages need this version.
 
 Fixed: a custom strategy whose Admit returned a start list that holds null made Send throw a NullReferenceException.
 Send now throws an InvalidOperationException that says the start list holds null, as it does for each other start list
