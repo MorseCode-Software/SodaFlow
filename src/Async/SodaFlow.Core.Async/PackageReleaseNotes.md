@@ -1,6 +1,12 @@
-6.0.1
+6.1.0
 
 Requires SodaFlow.Core 6.x.
+
+Added: AsyncStrategyTesting, in the SodaFlow.Async.Testing namespace, lets a test call the methods of a custom strategy
+without a pipeline. CreateItem makes an item from a value, Track gives an item with its status, CreateState makes the
+first state, and Admit, OnCompleted, and OnCanceled call the methods of the same name. Before, a test could not make an
+item, because its constructor is internal, and could not call the methods, because they are protected. The section
+"Testing a strategy" in the documentation of MapAsync shows a test.
 
 Fixed: a custom strategy whose Admit returned a start list that holds null made Send throw a NullReferenceException.
 Send now throws an InvalidOperationException that says the start list holds null, as it does for each other start list

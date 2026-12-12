@@ -1029,8 +1029,10 @@ file sealed class StateManager<TInput, TState>(
 ///     opaque. A strategy can keep one, usually in the state of its call, to
 ///     promote it after this or to identify it again at its end, and can read its
 ///     Value. A strategy cannot make one, because the constructor is internal and
-///     the class is sealed. Thus, each instance comes from an
-///     <see cref="AsyncConcurrencyStrategy{TInput,TState}.Admit" /> call. A
+///     the class is sealed. Thus, in a pipeline, each instance comes from an
+///     <see cref="AsyncConcurrencyStrategy{TInput,TState}.Admit" /> call. A test of
+///     a strategy makes one with
+///     <see cref="Testing.AsyncStrategyTesting.CreateItem{TInput}" />. A
 ///     strategy always receives the same instance that it got before. Thus,
 ///     ReferenceEquals, or ==, is sufficient to identify an admitted value in its
 ///     state. An equal <see cref="Id" /> gives the same answer. The SwitchLatest
@@ -1272,7 +1274,9 @@ public sealed class AsyncToStart<TInput>
 ///     One item that a MapAsync pipeline tracks now, with its status. A strategy
 ///     reads a list of these for the queue of the pipeline. See
 ///     <see cref="AsyncConcurrencyStrategy{TInput,TState}.Admit" /> and
-///     <see cref="AsyncConcurrencyStrategy{TInput,TState}.OnCompleted" />.
+///     <see cref="AsyncConcurrencyStrategy{TInput,TState}.OnCompleted" />. A test of
+///     a strategy makes one with
+///     <see cref="Testing.AsyncStrategyTesting.Track{TInput}" />.
 /// </summary>
 /// <typeparam name="TInput">The input type of the strategy.</typeparam>
 [PublicAPI]
@@ -1759,6 +1763,10 @@ public abstract class AsyncConcurrencyStrategy<TInput, TState>
 {
     internal override IStateManager<TInput> CreateStateManager() =>
         new StateManager<TInput, TState>(strategy: this, state: this.CreateState());
+
+    // The first state, for AsyncStrategyTesting. CreateState is protected, thus that class cannot
+    // call it.
+    internal TState CreateFirstState() => this.CreateState();
 
     /// <summary>
     ///     Makes the first scheduling state of one MapAsync call. The engine calls this

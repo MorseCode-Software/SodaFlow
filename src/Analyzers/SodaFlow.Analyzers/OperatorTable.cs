@@ -461,6 +461,15 @@ internal static class OperatorTable
             "Publish",
             "StrategyToken",
             "Succeeded",
+            // The helpers of a test of a custom strategy, in AsyncStrategyTesting. Each makes an item
+            // or an entry of a queue, or calls one method of the strategy with no pipeline. None
+            // opens a transaction or reads a cell.
+            "Admit",
+            "CreateItem",
+            "CreateState",
+            "OnCanceled",
+            "OnCompleted",
+            "Track",
             // The constructors of the library, each with the name of its type. Each keeps what it
             // gets, or makes an object of the library from it. The constructor of a timer system
             // also calls Start and Now of its implementation, and the walk follows those calls. The
