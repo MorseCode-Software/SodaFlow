@@ -13,6 +13,17 @@ failed later, often at the first firing, now fails at the call. One such failure
 Transaction.OnStart(null), each later transaction in the process threw. Code that gives no null argument runs as before.
 A value of a type parameter, such as the value of Send or the initial value of Hold, can still be null.
 
+Changed: code that gives a list with a null element to Listener.CreateComposite, or a list whose only element is null to
+OrElse or Merge of a list of streams, ran on 6.0.0, and now gets ArgumentException at the call. On 6.0.0, the composite
+kept the null and skipped it when disposed, and OrElse and Merge gave null. Code that gives a list with a null element
+to the list forms of Lift for cells and behaviors, or a longer such list to OrElse or Merge, got NullReferenceException
+from inside SodaFlow, and now gets ArgumentException at the call. The exception names the argument and the index of the
+null. A list that is a sequence and not a collection is still read once.
+
+Changed: code that changes its list after a call to Listener.CreateComposite now sees no effect from the change, as the
+documentation of CreateComposite says. On 6.0.0, the composite read the list when disposed. Thus, it stopped a listener
+that was added to the list after the call, and it did not stop a listener that was replaced by null.
+
 Changed: StreamLooper<T>, CellLooper<T>, and BehaviorLooper<T>, which Stream.Loop, Cell.Loop, and Behavior.Loop return,
 are readonly structs, because none of them holds state. Code that keeps one in a readonly field or gives it as an in
 parameter now calls it with no defensive copy. Code that uses one compiles and runs as before.

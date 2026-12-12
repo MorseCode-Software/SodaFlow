@@ -36,6 +36,9 @@ public static class Listener
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="listeners" /> is null.
     /// </exception>
+    /// <exception cref="ArgumentException">
+    ///     <paramref name="listeners" /> contains null.
+    /// </exception>
     /// <remarks>
     ///     This code reads the list at the construction of the composite. A subsequent
     ///     change to the list has no effect.
@@ -44,7 +47,11 @@ public static class Listener
     {
         ThrowHelper.ThrowIfNull(argument: listeners, paramName: nameof(listeners));
 
-        return ListenerInternal.CreateCompositeImpl(listeners);
+        // The composite gets a copy. Thus, a change to the list after the call does not change the
+        // composite, and a null cannot enter after the check.
+        IListener[] copy = [.. Elements.CheckEach(items: listeners, paramName: nameof(listeners))];
+
+        return ListenerInternal.CreateCompositeImpl(copy);
     }
 
     /// <summary>

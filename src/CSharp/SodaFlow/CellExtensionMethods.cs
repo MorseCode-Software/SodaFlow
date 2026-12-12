@@ -782,6 +782,9 @@ public static class CellExtensionMethods
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="cells" /> or <paramref name="f" /> is null.
     /// </exception>
+    /// <exception cref="ArgumentException">
+    ///     <paramref name="cells" /> contains null.
+    /// </exception>
     /// <remarks>
     ///     When nothing listens to the result, the function runs only when a read
     ///     or a listen needs the value. Thus, a throw from the function comes from
@@ -795,7 +798,7 @@ public static class CellExtensionMethods
         ThrowHelper.ThrowIfNull(argument: cells, paramName: nameof(cells));
         ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
 
-        return cells.LiftCellsImpl(f);
+        return Elements.CheckEach(items: cells, paramName: nameof(cells)).LiftCellsImpl(f);
     }
 
     /// <summary>
@@ -813,6 +816,9 @@ public static class CellExtensionMethods
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="cells" /> or <paramref name="f" /> is null.
     /// </exception>
+    /// <exception cref="ArgumentException">
+    ///     <paramref name="cells" /> contains null.
+    /// </exception>
     /// <remarks>
     ///     When nothing listens to the result, the function runs only when a read
     ///     or a listen needs the value. Thus, a throw from the function comes from
@@ -825,6 +831,7 @@ public static class CellExtensionMethods
     {
         ThrowHelper.ThrowIfNull(argument: cells, paramName: nameof(cells));
         ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
+        Elements.ThrowIfAnyNull(items: cells, paramName: nameof(cells));
 
         return cells.LiftCellsImpl(f);
     }
@@ -839,6 +846,9 @@ public static class CellExtensionMethods
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="cells" /> is null.
     /// </exception>
+    /// <exception cref="ArgumentException">
+    ///     <paramref name="cells" /> contains null.
+    /// </exception>
     /// <remarks>
     ///     When nothing listens to the result, the function runs only when a read
     ///     or a listen needs the value. Thus, a throw from the function comes from
@@ -849,7 +859,8 @@ public static class CellExtensionMethods
     {
         ThrowHelper.ThrowIfNull(argument: cells, paramName: nameof(cells));
 
-        return cells.LiftCellsImpl<T, Cell<T>, IReadOnlyList<T>>(static v => v);
+        return Elements.CheckEach(items: cells, paramName: nameof(cells))
+            .LiftCellsImpl<T, Cell<T>, IReadOnlyList<T>>(static v => v);
     }
 
     /// <summary>
@@ -862,6 +873,9 @@ public static class CellExtensionMethods
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="cells" /> is null.
     /// </exception>
+    /// <exception cref="ArgumentException">
+    ///     <paramref name="cells" /> contains null.
+    /// </exception>
     /// <remarks>
     ///     When nothing listens to the result, the function runs only when a read
     ///     or a listen needs the value. Thus, a throw from the function comes from
@@ -871,6 +885,7 @@ public static class CellExtensionMethods
     public static Cell<IReadOnlyList<T>> Lift<T>(this IReadOnlyCollection<Cell<T>> cells)
     {
         ThrowHelper.ThrowIfNull(argument: cells, paramName: nameof(cells));
+        Elements.ThrowIfAnyNull(items: cells, paramName: nameof(cells));
 
         return cells.LiftCellsImpl<T, Cell<T>, IReadOnlyList<T>>(static v => v);
     }
