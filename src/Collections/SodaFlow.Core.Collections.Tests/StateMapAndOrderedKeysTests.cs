@@ -870,14 +870,14 @@ public sealed class OrderedKeysTests
     /// <summary>
     ///     Keep gives the keys that pass, in their order, for each size and each
     ///     share of failed keys. The sizes and shares are on the two sides of each
-    ///     limit of the code. A list of positions changes to bits at one position
-    ///     for each 64 entries. A removal changes to a new build at 40 percent. At
-    ///     the two ends, no key fails or each key fails.
+    ///     limit of the code. After 8,192 keys fail, the code keeps positions,
+    ///     which change from a list to bits. A removal changes to a new build at 40
+    ///     percent. At the two ends, no key fails or each key fails.
     /// </summary>
     [Test]
     public async Task KeepGivesThePassingKeysInOrderAtEachSizeAndShare()
     {
-        int[] sizes = [1, 2, 63, 64, 65, 200, 1_000, 3_000];
+        int[] sizes = [1, 2, 63, 64, 65, 200, 1_000, 3_000, 30_000];
 
         foreach (int size in sizes)
         {
@@ -904,7 +904,13 @@ public sealed class OrderedKeysTests
                     Random random = new(Seed: size * 1_000 + (int)(share * 100));
                     HashSet<int> failing = [.. order.Where(_ => random.NextDouble() < share)];
                     return ($"{share:P0} fail at random", key => !failing.Contains(key));
-                })
+                }),
+                .. ((int[])[8_191, 8_192, 8_193]).Where(count => count < size).Select(
+                    (string Name, Func<int, bool> Keeps) (count) =>
+                    {
+                        HashSet<int> failing = [.. order.Take(count)];
+                        return ($"the first {count} fail", key => !failing.Contains(key));
+                    })
             ];
 
             foreach ((string name, Func<int, bool> keeps) in rules)
@@ -924,6 +930,13 @@ public sealed class OrderedKeysTests
                 if (size <= 200)
                 {
                     await AssertConsistent(kept);
+                }
+                else
+                {
+                    // One assertion for all keys keeps the large sizes fast.
+                    List<int> wrong = [.. order.Where(key => kept.Contains(key) != keeps(key))];
+                    await Assert.That(wrong).IsEmpty().Because($"{name}, {size} keys");
+                    await Assert.That(kept.Count).IsEqualTo(expected.Count).Because($"{name}, {size} keys");
                 }
             }
         }
