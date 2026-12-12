@@ -295,7 +295,10 @@ internal sealed class RootCollection<TKey, TIdentity, TState>
         Dictionary<TKey, TState> newStates = new(keyEqualityComparer);
         HashSet<TKey> added = new(keyEqualityComparer);
         HashSet<TKey> removed = new(keyEqualityComparer);
-        HashSet<TKey> updated = new(keyEqualityComparer);
+
+        // The keys that this edit adds and then updates. Most edits have none, thus the set comes at
+        // the first such update.
+        HashSet<TKey>? updatedAdds = null;
 
         // A comparer that ignores case makes two spellings one key. An edit can then name a key in a
         // spelling that is not the spelling in the store. Each key that this edit removes or updates
@@ -339,35 +342,45 @@ internal sealed class RootCollection<TKey, TIdentity, TState>
 
         foreach (KeyValuePair<TKey, Func<TState, TState>> update in edit.Updates)
         {
-            // CombineWith finds two updates of one key with the default comparer of the key. It
-            // does not have the comparer of the collection. A comparer that ignores case makes two
-            // spellings one key, and the two updates then compose in the sequence of the merge.
-            // This set uses the comparer of the collection.
-            if (!updated.Add(update.Key))
-            {
-                throw new InvalidOperationException(
-                    $"Two updates for key '{update.Key}' in one transaction. Merge order is "
-                    + "arbitrary, so composing them has no defined result. Combine them into a "
-                    + "single transform before firing.");
-            }
-
-            if (removed.Contains(update.Key))
-            {
-                throw new InvalidOperationException(
-                    $"Key '{update.Key}' is updated and removed in the same transaction.");
-            }
-
             // A key that this edit adds is in newStates at the spelling of the add, which is the
-            // spelling of the new arrival. The indexer of a Dictionary keeps the key that it has, thus
-            // the write below keeps that spelling. A different key takes the spelling in the store.
-            // That costs one more lookup.
+            // spelling of the new arrival. An update writes its key into newStates also. The indexer
+            // of a Dictionary keeps the key that it has, thus the write below keeps the spelling of a
+            // key in newStates. A different key takes the spelling in the store. That costs one more
+            // lookup.
             TKey key = update.Key;
 
-            if (!newStates.TryGet(key: key, value: out TState? current)
-                && !(before.IdentitiesImpl.TryGetKey(equalKey: update.Key, actualKey: out key)
-                    && before.States.TryGetState(key: key, state: out current)))
+            if (newStates.TryGet(key: key, value: out TState? current))
             {
-                throw new KeyNotFoundException($"Cannot update key '{update.Key}': no such item in the collection.");
+                // CombineWith finds two updates of one key with the default comparer of the key. It
+                // does not have the comparer of the collection. A comparer that ignores case makes two
+                // spellings one key, and the two updates then compose in the sequence of the merge.
+                // newStates uses the comparer of the collection. A key in newStates that this edit did
+                // not add has an update before this one. A key that this edit added has an update
+                // before this one if updatedAdds holds it. A set of each updated key did this check
+                // before, and a drain of 25,000 keys allocated 1.1 MB for that set.
+                if (!(added.Contains(key) && (updatedAdds ??= new HashSet<TKey>(keyEqualityComparer)).Add(key)))
+                {
+                    throw new InvalidOperationException(
+                        $"Two updates for key '{update.Key}' in one transaction. Merge order is "
+                        + "arbitrary, so composing them has no defined result. Combine them into a "
+                        + "single transform before firing.");
+                }
+            }
+            else
+            {
+                // A key in newStates is not in the removals: an add takes its key out of them.
+                if (removed.Contains(update.Key))
+                {
+                    throw new InvalidOperationException(
+                        $"Key '{update.Key}' is updated and removed in the same transaction.");
+                }
+
+                if (!(before.IdentitiesImpl.TryGetKey(equalKey: update.Key, actualKey: out key)
+                    && before.States.TryGetState(key: key, state: out current)))
+                {
+                    throw new KeyNotFoundException(
+                        $"Cannot update key '{update.Key}': no such item in the collection.");
+                }
             }
 
             newStates[key] = update.Value(current);

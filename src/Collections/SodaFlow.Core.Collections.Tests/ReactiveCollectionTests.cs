@@ -365,6 +365,65 @@ public sealed class ReactiveCollectionTests
         await Assert.That(score).IsEqualTo(1);
     }
 
+    // A key that the transaction adds can have one update. The collection finds a second update in
+    // a spelling that its comparer makes equal, as it does for a key that it holds.
+    [Test]
+    public async Task TwoUpdatesOfAKeyThatTheTransactionAddsThrowUnderTheComparerOfTheCollection()
+    {
+        StreamSink<CollectionEdit<string, ItemIdentity, ItemState>> first =
+            Stream.CreateSink<CollectionEdit<string, ItemIdentity, ItemState>>();
+
+        StreamSink<CollectionEdit<string, ItemIdentity, ItemState>> second =
+            Stream.CreateSink<CollectionEdit<string, ItemIdentity, ItemState>>();
+
+        ReactiveCollection<string, ItemIdentity, ItemState> collection =
+            ReactiveCollection<string, ItemIdentity, ItemState>.Create(
+                keySelector: static identity => identity.Code,
+                keyEqualityComparer: StringComparer.OrdinalIgnoreCase,
+                initialItems: [TestUtil.Item(number: 1, name: "one", score: 1)],
+                first,
+                second);
+
+        await Assert.That(() =>
+                Transaction.RunVoid(() =>
+                {
+                    first.Send(
+                        CollectionEdit<string, ItemIdentity, ItemState>
+                            .Add(TestUtil.Item(number: 2, name: "two", score: 2))
+                            .CombineWith(
+                                CollectionEdit<string, ItemIdentity, ItemState>.Update(
+                                    key: "c2",
+                                    transform: static state => state with { Score = state.Score + 10 })));
+
+                    second.Send(
+                        CollectionEdit<string, ItemIdentity, ItemState>.Update(
+                            key: "C2",
+                            transform: static state => state with { Score = state.Score * 100 }));
+                }))
+            .Throws<InvalidOperationException>()
+            .WithMessage(
+                "Two updates for key 'C2' in one transaction. Merge order is arbitrary, so composing them has no "
+                + "defined result. Combine them into a single transform before firing.");
+
+        await Assert.That(collection.SnapshotCell.Sample().Count).IsEqualTo(1);
+
+        // One update of a key that the same edit adds is not two updates.
+        first.Send(
+            CollectionEdit<string, ItemIdentity, ItemState>
+                .Add(TestUtil.Item(number: 2, name: "two", score: 2))
+                .CombineWith(
+                    CollectionEdit<string, ItemIdentity, ItemState>.Update(
+                        key: "c2",
+                        transform: static state => state with { Score = state.Score + 10 })));
+
+        int score =
+            collection.SnapshotCell.Sample().TryGetItem(key: "C2", item: out Item<ItemIdentity, ItemState>? item)
+                ? item.State.Score
+                : -1;
+
+        await Assert.That(score).IsEqualTo(12);
+    }
+
     [Test]
     public async Task UpdatingAndRemovingOneKeyInOneTransactionThrows()
     {
