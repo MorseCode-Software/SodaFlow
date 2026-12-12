@@ -1,5 +1,6 @@
-// The check that each public member of a wrapper package throws ArgumentNullException at the call
-// for a null reference argument. The test project of each C# wrapper package links this file.
+// The check that each public member of a package throws ArgumentNullException at the call for a
+// null reference argument. The test project of each C# wrapper package links this file. The test
+// projects of the core packages SodaFlow.Collections.Core and SodaFlow.Async.Core link it also.
 //
 // The check looks at each public or protected method and constructor, and at each parameter that
 // must not be null. It calls the member with null for that parameter and a value for each other
@@ -35,14 +36,20 @@ namespace SodaFlow.Tests.Support;
 
 internal static class NullArguments
 {
-    // The types that the check tries, in sequence, for each type parameter.
+    // The types that the check tries, in sequence, for each type parameter. A caller can add more
+    // types for constraints that these types do not satisfy.
     private static readonly Type[] TypeArgumentCandidates = [typeof(object), typeof(int), typeof(string), typeof(object[])];
 
     // The count of the parameters that the check called with null, and each failure as a line of
     // text. No failures means that each member checks its arguments. valueFactory gives a value
-    // for a type that the check cannot make itself, or null.
-    internal static (int Checked, List<string> Failures) Check(Assembly package, Func<Type, object?> valueFactory)
+    // for a type that the check cannot make itself, or null. typeArguments gives more types to try
+    // for each type parameter, after the usual types.
+    internal static (int Checked, List<string> Failures) Check(
+        Assembly package,
+        Func<Type, object?> valueFactory,
+        IEnumerable<Type>? typeArguments = null)
     {
+        Type[] candidates = [.. TypeArgumentCandidates, .. typeArguments ?? []];
         int count = 0;
         List<string> failures = [];
 
@@ -67,7 +74,12 @@ internal static class NullArguments
                 count++;
 
                 string? failure =
-                    CheckParameter(member: member, implementer: implementer, nullParameter: parameter, valueFactory: valueFactory);
+                    CheckParameter(
+                        member: member,
+                        implementer: implementer,
+                        nullParameter: parameter,
+                        valueFactory: valueFactory,
+                        candidates: candidates);
 
                 if (failure != null)
                 {
@@ -215,15 +227,18 @@ internal static class NullArguments
         MethodBase member,
         Type? implementer,
         ParameterInfo nullParameter,
-        Func<Type, object?> valueFactory)
+        Func<Type, object?> valueFactory,
+        Type[] candidates)
     {
         Type? targetType =
-            implementer is { IsGenericTypeDefinition: true } ? MakeConcreteType(implementer) : implementer;
+            implementer is { IsGenericTypeDefinition: true }
+                ? MakeConcreteType(type: implementer, candidates: candidates)
+                : implementer;
 
         MethodBase? concrete =
-            implementer == null ? MakeConcrete(member)
+            implementer == null ? MakeConcrete(member: member, candidates: candidates)
             : targetType == null ? null
-            : InterfaceMethodOf(type: targetType, method: member);
+            : InterfaceMethodOf(type: targetType, method: member, candidates: candidates);
 
         if (concrete == null)
         {
@@ -322,7 +337,7 @@ internal static class NullArguments
     }
 
     // The method of the interface, as the type implements it, with type arguments.
-    private static MethodInfo? InterfaceMethodOf(Type type, MemberInfo method)
+    private static MethodInfo? InterfaceMethodOf(Type type, MemberInfo method, Type[] candidates)
     {
         if (method.DeclaringType is not { } face)
         {
@@ -339,16 +354,18 @@ internal static class NullArguments
             concreteFace?.GetMethods()
                 .FirstOrDefault(m => m.MetadataToken == method.MetadataToken && m.Module == method.Module);
 
-        return concrete is { IsGenericMethodDefinition: true } ? MakeConcreteMethod(concrete) : concrete;
+        return concrete is { IsGenericMethodDefinition: true }
+            ? MakeConcreteMethod(method: concrete, candidates: candidates)
+            : concrete;
     }
 
-    private static MethodBase? MakeConcrete(MethodBase member)
+    private static MethodBase? MakeConcrete(MethodBase member, Type[] candidates)
     {
         Type? declaringType = member.DeclaringType;
 
         if (declaringType is { IsGenericTypeDefinition: true })
         {
-            Type? concreteType = MakeConcreteType(declaringType);
+            Type? concreteType = MakeConcreteType(type: declaringType, candidates: candidates);
 
             if (concreteType == null)
             {
@@ -368,15 +385,15 @@ internal static class NullArguments
 
         if (member is MethodInfo { IsGenericMethodDefinition: true } method)
         {
-            return MakeConcreteMethod(method);
+            return MakeConcreteMethod(method: method, candidates: candidates);
         }
 
         return member;
     }
 
-    private static Type? MakeConcreteType(Type type)
+    private static Type? MakeConcreteType(Type type, Type[] candidates)
     {
-        foreach (Type[] arguments in Combinations(type.GetGenericArguments().Length))
+        foreach (Type[] arguments in Combinations(count: type.GetGenericArguments().Length, candidates: candidates))
         {
             try
             {
@@ -391,9 +408,9 @@ internal static class NullArguments
         return null;
     }
 
-    private static MethodInfo? MakeConcreteMethod(MethodInfo method)
+    private static MethodInfo? MakeConcreteMethod(MethodInfo method, Type[] candidates)
     {
-        foreach (Type[] arguments in Combinations(method.GetGenericArguments().Length))
+        foreach (Type[] arguments in Combinations(count: method.GetGenericArguments().Length, candidates: candidates))
         {
             try
             {
@@ -408,7 +425,7 @@ internal static class NullArguments
         return null;
     }
 
-    private static IEnumerable<Type[]> Combinations(int count)
+    private static IEnumerable<Type[]> Combinations(int count, Type[] candidates)
     {
         if (count == 0)
         {
@@ -417,9 +434,9 @@ internal static class NullArguments
             yield break;
         }
 
-        foreach (Type[] rest in Combinations(count - 1))
+        foreach (Type[] rest in Combinations(count: count - 1, candidates: candidates))
         {
-            foreach (Type candidate in TypeArgumentCandidates)
+            foreach (Type candidate in candidates)
             {
                 yield return [candidate, .. rest];
             }

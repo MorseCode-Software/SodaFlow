@@ -53,6 +53,8 @@
         <Compile Include="..\..\TestPolyfills.cs" Link="TestPolyfills.cs"/>
         <Compile Include="..\..\TestParallelism.cs" Link="TestParallelism.cs"/>
         <Compile Include="..\..\TestUnobservedTaskExceptions.cs" Link="TestUnobservedTaskExceptions.cs"/>
+        <Compile Include="..\..\TestNullArguments.cs" Link="TestNullArguments.cs"/>
+        <Compile Include="..\..\TestWrapperMethods.cs" Link="TestWrapperMethods.cs"/>
         <Compile Include="AsyncConcurrencyStrategyFactoryTests.cs"/>
         <Compile Include="AsyncItemsSnapshotTests.cs"/>
         <Compile Include="AsyncMapPoolTests.cs"/>
@@ -60,6 +62,7 @@
         <Compile Include="MapAsyncCancellationTests.cs"/>
         <Compile Include="MapAsyncFailedEndTests.cs"/>
         <Compile Include="MapAsyncImplTests.cs"/>
+        <Compile Include="NullArgumentTests.cs"/>
         <Compile Include="MapAsyncStrategyFailureTests.cs"/>
         <Compile Include="TestDeliveryException.cs"/>
         <Compile Include="TestEndNotRecordedException.cs"/>

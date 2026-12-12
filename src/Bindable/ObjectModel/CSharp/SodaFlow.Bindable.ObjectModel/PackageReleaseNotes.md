@@ -1,6 +1,14 @@
-5.0.1
+5.1.0
 
-Requires SodaFlow.Bindable.ObjectModel.Core 5.x, SodaFlow 6.x, and SodaFlow.Functional 4.x, as 5.0.0 did.
+Requires SodaFlow.Bindable.ObjectModel.Core 5.x, SodaFlow 6.x, and SodaFlow.Functional 4.x, which ship in the same
+release.
+
+Changed: code that gives a null CellSink to CreateTwoWay now gets ArgumentNullException for sink, where it got
+ArgumentException with no parameter name. ArgumentNullException is an ArgumentException, thus a catch of
+ArgumentException still catches it. Each public member of BindableFactory now throws ArgumentNullException at the call
+when a reference argument that must not be null is null, and the exception names that argument. The other members did
+this already. This covers the members of SodaFlow.Bindable.ObjectModel. The members of
+SodaFlow.Bindable.ObjectModel.Core are not covered. Code that gives no null argument runs as before.
 
 The message of a command with a Maybe parameter that refuses its parameter names the type of the parameter that the
 binding supplied: "... must be of type System.Int32, SodaFlow.Functional.Maybe`1[...], or null, but it is

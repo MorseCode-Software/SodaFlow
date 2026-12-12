@@ -20,11 +20,19 @@ public sealed class CollectionEdit<TKey, TIdentity, TState>
     /// <param name="updates">Transforms to apply, by key.</param>
     /// <param name="adds">Items to add.</param>
     /// <param name="removes">Keys to remove.</param>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="updates" />, <paramref name="adds" />, or
+    ///     <paramref name="removes" /> is null.
+    /// </exception>
     public CollectionEdit(
         IReadOnlyDictionary<TKey, Func<TState, TState>> updates,
         IReadOnlyCollection<Item<TIdentity, TState>> adds,
         IReadOnlyCollection<TKey> removes)
     {
+        ThrowHelper.ThrowIfNull(argument: updates, paramName: nameof(updates));
+        ThrowHelper.ThrowIfNull(argument: adds, paramName: nameof(adds));
+        ThrowHelper.ThrowIfNull(argument: removes, paramName: nameof(removes));
+
         this.Updates = updates;
         this.Adds = adds;
         this.Removes = removes;
@@ -50,26 +58,50 @@ public sealed class CollectionEdit<TKey, TIdentity, TState>
     /// <param name="key">The key to transform.</param>
     /// <param name="transform">The transform to apply to that key's state.</param>
     /// <returns>The edit.</returns>
-    public static CollectionEdit<TKey, TIdentity, TState> Update(TKey key, Func<TState, TState> transform) =>
-        new(
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="transform" /> is null.
+    /// </exception>
+    public static CollectionEdit<TKey, TIdentity, TState> Update(TKey key, Func<TState, TState> transform)
+    {
+        ThrowHelper.ThrowIfNull(argument: transform, paramName: nameof(transform));
+
+        return new CollectionEdit<TKey, TIdentity, TState>(
             updates: new Dictionary<TKey, Func<TState, TState>> { [key] = transform },
             adds: [],
             removes: []);
+    }
 
     /// <summary>An edit adding one or more items.</summary>
     /// <param name="items">The items to add.</param>
     /// <returns>The edit.</returns>
-    public static CollectionEdit<TKey, TIdentity, TState> Add(params Item<TIdentity, TState>[] items) =>
-        new(updates: new Dictionary<TKey, Func<TState, TState>>(), adds: items, removes: []);
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="items" /> is null.
+    /// </exception>
+    public static CollectionEdit<TKey, TIdentity, TState> Add(params Item<TIdentity, TState>[] items)
+    {
+        ThrowHelper.ThrowIfNull(argument: items, paramName: nameof(items));
+
+        return new CollectionEdit<TKey, TIdentity, TState>(
+            updates: new Dictionary<TKey, Func<TState, TState>>(),
+            adds: items,
+            removes: []);
+    }
 
     /// <summary>An edit removing one or more keys.</summary>
     /// <param name="keys">The keys to remove.</param>
     /// <returns>The edit.</returns>
-    public static CollectionEdit<TKey, TIdentity, TState> Remove(params TKey[] keys) =>
-        new(
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="keys" /> is null.
+    /// </exception>
+    public static CollectionEdit<TKey, TIdentity, TState> Remove(params TKey[] keys)
+    {
+        ThrowHelper.ThrowIfNull(argument: keys, paramName: nameof(keys));
+
+        return new CollectionEdit<TKey, TIdentity, TState>(
             updates: new Dictionary<TKey, Func<TState, TState>>(),
             adds: [],
             removes: keys);
+    }
 
     /// <summary>
     ///     Lifts a stream of keyed transforms into edits, for wiring at collection
@@ -77,9 +109,16 @@ public sealed class CollectionEdit<TKey, TIdentity, TState>
     /// </summary>
     /// <param name="updatesStream">The stream of keyed transforms.</param>
     /// <returns>The stream of edits.</returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="updatesStream" /> is null.
+    /// </exception>
     public static Stream<CollectionEdit<TKey, TIdentity, TState>> FromUpdates(
-        Stream<(TKey Key, Func<TState, TState> Transform)> updatesStream) =>
-        updatesStream.MapImpl(static update => Update(key: update.Key, transform: update.Transform));
+        Stream<(TKey Key, Func<TState, TState> Transform)> updatesStream)
+    {
+        ThrowHelper.ThrowIfNull(argument: updatesStream, paramName: nameof(updatesStream));
+
+        return updatesStream.MapImpl(static update => Update(key: update.Key, transform: update.Transform));
+    }
 
     /// <summary>
     ///     Lifts a stream of transforms for one fixed key into edits — the usual shape
@@ -88,32 +127,60 @@ public sealed class CollectionEdit<TKey, TIdentity, TState>
     /// <param name="key">The key the transforms apply to.</param>
     /// <param name="transformsStream">The stream of transforms.</param>
     /// <returns>The stream of edits.</returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="transformsStream" /> is null.
+    /// </exception>
     public static Stream<CollectionEdit<TKey, TIdentity, TState>> FromUpdates(
         TKey key,
-        Stream<Func<TState, TState>> transformsStream) =>
-        transformsStream.MapImpl(transform => Update(key: key, transform: transform));
+        Stream<Func<TState, TState>> transformsStream)
+    {
+        ThrowHelper.ThrowIfNull(argument: transformsStream, paramName: nameof(transformsStream));
+
+        return transformsStream.MapImpl(transform => Update(key: key, transform: transform));
+    }
 
     /// <summary>Lifts a stream of new states for one fixed key into edits.</summary>
     /// <param name="key">The key the states apply to.</param>
     /// <param name="statesStream">The stream of new states.</param>
     /// <returns>The stream of edits.</returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="statesStream" /> is null.
+    /// </exception>
     public static Stream<CollectionEdit<TKey, TIdentity, TState>> FromStates(
         TKey key,
-        Stream<TState> statesStream) =>
-        statesStream.MapImpl(state => Update(key: key, transform: _ => state));
+        Stream<TState> statesStream)
+    {
+        ThrowHelper.ThrowIfNull(argument: statesStream, paramName: nameof(statesStream));
+
+        return statesStream.MapImpl(state => Update(key: key, transform: _ => state));
+    }
 
     /// <summary>Lifts a stream of items into edits which add them.</summary>
     /// <param name="addsStream">The stream of items to add.</param>
     /// <returns>The stream of edits.</returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="addsStream" /> is null.
+    /// </exception>
     public static Stream<CollectionEdit<TKey, TIdentity, TState>> FromAdds(
-        Stream<Item<TIdentity, TState>> addsStream) =>
-        addsStream.MapImpl(static item => Add(item));
+        Stream<Item<TIdentity, TState>> addsStream)
+    {
+        ThrowHelper.ThrowIfNull(argument: addsStream, paramName: nameof(addsStream));
+
+        return addsStream.MapImpl(static item => Add(item));
+    }
 
     /// <summary>Lifts a stream of keys into edits which remove them.</summary>
     /// <param name="removesStream">The stream of keys to remove.</param>
     /// <returns>The stream of edits.</returns>
-    public static Stream<CollectionEdit<TKey, TIdentity, TState>> FromRemoves(Stream<TKey> removesStream) =>
-        removesStream.MapImpl(static key => Remove(key));
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="removesStream" /> is null.
+    /// </exception>
+    public static Stream<CollectionEdit<TKey, TIdentity, TState>> FromRemoves(Stream<TKey> removesStream)
+    {
+        ThrowHelper.ThrowIfNull(argument: removesStream, paramName: nameof(removesStream));
+
+        return removesStream.MapImpl(static key => Remove(key));
+    }
 
     /// <summary>
     ///     Puts two edits from one transaction together. SodaFlow gives no sequence
@@ -123,8 +190,13 @@ public sealed class CollectionEdit<TKey, TIdentity, TState>
     /// </summary>
     /// <param name="other">The edit to put with this edit.</param>
     /// <returns>The edit with the two edits in it.</returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="other" /> is null.
+    /// </exception>
     public CollectionEdit<TKey, TIdentity, TState> CombineWith(CollectionEdit<TKey, TIdentity, TState> other)
     {
+        ThrowHelper.ThrowIfNull(argument: other, paramName: nameof(other));
+
         Dictionary<TKey, Func<TState, TState>> updates = new(this.Updates.Count + other.Updates.Count);
 
         foreach (KeyValuePair<TKey, Func<TState, TState>> pair in this.Updates)
