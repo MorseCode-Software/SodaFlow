@@ -20,13 +20,13 @@ public sealed class MapAsyncDeliveryException : MapAsyncDeliveryExceptionBase
     }
 
     /// <inheritdoc cref="Exception(string)" />
-    public MapAsyncDeliveryException(string message)
+    public MapAsyncDeliveryException(string? message)
         : base(message)
     {
     }
 
     /// <inheritdoc cref="Exception(string, Exception)" />
-    public MapAsyncDeliveryException(string message, Exception innerException)
+    public MapAsyncDeliveryException(string? message, Exception? innerException)
         : base(message: message, innerException: innerException)
     {
     }
@@ -38,7 +38,7 @@ public sealed class MapAsyncDeliveryException : MapAsyncDeliveryExceptionBase
     ///     The error that the pipeline did not deliver, or None. See
     ///     <see cref="UndeliveredError" />.
     /// </param>
-    public MapAsyncDeliveryException(string message, Exception innerException, Maybe<Exception> undeliveredError)
+    public MapAsyncDeliveryException(string? message, Exception? innerException, Maybe<Exception> undeliveredError)
         : base(message: message, innerException: innerException) =>
         this.UndeliveredError = undeliveredError;
 
@@ -60,8 +60,8 @@ public sealed class MapAsyncDeliveryException : MapAsyncDeliveryExceptionBase
 
     // The factory that this package gives to MapAsyncImpl.
     internal static MapAsyncDeliveryExceptionBase Create(
-        string message,
-        Exception innerException,
+        string? message,
+        Exception? innerException,
         MaybeInternal<Exception> undeliveredError) =>
         new MapAsyncDeliveryException(
             message: message,

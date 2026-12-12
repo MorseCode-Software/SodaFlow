@@ -1,3 +1,4 @@
+using System;
 using JetBrains.Annotations;
 using SodaFlow.Functional;
 
@@ -43,6 +44,9 @@ public static class CollectionExtensionMethods
     /// <param name="collection">The collection or view to monitor.</param>
     /// <param name="key">The key to monitor.</param>
     /// <returns>A cell tracking that key's state.</returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="collection" /> is null.
+    /// </exception>
     /// <remarks>
     ///     <para>
     ///         The cost is low, thus code can make one for each bound view. It gets
@@ -69,8 +73,12 @@ public static class CollectionExtensionMethods
         this ReactiveCollection<TKey, TIdentity, TState> collection,
         TKey key)
         where TKey : notnull
-        where TIdentity : notnull =>
-        collection.StateCellImpl(key: key, projection: Projection<TState>.Some);
+        where TIdentity : notnull
+    {
+        ThrowHelper.ThrowIfNull(argument: collection, paramName: nameof(collection));
+
+        return collection.StateCellImpl(key: key, projection: Projection<TState>.Some);
+    }
 
     /// <summary>
     ///     A cell that follows the immutable part of one item. It has no value while
@@ -82,13 +90,20 @@ public static class CollectionExtensionMethods
     /// <param name="collection">The collection or view to monitor.</param>
     /// <param name="key">The key to monitor.</param>
     /// <returns>A cell tracking that key's identity.</returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="collection" /> is null.
+    /// </exception>
     /// <remarks>Fires only on structural change, so it is near-free to hold.</remarks>
     public static Cell<Maybe<TIdentity>> IdentityCell<TKey, TIdentity, TState>(
         this ReactiveCollection<TKey, TIdentity, TState> collection,
         TKey key)
         where TKey : notnull
-        where TIdentity : notnull =>
-        collection.IdentityCellImpl(key: key, projection: Projection<TIdentity>.Some);
+        where TIdentity : notnull
+    {
+        ThrowHelper.ThrowIfNull(argument: collection, paramName: nameof(collection));
+
+        return collection.IdentityCellImpl(key: key, projection: Projection<TIdentity>.Some);
+    }
 
     /// <summary>
     ///     A cell that follows the two parts of one item together. It has no value
@@ -100,6 +115,9 @@ public static class CollectionExtensionMethods
     /// <param name="collection">The collection or view to monitor.</param>
     /// <param name="key">The key to monitor.</param>
     /// <returns>A cell tracking that key's item.</returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="collection" /> is null.
+    /// </exception>
     /// <remarks>
     ///     <para>
     ///         Use this for a value that reads the identity and the state together. It
@@ -124,8 +142,12 @@ public static class CollectionExtensionMethods
         this ReactiveCollection<TKey, TIdentity, TState> collection,
         TKey key)
         where TKey : notnull
-        where TIdentity : notnull =>
-        collection.ItemCellImpl(key: key, projection: Projection<Item<TIdentity, TState>>.Some);
+        where TIdentity : notnull
+    {
+        ThrowHelper.ThrowIfNull(argument: collection, paramName: nameof(collection));
+
+        return collection.ItemCellImpl(key: key, projection: Projection<Item<TIdentity, TState>>.Some);
+    }
 
     /// <summary>Returns the two parts of the item for a key, when there is one.</summary>
     /// <typeparam name="TKey">The type of the keys.</typeparam>
@@ -134,15 +156,22 @@ public static class CollectionExtensionMethods
     /// <param name="snapshot">The snapshot to look in.</param>
     /// <param name="key">The key to look up.</param>
     /// <returns>The item, or no value when the key is missing.</returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="snapshot" /> is null.
+    /// </exception>
     [Pure]
     public static Maybe<Item<TIdentity, TState>> Lookup<TKey, TIdentity, TState>(
         this CollectionSnapshot<TKey, TIdentity, TState> snapshot,
         TKey key)
         where TKey : notnull
-        where TIdentity : notnull =>
-        snapshot.TryGetItem(key: key, item: out Item<TIdentity, TState>? item)
+        where TIdentity : notnull
+    {
+        ThrowHelper.ThrowIfNull(argument: snapshot, paramName: nameof(snapshot));
+
+        return snapshot.TryGetItem(key: key, item: out Item<TIdentity, TState>? item)
             ? Maybe.Some(item)
             : Maybe<Item<TIdentity, TState>>.None;
+    }
 
     /// <summary>Returns the state for a key, when there is one.</summary>
     /// <typeparam name="TKey">The type of the keys.</typeparam>
@@ -150,12 +179,19 @@ public static class CollectionExtensionMethods
     /// <param name="states">The state map to look in.</param>
     /// <param name="key">The key to look up.</param>
     /// <returns>The state, or no value when the key is missing.</returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="states" /> is null.
+    /// </exception>
     [Pure]
     public static Maybe<TState> Lookup<TKey, TState>(
         this StateMap<TKey, TState> states,
         TKey key)
-        where TKey : notnull =>
-        states.TryGetState(key: key, state: out TState? state) ? Maybe.Some(state) : Maybe<TState>.None;
+        where TKey : notnull
+    {
+        ThrowHelper.ThrowIfNull(argument: states, paramName: nameof(states));
+
+        return states.TryGetState(key: key, state: out TState? state) ? Maybe.Some(state) : Maybe<TState>.None;
+    }
 
     /// <summary>
     ///     The result of a change on one key. The two levels are deliberate and they
@@ -170,6 +206,9 @@ public static class CollectionExtensionMethods
     /// <param name="change">The change to read.</param>
     /// <param name="key">The key to read.</param>
     /// <returns>The change to that key, when there is one.</returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="change" /> is null.
+    /// </exception>
     [Pure]
     public static Maybe<Maybe<TState>> ChangeFor<TKey, TIdentity, TState>(
         this ItemChange<TKey, TIdentity, TState> change,
@@ -177,6 +216,8 @@ public static class CollectionExtensionMethods
         where TKey : notnull
         where TIdentity : notnull
     {
+        ThrowHelper.ThrowIfNull(argument: change, paramName: nameof(change));
+
         if (change.TryGetNewState(key: key, state: out TState? state))
         {
             return Maybe.Some(Maybe.Some(state));
@@ -194,6 +235,9 @@ public static class CollectionExtensionMethods
     /// <param name="keys">The ordered set to look in.</param>
     /// <param name="key">The key to look for.</param>
     /// <returns>Its position, or no value when the key is missing.</returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="keys" /> is null.
+    /// </exception>
     /// <remarks>
     ///     The core answers -1 for a missing key, which is the convention of each
     ///     other <c>IndexOf</c> in the framework, and it keeps that answer private.
@@ -207,6 +251,8 @@ public static class CollectionExtensionMethods
         where TKey : notnull
         where TIdentity : notnull
     {
+        ThrowHelper.ThrowIfNull(argument: keys, paramName: nameof(keys));
+
         int index = keys.IndexOfInternal(key);
 
         return index >= 0 ? Maybe.Some(index) : Maybe<int>.None;

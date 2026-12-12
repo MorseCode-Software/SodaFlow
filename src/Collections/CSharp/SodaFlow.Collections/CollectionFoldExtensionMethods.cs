@@ -34,6 +34,10 @@ public static class CollectionFoldExtensionMethods
     ///     each value that <paramref name="add" /> includes.
     /// </param>
     /// <returns>A cell with the folded value of the items that the collection holds.</returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="collection" />, <paramref name="select" />,
+    ///     <paramref name="add" />, or <paramref name="subtract" /> is null.
+    /// </exception>
     /// <remarks>
     ///     <para>
     ///         The cost of one edit is the count of the keys in that edit, and not the
@@ -84,13 +88,20 @@ public static class CollectionFoldExtensionMethods
         Func<TAccumulate, TAccumulate, TAccumulate> add,
         Func<TAccumulate, TAccumulate, TAccumulate> subtract)
         where TKey : notnull
-        where TIdentity : notnull =>
-        CollectionFoldUtility.FoldImpl(
+        where TIdentity : notnull
+    {
+        ThrowHelper.ThrowIfNull(argument: collection, paramName: nameof(collection));
+        ThrowHelper.ThrowIfNull(argument: select, paramName: nameof(select));
+        ThrowHelper.ThrowIfNull(argument: add, paramName: nameof(add));
+        ThrowHelper.ThrowIfNull(argument: subtract, paramName: nameof(subtract));
+
+        return CollectionFoldUtility.FoldImpl(
             collection: collection,
             select: select,
             zero: zero,
             add: add,
             subtract: subtract);
+    }
 
     /// <summary>
     ///     Folds the identity of each item into one cell, and keeps that cell current
@@ -112,6 +123,10 @@ public static class CollectionFoldExtensionMethods
     ///     each value that <paramref name="add" /> includes.
     /// </param>
     /// <returns>A cell with the folded value of the items that the collection holds.</returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="collection" />, <paramref name="select" />,
+    ///     <paramref name="add" />, or <paramref name="subtract" /> is null.
+    /// </exception>
     /// <remarks>
     ///     <para>
     ///         This gives the same value as
@@ -143,11 +158,18 @@ public static class CollectionFoldExtensionMethods
         Func<TAccumulate, TAccumulate, TAccumulate> add,
         Func<TAccumulate, TAccumulate, TAccumulate> subtract)
         where TKey : notnull
-        where TIdentity : notnull =>
-        CollectionFoldUtility.FoldByIdentityImpl(
+        where TIdentity : notnull
+    {
+        ThrowHelper.ThrowIfNull(argument: collection, paramName: nameof(collection));
+        ThrowHelper.ThrowIfNull(argument: select, paramName: nameof(select));
+        ThrowHelper.ThrowIfNull(argument: add, paramName: nameof(add));
+        ThrowHelper.ThrowIfNull(argument: subtract, paramName: nameof(subtract));
+
+        return CollectionFoldUtility.FoldByIdentityImpl(
             collection: collection,
             select: select,
             zero: zero,
             add: add,
             subtract: subtract);
+    }
 }
