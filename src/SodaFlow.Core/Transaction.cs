@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 using System.Runtime.ExceptionServices;
 using System.Threading;
 using JetBrains.Annotations;
@@ -126,6 +127,15 @@ internal sealed class TransactionInternal
     // of that cost. A queue doubles from four entries, thus a queue can have this size.
     private const int SpareCapacity = 64;
 
+    // The largest number of entries in the list or the queue of a transaction. The entries after
+    // it go to the overflow of that list or queue, which keeps them in arrays that do not copy. A
+    // list or a queue doubles into a new array and copies. Above about 85,000 bytes, that array
+    // goes on the large object heap, and enough of them start a collection of generation 2. An
+    // array of this many entries of the largest type, LastEntry, is 48 KB. Thus, no queue of a
+    // transaction puts an array on the large object heap. A small transaction does not use an
+    // overflow, and its path stays as before.
+    internal const int LargestQueue = 2048;
+
     // An empty queue of each type from a transaction that committed. Each send uses the send
     // queue and the last queue. A graph that a transaction builds uses the targets, and a lazy
     // hold or a lazy sample uses the sample queue. The batch of a binding scheduler and the start
@@ -137,10 +147,10 @@ internal sealed class TransactionInternal
     // own queue. Only the thread that holds TransactionLock reads or writes these, thus the lock
     // guards them, as it guards afterReleaseQueue. See GiveBackQueues.
     private static List<SendEntry>? spareSendQueue;
-    private static Queue<LastEntry>? spareLastQueue;
-    private static Queue<LastEntry>? spareAfterLastQueue;
-    private static List<SampleEntry>? spareSampleQueue;
-    private static List<Node.Target>? spareTargets;
+    private static SpillQueue<LastEntry>? spareLastQueue;
+    private static SpillQueue<LastEntry>? spareAfterLastQueue;
+    private static SpillList<SampleEntry>? spareSampleQueue;
+    private static SpillList<Node.Target>? spareTargets;
 
     // The last id given. Only the thread that holds the transaction lock changes it.
     private static long lastId;
@@ -153,9 +163,9 @@ internal sealed class TransactionInternal
 
     // The actions that run after the last actions. Only the scheduler of a binding uses this today,
     // to send its posts after the outcome of the transaction is known.
-    private Queue<LastEntry>? afterLastQueue;
+    private SpillQueue<LastEntry>? afterLastQueue;
     private bool isElevated;
-    private Queue<LastEntry>? lastQueue;
+    private SpillQueue<LastEntry>? lastQueue;
     private bool obtainedLock;
 
     // SodaFlow allocates this at the first read of Outcome. A transaction that no code asks about
@@ -177,7 +187,7 @@ internal sealed class TransactionInternal
     // The nodes whose rank changed while they had entries in the queue. See CheckRegen.
     private List<Node>? rerankNodes;
 
-    private List<SampleEntry>? sampleQueue;
+    private SpillList<SampleEntry>? sampleQueue;
 
     // SodaFlow allocates all of these on first use and not in the constructor. It creates a
     // transaction for each send that is not already in one, and most transactions use only two
@@ -193,7 +203,7 @@ internal sealed class TransactionInternal
     // splits also allocated a dictionary and an array of its keys. Each split after the first at
     // one position allocated a larger delegate.
     private List<SplitEntry>? splitQueue;
-    private List<Node.Target>? targetsToActivate;
+    private SpillList<Node.Target>? targetsToActivate;
 
     private TransactionInternal()
     {
@@ -624,8 +634,19 @@ internal sealed class TransactionInternal
 
     internal void Send(SendEntry entry) => (this.sendQueue ??= TakeSpare(ref spareSendQueue)).Add(entry);
 
-    internal void AddTargetToActivate(Node.Target target) =>
-        (this.targetsToActivate ??= TakeSpare(ref spareTargets)).Add(target);
+    internal void AddTargetToActivate(Node.Target target)
+    {
+        SpillList<Node.Target> targets = this.targetsToActivate ??= TakeSpare(ref spareTargets);
+
+        if (targets.Count < LargestQueue)
+        {
+            targets.Add(target);
+        }
+        else
+        {
+            (targets.More ??= new BlockQueue<Node.Target>()).Add(target);
+        }
+    }
 
     // A node can come here two times before the next CheckRegen, when two links change its rank.
     // CheckRegen then moves its entries two times, in the same sequence, which changes no result.
@@ -657,15 +678,37 @@ internal sealed class TransactionInternal
         // transaction lock does not guard.
         PrioritizedQueue.Enqueue(e);
 
-    internal void Sample(Action action) =>
-        (this.sampleQueue ??= TakeSpare(ref spareSampleQueue)).Add(new SampleEntry(action: action, sampler: null));
+    internal void Sample(Action action)
+    {
+        SpillList<SampleEntry> samples = this.sampleQueue ??= TakeSpare(ref spareSampleQueue);
+
+        if (samples.Count < LargestQueue)
+        {
+            samples.Add(new SampleEntry(action: action, sampler: null));
+        }
+        else
+        {
+            Spill(samples: samples, action: action, sampler: null);
+        }
+    }
 
     /// <summary>
     ///     The same for an object that reads for itself. This allocates no delegate,
     ///     as <see cref="Last(ILastAction)" /> does not.
     /// </summary>
-    internal void Sample(ISampleAction sampler) =>
-        (this.sampleQueue ??= TakeSpare(ref spareSampleQueue)).Add(new SampleEntry(action: null, sampler: sampler));
+    internal void Sample(ISampleAction sampler)
+    {
+        SpillList<SampleEntry> samples = this.sampleQueue ??= TakeSpare(ref spareSampleQueue);
+
+        if (samples.Count < LargestQueue)
+        {
+            samples.Add(new SampleEntry(action: null, sampler: sampler));
+        }
+        else
+        {
+            Spill(samples: samples, action: null, sampler: sampler);
+        }
+    }
 
     /// <summary>
     ///     Adds an action that runs after all prioritized actions.
@@ -877,6 +920,11 @@ internal sealed class TransactionInternal
                 {
                     target.IsActivated = true;
                 }
+
+                if (this.targetsToActivate.More != null)
+                {
+                    ActivateOverflow(this.targetsToActivate.More);
+                }
             }
 
             this.ActivatedTargets = true;
@@ -910,7 +958,7 @@ internal sealed class TransactionInternal
                     e.Execute(this);
                 }
 
-                List<SampleEntry>? sq = this.sampleQueue;
+                SpillList<SampleEntry>? sq = this.sampleQueue;
                 this.sampleQueue = null;
 
                 if (sq != null)
@@ -918,6 +966,11 @@ internal sealed class TransactionInternal
                     foreach (SampleEntry s in sq)
                     {
                         s.Run(this);
+                    }
+
+                    if (sq.More != null)
+                    {
+                        this.RunOverflow(sq.More);
                     }
 
                     // A sample that this list ran can queue a sample. That sample goes to a
@@ -928,15 +981,20 @@ internal sealed class TransactionInternal
                 }
             }
 
-            // The largest count of the queue. A queue does not give its capacity on each target
-            // framework, and GiveBackQueues needs the size. A last action can add a last action,
-            // thus the count can increase in this loop.
-            int lastPeak = 0;
-
-            while (this.lastQueue?.Count > 0)
+            // An empty transaction has no last queue, and this test skips the loop and the overflow
+            // with one compare. Without it, the JIT tested the field for null two times, and an
+            // empty transaction measured about 1 ns slower on .NET 10.
+            if (this.lastQueue != null)
             {
-                lastPeak = Math.Max(val1: lastPeak, val2: this.lastQueue.Count);
-                this.lastQueue.Dequeue().Commit(this);
+                while (this.lastQueue?.Count > 0)
+                {
+                    this.lastQueue.Dequeue().Commit(this);
+                }
+
+                if (this.lastQueue?.More != null)
+                {
+                    this.CommitOverflow(this.lastQueue);
+                }
             }
 
             // The last actions ran, thus the outcome is known from here. The after-last actions,
@@ -950,22 +1008,27 @@ internal sealed class TransactionInternal
             // did not commit and did not discard: no drain came after it, and the check below
             // does not read the last queue. The last queue is empty at each test of the loop. The
             // drain above empties it, and each cycle of the loop ends with a drain of it. Thus, the
-            // loop tests only the after-last queue. The largest count of each queue includes this
-            // loop, because an action in it can add to either queue.
-            int afterLastPeak = 0;
-
+            // loop tests only the after-last queue.
             while (this.afterLastQueue?.Count > 0)
             {
                 while (this.afterLastQueue?.Count > 0)
                 {
-                    afterLastPeak = Math.Max(val1: afterLastPeak, val2: this.afterLastQueue.Count);
                     this.afterLastQueue.Dequeue().Commit(this);
+                }
+
+                if (this.afterLastQueue?.More != null)
+                {
+                    this.CommitOverflow(this.afterLastQueue);
                 }
 
                 while (this.lastQueue?.Count > 0)
                 {
-                    lastPeak = Math.Max(val1: lastPeak, val2: this.lastQueue.Count);
                     this.lastQueue.Dequeue().Commit(this);
+                }
+
+                if (this.lastQueue?.More != null)
+                {
+                    this.CommitOverflow(this.lastQueue);
                 }
             }
 
@@ -983,7 +1046,7 @@ internal sealed class TransactionInternal
             // The sends and the last actions of this transaction ran. Thus, no code of this
             // transaction reads the two queues after this point. The queues go back here, and not
             // at the end, thus each child of the drain below can take them.
-            this.GiveBackQueues(lastPeak: lastPeak, afterLastPeak: afterLastPeak);
+            this.GiveBackQueues();
 
             if (!this.hasParentTransaction)
             {
@@ -1234,6 +1297,11 @@ internal sealed class TransactionInternal
                 target.IsActivated = true;
             }
 
+            if (this.targetsToActivate.More != null)
+            {
+                ActivateOverflow(this.targetsToActivate.More);
+            }
+
             this.targetsToActivate = null;
         }
 
@@ -1283,11 +1351,21 @@ internal sealed class TransactionInternal
             this.lastQueue.Dequeue().Discard(this);
         }
 
+        if (this.lastQueue?.More is { } moreLast)
+        {
+            DiscardOverflow(transaction: this, overflow: moreLast);
+        }
+
         this.lastQueue = null;
 
         while (this.afterLastQueue?.Count > 0)
         {
             this.afterLastQueue.Dequeue().Discard(this);
+        }
+
+        if (this.afterLastQueue?.More is { } moreAfterLast)
+        {
+            DiscardOverflow(transaction: this, overflow: moreAfterLast);
         }
 
         this.afterLastQueue = null;
@@ -1305,6 +1383,63 @@ internal sealed class TransactionInternal
     }
 
     // Takes a spare list, or makes a list when a different transaction holds the spare.
+    // Takes a spare list, or makes a list when a different transaction holds the spare.
+    private static SpillList<T> TakeSpare<T>(ref SpillList<T>? spare)
+    {
+        SpillList<T>? list = spare;
+
+        if (list == null)
+        {
+            return [];
+        }
+
+        spare = null;
+
+        return list;
+    }
+
+    // Gives a list back as the spare, as GiveBack does for a plain list. A list with an overflow
+    // has more than SpareCapacity entries, thus it does not go back.
+    private static void GiveBack<T>(SpillList<T> list, ref SpillList<T>? spare)
+    {
+        if (spare == null && list.Capacity <= SpareCapacity)
+        {
+            list.Clear();
+            spare = list;
+        }
+    }
+
+    // Adds a sample to the overflow of its list. A sample goes to the overflow only when the list is
+    // full. The list does not get entries during the run of its samples, thus the overflow cannot
+    // get a sample before the list is full.
+    //
+    // Each add calls this only from the branch that a small transaction does not use, and gives
+    // the fields and not an entry. The constructor of SampleEntry takes its parameters by
+    // reference. A second call to it in the add gives the JIT a call that it does not inline. The
+    // parameters then have addresses, and the JIT cannot use their constant values. On .NET 10,
+    // the same shape in the add of a last entry cost a send to a fan-out of eight maps about 7%.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void Spill(SpillList<SampleEntry> samples, Action? action, ISampleAction? sampler) =>
+        (samples.More ??= new BlockQueue<SampleEntry>()).Add(new SampleEntry(action: action, sampler: sampler));
+
+    // Activates the targets of an overflow. The sequence of the targets has no effect here.
+    private static void ActivateOverflow(BlockQueue<Node.Target> targets)
+    {
+        foreach (Node.Target target in targets)
+        {
+            target.IsActivated = true;
+        }
+    }
+
+    // Discards the entries of an overflow, after the entries of its queue.
+    private static void DiscardOverflow(TransactionInternal transaction, BlockQueue<LastEntry> overflow)
+    {
+        while (overflow.Count > 0)
+        {
+            overflow.Take().Discard(transaction);
+        }
+    }
+
     private static List<T> TakeSpare<T>(ref List<T>? spare)
     {
         List<T>? list = spare;
@@ -1332,13 +1467,13 @@ internal sealed class TransactionInternal
 
     // Takes a spare queue of last entries, or makes a queue when a different transaction holds
     // the spare. The last queue and the after-last queue each have a spare.
-    private static Queue<LastEntry> TakeQueue(ref Queue<LastEntry>? spare)
+    private static SpillQueue<LastEntry> TakeQueue(ref SpillQueue<LastEntry>? spare)
     {
-        Queue<LastEntry>? queue = spare;
+        SpillQueue<LastEntry>? queue = spare;
 
         if (queue == null)
         {
-            return new Queue<LastEntry>();
+            return new SpillQueue<LastEntry>();
         }
 
         spare = null;
@@ -1346,12 +1481,10 @@ internal sealed class TransactionInternal
         return queue;
     }
 
-    // Gives a queue of last entries back as the spare, clear, as GiveBack does for a list. A queue
-    // gives no capacity on each target framework, thus the caller gives the largest count of the
-    // queue in its drain.
-    private static void GiveBack(Queue<LastEntry> queue, int peak, ref Queue<LastEntry>? spare)
+    // Gives a queue of last entries back as the spare, clear, as GiveBack does for a list.
+    private static void GiveBack(SpillQueue<LastEntry> queue, ref SpillQueue<LastEntry>? spare)
     {
-        if (spare == null && Math.Max(val1: peak, val2: queue.Count) <= SpareCapacity)
+        if (spare == null && queue.Capacity <= SpareCapacity)
         {
             queue.Clear();
             spare = queue;
@@ -1383,9 +1516,7 @@ internal sealed class TransactionInternal
     ///         takes it, as before.
     ///     </para>
     /// </remarks>
-    /// <param name="lastPeak">The largest count of the last queue in its drain.</param>
-    /// <param name="afterLastPeak">The largest count of the after-last queue in its drain.</param>
-    private void GiveBackQueues(int lastPeak, int afterLastPeak)
+    private void GiveBackQueues()
     {
         if (this.sendQueue is { } sends)
         {
@@ -1404,13 +1535,44 @@ internal sealed class TransactionInternal
         if (this.lastQueue is { } lasts)
         {
             this.lastQueue = null;
-            GiveBack(queue: lasts, peak: lastPeak, spare: ref spareLastQueue);
+            GiveBack(queue: lasts, spare: ref spareLastQueue);
         }
 
         if (this.afterLastQueue is { } afterLasts)
         {
             this.afterLastQueue = null;
-            GiveBack(queue: afterLasts, peak: afterLastPeak, spare: ref spareAfterLastQueue);
+            GiveBack(queue: afterLasts, spare: ref spareAfterLastQueue);
+        }
+    }
+
+    // Runs the samples of an overflow, in sequence, after the samples of its list.
+    private void RunOverflow(BlockQueue<SampleEntry> samples)
+    {
+        foreach (SampleEntry s in samples)
+        {
+            s.Run(this);
+        }
+    }
+
+    // Commits the entries of an overflow, after a drain emptied its queue. A commit can add an
+    // entry. While the overflow holds entries, the add goes to it, thus the entries keep their
+    // sequence. When the overflow is empty, this removes it, and the next add goes to the queue.
+    // That queue is then drained here, and it can fill to LargestQueue again.
+    private void CommitOverflow(SpillQueue<LastEntry> queue)
+    {
+        while (queue.More is { } overflow)
+        {
+            while (overflow.Count > 0)
+            {
+                overflow.Take().Commit(this);
+            }
+
+            queue.EndOverflow();
+
+            while (queue.Count > 0)
+            {
+                queue.Dequeue().Commit(this);
+            }
         }
     }
 
@@ -1742,6 +1904,156 @@ internal sealed class TransactionInternal
         public override void Execute(TransactionInternal trans) => this.action(trans);
 
         public override void Discard(Exception cause) => this.discard();
+    }
+
+    // A list of a transaction, and its overflow. See LargestQueue. The overflow is on the list and
+    // not on the transaction, because each send makes a transaction, and a field there costs each
+    // of them. A list goes back as a spare only below SpareCapacity, thus never with an overflow.
+    // This derives from List and does not hold one. Thus, an add calls the same method as an add
+    // to a plain list, and the path of a small transaction stays as it was.
+    private sealed class SpillList<T> : List<T>
+    {
+        internal BlockQueue<T>? More { get; set; }
+    }
+
+    // A queue of a transaction, and its overflow, as SpillList is for a list. This is a ring buffer
+    // of its own, and not a Queue. A Queue tests for a full array in each add, and a test for room
+    // came after that test. On .NET 10, that was four more instructions on each stream that fires,
+    // and a send through a Choose measured about 3% slower. Here, one compare in Enqueue does the
+    // two tests. Internal for its tests.
+    internal sealed class SpillQueue<T>
+    {
+        private int head;
+        private T[] items = [];
+
+        // Enqueue takes its slow path at this count. It is the length of the array while the
+        // overflow is empty, and 0 while the overflow holds entries. Thus, while the overflow
+        // holds entries, each add goes to it, and the entries keep their sequence.
+        private int limit;
+        private int tail;
+
+        internal int Capacity => this.items.Length;
+
+        internal int Count { get; private set; }
+
+        internal BlockQueue<T>? More { get; private set; }
+
+        internal void Clear()
+        {
+            if (this.Count > 0)
+            {
+                Array.Clear(array: this.items, index: 0, length: this.items.Length);
+            }
+
+            this.Count = 0;
+            this.head = 0;
+            this.tail = 0;
+        }
+
+        internal T Dequeue()
+        {
+            if (this.Count == 0)
+            {
+                ThrowEmpty();
+            }
+
+            T[] array = this.items;
+            int index = this.head;
+            T item = array[index];
+
+            // The entry goes out of the array. Thus, the array does not keep its objects alive.
+            // ReSharper disable once NullableWarningSuppressionIsUsed - The slot is out of the queue, and only an add writes it before a later read.
+            array[index] = default!;
+            int next = index + 1;
+            this.head = next == array.Length ? 0 : next;
+            this.Count--;
+
+            return item;
+        }
+
+        internal void Enqueue(T item)
+        {
+            if (this.Count >= this.limit)
+            {
+                this.EnqueueSlow(item);
+
+                return;
+            }
+
+            T[] array = this.items;
+            int index = this.tail;
+            array[index] = item;
+            int next = index + 1;
+            this.tail = next == array.Length ? 0 : next;
+            this.Count++;
+        }
+
+        // The overflow is empty. The next add goes to the array again.
+        internal void EndOverflow()
+        {
+            this.More = null;
+            this.limit = this.items.Length;
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static void ThrowEmpty() => throw new InvalidOperationException("The queue is empty.");
+
+        // An add that finds the array full, or an overflow that holds entries. The array doubles up
+        // to LargestQueue entries. After that, the add starts the overflow.
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private void EnqueueSlow(T item)
+        {
+            if (this.More != null)
+            {
+                this.More.Add(item);
+
+                return;
+            }
+
+            if (this.items.Length >= LargestQueue)
+            {
+                this.More = new BlockQueue<T>();
+                this.More.Add(item);
+                this.limit = 0;
+
+                return;
+            }
+
+            this.Grow();
+            this.Enqueue(item);
+        }
+
+        // Copies the entries to an array of two times the length, from the head, and starts them
+        // at 0.
+        private void Grow()
+        {
+            T[] array = this.items;
+            T[] grown = new T[array.Length == 0 ? 4 : array.Length * 2];
+
+            if (this.Count > 0)
+            {
+                int first = Math.Min(val1: this.Count, val2: array.Length - this.head);
+
+                Array.Copy(
+                    sourceArray: array,
+                    sourceIndex: this.head,
+                    destinationArray: grown,
+                    destinationIndex: 0,
+                    length: first);
+
+                Array.Copy(
+                    sourceArray: array,
+                    sourceIndex: 0,
+                    destinationArray: grown,
+                    destinationIndex: first,
+                    length: this.Count - first);
+            }
+
+            this.items = grown;
+            this.head = 0;
+            this.tail = this.Count;
+            this.limit = grown.Length;
+        }
     }
 }
 

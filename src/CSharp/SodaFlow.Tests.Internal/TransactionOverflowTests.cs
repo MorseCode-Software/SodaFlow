@@ -1,0 +1,201 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading.Tasks;
+using TUnit.Assertions;
+using TUnit.Assertions.Enums;
+using TUnit.Assertions.Extensions;
+using TUnit.Core;
+
+namespace SodaFlow.Tests.Internal;
+
+/// <summary>
+///     Covers a transaction with more entries in one queue than its list holds.
+///     The entries after that number go to an overflow queue. The entries of the
+///     two must run as the entries of one queue run.
+/// </summary>
+public sealed class TransactionOverflowTests
+{
+    // More than the largest list of a transaction, thus each test fills an overflow.
+    private const int ManyEntries = 5000;
+
+    [Test]
+    public async Task ManyLastActionsCommitInTheSequenceOfTheirAdds()
+    {
+        List<int> order = [];
+
+        TransactionInternal.Apply((trans, _) =>
+        {
+            for (int i = 0; i < ManyEntries; i++)
+            {
+                int k = i;
+                trans.Last(() => order.Add(k));
+            }
+
+            return UnitInternal.Value;
+        });
+
+        await Assert.That(order)
+            .IsEquivalentTo(
+                expected: Enumerable.Range(start: 0, count: ManyEntries),
+                ordering: CollectionOrdering.Matching);
+    }
+
+    [Test]
+    public async Task ALastActionThatAddsALastActionWhileTheOverflowHasEntriesKeepsTheSequence()
+    {
+        List<int> order = [];
+
+        TransactionInternal.Apply((trans, _) =>
+        {
+            // Each even entry adds an entry, which comes after each entry that is in the queues.
+            for (int i = 0; i < ManyEntries; i++)
+            {
+                int k = i;
+
+                trans.Last(() =>
+                {
+                    order.Add(k);
+
+                    if (k % 2 == 0)
+                    {
+                        trans.Last(() => order.Add(ManyEntries + k));
+                    }
+                });
+            }
+
+            return UnitInternal.Value;
+        });
+
+        IEnumerable<int> expected = Enumerable.Range(start: 0, count: ManyEntries)
+            .Concat(
+                Enumerable.Range(start: 0, count: ManyEntries)
+                    .Where(static k => k % 2 == 0)
+                    .Select(static k => ManyEntries + k));
+
+        await Assert.That(order).IsEquivalentTo(expected: expected, ordering: CollectionOrdering.Matching);
+    }
+
+    [Test]
+    public async Task ManyAfterLastActionsCommitInTheSequenceOfTheirAddsAfterEachLastAction()
+    {
+        List<string> order = [];
+
+        TransactionInternal.Apply((trans, _) =>
+        {
+            for (int i = 0; i < ManyEntries; i++)
+            {
+                int k = i;
+                trans.AfterLast(commit: () => order.Add($"after {k}"), discard: static () => { });
+            }
+
+            trans.Last(() => order.Add("last"));
+
+            return UnitInternal.Value;
+        });
+
+        await Assert.That(order)
+            .IsEquivalentTo(
+                expected: Enumerable.Range(start: 0, count: ManyEntries)
+                    .Select(static k => $"after {k}")
+                    .Prepend("last"),
+                ordering: CollectionOrdering.Matching);
+    }
+
+    [Test]
+    public async Task AFailedTransactionDiscardsEachOfManyLastActionsInTheSequenceOfTheirAdds()
+    {
+        List<int> discarded = [];
+
+        await Assert.That(() =>
+                TransactionInternal.Apply<UnitInternal>((trans, _) =>
+                {
+                    for (int i = 0; i < ManyEntries; i++)
+                    {
+                        int k = i;
+                        trans.Last(commit: static () => { }, discard: () => discarded.Add(k));
+                    }
+
+                    throw new InvalidOperationException("abort");
+                }))
+            .Throws<InvalidOperationException>();
+
+        await Assert.That(discarded)
+            .IsEquivalentTo(
+                expected: Enumerable.Range(start: 0, count: ManyEntries),
+                ordering: CollectionOrdering.Matching);
+    }
+
+    [Test]
+    public async Task ManySamplesRunInTheSequenceOfTheirAdds()
+    {
+        List<int> order = [];
+
+        TransactionInternal.Apply((trans, _) =>
+        {
+            for (int i = 0; i < ManyEntries; i++)
+            {
+                int k = i;
+                trans.Sample(() => order.Add(k));
+            }
+
+            return UnitInternal.Value;
+        });
+
+        await Assert.That(order)
+            .IsEquivalentTo(
+                expected: Enumerable.Range(start: 0, count: ManyEntries),
+                ordering: CollectionOrdering.Matching);
+    }
+
+    [Test]
+    public async Task EachOfManyListenersThatOneTransactionMadeFires()
+    {
+        StreamSink<int> sink = Stream.CreateSink<int>();
+        int fired = 0;
+
+        List<IListener> listeners = Transaction.Run(() =>
+            Enumerable.Range(start: 0, count: ManyEntries)
+                .Select(i => sink.Map(x => x + i).Listen(_ => fired++))
+                .ToList());
+
+        sink.Send(1);
+
+        await Assert.That(fired).IsEqualTo(ManyEntries);
+
+        foreach (IListener listener in listeners)
+        {
+            listener.Dispose();
+        }
+    }
+
+    [Test]
+    public async Task EachOfManyListenersThatAFailedTransactionMadeFires()
+    {
+        StreamSink<int> sink = Stream.CreateSink<int>();
+        int fired = 0;
+        List<IListener> listeners = [];
+
+        await Assert.That(() =>
+                Transaction.Run<int>(() =>
+                {
+                    for (int i = 0; i < ManyEntries; i++)
+                    {
+                        int k = i;
+                        listeners.Add(sink.Map(x => x + k).Listen(_ => fired++));
+                    }
+
+                    throw new InvalidOperationException("abort");
+                }))
+            .Throws<InvalidOperationException>();
+
+        sink.Send(1);
+
+        await Assert.That(fired).IsEqualTo(ManyEntries);
+
+        foreach (IListener listener in listeners)
+        {
+            listener.Dispose();
+        }
+    }
+}
