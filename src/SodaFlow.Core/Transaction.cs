@@ -1555,25 +1555,22 @@ internal sealed class TransactionInternal
     }
 
     // Commits the entries of an overflow, after a drain emptied its queue. A commit can add an
-    // entry. While the overflow holds entries, the add goes to it, thus the entries keep their
-    // sequence. When the overflow is empty, this removes it, and the next add goes to the queue.
-    // That queue is then drained here, and it can fill to LargestQueue again.
+    // entry. While the overflow holds entries, the add goes to it. Thus, the entries keep their
+    // sequence, and the queue stays empty. When the overflow is empty, this removes it, and the
+    // next add goes to the queue again.
     private void CommitOverflow(SpillQueue<LastEntry> queue)
     {
-        while (queue.More is { } overflow)
+        if (queue.More is not { } overflow)
         {
-            while (overflow.Count > 0)
-            {
-                overflow.Take().Commit(this);
-            }
-
-            queue.EndOverflow();
-
-            while (queue.Count > 0)
-            {
-                queue.Dequeue().Commit(this);
-            }
+            return;
         }
+
+        while (overflow.Count > 0)
+        {
+            overflow.Take().Commit(this);
+        }
+
+        queue.EndOverflow();
     }
 
     // Counts one more step of a chain of deferred work, and gives false at the limit. There, the
