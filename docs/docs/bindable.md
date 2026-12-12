@@ -253,6 +253,14 @@ That heterogeneous list is exactly what `IBindable` exists for. See
 [Listener lifetimes](lifetimes.md) for why the subscription needs holding onto in the first
 place.
 
+A bindable follows its cell from the moment it is built until it is disposed, whether or not a
+view is showing it. Every change to the cell is delivered to the UI thread, so a bindable that
+nothing is bound to still costs a little UI-thread time at each change. That is what keeps every
+bindable at the same point as the ones on screen: a view that is shown again reads values that
+belong together, never a mix of older and newer ones. For most views the cost does not matter.
+When a view model holds thousands of bindables behind a view that is often closed while its data
+changes quickly, dispose those bindables when the view closes, and build new ones when it opens.
+
 ## Testing, and injecting the scheduler
 
 Because a view model takes its `IBindableFactory` through its constructor, a test builds it with
