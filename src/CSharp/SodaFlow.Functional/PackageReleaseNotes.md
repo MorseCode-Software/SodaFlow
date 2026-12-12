@@ -23,6 +23,20 @@ MapFirst through MapEighth on each Either. Each takes a state and gives it to th
 and Map with a state already did. A static lambda that reads its values from the state captures nothing, so the call
 allocates nothing.
 
+Changed: code that gives a null argument to one of these calls ran on 4.0.0, and now gets ArgumentNullException at the
+call: Match with a null function for the case that did not occur, such as a null onNone for a Maybe with a value, Map,
+Lift, and ToFunc of a Lazy or a function, which kept the null in the result, the members that continue a Task<Maybe<T>>,
+which put the failure in the task that they returned, and TryParseGuidExact and TryParseDateTimeExact with a null
+format, which gave no value. Each public member now throws ArgumentNullException at the call when a reference argument
+that must not be null is null, and the exception names that argument. This is also true of a call through IMaybe or one
+of IEitherOfTwo through IEitherOfEight. The overloads with a state that this release adds check their arguments in the
+same way. A member that threw NullReferenceException when it called the null function throws ArgumentNullException
+instead. AllSomeOrNone threw ArgumentNullException that named selector, from LINQ. Code that gives no null argument runs
+as before.
+
+Changed: the provider of each TryParse member of StringExtensionMethods can be null, as in .NET, and null reads with the
+current culture. Before, its annotation did not permit null, though a null provider worked.
+
 Changed: Maybe.NoneType, the type of Maybe.None, is a readonly struct, because it holds no state. Code that keeps one in
 a readonly field or gives it as an in parameter now calls it with no defensive copy. Code that uses one compiles and
 runs as before.

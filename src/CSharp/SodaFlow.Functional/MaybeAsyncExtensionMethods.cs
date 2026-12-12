@@ -50,14 +50,21 @@ public static class MaybeAsyncExtensionMethods
     ///     <paramref name="f" /> if <paramref name="a" /> contained a value, and one
     ///     containing no value otherwise.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="f" /> is null.
+    /// </exception>
     /// <remarks>
     ///     <paramref name="f" /> is not run when there is no value, thus this is also
     ///     how to prevent starting work that has no input.
     /// </remarks>
     public static Task<Maybe<TResult>> MapAsync<T, TResult>(
         this Maybe<T> a,
-        [InstantHandle] Func<T, Task<TResult>> f) =>
-        a.TryGetValue(out T value) ? WrapAsync(f(value)) : NoneTask<TResult>();
+        [InstantHandle] Func<T, Task<TResult>> f)
+    {
+        ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
+
+        return a.TryGetValue(out T value) ? WrapAsync(f(value)) : NoneTask<TResult>();
+    }
 
     /// <summary>
     ///     Transforms the contained value into a second <see cref="Maybe{T}" /> with
@@ -71,6 +78,9 @@ public static class MaybeAsyncExtensionMethods
     ///     The task returned by <paramref name="f" /> if <paramref name="a" />
     ///     contained a value, and a completed task giving no value otherwise.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="f" /> is null.
+    /// </exception>
     /// <remarks>
     ///     The asynchronous <see cref="MaybeMonad.Bind{T,TResult}" />, for the lookup
     ///     which is itself asynchronous and can find nothing. When there is a value
@@ -81,8 +91,12 @@ public static class MaybeAsyncExtensionMethods
     /// </remarks>
     public static Task<Maybe<TResult>> BindAsync<T, TResult>(
         this Maybe<T> a,
-        [InstantHandle] Func<T, Task<Maybe<TResult>>> f) =>
-        a.TryGetValue(out T value) ? f(value) : NoneTask<TResult>();
+        [InstantHandle] Func<T, Task<Maybe<TResult>>> f)
+    {
+        ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
+
+        return a.TryGetValue(out T value) ? f(value) : NoneTask<TResult>();
+    }
 
     /// <summary>
     ///     Keeps the contained value only if it satisfies an asynchronous predicate.
@@ -95,10 +109,17 @@ public static class MaybeAsyncExtensionMethods
     ///     <paramref name="predicate" />, and a <see cref="Maybe{T}" /> containing no
     ///     value otherwise.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="predicate" /> is null.
+    /// </exception>
     public static Task<Maybe<T>> WhereAsync<T>(
         this Maybe<T> a,
-        [InstantHandle] Func<T, Task<bool>> predicate) =>
-        a.TryGetValue(out T value) ? KeepIfAsync(value: value, keep: predicate(value)) : NoneTask<T>();
+        [InstantHandle] Func<T, Task<bool>> predicate)
+    {
+        ThrowHelper.ThrowIfNull(argument: predicate, paramName: nameof(predicate));
+
+        return a.TryGetValue(out T value) ? KeepIfAsync(value: value, keep: predicate(value)) : NoneTask<T>();
+    }
 
     /// <summary>
     ///     Transforms the value the task will give, if it gives one.
@@ -112,10 +133,21 @@ public static class MaybeAsyncExtensionMethods
     ///     <paramref name="f" /> if the awaited value contained one, and one
     ///     containing no value otherwise.
     /// </returns>
-    public static async Task<Maybe<TResult>> Map<T, TResult>(
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="a" /> or <paramref name="f" /> is null.
+    /// </exception>
+    public static Task<Maybe<TResult>> Map<T, TResult>(
         this Task<Maybe<T>> a,
-        Func<T, TResult> f) =>
-        (await a.ConfigureAwait(false)).Map(f);
+        Func<T, TResult> f)
+    {
+        ThrowHelper.ThrowIfNull(argument: a, paramName: nameof(a));
+        ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
+
+        return MapCore(a: a, f: f);
+
+        static async Task<Maybe<TResult>> MapCore(Task<Maybe<T>> a, Func<T, TResult> f) =>
+            (await a.ConfigureAwait(false)).Map(f);
+    }
 
     /// <summary>
     ///     Transforms the value the task will give with an asynchronous function, if
@@ -130,10 +162,21 @@ public static class MaybeAsyncExtensionMethods
     ///     <paramref name="f" /> if the awaited value contained one, and one
     ///     containing no value otherwise.
     /// </returns>
-    public static async Task<Maybe<TResult>> MapAsync<T, TResult>(
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="a" /> or <paramref name="f" /> is null.
+    /// </exception>
+    public static Task<Maybe<TResult>> MapAsync<T, TResult>(
         this Task<Maybe<T>> a,
-        Func<T, Task<TResult>> f) =>
-        await (await a.ConfigureAwait(false)).MapAsync(f).ConfigureAwait(false);
+        Func<T, Task<TResult>> f)
+    {
+        ThrowHelper.ThrowIfNull(argument: a, paramName: nameof(a));
+        ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
+
+        return MapAsyncCore(a: a, f: f);
+
+        static async Task<Maybe<TResult>> MapAsyncCore(Task<Maybe<T>> a, Func<T, Task<TResult>> f) =>
+            await (await a.ConfigureAwait(false)).MapAsync(f).ConfigureAwait(false);
+    }
 
     /// <summary>
     ///     Transforms the value the task will give into a second
@@ -148,10 +191,21 @@ public static class MaybeAsyncExtensionMethods
     ///     contained a value, and a <see cref="Maybe{T}" /> containing no value
     ///     otherwise.
     /// </returns>
-    public static async Task<Maybe<TResult>> Bind<T, TResult>(
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="a" /> or <paramref name="f" /> is null.
+    /// </exception>
+    public static Task<Maybe<TResult>> Bind<T, TResult>(
         this Task<Maybe<T>> a,
-        Func<T, Maybe<TResult>> f) =>
-        (await a.ConfigureAwait(false)).Bind(f);
+        Func<T, Maybe<TResult>> f)
+    {
+        ThrowHelper.ThrowIfNull(argument: a, paramName: nameof(a));
+        ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
+
+        return BindCore(a: a, f: f);
+
+        static async Task<Maybe<TResult>> BindCore(Task<Maybe<T>> a, Func<T, Maybe<TResult>> f) =>
+            (await a.ConfigureAwait(false)).Bind(f);
+    }
 
     /// <summary>
     ///     Transforms the value the task will give into a second
@@ -167,10 +221,21 @@ public static class MaybeAsyncExtensionMethods
     ///     contained a value, and a <see cref="Maybe{T}" /> containing no value
     ///     otherwise.
     /// </returns>
-    public static async Task<Maybe<TResult>> BindAsync<T, TResult>(
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="a" /> or <paramref name="f" /> is null.
+    /// </exception>
+    public static Task<Maybe<TResult>> BindAsync<T, TResult>(
         this Task<Maybe<T>> a,
-        Func<T, Task<Maybe<TResult>>> f) =>
-        await (await a.ConfigureAwait(false)).BindAsync(f).ConfigureAwait(false);
+        Func<T, Task<Maybe<TResult>>> f)
+    {
+        ThrowHelper.ThrowIfNull(argument: a, paramName: nameof(a));
+        ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
+
+        return BindAsyncCore(a: a, f: f);
+
+        static async Task<Maybe<TResult>> BindAsyncCore(Task<Maybe<T>> a, Func<T, Task<Maybe<TResult>>> f) =>
+            await (await a.ConfigureAwait(false)).BindAsync(f).ConfigureAwait(false);
+    }
 
     /// <summary>
     ///     Keeps the value the task will give only if it satisfies a predicate.
@@ -183,8 +248,19 @@ public static class MaybeAsyncExtensionMethods
     ///     <paramref name="predicate" />, and a <see cref="Maybe{T}" /> containing no
     ///     value otherwise.
     /// </returns>
-    public static async Task<Maybe<T>> Where<T>(this Task<Maybe<T>> a, Func<T, bool> predicate) =>
-        (await a.ConfigureAwait(false)).Where(predicate);
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="a" /> or <paramref name="predicate" /> is null.
+    /// </exception>
+    public static Task<Maybe<T>> Where<T>(this Task<Maybe<T>> a, Func<T, bool> predicate)
+    {
+        ThrowHelper.ThrowIfNull(argument: a, paramName: nameof(a));
+        ThrowHelper.ThrowIfNull(argument: predicate, paramName: nameof(predicate));
+
+        return WhereCore(a: a, predicate: predicate);
+
+        static async Task<Maybe<T>> WhereCore(Task<Maybe<T>> a, Func<T, bool> predicate) =>
+            (await a.ConfigureAwait(false)).Where(predicate);
+    }
 
     /// <summary>
     ///     Keeps the value the task will give only if it satisfies an asynchronous
@@ -198,10 +274,21 @@ public static class MaybeAsyncExtensionMethods
     ///     <paramref name="predicate" />, and a <see cref="Maybe{T}" /> containing no
     ///     value otherwise.
     /// </returns>
-    public static async Task<Maybe<T>> WhereAsync<T>(
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="a" /> or <paramref name="predicate" /> is null.
+    /// </exception>
+    public static Task<Maybe<T>> WhereAsync<T>(
         this Task<Maybe<T>> a,
-        Func<T, Task<bool>> predicate) =>
-        await (await a.ConfigureAwait(false)).WhereAsync(predicate).ConfigureAwait(false);
+        Func<T, Task<bool>> predicate)
+    {
+        ThrowHelper.ThrowIfNull(argument: a, paramName: nameof(a));
+        ThrowHelper.ThrowIfNull(argument: predicate, paramName: nameof(predicate));
+
+        return WhereAsyncCore(a: a, predicate: predicate);
+
+        static async Task<Maybe<T>> WhereAsyncCore(Task<Maybe<T>> a, Func<T, Task<bool>> predicate) =>
+            await (await a.ConfigureAwait(false)).WhereAsync(predicate).ConfigureAwait(false);
+    }
 
     /// <summary>
     ///     Uses a second <see cref="Maybe{T}" /> when the task gives no value.
@@ -213,8 +300,18 @@ public static class MaybeAsyncExtensionMethods
     ///     A task giving the awaited value if it contains one, and
     ///     <paramref name="b" /> otherwise.
     /// </returns>
-    public static async Task<Maybe<T>> OrElse<T>(this Task<Maybe<T>> a, Maybe<T> b) =>
-        (await a.ConfigureAwait(false)).OrElse(b);
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="a" /> is null.
+    /// </exception>
+    public static Task<Maybe<T>> OrElse<T>(this Task<Maybe<T>> a, Maybe<T> b)
+    {
+        ThrowHelper.ThrowIfNull(argument: a, paramName: nameof(a));
+
+        return OrElseCore(a: a, b: b);
+
+        static async Task<Maybe<T>> OrElseCore(Task<Maybe<T>> a, Maybe<T> b) =>
+            (await a.ConfigureAwait(false)).OrElse(b);
+    }
 
     /// <summary>
     ///     Runs one function on the value that the task gives when there is a value,
@@ -226,11 +323,24 @@ public static class MaybeAsyncExtensionMethods
     /// <param name="onSome">Run with the contained value when there is one.</param>
     /// <param name="onNone">Run when there is no value.</param>
     /// <returns>A task giving whatever the function that was run returned.</returns>
-    public static async Task<TResult> Match<T, TResult>(
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="a" />, <paramref name="onSome" />, or
+    ///     <paramref name="onNone" /> is null.
+    /// </exception>
+    public static Task<TResult> Match<T, TResult>(
         this Task<Maybe<T>> a,
         Func<T, TResult> onSome,
-        Func<TResult> onNone) =>
-        (await a.ConfigureAwait(false)).Match(onSome: onSome, onNone: onNone);
+        Func<TResult> onNone)
+    {
+        ThrowHelper.ThrowIfNull(argument: a, paramName: nameof(a));
+        ThrowHelper.ThrowIfNull(argument: onSome, paramName: nameof(onSome));
+        ThrowHelper.ThrowIfNull(argument: onNone, paramName: nameof(onNone));
+
+        return MatchCore(a: a, onSome: onSome, onNone: onNone);
+
+        static async Task<TResult> MatchCore(Task<Maybe<T>> a, Func<T, TResult> onSome, Func<TResult> onNone) =>
+            (await a.ConfigureAwait(false)).Match(onSome: onSome, onNone: onNone);
+    }
 
     /// <summary>
     ///     Returns the value the task gives if there is one, and the given value
@@ -243,8 +353,18 @@ public static class MaybeAsyncExtensionMethods
     ///     A task giving the contained value, or <paramref name="defaultValue" />
     ///     .
     /// </returns>
-    public static async Task<T> ValueOr<T>(this Task<Maybe<T>> a, T defaultValue) =>
-        (await a.ConfigureAwait(false)).ValueOr(defaultValue);
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="a" /> is null.
+    /// </exception>
+    public static Task<T> ValueOr<T>(this Task<Maybe<T>> a, T defaultValue)
+    {
+        ThrowHelper.ThrowIfNull(argument: a, paramName: nameof(a));
+
+        return ValueOrCore(a: a, defaultValue: defaultValue);
+
+        static async Task<T> ValueOrCore(Task<Maybe<T>> a, T defaultValue) =>
+            (await a.ConfigureAwait(false)).ValueOr(defaultValue);
+    }
 
     /// <summary>
     ///     Returns the value the task gives if there is one, and the default for its
@@ -256,14 +376,24 @@ public static class MaybeAsyncExtensionMethods
     ///     A task giving the contained value, or <see langword="default" /> if there
     ///     is none.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="a" /> is null.
+    /// </exception>
     /// <remarks>
     ///     Carries the caveat on
     ///     <see cref="MaybeExtensionMethods.ValueOrDefault{T}" />: for a type whose
     ///     default is itself a legitimate value, the answer cannot say which case it
     ///     got.
     /// </remarks>
-    public static async Task<T?> ValueOrDefault<T>(this Task<Maybe<T>> a) =>
-        (await a.ConfigureAwait(false)).ValueOrDefault();
+    public static Task<T?> ValueOrDefault<T>(this Task<Maybe<T>> a)
+    {
+        ThrowHelper.ThrowIfNull(argument: a, paramName: nameof(a));
+
+        return ValueOrDefaultCore(a: a);
+
+        static async Task<T?> ValueOrDefaultCore(Task<Maybe<T>> a) =>
+            (await a.ConfigureAwait(false)).ValueOrDefault();
+    }
 
     /// <summary>
     ///     Returns the value the task gives if there is one, and throws the exception
@@ -273,12 +403,23 @@ public static class MaybeAsyncExtensionMethods
     /// <param name="a">The task giving the value to read.</param>
     /// <param name="onNone">Run to give the exception to throw when there is no value.</param>
     /// <returns>A task giving the contained value.</returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="a" /> or <paramref name="onNone" /> is null.
+    /// </exception>
     /// <remarks>
     ///     The exception faults the task from this call, and does not come out of this
     ///     call. No code knows if there is a value until the task completes.
     /// </remarks>
-    public static async Task<T> ValueOrThrow<T>(this Task<Maybe<T>> a, Func<Exception> onNone) =>
-        (await a.ConfigureAwait(false)).ValueOrThrow(onNone);
+    public static Task<T> ValueOrThrow<T>(this Task<Maybe<T>> a, Func<Exception> onNone)
+    {
+        ThrowHelper.ThrowIfNull(argument: a, paramName: nameof(a));
+        ThrowHelper.ThrowIfNull(argument: onNone, paramName: nameof(onNone));
+
+        return ValueOrThrowCore(a: a, onNone: onNone);
+
+        static async Task<T> ValueOrThrowCore(Task<Maybe<T>> a, Func<Exception> onNone) =>
+            (await a.ConfigureAwait(false)).ValueOrThrow(onNone);
+    }
 
     private static async Task<Maybe<TResult>> WrapAsync<TResult>(Task<TResult> task) =>
         Maybe.Some(await task.ConfigureAwait(false));

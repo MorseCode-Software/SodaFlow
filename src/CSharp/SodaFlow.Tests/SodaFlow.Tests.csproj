@@ -57,6 +57,7 @@
         <Compile Include="EnumerableExtensionMethodsTests.cs"/>
         <Compile Include="FailedTransactionTests.cs"/>
         <Compile Include="ForwardReferenceTests.cs"/>
+        <Compile Include="FunctionalNullArgumentTests.cs"/>
         <Compile Include="IssueTests.cs"/>
         <Compile Include="LoopTests.cs"/>
         <Compile Include="MaybeAsyncExtensionMethodsTests.cs"/>

@@ -46,8 +46,10 @@
         <Compile Include="..\..\..\..\TestPolyfills.cs" Link="TestPolyfills.cs"/>
         <Compile Include="..\..\..\..\TestParallelism.cs" Link="TestParallelism.cs"/>
         <Compile Include="..\..\..\..\TestUnobservedTaskExceptions.cs" Link="TestUnobservedTaskExceptions.cs"/>
+        <Compile Include="..\..\..\..\TestNullArguments.cs" Link="TestNullArguments.cs"/>
         <Compile Include="..\..\..\..\TestWrapperMethods.cs" Link="TestWrapperMethods.cs"/>
         <Compile Include="BindableFactoryTests.cs"/>
+        <Compile Include="NullArgumentTests.cs"/>
         <Compile Include="WrapperInliningTests.cs"/>
     </ItemGroup>
 

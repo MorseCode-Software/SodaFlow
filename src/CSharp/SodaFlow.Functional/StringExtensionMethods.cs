@@ -68,7 +68,10 @@ public static class StringExtensionMethods
     ///     no value.
     /// </param>
     /// <param name="styles">The number styles permitted in <paramref name="value" />.</param>
-    /// <param name="provider">The formatting information of the culture to read with.</param>
+    /// <param name="provider">
+    ///     The formatting information of the culture to read with, or <see langword="null" /> for the
+    ///     current culture.
+    /// </param>
     /// <returns>
     ///     A <see cref="Maybe{T}" /> containing the parsed value, and one containing
     ///     no value if <paramref name="value" /> does not hold one.
@@ -78,7 +81,7 @@ public static class StringExtensionMethods
     ///     <see cref="byte.TryParse(string,NumberStyles,IFormatProvider,out byte)" />.
     /// </remarks>
     [Pure]
-    public static Maybe<byte> TryParseByte(this string? value, NumberStyles styles, IFormatProvider provider) =>
+    public static Maybe<byte> TryParseByte(this string? value, NumberStyles styles, IFormatProvider? provider) =>
         byte.TryParse(s: value, style: styles, provider: provider, result: out byte result)
             ? Maybe.Some(result)
             : Maybe.None;
@@ -113,7 +116,10 @@ public static class StringExtensionMethods
     ///     no value.
     /// </param>
     /// <param name="styles">The number styles permitted in <paramref name="value" />.</param>
-    /// <param name="provider">The formatting information of the culture to read with.</param>
+    /// <param name="provider">
+    ///     The formatting information of the culture to read with, or <see langword="null" /> for the
+    ///     current culture.
+    /// </param>
     /// <returns>
     ///     A <see cref="Maybe{T}" /> containing the parsed value, and one containing
     ///     no value if <paramref name="value" /> does not hold one.
@@ -124,7 +130,7 @@ public static class StringExtensionMethods
     ///     .
     /// </remarks>
     [Pure]
-    public static Maybe<sbyte> TryParseSByte(this string? value, NumberStyles styles, IFormatProvider provider) =>
+    public static Maybe<sbyte> TryParseSByte(this string? value, NumberStyles styles, IFormatProvider? provider) =>
         sbyte.TryParse(s: value, style: styles, provider: provider, result: out sbyte result)
             ? Maybe.Some(result)
             : Maybe.None;
@@ -159,7 +165,10 @@ public static class StringExtensionMethods
     ///     no value.
     /// </param>
     /// <param name="styles">The number styles permitted in <paramref name="value" />.</param>
-    /// <param name="provider">The formatting information of the culture to read with.</param>
+    /// <param name="provider">
+    ///     The formatting information of the culture to read with, or <see langword="null" /> for the
+    ///     current culture.
+    /// </param>
     /// <returns>
     ///     A <see cref="Maybe{T}" /> containing the parsed value, and one containing
     ///     no value if <paramref name="value" /> does not hold one.
@@ -170,7 +179,7 @@ public static class StringExtensionMethods
     ///     .
     /// </remarks>
     [Pure]
-    public static Maybe<short> TryParseInt16(this string? value, NumberStyles styles, IFormatProvider provider) =>
+    public static Maybe<short> TryParseInt16(this string? value, NumberStyles styles, IFormatProvider? provider) =>
         short.TryParse(s: value, style: styles, provider: provider, result: out short result)
             ? Maybe.Some(result)
             : Maybe.None;
@@ -205,7 +214,10 @@ public static class StringExtensionMethods
     ///     no value.
     /// </param>
     /// <param name="styles">The number styles permitted in <paramref name="value" />.</param>
-    /// <param name="provider">The formatting information of the culture to read with.</param>
+    /// <param name="provider">
+    ///     The formatting information of the culture to read with, or <see langword="null" /> for the
+    ///     current culture.
+    /// </param>
     /// <returns>
     ///     A <see cref="Maybe{T}" /> containing the parsed value, and one containing
     ///     no value if <paramref name="value" /> does not hold one.
@@ -216,7 +228,7 @@ public static class StringExtensionMethods
     ///     .
     /// </remarks>
     [Pure]
-    public static Maybe<ushort> TryParseUInt16(this string? value, NumberStyles styles, IFormatProvider provider) =>
+    public static Maybe<ushort> TryParseUInt16(this string? value, NumberStyles styles, IFormatProvider? provider) =>
         ushort.TryParse(s: value, style: styles, provider: provider, result: out ushort result)
             ? Maybe.Some(result)
             : Maybe.None;
@@ -251,7 +263,10 @@ public static class StringExtensionMethods
     ///     no value.
     /// </param>
     /// <param name="styles">The number styles permitted in <paramref name="value" />.</param>
-    /// <param name="provider">The formatting information of the culture to read with.</param>
+    /// <param name="provider">
+    ///     The formatting information of the culture to read with, or <see langword="null" /> for the
+    ///     current culture.
+    /// </param>
     /// <returns>
     ///     A <see cref="Maybe{T}" /> containing the parsed value, and one containing
     ///     no value if <paramref name="value" /> does not hold one.
@@ -261,7 +276,7 @@ public static class StringExtensionMethods
     ///     <see cref="int.TryParse(string,NumberStyles,IFormatProvider,out int)" />.
     /// </remarks>
     [Pure]
-    public static Maybe<int> TryParseInt32(this string? value, NumberStyles styles, IFormatProvider provider) =>
+    public static Maybe<int> TryParseInt32(this string? value, NumberStyles styles, IFormatProvider? provider) =>
         int.TryParse(s: value, style: styles, provider: provider, result: out int result)
             ? Maybe.Some(result)
             : Maybe.None;
@@ -296,7 +311,10 @@ public static class StringExtensionMethods
     ///     no value.
     /// </param>
     /// <param name="styles">The number styles permitted in <paramref name="value" />.</param>
-    /// <param name="provider">The formatting information of the culture to read with.</param>
+    /// <param name="provider">
+    ///     The formatting information of the culture to read with, or <see langword="null" /> for the
+    ///     current culture.
+    /// </param>
     /// <returns>
     ///     A <see cref="Maybe{T}" /> containing the parsed value, and one containing
     ///     no value if <paramref name="value" /> does not hold one.
@@ -306,7 +324,7 @@ public static class StringExtensionMethods
     ///     <see cref="uint.TryParse(string,NumberStyles,IFormatProvider,out uint)" />.
     /// </remarks>
     [Pure]
-    public static Maybe<uint> TryParseUInt32(this string? value, NumberStyles styles, IFormatProvider provider) =>
+    public static Maybe<uint> TryParseUInt32(this string? value, NumberStyles styles, IFormatProvider? provider) =>
         uint.TryParse(s: value, style: styles, provider: provider, result: out uint result)
             ? Maybe.Some(result)
             : Maybe.None;
@@ -341,7 +359,10 @@ public static class StringExtensionMethods
     ///     no value.
     /// </param>
     /// <param name="styles">The number styles permitted in <paramref name="value" />.</param>
-    /// <param name="provider">The formatting information of the culture to read with.</param>
+    /// <param name="provider">
+    ///     The formatting information of the culture to read with, or <see langword="null" /> for the
+    ///     current culture.
+    /// </param>
     /// <returns>
     ///     A <see cref="Maybe{T}" /> containing the parsed value, and one containing
     ///     no value if <paramref name="value" /> does not hold one.
@@ -351,7 +372,7 @@ public static class StringExtensionMethods
     ///     <see cref="long.TryParse(string,NumberStyles,IFormatProvider,out long)" />.
     /// </remarks>
     [Pure]
-    public static Maybe<long> TryParseInt64(this string? value, NumberStyles styles, IFormatProvider provider) =>
+    public static Maybe<long> TryParseInt64(this string? value, NumberStyles styles, IFormatProvider? provider) =>
         long.TryParse(s: value, style: styles, provider: provider, result: out long result)
             ? Maybe.Some(result)
             : Maybe.None;
@@ -386,7 +407,10 @@ public static class StringExtensionMethods
     ///     no value.
     /// </param>
     /// <param name="styles">The number styles permitted in <paramref name="value" />.</param>
-    /// <param name="provider">The formatting information of the culture to read with.</param>
+    /// <param name="provider">
+    ///     The formatting information of the culture to read with, or <see langword="null" /> for the
+    ///     current culture.
+    /// </param>
     /// <returns>
     ///     A <see cref="Maybe{T}" /> containing the parsed value, and one containing
     ///     no value if <paramref name="value" /> does not hold one.
@@ -397,7 +421,7 @@ public static class StringExtensionMethods
     ///     .
     /// </remarks>
     [Pure]
-    public static Maybe<ulong> TryParseUInt64(this string? value, NumberStyles styles, IFormatProvider provider) =>
+    public static Maybe<ulong> TryParseUInt64(this string? value, NumberStyles styles, IFormatProvider? provider) =>
         ulong.TryParse(s: value, style: styles, provider: provider, result: out ulong result)
             ? Maybe.Some(result)
             : Maybe.None;
@@ -433,7 +457,10 @@ public static class StringExtensionMethods
     ///     no value.
     /// </param>
     /// <param name="styles">The number styles permitted in <paramref name="value" />.</param>
-    /// <param name="provider">The formatting information of the culture to read with.</param>
+    /// <param name="provider">
+    ///     The formatting information of the culture to read with, or <see langword="null" /> for the
+    ///     current culture.
+    /// </param>
     /// <returns>
     ///     A <see cref="Maybe{T}" /> containing the parsed value, and one containing
     ///     no value if <paramref name="value" /> does not hold one.
@@ -444,7 +471,7 @@ public static class StringExtensionMethods
     ///     .
     /// </remarks>
     [Pure]
-    public static Maybe<float> TryParseSingle(this string? value, NumberStyles styles, IFormatProvider provider) =>
+    public static Maybe<float> TryParseSingle(this string? value, NumberStyles styles, IFormatProvider? provider) =>
         float.TryParse(s: value, style: styles, provider: provider, result: out float result)
             ? Maybe.Some(result)
             : Maybe.None;
@@ -480,7 +507,10 @@ public static class StringExtensionMethods
     ///     no value.
     /// </param>
     /// <param name="styles">The number styles permitted in <paramref name="value" />.</param>
-    /// <param name="provider">The formatting information of the culture to read with.</param>
+    /// <param name="provider">
+    ///     The formatting information of the culture to read with, or <see langword="null" /> for the
+    ///     current culture.
+    /// </param>
     /// <returns>
     ///     A <see cref="Maybe{T}" /> containing the parsed value, and one containing
     ///     no value if <paramref name="value" /> does not hold one.
@@ -491,7 +521,7 @@ public static class StringExtensionMethods
     ///     .
     /// </remarks>
     [Pure]
-    public static Maybe<double> TryParseDouble(this string? value, NumberStyles styles, IFormatProvider provider) =>
+    public static Maybe<double> TryParseDouble(this string? value, NumberStyles styles, IFormatProvider? provider) =>
         double.TryParse(s: value, style: styles, provider: provider, result: out double result)
             ? Maybe.Some(result)
             : Maybe.None;
@@ -526,7 +556,10 @@ public static class StringExtensionMethods
     ///     no value.
     /// </param>
     /// <param name="styles">The number styles permitted in <paramref name="value" />.</param>
-    /// <param name="provider">The formatting information of the culture to read with.</param>
+    /// <param name="provider">
+    ///     The formatting information of the culture to read with, or <see langword="null" /> for the
+    ///     current culture.
+    /// </param>
     /// <returns>
     ///     A <see cref="Maybe{T}" /> containing the parsed value, and one containing
     ///     no value if <paramref name="value" /> does not hold one.
@@ -538,7 +571,7 @@ public static class StringExtensionMethods
     ///     .
     /// </remarks>
     [Pure]
-    public static Maybe<decimal> TryParseDecimal(this string? value, NumberStyles styles, IFormatProvider provider) =>
+    public static Maybe<decimal> TryParseDecimal(this string? value, NumberStyles styles, IFormatProvider? provider) =>
         decimal.TryParse(s: value, style: styles, provider: provider, result: out decimal result)
             ? Maybe.Some(result)
             : Maybe.None;
@@ -621,13 +654,20 @@ public static class StringExtensionMethods
     ///     A <see cref="Maybe{T}" /> containing the parsed value, and one containing
     ///     no value if <paramref name="value" /> is not in that layout.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="format" /> is null.
+    /// </exception>
     /// <remarks>
     ///     Wraps <see cref="Guid.TryParseExact(string,string,out Guid)" />, which
     ///     allows no whitespace on each side.
     /// </remarks>
     [Pure]
-    public static Maybe<Guid> TryParseGuidExact(this string? value, string format) =>
-        Guid.TryParseExact(input: value, format: format, result: out Guid result) ? Maybe.Some(result) : Maybe.None;
+    public static Maybe<Guid> TryParseGuidExact(this string? value, string format)
+    {
+        ThrowHelper.ThrowIfNull(argument: format, paramName: nameof(format));
+
+        return Guid.TryParseExact(input: value, format: format, result: out Guid result) ? Maybe.Some(result) : Maybe.None;
+    }
 
     /// <summary>
     ///     Parses a <see cref="DateTime" /> from this string, if it holds one.
@@ -660,7 +700,10 @@ public static class StringExtensionMethods
     ///     The string to parse. A <see langword="null" /> string gives
     ///     no value.
     /// </param>
-    /// <param name="provider">The formatting information of the culture to read with.</param>
+    /// <param name="provider">
+    ///     The formatting information of the culture to read with, or <see langword="null" /> for the
+    ///     current culture.
+    /// </param>
     /// <param name="styles">
     ///     The formatting options permitted in
     ///     <paramref name="value" />.
@@ -678,7 +721,7 @@ public static class StringExtensionMethods
     [Pure]
     public static Maybe<DateTime> TryParseDateTime(
         this string? value,
-        IFormatProvider provider,
+        IFormatProvider? provider,
         DateTimeStyles styles) =>
         DateTime.TryParse(s: value, provider: provider, styles: styles, result: out DateTime result)
             ? Maybe.Some(result)
@@ -693,7 +736,10 @@ public static class StringExtensionMethods
     ///     no value.
     /// </param>
     /// <param name="format">The format <paramref name="value" /> must be in.</param>
-    /// <param name="provider">The formatting information of the culture to read with.</param>
+    /// <param name="provider">
+    ///     The formatting information of the culture to read with, or <see langword="null" /> for the
+    ///     current culture.
+    /// </param>
     /// <param name="styles">
     ///     The formatting options permitted in
     ///     <paramref name="value" />.
@@ -702,6 +748,9 @@ public static class StringExtensionMethods
     ///     A <see cref="Maybe{T}" /> containing the parsed value, and one containing
     ///     no value if <paramref name="value" /> is not in that format.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="format" /> is null.
+    /// </exception>
     /// <remarks>
     ///     Wraps
     ///     <see
@@ -712,11 +761,15 @@ public static class StringExtensionMethods
     public static Maybe<DateTime> TryParseDateTimeExact(
         this string? value,
         string format,
-        IFormatProvider provider,
-        DateTimeStyles styles) =>
-        DateTime.TryParseExact(s: value, format: format, provider: provider, style: styles, result: out DateTime result)
+        IFormatProvider? provider,
+        DateTimeStyles styles)
+    {
+        ThrowHelper.ThrowIfNull(argument: format, paramName: nameof(format));
+
+        return DateTime.TryParseExact(s: value, format: format, provider: provider, style: styles, result: out DateTime result)
             ? Maybe.Some(result)
             : Maybe.None;
+    }
 
     /// <summary>
     ///     Parses a <see cref="DateTimeOffset" /> from this string, if it holds one.
@@ -745,7 +798,10 @@ public static class StringExtensionMethods
     ///     The string to parse. A <see langword="null" /> string gives
     ///     no value.
     /// </param>
-    /// <param name="provider">The formatting information of the culture to read with.</param>
+    /// <param name="provider">
+    ///     The formatting information of the culture to read with, or <see langword="null" /> for the
+    ///     current culture.
+    /// </param>
     /// <param name="styles">
     ///     The formatting options permitted in
     ///     <paramref name="value" />.
@@ -763,7 +819,7 @@ public static class StringExtensionMethods
     [Pure]
     public static Maybe<DateTimeOffset> TryParseDateTimeOffset(
         this string? value,
-        IFormatProvider provider,
+        IFormatProvider? provider,
         DateTimeStyles styles) =>
         DateTimeOffset.TryParse(
             input: value,
@@ -800,7 +856,10 @@ public static class StringExtensionMethods
     ///     The string to parse. A <see langword="null" /> string gives
     ///     no value.
     /// </param>
-    /// <param name="provider">The formatting information of the culture to read with.</param>
+    /// <param name="provider">
+    ///     The formatting information of the culture to read with, or <see langword="null" /> for the
+    ///     current culture.
+    /// </param>
     /// <returns>
     ///     A <see cref="Maybe{T}" /> containing the parsed value, and one containing
     ///     no value if <paramref name="value" /> does not hold one.
@@ -810,7 +869,7 @@ public static class StringExtensionMethods
     ///     .
     /// </remarks>
     [Pure]
-    public static Maybe<TimeSpan> TryParseTimeSpan(this string? value, IFormatProvider provider) =>
+    public static Maybe<TimeSpan> TryParseTimeSpan(this string? value, IFormatProvider? provider) =>
         TimeSpan.TryParse(input: value, formatProvider: provider, result: out TimeSpan result)
             ? Maybe.Some(result)
             : Maybe.None;

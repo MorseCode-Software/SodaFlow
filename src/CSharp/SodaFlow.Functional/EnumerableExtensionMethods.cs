@@ -36,6 +36,9 @@ public static class EnumerableExtensionMethods
     ///     The results for which <paramref name="selector" /> produced a value, in
     ///     order, with the elements it produced nothing for left out.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="selector" /> is null.
+    /// </exception>
     /// <remarks>
     ///     Filters and maps in one step. Use it for the usual condition where a test
     ///     of an element is the same work as the value to keep. Examples are a parse,
@@ -50,8 +53,12 @@ public static class EnumerableExtensionMethods
     [Pure]
     public static IEnumerable<TResult> Choose<T, TResult>(
         this IEnumerable<T>? source,
-        Func<T, Maybe<TResult>> selector) =>
-        (source ?? []).Select(selector).WhereSome();
+        Func<T, Maybe<TResult>> selector)
+    {
+        ThrowHelper.ThrowIfNull(argument: selector, paramName: nameof(selector));
+
+        return (source ?? []).Select(selector).WhereSome();
+    }
 
     /// <summary>
     ///     Applies a function which can give no value to each element of a sequence
@@ -71,6 +78,9 @@ public static class EnumerableExtensionMethods
     ///     The results for which <paramref name="selector" /> produced a value, in
     ///     order, with the elements it produced nothing for left out.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="selector" /> is null.
+    /// </exception>
     /// <remarks>
     ///     The index is the position in the source, thus it counts the elements that
     ///     gave nothing.
@@ -78,8 +88,12 @@ public static class EnumerableExtensionMethods
     [Pure]
     public static IEnumerable<TResult> Choose<T, TResult>(
         this IEnumerable<T>? source,
-        Func<T, int, Maybe<TResult>> selector) =>
-        (source ?? []).Select(selector).WhereSome();
+        Func<T, int, Maybe<TResult>> selector)
+    {
+        ThrowHelper.ThrowIfNull(argument: selector, paramName: nameof(selector));
+
+        return (source ?? []).Select(selector).WhereSome();
+    }
 
     /// <summary>
     ///     Returns the first element of a sequence, if it has one.
@@ -123,14 +137,21 @@ public static class EnumerableExtensionMethods
     ///     A <see cref="Maybe{T}" /> containing the first matching element, and one
     ///     containing no value if there is none.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="predicate" /> is null.
+    /// </exception>
     /// <remarks>
     ///     Stops at the first element that satisfies it.
     /// </remarks>
     [Pure]
     public static Maybe<T> FirstOrNone<T>(
         [InstantHandle] this IEnumerable<T>? source,
-        [InstantHandle] Func<T, bool> predicate) =>
-        (source ?? []).Where(predicate).FirstOrNone();
+        [InstantHandle] Func<T, bool> predicate)
+    {
+        ThrowHelper.ThrowIfNull(argument: predicate, paramName: nameof(predicate));
+
+        return (source ?? []).Where(predicate).FirstOrNone();
+    }
 
     /// <summary>
     ///     Returns the last element of a sequence, if it has one.
@@ -192,11 +213,18 @@ public static class EnumerableExtensionMethods
     ///     A <see cref="Maybe{T}" /> containing the last matching element, and one
     ///     containing no value if there is none.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="predicate" /> is null.
+    /// </exception>
     [Pure]
     public static Maybe<T> LastOrNone<T>(
         [InstantHandle] this IEnumerable<T>? source,
-        [InstantHandle] Func<T, bool> predicate) =>
-        (source ?? []).Where(predicate).LastOrNone();
+        [InstantHandle] Func<T, bool> predicate)
+    {
+        ThrowHelper.ThrowIfNull(argument: predicate, paramName: nameof(predicate));
+
+        return (source ?? []).Where(predicate).LastOrNone();
+    }
 
     /// <summary>
     ///     Returns the only element of a sequence, if it has one.
@@ -262,11 +290,18 @@ public static class EnumerableExtensionMethods
     /// <exception cref="InvalidOperationException">
     ///     More than one element satisfies <paramref name="predicate" />.
     /// </exception>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="predicate" /> is null.
+    /// </exception>
     [Pure]
     public static Maybe<T> SingleOrNone<T>(
         [InstantHandle] this IEnumerable<T>? source,
-        [InstantHandle] Func<T, bool> predicate) =>
-        (source ?? []).Where(predicate).SingleOrNone();
+        [InstantHandle] Func<T, bool> predicate)
+    {
+        ThrowHelper.ThrowIfNull(argument: predicate, paramName: nameof(predicate));
+
+        return (source ?? []).Where(predicate).SingleOrNone();
+    }
 
     /// <summary>
     ///     Combines the elements of a sequence with a function, if it has any.
@@ -284,6 +319,9 @@ public static class EnumerableExtensionMethods
     ///     A <see cref="Maybe{T}" /> containing the combined value, the single element
     ///     if there was only one, and no value if the sequence was empty.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="f" /> is null.
+    /// </exception>
     /// <remarks>
     ///     The seedless
     ///     <see
@@ -300,6 +338,8 @@ public static class EnumerableExtensionMethods
         [InstantHandle] this IEnumerable<T>? source,
         [InstantHandle] Func<T, T, T> f)
     {
+        ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
+
         if (source == null)
         {
             return Maybe.None;
@@ -382,6 +422,9 @@ public static class EnumerableExtensionMethods
     ///     <see cref="Comparer{T}.Default" />, and no value if there is nothing to
     ///     compare.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="selector" /> is null.
+    /// </exception>
     /// <remarks>
     ///     This returns the smallest value <paramref name="selector" /> produced, not
     ///     the element which gave it. For the element, order by the key and use
@@ -390,8 +433,12 @@ public static class EnumerableExtensionMethods
     [Pure]
     public static Maybe<TResult> MinOrNone<T, TResult>(
         [InstantHandle] this IEnumerable<T>? source,
-        [InstantHandle] Func<T, TResult> selector) =>
-        (source ?? []).Select(selector).MinOrNone();
+        [InstantHandle] Func<T, TResult> selector)
+    {
+        ThrowHelper.ThrowIfNull(argument: selector, paramName: nameof(selector));
+
+        return (source ?? []).Select(selector).MinOrNone();
+    }
 
     /// <summary>
     ///     Returns the largest element of a sequence, if it has any.
@@ -450,6 +497,9 @@ public static class EnumerableExtensionMethods
     ///     <see cref="Comparer{T}.Default" />, and no value if there is nothing to
     ///     compare.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="selector" /> is null.
+    /// </exception>
     /// <remarks>
     ///     This returns the largest value <paramref name="selector" /> produced, not
     ///     the element which produced it.
@@ -457,8 +507,12 @@ public static class EnumerableExtensionMethods
     [Pure]
     public static Maybe<TResult> MaxOrNone<T, TResult>(
         [InstantHandle] this IEnumerable<T>? source,
-        [InstantHandle] Func<T, TResult> selector) =>
-        (source ?? []).Select(selector).MaxOrNone();
+        [InstantHandle] Func<T, TResult> selector)
+    {
+        ThrowHelper.ThrowIfNull(argument: selector, paramName: nameof(selector));
+
+        return (source ?? []).Select(selector).MaxOrNone();
+    }
 
     /// <summary>
     ///     Returns the element at a given position in a sequence, if there is one
