@@ -103,6 +103,49 @@ public sealed class TransactionOverflowTests
     }
 
     [Test]
+    public async Task AnAfterLastActionThatALastActionQueuesAfterAnOverflowCommits()
+    {
+        List<string> order = [];
+
+        TransactionInternal.Apply((trans, _) =>
+        {
+            // The after-last queue overflows. Its last entry queues a last action, and that action
+            // queues an after-last action. The loop of the commit tests only the count of the queue.
+            // Thus, the overflow of the queue must end, or that entry does not commit.
+            for (int i = 0; i < ManyEntries; i++)
+            {
+                int k = i;
+
+                trans.AfterLast(
+                    commit: () =>
+                    {
+                        order.Add($"after {k}");
+
+                        if (k == ManyEntries - 1)
+                        {
+                            trans.Last(() =>
+                            {
+                                order.Add("last");
+                                trans.AfterLast(commit: () => order.Add("after again"), discard: static () => { });
+                            });
+                        }
+                    },
+                    discard: static () => { });
+            }
+
+            return UnitInternal.Value;
+        });
+
+        await Assert.That(order)
+            .IsEquivalentTo(
+                expected: Enumerable.Range(start: 0, count: ManyEntries)
+                    .Select(static k => $"after {k}")
+                    .Append("last")
+                    .Append("after again"),
+                ordering: CollectionOrdering.Matching);
+    }
+
+    [Test]
     public async Task AFailedTransactionDiscardsEachOfManyLastActionsInTheSequenceOfTheirAdds()
     {
         List<int> discarded = [];
