@@ -88,7 +88,8 @@ internal static class Program
             (Name: "MapAsync with the Queue strategy", Check: MapAsyncQueue),
             (Name: "MapAsync with the QueuePerGroup strategy", Check: MapAsyncQueuePerGroup),
             (Name: "MapAsync with the SwitchLatest strategy", Check: MapAsyncSwitchLatest),
-            (Name: "bindable values and a bindable action", Check: Bindables)
+            (Name: "bindable values and a bindable action", Check: Bindables),
+            (Name: "Widen through each interface", Check: Widens)
         ];
 
         return checks.Count(static check => !Passes(name: check.Name, check: check.Check));
@@ -366,6 +367,48 @@ internal static class Program
         errorListener.Dispose();
 
         return ended && failures.IsEmpty ? [.. received] : ["the pipeline did not end, or it failed"];
+    }
+
+    // Widen is a call of a generic method through an interface. The compiler must make its
+    // code for each type of value. The value of a reference type gets a map. Each other value
+    // gets the same object.
+    private static bool Widens()
+    {
+        CellSink<string> textCellSink = Cell.CreateSink("a");
+        StreamSink<string> textStreamSink = Stream.CreateSink<string>();
+        BehaviorSink<string> textBehaviorSink = Behavior.CreateSink("a");
+        Cell<object> objectCell = textCellSink.Widen<object>();
+        Stream<object> objectStream = textStreamSink.Widen<object>();
+        Behavior<object> objectBehavior = textBehaviorSink.Widen<object>();
+        List<object> fired = [];
+
+        using (objectStream.Listen(fired.Add))
+        {
+            textCellSink.Send("b");
+            textStreamSink.Send("c");
+            textBehaviorSink.Send("d");
+        }
+
+        return Equals(objA: objectCell.Sample(), objB: "b")
+            && fired.SequenceEqual(["c"])
+            && Equals(objA: objectBehavior.Sample(), objB: "d")
+            && WidensToTheSameObject(1)
+            && WidensToTheSameObject(new KeyValuePair<int, string>(key: 2, value: "two"))
+            && WidensToTheSameObject<int?>(3);
+    }
+
+    private static bool WidensToTheSameObject<T>(T value)
+    {
+        Cell<T> cell = Cell.Constant(value);
+        Stream<T> stream = Stream.Never<T>();
+        Behavior<T> behavior = Behavior.Constant(value);
+        ICell<T> cellAsInterface = cell;
+        IStream<T> streamAsInterface = stream;
+        IBehavior<T> behaviorAsInterface = behavior;
+
+        return ReferenceEquals(objA: cellAsInterface.Widen(), objB: cell)
+            && ReferenceEquals(objA: streamAsInterface.Widen(), objB: stream)
+            && ReferenceEquals(objA: behaviorAsInterface.Widen(), objB: behavior);
     }
 
     // The immediate scheduler applies each change on the thread that makes it, thus each read here

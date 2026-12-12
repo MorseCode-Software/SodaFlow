@@ -1,5 +1,10 @@
 6.1.0
 
+New: IBehavior<T>, ICell<T>, and IStream<T>, covariant interfaces that Behavior<T>, Cell<T>, and Stream<T> implement. A
+cell of values of a reference type is also an ICell of each base type of that type. Code outside SodaFlow cannot
+implement them. The Widen operation of SodaFlow takes them, so it needs only the base type as a type argument, and the
+compiler checks it.
+
 Changed: Operational.Updates of a cell now gives the coalesced updates that the cell keeps, where each call built a new
 coalesce of the updates of the behavior. The two fire the same values in the same transactions, so a listener sees no
 difference. Each call after the first on one cell allocates nothing, where each call allocated about 530 bytes on .NET
