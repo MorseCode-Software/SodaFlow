@@ -390,6 +390,111 @@ In F#, a strategy with no state of its own inherits `AsyncConcurrencyStrategy()`
 `override _.CreateState() = ()` does not compile (FS0017), because F# cannot tell an override with
 no parameter from one that takes `unit`.
 
+### Testing a strategy
+
+A pipeline makes the items a strategy reads and calls its methods, and a test does not need one.
+`AsyncStrategyTesting`, in the `SodaFlow.Async.Testing` namespace of SodaFlow.Async.Core, makes the
+items and calls the methods directly: `CreateItem` makes an item as an admission does, `Track` gives
+it a status in a queue, `CreateState` gives the first state, and `Admit`, `OnCompleted`, and
+`OnCanceled` call the strategy and return what it returns. You give each queue yourself, as the
+pipeline would: `Admit` gets the queue without the new item, and `OnCompleted` and `OnCanceled` get
+the queue without the items that ended. This test checks that the strategy above starts the newest
+waiting item when a running one ends:
+
+# [C#](#tab/csharp)
+
+```csharp
+using SodaFlow.Async;
+using SodaFlow.Async.Testing;
+using SodaFlow.Functional;
+
+TwoAtATimeNewestFirst strategy = new();
+Unit state = AsyncStrategyTesting.CreateState(strategy);
+
+AsyncQueuedItem<Unit> first = AsyncStrategyTesting.CreateItem(Unit.Value);
+AsyncQueuedItem<Unit> second = AsyncStrategyTesting.CreateItem(Unit.Value);
+AsyncQueuedItem<Unit> third = AsyncStrategyTesting.CreateItem(Unit.Value);
+AsyncQueuedItem<Unit> fourth = AsyncStrategyTesting.CreateItem(Unit.Value);
+
+// Two run and one waits, so the fourth waits too.
+AsyncStrategyStep<Unit, Unit> step =
+    AsyncStrategyTesting.Admit(
+        strategy,
+        state,
+        fourth,
+        [
+            AsyncStrategyTesting.Track(first, AsyncItemStatus.Running),
+            AsyncStrategyTesting.Track(second, AsyncItemStatus.Running),
+            AsyncStrategyTesting.Track(third, AsyncItemStatus.Queued),
+        ]);
+
+// step.Start is empty.
+
+AsyncStrategyResult<Unit, Unit> result =
+    AsyncStrategyTesting.OnCompleted(
+        strategy,
+        step.State,
+        first,
+        AsyncCompletion.Succeeded(),
+        [
+            AsyncStrategyTesting.Track(second, AsyncItemStatus.Running),
+            AsyncStrategyTesting.Track(third, AsyncItemStatus.Queued),
+            AsyncStrategyTesting.Track(fourth, AsyncItemStatus.Queued),
+        ]);
+
+// result.Publish is true, and result.Next holds one entry, whose Item is fourth.
+```
+
+# [F#](#tab/fsharp)
+
+```fsharp
+open SodaFlow.Async
+open SodaFlow.Async.Testing
+
+let strategy = TwoAtATimeNewestFirst()
+let state = AsyncStrategyTesting.CreateState strategy
+
+let first = AsyncStrategyTesting.CreateItem()
+let second = AsyncStrategyTesting.CreateItem()
+let third = AsyncStrategyTesting.CreateItem()
+let fourth = AsyncStrategyTesting.CreateItem()
+
+// Two run and one waits, so the fourth waits too.
+let step =
+    AsyncStrategyTesting.Admit(
+        strategy,
+        state,
+        fourth,
+        [| AsyncStrategyTesting.Track(first, AsyncItemStatus.Running)
+           AsyncStrategyTesting.Track(second, AsyncItemStatus.Running)
+           AsyncStrategyTesting.Track(third, AsyncItemStatus.Queued) |]
+    )
+
+// step.Start is empty.
+
+let result =
+    AsyncStrategyTesting.OnCompleted(
+        strategy,
+        step.State,
+        first,
+        AsyncCompletion.Succeeded(),
+        [| AsyncStrategyTesting.Track(second, AsyncItemStatus.Running)
+           AsyncStrategyTesting.Track(third, AsyncItemStatus.Queued)
+           AsyncStrategyTesting.Track(fourth, AsyncItemStatus.Queued) |]
+    )
+
+// result.Publish is true, and result.Next holds one entry, whose Item is fourth.
+```
+
+---
+
+The helpers open no transaction, so outside one, `Cancel()` on one of these items takes effect at
+once: `IsCancelRequested` reads true right after the call, and nothing else happens, because no
+pipeline holds the item. A strategy that cancels an item it replaces, as `SwitchLatest` does, can be checked
+that way. What the helpers cannot show is how a strategy behaves with the rest of a pipeline: when
+a listener throws, when a cancellation lands between two calls, or what reaches `results`. Test
+those with a pipeline.
+
 ## Cancellation and status
 
 `MapAsync` takes two optional cancellation streams: `cancelAll`, where any firing cancels
