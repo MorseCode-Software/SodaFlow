@@ -65,12 +65,13 @@ internal sealed class MergedItemStreams<TList, TItem, TEvent, TOut>
     /// <summary>The link of each stream, and its position in the list.</summary>
     private readonly Dictionary<Stream<TEvent>, Input> current = [];
 
-    /// <summary>The streams that left the list, while a new list applies.</summary>
+    /// <summary>The streams whose links go, while a new list applies.</summary>
     private readonly List<Stream<TEvent>> left = [];
 
     /// <summary>
-    ///     The count of the lists that this code applied. A link that a list reaches
-    ///     takes its number. Thus, a link with an earlier number left that list.
+    ///     The last number that this code gave. Each list takes two numbers: one for
+    ///     the links that its first pass makes, and one for the links that it reaches.
+    ///     Thus, a link with an earlier number left that list.
     /// </summary>
     private int generation;
 
@@ -78,6 +79,9 @@ internal sealed class MergedItemStreams<TList, TItem, TEvent, TOut>
     private IKeepListenersAlive? noInner;
 
     private bool selectionQueued;
+
+    /// <summary>True while a selection runs. See <see cref="SelectFrom" />.</summary>
+    private bool selecting;
 
     private MergedItemStreams(
         MergeGate<TEvent, TOut> gate,
@@ -222,28 +226,47 @@ internal sealed class MergedItemStreams<TList, TItem, TEvent, TOut>
     // The selector runs on each object before this code changes a link. Thus, a throw leaves the
     // links as they were. This runs at the build, after a failure, and at a link again. Thus, the
     // list is not a field, and the merge does not hold its capacity.
+    //
+    // A selection at a link again links each stream. A stream that depends on the output links the
+    // output again, and that link selects again inside this selection. That stream is a cycle, and
+    // its link throws after the inner selection. Thus, the inner selection does nothing. Otherwise,
+    // it takes the links of this selection, and the undo of Apply does not find them.
     private void SelectFrom(TransactionInternal trans, IReadOnlyCollection<TItem> list)
     {
-        List<Stream<TEvent>> streams = new(list.Count);
-
-        // ReSharper disable once LoopCanBeConvertedToQuery - The list gets its capacity one time, which a query does not give.
-        foreach (TItem item in list)
+        if (this.selecting)
         {
-            streams.Add(this.selector(item));
+            return;
         }
 
-        this.Apply(trans: trans, streams: streams, suppressEarlierFirings: false);
+        this.selecting = true;
+
+        try
+        {
+            List<Stream<TEvent>> streams = new(list.Count);
+
+            // ReSharper disable once LoopCanBeConvertedToQuery - A query does not give the list its capacity.
+            foreach (TItem item in list)
+            {
+                streams.Add(this.selector(item));
+            }
+
+            this.Apply(trans: trans, streams: streams, suppressEarlierFirings: false);
+        }
+        finally
+        {
+            this.selecting = false;
+        }
     }
 
-    // Links each new stream, gives each stream that stays its new position, and stops each stream
-    // that left. One dictionary holds the links, and a link that the new list reaches takes the
-    // number of that list. Thus, a list that moves its streams allocates nothing. If a link throws,
-    // the catch gives each stream that this code did not get to a position after the streams that it
-    // got to. No test reaches this catch.
+    // Links each new stream, gives each stream of the list its position, and stops each stream that
+    // left. One dictionary holds the links, and a number marks each link that the new list reaches.
+    // Thus, a list that moves its streams allocates nothing. The first pass only links. If a link
+    // throws, this code removes each link of that pass and rethrows. Thus, the merge keeps the
+    // order of the list that the cell keeps. The sets change only after each link succeeds.
     private void Apply(TransactionInternal trans, List<Stream<TEvent>> streams, bool suppressEarlierFirings)
     {
+        int linked = ++this.generation;
         int reached = ++this.generation;
-        int position = 0;
         bool setsChanged = false;
 
 #if NET6_0_OR_GREATER
@@ -258,22 +281,18 @@ internal sealed class MergedItemStreams<TList, TItem, TEvent, TOut>
 
         try
         {
-            foreach (Stream<TEvent> stream in streams)
+            // A new link takes its index in the list. A stream that comes two times keeps its first
+            // index. Thus, a firing that the link gives here keeps the order of the list.
+            for (int index = 0; index < streams.Count; index++)
             {
-                if (this.current.TryGetValue(key: stream, value: out Input? input))
+                Stream<TEvent> stream = streams[index];
+
+                if (this.current.ContainsKey(stream))
                 {
-                    if (input.Generation == reached)
-                    {
-                        continue;
-                    }
-
-                    input.Generation = reached;
-                    input.Position = position++;
-
                     continue;
                 }
 
-                input = new Input(gate: this.gate, position: position, generation: reached);
+                Input input = new(gate: this.gate, position: index, generation: linked);
 
                 _ = stream.Listen(
                     target: this.Out.Node,
@@ -281,16 +300,58 @@ internal sealed class MergedItemStreams<TList, TItem, TEvent, TOut>
                     action: input,
                     suppressEarlierFirings: suppressEarlierFirings);
 
-                position++;
                 this.current.Add(key: stream, value: input);
                 this.links.Add(input.GetListenerWithWeakReference());
                 setsChanged |= this.AddSet(stream.KeepListenersAlive);
             }
+        }
+        catch
+        {
+            // Each count of the sets goes back to its value before the pass. Thus, the set of the
+            // switch stays as it was.
+            _ = this.RemoveLinks(generation: linked, matching: true);
 
-            // ReSharper disable once ForeachCanBePartlyConvertedToQueryUsingAnotherGetEnumerator - A query allocates at each new list.
+            throw;
+        }
+
+        int position = 0;
+
+        // ReSharper disable once ForeachCanBePartlyConvertedToQueryUsingAnotherGetEnumerator - A query allocates.
+        foreach (Stream<TEvent> stream in streams)
+        {
+            Input input = this.current[stream];
+
+            if (input.Generation == reached)
+            {
+                continue;
+            }
+
+            input.Generation = reached;
+            input.Position = position++;
+        }
+
+        setsChanged |= this.RemoveLinks(generation: reached, matching: false);
+
+        if (setsChanged)
+        {
+            this.keepListenersAlive.SetInner(this.InnerSet());
+        }
+    }
+
+    // Removes each link whose number is the given number, or each link whose number is not. Gives
+    // true if a set came or went.
+    private bool RemoveLinks(int generation, bool matching)
+    {
+        bool setsChanged = false;
+
+        try
+        {
+            // ReSharper disable once ForeachCanBePartlyConvertedToQueryUsingAnotherGetEnumerator - A query allocates.
             foreach (KeyValuePair<Stream<TEvent>, Input> link in this.current)
             {
-                if (link.Value.Generation != reached)
+                bool hasTheNumber = link.Value.Generation == generation;
+
+                if (hasTheNumber == matching)
                 {
                     this.left.Add(link.Key);
                 }
@@ -305,29 +366,12 @@ internal sealed class MergedItemStreams<TList, TItem, TEvent, TOut>
                 setsChanged |= this.RemoveSet(stream.KeepListenersAlive);
             }
         }
-        catch
-        {
-            // ReSharper disable once ForeachCanBePartlyConvertedToQueryUsingAnotherGetEnumerator - The catch changes each input that it finds.
-            foreach (Input input in this.current.Values)
-            {
-                if (input.Generation != reached)
-                {
-                    input.Generation = reached;
-                    input.Position = position++;
-                }
-            }
-
-            throw;
-        }
         finally
         {
             this.left.Clear();
-
-            if (setsChanged)
-            {
-                this.keepListenersAlive.SetInner(this.InnerSet());
-            }
         }
+
+        return setsChanged;
     }
 
     private bool AddSet(IKeepListenersAlive set)
@@ -408,7 +452,7 @@ internal sealed class MergedItemStreams<TList, TItem, TEvent, TOut>
     {
         private readonly MergeGate<TEvent, TOut> gate = gate;
 
-        /// <summary>The number of the newest list that holds this stream.</summary>
+        /// <summary>The number of the newest list that reached this link, or of the pass that made it.</summary>
         internal int Generation { get; set; } = generation;
 
         /// <summary>A new list changes this at its commit, after each firing of that transaction.</summary>

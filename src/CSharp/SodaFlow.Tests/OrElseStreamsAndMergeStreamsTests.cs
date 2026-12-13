@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
@@ -250,6 +250,117 @@ public sealed class OrElseStreamsAndMergeStreamsTests
                     .Merge(static IReadOnlyCollection<string> (left, right) => [.. left, .. right]))
                 .SwitchS()
                 .Map(Joined));
+
+    // The new list holds a stream that depends on the output, thus its link throws. The cell then
+    // keeps the list from before, and the merge keeps its links and their order.
+    [Test]
+    public async Task OrElseStreamsKeepsTheListThatTheCellKeepsWhenALinkThrows() =>
+        await KeepTheListThatTheCellKeeps(
+            merge: static (items, selector) => items.OrElseStreams(selector),
+            idiom: static (items, selector) => items.Map(list => list.Select(selector).OrElse()).SwitchS(),
+            expected: ["a1", "a3", "c4"]);
+
+    [Test]
+    public async Task MergeStreamsKeepsTheListThatTheCellKeepsWhenALinkThrows() =>
+        await KeepTheListThatTheCellKeeps(
+            merge: static (items, selector) => items.MergeStreams(selector).Map(Joined),
+            idiom: static (items, selector) => items
+                .Map(list => list
+                    .Select(selector)
+                    .Distinct()
+                    .Select(static events => events.Map(static IReadOnlyCollection<string> (value) => [value]))
+                    .Merge(static IReadOnlyCollection<string> (left, right) => [.. left, .. right]))
+                .SwitchS()
+                .Map(Joined),
+            expected: ["a1|b1", "a3", "c4|b4"]);
+
+    // The output links again, and the list of the cell holds the cycle. Thus, the selection of that
+    // link throws. Each link of that selection goes, and the next list links as usual.
+    [Test]
+    public async Task ALinkAgainThatThrowsRemovesEachLinkOfItsSelection()
+    {
+        StreamSink<string> a = Stream.CreateSink<string>();
+        StreamSink<string> b = Stream.CreateSink<string>();
+        Dictionary<string, Stream<string>> streams = new() { ["a"] = a, ["b"] = b };
+        CellSink<IReadOnlyList<string>> items = Cell.CreateSink<IReadOnlyList<string>>(["a", "b"]);
+        Stream<string> mergedStream = items.OrElseStreams(key => streams[key]);
+        streams["cycle"] = mergedStream.Filter(static _ => false);
+        List<string> merged = [];
+
+        using (mergedStream.Listen(merged.Add))
+        {
+            a.Send("a1");
+        }
+
+        // A firing with no listener unlinks the output. Thus, it takes the next list with no link.
+        a.Send("no listener");
+        items.Send(["a", "cycle", "b"]);
+
+        await Assert.That(() => mergedStream.Listen(merged.Add)).Throws<DependencyCycleException>();
+        await Assert.That(LinkCount(a)).IsEqualTo(0);
+
+        items.Send(["b", "a"]);
+
+        using (mergedStream.Listen(merged.Add))
+        {
+            Transaction.RunVoid(() =>
+            {
+                a.Send("a2");
+                b.Send("b2");
+            });
+
+            await Assert.That(LinkCount(a)).IsEqualTo(1);
+        }
+
+        await Assert.That(merged).IsEquivalentTo(expected: ["a1", "b2"], ordering: CollectionOrdering.Matching);
+    }
+
+    // The selector reads a dictionary. Thus, the stream of the cycle can come after the merge. It
+    // never fires. Thus, a link that the failed listen leaves in a node gives nothing.
+    private static async Task KeepTheListThatTheCellKeeps(
+        Func<Cell<IReadOnlyList<string>>, Func<string, Stream<string>>, Stream<string>> merge,
+        Func<Cell<IReadOnlyList<string>>, Func<string, Stream<string>>, Stream<string>> idiom,
+        string[] expected)
+    {
+        StreamSink<string> a = Stream.CreateSink<string>();
+        StreamSink<string> b = Stream.CreateSink<string>();
+        StreamSink<string> c = Stream.CreateSink<string>();
+        Dictionary<string, Stream<string>> streams = new() { ["a"] = a, ["b"] = b, ["c"] = c };
+        CellSink<IReadOnlyList<string>> items = Cell.CreateSink<IReadOnlyList<string>>(["a", "b"]);
+        Stream<string> mergedStream = merge(arg1: items, arg2: key => streams[key]);
+        Stream<string> idiomStream = idiom(arg1: items, arg2: key => streams[key]);
+        streams["cycle"] = mergedStream.Filter(static _ => false);
+        List<string> merged = [];
+        List<string> fromTheIdiom = [];
+        using IListener mergeListener = mergedStream.Listen(merged.Add);
+        using IListener idiomListener = idiomStream.Listen(fromTheIdiom.Add);
+
+        await Assert.That(() => items.Send(["b", "cycle", "c"])).Throws<DependencyCycleException>();
+        await Assert.That(items.Sample()).IsEquivalentTo(expected: ["a", "b"], ordering: CollectionOrdering.Matching);
+
+        Transaction.RunVoid(() =>
+        {
+            b.Send("b1");
+            a.Send("a1");
+        });
+
+        // The stream of the failed list gives nothing, and the stream that it did not hold stays.
+        c.Send("c2");
+        a.Send("a3");
+
+        items.Send(["c", "b"]);
+
+        Transaction.RunVoid(() =>
+        {
+            a.Send("a4");
+            b.Send("b4");
+            c.Send("c4");
+        });
+
+        await Assert.That(merged).IsEquivalentTo(expected: expected, ordering: CollectionOrdering.Matching);
+        await Assert.That(fromTheIdiom).IsEquivalentTo(expected: expected, ordering: CollectionOrdering.Matching);
+        await Assert.That(LinkCount(a)).IsEqualTo(0);
+    }
 
     // Each step is one transaction. It can send a new list of new objects, in a random order, with
     // a stream that two objects share. It fires each stream one time at most, before or after the
