@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 
 namespace SodaFlow;
@@ -60,7 +61,7 @@ internal sealed class FirstFiringGate<TEvent>(in Stream<TEvent> @out) : MergeGat
 /// <summary>
 ///     The gate of <c>MergeStreams</c>: each firing of the transaction, in the order
 ///     of the positions of the streams. Firings at one position keep the order in
-///     which they came.
+///     which they came. The output is read-only, and is not an array.
 /// </summary>
 /// <typeparam name="TEvent">The type of the values of the streams.</typeparam>
 // ReSharper disable once InheritdocConsiderUsage - The summary says what this gate keeps, which the base does not.
@@ -112,7 +113,7 @@ internal sealed class AllFiringsGate<TEvent>(in Stream<IReadOnlyCollection<TEven
         }
 
         this.Discard();
-        this.Out.Send(trans: trans, a: values);
+        this.Out.Send(trans: trans, a: new Firings(values));
     }
 
     // The clear removes each value from the array. Thus, the gate keeps no value of a transaction
@@ -122,6 +123,23 @@ internal sealed class AllFiringsGate<TEvent>(in Stream<IReadOnlyCollection<TEven
         Array.Clear(array: this.firings, index: 0, length: this.count);
         this.count = 0;
         this.inOrder = true;
+    }
+
+    /// <summary>
+    ///     The values of one transaction, read-only. Each listener gets the same
+    ///     object. Thus, a listener cannot cast it to an array and change what the
+    ///     other listeners see. It holds only the array. Thus, it costs 24 bytes.
+    /// </summary>
+    // ReSharper disable once InheritdocConsiderUsage - The summary says why the values are read-only.
+    private sealed class Firings(in TEvent[] values) : IReadOnlyCollection<TEvent>
+    {
+        private readonly TEvent[] values = values;
+
+        public int Count => this.values.Length;
+
+        public IEnumerator<TEvent> GetEnumerator() => ((IEnumerable<TEvent>)this.values).GetEnumerator();
+
+        IEnumerator IEnumerable.GetEnumerator() => this.GetEnumerator();
     }
 
     private readonly struct Firing(int position, int order, TEvent value)

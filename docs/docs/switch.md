@@ -139,6 +139,24 @@ as it is, with no map. A cell of a struct such as `ImmutableArray<T>` does not, 
 does not apply to a value type; map it to the interface first. In F# the functions take a cell of
 any type that implements the interface, struct or not, such as an F# list or a `Set`.
 
+Measured on .NET 10 at a thousand rows, each row with a stream of its own. Each figure is the bytes
+allocated beyond a graph without the merge, against the idiom that the operator replaces. 1 KB is
+1,000 bytes.
+
+| | Build and first listen | A row leaves or arrives | A row moves | One item fires |
+| --- | ---: | ---: | ---: | ---: |
+| `OrElseStreams` / its idiom | 308 KB / 277 KB | 8.0 KB / 295 KB | about 120 bytes / 294 KB | 224 / 304 bytes |
+| `MergeStreams` / its idiom | 308 KB / 614 KB | 8.0 KB / 622 KB | about 120 bytes / 621 KB | 280 / 408 bytes |
+
+A row that leaves or arrives takes about 115 µs with either operator. The switch of an `OrElse`
+takes 660 µs, and the switch of a `Merge` 1,513 µs. A move costs about 120 bytes. That is less than
+the graph without the merge allocates for the change, so the table gives the operator's own figure
+there. The build of `OrElseStreams` costs about a tenth more than its idiom, for the table that
+keeps each link and its position. Each other figure on .NET 10 is lower than the idiom's.
+
+.NET 10 is the target for performance. On .NET Framework 4.7.2, the build costs more. At a thousand
+rows, it allocates 432 KB, which is 55 percent more than the 278 KB of the switch of an `OrElse`.
+
 ## Resource lifetime
 
 `Switch` is where FRP graphs start allocating and releasing at runtime. Its own wiring is

@@ -8,7 +8,7 @@ collection that a cell holds. orElseStreams gives the first firing of each trans
 fires, as items |> Cell.map (Seq.map selector >> Stream.orElseAll) |> Cell.switchS does. mergeStreams gives each firing
 of the transaction in one IReadOnlyCollection. Each keeps the link of each stream that stays when the collection
 changes, where the switch links each item again. Each takes, with no map, a cell of any type that implements the
-interface, such as an F# list, a Set, a ResizeArray, or an ImmutableArray.
+interface, such as an F# list, a Set, a ResizeArray, or an ImmutableArray. docs/switch.md has the figures.
 
 6.0.0
 

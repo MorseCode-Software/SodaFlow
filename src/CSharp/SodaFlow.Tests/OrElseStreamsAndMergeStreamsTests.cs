@@ -87,6 +87,25 @@ public sealed class OrElseStreamsAndMergeStreamsTests
         await Assert.That(seen).IsEquivalentTo(expected: ["a|c", "b"], ordering: CollectionOrdering.Matching);
     }
 
+    // Each listener gets the same collection. Thus, it is read-only: not an array, and not a list
+    // or a collection that a cast can change.
+    [Test]
+    public async Task MergeStreamsSendsACollectionThatACastCannotChange()
+    {
+        StreamSink<string> a = Stream.CreateSink<string>();
+        CellSink<IReadOnlyCollection<Item>> items = Cell.CreateSink<IReadOnlyCollection<Item>>([new Item(a)]);
+        List<IReadOnlyCollection<string>> sent = [];
+        using IListener listener = items.MergeStreams(static item => item.Events).Listen(sent.Add);
+
+        a.Send("a");
+
+        await Assert.That(sent.Count).IsEqualTo(1);
+        await Assert.That(sent[0] is string[]).IsFalse();
+        await Assert.That(sent[0] is ICollection<string>).IsFalse();
+        await Assert.That(sent[0] is IList<string>).IsFalse();
+        await Assert.That(sent[0]).IsEquivalentTo(expected: ["a"], ordering: CollectionOrdering.Matching);
+    }
+
     [Test]
     public async Task MergeStreamsTakesACellOfAnImmutableListAndOfAHashSet()
     {
