@@ -102,6 +102,43 @@ using (selected.Listen(v => Console.WriteLine($"got {v}")))
 }
 ```
 
+## A stream from each item of a collection
+
+A list of rows where each row owns a stream, such as the deposits its buttons send, is the most
+common reason to switch: the screen wants one stream of all of them. The switch of a merge gives
+it, but builds a new merge for each new list, one link per row, and drops every link of the old
+one. A page of a thousand rows then pays a thousand links when one row comes or one row moves.
+Two operators give the same values and keep the link of each stream that stays:
+
+| You want | C# | F# |
+| --- | --- | --- |
+| The first firing of each transaction, from the earliest item | `items.OrElseStreams(selector)` | `Cell.orElseStreams selector items` |
+| Every firing of each transaction, in one collection | `items.MergeStreams(selector)` | `Cell.mergeStreams selector items` |
+
+```csharp
+// Cell<IReadOnlyList<Row>> rows
+Stream<Deposit> firstDeposit = rows.OrElseStreams(static row => row.DepositsStream);
+Stream<IReadOnlyCollection<Deposit>> deposits = rows.MergeStreams(static row => row.DepositsStream);
+```
+
+`OrElseStreams` gives what `rows.Map(list => list.Select(selector).OrElse()).SwitchS()` gives.
+`MergeStreams` gives what the switch of a `Merge` gives, with each stream mapped to a collection of
+one value and the merge's function a concatenation. A new list links only the streams that came,
+and removes only the streams that left. A stream that stays keeps its link and gets its new
+position. Two items that give the same stream give it one time.
+
+The timing is the switch's: a new list takes effect when its transaction commits, so a row that
+leaves still gives its firing of that transaction and a row that arrives gives none. The selector
+runs for each item of each new list, inside that transaction, so give it the stream the item
+already holds rather than building one there. It also runs for each item each time the result
+links again after it had no listener, and a throw there comes out of the `Listen` call.
+
+`OrElseStreams` takes an `ICell<IReadOnlyList<T>>` and `MergeStreams` an
+`ICell<IReadOnlyCollection<T>>`, so a cell of `List<T>`, `ImmutableList<T>`, or `HashSet<T>` binds
+as it is, with no map. A cell of a struct such as `ImmutableArray<T>` does not, because variance
+does not apply to a value type; map it to the interface first. In F# the functions take a cell of
+any type that implements the interface, struct or not, such as an F# list or a `Set`.
+
 ## Resource lifetime
 
 `Switch` is where FRP graphs start allocating and releasing at runtime. Its own wiring is

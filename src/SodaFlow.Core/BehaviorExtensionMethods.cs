@@ -63,6 +63,69 @@ internal static class BehaviorExtensionMethodsInternal
         return @out.UnsafeAttachListener(l1).UnsafeAttachListener(action.Current);
     }
 
+    // The cell is an ICell, thus a cell of each class of collection binds. The visitor gives the cell
+    // as a cell of its own type, thus the merge needs no map and no copy.
+    internal static Stream<TEvent> OrElseStreamsImpl<TItem, TEvent>(
+        this ICell<IReadOnlyList<TItem>> items,
+        Func<TItem, Stream<TEvent>> selector) =>
+        items.Accept(new OrElseStreamsVisitor<TItem, TEvent>(selector));
+
+    internal static Stream<IReadOnlyCollection<TEvent>> MergeStreamsImpl<TItem, TEvent>(
+        this ICell<IReadOnlyCollection<TItem>> items,
+        Func<TItem, Stream<TEvent>> selector) =>
+        items.Accept(new MergeStreamsVisitor<TItem, TEvent>(selector));
+
+    // The forms for a cell of its own type of collection. F# calls these, because F# does not
+    // convert a cell to a covariant interface. A struct collection binds here also.
+    // ReSharper disable once MemberCanBePrivate.Global - SodaFlow.FSharp calls it, which the inspection does not see.
+    internal static Stream<TEvent> OrElseStreamsImpl<TList, TItem, TEvent>(
+        this Cell<TList> items,
+        Func<TItem, Stream<TEvent>> selector)
+        where TList : IReadOnlyList<TItem> =>
+        TransactionInternal.Apply(
+            code: static (trans, _, state) =>
+                MergedItemStreams<TList, TItem, TEvent, TEvent>.Create(
+                    trans: trans,
+                    items: state.Items,
+                    selector: state.Selector,
+                    gate: static @out => new FirstFiringGate<TEvent>(@out)),
+            state: (Items: items, Selector: selector));
+
+    // ReSharper disable once MemberCanBePrivate.Global - SodaFlow.FSharp calls it, which the inspection does not see.
+    internal static Stream<IReadOnlyCollection<TEvent>> MergeStreamsImpl<TList, TItem, TEvent>(
+        this Cell<TList> items,
+        Func<TItem, Stream<TEvent>> selector)
+        where TList : IReadOnlyCollection<TItem> =>
+        TransactionInternal.Apply(
+            code: static (trans, _, state) =>
+                MergedItemStreams<TList, TItem, TEvent, IReadOnlyCollection<TEvent>>.Create(
+                    trans: trans,
+                    items: state.Items,
+                    selector: state.Selector,
+                    gate: static @out => new AllFiringsGate<TEvent>(@out)),
+            state: (Items: items, Selector: selector));
+
+    private sealed class OrElseStreamsVisitor<TItem, TEvent>(in Func<TItem, Stream<TEvent>> selector)
+        : ICellVisitor<IReadOnlyList<TItem>, Stream<TEvent>>
+    {
+        private readonly Func<TItem, Stream<TEvent>> selector = selector;
+
+        // The implementation is explicit, thus it takes the constraint of the interface as it is.
+        Stream<TEvent> ICellVisitor<IReadOnlyList<TItem>, Stream<TEvent>>.Visit<TList>(Cell<TList> cell) =>
+            cell.OrElseStreamsImpl(this.selector);
+    }
+
+    private sealed class MergeStreamsVisitor<TItem, TEvent>(in Func<TItem, Stream<TEvent>> selector)
+        : ICellVisitor<IReadOnlyCollection<TItem>, Stream<IReadOnlyCollection<TEvent>>>
+    {
+        private readonly Func<TItem, Stream<TEvent>> selector = selector;
+
+        // The implementation is explicit, thus it takes the constraint of the interface as it is.
+        Stream<IReadOnlyCollection<TEvent>>
+            ICellVisitor<IReadOnlyCollection<TItem>, Stream<IReadOnlyCollection<TEvent>>>.Visit<TList>(Cell<TList> cell) =>
+            cell.MergeStreamsImpl(this.selector);
+    }
+
     // The action of the outer link of a switch of streams. It holds the output, the mutable
     // listener that holds the inner link, and the keep-alive set of the switch.
     private sealed class SwitchSAction<T, T2>(

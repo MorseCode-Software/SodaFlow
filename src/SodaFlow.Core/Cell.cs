@@ -107,6 +107,8 @@ public class Cell<T> : Behavior<T>, ICell<T>
     Cell<TBase> ICell<T>.WidenCell<TBase>() =>
         this as Cell<TBase> ?? this.MapImpl(WidenInternal.As<T, TBase>);
 
+    TResult ICell<T>.Accept<TResult>(ICellVisitor<T, TResult> visitor) => visitor.Visit(this);
+
     internal Cell<TResult> LiftImpl<T2, TResult>(
         Cell<T2> b2,
         Func<T, T2, TResult> f) =>

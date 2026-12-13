@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using BenchmarkDotNet.Attributes;
 using BenchmarkDotNet.Jobs;
@@ -8,18 +9,18 @@ using SodaFlow.Collections;
 namespace SodaFlow.Benchmarks;
 
 /// <summary>
-///     What <c>MappedItems.MergeStreams</c> costs against the switch of a merge,
-///     <c>rows.Items.Map(items => items.Select(selector).OrElse()).SwitchS()</c>,
-///     which gives the same values.
+///     What <c>OrElseStreams</c> and <c>MergeStreams</c> cost against the idioms that
+///     give the same values. The idiom of <c>OrElseStreams</c> is the switch of an
+///     <c>OrElse</c>, <c>items.Map(list => list.Select(selector).OrElse()).SwitchS()</c>.
+///     The idiom of <c>MergeStreams</c> maps each stream to a collection of one value,
+///     and is the switch of a <c>Merge</c> with a concatenation.
 /// </summary>
 /// <remarks>
 ///     <para>
 ///         A page of rows sorted by score. Each row has a stream sink of its own.
 ///         The arm <see cref="Arm.None" /> listens to the list of rows and merges
-///         nothing. Thus, the cost of the merge or of the switch is its arm minus
-///         that arm. The table in the section "Events from the rows" of
-///         <c>docs/docs/collections.md</c> gives the allocated bytes of the merge
-///         and of the switch, each minus that arm.
+///         nothing. Thus, the cost of each method or idiom is its arm minus that
+///         arm.
 ///     </para>
 ///     <para>
 ///         The edits are the steady state. The first change of the list after the
@@ -42,11 +43,17 @@ public class MergeStreamsBenchmarks
         /// <summary>A listener of the list of rows, and no merge.</summary>
         None,
 
-        /// <summary>A listener of <c>MergeStreams</c>.</summary>
-        Merge,
+        /// <summary>A listener of <c>OrElseStreams</c>.</summary>
+        OrElseStreams,
 
-        /// <summary>A listener of the switch of a merge.</summary>
-        Switch
+        /// <summary>A listener of the switch of an <c>OrElse</c>.</summary>
+        SwitchOfAnOrElse,
+
+        /// <summary>A listener of <c>MergeStreams</c>.</summary>
+        MergeStreams,
+
+        /// <summary>A listener of the switch of a <c>Merge</c> with a concatenation.</summary>
+        SwitchOfAMerge
     }
 
     // Populated fully in the setup. Built small here, thus the field never has to be nullable.
@@ -60,7 +67,7 @@ public class MergeStreamsBenchmarks
     public int RowCount { get; [UsedImplicitly] set; }
 
     /// <summary>What listens to the rows.</summary>
-    [Params(Arm.None, Arm.Merge, Arm.Switch)]
+    [Params(Arm.None, Arm.OrElseStreams, Arm.SwitchOfAnOrElse, Arm.MergeStreams, Arm.SwitchOfAMerge)]
     public Arm Listening { get; [UsedImplicitly] set; }
 
     /// <summary>Stands the shape up.</summary>
@@ -129,9 +136,16 @@ public class MergeStreamsBenchmarks
 
             this.listener = arm switch
             {
-                Arm.Merge => this.rows.MergeStreams(static row => row.Events).Listen(Ignore),
-                Arm.Switch => this.rows.Items
+                Arm.OrElseStreams => this.rows.Items.OrElseStreams(static row => row.Events).Listen(Ignore),
+                Arm.SwitchOfAnOrElse => this.rows.Items
                     .Map(static items => items.Select(static Stream<int> (row) => row.Events).OrElse())
+                    .SwitchS()
+                    .Listen(Ignore),
+                Arm.MergeStreams => this.rows.Items.MergeStreams(static row => row.Events).Listen(Ignore),
+                Arm.SwitchOfAMerge => this.rows.Items
+                    .Map(static items => items
+                        .Select(static row => row.Events.Map(static IReadOnlyCollection<int> (fired) => [fired]))
+                        .Merge(static IReadOnlyCollection<int> (left, right) => [.. left, .. right]))
                     .SwitchS()
                     .Listen(Ignore),
                 _ => this.rows.Items.Listen(Ignore)

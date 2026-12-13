@@ -522,3 +522,71 @@ let switchC (cell: Cell<'a>) : Cell<'b> =
 [<MethodImpl(MethodImplOptions.NoInlining)>]
 let switchS (cell: Cell<'a>) : Stream<'b> =
     BehaviorExtensionMethodsInternal.SwitchSImpl<'b, 'a> cell
+
+/// <summary>
+///     Merges one stream from each object of the list that a cell holds. Where two or more streams
+///     fire in one transaction, the stream of the object earlier in the list wins.
+/// </summary>
+/// <param name="selector">Gives the stream of one object.</param>
+/// <param name="items">The cell that holds the list. Each type that implements IReadOnlyList binds.</param>
+/// <returns>The first firing of each transaction, from the earliest object that fires.</returns>
+/// <remarks>
+///     <para>
+///         This gives what <c>items |> Cell.map (Seq.map selector >> Stream.orElseAll) |> Cell.switchS</c>
+///         gives, at a lower cost. That switch builds a new merge at each new list, with one link for
+///         each object. Here, a new list links only each stream that is new and removes only each
+///         stream that left. A stream that stays keeps its link.
+///     </para>
+///     <para>
+///         A new list takes effect at the commit of its transaction, as in the switch. Thus, an
+///         object that left gives its firing of that transaction, and an object that came gives
+///         none. Two objects that give the same stream give it one time, at the position of the
+///         first.
+///     </para>
+///     <para>
+///         <c>selector</c> runs for each object of each new collection, in the transaction of that
+///         collection, as the select of a switch does. Thus, give the stream that the object holds,
+///         and do not build a stream in it. A throw fails that transaction, and the merge keeps the
+///         collection from before. The selector also runs for each object each time the merge links
+///         again after it had no listener. A throw there comes out of the call to <c>listen</c>.
+///     </para>
+/// </remarks>
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+let orElseStreams (selector: 'a -> Stream<'b>) (items: Cell<'list>) : Stream<'b> when 'list :> IReadOnlyList<'a> =
+    BehaviorExtensionMethodsInternal.OrElseStreamsImpl<'list, 'a, 'b>(items, Func<_, _> selector)
+
+/// <summary>
+///     Merges one stream from each object of the collection that a cell holds. The output gives
+///     each firing of a transaction, from each object that fires, in one collection.
+/// </summary>
+/// <param name="selector">Gives the stream of one object.</param>
+/// <param name="items">
+///     The cell that holds the collection. Each type that implements IReadOnlyCollection binds.
+/// </param>
+/// <returns>The firings of each transaction in which one or more streams fire.</returns>
+/// <remarks>
+///     <para>
+///         This gives the firings that a switch of a merge gives, at a lower cost. That switch
+///         builds a new merge at each new collection, with one link for each object. Here, a new
+///         collection links only each stream that is new and removes only each stream that left. A
+///         stream that stays keeps its link.
+///     </para>
+///     <para>
+///         A new collection takes effect at the commit of its transaction, as in the switch. Thus,
+///         an object that left gives its firing of that transaction, and an object that came gives
+///         none. Two objects that give the same stream give its firing one time.
+///     </para>
+///     <para>
+///         <c>selector</c> runs for each object of each new collection, in the transaction of that
+///         collection, as the select of a switch does. Thus, give the stream that the object holds,
+///         and do not build a stream in it. A throw fails that transaction, and the merge keeps the
+///         collection from before. The selector also runs for each object each time the merge links
+///         again after it had no listener. A throw there comes out of the call to <c>listen</c>.
+///     </para>
+/// </remarks>
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+let mergeStreams
+    (selector: 'a -> Stream<'b>)
+    (items: Cell<'collection>)
+    : Stream<IReadOnlyCollection<'b>> when 'collection :> IReadOnlyCollection<'a> =
+    BehaviorExtensionMethodsInternal.MergeStreamsImpl<'collection, 'a, 'b>(items, Func<_, _> selector)

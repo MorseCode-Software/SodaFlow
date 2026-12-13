@@ -541,7 +541,7 @@ type ``Collections Tests``() =
         }
 
     [<Test>]
-    member _.``mergeStreams follows the stream of each object and gives what a switch of a merge gives``() =
+    member _.``Cell.orElseStreams on the items of a map follows the stream of each object as a switch of a merge does``() =
         task {
             let edits = sinkS<CollectionEdit<int, ItemIdentity, ItemState>> ()
             let sinks = Dictionary<int, StreamSink<string>>()
@@ -562,7 +562,7 @@ type ``Collections Tests``() =
 
             let merged = ResizeArray<string>()
             let switched = ResizeArray<string>()
-            use _ = mapped |> mergeStreams selector |> listenS merged.Add
+            use _ = mapped.Items |> Cell.orElseStreams selector |> listenS merged.Add
 
             use _ =
                 mapped.Items

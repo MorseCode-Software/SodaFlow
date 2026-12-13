@@ -1,63 +1,48 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 
-namespace SodaFlow.Collections;
+namespace SodaFlow;
 
 /// <summary>
-///     The merge of one stream from each object of a list that a cell holds. See
-///     <see cref="MappedItems{TResult}.MergeStreams{TEvent}" />.
-/// </summary>
-internal static class MergedItemStreams
-{
-    internal static Stream<TEvent> Create<TItem, TEvent>(
-        Cell<IReadOnlyList<TItem>> items,
-        Func<TItem, Stream<TEvent>> selector) =>
-        TransactionInternal.Apply(
-            code: static (trans, _, state) =>
-                MergedItemStreams<TItem, TEvent>.Create(trans: trans, items: state.Items, selector: state.Selector),
-            state: (Items: items, Selector: selector));
-}
-
-/// <summary>
-///     The merge of one stream from each object of a list that a cell holds. It
-///     gives what <c>items.Map(list => list.Select(selector).OrElse()).SwitchS()</c>
-///     gives. A new list keeps the link of each stream that stays in it.
+///     The merge of one stream from each object of a collection that a cell holds.
+///     It gives what the switch of a merge gives. A new collection keeps the link of
+///     each stream that stays in it.
 /// </summary>
 /// <remarks>
 ///     <para>
-///         The switch of a merge builds a new merge at each new list. That is one
-///         link for each object of the list, and the switch then removes each link
-///         of the previous merge. Here, a new list links only each stream that is
-///         new, and removes only each stream that left. A stream that stays keeps
-///         its link and gets its new position. A list that changes a few rows of
-///         many thus costs a few links and not many.
+///         The switch of a merge builds a new merge at each new collection. That is
+///         one link for each object, and the switch then removes each link of the
+///         previous merge. Here, a new collection links only each stream that is new,
+///         and removes only each stream that left. A stream that stays keeps its link
+///         and gets its new position. A collection that changes a few rows of many
+///         thus costs a few links and not many.
 ///     </para>
 ///     <para>
-///         The timing is the timing of the switch. A new list takes effect at the
-///         commit of its transaction. Thus, a stream that left gives its firing of
-///         that transaction, and a stream that came gives none. Where two streams
-///         fire in one transaction, the stream earlier in the list wins, as in an
-///         <c>OrElse</c>. A stream that fires two times in one transaction gives
-///         its first firing. A stream that two objects give is one link, at the
-///         position of the first of them.
+///         The timing is the timing of the switch. A new collection takes effect at
+///         the commit of its transaction. Thus, a stream that left gives its firing
+///         of that transaction, and a stream that came gives none. The gate makes the
+///         output from the firings of the transaction. A stream that two objects give
+///         is one link, at the position of the first of them.
 ///     </para>
 ///     <para>
 ///         The output is a demand node, as the output of the switch is. While no
-///         listener uses it, it can unlink from the list and from each stream. The
+///         listener uses it, it can unlink from the cell and from each stream. The
 ///         next listener links it again, and the selector then runs on each object
-///         of the list. The output holds each link with a weak view, as each
-///         operator does. Thus, a stream of an object does not keep the merge
-///         alive.
+///         of the collection. The output holds each link with a weak view, as each
+///         operator does. Thus, a stream of an object does not keep the merge alive.
 ///     </para>
 /// </remarks>
-/// <typeparam name="TItem">The type of the objects of the list.</typeparam>
+/// <typeparam name="TList">The type of the collections that the cell holds.</typeparam>
+/// <typeparam name="TItem">The type of the objects of the collection.</typeparam>
 /// <typeparam name="TEvent">The type of the values of the streams.</typeparam>
+/// <typeparam name="TOut">The type of the values of the output.</typeparam>
 // ReSharper disable once InheritdocConsiderUsage - The type documents itself.
-internal sealed class MergedItemStreams<TItem, TEvent>
-    : StreamAction<IReadOnlyList<TItem>>, IDemandOwner, ILastAction, IAfterFailure
+internal sealed class MergedItemStreams<TList, TItem, TEvent, TOut>
+    : StreamAction<TList>, IDemandOwner, ILastAction, IAfterFailure
+    where TList : IReadOnlyCollection<TItem>
 {
-    private readonly Gate gate;
-    private readonly Cell<IReadOnlyList<TItem>> items;
+    private readonly MergeGate<TEvent, TOut> gate;
+    private readonly Cell<TList> items;
     private readonly SwitchKeepListenersAlive keepListenersAlive;
     private readonly Func<TItem, Stream<TEvent>> selector;
 
@@ -95,35 +80,41 @@ internal sealed class MergedItemStreams<TItem, TEvent>
     private bool selectionQueued;
 
     private MergedItemStreams(
-        Stream<TEvent> @out,
-        Cell<IReadOnlyList<TItem>> items,
+        MergeGate<TEvent, TOut> gate,
+        Cell<TList> items,
         Func<TItem, Stream<TEvent>> selector,
         SwitchKeepListenersAlive keepListenersAlive)
     {
-        this.gate = new Gate(@out);
+        this.gate = gate;
         this.items = items;
         this.selector = selector;
         this.keepListenersAlive = keepListenersAlive;
     }
 
-    private Stream<TEvent> Out => this.gate.Out;
+    private Stream<TOut> Out => this.gate.Out;
 
     // The shape of SwitchS. The first selection is an entry on the shared rank-zero node, and the
     // link of the list gets a node of its own. Each subsequent list links its new streams in the
     // last phase. See SwitchS.
-    internal static Stream<TEvent> Create(
+    internal static Stream<TOut> Create(
         TransactionInternal trans,
-        Cell<IReadOnlyList<TItem>> items,
-        Func<TItem, Stream<TEvent>> selector)
+        Cell<TList> items,
+        Func<TItem, Stream<TEvent>> selector,
+        Func<Stream<TOut>, MergeGate<TEvent, TOut>> gate)
     {
         SwitchKeepListenersAlive keepListenersAlive = new(items.KeepListenersAlive);
-        Stream<TEvent> @out = new(keepListenersAlive: keepListenersAlive, node: new DemandStreamNode<TEvent>());
-        MergedItemStreams<TItem, TEvent> merge = new(@out: @out, items: items, selector: selector, keepListenersAlive: keepListenersAlive);
+        Stream<TOut> @out = new(keepListenersAlive: keepListenersAlive, node: new DemandStreamNode<TOut>());
+
+        MergedItemStreams<TList, TItem, TEvent, TOut> merge =
+            new(gate: gate(@out), items: items, selector: selector, keepListenersAlive: keepListenersAlive);
 
         trans.Prioritized(new FirstSelection(merge));
 
-        IListenerInternal outer =
-            items.Updates().Listen(target: new Node<TEvent>(), trans: trans, action: merge, suppressEarlierFirings: false);
+        IListenerInternal outer = items.Updates().Listen(
+            target: new Node<TOut>(),
+            trans: trans,
+            action: merge,
+            suppressEarlierFirings: false);
 
         // The link of the list is the first, thus the output node finds this object as its owner.
         return @out.UnsafeAttachListener(outer).UnsafeAttachListener(new LinksListener(merge));
@@ -132,7 +123,7 @@ internal sealed class MergedItemStreams<TItem, TEvent>
     // A new list. The selector runs here, in the drain, thus a throw fails the transaction. This
     // code pins each new stream that is a demand node. Thus, its inputs link again in the drain, and
     // its link in the last phase links no input. See SwitchSAction.Fire.
-    public override void Fire(TransactionInternal trans, IReadOnlyList<TItem> value)
+    public override void Fire(TransactionInternal trans, TList value)
     {
         if (!this.selectionQueued)
         {
@@ -162,7 +153,7 @@ internal sealed class MergedItemStreams<TItem, TEvent>
     {
         try
         {
-            if (this.Out.Node is not DemandStreamNode<TEvent> { IsUnlinked: true })
+            if (this.Out.Node is not DemandStreamNode<TOut> { IsUnlinked: true })
             {
                 this.Apply(trans: trans, streams: this.pending, suppressEarlierFirings: true);
             }
@@ -201,12 +192,12 @@ internal sealed class MergedItemStreams<TItem, TEvent>
     // cell has no value. The merge then stays with no link. See SwitchFailure.SampleOuter.
     void IAfterFailure.AfterFailure(TransactionInternal trans)
     {
-        if (this.Out.Node is DemandStreamNode<TEvent> { IsUnlinked: true })
+        if (this.Out.Node is DemandStreamNode<TOut> { IsUnlinked: true })
         {
             return;
         }
 
-        if (SwitchFailure.SampleOuter(this.items).TryGetValue(out IReadOnlyList<TItem> list))
+        if (SwitchFailure.SampleOuter(this.items).TryGetValue(out TList list))
         {
             this.SelectFrom(trans: trans, list: list);
         }
@@ -400,61 +391,22 @@ internal sealed class MergedItemStreams<TItem, TEvent>
     // The first selection, on the shared rank-zero node. It samples the list when it runs. A
     // failure that comes before it gives the merge to the transaction that the failure opens. An
     // entry of its own allocates less than a delegate with its closure.
-    private sealed class FirstSelection(in MergedItemStreams<TItem, TEvent> owner) : TransactionInternal.Entry
+    private sealed class FirstSelection(in MergedItemStreams<TList, TItem, TEvent, TOut> owner)
+        : TransactionInternal.Entry
     {
-        private readonly MergedItemStreams<TItem, TEvent> owner = owner;
+        private readonly MergedItemStreams<TList, TItem, TEvent, TOut> owner = owner;
 
         public override void Execute(TransactionInternal trans) => this.owner.SelectFromTheList(trans);
 
         public override void Discard(Exception cause) => TransactionInternal.AfterFailureImpl(this.owner);
     }
 
-    /// <summary>
-    ///     The output and the firing that wins the transaction: the first firing of
-    ///     the stream at the lowest position. Thus, it holds one value, whatever the
-    ///     number of streams.
-    /// </summary>
-    // ReSharper disable once InheritdocConsiderUsage - The summary says what this gate keeps, which the base does not.
-    private sealed class Gate(in Stream<TEvent> @out) : OnceGate
-    {
-        internal readonly Stream<TEvent> Out = @out;
-
-        private int position = int.MaxValue;
-        private TEvent? value;
-
-        internal override Node Node => this.Out.Node;
-
-        internal void Fire(TransactionInternal trans, int at, TEvent fired)
-        {
-            if (at < this.position)
-            {
-                this.position = at;
-                this.value = fired;
-            }
-
-            this.Arrived(trans);
-        }
-
-        private protected override void Run(TransactionInternal trans)
-        {
-            // ReSharper disable once NullableWarningSuppressionIsUsed - Run comes only after Fire, which sets the value.
-            TEvent fired = this.value!;
-            this.Discard();
-            this.Out.Send(trans: trans, a: fired);
-        }
-
-        private protected override void Discard()
-        {
-            this.position = int.MaxValue;
-            this.value = default;
-        }
-    }
-
     /// <summary>The link of one stream, at its position in the list.</summary>
     // ReSharper disable once InheritdocConsiderUsage - The summary says what this link is here, which the base does not.
-    private sealed class Input(in Gate gate, in int position, in int generation) : StreamAction<TEvent>
+    private sealed class Input(in MergeGate<TEvent, TOut> gate, in int position, in int generation)
+        : StreamAction<TEvent>
     {
-        private readonly Gate gate = gate;
+        private readonly MergeGate<TEvent, TOut> gate = gate;
 
         /// <summary>The number of the newest list that holds this stream.</summary>
         internal int Generation { get; set; } = generation;
@@ -498,9 +450,9 @@ internal sealed class MergedItemStreams<TItem, TEvent>
     ///     The listener that the output attaches for the links to the streams. The
     ///     output holds it, and thus the merge.
     /// </summary>
-    private sealed class LinksListener(in MergedItemStreams<TItem, TEvent> merge) : IListenerInternal
+    private sealed class LinksListener(in MergedItemStreams<TList, TItem, TEvent, TOut> merge) : IListenerInternal
     {
-        private readonly MergedItemStreams<TItem, TEvent> merge = merge;
+        private readonly MergedItemStreams<TList, TItem, TEvent, TOut> merge = merge;
 
         public void Dispose() => this.merge.links.Unlisten();
 

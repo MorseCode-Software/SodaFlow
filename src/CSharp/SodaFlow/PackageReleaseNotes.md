@@ -10,6 +10,17 @@ costs what a map costs. To the type itself, it gives the same object and costs n
 ArgumentNullException. The loop analyzers read Widen as they read a map: a read of Widen of a placeholder before the loop
 closes is SF1001, and a loop closed with one is SF1002.
 
+New: OrElseStreams and MergeStreams merge one stream from each item of the collection that a cell holds.
+items.OrElseStreams(selector) gives what items.Map(list => list.Select(selector).OrElse()).SwitchS() gives: the first
+firing of each transaction, from the earliest item that fires. items.MergeStreams(selector) gives each firing of the
+transaction in one IReadOnlyCollection, as the switch of a Merge with a concatenation gives. That switch builds a new
+merge at each new collection, with one link per item, and drops each link of the old one. These keep the link of each
+stream that stays and link only the streams that came. Thus, one row that comes, leaves, or moves in a page of a thousand
+rows costs a few links, not a thousand. A new collection takes effect at the commit of its transaction, as in the switch.
+OrElseStreams takes an ICell<IReadOnlyList<T>> and MergeStreams an ICell<IReadOnlyCollection<T>>, so a cell of List<T>,
+ImmutableList<T>, or HashSet<T> binds with no map. A cell of a struct, such as ImmutableArray<T>, does not bind, because
+variance does not apply to a value type.
+
 Changed: code that gives a null argument to one of these calls ran on 6.0.0, and now gets ArgumentNullException at
 the call: Merge with a null function when the two streams never fire in the same transaction, a stream sink with a null
 coalesce and at most one send in each transaction, Transaction.Post with a null onFailure when the action completes, a

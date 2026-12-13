@@ -12,12 +12,12 @@ using TUnit.Core;
 namespace SodaFlow.Collections.Tests;
 
 /// <summary>
-///     Covers <c>MappedItems.MergeStreams</c>: the streams that it follows, the
+///     Covers <c>OrElseStreams</c> on the items of a map: the streams that it follows, the
 ///     stream that wins a transaction, and the transaction in which a new list
 ///     takes effect. It also checks that the merge gives the same results as the
 ///     switch of a merge.
 /// </summary>
-public sealed class MergeStreamsTests
+public sealed class OrElseStreamsTests
 {
     private static ReactiveCollection<int, ItemIdentity, ItemState> Create(
         Stream<CollectionEdit<int, ItemIdentity, ItemState>> edits,
@@ -52,7 +52,7 @@ public sealed class MergeStreamsTests
         using MappedItems<Row> rows = Rows(collection: Create(edits: edits, numbers: [1, 2, 3]), sinks: sinks);
 
         List<string> merged = [];
-        using IListener listener = rows.MergeStreams(static row => row.Events).Listen(merged.Add);
+        using IListener listener = rows.Items.OrElseStreams(static row => row.Events).Listen(merged.Add);
 
         sinks.For(2).Send("two");
         sinks.For(3).Send("three");
@@ -72,7 +72,7 @@ public sealed class MergeStreamsTests
         using MappedItems<Row> rows = Rows(collection: Create(edits: edits, numbers: [1, 2, 3]), sinks: sinks);
 
         List<string> merged = [];
-        using IListener listener = rows.MergeStreams(static row => row.Events).Listen(merged.Add);
+        using IListener listener = rows.Items.OrElseStreams(static row => row.Events).Listen(merged.Add);
 
         edits.Send(TestUtil.Remove(1));
         edits.Send(TestUtil.Add(TestUtil.Item(number: 4, name: "four", score: 40)));
@@ -95,7 +95,7 @@ public sealed class MergeStreamsTests
         using MappedItems<Row> rows = Rows(collection: Create(edits: edits, numbers: [1, 2, 3]), sinks: sinks);
 
         List<string> merged = [];
-        using IListener listener = rows.MergeStreams(static row => row.Events).Listen(merged.Add);
+        using IListener listener = rows.Items.OrElseStreams(static row => row.Events).Listen(merged.Add);
 
         Transaction.RunVoid(() =>
         {
@@ -127,7 +127,7 @@ public sealed class MergeStreamsTests
         using MappedItems<Row> rows = Rows(collection: Create(edits: edits, numbers: [1, 2]), sinks: sinks);
 
         List<string> merged = [];
-        using IListener listener = rows.MergeStreams(static row => row.Events).Listen(merged.Add);
+        using IListener listener = rows.Items.OrElseStreams(static row => row.Events).Listen(merged.Add);
 
         // The row that leaves gives its firing of the transaction, and the row that comes gives none.
         Transaction.RunVoid(() =>
@@ -160,7 +160,7 @@ public sealed class MergeStreamsTests
             Create(edits: edits, numbers: [1, 2, 3]).Map(key => new Row(Key: key, Events: key == 3 ? Stream.CreateSink<string>() : shared));
 
         List<string> merged = [];
-        using IListener listener = rows.MergeStreams(static row => row.Events).Listen(merged.Add);
+        using IListener listener = rows.Items.OrElseStreams(static row => row.Events).Listen(merged.Add);
 
         shared.Send("shared");
 
@@ -188,7 +188,7 @@ public sealed class MergeStreamsTests
         List<string> merged = [];
 
         using IListener listener =
-            rows.MergeStreams(static row =>
+            rows.Items.OrElseStreams(static row =>
                     row.Key == 3 ? throw new InvalidOperationException("no stream") : row.Events)
                 .Listen(merged.Add);
 
@@ -216,7 +216,7 @@ public sealed class MergeStreamsTests
 
         using MappedItems<Row> rows = Rows(collection: Create(edits: edits, numbers: [1, 2]), sinks: sinks);
 
-        Stream<string> merge = rows.MergeStreams(static row => row.Events);
+        Stream<string> merge = rows.Items.OrElseStreams(static row => row.Events);
         List<string> merged = [];
 
         IListener first = merge.Listen(merged.Add);
@@ -249,7 +249,7 @@ public sealed class MergeStreamsTests
         MappedItems<Row> rows = Rows(collection: Create(edits: edits, numbers: [1, 2]), sinks: sinks);
 
         List<string> merged = [];
-        using IListener listener = rows.MergeStreams(static row => row.Events).Listen(merged.Add);
+        using IListener listener = rows.Items.OrElseStreams(static row => row.Events).Listen(merged.Add);
 
         sinks.For(1).Send("one");
         rows.Dispose();
@@ -288,7 +288,7 @@ public sealed class MergeStreamsTests
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static WeakReference MergeAndDrop(MappedItems<Row> rows, Sinks sinks)
     {
-        Stream<string> merge = rows.MergeStreams(static row => row.Events);
+        Stream<string> merge = rows.Items.OrElseStreams(static row => row.Events);
         List<string> merged = [];
 
         merge.Listen(merged.Add).Dispose();
@@ -304,7 +304,35 @@ public sealed class MergeStreamsTests
     [Arguments(1)]
     [Arguments(2)]
     [Arguments(3)]
-    public async Task TheMergeGivesWhatTheSwitchOfAMergeGives(int seed)
+    public async Task TheMergeGivesWhatTheSwitchOfAMergeGives(int seed) =>
+        await CompareWithTheIdiom(
+            seed: seed,
+            merge: static rows => rows.Items.OrElseStreams(static row => row.Events),
+            idiom: TheSwitchOfAMerge);
+
+    // MergeStreams on the same steps. The idiom maps each stream to a collection of one value, and
+    // merges with a concatenation. Thus, the order of a transaction is the order of the rows.
+    [Test]
+    [Arguments(1)]
+    [Arguments(2)]
+    [Arguments(3)]
+    public async Task MergeStreamsGivesWhatTheSwitchOfAMergeWithAConcatenationGives(int seed) =>
+        await CompareWithTheIdiom(
+            seed: seed,
+            merge: static rows => rows.Items.MergeStreams(static row => row.Events).Map(Joined),
+            idiom: static rows => rows.Items
+                .Map(static items => items
+                    .Select(static row => row.Events.Map(static IReadOnlyCollection<string> (value) => [value]))
+                    .Merge(static IReadOnlyCollection<string> (left, right) => [.. left, .. right]))
+                .SwitchS()
+                .Map(Joined));
+
+    private static string Joined(IReadOnlyCollection<string> values) => string.Join(separator: "|", values: values);
+
+    private static async Task CompareWithTheIdiom(
+        int seed,
+        Func<MappedItems<Row>, Stream<string>> merge,
+        Func<MappedItems<Row>, Stream<string>> idiom)
     {
         Random random = new(seed);
 
@@ -319,8 +347,8 @@ public sealed class MergeStreamsTests
 
         List<string> merged = [];
         List<string> switched = [];
-        using IListener mergeListener = rows.MergeStreams(static row => row.Events).Listen(merged.Add);
-        using IListener switchListener = TheSwitchOfAMerge(rows).Listen(switched.Add);
+        using IListener mergeListener = merge(rows).Listen(merged.Add);
+        using IListener switchListener = idiom(rows).Listen(switched.Add);
 
         for (int step = 0; step < 400; step++)
         {
@@ -440,7 +468,7 @@ public sealed class MergeStreamsTests
                 streamOf: key => key == 3 ? deep : sinks.For(key));
 
         List<string> merged = [];
-        using IListener listener = rows.MergeStreams(static stream => stream).Listen(merged.Add);
+        using IListener listener = rows.Items.OrElseStreams(static stream => stream).Listen(merged.Add);
 
         Transaction.RunVoid(() =>
         {
@@ -465,7 +493,7 @@ public sealed class MergeStreamsTests
 
         using MappedItems<Row> rows = Rows(collection: Create(edits: edits, numbers: [1, 2]), sinks: sinks);
 
-        Stream<string> merge = rows.MergeStreams(static row => row.Events);
+        Stream<string> merge = rows.Items.OrElseStreams(static row => row.Events);
         merge.Listen(static _ => { }).Dispose();
         sinks.For(1).Send("one with no listener");
 
@@ -518,7 +546,7 @@ public sealed class MergeStreamsTests
                 streamOf: key => key == 3 ? mapped : sinks.For(key));
 
         List<string> merged = [];
-        using IListener listener = rows.MergeStreams(static stream => stream).Listen(merged.Add);
+        using IListener listener = rows.Items.OrElseStreams(static stream => stream).Listen(merged.Add);
 
         Transaction.RunVoid(() =>
         {
@@ -547,7 +575,7 @@ public sealed class MergeStreamsTests
                 collection: Create(edits: edits, numbers: [1, 2]),
                 streamOf: key => key == 3 ? mapped : sinks.For(key));
 
-        using IListener listener = rows.MergeStreams(static stream => stream).Listen(static _ => { });
+        using IListener listener = rows.Items.OrElseStreams(static stream => stream).Listen(static _ => { });
 
         edits.Send(TestUtil.Add(TestUtil.Item(number: 3, name: "three", score: 30)));
 
@@ -619,7 +647,7 @@ public sealed class MergeStreamsTests
 
         using MappedItems<Row> rows = Rows(collection: Create(edits: edits, numbers: [1, 2, 3]), sinks: sinks);
 
-        Stream<string> merge = rows.MergeStreams(static row => row.Events);
+        Stream<string> merge = rows.Items.OrElseStreams(static row => row.Events);
         merge.Listen(static _ => { }).Dispose();
 
         Transaction.RunVoid(() =>
@@ -654,7 +682,7 @@ public sealed class MergeStreamsTests
                 Transaction.RunVoid(() =>
                 {
                     // ReSharper disable once AccessToDisposedClosure - The body runs in the call, before the disposal.
-                    made.Add(rows.MergeStreams(static row => row.Events).Hold("none"));
+                    made.Add(rows.Items.OrElseStreams(static row => row.Events).Hold("none"));
                     throw new InvalidOperationException("body");
                 }))
             .ThrowsExactly<InvalidOperationException>()
@@ -686,7 +714,7 @@ public sealed class MergeStreamsTests
                 Transaction.RunVoid(() =>
                 {
                     // ReSharper disable once AccessToDisposedClosure - The body runs in the call, before the disposal.
-                    made.Add(rows.MergeStreams(static row => row.Events));
+                    made.Add(rows.Items.OrElseStreams(static row => row.Events));
                     throw new InvalidOperationException("body");
                 }))
             .ThrowsExactly<InvalidOperationException>()
@@ -722,7 +750,7 @@ public sealed class MergeStreamsTests
                 Transaction.RunVoid(() =>
                 {
                     // ReSharper disable once AccessToDisposedClosure - The body runs in the call, before the disposal.
-                    Stream<string> merge = rows.MergeStreams(static row => row.Events);
+                    Stream<string> merge = rows.Items.OrElseStreams(static row => row.Events);
 
                     made.Add(merge);
                     merge.Listen(static _ => { }).Dispose();
@@ -764,7 +792,7 @@ public sealed class MergeStreamsTests
                     Transaction.Post(() =>
                     {
                         // ReSharper disable once AccessToDisposedClosure - The body runs in the call, before the disposal.
-                        made.Add(rows.MergeStreams(static row => row.Events).Hold("none"));
+                        made.Add(rows.Items.OrElseStreams(static row => row.Events).Hold("none"));
                         throw new InvalidOperationException("posted");
                     })))
             .ThrowsExactly<InvalidOperationException>()
@@ -819,7 +847,7 @@ public sealed class MergeStreamsTests
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
         MappedItems<Row> rows = Rows(collection: Create(edits: edits, numbers: [1]), sinks: sinks);
-        Stream<string> merge = rows.MergeStreams(static row => row.Events);
+        Stream<string> merge = rows.Items.OrElseStreams(static row => row.Events);
 
         merge.Listen(static _ => { }).Dispose();
         sinks.For(1).Send("one with no listener");
@@ -836,7 +864,7 @@ public sealed class MergeStreamsTests
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
         MappedItems<Row> rows = Rows(collection: Create(edits: edits, numbers: [1]), sinks: sinks);
-        Stream<string> merge = rows.MergeStreams(static row => row.Events);
+        Stream<string> merge = rows.Items.OrElseStreams(static row => row.Events);
 
         IListener listener = merge.Listen(static _ => { });
         edits.Send(TestUtil.Remove(1));
@@ -856,7 +884,7 @@ public sealed class MergeStreamsTests
         Sinks sinks = new();
         MappedItems<Row> rows = Rows(collection: Create(edits: edits, numbers: [1, 2, 3]), sinks: sinks);
 
-        return (rows.MergeStreams(static row => row.Events).ListenOnceAsync(), sinks.For(3));
+        return (rows.Items.OrElseStreams(static row => row.Events).ListenOnceAsync(), sinks.For(3));
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
@@ -867,7 +895,7 @@ public sealed class MergeStreamsTests
 
         MappedItems<Row> rows = Rows(collection: Create(edits: edits, numbers: [1, 2]), sinks: sinks);
 
-        return rows.MergeStreams(static row => row.Events).ListenOnceAsync();
+        return rows.Items.OrElseStreams(static row => row.Events).ListenOnceAsync();
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
@@ -884,7 +912,7 @@ public sealed class MergeStreamsTests
                 collection: Create(edits: edits, numbers: [1, 2]),
                 streamOf: key => key == 1 ? first : second);
 
-        Task<string> wait = rows.MergeStreams(static stream => stream).ListenOnceAsync();
+        Task<string> wait = rows.Items.OrElseStreams(static stream => stream).ListenOnceAsync();
         edits.Send(TestUtil.Remove(1));
 
         return wait;

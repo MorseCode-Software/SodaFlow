@@ -1,3 +1,15 @@
+6.1.0
+
+Requires SodaFlow.Core 6.1.0, which ships in the same release. orElseStreams and mergeStreams call members that it
+adds.
+
+New: Cell.orElseStreams selector items and Cell.mergeStreams selector items merge one stream from each item of the
+collection that a cell holds. orElseStreams gives the first firing of each transaction, from the earliest item that
+fires, as items |> Cell.map (Seq.map selector >> Stream.orElseAll) |> Cell.switchS does. mergeStreams gives each firing
+of the transaction in one IReadOnlyCollection. Each keeps the link of each stream that stays when the collection
+changes, where the switch links each item again. Each takes, with no map, a cell of any type that implements the
+interface, such as an F# list, a Set, a ResizeArray, or an ImmutableArray.
+
 6.0.0
 
 Requires SodaFlow.Core 6.x, which ships in the same release.

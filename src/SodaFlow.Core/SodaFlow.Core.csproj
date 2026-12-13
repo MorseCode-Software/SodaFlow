@@ -69,7 +69,9 @@
         <Compile Include="LoopedCell.cs"/>
         <Compile Include="LoopedStream.cs"/>
         <Compile Include="Maybe.cs"/>
+        <Compile Include="MergeGate.cs"/>
         <Compile Include="MergeMaybesOutput.cs"/>
+        <Compile Include="MergedItemStreams.cs"/>
         <Compile Include="MergeTwo.cs"/>
         <Compile Include="MergeTwoMaybes.cs"/>
         <Compile Include="MutableListener.cs"/>
