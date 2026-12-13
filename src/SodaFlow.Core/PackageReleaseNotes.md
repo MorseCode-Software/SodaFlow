@@ -10,6 +10,23 @@ allocated about 288 bytes. Accum, and a Calm of a cell sink, keep it too. A cell
 from Map, Filter, OrElse, or Snapshot, is not changed in this way, because its coalesce runs only while something
 listens.
 
+Changed: a large transaction keeps its own queues off the large object heap. A transaction keeps its samples, the
+nodes that it activates, and the actions that it runs at its end in lists. Each list doubled as it grew, and after a
+few thousand entries each new array went on the large object heap. Each list now stops at 2,048 entries, which is 48 KB
+or less, and keeps the entries after that in arrays of 1,024 that it never copies. A transaction with fewer entries
+runs as before, and each transaction runs its actions in the same sequence as before. In an application that builds
+10,000 bound values in one transaction, the large object heap that the build allocates falls from about 3.5 MB to
+0.8 MB, and the build takes about 20% less time. What stays on the large object heap comes from other code.
+
+Changed: when a failed transaction built a SwitchS, SwitchB, or SwitchC, and the late first selection of that switch
+also throws, the caller now gets an AggregateException that holds the exception that failed the transaction first and
+the exception of the selection after it. Before, such a switch did not select at all, and the caller got only the
+exception that failed the transaction. This comes from the fix below.
+
+Fixed: a SwitchS, SwitchB, or SwitchC that a transaction built did not follow its first inner stream or behavior when
+that transaction failed, so a later firing of that stream, or a change of that behavior, never reached it. Now such a
+switch selects from the current value of its outer behavior, and follows that selection from the next transaction.
+
 6.0.0
 
 Upgrading from an earlier major version: https://morsecode-software.github.io/SodaFlow/docs/upgrading.html lists each
