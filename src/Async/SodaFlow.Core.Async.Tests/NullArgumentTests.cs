@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Reflection;
 using System.Threading.Tasks;
+using SodaFlow.Async.Testing;
 using SodaFlow.Tests.Support;
 using TUnit.Assertions;
 using TUnit.Assertions.Extensions;
@@ -55,6 +56,16 @@ public sealed class NullArgumentTests
             return Make(name: nameof(Factory), arguments: arguments);
         }
 
+        if (definition == typeof(AsyncQueuedItem<>))
+        {
+            return Make(name: nameof(Item), arguments: arguments);
+        }
+
+        if (definition == typeof(AsyncConcurrencyStrategy<,>))
+        {
+            return Make(name: nameof(Strategy), arguments: arguments);
+        }
+
         return definition == typeof(AsyncMapStatus<,>) ? Make(name: nameof(Status), arguments: arguments) : null;
     }
 
@@ -65,6 +76,13 @@ public sealed class NullArgumentTests
             .Invoke(obj: null, parameters: []);
 
     private static ResultFactory<TResult> Factory<TResult>() => ResultFactory<TResult>.Instance;
+
+    private static AsyncQueuedItem<TInput> Item<TInput>()
+        where TInput : new() =>
+        AsyncStrategyTesting.CreateItem(new TInput());
+
+    private static AsyncConcurrencyStrategy<TInput, TState> Strategy<TInput, TState>() =>
+        new UnusedStrategy<TInput, TState>();
 
     // The status of a map of a stream that never fires. Thus, the operation never runs.
     private static AsyncMapStatus<TInput, TResult> Status<TInput, TResult>() =>
@@ -79,4 +97,34 @@ public sealed class NullArgumentTests
                 operation: static (_, _, _) => Task.FromResult<MapAsyncResult<TResult>>(null!),
                 strategy: AsyncConcurrencyStrategyFactory.Queue<TInput>(),
                 inputConverter: static v => v);
+
+    // A strategy for the calls of AsyncStrategyTesting. Each call that the check makes has a null
+    // argument, thus it must throw before it calls the strategy. A call that gets here throws a
+    // different exception, and the check then shows that call.
+    private sealed class UnusedStrategy<TInput, TState> : AsyncConcurrencyStrategy<TInput, TState>
+    {
+        protected override TState CreateState() => throw NotCalled();
+
+        protected internal override AsyncStrategyStep<TInput, TState> Admit(
+            TState state,
+            AsyncQueuedItem<TInput> incoming,
+            IReadOnlyList<AsyncTrackedItem<TInput>> tracked) =>
+            throw NotCalled();
+
+        protected internal override AsyncStrategyResult<TInput, TState> OnCompleted(
+            TState state,
+            AsyncQueuedItem<TInput> item,
+            AsyncCompletion completion,
+            IReadOnlyList<AsyncTrackedItem<TInput>> tracked) =>
+            throw NotCalled();
+
+        protected internal override AsyncStrategyStep<TInput, TState> OnCanceled(
+            TState state,
+            IReadOnlyList<AsyncQueuedItem<TInput>> canceled,
+            IReadOnlyList<AsyncTrackedItem<TInput>> tracked) =>
+            throw NotCalled();
+
+        private static InvalidOperationException NotCalled() =>
+            new("The check gives a null argument, thus the strategy must not get the call.");
+    }
 }
