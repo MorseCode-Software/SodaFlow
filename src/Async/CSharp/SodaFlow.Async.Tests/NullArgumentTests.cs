@@ -1,0 +1,88 @@
+using System;
+using System.Collections.Generic;
+using System.Reflection;
+using System.Threading.Tasks;
+using SodaFlow.Tests.Support;
+using TUnit.Assertions;
+using TUnit.Assertions.Extensions;
+using TUnit.Core;
+
+namespace SodaFlow.Async.Tests;
+
+// Each public member of the C# package SodaFlow.Async throws ArgumentNullException at the call
+// for a null reference argument. See NullArguments for the check.
+public sealed class NullArgumentTests
+{
+    [Test]
+    public async Task EachPublicMemberThrowsArgumentNullExceptionForANullArgument()
+    {
+        (int count, List<string> failures) = NullArguments.Check(package: typeof(AsyncStreamExtensions).Assembly, valueFactory: Value);
+
+        await Assert.That(count).IsGreaterThan(0);
+        await Assert.That(string.Join(separator: "\n", values: failures)).IsEmpty();
+    }
+
+    // Before, the call kept the null and did not throw.
+    [Test]
+    public async Task QueuePerGroupWithANullGroupFunctionThrowsAtTheCall()
+    {
+        ArgumentNullException? e =
+            // ReSharper disable once NullableWarningSuppressionIsUsed - Testing for exception on null.
+            await Assert.That(static () => AsyncConcurrencyStrategy.QueuePerGroup<int>().Create<int>(getGroup: null!))
+                .ThrowsExactly<ArgumentNullException>();
+
+        await Assert.That(e?.ParamName).IsEqualTo("getGroup");
+    }
+
+    // The values of the types of this package, which the check cannot make itself.
+    private static object? Value(Type type)
+    {
+        if (!type.IsGenericType)
+        {
+            return null;
+        }
+
+        Type definition = type.GetGenericTypeDefinition();
+        Type[] arguments = type.GetGenericArguments();
+
+        if (definition == typeof(AsyncConcurrencyStrategy.QueuePerGroupHelper<>))
+        {
+            return Helper(arguments[0]);
+        }
+
+        if (definition == typeof(AsyncConcurrencyStrategyBase<>))
+        {
+            return typeof(NullArgumentTests)
+                .GetMethod(name: nameof(QueuePerGroup), bindingAttr: BindingFlags.NonPublic | BindingFlags.Static)
+                ?.MakeGenericMethod(arguments)
+                .Invoke(obj: null, parameters: []);
+        }
+
+        return definition == typeof(AsyncMapStatus<,>)
+            ? typeof(NullArgumentTests)
+                .GetMethod(name: nameof(Status), bindingAttr: BindingFlags.NonPublic | BindingFlags.Static)
+                ?.MakeGenericMethod(arguments)
+                .Invoke(obj: null, parameters: [])
+            : null;
+    }
+
+    private static object? Helper(Type input) =>
+        typeof(AsyncConcurrencyStrategy)
+            .GetMethod(nameof(AsyncConcurrencyStrategy.QueuePerGroup))
+            ?.MakeGenericMethod(input)
+            .Invoke(obj: null, parameters: []);
+
+    private static AsyncConcurrencyStrategyBase<TInput> QueuePerGroup<TInput>() =>
+        AsyncConcurrencyStrategy.QueuePerGroup<TInput>().Create(static _ => 0);
+
+    // The status of a map of a stream that never fires. Thus, the operation never runs.
+    private static AsyncMapStatus<TInput, TResult> Status<TInput, TResult>() =>
+        Stream.Never<TInput>()
+            .MapAsync(
+                results: Stream.CreateSink<TResult>(),
+                errors: Stream.CreateSink<Exception>(),
+                handleException: static _ => { },
+                // ReSharper disable once NullableWarningSuppressionIsUsed - The operation never runs.
+                operation: static (_, _, _) => Task.FromResult<MapAsyncResult<TResult>>(null!),
+                strategy: AsyncConcurrencyStrategy.Parallel());
+}
