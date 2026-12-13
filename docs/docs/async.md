@@ -398,8 +398,11 @@ items and calls the methods directly: `CreateItem` makes an item as an admission
 it a status in a queue, `CreateState` gives the first state, and `Admit`, `OnCompleted`, and
 `OnCanceled` call the strategy and return what it returns. You give each queue yourself, as the
 pipeline would: `Admit` gets the queue without the new item, and `OnCompleted` and `OnCanceled` get
-the queue without the items that ended. This test checks that the strategy above starts the newest
-waiting item when a running one ends:
+the queue without the items that ended. In F#, the `SodaFlow.FSharp.AsyncStrategyTesting` module, in
+the SodaFlow.FSharp.Async package, has the same functions in camel case, curried with the strategy
+first, and takes F# lists for the queues. It adds `running` and `queued`, which give an item the
+Running or the Queued status. This test checks that the strategy above starts the newest waiting
+item when a running one ends:
 
 # [C#](#tab/csharp)
 
@@ -449,39 +452,38 @@ AsyncStrategyResult<Unit, Unit> result =
 
 ```fsharp
 open SodaFlow.Async
-open SodaFlow.Async.Testing
+open SodaFlow.FSharp
+open SodaFlow.FSharp.Async
 
 let strategy = TwoAtATimeNewestFirst()
-let state = AsyncStrategyTesting.CreateState strategy
+let state = AsyncStrategyTesting.createState strategy
 
-let first = AsyncStrategyTesting.CreateItem()
-let second = AsyncStrategyTesting.CreateItem()
-let third = AsyncStrategyTesting.CreateItem()
-let fourth = AsyncStrategyTesting.CreateItem()
+let first = AsyncStrategyTesting.createItem ()
+let second = AsyncStrategyTesting.createItem ()
+let third = AsyncStrategyTesting.createItem ()
+let fourth = AsyncStrategyTesting.createItem ()
 
 // Two run and one waits, so the fourth waits too.
 let step =
-    AsyncStrategyTesting.Admit(
-        strategy,
-        state,
-        fourth,
-        [| AsyncStrategyTesting.Track(first, AsyncItemStatus.Running)
-           AsyncStrategyTesting.Track(second, AsyncItemStatus.Running)
-           AsyncStrategyTesting.Track(third, AsyncItemStatus.Queued) |]
-    )
+    AsyncStrategyTesting.admit
+        strategy
+        state
+        fourth
+        [ AsyncStrategyTesting.running first
+          AsyncStrategyTesting.running second
+          AsyncStrategyTesting.queued third ]
 
 // step.Start is empty.
 
 let result =
-    AsyncStrategyTesting.OnCompleted(
-        strategy,
-        step.State,
-        first,
-        AsyncCompletion.Succeeded(),
-        [| AsyncStrategyTesting.Track(second, AsyncItemStatus.Running)
-           AsyncStrategyTesting.Track(third, AsyncItemStatus.Queued)
-           AsyncStrategyTesting.Track(fourth, AsyncItemStatus.Queued) |]
-    )
+    AsyncStrategyTesting.onCompleted
+        strategy
+        step.State
+        first
+        (AsyncCompletion.Succeeded())
+        [ AsyncStrategyTesting.running second
+          AsyncStrategyTesting.queued third
+          AsyncStrategyTesting.queued fourth ]
 
 // result.Publish is true, and result.Next holds one entry, whose Item is fourth.
 ```
