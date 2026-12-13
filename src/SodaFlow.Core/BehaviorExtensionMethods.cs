@@ -4,7 +4,7 @@ using System.Linq;
 
 namespace SodaFlow;
 
-internal static class BehaviorExtensionMethodsInternal
+internal static partial class BehaviorExtensionMethodsInternal
 {
     internal static Behavior<T> SwitchBImpl<T, T2>(this Behavior<T2> bba)
         where T2 : Behavior<T> =>

@@ -919,6 +919,298 @@ public sealed class MapAsyncImplTests
         l.Dispose();
     }
 
+    // The disposal switches the source to a stream that never fires. Thus, the core removes the
+    // link from the source, and a send of the source does no work in the pipeline. A disposal in a
+    // listener cannot send, and posts the switch. Each path must remove the link.
+    [Test]
+    [Arguments(true, false)]
+    [Arguments(false, false)]
+    [Arguments(true, true)]
+    [Arguments(false, true)]
+    public async Task Dispose_RemovesTheLinkFromTheSource(bool cancelOnDispose, bool inAListener)
+    {
+        StreamSink<string> source = Stream.CreateSink<string>();
+        StreamSink<int> disposals = Stream.CreateSink<int>();
+
+        AsyncMapStatus<string> status =
+            source.MapAsyncImpl(
+                results: Stream.CreateSink<string>(),
+                errors: Stream.CreateSink<Exception>(),
+                handleException: TestUtil.Unexpected,
+                createDeliveryException: TestDeliveryException.Create,
+                createEndNotRecordedException: TestEndNotRecordedException.Create,
+                operation: static (v, factory, _) => Task.FromResult(factory.FromValue(v)),
+                strategy: AsyncConcurrencyStrategyFactory.Parallel("unused"),
+                inputConverter: static v => v,
+                cancelOnDispose: cancelOnDispose);
+
+        await Assert.That(source.Node.GetListenersCopy().Count).IsEqualTo(1);
+
+        if (inAListener)
+        {
+            using (disposals.Listen(_ => status.Dispose()))
+            {
+                disposals.Send(0);
+            }
+        }
+        else
+        {
+            status.Dispose();
+        }
+
+        await Assert.That(source.Node.GetListenersCopy().Count)
+            .IsEqualTo(0)
+            .Because("A disposed pipeline must not stay linked to its source.");
+    }
+
+    // A transaction that fails discards the switch, but the pipeline stays disposed. Thus, the
+    // disposal sends the switch again after that transaction.
+    [Test]
+    [Arguments(true)]
+    [Arguments(false)]
+    public async Task Dispose_InATransactionThatFailsRemovesTheLinkAfterTheTransaction(bool cancelOnDispose)
+    {
+        StreamSink<string> source = Stream.CreateSink<string>();
+
+        AsyncMapStatus<string> status =
+            source.MapAsyncImpl(
+                results: Stream.CreateSink<string>(),
+                errors: Stream.CreateSink<Exception>(),
+                handleException: TestUtil.Unexpected,
+                createDeliveryException: TestDeliveryException.Create,
+                createEndNotRecordedException: TestEndNotRecordedException.Create,
+                operation: static (v, factory, _) => Task.FromResult(factory.FromValue(v)),
+                strategy: AsyncConcurrencyStrategyFactory.Parallel("unused"),
+                inputConverter: static v => v,
+                cancelOnDispose: cancelOnDispose);
+
+        await Assert.That(() =>
+                Transaction.RunVoid(() =>
+                {
+                    status.Dispose();
+
+                    throw new InvalidOperationException("The transaction fails.");
+                }))
+            .Throws<InvalidOperationException>();
+
+        await Assert.That(source.Node.GetListenersCopy().Count).IsEqualTo(0);
+    }
+
+    // A transaction that builds the pipeline and then throws keeps the graph that it built. The
+    // pipeline thus gets a send after that transaction, and its operation starts.
+    [Test]
+    public async Task APipelineThatATransactionThatThrowsBuiltStartsTheOperationOfALaterSend()
+    {
+        StreamSink<string> source = Stream.CreateSink<string>();
+        TaskCompletionSource<string> started = new();
+        List<AsyncMapStatus<string>> made = [];
+
+        await Assert.That(() =>
+                Transaction.RunVoid(() =>
+                {
+                    made.Add(
+                        source.MapAsyncImpl(
+                            results: Stream.CreateSink<string>(),
+                            errors: Stream.CreateSink<Exception>(),
+                            handleException: TestUtil.Unexpected,
+                            createDeliveryException: TestDeliveryException.Create,
+                            createEndNotRecordedException: TestEndNotRecordedException.Create,
+                            operation: (input, _, _) =>
+                            {
+                                started.TrySetResult(input);
+
+                                return new TaskCompletionSource<MapAsyncResult<string>>().Task;
+                            },
+                            strategy: AsyncConcurrencyStrategyFactory.Parallel("unused"),
+                            inputConverter: static v => v,
+                            cancelOnDispose: true));
+
+                    throw new InvalidOperationException("body");
+                }))
+            .ThrowsExactly<InvalidOperationException>()
+            .WithMessage("body");
+
+        using AsyncMapStatus<string> status = made[0];
+        source.Send("after");
+        TestUtil.WaitUntil(() => started.Task.IsCompleted);
+
+        await Assert.That(await started.Task).IsEqualTo("after");
+    }
+
+    // A disposal in a listener cannot send, and posts the switch and the cancel. A listener after it
+    // throws, thus the transaction fails and the core drops the post. The failure action of the post
+    // then sends the disposal after the transaction. A running item gets its cancel only where the
+    // pipeline cancels on a disposal.
+    [Test]
+    [Arguments(true)]
+    [Arguments(false)]
+    public async Task Dispose_InAListenerOfATransactionThatFailsSendsTheDisposalAfterTheTransaction(
+        bool cancelOnDispose)
+    {
+        StreamSink<string> source = Stream.CreateSink<string>();
+        StreamSink<int> disposals = Stream.CreateSink<int>();
+        TaskCompletionSource<CancellationToken> tokenSource = new();
+
+        AsyncMapStatus<string> status =
+            source.MapAsyncImpl(
+                results: Stream.CreateSink<string>(),
+                errors: Stream.CreateSink<Exception>(),
+                handleException: TestUtil.Unexpected,
+                createDeliveryException: TestDeliveryException.Create,
+                createEndNotRecordedException: TestEndNotRecordedException.Create,
+                operation: (_, _, token) =>
+                {
+                    tokenSource.TrySetResult(token);
+
+                    return new TaskCompletionSource<MapAsyncResult<string>>().Task;
+                },
+                strategy: AsyncConcurrencyStrategyFactory.Parallel("unused"),
+                inputConverter: static v => v,
+                cancelOnDispose: cancelOnDispose);
+
+        source.Send("running");
+        TestUtil.WaitUntil(() => tokenSource.Task.IsCompleted);
+        CancellationToken token = await tokenSource.Task;
+
+        // The map gives the second listener a higher rank. Thus, it runs after the disposal.
+        using IListener disposer = disposals.Listen(_ => status.Dispose());
+
+        using IListener thrower =
+            disposals.Map(static v => v)
+                .Listen(static _ => throw new InvalidOperationException("The transaction fails."));
+
+        await Assert.That(() => disposals.Send(0)).Throws<InvalidOperationException>();
+
+        await Assert.That(source.Node.GetListenersCopy().Count).IsEqualTo(0);
+        await Assert.That(token.IsCancellationRequested).IsEqualTo(cancelOnDispose);
+    }
+
+    // The switch removes the link at the commit of the disposal. A send in that transaction, after
+    // the disposal, comes before the commit. The pipeline must give that send no queue, thus Items
+    // and IsRunning get no new value.
+    [Test]
+    public async Task Dispose_ASendInTheTransactionOfTheDisposalChangesNoItems()
+    {
+        StreamSink<string> source = Stream.CreateSink<string>();
+        ControlledOperation<string, string> op = new();
+
+        AsyncMapStatus<string> status =
+            source.MapAsyncImpl(
+                results: Stream.CreateSink<string>(),
+                errors: Stream.CreateSink<Exception>(),
+                handleException: TestUtil.Unexpected,
+                createDeliveryException: TestDeliveryException.Create,
+                createEndNotRecordedException: TestEndNotRecordedException.Create,
+                operation: op.Operation,
+                strategy: AsyncConcurrencyStrategyFactory.Parallel("unused"),
+                inputConverter: static v => v);
+
+        int itemsUpdates = 0;
+        int isRunningUpdates = 0;
+        IListener itemsListener = status.Items.Updates().Listen(_ => itemsUpdates++);
+        IListener isRunningListener = status.IsRunning.Updates().Listen(_ => isRunningUpdates++);
+
+        Transaction.RunVoid(() =>
+        {
+            status.Dispose();
+            source.Send("after-dispose");
+        });
+
+        await Assert.That(itemsUpdates).IsEqualTo(0);
+        await Assert.That(isRunningUpdates).IsEqualTo(0);
+        await Assert.That(op.HasStarted("after-dispose")).IsFalse();
+
+        isRunningListener.Dispose();
+        itemsListener.Dispose();
+    }
+
+    // Execute does not use the source, thus the switch does not stop it. The pipeline cancels the
+    // Task of an Execute call after the disposal, and must give that call no queue.
+    [Test]
+    public async Task Dispose_AnExecuteAfterTheDisposalChangesNoItems()
+    {
+        StreamSink<string> source = Stream.CreateSink<string>();
+
+        AsyncMapStatus<string, string> status =
+            source.MapAsyncImpl(
+                results: Stream.CreateSink<string>(),
+                errors: Stream.CreateSink<Exception>(),
+                handleException: TestUtil.Unexpected,
+                createDeliveryException: TestDeliveryException.Create,
+                createEndNotRecordedException: TestEndNotRecordedException.Create,
+                operation: static (v, factory, _) => Task.FromResult(factory.FromValue(v)),
+                strategy: AsyncConcurrencyStrategyFactory.Parallel("unused"),
+                inputConverter: static v => v);
+
+        int itemsUpdates = 0;
+        IListener itemsListener = status.Items.Updates().Listen(_ => itemsUpdates++);
+
+        status.Dispose();
+        Task<string> task = status.Execute("after-dispose");
+
+        TestUtil.WaitUntil(() => task.IsCompleted);
+        await Assert.That(task.IsCanceled).IsTrue();
+        await Assert.That(itemsUpdates).IsEqualTo(0);
+
+        itemsListener.Dispose();
+    }
+
+#if NET
+    // A send of the source after the disposal does no work in the pipeline. Thus, it allocates as
+    // much as a send of a sink with no listener. The reference assemblies of net472 do not have the
+    // read of the bytes that a thread allocated. Thus, this test is for the newer target only.
+    [Test]
+    public async Task Dispose_ASendAfterTheDisposalAllocatesAsMuchAsASinkWithNoListener()
+    {
+        const int sends = 1000;
+        StreamSink<string> source = Stream.CreateSink<string>();
+        StreamSink<string> alone = Stream.CreateSink<string>();
+
+        AsyncMapStatus<string> status =
+            source.MapAsyncImpl(
+                results: Stream.CreateSink<string>(),
+                errors: Stream.CreateSink<Exception>(),
+                handleException: TestUtil.Unexpected,
+                createDeliveryException: TestDeliveryException.Create,
+                createEndNotRecordedException: TestEndNotRecordedException.Create,
+                operation: static (v, factory, _) => Task.FromResult(factory.FromValue(v)),
+                strategy: AsyncConcurrencyStrategyFactory.Parallel("unused"),
+                inputConverter: static v => v);
+
+        IListener itemsListener = status.Items.Updates().Listen(static _ => { });
+
+        status.Dispose();
+
+        long aloneBytes = BytesOfSends(sink: alone, sends: sends);
+        long disposedBytes = BytesOfSends(sink: source, sends: sends);
+
+        await Assert.That(disposedBytes).IsLessThanOrEqualTo(aloneBytes);
+
+        itemsListener.Dispose();
+        GC.KeepAlive(status);
+
+        return;
+
+        static long BytesOfSends(StreamSink<string> sink, int sends)
+        {
+            // The first sends compile the code, and the measure excludes them.
+            for (int i = 0; i < sends; i++)
+            {
+                sink.Send("x");
+            }
+
+            long before = GC.GetAllocatedBytesForCurrentThread();
+
+            for (int i = 0; i < sends; i++)
+            {
+                sink.Send("x");
+            }
+
+            return GC.GetAllocatedBytesForCurrentThread() - before;
+        }
+    }
+#endif
+
     [Test]
     public async Task Dispose_WithCancelOnDisposeTrue_CancelsInFlightItem()
     {

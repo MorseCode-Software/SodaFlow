@@ -60,6 +60,7 @@
         <Compile Include="KeyedRouterTests.cs"/>
         <Compile Include="KeyedRouterVisitTests.cs"/>
         <Compile Include="PerKeyCellLockOrderTests.cs"/>
+        <Compile Include="PositionSetTests.cs"/>
         <Compile Include="ProjectedCellCacheTests.cs"/>
         <Compile Include="ReactiveCollectionTests.cs"/>
         <Compile Include="SortLevelsTests.cs"/>

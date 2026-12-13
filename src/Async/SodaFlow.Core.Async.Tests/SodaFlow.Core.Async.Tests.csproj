@@ -57,6 +57,7 @@
         <Compile Include="AsyncItemsSnapshotTests.cs"/>
         <Compile Include="AsyncMapPoolTests.cs"/>
         <Compile Include="AsyncQueuedItemTests.cs"/>
+        <Compile Include="AsyncStrategyTestingTests.cs"/>
         <Compile Include="MapAsyncCancellationTests.cs"/>
         <Compile Include="MapAsyncFailedEndTests.cs"/>
         <Compile Include="MapAsyncImplTests.cs"/>
