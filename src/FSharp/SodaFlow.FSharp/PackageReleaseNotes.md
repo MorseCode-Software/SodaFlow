@@ -1,3 +1,14 @@
+6.1.0
+
+Requires SodaFlow.Core 6.1.0, which ships in the same release.
+
+Changed: code that gives a list whose only element is null to Stream.mergeAll or Stream.orElseAll ran on 6.0.0, and
+now gets ArgumentException at the call. On 6.0.0, the result was null. Code that gives a list with a null element to
+Cell.liftAll or Behavior.liftAll, or a longer such list to Stream.mergeAll or Stream.orElseAll, got
+NullReferenceException from inside SodaFlow, and now gets ArgumentException at the call. The aliases, such as liftAllC,
+mergeAllS, and orElseAllS, do the same. The exception names the argument and the index of the null. A list that is a
+sequence and not a collection is still read once.
+
 6.0.0
 
 Requires SodaFlow.Core 6.x, which ships in the same release.

@@ -2912,7 +2912,7 @@ public static class StreamExtensionMethods
     {
         ThrowHelper.ThrowIfNull(argument: streams, paramName: nameof(streams));
 
-        return Elements.CheckEach(items: streams, paramName: nameof(streams)).OrElseImpl<T, Stream<T>>();
+        return streams.OrElseImpl<T, Stream<T>>(paramName: nameof(streams));
     }
 
     /// <summary>
@@ -2948,7 +2948,7 @@ public static class StreamExtensionMethods
         ThrowHelper.ThrowIfNull(argument: streams, paramName: nameof(streams));
         ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
 
-        return Elements.CheckEach(items: streams, paramName: nameof(streams)).MergeImpl(f);
+        return streams.MergeImpl(f: f, paramName: nameof(streams));
     }
 
     /// <summary>

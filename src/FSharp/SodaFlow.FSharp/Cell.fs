@@ -436,11 +436,11 @@ let inline calm (cell: Cell<'a>) =
 
 [<MethodImpl(MethodImplOptions.NoInlining)>]
 let private liftAllCollection f (cells: IReadOnlyCollection<'Cell>) =
-    CellExtensionMethodsInternal.LiftCellsImpl(cells, (Func<_, _> f))
+    CellExtensionMethodsInternal.LiftCellsImpl(cells, (Func<_, _> f), nameof cells)
 
 [<MethodImpl(MethodImplOptions.NoInlining)>]
 let private liftAllSeq f (cells: seq<'Cell>) =
-    CellExtensionMethodsInternal.LiftCellsImpl(cells, (Func<_, _> f))
+    CellExtensionMethodsInternal.LiftCellsImpl(cells, (Func<_, _> f), nameof cells)
 
 /// <summary>
 ///     Combines any number of cells into one whose value is a function of all of theirs.
@@ -448,6 +448,9 @@ let private liftAllSeq f (cells: seq<'Cell>) =
 /// <param name="f">Combines the current values, in the sequence of the cells.</param>
 /// <param name="cells">The cells to put together.</param>
 /// <returns>A cell whose value is the result of <paramref name="f" /> on all the current values.</returns>
+/// <exception cref="T:System.ArgumentException">
+///     <paramref name="cells" /> contains null.
+/// </exception>
 /// <remarks>
 ///     The <c>lift</c> family where the number of inputs is not known until run time. Glitch-free
 ///     in the same manner. At each count of the inputs that change in one transaction, the result

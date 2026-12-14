@@ -1716,19 +1716,25 @@ let once (stream: Stream<_>) = stream.OnceImpl()
 /// </param>
 /// <param name="streams">The streams to merge.</param>
 /// <returns>A stream that fires at each firing of an input, one time or no times in a transaction.</returns>
+/// <exception cref="T:System.ArgumentException">
+///     <paramref name="streams" /> contains null.
+/// </exception>
 [<MethodImpl(MethodImplOptions.NoInlining)>]
 let mergeAll f (streams: seq<_>) =
-    StreamExtensionMethodsInternal.MergeImpl(streams, (Func<_, _, _> f))
+    StreamExtensionMethodsInternal.MergeImpl(streams, (Func<_, _, _> f), nameof streams)
 
 /// <summary>
 ///     Merges any number of streams, preferring the earliest where some fire in one transaction.
 /// </summary>
 /// <param name="streams">The streams to merge, in order of preference.</param>
 /// <returns>A stream that fires at each firing of an input, one time or no times in a transaction.</returns>
+/// <exception cref="T:System.ArgumentException">
+///     <paramref name="streams" /> contains null.
+/// </exception>
 /// <remarks>
 ///     This is <c>mergeAll</c> with a function that keeps the left value. The result drops the values
 ///     from the subsequent streams, and does not defer them.
 /// </remarks>
 [<MethodImpl(MethodImplOptions.NoInlining)>]
 let orElseAll (streams: seq<_>) =
-    StreamExtensionMethodsInternal.OrElseImpl streams
+    StreamExtensionMethodsInternal.OrElseImpl(streams, nameof streams)

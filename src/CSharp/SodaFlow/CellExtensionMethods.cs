@@ -798,7 +798,7 @@ public static class CellExtensionMethods
         ThrowHelper.ThrowIfNull(argument: cells, paramName: nameof(cells));
         ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
 
-        return Elements.CheckEach(items: cells, paramName: nameof(cells)).LiftCellsImpl(f);
+        return cells.LiftCellsImpl(f: f, paramName: nameof(cells));
     }
 
     /// <summary>
@@ -831,9 +831,8 @@ public static class CellExtensionMethods
     {
         ThrowHelper.ThrowIfNull(argument: cells, paramName: nameof(cells));
         ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
-        Elements.ThrowIfAnyNull(items: cells, paramName: nameof(cells));
 
-        return cells.LiftCellsImpl(f);
+        return cells.LiftCellsImpl(f: f, paramName: nameof(cells));
     }
 
     /// <summary>
@@ -859,8 +858,7 @@ public static class CellExtensionMethods
     {
         ThrowHelper.ThrowIfNull(argument: cells, paramName: nameof(cells));
 
-        return Elements.CheckEach(items: cells, paramName: nameof(cells))
-            .LiftCellsImpl<T, Cell<T>, IReadOnlyList<T>>(static v => v);
+        return cells.LiftCellsImpl<T, Cell<T>, IReadOnlyList<T>>(f: static v => v, paramName: nameof(cells));
     }
 
     /// <summary>
@@ -885,8 +883,7 @@ public static class CellExtensionMethods
     public static Cell<IReadOnlyList<T>> Lift<T>(this IReadOnlyCollection<Cell<T>> cells)
     {
         ThrowHelper.ThrowIfNull(argument: cells, paramName: nameof(cells));
-        Elements.ThrowIfAnyNull(items: cells, paramName: nameof(cells));
 
-        return cells.LiftCellsImpl<T, Cell<T>, IReadOnlyList<T>>(static v => v);
+        return cells.LiftCellsImpl<T, Cell<T>, IReadOnlyList<T>>(f: static v => v, paramName: nameof(cells));
     }
 }

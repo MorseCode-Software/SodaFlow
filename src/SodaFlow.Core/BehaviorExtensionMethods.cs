@@ -198,17 +198,31 @@ internal static partial class BehaviorExtensionMethodsInternal
         }
     }
 
+    // Each public caller gives a list from its own caller. Thus, these overloads check the copy for a
+    // null element, and paramName is the name of the argument of the public caller.
     internal static Behavior<TResult> LiftBehaviorsImpl<T, T2, TResult>(
         this IEnumerable<T2> b,
-        Func<IReadOnlyList<T>, TResult> f)
-        where T2 : Behavior<T> =>
-        LiftBehaviorsImpl(inputs: [.. b], f: f);
+        Func<IReadOnlyList<T>, TResult> f,
+        string paramName)
+        where T2 : Behavior<T>
+    {
+        T2[] inputs = [.. b];
+        Elements.ThrowIfAnyNull(items: inputs, paramName: paramName);
+
+        return LiftBehaviorsImpl(inputs: inputs, f: f);
+    }
 
     internal static Behavior<TResult> LiftBehaviorsImpl<T, T2, TResult>(
         this IReadOnlyCollection<T2> b,
-        Func<IReadOnlyList<T>, TResult> f)
-        where T2 : Behavior<T> =>
-        LiftBehaviorsImpl(inputs: [.. b], f: f);
+        Func<IReadOnlyList<T>, TResult> f,
+        string paramName)
+        where T2 : Behavior<T>
+    {
+        T2[] inputs = [.. b];
+        Elements.ThrowIfAnyNull(items: inputs, paramName: paramName);
+
+        return LiftBehaviorsImpl(inputs: inputs, f: f);
+    }
 
     // The array is the lift's own copy. A caller gives it through one of the overloads above,
     // which copy one time. Before, the enumerable overload copied to an array, and this method

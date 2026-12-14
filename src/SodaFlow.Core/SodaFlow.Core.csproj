@@ -56,6 +56,7 @@
         <Compile Include="DependencyCycleException.cs"/>
         <Compile Include="Derivation.cs"/>
         <Compile Include="DerivedReads.cs"/>
+        <Compile Include="Elements.cs"/>
         <Compile Include="EntryPriorityQueue.cs"/>
         <Compile Include="GenerationalRegistry.cs"/>
         <Compile Include="IAfterFailure.cs"/>

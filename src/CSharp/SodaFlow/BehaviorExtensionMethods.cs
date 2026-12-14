@@ -628,7 +628,7 @@ public static class BehaviorExtensionMethods
         ThrowHelper.ThrowIfNull(argument: behaviors, paramName: nameof(behaviors));
         ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
 
-        return Elements.CheckEach(items: behaviors, paramName: nameof(behaviors)).LiftBehaviorsImpl(f);
+        return behaviors.LiftBehaviorsImpl(f: f, paramName: nameof(behaviors));
     }
 
     /// <summary>
@@ -662,9 +662,8 @@ public static class BehaviorExtensionMethods
     {
         ThrowHelper.ThrowIfNull(argument: behaviors, paramName: nameof(behaviors));
         ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
-        Elements.ThrowIfAnyNull(items: behaviors, paramName: nameof(behaviors));
 
-        return behaviors.LiftBehaviorsImpl(f);
+        return behaviors.LiftBehaviorsImpl(f: f, paramName: nameof(behaviors));
     }
 
     /// <summary>
@@ -690,8 +689,9 @@ public static class BehaviorExtensionMethods
     {
         ThrowHelper.ThrowIfNull(argument: behaviors, paramName: nameof(behaviors));
 
-        return Elements.CheckEach(items: behaviors, paramName: nameof(behaviors))
-            .LiftBehaviorsImpl<T, Behavior<T>, IReadOnlyList<T>>(static v => v);
+        return behaviors.LiftBehaviorsImpl<T, Behavior<T>, IReadOnlyList<T>>(
+            f: static v => v,
+            paramName: nameof(behaviors));
     }
 
     /// <summary>
@@ -716,8 +716,9 @@ public static class BehaviorExtensionMethods
     public static Behavior<IReadOnlyList<T>> Lift<T>(this IReadOnlyCollection<Behavior<T>> behaviors)
     {
         ThrowHelper.ThrowIfNull(argument: behaviors, paramName: nameof(behaviors));
-        Elements.ThrowIfAnyNull(items: behaviors, paramName: nameof(behaviors));
 
-        return behaviors.LiftBehaviorsImpl<T, Behavior<T>, IReadOnlyList<T>>(static v => v);
+        return behaviors.LiftBehaviorsImpl<T, Behavior<T>, IReadOnlyList<T>>(
+            f: static v => v,
+            paramName: nameof(behaviors));
     }
 }

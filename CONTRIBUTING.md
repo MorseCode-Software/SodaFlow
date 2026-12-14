@@ -204,9 +204,12 @@ null can be a correct value of it. `NullArgumentTests`, in the test project of e
 member with each such argument null in turn. The test projects share that check in `src/TestNullArguments.cs`.
 
 A list argument whose elements are cells, streams, behaviors, or listeners is also checked for a null element, with
-`Elements` in `SodaFlow`. The member then throws an `ArgumentException` that names the argument and the index. A
-sequence is checked while the operation in Core makes its copy at the call, so the member still reads the sequence only
-once and makes no second copy. `NullElementTests` covers each such member.
+`Elements` in `SodaFlow.Core`. The member then throws an `ArgumentException` that names the argument and the index. The
+operation in Core copies the list at the call and checks the copy, so the member still reads a sequence only once and
+makes no second copy. Each `Impl` method in Core that takes such a list from a public member takes a `paramName` for the
+check. `MergeImpl` also has an overload without one, which does not check. Only SodaFlow calls it, with lists that it
+makes itself. `NullElementTests` covers each such C# member, and the F# tests cover `liftAll`, `mergeAll`, and
+`orElseAll`.
 
 ### Versions and tags
 

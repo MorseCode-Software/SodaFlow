@@ -1,6 +1,6 @@
 6.1.0
 
-Requires SodaFlow.Core 6.x and SodaFlow.Functional 4.x, which ship in the same release.
+Requires SodaFlow.Core 6.1.0 and SodaFlow.Functional 4.x, which ship in the same release.
 
 Changed: code that gives a null argument to one of these calls ran on 6.0.0, and now gets ArgumentNullException at
 the call: Merge with a null function when the two streams never fire in the same transaction, a stream sink with a null

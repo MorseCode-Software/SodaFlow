@@ -49,7 +49,8 @@ public static class Listener
 
         // The composite gets a copy. Thus, a change to the list after the call does not change the
         // composite, and a null cannot enter after the check.
-        IListener[] copy = [.. Elements.CheckEach(items: listeners, paramName: nameof(listeners))];
+        IListener[] copy = [.. listeners];
+        Elements.ThrowIfAnyNull(items: copy, paramName: nameof(listeners));
 
         return ListenerInternal.CreateCompositeImpl(copy);
     }
