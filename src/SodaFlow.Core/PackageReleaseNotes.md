@@ -43,7 +43,9 @@ Fixed: when two SwitchS selections happened in one transaction and the second th
 first switch kept its new stream, though the transaction failed and its outer behavior kept the old one. The switch
 then followed a stream that nothing selected. Two switches that selected each other's output kept a link each, so each
 gave values from the other. Now each selection of a transaction that fails is undone, and each switch follows the
-stream of its outer behavior.
+stream of its outer behavior. A SwitchS selection whose link threw also kept the stream that it selected connected to
+its inputs, so that stream ran its functions with nothing listening. Now that stream disconnects as any stream with no
+listener does.
 
 6.0.0
 
