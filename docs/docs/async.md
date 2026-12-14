@@ -390,6 +390,113 @@ In F#, a strategy with no state of its own inherits `AsyncConcurrencyStrategy()`
 `override _.CreateState() = ()` does not compile (FS0017), because F# cannot tell an override with
 no parameter from one that takes `unit`.
 
+### Testing a strategy
+
+A pipeline makes the items a strategy reads and calls its methods, and a test does not need one.
+`AsyncStrategyTesting`, in the `SodaFlow.Async.Testing` namespace of SodaFlow.Async.Core, makes the
+items and calls the methods directly: `CreateItem` makes an item as an admission does, `Track` gives
+it a status in a queue, `CreateState` gives the first state, and `Admit`, `OnCompleted`, and
+`OnCanceled` call the strategy and return what it returns. You give each queue yourself, as the
+pipeline would: `Admit` gets the queue without the new item, and `OnCompleted` and `OnCanceled` get
+the queue without the items that ended. In F#, the `SodaFlow.FSharp.AsyncStrategyTesting` module, in
+the SodaFlow.FSharp.Async package, has the same functions in camel case, curried with the strategy
+first, and takes F# lists for the queues. It adds `running` and `queued`, which give an item the
+Running or the Queued status. This test checks that the strategy above starts the newest waiting
+item when a running one ends:
+
+# [C#](#tab/csharp)
+
+```csharp
+using SodaFlow.Async;
+using SodaFlow.Async.Testing;
+using SodaFlow.Functional;
+
+TwoAtATimeNewestFirst strategy = new();
+Unit state = AsyncStrategyTesting.CreateState(strategy);
+
+AsyncQueuedItem<Unit> first = AsyncStrategyTesting.CreateItem(Unit.Value);
+AsyncQueuedItem<Unit> second = AsyncStrategyTesting.CreateItem(Unit.Value);
+AsyncQueuedItem<Unit> third = AsyncStrategyTesting.CreateItem(Unit.Value);
+AsyncQueuedItem<Unit> fourth = AsyncStrategyTesting.CreateItem(Unit.Value);
+
+// Two run and one waits, so the fourth waits too.
+AsyncStrategyStep<Unit, Unit> step =
+    AsyncStrategyTesting.Admit(
+        strategy,
+        state,
+        fourth,
+        [
+            AsyncStrategyTesting.Track(first, AsyncItemStatus.Running),
+            AsyncStrategyTesting.Track(second, AsyncItemStatus.Running),
+            AsyncStrategyTesting.Track(third, AsyncItemStatus.Queued),
+        ]);
+
+// step.Start is empty.
+
+AsyncStrategyResult<Unit, Unit> result =
+    AsyncStrategyTesting.OnCompleted(
+        strategy,
+        step.State,
+        first,
+        AsyncCompletion.Succeeded(),
+        [
+            AsyncStrategyTesting.Track(second, AsyncItemStatus.Running),
+            AsyncStrategyTesting.Track(third, AsyncItemStatus.Queued),
+            AsyncStrategyTesting.Track(fourth, AsyncItemStatus.Queued),
+        ]);
+
+// result.Publish is true, and result.Next holds one entry, whose Item is fourth.
+```
+
+# [F#](#tab/fsharp)
+
+```fsharp
+open SodaFlow.Async
+open SodaFlow.FSharp
+open SodaFlow.FSharp.Async
+
+let strategy = TwoAtATimeNewestFirst()
+let state = AsyncStrategyTesting.createState strategy
+
+let first = AsyncStrategyTesting.createItem ()
+let second = AsyncStrategyTesting.createItem ()
+let third = AsyncStrategyTesting.createItem ()
+let fourth = AsyncStrategyTesting.createItem ()
+
+// Two run and one waits, so the fourth waits too.
+let step =
+    AsyncStrategyTesting.admit
+        strategy
+        state
+        fourth
+        [ AsyncStrategyTesting.running first
+          AsyncStrategyTesting.running second
+          AsyncStrategyTesting.queued third ]
+
+// step.Start is empty.
+
+let result =
+    AsyncStrategyTesting.onCompleted
+        strategy
+        step.State
+        first
+        (AsyncCompletion.Succeeded())
+        [ AsyncStrategyTesting.running second
+          AsyncStrategyTesting.queued third
+          AsyncStrategyTesting.queued fourth ]
+
+// result.Publish is true, and result.Next holds one entry, whose Item is fourth.
+```
+
+---
+
+The helpers open no transaction, so outside one, `Cancel()` on one of these items takes effect at
+once: `IsCancelRequested` reads true right after the call, and nothing else happens, because no
+pipeline holds the item. A strategy that cancels an item it replaces, as `SwitchLatest` does, can be checked
+that way. What the helpers cannot show is how a strategy behaves with the rest of a pipeline: when
+a listener throws, when a cancellation lands between two calls, or what reaches `results`. Test
+those with a pipeline.
+
 ## Cancellation and status
 
 `MapAsync` takes two optional cancellation streams: `cancelAll`, where any firing cancels
@@ -426,15 +533,16 @@ The returned status is itself reactive, which makes progress reporting straightf
 is a `Cell<bool>`, and `Items` is a `Cell<AsyncItemsSnapshot<TInput>>` describing what is queued and
 running. A snapshot is an `IReadOnlyList<AsyncItem<TInput>>` wherever you need one, and a `foreach`
 over the snapshot type itself allocates nothing. Bind them directly to your UI. Disposing the status
-tears the pipeline down. With `cancelOnDispose`, that cancels what is in flight even when you
-dispose inside a transaction, and even if that transaction then fails: a disposal is not undone.
-Disposing from a listener callback is fine too; the cancel then happens straight after the
-transaction, before any other thread gets a turn, so another thread that finishes a running item
-cannot start a queued one after the disposal. Only when that transaction fails can another thread
-get in first. The tokens follow the same two steps as above, so the code that a disposal's
-cancellation runs is never inside your listener callback, and a callback on a token that throws does
-not make `Dispose` throw: the other items are still canceled, and the exception goes to
-`handleException`.
+tears the pipeline down and unlinks it from the source stream, so a later send of the source does no
+work in the pipeline and leaves `Items` and `IsRunning` as they are. With `cancelOnDispose`,
+disposing also cancels what is in flight even when you dispose inside a transaction, and even if
+that transaction then fails: a disposal is not undone. Disposing from a listener callback is fine
+too; the cancel then happens straight after the transaction, before any other thread gets a turn, so
+another thread that finishes a running item cannot start a queued one after the disposal. Only when
+that transaction fails can another thread get in first. The tokens follow the same two steps as
+above, so the code that a disposal's cancellation runs is never inside your listener callback, and a
+callback on a token that throws does not make `Dispose` throw: the other items are still canceled,
+and the exception goes to `handleException`.
 
 How much of the status you hold is your choice, and you make it by how many type parameters you
 keep. The declared return type is `AsyncMapStatus<TInput, TResult>`, which carries everything;

@@ -52,11 +52,13 @@
     <ItemGroup>
         <Compile Include="..\..\TestPolyfills.cs" Link="TestPolyfills.cs"/>
         <Compile Include="..\..\TestParallelism.cs" Link="TestParallelism.cs"/>
+        <Compile Include="..\..\TestPinsReleased.cs" Link="TestPinsReleased.cs"/>
         <Compile Include="..\..\TestUnobservedTaskExceptions.cs" Link="TestUnobservedTaskExceptions.cs"/>
         <Compile Include="AsyncConcurrencyStrategyFactoryTests.cs"/>
         <Compile Include="AsyncItemsSnapshotTests.cs"/>
         <Compile Include="AsyncMapPoolTests.cs"/>
         <Compile Include="AsyncQueuedItemTests.cs"/>
+        <Compile Include="AsyncStrategyTestingTests.cs"/>
         <Compile Include="MapAsyncCancellationTests.cs"/>
         <Compile Include="MapAsyncFailedEndTests.cs"/>
         <Compile Include="MapAsyncImplTests.cs"/>

@@ -228,6 +228,7 @@ internal static class OperatorTable
             "AsBehavior",
             "AsStream",
             "AsStreamSink",
+            "Widen",
             "SwitchC",
             "SwitchB",
             "SwitchS",
@@ -286,6 +287,12 @@ internal static class OperatorTable
         ImmutableHashSet.Create(
             // A stream with no inputs.
             "Never",
+            // The merge of one stream from each object of the collection that a cell holds. The
+            // result is a stream, which has the state of the cell. The selector runs after the block:
+            // at rank zero of the transaction of the call, and at each new collection of the cell.
+            // Thus, it is in FunctionsAfterTheCall also.
+            "MergeStreams",
+            "OrElseStreams",
             // The cells and streams of a reactive collection. Their input is the collection, which is
             // not a placeholder.
             "FromAdds",
@@ -461,6 +468,15 @@ internal static class OperatorTable
             "Publish",
             "StrategyToken",
             "Succeeded",
+            // The helpers of a test of a custom strategy, in AsyncStrategyTesting. Each makes an item
+            // or an entry of a queue, or calls one method of the strategy with no pipeline. None
+            // opens a transaction or reads a cell.
+            "Admit",
+            "CreateItem",
+            "CreateState",
+            "OnCanceled",
+            "OnCompleted",
+            "Track",
             // The constructors of the library, each with the name of its type. Each keeps what it
             // gets, or makes an object of the library from it. The constructor of a timer system
             // also calls Start and Now of its implementation, and the walk follows those calls. The
@@ -565,7 +581,9 @@ internal static class OperatorTable
             "Map",
             "MapAsync",
             "Merge",
+            "MergeStreams",
             "OnStart",
+            "OrElseStreams",
             "Post",
             "SetTimer",
             "Snapshot",
@@ -777,9 +795,9 @@ internal static class OperatorTable
             "Map" or "Choose" when stream => OperatorRule.MapStream,
             "Map" => OperatorRule.MapValue,
             "Lift" when lazy => OperatorRule.LiftLazy,
-            "Calm" when stream => OperatorRule.StreamFromReceiver,
+            "Calm" or "Widen" when stream => OperatorRule.StreamFromReceiver,
             "Lift" => OperatorRule.LiftValue,
-            "Calm" or "AsCell" or "AsBehavior" or "AsStream" => OperatorRule.SameValues,
+            "Calm" or "AsCell" or "AsBehavior" or "AsStream" or "Widen" => OperatorRule.SameValues,
             "AsStreamSink" => OperatorRule.Receiver,
             "Apply" => OperatorRule.Combine,
             "SwitchC" or "SwitchB" => OperatorRule.SwitchValue,

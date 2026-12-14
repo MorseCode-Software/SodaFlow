@@ -10,6 +10,15 @@ replacement, and its total stays wrong, also after later changes of that key. A 
 in Removed, for a replacement or for a key that moves through a window. NewStates then has that key, and a fold must not
 count its removal. FoldByIdentity already read the flag. A fold written outside this package could not.
 
+Changed: an edit that changes many keys in one transaction allocates less. In 3.0.0, the root kept a set of each key
+that an edit updated, to find two updates of one key in two spellings under the comparer of the collection. It now
+finds them with the states that the edit already holds, and keeps a set only for a key that the same edit adds and
+then updates. A filter that rebuilds its view after many changes kept a list of each key that failed, which grew to
+the size of its upstream when no key passed. It now keeps a list of at most 8,192 failed keys and only the positions of
+the others, as a short list or as one bit for each key, and gives an empty view at once when no key passes. In the
+Accounts sample, a drain of 25,335 accounts out of 100,000 allocated 15.3 MB, against 12.1 MB on 2.0.0. It now
+allocates 12.2 MB, 1.3 percent more than 2.0.0.
+
 3.0.0
 
 Requires SodaFlow.Core 6.x, which ships in the same release.

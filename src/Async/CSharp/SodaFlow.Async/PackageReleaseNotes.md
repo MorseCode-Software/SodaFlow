@@ -1,9 +1,20 @@
-6.0.1
+6.1.0
 
-Requires SodaFlow.Async.Core 6.x, SodaFlow 6.x, and SodaFlow.Functional 4.x.
+Requires SodaFlow.Async.Core 6.1.0 or later, SodaFlow 6.x, and SodaFlow.Functional 4.x.
+
+Changed: code that gives a null inputConverter to the MapAsync overload that takes one, or a null getGroup to
+AsyncConcurrencyStrategy.QueuePerGroup<TInput>().Create, ran on 6.0.0 while no input came, and now gets
+ArgumentNullException at the call. On 6.0.0, each failed at the first input. Each public member now throws
+ArgumentNullException at the call when a reference argument that must not be null is null, and the exception names that
+argument. The other members did this already. This covers the members of SodaFlow.Async. The members of
+SodaFlow.Async.Core, such as AsyncCompletion, are not covered yet. Code that gives no null argument runs as before.
 
 Changed: AsyncConcurrencyStrategy.QueuePerGroupHelper<TInput> is sealed. Its constructor is private, so no code could
 derive from it, and no code has to change.
+
+Changed: the package requires SodaFlow.Async.Core 6.1.0 or later, which adds AsyncStrategyTesting. With it, a test calls
+the methods of a custom strategy without a pipeline. The section "Testing a strategy" in the documentation of MapAsync
+shows a test. No code has to change.
 
 6.0.0
 

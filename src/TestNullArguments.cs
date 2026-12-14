@@ -477,7 +477,8 @@ internal static class NullArguments
             Type argument = type.GetGenericArguments()[0];
             object? argumentDefault = argument.IsValueType ? Activator.CreateInstance(argument) : null;
 
-            if (definition == typeof(Cell<>) || definition == typeof(CellSink<>))
+            // A cell sink is also the value for the covariant interface of a cell.
+            if (definition == typeof(Cell<>) || definition == typeof(CellSink<>) || definition == typeof(ICell<>))
             {
                 return Invoke(type: typeof(Cell), name: nameof(Cell.CreateSink), typeArgument: argument, argumentDefault);
             }
