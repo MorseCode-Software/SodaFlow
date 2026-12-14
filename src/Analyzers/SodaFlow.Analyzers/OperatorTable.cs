@@ -287,6 +287,12 @@ internal static class OperatorTable
         ImmutableHashSet.Create(
             // A stream with no inputs.
             "Never",
+            // The merge of one stream from each object of the collection that a cell holds. The
+            // result is a stream, which has the state of the cell. The selector runs after the block:
+            // at rank zero of the transaction of the call, and at each new collection of the cell.
+            // Thus, it is in FunctionsAfterTheCall also.
+            "MergeStreams",
+            "OrElseStreams",
             // The cells and streams of a reactive collection. Their input is the collection, which is
             // not a placeholder.
             "FromAdds",
@@ -570,7 +576,9 @@ internal static class OperatorTable
             "Map",
             "MapAsync",
             "Merge",
+            "MergeStreams",
             "OnStart",
+            "OrElseStreams",
             "Post",
             "SetTimer",
             "Snapshot",

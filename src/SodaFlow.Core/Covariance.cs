@@ -36,6 +36,23 @@ public interface ICell<out T> : IBehavior<T>
 {
     // Gives this cell as a cell of TBase. See IBehavior<T>.
     internal Cell<TBase> WidenCell<TBase>();
+
+    // Gives this cell to the visitor as a cell of its own type. Thus, an operator that takes an
+    // ICell<T> uses the cell with no map and no copy.
+    internal TResult Accept<TResult>(ICellVisitor<T, TResult> visitor);
+}
+
+/// <summary>
+///     An operation on a cell, generic over the type of the values of that cell.
+///     <see cref="ICell{T}" /> gives the cell as a <see cref="Cell{T}" /> of its own
+///     type. Thus, the operation needs no map to <typeparamref name="T" />.
+/// </summary>
+/// <typeparam name="T">The type that the values of the cell have.</typeparam>
+/// <typeparam name="TResult">The type of the result of the operation.</typeparam>
+internal interface ICellVisitor<in T, out TResult>
+{
+    TResult Visit<TActual>(Cell<TActual> cell)
+        where TActual : T;
 }
 
 /// <summary>

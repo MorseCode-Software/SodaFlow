@@ -10,6 +10,22 @@ costs what a map costs. To the type itself, it gives the same object and costs n
 ArgumentNullException. The loop analyzers read Widen as they read a map: a read of Widen of a placeholder before the loop
 closes is SF1001, and a loop closed with one is SF1002.
 
+New: OrElseStreams and MergeStreams merge one stream from each item of the collection that a cell holds.
+items.OrElseStreams(selector) gives what items.Map(list => list.Select(selector).OrElse()).SwitchS() gives: the first
+firing of each transaction, from the earliest item that fires. items.MergeStreams(selector) gives each firing of the
+transaction in one IReadOnlyCollection, as the switch of a Merge with a concatenation gives. That switch builds a new
+merge at each new collection, with one link per item, and drops each link of the old one. These keep the link of each
+stream that stays and link only the streams that came. Thus, one row that comes, leaves, or moves in a page of a
+thousand rows costs a few links, not a thousand. On .NET 10 at a thousand rows, a row that leaves or arrives allocates
+8.0 KB with either method. The switch of an OrElse allocates 295 KB, and the switch of a Merge 622 KB. The build of
+OrElseStreams allocates 308 KB, about a tenth more than its idiom, and the build of MergeStreams half of what its idiom
+allocates. On .NET Framework 4.7.2, the build allocates 432 KB, 55 percent more than the switch of an OrElse.
+docs/switch.md has the figures. A new collection takes effect at the commit of its transaction, as in the switch. The
+collection that MergeStreams sends is read-only, and is not an array, because each listener gets the same one.
+OrElseStreams takes an ICell<IReadOnlyList<T>> and MergeStreams an ICell<IReadOnlyCollection<T>>, so a cell of List<T>,
+ImmutableList<T>, or HashSet<T> binds with no map. A cell of a struct, such as ImmutableArray<T>, does not bind, because
+variance does not apply to a value type.
+
 Changed: code that gives a null argument to one of these calls ran on 6.0.0, and now gets ArgumentNullException at
 the call: Merge with a null function when the two streams never fire in the same transaction, a stream sink with a null
 coalesce and at most one send in each transaction, Transaction.Post with a null onFailure when the action completes, a
