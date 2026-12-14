@@ -1,5 +1,10 @@
 6.1.0
 
+New: IBehavior<T>, ICell<T>, and IStream<T>, covariant interfaces that Behavior<T>, Cell<T>, and Stream<T> implement. A
+cell of values of a reference type is also an ICell of each base type of that type. Code outside SodaFlow cannot
+implement them. The Widen operation of SodaFlow takes them, so it needs only the base type as a type argument, and the
+compiler checks it.
+
 Changed: Operational.Updates of a cell now gives the coalesced updates that the cell keeps, where each call built a new
 coalesce of the updates of the behavior. The two fire the same values in the same transactions, so a listener sees no
 difference. Each call after the first on one cell allocates nothing, where each call allocated about 530 bytes on .NET
@@ -26,6 +31,13 @@ exception that failed the transaction. This comes from the fix below.
 Fixed: a SwitchS, SwitchB, or SwitchC that a transaction built did not follow its first inner stream or behavior when
 that transaction failed, so a later firing of that stream, or a change of that behavior, never reached it. Now such a
 switch selects from the current value of its outer behavior, and follows that selection from the next transaction.
+
+Fixed: a link that throws DependencyCycleException stayed in the graph, so the cycle it would make was live. A switch
+that selected a stream or a cell from its own output, or a loop that read itself with no hold, threw as it must, but one
+later send then went around the cycle and gave thousands of values. The rank walk also raised the nodes on the path of
+the cycle before it threw, and they kept those ranks, so a node beside the cycle could run before a node it listens to:
+a merge then fired two times in one transaction. Now a link that throws leaves no link and puts back each rank that it
+raised, and the graph works as if the link did not occur.
 
 6.0.0
 

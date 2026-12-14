@@ -76,14 +76,21 @@ internal abstract class Node
     // A small lock. It stops more than one thread from changing the listeners and the nodes.
     protected static readonly object ListenersLock = new();
 
-    // The largest stack that a walk gives back to walkFrames. A chain of this depth or less then
-    // allocates nothing for the stack of the walk. One deeper chain does not keep a large array for
-    // the life of the process.
+    // The largest stack that a walk gives back to walkFrames, and the largest array that it gives
+    // back to raisedRanks. A chain of this depth or less then allocates nothing for the stack of
+    // the walk. A cascade that increases the rank of this number of nodes or less allocates nothing
+    // for their ranks. One larger walk does not keep a large array for the life of the process.
     private const int MaxWalkFramesToKeep = 1024;
 
     // The stack of the walk in EnsureDescendantsBiggerThan. Only code that holds ListenersLock
     // walks, thus one array serves each walk, and no two walks use it at the same time.
     private static Frame[] walkFrames = [];
+
+    // The nodes whose rank a walk increased, each with its rank before the walk. A cycle puts each
+    // rank back. Only code that holds ListenersLock walks, thus one array serves each walk, as
+    // walkFrames does. Each walk clears the entries that it used, and keeps the array only up to
+    // MaxWalkFramesToKeep.
+    private static RankBefore[] raisedRanks = [];
 
     // SodaFlow allocates this on first use. Each stream owns a node, but a node needs this
     // only after SodaFlow queues work against it. The last node of a chain has no such
@@ -145,6 +152,7 @@ internal abstract class Node
             return;
         }
 
+        int rankBefore = node.Rank;
         node.Rank = limit + 1;
 
         if (node.Entries is { Count: > 0 })
@@ -165,7 +173,17 @@ internal abstract class Node
 
         lock (ListenersLock)
         {
-            EnsureDescendantsBiggerThan(trans: trans, originalNode: node);
+            try
+            {
+                EnsureDescendantsBiggerThan(trans: trans, originalNode: node);
+            }
+            catch
+            {
+                // The walk put back the rank of each node that it increased. This node is the last.
+                node.Rank = rankBefore;
+
+                throw;
+            }
         }
     }
 
@@ -178,8 +196,10 @@ internal abstract class Node
     {
         Frame root = new(node: originalNode, targets: originalNode.GetListenerTargetsUnsafe().GetEnumerator());
         Frame[] frames = walkFrames;
+        RankBefore[] raised = raisedRanks;
         int depth = 0;
         int usedFrames = 0;
+        int raisedCount = 0;
 
         try
         {
@@ -211,6 +231,12 @@ internal abstract class Node
                     continue;
                 }
 
+                if (raisedCount == raised.Length)
+                {
+                    Array.Resize(array: ref raised, newSize: Math.Max(val1: 4, val2: raisedCount * 2));
+                }
+
+                raised[raisedCount++] = new RankBefore(node: node, rank: node.Rank);
                 node.Rank = limit + 1;
 
                 if (node.Entries is { Count: > 0 })
@@ -228,14 +254,35 @@ internal abstract class Node
                 usedFrames = Math.Max(val1: usedFrames, val2: depth);
             }
         }
+        catch
+        {
+            // A link that fails leaves no link. Thus, each rank goes back, and the graph has the
+            // ranks that it had before the link. A rank above the rank of a listener runs the two
+            // nodes in the wrong sequence. A merge then fires two times in one transaction. The
+            // last increase goes back first, thus a node that the walk increased two times gets its
+            // first rank. A node that the walk gave to the transaction to rerank keeps its entries.
+            // The rerank then moves them to the rank that they had.
+            for (int i = raisedCount - 1; i >= 0; i--)
+            {
+                raised[i].Node.Rank = raised[i].Rank;
+            }
+
+            throw;
+        }
         finally
         {
             // A frame refers to a node. Thus, an array that keeps its frames keeps those nodes alive.
             Array.Clear(array: frames, index: 0, length: usedFrames);
+            Array.Clear(array: raised, index: 0, length: raisedCount);
 
             if (frames.Length <= MaxWalkFramesToKeep)
             {
                 walkFrames = frames;
+            }
+
+            if (raised.Length <= MaxWalkFramesToKeep)
+            {
+                raisedRanks = raised;
             }
         }
     }
@@ -260,6 +307,13 @@ internal abstract class Node
     {
         public readonly Node Node = node;
         public TargetSnapshot<Target>.Enumerator Targets = targets;
+    }
+
+    // A node whose rank a walk increased, and its rank before the increase. See raisedRanks.
+    private readonly struct RankBefore(in Node node, in int rank)
+    {
+        public readonly Node Node = node;
+        public readonly int Rank = rank;
     }
 
     public abstract class Target(Node node, bool isActivated)
@@ -396,7 +450,22 @@ internal class Node<T> : Node
         // transaction lock. Thus, no two walks run at the same time, and no code reads a rank on
         // a different thread. ListenersLock stays, because an unlisten can run with no
         // transaction open.
-        EnsureBiggerThan(trans: trans, node: t.Node, limit: this.Rank);
+        try
+        {
+            EnsureBiggerThan(trans: trans, node: t.Node, limit: this.Rank);
+        }
+        catch
+        {
+            // A link that makes a cycle throws DependencyCycleException. The caller then gets no
+            // listener, thus no code removes this target. With the target in the set, the cycle is
+            // live, and one firing goes around it again and again. Thus, the target goes out here,
+            // and a link that fails leaves no link. A demand node then unlinks the inputs that the
+            // first link linked again. The walk puts back each rank that it increased before it
+            // throws. See EnsureDescendantsBiggerThan.
+            this.RemoveListener(t);
+
+            throw;
+        }
     }
 
     // Send calls this for each stream that fires. Thus, a read of a current snapshot does not get

@@ -50,8 +50,8 @@ internal static class StreamInternal
 /// </summary>
 /// <typeparam name="T">The type of values fired by the stream.</typeparam>
 [PublicAPI]
-// ReSharper disable once InheritdocConsiderUsage - The type documents itself, and the interface is internal.
-public class Stream<T> : ILastAction
+// ReSharper disable once InheritdocConsiderUsage - The type documents itself, and IStream<T> adds nothing to it.
+public class Stream<T> : ILastAction, IStream<T>
 {
     internal readonly IKeepListenersAlive KeepListenersAlive;
     internal readonly StreamNode<T> Node;
@@ -436,6 +436,11 @@ public class Stream<T> : ILastAction
     }
 
     internal Stream<TResult> MapToImpl<TResult>(TResult value) => this.MapImpl(_ => value);
+
+    // IStream<TBase> lets a caller give this stream only if TBase is a base type of T.
+    // Widen to the type itself gives this stream, and makes no map.
+    Stream<TBase> IStream<T>.WidenStream<TBase>() =>
+        this as Stream<TBase> ?? this.MapImpl(WidenInternal.As<T, TBase>);
 
     internal Cell<T> HoldImpl(T initialValue) => new(stream: this, initialValue: initialValue);
 

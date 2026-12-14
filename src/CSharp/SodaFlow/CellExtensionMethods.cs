@@ -252,6 +252,32 @@ public static class CellExtensionMethods
     }
 
     /// <summary>
+    ///     Gives the cell as a cell of a base type of its values. This replaces
+    ///     a map with a function that only converts a value to its base type.
+    /// </summary>
+    /// <typeparam name="TBase">
+    ///     The type of values of the returned cell. For values of a reference type,
+    ///     the compiler accepts a base type or the type itself. For values of a value
+    ///     type, it accepts only the type itself.
+    /// </typeparam>
+    /// <param name="cell">The cell.</param>
+    /// <returns>
+    ///     A cell that holds the same values as <paramref name="cell" />, as
+    ///     <typeparamref name="TBase" />.
+    /// </returns>
+    /// <exception cref="ArgumentNullException"><paramref name="cell" /> is null.</exception>
+    /// <remarks>
+    ///     Widen to a base type costs what a map costs, because it is a map.
+    ///     Widen to the type itself gives the same object, and costs nothing.
+    /// </remarks>
+    public static Cell<TBase> Widen<TBase>(this ICell<TBase> cell)
+    {
+        ThrowHelper.ThrowIfNull(argument: cell, paramName: nameof(cell));
+
+        return cell.WidenImpl();
+    }
+
+    /// <summary>
     ///     Lift a binary function into cells, so the returned cell always reflects the
     ///     specified function applied to the input cells' values.
     /// </summary>
