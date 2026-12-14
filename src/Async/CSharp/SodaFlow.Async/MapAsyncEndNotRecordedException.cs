@@ -24,7 +24,7 @@ public sealed class MapAsyncEndNotRecordedException : MapAsyncEndNotRecordedExce
     /// <param name="message">The message that describes the failure.</param>
     /// <param name="report">The report that the errors get.</param>
     /// <exception cref="ArgumentNullException"><paramref name="report" /> is null.</exception>
-    public MapAsyncEndNotRecordedException(string message, MapAsyncDeliveryException report)
+    public MapAsyncEndNotRecordedException(string? message, MapAsyncDeliveryException report)
         : base(message: message, innerException: report ?? throw new ArgumentNullException(nameof(report))) =>
         this.Report = report;
 

@@ -36,6 +36,7 @@
         <Compile Include="TestUtil.fs"/>
         <Compile Include="MapAsyncTests.fs"/>
         <Compile Include="ListenAsyncTests.fs"/>
+        <Compile Include="AsyncStrategyTestingTests.fs"/>
         <Compile Include="WrapperInliningTests.fs"/>
     </ItemGroup>
 

@@ -1,6 +1,13 @@
 6.1.0
 
-Requires SodaFlow.Async.Core 6.1.0, which ships in the same release, and SodaFlow.FSharp 6.x.
+Requires SodaFlow.Async.Core 6.1.0 or later and SodaFlow.FSharp 6.x. SodaFlow.Async.Core 6.1.0, which ships in the same
+release, adds the AsyncStrategyTesting class that the module below calls.
+
+Added: the SodaFlow.FSharp.AsyncStrategyTesting module lets a test call the methods of a custom strategy without a
+pipeline. createItem makes an item, track gives it a status, and running and queued give it the Running or the Queued
+status. createState makes the first state, and admit, onCompleted, and onCanceled call the strategy and return what it
+returns. Each function takes the strategy first and the queue last, as an F# list. The section "Testing a strategy" in
+the documentation of MapAsync shows a test.
 
 Added: listenAsync, mapAsync with no results, for work that gives the graph nothing back, such as a save or a message.
 It takes a handleException, a handler of type 'TInput -> CancellationToken -> Task, a strategy, cancelAll,
