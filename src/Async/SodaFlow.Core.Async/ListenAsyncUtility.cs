@@ -52,6 +52,7 @@ internal static class AsyncListenUtility
         ThrowHelper.ThrowIfNull(argument: handleException, paramName: nameof(handleException));
         ThrowHelper.ThrowIfNull(argument: handler, paramName: nameof(handler));
         ThrowHelper.ThrowIfNull(argument: strategy, paramName: nameof(strategy));
+        ThrowHelper.ThrowIfNull(argument: inputConverter, paramName: nameof(inputConverter));
 
         ListenAsyncOperation<TInput, TUnit> operation = new(handler: handler, unitValue: unitValue);
         StreamSink<Exception> errors = StreamInternal.CreateSinkImpl<Exception>();

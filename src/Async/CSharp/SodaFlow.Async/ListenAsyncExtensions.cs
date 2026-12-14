@@ -240,7 +240,8 @@ public static partial class AsyncStreamExtensions
     /// </returns>
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="source" />, <paramref name="handleException" />,
-    ///     <paramref name="handler" />, or <paramref name="strategy" /> is null.
+    ///     <paramref name="handler" />, <paramref name="strategy" />, or
+    ///     <paramref name="inputConverter" /> is null.
     /// </exception>
     public static AsyncMapStatus<TInput, Unit> ListenAsync<TInput, TStrategyInput>(
         this Stream<TInput> source,
