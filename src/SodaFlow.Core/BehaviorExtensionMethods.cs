@@ -255,7 +255,7 @@ internal static partial class BehaviorExtensionMethodsInternal
         // after the unlink links an inner stream to a switch with no listener, and nothing unlinks
         // it after that. Thus, the selection stops there, and the next link of the switch selects
         // from the outer behavior.
-        object? ILinkAction.Link(TransactionInternal trans)
+        object? ILinkAction.Link(TransactionInternal trans, bool laterLinks)
         {
             // ReSharper disable once NullableWarningSuppressionIsUsed - Fire sets it before it queues this.
             Stream<T> selected = this.pending!;

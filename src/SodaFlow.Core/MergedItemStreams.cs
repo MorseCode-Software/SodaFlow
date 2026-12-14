@@ -38,7 +38,7 @@ namespace SodaFlow;
 /// <typeparam name="TOut">The type of the values of the output.</typeparam>
 // ReSharper disable once InheritdocConsiderUsage - The type documents itself.
 internal sealed class MergedItemStreams<TList, TItem, TEvent, TOut>
-    : StreamAction<TList>, IDemandOwner, ILastAction, IAfterFailure
+    : StreamAction<TList>, IDemandOwner, ILinkAction, IAfterFailure
     where TList : IReadOnlyCollection<TItem>
 {
     private readonly MergeGate<TEvent, TOut> gate;
@@ -92,7 +92,7 @@ internal sealed class MergedItemStreams<TList, TItem, TEvent, TOut>
 
     // The shape of SwitchS. The first selection is an entry on the shared rank-zero node, and the
     // link of the list gets a node of its own. Each subsequent list links its new streams in the
-    // last phase. See SwitchS.
+    // link phase. See SwitchS.
     internal static Stream<TOut> Create(
         TransactionInternal trans,
         Cell<TList> items,
@@ -125,7 +125,7 @@ internal sealed class MergedItemStreams<TList, TItem, TEvent, TOut>
         if (!this.selectionQueued)
         {
             this.selectionQueued = true;
-            trans.Last(this);
+            trans.LastLink(this);
         }
 
         this.pending.Clear();
@@ -144,14 +144,24 @@ internal sealed class MergedItemStreams<TList, TItem, TEvent, TOut>
         }
     }
 
-    // An unlink in the last phase sometimes comes before this commit. Then this code links nothing,
-    // and the next link of the output selects from the list. See SwitchSAction.Selection.
-    void ILastAction.Commit(TransactionInternal trans)
+    // The link action of a new list. An unlink in the last phase sometimes comes before it. Then
+    // this code links nothing, and the next link of the output selects from the list. See
+    // SwitchSAction.Link. If a later link action of the transaction can throw, this code keeps the
+    // streams of the previous list for the undo. Each one is a new array. Thus, a transaction with
+    // one selection allocates nothing more.
+    object? ILinkAction.Link(TransactionInternal trans, bool laterLinks)
     {
+        Stream<TEvent>[]? previous = null;
+
         try
         {
             if (this.Out.Node is not DemandStreamNode<TOut> { IsUnlinked: true })
             {
+                if (laterLinks)
+                {
+                    previous = this.CurrentStreams();
+                }
+
                 this.Apply(trans: trans, streams: this.pending, suppressEarlierFirings: true);
             }
         }
@@ -159,10 +169,34 @@ internal sealed class MergedItemStreams<TList, TItem, TEvent, TOut>
         {
             this.EndSelection();
         }
+
+        return previous;
+    }
+
+    // A later link of the transaction threw. The merge links the streams of its previous list
+    // again, as the cell keeps its previous list. An output that has no link keeps no link. Its
+    // next link selects from the list. See IDemandOwner.Relinking.
+    void ILinkAction.Unlink(TransactionInternal trans, object undo)
+    {
+        if (this.Out.Node is DemandStreamNode<TOut> { IsUnlinked: true })
+        {
+            return;
+        }
+
+        this.pending.AddRange((Stream<TEvent>[])undo);
+
+        try
+        {
+            this.Apply(trans: trans, streams: this.pending, suppressEarlierFirings: true);
+        }
+        finally
+        {
+            this.pending.Clear();
+        }
     }
 
     // A transaction that fails keeps the list from before, thus the merge keeps its links.
-    void ILastAction.Discard(TransactionInternal trans) => this.EndSelection();
+    void ILinkAction.Discard() => this.EndSelection();
 
     // The output links again. Each link went at the unlink, thus each stream of the list is new.
     void IDemandOwner.Relinking(TransactionInternal trans) => this.SelectFromTheList(trans);
@@ -211,6 +245,20 @@ internal sealed class MergedItemStreams<TList, TItem, TEvent, TOut>
         }
 
         this.pinned.Clear();
+    }
+
+    // The positions of the links are 0 to the count less one, as Sweep gives them. Thus, each
+    // stream goes to the index of its position, and the array is the list without the repeats.
+    private Stream<TEvent>[] CurrentStreams()
+    {
+        Stream<TEvent>[] streams = new Stream<TEvent>[this.current.Count];
+
+        foreach (KeyValuePair<Stream<TEvent>, Input> link in this.current)
+        {
+            streams[link.Value.Position] = link.Key;
+        }
+
+        return streams;
     }
 
     private void SelectFromTheList(TransactionInternal trans) =>

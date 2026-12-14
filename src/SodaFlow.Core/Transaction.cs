@@ -782,7 +782,8 @@ internal sealed class TransactionInternal
             for (; i < LinkActions.Count; i++)
             {
                 ILinkAction action = LinkActions[i].Action;
-                LinkActions[i] = new LinkEntry(action: action, undo: action.Link(this));
+                object? undo = action.Link(trans: this, laterLinks: i < LinkActions.Count - 1);
+                LinkActions[i] = new LinkEntry(action: action, undo: undo);
             }
         }
         catch
@@ -2156,11 +2157,18 @@ internal sealed class TransactionInternal
 internal interface ILinkAction
 {
     /// <summary>Makes the link.</summary>
+    /// <param name="trans">The transaction that closes.</param>
+    /// <param name="laterLinks">
+    ///     True if a link action comes after this one in the transaction. Only a
+    ///     later link can throw after this link succeeds. Thus, when this value is
+    ///     false, no <see cref="Unlink" /> occurs, and an undo that costs an
+    ///     allocation is not necessary.
+    /// </param>
     /// <returns>
     ///     The value that <see cref="Unlink" /> needs, or null when no link
     ///     replaced an earlier link.
     /// </returns>
-    object? Link(TransactionInternal trans);
+    object? Link(TransactionInternal trans, bool laterLinks);
 
     /// <summary>
     ///     Removes the link that <see cref="Link" /> made. A link action after
