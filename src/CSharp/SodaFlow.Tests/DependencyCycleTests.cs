@@ -173,6 +173,78 @@ public sealed class DependencyCycleTests
         await Assert.That(calls).IsLessThanOrEqualTo(1);
     }
 
+    // Two switches select in one transaction, and the selection of the second makes a cycle. The
+    // transaction fails, thus the outer behavior of the first switch keeps its stream, and the switch
+    // must keep its link to that stream too. The new stream of the first switch has a higher rank, thus
+    // its selection also raises the ranks below that switch.
+    [Test]
+    public async Task ACycleLaterInTheTransactionUndoesTheSelectionOfAnEarlierSwitch()
+    {
+        StreamSink<int> s = Stream.CreateSink<int>();
+        CellSink<Stream<int>> selectCellSink = Cell.CreateSink<Stream<int>>(s);
+        Stream<int> outputStream = selectCellSink.SwitchS();
+        Stream<int> addedStream = outputStream.Map(static v => v + 100);
+        Stream<int> neverStream = Stream.Never<int>();
+        CellSink<Stream<int>> otherSelectCellSink = Cell.CreateSink(neverStream);
+        Stream<int> otherOutputStream = otherSelectCellSink.SwitchS();
+        List<int> values = [];
+        using IListener l = otherOutputStream.Listen(v => Collect(values: values, value: v));
+        Stream<int> chainStream = s;
+
+        for (int i = 0; i < 20; i++)
+        {
+            chainStream = chainStream.Map(static v => v + 1);
+        }
+
+#pragma warning disable SF1002 // The cycle is the subject of this test.
+        await Assert.That(() =>
+                Transaction.RunVoid(() =>
+                {
+                    otherSelectCellSink.Send(chainStream);
+                    selectCellSink.Send(addedStream);
+                }))
+            .Throws<DependencyCycleException>();
+#pragma warning restore SF1002 // The cycle is the subject of this test.
+
+        s.Send(1);
+
+        await Assert.That(otherSelectCellSink.Sample()).IsSameReferenceAs(neverStream);
+        await Assert.That(values).IsEmpty();
+    }
+
+    // Each switch selects the output of the other, and the second link makes the cycle. The first
+    // link must go too, thus each switch keeps its stream.
+    [Test]
+    public async Task TwoSwitchesThatSelectEachOtherThrowAndKeepTheirStreams()
+    {
+        StreamSink<int> s = Stream.CreateSink<int>();
+        CellSink<Stream<int>> firstSelectCellSink = Cell.CreateSink<Stream<int>>(s);
+        CellSink<Stream<int>> secondSelectCellSink = Cell.CreateSink<Stream<int>>(s);
+        Stream<int> firstAddedStream = firstSelectCellSink.SwitchS().Map(static v => v + 1);
+        Stream<int> secondAddedStream = secondSelectCellSink.SwitchS().Map(static v => v + 2);
+        List<int> firstValues = [];
+        List<int> secondValues = [];
+        using IListener firstListener = firstAddedStream.Listen(v => Collect(values: firstValues, value: v));
+        using IListener secondListener = secondAddedStream.Listen(v => Collect(values: secondValues, value: v));
+
+#pragma warning disable SF1002 // The cycle is the subject of this test.
+        await Assert.That(() =>
+                Transaction.RunVoid(() =>
+                {
+                    firstSelectCellSink.Send(secondAddedStream);
+                    secondSelectCellSink.Send(firstAddedStream);
+                }))
+            .Throws<DependencyCycleException>();
+#pragma warning restore SF1002 // The cycle is the subject of this test.
+
+        s.Send(1);
+
+        await Assert.That(firstSelectCellSink.Sample()).IsSameReferenceAs(s);
+        await Assert.That(secondSelectCellSink.Sample()).IsSameReferenceAs(s);
+        await Assert.That(firstValues).IsEquivalentTo(expected: [2], ordering: CollectionOrdering.Matching);
+        await Assert.That(secondValues).IsEquivalentTo(expected: [3], ordering: CollectionOrdering.Matching);
+    }
+
     // ReSharper disable once SuggestBaseTypeForParameter - CA1859 asks for the list, which each caller gives.
     private static void Collect(List<int> values, int value)
     {
