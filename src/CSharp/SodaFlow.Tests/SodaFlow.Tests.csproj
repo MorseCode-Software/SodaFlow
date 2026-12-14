@@ -66,6 +66,7 @@
         <Compile Include="MaybeTests.cs"/>
         <Compile Include="NullArgumentTests.cs"/>
         <Compile Include="NullElementTests.cs"/>
+        <Compile Include="OrElseStreamsAndMergeStreamsTests.cs"/>
         <Compile Include="PerformanceTests.cs"/>
         <Compile Include="ReadOnlyDictionaryExtensionMethodsTests.cs"/>
         <Compile Include="StreamTests.cs"/>

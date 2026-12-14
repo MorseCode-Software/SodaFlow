@@ -152,6 +152,12 @@ internal sealed class TransactionInternal
     private static SpillList<SampleEntry>? spareSampleQueue;
     private static SpillList<Node.Target>? spareTargets;
 
+    // The link actions of the transaction that closes, in the sequence that the transaction queued
+    // them. Only the thread that holds TransactionLock reads or writes this list, as with the spares
+    // above. Thus, a transaction carries no field for it. Each transaction starts and ends with an
+    // empty list.
+    private static readonly List<LinkEntry> LinkActions = [];
+
     // The last id given. Only the thread that holds the transaction lock changes it.
     private static long lastId;
 
@@ -748,6 +754,76 @@ internal sealed class TransactionInternal
             .Enqueue(new LastEntry(commit: null, discard: null, lastAction: lastAction));
 
     /// <summary>
+    ///     Adds a last action that makes a link, which can throw. Close runs
+    ///     each such action before the other last actions. When one throws, each
+    ///     action before it removes its link again, thus the transaction keeps
+    ///     no link from a selection that it then discards.
+    /// </summary>
+    /// <remarks>
+    ///     This makes the last queue too. Thus, Close reads the list only when the
+    ///     last queue is there, and an empty transaction does not read it.
+    /// </remarks>
+    internal void LastLink(ILinkAction linkAction)
+    {
+        this.lastQueue ??= TakeQueue(ref spareLastQueue);
+        LinkActions.Add(new LinkEntry(action: linkAction, undo: null));
+    }
+
+    // When an action throws, each action before it removes its link, in the reverse sequence. The
+    // action that threw and each action after it discard. The failure path of the transaction then
+    // discards the other last actions, which did not run. The entry keeps the undo of each action.
+    // Thus, the clear of the list forgets each undo, and a success needs no second pass.
+    private void RunLinkActions()
+    {
+        int i = 0;
+
+        try
+        {
+            for (; i < LinkActions.Count; i++)
+            {
+                ILinkAction action = LinkActions[i].Action;
+                LinkActions[i] = new LinkEntry(action: action, undo: action.Link(this));
+            }
+        }
+        catch
+        {
+            try
+            {
+                for (int j = i - 1; j >= 0; j--)
+                {
+                    if (LinkActions[j].Undo is { } undo)
+                    {
+                        LinkActions[j].Action.Unlink(trans: this, undo: undo);
+                    }
+                }
+
+                for (int k = i; k < LinkActions.Count; k++)
+                {
+                    LinkActions[k].Action.Discard();
+                }
+            }
+            finally
+            {
+                ClearLinkActions();
+            }
+
+            throw;
+        }
+
+        ClearLinkActions();
+    }
+
+    private static void ClearLinkActions()
+    {
+        LinkActions.Clear();
+
+        if (LinkActions.Capacity > SpareCapacity)
+        {
+            LinkActions.Capacity = SpareCapacity;
+        }
+    }
+
+    /// <summary>
     ///     Adds an action that runs after all last actions, and an alternative
     ///     action for a transaction that fails, which runs after all discard actions.
     /// </summary>
@@ -986,6 +1062,13 @@ internal sealed class TransactionInternal
             // empty transaction measured about 1 ns slower on .NET 10.
             if (this.lastQueue != null)
             {
+                // A link action can throw. Thus, the link actions run first, before a last action
+                // commits a state. The failure path does not reset such a state.
+                if (LinkActions.Count > 0)
+                {
+                    this.RunLinkActions();
+                }
+
                 while (this.lastQueue?.Count > 0)
                 {
                     this.lastQueue.Dequeue().Commit(this);
@@ -1343,6 +1426,17 @@ internal sealed class TransactionInternal
         }
 
         this.sampleQueue = null;
+
+        // A link action that did not run makes no link, and its discard removes its pin.
+        if (LinkActions.Count > 0)
+        {
+            foreach (LinkEntry link in LinkActions)
+            {
+                link.Action.Discard();
+            }
+
+            ClearLinkActions();
+        }
 
         // A last action that did not run commits nothing. Its discard action resets the state
         // that the commit resets, thus the next transaction starts as if this one did not occur.
@@ -2052,6 +2146,42 @@ internal sealed class TransactionInternal
             this.limit = grown.Length;
         }
     }
+}
+
+/// <summary>
+///     A last action that makes a link, which can throw
+///     <see cref="DependencyCycleException" />. See
+///     <see cref="TransactionInternal.LastLink" />.
+/// </summary>
+internal interface ILinkAction
+{
+    /// <summary>Makes the link.</summary>
+    /// <returns>
+    ///     The value that <see cref="Unlink" /> needs, or null when no link
+    ///     replaced an earlier link.
+    /// </returns>
+    object? Link(TransactionInternal trans);
+
+    /// <summary>
+    ///     Removes the link that <see cref="Link" /> made. A link action after
+    ///     this one threw.
+    /// </summary>
+    void Unlink(TransactionInternal trans, object undo);
+
+    /// <summary>
+    ///     The transaction failed before <see cref="Link" /> ran, or
+    ///     <see cref="Link" /> threw.
+    /// </summary>
+    void Discard();
+}
+
+/// <summary>
+///     A link action and the value that its undo needs.
+/// </summary>
+internal readonly struct LinkEntry(in ILinkAction action, in object? undo)
+{
+    public readonly ILinkAction Action = action;
+    public readonly object? Undo = undo;
 }
 
 /// <summary>

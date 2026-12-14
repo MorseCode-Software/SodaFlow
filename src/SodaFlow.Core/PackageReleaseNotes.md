@@ -5,6 +5,11 @@ cell of values of a reference type is also an ICell of each base type of that ty
 implement them. The Widen operation of SodaFlow takes them, so it needs only the base type as a type argument, and the
 compiler checks it.
 
+New: the implementation of OrElseStreams and MergeStreams, which SodaFlow and SodaFlow.FSharp call. Each merges one
+stream from each item of the collection that a cell holds. A new collection keeps the link of each stream that stays.
+ICell<T> gets an internal member that gives the cell as a cell of its own type. Thus, each method takes a cell of any
+collection class with no map.
+
 Changed: Operational.Updates of a cell now gives the coalesced updates that the cell keeps, where each call built a new
 coalesce of the updates of the behavior. The two fire the same values in the same transactions, so a listener sees no
 difference. Each call after the first on one cell allocates nothing, where each call allocated about 530 bytes on .NET
@@ -38,6 +43,14 @@ later send then went around the cycle and gave thousands of values. The rank wal
 the cycle before it threw, and they kept those ranks, so a node beside the cycle could run before a node it listens to:
 a merge then fired two times in one transaction. Now a link that throws leaves no link and puts back each rank that it
 raised, and the graph works as if the link did not occur.
+
+Fixed: when two SwitchS selections happened in one transaction and the second threw DependencyCycleException, the
+first switch kept its new stream, though the transaction failed and its outer behavior kept the old one. The switch
+then followed a stream that nothing selected. Two switches that selected each other's output kept a link each, so each
+gave values from the other. Now each selection of a transaction that fails is undone, and each switch follows the
+stream of its outer behavior. A SwitchS selection whose link threw also kept the stream that it selected connected to
+its inputs, so that stream ran its functions with nothing listening. Now that stream disconnects as any stream with no
+listener does.
 
 6.0.0
 
