@@ -1610,6 +1610,13 @@ internal sealed class SodaFlowSymbols
     private bool IsActionInterface(ITypeSymbol type) =>
         type.OriginalDefinition.Name == "IBindableAction" && this.IsSodaFlow(type);
 
+    /// <summary>
+    ///     True for the group of disposables of the library. Its Dispose disposes
+    ///     each object that its Add got, in order.
+    /// </summary>
+    public bool IsDisposableGroup(ITypeSymbol? type) =>
+        type is { Name: "DisposableGroup" } && this.IsSodaFlow(type);
+
     private static bool IsStreamName(string name) =>
         name is "Stream" or "StreamSink" or "LoopedStream" or "CellStreamSink";
 
