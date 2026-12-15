@@ -115,9 +115,3 @@ an application outside this repository would:
 <PackageReference Include="SodaFlow.Collections" Version="3.0.0" />
 <PackageReference Include="SodaFlow.Bindable.ObjectModel" Version="5.0.0" />
 ```
-
-It referenced the projects under `src/` until recently, and the reason is worth recording because it
-was spent rather than abandoned: the collections packages were unpublished, and this sample existed
-partly to find out whether their API needed changing before they shipped — which it did, twice.
-Since `SodaFlow.Collections` 2.0.0 was released, the sample tracks a released version like the rest,
-and the samples workflow inspects it as well as building it.

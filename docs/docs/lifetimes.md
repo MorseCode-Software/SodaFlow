@@ -37,8 +37,8 @@ listener until the firing that you wait for.
 
 The library keeps its own wiring alive. A combinator such as [`Switch`](switch.md) holds the
 subscriptions it makes for as long as the stream it returns lives, so the only listener you hold
-is your own. A `MapAsync` pipeline returns no stream: what you hold is its status, and the pipeline
-stops when nothing holds that. See [Keep the status](async.md#keep-the-status).
+is your own. A `MapAsync` or `ListenAsync` pipeline returns no stream: what you hold is its status,
+and the pipeline stops when nothing holds that. See [Keep the status](async.md#keep-the-status).
 
 Wiring that nothing listens to stops costing anything. A map, a lift, a filter, a merge, a
 snapshot, or a switch whose result has no listener disconnects from its inputs after the next
@@ -98,14 +98,19 @@ same method with a shorter lifetime: hold its listener until the firing arrives,
 `ListenOnceAsync`.
 
 In C#, the analyzer in the `SodaFlow` package reports this mistake as `SF2001`, a warning. It
-reports a call to `Listen` or `ListenOnce` whose result is dropped: a statement of the call alone,
-a discard, or a local that no later code reads. A local that later code reads, a field, a return
-value, an argument, an element of a collection, and a local that a lambda captures all count as
-held. So does a `using` declaration, which holds the listener to the end of its block. The rule
-sees no further than that: where the listener goes into an object, a list, or a
-lambda that nothing holds, it stops at a collection all the same, and the rule does not report it.
+reports a call to `Listen`, `ListenOnce`, or `ListenOn` whose result is dropped: a statement of the
+call alone, a discard, or a local that no later code reads. A local that later code reads, a field,
+a return value, an argument, an element of a collection, and a local that a lambda captures all
+count as held. So does a `using` declaration, which holds the listener to the end of its block. The
+rule sees no further than that: where the listener goes into an object, a list, or a lambda that
+nothing holds, it stops at a collection all the same, and the rule does not report it.
 
-The IDE offers two fixes for `SF2001`. Choose the one whose lifetime is right for the handler:
+The rule reports the status that `MapAsync` and `ListenAsync` return in the same way, because the
+status holds its pipeline as a listener holds its handler. See [Keep the
+status](async.md#keep-the-status).
+
+The IDE offers two fixes for `SF2001`. Choose the one whose lifetime is right for the handler. For
+a status, the fixes say "status" where they say "listener" here:
 
 - **Keep the listener in a field.** The fix adds a private field and puts the listener in it, so
   the handler runs as long as the object lives. The IDE offers it in an instance member of a class

@@ -20,6 +20,9 @@ public sealed class SecondsTimerSystem : TimerSystem<double>
     ///     Called with each exception from a wait for a timer, and from a timer that
     ///     fires.
     /// </param>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="handleException" /> is null.
+    /// </exception>
     // ReSharper disable once InheritdocConsiderUsage
     public SecondsTimerSystem(Action<Exception> handleException)
         : this(resolution: TimeSpan.Zero, handleException: handleException)
@@ -38,6 +41,9 @@ public sealed class SecondsTimerSystem : TimerSystem<double>
     /// <param name="handleException">
     ///     The handler for an exception from a timer callback.
     /// </param>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="handleException" /> is null.
+    /// </exception>
     /// <remarks>
     ///     <see cref="ITimerSystem{T}.Time" /> updates only when the value of the
     ///     clock differs from the last one. Thus, with a resolution, it holds its

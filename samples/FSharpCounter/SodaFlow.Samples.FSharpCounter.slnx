@@ -1,0 +1,10 @@
+<Solution>
+    <Configurations>
+        <Platform Name="Any CPU"/>
+        <Platform Name="x64"/>
+        <Platform Name="x86"/>
+    </Configurations>
+    <Project Path="SodaFlow.Samples.FSharpCounter.Avalonia/SodaFlow.Samples.FSharpCounter.Avalonia.csproj"/>
+    <Project Path="SodaFlow.Samples.FSharpCounter.ViewModels/SodaFlow.Samples.FSharpCounter.ViewModels.fsproj"/>
+    <Project Path="SodaFlow.Samples.FSharpCounter.ViewModels.Tests/SodaFlow.Samples.FSharpCounter.ViewModels.Tests.fsproj"/>
+</Solution>

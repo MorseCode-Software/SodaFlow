@@ -502,6 +502,146 @@ public sealed class MaybeTests
         await Assert.That(calls).IsEquivalentTo(expected: [2], ordering: CollectionOrdering.Matching);
     }
 
+    // Each test below makes one call for each case. The function adds what it gets to a list in the
+    // state. Thus, the list shows which calls ran the function, and with which values.
+    [Test]
+    public async Task BindWithAStateGivesTheFunctionsResultAndSkipsNone()
+    {
+        List<int> calls = [];
+
+        Maybe<int> some = Maybe.Some(2).Bind(state: calls, transformation: static (list, v) =>
+        {
+            list.Add(v);
+
+            return Maybe.Some(v + 1);
+        });
+
+        Maybe<int> toNone = Maybe.Some(3).Bind(state: calls, transformation: static (list, v) =>
+        {
+            list.Add(v);
+
+            return Maybe<int>.None;
+        });
+
+        Maybe<int> none = Maybe<int>.None.Bind(state: calls, transformation: static (list, v) =>
+        {
+            list.Add(v);
+
+            return Maybe.Some(v);
+        });
+
+        await Assert.That(some).IsEqualTo(Maybe.Some(3));
+        await Assert.That(toNone).IsEqualTo(Maybe<int>.None);
+        await Assert.That(none).IsEqualTo(Maybe<int>.None);
+        await Assert.That(calls).IsEquivalentTo(expected: [2, 3], ordering: CollectionOrdering.Matching);
+    }
+
+    [Test]
+    public async Task WhereWithAStateKeepsOnlyAValueThatSatisfiesThePredicate()
+    {
+        List<int> calls = [];
+        (int Limit, List<int> Calls) state = (Limit: 5, Calls: calls);
+
+        Func<(int Limit, List<int> Calls), int, bool> belowLimit = static (s, v) =>
+        {
+            s.Calls.Add(v);
+
+            return v < s.Limit;
+        };
+
+        await Assert.That(Maybe.Some(2).Where(state: state, predicate: belowLimit)).IsEqualTo(Maybe.Some(2));
+        await Assert.That(Maybe.Some(7).Where(state: state, predicate: belowLimit)).IsEqualTo(Maybe<int>.None);
+        await Assert.That(Maybe<int>.None.Where(state: state, predicate: belowLimit)).IsEqualTo(Maybe<int>.None);
+        await Assert.That(calls).IsEquivalentTo(expected: [2, 7], ordering: CollectionOrdering.Matching);
+    }
+
+    [Test]
+    public async Task ValueOrWithAStateRunsTheFunctionOnlyForNone()
+    {
+        List<int> calls = [];
+
+        Func<List<int>, int> fallback = static list =>
+        {
+            list.Add(list.Count);
+
+            return 7;
+        };
+
+        await Assert.That(Maybe.Some(2).ValueOr(state: calls, defaultValueFactory: fallback)).IsEqualTo(2);
+        await Assert.That(Maybe<int>.None.ValueOr(state: calls, defaultValueFactory: fallback)).IsEqualTo(7);
+        await Assert.That(calls).IsEquivalentTo(expected: [0], ordering: CollectionOrdering.Matching);
+    }
+
+    [Test]
+    public async Task OrElseWithAStateKeepsAValueAndRunsTheFunctionOnlyForNone()
+    {
+        List<int> calls = [];
+
+        Func<List<int>, Maybe<int>> fallback = static list =>
+        {
+            list.Add(list.Count);
+
+            return Maybe.Some(7);
+        };
+
+        await Assert.That(Maybe.Some(2).OrElse(state: calls, b: fallback)).IsEqualTo(Maybe.Some(2));
+        await Assert.That(Maybe<int>.None.OrElse(state: calls, b: fallback)).IsEqualTo(Maybe.Some(7));
+        await Assert.That(calls).IsEquivalentTo(expected: [0], ordering: CollectionOrdering.Matching);
+    }
+
+    [Test]
+    public async Task ValueOrThrowWithAStateThrowsOnlyForNone()
+    {
+        List<string> calls = [];
+
+        Func<List<string>, Exception> fail = static list =>
+        {
+            list.Add("none");
+
+            return new InvalidOperationException("none");
+        };
+
+        await Assert.That(Maybe.Some(2).ValueOrThrow(state: calls, onNone: fail)).IsEqualTo(2);
+        await Assert.That(calls).IsEmpty();
+
+        await Assert.That(() => Maybe<int>.None.ValueOrThrow(state: calls, onNone: fail))
+            .ThrowsExactly<InvalidOperationException>()
+            .WithMessage("none");
+
+        await Assert.That(calls).IsEquivalentTo(expected: ["none"], ordering: CollectionOrdering.Matching);
+    }
+
+    [Test]
+    public async Task SomeIfWithAStateRunsTheFunctionOnlyWhenTheConditionHolds()
+    {
+        List<int> calls = [];
+
+        Func<List<int>, int> make = static list =>
+        {
+            list.Add(list.Count);
+
+            return 2;
+        };
+
+        await Assert.That(Maybe.SomeIf(condition: true, state: calls, valueFactory: make)).IsEqualTo(Maybe.Some(2));
+        await Assert.That(Maybe.SomeIf(condition: false, state: calls, valueFactory: make)).IsEqualTo(Maybe<int>.None);
+        await Assert.That(calls).IsEquivalentTo(expected: [0], ordering: CollectionOrdering.Matching);
+    }
+
+    // NoneType holds no state. It is a readonly struct. Thus, a caller can keep one in a readonly
+    // field or give it as an in parameter, and a call on it makes no copy. The test compares the
+    // name of the attribute, because the compiler puts IsReadOnlyAttribute in the assembly for
+    // net472.
+    [Test]
+    public async Task NoneTypeIsAReadonlyStruct()
+    {
+        bool isReadonly =
+            typeof(Maybe.NoneType).CustomAttributes.Any(static a =>
+                a.AttributeType.FullName == "System.Runtime.CompilerServices.IsReadOnlyAttribute");
+
+        await Assert.That(isReadonly).IsTrue();
+    }
+
     // Each asynchronous match without a result runs only the action of the case. An action that
     // throws before it gives a task gives that throw as a fault on the task of the call, and the
     // call itself does not throw. The action of the other case does not run.
@@ -513,12 +653,12 @@ public sealed class MaybeTests
         IMaybe someUntyped = some;
         IMaybe noneUntyped = none;
 
-        await AssertFaulted(task: some.MatchAsyncVoid(onSome: ThrowSome, onNone: Fail), message: "some");
-        await AssertFaulted(task: none.MatchAsyncVoid(onSome: static _ => Fail(), onNone: ThrowNone), message: "none");
+        await AssertFaulted(task: some.MatchVoidAsync(onSome: ThrowSome, onNone: Fail), message: "some");
+        await AssertFaulted(task: none.MatchVoidAsync(onSome: static _ => Fail(), onNone: ThrowNone), message: "none");
         await AssertFaulted(task: some.MatchSomeAsync(ThrowSome), message: "some");
         await AssertFaulted(task: none.MatchNoneAsync(ThrowNone), message: "none");
-        await AssertFaulted(task: someUntyped.MatchAsyncVoid(onSome: ThrowSomeUntyped, onNone: Fail), message: "some");
-        await AssertFaulted(task: noneUntyped.MatchAsyncVoid(onSome: FailUntyped, onNone: ThrowNone), message: "none");
+        await AssertFaulted(task: someUntyped.MatchVoidAsync(onSome: ThrowSomeUntyped, onNone: Fail), message: "some");
+        await AssertFaulted(task: noneUntyped.MatchVoidAsync(onSome: FailUntyped, onNone: ThrowNone), message: "none");
         await AssertFaulted(task: someUntyped.MatchSomeAsync(ThrowSomeUntyped), message: "some");
         await AssertFaulted(task: noneUntyped.MatchNoneAsync(ThrowNone), message: "none");
 
@@ -610,6 +750,17 @@ public sealed class MaybeTests
             some.MatchSome(state: total, onSome: static (state, v) => state[0] += v);
             none.MatchNone(state: total, onNone: static state => state[0]++);
 
+            result += some.Bind(state: offset, transformation: static (state, v) => Maybe.Some(state + v)).ValueOr(0);
+            result += some.Where(state: offset, predicate: static (state, v) => v < state).ValueOr(0);
+            result += none.ValueOr(state: offset, defaultValueFactory: static state => state);
+            result += none.OrElse(state: offset, b: static state => Maybe.Some(state)).ValueOr(0);
+
+            result += some.ValueOrThrow(
+                state: offset,
+                onNone: static state => new InvalidOperationException($"{state}"));
+
+            result += Maybe.SomeIf(condition: true, state: offset, valueFactory: static state => state).ValueOr(0);
+
             return result + some.Map(state: offset, f: static (state, v) => state * v).ValueOr(0);
         }
     }
@@ -643,8 +794,8 @@ public sealed class MaybeTests
         static int CallEach(Maybe<int> some, Maybe<int> none) =>
             Count(none.MatchSomeAsync(static _ => Task.CompletedTask))
             + Count(some.MatchNoneAsync(static () => Task.CompletedTask))
-            + Count(some.MatchAsyncVoid(onSome: static _ => Task.CompletedTask, onNone: static () => Fail()))
-            + Count(none.MatchAsyncVoid(onSome: static _ => Fail(), onNone: static () => Task.CompletedTask));
+            + Count(some.MatchVoidAsync(onSome: static _ => Task.CompletedTask, onNone: static () => Fail()))
+            + Count(none.MatchVoidAsync(onSome: static _ => Fail(), onNone: static () => Task.CompletedTask));
 
         static int Count(Task task) => task.Status == TaskStatus.RanToCompletion ? 1 : 0;
 
@@ -765,5 +916,47 @@ public sealed class MaybeTests
             .IsEquivalentTo(
                 expected: ["void some 2", "void none", "some 2", "none"],
                 ordering: CollectionOrdering.Matching);
+    }
+
+    // MatchAsyncVoid is the old name of MatchVoidAsync, and it stays until the next major version.
+    // The test calls it on a value and on no value, on Maybe and on IMaybe, and expects what
+    // MatchVoidAsync does.
+    [Test]
+    public async Task MatchAsyncVoidDoesWhatMatchVoidAsyncDoes()
+    {
+        List<string> ran = [];
+        Maybe<int>[] values = [Maybe.Some(2), Maybe<int>.None];
+
+#pragma warning disable CS0618 // The test calls the obsolete name on purpose.
+        foreach (Maybe<int> m in values)
+        {
+            await m.MatchAsyncVoid(onSome: Record<int>("some"), onNone: RecordNone);
+        }
+
+        foreach (IMaybe m in values)
+        {
+            await m.MatchAsyncVoid(onSome: Record<object?>("some"), onNone: RecordNone);
+        }
+#pragma warning restore CS0618
+
+        await Assert.That(ran)
+            .IsEquivalentTo(expected: ["some 2", "none", "some 2", "none"], ordering: CollectionOrdering.Matching);
+
+        return;
+
+        Func<T, Task> Record<T>(string name) =>
+            v =>
+            {
+                ran.Add($"{name} {v}");
+
+                return Task.CompletedTask;
+            };
+
+        Task RecordNone()
+        {
+            ran.Add("none");
+
+            return Task.CompletedTask;
+        }
     }
 }

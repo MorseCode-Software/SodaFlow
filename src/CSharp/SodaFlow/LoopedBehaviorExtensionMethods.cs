@@ -1,4 +1,5 @@
-﻿using JetBrains.Annotations;
+﻿using System;
+using JetBrains.Annotations;
 
 namespace SodaFlow;
 
@@ -18,5 +19,13 @@ public static class LoopedBehaviorExtensionMethods
     ///     A reference to this <see cref="LoopedBehavior{T}" /> as a
     ///     <see cref="Behavior{T}" />.
     /// </returns>
-    public static Behavior<T> AsBehavior<T>(this LoopedBehavior<T> behaviorLoop) => behaviorLoop;
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="behaviorLoop" /> is null.
+    /// </exception>
+    public static Behavior<T> AsBehavior<T>(this LoopedBehavior<T> behaviorLoop)
+    {
+        ThrowHelper.ThrowIfNull(argument: behaviorLoop, paramName: nameof(behaviorLoop));
+
+        return behaviorLoop;
+    }
 }

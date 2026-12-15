@@ -1,4 +1,5 @@
-﻿using System.Collections.Generic;
+﻿using System;
+using System.Collections.Generic;
 using JetBrains.Annotations;
 
 namespace SodaFlow;
@@ -18,6 +19,9 @@ public static class Operational
     ///     A stream which fires the updated value, in the transaction the update
     ///     happened in. It does not fire for the behavior's initial value.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="behavior" /> is null.
+    /// </exception>
     /// <remarks>
     ///     This is an OPERATIONAL primitive, which is not part of the primary SodaFlow
     ///     API.  It breaks the property of non-detectability of behavior
@@ -25,7 +29,12 @@ public static class Operational
     ///     The rule with this primitive is to use it only in functions that do not let
     ///     the caller see the behavior updates.
     /// </remarks>
-    public static Stream<T> Updates<T>(Behavior<T> behavior) => OperationalInternal.UpdatesImpl(behavior);
+    public static Stream<T> Updates<T>(Behavior<T> behavior)
+    {
+        ThrowHelper.ThrowIfNull(argument: behavior, paramName: nameof(behavior));
+
+        return OperationalInternal.UpdatesImpl(behavior);
+    }
 
     /// <summary>
     ///     A stream that always fires one time at the start of the listener. That
@@ -38,6 +47,9 @@ public static class Operational
     ///     A stream which fires the current value in the transaction of this call, and
     ///     then the updated value on each change.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="behavior" /> is null.
+    /// </exception>
     /// <remarks>
     ///     This is an OPERATIONAL primitive, which is not part of the primary SodaFlow
     ///     API.  It breaks the property of non-detectability of behavior
@@ -45,7 +57,12 @@ public static class Operational
     ///     The rule with this primitive is to use it only in functions that do not let
     ///     the caller see the behavior updates.
     /// </remarks>
-    public static Stream<T> Value<T>(Behavior<T> behavior) => OperationalInternal.ValueImpl(behavior);
+    public static Stream<T> Value<T>(Behavior<T> behavior)
+    {
+        ThrowHelper.ThrowIfNull(argument: behavior, paramName: nameof(behavior));
+
+        return OperationalInternal.ValueImpl(behavior);
+    }
 
     /// <summary>
     ///     Push each stream event onto a new transaction guaranteed to come before the
@@ -56,6 +73,9 @@ public static class Operational
     /// <typeparam name="T">The type of the stream to defer.</typeparam>
     /// <param name="stream">The stream to defer.</param>
     /// <returns>A stream firing the deferred event firings.</returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="stream" /> is null.
+    /// </exception>
     /// <remarks>
     ///     The result can go back to the source of <paramref name="stream" />. Then, each
     ///     firing makes one more deferred transaction, and that chain must have an
@@ -63,7 +83,12 @@ public static class Operational
     ///     <see cref="DeferredChainLimitException" /> from the call that started the
     ///     first transaction.
     /// </remarks>
-    public static Stream<T> Defer<T>(Stream<T> stream) => OperationalInternal.DeferImpl(stream);
+    public static Stream<T> Defer<T>(Stream<T> stream)
+    {
+        ThrowHelper.ThrowIfNull(argument: stream, paramName: nameof(stream));
+
+        return OperationalInternal.DeferImpl(stream);
+    }
 
     /// <summary>
     ///     Push each stream event in the list of streams onto a new transaction, which
@@ -77,6 +102,9 @@ public static class Operational
     /// <typeparam name="TCollection">The collection type of the stream to split.</typeparam>
     /// <param name="stream">The stream to split.</param>
     /// <returns>A stream firing the split event firings.</returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="stream" /> is null.
+    /// </exception>
     /// <remarks>
     ///     The result can go back to the source of <paramref name="stream" />. Then, each
     ///     firing makes one more deferred transaction, and that chain must have an
@@ -85,6 +113,10 @@ public static class Operational
     ///     first transaction.
     /// </remarks>
     public static Stream<T> Split<T, TCollection>(Stream<TCollection> stream)
-        where TCollection : IEnumerable<T> =>
-        OperationalInternal.SplitImpl<T, TCollection>(stream);
+        where TCollection : IEnumerable<T>
+    {
+        ThrowHelper.ThrowIfNull(argument: stream, paramName: nameof(stream));
+
+        return OperationalInternal.SplitImpl<T, TCollection>(stream);
+    }
 }

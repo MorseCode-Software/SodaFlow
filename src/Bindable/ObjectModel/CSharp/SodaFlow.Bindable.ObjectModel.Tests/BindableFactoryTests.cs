@@ -553,6 +553,21 @@ public sealed class BindableFactoryTests
             .IsEquivalentTo(expected: [Maybe.Some(2), Maybe.None], ordering: CollectionOrdering.Matching);
     }
 
+    [Test]
+    public async Task ACommandWithAMaybeParameterNamesTheTypeOfAnIncorrectParameter()
+    {
+        using IBindableAction<Maybe<int>> a = Factory().CreateBindableAction(Stream.CreateSink<Maybe<int>>());
+
+        // ReSharper disable once AccessToDisposedClosure - the assertion runs the lambda before
+        // the using disposes a.
+        await Assert.That(() => a.Execute("not an int"))
+            .ThrowsExactly<InvalidOperationException>()
+            .WithMessage(
+                "The command parameter must be of type System.Int32, "
+                + typeof(Maybe<int>).FullName
+                + ", or null, but it is System.String.");
+    }
+
     // The member for a Maybe parameter gets a value of type T. Thus, a StreamSink of Unit with
     // a cell must also select the member with no type parameter.
     [Test]

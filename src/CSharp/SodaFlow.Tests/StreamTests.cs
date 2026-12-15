@@ -946,6 +946,40 @@ public sealed class StreamTests
         await Assert.That(@out).IsEquivalentTo(expected: ['C', 'B', 'A'], ordering: CollectionOrdering.Matching);
     }
 
+    // A handler starts a listener on a snapshot late in a transaction. The snapshot must read the
+    // value of the cell from before the transaction. The trigger fires in an earlier transaction
+    // first. Without that firing, the test does not fail when the snapshot reads the new value.
+    [Test]
+    public async Task SnapshotForALateListenerReadsTheCellFromBeforeTheTransaction()
+    {
+        StreamSink<int> sourceStreamSink = Stream.CreateSink<int>();
+        StreamSink<int> triggerStreamSink = Stream.CreateSink<int>();
+        Cell<int> heldCell = sourceStreamSink.Hold(0);
+        Stream<int> snapshotStream = triggerStreamSink.Snapshot(cell: heldCell, f: static (trigger, held) => trigger * 10 + held);
+        List<int> seen = [];
+        List<IListener> late = [];
+        triggerStreamSink.Send(4);
+
+        IListener first = sourceStreamSink.Listen(_ =>
+        {
+            if (late.Count == 0)
+            {
+                late.Add(snapshotStream.Listen(seen.Add));
+            }
+        });
+
+        Transaction.RunVoid(() =>
+        {
+            sourceStreamSink.Send(3);
+            triggerStreamSink.Send(1);
+        });
+
+        first.Dispose();
+        late.ForEach(static listener => listener.Dispose());
+        await Assert.That(late).Count().IsEqualTo(1);
+        await Assert.That(seen).IsEquivalentTo(expected: [10], ordering: CollectionOrdering.Matching);
+    }
+
     [Test]
     public async Task TestSnapshotLatestNoImplicitDelay()
     {

@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <PropertyGroup>
+        <TargetFramework>net10.0</TargetFramework>
+        <!-- TUnit runs under Microsoft.Testing.Platform, which makes the test project an executable. -->
+        <OutputType>Exe</OutputType>
+        <IsPackable>false</IsPackable>
+        <!-- Each file opens what it uses. -->
+        <TUnitImplicitUsings>disable</TUnitImplicitUsings>
+        <TUnitAssertionsImplicitUsings>disable</TUnitAssertionsImplicitUsings>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <PackageReference Include="TUnit" Version="1.66.27"/>
+    </ItemGroup>
+
+    <ItemGroup>
+        <ProjectReference Include="..\SodaFlow.Samples.FSharpCounter.ViewModels\SodaFlow.Samples.FSharpCounter.ViewModels.fsproj"/>
+    </ItemGroup>
+
+    <ItemGroup>
+        <Compile Include="AssemblyInfo.fs"/>
+        <Compile Include="CounterViewModelTests.fs"/>
+    </ItemGroup>
+
+</Project>

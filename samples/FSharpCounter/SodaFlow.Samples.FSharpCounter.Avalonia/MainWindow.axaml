@@ -1,0 +1,46 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:viewModels="clr-namespace:SodaFlow.Samples.FSharpCounter.ViewModels;assembly=SodaFlow.Samples.FSharpCounter.ViewModels"
+        x:Class="SodaFlow.Samples.FSharpCounter.Avalonia.MainWindow"
+        Title="SodaFlow Counter in F# (Avalonia)"
+        Width="340"
+        SizeToContent="Height"
+        WindowStartupLocation="CenterScreen"
+        x:DataType="viewModels:ICounterViewModel">
+
+    <!--
+        The same bindings as the window of the C# Counter, against an interface written in F#. Every
+        path ends in .Value, because a bindable property is an object that raises PropertyChanged for
+        "Value".
+    -->
+    <StackPanel Margin="24"
+                VerticalAlignment="Center">
+        <TextBlock Text="{Binding CountText.Value}"
+                   FontSize="52"
+                   HorizontalAlignment="Center" />
+
+        <StackPanel Orientation="Horizontal"
+                    HorizontalAlignment="Center"
+                    Margin="0,20,0,0">
+            <Button Content="-"
+                    Command="{Binding Decrement}"
+                    Width="56"
+                    Margin="4" />
+            <Button Content="+"
+                    Command="{Binding Increment}"
+                    Width="56"
+                    Margin="4" />
+            <Button Content="Reset"
+                    Command="{Binding Reset}"
+                    Width="72"
+                    Margin="4" />
+        </StackPanel>
+
+        <TextBlock Margin="0,20,0,0"
+                   HorizontalAlignment="Center"
+                   Foreground="Gray"
+                   TextWrapping="Wrap"
+                   TextAlignment="Center"
+                   Text="Reset enables itself when the count is not zero. Nothing in the view model raises CanExecuteChanged." />
+    </StackPanel>
+</Window>

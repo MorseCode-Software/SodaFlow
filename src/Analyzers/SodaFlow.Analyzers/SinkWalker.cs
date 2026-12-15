@@ -281,7 +281,8 @@ internal sealed partial class SinkWalker(in LoopRegion region, in LoopStateEvalu
     // The Dispose that a using calls on its resource. An object of this compilation has a body to
     // read. The Dispose of a bindable action of the library reads its enablement cell. A call of
     // that Dispose in the code does the same. The Dispose of a map of a collection runs its
-    // eviction handler after the transaction releases its lock, thus not in the block.
+    // eviction handler after the transaction releases its lock, thus not in the block. The Dispose
+    // of a group of disposables disposes each object that the group holds.
     private void CheckDisposed(ExpressionSyntax resource)
     {
         if (this.evaluator.FollowDispose(resource) is { } followed)
@@ -296,6 +297,34 @@ internal sealed partial class SinkWalker(in LoopRegion region, in LoopStateEvalu
         if (state.Pending && this.IsABindableAction(value: resource, state: state))
         {
             this.CheckRead(node: resource, state: state, name: "Dispose");
+        }
+
+        this.DisposesWhatAGroupHolds(call: resource, group: resource);
+    }
+
+    // The Dispose of a group of disposables of the library disposes each object that its Add got.
+    // The walk reads each of those Dispose calls as a Dispose of the object itself. It follows the
+    // body of an object of this compilation. It checks the enablement read of a bindable action.
+    // The store has the objects of each group that it knows. Thus, the walk does not follow the
+    // Dispose of a group that the code got from code that the walk cannot read.
+    private void DisposesWhatAGroupHolds(SyntaxNode call, ExpressionSyntax group)
+    {
+        if (!this.region.Symbols.IsDisposableGroup(this.region.TypeOf(group)))
+        {
+            return;
+        }
+
+        foreach ((LoopState held, bool isAnAction) in
+                 this.region.Objects.HeldByGroups(this.evaluator.Eval(group).Objects).ToList())
+        {
+            if (this.evaluator.FollowDispose(call: call, owner: held) is { } followed)
+            {
+                this.Report(followed);
+            }
+            else if (isAnAction)
+            {
+                this.CheckRead(node: call, state: held, name: "Dispose");
+            }
         }
     }
 
@@ -3382,6 +3411,23 @@ internal sealed partial class SinkWalker(in LoopRegion region, in LoopStateEvalu
                     this.evaluator.RunsAfterTheTransaction(action.Expression);
                 }
 
+                // Add of a group of disposables keeps its object. The Dispose of the group disposes
+                // that object.
+                if (receiver != null
+                    && method is { Name: "Add", ReducedFrom: null }
+                    && arguments.Count == 1
+                    && this.region.Symbols.IsDisposableGroup(method.ContainingType))
+                {
+                    ExpressionSyntax added = arguments[0].Expression;
+                    LoopState state = this.evaluator.Self(added);
+
+                    this.region.Objects.KeepsInAGroup(
+                        groups: this.evaluator.Eval(receiver).Objects,
+                        add: node,
+                        state: state,
+                        isAnAction: this.IsABindableAction(value: added, state: state));
+                }
+
                 switch (method.Name)
                 {
                     // A map through a task sends the result of its operation into its sink of
@@ -3730,6 +3776,7 @@ internal sealed partial class SinkWalker(in LoopRegion region, in LoopStateEvalu
                 // collection runs its eviction handler at that time also.
                 case "Dispose" when method.ReducedFrom == null:
                     this.CancelsATimerAt(call: node, timer: receiver);
+                    this.DisposesWhatAGroupHolds(call: node, group: receiver);
 
                     break;
                 // A clock of the library base keeps the callback of SetTimer. Its RunTimersTo runs

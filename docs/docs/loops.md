@@ -216,16 +216,32 @@ streams and cells feed back. In F#, the same shape is `forwardReferenceWithNoCap
 
 A read of a looped value before its loop closes throws at run time. The `SodaFlow` package also
 has a Roslyn analyzer that finds the common forms of this mistake when a C# project builds. It runs
-in every C# project that references `SodaFlow`, with no setup. To turn it off, put
-`ExcludeAssets="analyzers"` on that reference. It does not check F#, because a Roslyn analyzer runs
-only in the C# compiler. In F#, the exception at run time is the check.
+in every C# project that references `SodaFlow`, directly or through another SodaFlow package, with
+no setup. It does not check F#, because a Roslyn analyzer runs only in the C# compiler. In F#, the
+exception at run time is the check.
+
+To silence a rule, add its id to `NoWarn` in the project file, or set its severity in
+`.editorconfig`. The analyzer still loads. To remove the analyzer from a project, take it out of the
+list that the build gives the compiler:
+
+```xml
+<Target Name="RemoveSodaFlowAnalyzer" BeforeTargets="CoreCompile">
+  <ItemGroup>
+    <Analyzer Remove="@(Analyzer)" Condition="'%(Analyzer.NuGetPackageId)' == 'SodaFlow'" />
+  </ItemGroup>
+</Target>
+```
+
+`ExcludeAssets="analyzers"` on the package reference does not remove it: the .NET SDK still gives
+the analyzer to the compiler.
 
 The analyzer needs the C# compiler of the .NET 8 SDK or of Visual Studio 2022 17.8, or a later
 one. An older compiler does not run it and gives warning `CS9057` instead, which fails a build that
-treats warnings as errors. If you build with an older compiler, turn the analyzer off as above.
+treats warnings as errors. If you build with an older compiler, remove the analyzer with the target
+above.
 
-The same analyzer also has `SF2001`, for a listener that nothing holds. [Listener
-lifetimes](lifetimes.md#the-mistake-that-fails-silently) describes it.
+The same analyzer also has `SF2001`, for a listener or an async status that nothing holds.
+[Listener lifetimes](lifetimes.md#the-mistake-that-fails-silently) describes it.
 
 The analyzer reads the code that runs while a loop is open: the function that you give a loop
 block or a forward reference, and the methods, constructors, local functions, and property getters
@@ -240,7 +256,7 @@ editor, and the build stays quiet.
 
 | Rule | Reports | What to do |
 | --- | --- | --- |
-| `SF1001` | A read of a value made from the placeholder while the loop is open: `Sample()`, the `Value` of a bindable or a write to it, or `CanExecute`, `Execute`, or `Dispose` of a bindable action. | Use `SampleLazy` or a lazy form, or move the read into a callback. |
+| `SF1001` | A read of a value made from the placeholder while the loop is open: `Sample()`, the `Value` of a bindable or a write to it, or `CanExecute`, `Execute`, or `Dispose` of a bindable action, also through the `Dispose` of a `DisposableGroup` that holds it. | Use `SampleLazy` or a lazy form, or move the read into a callback. |
 | `SF1002` | A loop whose definition depends on its own placeholder with nothing to break the cycle. It throws `DependencyCycleException`. With `ForwardReference`, a member defined by reading that same member back through the reference. | Put a hold that the definition samples, `Operational.Defer`, or a timer in the cycle. |
 | `SF1003` | A value made from the placeholder that goes to code the analyzer cannot read, and that could read it. Also a block whose function the analyzer cannot find, such as a delegate from a field or a parameter, or a virtual method. | If that code does not read the value before the close, [mark the argument](#code-the-analyzer-cannot-read). |
 | `SF1004` | A method, constructor, local function, or lambda of your project that reads a looped value that it gets from the block. Reported at the argument. | As for `SF1001`, in that code. |

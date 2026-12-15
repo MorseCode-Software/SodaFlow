@@ -95,6 +95,11 @@ Which is why the balls need no disposal: no part of a view subscribes to them, s
 to release. The view model is still `IDisposable`, because the selection is not a behavior - it is
 an ordinary cell behind an ordinary bindable property, and those do hold subscriptions.
 
+The clock is the other thing to release. The timer system runs a background thread for the alarms
+of the bounces, so each head creates it at startup, passes it to `BounceViewModel.Create`, and
+disposes it at exit, after the view model. The view model does not dispose it, because it did not
+create it.
+
 ## Where to look
 
 | File | |

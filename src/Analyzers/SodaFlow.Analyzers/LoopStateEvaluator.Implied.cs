@@ -1424,9 +1424,18 @@ internal sealed partial class LoopStateEvaluator
     ///     this compilation, when the code leaves the statement or the block.
     /// </summary>
     public Followed? FollowDispose(ExpressionSyntax resource) =>
-        this.region.Symbols is { DeclaresDispose: true, DisposableDispose: { } dispose }
-        && this.Self(resource) is { Members: not null } owner
-            ? this.FollowImplied(call: resource, member: dispose, owner: owner, arguments: [])
+        this.region.Symbols.DeclaresDispose ? this.FollowDispose(call: resource, owner: this.Self(resource)) : null;
+
+    /// <summary>
+    ///     The call of <c>Dispose</c> on an object of this compilation with the
+    ///     given state. The Dispose of a group of disposables makes that call on
+    ///     each object that the group holds.
+    /// </summary>
+    /// <param name="call">The node that makes the call. A report is at this node.</param>
+    /// <param name="owner">The state of the object.</param>
+    public Followed? FollowDispose(SyntaxNode call, LoopState owner) =>
+        this.region.Symbols is { DeclaresDispose: true, DisposableDispose: { } dispose } && owner.Members != null
+            ? this.FollowImplied(call: call, member: dispose, owner: owner, arguments: [])
             : null;
 
     /// <summary>

@@ -99,6 +99,11 @@ public sealed class SearchViewModel : IDisposable
 }
 ```
 
+In C#, the analyzer in the `SodaFlow` package reports a status that nothing holds as `SF2001`, the
+rule for a dropped listener, and the IDE offers the same two fixes. [Listener
+lifetimes](lifetimes.md#the-mistake-that-fails-silently) describes the rule. Code that keeps only
+`IsRunning` or `Items` still holds the pipeline, so the rule does not report that.
+
 A listener can still throw while the pipeline delivers an outcome: one on `results`, on `errors`, or
 on `Items`. Delivering an outcome is a single transaction, so it fails as a whole: a listener that
 ran before the throw has seen the outcome, but no cell keeps it, and the item stays in the queue.
@@ -112,8 +117,15 @@ Each language package has its own sealed `MapAsyncDeliveryException`, derived fr
 `MapAsyncDeliveryExceptionBase` in the SodaFlow.Async.Core package, and a pipeline always sends the
 one from the package that built it, so test for that type. An operation's own failure never arrives
 wrapped, so a handler can tell the two apart. If the item has an `Execute` task, that task fails
-with the same exception. If a listener on `errors` throws on that report as well, the pipeline still
-carries on, and both exceptions go to `handleException` together in an `AggregateException`.
+with the same exception. A custom strategy that throws in `OnCompleted` or `OnCanceled`, or that
+returns a list of items to start that the pipeline refuses, stops the delivery in the same way. The
+report then says that the strategy failed, and its `InnerException` is the strategy's exception.
+When that happens in `OnCompleted` or after it, the item's `Execute` task fails with the report,
+because the pipeline cannot deliver the outcome: a throw leaves no decision about it, and a refused
+list stops the transaction that carries the decision. If the operation failed, the report carries
+its exception as `UndeliveredError`. An item that a cancellation ended still has its task canceled.
+If a listener on `errors` throws on that report as well, the pipeline still carries on, and both
+exceptions go to `handleException` together in an `AggregateException`.
 
 `handleException` is for exceptions that have no caller to go to and that `errors` cannot take:
 the case above, the rarer one where ending the item fails too, and a bug in the pipeline itself.
@@ -135,6 +147,60 @@ cancellation token. `factory.FromValue(value)` is the answer when you have a pla
 is most of the time. The other answer, `factory.Construct(() => ...)`, is for a result that
 contains part of a SodaFlow graph — see [Building a result in the
 transaction](#building-a-result-in-the-transaction).
+
+## Work with no result
+
+Some work in response to a firing produces nothing for the graph: saving a document, sending a
+message, writing a log. Starting that work from a `Listen` handler goes wrong in two ways. The
+handler runs inside the transaction, so the work before the task's first `await` runs while the
+transaction holds its lock. And the task that the handler starts belongs to nobody, so a failure in
+it goes unobserved.
+
+`ListenAsync` is `MapAsync` with no results. It takes the same strategies and the same cancellation
+arguments, but it needs no sinks, and it returns an `AsyncListenStatus<TInput>`. The handler gets the input
+and a cancellation token, and returns a `Task`:
+
+# [C#](#tab/csharp)
+
+```csharp
+AsyncListenStatus<Document> saving = saves.ListenAsync(
+    handleException: ReportSaveFailure,
+    handler: (document, token) => SaveAsync(document, token),
+    strategy: AsyncConcurrencyStrategy.Queue());
+```
+
+# [F#](#tab/fsharp)
+
+```fsharp
+let saving =
+    saves
+    |> listenAsync
+        reportSaveFailure
+        (fun document token -> saveAsync document token)
+        (queueStrategy ())
+        None
+        None
+        true
+```
+
+The F# functions follow the `mapAsync` family: `listenAsyncWithInputConverter` for a strategy that
+reads the input, and a `WithCancelMatchingComparer` form of each.
+
+---
+
+The handler starts after the transaction that admitted its input releases the lock, so even its
+code before the first `await` runs outside the lock, and it can send to a sink. A failure goes to
+`handleException`, also outside any transaction, so it can send the failure to a sink of your own.
+A cancellation from the token is not a failure. `handleException` also gets the exceptions that have
+no caller, as it does for `MapAsync`, and the same rule holds: do not throw from it.
+
+Everything else is `MapAsync`. Keep the status, as [Keep the status](#keep-the-status) describes:
+when nothing holds it, the pipeline stops. `IsRunning` and `Items` report the work in flight, and
+`Execute` starts one call and gives you a `Task` that ends with it. If the call fails, that task
+fails, and `handleException` gets the failure as well. The `Execute` that reads a `Cell<Maybe<T>>`
+(a `Cell<'T option>` in F#) gives a `Task<bool>`: `true` once the call ends, and `false` at once if
+the cell held nothing, in which case no call starts. Code that only reads `IsRunning` or stops the
+pipeline can keep the status as the non-generic `AsyncListenStatus`.
 
 ## Concurrency strategies
 
@@ -383,6 +449,113 @@ In F#, a strategy with no state of its own inherits `AsyncConcurrencyStrategy()`
 `override _.CreateState() = ()` does not compile (FS0017), because F# cannot tell an override with
 no parameter from one that takes `unit`.
 
+### Testing a strategy
+
+A pipeline makes the items a strategy reads and calls its methods, and a test does not need one.
+`AsyncStrategyTesting`, in the `SodaFlow.Async.Testing` namespace of SodaFlow.Async.Core, makes the
+items and calls the methods directly: `CreateItem` makes an item as an admission does, `Track` gives
+it a status in a queue, `CreateState` gives the first state, and `Admit`, `OnCompleted`, and
+`OnCanceled` call the strategy and return what it returns. You give each queue yourself, as the
+pipeline would: `Admit` gets the queue without the new item, and `OnCompleted` and `OnCanceled` get
+the queue without the items that ended. In F#, the `SodaFlow.FSharp.AsyncStrategyTesting` module, in
+the SodaFlow.FSharp.Async package, has the same functions in camel case, curried with the strategy
+first, and takes F# lists for the queues. It adds `running` and `queued`, which give an item the
+Running or the Queued status. This test checks that the strategy above starts the newest waiting
+item when a running one ends:
+
+# [C#](#tab/csharp)
+
+```csharp
+using SodaFlow.Async;
+using SodaFlow.Async.Testing;
+using SodaFlow.Functional;
+
+TwoAtATimeNewestFirst strategy = new();
+Unit state = AsyncStrategyTesting.CreateState(strategy);
+
+AsyncQueuedItem<Unit> first = AsyncStrategyTesting.CreateItem(Unit.Value);
+AsyncQueuedItem<Unit> second = AsyncStrategyTesting.CreateItem(Unit.Value);
+AsyncQueuedItem<Unit> third = AsyncStrategyTesting.CreateItem(Unit.Value);
+AsyncQueuedItem<Unit> fourth = AsyncStrategyTesting.CreateItem(Unit.Value);
+
+// Two run and one waits, so the fourth waits too.
+AsyncStrategyStep<Unit, Unit> step =
+    AsyncStrategyTesting.Admit(
+        strategy,
+        state,
+        fourth,
+        [
+            AsyncStrategyTesting.Track(first, AsyncItemStatus.Running),
+            AsyncStrategyTesting.Track(second, AsyncItemStatus.Running),
+            AsyncStrategyTesting.Track(third, AsyncItemStatus.Queued),
+        ]);
+
+// step.Start is empty.
+
+AsyncStrategyResult<Unit, Unit> result =
+    AsyncStrategyTesting.OnCompleted(
+        strategy,
+        step.State,
+        first,
+        AsyncCompletion.Succeeded(),
+        [
+            AsyncStrategyTesting.Track(second, AsyncItemStatus.Running),
+            AsyncStrategyTesting.Track(third, AsyncItemStatus.Queued),
+            AsyncStrategyTesting.Track(fourth, AsyncItemStatus.Queued),
+        ]);
+
+// result.Publish is true, and result.Next holds one entry, whose Item is fourth.
+```
+
+# [F#](#tab/fsharp)
+
+```fsharp
+open SodaFlow.Async
+open SodaFlow.FSharp
+open SodaFlow.FSharp.Async
+
+let strategy = TwoAtATimeNewestFirst()
+let state = AsyncStrategyTesting.createState strategy
+
+let first = AsyncStrategyTesting.createItem ()
+let second = AsyncStrategyTesting.createItem ()
+let third = AsyncStrategyTesting.createItem ()
+let fourth = AsyncStrategyTesting.createItem ()
+
+// Two run and one waits, so the fourth waits too.
+let step =
+    AsyncStrategyTesting.admit
+        strategy
+        state
+        fourth
+        [ AsyncStrategyTesting.running first
+          AsyncStrategyTesting.running second
+          AsyncStrategyTesting.queued third ]
+
+// step.Start is empty.
+
+let result =
+    AsyncStrategyTesting.onCompleted
+        strategy
+        step.State
+        first
+        (AsyncCompletion.Succeeded())
+        [ AsyncStrategyTesting.running second
+          AsyncStrategyTesting.queued third
+          AsyncStrategyTesting.queued fourth ]
+
+// result.Publish is true, and result.Next holds one entry, whose Item is fourth.
+```
+
+---
+
+The helpers open no transaction, so outside one, `Cancel()` on one of these items takes effect at
+once: `IsCancelRequested` reads true right after the call, and nothing else happens, because no
+pipeline holds the item. A strategy that cancels an item it replaces, as `SwitchLatest` does, can be checked
+that way. What the helpers cannot show is how a strategy behaves with the rest of a pipeline: when
+a listener throws, when a cancellation lands between two calls, or what reaches `results`. Test
+those with a pipeline.
+
 ## Cancellation and status
 
 `MapAsync` takes two optional cancellation streams: `cancelAll`, where any firing cancels
@@ -419,15 +592,16 @@ The returned status is itself reactive, which makes progress reporting straightf
 is a `Cell<bool>`, and `Items` is a `Cell<AsyncItemsSnapshot<TInput>>` describing what is queued and
 running. A snapshot is an `IReadOnlyList<AsyncItem<TInput>>` wherever you need one, and a `foreach`
 over the snapshot type itself allocates nothing. Bind them directly to your UI. Disposing the status
-tears the pipeline down. With `cancelOnDispose`, that cancels what is in flight even when you
-dispose inside a transaction, and even if that transaction then fails: a disposal is not undone.
-Disposing from a listener callback is fine too; the cancel then happens straight after the
-transaction, before any other thread gets a turn, so another thread that finishes a running item
-cannot start a queued one after the disposal. Only when that transaction fails can another thread
-get in first. The tokens follow the same two steps as above, so the code that a disposal's
-cancellation runs is never inside your listener callback, and a callback on a token that throws does
-not make `Dispose` throw: the other items are still canceled, and the exception goes to
-`handleException`.
+tears the pipeline down and unlinks it from the source stream, so a later send of the source does no
+work in the pipeline and leaves `Items` and `IsRunning` as they are. With `cancelOnDispose`,
+disposing also cancels what is in flight even when you dispose inside a transaction, and even if
+that transaction then fails: a disposal is not undone. Disposing from a listener callback is fine
+too; the cancel then happens straight after the transaction, before any other thread gets a turn, so
+another thread that finishes a running item cannot start a queued one after the disposal. Only when
+that transaction fails can another thread get in first. The tokens follow the same two steps as
+above, so the code that a disposal's cancellation runs is never inside your listener callback, and a
+callback on a token that throws does not make `Dispose` throw: the other items are still canceled,
+and the exception goes to `handleException`.
 
 How much of the status you hold is your choice, and you make it by how many type parameters you
 keep. The declared return type is `AsyncMapStatus<TInput, TResult>`, which carries everything;
@@ -541,11 +715,11 @@ difference between it and a value that arrived on the source stream. The result 
 one and the strategy publishes it; it carries the operation's exception when it throws and the
 strategy publishes that, and `errors` gets the same exception; it carries the
 `MapAsyncDeliveryException` that `errors` gets when a listener throws while the pipeline delivers
-the outcome; it carries a `MapAsyncEndNotRecordedException` when ending the item then fails too,
-whether or not the strategy published the outcome, and its `Report` is that same
-`MapAsyncDeliveryException`; and it is canceled when a cancellation stops the value, when the
-strategy refuses it, when the strategy declines to publish the outcome, or when the pipeline was
-already disposed.
+the outcome, or when the strategy fails while it decides on the outcome; it carries a
+`MapAsyncEndNotRecordedException` when ending the item then fails too, whether or not the strategy
+published the outcome, and its `Report` is that same `MapAsyncDeliveryException`; and it is canceled
+when a cancellation stops the value, when the strategy refuses it, when the strategy declines to
+publish the outcome, or when the pipeline was already disposed.
 Declining to publish means nobody wants the result any more, which is a cancellation that arrived
 late, so the task treats it as one.
 

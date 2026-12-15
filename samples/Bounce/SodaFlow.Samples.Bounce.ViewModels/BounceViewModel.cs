@@ -4,10 +4,6 @@ using SodaFlow.Bindable.ObjectModel;
 using SodaFlow.Functional;
 using SodaFlow.Time;
 
-// ReSharper disable ArgumentsStyleNamedExpression - this file gives some arguments by position on purpose.
-// SodaFlow 5.0.1, which this sample pins, and the release after it give those parameters different names, and
-// an argument with no name compiles against the two.
-
 namespace SodaFlow.Samples.Bounce.ViewModels;
 
 /// <summary>
@@ -18,10 +14,12 @@ namespace SodaFlow.Samples.Bounce.ViewModels;
 ///         There is one timer system for the full sample. It is the source of
 ///         <see cref="ITimerSystem{T}.Time" />, and the position of each ball is a
 ///         function of that time. It holds a background thread that fires the
-///         alarms of the bounces. That thread runs while the process runs. For
-///         that cause there is one timer system, and not one timer system for each
-///         scene. The startup of each head makes it and gives it to
-///         <see cref="Create" />, thus the view model does not make a clock.
+///         alarms of the bounces. That thread runs until the code that made the
+///         timer system disposes it. For that cause there is one timer system, and
+///         not one timer system for each scene. The startup of each head makes it,
+///         gives it to <see cref="Create" />, and disposes it after the view model
+///         at exit. Thus, the view model does not make a clock and does not dispose
+///         one.
 ///     </para>
 ///     <para>
 ///         The heads give a <see cref="SecondsTimerSystem" />. It measures the
@@ -141,7 +139,7 @@ public sealed class BounceViewModel : IBounceViewModel
             CellSink<double> damping = Cell.CreateSink(InitialDamping);
 
             Cell<double> restitution =
-                dampingEnabled.Lift(damping, f: static (enabled, value) => enabled ? value : 1.0);
+                dampingEnabled.Lift(cell2: damping, f: static (enabled, value) => enabled ? value : 1.0);
 
             // A scene starts again when its tab becomes the selected tab. That is a property of
             // the selection, and no view must remember to call it. This is necessary for a

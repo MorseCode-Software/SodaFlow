@@ -12,7 +12,8 @@ namespace SodaFlow.Async;
 ///     Queued items and the Running items. They can also connect to streams that
 ///     cancel Queued work and Running work. The
 ///     <see cref="AsyncMapStatus{TInput,TResult}" /> that they return is
-///     IDisposable, and a disposal of it stops the full pipeline.
+///     IDisposable, and a disposal of it stops the full pipeline. The ListenAsync
+///     methods are MapAsync with no results, for a handler that only does work.
 ///     <para>
 ///         The overloads are different only in the path from the <c>TInput</c> of
 ///         the call to the input type of the <c>strategy</c> argument. Select the
@@ -28,7 +29,7 @@ namespace SodaFlow.Async;
 ///     </para>
 /// </summary>
 [PublicAPI]
-public static class AsyncStreamExtensions
+public static partial class AsyncStreamExtensions
 {
     /// <summary>
     ///     For a strategy that uses only the schedule and does not read
@@ -104,8 +105,16 @@ public static class AsyncStreamExtensions
         Stream<Unit>? cancelAll = null,
         Stream<IReadOnlyCollection<TInput>>? cancelMatching = null,
         bool cancelOnDispose = true,
-        IEqualityComparer<TInput>? cancelMatchingComparer = null) =>
-        source.MapAsyncImpl(
+        IEqualityComparer<TInput>? cancelMatchingComparer = null)
+    {
+        ThrowHelper.ThrowIfNull(argument: source, paramName: nameof(source));
+        ThrowHelper.ThrowIfNull(argument: results, paramName: nameof(results));
+        ThrowHelper.ThrowIfNull(argument: errors, paramName: nameof(errors));
+        ThrowHelper.ThrowIfNull(argument: handleException, paramName: nameof(handleException));
+        ThrowHelper.ThrowIfNull(argument: operation, paramName: nameof(operation));
+        ThrowHelper.ThrowIfNull(argument: strategy, paramName: nameof(strategy));
+
+        return source.MapAsyncImpl(
             results: results,
             errors: errors,
             handleException: handleException,
@@ -118,6 +127,7 @@ public static class AsyncStreamExtensions
             cancelMatching: cancelMatching,
             cancelOnDispose: cancelOnDispose,
             cancelMatchingComparer: cancelMatchingComparer);
+    }
 
     /// <summary>
     ///     For a strategy that reads the input. Here <typeparamref name="TInput" /> is
@@ -201,8 +211,16 @@ public static class AsyncStreamExtensions
         Stream<IReadOnlyCollection<TInput>>? cancelMatching = null,
         bool cancelOnDispose = true,
         IEqualityComparer<TInput>? cancelMatchingComparer = null)
-        where TInput : TStrategyInput =>
-        source.MapAsyncImpl(
+        where TInput : TStrategyInput
+    {
+        ThrowHelper.ThrowIfNull(argument: source, paramName: nameof(source));
+        ThrowHelper.ThrowIfNull(argument: results, paramName: nameof(results));
+        ThrowHelper.ThrowIfNull(argument: errors, paramName: nameof(errors));
+        ThrowHelper.ThrowIfNull(argument: handleException, paramName: nameof(handleException));
+        ThrowHelper.ThrowIfNull(argument: operation, paramName: nameof(operation));
+        ThrowHelper.ThrowIfNull(argument: strategy, paramName: nameof(strategy));
+
+        return source.MapAsyncImpl(
             results: results,
             errors: errors,
             handleException: handleException,
@@ -215,6 +233,7 @@ public static class AsyncStreamExtensions
             cancelMatching: cancelMatching,
             cancelOnDispose: cancelOnDispose,
             cancelMatchingComparer: cancelMatchingComparer);
+    }
 
     /// <summary>
     ///     The fully general shape. Each other MapAsync overload is this overload with
@@ -348,7 +367,8 @@ public static class AsyncStreamExtensions
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="source" />, <paramref name="results" />,
     ///     <paramref name="errors" />, <paramref name="handleException" />,
-    ///     <paramref name="operation" />, or <paramref name="strategy" /> is null.
+    ///     <paramref name="operation" />, <paramref name="strategy" />, or
+    ///     <paramref name="inputConverter" /> is null.
     /// </exception>
     public static AsyncMapStatus<TInput, TResult> MapAsync<TInput, TResult, TStrategyInput>(
         this Stream<TInput> source,
@@ -361,8 +381,17 @@ public static class AsyncStreamExtensions
         Stream<Unit>? cancelAll = null,
         Stream<IReadOnlyCollection<TInput>>? cancelMatching = null,
         bool cancelOnDispose = true,
-        IEqualityComparer<TInput>? cancelMatchingComparer = null) =>
-        source.MapAsyncImpl(
+        IEqualityComparer<TInput>? cancelMatchingComparer = null)
+    {
+        ThrowHelper.ThrowIfNull(argument: source, paramName: nameof(source));
+        ThrowHelper.ThrowIfNull(argument: results, paramName: nameof(results));
+        ThrowHelper.ThrowIfNull(argument: errors, paramName: nameof(errors));
+        ThrowHelper.ThrowIfNull(argument: handleException, paramName: nameof(handleException));
+        ThrowHelper.ThrowIfNull(argument: operation, paramName: nameof(operation));
+        ThrowHelper.ThrowIfNull(argument: strategy, paramName: nameof(strategy));
+        ThrowHelper.ThrowIfNull(argument: inputConverter, paramName: nameof(inputConverter));
+
+        return source.MapAsyncImpl(
             results: results,
             errors: errors,
             handleException: handleException,
@@ -375,6 +404,7 @@ public static class AsyncStreamExtensions
             cancelMatching: cancelMatching,
             cancelOnDispose: cancelOnDispose,
             cancelMatchingComparer: cancelMatchingComparer);
+    }
 
     // SodaFlow.Core.Async takes its cancelAll as a Stream<UnitInternal>, because Core has no
     // public type of its own for a value that a caller does not use. This code maps and does not

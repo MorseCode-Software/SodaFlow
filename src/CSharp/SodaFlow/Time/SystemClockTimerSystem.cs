@@ -34,6 +34,9 @@ public class SystemClockTimerSystem : TimerSystem<DateTime>
     ///     Called with each exception from a wait for a timer, and from a timer that
     ///     fires.
     /// </param>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="handleException" /> is null.
+    /// </exception>
     // ReSharper disable once InheritdocConsiderUsage
     public SystemClockTimerSystem(Action<Exception> handleException)
         : this(now: static () => DateTime.Now, handleException: handleException)
@@ -53,6 +56,9 @@ public class SystemClockTimerSystem : TimerSystem<DateTime>
     ///     Called with each exception from a wait for a timer, and from a timer that
     ///     fires.
     /// </param>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="now" /> or <paramref name="handleException" /> is null.
+    /// </exception>
     // ReSharper disable once InheritdocConsiderUsage
     public SystemClockTimerSystem(Func<DateTime> now, Action<Exception> handleException)
         : this(now: now, resolution: TimeSpan.Zero, handleException: handleException)
@@ -71,6 +77,9 @@ public class SystemClockTimerSystem : TimerSystem<DateTime>
     /// <param name="handleException">
     ///     The handler for an exception from a timer callback.
     /// </param>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="handleException" /> is null.
+    /// </exception>
     /// <remarks>
     ///     <see cref="ITimerSystem{T}.Time" /> updates only when the value of the
     ///     clock differs from the last one. Thus, with a resolution, it holds its
@@ -101,6 +110,9 @@ public class SystemClockTimerSystem : TimerSystem<DateTime>
     /// <param name="handleException">
     ///     The handler for an exception from a timer callback.
     /// </param>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="now" /> or <paramref name="handleException" /> is null.
+    /// </exception>
     /// <remarks>
     ///     <see cref="ITimerSystem{T}.Time" /> updates only when the value of the
     ///     clock differs from the last one. Thus, with a resolution, it holds its
@@ -114,7 +126,11 @@ public class SystemClockTimerSystem : TimerSystem<DateTime>
     /// </exception>
     // ReSharper disable once InheritdocConsiderUsage - The base documents a parameter this one does not have.
     public SystemClockTimerSystem(Func<DateTime> now, TimeSpan resolution, Action<Exception> handleException)
-        : base(implementation: new Implementation(now: now, resolution: resolution), handleException: handleException)
+        : base(
+            implementation: new Implementation(
+                now: now ?? throw new ArgumentNullException(nameof(now)),
+                resolution: resolution),
+            handleException: handleException)
     {
     }
 

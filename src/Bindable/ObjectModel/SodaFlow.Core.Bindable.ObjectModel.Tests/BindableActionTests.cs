@@ -305,7 +305,9 @@ public sealed class BindableActionTests
 
         // ReSharper disable once AccessToDisposedClosure - the assertion runs the lambda before
         // the using disposes a.
-        await Assert.That(() => a.Execute("not an int")).ThrowsExactly<InvalidOperationException>();
+        await Assert.That(() => a.Execute("not an int"))
+            .ThrowsExactly<InvalidOperationException>()
+            .WithMessage("The command parameter must be of type System.Int32, but it is System.String.");
     }
 
     [Test]
@@ -315,7 +317,9 @@ public sealed class BindableActionTests
 
         // ReSharper disable once AccessToDisposedClosure - the assertion runs the lambda before
         // the using disposes a.
-        await Assert.That(() => a.Execute(null)).ThrowsExactly<InvalidOperationException>();
+        await Assert.That(() => a.Execute(null))
+            .ThrowsExactly<InvalidOperationException>()
+            .WithMessage("The command parameter must be of type System.String, but it is null.");
     }
 
     [Test]

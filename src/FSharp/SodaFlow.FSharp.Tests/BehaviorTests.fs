@@ -1317,3 +1317,47 @@ type ``Behavior Tests``() =
             do! Expect.Sequence([ 5; 16; 17; 18; 9 ], streamOutput[3])
             do! Expect.Sequence([ 5; 16; 17; 18; 9 ], cellOutput[4])
         }
+
+    // A list with a null element throws ArgumentException at the call. The exception names the
+    // argument of liftAll and the index of the null. An array is a collection, and a seq expression
+    // is not. Thus, the two tests go through the two paths of liftAll.
+    [<Test>]
+    member _.``liftAll of an array with a null behavior throws at the call``() =
+        task {
+            let behaviors: Behavior<int>[] = [| constantB 1; null |]
+            let call () = behaviors |> liftAllB Seq.sum |> ignore
+            do! Expect.Throws<ArgumentException>(call)
+
+            let e =
+                try
+                    call ()
+                    null
+                with :? ArgumentException as e ->
+                    e
+
+            do! Expect.Equal("behaviors", e.ParamName)
+            do! Expect.True(e.Message.Contains "index 1 ")
+        }
+
+    [<Test>]
+    member _.``liftAll of a seq with a null behavior throws at the call``() =
+        task {
+            let behaviors: seq<Behavior<int>> =
+                seq {
+                    constantB 1
+                    null
+                }
+
+            let call () = behaviors |> liftAllB Seq.sum |> ignore
+            do! Expect.Throws<ArgumentException>(call)
+
+            let e =
+                try
+                    call ()
+                    null
+                with :? ArgumentException as e ->
+                    e
+
+            do! Expect.Equal("behaviors", e.ParamName)
+            do! Expect.True(e.Message.Contains "index 1 ")
+        }

@@ -1,9 +1,11 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Runtime.ExceptionServices;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using JetBrains.Annotations;
@@ -115,6 +117,10 @@ public readonly struct AsyncItem<TInput>
 // ReSharper disable once InheritdocConsiderUsage
 public abstract class AsyncItemsSnapshot<TInput> : IReadOnlyList<AsyncItem<TInput>>
 {
+    // The largest number of items that ToString shows. A debugger calls ToString, and a long
+    // queue then gives a long text.
+    private const int ToStringItemLimit = 20;
+
     // The items, from the first read that needs them. A read uses a plain read of this field,
     // and not Volatile.Read. That is safe:
     // - The exchange in Build puts the array here with a full fence, and the array does not
@@ -165,6 +171,35 @@ public abstract class AsyncItemsSnapshot<TInput> : IReadOnlyList<AsyncItem<TInpu
         ((IEnumerable<AsyncItem<TInput>>)(this.items ?? this.Build())).GetEnumerator();
 
     IEnumerator IEnumerable.GetEnumerator() => ((IEnumerable<AsyncItem<TInput>>)this).GetEnumerator();
+
+    /// <summary>
+    ///     Gives the count, and the value and the status of each item, in the
+    ///     sequence of the snapshot. For example: <c>Count = 2: a (Running), b (Queued)</c>.
+    ///     The text shows the first 20 items, and then "..." for the items after them.
+    /// </summary>
+    public override string ToString()
+    {
+        AsyncItem<TInput>[] all = this.items ?? this.Build();
+        StringBuilder text = new("Count = ");
+
+        text.Append(all.Length.ToString(CultureInfo.InvariantCulture));
+
+        for (int i = 0; i < all.Length && i < ToStringItemLimit; i++)
+        {
+            text.Append(i == 0 ? ": " : ", ")
+                .Append(all[i].Value is { } value ? Convert.ToString(value: value, provider: CultureInfo.InvariantCulture) : "null")
+                .Append(" (")
+                .Append(all[i].Status == AsyncItemStatus.Running ? "Running" : "Queued")
+                .Append(')');
+        }
+
+        if (all.Length > ToStringItemLimit)
+        {
+            text.Append(", ...");
+        }
+
+        return text.ToString();
+    }
 
     // The count of the source before the first build. Null after the release of the source.
     private protected abstract int? CountOfTheSource();
@@ -291,7 +326,15 @@ public sealed class ResultFactory<TResult>
     /// </summary>
     /// <param name="makeResult">Makes the value to publish.</param>
     /// <returns>The answer to return from the operation.</returns>
-    public MapAsyncResult<TResult> Construct(Func<TResult> makeResult) => new(makeResult);
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="makeResult" /> is null.
+    /// </exception>
+    public MapAsyncResult<TResult> Construct(Func<TResult> makeResult)
+    {
+        ThrowHelper.ThrowIfNull(argument: makeResult, paramName: nameof(makeResult));
+
+        return new MapAsyncResult<TResult>(makeResult);
+    }
 }
 
 /// <summary>
@@ -512,7 +555,10 @@ public abstract class AsyncMapStatus : IDisposable
 
     /// <summary>
     ///     Stops this pipeline. The pipeline admits no more values from the source
-    ///     stream, and it does not queue them or start them. The cancelOnDispose
+    ///     stream, and it does not queue them or start them. When the transaction of
+    ///     the disposal ends, the pipeline removes its link from the source stream.
+    ///     Thus, a send of the source after that does no work in the pipeline, and
+    ///     IsRunning and Items get no new value from it. The cancelOnDispose
     ///     parameter of MapAsync, which is true by default, sets at the setup if a
     ///     disposal also cancels the tracked items. This method does not make that
     ///     selection, because this IDisposable.Dispose() has no parameter and is the
@@ -994,8 +1040,10 @@ file sealed class StateManager<TInput, TState>(
 ///     opaque. A strategy can keep one, usually in the state of its call, to
 ///     promote it after this or to identify it again at its end, and can read its
 ///     Value. A strategy cannot make one, because the constructor is internal and
-///     the class is sealed. Thus, each instance comes from an
-///     <see cref="AsyncConcurrencyStrategy{TInput,TState}.Admit" /> call. A
+///     the class is sealed. Thus, in a pipeline, each instance comes from an
+///     <see cref="AsyncConcurrencyStrategy{TInput,TState}.Admit" /> call. A test of
+///     a strategy makes one with
+///     <see cref="Testing.AsyncStrategyTesting.CreateItem{TInput}" />. A
 ///     strategy always receives the same instance that it got before. Thus,
 ///     ReferenceEquals, or ==, is sufficient to identify an admitted value in its
 ///     state. An equal <see cref="Id" /> gives the same answer. The SwitchLatest
@@ -1237,7 +1285,9 @@ public sealed class AsyncToStart<TInput>
 ///     One item that a MapAsync pipeline tracks now, with its status. A strategy
 ///     reads a list of these for the queue of the pipeline. See
 ///     <see cref="AsyncConcurrencyStrategy{TInput,TState}.Admit" /> and
-///     <see cref="AsyncConcurrencyStrategy{TInput,TState}.OnCompleted" />.
+///     <see cref="AsyncConcurrencyStrategy{TInput,TState}.OnCompleted" />. A test of
+///     a strategy makes one with
+///     <see cref="Testing.AsyncStrategyTesting.Track{TInput}" />.
 /// </summary>
 /// <typeparam name="TInput">The input type of the strategy.</typeparam>
 [PublicAPI]
@@ -1306,10 +1356,17 @@ public sealed class AsyncCompletion
     ///     operation.
     /// </param>
     /// <returns>The value that the handler returned.</returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="onSucceeded" /> or <paramref name="onFailed" /> is null.
+    /// </exception>
     public T Match<T>(
         [InstantHandle] Func<T> onSucceeded,
-        [InstantHandle] Func<Exception, T> onFailed) =>
-        this.kind switch
+        [InstantHandle] Func<Exception, T> onFailed)
+    {
+        ThrowHelper.ThrowIfNull(argument: onSucceeded, paramName: nameof(onSucceeded));
+        ThrowHelper.ThrowIfNull(argument: onFailed, paramName: nameof(onFailed));
+
+        return this.kind switch
         {
             AsyncCompletionKind.Succeeded => onSucceeded(),
             // ReSharper disable once NullableWarningSuppressionIsUsed - This object can only be constructed with
@@ -1317,6 +1374,7 @@ public sealed class AsyncCompletion
             AsyncCompletionKind.Failed => onFailed(this.error!),
             _ => throw new InvalidOperationException("Unknown value for kind.")
         };
+    }
 
     /// <summary>
     ///     Runs the handler for the end of this item. The two handlers are
@@ -1327,10 +1385,16 @@ public sealed class AsyncCompletion
     /// <param name="onFailed">
     ///     Handles a run with an error, with the exception from the operation.
     /// </param>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="onSucceeded" /> or <paramref name="onFailed" /> is null.
+    /// </exception>
     public void MatchVoid(
         [InstantHandle] Action onSucceeded,
         [InstantHandle] Action<Exception> onFailed)
     {
+        ThrowHelper.ThrowIfNull(argument: onSucceeded, paramName: nameof(onSucceeded));
+        ThrowHelper.ThrowIfNull(argument: onFailed, paramName: nameof(onFailed));
+
         switch (this.kind)
         {
             case AsyncCompletionKind.Succeeded:
@@ -1350,7 +1414,15 @@ public sealed class AsyncCompletion
     public static AsyncCompletion Succeeded() => new(kind: AsyncCompletionKind.Succeeded, error: null);
 
     /// <summary>Builds a Failed end with the exception from the operation.</summary>
-    public static AsyncCompletion Failed(Exception error) => new(kind: AsyncCompletionKind.Failed, error: error);
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="error" /> is null.
+    /// </exception>
+    public static AsyncCompletion Failed(Exception error)
+    {
+        ThrowHelper.ThrowIfNull(argument: error, paramName: nameof(error));
+
+        return new AsyncCompletion(kind: AsyncCompletionKind.Failed, error: error);
+    }
 
     /// <summary>The two ends that a strategy can publish.</summary>
     private enum AsyncCompletionKind
@@ -1724,6 +1796,10 @@ public abstract class AsyncConcurrencyStrategy<TInput, TState>
 {
     internal override IStateManager<TInput> CreateStateManager() =>
         new StateManager<TInput, TState>(strategy: this, state: this.CreateState());
+
+    // The first state, for AsyncStrategyTesting. CreateState is protected, thus that class cannot
+    // call it.
+    internal TState CreateFirstState() => this.CreateState();
 
     /// <summary>
     ///     Makes the first scheduling state of one MapAsync call. The engine calls this
@@ -2560,6 +2636,37 @@ internal static class AsyncMapTrampoline
     }
 
     /// <summary>
+    ///     Gives an exception with no caller to <paramref name="handleException" />.
+    /// </summary>
+    /// <remarks>
+    ///     A throw from <paramref name="handleException" /> is a defect of the
+    ///     caller. It goes to the thread pool, where it ends the process, as a throw
+    ///     from the handler of a timer system does. It must not come back into the
+    ///     pipeline, where a Task holds it and no code observes it. The handler is
+    ///     the code of a user. See <see cref="RunUserCode{TState,TResult}" />.
+    /// </remarks>
+    internal static void Report(Action<Exception> handleException, Exception error)
+    {
+        try
+        {
+            RunUserCode(
+                code: static state =>
+                {
+                    state.Handle(state.Error);
+
+                    return UnitInternal.Value;
+                },
+                state: (Handle: handleException, Error: error));
+        }
+        catch (Exception handlerFailure)
+        {
+            ExceptionDispatchInfo failure = ExceptionDispatchInfo.Capture(handlerFailure);
+
+            ThreadPool.QueueUserWorkItem(callBack: static state => (state as ExceptionDispatchInfo)?.Throw(), state: failure);
+        }
+    }
+
+    /// <summary>
     ///     Runs the code of a user, such as an operation, as if no step runs on this
     ///     thread.
     /// </summary>
@@ -2716,6 +2823,12 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
     private readonly StreamSink<UnitInternal> disposeCancelTrigger = StreamInternal.CreateSinkImpl<UnitInternal>();
 
     private readonly StreamSink<Exception> errors;
+
+    // The disposal sends a stream that never fires into this sink. The admissions read the source
+    // through a switch on the cell of this sink. Thus, after the disposal, the core removes the link
+    // from the source to this pipeline, and a send of the source does no work here. See Attach and
+    // SendTheDisposal.
+    private readonly StreamSink<Stream<TInput>> sourceSwitch = StreamInternal.CreateSinkImpl<Stream<TInput>>();
 
     // Gets each exception that has no caller and that the errors cannot receive. Report is the one
     // caller. See the handleException parameter of MapAsyncImpl.
@@ -2989,12 +3102,19 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
                 // The pipeline tracks each admitted value from this moment. It adds the value with
                 // the Queued status, and then promotes it to Running for each ToStart that Admit
                 // returns. For the strategies in the library, that is usually the value itself.
-                // After a disposal this code does nothing permanently, because no code calls Admit
-                // again and thus no value goes to the queue or starts.
+                //
+                // After a disposal, this code calls no Admit, and gives no queue. Thus, no value
+                // goes to the queue or starts, and Items and IsRunning get no new value. The switch
+                // removes the source at the commit of the disposal. The test of `disposed` below
+                // stops each admission that comes before that commit, and each Execute call after
+                // the disposal.
+                Stream<TInput> admittedSource =
+                    this.sourceSwitch.HoldImpl(source).SwitchSImpl<TInput, Stream<TInput>>();
+
                 Stream<Entry[]> starts =
-                    source.MapImpl(static o => new Admission(value: o, completion: null))
+                    admittedSource.MapImpl(static o => new Admission(value: o, completion: null))
                         .OrElseImpl(this.executeRequests)
-                        .MapImpl(admission =>
+                        .ChooseInternal(admission =>
                         {
                             TransactionInternal transaction = TransactionInternal.CurrentTransaction();
 
@@ -3013,7 +3133,7 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
                                     CancelAtTheCommit(transaction: transaction, completion: admission.Completion);
                                 }
 
-                                return this.CurrentQueue(transaction: transaction, trackedCell: trackedCellLoop);
+                                return MaybeInternal<Entry[]>.None;
                             }
 
                             AsyncItemCancellationSource cancellation = new();
@@ -3074,12 +3194,13 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
                             // One edit: the add of `incoming`, and the promotion of each item that
                             // starts. The promotion applies to `admitted`, thus the promotion of
                             // `incoming` finds the entry that the add put there.
-                            return Apply(
-                                list: admitted,
-                                mutation: new Mutation(
-                                    remove: [],
-                                    promote: promote,
-                                    add: []));
+                            return MaybeInternal.Some(
+                                Apply(
+                                    list: admitted,
+                                    mutation: new Mutation(
+                                        remove: [],
+                                        promote: promote,
+                                        add: [])));
                         });
 
                 // Hold and not Accum. This class makes the queue itself, with Apply, and
@@ -3142,30 +3263,8 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
             scheduler: TaskScheduler.Default);
     }
 
-    // Gives an exception with no caller to handleException. A throw from that action is a defect
-    // of the caller. It goes to the thread pool, where it ends the process, as a throw from the
-    // handler of a timer system does. It must not come back into this class, where a Task holds it
-    // and no code observes it. The handler is the code of a user. See RunUserCode.
-    private void Report(Exception error)
-    {
-        try
-        {
-            AsyncMapTrampoline.RunUserCode(
-                code: static state =>
-                {
-                    state.Handle(state.Error);
-
-                    return UnitInternal.Value;
-                },
-                state: (Handle: this.handleException, Error: error));
-        }
-        catch (Exception handlerFailure)
-        {
-            ExceptionDispatchInfo failure = ExceptionDispatchInfo.Capture(handlerFailure);
-
-            ThreadPool.QueueUserWorkItem(callBack: static state => (state as ExceptionDispatchInfo)?.Throw(), state: failure);
-        }
-    }
+    // Gives an exception with no caller to handleException. See AsyncMapTrampoline.Report.
+    private void Report(Exception error) => AsyncMapTrampoline.Report(handleException: this.handleException, error: error);
 
     // The queue that a strategy reads. A call of Flush in this transaction leaves the queue it made
     // in completedQueueAndOwner, and this gives that value. Where no call of Flush in this
@@ -3204,7 +3303,14 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
 
         for (int i = 0; i < toStart.Count; i++)
         {
-            Guid id = toStart[i].Item.Id;
+            // A custom strategy makes the list, and the type of the list does not stop a null entry.
+            // ReSharper disable once ConditionIsAlwaysTrueOrFalseAccordingToNullableAPIContract
+            if (toStart[i] is not { } start)
+            {
+                throw new InvalidOperationException("Could not start item, because the start list holds null.");
+            }
+
+            Guid id = start.Item.Id;
             int position = queueIndex.IndexOf(id);
 
             if (position < 0)
@@ -3472,55 +3578,61 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
                     // No send waits for these listeners, thus they go now. A send here also throws
                     // in a callback, and this disposal is legal there.
                     self.RemoveListeners();
-
-                    return UnitInternal.Value;
                 }
 
-                // A send throws in a callback. Thus, the trigger goes in a posted action. The post runs
+                // A send throws in a callback. Thus, the sends go in a posted action. The post runs
                 // after the commit, while the transaction holds the lock. Thus, no transaction on a
                 // different thread can end a Running item before the cancel and promote a Queued item.
                 // A transaction that fails drops the post and calls its failure action. That action
-                // sends the trigger after the release of the lock, because after a failure the
-                // transaction cannot receive a send. Before, this trigger went after the release of the
-                // lock. A different thread that waited for the lock then started a Queued item after the
-                // disposal.
+                // sends after the release of the lock, because after a failure the transaction
+                // cannot receive a send.
                 if (transaction.InCallback > 0)
                 {
                     TransactionInternal.PostImpl(
-                        action: self.SendTheTrigger,
-                        onFailure: _ => self.SendTheTriggerAfterTheTransaction());
+                        action: self.SendTheDisposal,
+                        onFailure: _ => self.SendTheDisposalAfterTheTransaction());
 
                     return UnitInternal.Value;
                 }
 
-                // A transaction that fails discards the send below, but the pipeline stays
-                // disposed. Thus, the discard sends the trigger again after that transaction.
-                // Where the listener ran before the failure, it is gone, and no code gets that
+                // A transaction that fails discards the sends below, but the pipeline stays
+                // disposed. Thus, the discard sends them again after that transaction. Where the
+                // listener of the trigger ran before the failure, it is gone, and no code gets that
                 // send.
                 transaction.Last(
                     commit: static () =>
                     {
                     },
-                    discard: self.SendTheTriggerAfterTheTransaction);
+                    discard: self.SendTheDisposalAfterTheTransaction);
 
-                self.disposeCancelTrigger.SendImpl(UnitInternal.Value);
+                self.SendTheDisposal();
 
                 return UnitInternal.Value;
             },
             state: this);
 
-    // After the release, no transaction is open. Thus, the trigger opens a transaction of its own,
+    // After the release, no transaction is open. Thus, the sends open a transaction of their own,
     // and ApplyInNewTransaction throws where one is open.
-    private void SendTheTriggerAfterTheTransaction() =>
-        TransactionInternal.AfterReleaseImpl(this.SendTheTriggerInNewTransaction);
+    private void SendTheDisposalAfterTheTransaction() =>
+        TransactionInternal.AfterReleaseImpl(this.SendTheDisposalInNewTransaction);
 
-    private void SendTheTrigger() => this.disposeCancelTrigger.SendImpl(UnitInternal.Value);
+    // The switch removes the link from the source at the commit. The trigger cancels the tracked
+    // items, and goes only where cancelOnDispose is true.
+    private void SendTheDisposal()
+    {
+        this.sourceSwitch.SendImpl(StreamInternal.NeverImpl<TInput>());
 
-    private void SendTheTriggerInNewTransaction() =>
+        if (this.cancelOnDispose)
+        {
+            this.disposeCancelTrigger.SendImpl(UnitInternal.Value);
+        }
+    }
+
+    private void SendTheDisposalInNewTransaction() =>
         TransactionInternal.ApplyInNewTransaction(
             code: static (_, self) =>
             {
-                self.SendTheTrigger();
+                self.SendTheDisposal();
 
                 return UnitInternal.Value;
             },
@@ -4046,9 +4158,11 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
         // did not get it. It stays only in the report and in the Task of Execute.
         MapAsyncDeliveryExceptionBase report =
             this.createDeliveryException(
-                message: MapAsyncDeliveryExceptionBase.DefaultMessage,
+                message: AnyStrategyFailed(ends)
+                    ? MapAsyncDeliveryExceptionBase.StrategyFailedMessage
+                    : MapAsyncDeliveryExceptionBase.DefaultMessage,
                 innerException: failure,
-                undeliveredError: sends ? ends[0].SentError : MaybeInternal<Exception>.None);
+                undeliveredError: sends ? UndeliveredError(ends[0]) : MaybeInternal<Exception>.None);
 
         try
         {
@@ -4077,6 +4191,38 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
         {
             this.Report(new AggregateException(report, reportFailure));
         }
+    }
+
+    // The error that the first transaction sent, where it sent one. A strategy that failed in
+    // OnCompleted, or after it, stops the end before the send. The exception of a failed operation
+    // then goes nowhere else, thus the report holds it. A strategy that did not fail and did not
+    // publish dropped that exception, thus the report does not hold it.
+    private static MaybeInternal<Exception> UndeliveredError(PendingEnd end)
+    {
+        if (end.SentError.TryGetValue(out _) || !end.StrategyFailed)
+        {
+            return end.SentError;
+        }
+
+        return end.Outcome.Match(
+            onSucceeded: static _ => MaybeInternal<Exception>.None,
+            onFailed: MaybeInternal<Exception>.Some,
+            onCanceled: static () => MaybeInternal<Exception>.None);
+    }
+
+    private static bool AnyStrategyFailed(IReadOnlyList<PendingEnd> ends)
+    {
+        // ReSharper disable once ForCanBeConvertedToForeach - Done for performance reasons.
+        // ReSharper disable once LoopCanBeConvertedToQuery - Done for performance reasons.
+        for (int i = 0; i < ends.Count; i++)
+        {
+            if (ends[i].StrategyFailed)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     // Answers the Task of each end whose two transactions failed, and keeps the ends for a retry.
@@ -4193,6 +4339,14 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
                     }
                 }
             }
+        }
+    }
+
+    private static void MarkTheStrategyFailure(List<PendingEnd> live)
+    {
+        foreach (PendingEnd end in live)
+        {
+            end.StrategyFailed = true;
         }
     }
 
@@ -4318,19 +4472,30 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
             // strategy reads how the operation ended and not its result, thus this call comes
             // before the construction of a result. See AsyncCompletion for what that gives:
             // the pipeline makes a result only for an item that it publishes.
-            AsyncCompletionDecision<TStrategyInput> decision =
-                this.stateManager.OnCompleted(
-                    item: live[0].Item,
-                    completion: live[0]
-                        .Outcome.Match(
-                            onSucceeded: static _ => AsyncCompletion.Succeeded(),
-                            onFailed: AsyncCompletion.Failed,
+            AsyncCompletionDecision<TStrategyInput> decision;
 
-                            // EndItem gives a canceled end to the other branch, thus this code is
-                            // unreachable. AsyncCompletion has no Canceled value to give here.
-                            onCanceled: static () =>
-                                throw new InvalidOperationException("A canceled end cannot come to OnCompleted.")),
-                    tracked: new TrackedItems(tracked));
+            try
+            {
+                decision =
+                    this.stateManager.OnCompleted(
+                        item: live[0].Item,
+                        completion: live[0]
+                            .Outcome.Match(
+                                onSucceeded: static _ => AsyncCompletion.Succeeded(),
+                                onFailed: AsyncCompletion.Failed,
+
+                                // EndItem gives a canceled end to the other branch, thus this code
+                                // is unreachable. AsyncCompletion has no Canceled value to give here.
+                                onCanceled: static () =>
+                                    throw new InvalidOperationException("A canceled end cannot come to OnCompleted.")),
+                        tracked: new TrackedItems(tracked));
+            }
+            catch (Exception)
+            {
+                live[0].StrategyFailed = true;
+
+                throw;
+            }
 
             // A second end, which has a report, publishes nothing, whatever the strategy says.
             publish = report is null && decision.Publish;
@@ -4348,10 +4513,19 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
 
             // A canceled item sends nothing, thus this method makes no publish decision. It
             // gives the items to start and no more.
-            next =
-                this.stateManager.OnCanceled(
-                    canceled: canceled,
-                    tracked: new TrackedItems(tracked));
+            try
+            {
+                next =
+                    this.stateManager.OnCanceled(
+                        canceled: canceled,
+                        tracked: new TrackedItems(tracked));
+            }
+            catch (Exception)
+            {
+                MarkTheStrategyFailure(live);
+
+                throw;
+            }
 
             publish = false;
         }
@@ -4371,11 +4545,15 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
                 // does not publish says the same. Thus, Execute answers as a cancellation
                 // answers. The remarks of AsyncCompletion give the same rule. An end that the
                 // first transaction published is different: a listener stopped that outcome, and
-                // the Task fails with the report that the errors get.
+                // the Task fails with the report that the errors get. An end whose strategy failed
+                // in OnCompleted, or after it, is the same: the strategy made no decision, and
+                // the outcome is lost.
                 if (completion != null)
                 {
                     (settlements ??= new Action?[live.Count])[i] =
-                        report != null && end.Published ? () => completion.TrySetException(report) : completion.TrySetCanceled;
+                        report != null && (end.Published || (completes && end.StrategyFailed))
+                            ? () => completion.TrySetException(report)
+                            : completion.TrySetCanceled;
                 }
 
                 continue;
@@ -4412,7 +4590,19 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
             }
         }
 
-        (Guid[] promote, TInput[] values) = ReadTheStartList(toStart: next, queue: tracked);
+        Guid[] promote;
+        TInput[] values;
+
+        try
+        {
+            (promote, values) = ReadTheStartList(toStart: next, queue: tracked);
+        }
+        catch (Exception)
+        {
+            MarkTheStrategyFailure(live);
+
+            throw;
+        }
 
         tracked =
             Apply(
@@ -4545,6 +4735,11 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
         // True when a flush published the outcome of this end. The second end reads it, because the
         // strategy can give a different decision on its second call. SwitchLatest does that.
         public bool Published { get; set; }
+
+        // True when the strategy threw in a flush of this end, or gave a start list that the
+        // pipeline refused. Recover reads it for the message of the report, and the second end
+        // reads it for the answer of the Task.
+        public bool StrategyFailed { get; set; }
     }
 
     // One value that this pipeline admits: the value, and the ExecuteCompletion of the Execute

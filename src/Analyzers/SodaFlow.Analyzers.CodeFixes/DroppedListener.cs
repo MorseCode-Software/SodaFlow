@@ -8,7 +8,7 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace SodaFlow.Analyzers.CodeFixes;
 
-/// <summary>The forms of code in which nothing holds a listener, as SF2001 reports them.</summary>
+/// <summary>The forms of code in which nothing holds a listener or a status, as SF2001 reports them.</summary>
 internal enum DroppedForm
 {
     /// <summary>A statement of the call alone.</summary>
@@ -28,8 +28,9 @@ internal enum DroppedForm
 }
 
 /// <summary>
-///     A call to <c>Listen</c> or <c>ListenOnce</c> that SF2001 reports, and what
-///     each fix needs to know about the code around it.
+///     A call that SF2001 reports, and what each fix needs to know about the
+///     code around it. The call is to <c>Listen</c>, <c>ListenOnce</c>,
+///     <c>MapAsync</c>, or <c>ListenAsync</c>.
 /// </summary>
 internal sealed class DroppedListener
 {
@@ -38,13 +39,15 @@ internal sealed class DroppedListener
         ExpressionSyntax result,
         DroppedForm form,
         SemanticModel model,
-        ITypeSymbol listenerType)
+        ITypeSymbol listenerType,
+        string held)
     {
         this.Call = call;
         this.Result = result;
         this.Form = form;
         this.Model = model;
         this.ListenerType = listenerType;
+        this.Held = held;
     }
 
     /// <summary>The call.</summary>
@@ -61,6 +64,13 @@ internal sealed class DroppedListener
 
     /// <summary>The type of the result of the call.</summary>
     public ITypeSymbol ListenerType { get; }
+
+    /// <summary>
+    ///     What the call returns, as the report says: <c>listener</c>, or
+    ///     <c>status</c> for the status of a pipeline. The titles of the fixes and
+    ///     the names that they give use it.
+    /// </summary>
+    public string Held { get; }
 
     /// <summary>The statement that has the call, for each form but <see cref="DroppedForm.ExpressionBody" />.</summary>
     public StatementSyntax? Statement =>
@@ -87,7 +97,11 @@ internal sealed class DroppedListener
     ///     Finds the form of the code around a call. Gives null for code that is
     ///     not one of the forms that SF2001 reports.
     /// </summary>
-    public static DroppedListener? Find(InvocationExpressionSyntax call, SemanticModel model, CancellationToken cancellation)
+    public static DroppedListener? Find(
+        InvocationExpressionSyntax call,
+        SemanticModel model,
+        string held,
+        CancellationToken cancellation)
     {
         if (model.GetTypeInfo(expression: call, cancellationToken: cancellation).Type is not { } listenerType)
         {
@@ -115,18 +129,19 @@ internal sealed class DroppedListener
         };
 
         return form is { } found
-            ? new DroppedListener(call: call, result: result, form: found, model: model, listenerType: listenerType)
+            ? new DroppedListener(call: call, result: result, form: found, model: model, listenerType: listenerType, held: held)
             : null;
     }
 
     /// <summary>
     ///     The name for a new field or local. It is the name of the local, or a
     ///     name from the receiver of the call, as <c>clicksListener</c> for
-    ///     <c>clicks.Listen</c>. A number makes it unique among the names given.
+    ///     <c>clicks.Listen</c> and <c>searchesStatus</c> for
+    ///     <c>searches.MapAsync</c>. A number makes it unique among the names given.
     /// </summary>
     public string NameFor(ISet<string> taken)
     {
-        string name = this.Local?.Name is { Length: > 0 } local && local != "_" ? local : FromReceiver(this.Receiver());
+        string name = this.Local?.Name is { Length: > 0 } local && local != "_" ? local : FromReceiver(receiver: this.Receiver(), held: this.Held);
 
         if (!taken.Contains(name))
         {
@@ -182,7 +197,7 @@ internal sealed class DroppedListener
         };
     }
 
-    private static string FromReceiver(ExpressionSyntax? receiver)
+    private static string FromReceiver(ExpressionSyntax? receiver, string held)
     {
         string text = receiver switch
         {
@@ -199,7 +214,7 @@ internal sealed class DroppedListener
         text = text.TrimStart('_');
 
         return text.Length == 0
-            ? "listener"
-            : char.ToLowerInvariant(text[0]) + text.Substring(1) + "Listener";
+            ? held
+            : char.ToLowerInvariant(text[0]) + text.Substring(1) + char.ToUpperInvariant(held[0]) + held.Substring(1);
     }
 }

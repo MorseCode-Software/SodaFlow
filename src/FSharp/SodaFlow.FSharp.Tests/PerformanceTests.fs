@@ -87,6 +87,11 @@ type ``Performance Tests``() =
                     sinkC o2)
 
             runT (fun () -> objects |> sendC (List.init 20000 (fun n -> TestObject2(n, n < 500, neverS ()))))
+
+            let sent = objects |> sampleC
+
+            do! Expect.Equal(20000, List.length sent)
+            do! Expect.Equal(500, sent |> List.filter (fun o -> o.IsSelected |> sampleC) |> List.length)
         }
 
     [<Test>]

@@ -23,7 +23,15 @@ public static class Behavior
     /// <typeparam name="T">The type of the value of the behavior.</typeparam>
     /// <param name="value">The lazily computed value of the behavior.</param>
     /// <returns>A behavior with a lazily computed constant value.</returns>
-    public static Behavior<T> ConstantLazy<T>(LazySample<T> value) => BehaviorInternal.ConstantLazyImpl(value);
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="value" /> is null.
+    /// </exception>
+    public static Behavior<T> ConstantLazy<T>(LazySample<T> value)
+    {
+        ThrowHelper.ThrowIfNull(argument: value, paramName: nameof(value));
+
+        return BehaviorInternal.ConstantLazyImpl(value);
+    }
 
     /// <summary>
     ///     Creates a writable behavior that uses the last value if
@@ -46,8 +54,15 @@ public static class Behavior
     ///     one time per transaction.
     /// </param>
     /// <typeparam name="T">The type of values in the behavior sink.</typeparam>
-    public static BehaviorSink<T> CreateSink<T>(T initialValue, Func<T, T, T> coalesce) =>
-        BehaviorInternal.CreateSinkImpl(initialValue: initialValue, coalesce: coalesce);
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="coalesce" /> is null.
+    /// </exception>
+    public static BehaviorSink<T> CreateSink<T>(T initialValue, Func<T, T, T> coalesce)
+    {
+        ThrowHelper.ThrowIfNull(argument: coalesce, paramName: nameof(coalesce));
+
+        return BehaviorInternal.CreateSinkImpl(initialValue: initialValue, coalesce: coalesce);
+    }
 
     /// <summary>
     ///     Creates a helper to loop over a behavior for the specified type.
@@ -62,7 +77,8 @@ public static class Behavior
 ///     A helper to complete a loop over a behavior.
 /// </summary>
 /// <typeparam name="T">The type of the behavior in the loop.</typeparam>
-public struct BehaviorLooper<T>
+[PublicAPI]
+public readonly struct BehaviorLooper<T>
 {
     /// <summary>
     ///     Loop a behavior and return a value tuple containing the resulting behavior
@@ -74,10 +90,17 @@ public struct BehaviorLooper<T>
     ///     containing the resulting behavior and captures.
     /// </param>
     /// <returns>A value tuple containing the resulting behavior and captures.</returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="f" /> is null.
+    /// </exception>
     [Pure]
     public (Behavior<T> Behavior, TCaptures Captures) WithCaptures<TCaptures>(
-        [InstantHandle] Func<LoopedBehavior<T>, (Behavior<T> Behavior, TCaptures Captures)> f) =>
-        TransactionInternal.Apply(code: static (trans, _, f) => WithCaptures(trans: trans, f: f), state: f);
+        [InstantHandle] Func<LoopedBehavior<T>, (Behavior<T> Behavior, TCaptures Captures)> f)
+    {
+        ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
+
+        return TransactionInternal.Apply(code: static (trans, _, f) => WithCaptures(trans: trans, f: f), state: f);
+    }
 
     private static (Behavior<T> Behavior, TCaptures Captures) WithCaptures<TCaptures>(
         TransactionInternal trans,
@@ -97,9 +120,16 @@ public struct BehaviorLooper<T>
     ///     resulting behavior.
     /// </param>
     /// <returns>The resulting behavior.</returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="f" /> is null.
+    /// </exception>
     [Pure]
-    public Behavior<T> WithoutCaptures([InstantHandle] Func<LoopedBehavior<T>, Behavior<T>> f) =>
+    public Behavior<T> WithoutCaptures([InstantHandle] Func<LoopedBehavior<T>, Behavior<T>> f)
+    {
+        ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
+
 #pragma warning disable SF1003 // The function is the block of the caller, which the analyzer cannot see into.
-        this.WithCaptures(l => (Behavior: f(l), Captures: UnitInternal.Value)).Behavior;
+        return this.WithCaptures(l => (Behavior: f(l), Captures: UnitInternal.Value)).Behavior;
 #pragma warning restore SF1003 // The function is the block of the caller, which the analyzer cannot see into.
+    }
 }

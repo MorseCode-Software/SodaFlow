@@ -63,12 +63,9 @@ The documentation is published at
 where it is browsable without building anything: the guides under **Docs**, and the
 generated **API Reference**.
 
-To build and serve it locally, it is generated with DocFX from `docs/`:
-
-```
-dotnet tool install -g docfx
-docfx docs/docfx.json --serve
-```
+It is generated with DocFX from `docs/`. To build and serve it locally, follow
+[docs/README.md](docs/README.md): DocFX is a local tool of this repository, and the analyzer has to
+be built before the site.
 
 ## Contributing
 

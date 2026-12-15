@@ -228,6 +228,7 @@ internal static class OperatorTable
             "AsBehavior",
             "AsStream",
             "AsStreamSink",
+            "Widen",
             "SwitchC",
             "SwitchB",
             "SwitchS",
@@ -259,6 +260,7 @@ internal static class OperatorTable
             "Debounce",
             "Post",
             "Listen",
+            "ListenOn",
             "ListenOnce",
             "ListenOnceAsync",
             "Send",
@@ -286,6 +288,12 @@ internal static class OperatorTable
         ImmutableHashSet.Create(
             // A stream with no inputs.
             "Never",
+            // The merge of one stream from each object of the collection that a cell holds. The
+            // result is a stream, which has the state of the cell. The selector runs after the block:
+            // at rank zero of the transaction of the call, and at each new collection of the cell.
+            // Thus, it is in FunctionsAfterTheCall also.
+            "MergeStreams",
+            "OrElseStreams",
             // The cells and streams of a reactive collection. Their input is the collection, which is
             // not a placeholder.
             "FromAdds",
@@ -433,6 +441,9 @@ internal static class OperatorTable
             // send into the sink of results after the transaction. The strategies, the results, and
             // the status of one item are data.
             "MapAsync",
+            // MapAsync with no results. Its handler runs after the transaction. Its status has the
+            // members of the status of MapAsync, and its Execute gives no result.
+            "ListenAsync",
             "Construct",
             "FromValue",
             "IsRunning",
@@ -461,6 +472,15 @@ internal static class OperatorTable
             "Publish",
             "StrategyToken",
             "Succeeded",
+            // The helpers of a test of a custom strategy, in AsyncStrategyTesting. Each makes an item
+            // or an entry of a queue, or calls one method of the strategy with no pipeline. None
+            // opens a transaction or reads a cell.
+            "Admit",
+            "CreateItem",
+            "CreateState",
+            "OnCanceled",
+            "OnCompleted",
+            "Track",
             // The constructors of the library, each with the name of its type. Each keeps what it
             // gets, or makes an object of the library from it. The constructor of a timer system
             // also calls Start and Now of its implementation, and the walk follows those calls. The
@@ -469,6 +489,11 @@ internal static class OperatorTable
             "BindableFactory",
             "BindableWriteFailure",
             "CollectionEdit",
+            // A group of disposables keeps the objects that Add gives it, and Add gives back its
+            // object with the state of that object. The Dispose of the group disposes each of
+            // those objects, and the walk reads each of those Dispose calls there. A bindable
+            // action in the group reads its enablement at that Dispose.
+            "DisposableGroup",
             "DeferredChainLimitException",
             "DependencyCycleException",
             "MapAsyncDeliveryException",
@@ -528,9 +553,9 @@ internal static class OperatorTable
     ///     the public methods of the library with a delegate parameter. A run of
     ///     each method with a function that samples a loop is the source of this
     ///     list.
-    ///     The exceptions are <c>Construct</c>, <c>Debounce</c>, <c>MapAsync</c>,
-    ///     <c>OnStart</c>, <c>SetTimer</c>, and <c>Start</c>, whose documentation
-    ///     is the source.
+    ///     The exceptions are <c>Construct</c>, <c>Debounce</c>, <c>ListenAsync</c>,
+    ///     <c>MapAsync</c>, <c>OnStart</c>, <c>SetTimer</c>, and <c>Start</c>,
+    ///     whose documentation is the source.
     /// </remarks>
     public static readonly ImmutableHashSet<string> FunctionsAfterTheCall =
         ImmutableHashSet.Create(
@@ -556,11 +581,15 @@ internal static class OperatorTable
             "FoldByIdentity",
             "Lift",
             "Listen",
+            "ListenAsync",
+            "ListenOn",
             "ListenOnce",
             "Map",
             "MapAsync",
             "Merge",
+            "MergeStreams",
             "OnStart",
+            "OrElseStreams",
             "Post",
             "SetTimer",
             "Snapshot",
@@ -676,8 +705,8 @@ internal static class OperatorTable
     ///     which comes after the close. A calm cell compares each new value with
     ///     the last, and a one-way bindable compares at each refresh. A MapAsync
     ///     pipeline compares each value of <c>cancelMatching</c> with the input of
-    ///     each tracked item, when that stream fires. A read in such a comparer is
-    ///     not a read in the block.
+    ///     each tracked item, when that stream fires, and so does a ListenAsync
+    ///     pipeline. A read in such a comparer is not a read in the block.
     /// </summary>
     /// <remarks>
     ///     The analyzer does not read this table. The completeness test in the
@@ -689,7 +718,8 @@ internal static class OperatorTable
         ImmutableDictionary<string, ImmutableHashSet<string>>.Empty
             .Add(key: "Calm", value: ImmutableHashSet.Create("comparer"))
             .Add(key: "CreateOneWay", value: ImmutableHashSet.Create("comparer"))
-            .Add(key: "MapAsync", value: ImmutableHashSet.Create("cancelMatchingComparer"));
+            .Add(key: "MapAsync", value: ImmutableHashSet.Create("cancelMatchingComparer"))
+            .Add(key: "ListenAsync", value: ImmutableHashSet.Create("cancelMatchingComparer"));
 
     /// <summary>
     ///     True for a parameter that gets a comparer which the library calls when
@@ -772,9 +802,9 @@ internal static class OperatorTable
             "Map" or "Choose" when stream => OperatorRule.MapStream,
             "Map" => OperatorRule.MapValue,
             "Lift" when lazy => OperatorRule.LiftLazy,
-            "Calm" when stream => OperatorRule.StreamFromReceiver,
+            "Calm" or "Widen" when stream => OperatorRule.StreamFromReceiver,
             "Lift" => OperatorRule.LiftValue,
-            "Calm" or "AsCell" or "AsBehavior" or "AsStream" => OperatorRule.SameValues,
+            "Calm" or "AsCell" or "AsBehavior" or "AsStream" or "Widen" => OperatorRule.SameValues,
             "AsStreamSink" => OperatorRule.Receiver,
             "Apply" => OperatorRule.Combine,
             "SwitchC" or "SwitchB" => OperatorRule.SwitchValue,
@@ -800,7 +830,8 @@ internal static class OperatorTable
             "Create" when method.ContainingType.Name == "ReactiveCollection" => OperatorRule.CollectionCreate,
             "Update" or "FromUpdates" when method.ContainingType.Name == "CollectionEdit" =>
                 OperatorRule.CollectionUpdate,
-            "Defer" or "Split" or "At" or "Post" or "Listen" or "ListenOnce" or "ListenOnceAsync" or "Send" or "Loop" => OperatorRule.Break,
+            "Defer" or "Split" or "At" or "Post" or "Listen" or "ListenOn" or "ListenOnce" or "ListenOnceAsync" or "Send" or "Loop" =>
+                OperatorRule.Break,
             _ => OperatorRule.Default
         };
     }

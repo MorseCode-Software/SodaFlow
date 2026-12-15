@@ -4,10 +4,15 @@ namespace SodaFlow;
 
 internal static class OperationalInternal
 {
+    // A cell keeps its own coalesced updates, and builds them one time. They fire the same values in
+    // the same transactions as a new coalesce of the updates of the behavior. Thus, a cell gives its
+    // own, and each call after the first allocates nothing. Each other behavior gets a new coalesce.
     internal static Stream<T> UpdatesImpl<T>(Behavior<T> b) =>
-        TransactionInternal.Apply(
-            code: static (trans, _, b) => b.Updates().Coalesce(trans1: trans, f: static (_, right) => right),
-            state: b);
+        b is Cell<T> cell
+            ? cell.UpdatesImpl
+            : TransactionInternal.Apply(
+                code: static (trans, _, b) => b.Updates().Coalesce(trans1: trans, f: static (_, right) => right),
+                state: b);
 
     internal static Stream<T> ValueImpl<T>(Behavior<T> b) =>
         TransactionInternal.Apply(code: static (trans, _, b) => b.Value(trans), state: b);

@@ -1,4 +1,5 @@
-﻿using JetBrains.Annotations;
+﻿using System;
+using JetBrains.Annotations;
 
 namespace SodaFlow;
 
@@ -18,5 +19,13 @@ public static class LoopedStreamExtensionMethods
     ///     A reference to this <see cref="LoopedStream{T}" /> as a
     ///     <see cref="Stream{T}" />.
     /// </returns>
-    public static Stream<T> AsStream<T>(this LoopedStream<T> streamLoop) => streamLoop;
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="streamLoop" /> is null.
+    /// </exception>
+    public static Stream<T> AsStream<T>(this LoopedStream<T> streamLoop)
+    {
+        ThrowHelper.ThrowIfNull(argument: streamLoop, paramName: nameof(streamLoop));
+
+        return streamLoop;
+    }
 }

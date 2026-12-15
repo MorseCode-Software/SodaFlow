@@ -51,7 +51,15 @@ public abstract class TimerSystemImplementationBase<T> : ITimerSystemImplementat
     public abstract T Now { get; }
 
     /// <inheritdoc />
-    public void Start(Action<Exception> handleException) => this.scheduler.Start(handleException);
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="handleException" /> is null.
+    /// </exception>
+    public void Start(Action<Exception> handleException)
+    {
+        ThrowHelper.ThrowIfNull(argument: handleException, paramName: nameof(handleException));
+
+        this.scheduler.Start(handleException);
+    }
 
     /// <inheritdoc />
     public void Stop() => this.scheduler.Stop();
@@ -63,6 +71,9 @@ public abstract class TimerSystemImplementationBase<T> : ITimerSystemImplementat
     /// <param name="time">The time at which to run the callback.</param>
     /// <param name="callback">The callback to run.</param>
     /// <returns>A handle to cancel the timer before it fires.</returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="callback" /> is null.
+    /// </exception>
     /// <remarks>
     ///     A time before now fires at the next opportunity, and the timer system does
     ///     not drop it. The callback runs on the timer thread, or on whichever thread
@@ -76,6 +87,8 @@ public abstract class TimerSystemImplementationBase<T> : ITimerSystemImplementat
     // ReSharper disable once InheritdocConsiderUsage
     public ITimerHandle SetTimer(T time, Action callback)
     {
+        ThrowHelper.ThrowIfNull(argument: callback, paramName: nameof(callback));
+
         SimpleTimer timer = new(scheduler: this.scheduler, time: time, callback: callback);
 
         return this.scheduler.TryAdd(timer) ? timer : throw new ObjectDisposedException(this.GetType().FullName);

@@ -6,7 +6,8 @@ title: Sample applications
 
 The applications in [`samples/`](https://github.com/MorseCode-Software/SodaFlow/tree/main/samples) in the repository are each built twice — once in
 WPF and once in Avalonia — over one shared view model that knows about neither. Counter is built a
-third time, on .NET Framework.
+third time, on .NET Framework. FSharpCounter is Counter with its view model written in F#, and it
+has one head, in Avalonia.
 
 | Sample | Uses | What it shows |
 | --- | --- | --- |
@@ -14,10 +15,12 @@ third time, on .NET Framework.
 | [Search](https://github.com/MorseCode-Software/SodaFlow/tree/main/samples/Search) | those two plus `SodaFlow.Async` | Search-as-you-type against a slow service |
 | [Bounce](https://github.com/MorseCode-Software/SodaFlow/tree/main/samples/Bounce) | `SodaFlow`, `SodaFlow.Bindable.ObjectModel` | Continuous time: motion as a function of `Time` |
 | [Accounts](https://github.com/MorseCode-Software/SodaFlow/tree/main/samples/Accounts) | those two plus `SodaFlow.Collections` | A large keyed collection behind a paged list |
+| [FSharpCounter](https://github.com/MorseCode-Software/SodaFlow/tree/main/samples/FSharpCounter) | `SodaFlow.FSharp`, `SodaFlow.FSharp.Bindable.ObjectModel` | Counter, with an F# view model |
 
 Each is a folder with its own solution: open `Counter/SodaFlow.Samples.Counter.slnx`,
-`Search/SodaFlow.Samples.Search.slnx`, `Bounce/SodaFlow.Samples.Bounce.slnx` or
-`Accounts/SodaFlow.Samples.Accounts.slnx` and run either head.
+`Search/SodaFlow.Samples.Search.slnx`, `Bounce/SodaFlow.Samples.Bounce.slnx`,
+`Accounts/SodaFlow.Samples.Accounts.slnx`, or `FSharpCounter/SodaFlow.Samples.FSharpCounter.slnx`
+and run a head.
 
 ## Why the view model is its own project
 
@@ -36,7 +39,8 @@ Counter's view model stays on `netstandard2.0`, which is what lets a .NET Framew
 its WPF head reference it unchanged. Both still compile as C# 14: the language version is a
 compiler setting, and the code uses nothing that needs a newer runtime. Search, Bounce and Accounts
 have one head per framework on .NET 10: a `net10.0` view model, a `net10.0-windows` WPF head and a
-`net10.0` Avalonia head, all at C# 14.
+`net10.0` Avalonia head, all at C# 14. FSharpCounter has an F# view model on `netstandard2.0`, F#
+tests of its graph, and a C# Avalonia head that binds to the F# interface.
 
 The split is the point rather than an accident of layout. A SodaFlow view model is built from
 cells, streams and bindables, none of which come from a UI framework, so the view model project
@@ -51,6 +55,12 @@ a Reset that enables itself. The interesting part is what is absent — no `coun
 `OnPropertyChanged("Count")`, and nothing that has to remember to re-check whether Reset should
 be enabled. Each button contributes a *function of the current count* rather than a number,
 which is what lets Reset join the same stream as the other two.
+
+**FSharpCounter** is the same counter with its view model in F#. The view model is an object
+expression that `CounterViewModel.create` returns, and its interface is declared in F#, because the
+F# bindable package has its own `IBindableAction`. Its tests build the view model with
+`BindingScheduler.Immediate` and click its commands, which is how an F# view model is tested without
+a UI thread.
 
 **Search** is search-as-you-type against a deliberately slow service — the case that is
 genuinely awkward to write by hand, and the only one that needs `SodaFlow.Async`. It is built

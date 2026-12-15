@@ -7,6 +7,8 @@ using System.Threading.Tasks;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
+using SodaFlow.Async;
+using SodaFlow.Functional;
 using TUnit.Assertions;
 using TUnit.Assertions.Extensions;
 using TUnit.Core;
@@ -49,7 +51,10 @@ internal sealed class ListenerAnalyzerTests
     private static readonly Assembly[] ShapeLibraries =
     [
         typeof(Cell<>).Assembly,
-        typeof(CellExtensionMethods).Assembly
+        typeof(CellExtensionMethods).Assembly,
+        typeof(Unit).Assembly,
+        typeof(AsyncMapStatus).Assembly,
+        typeof(AsyncStreamExtensions).Assembly
     ];
 
     private static Task<string> ReadShapes() =>
@@ -128,6 +133,86 @@ internal sealed class ListenerAnalyzerTests
             .IsEqualTo(
                 "Nothing holds the listener that 'ListenOnce' returns, thus a garbage collection can stop it with no "
                 + "message. Keep it in a field, or in a local that later code reads.");
+    }
+
+    [Test]
+    public async Task TheRuleNamesTheStatusOfAPipelineAndThePipeline()
+    {
+        IReadOnlyList<Diagnostic> diagnostics =
+            await AnalyzerHarness.Analyze(
+                analyzer: new ListenerAnalyzer(),
+                compilation: AnalyzerHarness.Compile(
+                    source:
+                    """
+                    using System.Threading.Tasks;
+                    using SodaFlow;
+                    using SodaFlow.Async;
+
+                    public static class Sample
+                    {
+                        public static void Drops(StreamSink<int> s)
+                        {
+                            s.ListenAsync(
+                                handleException: static _ => { },
+                                handler: static (_, _) => Task.CompletedTask,
+                                strategy: AsyncConcurrencyStrategy.Parallel());
+                        }
+                    }
+                    """,
+                    libraries: ShapeLibraries,
+                    assemblyName: ShapesAssembly));
+
+        await Assert.That(diagnostics.Select(static diagnostic => diagnostic.GetMessage()))
+            .IsEquivalentTo(
+            [
+                "Nothing holds the status that 'ListenAsync' returns, thus a garbage collection can stop its pipeline "
+                + "with no message. Keep it in a field, or in a local that later code reads."
+            ]);
+
+        await Assert.That(diagnostics.Select(static diagnostic => diagnostic.Properties[ListenerAnalyzer.HeldKey] ?? string.Empty))
+            .IsEquivalentTo([ListenerAnalyzer.Status]);
+    }
+
+    [Test]
+    public async Task ATypeOfTheSameNameDoesNotHideTheStatus()
+    {
+        IReadOnlyList<Diagnostic> diagnostics =
+            await AnalyzerHarness.Analyze(
+                analyzer: new ListenerAnalyzer(),
+                compilation: AnalyzerHarness.Compile(
+                    source:
+                    """
+                    using System.Threading.Tasks;
+                    using SodaFlow;
+
+                    namespace SodaFlow.Async
+                    {
+                        public sealed class AsyncMapStatus;
+                    }
+
+                    public static class Sample
+                    {
+                        public static SodaFlow.Async.AsyncMapStatus Start(this Stream<int> s) => new();
+
+                        public static void Drops(StreamSink<int> s)
+                        {
+                            s.Start();
+                            SodaFlow.Async.AsyncStreamExtensions.ListenAsync(
+                                s,
+                                handleException: static _ => { },
+                                handler: static (_, _) => Task.CompletedTask,
+                                strategy: SodaFlow.Async.AsyncConcurrencyStrategy.Parallel());
+                        }
+                    }
+                    """,
+                    libraries: ShapeLibraries,
+                    assemblyName: ShapesAssembly));
+
+        await Assert.That(
+                diagnostics.Select(static diagnostic =>
+                    diagnostic.Location.SourceTree?.GetText().ToString(diagnostic.Location.SourceSpan) ?? string.Empty))
+            .IsEquivalentTo(["ListenAsync"])
+            .Because("a method of other code is not of the library, and the status of the library is still found");
     }
 
     [Test]

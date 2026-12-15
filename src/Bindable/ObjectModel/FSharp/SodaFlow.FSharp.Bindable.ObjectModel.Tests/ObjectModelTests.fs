@@ -129,6 +129,29 @@ type ``Object Model Tests``() =
             do! Expect.Sequence([ Some 1; Some 2; None ], fired)
         }
 
+    [<Test>]
+    member _.``an option action names the type of an incorrect parameter``() =
+        task {
+            use a = immediate.CreateBindableOptionAction(sinkS<int option> ())
+
+            let message =
+                try
+                    a.Execute "not an int"
+                    None
+                with :? System.InvalidOperationException as thrown ->
+                    Some thrown.Message
+
+            do!
+                Expect.Equal(
+                    Some(
+                        "The command parameter must be of type System.Int32, "
+                        + typeof<int option>.FullName
+                        + ", or null, but it is System.String."
+                    ),
+                    message
+                )
+        }
+
     // Each type of command from the factory gets Execute from the core command. That Execute
     // reads the enablement cell when it sends. The three tests below show that each type sends
     // nothing when the cell is false at the send. Each type sends its parameter when the cell is

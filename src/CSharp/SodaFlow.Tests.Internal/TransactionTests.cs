@@ -27,7 +27,10 @@ public sealed class TransactionTests
                     {
                         re.Set();
 
-                        Thread.Sleep(5000);
+                        // The posted action waits for the cancel, and not for a fixed time. It holds the
+                        // transaction lock while it waits. The timeout only ends a test that is defective.
+                        // ReSharper disable once AccessToDisposedClosure - The task ends before the disposal.
+                        cts.Token.WaitHandle.WaitOne(TimeSpan.FromSeconds(30));
 
                         // ReSharper disable once AccessToDisposedClosure - Disposable will happen after this is
                         // reached.

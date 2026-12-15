@@ -1,6 +1,32 @@
-3.0.1
+3.1.0
 
 Requires SodaFlow.Core 6.x, which ships in the same release.
+
+ItemChange.IsReset is public. It tells a fold written by hand over ItemChangesStream that the change rebuilt the stage.
+The fold then reads each key of NewStates, and not only Added and Removed. A reset puts a key in Added only when the
+view did not hold it before. Thus, a key that stays in the view, and that an edit replaced with a new item in the same
+transaction, is in NewStates alone, with a new identity. A fold that reads only Added and Removed misses that
+replacement, and its total stays wrong, also after later changes of that key. A view can also name one key in Added and
+in Removed, for a replacement or for a key that moves through a window. NewStates then has that key, and a fold must not
+count its removal. FoldByIdentity already read the flag. A fold written outside this package could not.
+
+Changed: code that gives a null argument to ReactiveCollection.Create, to a KeyOrder factory or Then method, or to
+CollectionEdit now gets ArgumentNullException at the call. On 3.0.0, many of those calls kept the null, and failed only
+when the collection used it. Others threw NullReferenceException from inside SodaFlow. A null list of initial items to
+Create threw when the collection was built. A null editStreams array threw ArgumentNullException that named collection,
+and it now names editStreams. Each public member of this package now throws ArgumentNullException at the call when a
+reference argument that must not be null is null, and the exception names that argument. Code that gives no null
+argument runs as before. A key, identity, or state, whose type is a type parameter, can still be null where it could
+before. A null element of a list, such as a null item or a null stream, is not checked.
+
+Changed: an edit that changes many keys in one transaction allocates less. In 3.0.0, the root kept a set of each key
+that an edit updated, to find two updates of one key in two spellings under the comparer of the collection. It now
+finds them with the states that the edit already holds, and keeps a set only for a key that the same edit adds and
+then updates. A filter that rebuilds its view after many changes kept a list of each key that failed, which grew to
+the size of its upstream when no key passed. It now keeps a list of at most 8,192 failed keys and only the positions of
+the others, as a short list or as one bit for each key, and gives an empty view at once when no key passes. In the
+Accounts sample, a drain of 25,335 accounts out of 100,000 allocated 15.3 MB, against 12.1 MB on 2.0.0. It now
+allocates 12.2 MB, 1.3 percent more than 2.0.0.
 
 Changed: the package does not depend on System.ValueTuple. The ValueTuple types are part of every framework
 that this package targets, and on each of them the System.ValueTuple package gives only an empty marker.

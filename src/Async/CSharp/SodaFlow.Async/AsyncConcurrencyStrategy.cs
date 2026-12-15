@@ -89,7 +89,7 @@ public abstract class AsyncConcurrencyStrategy
     ///     two different calls.
     /// </summary>
     [PublicAPI]
-    public class QueuePerGroupHelper<TInput>
+    public sealed class QueuePerGroupHelper<TInput>
     {
         internal static readonly QueuePerGroupHelper<TInput> Instance = new();
 
@@ -108,12 +108,19 @@ public abstract class AsyncConcurrencyStrategy
         ///     An optional equality comparer for the group keys. The default is
         ///     <see cref="EqualityComparer{TGroup}.Default" />.
         /// </param>
+        /// <exception cref="ArgumentNullException">
+        ///     <paramref name="getGroup" /> is null.
+        /// </exception>
         public AsyncConcurrencyStrategyBase<TInput> Create<TGroup>(
             Func<TInput, TGroup> getGroup,
             IEqualityComparer<TGroup>? groupComparer = null)
-            where TGroup : notnull =>
-            AsyncConcurrencyStrategyFactory.QueuePerGroup<Unit, TInput, TGroup>(
+            where TGroup : notnull
+        {
+            ThrowHelper.ThrowIfNull(argument: getGroup, paramName: nameof(getGroup));
+
+            return AsyncConcurrencyStrategyFactory.QueuePerGroup<Unit, TInput, TGroup>(
                 getGroup: getGroup,
                 groupComparer: groupComparer);
+        }
     }
 }

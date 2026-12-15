@@ -4,7 +4,7 @@ using System.Linq;
 
 namespace SodaFlow;
 
-internal static class BehaviorExtensionMethodsInternal
+internal static partial class BehaviorExtensionMethodsInternal
 {
     internal static Behavior<T> SwitchBImpl<T, T2>(this Behavior<T2> bba)
         where T2 : Behavior<T> =>
@@ -50,13 +50,80 @@ internal static class BehaviorExtensionMethodsInternal
         // dependency in time and not in the links. With that link, TestCellLoopSwitchS throws
         // DependencyCycleException. SwitchB reads the new inner behavior in the same prioritized
         // step as the outer update, thus its rank is necessary.
-        trans1.PrioritizedAtRankZero(trans2 =>
-            action.Select(trans: trans2, sa: bsa.SampleNoTransaction(), suppressEarlierFirings: false));
+        //
+        // A transaction that fails before this selection runs discards it, but it keeps the switch.
+        // The switch then selects in the transaction that the failure opens. A selection that runs
+        // and throws fails the transaction itself, and the switch does not select again. See
+        // SwitchSAction.FirstSelection.
+        trans1.Prioritized(new SwitchSAction<T, T2>.FirstSelection(action));
 
         IListenerInternal l1 =
             bsa.Updates().Listen(target: new Node<T>(), trans: trans1, action: action, suppressEarlierFirings: false);
 
         return @out.UnsafeAttachListener(l1).UnsafeAttachListener(action.Current);
+    }
+
+    // The cell is an ICell, thus a cell of each class of collection binds. The visitor gives the cell
+    // as a cell of its own type, thus the merge needs no map and no copy.
+    internal static Stream<TEvent> OrElseStreamsImpl<TItem, TEvent>(
+        this ICell<IReadOnlyList<TItem>> items,
+        Func<TItem, Stream<TEvent>> selector) =>
+        items.Accept(new OrElseStreamsVisitor<TItem, TEvent>(selector));
+
+    internal static Stream<IReadOnlyCollection<TEvent>> MergeStreamsImpl<TItem, TEvent>(
+        this ICell<IReadOnlyCollection<TItem>> items,
+        Func<TItem, Stream<TEvent>> selector) =>
+        items.Accept(new MergeStreamsVisitor<TItem, TEvent>(selector));
+
+    // The forms for a cell of its own type of collection. F# calls these, because F# does not
+    // convert a cell to a covariant interface. A struct collection binds here also.
+    // ReSharper disable once MemberCanBePrivate.Global - SodaFlow.FSharp calls it, which the inspection does not see.
+    internal static Stream<TEvent> OrElseStreamsImpl<TList, TItem, TEvent>(
+        this Cell<TList> items,
+        Func<TItem, Stream<TEvent>> selector)
+        where TList : IReadOnlyList<TItem> =>
+        TransactionInternal.Apply(
+            code: static (trans, _, state) =>
+                MergedItemStreams<TList, TItem, TEvent, TEvent>.Create(
+                    trans: trans,
+                    items: state.Items,
+                    selector: state.Selector,
+                    gate: static @out => new FirstFiringGate<TEvent>(@out)),
+            state: (Items: items, Selector: selector));
+
+    // ReSharper disable once MemberCanBePrivate.Global - SodaFlow.FSharp calls it, which the inspection does not see.
+    internal static Stream<IReadOnlyCollection<TEvent>> MergeStreamsImpl<TList, TItem, TEvent>(
+        this Cell<TList> items,
+        Func<TItem, Stream<TEvent>> selector)
+        where TList : IReadOnlyCollection<TItem> =>
+        TransactionInternal.Apply(
+            code: static (trans, _, state) =>
+                MergedItemStreams<TList, TItem, TEvent, IReadOnlyCollection<TEvent>>.Create(
+                    trans: trans,
+                    items: state.Items,
+                    selector: state.Selector,
+                    gate: static @out => new AllFiringsGate<TEvent>(@out)),
+            state: (Items: items, Selector: selector));
+
+    private sealed class OrElseStreamsVisitor<TItem, TEvent>(in Func<TItem, Stream<TEvent>> selector)
+        : ICellVisitor<IReadOnlyList<TItem>, Stream<TEvent>>
+    {
+        private readonly Func<TItem, Stream<TEvent>> selector = selector;
+
+        // The implementation is explicit, thus it takes the constraint of the interface as it is.
+        Stream<TEvent> ICellVisitor<IReadOnlyList<TItem>, Stream<TEvent>>.Visit<TList>(Cell<TList> cell) =>
+            cell.OrElseStreamsImpl(this.selector);
+    }
+
+    private sealed class MergeStreamsVisitor<TItem, TEvent>(in Func<TItem, Stream<TEvent>> selector)
+        : ICellVisitor<IReadOnlyCollection<TItem>, Stream<IReadOnlyCollection<TEvent>>>
+    {
+        private readonly Func<TItem, Stream<TEvent>> selector = selector;
+
+        // The implementation is explicit, thus it takes the constraint of the interface as it is.
+        Stream<IReadOnlyCollection<TEvent>>
+            ICellVisitor<IReadOnlyCollection<TItem>, Stream<IReadOnlyCollection<TEvent>>>.Visit<TList>(Cell<TList> cell) =>
+            cell.MergeStreamsImpl(this.selector);
     }
 
     // The action of the outer link of a switch of streams. It holds the output, the mutable
@@ -65,7 +132,7 @@ internal static class BehaviorExtensionMethodsInternal
         in Stream<T> @out,
         in Behavior<T2> outer,
         in SwitchKeepListenersAlive keepListenersAlive)
-        : StreamAction<T2>, IDemandOwner
+        : StreamAction<T2>, IDemandOwner, IAfterFailure, ILinkAction
         where T2 : Stream<T>
     {
         private readonly SwitchKeepListenersAlive keepListenersAlive = keepListenersAlive;
@@ -73,6 +140,12 @@ internal static class BehaviorExtensionMethodsInternal
         private readonly Behavior<T2> outer = outer;
 
         internal MutableListener Current { get; } = new();
+
+        // The switch is the link action of its selection, thus a selection allocates no object. The
+        // pending stream is the stream that the link action links. The selected stream is the stream
+        // of the current link, which the link action gives to the transaction for an undo.
+        private Stream<T>? pending;
+        private Stream<T>? selectedStream;
 
         // A stream that disconnected links its inputs again when it gets its first link. That code
         // reads committed values and queues a replay, thus it is correct only in the drain. A
@@ -86,7 +159,20 @@ internal static class BehaviorExtensionMethodsInternal
         public override void Fire(TransactionInternal trans, T2 value)
         {
             (value.Node as DemandStreamNode<T>)?.Pin(trans);
-            trans.Last(new Selection(owner: this, selected: value));
+
+            // The updates of the outer behavior fire one time in a transaction, thus a second firing
+            // does not occur now. If it occurs, the last stream replaces the pending stream, as the
+            // last selection did before. The switch stays queued one time, and the pins stay balanced.
+            if (this.pending is { } replaced)
+            {
+                (replaced.Node as DemandStreamNode<T>)?.Unpin();
+                this.pending = value;
+
+                return;
+            }
+
+            this.pending = value;
+            trans.LastLink(this);
         }
 
         // The switch selects from the value of the outer behavior immediately, and not at rank zero
@@ -101,10 +187,34 @@ internal static class BehaviorExtensionMethodsInternal
         {
         }
 
+        // The transaction that made the switch failed before its first selection ran. The output
+        // links before that selection, and it fires only through a selection. Thus, the output has
+        // its link here, and the switch has no selection. No path gets here with a selection or
+        // with no link. Each check keeps this step correct if a different path gets here. An output
+        // with no link selects when it links again. See IDemandOwner.Relinking. A switch with a
+        // selection keeps it, because a second selection gives an equal stream. BehaviorSwitch has
+        // the same two checks. Where the outer behavior reads a loop that the failed body did not
+        // define, the outer behavior has no value. The switch then stays with no selection. See
+        // SwitchFailure.SampleOuter.
+        void IAfterFailure.AfterFailure(TransactionInternal trans)
+        {
+            if (this.Current.HasListener || this.@out.Node is DemandStreamNode<T> { IsUnlinked: true })
+            {
+                return;
+            }
+
+            if (SwitchFailure.SampleOuter(this.outer).TryGetValue(out T2 sa))
+            {
+                this.Select(trans: trans, sa: sa, suppressEarlierFirings: false);
+            }
+        }
+
         // Each set stops the previous listener, which the mutable listener holds. The keep-alive
         // set moves its listeners to the root of the new stream at the same time.
-        internal void Select(TransactionInternal trans, Stream<T> sa, bool suppressEarlierFirings)
+        private void Select(TransactionInternal trans, Stream<T> sa, bool suppressEarlierFirings)
         {
+            this.selectedStream = sa;
+
             this.Current.SetListener(
                 sa.Listen(
                     target: this.@out.Node,
@@ -115,50 +225,99 @@ internal static class BehaviorExtensionMethodsInternal
             this.keepListenersAlive.SetInner(sa.KeepListenersAlive);
         }
 
-        // A selection after the first: the last action that links the output. The pin of Fire
-        // keeps the new stream linked until this point. Thus, the link into the output links no
-        // input again.
-        private sealed class Selection(
-            in SwitchSAction<T, T2> owner,
-            in Stream<T> selected)
-            : ILastAction
+        // The first selection, on the shared rank-zero node. It samples the outer behavior when it
+        // runs. A failure that comes before it gives the switch to the transaction that the failure
+        // opens. A switch that has a selection gives nothing, as in BehaviorSwitch. Thus, the
+        // failure opens no transaction for that switch. An entry of its own allocates less than a
+        // delegate with its closure.
+        internal sealed class FirstSelection(in SwitchSAction<T, T2> owner) : TransactionInternal.Entry
         {
             private readonly SwitchSAction<T, T2> owner = owner;
-            private readonly Stream<T> selected = selected;
 
-            // An unlink in the last phase sometimes comes before this commit. A selection after the
-            // unlink links an inner stream to a switch with no listener, and nothing unlinks it
-            // after that. Thus, the selection stops here, and the next link of the switch selects
-            // from the outer behavior.
-            void ILastAction.Commit(TransactionInternal trans)
+            public override void Execute(TransactionInternal trans) =>
+                this.owner.Select(
+                    trans: trans,
+                    sa: this.owner.outer.SampleNoTransaction(),
+                    suppressEarlierFirings: false);
+
+            public override void Discard(Exception cause)
             {
-                if (this.owner.@out.Node is not DemandStreamNode<T> { IsUnlinked: true })
+                if (!this.owner.Current.HasListener)
                 {
-                    this.owner.Select(trans: trans, sa: this.selected, suppressEarlierFirings: true);
+                    TransactionInternal.AfterFailureImpl(this.owner);
                 }
+            }
+        }
 
-                this.Unpin();
+        // A selection after the first: the link action that links the output. The pin of Fire
+        // keeps the new stream linked until this point. Thus, the link into the output links no
+        // input again. An unlink in the last phase sometimes comes before this commit. A selection
+        // after the unlink links an inner stream to a switch with no listener, and nothing unlinks
+        // it after that. Thus, the selection stops there, and the next link of the switch selects
+        // from the outer behavior.
+        object? ILinkAction.Link(TransactionInternal trans)
+        {
+            // ReSharper disable once NullableWarningSuppressionIsUsed - Fire sets it before it queues this.
+            Stream<T> selected = this.pending!;
+            Stream<T>? previous = null;
+
+            if (this.@out.Node is not DemandStreamNode<T> { IsUnlinked: true })
+            {
+                previous = this.selectedStream;
+
+                // A throw here leaves the stream pending. The transaction then discards this action,
+                // and the discard removes the pin.
+                this.Select(trans: trans, sa: selected, suppressEarlierFirings: true);
             }
 
-            // A transaction that fails discards the update of the outer behavior. Thus, the switch
-            // keeps its stream, and the new stream loses its pin.
-            void ILastAction.Discard(TransactionInternal trans) => this.Unpin();
+            this.pending = null;
+            (selected.Node as DemandStreamNode<T>)?.Unpin();
 
-            private void Unpin() => (this.selected.Node as DemandStreamNode<T>)?.Unpin();
+            return previous;
+        }
+
+        // A later link of the transaction threw. The switch links its previous stream again, as the
+        // outer behavior keeps its previous value.
+        void ILinkAction.Unlink(TransactionInternal trans, object undo) =>
+            this.Select(trans: trans, sa: (Stream<T>)undo, suppressEarlierFirings: true);
+
+        // A transaction that fails discards the update of the outer behavior. Thus, the switch
+        // keeps its stream, and the new stream loses its pin.
+        void ILinkAction.Discard()
+        {
+            if (this.pending is { } selected)
+            {
+                this.pending = null;
+                (selected.Node as DemandStreamNode<T>)?.Unpin();
+            }
         }
     }
 
+    // Each public caller gives a list from its own caller. Thus, these overloads check the copy for a
+    // null element, and paramName is the name of the argument of the public caller.
     internal static Behavior<TResult> LiftBehaviorsImpl<T, T2, TResult>(
         this IEnumerable<T2> b,
-        Func<IReadOnlyList<T>, TResult> f)
-        where T2 : Behavior<T> =>
-        LiftBehaviorsImpl(inputs: [.. b], f: f);
+        Func<IReadOnlyList<T>, TResult> f,
+        string paramName)
+        where T2 : Behavior<T>
+    {
+        T2[] inputs = [.. b];
+        Elements.ThrowIfAnyNull(items: inputs, paramName: paramName);
+
+        return LiftBehaviorsImpl(inputs: inputs, f: f);
+    }
 
     internal static Behavior<TResult> LiftBehaviorsImpl<T, T2, TResult>(
         this IReadOnlyCollection<T2> b,
-        Func<IReadOnlyList<T>, TResult> f)
-        where T2 : Behavior<T> =>
-        LiftBehaviorsImpl(inputs: [.. b], f: f);
+        Func<IReadOnlyList<T>, TResult> f,
+        string paramName)
+        where T2 : Behavior<T>
+    {
+        T2[] inputs = [.. b];
+        Elements.ThrowIfAnyNull(items: inputs, paramName: paramName);
+
+        return LiftBehaviorsImpl(inputs: inputs, f: f);
+    }
 
     // The array is the lift's own copy. A caller gives it through one of the overloads above,
     // which copy one time. Before, the enumerable overload copied to an array, and this method

@@ -358,6 +358,37 @@ let keysCell (collection: ReactiveCollection<'TKey, 'TIdentity, 'TState>) = coll
 /// <returns>The stream of changes.</returns>
 let keyChangesStream (collection: ReactiveCollection<'TKey, 'TIdentity, 'TState>) = collection.KeyChangesStream
 
+/// <summary>
+///     Names the kind of one operation of <c>keyChangesStream</c>, with its key and its positions.
+///     Each operation is one of the four kinds, thus a match on the four cases is complete.
+/// </summary>
+/// <param name="operation">An operation from <c>Operations</c> of a view change.</param>
+/// <returns>
+///     <c>ViewInsert (key, index)</c>, <c>ViewRemove (key, index)</c>,
+///     <c>ViewMove (key, fromIndex, toIndex)</c>, or <c>ViewUpdate (key, index)</c>.
+/// </returns>
+/// <remarks>
+///     A move carries no update: the move is the sort, from a change to the value of the key. Thus,
+///     read a move as an update that also moved the key. A reset carries no operations. Read
+///     <c>IsReset</c> first, and then read the keys of the change again.
+///     <para>
+///         A match through this pattern allocates the case and its tuple, which holds the key:
+///         for an <c>int</c> key, 56 bytes for each operation, and 64 for a move, on .NET 10.
+///         A type test, such as
+///         <c>:? ViewInsert&lt;_&gt; as insert</c>, allocates nothing. Use a type test in a loop
+///         over the operations of a large change.
+///     </para>
+/// </remarks>
+let (|ViewInsert|ViewRemove|ViewMove|ViewUpdate|) (operation: ViewOperation<'TKey>) =
+    match operation with
+    | :? ViewInsert<'TKey> as insert -> ViewInsert(insert.Key, insert.Index)
+    | :? ViewRemove<'TKey> as remove -> ViewRemove(remove.Key, remove.Index)
+    | :? ViewMove<'TKey> as move -> ViewMove(move.Key, move.FromIndex, move.ToIndex)
+    | _ ->
+        // ViewOperation has no other subclass: its constructor is private protected.
+        let update = operation :?> ViewUpdate<'TKey>
+        ViewUpdate(update.Key, update.Index)
+
 /// <summary>The outer view. It sends a value only at a change of the item count or a change of a
 /// key.</summary>
 /// <param name="collection">The collection to read.</param>
@@ -434,7 +465,7 @@ let filter (predicate: 'TIdentity -> 'TState -> bool) (upstream: ReactiveCollect
 
 /// <summary>
 ///     Narrows the view with a predicate that can change. Each change to the predicate tests each
-///     item of the upstream again, and reports the keys that entered and left as inserts and
+///     item of the upstream again. The view reports the keys that entered and left as inserts and
 ///     removals, not as a reset. Thus, a criteria from a keystroke needs a Calm stage above this
 ///     one.
 /// </summary>
@@ -442,8 +473,8 @@ let filter (predicate: 'TIdentity -> 'TState -> bool) (upstream: ReactiveCollect
 /// <param name="upstream">The collection or view to narrow.</param>
 /// <returns>A view with the items that the predicate accepts.</returns>
 /// <remarks>
-///     When more keys move than a list of them is worth, this stage builds again, at a cost of
-///     <c>O(m log m)</c> in the size of the upstream, and reports a reset.
+///     When more keys move than a list of them is worth, this stage builds again and reports a
+///     reset. That build costs <c>O(m log m)</c> in the size of the upstream.
 /// </remarks>
 [<MethodImpl(MethodImplOptions.NoInlining)>]
 let filterC
@@ -451,6 +482,34 @@ let filterC
     (upstream: ReactiveCollection<'TKey, 'TIdentity, 'TState>)
     =
     CollectionViewUtility.FilterImpl(upstream, predicateCell |> mapC (fun predicate -> Func<_, _, _> predicate))
+
+/// <summary>
+///     Narrows the view with a predicate that reads criteria from a cell, such as the text of a
+///     search box or a toggle. Each change to the criteria tests each item of the upstream again.
+///     The view reports the keys that entered and left as inserts and removals, not as a reset.
+///     Thus, a criteria from a keystroke needs a Calm stage above this one.
+/// </summary>
+/// <param name="criteriaCell">The criteria in force.</param>
+/// <param name="predicate">True when an item is in the view, from the criteria and the item.</param>
+/// <param name="upstream">The collection or view to narrow.</param>
+/// <returns>A view with the items that the predicate accepts.</returns>
+/// <remarks>
+///     This is <c>filterC</c> with the criteria apart from the function, thus the caller does not
+///     map the cell to a function. When more keys move than a list of them is worth, this stage
+///     builds again and reports a reset. That build costs <c>O(m log m)</c> in the size of the
+///     upstream.
+/// </remarks>
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+let filterCriteriaC
+    (criteriaCell: Cell<'TCriteria>)
+    (predicate: 'TCriteria -> 'TIdentity -> 'TState -> bool)
+    (upstream: ReactiveCollection<'TKey, 'TIdentity, 'TState>)
+    =
+    CollectionViewUtility.FilterImpl(
+        upstream,
+        criteriaCell
+        |> mapC (fun criteria -> Func<_, _, _>(fun identity state -> predicate criteria identity state))
+    )
 
 /// <summary>Reorders the view by a value projected from each item.</summary>
 /// <param name="selector">Projects the sort value from an item.</param>
@@ -514,8 +573,8 @@ let filterByIdentity (predicate: 'TIdentity -> bool) (upstream: ReactiveCollecti
     CollectionViewUtility.FilterByIdentityImpl(upstream, CellInternal.ConstantImpl(Func<_, _> predicate))
 
 /// <summary>
-///     Narrows the view with a predicate on the identity of each item that can change. Each
-///     change to the predicate tests each item of the upstream again, and reports the keys that
+///     Narrows the view with a predicate on the identity of each item that can change. Each change
+///     to the predicate tests each item of the upstream again. The view reports the keys that
 ///     entered and left as inserts and removals, not as a reset. Thus, a criteria from a keystroke
 ///     needs a Calm stage above this one.
 /// </summary>
@@ -524,8 +583,8 @@ let filterByIdentity (predicate: 'TIdentity -> bool) (upstream: ReactiveCollecti
 /// <returns>A view with the items that the predicate accepts.</returns>
 /// <remarks>
 ///     See <c>filterByIdentity</c>. A state edit still does not test the predicate. When a change
-///     to the predicate moves more keys than a list of them is worth, this stage builds again, at a
-///     cost of <c>O(m log m)</c> in the size of the upstream, and reports a reset.
+///     to the predicate moves more keys than a list of them is worth, this stage builds again and
+///     reports a reset. That build costs <c>O(m log m)</c> in the size of the upstream.
 /// </remarks>
 [<MethodImpl(MethodImplOptions.NoInlining)>]
 let filterByIdentityC
@@ -533,6 +592,34 @@ let filterByIdentityC
     (upstream: ReactiveCollection<'TKey, 'TIdentity, 'TState>)
     =
     CollectionViewUtility.FilterByIdentityImpl(upstream, predicateCell |> mapC (fun predicate -> Func<_, _> predicate))
+
+/// <summary>
+///     Narrows the view with a predicate on the identity of each item that reads criteria from a
+///     cell. Each change to the criteria tests each item of the upstream again. The view reports
+///     the keys that entered and left as inserts and removals, not as a reset. Thus, a criteria
+///     from a keystroke needs a Calm stage above this one.
+/// </summary>
+/// <param name="criteriaCell">The criteria in force.</param>
+/// <param name="predicate">True when an item is in the view, from the criteria and its identity.</param>
+/// <param name="upstream">The collection or view to narrow.</param>
+/// <returns>A view with the items that the predicate accepts.</returns>
+/// <remarks>
+///     This is <c>filterByIdentityC</c> with the criteria apart from the function. A state edit
+///     still does not test the predicate. When a change to the criteria moves more keys than a
+///     list of them is worth, this stage builds again and reports a reset. That build costs
+///     <c>O(m log m)</c> in the size of the upstream.
+/// </remarks>
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+let filterByIdentityCriteriaC
+    (criteriaCell: Cell<'TCriteria>)
+    (predicate: 'TCriteria -> 'TIdentity -> bool)
+    (upstream: ReactiveCollection<'TKey, 'TIdentity, 'TState>)
+    =
+    CollectionViewUtility.FilterByIdentityImpl(
+        upstream,
+        criteriaCell
+        |> mapC (fun criteria -> Func<_, _>(fun identity -> predicate criteria identity))
+    )
 
 /// <summary>
 ///     Reorders the view by a value from the immutable part of each item, which is its identity.
@@ -1075,7 +1162,8 @@ let sliceC (offsetCell: Cell<int>) (limitCell: Cell<int>) (upstream: ReactiveCol
 ///     item.
 ///     <para />
 ///     <c>MappedItems.DefaultRetainedBeyondTheView</c> limits the objects that this code keeps.
-///     Use <c>mapWith</c> to set that limit, or to get a message at each removal.
+///     Use <c>mapRetaining</c> to set that limit, and <c>mapWith</c> to set it and to get a message
+///     at each removal.
 /// </remarks>
 /// <param name="project">Builds the object for one key.</param>
 /// <param name="collection">The collection or view to project.</param>
@@ -1115,6 +1203,27 @@ let mapWith
     (collection: ReactiveCollection<'TKey, 'TIdentity, 'TState>)
     =
     CollectionViewUtility.MapImpl(collection, Func<_, _> project, retainedBeyondTheView, Action<_> onEvicted)
+
+/// <summary>
+///     The same as <c>map</c>, choosing how much to keep, with no message at a removal.
+/// </summary>
+/// <remarks>
+///     The limit counts the keys that <i>left</i>. This code keeps each key that is here now, at
+///     each value of the limit, thus a limit below the size of the collection cannot remove an
+///     object from the screen. For objects that hold resources, such as bindables, use
+///     <c>mapWith</c>, whose <c>onEvicted</c> releases them.
+/// </remarks>
+/// <param name="retainedBeyondTheView">The number of keys that left to keep objects for.</param>
+/// <param name="project">Builds the object for one key.</param>
+/// <param name="collection">The collection or view to project.</param>
+/// <returns>The projected objects, and the means to release them.</returns>
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+let mapRetaining
+    (retainedBeyondTheView: int)
+    (project: 'TKey -> 'TResult)
+    (collection: ReactiveCollection<'TKey, 'TIdentity, 'TState>)
+    =
+    CollectionViewUtility.MapImpl(collection, Func<_, _> project, retainedBeyondTheView, null)
 
 /// <summary>
 ///     Folds each item into one cell, and keeps that cell current as the collection changes.

@@ -1,4 +1,5 @@
-﻿using JetBrains.Annotations;
+﻿using System;
+using JetBrains.Annotations;
 
 namespace SodaFlow;
 
@@ -18,5 +19,13 @@ public static class CellStreamSinkExtensionMethods
     ///     A reference to this <see cref="CellStreamSink{T}" /> as a
     ///     <see cref="StreamSink{T}" />.
     /// </returns>
-    public static StreamSink<T> AsStreamSink<T>(this CellStreamSink<T> cellStreamSink) => cellStreamSink;
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="cellStreamSink" /> is null.
+    /// </exception>
+    public static StreamSink<T> AsStreamSink<T>(this CellStreamSink<T> cellStreamSink)
+    {
+        ThrowHelper.ThrowIfNull(argument: cellStreamSink, paramName: nameof(cellStreamSink));
+
+        return cellStreamSink;
+    }
 }

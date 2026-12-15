@@ -24,7 +24,7 @@ public sealed class MapAsyncEndNotRecordedException : MapAsyncEndNotRecordedExce
     /// <param name="message">The message that describes the failure.</param>
     /// <param name="report">The report that the errors get.</param>
     /// <exception cref="ArgumentNullException"><paramref name="report" /> is null.</exception>
-    public MapAsyncEndNotRecordedException(string message, MapAsyncDeliveryException report)
+    public MapAsyncEndNotRecordedException(string? message, MapAsyncDeliveryException report)
         : base(message: message, innerException: report ?? throw new ArgumentNullException(nameof(report))) =>
         this.Report = report;
 
@@ -33,9 +33,9 @@ public sealed class MapAsyncEndNotRecordedException : MapAsyncEndNotRecordedExce
     ///     <see cref="Exception.InnerException" />.
     /// </summary>
     /// <remarks>
-    ///     The report holds the exception of the listener that stopped the first
-    ///     transaction. Where the outcome that the pipeline did not send is an
-    ///     exception, the report holds it also.
+    ///     The report holds the exception of the listener or of the strategy that
+    ///     stopped the first transaction. Where the outcome that the pipeline did not
+    ///     send is an exception, the report holds it also.
     /// </remarks>
     public MapAsyncDeliveryException Report { get; }
 

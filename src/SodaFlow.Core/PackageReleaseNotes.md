@@ -1,4 +1,39 @@
-6.0.1
+6.1.0
+
+New: IBehavior<T>, ICell<T>, and IStream<T>, covariant interfaces that Behavior<T>, Cell<T>, and Stream<T> implement. A
+cell of values of a reference type is also an ICell of each base type of that type. Code outside SodaFlow cannot
+implement them. The Widen operation of SodaFlow takes them, so it needs only the base type as a type argument, and the
+compiler checks it.
+
+New: the implementation of OrElseStreams and MergeStreams, which SodaFlow and SodaFlow.FSharp call. Each merges one
+stream from each item of the collection that a cell holds. A new collection keeps the link of each stream that stays.
+ICell<T> gets an internal member that gives the cell as a cell of its own type. Thus, each method takes a cell of any
+collection class with no map. A new collection links its streams when its transaction ends, in the same step as each
+SwitchS selection of that transaction. If one of those links throws DependencyCycleException, each one undoes, so every
+merge and switch keeps the streams of the value that its cell keeps.
+
+Changed: Operational.Updates of a cell now gives the coalesced updates that the cell keeps, where each call built a new
+coalesce of the updates of the behavior. The two fire the same values in the same transactions, so a listener sees no
+difference. Each call after the first on one cell allocates nothing, where each call allocated about 530 bytes on .NET
+10. Operational.Updates of a behavior that is not a cell is unchanged. The cell keeps the stream, as it does for
+Updates(), and two calls on one cell give the same stream. Thus, a cell sink, or a hold directly over a stream sink,
+keeps the cost of the coalesce after the last listener goes: a send to it then allocates about 440 bytes, where it
+allocated about 288 bytes. Accum, and a Calm of a cell sink, keep it too. A cell from Map or Lift, or a hold of a stream
+from Map, Filter, OrElse, or Snapshot, is not changed in this way, because its coalesce runs only while something
+listens.
+
+Changed: a large transaction keeps its own queues off the large object heap. A transaction keeps its samples, the
+nodes that it activates, and the actions that it runs at its end in lists. Each list doubled as it grew, and after a
+few thousand entries each new array went on the large object heap. Each list now stops at 2,048 entries, which is 48 KB
+or less, and keeps the entries after that in arrays of 1,024 that it never copies. A transaction with fewer entries
+runs as before, and each transaction runs its actions in the same sequence as before. In an application that builds
+10,000 bound values in one transaction, the large object heap that the build allocates falls from about 3.5 MB to
+0.8 MB, and the build takes about 20% less time. What stays on the large object heap comes from other code.
+
+Changed: when a failed transaction built a SwitchS, SwitchB, or SwitchC, and the late first selection of that switch
+also throws, the caller now gets an AggregateException that holds the exception that failed the transaction first and
+the exception of the selection after it. Before, such a switch did not select at all, and the caller got only the
+exception that failed the transaction. This comes from the fix below.
 
 Changed: the package does not depend on System.ValueTuple. The ValueTuple types are part of every framework
 that this package targets, and on each of them the System.ValueTuple package gives only an empty marker.
@@ -7,6 +42,28 @@ An application on .NET Framework 4.6.2 to 4.7 now gets System.ValueTuple.dll fro
 of the .NET SDK, and not from the System.ValueTuple package. Most applications do nothing about this. If the
 app.config of the application has a binding redirect for System.ValueTuple that was written by hand, remove the
 redirect, or add a reference to version 4.6.2 of the System.ValueTuple package to the application.
+
+Fixed: a SwitchS, SwitchB, or SwitchC that a transaction built did not follow its first inner stream or behavior when
+that transaction failed, so a later firing of that stream, or a change of that behavior, never reached it. Now such a
+switch selects from the current value of its outer behavior, and follows that selection from the next transaction.
+
+Fixed: a link that throws DependencyCycleException stayed in the graph, so the cycle it would make was live. A switch
+that selected a stream or a cell from its own output, or a loop that read itself with no hold, threw as it must, but one
+later send then went around the cycle and gave thousands of values. The rank walk also raised the nodes on the path of
+the cycle before it threw, and they kept those ranks, so a node beside the cycle could run before a node it listens to:
+a merge then fired two times in one transaction. Now a link that throws leaves no link and puts back each rank that it
+raised, and the graph works as if the link did not occur.
+
+Fixed: when two SwitchS selections happened in one transaction and the second threw DependencyCycleException, the
+first switch kept its new stream, though the transaction failed and its outer behavior kept the old one. The switch
+then followed a stream that nothing selected. Two switches that selected each other's output kept a link each, so each
+gave values from the other. Now each selection of a transaction that fails is undone, and each switch follows the
+stream of its outer behavior. A SwitchS selection whose link threw also kept the stream that it selected connected to
+its inputs, so that stream ran its functions with nothing listening. Now that stream disconnects as any stream with no
+listener does.
+
+No change to the public API of this package from ListenOn. It holds the code behind ListenOn of SodaFlow 6.1.0 and
+listenOn of SodaFlow.FSharp 6.1.0, which require this version.
 
 6.0.0
 

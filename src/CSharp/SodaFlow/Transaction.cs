@@ -51,6 +51,9 @@ public static class Transaction
     ///     Runs the given action in one transaction.
     /// </summary>
     /// <param name="action">The action to run.</param>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="action" /> is null.
+    /// </exception>
     /// <remarks>
     ///     Usually this is not necessary, because each primitive opens its own
     ///     transaction automatically.
@@ -61,7 +64,12 @@ public static class Transaction
     ///     open transaction, the throw reaches the code that opened it, with the
     ///     same result.
     /// </remarks>
-    public static void RunVoid([InstantHandle] Action action) => TransactionInternal.RunVoidImpl(action);
+    public static void RunVoid([InstantHandle] Action action)
+    {
+        ThrowHelper.ThrowIfNull(argument: action, paramName: nameof(action));
+
+        TransactionInternal.RunVoidImpl(action);
+    }
 
     /// <summary>
     ///     Runs the given function in one transaction.
@@ -69,6 +77,9 @@ public static class Transaction
     /// <typeparam name="T">The type of the value returned.</typeparam>
     /// <param name="f">The function to run.</param>
     /// <returns>The return value of <paramref name="f" />.</returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="f" /> is null.
+    /// </exception>
     /// <remarks>
     ///     Usually this is not necessary, because each primitive opens its own
     ///     transaction automatically.
@@ -79,7 +90,12 @@ public static class Transaction
     ///     transaction, the throw reaches the code that opened it, with the same
     ///     result.
     /// </remarks>
-    public static T Run<T>([InstantHandle] Func<T> f) => TransactionInternal.RunImpl(f);
+    public static T Run<T>([InstantHandle] Func<T> f)
+    {
+        ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
+
+        return TransactionInternal.RunImpl(f);
+    }
 
     /// <summary>
     ///     Adds an action that runs at the start of each transaction.
@@ -89,18 +105,29 @@ public static class Transaction
     ///     A registration. Dispose it to remove the action, from the next transaction
     ///     on. A second disposal does nothing.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="action" /> is null.
+    /// </exception>
     /// <remarks>
     ///     The action can start transactions itself, and the hooks do not then run
     ///     again. The primary use of this is for the implementation of a time/alarm
     ///     system. <see cref="SodaFlow.Time.TimerSystem{T}" /> removes its action when
     ///     code disposes it.
     /// </remarks>
-    public static IDisposable OnStart(Action action) => TransactionInternal.OnStartImpl(action);
+    public static IDisposable OnStart(Action action)
+    {
+        ThrowHelper.ThrowIfNull(argument: action, paramName: nameof(action));
+
+        return TransactionInternal.OnStartImpl(action);
+    }
 
     /// <summary>
     ///     Runs an action after the current transaction closes or immediately if there
     ///     is no current transaction.
     /// </summary>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="action" /> is null.
+    /// </exception>
     /// <remarks>
     ///     A transaction that fails while it propagates does not run the actions that
     ///     this method holds. A listener that throws is one cause of such a failure.
@@ -131,13 +158,21 @@ public static class Transaction
     ///     The action to run after the current transaction closes or immediately if
     ///     there is no current transaction.
     /// </param>
-    public static void Post(Action action) => TransactionInternal.PostImpl(action);
+    public static void Post(Action action)
+    {
+        ThrowHelper.ThrowIfNull(argument: action, paramName: nameof(action));
+
+        TransactionInternal.PostImpl(action);
+    }
 
     /// <summary>
     ///     Runs an action after the current transaction closes, or immediately if
     ///     there is no current transaction. Runs <paramref name="onFailure" /> where
     ///     that action does not run or does not complete.
     /// </summary>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="action" /> or <paramref name="onFailure" /> is null.
+    /// </exception>
     /// <remarks>
     ///     Use this where <paramref name="action" /> gives a value to code that waits,
     ///     such as a TaskCompletionSource or a callback of a different library. A
@@ -197,6 +232,11 @@ public static class Transaction
     ///     The action to run where <paramref name="action" /> does not complete, with
     ///     the exception that is the cause.
     /// </param>
-    public static void Post(Action action, Action<Exception> onFailure) =>
+    public static void Post(Action action, Action<Exception> onFailure)
+    {
+        ThrowHelper.ThrowIfNull(argument: action, paramName: nameof(action));
+        ThrowHelper.ThrowIfNull(argument: onFailure, paramName: nameof(onFailure));
+
         TransactionInternal.PostImpl(action: action, onFailure: onFailure);
+    }
 }

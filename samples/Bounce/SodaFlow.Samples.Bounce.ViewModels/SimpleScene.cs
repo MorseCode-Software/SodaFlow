@@ -2,10 +2,6 @@
 using SodaFlow.Functional;
 using SodaFlow.Time;
 
-// ReSharper disable ArgumentsStyleNamedExpression - this file gives some arguments by position on purpose.
-// SodaFlow 5.0.1, which this sample pins, and the release after it give those parameters different names, and
-// an argument with no name compiles against the two.
-
 namespace SodaFlow.Samples.Bounce.ViewModels;
 
 /// <summary>
@@ -49,7 +45,7 @@ internal sealed class SimpleScene : IScene
                             initial: Initial(now),
                             min: BallRadius,
                             max: Size - BallRadius,
-                            restarts: restarts.Snapshot(timers.Time, f: static (_, time) => Initial(time)),
+                            restarts: restarts.Snapshot(behavior: timers.Time, f: static (_, time) => Initial(time)),
 
                             // This is elastic and there is no control for it, because this scene is
                             // the smallest scene that shows the idea.

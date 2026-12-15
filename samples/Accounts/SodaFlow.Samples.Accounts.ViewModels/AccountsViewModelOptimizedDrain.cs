@@ -7,10 +7,6 @@ using SodaFlow.Bindable.ObjectModel;
 using SodaFlow.Collections;
 using SodaFlow.Functional;
 
-// ReSharper disable ArgumentsStyleNamedExpression - this file gives some arguments by position on purpose.
-// The packages that this sample pins and the release after them give those parameters different names. An
-// argument with no name compiles against the two.
-
 namespace SodaFlow.Samples.Accounts.ViewModels;
 
 /// <summary>
@@ -219,7 +215,7 @@ public sealed class AccountsViewModelOptimizedDrain : IAccountsViewModel
 
                 // No key selector is necessary, because AccountIdentity is an IIdentity<int>.
                 ReactiveCollection<int, AccountIdentity, AccountState> accounts =
-                    ReactiveCollection.Create(AccountSeed.Items, depositsLoop, drainsLoop);
+                    ReactiveCollection.Create(initialItems: AccountSeed.Items, editStreams: [depositsLoop, drainsLoop]);
 
                 // This is each frozen account with a balance, across the full collection and not
                 // across the page or the filter, because a drain empties accounts that no user
@@ -298,7 +294,7 @@ public sealed class AccountsViewModelOptimizedDrain : IAccountsViewModel
                 Stream<CollectionEdit<int, AccountIdentity, AccountState>> drains =
                     drainFrozenAccounts
                         .Snapshot(
-                            drainableAccountKeys,
+                            cell: drainableAccountKeys,
                             f: static (_, drainableAccountKeys) =>
                                 Drain(drainableAccountKeys));
 
@@ -379,7 +375,7 @@ public sealed class AccountsViewModelOptimizedDrain : IAccountsViewModel
                         total.Map(static cents => "Total across all accounts: " + Money(cents))),
                     page: bindableFactory.CreateOneWay(
                         offset.Lift(
-                            pageCount,
+                            cell2: pageCount,
                             f: static (at, count) =>
                                 string.Format(
                                     provider: CultureInfo.CurrentCulture,
@@ -402,7 +398,7 @@ public sealed class AccountsViewModelOptimizedDrain : IAccountsViewModel
                     nextPage: bindableFactory.CreateBindableAction(
                         firingsStreamSink: nextPage,
                         isEnabledCell: offset.Lift(
-                            filtered.KeysCell,
+                            cell2: filtered.KeysCell,
                             f: static (at, keys) => at + PageSize < keys.Count)),
                     previousPage: bindableFactory.CreateBindableAction(
                         firingsStreamSink: previousPage,
