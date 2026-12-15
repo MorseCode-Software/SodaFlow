@@ -9272,6 +9272,11 @@ internal sealed partial class LoopReadAnalyzerTests
             ["Ab468ALocalKeepsTheListForAPutAtAnIndex"] = ["SF1001"],
             ["G48ValueOfABindableThatADisposableGroupGivesBack"] = ["SF1001"],
             ["G48ValueOfABindableWithNoGroup"] = ["SF1001"],
-            ["G65DisposeOfADisposableGroupThatHoldsAnActionWithAHandlerThatSendsALinkedCell"] = ["SF1002"]
+            ["G65DisposeOfADisposableGroupThatHoldsAnActionWithAPendingEnablement"] = ["SF1001"],
+            ["G65DisposeOfADisposableGroupThatHoldsAnActionWithAHandlerThatSendsALinkedCell"] = ["SF1002"],
+            ["G65DisposeOfADisposableGroupWithSeveralObjectsOfWhichOneReadsAPendingEnablement"] = ["SF1001"],
+            ["G65UsingDeclarationOfADisposableGroupThatHoldsAnActionWithAPendingEnablement"] = ["SF1001"],
+            ["G65DisposeOfADisposableGroupThatHoldsAnObjectOfThisCodeWhoseDisposeReads"] = ["SF1005"],
+            ["G65DisposeOfADisposableGroupThroughASecondName"] = ["SF1001"]
         };
 }

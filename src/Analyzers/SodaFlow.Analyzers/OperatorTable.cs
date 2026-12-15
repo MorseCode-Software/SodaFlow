@@ -486,9 +486,9 @@ internal static class OperatorTable
             "BindableWriteFailure",
             "CollectionEdit",
             // A group of disposables keeps the objects that Add gives it, and Add gives back its
-            // object with the state of that object. The walk does not follow the Dispose of the
-            // group into the objects that it holds. A bindable action in the group reads its
-            // enablement at that Dispose, and the walk does not report that read.
+            // object with the state of that object. The Dispose of the group disposes each of
+            // those objects, and the walk reads each of those Dispose calls there. A bindable
+            // action in the group reads its enablement at that Dispose.
             "DisposableGroup",
             "DeferredChainLimitException",
             "DependencyCycleException",
