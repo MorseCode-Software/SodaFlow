@@ -152,13 +152,13 @@ transaction holds its lock. And the task that the handler starts belongs to nobo
 it goes unobserved.
 
 `ListenAsync` is `MapAsync` with no results. It takes the same strategies and the same cancellation
-arguments, and returns the same kind of status, but it needs no sinks. The handler gets the input
+arguments, but it needs no sinks, and it returns an `AsyncListenStatus<TInput>`. The handler gets the input
 and a cancellation token, and returns a `Task`:
 
 # [C#](#tab/csharp)
 
 ```csharp
-AsyncMapStatus<Document, Unit> saving = saves.ListenAsync(
+AsyncListenStatus<Document> saving = saves.ListenAsync(
     handleException: ReportSaveFailure,
     handler: (document, token) => SaveAsync(document, token),
     strategy: AsyncConcurrencyStrategy.Queue());
@@ -191,8 +191,11 @@ no caller, as it does for `MapAsync`, and the same rule holds: do not throw from
 
 Everything else is `MapAsync`. Keep the status, as [Keep the status](#keep-the-status) describes:
 when nothing holds it, the pipeline stops. `IsRunning` and `Items` report the work in flight, and
-`Execute` starts one call and gives you a `Task<Unit>` (`Task<unit>` in F#) that ends with it. If
-the call fails, that task fails, and `handleException` gets the failure as well.
+`Execute` starts one call and gives you a `Task` that ends with it. If the call fails, that task
+fails, and `handleException` gets the failure as well. The `Execute` that reads a `Cell<Maybe<T>>`
+(a `Cell<'T option>` in F#) gives a `Task<bool>`: `true` once the call ends, and `false` at once if
+the cell held nothing, in which case no call starts. Code that only reads `IsRunning` or stops the
+pipeline can keep the status as the non-generic `AsyncListenStatus`.
 
 ## Concurrency strategies
 
