@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Concurrent;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using TUnit.Assertions;
@@ -146,6 +147,81 @@ public sealed class MapAsyncDepthTests
         await Assert.That(unhandled).IsEmpty();
 
         status.Dispose();
+    }
+
+    // A listener fails the transaction that admits one value of the chain. Each value below the
+    // depth limit has its admission on this thread. The admission at the limit goes to the thread
+    // pool. Before, a failure there left the Task without an end, and the chain stayed Running. A
+    // failure on this thread threw into the operation, and handleException got nothing. Each Task
+    // must end, and handleException must get the throw one time, at each position of the failure.
+    [Test]
+    public async Task AnAdmissionThatFailsAtEachDepthEndsTheChainAndReportsTheFailure()
+    {
+        const int depth = 40;
+
+        for (int failAt = 0; failAt <= depth; failAt++)
+        {
+            ConcurrentQueue<Exception> unhandled = [];
+            AsyncMapStatus<int, int>[] self = new AsyncMapStatus<int, int>[1];
+            InvalidOperationException failure = new("The test fails this admission.");
+            int failing = failAt;
+
+            AsyncMapStatus<int, int> status =
+                Stream.Never<int>()
+                    .MapAsync(
+                        results: Stream.CreateSink<int>(),
+                        errors: Stream.CreateSink<Exception>(),
+                        handleException: unhandled.Enqueue,
+                        operation: async (n, factory, _) =>
+                        {
+                            if (n == 0)
+                            {
+                                return factory.FromValue(0);
+                            }
+
+                            int below = await self[0].Execute(n - 1);
+
+                            return factory.FromValue(below + 1);
+                        },
+                        strategy: AsyncConcurrencyStrategy.Parallel());
+
+            self[0] = status;
+
+            IListener thrower =
+                Transaction.Run(() =>
+                    status.Items.Updates()
+                        .Listen(items =>
+                        {
+                            if (items.Any(item => item.Value == failing))
+                            {
+                                throw failure;
+                            }
+                        }));
+
+            Task<int> result = status.Execute(depth);
+
+            await Assert.That(await EndsInTime(result))
+                .IsTrue()
+                .Because($"the chain must end where the admission of {failAt} fails");
+
+            // The admission of the first value is the call of the test. Each other admission is in
+            // an operation, which gets the canceled Task and throws. Thus, the result then faults,
+            // and this test reads its exception.
+            if (failAt == depth)
+            {
+                await Assert.That(result.IsCanceled).IsTrue();
+            }
+            else
+            {
+                await Assert.That(result.Exception?.InnerException).IsTypeOf<TaskCanceledException>();
+            }
+
+            await Assert.That(unhandled).IsEquivalentTo(expected: new Exception[] { failure });
+            await Assert.That(Transaction.Run(status.Items.Sample).Count).IsEqualTo(0);
+
+            thrower.Dispose();
+            status.Dispose();
+        }
     }
 
     // True when the task ends before the wait of a test runs out. Where the end of an item does not

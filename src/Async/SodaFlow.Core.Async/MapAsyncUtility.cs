@@ -463,6 +463,9 @@ public sealed class AsyncMapStatus<TInput, TResult> : AsyncMapStatus<TInput>
     ///         the body of the transaction and a throw while it propagates give the
     ///         same result. A posted action that calls
     ///         this method, and whose own transaction fails, gives that result also.
+    ///         Where no transaction is open, this method opens one. If that
+    ///         transaction fails, this method cancels the Task, and handleException
+    ///         gets the exception. This method does not throw it.
     ///     </para>
     ///     <para>
     ///         A call with a transaction open is legal. This method defers the value
@@ -3469,6 +3472,12 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
     // that cancels `completion`, which PostImpl runs where the send does not. TrySetCanceled does
     // nothing where the send ran, thus the two paths cannot disagree.
     //
+    // Where no transaction is open, the release covers only a throw from `send`. A throw while the
+    // transaction propagates goes to the caller, and the release does not run. Thus,
+    // PostAdmission catches each throw, cancels `completion`, and gives the throw to
+    // handleException. Execute then gives a canceled Task, as when a transaction of the caller
+    // fails, and does not throw.
+    //
     // An operation starts in an action after the release of a transaction. Thus, an operation that
     // calls Execute before its first await opens a transaction one level deeper, and the next
     // operation starts one more level deeper. At the depth limit of the core, a new transaction
@@ -3478,18 +3487,28 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
     {
         if (!TransactionInternal.HasCurrentTransaction() && TransactionInternal.IsAtTheAfterReleaseDepthLimit())
         {
-            this.RunOnThePool(() => PostAdmission(send: send, completion: completion));
+            this.RunOnThePool(() => this.PostAdmission(send: send, completion: completion));
 
             return;
         }
 
-        PostAdmission(send: send, completion: completion);
+        this.PostAdmission(send: send, completion: completion);
     }
 
-    private static void PostAdmission(Action send, ExecuteCompletion<TResult> completion) =>
-        TransactionInternal.PostImpl(
-            action: send,
-            onFailure: _ => completion.TrySetCanceled());
+    private void PostAdmission(Action send, ExecuteCompletion<TResult> completion)
+    {
+        try
+        {
+            TransactionInternal.PostImpl(
+                action: send,
+                onFailure: _ => completion.TrySetCanceled());
+        }
+        catch (Exception failure)
+        {
+            completion.TrySetCanceled();
+            this.Report(failure);
+        }
+    }
 
     // Runs the work on a thread of the pool, where no action after a release is on the stack. Thus,
     // the work can open a transaction there. A throw from the work has no caller, thus it goes to
