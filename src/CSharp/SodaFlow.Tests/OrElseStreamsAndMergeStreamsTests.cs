@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using System.Threading.Tasks;
 using TUnit.Assertions;
 using TUnit.Assertions.Enums;
@@ -313,6 +314,47 @@ public sealed class OrElseStreamsAndMergeStreamsTests
         }
 
         await Assert.That(merged).IsEquivalentTo(expected: ["a1", "b2"], ordering: CollectionOrdering.Matching);
+    }
+
+    // The merge keeps the previous list until its transaction closes, for an undo. After that, it
+    // keeps no stream that left. Thus, the garbage collector can free a stream that left.
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task TheMergeKeepsNoStreamThatLeftTheList(bool mergeStreams)
+    {
+        StreamSink<string> a = Stream.CreateSink<string>();
+        CellSink<IReadOnlyList<Item>> items = Cell.CreateSink<IReadOnlyList<Item>>([new Item(a)]);
+
+        Stream<string> mergedStream = mergeStreams
+            ? items.MergeStreams(static item => item.Events).Map(Joined)
+            : items.OrElseStreams(static item => item.Events);
+
+        List<string> merged = [];
+        using IListener listener = mergedStream.Listen(merged.Add);
+
+        WeakReference left = AddAndRemove(items: items, stays: a);
+
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+
+        await Assert.That(left.IsAlive).IsFalse();
+
+        a.Send("a");
+
+        await Assert.That(merged).IsEquivalentTo(expected: ["a"], ordering: CollectionOrdering.Matching);
+    }
+
+    // In a method of its own, so that no local of the test keeps the stream that leaves.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static WeakReference AddAndRemove(CellSink<IReadOnlyList<Item>> items, Stream<string> stays)
+    {
+        StreamSink<string> leaves = Stream.CreateSink<string>();
+        items.Send([new Item(stays), new Item(leaves)]);
+        items.Send([new Item(stays)]);
+
+        return new WeakReference(leaves);
     }
 
     // The selector reads a dictionary. Thus, the stream of the cycle can come after the merge. It
