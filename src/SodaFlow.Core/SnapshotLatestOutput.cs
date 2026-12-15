@@ -66,7 +66,11 @@ internal abstract class SnapshotLatestGate<T, TValues, TResult> : OnceGate
     /// <summary>Links the stream whose firings this object keeps.</summary>
     private protected void Keep(Stream<T> stream, TransactionInternal transaction) =>
         this.Out.UnsafeAttachListener(
-            stream.Listen(target: this.Node, transaction: transaction, action: new Firing(this), suppressEarlierFirings: false));
+            stream.Listen(
+                target: this.Node,
+                transaction: transaction,
+                action: new Firing(this),
+                suppressEarlierFirings: false));
 
     /// <summary>Links one behavior into the output through the gate.</summary>
     private protected void Capture<TInput>(
@@ -132,7 +136,8 @@ internal abstract class SnapshotLatestGate<T, TValues, TResult> : OnceGate
     {
         private readonly SnapshotLatestGate<T, TValues, TResult> gate = gate;
 
-        public override void Fire(TransactionInternal transaction, T value) => this.gate.Fired(transaction: transaction, value: value);
+        public override void Fire(TransactionInternal transaction, T value) =>
+            this.gate.Fired(transaction: transaction, value: value);
     }
 }
 
@@ -161,7 +166,8 @@ internal sealed class SnapshotLatestOutput<T, T1, TResult>(
         return snapshot.Out;
     }
 
-    private protected override T1 Take(TransactionInternal transaction) => this.p1.Take(input: this.b1, transaction: transaction);
+    private protected override T1 Take(TransactionInternal transaction) =>
+        this.p1.Take(input: this.b1, transaction: transaction);
 
     private protected override void Clear() => this.p1.Clear();
 

@@ -99,7 +99,9 @@ public readonly struct BehaviorLooper<T>
     {
         ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
 
-        return TransactionInternal.Apply(code: static (transaction, _, f) => WithCaptures(transaction: transaction, f: f), state: f);
+        return TransactionInternal.Apply(
+            code: static (transaction, _, f) => WithCaptures(transaction: transaction, f: f),
+            state: f);
     }
 
     private static (Behavior<T> Behavior, TCaptures Captures) WithCaptures<TCaptures>(

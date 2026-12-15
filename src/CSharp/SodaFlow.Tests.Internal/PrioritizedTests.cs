@@ -289,7 +289,11 @@ public sealed class PrioritizedTests
             Node<int> other = Chain(transaction: transaction, length: 2);
             Node<int> deep = Chain(transaction: transaction, length: 4);
             transaction.Prioritized(node: node, action: _ => order.Add(1));
-            transaction.Prioritized(node: other, action: t => deep.Link(transaction: t, action: NoAction, target: node));
+
+            transaction.Prioritized(
+                node: other,
+                action: t => deep.Link(transaction: t, action: NoAction, target: node));
+
             transaction.Prioritized(node: node, action: _ => order.Add(2));
             transaction.Prioritized(node: node, action: _ => order.Add(3));
             return UnitInternal.Value;

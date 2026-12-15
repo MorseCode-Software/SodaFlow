@@ -126,7 +126,12 @@ public sealed class TransactionOverflowTests
                             transaction.Last(() =>
                             {
                                 order.Add("last");
-                                transaction.AfterLast(commit: () => order.Add("after again"), discard: static () => { });
+
+                                transaction.AfterLast(
+                                    commit: () => order.Add("after again"),
+                                    discard: static () =>
+                                    {
+                                    });
                             });
                         }
                     },

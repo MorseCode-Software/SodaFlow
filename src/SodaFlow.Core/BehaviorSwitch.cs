@@ -254,7 +254,11 @@ internal static partial class BehaviorExtensionMethodsInternal
             in Behavior<T> source,
             in bool giveInitial,
             in bool initial)
-            : ValueListener<T>(transaction: transaction, source: source, target: @switch.core.Node, giveInitial: giveInitial),
+            : ValueListener<T>(
+                    transaction: transaction,
+                    source: source,
+                    target: @switch.core.Node,
+                    giveInitial: giveInitial),
                 ILastAction
         {
             private readonly bool initial = initial;

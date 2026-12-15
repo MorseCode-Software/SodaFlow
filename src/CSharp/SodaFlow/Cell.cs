@@ -134,7 +134,9 @@ public readonly struct CellLooper<T>
     {
         ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
 
-        return TransactionInternal.Apply(code: static (transaction, _, f) => WithCaptures(transaction: transaction, f: f), state: f);
+        return TransactionInternal.Apply(
+            code: static (transaction, _, f) => WithCaptures(transaction: transaction, f: f),
+            state: f);
     }
 
     private static (Cell<T> Cell, TCaptures Captures) WithCaptures<TCaptures>(

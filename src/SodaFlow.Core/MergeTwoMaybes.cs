@@ -65,7 +65,11 @@ internal sealed class MergeTwoMaybes<T1, T2, TResult> : OnceGate
                 f: f);
 
         IListenerInternal l1 =
-            first.Listen(target: merge.Node, transaction: transaction, action: new Left(merge), suppressEarlierFirings: false);
+            first.Listen(
+                target: merge.Node,
+                transaction: transaction,
+                action: new Left(merge),
+                suppressEarlierFirings: false);
 
         IListenerInternal l2 =
             second.Listen(
@@ -82,14 +86,16 @@ internal sealed class MergeTwoMaybes<T1, T2, TResult> : OnceGate
     {
         private readonly MergeTwoMaybes<T1, T2, TResult> merge = merge;
 
-        public override void Fire(TransactionInternal transaction, T1 value) => this.merge.SetLeft(transaction: transaction, a: value);
+        public override void Fire(TransactionInternal transaction, T1 value) =>
+            this.merge.SetLeft(transaction: transaction, a: value);
     }
 
     private sealed class Right(in MergeTwoMaybes<T1, T2, TResult> merge) : StreamAction<T2>
     {
         private readonly MergeTwoMaybes<T1, T2, TResult> merge = merge;
 
-        public override void Fire(TransactionInternal transaction, T2 value) => this.merge.SetRight(transaction: transaction, a: value);
+        public override void Fire(TransactionInternal transaction, T2 value) =>
+            this.merge.SetRight(transaction: transaction, a: value);
     }
 
     private void SetLeft(TransactionInternal transaction, T1 a)
@@ -105,5 +111,7 @@ internal sealed class MergeTwoMaybes<T1, T2, TResult> : OnceGate
     }
 
     private protected override void Run(TransactionInternal transaction) =>
-        this.@out.Send(transaction: transaction, a: this.f(arg1: this.left.Take(transaction), arg2: this.right.Take(transaction)));
+        this.@out.Send(
+            transaction: transaction,
+            a: this.f(arg1: this.left.Take(transaction), arg2: this.right.Take(transaction)));
 }

@@ -75,7 +75,9 @@ public class Cell<T> : Behavior<T>, ICell<T>
     // thus only one thread can be here. See the remarks on SodaFlow.Transaction.
     internal Stream<T> UpdatesImpl =>
         this.updates
-        ?? TransactionInternal.Apply(code: static (transaction, _, cell) => cell.CoalescedUpdates(transaction), state: this);
+        ?? TransactionInternal.Apply(
+            code: static (transaction, _, cell) => cell.CoalescedUpdates(transaction),
+            state: this);
 
     // The updates of a cell, one for each transaction. Updates() gives the updates of the behavior,
     // which are not coalesced.
@@ -99,7 +101,10 @@ public class Cell<T> : Behavior<T>, ICell<T>
             code: static (transaction, _, state) =>
                 new Cell<TResult>(
                     transaction: transaction,
-                    derivation: MapDerivation<T, TResult>.Create(transaction: transaction, source: state.Self, f: state.F)),
+                    derivation: MapDerivation<T, TResult>.Create(
+                        transaction: transaction,
+                        source: state.Self,
+                        f: state.F)),
             state: (Self: this, F: f));
 
     // ICell<TBase> lets a caller give this cell only if TBase is a base type of T.

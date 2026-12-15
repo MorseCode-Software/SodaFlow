@@ -26,7 +26,11 @@ internal static class StreamInternal
         OnceGate gate,
         TransactionInternal transaction,
         InputCapture<TInput> capture) =>
-        input.Listen(target: gate.Node, transaction: transaction, action: capture.Arm(gate), suppressEarlierFirings: false);
+        input.Listen(
+            target: gate.Node,
+            transaction: transaction,
+            action: capture.Arm(gate),
+            suppressEarlierFirings: false);
 
     /// <summary>
     ///     Calls an action with a value. The target of a link holds a delegate or
@@ -151,7 +155,11 @@ public class Stream<T> : ILastAction, IStream<T>
     internal IListener ListenOnceImpl(Action<T> handler) =>
         this.ListenOnce(
             listen: static (stream, transaction, action) =>
-                stream.Listen(target: Node<T>.Null, transaction: transaction, action: action, suppressEarlierFirings: false),
+                stream.Listen(
+                    target: Node<T>.Null,
+                    transaction: transaction,
+                    action: action,
+                    suppressEarlierFirings: false),
             handler: handler);
 
     // The listener below gives the outcome of the transaction of the first firing. The task of
@@ -632,7 +640,8 @@ public class Stream<T> : ILastAction, IStream<T>
 
     internal Stream<TResult> SnapshotLatestImpl<T1, TResult>(Behavior<T1> b, Func<T, T1, TResult> f) =>
         TransactionInternal.Apply(
-            code: static (transaction, _, state) => state.Self.SnapshotLatest(transaction: transaction, b: state.B, f: state.F),
+            code: static (transaction, _, state) =>
+                state.Self.SnapshotLatest(transaction: transaction, b: state.B, f: state.F),
             state: (Self: this, B: b, F: f));
 
     private Stream<TResult> SnapshotLatest<T1, TResult>(
@@ -664,7 +673,12 @@ public class Stream<T> : ILastAction, IStream<T>
         Func<T, T1, T2, T3, TResult> f) =>
         TransactionInternal.Apply(
             code: static (transaction, _, state) =>
-                state.Self.SnapshotLatest(transaction: transaction, b1: state.B1, b2: state.B2, b3: state.B3, f: state.F),
+                state.Self.SnapshotLatest(
+                    transaction: transaction,
+                    b1: state.B1,
+                    b2: state.B2,
+                    b3: state.B3,
+                    f: state.F),
             state: (Self: this, B1: b1, B2: b2, B3: b3, F: f));
 
     private Stream<TResult> SnapshotLatest<T1, T2, T3, TResult>(
@@ -673,7 +687,13 @@ public class Stream<T> : ILastAction, IStream<T>
         Behavior<T2> b2,
         Behavior<T3> b3,
         Func<T, T1, T2, T3, TResult> f) =>
-        SnapshotLatestOutput<T, T1, T2, T3, TResult>.Create(transaction: transaction, stream: this, b1: b1, b2: b2, b3: b3, f: f);
+        SnapshotLatestOutput<T, T1, T2, T3, TResult>.Create(
+            transaction: transaction,
+            stream: this,
+            b1: b1,
+            b2: b2,
+            b3: b3,
+            f: f);
 
     internal Stream<TResult> SnapshotLatestImpl<T1, T2, T3, T4, TResult>(
         Behavior<T1> b1,
@@ -897,7 +917,8 @@ public class Stream<T> : ILastAction, IStream<T>
         Stream<T2> s2,
         Func<MaybeInternal<T>, MaybeInternal<T2>, TResult> f) =>
         TransactionInternal.Apply(
-            code: static (transaction, _, state) => state.Self.MergeMaybes(transaction: transaction, s2: state.S2, f: state.F),
+            code: static (transaction, _, state) =>
+                state.Self.MergeMaybes(transaction: transaction, s2: state.S2, f: state.F),
             state: (Self: this, S2: s2, F: f));
 
     // One node, with the two slots in fields. MergeTwoMaybes tells why two inputs do not use
@@ -940,7 +961,13 @@ public class Stream<T> : ILastAction, IStream<T>
         Stream<T3> s3,
         Stream<T4> s4,
         Func<MaybeInternal<T>, MaybeInternal<T2>, MaybeInternal<T3>, MaybeInternal<T4>, TResult> f) =>
-        MergeMaybesOutput<T, T2, T3, T4, TResult>.Create(transaction: transaction, s1: this, s2: s2, s3: s3, s4: s4, f: f);
+        MergeMaybesOutput<T, T2, T3, T4, TResult>.Create(
+            transaction: transaction,
+            s1: this,
+            s2: s2,
+            s3: s3,
+            s4: s4,
+            f: f);
 
     internal Stream<TResult> MergeMaybesImpl<T2, T3, T4, T5, TResult>(
         Stream<T2> s2,
@@ -1214,7 +1241,10 @@ public class Stream<T> : ILastAction, IStream<T>
                 state.Stream.Calm(transaction1: transaction1, init: state.Init, areEqual: state.AreEqual),
             state: (Stream: this, Init: init, AreEqual: areEqual));
 
-    internal Stream<T> Calm(TransactionInternal transaction1, LazySample<MaybeInternal<T>> init, Func<T, T, bool> areEqual) =>
+    internal Stream<T> Calm(
+        TransactionInternal transaction1,
+        LazySample<MaybeInternal<T>> init,
+        Func<T, T, bool> areEqual) =>
         this.CarryState(
             transaction1: transaction1,
             initialState: init,

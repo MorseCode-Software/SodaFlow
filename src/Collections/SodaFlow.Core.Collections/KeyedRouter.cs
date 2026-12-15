@@ -70,14 +70,21 @@ internal abstract class KeyedRouter<TKey, TChange> : StreamAction<TChange>
     /// <summary>The transaction of the last change, or zero. No transaction has the id zero.</summary>
     private long routedTransactionId;
 
-    private protected KeyedRouter(TransactionInternal transaction, Stream<TChange> source, IEqualityComparer<TKey> comparer)
+    private protected KeyedRouter(
+        TransactionInternal transaction,
+        Stream<TChange> source,
+        IEqualityComparer<TKey> comparer)
     {
         this.source = source;
         this.buckets = new Dictionary<TKey, object>(comparer);
         this.anchor = new Stream<TChange>(source.KeepListenersAlive);
 
         this.anchor.UnsafeAttachListener(
-            source.Listen(target: this.anchor.Node, transaction: transaction, action: this, suppressEarlierFirings: false));
+            source.Listen(
+                target: this.anchor.Node,
+                transaction: transaction,
+                action: this,
+                suppressEarlierFirings: false));
     }
 
     /// <summary>The number of keys that have a bucket. Tests read it.</summary>
@@ -142,7 +149,11 @@ internal abstract class KeyedRouter<TKey, TChange> : StreamAction<TChange>
         PerKey<TProjected> perKey = new(router: this, @out: @out, project: project);
 
         @out.UnsafeAttachListener(
-            this.anchor.Listen(target: @out.Node, transaction: transaction, action: perKey, suppressEarlierFirings: true));
+            this.anchor.Listen(
+                target: @out.Node,
+                transaction: transaction,
+                action: perKey,
+                suppressEarlierFirings: true));
 
         // The link on the anchor holds the action weakly. The router uses that reference, and does not
         // make a second one, because each weak reference is a handle that each collection examines.
@@ -352,7 +363,10 @@ internal sealed class ItemChangeRouter<TKey, TIdentity, TState>(
     in TransactionInternal transaction,
     in Stream<ItemChange<TKey, TIdentity, TState>> source,
     in IEqualityComparer<TKey> comparer)
-    : KeyedRouter<TKey, ItemChange<TKey, TIdentity, TState>>(transaction: transaction, source: source, comparer: comparer)
+    : KeyedRouter<TKey, ItemChange<TKey, TIdentity, TState>>(
+        transaction: transaction,
+        source: source,
+        comparer: comparer)
     where TKey : notnull
     where TIdentity : notnull
 {
@@ -385,7 +399,10 @@ internal sealed class ViewChangeRouter<TKey, TIdentity, TState>(
     in TransactionInternal transaction,
     in Stream<CollectionViewChange<TKey, TIdentity, TState>> source,
     in IEqualityComparer<TKey> comparer)
-    : KeyedRouter<TKey, CollectionViewChange<TKey, TIdentity, TState>>(transaction: transaction, source: source, comparer: comparer)
+    : KeyedRouter<TKey, CollectionViewChange<TKey, TIdentity, TState>>(
+        transaction: transaction,
+        source: source,
+        comparer: comparer)
     where TKey : notnull
     where TIdentity : notnull
 {

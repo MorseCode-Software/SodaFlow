@@ -14,7 +14,8 @@ internal static class LazySampleInternal
         Func<T1, T2, TResult> f) =>
         f == null
             ? throw new ArgumentNullException(nameof(f))
-            : new LazySample<TResult>(transaction => f(arg1: sample1.Force(transaction), arg2: sample2.Force(transaction)));
+            : new LazySample<TResult>(transaction =>
+                f(arg1: sample1.Force(transaction), arg2: sample2.Force(transaction)));
 
     internal static LazySample<TResult> LiftImpl<T1, T2, T3, TResult>(
         LazySample<T1> sample1,

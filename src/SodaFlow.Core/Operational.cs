@@ -11,7 +11,8 @@ internal static class OperationalInternal
         b is Cell<T> cell
             ? cell.UpdatesImpl
             : TransactionInternal.Apply(
-                code: static (transaction, _, b) => b.Updates().Coalesce(transaction1: transaction, f: static (_, right) => right),
+                code: static (transaction, _, b) =>
+                    b.Updates().Coalesce(transaction1: transaction, f: static (_, right) => right),
                 state: b);
 
     internal static Stream<T> ValueImpl<T>(Behavior<T> b) =>
@@ -38,7 +39,10 @@ internal static class OperationalInternal
 
             foreach (T a in value)
             {
-                transaction.Split(index: childIx, action: transaction1 => this.@out.Send(transaction: transaction1, a: a));
+                transaction.Split(
+                    index: childIx,
+                    action: transaction1 => this.@out.Send(transaction: transaction1, a: a));
+
                 childIx++;
             }
         }

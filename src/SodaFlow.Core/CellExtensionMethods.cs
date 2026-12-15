@@ -36,7 +36,10 @@ internal static class CellExtensionMethodsInternal
         where T2 : Cell<T> =>
         TransactionInternal.Apply(
             code: static (transaction1, _, state) =>
-                BehaviorExtensionMethodsInternal.LiftBehaviors(transaction1: transaction1, inputs: state.Inputs, f: state.F)
+                BehaviorExtensionMethodsInternal.LiftBehaviors(
+                        transaction1: transaction1,
+                        inputs: state.Inputs,
+                        f: state.F)
                     .HoldCell(transaction1),
             state: (Inputs: inputs, F: f));
 }

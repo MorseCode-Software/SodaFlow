@@ -85,7 +85,13 @@ public sealed class LastPhaseTests
             TransactionInternal.Apply((transaction, _) =>
             {
                 TransactionOutcome o = transaction.Outcome;
-                transaction.AfterLast(commit: () => committedInTheAfterLastAction = o.Committed, discard: static () => { });
+
+                transaction.AfterLast(
+                    commit: () => committedInTheAfterLastAction = o.Committed,
+                    discard: static () =>
+                    {
+                    });
+
                 transaction.Last(() => knownInTheLastAction = o.Known);
                 return o;
             });

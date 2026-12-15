@@ -2975,7 +2975,8 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
     {
         Cell<Entry[]> trackedCell =
             TransactionInternal.Apply(
-                code: static (transaction, _, state) => state.Self.BuildTrackedCell(transaction: transaction, source: state.Source),
+                code: static (transaction, _, state) =>
+                    state.Self.BuildTrackedCell(transaction: transaction, source: state.Source),
                 state: (Self: this, Source: source));
 
         // Snapshot puts each send on a cancellation stream with the value of `tracked` from

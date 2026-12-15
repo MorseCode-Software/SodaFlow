@@ -245,7 +245,8 @@ internal sealed class DemandStreamNode<T> : StreamNode<T>, ILastAction, IDemandN
         return order;
     }
 
-    private static IListenerWithWeakReference? Relink(TransactionInternal transaction, IListenerWithWeakReference? view) =>
+    private static IListenerWithWeakReference?
+        Relink(TransactionInternal transaction, IListenerWithWeakReference? view) =>
         view is Node.Target { ReachableAction: IRelinkable action } ? action.Relink(transaction) : view;
 
     private void UnlinkIfUnused(TransactionInternal transaction)

@@ -52,7 +52,8 @@ internal abstract class ValueListener<T> : StreamAction<T>
             transaction.Prioritized(new InitialEntry(this));
         }
 
-        source.Updates().Listen(target: this.arrivals, transaction: transaction, action: this, suppressEarlierFirings: false);
+        source.Updates()
+            .Listen(target: this.arrivals, transaction: transaction, action: this, suppressEarlierFirings: false);
     }
 
     protected Behavior<T> Source { get; }
@@ -109,7 +110,10 @@ internal abstract class ValueListener<T> : StreamAction<T>
         private readonly ValueListener<T> listener = listener;
 
         public override void Execute(TransactionInternal transaction) =>
-            this.listener.Arrive(transaction: transaction, value: this.listener.Source.SampleNoTransaction(), initial: true);
+            this.listener.Arrive(
+                transaction: transaction,
+                value: this.listener.Source.SampleNoTransaction(),
+                initial: true);
 
         public override void Discard(Exception cause) => this.listener.ValueDiscarded();
     }

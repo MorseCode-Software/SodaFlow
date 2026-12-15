@@ -497,7 +497,9 @@ public abstract class ReactiveCollection<TKey, TIdentity, TState>
                 return cached;
             }
 
-            Cell<TProjected> created = create(transaction: transaction, collection: this, key: key, projection: projection);
+            Cell<TProjected> created =
+                create(transaction: transaction, collection: this, key: key, projection: projection);
+
             cache.Set(key: key, cell: created);
 
             return created;

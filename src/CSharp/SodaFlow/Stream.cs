@@ -81,7 +81,9 @@ public readonly struct StreamLooper<T>
     {
         ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
 
-        return TransactionInternal.Apply(code: static (transaction, _, f) => WithCaptures(transaction: transaction, f: f), state: f);
+        return TransactionInternal.Apply(
+            code: static (transaction, _, f) => WithCaptures(transaction: transaction, f: f),
+            state: f);
     }
 
     private static (Stream<T> Stream, TCaptures Captures) WithCaptures<TCaptures>(

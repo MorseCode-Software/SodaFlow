@@ -37,7 +37,11 @@ internal sealed class MergeTwo<T> : OnceGate
     ///     Links <paramref name="first" /> and <paramref name="second" /> into a new
     ///     output stream and gives that stream.
     /// </summary>
-    internal static Stream<T> Create(TransactionInternal transaction, Stream<T> first, Stream<T> second, Func<T, T, T> f)
+    internal static Stream<T> Create(
+        TransactionInternal transaction,
+        Stream<T> first,
+        Stream<T> second,
+        Func<T, T, T> f)
     {
         MergeTwo<T> merge =
             new(

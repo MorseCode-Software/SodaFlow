@@ -47,7 +47,8 @@ internal abstract class LiftOutput<TResult> : OnceGate, IDerivation<TResult>, ID
         Behavior<TInput> input,
         TransactionInternal transaction,
         InputCapture<TInput> capture) =>
-        this.Attach(StreamInternal.Capture(input: input.Updates(), gate: this, transaction: transaction, capture: capture));
+        this.Attach(
+            StreamInternal.Capture(input: input.Updates(), gate: this, transaction: transaction, capture: capture));
 
     /// <summary>
     ///     Keeps the link of one input. The lift of a list links its inputs through
@@ -77,7 +78,9 @@ internal abstract class LiftOutput<TResult> : OnceGate, IDerivation<TResult>, ID
     /// <inheritdoc />
     // A lift of no inputs has no link to keep.
     public Stream<TResult> CreateUpdates(TransactionInternal transaction) =>
-        this.core.CreateUpdates(transaction: transaction, retained: this.firstCapture ?? ListenerInternal.EmptyInternal);
+        this.core.CreateUpdates(
+            transaction: transaction,
+            retained: this.firstCapture ?? ListenerInternal.EmptyInternal);
 
     /// <inheritdoc />
     public bool IsUnlinked => this.core.IsUnlinked;

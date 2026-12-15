@@ -12,7 +12,10 @@ internal static partial class BehaviorExtensionMethodsInternal
             code: static (transaction, _, bba) =>
                 new Behavior<T>(
                     transaction: transaction,
-                    derivation: BehaviorSwitch<T, T2>.Create(transaction: transaction, outer: bba, select: static ba => ba)),
+                    derivation: BehaviorSwitch<T, T2>.Create(
+                        transaction: transaction,
+                        outer: bba,
+                        select: static ba => ba)),
             state: bba);
 
     internal static Cell<T> SwitchCImpl<T, T2>(this Behavior<T2> bca)
@@ -21,7 +24,10 @@ internal static partial class BehaviorExtensionMethodsInternal
             code: static (transaction, _, bca) =>
                 new Cell<T>(
                     transaction: transaction,
-                    derivation: BehaviorSwitch<T, T2>.Create(transaction: transaction, outer: bca, select: static c => c)),
+                    derivation: BehaviorSwitch<T, T2>.Create(
+                        transaction: transaction,
+                        outer: bca,
+                        select: static c => c)),
             state: bca);
 
     internal static Stream<T> SwitchSImpl<T, T2>(this Behavior<T2> bsa)
@@ -58,7 +64,12 @@ internal static partial class BehaviorExtensionMethodsInternal
         transaction1.Prioritized(new SwitchSAction<T, T2>.FirstSelection(action));
 
         IListenerInternal l1 =
-            bsa.Updates().Listen(target: new Node<T>(), transaction: transaction1, action: action, suppressEarlierFirings: false);
+            bsa.Updates()
+                .Listen(
+                    target: new Node<T>(),
+                    transaction: transaction1,
+                    action: action,
+                    suppressEarlierFirings: false);
 
         return @out.UnsafeAttachListener(l1).UnsafeAttachListener(action.Current);
     }
@@ -379,7 +390,11 @@ internal static partial class BehaviorExtensionMethodsInternal
                 this.Attach(
                     this.inputs[i]
                         .Updates()
-                        .Listen(target: this.Node, transaction: transaction, action: action, suppressEarlierFirings: false));
+                        .Listen(
+                            target: this.Node,
+                            transaction: transaction,
+                            action: action,
+                            suppressEarlierFirings: false));
             }
         }
 
@@ -432,7 +447,8 @@ internal static partial class BehaviorExtensionMethodsInternal
 
             for (int i = 0; i < this.inputs.Length; i++)
             {
-                values[i] = Behavior<T>.Take(pending: ref this.slots[i], input: this.inputs[i], transaction: transaction);
+                values[i] =
+                    Behavior<T>.Take(pending: ref this.slots[i], input: this.inputs[i], transaction: transaction);
             }
 
             return this.f(values);
@@ -455,7 +471,8 @@ internal static partial class BehaviorExtensionMethodsInternal
         private readonly int index = index;
         private readonly ListLift<T, T2, TResult> lift = lift;
 
-        void IDemandOwner.Relinking(TransactionInternal transaction) => ((IDemandOwner)this.lift).Relinking(transaction);
+        void IDemandOwner.Relinking(TransactionInternal transaction) =>
+            ((IDemandOwner)this.lift).Relinking(transaction);
 
         void IDemandOwner.Unlinked(TransactionInternal transaction) => ((IDemandOwner)this.lift).Unlinked(transaction);
 

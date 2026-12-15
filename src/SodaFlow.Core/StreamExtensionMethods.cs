@@ -30,7 +30,8 @@ internal static class StreamExtensionMethodsInternal
     // LiftBehaviorsImpl is not.
     private static Stream<T> MergeImpl<T>(Stream<T>[] inputs, Func<T, T, T> f) =>
         TransactionInternal.Apply(
-            code: static (transaction, _, state) => MergeMany(transaction: transaction, inputs: state.Inputs, f: state.F),
+            code: static (transaction, _, state) =>
+                MergeMany(transaction: transaction, inputs: state.Inputs, f: state.F),
             state: (Inputs: inputs, F: f));
 
     /// <summary>

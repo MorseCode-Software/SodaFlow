@@ -109,7 +109,8 @@ internal sealed class SendInto<T>(in Stream<T> @out) : StreamAction<T>
     private readonly Stream<T> @out = @out;
 
     /// <inheritdoc />
-    public override void Fire(TransactionInternal transaction, T value) => this.@out.Send(transaction: transaction, a: value);
+    public override void Fire(TransactionInternal transaction, T value) =>
+        this.@out.Send(transaction: transaction, a: value);
 }
 
 /// <summary>
