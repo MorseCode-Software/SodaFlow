@@ -62,6 +62,11 @@ stream of its outer behavior. A SwitchS selection whose link threw also kept the
 its inputs, so that stream ran its functions with nothing listening. Now that stream disconnects as any stream with no
 listener does.
 
+Fixed: a Once whose first firing was in a transaction that failed never fired again. Once stopped its link at that
+firing, and the failed transaction did not start it again, so a Hold or a Listen of the output of Once got no value. Now
+Once stops its link only when the transaction of its first firing commits. After a transaction that fails, the next
+firing of the input goes through Once.
+
 No change to the public API of this package from ListenOn. It holds the code behind ListenOn of SodaFlow 6.1.0 and
 listenOn of SodaFlow.FSharp 6.1.0, which require this version.
 

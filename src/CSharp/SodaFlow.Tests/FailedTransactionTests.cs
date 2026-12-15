@@ -85,6 +85,30 @@ public sealed class FailedTransactionTests
         await Assert.That(@out).IsEquivalentTo(expected: [3], ordering: CollectionOrdering.Matching);
     }
 
+    // Once fires, and then a listener with a higher rank fails the transaction. Once must stay
+    // ready, because the transaction did not occur. Thus, the next firing goes through Once. A
+    // listener runs when its stream fires. Thus, the listener also gets the value of the failed
+    // transaction. The hold keeps only the value of the transaction that commits.
+    [Test]
+    public async Task OnceFiresInTheTransactionAfterATransactionThatFailedAfterItFired()
+    {
+        StreamSink<int> clicks = Stream.CreateSink<int>();
+        Cell<int> firstClick = clicks.Once().Hold(0);
+        List<int> seen = [];
+        IListener l = clicks.Once().Listen(seen.Add);
+
+        Fail(
+            s: clicks.Map(static x => x).Map(static x => x).Map(static x => x).Map(static x => x),
+            send: () => clicks.Send(1));
+
+        clicks.Send(2);
+        clicks.Send(3);
+        l.Dispose();
+
+        await Assert.That(seen).IsEquivalentTo(expected: [1, 2], ordering: CollectionOrdering.Matching);
+        await Assert.That(firstClick.Sample()).IsEqualTo(2);
+    }
+
     // The merge combines a value only when a throw stops the transaction after the merge and before
     // its output. The rank of the throw sets that, thus this test tries each depth of a chain. A
     // merge that kept the value from the failed transaction fires nothing at that depth.
