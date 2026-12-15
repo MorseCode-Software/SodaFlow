@@ -96,6 +96,11 @@ Fixed: rule SF1004 now reports a partial constructor of C# 14 whose body samples
 gets. The analyzer read the part of the constructor that has no body, so it reported nothing, and the sample threw at
 run time. A partial constructor that does not sample gets no report.
 
+Fixed: rule SF1004 now reports an instance compound assignment operator of C# 14, such as void operator +=(Cell<int> c),
+that samples a looped cell that it gets. Rule SF1005 now reports an instance ++ or -- operator of C# 14 that samples a
+member built from a looped value. The analyzer gave the left operand to the operator as its argument and lost the right
+operand, so it reported nothing, and the sample threw at run time.
+
 6.0.0
 
 Requires SodaFlow.Core 6.x and SodaFlow.Functional 4.x, which ship in the same release.

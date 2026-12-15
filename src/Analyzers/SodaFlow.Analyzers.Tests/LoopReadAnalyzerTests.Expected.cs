@@ -9278,6 +9278,9 @@ internal sealed partial class LoopReadAnalyzerTests
             ["G65UsingDeclarationOfADisposableGroupThatHoldsAnActionWithAPendingEnablement"] = ["SF1001"],
             ["G65DisposeOfADisposableGroupThatHoldsAnObjectOfThisCodeWhoseDisposeReads"] = ["SF1005"],
             ["G65DisposeOfADisposableGroupThroughASecondName"] = ["SF1001"],
-            ["B103PartialConstructorSamples"] = ["SF1004"]
+            ["B103PartialConstructorSamples"] = ["SF1004"],
+            ["B104InstanceCompoundAssignmentSamples"] = ["SF1004"],
+            ["B104InstanceIncrementSamples"] = ["SF1005"],
+            ["B104InstanceDecrementSamples"] = ["SF1005"]
         };
 }

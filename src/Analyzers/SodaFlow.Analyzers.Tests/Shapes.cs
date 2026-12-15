@@ -65284,6 +65284,26 @@ public static class Shapes
     public static Cell<int> B103PartialConstructorThatDoesNotSample() =>
         Cell.Loop<int>().WithoutCaptures(l => { Kept.Add(new B103Parts(l.Map(v => v), 1).Share); return S.Hold(0); });
 
+    // S15846. B104. An instance += operator of C# 14 samples its argument.
+    public static Cell<int> B104InstanceCompoundAssignmentSamples() =>
+        Cell.Loop<int>().WithoutCaptures(l => { B104Total total = new(Plain); total += l.Map(v => v); Kept.Add(total.Sum); return S.Hold(0); });
+
+    // S15847. B104. Control: an instance -= operator of C# 14 keeps its argument and does not sample it.
+    public static Cell<int> B104InstanceCompoundAssignmentThatDoesNotSample() =>
+        Cell.Loop<int>().WithoutCaptures(l => { B104Total total = new(Plain); total -= l.Map(v => v); Kept.Add(total); return S.Hold(0); });
+
+    // S15848. B104. An instance ++ operator of C# 14 samples a pending member of its object.
+    public static Cell<int> B104InstanceIncrementSamples() =>
+        Cell.Loop<int>().WithoutCaptures(l => { B104Total total = new(l.Map(v => v)); total++; Kept.Add(total.Sum); return S.Hold(0); });
+
+    // S15849. B104. An instance -- operator of C# 14 samples a pending member of its object. The code writes it before the operand.
+    public static Cell<int> B104InstanceDecrementSamples() =>
+        Cell.Loop<int>().WithoutCaptures(l => { B104Total total = new(l.Map(v => v)); --total; Kept.Add(total.Sum); return S.Hold(0); });
+
+    // S15850. B104. Control: an instance ++ operator of C# 14 samples a plain member of its object.
+    public static Cell<int> B104InstanceIncrementOfAPlainMember() =>
+        Cell.Loop<int>().WithoutCaptures(l => { B104Total total = new(Plain); total++; Kept.Add(total.Sum); Kept.Add(l.Map(v => v)); return S.Hold(0); });
+
     public sealed partial class B103Parts
     {
         public partial B103Parts(Cell<int> share);
@@ -65297,6 +65317,21 @@ public static class Shapes
         public partial B103Parts(Cell<int> share) => this.Value = share.Sample();
 
         public partial B103Parts(Cell<int> share, int unused) => this.Share = share;
+    }
+
+    public sealed class B104Total(Cell<int> share)
+    {
+        public int Sum { get; private set; }
+
+        public Cell<int>? Last { get; private set; }
+
+        public void operator +=(Cell<int> c) => this.Sum += c.Sample();
+
+        public void operator -=(Cell<int> c) => this.Last = c;
+
+        public void operator ++() => this.Sum += share.Sample();
+
+        public void operator --() => this.Sum -= share.Sample();
     }
 
     public sealed class Scene(Stream<int> restarts)
