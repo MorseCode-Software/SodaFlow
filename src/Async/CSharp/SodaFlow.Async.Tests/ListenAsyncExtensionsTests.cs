@@ -2,6 +2,7 @@ using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Threading.Tasks;
 using SodaFlow.Functional;
@@ -165,6 +166,57 @@ public sealed class ListenAsyncExtensionsTests
 
         await Assert.That(task.Exception?.InnerException).IsSameReferenceAs(error);
         await Assert.That(reported.Single()).IsSameReferenceAs(error);
+    }
+
+    // A listener on Items throws while the item leaves Items. Thus, the two transactions of the end
+    // fail, and no caller can get the failure. handleException gets it directly, in an
+    // AggregateException. It also gets the report of the outcome that the listener stopped, through
+    // the errors of the pipeline. A fault of the handler comes as the exception of the handler. Thus,
+    // the type of each exception shows its source.
+    [Test]
+    public async Task ListenAsync_AnEndThatFails_GoesToHandleExceptionWithItsReport()
+    {
+        StreamSink<int> source = Stream.CreateSink<int>();
+        ConcurrentQueue<Exception> reported = new();
+        TaskCompletionSource<bool> gate = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        StrongBox<bool> failing = new(false);
+
+        using AsyncMapStatus<int, Unit> status =
+            source.ListenAsync(
+                handleException: reported.Enqueue,
+                handler: (_, _) => gate.Task,
+                strategy: AsyncConcurrencyStrategy.Queue());
+
+        using IListener itemsListener =
+            status.Items.Updates()
+                .Listen(items =>
+                {
+                    if (Volatile.Read(ref failing.Value) && items.Count == 0)
+                    {
+                        throw new InvalidOperationException("items listener");
+                    }
+                });
+
+        Task<Unit> task = status.Execute(1);
+        TestUtil.WaitUntil(() => status.IsRunning.Sample());
+
+        Volatile.Write(location: ref failing.Value, value: true);
+        gate.SetResult(true);
+
+        TestUtil.WaitUntil(() => task.IsCompleted && reported.Count == 2);
+
+        await Assert.That(reported.OfType<AggregateException>().Count()).IsEqualTo(1);
+        await Assert.That(reported.OfType<MapAsyncDeliveryException>().Count()).IsEqualTo(1);
+        await Assert.That(task.Exception?.InnerException).IsTypeOf<MapAsyncEndNotRecordedException>();
+
+        MapAsyncEndNotRecordedException notRecorded =
+            task.Exception?.InnerException as MapAsyncEndNotRecordedException ??
+            throw new InvalidOperationException("The task has no MapAsyncEndNotRecordedException.");
+
+        await Assert.That(notRecorded.Report).IsSameReferenceAs(reported.OfType<MapAsyncDeliveryException>().Single());
+        await Assert.That(status.Items.Sample().Count).IsEqualTo(1);
+
+        Volatile.Write(location: ref failing.Value, value: false);
     }
 
     [Test]
