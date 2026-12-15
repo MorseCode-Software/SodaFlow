@@ -38,7 +38,7 @@ namespace SodaFlow;
 /// <typeparam name="TOut">The type of the values of the output.</typeparam>
 // ReSharper disable once InheritdocConsiderUsage - The type documents itself.
 internal sealed class MergedItemStreams<TList, TItem, TEvent, TOut>
-    : StreamAction<TList>, IDemandOwner, ILastAction, IAfterFailure
+    : StreamAction<TList>, IDemandOwner, ILinkAction, ILastAction, IAfterFailure
     where TList : IReadOnlyCollection<TItem>
 {
     private readonly MergeGate<TEvent, TOut> gate;
@@ -59,8 +59,19 @@ internal sealed class MergedItemStreams<TList, TItem, TEvent, TOut>
     /// <summary>The demand nodes that a new list pinned until its commit.</summary>
     private readonly List<DemandStreamNode<TEvent>> pinned = [];
 
-    /// <summary>The streams of the newest list of the open transaction.</summary>
-    private readonly List<Stream<TEvent>> pending = [];
+    /// <summary>
+    ///     The streams of the newest list of the open transaction. After the link
+    ///     of that list, until the transaction closes, the streams of the list
+    ///     before it, for the undo.
+    /// </summary>
+    private List<Stream<TEvent>> pending = [];
+
+    /// <summary>
+    ///     The streams of the list that the links show, in its sequence. The two
+    ///     lists change places at each link. Thus, the undo has the previous list,
+    ///     and a new list copies nothing.
+    /// </summary>
+    private List<Stream<TEvent>> applied = [];
 
     /// <summary>The link of each stream, and its position in the list.</summary>
     private readonly Dictionary<Stream<TEvent>, Input> current = [];
@@ -92,7 +103,7 @@ internal sealed class MergedItemStreams<TList, TItem, TEvent, TOut>
 
     // The shape of SwitchS. The first selection is an entry on the shared rank-zero node, and the
     // link of the list gets a node of its own. Each subsequent list links its new streams in the
-    // last phase. See SwitchS.
+    // link phase. See SwitchS.
     internal static Stream<TOut> Create(
         TransactionInternal trans,
         Cell<TList> items,
@@ -125,7 +136,7 @@ internal sealed class MergedItemStreams<TList, TItem, TEvent, TOut>
         if (!this.selectionQueued)
         {
             this.selectionQueued = true;
-            trans.Last(this);
+            trans.LastLink(this);
         }
 
         this.pending.Clear();
@@ -144,25 +155,75 @@ internal sealed class MergedItemStreams<TList, TItem, TEvent, TOut>
         }
     }
 
-    // An unlink in the last phase sometimes comes before this commit. Then this code links nothing,
-    // and the next link of the output selects from the list. See SwitchSAction.Selection.
-    void ILastAction.Commit(TransactionInternal trans)
+    // The link action of a new list. An unlink in the last phase sometimes comes before it. Then
+    // this code links nothing, and the next link of the output selects from the list. See
+    // SwitchSAction.Link. After the link, the pending list holds the previous list for the undo.
+    // The last action clears it when the transaction closes. Thus, the merge keeps no stream that
+    // left.
+    object? ILinkAction.Link(TransactionInternal trans)
     {
+        bool linked = false;
+
         try
         {
             if (this.Out.Node is not DemandStreamNode<TOut> { IsUnlinked: true })
             {
                 this.Apply(trans: trans, streams: this.pending, suppressEarlierFirings: true);
+                (this.applied, this.pending) = (this.pending, this.applied);
+                linked = true;
             }
         }
         finally
         {
-            this.EndSelection();
+            this.Unpin();
+
+            if (!linked)
+            {
+                this.pending.Clear();
+            }
         }
+
+        if (!linked)
+        {
+            return null;
+        }
+
+        trans.Last(this);
+
+        return this.pending;
+    }
+
+    // A later link of the transaction threw. The merge links the streams of its previous list
+    // again, as the cell keeps its previous list. The undo is the previous list. This code applies
+    // the undo and not the pending field. Thus, a change to that field cannot break the undo. An
+    // output that has no link keeps no link. Its next link selects from the list. See
+    // IDemandOwner.Relinking.
+    void ILinkAction.Unlink(TransactionInternal trans, object undo)
+    {
+        if (this.Out.Node is DemandStreamNode<TOut> { IsUnlinked: true })
+        {
+            return;
+        }
+
+        List<Stream<TEvent>> previous = (List<Stream<TEvent>>)undo;
+
+        this.Apply(trans: trans, streams: previous, suppressEarlierFirings: true);
+        this.pending = this.applied;
+        this.applied = previous;
     }
 
     // A transaction that fails keeps the list from before, thus the merge keeps its links.
-    void ILastAction.Discard(TransactionInternal trans) => this.EndSelection();
+    void ILinkAction.Discard()
+    {
+        this.Unpin();
+        this.pending.Clear();
+    }
+
+    // The transaction closed after the link. The pending list holds the list that the undo did not
+    // use.
+    void ILastAction.Commit(TransactionInternal trans) => this.pending.Clear();
+
+    void ILastAction.Discard(TransactionInternal trans) => this.pending.Clear();
 
     // The output links again. Each link went at the unlink, thus each stream of the list is new.
     void IDemandOwner.Relinking(TransactionInternal trans) => this.SelectFromTheList(trans);
@@ -174,6 +235,7 @@ internal sealed class MergedItemStreams<TList, TItem, TEvent, TOut>
     {
         this.current.Clear();
         this.links.Clear();
+        this.applied.Clear();
 
         if (this.innerSets.Count > 0)
         {
@@ -200,10 +262,9 @@ internal sealed class MergedItemStreams<TList, TItem, TEvent, TOut>
         }
     }
 
-    private void EndSelection()
+    private void Unpin()
     {
         this.selectionQueued = false;
-        this.pending.Clear();
 
         foreach (DemandStreamNode<TEvent> node in this.pinned)
         {
@@ -217,8 +278,8 @@ internal sealed class MergedItemStreams<TList, TItem, TEvent, TOut>
         this.SelectFrom(trans: trans, list: this.items.SampleNoTransaction());
 
     // The selector runs on each object before this code changes a link. Thus, a throw leaves the
-    // links as they were. This runs at the build, after a failure, and at a link again. Thus, the
-    // list is not a field, and the merge does not hold its capacity.
+    // links as they were. This runs at the build, after a failure, and at a link again. The new list
+    // becomes the applied list.
     //
     // A selection at a link again links each stream. A stream that depends on the output links the
     // output again, and that link selects again inside this selection. That stream is a cycle, and
@@ -244,6 +305,7 @@ internal sealed class MergedItemStreams<TList, TItem, TEvent, TOut>
             }
 
             this.Apply(trans: trans, streams: streams, suppressEarlierFirings: false);
+            this.applied = streams;
         }
         finally
         {
