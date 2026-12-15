@@ -57,16 +57,23 @@ public static class UnitExtensionMethods
     ///     A function which calls <paramref name="action" /> and returns
     ///     <see cref="Unit.Value" />.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="action" /> is null.
+    /// </exception>
     /// <remarks>
     ///     This defers nothing. The function from this call runs
     ///     <paramref name="action" /> at each it is itself called.
     /// </remarks>
-    public static Func<Unit> ToFunc(this Action action) =>
-        () =>
+    public static Func<Unit> ToFunc(this Action action)
+    {
+        ThrowHelper.ThrowIfNull(argument: action, paramName: nameof(action));
+
+        return () =>
         {
             action();
             return Unit.Value;
         };
+    }
 
     /// <summary>
     ///     Changes an action into a function that returns <see cref="Unit" />. The
@@ -78,16 +85,23 @@ public static class UnitExtensionMethods
     ///     A function which calls <paramref name="action" /> with its argument and
     ///     returns <see cref="Unit.Value" />.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="action" /> is null.
+    /// </exception>
     /// <remarks>
     ///     This defers nothing. The function from this call runs
     ///     <paramref name="action" /> at each it is itself called.
     /// </remarks>
-    public static Func<T, Unit> ToFunc<T>(this Action<T> action) =>
-        v =>
+    public static Func<T, Unit> ToFunc<T>(this Action<T> action)
+    {
+        ThrowHelper.ThrowIfNull(argument: action, paramName: nameof(action));
+
+        return v =>
         {
             action(v);
             return Unit.Value;
         };
+    }
 
     /// <summary>
     ///     Changes an action into a function that returns <see cref="Unit" />. The
@@ -100,16 +114,23 @@ public static class UnitExtensionMethods
     ///     A function which calls <paramref name="action" /> with its arguments and
     ///     returns <see cref="Unit.Value" />.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="action" /> is null.
+    /// </exception>
     /// <remarks>
     ///     This defers nothing. The function from this call runs
     ///     <paramref name="action" /> at each it is itself called.
     /// </remarks>
-    public static Func<T1, T2, Unit> ToFunc<T1, T2>(this Action<T1, T2> action) =>
-        (v1, v2) =>
+    public static Func<T1, T2, Unit> ToFunc<T1, T2>(this Action<T1, T2> action)
+    {
+        ThrowHelper.ThrowIfNull(argument: action, paramName: nameof(action));
+
+        return (v1, v2) =>
         {
             action(arg1: v1, arg2: v2);
             return Unit.Value;
         };
+    }
 
     /// <summary>
     ///     Changes an action into a function that returns <see cref="Unit" />. The
@@ -123,16 +144,23 @@ public static class UnitExtensionMethods
     ///     A function which calls <paramref name="action" /> with its arguments and
     ///     returns <see cref="Unit.Value" />.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="action" /> is null.
+    /// </exception>
     /// <remarks>
     ///     This defers nothing. The function from this call runs
     ///     <paramref name="action" /> at each it is itself called.
     /// </remarks>
-    public static Func<T1, T2, T3, Unit> ToFunc<T1, T2, T3>(this Action<T1, T2, T3> action) =>
-        (v1, v2, v3) =>
+    public static Func<T1, T2, T3, Unit> ToFunc<T1, T2, T3>(this Action<T1, T2, T3> action)
+    {
+        ThrowHelper.ThrowIfNull(argument: action, paramName: nameof(action));
+
+        return (v1, v2, v3) =>
         {
             action(arg1: v1, arg2: v2, arg3: v3);
             return Unit.Value;
         };
+    }
 
     /// <summary>
     ///     Changes an action into a function that returns <see cref="Unit" />. The
@@ -147,16 +175,23 @@ public static class UnitExtensionMethods
     ///     A function which calls <paramref name="action" /> with its arguments and
     ///     returns <see cref="Unit.Value" />.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="action" /> is null.
+    /// </exception>
     /// <remarks>
     ///     This defers nothing. The function from this call runs
     ///     <paramref name="action" /> at each it is itself called.
     /// </remarks>
-    public static Func<T1, T2, T3, T4, Unit> ToFunc<T1, T2, T3, T4>(this Action<T1, T2, T3, T4> action) =>
-        (v1, v2, v3, v4) =>
+    public static Func<T1, T2, T3, T4, Unit> ToFunc<T1, T2, T3, T4>(this Action<T1, T2, T3, T4> action)
+    {
+        ThrowHelper.ThrowIfNull(argument: action, paramName: nameof(action));
+
+        return (v1, v2, v3, v4) =>
         {
             action(arg1: v1, arg2: v2, arg3: v3, arg4: v4);
             return Unit.Value;
         };
+    }
 
     /// <summary>
     ///     Changes an action into a function that returns <see cref="Unit" />. The
@@ -172,16 +207,23 @@ public static class UnitExtensionMethods
     ///     A function which calls <paramref name="action" /> with its arguments and
     ///     returns <see cref="Unit.Value" />.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="action" /> is null.
+    /// </exception>
     /// <remarks>
     ///     This defers nothing. The function from this call runs
     ///     <paramref name="action" /> at each it is itself called.
     /// </remarks>
-    public static Func<T1, T2, T3, T4, T5, Unit> ToFunc<T1, T2, T3, T4, T5>(this Action<T1, T2, T3, T4, T5> action) =>
-        (v1, v2, v3, v4, v5) =>
+    public static Func<T1, T2, T3, T4, T5, Unit> ToFunc<T1, T2, T3, T4, T5>(this Action<T1, T2, T3, T4, T5> action)
+    {
+        ThrowHelper.ThrowIfNull(argument: action, paramName: nameof(action));
+
+        return (v1, v2, v3, v4, v5) =>
         {
             action(arg1: v1, arg2: v2, arg3: v3, arg4: v4, arg5: v5);
             return Unit.Value;
         };
+    }
 
     /// <summary>
     ///     Changes an action into a function that returns <see cref="Unit" />. The
@@ -198,17 +240,24 @@ public static class UnitExtensionMethods
     ///     A function which calls <paramref name="action" /> with its arguments and
     ///     returns <see cref="Unit.Value" />.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="action" /> is null.
+    /// </exception>
     /// <remarks>
     ///     This defers nothing. The function from this call runs
     ///     <paramref name="action" /> at each it is itself called.
     /// </remarks>
     public static Func<T1, T2, T3, T4, T5, T6, Unit> ToFunc<T1, T2, T3, T4, T5, T6>(
-        this Action<T1, T2, T3, T4, T5, T6> action) =>
-        (v1, v2, v3, v4, v5, v6) =>
+        this Action<T1, T2, T3, T4, T5, T6> action)
+    {
+        ThrowHelper.ThrowIfNull(argument: action, paramName: nameof(action));
+
+        return (v1, v2, v3, v4, v5, v6) =>
         {
             action(arg1: v1, arg2: v2, arg3: v3, arg4: v4, arg5: v5, arg6: v6);
             return Unit.Value;
         };
+    }
 
     /// <summary>
     ///     Changes an action into a function that returns <see cref="Unit" />. The
@@ -226,17 +275,24 @@ public static class UnitExtensionMethods
     ///     A function which calls <paramref name="action" /> with its arguments and
     ///     returns <see cref="Unit.Value" />.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="action" /> is null.
+    /// </exception>
     /// <remarks>
     ///     This defers nothing. The function from this call runs
     ///     <paramref name="action" /> at each it is itself called.
     /// </remarks>
     public static Func<T1, T2, T3, T4, T5, T6, T7, Unit> ToFunc<T1, T2, T3, T4, T5, T6, T7>(
-        this Action<T1, T2, T3, T4, T5, T6, T7> action) =>
-        (v1, v2, v3, v4, v5, v6, v7) =>
+        this Action<T1, T2, T3, T4, T5, T6, T7> action)
+    {
+        ThrowHelper.ThrowIfNull(argument: action, paramName: nameof(action));
+
+        return (v1, v2, v3, v4, v5, v6, v7) =>
         {
             action(arg1: v1, arg2: v2, arg3: v3, arg4: v4, arg5: v5, arg6: v6, arg7: v7);
             return Unit.Value;
         };
+    }
 
     /// <summary>
     ///     Changes an action into a function that returns <see cref="Unit" />. The
@@ -255,17 +311,24 @@ public static class UnitExtensionMethods
     ///     A function which calls <paramref name="action" /> with its arguments and
     ///     returns <see cref="Unit.Value" />.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="action" /> is null.
+    /// </exception>
     /// <remarks>
     ///     This defers nothing. The function from this call runs
     ///     <paramref name="action" /> at each it is itself called.
     /// </remarks>
     public static Func<T1, T2, T3, T4, T5, T6, T7, T8, Unit> ToFunc<T1, T2, T3, T4, T5, T6, T7, T8>(
-        this Action<T1, T2, T3, T4, T5, T6, T7, T8> action) =>
-        (v1, v2, v3, v4, v5, v6, v7, v8) =>
+        this Action<T1, T2, T3, T4, T5, T6, T7, T8> action)
+    {
+        ThrowHelper.ThrowIfNull(argument: action, paramName: nameof(action));
+
+        return (v1, v2, v3, v4, v5, v6, v7, v8) =>
         {
             action(arg1: v1, arg2: v2, arg3: v3, arg4: v4, arg5: v5, arg6: v6, arg7: v7, arg8: v8);
             return Unit.Value;
         };
+    }
 
     /// <summary>
     ///     Changes an action into a function that returns <see cref="Unit" />. The
@@ -285,17 +348,24 @@ public static class UnitExtensionMethods
     ///     A function which calls <paramref name="action" /> with its arguments and
     ///     returns <see cref="Unit.Value" />.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="action" /> is null.
+    /// </exception>
     /// <remarks>
     ///     This defers nothing. The function from this call runs
     ///     <paramref name="action" /> at each it is itself called.
     /// </remarks>
     public static Func<T1, T2, T3, T4, T5, T6, T7, T8, T9, Unit> ToFunc<T1, T2, T3, T4, T5, T6, T7, T8, T9>(
-        this Action<T1, T2, T3, T4, T5, T6, T7, T8, T9> action) =>
-        (v1, v2, v3, v4, v5, v6, v7, v8, v9) =>
+        this Action<T1, T2, T3, T4, T5, T6, T7, T8, T9> action)
+    {
+        ThrowHelper.ThrowIfNull(argument: action, paramName: nameof(action));
+
+        return (v1, v2, v3, v4, v5, v6, v7, v8, v9) =>
         {
             action(arg1: v1, arg2: v2, arg3: v3, arg4: v4, arg5: v5, arg6: v6, arg7: v7, arg8: v8, arg9: v9);
             return Unit.Value;
         };
+    }
 
     /// <summary>
     ///     Changes an action into a function that returns <see cref="Unit" />. The
@@ -316,13 +386,19 @@ public static class UnitExtensionMethods
     ///     A function which calls <paramref name="action" /> with its arguments and
     ///     returns <see cref="Unit.Value" />.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="action" /> is null.
+    /// </exception>
     /// <remarks>
     ///     This defers nothing. The function from this call runs
     ///     <paramref name="action" /> at each it is itself called.
     /// </remarks>
     public static Func<T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, Unit> ToFunc<T1, T2, T3, T4, T5, T6, T7, T8, T9,
-        T10>(this Action<T1, T2, T3, T4, T5, T6, T7, T8, T9, T10> action) =>
-        (v1, v2, v3, v4, v5, v6, v7, v8, v9, v10) =>
+        T10>(this Action<T1, T2, T3, T4, T5, T6, T7, T8, T9, T10> action)
+    {
+        ThrowHelper.ThrowIfNull(argument: action, paramName: nameof(action));
+
+        return (v1, v2, v3, v4, v5, v6, v7, v8, v9, v10) =>
         {
             action(
                 arg1: v1,
@@ -338,6 +414,7 @@ public static class UnitExtensionMethods
 
             return Unit.Value;
         };
+    }
 
     /// <summary>
     ///     Changes an action into a function that returns <see cref="Unit" />. The
@@ -359,13 +436,19 @@ public static class UnitExtensionMethods
     ///     A function which calls <paramref name="action" /> with its arguments and
     ///     returns <see cref="Unit.Value" />.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="action" /> is null.
+    /// </exception>
     /// <remarks>
     ///     This defers nothing. The function from this call runs
     ///     <paramref name="action" /> at each it is itself called.
     /// </remarks>
     public static Func<T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, Unit> ToFunc<T1, T2, T3, T4, T5, T6, T7, T8,
-        T9, T10, T11>(this Action<T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11> action) =>
-        (v1, v2, v3, v4, v5, v6, v7, v8, v9, v10, v11) =>
+        T9, T10, T11>(this Action<T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11> action)
+    {
+        ThrowHelper.ThrowIfNull(argument: action, paramName: nameof(action));
+
+        return (v1, v2, v3, v4, v5, v6, v7, v8, v9, v10, v11) =>
         {
             action(
                 arg1: v1,
@@ -382,6 +465,7 @@ public static class UnitExtensionMethods
 
             return Unit.Value;
         };
+    }
 
     /// <summary>
     ///     Changes an action into a function that returns <see cref="Unit" />. The
@@ -404,13 +488,19 @@ public static class UnitExtensionMethods
     ///     A function which calls <paramref name="action" /> with its arguments and
     ///     returns <see cref="Unit.Value" />.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="action" /> is null.
+    /// </exception>
     /// <remarks>
     ///     This defers nothing. The function from this call runs
     ///     <paramref name="action" /> at each it is itself called.
     /// </remarks>
     public static Func<T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12, Unit> ToFunc<T1, T2, T3, T4, T5, T6, T7,
-        T8, T9, T10, T11, T12>(this Action<T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12> action) =>
-        (v1, v2, v3, v4, v5, v6, v7, v8, v9, v10, v11, v12) =>
+        T8, T9, T10, T11, T12>(this Action<T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12> action)
+    {
+        ThrowHelper.ThrowIfNull(argument: action, paramName: nameof(action));
+
+        return (v1, v2, v3, v4, v5, v6, v7, v8, v9, v10, v11, v12) =>
         {
             action(
                 arg1: v1,
@@ -428,6 +518,7 @@ public static class UnitExtensionMethods
 
             return Unit.Value;
         };
+    }
 
     /// <summary>
     ///     Changes an action into a function that returns <see cref="Unit" />. The
@@ -451,13 +542,19 @@ public static class UnitExtensionMethods
     ///     A function which calls <paramref name="action" /> with its arguments and
     ///     returns <see cref="Unit.Value" />.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="action" /> is null.
+    /// </exception>
     /// <remarks>
     ///     This defers nothing. The function from this call runs
     ///     <paramref name="action" /> at each it is itself called.
     /// </remarks>
     public static Func<T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12, T13, Unit> ToFunc<T1, T2, T3, T4, T5, T6,
-        T7, T8, T9, T10, T11, T12, T13>(this Action<T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12, T13> action) =>
-        (v1, v2, v3, v4, v5, v6, v7, v8, v9, v10, v11, v12, v13) =>
+        T7, T8, T9, T10, T11, T12, T13>(this Action<T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12, T13> action)
+    {
+        ThrowHelper.ThrowIfNull(argument: action, paramName: nameof(action));
+
+        return (v1, v2, v3, v4, v5, v6, v7, v8, v9, v10, v11, v12, v13) =>
         {
             action(
                 arg1: v1,
@@ -476,6 +573,7 @@ public static class UnitExtensionMethods
 
             return Unit.Value;
         };
+    }
 
     /// <summary>
     ///     Changes an action into a function that returns <see cref="Unit" />. The
@@ -500,14 +598,20 @@ public static class UnitExtensionMethods
     ///     A function which calls <paramref name="action" /> with its arguments and
     ///     returns <see cref="Unit.Value" />.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="action" /> is null.
+    /// </exception>
     /// <remarks>
     ///     This defers nothing. The function from this call runs
     ///     <paramref name="action" /> at each it is itself called.
     /// </remarks>
     public static Func<T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12, T13, T14, Unit> ToFunc<T1, T2, T3, T4, T5,
         T6, T7, T8, T9, T10, T11, T12, T13, T14>(
-        this Action<T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12, T13, T14> action) =>
-        (v1, v2, v3, v4, v5, v6, v7, v8, v9, v10, v11, v12, v13, v14) =>
+        this Action<T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12, T13, T14> action)
+    {
+        ThrowHelper.ThrowIfNull(argument: action, paramName: nameof(action));
+
+        return (v1, v2, v3, v4, v5, v6, v7, v8, v9, v10, v11, v12, v13, v14) =>
         {
             action(
                 arg1: v1,
@@ -527,6 +631,7 @@ public static class UnitExtensionMethods
 
             return Unit.Value;
         };
+    }
 
     /// <summary>
     ///     Changes an action into a function that returns <see cref="Unit" />. The
@@ -552,14 +657,20 @@ public static class UnitExtensionMethods
     ///     A function which calls <paramref name="action" /> with its arguments and
     ///     returns <see cref="Unit.Value" />.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="action" /> is null.
+    /// </exception>
     /// <remarks>
     ///     This defers nothing. The function from this call runs
     ///     <paramref name="action" /> at each it is itself called.
     /// </remarks>
     public static Func<T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12, T13, T14, T15, Unit> ToFunc<T1, T2, T3,
         T4, T5, T6, T7, T8, T9, T10, T11, T12, T13, T14, T15>(
-        this Action<T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12, T13, T14, T15> action) =>
-        (v1, v2, v3, v4, v5, v6, v7, v8, v9, v10, v11, v12, v13, v14, v15) =>
+        this Action<T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12, T13, T14, T15> action)
+    {
+        ThrowHelper.ThrowIfNull(argument: action, paramName: nameof(action));
+
+        return (v1, v2, v3, v4, v5, v6, v7, v8, v9, v10, v11, v12, v13, v14, v15) =>
         {
             action(
                 arg1: v1,
@@ -580,6 +691,7 @@ public static class UnitExtensionMethods
 
             return Unit.Value;
         };
+    }
 
     /// <summary>
     ///     Changes an action into a function that returns <see cref="Unit" />. The
@@ -606,14 +718,20 @@ public static class UnitExtensionMethods
     ///     A function which calls <paramref name="action" /> with its arguments and
     ///     returns <see cref="Unit.Value" />.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="action" /> is null.
+    /// </exception>
     /// <remarks>
     ///     This defers nothing. The function from this call runs
     ///     <paramref name="action" /> at each it is itself called.
     /// </remarks>
     public static Func<T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12, T13, T14, T15, T16, Unit> ToFunc<T1, T2,
         T3, T4, T5, T6, T7, T8, T9, T10, T11, T12, T13, T14, T15, T16>(
-        this Action<T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12, T13, T14, T15, T16> action) =>
-        (v1, v2, v3, v4, v5, v6, v7, v8, v9, v10, v11, v12, v13, v14, v15, v16) =>
+        this Action<T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12, T13, T14, T15, T16> action)
+    {
+        ThrowHelper.ThrowIfNull(argument: action, paramName: nameof(action));
+
+        return (v1, v2, v3, v4, v5, v6, v7, v8, v9, v10, v11, v12, v13, v14, v15, v16) =>
         {
             action(
                 arg1: v1,
@@ -635,6 +753,7 @@ public static class UnitExtensionMethods
 
             return Unit.Value;
         };
+    }
 
     /// <summary>
     ///     Changes an asynchronous action into a function that gives
@@ -646,17 +765,24 @@ public static class UnitExtensionMethods
     ///     A function which calls <paramref name="action" /> and, after it completes,
     ///     produces <see cref="Unit.Value" />.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="action" /> is null.
+    /// </exception>
     /// <remarks>
     ///     This defers nothing more than the action defers. The function from this
     ///     call runs <paramref name="action" /> at each call, and its task completes
     ///     when that action's does.
     /// </remarks>
-    public static Func<Task<Unit>> ToAsyncFunc(this Func<Task> action) =>
-        async () =>
+    public static Func<Task<Unit>> ToAsyncFunc(this Func<Task> action)
+    {
+        ThrowHelper.ThrowIfNull(argument: action, paramName: nameof(action));
+
+        return async () =>
         {
             await action().ConfigureAwait(false);
             return Unit.Value;
         };
+    }
 
     /// <summary>
     ///     Changes an asynchronous action into a function that gives
@@ -669,17 +795,24 @@ public static class UnitExtensionMethods
     ///     A function which calls <paramref name="action" /> with its argument and,
     ///     after it completes, produces <see cref="Unit.Value" />.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="action" /> is null.
+    /// </exception>
     /// <remarks>
     ///     This defers nothing more than the action defers. The function from this
     ///     call runs <paramref name="action" /> at each call, and its task completes
     ///     when that action's does.
     /// </remarks>
-    public static Func<T, Task<Unit>> ToAsyncFunc<T>(this Func<T, Task> action) =>
-        async v =>
+    public static Func<T, Task<Unit>> ToAsyncFunc<T>(this Func<T, Task> action)
+    {
+        ThrowHelper.ThrowIfNull(argument: action, paramName: nameof(action));
+
+        return async v =>
         {
             await action(v).ConfigureAwait(false);
             return Unit.Value;
         };
+    }
 
     /// <summary>
     ///     Changes an asynchronous action into a function that gives
@@ -693,17 +826,24 @@ public static class UnitExtensionMethods
     ///     A function which calls <paramref name="action" /> with its arguments and,
     ///     after it completes, produces <see cref="Unit.Value" />.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="action" /> is null.
+    /// </exception>
     /// <remarks>
     ///     This defers nothing more than the action defers. The function from this
     ///     call runs <paramref name="action" /> at each call, and its task completes
     ///     when that action's does.
     /// </remarks>
-    public static Func<T1, T2, Task<Unit>> ToAsyncFunc<T1, T2>(this Func<T1, T2, Task> action) =>
-        async (v1, v2) =>
+    public static Func<T1, T2, Task<Unit>> ToAsyncFunc<T1, T2>(this Func<T1, T2, Task> action)
+    {
+        ThrowHelper.ThrowIfNull(argument: action, paramName: nameof(action));
+
+        return async (v1, v2) =>
         {
             await action(arg1: v1, arg2: v2).ConfigureAwait(false);
             return Unit.Value;
         };
+    }
 
     /// <summary>
     ///     Changes an asynchronous action into a function that gives
@@ -718,17 +858,24 @@ public static class UnitExtensionMethods
     ///     A function which calls <paramref name="action" /> with its arguments and,
     ///     after it completes, produces <see cref="Unit.Value" />.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="action" /> is null.
+    /// </exception>
     /// <remarks>
     ///     This defers nothing more than the action defers. The function from this
     ///     call runs <paramref name="action" /> at each call, and its task completes
     ///     when that action's does.
     /// </remarks>
-    public static Func<T1, T2, T3, Task<Unit>> ToAsyncFunc<T1, T2, T3>(this Func<T1, T2, T3, Task> action) =>
-        async (v1, v2, v3) =>
+    public static Func<T1, T2, T3, Task<Unit>> ToAsyncFunc<T1, T2, T3>(this Func<T1, T2, T3, Task> action)
+    {
+        ThrowHelper.ThrowIfNull(argument: action, paramName: nameof(action));
+
+        return async (v1, v2, v3) =>
         {
             await action(arg1: v1, arg2: v2, arg3: v3).ConfigureAwait(false);
             return Unit.Value;
         };
+    }
 
     /// <summary>
     ///     Changes an asynchronous action into a function that gives
@@ -744,18 +891,25 @@ public static class UnitExtensionMethods
     ///     A function which calls <paramref name="action" /> with its arguments and,
     ///     after it completes, produces <see cref="Unit.Value" />.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="action" /> is null.
+    /// </exception>
     /// <remarks>
     ///     This defers nothing more than the action defers. The function from this
     ///     call runs <paramref name="action" /> at each call, and its task completes
     ///     when that action's does.
     /// </remarks>
     public static Func<T1, T2, T3, T4, Task<Unit>> ToAsyncFunc<T1, T2, T3, T4>(
-        this Func<T1, T2, T3, T4, Task> action) =>
-        async (v1, v2, v3, v4) =>
+        this Func<T1, T2, T3, T4, Task> action)
+    {
+        ThrowHelper.ThrowIfNull(argument: action, paramName: nameof(action));
+
+        return async (v1, v2, v3, v4) =>
         {
             await action(arg1: v1, arg2: v2, arg3: v3, arg4: v4).ConfigureAwait(false);
             return Unit.Value;
         };
+    }
 
     /// <summary>
     ///     Changes an asynchronous action into a function that gives
@@ -772,18 +926,25 @@ public static class UnitExtensionMethods
     ///     A function which calls <paramref name="action" /> with its arguments and,
     ///     after it completes, produces <see cref="Unit.Value" />.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="action" /> is null.
+    /// </exception>
     /// <remarks>
     ///     This defers nothing more than the action defers. The function from this
     ///     call runs <paramref name="action" /> at each call, and its task completes
     ///     when that action's does.
     /// </remarks>
     public static Func<T1, T2, T3, T4, T5, Task<Unit>> ToAsyncFunc<T1, T2, T3, T4, T5>(
-        this Func<T1, T2, T3, T4, T5, Task> action) =>
-        async (v1, v2, v3, v4, v5) =>
+        this Func<T1, T2, T3, T4, T5, Task> action)
+    {
+        ThrowHelper.ThrowIfNull(argument: action, paramName: nameof(action));
+
+        return async (v1, v2, v3, v4, v5) =>
         {
             await action(arg1: v1, arg2: v2, arg3: v3, arg4: v4, arg5: v5).ConfigureAwait(false);
             return Unit.Value;
         };
+    }
 
     /// <summary>
     ///     Changes an asynchronous action into a function that gives
@@ -801,18 +962,25 @@ public static class UnitExtensionMethods
     ///     A function which calls <paramref name="action" /> with its arguments and,
     ///     after it completes, produces <see cref="Unit.Value" />.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="action" /> is null.
+    /// </exception>
     /// <remarks>
     ///     This defers nothing more than the action defers. The function from this
     ///     call runs <paramref name="action" /> at each call, and its task completes
     ///     when that action's does.
     /// </remarks>
     public static Func<T1, T2, T3, T4, T5, T6, Task<Unit>> ToAsyncFunc<T1, T2, T3, T4, T5, T6>(
-        this Func<T1, T2, T3, T4, T5, T6, Task> action) =>
-        async (v1, v2, v3, v4, v5, v6) =>
+        this Func<T1, T2, T3, T4, T5, T6, Task> action)
+    {
+        ThrowHelper.ThrowIfNull(argument: action, paramName: nameof(action));
+
+        return async (v1, v2, v3, v4, v5, v6) =>
         {
             await action(arg1: v1, arg2: v2, arg3: v3, arg4: v4, arg5: v5, arg6: v6).ConfigureAwait(false);
             return Unit.Value;
         };
+    }
 
     /// <summary>
     ///     Changes an asynchronous action into a function that gives
@@ -831,18 +999,25 @@ public static class UnitExtensionMethods
     ///     A function which calls <paramref name="action" /> with its arguments and,
     ///     after it completes, produces <see cref="Unit.Value" />.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="action" /> is null.
+    /// </exception>
     /// <remarks>
     ///     This defers nothing more than the action defers. The function from this
     ///     call runs <paramref name="action" /> at each call, and its task completes
     ///     when that action's does.
     /// </remarks>
     public static Func<T1, T2, T3, T4, T5, T6, T7, Task<Unit>> ToAsyncFunc<T1, T2, T3, T4, T5, T6, T7>(
-        this Func<T1, T2, T3, T4, T5, T6, T7, Task> action) =>
-        async (v1, v2, v3, v4, v5, v6, v7) =>
+        this Func<T1, T2, T3, T4, T5, T6, T7, Task> action)
+    {
+        ThrowHelper.ThrowIfNull(argument: action, paramName: nameof(action));
+
+        return async (v1, v2, v3, v4, v5, v6, v7) =>
         {
             await action(arg1: v1, arg2: v2, arg3: v3, arg4: v4, arg5: v5, arg6: v6, arg7: v7).ConfigureAwait(false);
             return Unit.Value;
         };
+    }
 
     /// <summary>
     ///     Changes an asynchronous action into a function that gives
@@ -862,14 +1037,20 @@ public static class UnitExtensionMethods
     ///     A function which calls <paramref name="action" /> with its arguments and,
     ///     after it completes, produces <see cref="Unit.Value" />.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="action" /> is null.
+    /// </exception>
     /// <remarks>
     ///     This defers nothing more than the action defers. The function from this
     ///     call runs <paramref name="action" /> at each call, and its task completes
     ///     when that action's does.
     /// </remarks>
     public static Func<T1, T2, T3, T4, T5, T6, T7, T8, Task<Unit>> ToAsyncFunc<T1, T2, T3, T4, T5, T6, T7, T8>(
-        this Func<T1, T2, T3, T4, T5, T6, T7, T8, Task> action) =>
-        async (v1, v2, v3, v4, v5, v6, v7, v8) =>
+        this Func<T1, T2, T3, T4, T5, T6, T7, T8, Task> action)
+    {
+        ThrowHelper.ThrowIfNull(argument: action, paramName: nameof(action));
+
+        return async (v1, v2, v3, v4, v5, v6, v7, v8) =>
         {
             await action(
                 arg1: v1,
@@ -883,6 +1064,7 @@ public static class UnitExtensionMethods
 
             return Unit.Value;
         };
+    }
 
     /// <summary>
     ///     Changes an asynchronous action into a function that gives
@@ -903,14 +1085,20 @@ public static class UnitExtensionMethods
     ///     A function which calls <paramref name="action" /> with its arguments and,
     ///     after it completes, produces <see cref="Unit.Value" />.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="action" /> is null.
+    /// </exception>
     /// <remarks>
     ///     This defers nothing more than the action defers. The function from this
     ///     call runs <paramref name="action" /> at each call, and its task completes
     ///     when that action's does.
     /// </remarks>
     public static Func<T1, T2, T3, T4, T5, T6, T7, T8, T9, Task<Unit>> ToAsyncFunc<T1, T2, T3, T4, T5, T6, T7, T8,
-        T9>(this Func<T1, T2, T3, T4, T5, T6, T7, T8, T9, Task> action) =>
-        async (v1, v2, v3, v4, v5, v6, v7, v8, v9) =>
+        T9>(this Func<T1, T2, T3, T4, T5, T6, T7, T8, T9, Task> action)
+    {
+        ThrowHelper.ThrowIfNull(argument: action, paramName: nameof(action));
+
+        return async (v1, v2, v3, v4, v5, v6, v7, v8, v9) =>
         {
             await action(
                 arg1: v1,
@@ -925,6 +1113,7 @@ public static class UnitExtensionMethods
 
             return Unit.Value;
         };
+    }
 
     /// <summary>
     ///     Changes an asynchronous action into a function that gives
@@ -946,14 +1135,20 @@ public static class UnitExtensionMethods
     ///     A function which calls <paramref name="action" /> with its arguments and,
     ///     after it completes, produces <see cref="Unit.Value" />.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="action" /> is null.
+    /// </exception>
     /// <remarks>
     ///     This defers nothing more than the action defers. The function from this
     ///     call runs <paramref name="action" /> at each call, and its task completes
     ///     when that action's does.
     /// </remarks>
     public static Func<T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, Task<Unit>> ToAsyncFunc<T1, T2, T3, T4, T5, T6, T7,
-        T8, T9, T10>(this Func<T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, Task> action) =>
-        async (v1, v2, v3, v4, v5, v6, v7, v8, v9, v10) =>
+        T8, T9, T10>(this Func<T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, Task> action)
+    {
+        ThrowHelper.ThrowIfNull(argument: action, paramName: nameof(action));
+
+        return async (v1, v2, v3, v4, v5, v6, v7, v8, v9, v10) =>
         {
             await action(
                 arg1: v1,
@@ -969,6 +1164,7 @@ public static class UnitExtensionMethods
 
             return Unit.Value;
         };
+    }
 
     /// <summary>
     ///     Changes an asynchronous action into a function that gives
@@ -991,14 +1187,20 @@ public static class UnitExtensionMethods
     ///     A function which calls <paramref name="action" /> with its arguments and,
     ///     after it completes, produces <see cref="Unit.Value" />.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="action" /> is null.
+    /// </exception>
     /// <remarks>
     ///     This defers nothing more than the action defers. The function from this
     ///     call runs <paramref name="action" /> at each call, and its task completes
     ///     when that action's does.
     /// </remarks>
     public static Func<T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, Task<Unit>> ToAsyncFunc<T1, T2, T3, T4, T5, T6,
-        T7, T8, T9, T10, T11>(this Func<T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, Task> action) =>
-        async (v1, v2, v3, v4, v5, v6, v7, v8, v9, v10, v11) =>
+        T7, T8, T9, T10, T11>(this Func<T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, Task> action)
+    {
+        ThrowHelper.ThrowIfNull(argument: action, paramName: nameof(action));
+
+        return async (v1, v2, v3, v4, v5, v6, v7, v8, v9, v10, v11) =>
         {
             await action(
                 arg1: v1,
@@ -1015,6 +1217,7 @@ public static class UnitExtensionMethods
 
             return Unit.Value;
         };
+    }
 
     /// <summary>
     ///     Changes an asynchronous action into a function that gives
@@ -1038,14 +1241,20 @@ public static class UnitExtensionMethods
     ///     A function which calls <paramref name="action" /> with its arguments and,
     ///     after it completes, produces <see cref="Unit.Value" />.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="action" /> is null.
+    /// </exception>
     /// <remarks>
     ///     This defers nothing more than the action defers. The function from this
     ///     call runs <paramref name="action" /> at each call, and its task completes
     ///     when that action's does.
     /// </remarks>
     public static Func<T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12, Task<Unit>> ToAsyncFunc<T1, T2, T3, T4,
-        T5, T6, T7, T8, T9, T10, T11, T12>(this Func<T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12, Task> action) =>
-        async (v1, v2, v3, v4, v5, v6, v7, v8, v9, v10, v11, v12) =>
+        T5, T6, T7, T8, T9, T10, T11, T12>(this Func<T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12, Task> action)
+    {
+        ThrowHelper.ThrowIfNull(argument: action, paramName: nameof(action));
+
+        return async (v1, v2, v3, v4, v5, v6, v7, v8, v9, v10, v11, v12) =>
         {
             await action(
                 arg1: v1,
@@ -1063,6 +1272,7 @@ public static class UnitExtensionMethods
 
             return Unit.Value;
         };
+    }
 
     /// <summary>
     ///     Changes an asynchronous action into a function that gives
@@ -1087,6 +1297,9 @@ public static class UnitExtensionMethods
     ///     A function which calls <paramref name="action" /> with its arguments and,
     ///     after it completes, produces <see cref="Unit.Value" />.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="action" /> is null.
+    /// </exception>
     /// <remarks>
     ///     This defers nothing more than the action defers. The function from this
     ///     call runs <paramref name="action" /> at each call, and its task completes
@@ -1094,8 +1307,11 @@ public static class UnitExtensionMethods
     /// </remarks>
     public static Func<T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12, T13, Task<Unit>> ToAsyncFunc<T1, T2, T3,
         T4, T5, T6, T7, T8, T9, T10, T11, T12, T13>(
-        this Func<T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12, T13, Task> action) =>
-        async (v1, v2, v3, v4, v5, v6, v7, v8, v9, v10, v11, v12, v13) =>
+        this Func<T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12, T13, Task> action)
+    {
+        ThrowHelper.ThrowIfNull(argument: action, paramName: nameof(action));
+
+        return async (v1, v2, v3, v4, v5, v6, v7, v8, v9, v10, v11, v12, v13) =>
         {
             await action(
                 arg1: v1,
@@ -1114,6 +1330,7 @@ public static class UnitExtensionMethods
 
             return Unit.Value;
         };
+    }
 
     /// <summary>
     ///     Changes an asynchronous action into a function that gives
@@ -1139,6 +1356,9 @@ public static class UnitExtensionMethods
     ///     A function which calls <paramref name="action" /> with its arguments and,
     ///     after it completes, produces <see cref="Unit.Value" />.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="action" /> is null.
+    /// </exception>
     /// <remarks>
     ///     This defers nothing more than the action defers. The function from this
     ///     call runs <paramref name="action" /> at each call, and its task completes
@@ -1146,8 +1366,11 @@ public static class UnitExtensionMethods
     /// </remarks>
     public static Func<T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12, T13, T14, Task<Unit>> ToAsyncFunc<T1, T2,
         T3, T4, T5, T6, T7, T8, T9, T10, T11, T12, T13, T14>(
-        this Func<T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12, T13, T14, Task> action) =>
-        async (v1, v2, v3, v4, v5, v6, v7, v8, v9, v10, v11, v12, v13, v14) =>
+        this Func<T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12, T13, T14, Task> action)
+    {
+        ThrowHelper.ThrowIfNull(argument: action, paramName: nameof(action));
+
+        return async (v1, v2, v3, v4, v5, v6, v7, v8, v9, v10, v11, v12, v13, v14) =>
         {
             await action(
                 arg1: v1,
@@ -1167,6 +1390,7 @@ public static class UnitExtensionMethods
 
             return Unit.Value;
         };
+    }
 
     /// <summary>
     ///     Changes an asynchronous action into a function that gives
@@ -1193,6 +1417,9 @@ public static class UnitExtensionMethods
     ///     A function which calls <paramref name="action" /> with its arguments and,
     ///     after it completes, produces <see cref="Unit.Value" />.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="action" /> is null.
+    /// </exception>
     /// <remarks>
     ///     This defers nothing more than the action defers. The function from this
     ///     call runs <paramref name="action" /> at each call, and its task completes
@@ -1200,8 +1427,11 @@ public static class UnitExtensionMethods
     /// </remarks>
     public static Func<T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12, T13, T14, T15, Task<Unit>> ToAsyncFunc<T1,
         T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12, T13, T14, T15>(
-        this Func<T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12, T13, T14, T15, Task> action) =>
-        async (v1, v2, v3, v4, v5, v6, v7, v8, v9, v10, v11, v12, v13, v14, v15) =>
+        this Func<T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12, T13, T14, T15, Task> action)
+    {
+        ThrowHelper.ThrowIfNull(argument: action, paramName: nameof(action));
+
+        return async (v1, v2, v3, v4, v5, v6, v7, v8, v9, v10, v11, v12, v13, v14, v15) =>
         {
             await action(
                 arg1: v1,
@@ -1222,6 +1452,7 @@ public static class UnitExtensionMethods
 
             return Unit.Value;
         };
+    }
 
     /// <summary>
     ///     Changes an asynchronous action into a function that gives
@@ -1249,6 +1480,9 @@ public static class UnitExtensionMethods
     ///     A function which calls <paramref name="action" /> with its arguments and,
     ///     after it completes, produces <see cref="Unit.Value" />.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="action" /> is null.
+    /// </exception>
     /// <remarks>
     ///     This defers nothing more than the action defers. The function from this
     ///     call runs <paramref name="action" /> at each call, and its task completes
@@ -1256,8 +1490,11 @@ public static class UnitExtensionMethods
     /// </remarks>
     public static Func<T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12, T13, T14, T15, T16, Task<Unit>>
         ToAsyncFunc<T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12, T13, T14, T15, T16>(
-            this Func<T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12, T13, T14, T15, T16, Task> action) =>
-        async (v1, v2, v3, v4, v5, v6, v7, v8, v9, v10, v11, v12, v13, v14, v15, v16) =>
+            this Func<T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12, T13, T14, T15, T16, Task> action)
+    {
+        ThrowHelper.ThrowIfNull(argument: action, paramName: nameof(action));
+
+        return async (v1, v2, v3, v4, v5, v6, v7, v8, v9, v10, v11, v12, v13, v14, v15, v16) =>
         {
             await action(
                 arg1: v1,
@@ -1279,4 +1516,5 @@ public static class UnitExtensionMethods
 
             return Unit.Value;
         };
+    }
 }

@@ -165,6 +165,32 @@ let listen handler (cell: Cell<_>) : IListener =
     cell.ListenImpl(Action<_> handler) :> IListener
 
 /// <summary>
+///     Listens to a cell, and gives the current value and each update to the handler through the post
+///     function. The handler runs out of the transaction lock.
+/// </summary>
+/// <param name="post">
+///     Puts an action in a queue that runs it after this call, such as the <c>Post</c> of a dispatcher or of an
+///     <c>IBindingScheduler</c>. It MUST NOT run the action and MUST NOT wait for it, because SodaFlow
+///     calls it in the transaction.
+/// </param>
+/// <param name="handler">Run with each value.</param>
+/// <param name="cell">The cell to listen to.</param>
+/// <returns>A listener. <c>Listener.unlisten</c> stops it, and a disposal also stops it.</returns>
+/// <remarks>
+///     Use this function for a handler that waits for a different thread, such as a handler that must
+///     run on the UI thread. A handler of <c>listen</c> runs in the transaction, with the lock held. A
+///     wait there causes a deadlock with each transaction that the other thread opens.
+///
+///     SodaFlow calls <c>post</c> in the transaction. Thus, the queue gets the values in the sequence of
+///     the transactions, also from different threads. Where the queue runs the action with no
+///     transaction open, the handler can send to a sink. The handler gets the current value first, and then each update. After a disposal returns on the thread
+///     that runs the queue, the handler does not run again.
+/// </remarks>
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+let listenOn (post: Action -> unit) handler (cell: Cell<_>) : IListener =
+    PostedListener.ListenOnImpl(cell, Action<Action> post, Action<_> handler)
+
+/// <summary>
 ///     Transforms a cell with a function.
 /// </summary>
 /// <param name="f">Transforms the value.</param>
@@ -436,11 +462,11 @@ let inline calm (cell: Cell<'a>) =
 
 [<MethodImpl(MethodImplOptions.NoInlining)>]
 let private liftAllCollection f (cells: IReadOnlyCollection<'Cell>) =
-    CellExtensionMethodsInternal.LiftCellsImpl(cells, (Func<_, _> f))
+    CellExtensionMethodsInternal.LiftCellsImpl(cells, (Func<_, _> f), nameof cells)
 
 [<MethodImpl(MethodImplOptions.NoInlining)>]
 let private liftAllSeq f (cells: seq<'Cell>) =
-    CellExtensionMethodsInternal.LiftCellsImpl(cells, (Func<_, _> f))
+    CellExtensionMethodsInternal.LiftCellsImpl(cells, (Func<_, _> f), nameof cells)
 
 /// <summary>
 ///     Combines any number of cells into one whose value is a function of all of theirs.
@@ -448,6 +474,9 @@ let private liftAllSeq f (cells: seq<'Cell>) =
 /// <param name="f">Combines the current values, in the sequence of the cells.</param>
 /// <param name="cells">The cells to put together.</param>
 /// <returns>A cell whose value is the result of <paramref name="f" /> on all the current values.</returns>
+/// <exception cref="T:System.ArgumentException">
+///     <paramref name="cells" /> contains null.
+/// </exception>
 /// <remarks>
 ///     The <c>lift</c> family where the number of inputs is not known until run time. Glitch-free
 ///     in the same manner. At each count of the inputs that change in one transaction, the result

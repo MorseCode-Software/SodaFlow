@@ -49,6 +49,7 @@
         <Compile Include="..\..\..\..\TestNullArguments.cs" Link="TestNullArguments.cs"/>
         <Compile Include="..\..\..\..\TestWrapperMethods.cs" Link="TestWrapperMethods.cs"/>
         <Compile Include="BindableFactoryTests.cs"/>
+        <Compile Include="ListenOnExtensionMethodsTests.cs"/>
         <Compile Include="NullArgumentTests.cs"/>
         <Compile Include="WrapperInliningTests.cs"/>
     </ItemGroup>

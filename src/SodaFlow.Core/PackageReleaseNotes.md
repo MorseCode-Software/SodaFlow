@@ -8,7 +8,9 @@ compiler checks it.
 New: the implementation of OrElseStreams and MergeStreams, which SodaFlow and SodaFlow.FSharp call. Each merges one
 stream from each item of the collection that a cell holds. A new collection keeps the link of each stream that stays.
 ICell<T> gets an internal member that gives the cell as a cell of its own type. Thus, each method takes a cell of any
-collection class with no map.
+collection class with no map. A new collection links its streams when its transaction ends, in the same step as each
+SwitchS selection of that transaction. If one of those links throws DependencyCycleException, each one undoes, so every
+merge and switch keeps the streams of the value that its cell keeps.
 
 Changed: Operational.Updates of a cell now gives the coalesced updates that the cell keeps, where each call built a new
 coalesce of the updates of the behavior. The two fire the same values in the same transactions, so a listener sees no
@@ -51,6 +53,9 @@ gave values from the other. Now each selection of a transaction that fails is un
 stream of its outer behavior. A SwitchS selection whose link threw also kept the stream that it selected connected to
 its inputs, so that stream ran its functions with nothing listening. Now that stream disconnects as any stream with no
 listener does.
+
+No change to the public API of this package from ListenOn. It holds the code behind ListenOn of SodaFlow 6.1.0 and
+listenOn of SodaFlow.FSharp 6.1.0, which require this version.
 
 6.0.0
 

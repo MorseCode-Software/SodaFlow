@@ -1,5 +1,6 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading.Tasks;
 using TUnit.Assertions;
 using TUnit.Assertions.Enums;
@@ -241,6 +242,173 @@ public sealed class DependencyCycleTests
 
         await Assert.That(firstSelectCellSink.Sample()).IsSameReferenceAs(s);
         await Assert.That(secondSelectCellSink.Sample()).IsSameReferenceAs(s);
+        await Assert.That(firstValues).IsEquivalentTo(expected: [2], ordering: CollectionOrdering.Matching);
+        await Assert.That(secondValues).IsEquivalentTo(expected: [3], ordering: CollectionOrdering.Matching);
+    }
+
+    // The first merge links its new list, and the link of the second merge then makes a cycle. The
+    // first list must go too, thus the first merge keeps the list that its cell keeps.
+    [Test]
+    public async Task ACycleLaterInTheTransactionUndoesTheListOfAnEarlierMerge()
+    {
+        StreamSink<int> s = Stream.CreateSink<int>();
+        StreamSink<int> t = Stream.CreateSink<int>();
+        CellSink<IReadOnlyList<Stream<int>>> firstListCellSink = Cell.CreateSink<IReadOnlyList<Stream<int>>>([s]);
+        CellSink<IReadOnlyList<Stream<int>>> secondListCellSink = Cell.CreateSink<IReadOnlyList<Stream<int>>>([s]);
+        Stream<int> secondOutputStream = secondListCellSink.OrElseStreams(static stream => stream);
+        List<int> values = [];
+
+        using IListener firstListener = firstListCellSink.OrElseStreams(static stream => stream)
+            .Listen(v => Collect(values: values, value: v));
+
+        using IListener secondListener = secondOutputStream.Listen(static _ => { });
+
+#pragma warning disable SF1002 // The cycle is the subject of this test.
+        await Assert.That(() =>
+                Transaction.RunVoid(() =>
+                {
+                    firstListCellSink.Send([t]);
+                    secondListCellSink.Send([secondOutputStream.Map(static v => v + 100)]);
+                }))
+            .Throws<DependencyCycleException>();
+#pragma warning restore SF1002 // The cycle is the subject of this test.
+
+        t.Send(7);
+        s.Send(1);
+
+        await Assert.That(firstListCellSink.Sample()[0]).IsSameReferenceAs(s);
+        await Assert.That(values).IsEquivalentTo(expected: [1], ordering: CollectionOrdering.Matching);
+    }
+
+    // The transaction of the test above fails two times. The second undo must also link the list
+    // that the cell keeps. Thus, the applied list must not be the pending list after the first undo.
+    [Test]
+    public async Task ACycleLaterInTheNextTransactionUndoesTheListOfTheMergeAgain()
+    {
+        StreamSink<int> s = Stream.CreateSink<int>();
+        StreamSink<int> t = Stream.CreateSink<int>();
+        CellSink<IReadOnlyList<Stream<int>>> firstListCellSink = Cell.CreateSink<IReadOnlyList<Stream<int>>>([s]);
+        CellSink<IReadOnlyList<Stream<int>>> secondListCellSink = Cell.CreateSink<IReadOnlyList<Stream<int>>>([s]);
+        Stream<int> secondOutputStream = secondListCellSink.OrElseStreams(static stream => stream);
+        List<int> values = [];
+
+        using IListener firstListener = firstListCellSink.OrElseStreams(static stream => stream)
+            .Listen(v => Collect(values: values, value: v));
+
+        using IListener secondListener = secondOutputStream.Listen(static _ => { });
+
+        for (int i = 0; i < 2; i++)
+        {
+#pragma warning disable SF1002 // The cycle is the subject of this test.
+            await Assert.That(() =>
+                    Transaction.RunVoid(() =>
+                    {
+                        firstListCellSink.Send([t]);
+                        secondListCellSink.Send([secondOutputStream.Map(static v => v + 100)]);
+                    }))
+                .Throws<DependencyCycleException>();
+#pragma warning restore SF1002 // The cycle is the subject of this test.
+        }
+
+        t.Send(7);
+        s.Send(1);
+
+        await Assert.That(firstListCellSink.Sample()[0]).IsSameReferenceAs(s);
+        await Assert.That(values).IsEquivalentTo(expected: [1], ordering: CollectionOrdering.Matching);
+    }
+
+    // A switch links its new stream, and the link of a merge then makes a cycle. The switch keeps
+    // the stream that its cell keeps.
+    [Test]
+    public async Task ACycleOfAMergeLaterInTheTransactionUndoesTheSelectionOfAnEarlierSwitch()
+    {
+        StreamSink<int> s = Stream.CreateSink<int>();
+        StreamSink<int> t = Stream.CreateSink<int>();
+        CellSink<Stream<int>> selectCellSink = Cell.CreateSink<Stream<int>>(s);
+        CellSink<IReadOnlyList<Stream<int>>> listCellSink = Cell.CreateSink<IReadOnlyList<Stream<int>>>([s]);
+        Stream<int> mergeOutputStream = listCellSink.OrElseStreams(static stream => stream);
+        List<int> values = [];
+        using IListener switchListener = selectCellSink.SwitchS().Listen(v => Collect(values: values, value: v));
+        using IListener mergeListener = mergeOutputStream.Listen(static _ => { });
+
+#pragma warning disable SF1002 // The cycle is the subject of this test.
+        await Assert.That(() =>
+                Transaction.RunVoid(() =>
+                {
+                    selectCellSink.Send(t);
+                    listCellSink.Send([mergeOutputStream.Map(static v => v + 100)]);
+                }))
+            .Throws<DependencyCycleException>();
+#pragma warning restore SF1002 // The cycle is the subject of this test.
+
+        t.Send(7);
+        s.Send(1);
+
+        await Assert.That(selectCellSink.Sample()).IsSameReferenceAs(s);
+        await Assert.That(values).IsEquivalentTo(expected: [1], ordering: CollectionOrdering.Matching);
+    }
+
+    // A merge links its new list, and the link of a switch then makes a cycle. The merge keeps the
+    // list that its cell keeps.
+    [Test]
+    public async Task ACycleOfASwitchLaterInTheTransactionUndoesTheListOfAnEarlierMerge()
+    {
+        StreamSink<int> s = Stream.CreateSink<int>();
+        StreamSink<int> t = Stream.CreateSink<int>();
+        CellSink<IReadOnlyList<Stream<int>>> listCellSink = Cell.CreateSink<IReadOnlyList<Stream<int>>>([s]);
+        CellSink<Stream<int>> selectCellSink = Cell.CreateSink<Stream<int>>(s);
+        Stream<int> switchOutputStream = selectCellSink.SwitchS();
+        List<int> values = [];
+
+        using IListener mergeListener = listCellSink.OrElseStreams(static stream => stream)
+            .Listen(v => Collect(values: values, value: v));
+
+        using IListener switchListener = switchOutputStream.Listen(static _ => { });
+
+#pragma warning disable SF1002 // The cycle is the subject of this test.
+        await Assert.That(() =>
+                Transaction.RunVoid(() =>
+                {
+                    listCellSink.Send([t]);
+                    selectCellSink.Send(switchOutputStream.Map(static v => v + 100));
+                }))
+            .Throws<DependencyCycleException>();
+#pragma warning restore SF1002 // The cycle is the subject of this test.
+
+        t.Send(7);
+        s.Send(1);
+
+        await Assert.That(listCellSink.Sample()[0]).IsSameReferenceAs(s);
+        await Assert.That(values).IsEquivalentTo(expected: [1], ordering: CollectionOrdering.Matching);
+    }
+
+    // Each merge holds the output of the other, and the second link makes the cycle. The first link
+    // must go too, thus each merge keeps its list.
+    [Test]
+    public async Task TwoMergesThatHoldEachOtherThrowAndKeepTheirLists()
+    {
+        StreamSink<int> s = Stream.CreateSink<int>();
+        CellSink<IReadOnlyCollection<Stream<int>>> firstList = Cell.CreateSink<IReadOnlyCollection<Stream<int>>>([s]);
+        CellSink<IReadOnlyCollection<Stream<int>>> secondList = Cell.CreateSink<IReadOnlyCollection<Stream<int>>>([s]);
+        Stream<int> firstAdded = firstList.MergeStreams(static stream => stream).Map(static v => v.Sum() + 1);
+        Stream<int> secondAdded = secondList.MergeStreams(static stream => stream).Map(static v => v.Sum() + 2);
+        List<int> firstValues = [];
+        List<int> secondValues = [];
+        using IListener firstListener = firstAdded.Listen(v => Collect(values: firstValues, value: v));
+        using IListener secondListener = secondAdded.Listen(v => Collect(values: secondValues, value: v));
+
+#pragma warning disable SF1002 // The cycle is the subject of this test.
+        await Assert.That(() =>
+                Transaction.RunVoid(() =>
+                {
+                    firstList.Send([secondAdded]);
+                    secondList.Send([firstAdded]);
+                }))
+            .Throws<DependencyCycleException>();
+#pragma warning restore SF1002 // The cycle is the subject of this test.
+
+        s.Send(1);
+
         await Assert.That(firstValues).IsEquivalentTo(expected: [2], ordering: CollectionOrdering.Matching);
         await Assert.That(secondValues).IsEquivalentTo(expected: [3], ordering: CollectionOrdering.Matching);
     }

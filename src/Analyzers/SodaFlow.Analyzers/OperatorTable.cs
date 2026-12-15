@@ -260,6 +260,7 @@ internal static class OperatorTable
             "Debounce",
             "Post",
             "Listen",
+            "ListenOn",
             "ListenOnce",
             "ListenOnceAsync",
             "Send",
@@ -488,6 +489,11 @@ internal static class OperatorTable
             "BindableFactory",
             "BindableWriteFailure",
             "CollectionEdit",
+            // A group of disposables keeps the objects that Add gives it, and Add gives back its
+            // object with the state of that object. The Dispose of the group disposes each of
+            // those objects, and the walk reads each of those Dispose calls there. A bindable
+            // action in the group reads its enablement at that Dispose.
+            "DisposableGroup",
             "DeferredChainLimitException",
             "DependencyCycleException",
             "MapAsyncDeliveryException",
@@ -576,6 +582,7 @@ internal static class OperatorTable
             "Lift",
             "Listen",
             "ListenAsync",
+            "ListenOn",
             "ListenOnce",
             "Map",
             "MapAsync",
@@ -823,7 +830,8 @@ internal static class OperatorTable
             "Create" when method.ContainingType.Name == "ReactiveCollection" => OperatorRule.CollectionCreate,
             "Update" or "FromUpdates" when method.ContainingType.Name == "CollectionEdit" =>
                 OperatorRule.CollectionUpdate,
-            "Defer" or "Split" or "At" or "Post" or "Listen" or "ListenOnce" or "ListenOnceAsync" or "Send" or "Loop" => OperatorRule.Break,
+            "Defer" or "Split" or "At" or "Post" or "Listen" or "ListenOn" or "ListenOnce" or "ListenOnceAsync" or "Send" or "Loop" =>
+                OperatorRule.Break,
             _ => OperatorRule.Default
         };
     }

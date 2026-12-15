@@ -65228,6 +65228,54 @@ public static class Shapes
     public static Cell<int> G48OrElseStreamsAndMergeStreamsWithASelectorThatSamplesTheLoop() =>
         Cell.Loop<int>().WithoutCaptures(l => { MappedItems<int> m = Items().Map(project: k => k, onEvicted: _ => { }); Stream<int> first = m.Items.OrElseStreams(_ => { Kept.Add(l.Sample()); return S; }); Stream<IReadOnlyCollection<int>> all = m.Items.MergeStreams(_ => { Kept.Add(l.Sample()); return S; }); return first.OrElse(all.Map(v => v.Count)).Hold(0); });
 
+    // S15831. G48. Add of a DisposableGroup gives back its object with the state of that object. Thus, a read of the value of the bindable that it gives back reads the pending cell, as a read of the bindable itself does.
+    public static Cell<int> G48ValueOfABindableThatADisposableGroupGivesBack() =>
+        Cell.Loop<int>().WithoutCaptures(l => { SodaFlow.Bindable.ObjectModel.DisposableGroup g = new(); int x = g.Add(R2ApiFactory.CreateOneWay(l.Map(v => v))).Value; g.Dispose(); return S.Hold(x); });
+
+    // S15832. G48, a control. The same read with no group.
+    public static Cell<int> G48ValueOfABindableWithNoGroup() =>
+        Cell.Loop<int>().WithoutCaptures(l => { SodaFlow.Bindable.ObjectModel.IOneWayBindableValue<int> b = R2ApiFactory.CreateOneWay(l.Map(v => v)); int x = b.Value; b.Dispose(); return S.Hold(x); });
+
+    // S15834. G65. A DisposableGroup holds an action with a pending enablement. The Dispose of the group disposes the action, and that Dispose reads the enablement. Thus, the shape throws. The walk reads the Dispose of each object of the group there.
+    public static Cell<int> G65DisposeOfADisposableGroupThatHoldsAnActionWithAPendingEnablement() =>
+        Cell.Loop<int>().WithoutCaptures(l => { SodaFlow.Bindable.ObjectModel.DisposableGroup g = new(); g.Add(R2ApiFactory.CreateBindableAction(Stream.CreateSink<Unit>(), l.Map(v => v > 0))); g.Dispose(); return S.Hold(0); });
+
+    // S15835. G65. A DisposableGroup holds an action with a handler that sends a linked cell. The Dispose of the group disposes the action, and that Dispose raises the handler. Thus, the close is a cycle. The walk reads the handler after the transaction, as for S6405.
+    public static Cell<int> G65DisposeOfADisposableGroupThatHoldsAnActionWithAHandlerThatSendsALinkedCell() =>
+        Cell.Loop<int>().WithoutCaptures(l => { StreamSink<Cell<int>> s = Stream.CreateSink<Cell<int>>(); SodaFlow.Bindable.ObjectModel.DisposableGroup g = new(); SodaFlow.Bindable.ObjectModel.IBindableAction a = g.Add(R2ApiFactory.CreateBindableAction(Stream.CreateSink<Unit>(), Cell.Constant(true))); a.CanExecuteChanged += (_, _) => s.Send(l.Map(v => v)); g.Dispose(); return s.Hold(Plain).SwitchC(); });
+
+    // S15836. G65. A DisposableGroup holds an action with a pending enablement, and the block does not dispose the group. Thus, nothing reads the enablement in the block.
+    public static Cell<int> G65DisposableGroupThatHoldsAnActionWithAPendingEnablementAndIsNotDisposed() =>
+        Cell.Loop<int>().WithoutCaptures(l => { SodaFlow.Bindable.ObjectModel.DisposableGroup g = new(); g.Add(R2ApiFactory.CreateBindableAction(Stream.CreateSink<Unit>(), l.Map(v => v > 0))); Kept.Add(g); return S.Hold(0); });
+
+    // S15837. G65. A DisposableGroup holds a bindable of a pending cell. The Dispose of that bindable reads no cell. Thus, the Dispose of the group reads nothing.
+    public static Cell<int> G65DisposeOfADisposableGroupThatHoldsABindableWhoseDisposeReadsNothing() =>
+        Cell.Loop<int>().WithoutCaptures(l => { SodaFlow.Bindable.ObjectModel.DisposableGroup g = new(); g.Add(R2ApiFactory.CreateOneWay(l.Map(v => v))); g.Dispose(); return S.Hold(0); });
+
+    // S15838. G65. A DisposableGroup holds three objects. Only the third one reads a pending cell at its Dispose. The Dispose of the group disposes each of them, thus it reads that cell.
+    public static Cell<int> G65DisposeOfADisposableGroupWithSeveralObjectsOfWhichOneReadsAPendingEnablement() =>
+        Cell.Loop<int>().WithoutCaptures(l => { SodaFlow.Bindable.ObjectModel.DisposableGroup g = new(); g.Add(R2ApiFactory.CreateBindableAction(Stream.CreateSink<Unit>(), Cell.Constant(true))); g.Add(R2ApiFactory.CreateOneWay(l.Map(v => v))); g.Add(R2ApiFactory.CreateBindableAction(Stream.CreateSink<Unit>(), l.Map(v => v > 0))); g.Dispose(); return S.Hold(0); });
+
+    // S15839. G65. A DisposableGroup holds a bindable of a pending cell and an action with a constant enablement. Neither Dispose reads a pending cell. The walk checks each object by itself.
+    public static Cell<int> G65DisposeOfADisposableGroupWithAPendingBindableAndAnActionWithAConstantEnablement() =>
+        Cell.Loop<int>().WithoutCaptures(l => { SodaFlow.Bindable.ObjectModel.DisposableGroup g = new(); g.Add(R2ApiFactory.CreateOneWay(l.Map(v => v))); g.Add(R2ApiFactory.CreateBindableAction(Stream.CreateSink<Unit>(), Cell.Constant(true))); g.Dispose(); return S.Hold(0); });
+
+    // S15840. G65. The block adds an action with a pending enablement to a DisposableGroup. The code disposes the group after the loop closes, and that read gets the value.
+    public static Cell<int> G65DisposeOfADisposableGroupAfterTheLoopCloses() =>
+        ((Func<Cell<int>>)(() => { SodaFlow.Bindable.ObjectModel.DisposableGroup g = new(); Cell<int> c = Cell.Loop<int>().WithoutCaptures(l => { g.Add(R2ApiFactory.CreateBindableAction(Stream.CreateSink<Unit>(), l.Map(v => v > 0))); return S.Hold(0); }); g.Dispose(); return c; }))();
+
+    // S15841. G65. A using declaration disposes a DisposableGroup at the end of the block, before the close. The group holds an action with a pending enablement.
+    public static Cell<int> G65UsingDeclarationOfADisposableGroupThatHoldsAnActionWithAPendingEnablement() =>
+        Cell.Loop<int>().WithoutCaptures(l => { using SodaFlow.Bindable.ObjectModel.DisposableGroup g = new(); g.Add(R2ApiFactory.CreateBindableAction(Stream.CreateSink<Unit>(), l.Map(v => v > 0))); return S.Hold(0); });
+
+    // S15842. G65. A DisposableGroup holds an object of this code whose Dispose samples a pending cell. The Dispose of the group calls that Dispose.
+    public static Cell<int> G65DisposeOfADisposableGroupThatHoldsAnObjectOfThisCodeWhoseDisposeReads() =>
+        Cell.Loop<int>().WithoutCaptures(l => { SodaFlow.Bindable.ObjectModel.DisposableGroup g = new(); g.Add(new Tally(l.Map(v => v))); g.Dispose(); return S.Hold(0); });
+
+    // S15843. G65. The code disposes a DisposableGroup through a second name. The group holds an action with a pending enablement.
+    public static Cell<int> G65DisposeOfADisposableGroupThroughASecondName() =>
+        Cell.Loop<int>().WithoutCaptures(l => { SodaFlow.Bindable.ObjectModel.DisposableGroup g = new(); g.Add(R2ApiFactory.CreateBindableAction(Stream.CreateSink<Unit>(), l.Map(v => v > 0))); SodaFlow.Bindable.ObjectModel.DisposableGroup h = g; h.Dispose(); return S.Hold(0); });
+
     public sealed class Scene(Stream<int> restarts)
     {
         public Cell<int> Count { get; } = restarts.Accum(0, (_, n) => n + 1);

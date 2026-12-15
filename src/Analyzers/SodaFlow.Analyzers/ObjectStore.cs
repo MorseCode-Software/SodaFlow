@@ -358,6 +358,47 @@ internal sealed class ObjectStore
             .SelectMany(static pair => pair.Value)
             .Distinct();
 
+    // The objects that each group of disposables of the library got from its calls of Add. Each call
+    // has the state of its object, and a mark for an object that is a bindable action.
+    private readonly Dictionary<MadeObject, Dictionary<SyntaxNode, (LoopState State, bool IsAnAction)>> groups = [];
+
+    /// <summary>
+    ///     Records the object that a call of <c>Add</c> gave each group of
+    ///     disposables that a value of a group can be. The Dispose of the group
+    ///     disposes that object.
+    /// </summary>
+    /// <param name="groups">The objects that the value of the group can be.</param>
+    /// <param name="add">The call of Add. A second read of the call joins its states.</param>
+    /// <param name="state">The state of the object that the call gave the group.</param>
+    /// <param name="isAnAction">True when the object is a bindable action.</param>
+    public void KeepsInAGroup(ImmutableArray<MadeObject> groups, SyntaxNode add, LoopState state, bool isAnAction)
+    {
+        // An object that the store does not know is not one group.
+        foreach (MadeObject group in groups.Where(static each => each != MadeObject.Unknown))
+        {
+            if (!this.groups.TryGetValue(key: group, value: out Dictionary<SyntaxNode, (LoopState, bool)>? held))
+            {
+                held = [];
+                this.groups[group] = held;
+            }
+
+            held[add] =
+                held.TryGetValue(key: add, value: out (LoopState State, bool IsAnAction) before)
+                    ? (before.State.Join(state), before.IsAnAction || isAnAction)
+                    : (state, isAnAction);
+        }
+    }
+
+    /// <summary>
+    ///     The objects that each group of disposables that a value of a group can
+    ///     be got from Add. At the end of a loop, a group that a turn made is one
+    ///     of the objects of the turns before. Thus, that object holds them also.
+    /// </summary>
+    public IEnumerable<(LoopState State, bool IsAnAction)> HeldByGroups(ImmutableArray<MadeObject> groups) =>
+        this.groups
+            .Where(pair => groups.Contains(pair.Key) || this.Now(ImmutableArray.Create(pair.Key)).Any(groups.Contains))
+            .SelectMany(static pair => pair.Value.Values);
+
     // The call of SetTimer that made each timer of the store.
     private readonly Dictionary<MadeObject, SyntaxNode> setsOfTimers = [];
 

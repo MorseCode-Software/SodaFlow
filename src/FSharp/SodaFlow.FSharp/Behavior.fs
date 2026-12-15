@@ -345,11 +345,11 @@ let lift8 f (behavior: Behavior<_>, behavior2, behavior3, behavior4, behavior5, 
 
 [<MethodImpl(MethodImplOptions.NoInlining)>]
 let private liftAllCollection f (behaviors: IReadOnlyCollection<'Behavior>) =
-    BehaviorExtensionMethodsInternal.LiftBehaviorsImpl(behaviors, (Func<_, _> f))
+    BehaviorExtensionMethodsInternal.LiftBehaviorsImpl(behaviors, (Func<_, _> f), nameof behaviors)
 
 [<MethodImpl(MethodImplOptions.NoInlining)>]
 let private liftAllSeq f (behaviors: seq<'Behavior>) =
-    BehaviorExtensionMethodsInternal.LiftBehaviorsImpl(behaviors, (Func<_, _> f))
+    BehaviorExtensionMethodsInternal.LiftBehaviorsImpl(behaviors, (Func<_, _> f), nameof behaviors)
 
 /// <summary>
 ///     Combines any number of behaviors into one whose value is a function of all of theirs.
@@ -357,6 +357,9 @@ let private liftAllSeq f (behaviors: seq<'Behavior>) =
 /// <param name="f">Combines the current values, in the sequence of the behaviors.</param>
 /// <param name="behaviors">The behaviors to put together.</param>
 /// <returns>A behavior whose value is the result of <paramref name="f" /> on all the current values.</returns>
+/// <exception cref="T:System.ArgumentException">
+///     <paramref name="behaviors" /> contains null.
+/// </exception>
 /// <remarks>
 ///     The <c>lift</c> family where the number of inputs is not known until run time. Glitch-free
 ///     in the same manner. At each count of the inputs that change in one transaction, the result

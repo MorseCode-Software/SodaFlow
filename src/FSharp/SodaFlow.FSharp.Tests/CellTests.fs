@@ -343,3 +343,47 @@ type ``Cell Tests``() =
             do! Expect.Sequence([ [ "a"; "b" ]; [ "a again" ] ], fromList)
             do! Expect.Sequence([ [ "a"; "b" ] ], fromSet)
         }
+
+    // A list with a null element throws ArgumentException at the call. The exception names the
+    // argument of liftAll and the index of the null. An array is a collection, and a seq expression
+    // is not. Thus, the two tests go through the two paths of liftAll.
+    [<Test>]
+    member _.``liftAll of an array with a null cell throws at the call``() =
+        task {
+            let cells: Cell<int>[] = [| constantC 1; null |]
+            let call () = cells |> liftAllC Seq.sum |> ignore
+            do! Expect.Throws<ArgumentException>(call)
+
+            let e =
+                try
+                    call ()
+                    null
+                with :? ArgumentException as e ->
+                    e
+
+            do! Expect.Equal("cells", e.ParamName)
+            do! Expect.True(e.Message.Contains "index 1 ")
+        }
+
+    [<Test>]
+    member _.``liftAll of a seq with a null cell throws at the call``() =
+        task {
+            let cells: seq<Cell<int>> =
+                seq {
+                    constantC 1
+                    null
+                }
+
+            let call () = cells |> liftAllC Seq.sum |> ignore
+            do! Expect.Throws<ArgumentException>(call)
+
+            let e =
+                try
+                    call ()
+                    null
+                with :? ArgumentException as e ->
+                    e
+
+            do! Expect.Equal("cells", e.ParamName)
+            do! Expect.True(e.Message.Contains "index 1 ")
+        }
