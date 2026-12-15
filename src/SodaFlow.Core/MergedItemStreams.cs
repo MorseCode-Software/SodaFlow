@@ -194,9 +194,10 @@ internal sealed class MergedItemStreams<TList, TItem, TEvent, TOut>
     }
 
     // A later link of the transaction threw. The merge links the streams of its previous list
-    // again, as the cell keeps its previous list. The previous list is the pending list, which is
-    // also the undo. An output that has no link keeps no link. Its next link selects from the list.
-    // See IDemandOwner.Relinking.
+    // again, as the cell keeps its previous list. The undo is the previous list. This code applies
+    // the undo and not the pending field. Thus, a change to that field cannot break the undo. An
+    // output that has no link keeps no link. Its next link selects from the list. See
+    // IDemandOwner.Relinking.
     void ILinkAction.Unlink(TransactionInternal trans, object undo)
     {
         if (this.Out.Node is DemandStreamNode<TOut> { IsUnlinked: true })
@@ -204,8 +205,11 @@ internal sealed class MergedItemStreams<TList, TItem, TEvent, TOut>
             return;
         }
 
-        this.Apply(trans: trans, streams: this.pending, suppressEarlierFirings: true);
-        (this.applied, this.pending) = (this.pending, this.applied);
+        List<Stream<TEvent>> previous = (List<Stream<TEvent>>)undo;
+
+        this.Apply(trans: trans, streams: previous, suppressEarlierFirings: true);
+        this.pending = this.applied;
+        this.applied = previous;
     }
 
     // A transaction that fails keeps the list from before, thus the merge keeps its links.
