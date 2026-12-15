@@ -6,6 +6,8 @@ using JetBrains.Annotations;
 
 namespace SodaFlow.Collections;
 
+// The two questions are two members here, for the cause that makes the C#
+// wrapper put them in one nested optional value.
 /// <summary>
 ///     An edit after its resolution. It holds the new snapshot and the new state
 ///     of each key that changed. An observer of one key reads this event and does
@@ -13,9 +15,7 @@ namespace SodaFlow.Collections;
 ///     value from before the transaction.
 /// </summary>
 /// <remarks>
-///     The result of this change on one key is two questions and not one. They are
-///     two members here, for the cause that makes the C# wrapper put them in one
-///     nested optional value.
+///     The result of this change on one key is two questions and not one.
 ///     <see cref="WasChanged" /> gives if the change named the key, and
 ///     <see cref="TryGetNewState" /> gives if the collection has the key after the
 ///     change. A removal is the pair (<see langword="true" />,
@@ -67,12 +67,13 @@ public sealed class ItemChange<TKey, TIdentity, TState>
     /// </remarks>
     public CollectionSnapshot<TKey, TIdentity, TState> After { get; }
 
+    // On the root, a listener on a sequence of these changes keeps no more memory
+    // than a listener on their After alone.
     /// <summary>The content of this collection as this transaction found it.</summary>
     /// <remarks>
     ///     On a view, it holds the items of this view from before the transaction. On
     ///     the root, this is the same instance as the <see cref="After" /> of the
-    ///     previous change. Thus, a listener on a sequence of these changes keeps no
-    ///     more memory than a listener on their <see cref="After" /> alone.
+    ///     previous change.
     /// </remarks>
     public CollectionSnapshot<TKey, TIdentity, TState> Before { get; }
 

@@ -4,21 +4,9 @@ title: F# and the API reference
 
 # F# and the API reference
 
-There is no generated API reference for `SodaFlow.FSharp` on this site. That is deliberate,
-and it is worth explaining, because the F# surface is a first-class part of this library rather
-than an afterthought.
-
-## Why not
-
-**DocFX reads compiled metadata.** Pointed at an F# assembly it renders the *compiled* shape,
-not the F# one: modules appear as static classes, curried functions appear as methods taking
-`FSharpFunc<_,_>`, and idiomatic pipelines are nowhere to be seen. The result actively misleads
-an F# reader.
-
-The renderer is the whole reason, not a lack of comments. `SodaFlow.FSharp` and `SodaFlow.FSharp.Async` are fully documented
-with `///` comments, so the XML they emit is complete — every module, type and function carries a
-summary along with its parameters, return value and remarks. Your editor shows all of it today;
-what is missing is a renderer that presents the F# surface as F#.
+This site has no generated API reference for the F# packages. Every public module, type, and
+function in them carries `///` documentation, with a summary, its parameters, its return value,
+and remarks, and your editor shows it as you write.
 
 ## What to read instead
 

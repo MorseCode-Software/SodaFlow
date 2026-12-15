@@ -110,8 +110,21 @@ not `docs/loops.html`. Writing the built path instead is a warning, and CI build
 ## Adding a project to the API reference
 
 Add its `.csproj` to the `metadata.src.files` list in `docfx.json`, and make sure the project
-sets `GenerateDocumentationFile`. F# projects are deliberately excluded — see
-[`docs/fsharp-api.md`](docs/fsharp-api.md).
+sets `GenerateDocumentationFile`. F# projects are left out, for the reason below.
+[`docs/fsharp-api.md`](docs/fsharp-api.md) is the page that tells an F# reader where to look
+instead.
+
+### Why the F# projects are left out
+
+DocFX reads compiled metadata. Pointed at an F# assembly, it renders the *compiled* shape, not the
+F# one: modules appear as static classes, curried functions appear as methods that take
+`FSharpFunc<_,_>`, and idiomatic pipelines are nowhere to be seen. The result misleads an F#
+reader.
+
+The renderer is the whole reason, not a lack of comments. The F# packages are documented with
+`///` comments, so the XML they emit is complete: every public module, type, and function carries
+a summary along with its parameters, return value, and remarks. An editor shows all of it. What is
+missing is a renderer that presents the F# surface as F#.
 
 ### What an F# API reference would take
 

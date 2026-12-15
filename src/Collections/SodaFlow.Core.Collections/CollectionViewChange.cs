@@ -5,19 +5,22 @@ using JetBrains.Annotations;
 
 namespace SodaFlow.Collections;
 
+// This type is also the protocol between two stages. The next stage does not
+// sample the results. A stage below runs in the same transaction, and a sample
+// of a cell there gives the value from before the transaction. Thus, the event
+// must hold the results, or the chain does not agree with itself.
 /// <summary>
 ///     The result of one stage of a view chain in a transaction. It is the public
-///     change notification and it is also the protocol between two stages.
+///     change notification.
 /// </summary>
 /// <remarks>
 ///     <para>
 ///         The event holds its result <see cref="Keys" /> and the store on the two
 ///         sides of the change, which are <see cref="Before" /> and
-///         <see cref="After" />. The next stage does not sample them. A stage
-///         below runs in the same transaction, and a sample of a cell there gives
-///         the value from before the transaction. Thus, the event must hold the
-///         results, or the chain does not agree with itself. That also lets a
-///         consumer make a delta with no copy of the previous values.
+///         <see cref="After" />. Read them from the event and do not sample a
+///         cell. In a transaction, a sample of a cell gives the value from before
+///         the transaction. A consumer can make a delta with no copy of the
+///         previous values.
 ///     </para>
 ///     <para>
 ///         The index of an operation is correct for a consumer that applies the
@@ -81,14 +84,15 @@ public sealed class CollectionViewChange<TKey, TIdentity, TState>
     /// </remarks>
     public CollectionSnapshot<TKey, TIdentity, TState> After { get; }
 
+    // On the root, a listener on a sequence of these changes keeps no more memory
+    // than a listener on their After alone.
     /// <summary>The content of this collection as this transaction found it.</summary>
     /// <remarks>
     ///     On a view, it holds the items of this view from before the transaction. On
     ///     the root, this is the same instance as the <see cref="After" /> of the
-    ///     previous change. Thus, a listener on a sequence of these changes keeps no
-    ///     more memory than a listener on their <see cref="After" /> alone. On the
-    ///     root, a transaction that changes only a criteria does not change the store,
-    ///     and this field and <see cref="After" /> are then the same object.
+    ///     previous change. On the root, a transaction that changes only a criteria
+    ///     does not change the store, and this field and <see cref="After" /> are
+    ///     then the same object.
     /// </remarks>
     public CollectionSnapshot<TKey, TIdentity, TState> Before { get; }
 
@@ -491,6 +495,12 @@ public sealed class ViewRemove<TKey> : ViewOperation<TKey>
     public int Index { get; }
 }
 
+// A change of order is not a set of moves, because the stages read a move as a
+// change of value. A filter keeps the order of its upstream collection and
+// sorts a key that moved in the order that it holds. Thus, a move from a new
+// order leaves the filter in the previous order. Each stage below also sorts
+// the key again, and a cell for one item sends a value. For a change of order
+// alone, that is work with no result. A stage below must sort on a move.
 /// <summary>
 ///     The key stayed and its position changed. It is equivalent to a removal at
 ///     <see cref="FromIndex" /> and then an add at <see cref="ToIndex" />. This
@@ -502,19 +512,12 @@ public sealed class ViewRemove<TKey> : ViewOperation<TKey>
 ///         A move comes only from a change to the value of the key, in an order
 ///         that reads that value. The move is the sort, and no
 ///         <see cref="ViewUpdate{TKey}" /> comes with it. A consumer that makes a
-///         delta must read this as an update that also moved the key, and a stage
-///         below must sort on it.
+///         delta must read this as an update that also moved the key.
 ///     </para>
 ///     <para>
 ///         A change of order is never a set of moves, at each count of the keys
 ///         that move. It is always a reset, with
 ///         <see cref="CollectionViewChange{TKey,TIdentity,TState}.IsReset" /> set.
-///         The stages use that rule. A filter keeps the order of its upstream
-///         collection and sorts a key that moved in the order that it holds. Thus,
-///         a move from a new order leaves the filter in the previous order. Each
-///         stage below also reads a move as a change of value: a stage sorts the
-///         key again, and a cell for one item sends a value. For a change of order
-///         alone, that is work with no result.
 ///     </para>
 /// </remarks>
 /// <typeparam name="TKey">The type of the keys.</typeparam>
@@ -537,15 +540,16 @@ public sealed class ViewMove<TKey> : ViewOperation<TKey>
     public int ToIndex { get; }
 }
 
+// This operation makes a chain possible. A filter below, and a sort below, must
+// test an item again when its state changed, also when the stage above saw no
+// change of position. This operation gives that message.
 /// <summary>
 ///     The item at <see cref="Index" /> changed, and it did not enter the view, go
 ///     out of the view, or move.
 /// </summary>
 /// <remarks>
-///     This operation makes a chain possible. A filter below, and a sort below,
-///     must test an item again when its state changed, also when the stage above
-///     saw no change of position. This operation gives that message. A UI consumer
-///     can ignore it, because the <c>StateCell</c> of the row reports the value.
+///     A UI consumer can ignore it, because the <c>StateCell</c> of the row
+///     reports the value.
 /// </remarks>
 /// <typeparam name="TKey">The type of the keys.</typeparam>
 [PublicAPI]

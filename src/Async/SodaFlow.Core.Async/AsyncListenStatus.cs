@@ -15,8 +15,7 @@ namespace SodaFlow.Async;
 /// </summary>
 /// <remarks>
 ///     A ListenAsync pipeline is a MapAsync pipeline with no results. This type
-///     has no relation to <see cref="AsyncMapStatus" />, because a status of a
-///     MapAsync pipeline has a result type, and this pipeline has no result.
+///     has no relation to <see cref="AsyncMapStatus" />.
 /// </remarks>
 [PublicAPI]
 // ReSharper disable once InheritdocConsiderUsage

@@ -4,14 +4,13 @@ using JetBrains.Annotations;
 
 namespace SodaFlow;
 
+// These are extension methods and not instance members. Thus, the combinators stay out of the
+// small assembly that holds the FRP engine. The effect at the call site is the same.
 /// <summary>
 ///     The operations available on a <see cref="Behavior{T}" />.
 /// </summary>
 /// <remarks>
-///     A behavior is a continuously varying value. These are extension methods
-///     rather than instance members so that the combinators live out of the small
-///     assembly that holds the FRP engine.
-///     the effect at the call site is the same.
+///     A behavior is a continuously varying value.
 ///     See <see cref="CellExtensionMethods" /> for the corresponding operations on
 ///     cells, which are behaviors that also give the stream of their changes.
 /// </remarks>
@@ -156,13 +155,14 @@ public static class BehaviorExtensionMethods
     /// </returns>
     /// <exception cref="ArgumentNullException"><paramref name="behavior" /> is null.</exception>
     /// <remarks>
-    ///     Widen to a base type costs what a map costs, because it is a map.
-    ///     Widen to the type itself gives the same object, and costs nothing.
+    ///     Widen to the type itself gives the same object.
     /// </remarks>
     public static Behavior<TBase> Widen<TBase>(this IBehavior<TBase> behavior)
     {
         ThrowHelper.ThrowIfNull(argument: behavior, paramName: nameof(behavior));
 
+        // A widen to a base type costs what a map costs, because it is a map. A widen to the type
+        // itself costs nothing.
         return behavior.WidenImpl();
     }
 

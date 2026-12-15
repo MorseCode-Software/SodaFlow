@@ -48,9 +48,9 @@ public class SystemClockTimerSystem : TimerSystem<DateTime>
     ///     class, measuring time with <paramref name="now" />.
     /// </summary>
     /// <param name="now">
-    ///     Gives the current time. The timer thread reads it frequently, thus its
-    ///     cost must be low. It must also move forward sufficiently for the clock to
-    ///     get to each scheduled time.
+    ///     Gives the current time. For performance, it must return quickly. It must
+    ///     also move forward sufficiently for the clock to get to each scheduled
+    ///     time.
     /// </param>
     /// <param name="handleException">
     ///     Called with each exception from a wait for a timer, and from a timer that
@@ -63,6 +63,7 @@ public class SystemClockTimerSystem : TimerSystem<DateTime>
     public SystemClockTimerSystem(Func<DateTime> now, Action<Exception> handleException)
         : this(now: now, resolution: TimeSpan.Zero, handleException: handleException)
     {
+        // The timer thread reads the clock frequently, thus its cost must be low.
     }
 
     /// <summary>

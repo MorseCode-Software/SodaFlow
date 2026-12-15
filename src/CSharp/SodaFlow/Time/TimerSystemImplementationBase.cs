@@ -4,14 +4,14 @@ using JetBrains.Annotations;
 
 namespace SodaFlow.Time;
 
+// The constraint is the generic IComparable<T>, thus a comparison of two times boxes nothing.
 /// <summary>
 ///     A base for timer system implementations which supplies the scheduling,
 ///     leaving a derived type to supply only the clock.
 /// </summary>
 /// <typeparam name="T">
 ///     The type used to express a point in time. The constraint is the generic
-///     <see cref="IComparable{T}" />, as on <see cref="TimerSystem{T}" />, thus a
-///     comparison of two times boxes nothing.
+///     <see cref="IComparable{T}" />, as on <see cref="TimerSystem{T}" />.
 /// </typeparam>
 /// <remarks>
 ///     Derive from this and write <see cref="Now" /> and
@@ -39,13 +39,14 @@ public abstract class TimerSystemImplementationBase<T> : ITimerSystemImplementat
                 now: () => this.Now,
                 subtractTimes: this.SubtractTimes);
 
+    // The timer thread reads this frequently, thus its cost must be low.
     /// <summary>
     ///     Gets the current time according to this implementation's clock.
     /// </summary>
     /// <value>The current point in time.</value>
     /// <remarks>
-    ///     The timer thread reads this frequently, thus its cost must be low. It must
-    ///     also move forward sufficiently for the clock to get to each scheduled time.
+    ///     For performance, it must return quickly. It must also move forward
+    ///     sufficiently for the clock to get to each scheduled time.
     /// </remarks>
     // ReSharper disable once InheritdocConsiderUsage
     public abstract T Now { get; }
@@ -77,8 +78,7 @@ public abstract class TimerSystemImplementationBase<T> : ITimerSystemImplementat
     /// <remarks>
     ///     A time before now fires at the next opportunity, and the timer system does
     ///     not drop it. The callback runs on the timer thread, or on whichever thread
-    ///     called <see cref="RunTimersTo" />, and never while this instance's internal
-    ///     lock is held.
+    ///     called <see cref="RunTimersTo" />.
     /// </remarks>
     /// <exception cref="ObjectDisposedException">
     ///     <see cref="Stop" /> ran. A timer set after that never fires, and a handle
@@ -87,6 +87,7 @@ public abstract class TimerSystemImplementationBase<T> : ITimerSystemImplementat
     // ReSharper disable once InheritdocConsiderUsage
     public ITimerHandle SetTimer(T time, Action callback)
     {
+        // The scheduler never runs the callback while it holds its own lock.
         ThrowHelper.ThrowIfNull(argument: callback, paramName: nameof(callback));
 
         SimpleTimer timer = new(scheduler: this.scheduler, time: time, callback: callback);
@@ -100,9 +101,7 @@ public abstract class TimerSystemImplementationBase<T> : ITimerSystemImplementat
     /// </summary>
     /// <param name="now">The point in time to run timers up to.</param>
     /// <remarks>
-    ///     The <c>Transaction.OnStart</c> handler calls this. Thus, alarms can start
-    ///     at a transaction that happens to start rather than only by the timer
-    ///     thread.
+    ///     <see cref="TimerSystem{T}" /> calls this at the start of each transaction.
     /// </remarks>
     // ReSharper disable once InheritdocConsiderUsage
     public void RunTimersTo(T now) => this.scheduler.RunTimersTo(now);

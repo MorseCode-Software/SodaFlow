@@ -7,9 +7,10 @@ namespace SodaFlow.Async;
 
 /// <summary>
 ///     The Execute overloads of <see cref="AsyncMapStatus{TInput,TResult}" /> that
-///     use <see cref="Maybe{T}" />. SodaFlow.Core.Async cannot refer to Maybe,
-///     thus these overloads are here and not on the type.
+///     use <see cref="Maybe{T}" />. These overloads are extension methods, and not
+///     members of the type.
 /// </summary>
+// SodaFlow.Core.Async cannot refer to Maybe, thus these overloads are here and not on the type.
 [PublicAPI]
 public static class AsyncMapStatusExtensions
 {

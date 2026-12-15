@@ -5,7 +5,6 @@ title: Transactions
 # Transactions
 
 The transaction is the reason to use SodaFlow rather than an event bus or a stream of callbacks.
-Everything else in the library is in service of this one property.
 
 ## The guarantee
 
@@ -27,11 +26,8 @@ In a naive propagation system, sending `2` into `x` might briefly produce `"2 ->
 never logically existed, but a listener would see it, and code written against it would be
 subtly wrong in ways that only show up under load.
 
-SodaFlow does not produce it. `label` fires once, with `"2 -> 4"`.
-
-This is not achieved by ordering listeners carefully. It comes from the dependency graph: each
-node has a rank, updates propagate in rank order within the transaction, and nothing fires
-until everything it depends on has settled.
+SodaFlow does not produce it. `label` fires once, with `"2 -> 4"`. Within a transaction, nothing
+fires until everything it depends on has settled.
 
 ## When transactions start
 
@@ -109,7 +105,7 @@ IListener l = Transaction.Run(() => c.Values().Listen(Console.WriteLine));
 ```
 
 The failure is silent — you still receive every later change, so the stream looks like it works
-and merely skipped its first value. Every `Values` test in the suite is wrapped this way.
+and merely skipped its first value.
 
 The same reasoning applies to a graph built in pieces. Wrap the whole construction, including
 any `Hold` whose initial value comes from a `Values`, and any listeners you want attached from
@@ -190,24 +186,21 @@ Deferred work can defer more work, and that chain has to end. A value that finds
 its own source through `Operational.Defer`, `Operational.Split`, or a posted action that posts
 again, with nothing on the way to stop it, makes a new transaction for every lap. Left alone it
 would never finish, and the call that started it would never return. SodaFlow stops such a chain
-when it is 100,000 laps deep and throws `DeferredChainLimitException` from that call. It cannot
-tell a chain with no end from one that ends later, so a chain that needs more laps than that is
-stopped as well. The laps that ran have committed, so their values stay in the graph. Whatever
-was still waiting does not run, and a post that was waiting gets its release. The limit counts how
-deep the chain goes, not how much work there is: splitting a single list of a million elements is
-one lap. If you meet the exception, give the feedback an end, with a `Calm` so that an unchanged
-value stops, or a filter for the case that is finished.
+when it is very deep and throws `DeferredChainLimitException` from that call. It cannot tell a
+chain with no end from one that ends later, so a very long chain that does end is stopped as well.
+The laps that ran have committed, so their values stay in the graph. Whatever was still waiting
+does not run, and a post that was waiting gets its release. The limit counts how deep the chain
+goes, not how much work there is: splitting a single list, however long, is one lap. If you meet
+the exception, give the feedback an end, with a `Calm` so that an unchanged value stops, or a
+filter for the case that is finished.
 
 Releases make a chain of their own. A release runs after the transaction lock is free, and a
 transaction that it opens runs its own releases before it returns, so a release that posts again
-every time its action fails goes one level deeper on the thread each time. SodaFlow allows 32
-levels. At that depth, a new transaction or post on that thread throws
-`DeferredChainLimitException` before it starts, so that last post runs neither its action nor its
-release, and the exception comes out of the call that started the first transaction. Every release
-that is already waiting still runs. Nothing real comes close to that depth: give a retry a bound,
-and where you can, retry after a delay, which starts again from a timer. MapAsync is the one part of
-SodaFlow that can go that deep, when each operation calls `Execute` before its first `await`, and it
-moves that work to the thread pool at the limit rather than throw.
+every time its action fails goes one level deeper on the thread each time. Past a fixed depth, a
+new transaction or post on that thread throws `DeferredChainLimitException` before it starts, so
+that last post runs neither its action nor its release, and the exception comes out of the call
+that started the first transaction. Every release that is already waiting still runs. Give a retry
+a bound, and where you can, retry after a delay, which starts again from a timer.
 
 Sending into a sink from inside a listener is the classic mistake. The XML docs on `Listen` say
 it directly: neither `StreamSinkExtensionMethods.Send` nor `CellSinkExtensionMethods.Send` may
@@ -218,13 +211,11 @@ IListener l = s.Listen(v => Transaction.Post(() => other.Send(v)));
 ```
 
 `Transaction.OnStart(action)` runs an action whenever any transaction begins, and returns a
-registration; dispose it to remove the action again, from the next transaction on. Its stated
-purpose is implementing a time or alarm system, and that is what `TimerSystem` uses it for:
-the hook is where a clock advances itself in step with transactions, and disposing the timer
-system is what removes it. An action registered here may start transactions of its own without
-the hooks recursing. Instrumentation is a reasonable secondary use, but this is a low-level
-integration point rather than a debugging aid: the hook runs at the start of every transaction
-in the process, so it has a cost, and it stays until something disposes the registration.
+registration; dispose it to remove the action again, from the next transaction on. It is for
+implementing a time or alarm system: the hook is where a clock advances itself in step with
+transactions. An action registered here may start transactions of its own without the hooks
+recursing. The hook runs at the start of every transaction in the process until something disposes
+the registration, so for performance, treat it as an integration point rather than a debugging aid.
 
 `Transaction.IsActive()` reports whether a transaction is currently running, which is
 occasionally useful in library code that must behave differently depending on its caller.
@@ -300,15 +291,13 @@ Stream<int> both = a.Merge(b, (x, y) => x + y);
 Stream<int> either = a.OrElse(b);
 ```
 
-There is no version that fires twice. Two firings in one transaction is precisely what the
-model forbids, and being forced to state the resolution is the point rather than an
-inconvenience — it surfaces a decision you were making implicitly anyway.
+There is no version that fires twice: a stream fires at most once in a transaction.
 
-The same reasoning explains the `coalesce` argument on `Stream.CreateSink`. If your imperative
-code might send twice within one transaction, that overload says how to combine them:
+For the same reason, `Stream.CreateSink` has an overload that takes a `coalesce` argument. If your
+imperative code might send twice within one transaction, that overload says how to combine them:
 
 ```csharp
 StreamSink<int> s = Stream.CreateSink<int>((older, newer) => newer);
 ```
 
-Without it, sending twice in one transaction is an error rather than a silent last-write-wins.
+Without it, sending twice in one transaction is an error.

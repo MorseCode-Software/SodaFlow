@@ -17,6 +17,12 @@ Each sample is a folder with its own solution. Open the one beside the sample â€
 `Bounce/SodaFlow.Samples.Bounce.slnx`, `Accounts/SodaFlow.Samples.Accounts.slnx`, or
 `FSharpCounter/SodaFlow.Samples.FSharpCounter.slnx` â€” and run a head.
 
+Search and Accounts are a deliberate pair. Search binds its results to one cell that holds the
+whole list, which rebuilds every row on every change. That is right for Search, whose results are
+one answer that changes as a whole, and wrong for Accounts, where almost every account is one that
+nobody is looking at, so Accounts uses a reactive collection. [What to
+watch](Accounts/README.md#what-to-watch) in the Accounts README shows the difference.
+
 ## Layout
 
 Each sample has a view model project and one or more heads. Counter has a head for each UI framework:

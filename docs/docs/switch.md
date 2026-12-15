@@ -69,10 +69,8 @@ supply, and the XML documentation states it precisely:
 So in the transaction where the switch itself happens, you still get the *old* stream's firing,
 not the new one's. The switch takes effect for subsequent transactions.
 
-This is the only choice that preserves the model. A transaction is atomic: within it, the graph
-has one consistent shape, decided when the transaction opened. If switching took effect
-immediately, the same transaction would have two different graph shapes depending on when you
-looked, and the atomicity guarantee would be gone.
+This keeps a transaction atomic: within it, the graph has the one shape it had when the
+transaction opened.
 
 Practically: if you switch to a new stream and it fires in that same transaction, you will not
 see that firing. You will see it from the next transaction onward.
@@ -105,10 +103,7 @@ using (selected.Listen(v => Console.WriteLine($"got {v}")))
 ## A stream from each item of a collection
 
 A list of rows where each row owns a stream, such as the deposits its buttons send, is the most
-common reason to switch: the screen wants one stream of all of them. The switch of a merge gives
-it, but builds a new merge for each new list, one link per row, and drops every link of the old
-one. A page of a thousand rows then pays a thousand links when one row comes or one row moves.
-Two operators give the same values and keep the link of each stream that stays:
+common reason to switch: the screen wants one stream of all of them. Two operators give it:
 
 | You want | C# | F# |
 | --- | --- | --- |
@@ -123,15 +118,15 @@ Stream<IReadOnlyCollection<Deposit>> deposits = rows.MergeStreams(static row => 
 
 `OrElseStreams` gives what `rows.Map(list => list.Select(selector).OrElse()).SwitchS()` gives.
 `MergeStreams` gives what the switch of a `Merge` gives, with each stream mapped to a collection of
-one value and the merge's function a concatenation. A new list links only the streams that came,
-and removes only the streams that left. A stream that stays keeps its link and gets its new
-position. Two items that give the same stream give it one time.
+one value and the merge's function a concatenation. Two items that give the same stream give it
+one time. For performance, prefer these operators to a switch of an `OrElse` or a `Merge` over
+the list.
 
 The timing is the switch's: a new list takes effect when its transaction commits, so a row that
 leaves still gives its firing of that transaction and a row that arrives gives none. The selector
 runs for each item of each new list, inside that transaction, so give it the stream the item
 already holds rather than building one there. It also runs for each item each time the result
-links again after it had no listener, and a throw there comes out of the `Listen` call.
+gets a listener again after it had none, and a throw there comes out of the `Listen` call.
 
 `OrElseStreams` takes an `ICell<IReadOnlyList<T>>` and `MergeStreams` an
 `ICell<IReadOnlyCollection<T>>`, so a cell of `List<T>`, `ImmutableList<T>`, or `HashSet<T>` binds
@@ -139,30 +134,11 @@ as it is, with no map. A cell of a struct such as `ImmutableArray<T>` does not, 
 does not apply to a value type; map it to the interface first. In F# the functions take a cell of
 any type that implements the interface, struct or not, such as an F# list or a `Set`.
 
-Measured on .NET 10 at a thousand rows, each row with a stream of its own. Each figure is the bytes
-allocated beyond a graph without the merge, against the idiom that the operator replaces. 1 KB is
-1,000 bytes.
-
-| | Build and first listen | A row leaves or arrives | A row moves | One item fires |
-| --- | ---: | ---: | ---: | ---: |
-| `OrElseStreams` / its idiom | 308 KB / 277 KB | 8.0 KB / 295 KB | about 120 bytes / 294 KB | 224 / 304 bytes |
-| `MergeStreams` / its idiom | 308 KB / 614 KB | 8.0 KB / 622 KB | about 120 bytes / 621 KB | 280 / 408 bytes |
-
-A row that leaves or arrives takes about 115 µs with either operator. The switch of an `OrElse`
-takes 660 µs, and the switch of a `Merge` 1,513 µs. A move costs about 120 bytes. That is less than
-the graph without the merge allocates for the change, so the table gives the operator's own figure
-there. The build of `OrElseStreams` costs about a tenth more than its idiom, for the table that
-keeps each link and its position. Each other figure on .NET 10 is lower than the idiom's.
-
-.NET 10 is the target for performance. On .NET Framework 4.7.2, the build costs more. At a thousand
-rows, it allocates 432 KB, which is 55 percent more than the 278 KB of the switch of an `OrElse`.
-
 ## Resource lifetime
 
-`Switch` is where FRP graphs start allocating and releasing at runtime. Its own wiring is
-handled for you: the subscription to the outer cell and the subscription to the currently
-selected inner value are both tied to the lifetime of the stream or cell `Switch` returns, so
-they are released when the result is.
+`Switch` handles its own wiring: the subscription to the outer cell and the subscription to the
+currently selected inner value are both tied to the lifetime of the stream or cell `Switch`
+returns, so they are released when the result is.
 
 What `Switch` does *not* do is stop anything you created. A subscription you make inside a
 branch follows the ordinary rule: it lives as long as you hold the listener. The outer cell
@@ -172,9 +148,8 @@ branch, its lifetime has to be tied to something that ends with the branch. See
 
 ## When not to reach for it
 
-`Switch` is the most expensive construct in the library, both computationally and in how hard
-the resulting code is to follow. Before using it, check whether the graph shape really needs to
-change:
+For performance, and for code that is easier to follow, check whether the graph shape really
+needs to change before you use `Switch`:
 
 - Selecting among a **fixed, known** set of sources? `Lift` them all and pick with a `Map`.
   Simpler, and everything stays statically wired.

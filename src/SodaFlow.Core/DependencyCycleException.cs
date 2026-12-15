@@ -3,6 +3,7 @@ using JetBrains.Annotations;
 
 namespace SodaFlow;
 
+// SodaFlow finds the cycle when it gives the ranks to the nodes.
 /// <summary>
 ///     The exception that SodaFlow throws when a node depends on itself in the
 ///     same transaction, with no delay between the two ends of the cycle.
@@ -11,8 +12,8 @@ namespace SodaFlow;
 ///     <para>
 ///         A loop that closes on a map of its own output is the usual cause. A
 ///         <c>Hold</c> or a <c>Snapshot</c> on the way back makes the cycle legal.
-///         SodaFlow finds the cycle when it gives the ranks to the nodes. That is at
-///         the construction of the loop, and not at the first send.
+///         SodaFlow finds the cycle at the construction of the loop, and not at the
+///         first send.
 ///     </para>
 ///     <para>
 ///         A cycle is a defect in the construction of the graph, and no code catches

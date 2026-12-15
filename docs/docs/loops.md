@@ -171,9 +171,7 @@ let node = forwardReferenceWithNoCaptures (fun reference -> Node (Child referenc
 
 The block gets a `LoopedCell<Node>`, and `AsCell` passes it on as the `Cell<Node>` that the child
 wants. The cell has no value until the call returns, and holds the finished node from then on.
-Thus, two objects that each need the other at construction can both be complete. Without it, you
-build one of them half-formed and complete it later, through a member that must then stay
-settable.
+Thus, two objects that each need the other at construction can both be complete.
 
 `WithCaptures`, and `forwardReference` in F#, return anything else that the construction makes, as
 for a loop. In C#, you give the value type on `ForwardReference<T>` and the compiler infers the

@@ -174,8 +174,7 @@ public static class Either
     /// <remarks>
     ///     Written in two calls, <c>Either.GetValueAs&lt;TCommon&gt;().From(e)</c>,
     ///     because C# cannot specify one type argument and infer the others in one
-    ///     call. Type inference also gives the type arguments of the either better
-    ///     than a writer does.
+    ///     call.
     /// </remarks>
     public static GetValueAsHelper<T> GetValueAs<T>() => GetValueAsHelper<T>.Instance;
 
@@ -186,9 +185,7 @@ public static class Either
     /// <typeparam name="T">The type of the marked value.</typeparam>
     /// <remarks>
     ///     Has nothing usable of its own. Code changes it implicitly into an either
-    ///     which has this type in its first position.
-    ///     It is a struct, thus the short form allocates nothing.
-    /// </remarks>
+    ///     which has this type in its first position.    /// </remarks>
     [PublicAPI]
     public readonly struct EitherFirst<T>
     {
@@ -204,9 +201,7 @@ public static class Either
     /// <typeparam name="T">The type of the marked value.</typeparam>
     /// <remarks>
     ///     Has nothing usable of its own. Code changes it implicitly into an either
-    ///     which has this type in its second position.
-    ///     It is a struct, thus the short form allocates nothing.
-    /// </remarks>
+    ///     which has this type in its second position.    /// </remarks>
     [PublicAPI]
     public readonly struct EitherSecond<T>
     {
@@ -222,9 +217,7 @@ public static class Either
     /// <typeparam name="T">The type of the marked value.</typeparam>
     /// <remarks>
     ///     Has nothing usable of its own. Code changes it implicitly into an either
-    ///     which has this type in its third position.
-    ///     It is a struct, thus the short form allocates nothing.
-    /// </remarks>
+    ///     which has this type in its third position.    /// </remarks>
     [PublicAPI]
     public readonly struct EitherThird<T>
     {
@@ -240,9 +233,7 @@ public static class Either
     /// <typeparam name="T">The type of the marked value.</typeparam>
     /// <remarks>
     ///     Has nothing usable of its own. Code changes it implicitly into an either
-    ///     which has this type in its fourth position.
-    ///     It is a struct, thus the short form allocates nothing.
-    /// </remarks>
+    ///     which has this type in its fourth position.    /// </remarks>
     [PublicAPI]
     public readonly struct EitherFourth<T>
     {
@@ -258,9 +249,7 @@ public static class Either
     /// <typeparam name="T">The type of the marked value.</typeparam>
     /// <remarks>
     ///     Has nothing usable of its own. Code changes it implicitly into an either
-    ///     which has this type in its fifth position.
-    ///     It is a struct, thus the short form allocates nothing.
-    /// </remarks>
+    ///     which has this type in its fifth position.    /// </remarks>
     [PublicAPI]
     public readonly struct EitherFifth<T>
     {
@@ -276,9 +265,7 @@ public static class Either
     /// <typeparam name="T">The type of the marked value.</typeparam>
     /// <remarks>
     ///     Has nothing usable of its own. Code changes it implicitly into an either
-    ///     which has this type in its sixth position.
-    ///     It is a struct, thus the short form allocates nothing.
-    /// </remarks>
+    ///     which has this type in its sixth position.    /// </remarks>
     [PublicAPI]
     public readonly struct EitherSixth<T>
     {
@@ -294,9 +281,7 @@ public static class Either
     /// <typeparam name="T">The type of the marked value.</typeparam>
     /// <remarks>
     ///     Has nothing usable of its own. Code changes it implicitly into an either
-    ///     which has this type in its seventh position.
-    ///     It is a struct, thus the short form allocates nothing.
-    /// </remarks>
+    ///     which has this type in its seventh position.    /// </remarks>
     [PublicAPI]
     public readonly struct EitherSeventh<T>
     {
@@ -312,9 +297,7 @@ public static class Either
     /// <typeparam name="T">The type of the marked value.</typeparam>
     /// <remarks>
     ///     Has nothing usable of its own. Code changes it implicitly into an either
-    ///     which has this type in its eighth position.
-    ///     It is a struct, thus the short form allocates nothing.
-    /// </remarks>
+    ///     which has this type in its eighth position.    /// </remarks>
     [PublicAPI]
     public readonly struct EitherEighth<T>
     {
@@ -721,10 +704,8 @@ public readonly struct Either<T1, T2> : IEitherOfTwo, IEquatable<Either<T1, T2>>
     ///     <paramref name="onFirst" /> or <paramref name="onSecond" /> is null.
     /// </exception>
     /// <remarks>
-    ///     This is the member that gives the held value to the caller. The other
-    ///     members read the fields through a switch of the same shape, thus a call
-    ///     to one of them allocates nothing. This calls one function of the set, and
-    ///     it calls that function before this method returns.
+    ///     This calls one function of the set, and it calls that function before
+    ///     this method returns.
     /// </remarks>
     /// <exception cref="InvalidOperationException">
     ///     This instance is a default instance, which holds no case.
@@ -764,10 +745,9 @@ public readonly struct Either<T1, T2> : IEitherOfTwo, IEquatable<Either<T1, T2>>
     ///     <paramref name="onFirst" /> or <paramref name="onSecond" /> is null.
     /// </exception>
     /// <remarks>
-    ///     A lambda that reads a local captures it, and that capture allocates for
-    ///     each call. Give the local as <paramref name="state" /> and make each
-    ///     lambda static. The call then allocates nothing. Use a tuple for a state of
-    ///     more than one value.
+    ///     For performance, give each local that a lambda reads as
+    ///     <paramref name="state" />, and make each lambda static. Use a tuple for a
+    ///     state of more than one value.
     /// </remarks>
     /// <exception cref="InvalidOperationException">
     ///     This instance is a default instance, which holds no case.
@@ -843,10 +823,9 @@ public readonly struct Either<T1, T2> : IEitherOfTwo, IEquatable<Either<T1, T2>>
     ///     <paramref name="onFirst" /> or <paramref name="onSecond" /> is null.
     /// </exception>
     /// <remarks>
-    ///     A lambda that reads a local captures it, and that capture allocates for
-    ///     each call. Give the local as <paramref name="state" /> and make each
-    ///     lambda static. The call then allocates nothing. Use a tuple for a state of
-    ///     more than one value.
+    ///     For performance, give each local that a lambda reads as
+    ///     <paramref name="state" />, and make each lambda static. Use a tuple for a
+    ///     state of more than one value.
     /// </remarks>
     /// <exception cref="InvalidOperationException">
     ///     This instance is a default instance, which holds no case.
@@ -943,7 +922,7 @@ public readonly struct Either<T1, T2> : IEitherOfTwo, IEquatable<Either<T1, T2>>
     ///     <paramref name="onFirst" /> or <paramref name="onSecond" /> is null.
     /// </exception>
     /// <remarks>
-    ///     This is the old name of <see cref="MatchVoidAsync" />, and it calls
+    ///     This is an obsolete name for <see cref="MatchVoidAsync" />, and it calls
     ///     that method. The next major version removes it.
     /// </remarks>
     [Obsolete("Use MatchVoidAsync. The next major version removes MatchAsyncVoid.")]
@@ -1103,11 +1082,11 @@ public readonly struct Either<T1, T2> : IEitherOfTwo, IEquatable<Either<T1, T2>>
     ///     opposite sequence.
     ///     Use it also to get to the first case with an operation that only addresses
     ///     the second, or the opposite. Two exchanges give the initial value again.
-    ///     This exists only here, on the two-case either. With three or more cases
-    ///     there is no one change to make. A change is then a selection of one of some
-    ///     reorderings. The name <c>Swap</c> on one of them makes the others look
-    ///     unavailable, and not unnamed.
+    ///     This exists only here, on the two-case either.
     /// </remarks>
+    // With three or more cases, there is no one change to make. A change is then a selection of one of
+    // some reorderings. The name Swap on one of them makes the others look unavailable, and not
+    // unnamed.
     [Pure]
     public Either<T2, T1> Swap() => this.Match(onFirst: Either<T2, T1>.Second, onSecond: Either<T2, T1>.First);
 
@@ -1299,9 +1278,7 @@ public readonly struct Either<T1, T2> : IEitherOfTwo, IEquatable<Either<T1, T2>>
     /// </returns>
     /// <remarks>
     ///     The same compare as <see cref="op_Equality" />, with the name that
-    ///     <see cref="EqualityComparer{T}.Default" /> looks for. Thus, a compare of
-    ///     these in a collection does not box the two operands, as
-    ///     <see cref="Equals(object)" /> must.
+    ///     <see cref="EqualityComparer{T}.Default" /> looks for.
     /// </remarks>
     // ReSharper disable once InheritdocConsiderUsage
     public bool Equals(Either<T1, T2> other) => this == other;
@@ -1456,10 +1433,8 @@ public readonly struct Either<T1, T2, T3> : IEitherOfThree, IEquatable<Either<T1
     ///     <paramref name="onThird" /> is null.
     /// </exception>
     /// <remarks>
-    ///     This is the member that gives the held value to the caller. The other
-    ///     members read the fields through a switch of the same shape, thus a call
-    ///     to one of them allocates nothing. This calls one function of the set, and
-    ///     it calls that function before this method returns.
+    ///     This calls one function of the set, and it calls that function before
+    ///     this method returns.
     /// </remarks>
     /// <exception cref="InvalidOperationException">
     ///     This instance is a default instance, which holds no case.
@@ -1507,10 +1482,9 @@ public readonly struct Either<T1, T2, T3> : IEitherOfThree, IEquatable<Either<T1
     ///     <paramref name="onThird" /> is null.
     /// </exception>
     /// <remarks>
-    ///     A lambda that reads a local captures it, and that capture allocates for
-    ///     each call. Give the local as <paramref name="state" /> and make each
-    ///     lambda static. The call then allocates nothing. Use a tuple for a state of
-    ///     more than one value.
+    ///     For performance, give each local that a lambda reads as
+    ///     <paramref name="state" />, and make each lambda static. Use a tuple for a
+    ///     state of more than one value.
     /// </remarks>
     /// <exception cref="InvalidOperationException">
     ///     This instance is a default instance, which holds no case.
@@ -1604,10 +1578,9 @@ public readonly struct Either<T1, T2, T3> : IEitherOfThree, IEquatable<Either<T1
     ///     <paramref name="onThird" /> is null.
     /// </exception>
     /// <remarks>
-    ///     A lambda that reads a local captures it, and that capture allocates for
-    ///     each call. Give the local as <paramref name="state" /> and make each
-    ///     lambda static. The call then allocates nothing. Use a tuple for a state of
-    ///     more than one value.
+    ///     For performance, give each local that a lambda reads as
+    ///     <paramref name="state" />, and make each lambda static. Use a tuple for a
+    ///     state of more than one value.
     /// </remarks>
     /// <exception cref="InvalidOperationException">
     ///     This instance is a default instance, which holds no case.
@@ -1722,7 +1695,7 @@ public readonly struct Either<T1, T2, T3> : IEitherOfThree, IEquatable<Either<T1
     ///     <paramref name="onThird" /> is null.
     /// </exception>
     /// <remarks>
-    ///     This is the old name of <see cref="MatchVoidAsync" />, and it calls
+    ///     This is an obsolete name for <see cref="MatchVoidAsync" />, and it calls
     ///     that method. The next major version removes it.
     /// </remarks>
     [Obsolete("Use MatchVoidAsync. The next major version removes MatchAsyncVoid.")]
@@ -2198,9 +2171,7 @@ public readonly struct Either<T1, T2, T3> : IEitherOfThree, IEquatable<Either<T1
     /// </returns>
     /// <remarks>
     ///     The same compare as <see cref="op_Equality" />, with the name that
-    ///     <see cref="EqualityComparer{T}.Default" /> looks for. Thus, a compare of
-    ///     these in a collection does not box the two operands, as
-    ///     <see cref="Equals(object)" /> must.
+    ///     <see cref="EqualityComparer{T}.Default" /> looks for.
     /// </remarks>
     // ReSharper disable once InheritdocConsiderUsage
     public bool Equals(Either<T1, T2, T3> other) => this == other;
@@ -2385,10 +2356,8 @@ public readonly struct Either<T1, T2, T3, T4> : IEitherOfFour, IEquatable<Either
     ///     <paramref name="onThird" />, or <paramref name="onFourth" /> is null.
     /// </exception>
     /// <remarks>
-    ///     This is the member that gives the held value to the caller. The other
-    ///     members read the fields through a switch of the same shape, thus a call
-    ///     to one of them allocates nothing. This calls one function of the set, and
-    ///     it calls that function before this method returns.
+    ///     This calls one function of the set, and it calls that function before
+    ///     this method returns.
     /// </remarks>
     /// <exception cref="InvalidOperationException">
     ///     This instance is a default instance, which holds no case.
@@ -2442,10 +2411,9 @@ public readonly struct Either<T1, T2, T3, T4> : IEitherOfFour, IEquatable<Either
     ///     <paramref name="onThird" />, or <paramref name="onFourth" /> is null.
     /// </exception>
     /// <remarks>
-    ///     A lambda that reads a local captures it, and that capture allocates for
-    ///     each call. Give the local as <paramref name="state" /> and make each
-    ///     lambda static. The call then allocates nothing. Use a tuple for a state of
-    ///     more than one value.
+    ///     For performance, give each local that a lambda reads as
+    ///     <paramref name="state" />, and make each lambda static. Use a tuple for a
+    ///     state of more than one value.
     /// </remarks>
     /// <exception cref="InvalidOperationException">
     ///     This instance is a default instance, which holds no case.
@@ -2553,10 +2521,9 @@ public readonly struct Either<T1, T2, T3, T4> : IEitherOfFour, IEquatable<Either
     ///     <paramref name="onThird" />, or <paramref name="onFourth" /> is null.
     /// </exception>
     /// <remarks>
-    ///     A lambda that reads a local captures it, and that capture allocates for
-    ///     each call. Give the local as <paramref name="state" /> and make each
-    ///     lambda static. The call then allocates nothing. Use a tuple for a state of
-    ///     more than one value.
+    ///     For performance, give each local that a lambda reads as
+    ///     <paramref name="state" />, and make each lambda static. Use a tuple for a
+    ///     state of more than one value.
     /// </remarks>
     /// <exception cref="InvalidOperationException">
     ///     This instance is a default instance, which holds no case.
@@ -2686,7 +2653,7 @@ public readonly struct Either<T1, T2, T3, T4> : IEitherOfFour, IEquatable<Either
     ///     <paramref name="onThird" />, or <paramref name="onFourth" /> is null.
     /// </exception>
     /// <remarks>
-    ///     This is the old name of <see cref="MatchVoidAsync" />, and it calls
+    ///     This is an obsolete name for <see cref="MatchVoidAsync" />, and it calls
     ///     that method. The next major version removes it.
     /// </remarks>
     [Obsolete("Use MatchVoidAsync. The next major version removes MatchAsyncVoid.")]
@@ -3334,9 +3301,7 @@ public readonly struct Either<T1, T2, T3, T4> : IEitherOfFour, IEquatable<Either
     /// </returns>
     /// <remarks>
     ///     The same compare as <see cref="op_Equality" />, with the name that
-    ///     <see cref="EqualityComparer{T}.Default" /> looks for. Thus, a compare of
-    ///     these in a collection does not box the two operands, as
-    ///     <see cref="Equals(object)" /> must.
+    ///     <see cref="EqualityComparer{T}.Default" /> looks for.
     /// </remarks>
     // ReSharper disable once InheritdocConsiderUsage
     public bool Equals(Either<T1, T2, T3, T4> other) => this == other;
@@ -3577,10 +3542,8 @@ public readonly struct Either<T1, T2, T3, T4, T5> : IEitherOfFive, IEquatable<Ei
     ///     <paramref name="onFifth" /> is null.
     /// </exception>
     /// <remarks>
-    ///     This is the member that gives the held value to the caller. The other
-    ///     members read the fields through a switch of the same shape, thus a call
-    ///     to one of them allocates nothing. This calls one function of the set, and
-    ///     it calls that function before this method returns.
+    ///     This calls one function of the set, and it calls that function before
+    ///     this method returns.
     /// </remarks>
     /// <exception cref="InvalidOperationException">
     ///     This instance is a default instance, which holds no case.
@@ -3641,10 +3604,9 @@ public readonly struct Either<T1, T2, T3, T4, T5> : IEitherOfFive, IEquatable<Ei
     ///     <paramref name="onFifth" /> is null.
     /// </exception>
     /// <remarks>
-    ///     A lambda that reads a local captures it, and that capture allocates for
-    ///     each call. Give the local as <paramref name="state" /> and make each
-    ///     lambda static. The call then allocates nothing. Use a tuple for a state of
-    ///     more than one value.
+    ///     For performance, give each local that a lambda reads as
+    ///     <paramref name="state" />, and make each lambda static. Use a tuple for a
+    ///     state of more than one value.
     /// </remarks>
     /// <exception cref="InvalidOperationException">
     ///     This instance is a default instance, which holds no case.
@@ -3768,10 +3730,9 @@ public readonly struct Either<T1, T2, T3, T4, T5> : IEitherOfFive, IEquatable<Ei
     ///     <paramref name="onFifth" /> is null.
     /// </exception>
     /// <remarks>
-    ///     A lambda that reads a local captures it, and that capture allocates for
-    ///     each call. Give the local as <paramref name="state" /> and make each
-    ///     lambda static. The call then allocates nothing. Use a tuple for a state of
-    ///     more than one value.
+    ///     For performance, give each local that a lambda reads as
+    ///     <paramref name="state" />, and make each lambda static. Use a tuple for a
+    ///     state of more than one value.
     /// </remarks>
     /// <exception cref="InvalidOperationException">
     ///     This instance is a default instance, which holds no case.
@@ -3919,7 +3880,7 @@ public readonly struct Either<T1, T2, T3, T4, T5> : IEitherOfFive, IEquatable<Ei
     ///     <paramref name="onFifth" /> is null.
     /// </exception>
     /// <remarks>
-    ///     This is the old name of <see cref="MatchVoidAsync" />, and it calls
+    ///     This is an obsolete name for <see cref="MatchVoidAsync" />, and it calls
     ///     that method. The next major version removes it.
     /// </remarks>
     [Obsolete("Use MatchVoidAsync. The next major version removes MatchAsyncVoid.")]
@@ -4725,9 +4686,7 @@ public readonly struct Either<T1, T2, T3, T4, T5> : IEitherOfFive, IEquatable<Ei
     /// </returns>
     /// <remarks>
     ///     The same compare as <see cref="op_Equality" />, with the name that
-    ///     <see cref="EqualityComparer{T}.Default" /> looks for. Thus, a compare of
-    ///     these in a collection does not box the two operands, as
-    ///     <see cref="Equals(object)" /> must.
+    ///     <see cref="EqualityComparer{T}.Default" /> looks for.
     /// </remarks>
     // ReSharper disable once InheritdocConsiderUsage
     public bool Equals(Either<T1, T2, T3, T4, T5> other) => this == other;
@@ -5005,10 +4964,8 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6> : IEitherOfSix, IEquatable
     ///     <paramref name="onFifth" />, or <paramref name="onSixth" /> is null.
     /// </exception>
     /// <remarks>
-    ///     This is the member that gives the held value to the caller. The other
-    ///     members read the fields through a switch of the same shape, thus a call
-    ///     to one of them allocates nothing. This calls one function of the set, and
-    ///     it calls that function before this method returns.
+    ///     This calls one function of the set, and it calls that function before
+    ///     this method returns.
     /// </remarks>
     /// <exception cref="InvalidOperationException">
     ///     This instance is a default instance, which holds no case.
@@ -5075,10 +5032,9 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6> : IEitherOfSix, IEquatable
     ///     <paramref name="onFifth" />, or <paramref name="onSixth" /> is null.
     /// </exception>
     /// <remarks>
-    ///     A lambda that reads a local captures it, and that capture allocates for
-    ///     each call. Give the local as <paramref name="state" /> and make each
-    ///     lambda static. The call then allocates nothing. Use a tuple for a state of
-    ///     more than one value.
+    ///     For performance, give each local that a lambda reads as
+    ///     <paramref name="state" />, and make each lambda static. Use a tuple for a
+    ///     state of more than one value.
     /// </remarks>
     /// <exception cref="InvalidOperationException">
     ///     This instance is a default instance, which holds no case.
@@ -5216,10 +5172,9 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6> : IEitherOfSix, IEquatable
     ///     <paramref name="onFifth" />, or <paramref name="onSixth" /> is null.
     /// </exception>
     /// <remarks>
-    ///     A lambda that reads a local captures it, and that capture allocates for
-    ///     each call. Give the local as <paramref name="state" /> and make each
-    ///     lambda static. The call then allocates nothing. Use a tuple for a state of
-    ///     more than one value.
+    ///     For performance, give each local that a lambda reads as
+    ///     <paramref name="state" />, and make each lambda static. Use a tuple for a
+    ///     state of more than one value.
     /// </remarks>
     /// <exception cref="InvalidOperationException">
     ///     This instance is a default instance, which holds no case.
@@ -5388,7 +5343,7 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6> : IEitherOfSix, IEquatable
     ///     <paramref name="onFifth" />, or <paramref name="onSixth" /> is null.
     /// </exception>
     /// <remarks>
-    ///     This is the old name of <see cref="MatchVoidAsync" />, and it calls
+    ///     This is an obsolete name for <see cref="MatchVoidAsync" />, and it calls
     ///     that method. The next major version removes it.
     /// </remarks>
     [Obsolete("Use MatchVoidAsync. The next major version removes MatchAsyncVoid.")]
@@ -6368,9 +6323,7 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6> : IEitherOfSix, IEquatable
     /// </returns>
     /// <remarks>
     ///     The same compare as <see cref="op_Equality" />, with the name that
-    ///     <see cref="EqualityComparer{T}.Default" /> looks for. Thus, a compare of
-    ///     these in a collection does not box the two operands, as
-    ///     <see cref="Equals(object)" /> must.
+    ///     <see cref="EqualityComparer{T}.Default" /> looks for.
     /// </remarks>
     // ReSharper disable once InheritdocConsiderUsage
     public bool Equals(Either<T1, T2, T3, T4, T5, T6> other) => this == other;
@@ -6689,10 +6642,8 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6, T7>
     ///     <paramref name="onSeventh" /> is null.
     /// </exception>
     /// <remarks>
-    ///     This is the member that gives the held value to the caller. The other
-    ///     members read the fields through a switch of the same shape, thus a call
-    ///     to one of them allocates nothing. This calls one function of the set, and
-    ///     it calls that function before this method returns.
+    ///     This calls one function of the set, and it calls that function before
+    ///     this method returns.
     /// </remarks>
     /// <exception cref="InvalidOperationException">
     ///     This instance is a default instance, which holds no case.
@@ -6766,10 +6717,9 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6, T7>
     ///     <paramref name="onSeventh" /> is null.
     /// </exception>
     /// <remarks>
-    ///     A lambda that reads a local captures it, and that capture allocates for
-    ///     each call. Give the local as <paramref name="state" /> and make each
-    ///     lambda static. The call then allocates nothing. Use a tuple for a state of
-    ///     more than one value.
+    ///     For performance, give each local that a lambda reads as
+    ///     <paramref name="state" />, and make each lambda static. Use a tuple for a
+    ///     state of more than one value.
     /// </remarks>
     /// <exception cref="InvalidOperationException">
     ///     This instance is a default instance, which holds no case.
@@ -6923,10 +6873,9 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6, T7>
     ///     <paramref name="onSeventh" /> is null.
     /// </exception>
     /// <remarks>
-    ///     A lambda that reads a local captures it, and that capture allocates for
-    ///     each call. Give the local as <paramref name="state" /> and make each
-    ///     lambda static. The call then allocates nothing. Use a tuple for a state of
-    ///     more than one value.
+    ///     For performance, give each local that a lambda reads as
+    ///     <paramref name="state" />, and make each lambda static. Use a tuple for a
+    ///     state of more than one value.
     /// </remarks>
     /// <exception cref="InvalidOperationException">
     ///     This instance is a default instance, which holds no case.
@@ -7114,7 +7063,7 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6, T7>
     ///     <paramref name="onSeventh" /> is null.
     /// </exception>
     /// <remarks>
-    ///     This is the old name of <see cref="MatchVoidAsync" />, and it calls
+    ///     This is an obsolete name for <see cref="MatchVoidAsync" />, and it calls
     ///     that method. The next major version removes it.
     /// </remarks>
     [Obsolete("Use MatchVoidAsync. The next major version removes MatchAsyncVoid.")]
@@ -8276,9 +8225,7 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6, T7>
     /// </returns>
     /// <remarks>
     ///     The same compare as <see cref="op_Equality" />, with the name that
-    ///     <see cref="EqualityComparer{T}.Default" /> looks for. Thus, a compare of
-    ///     these in a collection does not box the two operands, as
-    ///     <see cref="Equals(object)" /> must.
+    ///     <see cref="EqualityComparer{T}.Default" /> looks for.
     /// </remarks>
     // ReSharper disable once InheritdocConsiderUsage
     public bool Equals(Either<T1, T2, T3, T4, T5, T6, T7> other) => this == other;
@@ -8647,10 +8594,8 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6, T7, T8>
     ///     <paramref name="onSeventh" />, or <paramref name="onEighth" /> is null.
     /// </exception>
     /// <remarks>
-    ///     This is the member that gives the held value to the caller. The other
-    ///     members read the fields through a switch of the same shape, thus a call
-    ///     to one of them allocates nothing. This calls one function of the set, and
-    ///     it calls that function before this method returns.
+    ///     This calls one function of the set, and it calls that function before
+    ///     this method returns.
     /// </remarks>
     /// <exception cref="InvalidOperationException">
     ///     This instance is a default instance, which holds no case.
@@ -8730,10 +8675,9 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6, T7, T8>
     ///     <paramref name="onSeventh" />, or <paramref name="onEighth" /> is null.
     /// </exception>
     /// <remarks>
-    ///     A lambda that reads a local captures it, and that capture allocates for
-    ///     each call. Give the local as <paramref name="state" /> and make each
-    ///     lambda static. The call then allocates nothing. Use a tuple for a state of
-    ///     more than one value.
+    ///     For performance, give each local that a lambda reads as
+    ///     <paramref name="state" />, and make each lambda static. Use a tuple for a
+    ///     state of more than one value.
     /// </remarks>
     /// <exception cref="InvalidOperationException">
     ///     This instance is a default instance, which holds no case.
@@ -8901,10 +8845,9 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6, T7, T8>
     ///     <paramref name="onSeventh" />, or <paramref name="onEighth" /> is null.
     /// </exception>
     /// <remarks>
-    ///     A lambda that reads a local captures it, and that capture allocates for
-    ///     each call. Give the local as <paramref name="state" /> and make each
-    ///     lambda static. The call then allocates nothing. Use a tuple for a state of
-    ///     more than one value.
+    ///     For performance, give each local that a lambda reads as
+    ///     <paramref name="state" />, and make each lambda static. Use a tuple for a
+    ///     state of more than one value.
     /// </remarks>
     /// <exception cref="InvalidOperationException">
     ///     This instance is a default instance, which holds no case.
@@ -9108,7 +9051,7 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6, T7, T8>
     ///     <paramref name="onSeventh" />, or <paramref name="onEighth" /> is null.
     /// </exception>
     /// <remarks>
-    ///     This is the old name of <see cref="MatchVoidAsync" />, and it calls
+    ///     This is an obsolete name for <see cref="MatchVoidAsync" />, and it calls
     ///     that method. The next major version removes it.
     /// </remarks>
     [Obsolete("Use MatchVoidAsync. The next major version removes MatchAsyncVoid.")]
@@ -10458,9 +10401,7 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6, T7, T8>
     /// </returns>
     /// <remarks>
     ///     The same compare as <see cref="op_Equality" />, with the name that
-    ///     <see cref="EqualityComparer{T}.Default" /> looks for. Thus, a compare of
-    ///     these in a collection does not box the two operands, as
-    ///     <see cref="Equals(object)" /> must.
+    ///     <see cref="EqualityComparer{T}.Default" /> looks for.
     /// </remarks>
     // ReSharper disable once InheritdocConsiderUsage
     public bool Equals(Either<T1, T2, T3, T4, T5, T6, T7, T8> other) => this == other;

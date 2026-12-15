@@ -5,15 +5,19 @@ using JetBrains.Annotations;
 
 namespace SodaFlow.Collections;
 
+// This type selects the storage strategy. Each implementation must obey the
+// contract in the remarks. In a transaction, SodaFlow reads the value of a cell
+// from before that transaction. When a snapshot from before points to storage
+// that other code changed, those reads give a future value and no message.
+// Thus, an implementation that changes its storage in position must give a
+// version to that storage and must answer an older instance from a record. It
+// must not answer with the live map. A lookup is a TryGet and not an optional
+// value, because this assembly does not reference SodaFlow.Functional.
 /// <summary>
 ///     A view of the mutable part of each item that other code cannot change. The
 ///     key comes from the immutable part.
 /// </summary>
 /// <remarks>
-///     <para>
-///         This type selects the storage strategy. Each implementation must obey
-///         this contract:
-///     </para>
 ///     <para>
 ///         <b>
 ///             A value returned by an instance never changes for the lifetime of
@@ -21,18 +25,9 @@ namespace SodaFlow.Collections;
 ///         </b>
 ///     </para>
 ///     <para>
-///         In a transaction, SodaFlow reads the value of a cell from <i>before</i>
-///         that transaction. When a snapshot from before points to storage that
-///         other code changed, those reads give a future value and no message.
-///         Thus, an implementation that changes its storage in position must give
-///         a version to that storage and must answer an older instance from a
-///         record. It must not answer with the live map.
-///     </para>
-///     <para>
-///         A lookup is a <c>TryGet</c> and not an optional value, because this
-///         assembly does not reference SodaFlow.Functional. Each language wrapper
-///         adds a <c>Lookup</c> above this type, and that <c>Lookup</c> answers
-///         with the optional type of its language.
+///         A lookup is a <c>TryGet</c>. Each language wrapper adds a
+///         <c>Lookup</c> above this type, and that <c>Lookup</c> answers with the
+///         optional type of its language.
 ///     </para>
 /// </remarks>
 /// <typeparam name="TKey">The type of the keys.</typeparam>
@@ -57,20 +52,17 @@ public abstract class StateMap<TKey, TState>
     /// <summary>The keys in this version of the map, in no particular order.</summary>
     public abstract IEnumerable<TKey> Keys { get; }
 
-    /// <summary>
-    ///     Each key with its state, in no sequence. This is one read of the map and
-    ///     not one lookup for each key.
-    /// </summary>
+    // This is one read of the map and not one lookup for each key. On the
+    // default tree each lookup is O(log n) of pointer reads from the root, and
+    // not one walk in the sequence of the storage. A measurement shows this: on
+    // one hundred thousand items, a total of one field with one lookup for each
+    // key cost more than a sort of the full collection.
+    /// <summary>Each key with its state, in no sequence.</summary>
     /// <remarks>
     ///     This is for code that reads the full collection, such as a total, an
-    ///     average, or a count of the items that agree with a predicate. An
-    ///     enumeration of <see cref="Keys" /> with a call of
-    ///     <see cref="TryGetState" /> for each key gives the same answer and costs one
-    ///     lookup for each item. On the default tree each lookup is <c>O(log n)</c>
-    ///     of pointer reads from the root, and not one walk in the sequence of the
-    ///     storage. A measurement shows this: on
-    ///     one hundred thousand items, a total of one field with one lookup for each
-    ///     key cost more than a sort of the full collection.
+    ///     average, or a count of the items that agree with a predicate. For
+    ///     performance, use this in place of <see cref="Keys" /> with a call of
+    ///     <see cref="TryGetState" /> for each key.
     /// </remarks>
     public abstract IEnumerable<KeyValuePair<TKey, TState>> Pairs { get; }
 

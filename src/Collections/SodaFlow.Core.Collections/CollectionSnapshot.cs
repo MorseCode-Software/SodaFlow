@@ -7,20 +7,22 @@ using JetBrains.Annotations;
 
 namespace SodaFlow.Collections;
 
+// The snapshot of a view is the same two maps behind a set of keys that the
+// view holds. Thus, a stage costs one small object for each change and copies
+// nothing.
 /// <summary>
 ///     A collection at one version: the identity map, which changes only at a
 ///     structural edit, and the state map. A view reads them through its own
 ///     scope.
 /// </summary>
 /// <remarks>
-///     The snapshot of the root is the full store. The snapshot of a view is the
-///     same two maps behind a set of keys that the view holds. Thus, a stage costs
-///     one small object for each change and copies nothing, and a key that the
-///     view does not hold is missing from it.
+///     The snapshot of the root is the full store. The snapshot of a view holds
+///     only the keys that the view holds. A key that the view does not hold is
+///     missing from it.
 ///     <see cref="Count" /> counts the view, <see cref="ContainsKey" /> answers
-///     for the view, and a lookup of a key out of the view finds nothing. For that
-///     cause there is no path from a view to the store below it. The scope is the
-///     snapshot, and it is not a wrapper that a caller can remove.
+///     for the view, and a lookup of a key out of the view finds nothing. There is
+///     no path from a view to the store below it. The scope is the snapshot, and
+///     it is not a wrapper that a caller can remove.
 /// </remarks>
 /// <typeparam name="TKey">The type of the keys.</typeparam>
 /// <typeparam name="TIdentity">The type of the immutable part of an item.</typeparam>
@@ -151,13 +153,13 @@ public sealed class CollectionSnapshot<TKey, TIdentity, TState>
     /// <param name="item">The item for that key, when this method returns true.</param>
     /// <returns><see langword="true" /> when the key is available.</returns>
     /// <remarks>
-    ///     This is a <c>TryGet</c> and not an optional value, because this assembly
-    ///     does not reference SodaFlow.Functional. Each language wrapper adds a
-    ///     <c>Lookup</c> above this method, and that <c>Lookup</c> answers with the
-    ///     optional type of its language.
+    ///     Each language wrapper adds a <c>Lookup</c> above this method, and that
+    ///     <c>Lookup</c> answers with the optional type of its language.
     /// </remarks>
     public bool TryGetItem(TKey key, [NotNullWhen(true)] out Item<TIdentity, TState>? item)
     {
+        // This is a TryGet and not an optional value, because this assembly does
+        // not reference SodaFlow.Functional.
         if (this.TryGetHalves(key: key, identity: out TIdentity? identity, state: out TState? state))
         {
             item = new Item<TIdentity, TState>(identity: identity, state: state);

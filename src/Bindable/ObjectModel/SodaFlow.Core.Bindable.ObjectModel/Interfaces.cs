@@ -27,10 +27,10 @@ public interface IBindable : IDisposable;
 ///     </para>
 ///     <para>
 ///         This interface is invariant in <typeparamref name="T" /> and not
-///         covariant. That is deliberate, and it lets <see cref="Cell" /> be part of
-///         the contract.
+///         covariant.
 ///     </para>
 /// </remarks>
+// The interface is invariant, because that lets Cell be part of the contract.
 [PublicAPI]
 // ReSharper disable once InheritdocConsiderUsage
 public interface IReadableBindableValue<T> : IBindable, INotifyPropertyChanged
@@ -63,20 +63,16 @@ public interface IReadableBindableValue<T> : IBindable, INotifyPropertyChanged
 ///     <para>
 ///         The rule about threads comes from that. You can construct a bindable on
 ///         any thread, but only the binding thread touches the property, because a
-///         binding engine calls from there. Thus, the cached value below it is a
-///         usual field, with no synchronization and no allocation for each change.
-///         A read or a write from a different thread removes that condition, and
-///         gives no warning. The result is a stale value, or an incomplete value
-///         when <typeparamref name="T" /> is a large struct.
+///         binding engine calls from there. A read or a write from a different
+///         thread gives no warning. The result is a stale value, or an incomplete
+///         value when <typeparamref name="T" /> is a large struct.
 ///     </para>
 ///     <para>
 ///         A write goes into the graph in a transaction, and SodaFlow runs one
 ///         transaction at a time across the process. Thus, a set waits until each
-///         open transaction closes.
-///         That wait is usually too small to measure, and it is the same guarantee
-///         that makes synchronization by hand unnecessary. But a transaction that
-///         runs for a long time on a background thread delays the setter, and with
-///         it the binding thread, for the full time that it runs.
+///         open transaction closes. A transaction that runs for a long time on a
+///         background thread delays the setter for the full time that it runs. It
+///         delays the binding thread also.
 ///     </para>
 ///     <para>
 ///         A throw from the graph does not leave the setter. A binding engine
@@ -132,8 +128,7 @@ public interface IOneWayBindableValue<T> : IReadableBindableValue<T>
 ///     This interface derives from <see cref="IReadableBindableValue{T}" /> and
 ///     <see cref="IWritableBindableValue{T}" />, and not from
 ///     <see cref="IOneWayBindableValue{T}" />. It declares <see cref="Value" />
-///     again, to select between the two declarations that it inherits. Without
-///     that, each access through this interface is ambiguous.
+///     again, to select between the two declarations that it inherits.
 /// </remarks>
 [PublicAPI]
 // ReSharper disable once InheritdocConsiderUsage

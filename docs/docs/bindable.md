@@ -100,10 +100,9 @@ Binding to `{Binding Count}` shows a type name instead. Commands are the excepti
 
 ## Two-way writes are optimistic
 
-The graph stays authoritative, but a setter that waited for a round trip would fight the
-user's caret. So the setter updates its cached value immediately — the binding engine reads
-back exactly what it wrote — and then pushes the value into the graph. Once the graph settles,
-a reconciliation pass samples the cell and corrects the cached value if the graph changed or
+The setter updates the bindable's value immediately, so the binding engine reads back exactly
+what it wrote, and then pushes the value into the graph, which stays authoritative. Once the
+graph settles, the bindable reads the cell again and corrects its value if the graph changed or
 rejected the write.
 
 The visible consequence is that an input mask which upper-cases text, or a validation rule
@@ -114,14 +113,9 @@ it. Setting a value the comparer considers unchanged does nothing at all.
 
 A rejected value is something the graph expresses by not accepting it; the refresh above shows
 the result. An exception thrown while the write propagates — a bug in a `Map` lambda, say — is
-different, and the setter does not hand it back to its caller. The caller is the binding engine,
-and binding engines catch what a setter throws. Avalonia turns it into a validation error, which
-the two-way refresh clears a moment later, or, for a property without data validation, discards
-it outright. Either way the bug disappears and the control is left showing a value the graph
-never took.
-
-So the setter posts the exception to the binding scheduler instead, which throws it on the UI
-thread with its original stack trace, outside the binding engine. On a dispatcher it reaches the
+different. The setter does not throw it to its caller, the binding engine. It posts the exception
+to the binding scheduler instead, which throws it on the UI thread with its original stack trace,
+outside the binding engine. On a dispatcher it reaches the
 application's unhandled-exception handler, which by default stops the application. A two-way
 value schedules its refresh first, so by then it already shows the cell's value again.
 
@@ -137,19 +131,19 @@ application's unhandled-exception handler, as if there were no handler.
 
 Only failed writes go to that handler. An exception from a `PropertyChanged` or
 `CanExecuteChanged` handler comes from code the library does not own, such as a converter or
-code-behind, and still goes to the application's unhandled-exception handler.
+code-behind, and goes to the application's unhandled-exception handler.
 
-Two cases still throw where they did. With `BindingScheduler.Immediate` the post runs at once, so a
-test that sets `Value` directly gets the exception from the setter, or, with a handler of failed
-writes, sees the handler run before the setter returns. A setter called from a handler that the
-scheduler is running differs: its post waits for the handler, so the exception comes out of the call
-that started the chain, as the part on the scheduler below describes, and a handler of failed writes
-runs at that point instead. And a setter called inside an open transaction, which happens when a
-nested message loop delivers the write from a callback, holds its write until that transaction ends
-and releases its lock. The write then runs in a transaction of its own, even if the open one failed
-for some other reason, and its exception comes out of the code that opened the transaction, together
-with that transaction's own exception if it had one. A command's `Execute` inside an open
-transaction waits the same way.
+In some cases, the exception reaches a caller. With `BindingScheduler.Immediate` the post runs at
+once, so a test that sets `Value` directly gets the exception from the setter, or, with a handler
+of failed writes, sees the handler run before the setter returns. A setter called from a handler
+that the scheduler is running differs: its post waits for the handler, so the exception comes out
+of the call that started the chain, as the part on the scheduler below describes, and a handler of
+failed writes runs at that point instead. And a setter called inside an open transaction, which
+happens when a nested message loop delivers the write from a callback, holds its write until that
+transaction ends and releases its lock. The write then runs in a transaction of its own, even if
+the open one failed for some other reason, and its exception comes out of the code that opened the
+transaction, together with that transaction's own exception if it had one. A command's `Execute`
+inside an open transaction waits the same way.
 
 If you write your own `IBindingScheduler`, let a posted action throw. A scheduler that catches it
 and carries on hides the bug again. Two more rules: run posts in the order they were made, and run
@@ -286,12 +280,11 @@ in an `AggregateException`. That is the same rule the binding scheduler follows.
 [Listener lifetimes](lifetimes.md) for why the subscription needs holding onto in the first place.
 
 A bindable follows its cell from the moment it is built until it is disposed, whether or not a
-view is showing it. Every change to the cell is delivered to the UI thread, so a bindable that
-nothing is bound to still costs a little UI-thread time at each change. That is what keeps every
-bindable at the same point as the ones on screen: a view that is shown again reads values that
-belong together, never a mix of older and newer ones. For most views the cost does not matter.
-When a view model holds thousands of bindables behind a view that is often closed while its data
-changes quickly, dispose those bindables when the view closes, and build new ones when it opens.
+view is showing it. Every change to the cell is delivered to the UI thread, so a view that is
+shown again reads values that belong together, never a mix of older and newer ones. For
+performance, when a view model holds many bindables behind a view that is often closed while its
+data changes quickly, dispose those bindables when the view closes, and build new ones when it
+opens.
 
 ## Testing, and injecting the scheduler
 
@@ -335,7 +328,5 @@ Avalonia head that binds to it.
 
 > [!NOTE]
 > The generated [API reference](../api/index.md) carries the full parameter contract for every
-> C# overload. It does not cover `SodaFlow.FSharp.Bindable.ObjectModel`: DocFX renders an F#
-> assembly in its compiled shape, which misleads more than it helps, so the F# packages are
-> deliberately absent from it. See [F# and the API reference](fsharp-api.md). The F# functions
-> are documented in their own source.
+> C# overload. It does not cover `SodaFlow.FSharp.Bindable.ObjectModel`; see [F# and the API
+> reference](fsharp-api.md). The F# functions are documented in their own source.

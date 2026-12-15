@@ -27,50 +27,17 @@ All libraries target `net472`, `net6.0`, `net8.0`, and `netstandard2.0`. The `ne
 NOTE: `SodaFlow.Functional` is only needed by the C# libraries, as it provides types that are built-in to F#.  Whereas C# uses `Maybe`, `Either`, and `Unit` from this package,
 the F# libraries simply use the built-in types `option`, discriminated unions, and `unit` respectively.
 
-## Building
-
-```
-dotnet build src/SodaFlow.slnx
-dotnet test  src/CSharp/SodaFlow.Tests/SodaFlow.Tests.csproj
-```
-
-A test project runs its tests on each framework it targets. To run them on one framework, name the
-project and the framework:
-
-```
-dotnet test --project src/CSharp/SodaFlow.Tests/SodaFlow.Tests.csproj -f net6.0
-```
-
-Give `-f` with a project and not with the solution. Not every test project targets every framework:
-the analyzer tests target .NET 10 only, so `dotnet test --solution src/SodaFlow.slnx -f net6.0` stops
-with a build error before any test runs.
-
-The full CI build — restore, build, test, test again with coverage, pack, inspect — lives in `build.cake` and
-runs locally with `dotnet tool restore && dotnet cake`. GitHub Actions runs the same targets; see
-`.github/workflows/build.yml`.
-
-A pull request that changes the loop analyzer is also timed against the analyzer on its base
-branch, on several runners at once, and fails if the analyzer got slower by the median of those
-runners; see `.github/workflows/analyzer-timing.yml`. To run the comparison on one machine locally,
-use `dotnet cake --target=Time-Analyzer --baseline=origin/main`. It takes several minutes, and its
-numbers are only meaningful on an otherwise idle machine. One machine can disagree with the median by
-a few points, so a local result close to the limit does not settle what CI will decide.
-
 ## Documentation
 
 The documentation is published at
-[morsecode-software.github.io/SodaFlow](https://morsecode-software.github.io/SodaFlow/),
-where it is browsable without building anything: the guides under **Docs**, and the
-generated **API Reference**.
-
-It is generated with DocFX from `docs/`. To build and serve it locally, follow
-[docs/README.md](docs/README.md): DocFX is a local tool of this repository, and the analyzer has to
-be built before the site.
+[morsecode-software.github.io/SodaFlow](https://morsecode-software.github.io/SodaFlow/): the
+guides under **Docs**, and the generated **API Reference**.
 
 ## Contributing
 
-To work on SodaFlow itself, read [CONTRIBUTING.md](CONTRIBUTING.md). It covers how parts of the
-libraries work inside, how they are tested, and how the packages are released.
+To work on SodaFlow itself, read [CONTRIBUTING.md](CONTRIBUTING.md). It covers how to build and
+test the repository, how parts of the libraries work inside, and how the packages are released. To
+build the documentation site, follow [docs/README.md](docs/README.md).
 
 ## License and attribution
 
@@ -84,8 +51,7 @@ commit history of that implementation, back to the original C# port in 2014.
 SodaFlow implements Sodium's **denotational semantics** unchanged. The formal
 specification and its executable Haskell reference are vendored under
 `denotational/` (Copyright (c) 2015 Stephen Blackheath, separately licensed —
-see `denotational/LICENSE`), and `DenotationalSemanticsTests` asserts
-conformance with a matching set of tests in C# and in F#.
+see `denotational/LICENSE`).
 
 Sodium is Copyright (c) 2012-2015 Stephen Blackheath and Anthony Jones. The
 BSD 3-Clause license covering it applies to SodaFlow as well, and the LICENSE

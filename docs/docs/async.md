@@ -120,12 +120,11 @@ wrapped, so a handler can tell the two apart. If the item has an `Execute` task,
 with the same exception. A custom strategy that throws in `OnCompleted` or `OnCanceled`, or that
 returns a list of items to start that the pipeline refuses, stops the delivery in the same way. The
 report then says that the strategy failed, and its `InnerException` is the strategy's exception.
-When that happens in `OnCompleted` or after it, the item's `Execute` task fails with the report,
-because the pipeline cannot deliver the outcome: a throw leaves no decision about it, and a refused
-list stops the transaction that carries the decision. If the operation failed, the report carries
-its exception as `UndeliveredError`. An item that a cancellation ended still has its task canceled.
-If a listener on `errors` throws on that report as well, the pipeline still carries on, and both
-exceptions go to `handleException` together in an `AggregateException`.
+When that happens in `OnCompleted` or after it, the item's `Execute` task fails with the report. If
+the operation failed, the report carries its exception as `UndeliveredError`. An item that a
+cancellation ended still has its task canceled. If a listener on `errors` throws on that report as
+well, the pipeline still carries on, and both exceptions go to `handleException` together in an
+`AggregateException`.
 
 `handleException` is for exceptions that have no caller to go to and that `errors` cannot take:
 the case above, the rarer one where ending the item fails too, and a bug in the pipeline itself.
@@ -151,10 +150,8 @@ transaction](#building-a-result-in-the-transaction).
 ## Work with no result
 
 Some work in response to a firing produces nothing for the graph: saving a document, sending a
-message, writing a log. Starting that work from a `Listen` handler goes wrong in two ways. The
-handler runs inside the transaction, so the work before the task's first `await` runs while the
-transaction holds its lock. And the task that the handler starts belongs to nobody, so a failure in
-it goes unobserved.
+message, writing a log. Do not start that work from a `Listen` handler: the handler runs inside
+the transaction, under its lock, and nothing observes a failure of the task that it starts.
 
 `ListenAsync` is `MapAsync` with no results. It takes the same strategies and the same cancellation
 arguments, but it needs no sinks, and it returns an `AsyncListenStatus<TInput>`. The handler gets the input
@@ -262,30 +259,26 @@ failure, so build the state from immutable types: a record, a tuple, an immutabl
 
 **`OnCompleted` gets one item.** It takes the `AsyncQueuedItem` that ended, an `AsyncCompletion`
 saying which of the two ends it was, and the queue; it returns
-`new AsyncStrategyResult<TInput, TState>(state, publish: bool, next: ...)`. One item and not a
-list, because a
-stream carries one value per transaction and the queue edit for that end happens in the same
-transaction as its send — so a graph that reads `Items` and `results` together never sees two
-instants where the pipeline made one. `publish: false` means nobody wants this result; the pipeline
-sends nothing and builds nothing, which is how `SwitchLatest` drops a run that a newer send
-replaced.
+`new AsyncStrategyResult<TInput, TState>(state, publish: bool, next: ...)`. The queue edit for that
+end happens in the same transaction as its send, so a graph that reads `Items` and `results`
+together sees both change at one instant. `publish: false` means nobody wants this result; the
+pipeline sends nothing and builds nothing, which is how `SwitchLatest` drops a run that a newer
+send replaced.
 
 If you want a result per batch of inputs, say so in the types: one `MapAsync` from `TInput` to a
 list, and a second from that list to a list of results. `MapAsync` is `TInput -> TResult` and does
 not model two results at one instant.
 
 **`OnCanceled` gets a list, and makes no publish decision.** `cancelAll` and `cancelMatching` can
-end several queued items and a running one at the same instant, and a canceled item sends nothing to
-`results` or `errors` — so they arrive as one call and one `Items` edit, rather than a sequence of
-decisions each of which still sees the others. There is nothing to publish, so the return type
+end several queued items and a running one at the same instant, and those items arrive in one call,
+with one `Items` edit. A canceled item sends nothing to `results` or `errors`, so the return type
 has no publish decision: an `AsyncStrategyStep<TInput, TState>`, the same as `Admit` returns, with
 `AsyncToStart<TInput>.None` when nothing starts. This is where a queueing strategy starts the next
 item after a cancellation frees its slot, and where a strategy that holds its current run in its
 state returns a state without it.
 
 `AsyncCompletion` says only that the operation returned or that it threw (with the exception), never
-the result itself. That is what lets the pipeline build a result only for an item it is going to
-publish; see below. If you want to decide what to publish by looking at a value, filter the
+the result itself. If you want to decide what to publish by looking at a value, filter the
 `results` stream downstream instead.
 
 Every hook is also handed the pipeline's queue: every item it tracks, `Queued` or `Running`,
@@ -314,14 +307,7 @@ start of the transaction. It does not change while your callback runs, and an it
 promotes still reads as `Queued` in it — but an edit made **earlier in the same transaction** is
 already there. That matters when the graph feeds results back into inputs: publishing a result can
 fire the input stream inside the transaction that completed the previous item, so `OnCompleted`
-and `Admit` run one after the other in a single transaction. Each sees what the other did, which
-is what stops a queueing strategy from stalling because both believed an item was still running.
-
-`Queue` and `QueuePerGroup` are written this way: neither keeps a queue in its own state, because
-the pipeline already has one in the right order. `Queue` starts an item when nothing is `Running`
-and, when items end, starts the first item still `Queued` — but only if nothing is `Running`,
-since a cancellation can end queued items while another is still going. `QueuePerGroup` does the
-same test per group, once for each group an end leaves free.
+and `Admit` run one after the other in a single transaction. Each sees what the other did.
 
 A strategy can hear about the same end more than once. When a listener throws while the pipeline
 delivers an outcome, the transaction that called `OnCompleted` or `OnCanceled` fails, and the
@@ -571,14 +557,12 @@ the pipeline cancels it, the other items are still canceled, and the exception g
 
 Taking effect has two steps. At the commit, before a transaction on any other thread can run, the
 pipeline records the cancellation. From then on a queued item does not start, and a running item
-does not publish, even when its operation has already returned and its result is only waiting for
-the lock to be delivered. The tokens themselves are canceled a moment later, once the transaction
-has released the lock. That is what makes cancellation safe to react to. A callback registered on
-the token runs on the thread that cancels it, and so does the code after an `await` that such a
-callback completes, such as the cleanup in a `catch (OperationCanceledException)`. All of it runs
-with no transaction open, so it can send, start a transaction, or wait on another thread that needs
-one. The cost is small: an operation that polls its token sees the cancellation just after the
-commit rather than at it.
+does not publish, even when its operation has already returned. The tokens themselves are canceled
+a moment later, once the transaction has released the lock. A callback registered on the token runs
+on the thread that cancels it, and so does the code after an `await` that such a callback
+completes, such as the cleanup in a `catch (OperationCanceledException)`. All of it runs with no
+transaction open, so it can send, start a transaction, or wait on another thread that needs one. An
+operation that polls its token sees the cancellation just after the commit, not at it.
 
 A cancellation is a request, and every item ends on its own terms. Only entry into the queue is
 synchronous with your input: an item enters `Items` in the same transaction as the value that
@@ -590,10 +574,10 @@ queue as it was, and the change after it.
 
 The returned status is itself reactive, which makes progress reporting straightforward: `IsRunning`
 is a `Cell<bool>`, and `Items` is a `Cell<AsyncItemsSnapshot<TInput>>` describing what is queued and
-running. A snapshot is an `IReadOnlyList<AsyncItem<TInput>>` wherever you need one, and a `foreach`
-over the snapshot type itself allocates nothing. Bind them directly to your UI. Disposing the status
-tears the pipeline down and unlinks it from the source stream, so a later send of the source does no
-work in the pipeline and leaves `Items` and `IsRunning` as they are. With `cancelOnDispose`,
+running. A snapshot is an `IReadOnlyList<AsyncItem<TInput>>` wherever you need one; for
+performance, `foreach` over the snapshot type itself. Bind them directly to your UI. Disposing the
+status stops the pipeline, so a later send of the source starts nothing and leaves `Items` and
+`IsRunning` as they are. With `cancelOnDispose`,
 disposing also cancels what is in flight even when you dispose inside a transaction, and even if
 that transaction then fails: a disposal is not undone. Disposing from a listener callback is fine
 too; the cancel then happens straight after the transaction, before any other thread gets a turn, so
@@ -670,31 +654,25 @@ inner work it started. If you need that, cancel the inner pipeline through its o
 
 An operation is an `async` method, so it can await the task — and it does not have to worry about
 transactions. An operation starts only after the transaction that started it has finished and
-released its lock, on the same thread, so even the code before its first `await` runs with no
-transaction open, and a call to `Execute` there sends its value at once. The exception is a deep
-chain of such calls. Each one starts the next operation a level deeper on the same thread, and after
-32 levels the pipeline admits the value on the thread pool instead, so the inner operation starts on
-a pool thread and the chain goes on at any depth. An operation that calls `Execute` with no end
-therefore never stops on its own: it moves to the pool every 32 levels. `Execute` still accepts a
-caller that has a transaction open: it defers the value to a transaction of its own, and the
-pipeline admits it once the caller's transaction ends. The same holds at the other end: when a
-cancellation completes an `await` in the operation, the code after it also runs with no
-transaction open (see [Cancellation and status](#cancellation-and-status)).
+released its lock, so even the code before its first `await` runs with no transaction open, and a
+call to `Execute` there sends its value at once. `Execute` still accepts a caller that has a
+transaction open: it defers the value to a transaction of its own, and the pipeline admits it once
+the caller's transaction ends. The same holds at the other end: when a cancellation completes an
+`await` in the operation, the code after it also runs with no transaction open (see [Cancellation
+and status](#cancellation-and-status)).
 
-That ordering matters for any synchronous work at the start of an operation. If it ran inside the
-transaction, it would hold the lock that every thread needs to start a transaction, so slow work
-there would stall all of them, and waiting there on another thread that needs a transaction would
-deadlock. It runs after the lock is released, so neither can happen.
+Synchronous work before the first `await` therefore runs outside the lock, so it can be slow
+without blocking transactions.
 
 **An operation can start on a different thread from the send.** Which transaction starts an item
 depends on the strategy. An item that starts as soon as it is admitted, as every item does under
-`Parallel` and `SwitchLatest` and the first one does under `Queue`, starts on the thread that sent
-its value. An item that the strategy holds back, as `Queue`, `QueuePerGroup`, or a custom strategy
-does with the items behind a running one, starts when an earlier item ends, on the thread that ended
-it. That is usually a thread-pool thread, because the pipeline does not return to the caller's
-context after an operation. So an operation sees the caller's `SynchronizationContext` only when it
-started on the sending thread: code that needs the UI thread would work for the first queued item
-and fail for the ones after it.
+`Parallel` and `SwitchLatest` and the first one does under `Queue`, normally starts on the thread
+that sent its value. An item that the strategy holds back, as `Queue`, `QueuePerGroup`, or a
+custom strategy does with the items behind a running one, starts when an earlier item ends, on the
+thread that ended it. That is usually a thread-pool thread, because the pipeline does not return
+to the caller's context after an operation. So an operation sees the caller's
+`SynchronizationContext` only when it started on the sending thread: code that needs the UI thread
+would work for the first queued item and fail for the ones after it.
 
 Don't rely on a captured context in an operation. If the work needs a particular thread, the
 operation moves it there itself, with a scheduler or a dispatcher it was given. Most often the
@@ -720,7 +698,7 @@ the outcome, or when the strategy fails while it decides on the outcome; it carr
 published the outcome, and its `Report` is that same `MapAsyncDeliveryException`; and it is canceled
 when a cancellation stops the value, when the strategy refuses it, when the strategy declines to
 publish the outcome, or when the pipeline was already disposed.
-Declining to publish means nobody wants the result any more, which is a cancellation that arrived
+Declining to publish means nobody wants the result anymore, which is a cancellation that arrived
 late, so the task treats it as one.
 
 One thing can leave it pending, and it is outside the position `Execute` is for: a custom strategy
@@ -728,13 +706,11 @@ that parks a value in the queue forever without cancelling it. Nothing ends such
 completes its task. The documented way to refuse a value — cancel it in `Admit` and do not promote
 it — does complete the task, as a cancellation, and every built-in strategy completes it.
 
-A failing transaction is handled rather than excluded. When a transaction is open, `Execute`
-defers the value into that transaction's post queue, and a transaction that fails discards the
-queue, so the value never arrives. It makes no difference how it fails: a throw from the
-transaction's body and a throw while it propagates end the same way. `Execute` registers a
-cancellation for exactly that case, so the task ends as canceled. The same holds one level down:
-if you call `Execute` from a posted action and that action's own transaction fails, the value is
-not admitted and the task is canceled.
+A failing transaction is handled rather than excluded. If the caller's transaction fails, the value
+is not admitted, and the task ends as canceled. It makes no difference how it fails: a throw from
+the transaction's body and a throw while it propagates end the same way. The same holds one level
+down: if you call `Execute` from a posted action and that action's own transaction fails, the
+value is not admitted and the task is canceled.
 
 There is a second overload taking a `Cell<TInput>`, for when the value to run is whatever the cell
 holds at that moment — again, from inside an operation:

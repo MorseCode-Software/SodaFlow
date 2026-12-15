@@ -20,17 +20,8 @@ public abstract class AsyncConcurrencyStrategy<TState>
 ///     SwitchLatest use only the schedule and do not read the <c>TInput</c> of the
 ///     call, thus their input type is <see cref="Unit" />.
 ///     QueuePerGroup reads the input to find its group, thus its input type is the
-///     <c>TInput</c> of the call. The schedule of each one is in one shared
-///     position, the internal <c>AsyncConcurrencyStrategyFactory</c> in
-///     SodaFlow.Core.Async. That factory is generic over the type of a value that
-///     a strategy does not use, because Core has no dependency on
-///     SodaFlow.Functional and thus no type of its own for it. The static methods
-///     below give <see cref="Unit" /> as that type argument and return the result.
-///     Thus, a consumer of this C# wrapper gets a version with the
-///     <see cref="Unit" /> type, which this wrapper also uses for <c>cancelAll</c>
-///     and for other values.
+///     <c>TInput</c> of the call.
 ///     <para>
-///         As a base class, this class has no relation to that shared factory.
 ///         This class and <see cref="AsyncConcurrencyStrategy{TState}" /> are
 ///         short versions of
 ///         <see cref="AsyncConcurrencyStrategy{TInput,TState}" /> in
@@ -43,6 +34,11 @@ public abstract class AsyncConcurrencyStrategy<TState>
 ///     </para>
 /// </summary>
 [PublicAPI]
+// The schedule of each strategy in the library is in one shared position, the internal
+// AsyncConcurrencyStrategyFactory in SodaFlow.Core.Async. That factory is generic over the type of
+// a value that a strategy does not use, because Core has no dependency on SodaFlow.Functional. The
+// static methods below give Unit as that type argument. As a base class, this class has no
+// relation to that shared factory.
 // ReSharper disable once InheritdocConsiderUsage
 public abstract class AsyncConcurrencyStrategy
     : AsyncConcurrencyStrategy<Unit, Unit>
@@ -83,11 +79,11 @@ public abstract class AsyncConcurrencyStrategy
     public static AsyncConcurrencyStrategyBase<Unit> SwitchLatest() => SwitchLatestInstance;
 
     /// <summary>
-    ///     This type is here only to let <see cref="QueuePerGroup{TInput}" /> infer
-    ///     <typeparamref name="TInput" />, and to let <see cref="Create{TGroup}" />
-    ///     infer <c>TGroup</c>. Without it, C# cannot infer two type parameters from
-    ///     two different calls.
+    ///     This type lets <see cref="QueuePerGroup{TInput}" /> infer
+    ///     <typeparamref name="TInput" />, and lets <see cref="Create{TGroup}" />
+    ///     infer <c>TGroup</c>.
     /// </summary>
+    // Without this type, C# cannot infer two type parameters from two different calls.
     [PublicAPI]
     public sealed class QueuePerGroupHelper<TInput>
     {

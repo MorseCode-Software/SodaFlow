@@ -156,10 +156,9 @@ survives. See [Asynchronous work](async.md).
 
 ## Keep a large list on screen
 
-A cell holding a list rebuilds the whole list on every edit, which is right for a search result —
-one answer that changes as a whole — and wrong for a hundred thousand accounts behind a page of
-six. A `ReactiveCollection` is the other shape: one stage per question, each keeping itself
-current rather than being rebuilt.
+A cell holding a list suits a value that changes as a whole, such as a search result. For
+performance, keep a large keyed list, such as every account behind a page of a few rows, in a
+`ReactiveCollection` instead: one stage per question, each keeping itself current as edits arrive.
 
 ```csharp
 ReactiveCollection<int, AccountIdentity, AccountState> accounts =
@@ -192,18 +191,18 @@ outlive the item it is bound to — the key leaves the view, the cell stops havi
 add under the same key later gives it one again — so the empty case is a state the row has to
 render rather than an error.
 
-Two things decide whether this pays. An item is two halves — an identity that cannot change and a
+Two things shape the chain. An item is two halves — an identity that cannot change and a
 state that can — so a sort over the identity can never be disturbed by an edit to the state,
 which is why the example sorts on `identity.Number`. And `Map` ends the chain rather than
 continuing it: what comes back is objects, which have no identity or state left for a further
 `Filter` or `SortBy` to work on.
 
-Each criteria is a cell where it needs to move — `Filter` takes a criteria cell, `SortBy` an
-order cell, `Slice` an offset cell — so turning the page or clicking a header re-files the stage
-already there instead of building a second chain to choose between.
+Each criterion is a cell where it needs to move — `Filter` takes a criteria cell, `SortBy` an
+order cell, `Slice` an offset cell — so turning the page or clicking a header sends to a cell, and
+the chain stays the same.
 
-See [Reactive collections](collections.md) for what each stage costs, and the
-[Accounts sample](samples.md) for this chain with a UI on it.
+See [Reactive collections](collections.md) for each stage, and the [Accounts sample](samples.md)
+for this chain with a UI on it.
 
 ## Longer worked examples
 

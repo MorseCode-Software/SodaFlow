@@ -5,10 +5,9 @@ using JetBrains.Annotations;
 
 namespace SodaFlow.Collections;
 
-/// <summary>
-///     The position of the default limit of a projection. Thus, the two language
-///     surfaces name one value.
-/// </summary>
+// This class holds the default here, thus the two language surfaces name one
+// value.
+/// <summary>The position of the default limit of a projection.</summary>
 [PublicAPI]
 public static class MappedItems
 {
@@ -24,6 +23,9 @@ public static class MappedItems
     public const int DefaultRetainedBeyondTheView = 512;
 }
 
+// This is a class, as the status of MapAsync is. A copy of it is the same
+// projection and not a second handle to dispose, and no default value exists
+// whose disposal throws.
 /// <summary>
 ///     The result of a projection across a collection: the projected objects, and
 ///     the path to release them.
@@ -39,11 +41,6 @@ public static class MappedItems
 ///     <para>
 ///         Bind to <see cref="Items" />, and put this object with the other
 ///         resources of the caller.
-///     </para>
-///     <para>
-///         This is a class, as the status of <c>MapAsync</c> is. A copy of it is
-///         the same projection and not a second handle to dispose, and no default
-///         value exists whose disposal throws.
 ///     </para>
 /// </remarks>
 /// <typeparam name="TResult">What each key is projected to.</typeparam>
@@ -68,8 +65,8 @@ public sealed class MappedItems<TResult> : IDisposable
     ///     it built and did not remove. This code calls the eviction callback for each
     ///     one, also after a callback throws. Thus, a projection that builds objects
     ///     with resources releases all of them in one position, at each time of their
-    ///     departure. The callbacks run after the transaction of the call releases
-    ///     the lock, as the callbacks of an eviction do. Where no transaction was
+    ///     departure. The callbacks run after the transaction of the call ends, as
+    ///     the callbacks of an eviction do. Where no transaction was
     ///     open, that is before this call returns. An exception from a callback then
     ///     comes out of this call, after the last callback. Two or more come out in
     ///     an <see cref="AggregateException" />.

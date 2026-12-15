@@ -5,17 +5,19 @@ using SodaFlow.Functional;
 
 namespace SodaFlow.Time;
 
+// Alarms get to the graph through a Transaction.OnStart handler that the constructor installs.
+// When a transaction starts, the handler reads the current time, runs each timer that is due,
+// and sends the alarms.
 /// <summary>
 ///     A timer system built on an <see cref="ITimerSystemImplementation{T}" />,
 ///     which supplies the clock and the wait mechanism. This class gives the FRP.
 /// </summary>
 /// <typeparam name="T">The type used to express a point in time.</typeparam>
 /// <remarks>
-///     Alarms get to the graph through a <c>Transaction.OnStart</c> handler
-///     installed by the constructor. When a transaction starts, the handler reads
-///     the current time, runs any timer that has come due, and sends the alarms.
-///     The handler sends events that became due at the same time delivered
-///     together, and events at different times in different transactions.
+///     Alarms get to the graph when a transaction starts. At that time, the timer
+///     system reads the current time and sends each alarm that is due. It sends
+///     the alarms that became due at the same time together, and alarms at
+///     different times in different transactions.
 ///     Use <see cref="SystemClockTimerSystem" /> or
 ///     <see cref="SecondsTimerSystem" /> unless a different clock is
 ///     necessary, and then derive from
@@ -44,10 +46,10 @@ public class TimerSystem<T> : ITimerSystem<T>
     ///     is null.
     /// </exception>
     /// <remarks>
-    ///     Construction starts the implementation and installs a transaction handler.
-    ///     The handler runs at the start of each transaction in the process until
-    ///     <see cref="Dispose" /> removes it. Thus, make one timer system for the
-    ///     process, or dispose each one when its work is complete.
+    ///     Construction starts the implementation. The timer system then operates at
+    ///     the start of each transaction in the process until <see cref="Dispose" />.
+    ///     Thus, make one timer system for the process, or dispose each one when its
+    ///     work is complete.
     /// </remarks>
     public TimerSystem(ITimerSystemImplementation<T> implementation, Action<Exception> handleException)
     {
@@ -65,17 +67,18 @@ public class TimerSystem<T> : ITimerSystem<T>
     public Behavior<T> Time => this.timerSystem.Time;
 
     /// <summary>
-    ///     Removes the transaction handler, and stops the implementation. After
-    ///     this, <see cref="Time" /> does not move, and no alarm fires.
+    ///     Stops the timer system and its implementation. After this,
+    ///     <see cref="Time" /> does not move, and no alarm fires.
     /// </summary>
     /// <remarks>
     ///     This drops an event that is due and not sent. A second call does nothing.
-    ///     A call from the listener of an alarm is safe, because the implementation
-    ///     does not wait for its own thread.
+    ///     A call from the listener of an alarm is safe.
     /// </remarks>
     // ReSharper disable once InheritdocConsiderUsage
     public void Dispose()
     {
+        // This removes the transaction handler. A call from the listener of an alarm is safe,
+        // because the implementation does not wait for its own thread.
         this.timerSystem.Dispose();
         GC.SuppressFinalize(this);
     }

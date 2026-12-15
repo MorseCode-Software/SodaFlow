@@ -23,21 +23,25 @@ dotnet run -c Release --project src/CSharp/SodaFlow.Benchmarks -- --filter '*Bin
 The project targets `net472` and `net10.0`, and each benchmark class declares a job on each runtime, so one run reports
 both.
 
-## The reactive collections page
+## Reactive collections, OrElseStreams, and MergeStreams
 
-The tables on the [Reactive collections](../../../docs/docs/collections.md) page come from these classes. Each one
-measures a `ReactiveCollection` against the shapes people reach for instead.
+These classes measure a `ReactiveCollection` against the shapes people reach for instead, and `OrElseStreams` and
+`MergeStreams` against the switch idioms they replace. Their results are in the subsections below the table. The
+[Reactive collections](../../../docs/docs/collections.md) and [Switch and dynamic graphs](../../../docs/docs/switch.md)
+pages give only the advice that follows from them, and the reasons behind that advice are in
+[CONTRIBUTING.md](../../../CONTRIBUTING.md#reactive-collections).
 
 | Class | What it measures |
 | --- | --- |
-| `KeyedCollectionEditBenchmarks` | One edit to a key nothing is watching, with twenty rows bound, against a cell sink per mutable value per object and against the same cells fed from one shared edit stream. This is the claim that per-item observation does not follow the size of the collection. Its figures on the page are from before the index from key to cell, when each of the twenty bound rows still tested every change, and they have not been taken again. |
+| `KeyedCollectionEditBenchmarks` | One edit to a key nothing is watching, with twenty rows bound, against a cell sink per mutable value per object and against the same cells fed from one shared edit stream. This is the claim that per-item observation does not follow the size of the collection. Its figures under [Edits and builds](#edits-and-builds) are from before the index from key to cell, when each of the twenty bound rows still tested every change, and they have not been taken again. |
 | `KeyedCollectionBuildBenchmarks` | What each of those shapes costs to stand up. |
+| `KeyedCollectionObservationBenchmarks` | What a per-item observer costs, which changes with what it is bound to: the collection, a view, or the membership of a view, and `IdentityCell` through a state edit. |
 | `KeyedCollectionViewBenchmarks` | The view chain, `Filter`, `SortBy`, and `Take`, against re-deriving the same view from a cell that holds the whole collection. |
 | `KeyedCollectionPagingBenchmarks` | Turning the page of a `Slice`, and editing within one, against re-deriving those with `OrderByDescending`, `Skip`, and `Take`. |
 | `KeyedCollectionAggregateBenchmarks` | A total over the whole collection folded from the change stream, against one read again from the store. |
-| `PerKeyEditBenchmarks` | One edit of one key in ten thousand items, against the number of per-key cells on the collection or on a view: a hundred, a thousand, or ten thousand. The opening of the page quotes it. Before each collection kept an index from key to cell, each bound row filtered every change, and the same edit took 7.2 µs, 61 µs, and 0.75 to 0.79 ms. |
+| `PerKeyEditBenchmarks` | One edit of one key in ten thousand items, against the number of per-key cells on the collection or on a view: a hundred, a thousand, or ten thousand. Its figures are in the 3.0.0 notes of SodaFlow.Collections.Core below. Before each collection kept an index from key to cell, each bound row filtered every change, and the same edit took 7.2 µs, 61 µs, and 0.75 to 0.79 ms. |
 | `KeyedCollectionScaleBenchmarks` | One question, what a selective filter costs per edit, up to a million items. |
-| `MergeStreamsBenchmarks` | `OrElseStreams` and `MergeStreams` against their idioms, the switch of an `OrElse` and the switch of a `Merge` with a concatenation, over the rows' streams: the build, a row that leaves or comes, a row that moves, and a firing, at ten, a hundred, and a thousand rows. The figures for `docs/docs/switch.md` come from one BenchmarkDotNet run on .NET 10: each arm's allocation minus that of the arm `None`, a listener of the list of rows alone. Measure a move apart, with a listener of the list in both arms: `None` allocates more for a change than `OrElseStreams` does, and the difference reads about -104 bytes. The idioms' figures depend on the runtime settings: at a thousand rows, a row that leaves or comes reads 294 KB for the switch of an `OrElse` with the defaults, and 372 to 377 KB with TieredPGO and concurrent collection off. |
+| `MergeStreamsBenchmarks` | `OrElseStreams` and `MergeStreams` against their idioms, the switch of an `OrElse` and the switch of a `Merge` with a concatenation, over the rows' streams: the build, a row that leaves or comes, a row that moves, and a firing, at ten, a hundred, and a thousand rows. The figures under [OrElseStreams and MergeStreams](#orelsestreams-and-mergestreams) come from one BenchmarkDotNet run on .NET 10: each arm's allocation minus that of the arm `None`, a listener of the list of rows alone. Measure a move apart, with a listener of the list in both arms: `None` allocates more for a change than `OrElseStreams` does, and the difference reads about -104 bytes. The idioms' figures depend on the runtime settings: at a thousand rows, a row that leaves or comes reads 294 KB for the switch of an `OrElse` with the defaults, and 372 to 377 KB with TieredPGO and concurrent collection off. |
 | `SeveralMergesBenchmarks` | A change of one list under one or four `OrElseStreams` or `MergeStreams`, at ten and a thousand rows. A merge must be able to undo its link if another link later in the same transaction throws. Compare one merge with four to see whether several merges in one transaction cost more per merge than one does. |
 
 Run them all with:
@@ -46,12 +50,107 @@ Run them all with:
 dotnet run -c Release --project src/CSharp/SodaFlow.Benchmarks -- --filter '*KeyedCollection*'
 ```
 
+### Edits and builds
+
+`KeyedCollectionEditBenchmarks` and `KeyedCollectionBuildBenchmarks` test the claim that the cost of an edit follows
+neither the size of the collection nor the number of rows that watch other keys. They measure it against the two shapes
+people reach for instead: a cell sink per mutable value per object, and the same cells fed from one shared edit stream.
+
+Sinks per field win on the time that one edit takes, and the benchmark says so. What they cost is everything the build
+benchmark shows: `items × fields` graph nodes whether or not anything reads them. They also cannot be fed from a stream
+(see [Why a collection, and why it is declared
+whole](../../../CONTRIBUTING.md#why-a-collection-and-why-it-is-declared-whole) in CONTRIBUTING.md), so read that column
+as the floor a collection would hit if none of its data were computed, rather than as the alternative being chosen
+against. The real alternative is the next column: the same cells wired to a stream of edits so that they compose, where
+every edit in the collection evaluates one filter per item.
+
+The figures are machine-specific and will drift; their shape is the point. One edit to a key nothing is watching, with
+twenty rows bound, on .NET 10 on one developer machine. The collection's figures are from before the index from key to
+cell, so they overstate what an edit costs now:
+
+| Items | Sinks per field | Cells per field from a stream | Reactive collection |
+| --- | --- | --- | --- |
+| 1,000 | 0.70 µs | 108 µs | 5.9 µs |
+| 10,000 | 0.71 µs | 3,010 µs | 6.3 µs |
+
+Ten times the items costs the stream-fed cells twenty-eight times the work and the collection seven percent. Sinks per
+field are flat too, and faster, but they are the shape that cannot be fed from a stream.
+
+Standing the same collections up, on the same machine:
+
+| Items | Sinks per field | Cells per field from a stream | Reactive collection |
+| --- | --- | --- | --- |
+| 1,000 | 4.6 ms, 3.8 MB | 15.3 ms, 5.5 MB | 0.44 ms, 0.55 MB |
+| 10,000 | 115 ms, 36.9 MB | 217 ms, 54.4 MB | 7.3 ms, 4.5 MB |
+
+A cell per mutable value is `items × fields` graph nodes, and at ten thousand items that is 115 ms and 37 MB spent
+before anything is on screen. The collection is sixteen times less of the first and eight times less of the second,
+because the only per-item graph nodes it builds are the twenty that a view asked for.
+
+### Observing through a view
+
+In `KeyedCollectionObservationBenchmarks`, observing through a view measures the same as observing the collection
+directly: at twenty observers and ten thousand items, 14.1 µs through a view against 14.2 µs without one. Holding
+twenty identity cells through a state edit measures the same as holding none, because a state edit never wakes an
+`IdentityCell`. An edit of many keys in one transaction measures close to the same through a view as on the
+collection; `ViewChangeProjectionBenchmarks`, in the 3.0.0 notes of SodaFlow.Collections.Core below, has the figures.
+[Observing through a view](../../../CONTRIBUTING.md#observing-through-a-view) in CONTRIBUTING.md says how a view is
+built so that this holds.
+
+### The view chain
+
+`KeyedCollectionViewBenchmarks` keeps "the top twenty unfrozen items by score" current, against deriving it again from
+a cell that holds the whole collection with `Where`, `OrderByDescending`, and `Take`:
+
+| Operation | Items | Re-derived | Chained | Chained, identity only |
+| --- | --- | --- | --- | --- |
+| Edit one item | 1,000 | 68 µs | 11.5 µs | 10.1 µs |
+| Edit one item | 10,000 | 725 µs | 12.9 µs | 10.4 µs |
+| Add and remove an item | 1,000 | 136 µs | 28 µs | |
+| Add and remove an item | 10,000 | 1,428 µs | 30 µs | |
+| Change the threshold | 1,000 | 68 µs | 666 µs | 627 µs |
+| Change the threshold | 10,000 | 718 µs | 11,069 µs | 10,308 µs |
+
+Read the three operations separately, because they do not agree.
+
+An edit is what the chain is for, and it is flat: eleven microseconds at a thousand items and thirteen at ten thousand,
+against a re-derivation that grows with the collection. At ten thousand, that is fifty-six times. Part of that is a
+stage knowing it has nothing to do: a state edit can never move a key in the root's own order, the order of arrival, so
+a stage directly on a collection does not re-file the key at all. `SortByIdentity` and `FilterByIdentity` say the same
+thing about a sort or a filter of the user's own. The last column is a chain of both.
+
+`FilterByIdentity` settles membership but keeps the order of its upstream, so under a sort that reads the state, a state
+edit still moves keys within it, and it re-files them as any stage would. Only under an order that reads no state does
+it skip that. The two are not equal contributors. Of the last column at ten thousand items, `SortByIdentity` accounts
+for almost all of it, 12.9 µs to 10.9 µs and every byte of the allocation, because what it skips is re-filing, which
+copies tree paths. `FilterByIdentity` barely registers there. Where it counts is a key the view does not hold, which
+[Reading the scale benchmark](#reading-the-scale-benchmark) measures.
+
+Adding and removing is flat too, twenty-eight microseconds and thirty, which is fifty times faster than deriving again
+at ten thousand items.
+
+Changing the threshold loses, by ten times at a thousand items and fifteen at ten thousand. Measured separately, a
+filter that rebuilds at a new predicate cost about sixteen times as much as deriving the same view again with LINQ, at
+ten thousand items. [A change of order or criteria](../../../CONTRIBUTING.md#a-change-of-order-or-criteria) in
+CONTRIBUTING.md gives the reason. The Reactive collections page gives only the advice: debounce a predicate that a
+keystroke drives, and derive with a `Lift` when the predicate changes about as often as the data, for performance.
+
+The offset of a slice is a criteria too, and it goes the other way by three orders of magnitude; see
+[Paging](#paging).
+
 ### Reading the scale benchmark
 
 `KeyedCollectionScaleBenchmarks` compares a filter over the state with `FilterByIdentity`, for a key the view does not
-hold. Most of what an edit costs is spent before any stage is consulted, so a saving inside one stage disappears into
-it. The benchmark therefore has a third arm with no view stages at all, the floor, and the page reports the cost of the
-chain as each arm minus that floor.
+hold. An update for such a key costs the ordinary filter a membership test and a predicate test to conclude that there
+is nothing to do, and the identity filter settles it with one failed index lookup. Most of what an edit costs is spent
+before any stage is consulted, so a saving inside one stage disappears into it. The benchmark therefore has a third arm
+with no view stages at all, the floor, and the table below gives the cost of the chain as each arm minus that floor:
+
+| Items | Floor, no chain | Excluded, state | Excluded, identity | Chain cost, state | Chain cost, identity |
+| --- | --- | --- | --- | --- | --- |
+| 10,000 | 2.79 µs | 6.46 µs | 6.22 µs | 3.67 µs | 3.44 µs |
+| 100,000 | 3.16 µs | 6.85 µs | 6.74 µs | 3.69 µs | 3.57 µs |
+| 1,000,000 | 3.33 µs | 7.20 µs | 7.07 µs | 3.87 µs | 3.74 µs |
 
 On that measure the identity filter costs three to six percent less than the filter over the state, consistently. It
 was ahead in every paired measurement, on both runtimes, and the gap does not grow with the collection. It is largest
@@ -62,6 +161,116 @@ the gap to open.
 
 Allocation is identical to the byte at every size. What the identity filter skips is reading, and reading allocates
 nothing.
+
+The table says more about the collection than about `FilterByIdentity`: a hundred times the items costs an edit
+nineteen percent more, 2.79 µs to 3.33 µs with no chain, from ten thousand items to a million. Do not read the identity
+column as a reason to sort or filter by identity when the state was meant. It is worth having when the view was going
+to be over the identity anyway.
+
+### Paging
+
+`KeyedCollectionPagingBenchmarks` turns the page of a `Slice`, measured against deriving the same page again from a cell
+with `OrderByDescending`, `Skip`, and `Take`, on .NET 10:
+
+| Items | Re-derived | Chained | Chained allocates |
+| --- | --- | --- | --- |
+| 1,000 | 66.7 µs, 17.6 KB | 2.62 µs, 3.2 KB | 5.6× less |
+| 10,000 | 713 µs, 158 KB | 2.65 µs, 3.2 KB | 50× less |
+| 100,000 | 10,737 µs, 1,564 KB | 2.67 µs, 3.2 KB | 495× less |
+
+The chained column is flat, 2.62 µs to 2.67 µs for a hundred times the items, and the allocation does not move at
+all. An offset cannot reorder anything, so the rebuild of the slice constructs one lazy window over the ordering that
+the sort above it already holds and touches nothing else. Deriving the page again has to sort the collection again to
+find what is on the page.
+
+This differs completely from a change of the predicate of a filter, though both are criteria changes. A filter has to
+test every upstream key against the new predicate and file the ones that moved; a slice has nothing to test and
+nothing to file. The cost of a criteria change is a property of the stage, not of criteria changes. A page turn also
+costs less than an edit through the same chain. A slice rebuilds and reports a reset, and a reset carries no
+operations, so the stages below have nothing to process.
+
+The same chain, editing one item rather than moving the window. The edit changes a field that is not the sort key, so
+nothing can move, and what is measured is the cost of the window for each edit:
+
+| Items | In the page, re-derived | In the page, chained | Outside the page, chained |
+| --- | --- | --- | --- |
+| 1,000 | 65.6 µs | 8.9 µs | 9.0 µs |
+| 10,000 | 705 µs | 10.4 µs | 9.6 µs |
+| 100,000 | 10,662 µs | 11.0 µs | 10.9 µs |
+
+Flat again, and 971 times faster than deriving again at a hundred thousand items. Editing an item that the page does
+not hold costs the same as editing one it does, and the difference has no consistent direction across sizes. That is
+not true of a filter, where an edit to an excluded key costs about half an edit to an included one, because the filter
+rejects the key and the stages below it never run. A slice finds that an edit did not concern it by diffing its old
+window against its new one, so it always pays for its window: about two microseconds at a twenty-row window. The
+Reactive collections page gives only the advice: put a `Filter` before a `Take` or a `Slice`, for performance.
+
+### Totals
+
+`KeyedCollectionAggregateBenchmarks` compares `Fold` with this cell over the store, which reads the whole collection on
+every edit:
+
+```csharp
+Cell<long> total = accounts.SnapshotCell.Map(static snapshot =>
+{
+    long sum = 0;
+
+    foreach (KeyValuePair<Guid, AccountState> pair in snapshot.States.Pairs)
+    {
+        sum += pair.Value.Balance;
+    }
+
+    return sum;
+});
+```
+
+| Items | Re-derived | Folded |
+| --- | --- | --- |
+| 1,000 | 28.2 µs | 2.15 µs |
+| 10,000 | 293 µs | 2.26 µs |
+| 100,000 | 4,955 µs | 2.56 µs |
+
+The folded column is flat, 2.15 µs to 2.56 µs for a hundred times the items, against a re-derivation that follows the
+collection: 1,933 times at a hundred thousand. Allocation is identical between the two and nearly constant in the
+collection, which is the one way this differs from the other tables: summing builds nothing for each item, so the gain
+is processor time alone.
+
+Reading `Keys` with a lookup for each item, rather than `Pairs`, made summing one field cost more than sorting the whole
+collection. [Storage](../../../CONTRIBUTING.md#storage) in CONTRIBUTING.md has the comparison of the two.
+
+### Figures that no class here takes
+
+No class in this project measures the figures below, so they cannot be taken again from here.
+
+A sort above a filter files every key of the collection under a new order, where a sort below a filter files only the
+keys that the filter kept. At 100,000 items, with a filter that keeps 5% of them, reversing the order took 30 ms with
+the sort first and under 1 ms with the filter first.
+
+In F#, a match through the cases of a `keyChangesStream` operation allocates the case and its tuple, which holds the
+key: for an `int` key, 56 bytes for each operation and 64 for a move, on .NET 10, and for a `Guid` key, 72 bytes for
+each. A type test such as `:? ViewInsert<_> as insert` allocates nothing. The Reactive collections page gives only the
+advice to use a type test in a loop over the operations of a large change, for performance.
+
+### OrElseStreams and MergeStreams
+
+`MergeStreamsBenchmarks`, on .NET 10 at a thousand rows, each row with a stream of its own. Each figure is the bytes
+allocated beyond a graph without the merge, against the idiom that the operator replaces: the switch of an `OrElse` for
+`OrElseStreams`, and the switch of a `Merge` with a concatenation for `MergeStreams`. 1 KB is 1,000 bytes.
+
+| | Build and first listen | A row leaves or arrives | A row moves | One item fires |
+| --- | ---: | ---: | ---: | ---: |
+| `OrElseStreams` / its idiom | 308 KB / 277 KB | 8.0 KB / 295 KB | about 120 bytes / 294 KB | 224 / 304 bytes |
+| `MergeStreams` / its idiom | 308 KB / 614 KB | 8.0 KB / 622 KB | about 120 bytes / 621 KB | 280 / 408 bytes |
+
+A row that leaves or arrives takes about 115 µs with either operator. The switch of an `OrElse` takes 660 µs, and the
+switch of a `Merge` 1,513 µs. A move costs about 120 bytes. That is less than the graph without the merge allocates for
+the change, so the table gives the operator's own figure there. The build of `OrElseStreams` costs about a tenth more
+than its idiom, for the table that keeps each link and its position. Each other figure on .NET 10 is lower than the
+idiom's.
+
+On .NET Framework 4.7.2, the build costs more. At a thousand rows, it allocates 432 KB, which is 55 percent more than
+the 278 KB of the switch of an `OrElse`. [Switch](../../../CONTRIBUTING.md#switch) in CONTRIBUTING.md says how the two
+operators keep their links.
 
 ## The bindable packages
 

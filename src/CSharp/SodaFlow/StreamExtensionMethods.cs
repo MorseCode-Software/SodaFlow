@@ -8,14 +8,13 @@ using SodaFlow.Time;
 
 namespace SodaFlow;
 
+// These are extension methods and not instance members. Thus, the combinators stay out of the
+// small assembly that holds the FRP engine. The effect at the call site is the same.
 /// <summary>
 ///     The operations available on a <see cref="Stream{T}" />.
 /// </summary>
 /// <remarks>
-///     A stream is a sequence of discrete firings. These are extension methods
-///     rather than instance members, thus the combinators live out of the small
-///     assembly that holds the FRP engine. The effect at the call site is the
-///     same.
+///     A stream is a sequence of discrete firings.
 ///     Build the graph in a <see cref="Transaction.Run{T}(System.Func{T})" />,
 ///     thus the listener gets the first firing.
 /// </remarks>
@@ -33,14 +32,15 @@ public static class StreamExtensionMethods
     ///     <paramref name="stream" /> is null.
     /// </exception>
     /// <remarks>
-    ///     This does nothing at run time. It is the twin of
-    ///     <see cref="CellExtensionMethods.AsCell{T}(Cell{T})" /> for a stream, so
-    ///     that the three names work on each plain type as they do on a placeholder.
+    ///     This does nothing at run time. It does for a stream what
+    ///     <see cref="CellExtensionMethods.AsCell{T}(Cell{T})" /> does for a cell.
     /// </remarks>
     public static Stream<T> AsStream<T>(this Stream<T> stream)
     {
         ThrowHelper.ThrowIfNull(argument: stream, paramName: nameof(stream));
 
+        // This method exists so that the three names work on each plain type as they do on a
+        // placeholder.
         return stream;
     }
 
@@ -311,13 +311,14 @@ public static class StreamExtensionMethods
     /// </returns>
     /// <exception cref="ArgumentNullException"><paramref name="stream" /> is null.</exception>
     /// <remarks>
-    ///     Widen to a base type costs what a map costs, because it is a map.
-    ///     Widen to the type itself gives the same object, and costs nothing.
+    ///     Widen to the type itself gives the same object.
     /// </remarks>
     public static Stream<TBase> Widen<TBase>(this IStream<TBase> stream)
     {
         ThrowHelper.ThrowIfNull(argument: stream, paramName: nameof(stream));
 
+        // A widen to a base type costs what a map costs, because it is a map. A widen to the type
+        // itself costs nothing.
         return stream.WidenImpl();
     }
 
@@ -2247,13 +2248,11 @@ public static class StreamExtensionMethods
     ///             cref="StreamExtensionMethods.Merge{T}(Stream{T}, Stream{T}, Func{T, T, T})" />
     ///         . s1.OrElse(s2) is equivalent to s1.Merge(s2, (l, r) =&gt; l).
     ///     </para>
-    ///     <para>
-    ///         This has the name OrElse and not Merge, to make it clear that a
-    ///         precaution is necessary, because the result can drop a stream event.
-    ///     </para>
     /// </remarks>
     public static Stream<T> OrElse<T>(this Stream<T> stream, Stream<T> stream2)
     {
+        // This has the name OrElse and not Merge, to make it clear that a precaution is necessary,
+        // because the result can drop a stream event.
         ThrowHelper.ThrowIfNull(argument: stream, paramName: nameof(stream));
         ThrowHelper.ThrowIfNull(argument: stream2, paramName: nameof(stream2));
 
@@ -3115,8 +3114,7 @@ public static class StreamExtensionMethods
     ///     <para>
     ///         The result is in a transaction of the alarm and never in the
     ///         transaction of a firing.
-    ///         Thus, a graph that reads the two sees two instants, which is correct:
-    ///         the values are at two times.
+    ///         Thus, a graph that reads the two sees two instants.
     ///     </para>
     ///     <para>
     ///         This does not cancel work that started. Where each value starts an

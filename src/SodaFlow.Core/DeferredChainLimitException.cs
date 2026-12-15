@@ -3,6 +3,12 @@ using JetBrains.Annotations;
 
 namespace SodaFlow;
 
+// The release of a post makes a chain of a second type. A release runs after the transaction
+// lock is free, and a transaction that it opens runs its own releases before it returns. Thus,
+// a release that posts again on each failure goes one level deeper on the thread each time. At
+// 32 levels, a new transaction on that thread throws this exception before it starts. A post
+// that throws it does not run its action or its release. The exception comes out through each
+// level to the call that started the first transaction.
 /// <summary>
 ///     The exception that SodaFlow throws when the deferred work of one
 ///     transaction makes more deferred work too many times in sequence.
@@ -14,7 +20,7 @@ namespace SodaFlow;
 ///         work also. A value can go back to its own source through
 ///         <c>Operational.Defer</c>, <c>Operational.Split</c>, or
 ///         <c>Transaction.Post</c>. With nothing that stops it, the chain has no
-///         end. Before, the call that started it did not return, and nothing threw.
+///         end.
 ///     </para>
 ///     <para>
 ///         The limit is on the depth of the chain. A split of one long list is one
@@ -27,16 +33,6 @@ namespace SodaFlow;
 ///         limit did not run. To correct the cause, give the chain an end. A
 ///         <c>Calm</c> stops a value that does not change. A filter stops a value
 ///         that is complete.
-///     </para>
-///     <para>
-///         The release of a post makes a chain of a second type. A release runs
-///         after the transaction lock is free, and a transaction that it opens runs
-///         its own releases before it returns. Thus, a release that posts again on
-///         each failure goes one level deeper on the thread each time. At 32
-///         levels, a new transaction on that thread throws this exception before it
-///         starts. A post that throws it does not run its action or its release.
-///         The exception comes out through each level to the call that started the
-///         first transaction. To correct the cause, give the retry an end.
 ///     </para>
 ///     <para>
 ///         It is an <see cref="InvalidOperationException" />, as each other failure

@@ -35,14 +35,14 @@ open SodaFlow.Async
 ///     The state type of a custom strategy that has no state of its own.
 /// </summary>
 /// <remarks>
-///     This type is here because F# cannot override an abstract member whose signature becomes a
-///     bare <c>unit -&gt; unit</c> segment. Such a signature is ambiguous between a member with no
-///     parameter and a member with a unit parameter, and <c>CreateState</c> has that signature
-///     when a strategy uses <c>unit</c> as its own state type. A type with its own name prevents
-///     that. For that cause the
+///     A custom strategy with no state uses this type as its state type, and not <c>unit</c>. The
 ///     <see cref="T:SodaFlow.FSharp.Async.AsyncConcurrencyStrategy" /> below, which is not
-///     generic, uses this type and not <c>unit</c>.
+///     generic, uses this type.
 /// </remarks>
+// This type is here because F# cannot override an abstract member whose signature becomes a bare
+// unit -> unit segment. Such a signature is ambiguous between a member with no parameter and a
+// member with a unit parameter. CreateState has that signature when a strategy uses unit as its
+// own state type. A type with its own name prevents that.
 [<Struct>]
 type EmptyState = EmptyState
 
@@ -60,8 +60,7 @@ type AsyncConcurrencyStrategy<'TState>() =
 
 /// <summary>
 ///     A short base class for a custom strategy that reads no input, and that keeps no state of
-///     its own. See <see cref="T:SodaFlow.FSharp.Async.EmptyState" /> for the cause of a
-///     named state type and not <c>unit</c>.
+///     its own. Its state type is <see cref="T:SodaFlow.FSharp.Async.EmptyState" />.
 /// </summary>
 [<AbstractClass>]
 type AsyncConcurrencyStrategy() =
@@ -239,8 +238,7 @@ let switchLatestStrategy () : AsyncConcurrencyStrategyBase<unit> = switchLatestI
 /// <param name="groupComparer">The equality comparer for the group keys.</param>
 /// <param name="getGroup">
 ///     Calculates the group key of an input value. It must be deterministic, because the strategy
-///     calls it at the admission of the value and again at its end. The two calls must agree, or
-///     the strategy cannot find the queue of the item.
+///     calls it at the admission of the value and again at its end.
 /// </param>
 /// <returns>
 ///     A strategy for <c>mapAsyncWithInputConverter</c>. It reads the input, thus a caller cannot
@@ -679,14 +677,14 @@ let listenAsyncWithInputConverterAndCancelMatchingComparer
 /// </summary>
 /// <param name="handleException">
 ///     It gets each fault of <paramref name="handler" />, after the transaction that records the
-///     fault releases the lock. Thus, it can send to a sink. It also gets each exception that has
+///     fault ends. Thus, it can send to a sink. It also gets each exception that has
 ///     no caller, as the <c>handleException</c> of <c>mapAsync</c> does. A cancellation that the
 ///     token of the call caused is not a fault. A throw from it ends the process, as a throw from
 ///     the handler of a timer system does.
 /// </param>
 /// <param name="handler">
 ///     The asynchronous work for each input. The pipeline starts it after the transaction of the
-///     send releases the lock. Thus, its code before its first await does not run in the lock. It
+///     send ends. Thus, its code before its first await does not run in a transaction. It
 ///     receives a CancellationToken that combines the cancellation of this item with each token
 ///     from the strategy. An item that waits starts on the thread that ended an earlier item,
 ///     usually a thread of the pool. Thus, the handler must not use a synchronization context that

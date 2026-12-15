@@ -3,41 +3,31 @@ using JetBrains.Annotations;
 
 namespace SodaFlow;
 
+// Each member closes a cell loop with a constant cell. That is what makes this the loop with
+// one value. Without this type, the code must make one object incomplete and complete it after
+// the other one. That needs a settable member, which is incorrect after the code builds the
+// graph. Each member builds one transaction of its own.
 /// <summary>
 ///     Constructs a value that can refer to itself during its own construction.
 /// </summary>
 /// <typeparam name="T">The type of the value to make.</typeparam>
 /// <remarks>
-///     A cell loop gives a reference to a cell before the cell exists, and the
-///     cell that the reference means closes the loop. This is the same, but it
-///     removes the cell. The function gives one value and not a cell of changing
-///     values, and a constant cell closes the loop that the function gets. Thus,
-///     the reference resolves to that value and never changes.
-///     The two members here operate the same, and each closes a cell loop with a
-///     constant cell. That is what makes this the loop with one value: the
-///     reference resolves to the value the function produced and has nothing more
-///     to say.
+///     A cell loop gives a reference to a cell before the cell exists. This type
+///     does the same for one value. The function gets the reference and gives the
+///     value. Then, the reference resolves to that value and never changes.
 ///     Use this for the cycle between two objects where each one needs the other
-///     one at its construction. Without this, the code must make one object
-///     incomplete and complete it after the other one.
-///     That needs a settable member, which is incorrect after the code builds the
-///     graph.
+///     one at its construction.
 ///     For example:
 ///     <code>
 ///     Node node = ForwardReference&lt;Node&gt;.WithoutCaptures(
 ///         reference =&gt; new Node(new Child(reference.AsCell())));
 ///     </code>
 ///     The child holds a <see cref="Cell{T}" /> with no meaning until the call
-///     returns. It holds the finished node after that. Nothing has to be mutable.
-///     There is also no window where a half-built node is reachable, because no
-///     code can sample the reference before the construction function returns.
-///     That last point is the constraint worth remembering. The reference is a
-///     promise about what a value will be, and not the value. A read of it during
-///     the construction, with <see cref="CellExtensionMethods.Sample{T}" /> or
-///     with anything on it, asks a question with no answer now. The read throws an
-///     exception to say this.
-///     Everything here builds one transaction of its own, thus a caller can call
-///     this out of a transaction and in one.
+///     returns. It holds the finished node after that.
+///     Do not read the reference during the construction. A read with
+///     <see cref="CellExtensionMethods.Sample{T}" />, or with an operation on the
+///     reference, throws an exception.
+///     A caller can call these methods in a transaction or out of a transaction.
 /// </remarks>
 [PublicAPI]
 public static class ForwardReference<T>
@@ -60,15 +50,15 @@ public static class ForwardReference<T>
     ///     that the value does not give. Examples are a sink that sends to it, and an
     ///     internal cell to monitor. No code can get these after the function returns.
     ///     The function gives <typeparamref name="TCaptures" /> to type inference.
-    ///     <see cref="ForwardReference{T}" /> itself names <typeparamref name="T" />,
-    ///     which is what leaves it free. A lambda gives type inference nothing to work
-    ///     from, and C# does not accept only some of the type arguments of a method.
-    ///     Thus, a second name here makes a caller write the two at each call.
     /// </remarks>
     [Pure]
     public static (T Value, TCaptures Captures) WithCaptures<TCaptures>(
         [InstantHandle] Func<LoopedCell<T>, (T Value, TCaptures Captures)> f)
     {
+        // ForwardReference<T> itself names T, which is what leaves TCaptures free. A lambda gives
+        // type inference nothing to work from, and C# does not accept only some of the type
+        // arguments of a method. Thus, a second name here makes a caller write the two at each
+        // call.
         ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
 
         return Cell.Loop<T>()
@@ -93,13 +83,11 @@ public static class ForwardReference<T>
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="f" /> is null.
     /// </exception>
-    /// <remarks>
-    ///     <see cref="ForwardReference{T}" /> itself names <typeparamref name="T" />,
-    ///     since a lambda gives type inference nothing to work from.
-    /// </remarks>
     [Pure]
     public static T WithoutCaptures([InstantHandle] Func<LoopedCell<T>, T> f)
     {
+        // ForwardReference<T> itself names T, because a lambda gives type inference nothing to
+        // work from.
         ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
 
         return Cell.Loop<T>()

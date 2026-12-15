@@ -12,8 +12,8 @@ namespace SodaFlow.Functional;
 /// <remarks>
 ///     Each member mirrors one on <see cref="Maybe{T}" />, with the contained
 ///     value surfaced as <see cref="object" />. Prefer <see cref="Maybe{T}" />
-///     itself wherever the type is known: this interface boxes, and loses the type
-///     of the value.
+///     itself wherever the type is known, for performance. This interface also
+///     loses the type of the value.
 /// </remarks>
 [PublicAPI]
 public interface IMaybe
@@ -98,9 +98,9 @@ public interface IMaybe
     /// <param name="onNone">Run when there is no value.</param>
     /// <returns>A task that completes at the end of the selected action.</returns>
     /// <remarks>
-    ///     This is the old name of <see cref="MatchVoidAsync" />. Each implementation
-    ///     in this package does the same in the two. The next major version removes
-    ///     it.
+    ///     This is an obsolete name for <see cref="MatchVoidAsync" />. Each
+    ///     implementation in this package does the same in the two. The next major
+    ///     version removes it.
     /// </remarks>
     [Obsolete("Use MatchVoidAsync. The next major version removes MatchAsyncVoid.")]
     Task MatchAsyncVoid(

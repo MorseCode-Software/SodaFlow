@@ -8,8 +8,8 @@ namespace SodaFlow;
 ///     type. The <c>Widen</c> operation takes this interface.
 /// </summary>
 /// <remarks>
-///     Only <see cref="Behavior{T}" /> implements this interface. It has an internal
-///     member, thus a type outside SodaFlow cannot implement it.
+///     Only <see cref="Behavior{T}" /> implements this interface. A type outside
+///     SodaFlow cannot implement it.
 /// </remarks>
 /// <typeparam name="T">The type of values in the behavior.</typeparam>
 [PublicAPI]
@@ -26,8 +26,8 @@ public interface IBehavior<out T>
 ///     <c>Widen</c> operation takes this interface.
 /// </summary>
 /// <remarks>
-///     Only <see cref="Cell{T}" /> implements this interface. It has an internal
-///     member, thus a type outside SodaFlow cannot implement it.
+///     Only <see cref="Cell{T}" /> implements this interface. A type outside
+///     SodaFlow cannot implement it.
 /// </remarks>
 /// <typeparam name="T">The type of the value.</typeparam>
 [PublicAPI]
@@ -61,8 +61,8 @@ internal interface ICellVisitor<in T, out TResult>
 ///     type. The <c>Widen</c> operation takes this interface.
 /// </summary>
 /// <remarks>
-///     Only <see cref="Stream{T}" /> implements this interface. It has an internal
-///     member, thus a type outside SodaFlow cannot implement it.
+///     Only <see cref="Stream{T}" /> implements this interface. A type outside
+///     SodaFlow cannot implement it.
 /// </remarks>
 /// <typeparam name="T">The type of values fired by the stream.</typeparam>
 [PublicAPI]

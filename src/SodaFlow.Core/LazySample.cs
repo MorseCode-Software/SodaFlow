@@ -126,6 +126,7 @@ internal static class LazySampleInternal
                     arg8: sample8.Force(transaction)));
 }
 
+// A Lazy<T> keeps the first value that it gave, which is why this type exists.
 /// <summary>
 ///     A value that SodaFlow reads at the end of the transaction that asked for
 ///     it. <c>SampleLazy</c> gives one, and <c>HoldLazy</c>, <c>AccumLazy</c>,
@@ -135,9 +136,7 @@ internal static class LazySampleInternal
 ///     <para>
 ///         Only SodaFlow forces a lazy sample, and only in a transaction. Thus, a
 ///         transaction that fails can forget the value that the sample took. A cell
-///         that starts from the sample then reads the committed value. A
-///         <see cref="Lazy{T}" /> keeps the first value that it gave, which is why
-///         this type exists.
+///         that starts from the sample then reads the committed value.
 ///     </para>
 ///     <para>
 ///         A function given to <c>LazySample.Defer</c>, <c>Map</c>, or <c>Lift</c>

@@ -7,7 +7,7 @@
 ///
 ///     A cell is a behavior that also gives the stream of its own changes. See <c>Cell</c> for the
 ///     same operations and the operations that use those updates. Where the changes are not necessary,
-///     a behavior has a lower cost.
+///     use a behavior, for performance.
 ///
 ///     Build the graph in <c>Transaction.run</c> so the graph keeps the first firing.
 /// </remarks>

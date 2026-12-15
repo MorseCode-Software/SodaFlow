@@ -4,8 +4,7 @@ title: API Reference
 
 # API Reference
 
-These pages are generated from the XML documentation comments in the source, so they track
-the code exactly. Pick a namespace from the sidebar, or start with the types you will use most:
+Pick a namespace from the sidebar, or start with the types you will use most:
 
 | Type | Namespace | What it is |
 | --- | --- | --- |
@@ -29,6 +28,5 @@ the assemblies map onto NuGet packages.
 
 ## F#
 
-There is no generated reference for `SodaFlow.FSharp` — see
-[F# and the API reference](../docs/fsharp-api.md) for why, and what the F# surface looks like
-in the meantime.
+There is no generated reference for the F# packages. See
+[F# and the API reference](../docs/fsharp-api.md) for what to read instead.

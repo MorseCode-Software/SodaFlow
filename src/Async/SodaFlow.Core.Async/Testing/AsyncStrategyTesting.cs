@@ -13,8 +13,8 @@ namespace SodaFlow.Async.Testing;
 ///     <para>
 ///         A pipeline makes each <see cref="AsyncQueuedItem{TInput}" /> and each
 ///         <see cref="AsyncTrackedItem{TInput}" />, and it calls the methods of a
-///         strategy. Their constructors are internal, and the methods of a strategy
-///         are protected. This class makes the items and calls the methods. Thus, a
+///         strategy. A test cannot make these items, and cannot call these methods.
+///         This class makes the items and calls the methods. Thus, a
 ///         test can give a strategy a queue, call one method, and read the state and
 ///         the items that the method returns.
 ///     </para>

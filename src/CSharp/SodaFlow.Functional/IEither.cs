@@ -19,7 +19,7 @@ public interface IEither
     /// <summary>
     ///     Gets whichever value this holds, without regard to which case it is.
     /// </summary>
-    /// <returns>The held value, boxed if it is a value type.</returns>
+    /// <returns>The held value.</returns>
     /// <remarks>
     ///     This loses the case with the type. Where one of the two is necessary, use
     ///     one of the <c>Match</c> operations.
@@ -35,8 +35,8 @@ public interface IEither
 /// <remarks>
 ///     Each member mirrors one on <see cref="Either{T1,T2}" /> and its wider
 ///     siblings, with the held value surfaced as <see cref="object" />. Prefer the
-///     generic type wherever the types are known: this interface boxes, and loses
-///     the type of the value.
+///     generic type wherever the types are known, for performance. This interface
+///     also loses the type of the value.
 /// </remarks>
 [PublicAPI]
 // ReSharper disable once InheritdocConsiderUsage
@@ -104,9 +104,9 @@ public interface IEitherOfTwo : IEither
     /// <param name="onSecond">Run with the value when the second case is held.</param>
     /// <returns>A task that completes at the end of the selected action.</returns>
     /// <remarks>
-    ///     This is the old name of <see cref="MatchVoidAsync" />. Each implementation
-    ///     in this package does the same in the two. The next major version removes
-    ///     it.
+    ///     This is an obsolete name for <see cref="MatchVoidAsync" />. Each
+    ///     implementation in this package does the same in the two. The next major
+    ///     version removes it.
     /// </remarks>
     [Obsolete("Use MatchVoidAsync. The next major version removes MatchAsyncVoid.")]
     Task MatchAsyncVoid(
@@ -121,8 +121,8 @@ public interface IEitherOfTwo : IEither
 /// <remarks>
 ///     Each member mirrors one on <see cref="Either{T1,T2}" /> and its wider
 ///     siblings, with the held value surfaced as <see cref="object" />. Prefer the
-///     generic type wherever the types are known: this interface boxes, and loses
-///     the type of the value.
+///     generic type wherever the types are known, for performance. This interface
+///     also loses the type of the value.
 /// </remarks>
 [PublicAPI]
 // ReSharper disable once InheritdocConsiderUsage
@@ -199,9 +199,9 @@ public interface IEitherOfThree : IEither
     /// <param name="onThird">Run with the value when the third case is held.</param>
     /// <returns>A task that completes at the end of the selected action.</returns>
     /// <remarks>
-    ///     This is the old name of <see cref="MatchVoidAsync" />. Each implementation
-    ///     in this package does the same in the two. The next major version removes
-    ///     it.
+    ///     This is an obsolete name for <see cref="MatchVoidAsync" />. Each
+    ///     implementation in this package does the same in the two. The next major
+    ///     version removes it.
     /// </remarks>
     [Obsolete("Use MatchVoidAsync. The next major version removes MatchAsyncVoid.")]
     Task MatchAsyncVoid(
@@ -217,8 +217,8 @@ public interface IEitherOfThree : IEither
 /// <remarks>
 ///     Each member mirrors one on <see cref="Either{T1,T2}" /> and its wider
 ///     siblings, with the held value surfaced as <see cref="object" />. Prefer the
-///     generic type wherever the types are known: this interface boxes, and loses
-///     the type of the value.
+///     generic type wherever the types are known, for performance. This interface
+///     also loses the type of the value.
 /// </remarks>
 [PublicAPI]
 // ReSharper disable once InheritdocConsiderUsage
@@ -304,9 +304,9 @@ public interface IEitherOfFour : IEither
     /// <param name="onFourth">Run with the value when the fourth case is held.</param>
     /// <returns>A task that completes at the end of the selected action.</returns>
     /// <remarks>
-    ///     This is the old name of <see cref="MatchVoidAsync" />. Each implementation
-    ///     in this package does the same in the two. The next major version removes
-    ///     it.
+    ///     This is an obsolete name for <see cref="MatchVoidAsync" />. Each
+    ///     implementation in this package does the same in the two. The next major
+    ///     version removes it.
     /// </remarks>
     [Obsolete("Use MatchVoidAsync. The next major version removes MatchAsyncVoid.")]
     Task MatchAsyncVoid(
@@ -323,8 +323,8 @@ public interface IEitherOfFour : IEither
 /// <remarks>
 ///     Each member mirrors one on <see cref="Either{T1,T2}" /> and its wider
 ///     siblings, with the held value surfaced as <see cref="object" />. Prefer the
-///     generic type wherever the types are known: this interface boxes, and loses
-///     the type of the value.
+///     generic type wherever the types are known, for performance. This interface
+///     also loses the type of the value.
 /// </remarks>
 [PublicAPI]
 // ReSharper disable once InheritdocConsiderUsage
@@ -419,9 +419,9 @@ public interface IEitherOfFive : IEither
     /// <param name="onFifth">Run with the value when the fifth case is held.</param>
     /// <returns>A task that completes at the end of the selected action.</returns>
     /// <remarks>
-    ///     This is the old name of <see cref="MatchVoidAsync" />. Each implementation
-    ///     in this package does the same in the two. The next major version removes
-    ///     it.
+    ///     This is an obsolete name for <see cref="MatchVoidAsync" />. Each
+    ///     implementation in this package does the same in the two. The next major
+    ///     version removes it.
     /// </remarks>
     [Obsolete("Use MatchVoidAsync. The next major version removes MatchAsyncVoid.")]
     Task MatchAsyncVoid(
@@ -439,8 +439,8 @@ public interface IEitherOfFive : IEither
 /// <remarks>
 ///     Each member mirrors one on <see cref="Either{T1,T2}" /> and its wider
 ///     siblings, with the held value surfaced as <see cref="object" />. Prefer the
-///     generic type wherever the types are known: this interface boxes, and loses
-///     the type of the value.
+///     generic type wherever the types are known, for performance. This interface
+///     also loses the type of the value.
 /// </remarks>
 [PublicAPI]
 // ReSharper disable once InheritdocConsiderUsage
@@ -544,9 +544,9 @@ public interface IEitherOfSix : IEither
     /// <param name="onSixth">Run with the value when the sixth case is held.</param>
     /// <returns>A task that completes at the end of the selected action.</returns>
     /// <remarks>
-    ///     This is the old name of <see cref="MatchVoidAsync" />. Each implementation
-    ///     in this package does the same in the two. The next major version removes
-    ///     it.
+    ///     This is an obsolete name for <see cref="MatchVoidAsync" />. Each
+    ///     implementation in this package does the same in the two. The next major
+    ///     version removes it.
     /// </remarks>
     [Obsolete("Use MatchVoidAsync. The next major version removes MatchAsyncVoid.")]
     Task MatchAsyncVoid(
@@ -565,8 +565,8 @@ public interface IEitherOfSix : IEither
 /// <remarks>
 ///     Each member mirrors one on <see cref="Either{T1,T2}" /> and its wider
 ///     siblings, with the held value surfaced as <see cref="object" />. Prefer the
-///     generic type wherever the types are known: this interface boxes, and loses
-///     the type of the value.
+///     generic type wherever the types are known, for performance. This interface
+///     also loses the type of the value.
 /// </remarks>
 [PublicAPI]
 // ReSharper disable once InheritdocConsiderUsage
@@ -679,9 +679,9 @@ public interface IEitherOfSeven : IEither
     /// <param name="onSeventh">Run with the value when the seventh case is held.</param>
     /// <returns>A task that completes at the end of the selected action.</returns>
     /// <remarks>
-    ///     This is the old name of <see cref="MatchVoidAsync" />. Each implementation
-    ///     in this package does the same in the two. The next major version removes
-    ///     it.
+    ///     This is an obsolete name for <see cref="MatchVoidAsync" />. Each
+    ///     implementation in this package does the same in the two. The next major
+    ///     version removes it.
     /// </remarks>
     [Obsolete("Use MatchVoidAsync. The next major version removes MatchAsyncVoid.")]
     Task MatchAsyncVoid(
@@ -701,8 +701,8 @@ public interface IEitherOfSeven : IEither
 /// <remarks>
 ///     Each member mirrors one on <see cref="Either{T1,T2}" /> and its wider
 ///     siblings, with the held value surfaced as <see cref="object" />. Prefer the
-///     generic type wherever the types are known: this interface boxes, and loses
-///     the type of the value.
+///     generic type wherever the types are known, for performance. This interface
+///     also loses the type of the value.
 /// </remarks>
 [PublicAPI]
 // ReSharper disable once InheritdocConsiderUsage
@@ -824,9 +824,9 @@ public interface IEitherOfEight : IEither
     /// <param name="onEighth">Run with the value when the eighth case is held.</param>
     /// <returns>A task that completes at the end of the selected action.</returns>
     /// <remarks>
-    ///     This is the old name of <see cref="MatchVoidAsync" />. Each implementation
-    ///     in this package does the same in the two. The next major version removes
-    ///     it.
+    ///     This is an obsolete name for <see cref="MatchVoidAsync" />. Each
+    ///     implementation in this package does the same in the two. The next major
+    ///     version removes it.
     /// </remarks>
     [Obsolete("Use MatchVoidAsync. The next major version removes MatchAsyncVoid.")]
     Task MatchAsyncVoid(

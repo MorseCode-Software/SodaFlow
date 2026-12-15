@@ -7,17 +7,20 @@
 ///     atomic for each other thread, and no code sees the graph in the middle of an update. This is
 ///     why code on more than one thread can use SodaFlow with no synchronization of its own.
 ///
-///     The cost is that the transaction keeps the lock for all of its operation. That includes each
-///     listener callback that it fires and each <c>post</c> action that it queues. While a callback
-///     runs, no other thread can start a transaction. Thus, a callback must return quickly.
-///     Give work that takes a long time, and work that blocks, to a different thread. A callback
-///     that waits on a thread that tries to start a transaction causes a deadlock.
+///     That rule applies to all of the operation of a transaction. That includes each listener
+///     callback that it fires, and each <c>post</c> action that it queues. While a callback runs, no
+///     other thread can start a transaction. Thus, a callback must return quickly. Give work that
+///     takes a long time, and work that blocks, to a different thread. A callback that waits on a
+///     thread that tries to start a transaction causes a deadlock.
 ///
-///     A nested transaction has no cost. A transaction that starts while one is open on the same
-///     thread becomes part of the open transaction, and does not get the lock again. Thus, the
-///     primitives that open their own transactions add no cost in <c>run</c>.
+///     A transaction that starts while one is open on the same thread becomes part of the open
+///     transaction.
 /// </remarks>
 module SodaFlow.FSharp.Transaction
+
+// The cost of one transaction at a time is that the transaction keeps the lock for all of its
+// operation. A nested transaction has no cost, because it does not get the lock again. Thus, the
+// primitives that open their own transactions add no cost in run.
 
 open System
 open System.Runtime.CompilerServices
@@ -62,10 +65,8 @@ let run f = TransactionInternal.RunImpl(Func<_> f)
 ///     disposal does nothing.
 /// </returns>
 /// <remarks>
-///     The action can start its own transactions, and the hooks do not then run again. This exists
-///     for implementing a timer system - it is how <c>SodaFlow.FSharp.Time</c> delivers alarms -
-///     and is rarely what calling code needs. A <c>TimerSystem</c> removes its action when code
-///     disposes it.
+///     The action can start its own transactions, and the hooks do not then run again. The primary
+///     use of this is for the implementation of a timer system. Other code rarely needs it.
 /// </remarks>
 [<MethodImpl(MethodImplOptions.NoInlining)>]
 let onStart a : IDisposable =
@@ -95,13 +96,12 @@ let onStart a : IDisposable =
 ///         end. A chain with no end throws <c>DeferredChainLimitException</c> from the call that
 ///         started the first transaction.
 ///     </para>
-///     <para>
-///         A release of a post that posts again makes a chain on the thread. At 32 levels, this call
-///         throws <c>DeferredChainLimitException</c> immediately, and the action does not run.
-///     </para>
 /// </remarks>
 [<MethodImpl(MethodImplOptions.NoInlining)>]
-let post a = TransactionInternal.PostImpl(Action a)
+let post a =
+    // A release of a post that posts again makes a chain on the thread. At 32 levels, this call
+    // throws DeferredChainLimitException immediately, and the action does not run.
+    TransactionInternal.PostImpl(Action a)
 
 /// <summary>
 ///     Runs an action after the current transaction closes, or immediately when no transaction is
@@ -135,13 +135,13 @@ let post a = TransactionInternal.PostImpl(Action a)
 ///         the release. Do not use other parts of the structure of that AggregateException.
 ///     </para>
 ///     <para>
-///         <paramref name="onFailure" /> runs on the same thread after the transaction lock is free,
-///         with no transaction open, before the call that opened the transaction returns. It can send
-///         and post, and each send or post opens a transaction of its own. Do not use its position in
-///         the sequence of the other posted actions of that transaction. A transaction on a different
-///         thread can run between the release of the lock and this action. Thus, this action can see
-///         the cells after that transaction, and state outside the graph can change before this action
-///         runs. Use this action only to release the code that waits.
+///         <paramref name="onFailure" /> runs on the same thread after the transaction ends, with no
+///         transaction open, before the call that opened the transaction returns. It can send and
+///         post, and each send or post opens a transaction of its own. Do not use its position in the
+///         sequence of the other posted actions of that transaction. A transaction on a different
+///         thread can run between the end of the transaction and this action. Thus, this action can
+///         see the cells after that transaction, and state outside the graph can change before this
+///         action runs. Use this action only to release the code that waits.
 ///     </para>
 ///     <para>
 ///         Each posted action runs in a transaction of its own, after the transaction that posts it
@@ -153,17 +153,12 @@ let post a = TransactionInternal.PostImpl(Action a)
 ///         end. A chain with no end throws <c>DeferredChainLimitException</c> from the call that
 ///         started the first transaction.
 ///     </para>
-///     <para>
-///         A release that posts again makes a chain on the thread, because a transaction that a
-///         release opens runs its own releases before it returns. At 32 levels, this call throws
-///         <c>DeferredChainLimitException</c> immediately. It then does not run <paramref name="a" /> or
-///         <paramref name="onFailure" />.
-///     </para>
-///     <para>
-///         This function is what C# spells as a second overload of Post. F# has no optional
-///         parameter on a let-bound function, thus the two forms are two names here.
-///     </para>
 /// </remarks>
 [<MethodImpl(MethodImplOptions.NoInlining)>]
 let postWithFailureHandler (onFailure: exn -> unit) a =
+    // A release that posts again makes a chain on the thread, because a transaction that a release
+    // opens runs its own releases before it returns. At 32 levels, this call throws
+    // DeferredChainLimitException immediately. It then does not run a or onFailure.
+    // This function is what C# spells as a second overload of Post. F# has no optional parameter
+    // on a let-bound function, thus the two forms are two names here.
     TransactionInternal.PostImpl(Action a, Action<exn> onFailure)

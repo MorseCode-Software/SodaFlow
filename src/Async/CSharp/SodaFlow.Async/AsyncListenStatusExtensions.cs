@@ -7,9 +7,10 @@ namespace SodaFlow.Async;
 
 /// <summary>
 ///     The Execute overload of <see cref="AsyncListenStatus{TInput}" /> that uses
-///     <see cref="Maybe{T}" />. SodaFlow.Core.Async cannot refer to Maybe, thus
-///     this overload is here and not on the type.
+///     <see cref="Maybe{T}" />. This overload is an extension method, and not a
+///     member of the type.
 /// </summary>
+// SodaFlow.Core.Async cannot refer to Maybe, thus this overload is here and not on the type.
 [PublicAPI]
 public static class AsyncListenStatusExtensions
 {
