@@ -41,10 +41,12 @@
     <ItemGroup>
         <Compile Include="..\..\TestPolyfills.cs" Link="TestPolyfills.cs"/>
         <Compile Include="..\..\TestParallelism.cs" Link="TestParallelism.cs"/>
+        <Compile Include="..\..\TestPinsReleased.cs" Link="TestPinsReleased.cs"/>
         <Compile Include="..\..\TestUnobservedTaskExceptions.cs" Link="TestUnobservedTaskExceptions.cs"/>
         <Compile Include="AfterFailureTests.cs"/>
         <Compile Include="AfterReleaseTests.cs"/>
         <Compile Include="ApplyInNewTransactionTests.cs"/>
+        <Compile Include="BlockQueueTests.cs"/>
         <Compile Include="CalmTests.cs"/>
         <Compile Include="CellFuzzTests.cs"/>
         <Compile Include="CellTests.cs"/>
@@ -56,15 +58,18 @@
         <Compile Include="LastPhaseTests.cs"/>
         <Compile Include="LazySampleTests.cs"/>
         <Compile Include="ListenOnceTests.cs"/>
+        <Compile Include="MergeStreamsTwoFiringsTests.cs"/>
         <Compile Include="MutableListenerTests.cs"/>
         <Compile Include="NodeTests.cs"/>
         <Compile Include="OnceTests.cs"/>
         <Compile Include="PrioritizedTests.cs"/>
         <Compile Include="SecondsClockTests.cs"/>
         <Compile Include="SnapshotLatestTests.cs"/>
+        <Compile Include="SpillQueueTests.cs"/>
         <Compile Include="StreamFuzzTests.cs"/>
         <Compile Include="ThreadFuzzTests.cs"/>
         <Compile Include="TransactionIdSequenceTests.cs"/>
+        <Compile Include="TransactionOverflowTests.cs"/>
         <Compile Include="TransactionTests.cs"/>
         <Compile Include="VersionCacheTests.cs"/>
     </ItemGroup>

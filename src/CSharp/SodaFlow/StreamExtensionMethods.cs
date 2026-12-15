@@ -296,6 +296,32 @@ public static class StreamExtensionMethods
     }
 
     /// <summary>
+    ///     Gives the stream as a stream of a base type of its values. This replaces
+    ///     a map with a function that only converts a value to its base type.
+    /// </summary>
+    /// <typeparam name="TBase">
+    ///     The type of values of the returned stream. For values of a reference type,
+    ///     the compiler accepts a base type or the type itself. For values of a value
+    ///     type, it accepts only the type itself.
+    /// </typeparam>
+    /// <param name="stream">The stream.</param>
+    /// <returns>
+    ///     A stream that fires the same values as <paramref name="stream" />, as
+    ///     <typeparamref name="TBase" />.
+    /// </returns>
+    /// <exception cref="ArgumentNullException"><paramref name="stream" /> is null.</exception>
+    /// <remarks>
+    ///     Widen to a base type costs what a map costs, because it is a map.
+    ///     Widen to the type itself gives the same object, and costs nothing.
+    /// </remarks>
+    public static Stream<TBase> Widen<TBase>(this IStream<TBase> stream)
+    {
+        ThrowHelper.ThrowIfNull(argument: stream, paramName: nameof(stream));
+
+        return stream.WidenImpl();
+    }
+
+    /// <summary>
     ///     Transform the stream values to the specified constant value.
     /// </summary>
     /// <typeparam name="T">The type of the stream.</typeparam>
@@ -2955,11 +2981,14 @@ public static class StreamExtensionMethods
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="streams" /> is null.
     /// </exception>
+    /// <exception cref="ArgumentException">
+    ///     <paramref name="streams" /> contains null.
+    /// </exception>
     public static Stream<T> OrElse<T>(this IEnumerable<Stream<T>> streams)
     {
         ThrowHelper.ThrowIfNull(argument: streams, paramName: nameof(streams));
 
-        return streams.OrElseImpl<T, Stream<T>>();
+        return streams.OrElseImpl<T, Stream<T>>(paramName: nameof(streams));
     }
 
     /// <summary>
@@ -2979,6 +3008,9 @@ public static class StreamExtensionMethods
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="streams" /> or <paramref name="f" /> is null.
     /// </exception>
+    /// <exception cref="ArgumentException">
+    ///     <paramref name="streams" /> contains null.
+    /// </exception>
     /// <remarks>
     ///     The events are simultaneous when more than one stream has an event in the
     ///     same transaction. The given function then puts them together into one.
@@ -2992,7 +3024,7 @@ public static class StreamExtensionMethods
         ThrowHelper.ThrowIfNull(argument: streams, paramName: nameof(streams));
         ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
 
-        return streams.MergeImpl(f);
+        return streams.MergeImpl(f: f, paramName: nameof(streams));
     }
 
     /// <summary>

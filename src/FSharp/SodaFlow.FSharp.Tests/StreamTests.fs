@@ -1548,3 +1548,30 @@ type ``Stream Tests``() =
 
             do! Expect.Sequence([ "early1"; "early2" ], calls)
         }
+
+    // A list with a null element throws ArgumentException at the call. The exception names the
+    // argument and the index of the null. On 6.0.0, a list whose only element was null gave null.
+    [<Test>]
+    member _.``mergeAll and orElseAll of a list with a null throw at the call``() =
+        task {
+            let stream = neverS<int> ()
+            let withNullAt1: Stream<int>[] = [| stream; null |]
+            let onlyNull: Stream<int>[] = [| null |]
+
+            let thrownBy (call: unit -> Stream<int>) =
+                try
+                    call () |> ignore
+                    null
+                with :? ArgumentException as e ->
+                    e
+
+            for streams, index in [ withNullAt1, 1; onlyNull, 0 ] do
+                let calls = [ (fun () -> streams |> mergeAllS (+)); (fun () -> streams |> orElseAllS) ]
+
+                for call in calls do
+                    do! Expect.Throws<ArgumentException>(fun () -> call () |> ignore)
+
+                    let e = thrownBy call
+                    do! Expect.Equal("streams", e.ParamName)
+                    do! Expect.True(e.Message.Contains $"index {index} ")
+        }

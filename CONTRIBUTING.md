@@ -193,14 +193,28 @@ that package's own test project: `SodaFlow`, `SodaFlow.Collections`, `SodaFlow.A
 `SodaFlow.FSharp`, `SodaFlow.FSharp.Collections`, `SodaFlow.FSharp.Async`, and `SodaFlow.FSharp.Bindable.ObjectModel`.
 The F# test projects share the IL reader in `WrapperInlining`, in `SodaFlow.FSharp.Tests.Assertions`.
 
-In the C# wrapper `SodaFlow`, each public member checks each reference argument that must not be null with
-`ThrowHelper.ThrowIfNull` before it does any other work. Thus, a null fails at the call with an `ArgumentNullException`
-that names the argument, and not later inside the core. A constructor that chains to another constructor passes the
-argument on, and the constructor that it reaches checks it under the same name. Where the argument does not reach such a
-constructor, the chaining constructor checks it in its initializer with `?? throw`, because the chained constructor runs
-before its body. An argument whose type is a type parameter is not checked, because null can be a correct value of it.
-`NullArgumentTests`, in the test project of each package that follows this rule, calls each public member with each such
-argument null in turn. The test projects share that check in `src/TestNullArguments.cs`.
+In the C# wrappers `SodaFlow`, `SodaFlow.Async`, `SodaFlow.Bindable.ObjectModel`, and `SodaFlow.Collections`, and in the
+core add-ons `SodaFlow.Async.Core` and `SodaFlow.Collections.Core`, each public member checks each reference argument
+that must not be null before it does any other work, with `ThrowHelper.ThrowIfNull`, or with `?? throw` where the check
+must be in an expression. Thus, a null fails at the call with an `ArgumentNullException` that names the argument, and
+not later inside the core. A constructor that chains to another constructor passes the argument on, and the constructor
+that it reaches checks it under the same name. Where the argument does not reach such a constructor, the chaining
+constructor checks it in its initializer with `?? throw`, because the chained constructor runs before its body. An
+argument whose type is a type parameter is not checked, because null can be a correct value of it. `NullArgumentTests`,
+in the test project of each of these packages, calls each public member with each such argument null in turn. The test
+projects share that check in `src/TestNullArguments.cs`.
+
+A list argument whose elements are cells, streams, behaviors, or listeners is also checked for a null element, with
+`Elements` in `SodaFlow.Core`. The member then throws an `ArgumentException` that names the argument and the index. The
+operation in Core copies the list at the call and checks the copy, so the member still reads a sequence only once and
+makes no second copy. Each `Impl` method in Core that takes such a list from a public member takes a `paramName` for the
+check. `MergeImpl` also has an overload without one, which does not check. Only SodaFlow calls it, with lists that it
+makes itself. `NullElementTests` covers each such C# member, and the F# tests cover `liftAll`, `mergeAll`, and
+`orElseAll`.
+
+`SodaFlow.Functional` follows the same rule, with a `ThrowHelper` of its own, because it does not use `SodaFlow.Core`.
+Its `async` members check in a member that is not `async`, and await in a static local function, so the exception comes
+at the call and not in the returned task. `FunctionalNullArgumentTests`, in `SodaFlow.Tests`, runs the check for it.
 
 ### Versions and tags
 

@@ -257,25 +257,41 @@ function must do, and what else runs inside the lock and outside it.
 ## Disposal
 
 Every bindable owns a subscription into the graph, which is why `IBindable` is `IDisposable`.
-A view model typically keeps them in one list and disposes them together:
+A view model keeps them in a `DisposableGroup` and disposes the group in its own `Dispose`.
+`Add` hands back what it was given, so one line builds a bindable, registers it, and stores it:
 
 ```csharp
-private readonly IReadOnlyList<IBindable> bindables;
+private readonly DisposableGroup disposables = new();
 
-// ...
-
-public void Dispose()
+public AccountViewModel(IBindableFactory factory, Account account)
 {
-    foreach (IBindable b in this.bindables)
-    {
-        b.Dispose();
-    }
+    this.Name = this.disposables.Add(factory.CreateOneWay(account.NameCell));
+    this.Deposit = this.disposables.Add(factory.CreateBindableAction(account.Deposits));
 }
+
+public IOneWayBindableValue<string> Name { get; }
+
+public IBindableAction<decimal> Deposit { get; }
+
+public void Dispose() => this.disposables.Dispose();
 ```
 
-That heterogeneous list is exactly what `IBindable` exists for. See
-[Listener lifetimes](lifetimes.md) for why the subscription needs holding onto in the first
-place.
+The group takes any `IDisposable` of a reference type, so a `MappedItems` or a listener the view
+model holds goes in the same place as its bindables. A struct such as a
+`CancellationTokenRegistration` goes in as `Add<IDisposable>(registration)`. The group disposes the
+objects in the order it took them, once: a second `Dispose` does nothing, and anything added after
+the dispose is disposed at once rather than leaked. If a dispose throws, the rest are still
+disposed, and the exception comes out of `Dispose` after the last one; two or more come out together
+in an `AggregateException`. That is the same rule the binding scheduler follows. See
+[Listener lifetimes](lifetimes.md) for why the subscription needs holding onto in the first place.
+
+A bindable follows its cell from the moment it is built until it is disposed, whether or not a
+view is showing it. Every change to the cell is delivered to the UI thread, so a bindable that
+nothing is bound to still costs a little UI-thread time at each change. That is what keeps every
+bindable at the same point as the ones on screen: a view that is shown again reads values that
+belong together, never a mix of older and newer ones. For most views the cost does not matter.
+When a view model holds thousands of bindables behind a view that is often closed while its data
+changes quickly, dispose those bindables when the view closes, and build new ones when it opens.
 
 ## Testing, and injecting the scheduler
 

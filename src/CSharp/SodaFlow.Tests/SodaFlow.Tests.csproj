@@ -49,6 +49,7 @@
         <Compile Include="CellTests.cs"/>
         <Compile Include="CommonTests.cs"/>
         <Compile Include="DebounceTests.cs"/>
+        <Compile Include="DependencyCycleTests.cs"/>
         <Compile Include="DenotationalSemanticsTests.cs"/>
         <Compile Include="EitherTests.cs"/>
         <Compile Include="LazyExtensionMethodsTests.cs"/>
@@ -58,6 +59,7 @@
         <Compile Include="EnumerableExtensionMethodsTests.cs"/>
         <Compile Include="FailedTransactionTests.cs"/>
         <Compile Include="ForwardReferenceTests.cs"/>
+        <Compile Include="FunctionalNullArgumentTests.cs"/>
         <Compile Include="IssueTests.cs"/>
         <Compile Include="LoopTests.cs"/>
         <Compile Include="MaybeAsyncExtensionMethodsTests.cs"/>
@@ -65,6 +67,8 @@
         <Compile Include="MaybeMonadTests.cs"/>
         <Compile Include="MaybeTests.cs"/>
         <Compile Include="NullArgumentTests.cs"/>
+        <Compile Include="NullElementTests.cs"/>
+        <Compile Include="OrElseStreamsAndMergeStreamsTests.cs"/>
         <Compile Include="PerformanceTests.cs"/>
         <Compile Include="ReadOnlyDictionaryExtensionMethodsTests.cs"/>
         <Compile Include="StreamTests.cs"/>
@@ -72,6 +76,7 @@
         <Compile Include="TimerTests.cs"/>
         <Compile Include="TransactionTests.cs"/>
         <Compile Include="UnitExtensionMethodsTests.cs"/>
+        <Compile Include="WidenTests.cs"/>
         <Compile Include="WrapperInliningTests.cs"/>
     </ItemGroup>
 

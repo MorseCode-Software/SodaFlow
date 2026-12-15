@@ -75,6 +75,30 @@ public static class Shapes
     public static Cell<int> CalmSample() =>
         Cell.Loop<int>().WithoutCaptures(l => { int x = l.Calm().Sample(); return S.Hold(x); });
 
+    // S15824. Read through Widen. Widen is a map, thus the read is as in S2.
+    public static Cell<string> WidenSample() =>
+        Cell.Loop<string>().WithoutCaptures(l => { object x = l.Widen<object>().Sample(); return Cell.Constant(x.ToString() ?? ""); });
+
+    // S15825. Read through Widen of a behavior.
+    public static Behavior<string> BehaviorWidenSample() =>
+        Behavior.Loop<string>().WithoutCaptures(l => { object x = l.Widen<object>().Sample(); return Behavior.Constant(x.ToString() ?? ""); });
+
+    // S15826. Close with Widen of the placeholder.
+    public static Cell<object> CloseWithWiden() =>
+        Cell.Loop<object>().WithoutCaptures(l => l.Widen<object>());
+
+    // S15827. Read through Widen of a cell that is not from the loop. The read is safe.
+    public static Cell<string> WidenOfAPlainCellSample() =>
+        Cell.Loop<string>().WithoutCaptures(_ => { object x = Cell.Constant("a").Widen<object>().Sample(); return Cell.Constant(x.ToString() ?? ""); });
+
+    // S15828. The block sends a linked cell into the sink of its hold, and then samples Widen of the hold. Widen gives the value of the hold, which is the initial value. Thus, a close with it is not a cycle. This is S3944 with Widen in place of Calm. Widen goes to a base type, thus it is a map at run time.
+    public static Cell<int> WidenOfAHoldOfTheBlockSampledAfterASend() =>
+        Cell.Loop<int>().WithoutCaptures(l => { StreamSink<Cell<int>> s = Stream.CreateSink<Cell<int>>(); Cell<Cell<int>> h = s.Hold(Plain); s.Send(l.Map(v => v)); return (Cell<int>)h.Widen<Behavior<int>>().Sample(); });
+
+    // S15833. Widen of a constant that holds a linked cell gives that linked cell. A close with it is a cycle. With the rule of Map in the row of Widen, the analyzer does not see the cycle.
+    public static Cell<int> CloseWithWidenOfAConstantOfALinkedCell() =>
+        Cell.Loop<int>().WithoutCaptures(l => { Cell<Cell<int>> h = Cell.Constant(l.Map(v => v)); return (Cell<int>)h.Widen<Behavior<int>>().Sample(); });
+
     // S5. Read through SwitchC on a looped cell of cells.
     public static Cell<Cell<int>> SwitchCSample() =>
         Cell.Loop<Cell<int>>().WithoutCaptures(l => { int x = l.SwitchC().Sample(); return Cell.Constant(Cell.Constant(x)); });
@@ -65199,6 +65223,26 @@ public static class Shapes
     // S15820. AB468, a control. The same as the first shape, but the local gets the list of a third field. Thus, the link of the first two fields goes when the first field gets a new list.
     public static Cell<int> Ab468ALocalOfAThirdFieldKeepsNoLink() =>
         Cell.Loop<int>().WithoutCaptures(l => { Ab468Other = [Plain]; Ab468List = Ab468Other; List<Cell<int>> xs = Ab468Third; Ab468List = [Plain]; Ab468List.Add(l.Map(v => v)); return S.Hold(Ab468Other[^1].Sample() + xs.Count); });
+
+    // S15830. G48, a control. Each selector runs after the block: at rank zero of the transaction of the call, and at each new collection. Thus, each sample of the loop reads the value that the loop got.
+    public static Cell<int> G48OrElseStreamsAndMergeStreamsWithASelectorThatSamplesTheLoop() =>
+        Cell.Loop<int>().WithoutCaptures(l => { MappedItems<int> m = Items().Map(project: k => k, onEvicted: _ => { }); Stream<int> first = m.Items.OrElseStreams(_ => { Kept.Add(l.Sample()); return S; }); Stream<IReadOnlyCollection<int>> all = m.Items.MergeStreams(_ => { Kept.Add(l.Sample()); return S; }); return first.OrElse(all.Map(v => v.Count)).Hold(0); });
+
+    // S15831. G48. Add of a DisposableGroup gives back its object with the state of that object. Thus, a read of the value of the bindable that it gives back reads the pending cell, as a read of the bindable itself does.
+    public static Cell<int> G48ValueOfABindableThatADisposableGroupGivesBack() =>
+        Cell.Loop<int>().WithoutCaptures(l => { SodaFlow.Bindable.ObjectModel.DisposableGroup g = new(); int x = g.Add(R2ApiFactory.CreateOneWay(l.Map(v => v))).Value; g.Dispose(); return S.Hold(x); });
+
+    // S15832. G48, a control. The same read with no group.
+    public static Cell<int> G48ValueOfABindableWithNoGroup() =>
+        Cell.Loop<int>().WithoutCaptures(l => { SodaFlow.Bindable.ObjectModel.IOneWayBindableValue<int> b = R2ApiFactory.CreateOneWay(l.Map(v => v)); int x = b.Value; b.Dispose(); return S.Hold(x); });
+
+    // S15834. G65. A DisposableGroup holds an action with a pending enablement. The Dispose of the group disposes the action, and that Dispose reads the enablement. Thus, the shape throws. The walk does not follow the Dispose of the group into its objects. Thus, the analyzer reports nothing.
+    public static Cell<int> G65DisposeOfADisposableGroupThatHoldsAnActionWithAPendingEnablement() =>
+        Cell.Loop<int>().WithoutCaptures(l => { SodaFlow.Bindable.ObjectModel.DisposableGroup g = new(); g.Add(R2ApiFactory.CreateBindableAction(Stream.CreateSink<Unit>(), l.Map(v => v > 0))); g.Dispose(); return S.Hold(0); });
+
+    // S15835. G65. A DisposableGroup holds an action with a handler that sends a linked cell. The Dispose of the group disposes the action, and that Dispose raises the handler. Thus, the close is a cycle. The walk reads the handler after the transaction, as for S6405.
+    public static Cell<int> G65DisposeOfADisposableGroupThatHoldsAnActionWithAHandlerThatSendsALinkedCell() =>
+        Cell.Loop<int>().WithoutCaptures(l => { StreamSink<Cell<int>> s = Stream.CreateSink<Cell<int>>(); SodaFlow.Bindable.ObjectModel.DisposableGroup g = new(); SodaFlow.Bindable.ObjectModel.IBindableAction a = g.Add(R2ApiFactory.CreateBindableAction(Stream.CreateSink<Unit>(), Cell.Constant(true))); a.CanExecuteChanged += (_, _) => s.Send(l.Map(v => v)); g.Dispose(); return s.Hold(Plain).SwitchC(); });
 
     public sealed class Scene(Stream<int> restarts)
     {
