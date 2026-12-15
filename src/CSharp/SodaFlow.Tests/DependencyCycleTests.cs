@@ -280,6 +280,43 @@ public sealed class DependencyCycleTests
         await Assert.That(values).IsEquivalentTo(expected: [1], ordering: CollectionOrdering.Matching);
     }
 
+    // The transaction of the test above fails two times. The second undo must also link the list
+    // that the cell keeps. Thus, the applied list must not be the pending list after the first undo.
+    [Test]
+    public async Task ACycleLaterInTheNextTransactionUndoesTheListOfTheMergeAgain()
+    {
+        StreamSink<int> s = Stream.CreateSink<int>();
+        StreamSink<int> t = Stream.CreateSink<int>();
+        CellSink<IReadOnlyList<Stream<int>>> firstListCellSink = Cell.CreateSink<IReadOnlyList<Stream<int>>>([s]);
+        CellSink<IReadOnlyList<Stream<int>>> secondListCellSink = Cell.CreateSink<IReadOnlyList<Stream<int>>>([s]);
+        Stream<int> secondOutputStream = secondListCellSink.OrElseStreams(static stream => stream);
+        List<int> values = [];
+
+        using IListener firstListener = firstListCellSink.OrElseStreams(static stream => stream)
+            .Listen(v => Collect(values: values, value: v));
+
+        using IListener secondListener = secondOutputStream.Listen(static _ => { });
+
+        for (int i = 0; i < 2; i++)
+        {
+#pragma warning disable SF1002 // The cycle is the subject of this test.
+            await Assert.That(() =>
+                    Transaction.RunVoid(() =>
+                    {
+                        firstListCellSink.Send([t]);
+                        secondListCellSink.Send([secondOutputStream.Map(static v => v + 100)]);
+                    }))
+                .Throws<DependencyCycleException>();
+#pragma warning restore SF1002 // The cycle is the subject of this test.
+        }
+
+        t.Send(7);
+        s.Send(1);
+
+        await Assert.That(firstListCellSink.Sample()[0]).IsSameReferenceAs(s);
+        await Assert.That(values).IsEquivalentTo(expected: [1], ordering: CollectionOrdering.Matching);
+    }
+
     // A switch links its new stream, and the link of a merge then makes a cycle. The switch keeps
     // the stream that its cell keeps.
     [Test]
