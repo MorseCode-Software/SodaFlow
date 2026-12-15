@@ -292,6 +292,15 @@ Task("Pack")
             MSBuildSettings = new DotNetMSBuildSettings { TreatAllWarningsAs = MSBuildTreatAllWarningsAs.Error },
         });
 
+    // A tag build publishes only the package that its tag names. Thus, the check of a stable package
+    // that needs a prerelease applies to that package only. Each other package of a tag build has a
+    // stable version. Without this limit, a prerelease tag of a package that they use stops the build.
+    // A build without a tag checks each package. --tag gives a rehearsal the check of a tag build.
+    var releaseTag = ReleaseTag();
+    var releasedPackageId = string.IsNullOrEmpty(releaseTag)
+        ? null
+        : PackageOfTag(releaseTag, PackagesByPrefix()).Id;
+
     var refused = new List<string>();
     var prereleaseDependencies = new List<string>();
     foreach (var package in GetFiles($"{artifactsDirectory.Path}/*.nupkg").OrderBy(p => p.FullPath))
@@ -300,7 +309,10 @@ Task("Pack")
         refused.AddRange(
             VersionsThatNuGetOrgRefuses(package).Select(version => $"  {package.GetFilename()}: {version}"));
 
-        if (!IsPrerelease(NuspecValue(NuspecOf(package), "version")))
+        var nuspec = NuspecOf(package);
+        var isReleased = releasedPackageId == null ||
+            string.Equals(NuspecValue(nuspec, "id"), releasedPackageId, StringComparison.OrdinalIgnoreCase);
+        if (isReleased && !IsPrerelease(NuspecValue(nuspec, "version")))
         {
             prereleaseDependencies.AddRange(
                 DependenciesOf(package)
