@@ -128,11 +128,16 @@ internal static class LazySampleInternal
 
 // A Lazy<T> keeps the first value that it gave, which is why this type exists.
 /// <summary>
-///     A value that SodaFlow reads at the end of the transaction that asked for
+///     A value that SodaFlow reads one time in the transaction that asked for
 ///     it. <c>SampleLazy</c> gives one, and <c>HoldLazy</c>, <c>AccumLazy</c>,
 ///     <c>CollectLazy</c>, and <c>ConstantLazy</c> take one.
 /// </summary>
 /// <remarks>
+///     <para>
+///         SodaFlow reads the sample at the first read of a cell that starts from
+///         it in the transaction, or else at the end of the transaction. Each cell
+///         that starts from the sample gets that value.
+///     </para>
 ///     <para>
 ///         Only SodaFlow forces a lazy sample, and only in a transaction. Thus, a
 ///         transaction that fails can forget the value that the sample took. A cell

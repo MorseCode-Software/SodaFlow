@@ -88,7 +88,9 @@ public static class BehaviorExtensionMethods
     /// <param name="behavior">The behavior.</param>
     /// <returns>
     ///     A lazy sample of the current value of the behavior. Only SodaFlow reads it,
-    ///     at the end of the transaction, and a transaction that fails forgets it.
+    ///     one time in the transaction: at the first read of a cell that starts from
+    ///     it, or else at the end of the transaction. A transaction that fails
+    ///     forgets it.
     /// </returns>
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="behavior" /> is null.

@@ -121,9 +121,12 @@ the loop. The lazy forms are `HoldLazy`, `AccumLazy`, `CollectLazy`, and `Cell.C
 takes a `LazySample<T>` where the plain form takes a value. The F# names follow the same rule:
 `holdLazyS`, `accumLazyS`, and `collectLazyS`.
 
-A `LazySample<T>` is not a `Lazy<T>`, and your code cannot force it. The library reads it at the
-end of the transaction that asked for it. Thus, if that transaction fails, the library forgets the
-value, and a cell built in the transaction starts from the committed value. These make one:
+A `LazySample<T>` is not a `Lazy<T>`, and your code cannot force it. The library reads it once in
+the transaction that asked for it. A read in that transaction of a cell that starts from the
+sample, such as `Sample` or the first value that `Listen` gives, fixes the value. Otherwise the
+library reads it at the end of the transaction. Every cell that starts from the sample gets that
+one value. If the transaction fails, the library forgets the value, and a cell built in the
+transaction starts from the committed value. These make one:
 
 - `SampleLazy`, from a cell.
 - `Map`, from another lazy sample.

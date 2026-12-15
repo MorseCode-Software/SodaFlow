@@ -94,8 +94,9 @@ let sample (cell: Cell<_>) = cell.SampleImpl()
 /// </summary>
 /// <param name="cell">The cell to sample.</param>
 /// <returns>
-///     A lazy sample of what the cell held at the moment of this call. Only SodaFlow reads
-///     it, and a transaction that fails forgets it.
+///     A lazy sample of the value of the cell. Only SodaFlow reads it, one time in the
+///     transaction: at the first read of a cell that starts from it, or else at the end of the
+///     transaction. A transaction that fails forgets it.
 /// </returns>
 /// <remarks>
 ///     This code sets the value now and calculates it after this. This is necessary for the loop
