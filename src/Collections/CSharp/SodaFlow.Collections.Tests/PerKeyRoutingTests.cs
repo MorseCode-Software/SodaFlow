@@ -338,6 +338,68 @@ public sealed class PerKeyRoutingTests
     }
 
     /// <summary>
+    ///     A reset names no key, thus it goes to the cell of each key on its two sides.
+    ///     A key that stays in the view with the same identity and the same state has
+    ///     no change, and its cells do not fire. A new order, a new page, and an edit
+    ///     that moves many other keys each give a reset here.
+    /// </summary>
+    [Test]
+    public async Task AResetDoesNotFireTheCellsOfAKeyThatItLeavesAsItWas()
+    {
+        const int count = 3000;
+        const int watched = 10;
+
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+            Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
+
+        ReactiveCollection<int, ItemIdentity, ItemState> collection =
+            Create(
+                edits: edits,
+                initial:
+                [
+                    .. Enumerable.Range(start: 1, count: count)
+                        .Select(static n => TestUtil.Item(number: n, name: "n", score: n))
+                ]);
+
+        CellSink<KeyOrder<int, ItemIdentity, ItemState>> order =
+            Cell.CreateSink(KeyOrder<int, ItemIdentity, ItemState>.By(static (_, state) => state.Score));
+
+        CellSink<int> offset = Cell.CreateSink(0);
+
+        ReactiveCollection<int, ItemIdentity, ItemState> page =
+            collection.SortBy(order).Slice(offsetCell: offset, limitCell: Cell.Constant(count));
+
+        List<string> fired = [];
+
+        using IListener identity = page.IdentityCell(watched).Updates().Listen(_ => fired.Add("identity"));
+        using IListener state = page.StateCell(watched).Updates().Listen(_ => fired.Add("state"));
+        using IListener item = page.ItemCell(watched).Updates().Listen(_ => fired.Add("item"));
+
+        order.Send(KeyOrder<int, ItemIdentity, ItemState>.ByDescending(static (_, s) => s.Score));
+
+        await Assert.That(fired).IsEmpty().Because("a new order leaves the key in the page");
+
+        offset.Send(1);
+
+        await Assert.That(fired).IsEmpty().Because("a new page that keeps the key leaves it as it was");
+
+        edits.Send(
+            Enumerable.Range(start: 1001, count: count / 2)
+                .Select(static n => TestUtil.Score(key: n, score: n + count))
+                .Aggregate(static (all, edit) => all.CombineWith(edit)));
+
+        await Assert.That(fired).IsEmpty().Because("an edit of other keys leaves the key as it was");
+        await Assert.That(page.KeysCell.Sample().Contains(watched)).IsTrue();
+
+        // A key that the reset changes fires its cells.
+        offset.Send(count - watched + 1);
+
+        await Assert.That(fired)
+            .IsEquivalentTo(expected: ["identity", "state", "item"], ordering: CollectionOrdering.Any)
+            .Because("the new page does not hold the key");
+    }
+
+    /// <summary>
     ///     Per-key cells that nothing holds, on many keys, then a collection, and then
     ///     more cells. The new cells make the router prune the dead routes. A cell
     ///     that something holds continues to get its changes.

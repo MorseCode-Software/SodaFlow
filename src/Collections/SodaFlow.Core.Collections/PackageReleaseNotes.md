@@ -36,6 +36,11 @@ of the .NET SDK, and not from the System.ValueTuple package. Most applications d
 app.config of the application has a binding redirect for System.ValueTuple that was written by hand, remove the
 redirect, or add a reference to version 4.6.2 of the System.ValueTuple package to the application.
 
+Fixed: when a view built again, the IdentityCell, StateCell, and ItemCell of each key in the view fired, also for a key
+that the view kept with the same identity and state. A new order, a new page of a Slice, or an edit that moves many keys
+builds a view again. Now those cells fire only for a key that enters the view, leaves it, or has a new identity or
+state. Where the identity or the state is a value type, the cells that read it still fire for each key in the view.
+
 3.0.0
 
 Requires SodaFlow.Core 6.x, which ships in the same release.

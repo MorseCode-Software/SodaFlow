@@ -200,7 +200,7 @@ public sealed class CollectionViewChange<TKey, TIdentity, TState>
     {
         if (this.IsReset)
         {
-            return this.Before.ContainsKey(key) || this.After.ContainsKey(key)
+            return this.ResetChanges(key: key, identity: false, state: true)
                 ? this.Project(key: key, onPresent: onPresent, onAbsent: onAbsent)
                 : MaybeInternal<TProjected>.None;
         }
@@ -228,7 +228,7 @@ public sealed class CollectionViewChange<TKey, TIdentity, TState>
     {
         if (this.IsReset)
         {
-            return this.Before.ContainsKey(key) || this.After.ContainsKey(key)
+            return this.ResetChanges(key: key, identity: true, state: false)
                 ? this.ProjectIdentity(key: key, onPresent: onPresent, onAbsent: onAbsent)
                 : MaybeInternal<TProjected>.None;
         }
@@ -255,7 +255,7 @@ public sealed class CollectionViewChange<TKey, TIdentity, TState>
     {
         if (this.IsReset)
         {
-            return this.Before.ContainsKey(key) || this.After.ContainsKey(key)
+            return this.ResetChanges(key: key, identity: true, state: true)
                 ? this.ProjectItem(key: key, onPresent: onPresent, onAbsent: onAbsent)
                 : MaybeInternal<TProjected>.None;
         }
@@ -337,6 +337,39 @@ public sealed class CollectionViewChange<TKey, TIdentity, TState>
 
         return index;
     }
+
+    /// <summary>
+    ///     True when this reset changes the key. The key enters the view or leaves
+    ///     it, or a part that the caller reads is a different instance.
+    /// </summary>
+    /// <remarks>
+    ///     A reset names no key, thus each key on its two sides comes here. An edit
+    ///     gives a new instance of each part that it changes. Thus, a key that stays,
+    ///     with the same instances, has no change. A new order or a new page leaves
+    ///     most keys so. A value type has no instance, thus a key with a value-type
+    ///     part that the caller reads always has a change.
+    /// </remarks>
+    private bool ResetChanges(TKey key, bool identity, bool state)
+    {
+        bool before =
+            this.Before.TryGetHalves(key: key, identity: out TIdentity? identityBefore, state: out TState? stateBefore);
+
+        bool after =
+            this.After.TryGetHalves(key: key, identity: out TIdentity? identityAfter, state: out TState? stateAfter);
+
+        if (before != after)
+        {
+            return true;
+        }
+
+        return before
+            && ((identity && !IsSameInstance(before: identityBefore, after: identityAfter))
+                || (state && !IsSameInstance(before: stateBefore, after: stateAfter)));
+    }
+
+    // For a value type, the JIT removes the reference test, thus this boxes nothing.
+    private static bool IsSameInstance<TValue>(TValue before, TValue after) =>
+        !typeof(TValue).IsValueType && ReferenceEquals(objA: before, objB: after);
 
     /// <summary>The key's two parts as this change left them, or their absence.</summary>
     private MaybeInternal<TProjected> ProjectItem<TProjected>(
