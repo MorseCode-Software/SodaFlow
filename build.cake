@@ -295,7 +295,13 @@ Task("Pack")
     // A tag build publishes only the package that its tag names. Thus, the check of a stable package
     // that needs a prerelease applies to that package only. Each other package of a tag build has a
     // stable version. Without this limit, a prerelease tag of a package that they use stops the build.
-    // A build without a tag checks each package. --tag gives a rehearsal the check of a tag build.
+    // --tag gives a rehearsal the check of a tag build.
+    //
+    // A build without a tag checks each package, but it only warns. MinVerIgnoreHeight gives each
+    // package the version of its newest tag. Thus, after a prerelease tag, each stable package that
+    // uses that package depends on the prerelease, and the check finds it in each such build. Such a
+    // build publishes nothing. Before, the check failed it. Thus, a prerelease tag stopped the Build
+    // workflow of main and of each pull request until a later stable tag.
     var releaseTag = ReleaseTag();
     var releasedPackageId = string.IsNullOrEmpty(releaseTag)
         ? null
@@ -325,9 +331,18 @@ Task("Pack")
     // not need a prerelease: a restore of the stable package then brings in the prerelease.
     if (prereleaseDependencies.Count > 0)
     {
-        throw new Exception(
+        var message =
             "A package with a stable version depends on a prerelease version:" + Environment.NewLine +
-            string.Join(Environment.NewLine, prereleaseDependencies));
+            string.Join(Environment.NewLine, prereleaseDependencies);
+
+        if (releasedPackageId != null)
+        {
+            throw new Exception(message);
+        }
+
+        Warning(
+            message + Environment.NewLine +
+            "This build has no tag and publishes nothing. A tag build of each of these packages fails.");
     }
 
     // A push to a folder, as in a rehearsal, does not check the versions. nuget.org does, and refuses
