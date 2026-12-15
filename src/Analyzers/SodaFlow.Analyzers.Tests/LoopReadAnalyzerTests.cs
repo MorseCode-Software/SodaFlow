@@ -148,6 +148,16 @@ internal sealed partial class LoopReadAnalyzerTests
         "Ab469TheFieldGetsANewListBeforeTheLocalFunctionRuns"
     ];
 
+    // The shapes with no rules that read the loop before it closes at run time. The analyzer misses each read. The test
+    // permits only the throw. Thus, the test fails when a change to the library stops the throw. A shape that gets a
+    // rule goes out of this set.
+    private static readonly HashSet<string> MissedReads =
+    [
+        // The walk does not follow the Dispose of a DisposableGroup into the objects that it holds. The Dispose of the
+        // action in the group reads its pending enablement. OperatorTable.cs records this in its row of the group.
+        "G65DisposeOfADisposableGroupThatHoldsAnActionWithAPendingEnablement"
+    ];
+
     private static readonly Assembly[] ShapeLibraries =
     [
         typeof(Cell<>).Assembly,
@@ -380,10 +390,17 @@ internal sealed partial class LoopReadAnalyzerTests
                         ? listed
                         : [];
 
+            if (MissedReads.Contains(reportedIn) && rules.Length != 0)
+            {
+                mismatches.Add($"{shape.Name}: the shape has rules, thus it is not a missed read");
+            }
+
             IReadOnlyList<Outcome> permitted =
-                rules.Length == 0 || ReportsOnTheCarefulSide.Contains(reportedIn)
-                    ? [Outcome.Returns]
-                    : [.. rules.Where(static rule => rule != "SF1003").SelectMany(OutcomesOf).Distinct()];
+                MissedReads.Contains(reportedIn)
+                    ? [Outcome.ReadsEarly]
+                    : rules.Length == 0 || ReportsOnTheCarefulSide.Contains(reportedIn)
+                        ? [Outcome.Returns]
+                        : [.. rules.Where(static rule => rule != "SF1003").SelectMany(OutcomesOf).Distinct()];
 
             if (permitted.Count == 0)
             {

@@ -9271,6 +9271,7 @@ internal sealed partial class LoopReadAnalyzerTests
             ["Ab468ALocalKeepsTheListAfterTheSecondFieldGetsANewList"] = ["SF1001"],
             ["Ab468ALocalKeepsTheListForAPutAtAnIndex"] = ["SF1001"],
             ["G48ValueOfABindableThatADisposableGroupGivesBack"] = ["SF1001"],
-            ["G48ValueOfABindableWithNoGroup"] = ["SF1001"]
+            ["G48ValueOfABindableWithNoGroup"] = ["SF1001"],
+            ["G65DisposeOfADisposableGroupThatHoldsAnActionWithAHandlerThatSendsALinkedCell"] = ["SF1002"]
         };
 }
