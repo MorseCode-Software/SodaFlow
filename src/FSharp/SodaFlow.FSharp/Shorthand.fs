@@ -56,9 +56,8 @@ let inline runT f = Transaction.run f
 /// <remarks>
 /// Shorthand for <c>Transaction.onStart</c>. See it for the full contract.
 ///
-/// The action can start its own transactions, and the hooks do not then run again. This exists
-/// for implementing a timer system - it is how <c>SodaFlow.FSharp.Time</c> delivers alarms - and
-/// is rarely what calling code needs.
+/// The action can start its own transactions, and the hooks do not then run again. The primary use
+/// of this is for the implementation of a timer system. Other code rarely needs it.
 /// </remarks>
 let inline onStartT a = Transaction.onStart a
 

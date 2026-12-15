@@ -5,18 +5,19 @@ using JetBrains.Annotations;
 
 namespace SodaFlow.Collections;
 
+// That the type does not name the sort value type is the purpose of this type.
+// Without it, a column header needs one view for each column and code to select
+// between them, which builds a graph again at each click and does not sort a
+// key set again.
 /// <summary>
 ///     One order of the keys of a view, as a value. <c>SortBy</c> sorts on it.
 /// </summary>
 /// <remarks>
 ///     <para>
 ///         An order holds its own sort value type, thus this type does not name
-///         that type. That is the purpose. Two orders with sort values of
-///         different types have the same type here, thus one cell can hold each
-///         one and a sort stage can follow it. A column header that a user can
-///         click needs that. Without it, a header needs one view for each column
-///         and code to select between them, which builds a graph again at each
-///         click and does not sort a key set again.
+///         that type. Two orders with sort values of different types have the
+///         same type here, thus one cell can hold each one and a sort stage can
+///         follow it. A column header that a user can click needs that.
 ///     </para>
 ///     <para>
 ///         Code out of this assembly cannot make one. Build them with the
@@ -156,11 +157,7 @@ public abstract class KeyOrder<TKey, TIdentity, TState>
             isDescending: true);
     }
 
-    /// <summary>
-    ///     Orders by a value from each item. <typeparamref name="TSortKey" /> stays a
-    ///     generic parameter to the comparer, thus this code keeps and compares each
-    ///     sort value as its own type and never boxes it.
-    /// </summary>
+    /// <summary>Orders by a value from each item, with explicit comparers.</summary>
     /// <typeparam name="TSortKey">The type of the projected sort value.</typeparam>
     /// <param name="selector">Projects the sort value from an item.</param>
     /// <param name="sortComparer">Compares two projected sort values.</param>
@@ -180,6 +177,8 @@ public abstract class KeyOrder<TKey, TIdentity, TState>
         IComparer<TKey> keyComparer,
         bool isDescending)
     {
+        // TSortKey stays a generic parameter to the comparer, thus this code keeps
+        // and compares each sort value as its own type and never boxes it.
         ThrowHelper.ThrowIfNull(argument: selector, paramName: nameof(selector));
         ThrowHelper.ThrowIfNull(argument: sortComparer, paramName: nameof(sortComparer));
         ThrowHelper.ThrowIfNull(argument: keyComparer, paramName: nameof(keyComparer));
@@ -235,11 +234,8 @@ public abstract class KeyOrder<TKey, TIdentity, TState>
     ///     <paramref name="selector" /> is null.
     /// </exception>
     /// <remarks>
-    ///     This costs less to keep than <c>By</c> for the same values. A stage in this
-    ///     order does not sort a key again when it hears only that the key changed,
-    ///     and the construction of a stage never reads the state map. The selector
-    ///     does not receive the state, thus a reader can test this property and does
-    ///     not use a statement.
+    ///     This gives the same order as <c>By</c> for the same values. For
+    ///     performance, use it where the selector reads only the identity.
     ///     With no comparer, a string compares by ordinal, and not by the culture of
     ///     the thread. Each other type compares with its default comparer.
     ///     Two keys with equal sort values stay in the sequence of their arrival.
@@ -247,6 +243,11 @@ public abstract class KeyOrder<TKey, TIdentity, TState>
     /// </remarks>
     public static KeyOrder<TKey, TIdentity, TState> ByIdentity<TSortKey>(Func<TIdentity, TSortKey> selector)
     {
+        // This order costs less to keep than By. A stage in this order does not
+        // sort a key again when it hears only that the key changed, and the
+        // construction of a stage never reads the state map. The selector does not
+        // receive the state, thus a reader can test this property and does not use
+        // a statement.
         ThrowHelper.ThrowIfNull(argument: selector, paramName: nameof(selector));
 
         return ByIdentity(
@@ -380,18 +381,16 @@ public abstract class KeyOrder<TKey, TIdentity, TState>
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="keyComparer" /> is null.
     /// </exception>
-    /// <remarks>
-    ///     The selector is a lambda and not a method group, thus each order from this
-    ///     code shares one delegate instance. That lets this code identify two orders
-    ///     with the same comparer as the same order, and two orders with the same
-    ///     comparer in opposite directions as the reverse of each other. The compiler
-    ///     caches a lambda that captures nothing. It caches a method group only from
-    ///     C# 11, and this assembly also compiles at C# 10.
-    /// </remarks>
     public static KeyOrder<TKey, TIdentity, TState> ByKey(IComparer<TKey> keyComparer, bool isDescending)
     {
         ThrowHelper.ThrowIfNull(argument: keyComparer, paramName: nameof(keyComparer));
 
+        // The selector is a lambda and not a method group, thus each order from
+        // this code shares one delegate instance. That lets this code identify two
+        // orders with the same comparer as the same order, and two orders with the
+        // same comparer in opposite directions as the reverse of each other. The
+        // compiler caches a lambda that captures nothing. It caches a method group
+        // only from C# 11, and this assembly also compiles at C# 10.
         Func<TKey, TIdentity, TKey> selector = static (key, _) => key;
 
         return new SortKeyOrder<TKey, TIdentity, TState, TKey>(
@@ -430,17 +429,18 @@ public abstract class KeyOrder<TKey, TIdentity, TState>
     /// </exception>
     /// <remarks>
     ///     This is the equivalent of <c>ThenBy</c> after <c>OrderBy</c>. The new level
-    ///     selects only between keys that this order ranks equal. An order with one
-    ///     level or two levels keeps the sort value type of each level to its
-    ///     comparer, and boxes nothing. An order with three levels or more holds each
-    ///     sort value as an object. Thus, a level whose sort value is a value type
-    ///     boxes it one time for each key that the order sorts. A comparison allocates
-    ///     nothing. The key is the last level, with the comparer of the first level.
+    ///     selects only between keys that this order ranks equal. The key is the last
+    ///     level, with the comparer of the first level.
     ///     With no comparer, a string compares by ordinal, and not by the culture of
     ///     the thread. Each other type compares with its default comparer.
     /// </remarks>
     public KeyOrder<TKey, TIdentity, TState> ThenBy<TSortKey>(Func<TIdentity, TState, TSortKey> selector)
     {
+        // An order with one level or two levels keeps the sort value type of each
+        // level to its comparer, and boxes nothing. An order with three levels or
+        // more holds each sort value as an object. Thus, a level whose sort value
+        // is a value type boxes it one time for each key that the order sorts. A
+        // comparison allocates nothing.
         ThrowHelper.ThrowIfNull(argument: selector, paramName: nameof(selector));
 
         return this.ThenBy(

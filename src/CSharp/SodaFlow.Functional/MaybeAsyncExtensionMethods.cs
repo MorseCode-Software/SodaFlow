@@ -26,14 +26,13 @@ namespace SodaFlow.Functional;
 ///         .Where(n =&gt; n.Length &gt; 0);
 ///     </code>
 ///     The function runs only when there is a value, in each case, thus nothing
-///     awaits on the empty path. That is also why the empty path gives a cached
-///     completed task, and does not allocate one.
-///     Each await here does not capture the calling context. Nothing in this file
-///     runs caller code on the continuation, because the awaits are only there to
-///     put a result in a task again.
-///     Thus, a continuation on a captured context costs a hop and gains nothing.
-///     It also deadlocks a caller that blocks on the task from this call.
+///     awaits on the empty path.
+///     Each await here does not capture the calling context, and no caller code
+///     runs on the continuation.
 /// </remarks>
+// The empty path gives a cached completed task, and does not allocate one. The awaits are only
+// there to put a result in a task again. Thus, a continuation on a captured context costs a hop
+// and gains nothing. It also deadlocks a caller that blocks on the task from this call.
 [PublicAPI]
 public static class MaybeAsyncExtensionMethods
 {

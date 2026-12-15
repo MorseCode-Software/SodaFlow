@@ -8,17 +8,15 @@ using JetBrains.Annotations;
 
 namespace SodaFlow.Collections;
 
+// The sort key type is not in this interface. It stays a generic parameter of
+// the implementation. Thus, an order with one level or two levels keeps and
+// compares each sort value as its own type, and boxes none of them. The chain
+// composes at this interface, and the type of the interface does not become
+// larger at each stage.
 /// <summary>
 ///     An immutable ordered set of keys. Each stage of a view chain holds one of
 ///     these sets.
 /// </summary>
-/// <remarks>
-///     The sort key type is not in this interface. It stays a generic parameter of
-///     the implementation. Thus, an order with one level or two levels keeps and
-///     compares each sort value as its own type, and boxes none of them. The chain
-///     composes at this interface, and the type of the interface does not become
-///     larger at each stage.
-/// </remarks>
 /// <typeparam name="TKey">The type of the keys.</typeparam>
 /// <typeparam name="TIdentity">The type of the immutable part of an item.</typeparam>
 /// <typeparam name="TState">The type of the mutable part of an item.</typeparam>

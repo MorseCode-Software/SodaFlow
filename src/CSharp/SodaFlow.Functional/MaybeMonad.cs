@@ -138,12 +138,9 @@ public static class MaybeMonad
     ///     <paramref name="transformation" /> or <paramref name="collation" /> is
     ///     null.
     /// </exception>
-    /// <remarks>
-    ///     This reads the two values directly, and does not go through
-    ///     <see cref="Bind{T,TResult}" /> twice. Each of those calls took a lambda
-    ///     that captured an argument, thus a query allocated two closures and two
-    ///     delegates. This allocates nothing.
-    /// </remarks>
+    // This reads the two values directly, and does not call Bind two times. Each of those calls
+    // took a lambda that captured an argument, thus a query allocated two closures and two delegates.
+    // This allocates nothing.
     public static Maybe<TResult> SelectMany<T1, T2, TResult>(
         this Maybe<T1> value,
         [InstantHandle] Func<T1, Maybe<T2>> transformation,

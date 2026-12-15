@@ -12,13 +12,11 @@ namespace SodaFlow.Functional;
 ///     <see cref="System.Action" /> and <see cref="System.Func{TResult}" />. Thus,
 ///     anything with a function parameter accepts no action. These conversions
 ///     remove that difference, thus one implementation taking a function can serve
-///     the two - which is how, for instance, <c>Maybe&lt;T&gt;.Match</c> expresses
-///     <c>Maybe&lt;T&gt;.MatchVoid</c>.
+///     the two.
 ///     The functions from <c>ToAsyncFunc</c> do not continue on the calling context.
-///     Their continuation only gives <see cref="Unit.Value" />, thus a hop to the
-///     context costs time and gains nothing. It also deadlocks a caller that blocks
-///     on the task.
 /// </remarks>
+// The continuation of a function from ToAsyncFunc only gives Unit.Value. Thus, a hop to the
+// context costs time and gains nothing. It also deadlocks a caller that blocks on the task.
 [PublicAPI]
 public static class UnitExtensionMethods
 {

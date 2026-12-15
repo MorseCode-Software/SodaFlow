@@ -1,7 +1,9 @@
+// In a large keyed collection, an observer of one item gets only the changes that name its key.
+// The core answers with a TryGet and with an integer, and not with an optional type. Thus, each
+// language surface can add its own optional type above the core.
 /// <summary>
 ///     The F# surface over SodaFlow's reactive collections, and the chain of <c>filter</c>,
-///     <c>sortBy</c>, and <c>take</c> views derived from them. In a large keyed collection, an
-///     observer of one item gets only the changes that name its key.
+///     <c>sortBy</c>, and <c>take</c> views derived from them.
 /// </summary>
 /// <remarks>
 ///     <para>
@@ -12,10 +14,8 @@
 ///         changes them.
 ///     </para>
 ///     <para>
-///         An optional value is the F# <c>option</c>. The core answers with a <c>TryGet</c> and
-///         with an integer, and not with an optional type. Thus, each language surface can add its
-///         own optional type above the core. This module never uses SodaFlow.Functional, and code
-///         that installs this package does not use it.
+///         An optional value is the F# <c>option</c>. This module never uses SodaFlow.Functional,
+///         and code that installs this package does not use it.
 ///     </para>
 /// </remarks>
 module SodaFlow.FSharp.Collections
@@ -252,25 +252,26 @@ let fromRemoves (removesStream: Stream<'TKey>) : Stream<CollectionEdit<'TKey, 'T
 /// <param name="collection">The collection or view to read.</param>
 /// <returns>A cell tracking that key's state.</returns>
 /// <remarks>
-///     The cost is low, thus code can make one for each bound row. It gets only the changes that
-///     name its key, and it does not read the other items. Each collection and each view keeps a
-///     weak cache of these cells, one for each key. Thus, N observers of one key through one view
-///     share a cell. Two views give two cells, because each view answers for its own members.
+///     Code can make one for each bound row.
 ///     The key can be missing now. A removal sends <c>None</c>, and a subsequent add with the same
 ///     key sends <c>Some</c> again. Thus, a view that binds to a key can continue after the item.
 /// </remarks>
 [<MethodImpl(MethodImplOptions.NoInlining)>]
 let stateCell (key: 'TKey) (collection: ReactiveCollection<'TKey, 'TIdentity, 'TState>) =
+    // The cost is low. The cell gets only the changes that name its key, and it does not read the
+    // other items. Each collection and each view keeps a weak cache of these cells, one for each
+    // key. Thus, N observers of one key through one view share a cell. Two views give two cells,
+    // because each view answers for its own members.
     collection.StateCellImpl(key, Projection<'TState>.Some)
 
 /// <summary>The immutable part of the item. It is <c>None</c> while the key is missing.</summary>
 /// <param name="key">The key to monitor.</param>
 /// <param name="collection">The collection or view to read.</param>
 /// <returns>A cell tracking that key's identity.</returns>
-/// <remarks>It sends a value only at a structural change, thus it costs almost nothing to
-/// hold.</remarks>
+/// <remarks>It sends a value only at a structural change.</remarks>
 [<MethodImpl(MethodImplOptions.NoInlining)>]
 let identityCell (key: 'TKey) (collection: ReactiveCollection<'TKey, 'TIdentity, 'TState>) =
+    // This cell costs almost nothing to hold.
     collection.IdentityCellImpl(key, Projection<'TIdentity>.Some)
 
 /// <summary>
@@ -282,7 +283,7 @@ let identityCell (key: 'TKey) (collection: ReactiveCollection<'TKey, 'TIdentity,
 /// <remarks>
 ///     Use this for a value that reads the identity and the state together. It gives one
 ///     optional value, and not two. Thus, no code must answer for an identity with no state, or
-///     for a state with no identity. The store cannot give those two conditions.
+///     for a state with no identity.
 ///     It sends a value at each edit to the state of its key, as <c>stateCell</c> does. Where one
 ///     binding reads the identity and a different binding reads the state, use the two cells and
 ///     not this one. <c>identityCell</c> sleeps through an edit to the state, and a value from
@@ -311,10 +312,10 @@ let lookupState (key: 'TKey) (states: StateMap<'TKey, 'TState>) =
     | _ -> None
 
 /// <summary>
-///     The result of a change on one key. The two levels are deliberate and they give
-///     different data. The outer <c>option</c> gives if the key changed, and <c>None</c> means no
-///     event for this observer. The inner <c>option</c> gives if the key is in the collection
-///     after the change, thus a removal comes as <c>Some None</c>.
+///     The result of a change on one key. The two levels give different data. The outer
+///     <c>option</c> gives if the key changed, and <c>None</c> means no event for this observer.
+///     The inner <c>option</c> gives if the key is in the collection after the change, thus a
+///     removal comes as <c>Some None</c>.
 /// </summary>
 /// <param name="key">The key to read.</param>
 /// <param name="change">The change to read.</param>
@@ -328,20 +329,20 @@ let changeFor (key: 'TKey) (change: ItemChange<'TKey, 'TIdentity, 'TState>) =
 /// <param name="key">The key to look for.</param>
 /// <param name="keys">The ordered set to look in.</param>
 /// <returns>Its position, or <c>None</c> when the key is missing.</returns>
-/// <remarks>
-///     The core answers -1 for a missing key, which is the convention of each other
-///     <c>IndexOf</c> in the framework, and it keeps that answer private. This is the only
-///     <c>IndexOf</c> in the public F# API, and it answers with an F# type.
-/// </remarks>
 [<MethodImpl(MethodImplOptions.NoInlining)>]
 let indexOf (key: 'TKey) (keys: OrderedKeys<'TKey, 'TIdentity, 'TState>) =
+    // The core answers -1 for a missing key, which is the convention of each other IndexOf in the
+    // framework, and it keeps that answer private. This is the only IndexOf in the public F# API,
+    // and it answers with an F# type.
     match keys.IndexOfInternal key with
     | index when index >= 0 -> Some index
     | _ -> None
 
-/// <summary>The shared item store. Each view of the same root has it.</summary>
+/// <summary>What this collection holds, at one logical version.</summary>
 /// <param name="collection">The collection or view to read.</param>
-/// <returns>A cell that holds the full store.</returns>
+/// <returns>
+///     A cell that holds the snapshot. On a view, the snapshot holds the items of this view only.
+/// </returns>
 let snapshotCell (collection: ReactiveCollection<'TKey, 'TIdentity, 'TState>) = collection.SnapshotCell
 
 /// <summary>This collection's keys, in order.</summary>
@@ -372,14 +373,14 @@ let keyChangesStream (collection: ReactiveCollection<'TKey, 'TIdentity, 'TState>
 ///     read a move as an update that also moved the key. A reset carries no operations. Read
 ///     <c>IsReset</c> first, and then read the keys of the change again.
 ///     <para>
-///         A match through this pattern allocates the case and its tuple, which holds the key:
-///         for an <c>int</c> key, 56 bytes for each operation, and 64 for a move, on .NET 10.
-///         A type test, such as
-///         <c>:? ViewInsert&lt;_&gt; as insert</c>, allocates nothing. Use a type test in a loop
-///         over the operations of a large change.
+///         For performance, use a type test, such as <c>:? ViewInsert&lt;_&gt; as insert</c>, in
+///         a loop over the operations of a large change.
 ///     </para>
 /// </remarks>
 let (|ViewInsert|ViewRemove|ViewMove|ViewUpdate|) (operation: ViewOperation<'TKey>) =
+    // A match through this pattern allocates the case and its tuple, which holds the key: for an
+    // int key, 56 bytes for each operation, and 64 for a move, on .NET 10. A type test allocates
+    // nothing.
     match operation with
     | :? ViewInsert<'TKey> as insert -> ViewInsert(insert.Key, insert.Index)
     | :? ViewRemove<'TKey> as remove -> ViewRemove(remove.Key, remove.Index)
@@ -396,13 +397,11 @@ let (|ViewInsert|ViewRemove|ViewMove|ViewUpdate|) (operation: ViewOperation<'TKe
 let shapeCell (collection: ReactiveCollection<'TKey, 'TIdentity, 'TState>) = collection.ShapeCell
 
 /// <summary>
-///     The change to the store: the keys of the items that an edit added, removed, or changed,
-///     with the new state of each one. This stream has states and no positions, and
+///     The change to the items of this collection: the keys that an edit added, removed, or
+///     changed, with the new state of each one. This stream has states and no positions, and
 ///     <c>keyChangesStream</c> has positions and no states.
-///     It is on the root only, because it gives the shared store and not one view. For a total
-///     across a filtered view, fold <c>keyChangesStream</c>.
 /// </summary>
-/// <param name="collection">The root collection to read.</param>
+/// <param name="collection">The collection or view to read.</param>
 /// <returns>The stream of keyed changes.</returns>
 let itemChangesStream (collection: ReactiveCollection<'TKey, 'TIdentity, 'TState>) = collection.ItemChangesStream
 
@@ -466,28 +465,29 @@ let filter (predicate: 'TIdentity -> 'TState -> bool) (upstream: ReactiveCollect
 /// <summary>
 ///     Narrows the view with a predicate that can change. Each change to the predicate tests each
 ///     item of the upstream again. The view reports the keys that entered and left as inserts and
-///     removals, not as a reset. Thus, a criteria from a keystroke needs a Calm stage above this
-///     one.
+///     removals, not as a reset. For performance, put a Calm stage above a criteria from a
+///     keystroke.
 /// </summary>
 /// <param name="predicateCell">The predicate in force.</param>
 /// <param name="upstream">The collection or view to narrow.</param>
 /// <returns>A view with the items that the predicate accepts.</returns>
 /// <remarks>
-///     When more keys move than a list of them is worth, this stage builds again and reports a
-///     reset. That build costs <c>O(m log m)</c> in the size of the upstream.
+///     When a change moves many keys, this stage reports a reset.
 /// </remarks>
 [<MethodImpl(MethodImplOptions.NoInlining)>]
 let filterC
     (predicateCell: Cell<'TIdentity -> 'TState -> bool>)
     (upstream: ReactiveCollection<'TKey, 'TIdentity, 'TState>)
     =
+    // When more keys move than a list of them is worth, this stage builds again. That build costs
+    // O(m log m) in the size of the upstream.
     CollectionViewUtility.FilterImpl(upstream, predicateCell |> mapC (fun predicate -> Func<_, _, _> predicate))
 
 /// <summary>
 ///     Narrows the view with a predicate that reads criteria from a cell, such as the text of a
 ///     search box or a toggle. Each change to the criteria tests each item of the upstream again.
 ///     The view reports the keys that entered and left as inserts and removals, not as a reset.
-///     Thus, a criteria from a keystroke needs a Calm stage above this one.
+///     For performance, put a Calm stage above a criteria from a keystroke.
 /// </summary>
 /// <param name="criteriaCell">The criteria in force.</param>
 /// <param name="predicate">True when an item is in the view, from the criteria and the item.</param>
@@ -495,9 +495,7 @@ let filterC
 /// <returns>A view with the items that the predicate accepts.</returns>
 /// <remarks>
 ///     This is <c>filterC</c> with the criteria apart from the function, thus the caller does not
-///     map the cell to a function. When more keys move than a list of them is worth, this stage
-///     builds again and reports a reset. That build costs <c>O(m log m)</c> in the size of the
-///     upstream.
+///     map the cell to a function. When a change moves many keys, this stage reports a reset.
 /// </remarks>
 [<MethodImpl(MethodImplOptions.NoInlining)>]
 let filterCriteriaC
@@ -505,6 +503,8 @@ let filterCriteriaC
     (predicate: 'TCriteria -> 'TIdentity -> 'TState -> bool)
     (upstream: ReactiveCollection<'TKey, 'TIdentity, 'TState>)
     =
+    // When more keys move than a list of them is worth, this stage builds again. That build costs
+    // O(m log m) in the size of the upstream.
     CollectionViewUtility.FilterImpl(
         upstream,
         criteriaCell
@@ -562,42 +562,45 @@ let sortByDescending
 /// <param name="upstream">The collection or view to narrow.</param>
 /// <returns>A view with the items that the predicate accepts.</returns>
 /// <remarks>
-///     This gives the same members as <c>filter</c> for the same answers, and it costs less to
-///     keep. A state edit cannot move a key into this filter or out of it, thus the stage does not
-///     test the predicate again and does not read the previous membership of the key. The
-///     predicate receives the identity and not the state, thus it cannot read the state that it
-///     says it does not read.
+///     This gives the same members as <c>filter</c> for the same answers. For performance, use it
+///     where the predicate reads only the identity. A state edit does not test the predicate
+///     again.
 /// </remarks>
 [<MethodImpl(MethodImplOptions.NoInlining)>]
 let filterByIdentity (predicate: 'TIdentity -> bool) (upstream: ReactiveCollection<'TKey, 'TIdentity, 'TState>) =
+    // This filter costs less to keep than filter. A state edit cannot move a key into this filter
+    // or out of it. Thus, the stage does not read the previous membership of the key. The
+    // predicate receives the identity and not the state, thus it cannot read the state that it
+    // says it does not read.
     CollectionViewUtility.FilterByIdentityImpl(upstream, CellInternal.ConstantImpl(Func<_, _> predicate))
 
 /// <summary>
 ///     Narrows the view with a predicate on the identity of each item that can change. Each change
 ///     to the predicate tests each item of the upstream again. The view reports the keys that
-///     entered and left as inserts and removals, not as a reset. Thus, a criteria from a keystroke
-///     needs a Calm stage above this one.
+///     entered and left as inserts and removals, not as a reset. For performance, put a Calm
+///     stage above a criteria from a keystroke.
 /// </summary>
 /// <param name="predicateCell">The predicate in force.</param>
 /// <param name="upstream">The collection or view to narrow.</param>
 /// <returns>A view with the items that the predicate accepts.</returns>
 /// <remarks>
-///     See <c>filterByIdentity</c>. A state edit still does not test the predicate. When a change
-///     to the predicate moves more keys than a list of them is worth, this stage builds again and
-///     reports a reset. That build costs <c>O(m log m)</c> in the size of the upstream.
+///     See <c>filterByIdentity</c>. A state edit also does not test the predicate. When a change
+///     to the predicate moves many keys, this stage reports a reset.
 /// </remarks>
 [<MethodImpl(MethodImplOptions.NoInlining)>]
 let filterByIdentityC
     (predicateCell: Cell<'TIdentity -> bool>)
     (upstream: ReactiveCollection<'TKey, 'TIdentity, 'TState>)
     =
+    // When more keys move than a list of them is worth, this stage builds again. That build costs
+    // O(m log m) in the size of the upstream.
     CollectionViewUtility.FilterByIdentityImpl(upstream, predicateCell |> mapC (fun predicate -> Func<_, _> predicate))
 
 /// <summary>
 ///     Narrows the view with a predicate on the identity of each item that reads criteria from a
 ///     cell. Each change to the criteria tests each item of the upstream again. The view reports
-///     the keys that entered and left as inserts and removals, not as a reset. Thus, a criteria
-///     from a keystroke needs a Calm stage above this one.
+///     the keys that entered and left as inserts and removals, not as a reset. For performance,
+///     put a Calm stage above a criteria from a keystroke.
 /// </summary>
 /// <param name="criteriaCell">The criteria in force.</param>
 /// <param name="predicate">True when an item is in the view, from the criteria and its identity.</param>
@@ -605,9 +608,8 @@ let filterByIdentityC
 /// <returns>A view with the items that the predicate accepts.</returns>
 /// <remarks>
 ///     This is <c>filterByIdentityC</c> with the criteria apart from the function. A state edit
-///     still does not test the predicate. When a change to the criteria moves more keys than a
-///     list of them is worth, this stage builds again and reports a reset. That build costs
-///     <c>O(m log m)</c> in the size of the upstream.
+///     also does not test the predicate. When a change to the criteria moves many keys, this
+///     stage reports a reset.
 /// </remarks>
 [<MethodImpl(MethodImplOptions.NoInlining)>]
 let filterByIdentityCriteriaC
@@ -615,6 +617,8 @@ let filterByIdentityCriteriaC
     (predicate: 'TCriteria -> 'TIdentity -> bool)
     (upstream: ReactiveCollection<'TKey, 'TIdentity, 'TState>)
     =
+    // When more keys move than a list of them is worth, this stage builds again. That build costs
+    // O(m log m) in the size of the upstream.
     CollectionViewUtility.FilterByIdentityImpl(
         upstream,
         criteriaCell
@@ -629,11 +633,8 @@ let filterByIdentityCriteriaC
 /// <param name="upstream">The collection or view to reorder.</param>
 /// <returns>A view ordered by that value.</returns>
 /// <remarks>
-///     This gives the same order as <c>sortBy</c> for the same values, and it costs less to keep.
-///     A state edit cannot move a key in this order, thus a stage does not sort a key again when
-///     it hears only that the key changed, and the construction of the stage never reads the state
-///     map. The selector receives the identity and not the state, thus it cannot read the state
-///     that it says it does not read.
+///     This gives the same order as <c>sortBy</c> for the same values. For performance, use it
+///     where the selector reads only the identity.
 ///     With no comparer, a string compares by ordinal, and not by the culture of
 ///     the thread. Each other type compares with its default comparer.
 ///     Two keys with equal sort values stay in the sequence of their arrival. Thus, the type of
@@ -641,6 +642,10 @@ let filterByIdentityCriteriaC
 /// </remarks>
 [<MethodImpl(MethodImplOptions.NoInlining)>]
 let sortByIdentity (selector: 'TIdentity -> 'TSortKey) (upstream: ReactiveCollection<'TKey, 'TIdentity, 'TState>) =
+    // This sort costs less to keep than sortBy. A state edit cannot move a key in this order.
+    // Thus, a stage does not sort a key again when it hears only that the key changed. The
+    // construction of the stage never reads the state map. The selector receives the identity and
+    // not the state, thus it cannot read the state that it says it does not read.
     CollectionViewUtility.SortByIdentityImpl(
         upstream,
         Func<_, _> selector,
@@ -722,9 +727,7 @@ let sortByIdentityComparer
     )
 
 /// <summary>
-///     Reorders the view with explicit comparers. The sort key type stays a generic parameter to
-///     the comparer, thus this code compares each sort value as its own type and never boxes
-///     it.
+///     Reorders the view by a value projected from each item, with explicit comparers.
 /// </summary>
 /// <param name="selector">Projects the sort value from an item.</param>
 /// <param name="sortComparer">Compares two projected sort values.</param>
@@ -740,6 +743,8 @@ let sortByWith
     (isDescending: bool)
     (upstream: ReactiveCollection<'TKey, 'TIdentity, 'TState>)
     =
+    // The sort key type stays a generic parameter to the comparer, thus this code compares each
+    // sort value as its own type and never boxes it.
     CollectionViewUtility.SortByImpl(upstream, Func<_, _, _> selector, sortComparer, keyComparer, isDescending)
 
 /// <summary>
@@ -791,22 +796,23 @@ let sortByOrder
 /// <param name="upstream">The collection or view to reorder.</param>
 /// <returns>A view in whichever order that cell holds.</returns>
 /// <remarks>
-///     This stage is the base of the other sorts, and the order of each one does not change. This
-///     stage is also the shape of a column header that a user can click. Build the orders with
-///     <c>orderBy</c> and the functions below it, which are the equivalent of those sorts. An
-///     order holds its own sort value type, thus one cell can hold orders that sort on values of
-///     different types.
-///     A new order is a change of criteria, as each other criteria is. It builds this stage again
-///     and reports a reset. A stage below sorts again in the new order and no code tells it to,
-///     because a filter builds from the current order of its upstream. It is always a reset, also
-///     when the new order is the previous order in the opposite direction. A change of order is
-///     never a set of moves, because a move is for a key that a change of value moved.
+///     The order of each other sort does not change. This stage is the shape of a column header
+///     that a user can click. Build the orders with <c>orderBy</c> and the functions below it,
+///     which are the equivalent of those sorts. An order holds its own sort value type, thus one
+///     cell can hold orders that sort on values of different types.
+///     A new order is a change of criteria, as each other criteria is. It reports a reset. A stage
+///     below follows the new order, and no code must tell it to. It is always a reset, also when
+///     the new order is the previous order in the opposite direction. A change of order is never a
+///     set of moves, because a move is for a key that a change of value moved.
 /// </remarks>
 [<MethodImpl(MethodImplOptions.NoInlining)>]
 let sortByOrderC
     (orderCell: Cell<KeyOrder<'TKey, 'TIdentity, 'TState>>)
     (upstream: ReactiveCollection<'TKey, 'TIdentity, 'TState>)
     =
+    // This stage is the base of the other sorts. A new order builds this stage again. A stage
+    // below sorts again in the new order, because a filter builds from the current order of its
+    // upstream.
     CollectionViewUtility.SortByImpl(upstream, orderCell)
 
 /// <summary>An order by a value projected from each item.</summary>
@@ -835,11 +841,7 @@ let orderByDescending (selector: 'TIdentity -> 'TState -> 'TSortKey) : KeyOrder<
     KeyOrder<'TKey, 'TIdentity, 'TState>
         .ByDescending(Func<_, _, _> selector)
 
-/// <summary>
-///     An order by a value from each item, with explicit comparers. The sort key type stays a
-///     generic parameter to the comparer, thus this code compares each sort value as its own type
-///     and never boxes it.
-/// </summary>
+/// <summary>An order by a value from each item, with explicit comparers.</summary>
 /// <param name="selector">Projects the sort value from an item.</param>
 /// <param name="sortComparer">Compares two projected sort values.</param>
 /// <param name="keyComparer">Compares two keys with equal sort values, thus the order is total.</param>
@@ -851,6 +853,8 @@ let orderByWith
     (keyComparer: IComparer<'TKey>)
     (isDescending: bool)
     : KeyOrder<'TKey, 'TIdentity, 'TState> =
+    // The sort key type stays a generic parameter to the comparer, thus this code compares each
+    // sort value as its own type and never boxes it.
     KeyOrder<'TKey, 'TIdentity, 'TState>.By(Func<_, _, _> selector, sortComparer, keyComparer, isDescending)
 
 /// <summary>
@@ -879,16 +883,18 @@ let orderByComparer
 /// <param name="selector">Projects the sort value from an identity.</param>
 /// <returns>The order.</returns>
 /// <remarks>
-///     This costs less to keep than <c>orderBy</c> for the same values. A stage in this order
-///     does not sort a key again when it hears only that the key changed, and the construction of
-///     a stage never reads the state map. The selector does not receive the state, thus it cannot
-///     read the state that it says it does not read.
+///     This gives the same order as <c>orderBy</c> for the same values. For performance, use it
+///     where the selector reads only the identity.
 ///     With no comparer, a string compares by ordinal, and not by the culture of
 ///     the thread. Each other type compares with its default comparer.
 ///     Two keys with equal sort values stay in the sequence of their arrival. Thus, the type of
 ///     the keys needs no order.
 /// </remarks>
 let orderByIdentity (selector: 'TIdentity -> 'TSortKey) : KeyOrder<'TKey, 'TIdentity, 'TState> =
+    // This order costs less to keep than orderBy. A stage in this order does not sort a key again
+    // when it hears only that the key changed, and the construction of a stage never reads the
+    // state map. The selector does not receive the state, thus it cannot read the state that it
+    // says it does not read.
     KeyOrder<'TKey, 'TIdentity, 'TState>
         .ByIdentity(Func<_, _> selector)
 
@@ -989,11 +995,8 @@ let orderByArrival () : KeyOrder<'TKey, 'TIdentity, 'TState> =
 /// <returns>The refined order.</returns>
 /// <remarks>
 ///     This is the equivalent of <c>ThenBy</c> after <c>OrderBy</c> in LINQ. The new level
-///     selects only between keys that the order ranks equal. An order with one level or two
-///     levels keeps the sort value type of each level to its comparer, and boxes nothing. An order
-///     with three levels or more holds each sort value as an object. Thus, a level whose sort
-///     value is a value type boxes it one time for each key that the order sorts. A comparison
-///     allocates nothing. The key is the last level in each order.
+///     selects only between keys that the order ranks equal. The key is the last level in each
+///     order.
 ///     With no comparer, a string compares by ordinal, and not by the culture of
 ///     the thread. Each other type compares with its default comparer.
 /// </remarks>
@@ -1001,6 +1004,10 @@ let thenBy
     (selector: 'TIdentity -> 'TState -> 'TSortKey)
     (order: KeyOrder<'TKey, 'TIdentity, 'TState>)
     : KeyOrder<'TKey, 'TIdentity, 'TState> =
+    // An order with one level or two levels keeps the sort value type of each level to its
+    // comparer, and boxes nothing. An order with three levels or more holds each sort value as an
+    // object. Thus, a level whose sort value is a value type boxes it one time for each key that
+    // the order sorts. A comparison allocates nothing.
     order.ThenBy(Func<_, _, _> selector)
 
 /// <summary>An order with a second level, descending, by a value from each item, for keys with
@@ -1123,9 +1130,8 @@ let takeC (limitCell: Cell<int>) (upstream: ReactiveCollection<'TKey, 'TIdentity
 ///     and filtering precedes it.
 /// </summary>
 /// <remarks>
-///     There is no <c>skip</c> for a pair with <c>take</c>, for this cause. A window with the two
-///     ends has a limit, thus this stage stays <c>O(limit)</c> for each transaction. A skip alone
-///     gives a view whose size follows the collection. A page also needs the two ends.
+///     There is no <c>skip</c> for a pair with <c>take</c>. Use this stage, which sets the two
+///     ends of the window.
 ///     A negative <c>offset</c> or <c>limit</c> throws <c>ArgumentOutOfRangeException</c>.
 ///     <c>sliceC</c> counts a negative value as zero, because a throw there fails the
 ///     transaction that moved the cell.
@@ -1136,6 +1142,9 @@ let takeC (limitCell: Cell<int>) (upstream: ReactiveCollection<'TKey, 'TIdentity
 /// <returns>A view of that window.</returns>
 [<MethodImpl(MethodImplOptions.NoInlining)>]
 let slice (offset: int) (limit: int) (upstream: ReactiveCollection<'TKey, 'TIdentity, 'TState>) =
+    // There is no skip, for this cause. A window with the two ends has a limit, thus this stage
+    // stays O(limit) for each transaction. A skip alone gives a view whose size follows the
+    // collection.
     CollectionViewUtility.SliceImpl(upstream, offset, limit)
 
 /// <summary>
@@ -1230,12 +1239,6 @@ let mapRetaining
 /// </summary>
 /// <remarks>
 ///     <para>
-///         The cost of one edit is the count of the keys in that edit, and not the count of the
-///         items. Each change carries the states before it and the states after it. Thus, this code
-///         removes the previous value of a key and adds the new one. A fold written by hand usually
-///         reads the store again, which is <c>O(n)</c> for each edit.
-///     </para>
-///     <para>
 ///         <c>add</c> and <c>subtract</c> must make a group with <c>zero</c>: <c>subtract</c> must
 ///         remove each value that <c>add</c> includes, and <c>zero</c> changes no value. A sum and a
 ///         count are groups. A maximum is not one, because no function removes a value from a
@@ -1277,6 +1280,10 @@ let fold
     (subtract: 'TAccumulate -> 'TAccumulate -> 'TAccumulate)
     (collection: ReactiveCollection<'TKey, 'TIdentity, 'TState>)
     =
+    // The cost of one edit is the count of the keys in that edit, and not the count of the items.
+    // Each change carries the states before it and the states after it. Thus, this code removes
+    // the previous value of a key and adds the new one. A fold written by hand usually reads the
+    // store again, which is O(n) for each edit.
     CollectionFoldUtility.FoldImpl(collection, Func<_, _, _> select, zero, Func<_, _, _> add, Func<_, _, _> subtract)
 
 /// <summary>
@@ -1285,11 +1292,9 @@ let fold
 /// </summary>
 /// <remarks>
 ///     <para>
-///         This gives the same value as <c>fold</c> with a select that reads only the identity, and
-///         it costs less to keep. A state edit cannot change an identity, thus this fold reads only
-///         the changes that add or remove an item. The cell sends no value at a state edit, and the
-///         cost of that edit here is one test. The select receives the identity and not the state,
-///         thus it cannot read the state that it says it does not read.
+///         This gives the same value as <c>fold</c> with a select that reads only the identity. For
+///         performance, use this fold where the select reads only the identity. The cell sends no
+///         value at a state edit.
 ///     </para>
 ///     <para>
 ///         A count of the items, and a count for each group of an identity, are the usual examples.
@@ -1315,6 +1320,10 @@ let foldByIdentity
     (subtract: 'TAccumulate -> 'TAccumulate -> 'TAccumulate)
     (collection: ReactiveCollection<'TKey, 'TIdentity, 'TState>)
     =
+    // This fold costs less to keep than fold. A state edit cannot change an identity, thus this
+    // fold reads only the changes that add or remove an item. The cost of a state edit here is one
+    // test. The select receives the identity and not the state, thus it cannot read the state that
+    // it says it does not read.
     CollectionFoldUtility.FoldByIdentityImpl(
         collection,
         Func<_, _> select,

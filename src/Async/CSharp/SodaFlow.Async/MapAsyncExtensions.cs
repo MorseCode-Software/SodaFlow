@@ -312,7 +312,7 @@ public static partial class AsyncStreamExtensions
     ///     The control of requests that overlap. A strategy instance holds no state of
     ///     its own, and more than one MapAsync call can use the same instance safely,
     ///     at the same time.
-    ///     Each call gets its own new state manager, thus two pipelines never share a
+    ///     Each call gets its own new state, thus two pipelines never share a
     ///     scheduling state.
     /// </param>
     /// <param name="inputConverter">
@@ -336,10 +336,8 @@ public static partial class AsyncStreamExtensions
     ///     True when a disposal of the <see cref="AsyncMapStatus" /> also cancels each
     ///     item that the pipeline tracks at that time, Queued or Running. The default
     ///     is true. At each value, a disposal always stops the admission of more
-    ///     values. This code sets the value here, at the setup, and not as a parameter
-    ///     of Dispose, because IDisposable.Dispose() is the only path to a disposal.
-    ///     A disposal does not stop the output. Each operation that runs continues to
-    ///     its end and publishes to <paramref name="results" /> or to
+    ///     values. A disposal does not stop the output. Each operation that runs
+    ///     continues to its end and publishes to <paramref name="results" /> or to
     ///     <paramref name="errors" /> after the call returns. With true that output is
     ///     usually not important, because the pipeline never publishes a canceled
     ///     outcome and an operation that obeys its token makes none. An operation that

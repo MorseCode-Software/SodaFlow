@@ -5,6 +5,10 @@ using JetBrains.Annotations;
 
 namespace SodaFlow.Collections;
 
+// This is a class and not an interface. There is one implementation of a
+// reactive collection and one implementation of a view. No code replaces them
+// with a replacement or a mock. A concrete class lets the language wrappers use
+// the internal members that are necessary for them, with no cast that can fail.
 /// <summary>
 ///     An ordered collection of items with keys. The collection that you make is
 ///     one of these, and so is each view from it. Thus, <c>Filter</c> and
@@ -20,12 +24,8 @@ namespace SodaFlow.Collections;
 ///         <c>IEnumerable</c> goes back to its source sequence.
 ///     </para>
 ///     <para>
-///         This is a class and not an interface, and code out of this assembly
-///         cannot subclass it. <c>Cell</c> and <c>Stream</c> have the same
-///         agreement. There is one implementation of a reactive collection and one
-///         implementation of a view. No code replaces them with a replacement or a
-///         mock. A concrete class lets the language wrappers use the internal
-///         members that are necessary for them, with no cast that can fail.
+///         Code out of this assembly cannot subclass this class. <c>Cell</c> and
+///         <c>Stream</c> have the same agreement.
 ///     </para>
 ///     <para>
 ///         No member here changes a value. The construction of a collection sets
@@ -35,8 +35,8 @@ namespace SodaFlow.Collections;
 ///     <para>
 ///         The cells for one item are not on this class. Each one answers with an
 ///         optional value, and each language has a different optional type:
-///         <c>Maybe</c> in C# and <c>option</c> in F#. Thus, each wrapper declares
-///         its own cells above the internal members below.
+///         <c>Maybe</c> in C# and <c>option</c> in F#. Thus, each language wrapper
+///         declares its own cells.
 ///     </para>
 /// </remarks>
 /// <typeparam name="TKey">The type of the keys.</typeparam>
@@ -104,15 +104,16 @@ public abstract class ReactiveCollection<TKey, TIdentity, TState>
     /// <summary>What this collection holds, at one logical version.</summary>
     public abstract Cell<CollectionSnapshot<TKey, TIdentity, TState>> SnapshotCell { get; }
 
+    // A read of this stream never makes this collection sort itself.
     /// <summary>
     ///     The change to the items of this collection: the keys that an edit added,
     ///     removed, or changed, with the new state of each one.
     /// </summary>
     /// <remarks>
     ///     This stream has states and no positions, and it uses keys and not an order.
-    ///     A read of it never makes this collection sort itself. Fold it when the
-    ///     answer comes from the values and not from the order, such as a total, an
-    ///     average, or a count of the items that agree with a predicate.
+    ///     Fold it when the answer comes from the values and not from the order, such
+    ///     as a total, an average, or a count of the items that agree with a
+    ///     predicate.
     /// </remarks>
     public abstract Stream<ItemChange<TKey, TIdentity, TState>> ItemChangesStream { get; }
 
@@ -139,8 +140,7 @@ public abstract class ReactiveCollection<TKey, TIdentity, TState>
     /// <summary>
     ///     Defines a collection from its initial contents and each stream that edits
     ///     it. There is no imperative entry point. This construction sets the code
-    ///     that can change the collection, and a reader finds all of it in one
-    ///     position.
+    ///     that can change the collection.
     /// </summary>
     /// <param name="keySelector">Makes the key of an item from its immutable part.</param>
     /// <param name="initialItems">The collection's initial contents.</param>
@@ -175,8 +175,7 @@ public abstract class ReactiveCollection<TKey, TIdentity, TState>
     /// <summary>
     ///     Defines a collection from its initial contents and each stream that edits
     ///     it. There is no imperative entry point. This construction sets the code
-    ///     that can change the collection, and a reader finds all of it in one
-    ///     position.
+    ///     that can change the collection.
     /// </summary>
     /// <param name="keySelector">Makes the key of an item from its immutable part.</param>
     /// <param name="keyEqualityComparer">The equality comparer for keys.</param>
@@ -214,8 +213,7 @@ public abstract class ReactiveCollection<TKey, TIdentity, TState>
     /// <summary>
     ///     Defines a collection from its initial contents and each stream that edits
     ///     it. There is no imperative entry point. This construction sets the code
-    ///     that can change the collection, and a reader finds all of it in one
-    ///     position.
+    ///     that can change the collection.
     /// </summary>
     /// <param name="keySelector">Makes the key of an item from its immutable part.</param>
     /// <param name="initialItems">The collection's initial contents, sampled lazily.</param>
@@ -250,8 +248,7 @@ public abstract class ReactiveCollection<TKey, TIdentity, TState>
     /// <summary>
     ///     Defines a collection from its initial contents and each stream that edits
     ///     it. There is no imperative entry point. This construction sets the code
-    ///     that can change the collection, and a reader finds all of it in one
-    ///     position.
+    ///     that can change the collection.
     /// </summary>
     /// <param name="keySelector">Makes the key of an item from its immutable part.</param>
     /// <param name="keyEqualityComparer">The equality comparer for keys.</param>
@@ -544,18 +541,19 @@ public abstract class ReactiveCollection<TKey, TIdentity, TState>
     }
 }
 
+// This is a second class beside ReactiveCollection<TKey, TIdentity, TState>
+// and not more overloads on that class, because a static method cannot add a
+// constraint to the type parameters of its own class. The shape is the shape
+// of Cell beside Cell<T>.
 /// <summary>
 ///     Makes collections whose identities hold their own key. Thus, a caller can
 ///     omit the selector of each other overload.
 /// </summary>
 /// <remarks>
 ///     <para>
-///         This is a second class beside
-///         <see cref="ReactiveCollection{TKey,TIdentity,TState}" /> and not more
-///         overloads on that class, because a static method cannot add a
-///         constraint to the type parameters of its own class.
-///         <c>TIdentity : IIdentity&lt;TKey&gt;</c> is the one difference here.
-///         The shape is the shape of <c>Cell</c> beside <c>Cell&lt;T&gt;</c>.
+///         The one difference from the overloads on
+///         <see cref="ReactiveCollection{TKey,TIdentity,TState}" /> is the
+///         constraint <c>TIdentity : IIdentity&lt;TKey&gt;</c>.
 ///     </para>
 ///     <para>
 ///         The compiler infers <c>TKey</c> from the edit streams. Type inference

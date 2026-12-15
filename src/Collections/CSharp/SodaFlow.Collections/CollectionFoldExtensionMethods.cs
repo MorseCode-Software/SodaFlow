@@ -40,13 +40,6 @@ public static class CollectionFoldExtensionMethods
     /// </exception>
     /// <remarks>
     ///     <para>
-    ///         The cost of one edit is the count of the keys in that edit, and not the
-    ///         count of the items. Each change carries the states before it and the
-    ///         states after it. Thus, this code removes the previous value of a key
-    ///         and adds the new one. A fold written by hand usually reads the store
-    ///         again, which is <c>O(n)</c> for each edit.
-    ///     </para>
-    ///     <para>
     ///         <paramref name="add" /> and <paramref name="subtract" /> must make a
     ///         group with <paramref name="zero" />: <paramref name="subtract" /> must
     ///         remove each value that <paramref name="add" /> includes, and
@@ -90,6 +83,11 @@ public static class CollectionFoldExtensionMethods
         where TKey : notnull
         where TIdentity : notnull
     {
+        // The cost of one edit is the count of the keys in that edit, and not the
+        // count of the items. Each change carries the states before it and the
+        // states after it. Thus, this code removes the previous value of a key and
+        // adds the new one. A fold written by hand usually reads the store again,
+        // which is O(n) for each edit.
         ThrowHelper.ThrowIfNull(argument: collection, paramName: nameof(collection));
         ThrowHelper.ThrowIfNull(argument: select, paramName: nameof(select));
         ThrowHelper.ThrowIfNull(argument: add, paramName: nameof(add));
@@ -132,12 +130,9 @@ public static class CollectionFoldExtensionMethods
     ///         This gives the same value as
     ///         <see
     ///             cref="Fold{TKey,TIdentity,TState,TAccumulate}(ReactiveCollection{TKey,TIdentity,TState},Func{TIdentity,TState,TAccumulate},TAccumulate,Func{TAccumulate,TAccumulate,TAccumulate},Func{TAccumulate,TAccumulate,TAccumulate})" />
-    ///         with a select that reads only the identity, and it costs less to keep.
-    ///         An edit of a state cannot change an identity, thus this fold reads only
-    ///         the changes that add or remove an item. The cell sends no value at an
-    ///         edit of a state, and the cost of that edit here is one test. The select
-    ///         receives the identity and not the state, thus it cannot read the state
-    ///         that it says it does not read.
+    ///         with a select that reads only the identity. For performance, use this
+    ///         fold where the select reads only the identity. The cell sends no value
+    ///         at an edit of a state.
     ///     </para>
     ///     <para>
     ///         A count of the items, and a count for each group of an identity, are
@@ -160,6 +155,11 @@ public static class CollectionFoldExtensionMethods
         where TKey : notnull
         where TIdentity : notnull
     {
+        // This fold costs less to keep than Fold. An edit of a state cannot change
+        // an identity, thus this fold reads only the changes that add or remove an
+        // item. The cost of an edit of a state here is one test. The select
+        // receives the identity and not the state, thus it cannot read the state
+        // that it says it does not read.
         ThrowHelper.ThrowIfNull(argument: collection, paramName: nameof(collection));
         ThrowHelper.ThrowIfNull(argument: select, paramName: nameof(select));
         ThrowHelper.ThrowIfNull(argument: add, paramName: nameof(add));

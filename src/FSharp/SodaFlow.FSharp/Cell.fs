@@ -4,8 +4,8 @@
 /// <remarks>
 ///     A cell is a value that varies over time and also exposes the stream of its own changes. A
 ///     cell can do all that a behavior can do. A cell adds <c>updates</c> and <c>values</c>, and
-///     the operations that use them. Where the changes are not necessary, <c>Behavior</c> has a
-///     lower cost.
+///     the operations that use them. Where the changes are not necessary, use <c>Behavior</c>, for
+///     performance.
 ///
 ///     Build the graph in <c>Transaction.run</c> so the graph keeps the first firing. This
 ///     matters most with <c>values</c>, which always fires immediately: a listener attached in a
@@ -562,9 +562,7 @@ let switchS (cell: Cell<'a>) : Stream<'b> =
 /// <remarks>
 ///     <para>
 ///         This gives what <c>items |> Cell.map (Seq.map selector >> Stream.orElseAll) |> Cell.switchS</c>
-///         gives, at a lower cost. That switch builds a new merge at each new list, with one link for
-///         each object. Here, a new list links only each stream that is new and removes only each
-///         stream that left. A stream that stays keeps its link.
+///         gives. For performance, use this function, not that switch.
 ///     </para>
 ///     <para>
 ///         A new list takes effect at the commit of its transaction, as in the switch. Thus, an
@@ -582,6 +580,9 @@ let switchS (cell: Cell<'a>) : Stream<'b> =
 /// </remarks>
 [<MethodImpl(MethodImplOptions.NoInlining)>]
 let orElseStreams (selector: 'a -> Stream<'b>) (items: Cell<'list>) : Stream<'b> when 'list :> IReadOnlyList<'a> =
+    // The switch builds a new merge at each new list, with one link for each object. Here, a new
+    // list links only each stream that is new and removes only each stream that left. A stream
+    // that stays keeps its link.
     BehaviorExtensionMethodsInternal.OrElseStreamsImpl<'list, 'a, 'b>(items, Func<_, _> selector)
 
 /// <summary>
@@ -595,10 +596,8 @@ let orElseStreams (selector: 'a -> Stream<'b>) (items: Cell<'list>) : Stream<'b>
 /// <returns>The firings of each transaction in which one or more streams fire.</returns>
 /// <remarks>
 ///     <para>
-///         This gives the firings that a switch of a merge gives, at a lower cost. That switch
-///         builds a new merge at each new collection, with one link for each object. Here, a new
-///         collection links only each stream that is new and removes only each stream that left. A
-///         stream that stays keeps its link.
+///         This gives the firings that a switch of a merge gives. For performance, use this function,
+///         not that switch.
 ///     </para>
 ///     <para>
 ///         A new collection takes effect at the commit of its transaction, as in the switch. Thus,
@@ -618,4 +617,7 @@ let mergeStreams
     (selector: 'a -> Stream<'b>)
     (items: Cell<'collection>)
     : Stream<IReadOnlyCollection<'b>> when 'collection :> IReadOnlyCollection<'a> =
+    // The switch builds a new merge at each new collection, with one link for each object. Here,
+    // a new collection links only each stream that is new and removes only each stream that left.
+    // A stream that stays keeps its link.
     BehaviorExtensionMethodsInternal.MergeStreamsImpl<'collection, 'a, 'b>(items, Func<_, _> selector)

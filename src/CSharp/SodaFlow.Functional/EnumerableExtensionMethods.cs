@@ -243,12 +243,10 @@ public static class EnumerableExtensionMethods
     /// </exception>
     /// <remarks>
     ///     This throws where
-    ///     <see cref="Enumerable.SingleOrDefault{T}(IEnumerable{T})" /> throws, and
-    ///     for the same cause: a sequence with two elements did not fail to give an
-    ///     answer. It contradicts the assumption that there was only one to give.
-    ///     A result with no value hides that. Where the caller needs more than one,
-    ///     and simply does not wanted, filter first, or use
-    ///     <see cref="FirstOrNone{T}(IEnumerable{T})" />.
+    ///     <see cref="Enumerable.SingleOrDefault{T}(IEnumerable{T})" /> throws. A
+    ///     sequence with two elements contradicts the assumption that there was only
+    ///     one to give. Where the sequence can hold more than one, filter first, or
+    ///     use <see cref="FirstOrNone{T}(IEnumerable{T})" />.
     ///     Reads at most two elements of the source.
     /// </remarks>
     [Pure]
@@ -326,9 +324,8 @@ public static class EnumerableExtensionMethods
     ///     The seedless
     ///     <see
     ///         cref="Enumerable.Aggregate{TSource}(IEnumerable{TSource},Func{TSource,TSource,TSource})" />
-    ///     , which throws on an empty sequence because it has nothing to return. There
-    ///     is no such problem when the answer can say there was nothing to put
-    ///     together. Where a seed exists,
+    ///     throws on an empty sequence, and this method gives no value. Where a seed
+    ///     exists,
     ///     <see
     ///         cref="Enumerable.Aggregate{TSource,TAccumulate}(IEnumerable{TSource},TAccumulate,Func{TAccumulate,TSource,TAccumulate})" />
     ///     is total and is the one to use.
@@ -376,9 +373,8 @@ public static class EnumerableExtensionMethods
     ///     <see cref="Enumerable.Min{TSource}(IEnumerable{TSource})" /> throws on an
     ///     empty sequence of a non-nullable type. On one of a nullable type it gives
     ///     <see langword="null" />, which is the same answer as a sequence whose
-    ///     smallest element is <see langword="null" />. The two are not good answers,
-    ///     and the two are not necessary after the result can say there was nothing to
-    ///     compare.
+    ///     smallest element is <see langword="null" />. This method gives no value in
+    ///     the two conditions.
     /// </remarks>
     [Pure]
     public static Maybe<T> MinOrNone<T>([InstantHandle] this IEnumerable<T>? source) => source.MinOrNone(null);
@@ -454,7 +450,8 @@ public static class EnumerableExtensionMethods
     ///     compare.
     /// </returns>
     /// <remarks>
-    ///     See <see cref="MinOrNone{T}(IEnumerable{T})" /> for why this exists.
+    ///     See <see cref="MinOrNone{T}(IEnumerable{T})" /> for the difference from
+    ///     LINQ.
     /// </remarks>
     [Pure]
     public static Maybe<T> MaxOrNone<T>([InstantHandle] this IEnumerable<T>? source) => source.MaxOrNone(null);

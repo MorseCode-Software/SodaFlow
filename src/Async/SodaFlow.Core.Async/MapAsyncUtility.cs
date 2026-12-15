@@ -93,27 +93,22 @@ public readonly struct AsyncItem<TInput>
 /// </summary>
 /// <remarks>
 ///     <para>
-///         The snapshot makes its array of items at the first read that needs them,
-///         and keeps that array for each read after it. Thus, an update that no code
-///         reads costs no copy of the queue.
+///         For performance, read the items through this type and not through
+///         <see cref="IReadOnlyList{T}" />. The two give the same items.
 ///     </para>
 ///     <para>
-///         Read the items through this type where you can. A foreach on a variable of
-///         this type uses a struct enumerator: it allocates nothing, and it does not go
-///         through an interface. Its cost is near the cost of a foreach on an array, but
-///         it is not equal to it. The index and <see cref="Count" /> do not go through
-///         an interface. A read through <see cref="IReadOnlyList{T}" /> gives
-///         the same items, but each call goes through the interface, and a foreach
-///         allocates an enumerator.
-///     </para>
-///     <para>
-///         The contents of a snapshot do not change after its update. A snapshot that
-///         you keep after a read holds only its items. One that you keep and never read
-///         also holds the internal records of the pipeline at that update.
+///         The contents of a snapshot do not change after its update.
 ///     </para>
 /// </remarks>
 /// <typeparam name="TInput">The type of the input values.</typeparam>
 [PublicAPI]
+// The snapshot makes its array of items at the first read that needs them, and keeps that array
+// for each read after it. Thus, an update that no code reads makes no copy of the queue. A foreach
+// on a variable of this type uses a struct enumerator. That enumerator allocates nothing, and it
+// does not use an interface. The index and Count also do not use an interface. Through
+// IReadOnlyList<T>, each call uses the interface, and a foreach allocates an enumerator. A
+// snapshot that a caller keeps after a read holds only its items. A snapshot that a caller keeps
+// and never reads also holds the internal records of the pipeline at that update.
 // ReSharper disable once InheritdocConsiderUsage
 public abstract class AsyncItemsSnapshot<TInput> : IReadOnlyList<AsyncItem<TInput>>
 {
@@ -137,7 +132,7 @@ public abstract class AsyncItemsSnapshot<TInput> : IReadOnlyList<AsyncItem<TInpu
     {
     }
 
-    /// <summary>The number of items. This makes no copy of the items.</summary>
+    /// <summary>The number of items.</summary>
     // ReSharper disable once InheritdocConsiderUsage
     public int Count => this.items?.Length ?? this.CountBeforeTheBuild();
 
@@ -160,10 +155,7 @@ public abstract class AsyncItemsSnapshot<TInput> : IReadOnlyList<AsyncItem<TInpu
         }
     }
 
-    /// <summary>
-    ///     Gives an enumerator of the items. It is a struct, thus a foreach on this
-    ///     type allocates nothing.
-    /// </summary>
+    /// <summary>Gives an enumerator of the items.</summary>
     /// <returns>The enumerator.</returns>
     public Enumerator GetEnumerator() => new(this.items ?? this.Build());
 
@@ -238,15 +230,10 @@ public abstract class AsyncItemsSnapshot<TInput> : IReadOnlyList<AsyncItem<TInpu
         return kept;
     }
 
-    /// <summary>
-    ///     The enumerator of the items of a snapshot. It is a struct, thus a foreach
-    ///     on a snapshot allocates nothing.
-    /// </summary>
-    /// <remarks>
-    ///     The enumerator reads the array of items one time, when the snapshot makes
-    ///     it. The array does not change after that.
-    /// </remarks>
+    /// <summary>The enumerator of the items of a snapshot.</summary>
     [PublicAPI]
+    // The enumerator is a struct, thus a foreach on a snapshot allocates nothing. It reads the array
+    // of items one time, when the snapshot makes it. The array does not change after that.
     public struct Enumerator
     {
         private readonly AsyncItem<TInput>[] items;
@@ -365,7 +352,6 @@ public class AsyncMapStatus<TInput> : AsyncMapStatus
     /// <summary>
     ///     Each value that the pipeline tracks now, Queued or Running. The sequence is
     ///     not specified, but each update is one snapshot that agrees with itself.
-    ///     See <see cref="AsyncItemsSnapshot{TInput}" /> for the cost of a read.
     /// </summary>
     /// <remarks>
     ///     An item enters this list in the transaction of the value that the pipeline
@@ -429,8 +415,7 @@ public sealed class AsyncMapStatus<TInput, TResult> : AsyncMapStatus<TInput>
     ///     <para>
     ///         Other code does not use this method. Code that has a value for a
     ///         pipeline sends that value on the source stream of the pipeline, and
-    ///         reads the results stream. That is the interface of a pipeline. It keeps
-    ///         the identity of one value out of code that does not use that identity.
+    ///         reads the results stream.
     ///     </para>
     ///     <para>
     ///         The value goes through the strategy as a value from the source stream
@@ -473,11 +458,10 @@ public sealed class AsyncMapStatus<TInput, TResult> : AsyncMapStatus<TInput>
     ///     </para>
     ///     <para>
     ///         A transaction that fails cancels the Task. Where a transaction is open,
-    ///         this method defers the value into the post queue of that transaction. A
-    ///         transaction that fails discards that queue, thus the value never enters
-    ///         the pipeline. This method asks the transaction to cancel the Task in
-    ///         that condition. A throw from the body of the transaction and a throw
-    ///         while it propagates give the same result. A posted action that calls
+    ///         this method defers the value until that transaction ends. If that
+    ///         transaction fails, the value never enters the pipeline. A throw from
+    ///         the body of the transaction and a throw while it propagates give the
+    ///         same result. A posted action that calls
     ///         this method, and whose own transaction fails, gives that result also.
     ///     </para>
     ///     <para>
@@ -561,15 +545,14 @@ public abstract class AsyncMapStatus : IDisposable
     ///     IsRunning and Items get no new value from it. The cancelOnDispose
     ///     parameter of MapAsync, which is true by default, sets at the setup if a
     ///     disposal also cancels the tracked items. This method does not make that
-    ///     selection, because this IDisposable.Dispose() has no parameter and is the
-    ///     only path to a disposal. When cancelOnDispose was true, a disposal cancels
+    ///     selection. When cancelOnDispose is true, a disposal cancels
     ///     each tracked item, Queued or Running, as one send on a cancelAll stream
     ///     does. In an open transaction, the cancel occurs when that transaction
     ///     ends, also when it fails, because the pipeline stays disposed. In a
     ///     listener callback, the cancel occurs after the transaction, and no
     ///     transaction on a different thread occurs between the two. If that
     ///     transaction fails, a transaction on a different thread can occur first.
-    ///     The tokens of the items change after the release of the transaction lock.
+    ///     The tokens of the items change after the transaction ends.
     ///     Thus, the code that their callbacks run has no transaction open, and a
     ///     throw from a callback goes to handleException and not to the caller.
     ///     The same limits apply. A Running operation stops only if it monitors its
@@ -1039,15 +1022,13 @@ file sealed class StateManager<TInput, TState>(
 ///     <see cref="AsyncConcurrencyStrategy{TInput,TState}.OnCompleted" />. It is
 ///     opaque. A strategy can keep one, usually in the state of its call, to
 ///     promote it after this or to identify it again at its end, and can read its
-///     Value. A strategy cannot make one, because the constructor is internal and
-///     the class is sealed. Thus, in a pipeline, each instance comes from an
-///     <see cref="AsyncConcurrencyStrategy{TInput,TState}.Admit" /> call. A test of
-///     a strategy makes one with
+///     Value. A strategy cannot make one. Thus, in a pipeline, each instance comes
+///     from an <see cref="AsyncConcurrencyStrategy{TInput,TState}.Admit" /> call. A
+///     test of a strategy makes one with
 ///     <see cref="Testing.AsyncStrategyTesting.CreateItem{TInput}" />. A
 ///     strategy always receives the same instance that it got before. Thus,
 ///     ReferenceEquals, or ==, is sufficient to identify an admitted value in its
-///     state. An equal <see cref="Id" /> gives the same answer. The SwitchLatest
-///     strategy in the library compares the Id.
+///     state. An equal <see cref="Id" /> gives the same answer.
 /// </summary>
 [PublicAPI]
 public sealed class AsyncQueuedItem<TInput>
@@ -1121,8 +1102,8 @@ public sealed class AsyncQueuedItem<TInput>
     ///         runs in a transaction. The pipeline records the cancel after the
     ///         commit, before a transaction on a different thread can start. From
     ///         that transaction, the item does not start and does not publish. The
-    ///         token of the item changes after the release of the lock. Thus, the
-    ///         code that the callbacks of the token run has no transaction open.
+    ///         token of the item changes after the transaction ends. Thus, the code
+    ///         that the callbacks of the token run has no transaction open.
     ///     </para>
     ///     <para>
     ///         A callback on the token can throw. After a commit, that throw has no
@@ -1316,8 +1297,7 @@ public sealed class AsyncTrackedItem<TInput>
 ///     How an item ended, which is what a strategy reads. It carries no result
 ///     value: the pipeline makes the result of a MapAsync operation after the
 ///     strategy decides, and only for an item that it publishes. See
-///     <see cref="ResultFactory{TResult}.Construct" />. A value here thus obliges
-///     the pipeline to make each result, also the results that no code reads.
+///     <see cref="ResultFactory{TResult}.Construct" />.
 ///     <para>
 ///         Succeeded says that the operation returned. The pipeline publishes an
 ///         error for such an item when the function that makes the result throws.
@@ -1730,14 +1710,14 @@ internal static class AsyncStreamUtility
 
 /// <summary>
 ///     The face of a strategy that is not generic over <c>TState</c>. It is the
-///     type that a MapAsync call accepts. This keeps the <c>TState</c> of a strategy out of
-///     each MapAsync signature. A caller and the execution engine see only
-///     <see cref="AsyncConcurrencyStrategyBase{TInput}" />, and never
-///     <see cref="AsyncConcurrencyStrategy{TInput,TState}" />. The internal
-///     constructor prevents an external subclass. To write a custom strategy,
-///     subclass <see cref="AsyncConcurrencyStrategy{TInput,TState}" />.
+///     type that a MapAsync call accepts. Code out of this library cannot subclass
+///     it directly. To write a custom strategy, subclass
+///     <see cref="AsyncConcurrencyStrategy{TInput,TState}" />.
 /// </summary>
 [PublicAPI]
+// This type keeps the TState of a strategy out of each MapAsync signature. A caller and the
+// execution engine see only this type, and never AsyncConcurrencyStrategy<TInput, TState>. The
+// internal constructor prevents an external subclass.
 // ReSharper disable once InheritdocConsiderUsage
 public abstract class AsyncConcurrencyStrategyBase<TInput>
 {
@@ -1866,10 +1846,9 @@ public abstract class AsyncConcurrencyStrategy<TInput, TState>
     ///     <see cref="Admit" /> call. There is no path for a value with no admission.
     ///     <para>
     ///         One item, and never two. A stream carries one value for each
-    ///         transaction, and the edit of the queue for this end is in the
-    ///         transaction that sends its result. Thus, one such end is the most that
-    ///         a transaction can hold. A cancellation is the one end that comes in a
-    ///         group, and it goes to <see cref="OnCanceled" />.
+    ///         transaction, thus a transaction holds one such end at the most. A
+    ///         cancellation is the one end that comes in a group, and it goes to
+    ///         <see cref="OnCanceled" />.
     ///     </para>
     ///     <para>
     ///         The engine can call this method more than one time for one item. A

@@ -322,13 +322,14 @@ public static class CellExtensionMethods
     /// </returns>
     /// <exception cref="ArgumentNullException"><paramref name="cell" /> is null.</exception>
     /// <remarks>
-    ///     Widen to a base type costs what a map costs, because it is a map.
-    ///     Widen to the type itself gives the same object, and costs nothing.
+    ///     Widen to the type itself gives the same object.
     /// </remarks>
     public static Cell<TBase> Widen<TBase>(this ICell<TBase> cell)
     {
         ThrowHelper.ThrowIfNull(argument: cell, paramName: nameof(cell));
 
+        // A widen to a base type costs what a map costs, because it is a map. A widen to the type
+        // itself costs nothing.
         return cell.WidenImpl();
     }
 
@@ -865,10 +866,7 @@ public static class CellExtensionMethods
     ///     <para>
     ///         This gives what
     ///         <c>items.Map(list => list.Select(selector).OrElse()).SwitchS()</c>
-    ///         gives, at a lower cost. That switch builds a new merge at each new list,
-    ///         with one link for each object, and removes each link of the previous
-    ///         merge. Here, a new list links only each stream that is new and removes
-    ///         only each stream that left. A stream that stays keeps its link.
+    ///         gives. For performance, use this method, not that switch.
     ///     </para>
     ///     <para>
     ///         A new list takes effect at the commit of its transaction, as in the
@@ -897,6 +895,9 @@ public static class CellExtensionMethods
         this ICell<IReadOnlyList<TItem>> items,
         Func<TItem, Stream<TEvent>> selector)
     {
+        // The switch builds a new merge at each new list, with one link for each object, and
+        // removes each link of the previous merge. Here, a new list links only each stream that is
+        // new and removes only each stream that left. A stream that stays keeps its link.
         ThrowHelper.ThrowIfNull(argument: items, paramName: nameof(items));
         ThrowHelper.ThrowIfNull(argument: selector, paramName: nameof(selector));
 
@@ -918,11 +919,8 @@ public static class CellExtensionMethods
     /// </exception>
     /// <remarks>
     ///     <para>
-    ///         This gives the firings that a switch of a merge gives, at a lower cost.
-    ///         That switch builds a new merge at each new collection, with one link for
-    ///         each object, and removes each link of the previous merge. Here, a new
-    ///         collection links only each stream that is new and removes only each
-    ///         stream that left. A stream that stays keeps its link.
+    ///         This gives the firings that a switch of a merge gives. For performance,
+    ///         use this method, not that switch.
     ///     </para>
     ///     <para>
     ///         A new collection takes effect at the commit of its transaction, as in
@@ -951,6 +949,10 @@ public static class CellExtensionMethods
         this ICell<IReadOnlyCollection<TItem>> items,
         Func<TItem, Stream<TEvent>> selector)
     {
+        // The switch builds a new merge at each new collection, with one link for each object,
+        // and removes each link of the previous merge. Here, a new collection links only each
+        // stream that is new and removes only each stream that left. A stream that stays keeps
+        // its link.
         ThrowHelper.ThrowIfNull(argument: items, paramName: nameof(items));
         ThrowHelper.ThrowIfNull(argument: selector, paramName: nameof(selector));
 

@@ -4,19 +4,15 @@ using SodaFlow.Functional;
 
 namespace SodaFlow.Collections;
 
+// These members are here and not in SodaFlow.Collections.Core, because Maybe
+// is in SodaFlow.Functional and F# does not use that assembly. F# has option.
+// Thus, the core answers with a TryGet and with an integer, and each language
+// surface adds its own optional type above the core.
 /// <summary>
 ///     The part of the C# surface with optional values: the cells for one item,
 ///     and the lookups that answer with a <see cref="Maybe{T}" /> and not with a
 ///     <c>TryGet</c>.
 /// </summary>
-/// <remarks>
-///     These are here and not in SodaFlow.Collections.Core, because
-///     <see cref="Maybe{T}" /> is in SodaFlow.Functional and F# does not use that
-///     assembly. F# has <c>option</c>. Thus, the core answers with a <c>TryGet</c>
-///     and with an integer, and each language surface adds its own optional type
-///     above the core. See
-///     <see cref="ReactiveCollection{TKey,TIdentity,TState}" />.
-/// </remarks>
 [PublicAPI]
 public static class CollectionExtensionMethods
 {
@@ -49,12 +45,7 @@ public static class CollectionExtensionMethods
     /// </exception>
     /// <remarks>
     ///     <para>
-    ///         The cost is low, thus code can make one for each bound view. It gets
-    ///         only the changes that name its key, and it does not read the other
-    ///         items. Each collection and each view keeps a weak cache of these
-    ///         cells, one for each key. Thus, N observers of one key through one view
-    ///         share a cell. Two views give two cells, because each view answers for
-    ///         its own members.
+    ///         Code can make one for each bound view.
     ///     </para>
     ///     <para>
     ///         The key can be missing now. A removal sends no value, and a subsequent
@@ -75,6 +66,11 @@ public static class CollectionExtensionMethods
         where TKey : notnull
         where TIdentity : notnull
     {
+        // The cost is low. The cell gets only the changes that name its key,
+        // and it does not read the other items. Each collection and each view
+        // keeps a weak cache of these cells, one for each key. Thus, N observers
+        // of one key through one view share a cell. Two views give two cells,
+        // because each view answers for its own members.
         ThrowHelper.ThrowIfNull(argument: collection, paramName: nameof(collection));
 
         return collection.StateCellImpl(key: key, projection: Projection<TState>.Some);
@@ -93,7 +89,7 @@ public static class CollectionExtensionMethods
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="collection" /> is null.
     /// </exception>
-    /// <remarks>Fires only on structural change, so it is near-free to hold.</remarks>
+    /// <remarks>It fires only on a structural change.</remarks>
     public static Cell<Maybe<TIdentity>> IdentityCell<TKey, TIdentity, TState>(
         this ReactiveCollection<TKey, TIdentity, TState> collection,
         TKey key)
@@ -122,8 +118,7 @@ public static class CollectionExtensionMethods
     ///     <para>
     ///         Use this for a value that reads the identity and the state together. It
     ///         gives one optional value, and not two. Thus, no code must answer for an
-    ///         identity with no state, or for a state with no identity. The store
-    ///         cannot give those two conditions.
+    ///         identity with no state, or for a state with no identity.
     ///     </para>
     ///     <para>
     ///         This sends a value at each edit to the state of its key, as
@@ -134,8 +129,8 @@ public static class CollectionExtensionMethods
     ///         edit to the state, and a value from this one does not.
     ///     </para>
     ///     <para>
-    ///         The cache, the answer for a view, and the behavior at a missing key are
-    ///         those of <see cref="StateCell{TKey,TIdentity,TState}" />.
+    ///         The answer for a view and the behavior at a missing key are those of
+    ///         <see cref="StateCell{TKey,TIdentity,TState}" />.
     ///     </para>
     /// </remarks>
     public static Cell<Maybe<Item<TIdentity, TState>>> ItemCell<TKey, TIdentity, TState>(
@@ -194,8 +189,8 @@ public static class CollectionExtensionMethods
     }
 
     /// <summary>
-    ///     The result of a change on one key. The two levels are deliberate and they
-    ///     give different data. The outer <see cref="Maybe{T}" /> gives if the change
+    ///     The result of a change on one key. The two levels give different data.
+    ///     The outer <see cref="Maybe{T}" /> gives if the change
     ///     named the key, and no value means no event for this observer. The inner
     ///     <see cref="Maybe{T}" /> gives if the collection has the key after the
     ///     change, thus a removal comes as a value that holds no value.
@@ -238,12 +233,6 @@ public static class CollectionExtensionMethods
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="keys" /> is null.
     /// </exception>
-    /// <remarks>
-    ///     The core answers -1 for a missing key, which is the convention of each
-    ///     other <c>IndexOf</c> in the framework, and it keeps that answer private.
-    ///     This is the only <c>IndexOf</c> in the public C# API, and it answers as the
-    ///     other parts of the C# API do.
-    /// </remarks>
     [Pure]
     public static Maybe<int> IndexOf<TKey, TIdentity, TState>(
         this OrderedKeys<TKey, TIdentity, TState> keys,
@@ -251,6 +240,10 @@ public static class CollectionExtensionMethods
         where TKey : notnull
         where TIdentity : notnull
     {
+        // The core answers -1 for a missing key, which is the convention of each
+        // other IndexOf in the framework, and it keeps that answer private. This
+        // is the only IndexOf in the public C# API, and it answers as the other
+        // parts of the C# API do.
         ThrowHelper.ThrowIfNull(argument: keys, paramName: nameof(keys));
 
         int index = keys.IndexOfInternal(key);

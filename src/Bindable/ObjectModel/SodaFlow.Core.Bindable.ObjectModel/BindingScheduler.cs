@@ -18,13 +18,11 @@ public interface IBindingScheduler
     /// </summary>
     /// <remarks>
     ///     <para>
-    ///         This answer is an estimate, and it is deliberately not symmetrical. An
-    ///         implementation that cannot tell MUST return <see langword="true" />. An
-    ///         incorrect <see langword="true" /> has no cost, because it only gives up
-    ///         a diagnostic that was never a guarantee. An incorrect
-    ///         <see langword="false" /> throws on correct code. Answer
-    ///         <see langword="false" /> only when you know that the thread is the
-    ///         incorrect one.
+    ///         This answer is an estimate. An implementation that cannot tell MUST
+    ///         return <see langword="true" />. An incorrect <see langword="true" />
+    ///         only gives up a diagnostic. An incorrect <see langword="false" />
+    ///         throws on correct code. Answer <see langword="false" /> only when you
+    ///         know that the thread is the incorrect one.
     ///     </para>
     ///     <para>
     ///         A scheduler that has no thread of its own runs work on the thread that
@@ -44,19 +42,14 @@ public interface IBindingScheduler
     /// <remarks>
     ///     <para>
     ///         An implementation MUST NOT wait for the action to complete. SodaFlow
-    ///         calls this method in a transaction, and a transaction holds a lock for
-    ///         the full process while it runs. An implementation that gives the action
-    ///         to the binding thread and then waits causes a deadlock. The binding
-    ///         thread comes into this library through setters that open transactions
-    ///         of their own. Thus, it can already wait for the lock that the caller of
-    ///         this method holds. Put the action in the queue and return. Do not send
-    ///         it and wait.
+    ///         calls this method in a transaction, and a wait for the binding thread
+    ///         there can cause a deadlock. Put the action in the queue and return. Do
+    ///         not send it and wait.
     ///     </para>
     ///     <para>
-    ///         An implementation on a message loop gets this behavior at no cost,
-    ///         because the post of a dispatcher is asynchronous. A scheduler that you
-    ///         write yourself, or one on a primitive that sends and waits, must be
-    ///         careful.
+    ///         The post of a dispatcher is asynchronous, thus an implementation on a
+    ///         message loop obeys this rule. A scheduler that you write yourself, or
+    ///         one on a primitive that sends and waits, must be careful.
     ///     </para>
     ///     <para>
     ///         An implementation does not have to hold the action until the
@@ -75,9 +68,8 @@ public interface IBindingScheduler
     ///         fails.
     ///     </para>
     ///     <para>
-    ///         An action can throw, and some actions throw by design. A writable value
-    ///         posts the throw of a write that failed, because a binding engine
-    ///         discards a throw from a setter. See
+    ///         An action can throw. A writable value posts the throw of a write that
+    ///         failed, because a binding engine discards a throw from a setter. See
     ///         <see cref="IWritableBindableValue{T}" />. Let that throw out of the
     ///         action, as a dispatcher does. A scheduler that catches it and continues
     ///         hides the defect again.
@@ -168,34 +160,19 @@ public sealed class SynchronizationContextBindingScheduler : IBindingScheduler
     ///     Whether the calling thread is the one this scheduler posts to.
     /// </summary>
     /// <remarks>
-    ///     <para>
-    ///         There are two methods to answer yes, and the two tests must fail before
-    ///         this method answers no. A dispatcher usually supplies the same context
-    ///         instance on its own thread, but not in each condition. A nested message
-    ///         loop, or a copy that carries a priority, can supply a different one.
-    ///         Thus, the thread that SodaFlow captures with the context is the second
-    ///         answer. An answer of yes when the method is not sure is the contract.
-    ///         See <see cref="IBindingScheduler.CheckAccess()" />.
-    ///     </para>
-    ///     <para>
-    ///         This method compares the thread first, and that sequence is necessary.
-    ///         A read of <see cref="SynchronizationContext.Current" /> is not a cheap
-    ///         thread-local read. On .NET Framework it goes through the execution
-    ///         context. This test measures 13.0ns when it reads the context first, and
-    ///         3.1ns when it reads the thread identifier first. That is most of the
-    ///         cost of a checked read of a bindable value on that platform, which is
-    ///         18.3ns against 6.4ns. The same change on .NET 8 is 2.3ns against 1.3ns.
-    ///         Thus, the older runtime, which these libraries support, is the cause of
-    ///         this sequence.
-    ///     </para>
-    ///     <para>
-    ///         The cheap test first usually gives the answer yes before the method
-    ///         does the expensive test. That leaves the expensive test for the
-    ///         condition it covers: a dispatcher that moved its work to a different
-    ///         thread. BindableValueBenchmarks in SodaFlow.Benchmarks supplies these
-    ///         numbers, and it runs on the two runtimes for this cause.
-    ///     </para>
+    ///     The answer is yes when the calling thread is the thread that made this
+    ///     scheduler. The answer is also yes when the current context is the captured
+    ///     context. A nested message loop, or a copy that carries a priority, can
+    ///     supply a different context on the same thread. The method answers no only
+    ///     when the two tests fail. See
+    ///     <see cref="IBindingScheduler.CheckAccess()" />.
     /// </remarks>
+    // This method compares the thread first, and that sequence is necessary. On .NET Framework, a
+    // read of SynchronizationContext.Current goes through the execution context and is slow. This
+    // test measured 13.0ns with the context first and 3.1ns with the thread first. That is most of
+    // a checked read of a bindable value on that platform, which is 18.3ns against 6.4ns. On .NET 8,
+    // the same change is 2.3ns against 1.3ns. BindableValueBenchmarks in SodaFlow.Benchmarks
+    // supplies these numbers, and it runs on the two runtimes for this cause.
     public bool CheckAccess() =>
         Environment.CurrentManagedThreadId == this.bindingThreadId
         || ReferenceEquals(objA: SynchronizationContext.Current, objB: this.context);
@@ -207,11 +184,8 @@ public sealed class SynchronizationContextBindingScheduler : IBindingScheduler
     /// <exception cref="ArgumentNullException"><paramref name="action" /> is null.</exception>
     /// <remarks>
     ///     This method always posts and never sends, also when the caller is on the
-    ///     binding thread. A run on the calling thread breaks the contract on
-    ///     <see cref="IBindingScheduler.Post" /> for a caller in a transaction, and
-    ///     SodaFlow calls these handlers in one. A post also prevents the deadlock
-    ///     that the contract describes, because
-    ///     <see cref="SynchronizationContext.Post" /> returns and does not wait.
+    ///     binding thread. Thus, it obeys the contract on
+    ///     <see cref="IBindingScheduler.Post" />.
     /// </remarks>
     // ReSharper disable once InheritdocConsiderUsage
     public void Post(Action action)
@@ -319,20 +293,18 @@ public sealed class SynchronizationContextBindingScheduler : IBindingScheduler
 ///     notification must be visible immediately and there is no UI thread.
 /// </summary>
 /// <remarks>
-///     This scheduler runs work on the calling thread, but not in each condition.
-///     A run on the calling thread while a transaction is open is what
-///     <see cref="IBindingScheduler.Post" /> prevents, and the risk exists.
-///     SodaFlow calls the source-changed handlers from a listener callback. Thus,
-///     a scheduler that always runs on the calling thread raises
-///     <c>PropertyChanged</c> in the transaction and lets a handler come back into
-///     the graph. A scheduler on a dispatcher cannot do that. A test scheduler
-///     that can do it tests a sequence that the true scheduler never makes. A wait
-///     for the end of the current transaction costs a test nothing, because the
-///     action in the queue runs before the <c>Send</c> that made it returns. A
+///     This scheduler runs work on the calling thread, but not while a transaction
+///     is open. <see cref="IBindingScheduler.Post" /> does not let an action run in
+///     a transaction. An action that a transaction posts runs after that
+///     transaction ends, and before the <c>Send</c> that made it returns. A
 ///     <c>Send</c> in a handler that this scheduler runs is different. Its action
 ///     waits for the end of that handler, as on a dispatcher, and runs before the
 ///     first <c>Send</c> returns.
 /// </remarks>
+// A scheduler that always runs on the calling thread raises PropertyChanged in the transaction,
+// because SodaFlow calls the source-changed handlers from a listener callback. A handler can then
+// come back into the graph. A scheduler on a dispatcher cannot do that. Thus, a test scheduler
+// that can do it tests a sequence that the true scheduler never makes.
 [PublicAPI]
 // ReSharper disable once InheritdocConsiderUsage
 public sealed class ImmediateBindingScheduler : IBindingScheduler
@@ -370,8 +342,7 @@ public sealed class ImmediateBindingScheduler : IBindingScheduler
 
     /// <summary>
     ///     Runs the action on the calling thread, with no transaction open. When a
-    ///     transaction is open, the action runs after that transaction releases the
-    ///     lock.
+    ///     transaction is open, the action runs after that transaction ends.
     /// </summary>
     /// <param name="action">The action to run.</param>
     /// <exception cref="ArgumentNullException"><paramref name="action" /> is null.</exception>
@@ -392,8 +363,7 @@ public sealed class ImmediateBindingScheduler : IBindingScheduler
     ///         the end of that action. A post to a dispatcher also waits for the end of
     ///         the action that runs. Thus, the notification of a send in a handler comes after
     ///         that handler returns, and not before that send returns. The first action
-    ///         runs each action that waits, in sequence, before it returns. A chain of
-    ///         notifications, where each handler sends, thus has no limit of depth.
+    ///         runs each action that waits, in sequence, before it returns.
     ///     </para>
     ///     <para>
     ///         An action in that sequence that throws does not stop the actions after

@@ -30,19 +30,20 @@ namespace SodaFlow.Bindable.ObjectModel;
 ///         An object whose disposal throws does not stop the objects after it. After the
 ///         last one, the exception comes out of <see cref="Dispose" />. Two or more come
 ///         out together in an <see cref="AggregateException" />, in the sequence of the
-///         objects. That is the rule of the binding scheduler of this package and of the
-///         disposal of a projection.
+///         objects.
 ///     </para>
 ///     <para>
 ///         <see cref="Add{T}" /> and <see cref="Dispose" /> can run on different threads.
-///         The group holds a lock only to take the list. It disposes no object while it
-///         holds the lock, thus a disposal that adds to the group does not wait.
+///         A disposal that adds to the group does not wait.
 ///     </para>
 /// </remarks>
 [PublicAPI]
 // ReSharper disable once InheritdocConsiderUsage - The type documents its own disposal.
 public sealed class DisposableGroup : IDisposable
 {
+    // The group holds this lock only to take the list. It disposes no object while it holds the
+    // lock. The rule for a disposal that throws is the rule of the binding scheduler of this
+    // package and of the disposal of a projection.
     private readonly object gate = new();
 
     /// <summary>The objects to dispose, or null after the disposal.</summary>
@@ -52,7 +53,7 @@ public sealed class DisposableGroup : IDisposable
     /// <param name="item">The object to dispose with the group.</param>
     /// <typeparam name="T">
     ///     The type of the object, which the group gives back. A class, thus the
-    ///     group disposes the object that it took and not a boxed copy of it.
+    ///     group disposes the object that it took and not a copy of it.
     /// </typeparam>
     /// <returns><paramref name="item" />, thus a caller can store it in the same line.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="item" /> is null.</exception>

@@ -3,6 +3,10 @@ using JetBrains.Annotations;
 
 namespace SodaFlow;
 
+// One transaction at a time is deliberate. The cost of that guarantee is that the transaction
+// keeps the lock for all of its operation. A nested transaction has no cost, because it does
+// not get the lock again. Thus, the primitives that open their own transactions add no cost in
+// Run or RunVoid.
 /// <summary>
 ///     A class for managing transactions.
 /// </summary>
@@ -10,29 +14,26 @@ namespace SodaFlow;
 ///     <para>
 ///         The process runs only one transaction at a time, on all of its threads.
 ///         A thread that starts a transaction waits until the transaction on a
-///         different thread ends. This is deliberate. It makes a transaction
-///         atomic for each other thread, thus no code sees the graph in the middle
-///         of an update. The sequence of the updates also stays deterministic, and
-///         the number of threads that push values in makes no difference. Thus,
-///         code on more than one thread can use SodaFlow with no more
-///         synchronization of its own.
+///         different thread ends. Thus, a transaction is atomic for each other
+///         thread, and no code sees the graph in the middle of an update. The
+///         sequence of the updates also stays deterministic, and the number of
+///         threads that push values in makes no difference. Thus, code on more
+///         than one thread can use SodaFlow with no more synchronization of its
+///         own.
 ///     </para>
 ///     <para>
-///         The cost of that guarantee is that the transaction keeps the lock for
-///         all of its operation. That includes each listener callback that it
-///         fires and each <see cref="Post(Action)" /> action that it queues, which
-///         run while the transaction closes, with the lock held. While a callback
-///         runs, no other thread can start a transaction. Thus, a callback must
-///         return quickly. Give work that takes a long time, and work that blocks,
-///         to a different thread, and do not do it inline. A callback that waits
-///         on a thread that tries to start a transaction causes a deadlock.
+///         That rule applies to all of the operation of a transaction. That
+///         includes each listener callback that it fires, and each
+///         <see cref="Post(Action)" /> action that it queues. These run while the
+///         transaction closes. While a callback runs, no other thread can start a
+///         transaction. Thus, a callback must return quickly. Give work that takes
+///         a long time, and work that blocks, to a different thread, and do not do
+///         it inline. A callback that waits on a thread that tries to start a
+///         transaction causes a deadlock.
 ///     </para>
 ///     <para>
-///         A nested transaction has no cost. A transaction that starts while one
-///         is open on the same thread becomes part of the open transaction, and
-///         does not get the lock again. Thus, the primitives that open their own
-///         transactions add no cost in <see cref="Run{T}" /> or
-///         <see cref="RunVoid" />.
+///         A transaction that starts while one is open on the same thread becomes
+///         part of the open transaction.
 ///     </para>
 /// </remarks>
 [PublicAPI]
@@ -111,8 +112,7 @@ public static class Transaction
     /// <remarks>
     ///     The action can start transactions itself, and the hooks do not then run
     ///     again. The primary use of this is for the implementation of a time/alarm
-    ///     system. <see cref="SodaFlow.Time.TimerSystem{T}" /> removes its action when
-    ///     code disposes it.
+    ///     system.
     /// </remarks>
     public static IDisposable OnStart(Action action)
     {
@@ -148,11 +148,6 @@ public static class Transaction
     ///         <see cref="DeferredChainLimitException" /> from the call that started
     ///         the first transaction.
     ///     </para>
-    ///     <para>
-    ///         A release of a post that posts again makes a chain on the thread. At
-    ///         32 levels, this call throws <see cref="DeferredChainLimitException" />
-    ///         immediately, and the action does not run.
-    ///     </para>
     /// </remarks>
     /// <param name="action">
     ///     The action to run after the current transaction closes or immediately if
@@ -160,6 +155,8 @@ public static class Transaction
     /// </param>
     public static void Post(Action action)
     {
+        // A release of a post that posts again makes a chain on the thread. At 32 levels, this
+        // call throws DeferredChainLimitException immediately, and the action does not run.
         ThrowHelper.ThrowIfNull(argument: action, paramName: nameof(action));
 
         TransactionInternal.PostImpl(action);
@@ -195,14 +192,14 @@ public static class Transaction
     ///     </para>
     ///     <para>
     ///         <paramref name="onFailure" /> runs on the same thread after the
-    ///         transaction lock is free, with no transaction open, before the call
-    ///         that opened the transaction returns. It can send and post, and each
-    ///         send or post opens a transaction of its own. Do not use its position
-    ///         in the sequence of the other posted actions of that transaction. A
-    ///         transaction on a different thread can run between the release of the
-    ///         lock and this action. Thus, this action can see the cells after that
-    ///         transaction, and state outside the graph can change before this action
-    ///         runs. Use this action only to release the code that waits.
+    ///         transaction ends, with no transaction open, before the call that opened
+    ///         the transaction returns. It can send and post, and each send or post
+    ///         opens a transaction of its own. Do not use its position in the sequence
+    ///         of the other posted actions of that transaction. A transaction on a
+    ///         different thread can run between the end of the transaction and this
+    ///         action. Thus, this action can see the cells after that transaction, and
+    ///         state outside the graph can change before this action runs. Use this
+    ///         action only to release the code that waits.
     ///     </para>
     ///     <para>
     ///         Each posted action runs in a transaction of its own, after the
@@ -216,13 +213,6 @@ public static class Transaction
     ///         <see cref="DeferredChainLimitException" /> from the call that started
     ///         the first transaction.
     ///     </para>
-    ///     <para>
-    ///         A release that posts again makes a chain on the thread, because a
-    ///         transaction that a release opens runs its own releases before it
-    ///         returns. At 32 levels, this call throws
-    ///         <see cref="DeferredChainLimitException" /> immediately. It then does
-    ///         not run <paramref name="action" /> or <paramref name="onFailure" />.
-    ///     </para>
     /// </remarks>
     /// <param name="action">
     ///     The action to run after the current transaction closes or immediately if
@@ -234,6 +224,9 @@ public static class Transaction
     /// </param>
     public static void Post(Action action, Action<Exception> onFailure)
     {
+        // A release that posts again makes a chain on the thread, because a transaction that a
+        // release opens runs its own releases before it returns. At 32 levels, this call throws
+        // DeferredChainLimitException immediately. It then does not run action or onFailure.
         ThrowHelper.ThrowIfNull(argument: action, paramName: nameof(action));
         ThrowHelper.ThrowIfNull(argument: onFailure, paramName: nameof(onFailure));
 

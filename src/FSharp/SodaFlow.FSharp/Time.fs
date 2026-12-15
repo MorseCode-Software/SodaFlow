@@ -6,12 +6,14 @@
 ///     For a different clock, derive a type from <c>TimerSystemImplementationBase</c> and give it
 ///     to <c>TimerSystem</c>.
 ///
-///     Alarms get to the graph through a <c>Transaction.onStart</c> handler. When a transaction starts,
-///     the handler reads the clock, runs each timer that is due, and sends the alarms. It sends the
-///     alarms that became due at the same time together, and it sends alarms at different times in
-///     different transactions.
+///     Alarms get to the graph when a transaction starts. At that time, the timer system reads the
+///     clock and sends each alarm that is due. It sends the alarms that became due at the same time
+///     together, and it sends alarms at different times in different transactions.
 /// </remarks>
 module SodaFlow.FSharp.Time
+
+// Alarms get to the graph through a Transaction.onStart handler. When a transaction starts, the
+// handler reads the clock, runs each timer that is due, and sends the alarms.
 
 open System
 open System.Runtime.CompilerServices
@@ -46,8 +48,8 @@ type ITimerHandle =
 ///     <c>TimerSystem</c> is the implementation in this library. Alarms from <c>At</c> get to the
 ///     graph in a transaction of their own, thus other code must only listen.
 ///
-///     A timer system holds a transaction hook, and an implementation that waits holds a thread. A
-///     disposal releases the two. After it, <c>Time</c> does not move, and no alarm fires.
+///     A disposal releases what the timer system holds, such as the thread of an implementation that
+///     waits. After it, <c>Time</c> does not move, and no alarm fires.
 /// </remarks>
 type ITimerSystem<'T when 'T: comparison> =
     inherit IDisposable
@@ -74,14 +76,15 @@ type ITimerSystem<'T when 'T: comparison> =
     /// </remarks>
     abstract member At: Cell<'T option> -> Stream<'T>
 
+// This interface is apart from ITimerSystem. Thus, a new clock does not make it necessary to write
+// the FRP again.
 /// <summary>
 ///     The clock and the waiting behind a <c>TimerSystem</c>.
 /// </summary>
 /// <typeparam name="'T">The type used to express a point in time.</typeparam>
 /// <remarks>
-///     Separated from <c>ITimerSystem</c> so that supplying a new clock does not mean
-///     re-implementing the FRP. Derive from <c>TimerSystemImplementationBase</c> rather than
-///     implementing this directly unless the scheduling itself needs replacing.
+///     Derive from <c>TimerSystemImplementationBase</c> rather than implementing this directly
+///     unless the scheduling itself needs replacing.
 /// </remarks>
 type ITimerSystemImplementation<'T> =
     /// <summary>
@@ -119,8 +122,7 @@ type ITimerSystemImplementation<'T> =
     ///     Fires each timer scheduled at or before the given time, on the calling thread.
     /// </summary>
     /// <remarks>
-    ///     The <c>Transaction.onStart</c> handler calls this. Thus, a transaction that starts can send alarms, and
-    ///     not only the implementation.
+    ///     <c>TimerSystem</c> calls this at the start of each transaction.
     /// </remarks>
     abstract member RunTimersTo: 'T -> unit
     abstract member Now: 'T
@@ -143,19 +145,20 @@ type private ImplementationAdapter<'T>(implementation: 'T ITimerSystemImplementa
 /// <param name="implementation">The clock and waiting mechanism to build on.</param>
 /// <param name="handleException">Called with any exception raised while waiting for or firing timers.</param>
 /// <remarks>
-///     The construction of one starts its implementation and installs a <c>Transaction.onStart</c>
-///     handler. The handler runs at the start of each transaction in the process until a disposal
-///     removes it. Thus, make one timer system for the process, or dispose each one when its work is
-///     complete. A disposal also stops the implementation. After it, <c>Time</c> does not move, and no
-///     alarm fires. The disposal drops an event that is due and not sent. A second disposal does
-///     nothing, and a disposal from the listener of an alarm is safe.
+///     The construction of one starts its implementation. The timer system then operates at the
+///     start of each transaction in the process until a disposal. Thus, make one timer system for the
+///     process, or dispose each one when its work is complete. A disposal also stops the
+///     implementation. After it, <c>Time</c> does not move, and no alarm fires. The disposal drops an
+///     event that is due and not sent. A second disposal does nothing, and a disposal from the
+///     listener of an alarm is safe.
 ///
 ///     Use <c>SystemClockTimerSystem</c>, <c>UtcClockTimerSystem</c>, or <c>SecondsTimerSystem</c>,
 ///     unless a different clock is necessary.
 /// </remarks>
 type TimerSystem<'T when 'T: comparison>(implementation: 'T ITimerSystemImplementation, handleException: exn -> unit) =
     // The timer system itself is in Core, and the C# package uses the same one. This type gives its
-    // public surface, with option as the optional type.
+    // public surface, with option as the optional type. The construction installs a
+    // Transaction.onStart handler, and a disposal removes it.
     let timerSystem =
         new TimerSystemInternal<'T, ITimerHandle>(
             ImplementationAdapter implementation,
@@ -197,15 +200,16 @@ type private SimpleTimer<'T>(scheduler: TimerScheduler<'T>, time: 'T, callback: 
 ///     Override <c>Now</c> and <c>SubtractTimes</c>. This type puts the timers in order, waits, and
 ///     fires them.
 ///
-///     The wait occurs on a dedicated background thread, and not on the thread pool. No other code fires
-///     alarms, because the <c>Transaction.onStart</c> handler runs timers only when a transaction starts. Thus,
-///     code that waits for an alarm is dependent on that loop, and pool work that starves the loop stops the
-///     alarms. The thread does not keep the process in operation.
+///     The wait occurs on a dedicated background thread. The thread does not keep the process in
+///     operation.
 /// </remarks>
 [<AbstractClass>]
 type TimerSystemImplementationBase<'T when 'T: comparison>() as this =
     // The scheduling is in Core, and the C# package uses the same one. This type gives it the clock
     // of the derived type.
+    // The wait is not on the thread pool. No other code fires alarms, because the
+    // Transaction.onStart handler runs timers only when a transaction starts. Thus, code that waits
+    // for an alarm is dependent on that loop, and pool work that starves the loop stops the alarms.
     let scheduler =
         TimerScheduler<'T>(
             LanguagePrimitives.FastGenericComparer<'T>,
@@ -226,12 +230,13 @@ type TimerSystemImplementationBase<'T when 'T: comparison>() as this =
     /// </remarks>
     abstract member SubtractTimes: 'T -> 'T -> TimeSpan
 
+    // The wait loop reads this at each step, thus its cost must be low.
     /// <summary>
     ///     The current time according to this implementation's clock.
     /// </summary>
     /// <remarks>
-    ///     The wait loop reads this at each step, thus its cost must be low. It must also move forward
-    ///     sufficiently for the clock to get to each scheduled time.
+    ///     For performance, it must return quickly. It must also move forward sufficiently for the
+    ///     clock to get to each scheduled time.
     /// </remarks>
     abstract member Now: 'T
 
@@ -373,7 +378,7 @@ type SecondsTimerSystem(resolution: TimeSpan, handleException: exn -> unit) =
 ///     comes out.
 ///
 ///     The result is in a transaction of the alarm and never in the transaction of a firing. Thus, a
-///     graph that reads the two sees two instants, which is correct: the values are at two times.
+///     graph that reads the two sees two instants.
 ///
 ///     This does not cancel work that started. Where each value starts an operation, give a strategy
 ///     to <c>mapAsync</c> that cancels the operation it replaces, and debounce the input also. The

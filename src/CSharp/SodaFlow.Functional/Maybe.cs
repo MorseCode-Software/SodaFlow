@@ -164,8 +164,8 @@ public static class Maybe
     /// </returns>
     /// <remarks>
     ///     This is the bridge from the older convention, where a
-    ///     <see langword="null" /> reference stands for the absence of a value. It is
-    ///     deliberately not what <see cref="Some{T}" /> does.
+    ///     <see langword="null" /> reference stands for the absence of a value.
+    ///     <see cref="Some{T}" /> does not do this.
     ///     That one holds <see langword="null" /> as it holds each other value. Thus,
     ///     a <see cref="Maybe{T}" /> of a nullable type can tell no value at all from
     ///     a value that is <see langword="null" />.
@@ -323,9 +323,8 @@ public static class Maybe
 /// </summary>
 /// <typeparam name="T">The type of the value, when there is one.</typeparam>
 /// <remarks>
-///     Unlike <see cref="System.Nullable{T}" /> this works for reference types and
-///     for value types. Unlike a <see langword="null" /> reference, the type
-///     itself shows that there can be no value.
+///     This works for reference types and for value types. The type itself shows
+///     that there can be no value.
 ///     There is no property that hands the value out unchecked. Read the value
 ///     with <see cref="Match{TResult}" />, or with one of the helpers on it, thus
 ///     the caller must answer for the condition with no value.
@@ -409,9 +408,7 @@ public readonly struct Maybe<T> : IMaybe, IEquatable<Maybe<T>>, IComparable<Mayb
     ///     <paramref name="onSome" /> or <paramref name="onNone" /> is null.
     /// </exception>
     /// <remarks>
-    ///     This is the member that gives the contained value to the caller. The
-    ///     other members read the fields, thus a call to one of them allocates
-    ///     nothing. This calls one function of the two, before this method returns.
+    ///     This calls one function of the two, before this method returns.
     /// </remarks>
     public TResult Match<TResult>(
         [InstantHandle] Func<T, TResult> onSome,
@@ -439,10 +436,9 @@ public readonly struct Maybe<T> : IMaybe, IEquatable<Maybe<T>>, IComparable<Mayb
     ///     <paramref name="onSome" /> or <paramref name="onNone" /> is null.
     /// </exception>
     /// <remarks>
-    ///     A lambda that reads a local captures it, and that capture allocates for
-    ///     each call. Give the local as <paramref name="state" /> and make each
-    ///     lambda static. The call then allocates nothing. Use a tuple for a state of
-    ///     more than one value.
+    ///     For performance, give each local that a lambda reads as
+    ///     <paramref name="state" />, and make each lambda static. Use a tuple for a
+    ///     state of more than one value.
     /// </remarks>
     public TResult Match<TState, TResult>(
         TState state,
@@ -664,7 +660,7 @@ public readonly struct Maybe<T> : IMaybe, IEquatable<Maybe<T>>, IComparable<Mayb
     ///     <paramref name="onSome" /> or <paramref name="onNone" /> is null.
     /// </exception>
     /// <remarks>
-    ///     This is the old name of <see cref="MatchVoidAsync" />, and it calls
+    ///     This is an obsolete name for <see cref="MatchVoidAsync" />, and it calls
     ///     that method. The next major version removes it.
     /// </remarks>
     [Obsolete("Use MatchVoidAsync. The next major version removes MatchAsyncVoid.")]
@@ -767,10 +763,9 @@ public readonly struct Maybe<T> : IMaybe, IEquatable<Maybe<T>>, IComparable<Mayb
     ///     <see langword="false" /> otherwise.
     /// </returns>
     /// <remarks>
-    ///     There is no matching property to read the value with, deliberately. This is
-    ///     for the cases where only the existence of a value matters. Where the value
-    ///     is necessary, use <see cref="Match{TResult}" />, thus the code answers the
-    ///     two cases.
+    ///     There is no matching property to read the value with. Use this method where
+    ///     only the existence of a value matters. Where the value is necessary, use
+    ///     <see cref="Match{TResult}" />, thus the code answers the two cases.
     /// </remarks>
     [Pure]
     public bool HasValue() => this.hasValue;
@@ -917,18 +912,11 @@ public readonly struct Maybe<T> : IMaybe, IEquatable<Maybe<T>>, IComparable<Mayb
     /// </returns>
     /// <remarks>
     ///     The same compare as <see cref="op_Equality" />, with the name
-    ///     <see cref="EqualityComparer{T}.Default" /> looks for. Without it, this
-    ///     struct has no <see cref="IEquatable{T}" /> and sends each compare through
-    ///     <see cref="Equals(object)" />, which boxes the two operands. That occurs on
-    ///     each
-    ///     <see cref="System.Linq.Enumerable.Distinct{TSource}(IEnumerable{TSource})" />
-    ///     ,
-    ///     <see
-    ///         cref="System.Linq.Enumerable.Contains{TSource}(IEnumerable{TSource},TSource)" />
-    ///     , <see cref="List{T}.IndexOf(T)" />, and dictionary lookup. A struct is how
-    ///     this type avoids an allocation, and that made it allocate in the
-    ///     collection-heavy code that notices.
+    ///     <see cref="EqualityComparer{T}.Default" /> looks for.
     /// </remarks>
+    // Without this method, this struct has no IEquatable<T>, and each compare goes through
+    // Equals(object), which boxes the two operands. That occurs on each Distinct, Contains,
+    // List<T>.IndexOf, and dictionary lookup.
     // ReSharper disable once InheritdocConsiderUsage
     public bool Equals(Maybe<T> other) => this == other;
 
@@ -945,8 +933,7 @@ public readonly struct Maybe<T> : IMaybe, IEquatable<Maybe<T>>, IComparable<Mayb
     /// <remarks>
     ///     No value sorts before each value. That is how
     ///     <see cref="Comparer{T}.Default" /> puts a <see cref="System.Nullable{T}" />
-    ///     in order, thus it is the answer with the fewest surprises. This puts two
-    ///     instances that each have a value in order by
+    ///     in order. This puts two instances that each have a value in order by
     ///     <see cref="Comparer{T}.Default" /> for <typeparamref name="T" />, which
     ///     throws when <typeparamref name="T" /> has no ordering. That is the same
     ///     failure, at the same point, as an order of bare <typeparamref name="T" />
@@ -959,13 +946,11 @@ public readonly struct Maybe<T> : IMaybe, IEquatable<Maybe<T>>, IComparable<Mayb
     ///     that <see cref="op_Equality" /> gives <see langword="true" />. This
     ///     inherits that from those two comparers, and an order of bare
     ///     <typeparamref name="T" /> values does the same.
-    ///     There are deliberately no <c>&lt;</c> and <c>&gt;</c> operators to go with
-    ///     this.
-    ///     <see cref="System.Nullable{T}" /> has them, and they are a trap. They
-    ///     answer <see langword="false" /> in the two directions when one side is
-    ///     missing, thus <c>!(a &lt; b)</c> stops to mean <c>a &gt;= b</c>. A sort is
-    ///     what needs an ordering, and a sort uses this method.
+    ///     There are no <c>&lt;</c> and <c>&gt;</c> operators to go with this. A sort
+    ///     uses this method.
     /// </remarks>
+    // There are no < and > operators, because they are a trap. Nullable<T> has them, and they answer
+    // false in the two directions when one side is missing. Thus, !(a < b) stops to mean a >= b.
     // ReSharper disable once InheritdocConsiderUsage
     public int CompareTo(Maybe<T> other)
     {

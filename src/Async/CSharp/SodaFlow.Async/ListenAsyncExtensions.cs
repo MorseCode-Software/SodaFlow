@@ -24,7 +24,7 @@ public static partial class AsyncStreamExtensions
     /// </param>
     /// <param name="handler">
     ///     The asynchronous work for each input. It starts after the transaction of
-    ///     the send releases the lock.
+    ///     the send ends.
     /// </param>
     /// <param name="strategy">The control of calls that overlap.</param>
     /// <param name="cancelAll">
@@ -92,7 +92,7 @@ public static partial class AsyncStreamExtensions
     /// </param>
     /// <param name="handler">
     ///     The asynchronous work for each input. It starts after the transaction of
-    ///     the send releases the lock.
+    ///     the send ends.
     /// </param>
     /// <param name="strategy">The control of calls that overlap.</param>
     /// <param name="cancelAll">
@@ -144,8 +144,8 @@ public static partial class AsyncStreamExtensions
     ///     Runs <paramref name="handler" /> for each send of
     ///     <paramref name="source" />, and <paramref name="strategy" /> selects the
     ///     time of each call. Do not use a Listen handler that starts a Task for this
-    ///     work. Such a handler starts its Task in the transaction, with the lock
-    ///     held, and no code observes a fault of that Task.
+    ///     work. Such a handler starts its Task in the transaction, and no code
+    ///     observes a fault of that Task.
     ///     <para>
     ///         This is MapAsync with no results. Each other ListenAsync overload is
     ///         this overload with a fixed converter. Use this overload when the input
@@ -173,7 +173,7 @@ public static partial class AsyncStreamExtensions
     /// </param>
     /// <param name="handleException">
     ///     This is necessary. It gets each fault of <paramref name="handler" />, after
-    ///     the transaction that records the fault releases the lock. Thus, it can send
+    ///     the transaction that records the fault ends. Thus, it can send
     ///     to a sink. It also gets each exception that has no caller, as the
     ///     handleException of MapAsync does. A cancellation that the token of the
     ///     call caused is not a fault. A throw from this action ends the process, as
@@ -181,8 +181,8 @@ public static partial class AsyncStreamExtensions
     /// </param>
     /// <param name="handler">
     ///     The asynchronous work for each input. The pipeline starts it after the
-    ///     transaction of the send releases the lock. Thus, its code before its first
-    ///     await does not run in the lock. It receives a CancellationToken that
+    ///     transaction of the send ends. Thus, its code before its first await does
+    ///     not run in a transaction. It receives a CancellationToken that
     ///     combines the cancellation of this item with each token from the strategy.
     ///     A handler that obeys that token lets <paramref name="cancelAll" />,
     ///     <paramref name="cancelMatching" />, and a disposal stop work that started.

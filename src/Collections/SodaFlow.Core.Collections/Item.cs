@@ -2,16 +2,17 @@ using JetBrains.Annotations;
 
 namespace SodaFlow.Collections;
 
+// No code in the update path can read Identity. Thus, the structure keeps each
+// key constant, and no test at run time is necessary.
 /// <summary>
 ///     An item in the collection, in two parts: the immutable part (
 ///     <see cref="Identity" />) and the mutable part (<see cref="State" />).
 /// </summary>
 /// <remarks>
-///     The key comes from <see cref="Identity" /> only. No code in the update path
-///     can read <see cref="Identity" />, because an update holds only a
-///     <c>Func&lt;TState, TState&gt;</c>. Thus, the structure keeps each key
-///     constant, and no test at run time is necessary. A change to an identity is
-///     a removal and then an add, which is a structural edit.
+///     The key comes from <see cref="Identity" /> only. An update holds only a
+///     <c>Func&lt;TState, TState&gt;</c>, thus an update cannot change a key. A
+///     change to an identity is a removal and then an add, which is a structural
+///     edit.
 ///     <para>
 ///         Two items are equal when their identities are equal and their states
 ///         are equal. Each part uses the default equality comparer of its type.

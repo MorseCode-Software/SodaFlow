@@ -4,6 +4,12 @@ using JetBrains.Annotations;
 
 namespace SodaFlow.Collections;
 
+// This code builds the order of a stage only at the first read of it. After a
+// change to a predicate, the stages below the filter adjust and do not build
+// again. When more keys move than a list of them is worth, the filter builds
+// again at a cost of O(m log m). A change to a limit, an offset, or an order
+// builds that stage and each stage below it again. There is no Skip, because a
+// window with a limit at each end has a low cost.
 /// <summary>
 ///     The C# surface of the view chain of a collection. <c>Filter</c>,
 ///     <c>SortBy</c>, and <c>Take</c> accept an
@@ -15,33 +21,30 @@ namespace SodaFlow.Collections;
 ///         The stages make a chain. Each stage reads the ordered keys of the stage
 ///         above it and makes its own ordered keys, thus the sequence in the code
 ///         is the sequence of the operations. The root collection keeps its items
-///         in the sequence of their arrival, and this code builds the order of a
-///         stage only at the first read of it.
+///         in the sequence of their arrival.
 ///     </para>
 ///     <para>
-///         Know these three costs before you write a chain. First, a change to a
-///         predicate tests each key of the upstream again, and reports the keys
-///         that entered and left as inserts and removals, not as a reset. The
-///         stages below adjust and do not build again. When more keys move than a
-///         list of them is worth, the filter builds again at a cost of
-///         <c>O(m log m)</c> and reports a reset, and so does each stage below it.
-///         A change to a limit, an offset, or an order always builds that stage
-///         and each stage below it again and reports a reset. Put a Calm stage
-///         above a criteria from a keystroke.
-///         Second,
+///         A change to a predicate tests each key of the upstream again. It
+///         reports the keys that entered and left as inserts and removals, not as
+///         a reset. When a change moves many keys, the filter reports a reset,
+///         and so does each stage below it. A change to a limit, an offset, or an
+///         order always reports a reset from that stage and each stage below it.
+///         For performance, put a Calm stage above a criteria from a keystroke.
+///     </para>
+///     <para>
 ///         <see
 ///             cref="Take{TKey,TIdentity,TState}(ReactiveCollection{TKey,TIdentity,TState},int)" />
 ///         and
 ///         <see
 ///             cref="Slice{TKey,TIdentity,TState}(ReactiveCollection{TKey,TIdentity,TState},int,int)" />
-///         , of which the first is the condition with an offset of zero, compare
-///         their previous window against their new window and do not change the
-///         operations from above. Thus, a change of order in the window comes as
-///         removals and adds, and not as moves. For the same cause there is no
-///         <c>Skip</c>: that step has a low cost because the window has a limit at
-///         each end. Third, a <c>Filter</c> after a <c>Take</c> filters the window
-///         and thus gives <c>limit</c> items or fewer. Write the <c>Filter</c>
-///         first for a different result.
+///         compare their previous window against their new window. Thus, a change
+///         of order in the window comes as removals and adds, and not as moves.
+///         There is no <c>Skip</c>. Use <c>Slice</c>.
+///     </para>
+///     <para>
+///         A <c>Filter</c> after a <c>Take</c> filters the window and thus gives
+///         <c>limit</c> items or fewer. Write the <c>Filter</c> first for a
+///         different result.
 ///     </para>
 /// </remarks>
 [PublicAPI]
@@ -180,9 +183,7 @@ public static class CollectionViewExtensionMethods
     ///     <paramref name="upstream" /> or <paramref name="predicateCell" /> is null.
     /// </exception>
     /// <remarks>
-    ///     When more keys move than a list of them is worth, this stage builds again,
-    ///     at a cost of <c>O(m log m)</c> in the size of the upstream, and reports a
-    ///     reset.
+    ///     When a change moves many keys, this stage reports a reset.
     /// </remarks>
     public static ReactiveCollection<TKey, TIdentity, TState> Filter<TKey, TIdentity, TState>(
         this ReactiveCollection<TKey, TIdentity, TState> upstream,
@@ -190,6 +191,8 @@ public static class CollectionViewExtensionMethods
         where TKey : notnull
         where TIdentity : notnull
     {
+        // When more keys move than a list of them is worth, this stage builds
+        // again. That build costs O(m log m) in the size of the upstream.
         ThrowHelper.ThrowIfNull(argument: upstream, paramName: nameof(upstream));
         ThrowHelper.ThrowIfNull(argument: predicateCell, paramName: nameof(predicateCell));
 
@@ -199,8 +202,8 @@ public static class CollectionViewExtensionMethods
     /// <summary>
     ///     Narrows the view with a predicate from a different source, such as a search
     ///     box or a toggle. Each change to the criteria tests each item of the
-    ///     upstream again, thus a criteria from a keystroke needs a Calm stage above
-    ///     this one.
+    ///     upstream again. For performance, put a Calm stage above a criteria from a
+    ///     keystroke.
     /// </summary>
     /// <typeparam name="TKey">The type of the keys.</typeparam>
     /// <typeparam name="TIdentity">The type of the immutable part of an item.</typeparam>
@@ -219,9 +222,8 @@ public static class CollectionViewExtensionMethods
     /// </exception>
     /// <remarks>
     ///     A change to the criteria reports the keys that entered and left as inserts
-    ///     and removals, not as a reset. When more keys move than a list of them is
-    ///     worth, this stage builds again, at a cost of <c>O(m log m)</c> in the size
-    ///     of the upstream, and reports a reset.
+    ///     and removals, not as a reset. When a change moves many keys, this stage
+    ///     reports a reset.
     /// </remarks>
     public static ReactiveCollection<TKey, TIdentity, TState> Filter<TKey, TIdentity, TState, TCriteria>(
         this ReactiveCollection<TKey, TIdentity, TState> upstream,
@@ -230,6 +232,8 @@ public static class CollectionViewExtensionMethods
         where TKey : notnull
         where TIdentity : notnull
     {
+        // When more keys move than a list of them is worth, this stage builds
+        // again. That build costs O(m log m) in the size of the upstream.
         ThrowHelper.ThrowIfNull(argument: upstream, paramName: nameof(upstream));
         ThrowHelper.ThrowIfNull(argument: criteriaCell, paramName: nameof(criteriaCell));
         ThrowHelper.ThrowIfNull(argument: predicate, paramName: nameof(predicate));
@@ -350,9 +354,8 @@ public static class CollectionViewExtensionMethods
     }
 
     /// <summary>
-    ///     Reorders the view. <typeparamref name="TSortKey" /> stays a generic
-    ///     parameter to the comparer, thus this code keeps and compares each sort
-    ///     value as its own type and never boxes it.
+    ///     Reorders the view by a value projected from each item, with explicit
+    ///     comparers.
     /// </summary>
     /// <typeparam name="TKey">The type of the keys.</typeparam>
     /// <typeparam name="TIdentity">The type of the immutable part of an item.</typeparam>
@@ -381,6 +384,8 @@ public static class CollectionViewExtensionMethods
         where TKey : notnull
         where TIdentity : notnull
     {
+        // TSortKey stays a generic parameter to the comparer, thus this code keeps
+        // and compares each sort value as its own type and never boxes it.
         ThrowHelper.ThrowIfNull(argument: upstream, paramName: nameof(upstream));
         ThrowHelper.ThrowIfNull(argument: selector, paramName: nameof(selector));
         ThrowHelper.ThrowIfNull(argument: sortComparer, paramName: nameof(sortComparer));
@@ -406,9 +411,8 @@ public static class CollectionViewExtensionMethods
     /// </exception>
     /// <remarks>
     ///     <para>
-    ///         This stage is the base of the other sorts, and the order of each one
-    ///         does not change. This stage is also the shape of a column header that a
-    ///         user can click.
+    ///         The order of each other sort does not change. This stage is the shape
+    ///         of a column header that a user can click.
     ///         Build the orders with the factories of
     ///         <see cref="KeyOrder{TKey,TIdentity,TState}" />, which are the
     ///         equivalent of those sorts. An order holds its own sort value type, thus
@@ -416,12 +420,10 @@ public static class CollectionViewExtensionMethods
     ///     </para>
     ///     <para>
     ///         A new order is a change of criteria, as each other criteria is. It
-    ///         builds this stage again and reports a reset. A stage below sorts again
-    ///         in the new order and no code tells it to, because a filter builds from
-    ///         the current order of its upstream. It is always a reset, also when the
-    ///         new order is the previous order in the opposite direction. A change of
-    ///         order is never a set of moves, because a move is for a key that a
-    ///         change of value moved.
+    ///         reports a reset. A stage below follows the new order, and no code
+    ///         must tell it to. It is always a reset, also when the new order is the
+    ///         previous order in the opposite direction. A change of order is never a
+    ///         set of moves, because a move is for a key that a change of value moved.
     ///     </para>
     /// </remarks>
     public static ReactiveCollection<TKey, TIdentity, TState> SortBy<TKey, TIdentity, TState>(
@@ -430,6 +432,9 @@ public static class CollectionViewExtensionMethods
         where TKey : notnull
         where TIdentity : notnull
     {
+        // This stage is the base of the other sorts. A new order builds this
+        // stage again. A stage below sorts again in the new order, because a
+        // filter builds from the current order of its upstream.
         ThrowHelper.ThrowIfNull(argument: upstream, paramName: nameof(upstream));
         ThrowHelper.ThrowIfNull(argument: orderCell, paramName: nameof(orderCell));
 
@@ -482,13 +487,9 @@ public static class CollectionViewExtensionMethods
     ///     <paramref name="upstream" /> or <paramref name="predicate" /> is null.
     /// </exception>
     /// <remarks>
-    ///     This gives the same members as <c>Filter</c> for the same answers, and it
-    ///     costs less to keep. A state edit cannot move a key into this filter or out
-    ///     of it, thus the stage does not test the predicate again and does not read
-    ///     the previous membership of the key. It sends the update on.
-    ///     This is not a statement that a reader must accept. The predicate receives
-    ///     the identity and not the state, thus it cannot read the state that it says
-    ///     it does not read.
+    ///     This gives the same members as <c>Filter</c> for the same answers. For
+    ///     performance, use it where the predicate reads only the identity. A state
+    ///     edit does not test the predicate again, and the stage sends the update on.
     /// </remarks>
     public static ReactiveCollection<TKey, TIdentity, TState> FilterByIdentity<TKey, TIdentity, TState>(
         this ReactiveCollection<TKey, TIdentity, TState> upstream,
@@ -496,6 +497,11 @@ public static class CollectionViewExtensionMethods
         where TKey : notnull
         where TIdentity : notnull
     {
+        // This filter costs less to keep than Filter. A state edit cannot move a
+        // key into this filter or out of it. Thus, the stage does not read the
+        // previous membership of the key. The predicate receives the identity and
+        // not the state, thus it cannot read the state that it says it does not
+        // read.
         ThrowHelper.ThrowIfNull(argument: upstream, paramName: nameof(upstream));
         ThrowHelper.ThrowIfNull(argument: predicate, paramName: nameof(predicate));
 
@@ -521,10 +527,8 @@ public static class CollectionViewExtensionMethods
     ///     See
     ///     <see
     ///         cref="FilterByIdentity{TKey,TIdentity,TState}(ReactiveCollection{TKey,TIdentity,TState},Func{TIdentity,bool})" />
-    ///     . A state edit still does not test the predicate. When a change to the
-    ///     predicate moves more keys than a list of them is worth, this stage builds
-    ///     again, at a cost of <c>O(m log m)</c> in the size of the upstream, and
-    ///     reports a reset.
+    ///     . A state edit also does not test the predicate. When a change to the
+    ///     predicate moves many keys, this stage reports a reset.
     /// </remarks>
     public static ReactiveCollection<TKey, TIdentity, TState> FilterByIdentity<TKey, TIdentity, TState>(
         this ReactiveCollection<TKey, TIdentity, TState> upstream,
@@ -532,6 +536,8 @@ public static class CollectionViewExtensionMethods
         where TKey : notnull
         where TIdentity : notnull
     {
+        // When more keys move than a list of them is worth, this stage builds
+        // again. That build costs O(m log m) in the size of the upstream.
         ThrowHelper.ThrowIfNull(argument: upstream, paramName: nameof(upstream));
         ThrowHelper.ThrowIfNull(argument: predicateCell, paramName: nameof(predicateCell));
 
@@ -541,8 +547,8 @@ public static class CollectionViewExtensionMethods
     /// <summary>
     ///     Narrows the view with a predicate on the identity of each item from a
     ///     different source, such as a search box or a toggle. Each change to the
-    ///     criteria tests each item of the upstream again, thus a criteria from a
-    ///     keystroke needs a Calm stage above this one.
+    ///     criteria tests each item of the upstream again. For performance, put a
+    ///     Calm stage above a criteria from a keystroke.
     /// </summary>
     /// <typeparam name="TKey">The type of the keys.</typeparam>
     /// <typeparam name="TIdentity">The type of the immutable part of an item.</typeparam>
@@ -564,10 +570,8 @@ public static class CollectionViewExtensionMethods
     ///     <see
     ///         cref="FilterByIdentity{TKey,TIdentity,TState}(ReactiveCollection{TKey,TIdentity,TState},Func{TIdentity,bool})" />
     ///     . A change to the criteria reports the keys that entered and left as
-    ///     inserts and removals, not as a reset, and a state edit still does not test
-    ///     the predicate. When more keys move than a list of them is worth, this stage
-    ///     builds again, at a cost of <c>O(m log m)</c> in the size of the upstream,
-    ///     and reports a reset.
+    ///     inserts and removals, not as a reset. A state edit also does not test the
+    ///     predicate. When a change moves many keys, this stage reports a reset.
     /// </remarks>
     public static ReactiveCollection<TKey, TIdentity, TState> FilterByIdentity<TKey, TIdentity, TState, TCriteria>(
         this ReactiveCollection<TKey, TIdentity, TState> upstream,
@@ -576,6 +580,8 @@ public static class CollectionViewExtensionMethods
         where TKey : notnull
         where TIdentity : notnull
     {
+        // When more keys move than a list of them is worth, this stage builds
+        // again. That build costs O(m log m) in the size of the upstream.
         ThrowHelper.ThrowIfNull(argument: upstream, paramName: nameof(upstream));
         ThrowHelper.ThrowIfNull(argument: criteriaCell, paramName: nameof(criteriaCell));
         ThrowHelper.ThrowIfNull(argument: predicate, paramName: nameof(predicate));
@@ -601,13 +607,8 @@ public static class CollectionViewExtensionMethods
     ///     <paramref name="upstream" /> or <paramref name="selector" /> is null.
     /// </exception>
     /// <remarks>
-    ///     This gives the same order as <c>SortBy</c> for the same values, and it
-    ///     costs less to keep. A state edit cannot move a key in this order, thus a
-    ///     stage does not sort a key again when it hears only that the key changed,
-    ///     and the construction of the stage never reads the state map.
-    ///     This is not a statement that a reader must accept. The selector receives
-    ///     the identity and not the state, thus it cannot read the state that it says
-    ///     it does not read.
+    ///     This gives the same order as <c>SortBy</c> for the same values. For
+    ///     performance, use it where the selector reads only the identity.
     ///     With no comparer, a string compares by ordinal, and not by the culture of
     ///     the thread. Each other type compares with its default comparer.
     ///     Two keys with equal sort values stay in the sequence of their arrival.
@@ -619,6 +620,11 @@ public static class CollectionViewExtensionMethods
         where TKey : notnull
         where TIdentity : notnull
     {
+        // This sort costs less to keep than SortBy. A state edit cannot move a key
+        // in this order. Thus, a stage does not sort a key again when it hears only
+        // that the key changed. The construction of the stage never reads the
+        // state map. The selector receives the identity and not the state, thus it
+        // cannot read the state that it says it does not read.
         ThrowHelper.ThrowIfNull(argument: upstream, paramName: nameof(upstream));
         ThrowHelper.ThrowIfNull(argument: selector, paramName: nameof(selector));
 
@@ -819,10 +825,8 @@ public static class CollectionViewExtensionMethods
     ///     <paramref name="upstream" /> is null.
     /// </exception>
     /// <remarks>
-    ///     There is no <c>Skip</c> for a pair with <c>Take</c>, for this cause. A
-    ///     window with the two ends has a limit, thus this stage stays <c>O(limit)</c>
-    ///     for each transaction. A skip alone gives a view whose size follows the
-    ///     collection. A page also needs the two ends.
+    ///     There is no <c>Skip</c> for a pair with <c>Take</c>. Use this stage, which
+    ///     sets the two ends of the window.
     /// </remarks>
     /// <typeparam name="TKey">The type of the keys.</typeparam>
     /// <typeparam name="TIdentity">The type of the immutable part of an item.</typeparam>
@@ -842,6 +846,9 @@ public static class CollectionViewExtensionMethods
         where TKey : notnull
         where TIdentity : notnull
     {
+        // There is no Skip, for this cause. A window with the two ends has a
+        // limit, thus this stage stays O(limit) for each transaction. A skip alone
+        // gives a view whose size follows the collection.
         ThrowHelper.ThrowIfNull(argument: upstream, paramName: nameof(upstream));
 
         return CollectionViewUtility.SliceImpl(upstream: upstream, offset: offset, limit: limit);
@@ -901,9 +908,9 @@ public static class CollectionViewExtensionMethods
     /// </param>
     /// <param name="retainedBeyondTheView">
     ///     The number of keys that left to keep objects for. The default is correct
-    ///     for a screen with pages across a large collection. Use a larger value when
-    ///     a move back to a page is frequent and a new build of a row is expensive,
-    ///     and a smaller value when the objects are large.
+    ///     for a screen with pages across a large collection. For performance, use a
+    ///     larger value when a move back to a page is frequent, and a smaller value
+    ///     when the objects are large.
     /// </param>
     /// <returns>
     ///     The projected objects and the path to release them. Bind to <c>Items</c>,
@@ -965,7 +972,7 @@ public static class CollectionViewExtensionMethods
     ///         reads again immediately. The keys that left go out in the sequence of
     ///         their departure, and the first key to go out is the key with the
     ///         longest interval since it left. Thus, a move between the same two pages
-    ///         costs nothing.
+    ///         builds no object again.
     ///     </para>
     /// </remarks>
     /// <typeparam name="TKey">The type of the keys.</typeparam>
@@ -995,9 +1002,9 @@ public static class CollectionViewExtensionMethods
     /// </param>
     /// <param name="retainedBeyondTheView">
     ///     The number of keys that left to keep objects for. The default is correct
-    ///     for a screen with pages across a large collection. Use a larger value when
-    ///     a move back to a page is frequent and a new build of a row is expensive,
-    ///     and a smaller value when the objects are large.
+    ///     for a screen with pages across a large collection. For performance, use a
+    ///     larger value when a move back to a page is frequent, and a smaller value
+    ///     when the objects are large.
     /// </param>
     /// <returns>
     ///     The projected objects and the path to release them. Bind to <c>Items</c>,

@@ -9,12 +9,12 @@ namespace SodaFlow.Functional;
 /// </summary>
 /// <remarks>
 ///     These are on <see cref="IReadOnlyDictionary{TKey,TValue}" /> and not also
-///     on <see cref="IDictionary{TKey,TValue}" /> on purpose. Almost each
-///     dictionary implements the two interfaces, and an overload for each makes
-///     each call on a concrete <see cref="Dictionary{TKey,TValue}" /> ambiguous.
-///     Where only an <see cref="IDictionary{TKey,TValue}" /> is in hand, use
+///     on <see cref="IDictionary{TKey,TValue}" />. Where only an
+///     <see cref="IDictionary{TKey,TValue}" /> is in hand, use
 ///     <see cref="Maybe.FromTryGet{T,TResult}" /> as an alternative.
 /// </remarks>
+// Almost each dictionary implements the two interfaces, and an overload for each makes each call
+// on a concrete Dictionary<TKey, TValue> ambiguous.
 [PublicAPI]
 public static class ReadOnlyDictionaryExtensionMethods
 {

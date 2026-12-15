@@ -2,21 +2,20 @@
 ///     Building a value which refers to itself.
 /// </summary>
 /// <remarks>
-///     A cell loop gives a reference to a cell before the cell exists, and the cell that the
-///     reference means closes the loop. This is the same, but it removes the cell. The function
-///     gives one value and not a cell of changing values, and a constant cell closes the loop that
-///     the function gets. Thus, the reference resolves to that value and never changes.
+///     A cell loop gives a reference to a cell before the cell exists. This module does the same for
+///     one value. The function gets the reference and gives the value. Then, the reference resolves
+///     to that value and never changes.
 ///
 ///     Use this for the cycle between two objects where each one needs the other one at its
-///     construction. Without this, the code must make one object incomplete and complete it after
-///     the other one.
+///     construction.
 ///
-///     The reference is a promise about a value, and not the value. A read of it during the
-///     construction, with <c>sampleC</c> or with an operation on it, asks a question that has no
-///     answer now. The read throws an exception to say this, as it does for each looped cell.
+///     Do not read the reference during the construction. A read with <c>sampleC</c>, or with an
+///     operation on the reference, throws an exception, as it does for each looped cell.
 /// </remarks>
 module SodaFlow.FSharp.ForwardReference
 
+// A constant cell closes the loop that the function gets. Without this module, the code must
+// make one object incomplete and complete it after the other one.
 
 /// <summary>
 ///     Builds a value which can refer to itself, along with anything else worth keeping from its
