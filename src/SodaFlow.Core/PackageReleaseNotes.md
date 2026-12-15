@@ -62,6 +62,10 @@ stream of its outer behavior. A SwitchS selection whose link threw also kept the
 its inputs, so that stream ran its functions with nothing listening. Now that stream disconnects as any stream with no
 listener does.
 
+Fixed: an At stream that a failed transaction built never fired. The failure discarded the first deadline of its cell,
+and the cell did not change after that, so no timer was set. The At stream and its listeners stay in the graph after
+such a failure. Now the At stream reads the deadline of its cell after the failure, and fires at that deadline.
+
 No change to the public API of this package from ListenOn. It holds the code behind ListenOn of SodaFlow 6.1.0 and
 listenOn of SodaFlow.FSharp 6.1.0, which require this version.
 

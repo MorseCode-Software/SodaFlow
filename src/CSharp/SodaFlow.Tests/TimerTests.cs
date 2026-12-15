@@ -402,6 +402,65 @@ public sealed class TimerTests
         await Assert.That(alarms).IsEquivalentTo(expected: [20], ordering: CollectionOrdering.Matching);
     }
 
+    // A failure discards the sends of a transaction, and not the graph that it made. Thus, the At
+    // and its listener stay. The cell gives its deadline in the transaction that the failure opens,
+    // and the alarm fires at that deadline. Before, the failure discarded the first deadline, and the
+    // alarm never fired.
+    [Test]
+    public async Task AnAtThatAFailedTransactionMadeFiresAtTheDeadlineOfItsCell()
+    {
+        ScriptedClock clock = new();
+        TimerSystem<int> timers = this.Keep(clock.CreateTimerSystem());
+        CellSink<Maybe<int>> deadline = Cell.CreateSink(Maybe.Some(10));
+        List<int> alarms = [];
+        List<IListener> made = [];
+
+        await Assert.That(() =>
+                Transaction.RunVoid(() =>
+                {
+                    made.Add(timers.At(deadline).Listen(alarms.Add));
+                    throw new FormatException("body");
+                }))
+            .ThrowsExactly<FormatException>()
+            .WithMessage("body");
+
+        clock.AdvanceTo(12);
+        made[0].Dispose();
+
+        await Assert.That(alarms).IsEquivalentTo(expected: [10], ordering: CollectionOrdering.Matching);
+    }
+
+    // The same, where the body moves the deadline before it throws. The failure discards the move,
+    // thus the alarm fires at the deadline that the cell keeps, and not at the moved one.
+    [Test]
+    public async Task AnAtThatAFailedTransactionMadeIgnoresTheDeadlineThatTheBodyGave()
+    {
+        ScriptedClock clock = new();
+        TimerSystem<int> timers = this.Keep(clock.CreateTimerSystem());
+        CellSink<Maybe<int>> deadline = Cell.CreateSink(Maybe.Some(20));
+        List<int> alarms = [];
+        List<IListener> made = [];
+
+        await Assert.That(() =>
+                Transaction.RunVoid(() =>
+                {
+                    made.Add(timers.At(deadline).Listen(alarms.Add));
+                    deadline.Send(Maybe.Some(10));
+                    throw new FormatException("body");
+                }))
+            .ThrowsExactly<FormatException>()
+            .WithMessage("body");
+
+        clock.AdvanceTo(15);
+
+        await Assert.That(alarms).IsEmpty();
+
+        clock.AdvanceTo(20);
+        made[0].Dispose();
+
+        await Assert.That(alarms).IsEquivalentTo(expected: [20], ordering: CollectionOrdering.Matching);
+    }
+
     // RunTimersTo fires a due timer on the calling thread, and it fires nothing after a cancel of
     // the timer. The flag that lets it skip the lock in a transaction with no timer set has to
     // follow the set through the two.

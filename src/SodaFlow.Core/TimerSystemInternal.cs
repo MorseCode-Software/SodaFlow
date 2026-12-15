@@ -117,12 +117,16 @@ internal sealed class TimerSystemInternal<T, TTimer> : IDisposable
     internal Stream<T> At<TDeadline>(Cell<TDeadline> deadline, Func<TDeadline, MaybeInternal<T>> read)
     {
         StreamSink<T> alarm = new();
-        DeadlineTimer<TDeadline> timer = new(system: this, alarm: alarm, read: read);
+        DeadlineTimer<TDeadline> timer = new(system: this, alarm: alarm, deadline: deadline, read: read);
 
         // The listen and the attach are in one transaction. See UnsafeAttachListener in Stream.
         return TransactionInternal.Apply(
-            code: static (_, _, state) =>
-                state.Alarm.AttachListenerInternal(state.Deadline.ListenImpl(state.Timer.Change)),
+            code: static (transaction, _, state) =>
+            {
+                state.Timer.Build(transaction);
+
+                return state.Alarm.AttachListenerInternal(state.Deadline.ListenImpl(state.Timer.Change));
+            },
             state: (Alarm: alarm, Deadline: deadline, Timer: timer));
     }
 
@@ -256,23 +260,44 @@ internal sealed class TimerSystemInternal<T, TTimer> : IDisposable
     // The cancel of the previous timer waits for the commit. Before, the listener canceled it
     // immediately. When the transaction then did not commit, the cell kept its deadline with no
     // timer. The alarm fired at the deadline that did not commit.
+    //
+    // A failure discards the sends of a transaction, and not the graph that it made. Thus, an At
+    // that a failed transaction made stays in the graph. However, the failure discards the first
+    // deadline, or the step that gives it, and no timer is set. The cell does not change after that, thus no
+    // change sets a timer. Thus, the timer reads the cell in the transaction that the failure opens.
     private sealed class DeadlineTimer<TDeadline>(
         in TimerSystemInternal<T, TTimer> system,
         in StreamSink<T> alarm,
-        in Func<TDeadline, MaybeInternal<T>> read) : ILastAction
+        in Cell<TDeadline> deadline,
+        in Func<TDeadline, MaybeInternal<T>> read) : ILastAction, IAfterFailure
     {
         private readonly StreamSink<T> alarm = alarm;
+        private readonly Cell<TDeadline> deadline = deadline;
         private readonly Func<TDeadline, MaybeInternal<T>> read = read;
         private readonly TimerSystemInternal<T, TTimer> system = system;
 
         // The timer of the deadline that the cell holds.
         private MaybeInternal<AlarmTimer> current;
 
+        // True after the commit of the transaction that made the At.
+        private bool isCommitted;
+
+        // The time that the implementation refused in the open transaction. See AfterFailure.
+        private MaybeInternal<T> refused;
+
         // True while the transaction that changed the deadline is open.
         private bool isChanged;
 
         // The timer of the deadline that the open transaction gave.
         private MaybeInternal<AlarmTimer> pending;
+
+        // The transaction that makes the At commits or discards this timer, also where the cell does
+        // not give its first value in it. A body that throws before that step leaves no change.
+        internal void Build(TransactionInternal transaction)
+        {
+            this.isChanged = true;
+            transaction.Last(this);
+        }
 
         internal void Change(TDeadline deadline)
         {
@@ -287,10 +312,21 @@ internal sealed class TimerSystemInternal<T, TTimer> : IDisposable
                 TransactionInternal.CurrentTransaction().Last(this);
             }
 
-            if (this.read(deadline).TryGetValue(out T time))
+            if (!this.read(deadline).TryGetValue(out T time))
+            {
+                return;
+            }
+
+            try
             {
                 this.pending =
                     MaybeInternal.Some(AlarmTimer.Create(system: this.system, time: time, alarm: this.alarm));
+            }
+            catch (Exception)
+            {
+                this.refused = MaybeInternal.Some(time);
+
+                throw;
             }
         }
 
@@ -306,12 +342,51 @@ internal sealed class TimerSystemInternal<T, TTimer> : IDisposable
             this.current = this.pending;
             this.pending = MaybeInternal<AlarmTimer>.None;
             this.isChanged = false;
+            this.isCommitted = true;
+            this.refused = MaybeInternal<T>.None;
         }
 
         void ILastAction.Discard(TransactionInternal transaction)
         {
             this.RevokePending();
             this.isChanged = false;
+
+            if (this.isCommitted)
+            {
+                this.refused = MaybeInternal<T>.None;
+            }
+            else
+            {
+                TransactionInternal.AfterFailureImpl(this);
+            }
+        }
+
+        // Where the cell reads a loop that the failed body did not define, the cell has no value.
+        // The timer then stays with no deadline. See SwitchFailure.SampleOuter.
+        //
+        // A stopped implementation refuses each time, and an implementation can refuse a time that
+        // it cannot wait for. The failed transaction gave that exception. A second refusal of the
+        // same time adds nothing to it, thus the timer does not set that time again.
+        void IAfterFailure.AfterFailure(TransactionInternal transaction)
+        {
+            MaybeInternal<T> refusedTime = this.refused;
+            this.refused = MaybeInternal<T>.None;
+
+            if (this.isCommitted ||
+                this.isChanged ||
+                !SwitchFailure.SampleOuter(this.deadline).TryGetValue(out TDeadline value))
+            {
+                return;
+            }
+
+            if (refusedTime.TryGetValue(out T refusedValue) &&
+                this.read(value).TryGetValue(out T time) &&
+                this.system.comparer.Compare(x: refusedValue, y: time) == 0)
+            {
+                return;
+            }
+
+            this.Change(value);
         }
 
         private void RevokePending()
