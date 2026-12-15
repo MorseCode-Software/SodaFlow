@@ -21,8 +21,7 @@ Hold the listener in a field of the object that owns the subscription:
 this.listener = s.Map(x => x * 2).Listen(Console.WriteLine);
 ```
 
-In a scoped context, `using` holds the listener and stops it, and it is what the test suite uses
-throughout:
+In a scoped context, `using` holds the listener and stops it:
 
 ```csharp
 using (result.Listen(@out.Add))
@@ -40,9 +39,9 @@ subscriptions it makes for as long as the stream it returns lives, so the only l
 is your own. A `MapAsync` or `ListenAsync` pipeline returns no stream: what you hold is its status,
 and the pipeline stops when nothing holds that. See [Keep the status](async.md#keep-the-status).
 
-Wiring that nothing listens to stops costing anything. A map, a lift, a filter, a merge, a
-snapshot, or a switch whose result has no listener disconnects from its inputs after the next
-time one of them fires, so later sends skip it. It still gives the right value: sampling a
+Wiring that nothing listens to stops running. A map, a lift, a filter, a merge, a snapshot, or a
+switch whose result has no listener disconnects from its inputs after the next time one of them
+fires, so later sends do not run it. It still gives the right value: sampling a
 disconnected cell computes the value from its inputs, at most once for each change of those
 inputs, and listening to it again reconnects it with the value of that moment. The function you
 pass to `Map` or `Lift` therefore runs when its value is needed, not on every update, so keep
@@ -63,7 +62,7 @@ switch, is held by every one of its roots, so the wait lives while any of them d
 cell you own with one you were handed, and the wait stays after the owner of the handed cell
 drops it, for as long as yours lives. A switch is held by the outer cell and by the inner
 stream or cell that it selects now, so `Cell.Constant(s).SwitchS().ListenOnceAsync()` waits for
-as long as `s` lives. The memory tests pin this for a lift, a merge, and a switch.
+as long as `s` lives.
 
 When nothing can fire the stream anymore, because every one of those sources is unreachable,
 the wait goes away with them. The task then never completes, and the code after the `await`
@@ -89,8 +88,8 @@ s.Map(x => x * 2).ListenOnce(Console.WriteLine);
 ```
 
 This compiles, runs, and works until a garbage collection happens, after which it silently
-stops. The node holds your handler through a `WeakReference`, and the `IListener` from the call
-is the only thing that keeps the handler alive. Drop it, and the handler becomes collectable. A
+stops. The `IListener` from the call is the only thing that keeps the handler alive. Drop it, and
+the handler becomes collectable. A
 test usually ends before a collection, so it passes. A long session does not.
 
 Hold the listener for exactly as long as you want the subscription to live. `ListenOnce` is the
@@ -152,8 +151,8 @@ public partial class RateView : UserControl
 }
 ```
 
-The stream side reaches the handler only through a `WeakReference`, so the view model does not
-root the control. The field keeps delivery running for as long as the control is alive, and the
+The graph does not keep the handler alive, so the view model does not keep the control alive
+either. The field keeps delivery running for as long as the control is alive, and the
 control becoming unreachable is what unsubscribes it — lifetime coupling without a teardown
 hook. The control and its listener form a reference cycle between themselves, which the
 collector reclaims as a unit.
@@ -169,9 +168,8 @@ handles lifetime correctly.
 
 ## Do not `Send` from inside a handler
 
-The XML documentation on the listen methods is explicit: neither `StreamSinkExtensionMethods.Send`
-nor `CellSinkExtensionMethods.Send` may be called from a handler, and doing so **throws** — the
-reason given is that they are not meant to be used to build new primitives.
+Neither `StreamSinkExtensionMethods.Send` nor `CellSinkExtensionMethods.Send` may be called from a
+handler, and doing so **throws**.
 
 When you need a handler to feed another sink, defer it past the transaction boundary:
 
@@ -179,5 +177,5 @@ When you need a handler to feed another sink, defer it past the transaction boun
 IListener l = s.Listen(v => Transaction.Post(() => other.Send(v)));
 ```
 
-Handlers also carry no thread guarantee — the docs say to make no assumptions about which
-thread they run on, and not to block.
+Handlers also carry no thread guarantee: make no assumptions about which thread they run on, and
+do not block in them.

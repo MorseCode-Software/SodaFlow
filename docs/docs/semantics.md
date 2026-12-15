@@ -14,42 +14,28 @@ SodaFlow inherits the model and is tested against it.
 
 ## Why this matters
 
-Most reactive libraries define their behavior by what the code happens to do.
-Edge cases — simultaneous events, a stream that feeds itself, a `switch` that
-changes the graph mid-transaction — get whatever the implementation gives you,
-and the answer can change between releases.
+Each primitive is a function over a timeline of occurrences, so questions like
+*"if two streams fire in the same transaction, what does `Merge` produce?"* have
+an answer derived from the specification rather than from reading the source.
+That holds for the edge cases too: simultaneous events, a stream that feeds
+itself, and a `switch` that changes the graph mid-transaction. When SodaFlow and
+the specification disagree, SodaFlow is wrong.
 
-A denotational semantics removes that ambiguity. Each primitive is a function
-over a timeline of occurrences, so questions like *"if two streams fire in the
-same transaction, what does `Merge` produce?"* have an answer derived from the
-specification rather than from reading the source. When SodaFlow and the
-specification disagree, SodaFlow is wrong.
-
-This is also what makes the guarantees in [Transactions](transactions.md) and
-[Switch](switch.md) trustworthy rather than aspirational.
+The guarantees in [Transactions](transactions.md) and [Switch](switch.md) rest on
+the specification.
 
 ## The specification
 
-The paper and its executable Haskell reference are vendored in this repository
-under `denotational/`, with their full history. The links below point at the
-canonical upstream copies:
+The paper and its executable Haskell reference are published in the Sodium
+repository:
 
-| | In this repository | Canonical copy |
-| --- | --- | --- |
-| Paper | `denotational/Denotational Semantics of Sodium - 1.1.pdf` | [*Denotational Semantics of Sodium 1.1*](https://github.com/SodiumFRP/sodium/blob/master/denotational/Denotational%20Semantics%20of%20Sodium%20-%201.1.pdf) |
-| Executable reference | `denotational/sodium.hs` | [`sodium.hs`](https://github.com/SodiumFRP/sodium/blob/master/denotational/sodium.hs) — the semantics as runnable HUnit cases |
-| Core definitions | `denotational/Reactive/Sodium/Denotational.hs` | [`Denotational.hs`](https://github.com/SodiumFRP/sodium/blob/master/denotational/Reactive/Sodium/Denotational.hs) |
+| | |
+| --- | --- |
+| Paper | [*Denotational Semantics of Sodium 1.1*](https://github.com/SodiumFRP/sodium/blob/master/denotational/Denotational%20Semantics%20of%20Sodium%20-%201.1.pdf) |
+| Executable reference | [`sodium.hs`](https://github.com/SodiumFRP/sodium/blob/master/denotational/sodium.hs) — the semantics as runnable HUnit cases |
+| Core definitions | [`Denotational.hs`](https://github.com/SodiumFRP/sodium/blob/master/denotational/Reactive/Sodium/Denotational.hs) |
 
-That material is Copyright © 2015 Stephen Blackheath and is licensed separately
-from the rest of SodaFlow — see `denotational/LICENSE` and the `NOTICE` file. It
-is included unmodified, and it describes **Sodium**; the naming inside it is
-deliberately left alone.
-
-## How conformance is checked
-
-The semantics are not just cited, they are executed: the Haskell reference cases
-are transcribed into both language surfaces, case for case, and the tests assert
-that SodaFlow produces the occurrences the specification requires.
+The specification describes **Sodium**, so it uses Sodium's names.
 
 ## Reading further
 

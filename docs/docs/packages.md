@@ -4,8 +4,8 @@ title: Which package do I install?
 
 # Which package do I install?
 
-The build publishes a package per language surface, per add-on, and per shared core. Only two of
-them are ones most people install directly.
+SodaFlow ships a package per language surface, per add-on, and per shared core. Most people
+install only the package for their language directly.
 
 ## The short answer
 
@@ -48,26 +48,24 @@ every observer waking for every edit — see [Reactive collections](collections.
 | `SodaFlow.FSharp.Collections` | `SodaFlow.FSharp.Collections` | Only for reactive collections in F#. |
 | `SodaFlow.Collections.Core` | `SodaFlow.Core.Collections` | No — a dependency of both collections packages. |
 
-## Why `SodaFlow` and `SodaFlow.Core` are separate
+## How `SodaFlow` and `SodaFlow.Core` fit together
 
 `SodaFlow.Core` is the engine. It declares the types you actually hold — `Stream<T>`,
-`Cell<T>`, `Behavior<T>`, `IListener`, `LazySample<T>` — along with the transaction
-machinery and dependency graph that make updates atomic. It is language-neutral.
+`Cell<T>`, `Behavior<T>`, `IListener`, `LazySample<T>` — and it is language-neutral.
 
-`SodaFlow` and `SodaFlow.FSharp` are thin language surfaces over that engine. C# gets
-extension methods and static factory classes; F# gets modules of curried, pipeline-friendly
-functions. Both are wrappers around the *same* core types, which is why a `Stream<T>` created
-in a C# library can be consumed by F# code and vice versa.
+`SodaFlow` and `SodaFlow.FSharp` are the language surfaces over that engine. C# gets extension
+methods and static factory classes; F# gets modules of curried, pipeline-friendly functions. Both
+work on the *same* core types, so a `Stream<T>` created in a C# library can be consumed by F# code
+and the other way around.
 
-You never reference `SodaFlow.Core` directly, because you would get types with no usable
-operations on them. The wrappers supply those operations.
+Do not reference `SodaFlow.Core` on its own: it has the types but not the operations on them,
+which the language surfaces supply.
 
 `SodaFlow.Functional` is a separate concern: it holds `Maybe<T>`, `Either<T1,T2>` and `Unit`,
 the small functional vocabulary the C# API needs and C# does not ship with. It has no FRP in
-it and can be used on its own. F# already has `option`, `Result` and `unit`, which is why
-`SodaFlow.FSharp` does not depend on it. The collections packages follow the same rule one layer
-down: `SodaFlow.Collections` adds `Maybe<T>` and `SodaFlow.FSharp.Collections` adds `option` over a
-shared core that has no optional type, so the F# package brings no `Maybe<T>` with it.
+it and can be used on its own. `SodaFlow.FSharp` does not depend on it: the F# API uses F#'s own
+`option`, `Result`, and `unit`. In the same way, `SodaFlow.Collections` uses `Maybe<T>` and
+`SodaFlow.FSharp.Collections` uses `option`, so the F# package brings no `Maybe<T>` with it.
 
 ## The bindable object model
 
@@ -102,10 +100,10 @@ expect the version numbers to move together — they are not meant to.
 
 Independent numbering does not mean the packages are independently *installable*, though. Every
 wrapper — `SodaFlow` and `SodaFlow.FSharp`, and the async, bindable, and collections packages —
-uses the internals of `SodaFlow.Core`, so a change to those internals binds it to one particular
-core even when no public API moved. Upgrade a wrapper and the core packages under it together.
-When a change binds the wrappers to a new core, the whole group takes a major version together.
-A package depends on each package of this repository from the version it was built against up to,
+works only with the core packages under it in the major version it was built against, even where
+no public API differs. Upgrade a wrapper and the core packages under it together. When the
+wrappers move to a new core, the whole group takes a major version together.
+A package depends on each SodaFlow package it uses from the version it was built against up to,
 but not including, that package's next major, so a wrapper built against 6.1.0 of a dependency
 declares `[6.1.0, 7.0.0-0.0)`. The `-0.0` keeps out the prereleases of 7.0.0 too, which NuGet sorts
 before 7.0.0. That bound is a SemVer 2.0.0 version, so these packages need NuGet 4.3.0 or later.
@@ -122,23 +120,19 @@ or later gets the `net8.0` build, and a project on .NET 6 or .NET 7 gets the `ne
 ### Trimming and native AOT
 
 The `net8.0` builds of the C# packages are marked as compatible with trimming and native AOT. The
-other builds aren't marked, because the .NET trim and AOT analyzers don't exist for them.
+other builds aren't marked.
 
-The F# packages aren't marked. The analyzers don't run on F#, and a native AOT publish that roots
-the F# packages reports warnings inside FSharp.Core.
+The F# packages aren't marked, and a native AOT publish that roots the F# packages reports
+warnings inside FSharp.Core.
 
-The analyzers can't see everything the native AOT compiler checks. The compiler builds the code of
-every generic type before the app runs. Where a type nests inside itself with no limit the compiler
-can prove, it stops at a fixed depth and reports IL3054, and code that needed an expansion past
-that depth throws at run time.
+The trim and AOT analyzers can't see everything the native AOT compiler checks. Where a generic
+type nests inside itself with no limit that the compiler can prove, the compiler reports IL3054,
+and that code can throw at run time. So read the output of your own native AOT publish for IL3054,
+and treat that warning as an error.
 
-So read the output of your own native AOT publish for IL3054, and treat that warning as an error:
-it marks code that can throw at run time.
-
-Native AOT also has a cost that no warning reports. An order with two levels makes the compiler
-build one type for each pairing of the sort value types an app uses, so the publish slows down as
-an app sorts by more value types. [Views](collections.md#views) has the measurements and a way to
-keep the number down.
+For a faster native AOT publish, sort a [view](collections.md#views) by as few different value
+types as you can, with `SortBy` and `ThenBy` together. A selector can return an enum as an `int`,
+for example.
 
 A publish that roots a whole assembly is a different matter. Rooting `SodaFlow.Core` with
 `TrimmerRootAssembly` still reports IL3054, because it makes the compiler build every method of

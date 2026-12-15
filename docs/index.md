@@ -127,7 +127,7 @@ TypeScript, and Rust live under the
 <a class="sf-card" href="docs/semantics.md">
 <i class="bi bi-calculator"></i>
 <span class="sf-card-title">Denotational semantics</span>
-<span class="sf-card-text">Sodium's formal specification, which SodaFlow is tested against.</span>
+<span class="sf-card-text">Sodium's formal specification, which SodaFlow implements.</span>
 </a>
 </div>
 

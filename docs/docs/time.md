@@ -38,33 +38,30 @@ and a throw there goes to the handler rather than failing that unrelated transac
 SecondsTimerSystem timers = new SecondsTimerSystem(ex => Log.Error(ex));
 ```
 
-A timer system is `IDisposable`. Its constructor registers a hook that runs at the start of every
-transaction in the process, and a real clock starts a thread; disposing the timer system removes
-the hook and ends the thread. After that `Time` stops moving and no alarm fires. Make one for the
-process, or dispose each one when its work is done. A test that makes one per test should dispose
-it, or every later transaction in the run pays for its hook.
+A timer system reads its clock at the start of every transaction in the process, and a real clock
+also starts a thread. A timer system is `IDisposable`: disposing it stops both, and after that
+`Time` stops moving and no alarm fires. Make one for the process, or dispose each one when its
+work is done. For performance, a test that makes one per test should dispose it.
 
-The hook reads the clock and moves `Time` only when the reading differs from the last one. A clock
-that has not moved leaves `Time` as it is, so `Operational.Updates(timers.Time)` fires once per
-change of the clock, not once per transaction. That is what a behavior's updates mean everywhere
-else in the library, and a clock a test moves by hand sees it most: `Time` updates when the test
-advances the clock and at no other transaction.
+A timer system moves `Time` only when the reading differs from the last one. A clock that has not
+moved leaves `Time` as it is, so `Operational.Updates(timers.Time)` fires once per change of the
+clock, not once per transaction. With a clock that a test moves by hand, `Time` updates when the
+test advances the clock and at no other transaction.
 
-A real clock moves between any two transactions, so on its own it never gets that saving. Each
-timer system has a constructor that takes a `TimeSpan` resolution, and the clock then rounds every
-reading down to a multiple of it:
+A real clock moves between any two transactions. Each timer system has a constructor that takes a
+`TimeSpan` resolution, and the clock then rounds every reading down to a multiple of it:
 
 ```csharp
 SecondsTimerSystem timers = new SecondsTimerSystem(TimeSpan.FromMilliseconds(1), ex => Log.Error(ex));
 ```
 
 With a millisecond resolution, `Time` holds its value through every transaction inside one
-millisecond, and only the first transaction of each millisecond pays for the update and the
-listeners on it. An alarm fires in the first transaction whose rounded reading reaches it, so up to
-one resolution late, and `At` still fires with the alarm's own time. A resolution of zero, which
-the constructors without one use, reads the clock as it is and does no arithmetic. Pick the
-coarsest resolution the consumers of `Time` can take: a binding or a frame cares about a
-millisecond, not a tick.
+millisecond, and only the first transaction of each millisecond updates it and runs the listeners
+on it. An alarm fires in the first transaction whose rounded reading reaches it, so up to one
+resolution late, and `At` still fires with the alarm's own time. A resolution of zero, which the
+constructors without one use, reads the clock as it is. For performance, pick the coarsest
+resolution the consumers of `Time` can take: a binding or a frame cares about a millisecond, not a
+tick.
 
 A disposed timer system also refuses a new alarm. `At` throws `ObjectDisposedException` from the
 transaction that gives it a time, whether that is the construction or a later send, and `SetTimer`
@@ -73,10 +70,9 @@ an error at the call rather than silence. A cell with no time sets nothing and p
 implementation should do the same after its `Stop`. A time of NaN is refused the same way, with
 `ArgumentOutOfRangeException`, because it is not in order with any other time.
 
-A disposal inside a transaction, from a listener or a `Transaction.Run` block, removes the
-timer system's hook at once, so no alarm reaches the graph after it. The timer thread itself, and
-the `Stop` of a custom implementation, stop when that transaction ends, because an alarm on that
-thread waits for the transaction's lock.
+A disposal inside a transaction, from a listener or a `Transaction.Run` block, stops alarms from
+reaching the graph at once, but it ends the timer thread, and calls the `Stop` of a custom
+implementation, only when that transaction ends.
 
 ## `Time`
 
@@ -86,9 +82,9 @@ thread waits for the transaction's lock.
 Behavior<double> now = timers.Time;
 ```
 
-Being a behavior, it has no `Listen` and no `Updates` — you cannot subscribe to "every moment",
-which is exactly right, since there is no such discrete sequence. You use it by sampling it
-when something else happens, and `Snapshot` has behavior overloads for precisely this:
+Being a behavior, it has no `Listen` and no `Updates`: there is no discrete sequence of moments
+to subscribe to. You use it by sampling it when something else happens, and `Snapshot` has
+behavior overloads for precisely this:
 
 ```csharp
 // Timestamp each click.
@@ -189,13 +185,12 @@ let ticks =
 
 ---
 
-The loop is the whole trick, and it is why this is ordinary FRP rather than a callback that sends
-into a sink: the deadline cell is defined in terms of the alarm that reads it. See
-[Loops](loops.md).
+The deadline cell is defined in terms of the alarm that reads it, which is what the loop is for.
+See [Loops](loops.md).
 
 **Missed ticks are made up, one per transaction.** The next target is the alarm's own time plus the
 period, so the period stays exact; if the process is suspended across a minute of them, the stream
-fires once per missed interval, each in its own transaction, as fast as transactions open.
+fires once per missed interval, each in its own transaction, one after another.
 
 Reading the clock rather than the alarm's value almost never changes anything. Inside an alarm's
 transaction `timers.Time` is normally that alarm's time — that is what a behavior means, the value at
@@ -207,9 +202,7 @@ fires with. A repeating timer built on `At` is fixed-rate with
 catch-up, and dropping stale ticks is a decision outside the graph: compare a firing's time against
 a clock read in a later transaction.
 
-There is no `Periodic` in the library, and the loop above is why: it is short, it is ordinary FRP,
-and written out like this the catch-up behavior is visible instead of hidden behind an interval
-argument.
+The library has no `Periodic`; use the loop above.
 
 Consider whether you need a tick stream at all. Bounce animates without one: a ball's position is a
 `Behavior` — a function of time — and the view samples it when it paints, at whatever frequency it
@@ -254,10 +247,6 @@ Three things are worth knowing:
 - **A firing that lands in the alarm's own transaction re-arms it** rather than being swallowed,
   which is what makes a debounce safe to put in a loop.
 
-Writing this by hand takes a cell loop, a deadline cell, a `Hold` for the last value, and care about
-which side of an `OrElse` wins when a firing and the alarm share a transaction. That is the reason
-it is in the library.
-
 ## Testing
 
 `TimerSystem<T>` is built on `ITimerSystemImplementation<T>`, whose entire contract is `Now`,
@@ -266,8 +255,8 @@ it is in the library.
 value the test controls.
 
 Implement the interface directly for a test. `TimerSystemImplementationBase<T>` is the base for
-a *real* clock — its `Start` spins a background thread that waits out the interval to the next
-alarm — which is the one thing a deterministic test must not do. This is the whole job:
+a *real* clock: its `Start` starts a background thread, which a deterministic test must not have.
+This is the whole job:
 
 ```csharp
 internal sealed class ManualClock : ITimerSystemImplementation<double>
@@ -345,8 +334,7 @@ using (timers.At(alarm).Listen(fired.Add))
 }
 ```
 
-Nothing in that test depends on wall-clock timing, so it cannot be flaky and it runs as fast as
-the processor can walk the graph.
+Nothing in that test depends on wall-clock timing, so it cannot be flaky.
 
 The F# package has all of this in `SodaFlow.FSharp.Time` — `TimerSystem<'T>`,
 `SecondsTimerSystem`, `SystemClockTimerSystem`, `UtcClockTimerSystem`, and the same interfaces.

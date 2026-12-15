@@ -22,7 +22,7 @@ Each is a folder with its own solution: open `Counter/SodaFlow.Samples.Counter.s
 `Accounts/SodaFlow.Samples.Accounts.slnx`, or `FSharpCounter/SodaFlow.Samples.FSharpCounter.slnx`
 and run a head.
 
-## Why the view model is its own project
+## The view model is its own project
 
 Each sample has a view model holding the FRP graph, targeting a framework with no platform in it,
 and UI heads that are almost entirely XAML.
@@ -35,18 +35,16 @@ Counter/
   SodaFlow.Samples.Counter.Avalonia/           net10.0         - the same, in Avalonia
 ```
 
-Counter's view model stays on `netstandard2.0`, which is what lets a .NET Framework 4.8.1 copy of
-its WPF head reference it unchanged. Both still compile as C# 14: the language version is a
-compiler setting, and the code uses nothing that needs a newer runtime. Search, Bounce and Accounts
-have one head per framework on .NET 10: a `net10.0` view model, a `net10.0-windows` WPF head and a
-`net10.0` Avalonia head, all at C# 14. FSharpCounter has an F# view model on `netstandard2.0`, F#
-tests of its graph, and a C# Avalonia head that binds to the F# interface.
+Counter's view model targets `netstandard2.0`, so a .NET Framework 4.8.1 copy of its WPF head
+references it unchanged. Search, Bounce, and Accounts have one head per framework on .NET 10: a
+`net10.0` view model, a `net10.0-windows` WPF head, and a `net10.0` Avalonia head. FSharpCounter
+has an F# view model on `netstandard2.0`, F# tests of its graph, and a C# Avalonia head that binds
+to the F# interface.
 
-The split is the point rather than an accident of layout. A SodaFlow view model is built from
-cells, streams and bindables, none of which come from a UI framework, so the view model project
-can reference no UI package at all. If it needed one in order to compile, the claim would be
-empty. Read the view model first; reading the two heads side by side shows how little of an
-application has to know which framework it is running on.
+A SodaFlow view model is built from cells, streams, and bindables, none of which come from a UI
+framework, so the view model project references no UI package at all. Read the view model first;
+reading the two heads side by side shows how little of an application has to know which framework
+it is running on.
 
 ## What each one is for
 
@@ -86,13 +84,12 @@ two-way bindable property — which is what lets the summary above the tabs be a
 selection, and lets the view model change the tab rather than only learn about it.
 
 **Accounts** is a hundred thousand of them behind a page of six, and the one about
-[reactive collections](collections.md). What it exists to show is one sentence with a cost attached:
-an edit reaches the rows bound to it rather than the rows beside them, so paying into an account
-moves that row's balance and rebuilds neither the list nor its neighbors — even under a sort that
-could have carried the account somewhere else. The contrast with Search is deliberate rather than
-incidental. Binding a list of rows to one cell holding the whole list rebuilds every row on every
-edit, which is right for Search, whose results genuinely are one answer that changes as a whole, and
-wrong here, where almost every account is one nobody is looking at.
+[reactive collections](collections.md). It shows that an edit reaches the rows bound to it rather
+than the rows beside them, so paying into an account moves that row's balance and rebuilds neither
+the list nor its neighbors — even under a sort that could have carried the account somewhere else.
+Search binds its results to one cell that holds the whole list, which rebuilds every row on every
+change and suits results that change as a whole. Where most edits touch items that no row shows,
+use a reactive collection, as Accounts does, for performance.
 
 Sorting shows the other half of the idea. All but one of its orders are projected from the *identity*
 half of an account, which no edit can change, so under those a deposit moves a balance and cannot

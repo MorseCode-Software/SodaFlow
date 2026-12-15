@@ -72,7 +72,7 @@ handlers, timers, and network callbacks; everything downstream stays pure.
 | `s.ListenOnceAsync()` | `listenOnceAsyncS s` | The next firing as a `Task<T>`. Needs no handle: the sources of the stream hold the wait. |
 
 The `Snapshot` family is the workhorse. `Gate` is `Snapshot` plus `Filter`; `MapTo` is `Map`
-with a constant. Reach for the specific one — it reads better and does less work.
+with a constant. Reach for the specific one, which reads better and is better for performance.
 
 `Snapshot`, `SnapshotLatest`, and `Gate` also take a `Behavior<T>` wherever the table shows a cell.
 In C# that form is an overload with `Behavior<T>` in place of `Cell<T>`, and its parameters have
@@ -101,7 +101,7 @@ is already the new one.
 | `c.Widen<TBase>()` | — | The covariant upcast: the same value as a base type, for values of a reference type. The compiler checks the type. F# uses `mapC (fun x -> x :> TBase) c`. |
 | `c.Lift(c2, f)` | `lift2C f (c, c2)` | Combine two cells. Overloads up to 8 cells in both languages. |
 | `cells.Lift()` | `liftAllC id cells` | Combine a collection into `Cell<IReadOnlyList<T>>`. F#'s `liftAllC` always takes a combining function; C# also has `cells.Lift(f)`. |
-| `c.Apply(cf)` | `applyC cf c` | Apply a function held in a cell. The primitive `Lift` is built from. |
+| `c.Apply(cf)` | `applyC cf c` | Apply a function held in a cell. |
 | `c.Calm()` | `calmC c` | Suppress updates equal to the last value the cell sent, which it keeps through a suppressed update. C# compares with `EqualityComparer<T>.Default`, where `NaN` equals `NaN`, and F# with `=`, where it never does. |
 | `c.Updates()` | `updatesC c` | The stream of changes. Does **not** fire on subscribe. |
 | `c.Values()` | `valuesC c` | Changes, **plus** one firing in the transaction it was obtained in. |
@@ -109,14 +109,13 @@ is already the new one.
 | `c.AsBehavior()` | `asBehaviorC c` | View this cell as a behavior. A cell already is one, so this is an upcast. |
 | `cc.SwitchC()` | `switchC cc` | Flatten `Cell<Cell<T>>`. See [Switch](switch.md). |
 | `cs.SwitchS()` | `switchS cs` | Flatten `Cell<Stream<T>>`. |
-| `items.OrElseStreams(f)` | `Cell.orElseStreams f items` | One stream from each item of a list in a cell: the first firing of each transaction, from the earliest item. Keeps the link of each stream that stays. See [Switch](switch.md#a-stream-from-each-item-of-a-collection). |
-| `items.MergeStreams(f)` | `Cell.mergeStreams f items` | One stream from each item of a collection in a cell: every firing of each transaction, in one collection. Keeps the link of each stream that stays. |
+| `items.OrElseStreams(f)` | `Cell.orElseStreams f items` | One stream from each item of a list in a cell: the first firing of each transaction, from the earliest item. See [Switch](switch.md#a-stream-from-each-item-of-a-collection). |
+| `items.MergeStreams(f)` | `Cell.mergeStreams f items` | One stream from each item of a collection in a cell: every firing of each transaction, in one collection. |
 | `cb.SwitchB()` | `switchB cb` | Flatten `Cell<Behavior<T>>`. |
 
-The function you give `Map` or `Lift` does not run on every update. Wiring that nothing listens to
-disconnects from its inputs at their next update, and a read then computes its value, so keep those
-functions free of side effects. [Listener lifetimes](lifetimes.md#one-rule) explains how this
-works.
+The function you give `Map` or `Lift` does not run on every update: where nothing listens, it runs
+when the cell is read instead. Keep those functions free of side effects.
+[Listener lifetimes](lifetimes.md#one-rule) says when this happens.
 
 ### `Updates` versus `Values`
 
@@ -136,7 +135,7 @@ that and needs none of the ceremony.
 
 ## Behavior operations
 
-`Behavior<T>` deliberately carries a much smaller surface than `Cell<T>`:
+`Behavior<T>` has a much smaller surface than `Cell<T>`:
 
 | C# | F# alias | Meaning |
 | --- | --- | --- |
@@ -147,17 +146,15 @@ that and needs none of the ceremony.
 | `b.Apply(bf)` | `applyB bf b` | Apply a function held in a behavior. |
 | `bb.SwitchB()` | `switchBB bb` | Flatten `Behavior<Behavior<T>>`. |
 
-Note what is **missing**: a behavior has no `Listen`, no `Updates`, and no `Values`. That is
-not an oversight. A behavior is defined at every point in time, so "the moments at which it
-changes" is not a question the model is willing to answer — answering it would let you detect
-steps that are meant to be invisible.
+Note what is **missing**: a behavior has no `Listen`, no `Updates`, and no `Values`. A behavior
+is defined at every point in time, and in the model its steps are invisible.
 
 When you genuinely need those steps, `Operational.Updates(b)` and `Operational.Value(b)` will
 hand them over, with the caveats below.
 
 Going the other way needs no conversion at all: `Cell<T>` derives from `Behavior<T>`, so a cell
-goes anywhere a behavior is expected, and every operation in the table above accepts one. That
-direction discards information rather than inventing it. A lift that mixes cells and behaviors
+goes anywhere a behavior is expected, and every operation in the table above accepts one. A lift
+that mixes cells and behaviors
 gives a behavior, and so does a behavior operation applied to a cell — the result is not a cell,
 so a cast cannot recover steps that its type says are invisible.
 
@@ -182,10 +179,9 @@ See [Transactions](transactions.md) for what this buys you and when you need to 
 | `Operational.Defer(s)` | Push firings into a subsequent transaction. |
 | `Operational.Split<T, TCollection>(s)` | Turn a stream of collections into a stream firing once per element, each in its own transaction. C# cannot infer the two type arguments, so write both. |
 
-The source is blunt about the first two: they are "not part of the main SodaFlow API" and they
-break the non-detectability of behavior steps. The stated rule is that you may use them only
-inside functions that do not let the caller detect those steps. In practice — fine in library
-internals, a smell in application code.
+The first two are not part of the main SodaFlow API: they let you detect the steps of a behavior,
+which the model keeps invisible. Use them only inside a function that does not let its caller
+detect those steps, which usually means library code rather than application code.
 
 `Defer` and `Split` are different in kind. They concern transaction scheduling rather than
 observability, and `Split` in particular is the normal, unremarkable way to fan a collection

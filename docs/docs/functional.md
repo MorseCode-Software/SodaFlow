@@ -5,9 +5,8 @@ title: Maybe, Either and Unit
 # Maybe, Either and Unit
 
 `SodaFlow.Functional` is the small functional vocabulary the C# API needs and C# does not ship
-with. It contains no FRP at all and can be used on its own. F# already has `option`, `Result`
-and `unit`, which is why `SodaFlow.FSharp` does not depend on it — the F# API uses the
-built-in types throughout.
+with. It contains no FRP at all and can be used on its own. `SodaFlow.FSharp` does not depend
+on it: the F# API uses F#'s own `option`, `Result`, and `unit` throughout.
 
 The package ships as `SodaFlow.Functional` and comes in automatically with `SodaFlow`. It is
 annotated for nullable reference types.
@@ -54,15 +53,11 @@ implicitly to `Maybe<T>` for any `T`, so you rarely spell out the type argument.
 
 It also orders, with no value sorting before every value — the same order `Nullable<T>` gets from
 `Comparer<T>.Default`, so `OrderBy` and `Array.Sort` put the empties first and then sort the rest
-by `T`. There are deliberately no `<` and `>` operators to go with it: `Nullable<T>` has them, and
-they answer `false` in both directions when either side is absent, so `!(a < b)` stops meaning
-`a >= b`.
+by `T`. There are no `<` and `>` operators; use `CompareTo` or a comparer.
 
 ### Matching without a closure
 
-A lambda that reads a local variable captures it, and the compiled code makes a closure and a
-delegate for it every time the call runs. .NET 10 can keep some of that off the heap for a small
-match in fully optimized code. .NET Framework never does.
+A lambda that reads a local variable captures it:
 
 ```csharp
 decimal total = discount.Match(
@@ -72,8 +67,8 @@ decimal total = discount.Match(
 
 `Match`, `MatchVoid`, `MatchSome`, `MatchNone`, `Map`, `Bind`, `Where`, `ValueOr`, `OrElse`,
 `ValueOrThrow`, and `Maybe.SomeIf` each have an overload that takes a `state` and hands it to
-whichever function runs. Pass the local as the state and mark the
-lambdas `static`, and the call allocates nothing:
+whichever function runs. For performance in code that runs often, pass the local as the state
+and mark the lambdas `static`:
 
 ```csharp
 decimal total = discount.Match(
@@ -82,10 +77,9 @@ decimal total = discount.Match(
     onNone: static price => price);
 ```
 
-`static` is what keeps this honest: the compiler rejects a static lambda that reaches for a
-local, so a capture cannot creep back in. When there is more than one value to pass, make the
-state a tuple. This is for code that runs often. Elsewhere the plain overloads read better, and
-the allocation does not matter.
+The compiler rejects a static lambda that reaches for a local, so a capture cannot creep back in.
+When there is more than one value to pass, make the state a tuple. Elsewhere, the plain overloads
+read better.
 
 ### Building one
 
@@ -99,10 +93,9 @@ shapes that otherwise turn into an `if` around them:
 | `Maybe.SomeNotNull(reference)` | The reference unless it is `null`. |
 | `Maybe.SomeNotNull(nullable)` | The value of a `T?` if it has one. |
 
-`SomeNotNull` is deliberately not what `Some` does. `Some(null)` contains `null` — a present
-value that happens to be null — which is what lets `Maybe<string>` tell "no value" apart from
-"the value null". `SomeNotNull` is the bridge from the older convention where `null` *is* the
-absence.
+`SomeNotNull` is not what `Some` does. `Some(null)` contains `null`, a present value that happens
+to be null, so a `Maybe<string?>` tells "no value" apart from "the value null". Use `SomeNotNull`
+where `null` *is* the absence.
 
 The same conversions read better at the end of a chain as `value.ToMaybe()`, and `ToNullable()`
 converts a `Maybe<T>` of a value type back to `T?`.
@@ -144,8 +137,8 @@ failure is.
 
 ### Across an `await`
 
-`Maybe<T>` already had `MatchAsync` for consuming a value asynchronously. `MapAsync`,
-`BindAsync` and `WhereAsync` are the composing side, for when the work itself is asynchronous:
+`MatchAsync` consumes a value asynchronously. `MapAsync`, `BindAsync`, and `WhereAsync` are the
+composing side, for when the work itself is asynchronous:
 
 ```csharp
 Maybe<User> user = await id.TryParseInt32().BindAsync(i => repository.FindAsync(i));
@@ -165,12 +158,10 @@ The `Async` suffix marks the overload whose function returns a task; the unsuffi
 plain function and only their *subject* is asynchronous. `Match`, `ValueOr`, `ValueOrDefault`,
 `ValueOrThrow` and `OrElse` are there on `Task<Maybe<T>>` too, for ending the chain.
 
-Nothing runs on the empty path, and it returns a single cached completed task per type rather
-than allocating one per miss.
+On the empty path, none of the functions runs.
 
-There is deliberately no conversion from `Maybe<Task<T>>` to `Task<Maybe<T>>`. That shape almost
-always means `Map` was used where `MapAsync` was meant, and offering the repair would make the
-mistake easier to keep.
+There is no conversion from `Maybe<Task<T>>` to `Task<Maybe<T>>`. A `Maybe<Task<T>>` usually comes
+from `Map` where `MapAsync` was meant.
 
 ### Sequences
 
@@ -191,23 +182,18 @@ IEnumerable<int> numbers = lines.Choose(l => l.TryParseInt32());
 produces nothing, and stops reading at the first such element. Which you want depends on
 whether one bad line invalidates the rest.
 
-The `OrNone` operators exist because `FirstOrDefault` over an `IEnumerable<int>` returns zero
-both for an empty sequence and for one whose first element is zero, and because `Min` and
-seedless `Aggregate` throw outright rather than answer. `SingleOrNone` still throws when there is
-more than one element, exactly as `SingleOrDefault` does: that is not a missing answer, it is a
-contradicted assumption.
+`SingleOrNone` throws when there is more than one element, as `SingleOrDefault` does, because
+more than one element is not a missing answer.
 
-`MinOrNone` and `MaxOrNone` skip `null` elements, as `Min` and `Max` do — `Comparer<T>.Default`
-sorts `null` before everything, so otherwise one null element would be the answer for every
-sequence of a reference type. A sequence of nothing but nulls has nothing to compare and gives
-no value, where LINQ gives `null`.
+`MinOrNone` and `MaxOrNone` skip `null` elements, as `Min` and `Max` do. A sequence of nothing but
+nulls has nothing to compare and gives no value, where LINQ gives `null`.
 
-Every one of these treats a `null` sequence as empty, as the package already did.
+Every one of these treats a `null` sequence as empty.
 
 ### Parsing and lookup
 
-`TryParse` returning a `bool` and an `out` parameter cannot be composed. Each of these wraps the
-framework method of the same name and answers with a `Maybe<T>` instead:
+Each of these wraps the framework `TryParse` method of the same name and answers with a
+`Maybe<T>`, which composes, instead of a `bool` and an `out` parameter:
 
 ```csharp
 Maybe<int> port = settings.TryGetValue("port").Bind(s => s.TryParseInt32());
@@ -251,8 +237,6 @@ inputs ahead of the `out` parameter, and the delegate types they take — `TryGe
 friends — are public, so a method of that shape can be stored and passed around as one.
 
 ### Where the FRP API uses it
-
-Two places, and both are worth knowing:
 
 `Stream.FilterSome()` turns a `Stream<Maybe<T>>` into a `Stream<T>`, dropping the empties. It
 is the idiomatic way to combine "compute something that might fail" with "only fire when it
@@ -331,9 +315,7 @@ case with an operation that only addresses the second:
 Either<string, string> described = e.Swap().MapSecond(n => n.ToString()).Swap();
 ```
 
-There is no `Swap` beyond two cases. With three or more there is no single exchange to make, and
-naming one of the several reorderings `Swap` would make the others look unavailable rather than
-unnamed.
+There is no `Swap` beyond two cases.
 
 The shape is entirely regular across every arity, so the
 [API reference](../api/index.md) is the place to go for the full member list.
