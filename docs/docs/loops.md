@@ -256,7 +256,7 @@ editor, and the build stays quiet.
 
 | Rule | Reports | What to do |
 | --- | --- | --- |
-| `SF1001` | A read of a value made from the placeholder while the loop is open: `Sample()`, the `Value` of a bindable or a write to it, or `CanExecute`, `Execute`, or `Dispose` of a bindable action. | Use `SampleLazy` or a lazy form, or move the read into a callback. |
+| `SF1001` | A read of a value made from the placeholder while the loop is open: `Sample()`, the `Value` of a bindable or a write to it, or `CanExecute`, `Execute`, or `Dispose` of a bindable action, also through the `Dispose` of a `DisposableGroup` that holds it. | Use `SampleLazy` or a lazy form, or move the read into a callback. |
 | `SF1002` | A loop whose definition depends on its own placeholder with nothing to break the cycle. It throws `DependencyCycleException`. With `ForwardReference`, a member defined by reading that same member back through the reference. | Put a hold that the definition samples, `Operational.Defer`, or a timer in the cycle. |
 | `SF1003` | A value made from the placeholder that goes to code the analyzer cannot read, and that could read it. Also a block whose function the analyzer cannot find, such as a delegate from a field or a parameter, or a virtual method. | If that code does not read the value before the close, [mark the argument](#code-the-analyzer-cannot-read). |
 | `SF1004` | A method, constructor, local function, or lambda of your project that reads a looped value that it gets from the block. Reported at the argument. | As for `SF1001`, in that code. |

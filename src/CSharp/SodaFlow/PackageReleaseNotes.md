@@ -26,6 +26,13 @@ OrElseStreams takes an ICell<IReadOnlyList<T>> and MergeStreams an ICell<IReadOn
 ImmutableList<T>, or HashSet<T> binds with no map. A cell of a struct, such as ImmutableArray<T>, does not bind, because
 variance does not apply to a value type.
 
+New: the loop analyzer reads the Dispose of a DisposableGroup, from SodaFlow.Bindable.ObjectModel.Core 5.1.0, as a
+Dispose of each object that Add gave the group. Thus, a bindable action in the group whose enablement reads the
+placeholder gets SF1001 at a Dispose of the group in the block, also at the end of a using. For an object of your own
+type in the group, the analyzer reads its Dispose there. A Dispose of the group after the loop closes gets no report,
+and neither does an object whose Dispose reads no cell. A group that the analyzer cannot follow, such as one from a
+parameter, gets no report.
+
 Changed: code that gives a null argument to one of these calls ran on 6.0.0, and now gets ArgumentNullException at
 the call: Merge with a null function when the two streams never fire in the same transaction, a stream sink with a null
 coalesce and at most one send in each transaction, Transaction.Post with a null onFailure when the action completes, a
