@@ -1,7 +1,7 @@
 6.1.0
 
 Requires SodaFlow.Core 6.1.0, which ships in the same release. orElseStreams and mergeStreams call members that it
-adds.
+adds, and so do liftAll, mergeAll, and orElseAll for their check of the elements.
 
 New: Cell.orElseStreams selector items and Cell.mergeStreams selector items merge one stream from each item of the
 collection that a cell holds. orElseStreams gives the first firing of each transaction, from the earliest item that
@@ -9,6 +9,13 @@ fires, as items |> Cell.map (Seq.map selector >> Stream.orElseAll) |> Cell.switc
 of the transaction in one IReadOnlyCollection. Each keeps the link of each stream that stays when the collection
 changes, where the switch links each item again. Each takes, with no map, a cell of any type that implements the
 interface, such as an F# list, a Set, a ResizeArray, or an ImmutableArray. docs/switch.md has the figures.
+
+Changed: code that gives a list whose only element is null to Stream.mergeAll or Stream.orElseAll ran on 6.0.0, and
+now gets ArgumentException at the call. On 6.0.0, the result was null. Code that gives a list with a null element to
+Cell.liftAll or Behavior.liftAll, or a longer such list to Stream.mergeAll or Stream.orElseAll, got
+NullReferenceException from inside SodaFlow, and now gets ArgumentException at the call. The aliases, such as liftAllC,
+mergeAllS, and orElseAllS, do the same. The exception names the argument and the index of the null. A list that is a
+sequence and not a collection is still read once.
 
 6.0.0
 

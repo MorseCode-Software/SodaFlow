@@ -204,6 +204,14 @@ argument whose type is a type parameter is not checked, because null can be a co
 in the test project of each of these packages, calls each public member with each such argument null in turn. The test
 projects share that check in `src/TestNullArguments.cs`.
 
+A list argument whose elements are cells, streams, behaviors, or listeners is also checked for a null element, with
+`Elements` in `SodaFlow.Core`. The member then throws an `ArgumentException` that names the argument and the index. The
+operation in Core copies the list at the call and checks the copy, so the member still reads a sequence only once and
+makes no second copy. Each `Impl` method in Core that takes such a list from a public member takes a `paramName` for the
+check. `MergeImpl` also has an overload without one, which does not check. Only SodaFlow calls it, with lists that it
+makes itself. `NullElementTests` covers each such C# member, and the F# tests cover `liftAll`, `mergeAll`, and
+`orElseAll`.
+
 ### Versions and tags
 
 Each package versions independently from its own git tag prefix, via [MinVer](https://github.com/adamralph/minver).

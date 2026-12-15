@@ -2931,11 +2931,14 @@ public static class StreamExtensionMethods
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="streams" /> is null.
     /// </exception>
+    /// <exception cref="ArgumentException">
+    ///     <paramref name="streams" /> contains null.
+    /// </exception>
     public static Stream<T> OrElse<T>(this IEnumerable<Stream<T>> streams)
     {
         ThrowHelper.ThrowIfNull(argument: streams, paramName: nameof(streams));
 
-        return streams.OrElseImpl<T, Stream<T>>();
+        return streams.OrElseImpl<T, Stream<T>>(paramName: nameof(streams));
     }
 
     /// <summary>
@@ -2955,6 +2958,9 @@ public static class StreamExtensionMethods
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="streams" /> or <paramref name="f" /> is null.
     /// </exception>
+    /// <exception cref="ArgumentException">
+    ///     <paramref name="streams" /> contains null.
+    /// </exception>
     /// <remarks>
     ///     The events are simultaneous when more than one stream has an event in the
     ///     same transaction. The given function then puts them together into one.
@@ -2968,7 +2974,7 @@ public static class StreamExtensionMethods
         ThrowHelper.ThrowIfNull(argument: streams, paramName: nameof(streams));
         ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
 
-        return streams.MergeImpl(f);
+        return streams.MergeImpl(f: f, paramName: nameof(streams));
     }
 
     /// <summary>

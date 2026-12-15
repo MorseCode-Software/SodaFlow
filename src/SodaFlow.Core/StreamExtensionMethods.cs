@@ -5,19 +5,33 @@ namespace SodaFlow;
 
 internal static class StreamExtensionMethodsInternal
 {
-    internal static Stream<T> OrElseImpl<T, T2>(this IEnumerable<T2> s)
-        where T2 : Stream<T> =>
-        s.MergeImpl<T, T2>(static (left, _) => left);
-
+    // The overload without paramName does not check the elements. SodaFlow makes each list that it gives
+    // this overload, and each such list has no null element.
     internal static Stream<T> MergeImpl<T, T2>(this IEnumerable<T2> s, Func<T, T, T> f)
+        where T2 : Stream<T> =>
+        MergeImpl(inputs: [.. s], f: f);
+
+    // The overloads with paramName check the copy for a null element. A public caller gives a list from
+    // its own caller, and paramName is the name of the argument of that public caller.
+    internal static Stream<T> OrElseImpl<T, T2>(this IEnumerable<T2> s, string paramName)
+        where T2 : Stream<T> =>
+        s.MergeImpl<T, T2>(f: static (left, _) => left, paramName: paramName);
+
+    internal static Stream<T> MergeImpl<T, T2>(this IEnumerable<T2> s, Func<T, T, T> f, string paramName)
         where T2 : Stream<T>
     {
-        IReadOnlyList<Stream<T>> v = [.. s];
+        Stream<T>[] inputs = [.. s];
+        Elements.ThrowIfAnyNull(items: inputs, paramName: paramName);
 
-        return TransactionInternal.Apply(
-            code: static (trans, _, state) => MergeMany(trans: trans, inputs: state.V, f: state.F),
-            state: (V: v, F: f));
+        return MergeImpl(inputs: inputs, f: f);
     }
+
+    // The array is the merge's own copy. This is not an extension method, as the array overload of
+    // LiftBehaviorsImpl is not.
+    private static Stream<T> MergeImpl<T>(Stream<T>[] inputs, Func<T, T, T> f) =>
+        TransactionInternal.Apply(
+            code: static (trans, _, state) => MergeMany(trans: trans, inputs: state.Inputs, f: state.F),
+            state: (Inputs: inputs, F: f));
 
     /// <summary>
     ///     Merges the inputs through one node. Each input keeps its value of the
@@ -39,9 +53,10 @@ internal static class StreamExtensionMethodsInternal
     ///     into <see cref="MaybeInternal{T}" />, thus a null value and an empty
     ///     slot stay apart.
     /// </remarks>
-    private static Stream<T> MergeMany<T>(TransactionInternal trans, IReadOnlyList<Stream<T>> inputs, Func<T, T, T> f)
+    // ReSharper disable once SuggestBaseTypeForParameter - CA1859 asks for the array, which the one caller gives.
+    private static Stream<T> MergeMany<T>(TransactionInternal trans, Stream<T>[] inputs, Func<T, T, T> f)
     {
-        switch (inputs.Count)
+        switch (inputs.Length)
         {
             case 0:
                 return new Stream<T>();
@@ -51,9 +66,9 @@ internal static class StreamExtensionMethodsInternal
                 return MergeTwo<T>.Create(trans: trans, first: inputs[0], second: inputs[1], f: f);
         }
 
-        IKeepListenersAlive[] roots = new IKeepListenersAlive[inputs.Count];
+        IKeepListenersAlive[] roots = new IKeepListenersAlive[inputs.Length];
 
-        for (int i = 0; i < inputs.Count; i++)
+        for (int i = 0; i < inputs.Length; i++)
         {
             roots[i] = inputs[i].KeepListenersAlive;
         }
@@ -63,12 +78,12 @@ internal static class StreamExtensionMethodsInternal
                 @out: new Stream<T>(
                     keepListenersAlive: KeepListenersAliveInternal.Combine(roots),
                     node: new DemandStreamNode<T>()),
-                count: inputs.Count,
+                count: inputs.Length,
                 f: f);
 
         Stream<T> result = merge.Out;
 
-        for (int i = 0; i < inputs.Count; i++)
+        for (int i = 0; i < inputs.Length; i++)
         {
             result =
                 result.UnsafeAttachListener(
