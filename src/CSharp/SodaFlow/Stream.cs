@@ -81,16 +81,16 @@ public readonly struct StreamLooper<T>
     {
         ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
 
-        return TransactionInternal.Apply(code: static (trans, _, f) => WithCaptures(trans: trans, f: f), state: f);
+        return TransactionInternal.Apply(code: static (transaction, _, f) => WithCaptures(transaction: transaction, f: f), state: f);
     }
 
     private static (Stream<T> Stream, TCaptures Captures) WithCaptures<TCaptures>(
-        TransactionInternal trans,
+        TransactionInternal transaction,
         [InstantHandle] Func<LoopedStream<T>, (Stream<T> Stream, TCaptures Captures)> f)
     {
         LoopedStream<T> loop = new();
         (Stream<T> Stream, TCaptures Captures) result = f(loop);
-        loop.Loop(trans: trans, stream: result.Stream);
+        loop.Loop(transaction: transaction, stream: result.Stream);
         return result;
     }
 

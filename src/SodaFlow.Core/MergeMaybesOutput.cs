@@ -43,16 +43,16 @@ internal abstract class MergeMaybesOutput<TResult> : OnceGate
     /// <summary>Links one input into the output through the gate.</summary>
     private protected void Capture<TInput>(
         Stream<TInput> input,
-        TransactionInternal trans,
+        TransactionInternal transaction,
         InputCapture<TInput> capture) =>
         this.Out.UnsafeAttachListener(
-            StreamInternal.Capture(input: input, gate: this, trans: trans, capture: capture));
+            StreamInternal.Capture(input: input, gate: this, transaction: transaction, capture: capture));
 
     /// <summary>Reads the captures of the transaction, clears them, and gives the output value.</summary>
-    private protected abstract TResult Combine(TransactionInternal trans);
+    private protected abstract TResult Combine(TransactionInternal transaction);
 
-    private protected override void Run(TransactionInternal trans) =>
-        this.Out.Send(trans: trans, a: this.Combine(trans));
+    private protected override void Run(TransactionInternal transaction) =>
+        this.Out.Send(transaction: transaction, a: this.Combine(transaction));
 }
 
 /// <inheritdoc />
@@ -73,7 +73,7 @@ internal sealed class MergeMaybesOutput<T1, T2, T3, TResult>(
     private readonly InputCapture<T3> p3 = new();
 
     internal static Stream<TResult> Create(
-        TransactionInternal trans,
+        TransactionInternal transaction,
         Stream<T1> s1,
         Stream<T2> s2,
         Stream<T3> s3,
@@ -81,18 +81,18 @@ internal sealed class MergeMaybesOutput<T1, T2, T3, TResult>(
     {
         MergeMaybesOutput<T1, T2, T3, TResult> merge = new(s1: s1, s2: s2, s3: s3, f: f);
 
-        merge.Capture(input: s1, trans: trans, capture: merge.p1);
-        merge.Capture(input: s2, trans: trans, capture: merge.p2);
-        merge.Capture(input: s3, trans: trans, capture: merge.p3);
+        merge.Capture(input: s1, transaction: transaction, capture: merge.p1);
+        merge.Capture(input: s2, transaction: transaction, capture: merge.p2);
+        merge.Capture(input: s3, transaction: transaction, capture: merge.p3);
 
         return merge.Out;
     }
 
-    private protected override TResult Combine(TransactionInternal trans) =>
+    private protected override TResult Combine(TransactionInternal transaction) =>
         this.f(
-            arg1: this.p1.Take(trans),
-            arg2: this.p2.Take(trans),
-            arg3: this.p3.Take(trans));
+            arg1: this.p1.Take(transaction),
+            arg2: this.p2.Take(transaction),
+            arg3: this.p3.Take(transaction));
 }
 
 /// <inheritdoc />
@@ -116,7 +116,7 @@ internal sealed class MergeMaybesOutput<T1, T2, T3, T4, TResult>(
     private readonly InputCapture<T4> p4 = new();
 
     internal static Stream<TResult> Create(
-        TransactionInternal trans,
+        TransactionInternal transaction,
         Stream<T1> s1,
         Stream<T2> s2,
         Stream<T3> s3,
@@ -125,20 +125,20 @@ internal sealed class MergeMaybesOutput<T1, T2, T3, T4, TResult>(
     {
         MergeMaybesOutput<T1, T2, T3, T4, TResult> merge = new(s1: s1, s2: s2, s3: s3, s4: s4, f: f);
 
-        merge.Capture(input: s1, trans: trans, capture: merge.p1);
-        merge.Capture(input: s2, trans: trans, capture: merge.p2);
-        merge.Capture(input: s3, trans: trans, capture: merge.p3);
-        merge.Capture(input: s4, trans: trans, capture: merge.p4);
+        merge.Capture(input: s1, transaction: transaction, capture: merge.p1);
+        merge.Capture(input: s2, transaction: transaction, capture: merge.p2);
+        merge.Capture(input: s3, transaction: transaction, capture: merge.p3);
+        merge.Capture(input: s4, transaction: transaction, capture: merge.p4);
 
         return merge.Out;
     }
 
-    private protected override TResult Combine(TransactionInternal trans) =>
+    private protected override TResult Combine(TransactionInternal transaction) =>
         this.f(
-            arg1: this.p1.Take(trans),
-            arg2: this.p2.Take(trans),
-            arg3: this.p3.Take(trans),
-            arg4: this.p4.Take(trans));
+            arg1: this.p1.Take(transaction),
+            arg2: this.p2.Take(transaction),
+            arg3: this.p3.Take(transaction),
+            arg4: this.p4.Take(transaction));
 }
 
 /// <inheritdoc />
@@ -172,7 +172,7 @@ internal sealed class MergeMaybesOutput<T1, T2, T3, T4, T5, TResult>(
     private readonly InputCapture<T5> p5 = new();
 
     internal static Stream<TResult> Create(
-        TransactionInternal trans,
+        TransactionInternal transaction,
         Stream<T1> s1,
         Stream<T2> s2,
         Stream<T3> s3,
@@ -182,22 +182,22 @@ internal sealed class MergeMaybesOutput<T1, T2, T3, T4, T5, TResult>(
     {
         MergeMaybesOutput<T1, T2, T3, T4, T5, TResult> merge = new(s1: s1, s2: s2, s3: s3, s4: s4, s5: s5, f: f);
 
-        merge.Capture(input: s1, trans: trans, capture: merge.p1);
-        merge.Capture(input: s2, trans: trans, capture: merge.p2);
-        merge.Capture(input: s3, trans: trans, capture: merge.p3);
-        merge.Capture(input: s4, trans: trans, capture: merge.p4);
-        merge.Capture(input: s5, trans: trans, capture: merge.p5);
+        merge.Capture(input: s1, transaction: transaction, capture: merge.p1);
+        merge.Capture(input: s2, transaction: transaction, capture: merge.p2);
+        merge.Capture(input: s3, transaction: transaction, capture: merge.p3);
+        merge.Capture(input: s4, transaction: transaction, capture: merge.p4);
+        merge.Capture(input: s5, transaction: transaction, capture: merge.p5);
 
         return merge.Out;
     }
 
-    private protected override TResult Combine(TransactionInternal trans) =>
+    private protected override TResult Combine(TransactionInternal transaction) =>
         this.f(
-            arg1: this.p1.Take(trans),
-            arg2: this.p2.Take(trans),
-            arg3: this.p3.Take(trans),
-            arg4: this.p4.Take(trans),
-            arg5: this.p5.Take(trans));
+            arg1: this.p1.Take(transaction),
+            arg2: this.p2.Take(transaction),
+            arg3: this.p3.Take(transaction),
+            arg4: this.p4.Take(transaction),
+            arg5: this.p5.Take(transaction));
 }
 
 /// <inheritdoc />
@@ -242,7 +242,7 @@ internal sealed class MergeMaybesOutput<T1, T2, T3, T4, T5, T6, TResult>(
     private readonly InputCapture<T6> p6 = new();
 
     internal static Stream<TResult> Create(
-        TransactionInternal trans,
+        TransactionInternal transaction,
         Stream<T1> s1,
         Stream<T2> s2,
         Stream<T3> s3,
@@ -261,24 +261,24 @@ internal sealed class MergeMaybesOutput<T1, T2, T3, T4, T5, T6, TResult>(
         MergeMaybesOutput<T1, T2, T3, T4, T5, T6, TResult> merge =
             new(s1: s1, s2: s2, s3: s3, s4: s4, s5: s5, s6: s6, f: f);
 
-        merge.Capture(input: s1, trans: trans, capture: merge.p1);
-        merge.Capture(input: s2, trans: trans, capture: merge.p2);
-        merge.Capture(input: s3, trans: trans, capture: merge.p3);
-        merge.Capture(input: s4, trans: trans, capture: merge.p4);
-        merge.Capture(input: s5, trans: trans, capture: merge.p5);
-        merge.Capture(input: s6, trans: trans, capture: merge.p6);
+        merge.Capture(input: s1, transaction: transaction, capture: merge.p1);
+        merge.Capture(input: s2, transaction: transaction, capture: merge.p2);
+        merge.Capture(input: s3, transaction: transaction, capture: merge.p3);
+        merge.Capture(input: s4, transaction: transaction, capture: merge.p4);
+        merge.Capture(input: s5, transaction: transaction, capture: merge.p5);
+        merge.Capture(input: s6, transaction: transaction, capture: merge.p6);
 
         return merge.Out;
     }
 
-    private protected override TResult Combine(TransactionInternal trans) =>
+    private protected override TResult Combine(TransactionInternal transaction) =>
         this.f(
-            arg1: this.p1.Take(trans),
-            arg2: this.p2.Take(trans),
-            arg3: this.p3.Take(trans),
-            arg4: this.p4.Take(trans),
-            arg5: this.p5.Take(trans),
-            arg6: this.p6.Take(trans));
+            arg1: this.p1.Take(transaction),
+            arg2: this.p2.Take(transaction),
+            arg3: this.p3.Take(transaction),
+            arg4: this.p4.Take(transaction),
+            arg5: this.p5.Take(transaction),
+            arg6: this.p6.Take(transaction));
 }
 
 /// <inheritdoc />
@@ -328,7 +328,7 @@ internal sealed class MergeMaybesOutput<T1, T2, T3, T4, T5, T6, T7, TResult>(
     private readonly InputCapture<T7> p7 = new();
 
     internal static Stream<TResult> Create(
-        TransactionInternal trans,
+        TransactionInternal transaction,
         Stream<T1> s1,
         Stream<T2> s2,
         Stream<T3> s3,
@@ -349,26 +349,26 @@ internal sealed class MergeMaybesOutput<T1, T2, T3, T4, T5, T6, T7, TResult>(
         MergeMaybesOutput<T1, T2, T3, T4, T5, T6, T7, TResult> merge =
             new(s1: s1, s2: s2, s3: s3, s4: s4, s5: s5, s6: s6, s7: s7, f: f);
 
-        merge.Capture(input: s1, trans: trans, capture: merge.p1);
-        merge.Capture(input: s2, trans: trans, capture: merge.p2);
-        merge.Capture(input: s3, trans: trans, capture: merge.p3);
-        merge.Capture(input: s4, trans: trans, capture: merge.p4);
-        merge.Capture(input: s5, trans: trans, capture: merge.p5);
-        merge.Capture(input: s6, trans: trans, capture: merge.p6);
-        merge.Capture(input: s7, trans: trans, capture: merge.p7);
+        merge.Capture(input: s1, transaction: transaction, capture: merge.p1);
+        merge.Capture(input: s2, transaction: transaction, capture: merge.p2);
+        merge.Capture(input: s3, transaction: transaction, capture: merge.p3);
+        merge.Capture(input: s4, transaction: transaction, capture: merge.p4);
+        merge.Capture(input: s5, transaction: transaction, capture: merge.p5);
+        merge.Capture(input: s6, transaction: transaction, capture: merge.p6);
+        merge.Capture(input: s7, transaction: transaction, capture: merge.p7);
 
         return merge.Out;
     }
 
-    private protected override TResult Combine(TransactionInternal trans) =>
+    private protected override TResult Combine(TransactionInternal transaction) =>
         this.f(
-            arg1: this.p1.Take(trans),
-            arg2: this.p2.Take(trans),
-            arg3: this.p3.Take(trans),
-            arg4: this.p4.Take(trans),
-            arg5: this.p5.Take(trans),
-            arg6: this.p6.Take(trans),
-            arg7: this.p7.Take(trans));
+            arg1: this.p1.Take(transaction),
+            arg2: this.p2.Take(transaction),
+            arg3: this.p3.Take(transaction),
+            arg4: this.p4.Take(transaction),
+            arg5: this.p5.Take(transaction),
+            arg6: this.p6.Take(transaction),
+            arg7: this.p7.Take(transaction));
 }
 
 /// <inheritdoc />
@@ -423,7 +423,7 @@ internal sealed class MergeMaybesOutput<T1, T2, T3, T4, T5, T6, T7, T8, TResult>
     private readonly InputCapture<T8> p8 = new();
 
     internal static Stream<TResult> Create(
-        TransactionInternal trans,
+        TransactionInternal transaction,
         Stream<T1> s1,
         Stream<T2> s2,
         Stream<T3> s3,
@@ -446,26 +446,26 @@ internal sealed class MergeMaybesOutput<T1, T2, T3, T4, T5, T6, T7, T8, TResult>
         MergeMaybesOutput<T1, T2, T3, T4, T5, T6, T7, T8, TResult> merge =
             new(s1: s1, s2: s2, s3: s3, s4: s4, s5: s5, s6: s6, s7: s7, s8: s8, f: f);
 
-        merge.Capture(input: s1, trans: trans, capture: merge.p1);
-        merge.Capture(input: s2, trans: trans, capture: merge.p2);
-        merge.Capture(input: s3, trans: trans, capture: merge.p3);
-        merge.Capture(input: s4, trans: trans, capture: merge.p4);
-        merge.Capture(input: s5, trans: trans, capture: merge.p5);
-        merge.Capture(input: s6, trans: trans, capture: merge.p6);
-        merge.Capture(input: s7, trans: trans, capture: merge.p7);
-        merge.Capture(input: s8, trans: trans, capture: merge.p8);
+        merge.Capture(input: s1, transaction: transaction, capture: merge.p1);
+        merge.Capture(input: s2, transaction: transaction, capture: merge.p2);
+        merge.Capture(input: s3, transaction: transaction, capture: merge.p3);
+        merge.Capture(input: s4, transaction: transaction, capture: merge.p4);
+        merge.Capture(input: s5, transaction: transaction, capture: merge.p5);
+        merge.Capture(input: s6, transaction: transaction, capture: merge.p6);
+        merge.Capture(input: s7, transaction: transaction, capture: merge.p7);
+        merge.Capture(input: s8, transaction: transaction, capture: merge.p8);
 
         return merge.Out;
     }
 
-    private protected override TResult Combine(TransactionInternal trans) =>
+    private protected override TResult Combine(TransactionInternal transaction) =>
         this.f(
-            arg1: this.p1.Take(trans),
-            arg2: this.p2.Take(trans),
-            arg3: this.p3.Take(trans),
-            arg4: this.p4.Take(trans),
-            arg5: this.p5.Take(trans),
-            arg6: this.p6.Take(trans),
-            arg7: this.p7.Take(trans),
-            arg8: this.p8.Take(trans));
+            arg1: this.p1.Take(transaction),
+            arg2: this.p2.Take(transaction),
+            arg3: this.p3.Take(transaction),
+            arg4: this.p4.Take(transaction),
+            arg5: this.p5.Take(transaction),
+            arg6: this.p6.Take(transaction),
+            arg7: this.p7.Take(transaction),
+            arg8: this.p8.Take(transaction));
 }

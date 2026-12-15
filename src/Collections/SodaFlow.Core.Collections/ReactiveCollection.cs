@@ -307,9 +307,9 @@ public abstract class ReactiveCollection<TKey, TIdentity, TState>
             key: key,
             projection: projection,
             caches: this.stateCaches,
-            create: static (trans, collection, cellKey, cellProjection) =>
+            create: static (transaction, collection, cellKey, cellProjection) =>
                 collection.CreateStateCell(
-                    trans: trans,
+                    transaction: transaction,
                     key: cellKey,
                     onPresent: cellProjection.OnPresent,
                     onAbsent: cellProjection.OnAbsent));
@@ -334,9 +334,9 @@ public abstract class ReactiveCollection<TKey, TIdentity, TState>
             key: key,
             projection: projection,
             caches: this.identityCaches,
-            create: static (trans, collection, cellKey, cellProjection) =>
+            create: static (transaction, collection, cellKey, cellProjection) =>
                 collection.CreateIdentityCell(
-                    trans: trans,
+                    transaction: transaction,
                     key: cellKey,
                     onPresent: cellProjection.OnPresent,
                     onAbsent: cellProjection.OnAbsent));
@@ -365,23 +365,23 @@ public abstract class ReactiveCollection<TKey, TIdentity, TState>
             key: key,
             projection: projection,
             caches: this.itemCaches,
-            create: static (trans, collection, cellKey, cellProjection) =>
+            create: static (transaction, collection, cellKey, cellProjection) =>
                 collection.CreateItemCell(
-                    trans: trans,
+                    transaction: transaction,
                     key: cellKey,
                     onPresent: cellProjection.OnPresent,
                     onAbsent: cellProjection.OnAbsent));
 
     /// <summary>Builds the cell <see cref="ItemCellImpl{TProjected}" /> will cache.</summary>
     internal abstract Cell<TProjected> CreateItemCell<TProjected>(
-        TransactionInternal trans,
+        TransactionInternal transaction,
         TKey key,
         Func<Item<TIdentity, TState>, TProjected> onPresent,
         Func<TProjected> onAbsent);
 
     /// <summary>Builds the cell <see cref="StateCellImpl{TProjected}" /> will cache.</summary>
     internal abstract Cell<TProjected> CreateStateCell<TProjected>(
-        TransactionInternal trans,
+        TransactionInternal transaction,
         TKey key,
         Func<TState, TProjected> onPresent,
         Func<TProjected> onAbsent);
@@ -391,7 +391,7 @@ public abstract class ReactiveCollection<TKey, TIdentity, TState>
     ///     cache.
     /// </summary>
     internal abstract Cell<TProjected> CreateIdentityCell<TProjected>(
-        TransactionInternal trans,
+        TransactionInternal transaction,
         TKey key,
         Func<TIdentity, TProjected> onPresent,
         Func<TProjected> onAbsent);
@@ -470,9 +470,9 @@ public abstract class ReactiveCollection<TKey, TIdentity, TState>
         // A lambda that captured the parameters made its closure at the entry to this method. Thus,
         // a hit above also paid for it.
         return TransactionInternal.Apply(
-            code: static (trans, _, state) =>
+            code: static (transaction, _, state) =>
                 state.Self.CreateCached(
-                    trans: trans,
+                    transaction: transaction,
                     key: state.Key,
                     projection: state.Projection,
                     caches: state.Caches,
@@ -481,7 +481,7 @@ public abstract class ReactiveCollection<TKey, TIdentity, TState>
     }
 
     private Cell<TProjected> CreateCached<TSource, TProjected>(
-        TransactionInternal trans,
+        TransactionInternal transaction,
         TKey key,
         CellProjection<TSource, TProjected> projection,
         Dictionary<CellProjection, object> caches,
@@ -497,7 +497,7 @@ public abstract class ReactiveCollection<TKey, TIdentity, TState>
                 return cached;
             }
 
-            Cell<TProjected> created = create(trans: trans, collection: this, key: key, projection: projection);
+            Cell<TProjected> created = create(transaction: transaction, collection: this, key: key, projection: projection);
             cache.Set(key: key, cell: created);
 
             return created;
@@ -509,7 +509,7 @@ public abstract class ReactiveCollection<TKey, TIdentity, TState>
     ///     The delegate is static, thus a hit allocates nothing for it.
     /// </summary>
     private delegate Cell<TProjected> CellFactory<TSource, TProjected>(
-        TransactionInternal trans,
+        TransactionInternal transaction,
         ReactiveCollection<TKey, TIdentity, TState> collection,
         TKey key,
         CellProjection<TSource, TProjected> projection);

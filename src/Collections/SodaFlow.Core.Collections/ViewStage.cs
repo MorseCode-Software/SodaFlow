@@ -78,9 +78,9 @@ internal sealed class ViewStage<TKey, TIdentity, TState> : ReactiveCollection<TK
 
     internal override int RoutedKeyCount => this.router?.KeyCount ?? 0;
 
-    private ViewChangeRouter<TKey, TIdentity, TState> Router(TransactionInternal trans) =>
+    private ViewChangeRouter<TKey, TIdentity, TState> Router(TransactionInternal transaction) =>
         this.router ??= new ViewChangeRouter<TKey, TIdentity, TState>(
-            trans: trans,
+            transaction: transaction,
             source: this.KeyChangesStream,
             comparer: this.source.Root.KeyEqualityComparer);
 
@@ -113,10 +113,10 @@ internal sealed class ViewStage<TKey, TIdentity, TState> : ReactiveCollection<TK
     public override Cell<IReadOnlyDictionary<TKey, TIdentity>> ShapeCell =>
         Volatile.Read(ref this.shapeCell) ??
         TransactionInternal.Apply(
-            code: static (trans, _, stage) =>
+            code: static (transaction, _, stage) =>
                 MakeAtFirstRead(
                     field: ref stage.shapeCell,
-                    arg: (Stage: stage, Trans: trans),
+                    arg: (Stage: stage, Trans: transaction),
                     create: static a =>
                         a.Stage.KeyChangesStream
                             .ChooseInternal(static change =>
@@ -125,7 +125,7 @@ internal sealed class ViewStage<TKey, TIdentity, TState> : ReactiveCollection<TK
                                     : MaybeInternal<IReadOnlyDictionary<TKey, TIdentity>>.None)
                             .HoldLazyImpl(
                                 a.Stage.SnapshotCell.SampleLazyMapped(
-                                    trans: a.Trans,
+                                    transaction: a.Trans,
                                     f: static snapshot => snapshot.Identities))),
             state: this);
 
@@ -143,7 +143,7 @@ internal sealed class ViewStage<TKey, TIdentity, TState> : ReactiveCollection<TK
     ///     it measures the same as an observer on the collection.
     /// </remarks>
     internal override Cell<TProjected> CreateStateCell<TProjected>(
-        TransactionInternal trans,
+        TransactionInternal transaction,
         TKey key,
         Func<TState, TProjected> onPresent,
         Func<TProjected> onAbsent)
@@ -154,12 +154,12 @@ internal sealed class ViewStage<TKey, TIdentity, TState> : ReactiveCollection<TK
         // fifth of an edit.
         ReactiveCollection<TKey, TIdentity, TState> root = this.source.Root;
 
-        return this.Router(trans)
-            .StreamFor(trans: trans, key: key, project: change =>
+        return this.Router(transaction)
+            .StreamFor(transaction: transaction, key: key, project: change =>
                 change.ProjectChangeFor(key: key, onPresent: onPresent, onAbsent: onAbsent))
             .HoldLazyImpl(
                 this.KeysCell.SampleLazyMapped(
-                    trans: trans,
+                    transaction: transaction,
                     f: keys =>
                         keys.Contains(key)
                         && root.SnapshotCell.SampleImpl().States.TryGetState(key: key, state: out TState? state)
@@ -174,19 +174,19 @@ internal sealed class ViewStage<TKey, TIdentity, TState> : ReactiveCollection<TK
     ///     from one of these.
     /// </remarks>
     internal override Cell<TProjected> CreateItemCell<TProjected>(
-        TransactionInternal trans,
+        TransactionInternal transaction,
         TKey key,
         Func<Item<TIdentity, TState>, TProjected> onPresent,
         Func<TProjected> onAbsent)
     {
         ReactiveCollection<TKey, TIdentity, TState> root = this.source.Root;
 
-        return this.Router(trans)
-            .StreamFor(trans: trans, key: key, project: change =>
+        return this.Router(transaction)
+            .StreamFor(transaction: transaction, key: key, project: change =>
                 change.ProjectItemChangeFor(key: key, onPresent: onPresent, onAbsent: onAbsent))
             .HoldLazyImpl(
                 this.KeysCell.SampleLazyMapped(
-                    trans: trans,
+                    transaction: transaction,
                     f: keys =>
                         keys.Contains(key)
                         && root.SnapshotCell.SampleImpl()
@@ -203,19 +203,19 @@ internal sealed class ViewStage<TKey, TIdentity, TState> : ReactiveCollection<TK
     ///     leaves it.
     /// </remarks>
     internal override Cell<TProjected> CreateIdentityCell<TProjected>(
-        TransactionInternal trans,
+        TransactionInternal transaction,
         TKey key,
         Func<TIdentity, TProjected> onPresent,
         Func<TProjected> onAbsent)
     {
         ReactiveCollection<TKey, TIdentity, TState> root = this.source.Root;
 
-        return this.Router(trans)
-            .StreamFor(trans: trans, key: key, project: change =>
+        return this.Router(transaction)
+            .StreamFor(transaction: transaction, key: key, project: change =>
                 change.ProjectIdentityChangeFor(key: key, onPresent: onPresent, onAbsent: onAbsent))
             .HoldLazyImpl(
                 this.KeysCell.SampleLazyMapped(
-                    trans: trans,
+                    transaction: transaction,
                     f: keys =>
                         keys.Contains(key)
                         && root.SnapshotCell.SampleImpl()

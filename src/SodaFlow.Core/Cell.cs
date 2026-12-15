@@ -9,8 +9,8 @@ internal static class CellInternal
 
     internal static Cell<T> ConstantLazyImpl<T>(LazySample<T> value) =>
         TransactionInternal.Apply(
-            code: static (trans, _, value) =>
-                StreamInternal.NeverImpl<T>().HoldLazyCellInternal(trans: trans, initialValue: value),
+            code: static (transaction, _, value) =>
+                StreamInternal.NeverImpl<T>().HoldLazyCellInternal(transaction: transaction, initialValue: value),
             state: value);
 
     internal static CellSink<T> CreateSinkImpl<T>(T initialValue) => new(initialValue);
@@ -60,13 +60,13 @@ public class Cell<T> : Behavior<T>, ICell<T>
     {
     }
 
-    internal Cell(TransactionInternal trans, Stream<T> stream, LazySample<T> lazyInitialValue)
-        : base(trans: trans, stream: stream, lazyInitialValue: lazyInitialValue)
+    internal Cell(TransactionInternal transaction, Stream<T> stream, LazySample<T> lazyInitialValue)
+        : base(transaction: transaction, stream: stream, lazyInitialValue: lazyInitialValue)
     {
     }
 
-    internal Cell(TransactionInternal trans, IDerivation<T> derivation)
-        : base(trans: trans, derivation: derivation)
+    internal Cell(TransactionInternal transaction, IDerivation<T> derivation)
+        : base(transaction: transaction, derivation: derivation)
     {
     }
 
@@ -75,31 +75,31 @@ public class Cell<T> : Behavior<T>, ICell<T>
     // thus only one thread can be here. See the remarks on SodaFlow.Transaction.
     internal Stream<T> UpdatesImpl =>
         this.updates
-        ?? TransactionInternal.Apply(code: static (trans, _, cell) => cell.CoalescedUpdates(trans), state: this);
+        ?? TransactionInternal.Apply(code: static (transaction, _, cell) => cell.CoalescedUpdates(transaction), state: this);
 
     // The updates of a cell, one for each transaction. Updates() gives the updates of the behavior,
     // which are not coalesced.
-    internal Stream<T> CoalescedUpdates(TransactionInternal trans) =>
+    internal Stream<T> CoalescedUpdates(TransactionInternal transaction) =>
         // ReSharper disable once NonAtomicCompoundOperator - This is fine since the updates field is only
         // set within a Transaction.
-        this.updates ??= this.Updates().Coalesce(trans1: trans, f: static (_, right) => right);
+        this.updates ??= this.Updates().Coalesce(transaction1: transaction, f: static (_, right) => right);
 
     internal Stream<T> ValuesImpl =>
-        TransactionInternal.Apply(code: static (trans, _, cell) => cell.Value(trans), state: this);
+        TransactionInternal.Apply(code: static (transaction, _, cell) => cell.Value(transaction), state: this);
 
     internal IListenerInternal ListenImpl(Action<T> handler) =>
         TransactionInternal.Apply(
-            code: static (trans, _, state) =>
-                state.Self.Value(trans).ListenImpl(trans: trans, handler: state.Handler),
+            code: static (transaction, _, state) =>
+                state.Self.Value(transaction).ListenImpl(transaction: transaction, handler: state.Handler),
             state: (Self: this, Handler: handler));
 
     // This hides the map of the behavior, because the map of a cell is a cell.
     internal new Cell<TResult> MapImpl<TResult>(Func<T, TResult> f) =>
         TransactionInternal.Apply(
-            code: static (trans, _, state) =>
+            code: static (transaction, _, state) =>
                 new Cell<TResult>(
-                    trans: trans,
-                    derivation: MapDerivation<T, TResult>.Create(trans: trans, source: state.Self, f: state.F)),
+                    transaction: transaction,
+                    derivation: MapDerivation<T, TResult>.Create(transaction: transaction, source: state.Self, f: state.F)),
             state: (Self: this, F: f));
 
     // ICell<TBase> lets a caller give this cell only if TBase is a base type of T.
@@ -113,9 +113,9 @@ public class Cell<T> : Behavior<T>, ICell<T>
         Cell<T2> b2,
         Func<T, T2, TResult> f) =>
         TransactionInternal.Apply(
-            code: static (trans, _, state) =>
-                LiftOutput<T, T2, TResult>.Create(trans: trans, b1: state.Self, b2: state.B2, f: state.F)
-                    .HoldCell(trans),
+            code: static (transaction, _, state) =>
+                LiftOutput<T, T2, TResult>.Create(transaction: transaction, b1: state.Self, b2: state.B2, f: state.F)
+                    .HoldCell(transaction),
             state: (Self: this, B2: b2, F: f));
 
     internal Cell<TResult> LiftImpl<T2, T3, TResult>(
@@ -123,9 +123,9 @@ public class Cell<T> : Behavior<T>, ICell<T>
         Cell<T3> b3,
         Func<T, T2, T3, TResult> f) =>
         TransactionInternal.Apply(
-            code: static (trans, _, state) =>
-                LiftOutput<T, T2, T3, TResult>.Create(trans: trans, b1: state.Self, b2: state.B2, b3: state.B3, f: state.F)
-                    .HoldCell(trans),
+            code: static (transaction, _, state) =>
+                LiftOutput<T, T2, T3, TResult>.Create(transaction: transaction, b1: state.Self, b2: state.B2, b3: state.B3, f: state.F)
+                    .HoldCell(transaction),
             state: (Self: this, B2: b2, B3: b3, F: f));
 
     internal Cell<TResult> LiftImpl<T2, T3, T4, TResult>(
@@ -134,9 +134,9 @@ public class Cell<T> : Behavior<T>, ICell<T>
         Cell<T4> b4,
         Func<T, T2, T3, T4, TResult> f) =>
         TransactionInternal.Apply(
-            code: static (trans, _, state) =>
-                LiftOutput<T, T2, T3, T4, TResult>.Create(trans: trans, b1: state.Self, b2: state.B2, b3: state.B3, b4: state.B4, f: state.F)
-                    .HoldCell(trans),
+            code: static (transaction, _, state) =>
+                LiftOutput<T, T2, T3, T4, TResult>.Create(transaction: transaction, b1: state.Self, b2: state.B2, b3: state.B3, b4: state.B4, f: state.F)
+                    .HoldCell(transaction),
             state: (Self: this, B2: b2, B3: b3, B4: b4, F: f));
 
     internal Cell<TResult> LiftImpl<T2, T3, T4, T5, TResult>(
@@ -146,9 +146,9 @@ public class Cell<T> : Behavior<T>, ICell<T>
         Cell<T5> b5,
         Func<T, T2, T3, T4, T5, TResult> f) =>
         TransactionInternal.Apply(
-            code: static (trans, _, state) =>
-                LiftOutput<T, T2, T3, T4, T5, TResult>.Create(trans: trans, b1: state.Self, b2: state.B2, b3: state.B3, b4: state.B4, b5: state.B5, f: state.F)
-                    .HoldCell(trans),
+            code: static (transaction, _, state) =>
+                LiftOutput<T, T2, T3, T4, T5, TResult>.Create(transaction: transaction, b1: state.Self, b2: state.B2, b3: state.B3, b4: state.B4, b5: state.B5, f: state.F)
+                    .HoldCell(transaction),
             state: (Self: this, B2: b2, B3: b3, B4: b4, B5: b5, F: f));
 
     internal Cell<TResult> LiftImpl<T2, T3, T4, T5, T6, TResult>(
@@ -159,9 +159,9 @@ public class Cell<T> : Behavior<T>, ICell<T>
         Cell<T6> b6,
         Func<T, T2, T3, T4, T5, T6, TResult> f) =>
         TransactionInternal.Apply(
-            code: static (trans, _, state) =>
-                LiftOutput<T, T2, T3, T4, T5, T6, TResult>.Create(trans: trans, b1: state.Self, b2: state.B2, b3: state.B3, b4: state.B4, b5: state.B5, b6: state.B6, f: state.F)
-                    .HoldCell(trans),
+            code: static (transaction, _, state) =>
+                LiftOutput<T, T2, T3, T4, T5, T6, TResult>.Create(transaction: transaction, b1: state.Self, b2: state.B2, b3: state.B3, b4: state.B4, b5: state.B5, b6: state.B6, f: state.F)
+                    .HoldCell(transaction),
             state: (Self: this, B2: b2, B3: b3, B4: b4, B5: b5, B6: b6, F: f));
 
     internal Cell<TResult> LiftImpl<T2, T3, T4, T5, T6, T7, TResult>(
@@ -173,9 +173,9 @@ public class Cell<T> : Behavior<T>, ICell<T>
         Cell<T7> b7,
         Func<T, T2, T3, T4, T5, T6, T7, TResult> f) =>
         TransactionInternal.Apply(
-            code: static (trans, _, state) =>
-                LiftOutput<T, T2, T3, T4, T5, T6, T7, TResult>.Create(trans: trans, b1: state.Self, b2: state.B2, b3: state.B3, b4: state.B4, b5: state.B5, b6: state.B6, b7: state.B7, f: state.F)
-                    .HoldCell(trans),
+            code: static (transaction, _, state) =>
+                LiftOutput<T, T2, T3, T4, T5, T6, T7, TResult>.Create(transaction: transaction, b1: state.Self, b2: state.B2, b3: state.B3, b4: state.B4, b5: state.B5, b6: state.B6, b7: state.B7, f: state.F)
+                    .HoldCell(transaction),
             state: (Self: this, B2: b2, B3: b3, B4: b4, B5: b5, B6: b6, B7: b7, F: f));
 
     internal Cell<TResult> LiftImpl<T2, T3, T4, T5, T6, T7, T8, TResult>(
@@ -188,9 +188,9 @@ public class Cell<T> : Behavior<T>, ICell<T>
         Cell<T8> b8,
         Func<T, T2, T3, T4, T5, T6, T7, T8, TResult> f) =>
         TransactionInternal.Apply(
-            code: static (trans, _, state) =>
-                LiftOutput<T, T2, T3, T4, T5, T6, T7, T8, TResult>.Create(trans: trans, b1: state.Self, b2: state.B2, b3: state.B3, b4: state.B4, b5: state.B5, b6: state.B6, b7: state.B7, b8: state.B8, f: state.F)
-                    .HoldCell(trans),
+            code: static (transaction, _, state) =>
+                LiftOutput<T, T2, T3, T4, T5, T6, T7, T8, TResult>.Create(transaction: transaction, b1: state.Self, b2: state.B2, b3: state.B3, b4: state.B4, b5: state.B5, b6: state.B6, b7: state.B7, b8: state.B8, f: state.F)
+                    .HoldCell(transaction),
             state: (Self: this, B2: b2, B3: b3, B4: b4, B5: b5, B6: b6, B7: b7, B8: b8, F: f));
 
     internal Cell<TResult> ApplyImpl<TResult>(Cell<Func<T, TResult>> bf) =>
@@ -201,16 +201,16 @@ public class Cell<T> : Behavior<T>, ICell<T>
     // lock acquisitions, four runs of the start hooks, and four transaction objects.
     internal Cell<T> CalmImpl(Func<T, T, bool> areEqual) =>
         TransactionInternal.Apply(
-            code: static (trans, _, state) => state.Self.Calm(trans: trans, areEqual: state.AreEqual),
+            code: static (transaction, _, state) => state.Self.Calm(transaction: transaction, areEqual: state.AreEqual),
             state: (Self: this, AreEqual: areEqual));
 
-    private Cell<T> Calm(TransactionInternal trans, Func<T, T, bool> areEqual)
+    private Cell<T> Calm(TransactionInternal transaction, Func<T, T, bool> areEqual)
     {
-        LazySample<T> initA = this.SampleLazy(trans);
-        LazySample<MaybeInternal<T>> mInitA = this.SampleLazyMapped(trans: trans, f: MaybeInternal.Some);
+        LazySample<T> initA = this.SampleLazy(transaction);
+        LazySample<MaybeInternal<T>> mInitA = this.SampleLazyMapped(transaction: transaction, f: MaybeInternal.Some);
 
-        return this.CoalescedUpdates(trans)
-            .Calm(trans1: trans, init: mInitA, areEqual: areEqual)
-            .HoldLazyCellInternal(trans: trans, initialValue: initA);
+        return this.CoalescedUpdates(transaction)
+            .Calm(transaction1: transaction, init: mInitA, areEqual: areEqual)
+            .HoldLazyCellInternal(transaction: transaction, initialValue: initA);
     }
 }

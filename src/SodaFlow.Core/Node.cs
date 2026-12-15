@@ -125,15 +125,15 @@ internal abstract class Node
     ///     its inputs at the end of the transaction. This also applies to a node
     ///     that does not send, such as a filter that drops the value.
     /// </summary>
-    internal void InputFiring(TransactionInternal trans)
+    internal void InputFiring(TransactionInternal transaction)
     {
         if (this.UnlinksOnDemand && !this.HasListeners)
         {
-            this.FiredWithNoListener(trans);
+            this.FiredWithNoListener(transaction);
         }
     }
 
-    private protected virtual void FiredWithNoListener(TransactionInternal trans)
+    private protected virtual void FiredWithNoListener(TransactionInternal transaction)
     {
     }
 
@@ -145,7 +145,7 @@ internal abstract class Node
         return index;
     }
 
-    protected static void EnsureBiggerThan(TransactionInternal trans, Node node, int limit)
+    protected static void EnsureBiggerThan(TransactionInternal transaction, Node node, int limit)
     {
         if (node.Rank > limit)
         {
@@ -157,7 +157,7 @@ internal abstract class Node
 
         if (node.Entries is { Count: > 0 })
         {
-            trans.AddRerankNode(node);
+            transaction.AddRerankNode(node);
         }
 
         // A node with no listeners has no descendants, and the walk visits nothing. The target
@@ -175,7 +175,7 @@ internal abstract class Node
         {
             try
             {
-                EnsureDescendantsBiggerThan(trans: trans, originalNode: node);
+                EnsureDescendantsBiggerThan(transaction: transaction, originalNode: node);
             }
             catch
             {
@@ -192,7 +192,7 @@ internal abstract class Node
     // with a stack overflow, and no code can catch that. This walk visits the nodes in the sequence
     // that the recursion used, and it reads the rank of the parent at the same point. Thus, each node
     // gets the same rank, and a cycle causes the same exception.
-    private static void EnsureDescendantsBiggerThan(TransactionInternal trans, Node originalNode)
+    private static void EnsureDescendantsBiggerThan(TransactionInternal transaction, Node originalNode)
     {
         Frame root = new(node: originalNode, targets: originalNode.GetListenerTargetsUnsafe().GetEnumerator());
         Frame[] frames = walkFrames;
@@ -241,7 +241,7 @@ internal abstract class Node
 
                 if (node.Entries is { Count: > 0 })
                 {
-                    trans.AddRerankNode(node);
+                    transaction.AddRerankNode(node);
                 }
 
                 if (depth == frames.Length)
@@ -366,17 +366,17 @@ internal class Node<T> : Node
     /// <summary>
     ///     Links an action and a target node to this node.
     /// </summary>
-    /// <param name="trans">The current transaction.</param>
+    /// <param name="transaction">The current transaction.</param>
     /// <param name="action">The action to link to this node.</param>
     /// <param name="target">The target node to link to this node.</param>
     /// <returns>
     ///     A tuple. It tells you if the node rank changed, and it contains the
     ///     <see cref="Target" /> object for this link.
     /// </returns>
-    internal Target Link(TransactionInternal trans, object action, Node target)
+    internal Target Link(TransactionInternal transaction, object action, Node target)
     {
-        Target t = new(action: action, source: this, node: target, isActivated: trans.ActivatedTargets);
-        this.AddLink(trans: trans, t: t);
+        Target t = new(action: action, source: this, node: target, isActivated: transaction.ActivatedTargets);
+        this.AddLink(transaction: transaction, t: t);
 
         return t;
     }
@@ -385,19 +385,19 @@ internal class Node<T> : Node
     ///     Adds a link that a demand node removed back to this node. The link keeps
     ///     its target object, thus a link again allocates nothing.
     /// </summary>
-    /// <param name="trans">The current transaction.</param>
+    /// <param name="transaction">The current transaction.</param>
     /// <param name="t">The link that <see cref="Target.Unlisten" /> stopped.</param>
-    internal void Relink(TransactionInternal trans, Target t)
+    internal void Relink(TransactionInternal transaction, Target t)
     {
-        t.Restart(trans.ActivatedTargets);
-        this.AddLink(trans: trans, t: t);
+        t.Restart(transaction.ActivatedTargets);
+        this.AddLink(transaction: transaction, t: t);
     }
 
-    private void AddLink(TransactionInternal trans, Target t)
+    private void AddLink(TransactionInternal transaction, Target t)
     {
-        if (!trans.ActivatedTargets)
+        if (!transaction.ActivatedTargets)
         {
-            trans.AddTargetToActivate(t);
+            transaction.AddTargetToActivate(t);
         }
 
         bool first;
@@ -431,7 +431,7 @@ internal class Node<T> : Node
         {
             try
             {
-                this.FirstListenerLinked(trans);
+                this.FirstListenerLinked(transaction);
             }
             catch
             {
@@ -452,7 +452,7 @@ internal class Node<T> : Node
         // transaction open.
         try
         {
-            EnsureBiggerThan(trans: trans, node: t.Node, limit: this.Rank);
+            EnsureBiggerThan(transaction: transaction, node: t.Node, limit: this.Rank);
         }
         catch
         {
@@ -501,7 +501,7 @@ internal class Node<T> : Node
     ///     A link to this node that had no listener. Only a demand node does
     ///     something here. See <see cref="DemandStreamNode{T}" />.
     /// </summary>
-    private protected virtual void FirstListenerLinked(TransactionInternal trans)
+    private protected virtual void FirstListenerLinked(TransactionInternal transaction)
     {
     }
 
@@ -692,11 +692,11 @@ internal class StreamNode<T> : Node<T>, StreamListenerManager.IEntry
     ///     The stream of this node sends a value. A demand node with no listener
     ///     unlinks from its inputs at the end of the transaction.
     /// </summary>
-    internal void Sending(TransactionInternal trans)
+    internal void Sending(TransactionInternal transaction)
     {
         if (!this.HasListeners)
         {
-            this.FiredWithNoListener(trans);
+            this.FiredWithNoListener(transaction);
         }
     }
 

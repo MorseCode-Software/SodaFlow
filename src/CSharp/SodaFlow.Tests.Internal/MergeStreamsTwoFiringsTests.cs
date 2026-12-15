@@ -65,19 +65,19 @@ public sealed class MergeStreamsTwoFiringsTests
     // between them. The second transaction fires the second stream two times alone.
     private static void FireTwoTimes(Stream<string> s, Stream<string> t)
     {
-        TransactionInternal.Apply((trans, _) =>
+        TransactionInternal.Apply((transaction, _) =>
         {
-            s.Send(trans: trans, a: "s1");
-            t.Send(trans: trans, a: "t1");
-            s.Send(trans: trans, a: "s2");
+            s.Send(transaction: transaction, a: "s1");
+            t.Send(transaction: transaction, a: "t1");
+            s.Send(transaction: transaction, a: "s2");
 
             return UnitInternal.Value;
         });
 
-        TransactionInternal.Apply((trans, _) =>
+        TransactionInternal.Apply((transaction, _) =>
         {
-            s.Send(trans: trans, a: "s3");
-            s.Send(trans: trans, a: "s4");
+            s.Send(transaction: transaction, a: "s3");
+            s.Send(transaction: transaction, a: "s4");
 
             return UnitInternal.Value;
         });

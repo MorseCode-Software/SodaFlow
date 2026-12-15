@@ -20,13 +20,13 @@ public sealed class LastPhaseTests
     {
         List<string> order = [];
 
-        TransactionInternal.Apply((trans, _) =>
+        TransactionInternal.Apply((transaction, _) =>
         {
-            trans.AfterLast(commit: () => order.Add("after"), discard: static () => { });
-            trans.Last(() => order.Add("last 1"));
+            transaction.AfterLast(commit: () => order.Add("after"), discard: static () => { });
+            transaction.Last(() => order.Add("last 1"));
             // A last action that adds a last action. The added one runs in the same drain, and the
             // after-last action runs after it.
-            trans.Last(() => trans.Last(() => order.Add("last 2")));
+            transaction.Last(() => transaction.Last(() => order.Add("last 2")));
             return UnitInternal.Value;
         });
 
@@ -42,11 +42,11 @@ public sealed class LastPhaseTests
         bool failedWhenTheAfterLastDiscardRan = false;
 
         await Assert.That(() =>
-                TransactionInternal.Apply<UnitInternal>((trans, _) =>
+                TransactionInternal.Apply<UnitInternal>((transaction, _) =>
                 {
-                    TransactionOutcome outcome = trans.Outcome;
+                    TransactionOutcome outcome = transaction.Outcome;
 
-                    trans.AfterLast(
+                    transaction.AfterLast(
                         commit: static () => { },
                         discard: () =>
                         {
@@ -56,9 +56,9 @@ public sealed class LastPhaseTests
 
                     // The throw comes first in the queue. A last action that ran before the throw
                     // has committed, and no discard runs for it.
-                    trans.Last(static () => throw new InvalidOperationException("abort"));
+                    transaction.Last(static () => throw new InvalidOperationException("abort"));
 
-                    trans.Last(
+                    transaction.Last(
                         commit: static () => { },
                         discard: () =>
                         {
@@ -82,11 +82,11 @@ public sealed class LastPhaseTests
         bool committedInTheAfterLastAction = false;
 
         TransactionOutcome outcome =
-            TransactionInternal.Apply((trans, _) =>
+            TransactionInternal.Apply((transaction, _) =>
             {
-                TransactionOutcome o = trans.Outcome;
-                trans.AfterLast(commit: () => committedInTheAfterLastAction = o.Committed, discard: static () => { });
-                trans.Last(() => knownInTheLastAction = o.Known);
+                TransactionOutcome o = transaction.Outcome;
+                transaction.AfterLast(commit: () => committedInTheAfterLastAction = o.Committed, discard: static () => { });
+                transaction.Last(() => knownInTheLastAction = o.Known);
                 return o;
             });
 
@@ -103,10 +103,10 @@ public sealed class LastPhaseTests
 
         // The last action queues work, which the check after the after-last actions refuses.
         await Assert.That(() =>
-                TransactionInternal.Apply<UnitInternal>((trans, _) =>
+                TransactionInternal.Apply<UnitInternal>((transaction, _) =>
                 {
-                    outcome = trans.Outcome;
-                    trans.Last(() => trans.Prioritized(node: new Node<int>(), action: static _ => { }));
+                    outcome = transaction.Outcome;
+                    transaction.Last(() => transaction.Prioritized(node: new Node<int>(), action: static _ => { }));
                     return UnitInternal.Value;
                 }))
             .Throws<InvalidOperationException>();
@@ -121,9 +121,9 @@ public sealed class LastPhaseTests
         bool ran = false;
 
         await Assert.That(() =>
-                TransactionInternal.Apply<UnitInternal>((trans, _) =>
+                TransactionInternal.Apply<UnitInternal>((transaction, _) =>
                 {
-                    trans.Last(() => trans.Prioritized(node: new Node<int>(), action: _ => ran = true));
+                    transaction.Last(() => transaction.Prioritized(node: new Node<int>(), action: _ => ran = true));
                     return UnitInternal.Value;
                 }))
             .Throws<InvalidOperationException>();
@@ -143,9 +143,9 @@ public sealed class LastPhaseTests
         bool ran = false;
 
         await Assert.That(() =>
-                TransactionInternal.Apply<UnitInternal>((trans, _) =>
+                TransactionInternal.Apply<UnitInternal>((transaction, _) =>
                 {
-                    trans.Last(() => trans.Send(new FlagEntry(() => ran = true)));
+                    transaction.Last(() => transaction.Send(new FlagEntry(() => ran = true)));
                     return UnitInternal.Value;
                 }))
             .Throws<InvalidOperationException>();
@@ -159,9 +159,9 @@ public sealed class LastPhaseTests
         bool ran = false;
 
         await Assert.That(() =>
-                TransactionInternal.Apply<UnitInternal>((trans, _) =>
+                TransactionInternal.Apply<UnitInternal>((transaction, _) =>
                 {
-                    trans.Last(() => trans.Sample(() => ran = true));
+                    transaction.Last(() => transaction.Sample(() => ran = true));
                     return UnitInternal.Value;
                 }))
             .Throws<InvalidOperationException>();
@@ -177,12 +177,12 @@ public sealed class LastPhaseTests
         int lastRuns = 0;
         bool posted = false;
 
-        TransactionInternal.Apply((trans, _) =>
+        TransactionInternal.Apply((transaction, _) =>
         {
-            trans.Last(() =>
+            transaction.Last(() =>
             {
                 lastRuns++;
-                trans.Last(() => lastRuns++);
+                transaction.Last(() => lastRuns++);
                 TransactionInternal.PostImpl(() => posted = true);
             });
 
@@ -202,10 +202,10 @@ public sealed class LastPhaseTests
     {
         int runs = 0;
 
-        TransactionInternal.Apply((trans, _) =>
+        TransactionInternal.Apply((transaction, _) =>
         {
-            trans.Last(static () => { });
-            trans.AfterLast(commit: () => trans.Last(() => runs++), discard: static () => { });
+            transaction.Last(static () => { });
+            transaction.AfterLast(commit: () => transaction.Last(() => runs++), discard: static () => { });
 
             return UnitInternal.Value;
         });
@@ -213,9 +213,9 @@ public sealed class LastPhaseTests
         await Assert.That(runs).IsEqualTo(1);
 
         // This transaction takes the last queue that the transaction above gave back.
-        TransactionInternal.Apply(static (trans, _) =>
+        TransactionInternal.Apply(static (transaction, _) =>
         {
-            trans.Last(static () => { });
+            transaction.Last(static () => { });
 
             return UnitInternal.Value;
         });
@@ -232,10 +232,10 @@ public sealed class LastPhaseTests
         int commits = 0;
         int discards = 0;
 
-        TransactionInternal.Apply((trans, _) =>
+        TransactionInternal.Apply((transaction, _) =>
         {
-            trans.AfterLast(
-                commit: () => trans.Last(commit: () => commits++, discard: () => discards++),
+            transaction.AfterLast(
+                commit: () => transaction.Last(commit: () => commits++, discard: () => discards++),
                 discard: static () => { });
 
             return UnitInternal.Value;
@@ -253,19 +253,19 @@ public sealed class LastPhaseTests
     {
         List<string> order = [];
 
-        TransactionInternal.Apply((trans, _) =>
+        TransactionInternal.Apply((transaction, _) =>
         {
             Step(1);
 
             return UnitInternal.Value;
 
             void Step(int i) =>
-                trans.AfterLast(
+                transaction.AfterLast(
                     commit: () =>
                     {
                         order.Add($"after {i}");
 
-                        trans.Last(() =>
+                        transaction.Last(() =>
                         {
                             order.Add($"last {i}");
 
@@ -294,13 +294,13 @@ public sealed class LastPhaseTests
         int discards = 0;
 
         await Assert.That(() =>
-                TransactionInternal.Apply<UnitInternal>((trans, _) =>
+                TransactionInternal.Apply<UnitInternal>((transaction, _) =>
                 {
-                    trans.AfterLast(
-                        commit: () => trans.Last(commit: () => commits++, discard: () => discards++),
+                    transaction.AfterLast(
+                        commit: () => transaction.Last(commit: () => commits++, discard: () => discards++),
                         discard: static () => { });
 
-                    trans.AfterLast(
+                    transaction.AfterLast(
                         commit: static () => throw new InvalidOperationException("abort"),
                         discard: static () => { });
 
@@ -328,19 +328,19 @@ public sealed class LastPhaseTests
         bool posted = false;
 
         await Assert.That(() =>
-                TransactionInternal.Apply<UnitInternal>((trans, _) =>
+                TransactionInternal.Apply<UnitInternal>((transaction, _) =>
                 {
-                    outcome = trans.Outcome;
+                    outcome = transaction.Outcome;
                     cell.Send(1);
                     TransactionInternal.PostImpl(action: () => posted = true, onFailure: _ => seen.Add("release"));
 
-                    trans.AfterLast(
+                    transaction.AfterLast(
                         commit: () =>
                         {
-                            trans.Last(
+                            transaction.Last(
                                 commit: () =>
                                 {
-                                    trans.AfterLast(
+                                    transaction.AfterLast(
                                         commit: () => seen.Add("queued after-last commit"),
                                         discard: () => seen.Add("queued after-last discard"));
 
@@ -348,7 +348,7 @@ public sealed class LastPhaseTests
                                 },
                                 discard: () => seen.Add("throwing last discard"));
 
-                            trans.Last(
+                            transaction.Last(
                                 commit: () => seen.Add("second late last commit"),
                                 discard: () => seen.Add("second late last discard"));
                         },
@@ -376,7 +376,7 @@ public sealed class LastPhaseTests
     {
         private readonly Action action = action;
 
-        internal override void Run(TransactionInternal trans) => this.action();
+        internal override void Run(TransactionInternal transaction) => this.action();
     }
 
     // A last action that throws fails the transaction. The clear of the firings is the last action
@@ -388,9 +388,9 @@ public sealed class LastPhaseTests
         StreamSink<int> s = Stream.CreateSink<int>();
 
         await Assert.That(() =>
-                TransactionInternal.Apply<UnitInternal>((trans, _) =>
+                TransactionInternal.Apply<UnitInternal>((transaction, _) =>
                 {
-                    trans.Last(static () => throw new InvalidOperationException("abort"));
+                    transaction.Last(static () => throw new InvalidOperationException("abort"));
                     s.Send(1);
                     return UnitInternal.Value;
                 }))

@@ -25,10 +25,10 @@ public class LoopedBehavior<T> : Behavior<T>
         : base(stream: streamLoop, initialValue: default!) =>
         this.streamLoop = streamLoop;
 
-    internal void Loop(TransactionInternal trans, Behavior<T> b)
+    internal void Loop(TransactionInternal transaction, Behavior<T> b)
     {
-        this.streamLoop.Loop(trans: trans, stream: b.Updates());
-        this.SetLazyInitialValue(b.SampleLazy(trans));
+        this.streamLoop.Loop(transaction: transaction, stream: b.Updates());
+        this.SetLazyInitialValue(b.SampleLazy(transaction));
     }
 
     internal override T SampleNoTransaction() =>

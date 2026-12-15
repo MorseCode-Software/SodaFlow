@@ -99,16 +99,16 @@ public readonly struct BehaviorLooper<T>
     {
         ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
 
-        return TransactionInternal.Apply(code: static (trans, _, f) => WithCaptures(trans: trans, f: f), state: f);
+        return TransactionInternal.Apply(code: static (transaction, _, f) => WithCaptures(transaction: transaction, f: f), state: f);
     }
 
     private static (Behavior<T> Behavior, TCaptures Captures) WithCaptures<TCaptures>(
-        TransactionInternal trans,
+        TransactionInternal transaction,
         [InstantHandle] Func<LoopedBehavior<T>, (Behavior<T> Behavior, TCaptures Captures)> f)
     {
         LoopedBehavior<T> loop = new();
         (Behavior<T> Behavior, TCaptures Captures) result = f(loop);
-        loop.Loop(trans: trans, b: result.Behavior);
+        loop.Loop(transaction: transaction, b: result.Behavior);
         return result;
     }
 

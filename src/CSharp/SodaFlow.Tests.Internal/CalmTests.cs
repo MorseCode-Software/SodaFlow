@@ -147,7 +147,7 @@ public sealed class CalmTests
     }
 
     // A transaction that fails must not keep the remembered value updated. Calm defers the
-    // commit to trans.Last, and the failing path drops that queue. Thus, a firing in a transaction
+    // commit to transaction.Last, and the failing path drops that queue. Thus, a firing in a transaction
     // that throws leaves no record. A commit at that point records it, and then incorrectly suppresses
     // the same value at the next firing.
     //

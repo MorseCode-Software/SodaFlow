@@ -21,10 +21,10 @@ public sealed class OnceTests
         List<int> @out = [];
         IListener l = s.Once().Listen(@out.Add);
 
-        TransactionInternal.Apply((trans, _) =>
+        TransactionInternal.Apply((transaction, _) =>
         {
-            s.Send(trans: trans, a: 1);
-            s.Send(trans: trans, a: 2);
+            s.Send(transaction: transaction, a: 1);
+            s.Send(transaction: transaction, a: 2);
             return UnitInternal.Value;
         });
 
@@ -43,10 +43,10 @@ public sealed class OnceTests
         List<int> @out = [];
 
         IListener l =
-            TransactionInternal.Apply((trans, _) =>
+            TransactionInternal.Apply((transaction, _) =>
             {
-                s.Send(trans: trans, a: 1);
-                s.Send(trans: trans, a: 2);
+                s.Send(transaction: transaction, a: 1);
+                s.Send(transaction: transaction, a: 2);
                 return s.Once().Listen(@out.Add);
             });
 

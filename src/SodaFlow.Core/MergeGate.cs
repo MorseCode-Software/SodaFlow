@@ -18,7 +18,7 @@ internal abstract class MergeGate<TEvent, TOut>(in Stream<TOut> @out) : OnceGate
 
     internal override Node Node => this.Out.Node;
 
-    internal abstract void Fire(TransactionInternal trans, int at, TEvent fired);
+    internal abstract void Fire(TransactionInternal transaction, int at, TEvent fired);
 }
 
 /// <summary>
@@ -32,7 +32,7 @@ internal sealed class FirstFiringGate<TEvent>(in Stream<TEvent> @out) : MergeGat
     private int position = int.MaxValue;
     private TEvent? value;
 
-    internal override void Fire(TransactionInternal trans, int at, TEvent fired)
+    internal override void Fire(TransactionInternal transaction, int at, TEvent fired)
     {
         if (at < this.position)
         {
@@ -40,15 +40,15 @@ internal sealed class FirstFiringGate<TEvent>(in Stream<TEvent> @out) : MergeGat
             this.value = fired;
         }
 
-        this.Arrived(trans);
+        this.Arrived(transaction);
     }
 
-    private protected override void Run(TransactionInternal trans)
+    private protected override void Run(TransactionInternal transaction)
     {
         // ReSharper disable once NullableWarningSuppressionIsUsed - Run comes only after Fire, which sets the value.
         TEvent fired = this.value!;
         this.Discard();
-        this.Out.Send(trans: trans, a: fired);
+        this.Out.Send(transaction: transaction, a: fired);
     }
 
     private protected override void Discard()
@@ -79,7 +79,7 @@ internal sealed class AllFiringsGate<TEvent>(in Stream<IReadOnlyCollection<TEven
     /// <summary>True while each firing came at a position not lower than the one before it.</summary>
     private bool inOrder = true;
 
-    internal override void Fire(TransactionInternal trans, int at, TEvent fired)
+    internal override void Fire(TransactionInternal transaction, int at, TEvent fired)
     {
         if (this.count == this.firings.Length)
         {
@@ -93,12 +93,12 @@ internal sealed class AllFiringsGate<TEvent>(in Stream<IReadOnlyCollection<TEven
 
         this.firings[this.count] = new Firing(position: at, order: this.count, value: fired);
         this.count++;
-        this.Arrived(trans);
+        this.Arrived(transaction);
     }
 
     // The sort is not stable. Thus, each firing holds the order in which it came, and the sort
     // compares that order where two positions are equal.
-    private protected override void Run(TransactionInternal trans)
+    private protected override void Run(TransactionInternal transaction)
     {
         if (!this.inOrder)
         {
@@ -113,7 +113,7 @@ internal sealed class AllFiringsGate<TEvent>(in Stream<IReadOnlyCollection<TEven
         }
 
         this.Discard();
-        this.Out.Send(trans: trans, a: new Firings(values));
+        this.Out.Send(transaction: transaction, a: new Firings(values));
     }
 
     // The clear removes each value from the array. Thus, the gate keeps no value of a transaction

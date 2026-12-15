@@ -71,9 +71,9 @@ internal sealed class RootCollection<TKey, TIdentity, TState>
 
     internal override int RoutedKeyCount => this.router?.KeyCount ?? 0;
 
-    private ItemChangeRouter<TKey, TIdentity, TState> Router(TransactionInternal trans) =>
+    private ItemChangeRouter<TKey, TIdentity, TState> Router(TransactionInternal transaction) =>
         this.router ??= new ItemChangeRouter<TKey, TIdentity, TState>(
-            trans: trans,
+            transaction: transaction,
             source: this.ItemChangesStream,
             comparer: this.KeyEqualityComparer);
 
@@ -120,9 +120,9 @@ internal sealed class RootCollection<TKey, TIdentity, TState>
         Cell<IEnumerable<Item<TIdentity, TState>>> initialItems,
         params Stream<CollectionEdit<TKey, TIdentity, TState>>[] editStreams) =>
         TransactionInternal.Apply(
-            code: static (trans, _, state) =>
+            code: static (transaction, _, state) =>
                 Create(
-                    trans: trans,
+                    transaction: transaction,
                     keySelector: state.KeySelector,
                     keyEqualityComparer: state.KeyEqualityComparer,
                     initialItems: state.InitialItems,
@@ -134,7 +134,7 @@ internal sealed class RootCollection<TKey, TIdentity, TState>
                 EditStreams: editStreams));
 
     private static ReactiveCollection<TKey, TIdentity, TState> Create(
-        TransactionInternal trans,
+        TransactionInternal transaction,
         Func<TIdentity, TKey> keySelector,
         IEqualityComparer<TKey> keyEqualityComparer,
         Behavior<IEnumerable<Item<TIdentity, TState>>> initialItems,
@@ -189,7 +189,7 @@ internal sealed class RootCollection<TKey, TIdentity, TState>
         (Cell<CollectionSnapshot<TKey, TIdentity, TState>> snapshotCell,
             Stream<ItemChange<TKey, TIdentity, TState>> itemChangesStream) =
             LoopedCell<CollectionSnapshot<TKey, TIdentity, TState>>.WithCapturesImpl(
-                trans: trans,
+                transaction: transaction,
                 state: (
                     KeyEqualityComparer: keyEqualityComparer,
                     KeySelector: keySelector,
@@ -255,16 +255,16 @@ internal sealed class RootCollection<TKey, TIdentity, TState>
     ///     surface never give each other an incorrect cell.
     /// </remarks>
     internal override Cell<TProjected> CreateIdentityCell<TProjected>(
-        TransactionInternal trans,
+        TransactionInternal transaction,
         TKey key,
         Func<TIdentity, TProjected> onPresent,
         Func<TProjected> onAbsent) =>
-        this.Router(trans)
-            .StreamFor(trans: trans, key: key, project: change =>
+        this.Router(transaction)
+            .StreamFor(transaction: transaction, key: key, project: change =>
                 change.ProjectIdentityChangeFor(key: key, onPresent: onPresent, onAbsent: onAbsent))
             .HoldLazyImpl(
                 this.SnapshotCell.SampleLazyMapped(
-                    trans: trans,
+                    transaction: transaction,
                     f: snapshot =>
                         snapshot.TryGetIdentity(key: key, identity: out TIdentity? identity)
                             ? onPresent(identity)
@@ -437,23 +437,23 @@ internal sealed class RootCollection<TKey, TIdentity, TState>
     ///     of the lazy seed.
     /// </remarks>
     internal override Cell<TProjected> CreateItemCell<TProjected>(
-        TransactionInternal trans,
+        TransactionInternal transaction,
         TKey key,
         Func<Item<TIdentity, TState>, TProjected> onPresent,
         Func<TProjected> onAbsent) =>
-        this.Router(trans)
-            .StreamFor(trans: trans, key: key, project: change =>
+        this.Router(transaction)
+            .StreamFor(transaction: transaction, key: key, project: change =>
                 change.ProjectItemChangeFor(key: key, onPresent: onPresent, onAbsent: onAbsent))
             .HoldLazyImpl(
                 this.SnapshotCell.SampleLazyMapped(
-                    trans: trans,
+                    transaction: transaction,
                     f: snapshot =>
                         snapshot.TryGetItem(key: key, item: out Item<TIdentity, TState>? item)
                             ? onPresent(item)
                             : onAbsent()));
 
     internal override Cell<TProjected> CreateStateCell<TProjected>(
-        TransactionInternal trans,
+        TransactionInternal transaction,
         TKey key,
         Func<TState, TProjected> onPresent,
         Func<TProjected> onAbsent) =>
@@ -470,12 +470,12 @@ internal sealed class RootCollection<TKey, TIdentity, TState>
         // The projection is in the action of the per-key stream and not in a map after it. Thus, the
         // optional type of a wrapper costs no more nodes. The action maps and filters together. A cell for each key
         // of a large collection showed that a second node was a quarter of the cost of a cell.
-        this.Router(trans)
-            .StreamFor(trans: trans, key: key, project: change =>
+        this.Router(transaction)
+            .StreamFor(transaction: transaction, key: key, project: change =>
                 change.ProjectChangeFor(key: key, onPresent: onPresent, onAbsent: onAbsent))
             .HoldLazyImpl(
                 this.SnapshotCell.SampleLazyMapped(
-                    trans: trans,
+                    transaction: transaction,
                     f: snapshot =>
                         snapshot.States.TryGetState(key: key, state: out TState? state)
                             ? onPresent(state)

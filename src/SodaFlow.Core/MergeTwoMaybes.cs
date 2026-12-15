@@ -52,7 +52,7 @@ internal sealed class MergeTwoMaybes<T1, T2, TResult> : OnceGate
     ///     output stream and gives that stream.
     /// </summary>
     internal static Stream<TResult> Create(
-        TransactionInternal trans,
+        TransactionInternal transaction,
         Stream<T1> first,
         Stream<T2> second,
         Func<MaybeInternal<T1>, MaybeInternal<T2>, TResult> f)
@@ -65,12 +65,12 @@ internal sealed class MergeTwoMaybes<T1, T2, TResult> : OnceGate
                 f: f);
 
         IListenerInternal l1 =
-            first.Listen(target: merge.Node, trans: trans, action: new Left(merge), suppressEarlierFirings: false);
+            first.Listen(target: merge.Node, transaction: transaction, action: new Left(merge), suppressEarlierFirings: false);
 
         IListenerInternal l2 =
             second.Listen(
                 target: merge.Node,
-                trans: trans,
+                transaction: transaction,
                 action: new Right(merge),
                 suppressEarlierFirings: false);
 
@@ -82,28 +82,28 @@ internal sealed class MergeTwoMaybes<T1, T2, TResult> : OnceGate
     {
         private readonly MergeTwoMaybes<T1, T2, TResult> merge = merge;
 
-        public override void Fire(TransactionInternal trans, T1 value) => this.merge.SetLeft(trans: trans, a: value);
+        public override void Fire(TransactionInternal transaction, T1 value) => this.merge.SetLeft(transaction: transaction, a: value);
     }
 
     private sealed class Right(in MergeTwoMaybes<T1, T2, TResult> merge) : StreamAction<T2>
     {
         private readonly MergeTwoMaybes<T1, T2, TResult> merge = merge;
 
-        public override void Fire(TransactionInternal trans, T2 value) => this.merge.SetRight(trans: trans, a: value);
+        public override void Fire(TransactionInternal transaction, T2 value) => this.merge.SetRight(transaction: transaction, a: value);
     }
 
-    private void SetLeft(TransactionInternal trans, T1 a)
+    private void SetLeft(TransactionInternal transaction, T1 a)
     {
-        this.left.Set(trans: trans, value: a);
-        this.Arrived(trans);
+        this.left.Set(transaction: transaction, value: a);
+        this.Arrived(transaction);
     }
 
-    private void SetRight(TransactionInternal trans, T2 a)
+    private void SetRight(TransactionInternal transaction, T2 a)
     {
-        this.right.Set(trans: trans, value: a);
-        this.Arrived(trans);
+        this.right.Set(transaction: transaction, value: a);
+        this.Arrived(transaction);
     }
 
-    private protected override void Run(TransactionInternal trans) =>
-        this.@out.Send(trans: trans, a: this.f(arg1: this.left.Take(trans), arg2: this.right.Take(trans)));
+    private protected override void Run(TransactionInternal transaction) =>
+        this.@out.Send(transaction: transaction, a: this.f(arg1: this.left.Take(transaction), arg2: this.right.Take(transaction)));
 }

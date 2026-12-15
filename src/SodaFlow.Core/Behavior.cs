@@ -9,8 +9,8 @@ internal static class BehaviorInternal
 
     internal static Behavior<T> ConstantLazyImpl<T>(LazySample<T> value) =>
         TransactionInternal.Apply(
-            code: static (trans, _, value) =>
-                StreamInternal.NeverImpl<T>().HoldLazyInternal(trans: trans, initialValue: value),
+            code: static (transaction, _, value) =>
+                StreamInternal.NeverImpl<T>().HoldLazyInternal(transaction: transaction, initialValue: value),
             state: value);
 
     internal static BehaviorSink<T> CreateSinkImpl<T>(T initialValue) => new(initialValue);
@@ -71,23 +71,23 @@ public class Behavior<T> : ISampleSource<T>, ILastAction, IStreamAction<T>, ISam
         // SodaFlow gives this a value before Listen, because Listen can send the firings that
         // this transaction made in this transaction. Thus, the action below can run before the constructor
         // returns.
-        TransactionInternal.Apply(code: static (trans1, _, behavior) => behavior.ListenToStream(trans1), state: this);
+        TransactionInternal.Apply(code: static (transaction1, _, behavior) => behavior.ListenToStream(transaction1), state: this);
     }
 
     // The sample phase of this transaction forces the initial value, and so does a read that
     // comes first.
-    internal Behavior(TransactionInternal trans, Stream<T> stream, LazySample<T> lazyInitialValue)
+    internal Behavior(TransactionInternal transaction, Stream<T> stream, LazySample<T> lazyInitialValue)
         // ReSharper disable once NullableWarningSuppressionIsUsed - EnsureValueIsCreated replaces the value before a read.
         : this(stream: stream, initialValue: default!)
     {
         this.lazyInitialValue = lazyInitialValue;
 
-        trans.Sample(this);
+        transaction.Sample(this);
     }
 
     // A derived behavior. As for a lazy hold, the sample phase of this transaction forces the
     // initial value, and so does a read that comes first.
-    internal Behavior(TransactionInternal trans, IDerivation<T> derivation)
+    internal Behavior(TransactionInternal transaction, IDerivation<T> derivation)
     {
         // ReSharper disable once NullableWarningSuppressionIsUsed - EnsureValueIsCreated replaces the value before a read.
         this.valueProperty = default!;
@@ -96,35 +96,35 @@ public class Behavior<T> : ISampleSource<T>, ILastAction, IStreamAction<T>, ISam
         this.derivation = derivation;
         derivation.Bind(this);
 
-        trans.Sample(this);
+        transaction.Sample(this);
     }
 
     // The behavior is the action of its link. The node holds it through the weak reference of
     // the target. Thus, nothing here keeps the link, and the behavior lives while its owner
     // holds it. Before, a listener object held a delegate to a method here.
     // The unit is for Apply, which gives a result, as RunVoid does.
-    private UnitInternal ListenToStream(TransactionInternal trans1)
+    private UnitInternal ListenToStream(TransactionInternal transaction1)
     {
         // ReSharper disable once NullableWarningSuppressionIsUsed - The constructor sets the stream before this call.
-        this.stream!.Listen(target: Node<T>.Null, trans: trans1, action: this, suppressEarlierFirings: false);
+        this.stream!.Listen(target: Node<T>.Null, transaction: transaction1, action: this, suppressEarlierFirings: false);
 
         return UnitInternal.Value;
     }
 
-    void IStreamAction<T>.Fire(TransactionInternal trans, T value) => this.OnFiring(trans2: trans, a: value);
+    void IStreamAction<T>.Fire(TransactionInternal transaction, T value) => this.OnFiring(transaction2: transaction, a: value);
 
-    private void OnFiring(TransactionInternal trans2, T a)
+    private void OnFiring(TransactionInternal transaction2, T a)
     {
         // This does not use MatchNone or MatchSome, because they take callbacks. This code runs
         // on each firing of each cell, thus the necessary closures were a large part of the cost
         // of one Send.
         if (!this.valueUpdate.HasValue())
         {
-            trans2.Last(this);
+            transaction2.Last(this);
         }
 
         this.valueUpdate = MaybeInternal.Some(a);
-        this.pendingVersion = trans2.Id;
+        this.pendingVersion = transaction2.Id;
     }
 
     // A derived behavior gives the set of its derivation, and does not make its stream for that.
@@ -134,8 +134,8 @@ public class Behavior<T> : ISampleSource<T>, ILastAction, IStreamAction<T>, ISam
     // The update of a derived behavior arrives on the null rank, after all the ranked entries. The
     // firing of a held stream arrived there through the link of the hold. Thus, a lift or a
     // snapshot that reads this behavior in the drain reads the value from before the transaction.
-    internal void QueueUpdate(TransactionInternal trans, T value) =>
-        trans.Prioritized(new UpdateEntry(behavior: this, value: value));
+    internal void QueueUpdate(TransactionInternal transaction, T value) =>
+        transaction.Prioritized(new UpdateEntry(behavior: this, value: value));
 
     /// <summary>
     ///     Gets or sets the value this behavior reports when sampled not in a
@@ -186,9 +186,9 @@ public class Behavior<T> : ISampleSource<T>, ILastAction, IStreamAction<T>, ISam
 
     // The behavior is its own last action, thus a hold allocates no delegate for the commit of
     // its update. A derived behavior with a lazy initial value adds its own work to each.
-    void ILastAction.Commit(TransactionInternal trans) => this.CommitLast();
+    void ILastAction.Commit(TransactionInternal transaction) => this.CommitLast();
 
-    void ILastAction.Discard(TransactionInternal trans) => this.DiscardLast();
+    void ILastAction.Discard(TransactionInternal transaction) => this.DiscardLast();
 
     // The commit also releases the lazy initial value, which the behavior does not need after a
     // value. A transaction that forced the sample and also updated the behavior queued it two
@@ -334,8 +334,8 @@ public class Behavior<T> : ISampleSource<T>, ILastAction, IStreamAction<T>, ISam
     // The function of a derivation runs in a callback, as it does when it forces the initial value.
     private T PullDerived(IDerivation<T> derivation, bool pending)
     {
-        TransactionInternal trans = TransactionInternal.CurrentTransaction();
-        trans.InCallback++;
+        TransactionInternal transaction = TransactionInternal.CurrentTransaction();
+        transaction.InCallback++;
 
         try
         {
@@ -343,7 +343,7 @@ public class Behavior<T> : ISampleSource<T>, ILastAction, IStreamAction<T>, ISam
         }
         finally
         {
-            trans.InCallback--;
+            transaction.InCallback--;
         }
     }
 
@@ -353,9 +353,9 @@ public class Behavior<T> : ISampleSource<T>, ILastAction, IStreamAction<T>, ISam
         TransactionInternal.Apply(code: static (_, _, behavior) => behavior.SampleNoTransaction(), state: this);
 
     internal LazySample<T> SampleLazyImpl() =>
-        TransactionInternal.Apply(code: static (trans, _, behavior) => behavior.SampleLazy(trans), state: this);
+        TransactionInternal.Apply(code: static (transaction, _, behavior) => behavior.SampleLazy(transaction), state: this);
 
-    internal LazySample<T> SampleLazy(TransactionInternal trans)
+    internal LazySample<T> SampleLazy(TransactionInternal transaction)
     {
         LazySample<T> s = new(source: this);
 
@@ -363,23 +363,23 @@ public class Behavior<T> : ISampleSource<T>, ILastAction, IStreamAction<T>, ISam
         // update, when this behavior got one, is the value at the end of the transaction. A
         // transaction that fails discards that update, and the capture goes with it. The sample
         // reads for itself, thus this allocates no closure.
-        trans.Sample(s);
+        transaction.Sample(s);
 
         return s;
     }
 
     internal LazySample<TResult> SampleLazyMappedImpl<TResult>(Func<T, TResult> f) =>
         TransactionInternal.Apply(
-            code: static (trans, _, state) => state.Self.SampleLazyMapped(trans: trans, f: state.F),
+            code: static (transaction, _, state) => state.Self.SampleLazyMapped(transaction: transaction, f: state.F),
             state: (Self: this, F: f));
 
     // A sample of this behavior through f: one sample and one small object. Before, this was
     // a sample and a map on it: two samples, each with its own closure and delegate. The function
     // runs in the sample phase, one time for each value, as it did through the map.
-    internal LazySample<TResult> SampleLazyMapped<TResult>(TransactionInternal trans, Func<T, TResult> f)
+    internal LazySample<TResult> SampleLazyMapped<TResult>(TransactionInternal transaction, Func<T, TResult> f)
     {
         LazySample<TResult> s = new(source: new MappedSampleSource<T, TResult>(behavior: this, f: f));
-        trans.Sample(s);
+        transaction.Sample(s);
         return s;
     }
 
@@ -442,22 +442,22 @@ public class Behavior<T> : ISampleSource<T>, ILastAction, IStreamAction<T>, ISam
         LazySample<T>? sample = this.lazyInitialValue;
 
         // Each caller runs in a transaction: the sample phase, or a read through SampleImpl.
-        TransactionInternal trans = TransactionInternal.CurrentTransaction();
-        this.forcedVersion = trans.Id;
+        TransactionInternal transaction = TransactionInternal.CurrentTransaction();
+        this.forcedVersion = transaction.Id;
 
         // A transaction must not change the internal parts of SodaFlow.
-        trans.InCallback++;
+        transaction.InCallback++;
 
         try
         {
-            this.ValueProperty = sample != null ? sample.Force(trans) : this.ForceDerivedInitialValue();
+            this.ValueProperty = sample != null ? sample.Force(transaction) : this.ForceDerivedInitialValue();
         }
         finally
         {
-            trans.InCallback--;
+            transaction.InCallback--;
         }
 
-        trans.Last(this);
+        transaction.Last(this);
     }
 
     private T ForceDerivedInitialValue()
@@ -480,7 +480,7 @@ public class Behavior<T> : ISampleSource<T>, ILastAction, IStreamAction<T>, ISam
         }
     }
 
-    void ISampleAction.Sample(TransactionInternal trans) => this.EnsureValueIsCreated();
+    void ISampleAction.Sample(TransactionInternal transaction) => this.EnsureValueIsCreated();
 
     // A constant makes its never stream here, at the first ask. SodaFlow creates it in the
     // transaction. Thus, the test and the set are safe while they hold no lock of their own.
@@ -489,10 +489,10 @@ public class Behavior<T> : ISampleSource<T>, ILastAction, IStreamAction<T>, ISam
     internal Stream<T> Updates() =>
         this.stream
         ?? TransactionInternal.Apply(
-            code: static (trans, _, behavior) =>
+            code: static (transaction, _, behavior) =>
                 // ReSharper disable once NonAtomicCompoundOperator - This is fine since the stream field is only
                 // set within a Transaction.
-                behavior.stream ??= behavior.derivation?.CreateUpdates(trans) ?? new Stream<T>(),
+                behavior.stream ??= behavior.derivation?.CreateUpdates(transaction) ?? new Stream<T>(),
             state: this);
 
     /// <summary>
@@ -506,17 +506,17 @@ public class Behavior<T> : ISampleSource<T>, ILastAction, IStreamAction<T>, ISam
     ///     handler allocated a delegate for the send in each transaction that
     ///     fired.
     /// </remarks>
-    internal Stream<T> Value(TransactionInternal trans1)
+    internal Stream<T> Value(TransactionInternal transaction1)
     {
         // A demand node. Without it, the link from the updates stays after the last listener of this
         // stream goes, until a sweep. Then a derived behavior never unlinks.
         Stream<T> @out = new(keepListenersAlive: this.Updates().KeepListenersAlive, node: new DemandStreamNode<T>());
-        return @out.UnsafeAttachListener(new ValueStream(trans: trans1, source: this, @out: @out));
+        return @out.UnsafeAttachListener(new ValueStream(transaction: transaction1, source: this, @out: @out));
     }
 
     internal Behavior<TResult> MapImpl<TResult>(Func<T, TResult> f) =>
         TransactionInternal.Apply(
-            code: static (trans, _, state) => state.Self.Map(trans: trans, f: state.F),
+            code: static (transaction, _, state) => state.Self.Map(transaction: transaction, f: state.F),
             state: (Self: this, F: f));
 
     // IBehavior<TBase> lets a caller give this behavior only if TBase is a base type of T.
@@ -524,8 +524,8 @@ public class Behavior<T> : ISampleSource<T>, ILastAction, IStreamAction<T>, ISam
     Behavior<TBase> IBehavior<T>.WidenBehavior<TBase>() =>
         this as Behavior<TBase> ?? this.MapImpl(WidenInternal.As<T, TBase>);
 
-    private Behavior<TResult> Map<TResult>(TransactionInternal trans, Func<T, TResult> f) =>
-        new(trans: trans, derivation: MapDerivation<T, TResult>.Create(trans: trans, source: this, f: f));
+    private Behavior<TResult> Map<TResult>(TransactionInternal transaction, Func<T, TResult> f) =>
+        new(transaction: transaction, derivation: MapDerivation<T, TResult>.Create(transaction: transaction, source: this, f: f));
 
     // Lift no longer uses Apply. One call to ApplyImpl for each additional input made each
     // input pay for a Value(), which is a spark stream, a snapshot, a merge, and a coalesce
@@ -546,26 +546,26 @@ public class Behavior<T> : ISampleSource<T>, ILastAction, IStreamAction<T>, ISam
 
     internal Behavior<TResult> LiftImpl<T2, TResult>(Behavior<T2> b2, Func<T, T2, TResult> f) =>
         TransactionInternal.Apply(
-            code: static (trans, _, state) => state.Self.Lift(trans: trans, b2: state.B2, f: state.F),
+            code: static (transaction, _, state) => state.Self.Lift(transaction: transaction, b2: state.B2, f: state.F),
             state: (Self: this, B2: b2, F: f));
 
-    private Behavior<TResult> Lift<T2, TResult>(TransactionInternal trans, Behavior<T2> b2, Func<T, T2, TResult> f) =>
-        LiftOutput<T, T2, TResult>.Create(trans: trans, b1: this, b2: b2, f: f).Hold(trans);
+    private Behavior<TResult> Lift<T2, TResult>(TransactionInternal transaction, Behavior<T2> b2, Func<T, T2, TResult> f) =>
+        LiftOutput<T, T2, TResult>.Create(transaction: transaction, b1: this, b2: b2, f: f).Hold(transaction);
 
     internal Behavior<TResult> LiftImpl<T2, T3, TResult>(
         Behavior<T2> b2,
         Behavior<T3> b3,
         Func<T, T2, T3, TResult> f) =>
         TransactionInternal.Apply(
-            code: static (trans, _, state) => state.Self.Lift(trans: trans, b2: state.B2, b3: state.B3, f: state.F),
+            code: static (transaction, _, state) => state.Self.Lift(transaction: transaction, b2: state.B2, b3: state.B3, f: state.F),
             state: (Self: this, B2: b2, B3: b3, F: f));
 
     private Behavior<TResult> Lift<T2, T3, TResult>(
-        TransactionInternal trans,
+        TransactionInternal transaction,
         Behavior<T2> b2,
         Behavior<T3> b3,
         Func<T, T2, T3, TResult> f) =>
-        LiftOutput<T, T2, T3, TResult>.Create(trans: trans, b1: this, b2: b2, b3: b3, f: f).Hold(trans);
+        LiftOutput<T, T2, T3, TResult>.Create(transaction: transaction, b1: this, b2: b2, b3: b3, f: f).Hold(transaction);
 
     internal Behavior<TResult> LiftImpl<T2, T3, T4, TResult>(
         Behavior<T2> b2,
@@ -573,17 +573,17 @@ public class Behavior<T> : ISampleSource<T>, ILastAction, IStreamAction<T>, ISam
         Behavior<T4> b4,
         Func<T, T2, T3, T4, TResult> f) =>
         TransactionInternal.Apply(
-            code: static (trans, _, state) =>
-                state.Self.Lift(trans: trans, b2: state.B2, b3: state.B3, b4: state.B4, f: state.F),
+            code: static (transaction, _, state) =>
+                state.Self.Lift(transaction: transaction, b2: state.B2, b3: state.B3, b4: state.B4, f: state.F),
             state: (Self: this, B2: b2, B3: b3, B4: b4, F: f));
 
     private Behavior<TResult> Lift<T2, T3, T4, TResult>(
-        TransactionInternal trans,
+        TransactionInternal transaction,
         Behavior<T2> b2,
         Behavior<T3> b3,
         Behavior<T4> b4,
         Func<T, T2, T3, T4, TResult> f) =>
-        LiftOutput<T, T2, T3, T4, TResult>.Create(trans: trans, b1: this, b2: b2, b3: b3, b4: b4, f: f).Hold(trans);
+        LiftOutput<T, T2, T3, T4, TResult>.Create(transaction: transaction, b1: this, b2: b2, b3: b3, b4: b4, f: f).Hold(transaction);
 
     internal Behavior<TResult> LiftImpl<T2, T3, T4, T5, TResult>(
         Behavior<T2> b2,
@@ -592,18 +592,18 @@ public class Behavior<T> : ISampleSource<T>, ILastAction, IStreamAction<T>, ISam
         Behavior<T5> b5,
         Func<T, T2, T3, T4, T5, TResult> f) =>
         TransactionInternal.Apply(
-            code: static (trans, _, state) =>
-                state.Self.Lift(trans: trans, b2: state.B2, b3: state.B3, b4: state.B4, b5: state.B5, f: state.F),
+            code: static (transaction, _, state) =>
+                state.Self.Lift(transaction: transaction, b2: state.B2, b3: state.B3, b4: state.B4, b5: state.B5, f: state.F),
             state: (Self: this, B2: b2, B3: b3, B4: b4, B5: b5, F: f));
 
     private Behavior<TResult> Lift<T2, T3, T4, T5, TResult>(
-        TransactionInternal trans,
+        TransactionInternal transaction,
         Behavior<T2> b2,
         Behavior<T3> b3,
         Behavior<T4> b4,
         Behavior<T5> b5,
         Func<T, T2, T3, T4, T5, TResult> f) =>
-        LiftOutput<T, T2, T3, T4, T5, TResult>.Create(trans: trans, b1: this, b2: b2, b3: b3, b4: b4, b5: b5, f: f).Hold(trans);
+        LiftOutput<T, T2, T3, T4, T5, TResult>.Create(transaction: transaction, b1: this, b2: b2, b3: b3, b4: b4, b5: b5, f: f).Hold(transaction);
 
     internal Behavior<TResult> LiftImpl<T2, T3, T4, T5, T6, TResult>(
         Behavior<T2> b2,
@@ -613,9 +613,9 @@ public class Behavior<T> : ISampleSource<T>, ILastAction, IStreamAction<T>, ISam
         Behavior<T6> b6,
         Func<T, T2, T3, T4, T5, T6, TResult> f) =>
         TransactionInternal.Apply(
-            code: static (trans, _, state) =>
+            code: static (transaction, _, state) =>
                 state.Self.Lift(
-                    trans: trans,
+                    transaction: transaction,
                     b2: state.B2,
                     b3: state.B3,
                     b4: state.B4,
@@ -625,7 +625,7 @@ public class Behavior<T> : ISampleSource<T>, ILastAction, IStreamAction<T>, ISam
             state: (Self: this, B2: b2, B3: b3, B4: b4, B5: b5, B6: b6, F: f));
 
     private Behavior<TResult> Lift<T2, T3, T4, T5, T6, TResult>(
-        TransactionInternal trans,
+        TransactionInternal transaction,
         Behavior<T2> b2,
         Behavior<T3> b3,
         Behavior<T4> b4,
@@ -633,14 +633,14 @@ public class Behavior<T> : ISampleSource<T>, ILastAction, IStreamAction<T>, ISam
         Behavior<T6> b6,
         Func<T, T2, T3, T4, T5, T6, TResult> f) =>
         LiftOutput<T, T2, T3, T4, T5, T6, TResult>.Create(
-            trans: trans,
+            transaction: transaction,
             b1: this,
             b2: b2,
             b3: b3,
             b4: b4,
             b5: b5,
             b6: b6,
-            f: f).Hold(trans);
+            f: f).Hold(transaction);
 
     internal Behavior<TResult> LiftImpl<T2, T3, T4, T5, T6, T7, TResult>(
         Behavior<T2> b2,
@@ -651,9 +651,9 @@ public class Behavior<T> : ISampleSource<T>, ILastAction, IStreamAction<T>, ISam
         Behavior<T7> b7,
         Func<T, T2, T3, T4, T5, T6, T7, TResult> f) =>
         TransactionInternal.Apply(
-            code: static (trans, _, state) =>
+            code: static (transaction, _, state) =>
                 state.Self.Lift(
-                    trans: trans,
+                    transaction: transaction,
                     b2: state.B2,
                     b3: state.B3,
                     b4: state.B4,
@@ -664,7 +664,7 @@ public class Behavior<T> : ISampleSource<T>, ILastAction, IStreamAction<T>, ISam
             state: (Self: this, B2: b2, B3: b3, B4: b4, B5: b5, B6: b6, B7: b7, F: f));
 
     private Behavior<TResult> Lift<T2, T3, T4, T5, T6, T7, TResult>(
-        TransactionInternal trans,
+        TransactionInternal transaction,
         Behavior<T2> b2,
         Behavior<T3> b3,
         Behavior<T4> b4,
@@ -673,7 +673,7 @@ public class Behavior<T> : ISampleSource<T>, ILastAction, IStreamAction<T>, ISam
         Behavior<T7> b7,
         Func<T, T2, T3, T4, T5, T6, T7, TResult> f) =>
         LiftOutput<T, T2, T3, T4, T5, T6, T7, TResult>.Create(
-            trans: trans,
+            transaction: transaction,
             b1: this,
             b2: b2,
             b3: b3,
@@ -681,7 +681,7 @@ public class Behavior<T> : ISampleSource<T>, ILastAction, IStreamAction<T>, ISam
             b5: b5,
             b6: b6,
             b7: b7,
-            f: f).Hold(trans);
+            f: f).Hold(transaction);
 
     internal Behavior<TResult> LiftImpl<T2, T3, T4, T5, T6, T7, T8, TResult>(
         Behavior<T2> b2,
@@ -693,9 +693,9 @@ public class Behavior<T> : ISampleSource<T>, ILastAction, IStreamAction<T>, ISam
         Behavior<T8> b8,
         Func<T, T2, T3, T4, T5, T6, T7, T8, TResult> f) =>
         TransactionInternal.Apply(
-            code: static (trans, _, state) =>
+            code: static (transaction, _, state) =>
                 state.Self.Lift(
-                    trans: trans,
+                    transaction: transaction,
                     b2: state.B2,
                     b3: state.B3,
                     b4: state.B4,
@@ -707,7 +707,7 @@ public class Behavior<T> : ISampleSource<T>, ILastAction, IStreamAction<T>, ISam
             state: (Self: this, B2: b2, B3: b3, B4: b4, B5: b5, B6: b6, B7: b7, B8: b8, F: f));
 
     private Behavior<TResult> Lift<T2, T3, T4, T5, T6, T7, T8, TResult>(
-        TransactionInternal trans,
+        TransactionInternal transaction,
         Behavior<T2> b2,
         Behavior<T3> b3,
         Behavior<T4> b4,
@@ -717,7 +717,7 @@ public class Behavior<T> : ISampleSource<T>, ILastAction, IStreamAction<T>, ISam
         Behavior<T8> b8,
         Func<T, T2, T3, T4, T5, T6, T7, T8, TResult> f) =>
         LiftOutput<T, T2, T3, T4, T5, T6, T7, T8, TResult>.Create(
-            trans: trans,
+            transaction: transaction,
             b1: this,
             b2: b2,
             b3: b3,
@@ -726,7 +726,7 @@ public class Behavior<T> : ISampleSource<T>, ILastAction, IStreamAction<T>, ISam
             b6: b6,
             b7: b7,
             b8: b8,
-            f: f).Hold(trans);
+            f: f).Hold(transaction);
 
     /// <summary>
     ///     Reads the value of an input for this firing. If the input updated in this
@@ -744,8 +744,8 @@ public class Behavior<T> : ISampleSource<T>, ILastAction, IStreamAction<T>, ISam
     internal static TInput Take<TInput>(
         ref CaptureSlot<TInput> pending,
         Behavior<TInput> input,
-        TransactionInternal trans) =>
-        pending.Take(trans).TryGetValue(out TInput captured) ? captured : input.SampleNoTransaction();
+        TransactionInternal transaction) =>
+        pending.Take(transaction).TryGetValue(out TInput captured) ? captured : input.SampleNoTransaction();
 
     // A lift of the function and the argument. Before, each input came in through Value, which
     // is an output stream and a coalesce operation, and the output had a coalesce operation of
@@ -759,17 +759,17 @@ public class Behavior<T> : ISampleSource<T>, ILastAction, IStreamAction<T>, ISam
         private readonly Behavior<T> behavior = behavior;
         private readonly T value = value;
 
-        public override void Execute(TransactionInternal trans) =>
-            this.behavior.OnFiring(trans2: trans, a: this.value);
+        public override void Execute(TransactionInternal transaction) =>
+            this.behavior.OnFiring(transaction2: transaction, a: this.value);
     }
 
-    private sealed class ValueStream(in TransactionInternal trans, in Behavior<T> source, in Stream<T> @out)
-        : ValueListener<T>(trans: trans, source: source, target: @out.Node, giveInitial: true)
+    private sealed class ValueStream(in TransactionInternal transaction, in Behavior<T> source, in Stream<T> @out)
+        : ValueListener<T>(transaction: transaction, source: source, target: @out.Node, giveInitial: true)
     {
         private readonly Stream<T> @out = @out;
 
         // Values gives the initial value too, thus this sends each value.
-        protected override void Consume(TransactionInternal trans, T value, bool onlyTheInitialValue) =>
-            this.@out.Send(trans: trans, a: value);
+        protected override void Consume(TransactionInternal transaction, T value, bool onlyTheInitialValue) =>
+            this.@out.Send(transaction: transaction, a: value);
     }
 }

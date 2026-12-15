@@ -57,10 +57,10 @@ public sealed class ListenOnceTests
         List<Exception> failed = [];
         IListener l = RootedWithOutcome(s: s, onCommitted: committed.Add, onFailed: failed.Add);
 
-        TransactionInternal.Apply((trans, _) =>
+        TransactionInternal.Apply((transaction, _) =>
         {
-            s.Send(trans: trans, a: 1);
-            s.Send(trans: trans, a: 2);
+            s.Send(transaction: transaction, a: 1);
+            s.Send(transaction: transaction, a: 2);
             return UnitInternal.Value;
         });
 
@@ -78,10 +78,10 @@ public sealed class ListenOnceTests
         List<Exception> failed = [];
 
         IListener l =
-            TransactionInternal.Apply((trans, _) =>
+            TransactionInternal.Apply((transaction, _) =>
             {
-                s.Send(trans: trans, a: 1);
-                s.Send(trans: trans, a: 2);
+                s.Send(transaction: transaction, a: 1);
+                s.Send(transaction: transaction, a: 2);
                 return RootedWithOutcome(s: s, onCommitted: committed.Add, onFailed: failed.Add);
             });
 
@@ -101,9 +101,9 @@ public sealed class ListenOnceTests
         IListener l = RootedWithOutcome(s: s, onCommitted: committed.Add, onFailed: static _ => { });
         int before = CountListeners(s);
 
-        TransactionInternal.Apply((trans, _) =>
+        TransactionInternal.Apply((transaction, _) =>
         {
-            s.Send(trans: trans, a: 1);
+            s.Send(transaction: transaction, a: 1);
             return UnitInternal.Value;
         });
 
@@ -126,9 +126,9 @@ public sealed class ListenOnceTests
         IListener l = RootedWithOutcome(s: s, onCommitted: committed.Add, onFailed: failed.Add);
 
         await Assert.That(() =>
-                TransactionInternal.Apply<UnitInternal>((trans, _) =>
+                TransactionInternal.Apply<UnitInternal>((transaction, _) =>
                 {
-                    s.Send(trans: trans, a: 1);
+                    s.Send(transaction: transaction, a: 1);
 
                     throw fromBody;
                 }))
@@ -179,10 +179,10 @@ public sealed class ListenOnceTests
         List<int> @out = [];
         IListener l = listenOnce(arg1: s, arg2: @out.Add);
 
-        TransactionInternal.Apply((trans, _) =>
+        TransactionInternal.Apply((transaction, _) =>
         {
-            s.Send(trans: trans, a: 1);
-            s.Send(trans: trans, a: 2);
+            s.Send(transaction: transaction, a: 1);
+            s.Send(transaction: transaction, a: 2);
             return UnitInternal.Value;
         });
 
@@ -198,10 +198,10 @@ public sealed class ListenOnceTests
         List<int> @out = [];
 
         IListener l =
-            TransactionInternal.Apply((trans, _) =>
+            TransactionInternal.Apply((transaction, _) =>
             {
-                s.Send(trans: trans, a: 1);
-                s.Send(trans: trans, a: 2);
+                s.Send(transaction: transaction, a: 1);
+                s.Send(transaction: transaction, a: 2);
                 return listenOnce(arg1: s, arg2: @out.Add);
             });
 

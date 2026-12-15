@@ -58,9 +58,9 @@ internal static class CollectionFoldUtility
         where TKey : notnull
         where TIdentity : notnull =>
         TransactionInternal.Apply(
-            code: static (trans, _, state) =>
+            code: static (transaction, _, state) =>
                 Fold(
-                    trans: trans,
+                    transaction: transaction,
                     collection: state.Collection,
                     select: state.Select,
                     zero: state.Zero,
@@ -69,7 +69,7 @@ internal static class CollectionFoldUtility
             state: (Collection: collection, Select: select, Zero: zero, Add: add, Subtract: subtract));
 
     private static Cell<TAccumulate> Fold<TKey, TIdentity, TState, TAccumulate>(
-        TransactionInternal trans,
+        TransactionInternal transaction,
         ReactiveCollection<TKey, TIdentity, TState> collection,
         Func<TIdentity, TState, TAccumulate> select,
         TAccumulate zero,
@@ -87,7 +87,7 @@ internal static class CollectionFoldUtility
         // With a loop, a read before that close throws, because the cell has no value at that time.
         LazySample<TAccumulate> initial =
             collection.SnapshotCell.SampleLazyMapped(
-                trans: trans,
+                transaction: transaction,
                 f: snapshot =>
                     snapshot.States.Pairs.Aggregate(
                         seed: zero,
@@ -152,9 +152,9 @@ internal static class CollectionFoldUtility
         where TKey : notnull
         where TIdentity : notnull =>
         TransactionInternal.Apply(
-            code: static (trans, _, state) =>
+            code: static (transaction, _, state) =>
                 FoldByIdentity(
-                    trans: trans,
+                    transaction: transaction,
                     collection: state.Collection,
                     select: state.Select,
                     zero: state.Zero,
@@ -163,7 +163,7 @@ internal static class CollectionFoldUtility
             state: (Collection: collection, Select: select, Zero: zero, Add: add, Subtract: subtract));
 
     private static Cell<TAccumulate> FoldByIdentity<TKey, TIdentity, TState, TAccumulate>(
-        TransactionInternal trans,
+        TransactionInternal transaction,
         ReactiveCollection<TKey, TIdentity, TState> collection,
         Func<TIdentity, TAccumulate> select,
         TAccumulate zero,
@@ -176,7 +176,7 @@ internal static class CollectionFoldUtility
         // do in FoldImpl. The sample is lazy for the same cause as in Fold.
         LazySample<TAccumulate> initial =
             collection.SnapshotCell.SampleLazyMapped(
-                trans: trans,
+                transaction: transaction,
                 f: snapshot =>
                     snapshot.Identities.Aggregate(
                         seed: zero,

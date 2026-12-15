@@ -22,9 +22,9 @@ public sealed class AfterFailureTests
         TransactionInternal? failed = null;
 
         await Assert.That(() =>
-                TransactionInternal.Apply<int>((trans, _) =>
+                TransactionInternal.Apply<int>((transaction, _) =>
                 {
-                    failed = trans;
+                    failed = transaction;
 
                     for (int i = 0; i < 3; i++)
                     {
@@ -77,11 +77,11 @@ public sealed class AfterFailureTests
     {
         private readonly List<TransactionInternal> seen = seen;
 
-        public void AfterFailure(TransactionInternal trans) => this.seen.Add(trans);
+        public void AfterFailure(TransactionInternal transaction) => this.seen.Add(transaction);
     }
 
     private sealed class Thrower : IAfterFailure
     {
-        public void AfterFailure(TransactionInternal trans) => throw new InvalidOperationException("item");
+        public void AfterFailure(TransactionInternal transaction) => throw new InvalidOperationException("item");
     }
 }

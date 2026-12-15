@@ -24,12 +24,12 @@ public sealed class TransactionOverflowTests
     {
         List<int> order = [];
 
-        TransactionInternal.Apply((trans, _) =>
+        TransactionInternal.Apply((transaction, _) =>
         {
             for (int i = 0; i < ManyEntries; i++)
             {
                 int k = i;
-                trans.Last(() => order.Add(k));
+                transaction.Last(() => order.Add(k));
             }
 
             return UnitInternal.Value;
@@ -46,20 +46,20 @@ public sealed class TransactionOverflowTests
     {
         List<int> order = [];
 
-        TransactionInternal.Apply((trans, _) =>
+        TransactionInternal.Apply((transaction, _) =>
         {
             // Each even entry adds an entry, which comes after each entry that is in the queues.
             for (int i = 0; i < ManyEntries; i++)
             {
                 int k = i;
 
-                trans.Last(() =>
+                transaction.Last(() =>
                 {
                     order.Add(k);
 
                     if (k % 2 == 0)
                     {
-                        trans.Last(() => order.Add(ManyEntries + k));
+                        transaction.Last(() => order.Add(ManyEntries + k));
                     }
                 });
             }
@@ -81,15 +81,15 @@ public sealed class TransactionOverflowTests
     {
         List<string> order = [];
 
-        TransactionInternal.Apply((trans, _) =>
+        TransactionInternal.Apply((transaction, _) =>
         {
             for (int i = 0; i < ManyEntries; i++)
             {
                 int k = i;
-                trans.AfterLast(commit: () => order.Add($"after {k}"), discard: static () => { });
+                transaction.AfterLast(commit: () => order.Add($"after {k}"), discard: static () => { });
             }
 
-            trans.Last(() => order.Add("last"));
+            transaction.Last(() => order.Add("last"));
 
             return UnitInternal.Value;
         });
@@ -107,7 +107,7 @@ public sealed class TransactionOverflowTests
     {
         List<string> order = [];
 
-        TransactionInternal.Apply((trans, _) =>
+        TransactionInternal.Apply((transaction, _) =>
         {
             // The after-last queue overflows. Its last entry queues a last action, and that action
             // queues an after-last action. The loop of the commit tests only the count of the queue.
@@ -116,17 +116,17 @@ public sealed class TransactionOverflowTests
             {
                 int k = i;
 
-                trans.AfterLast(
+                transaction.AfterLast(
                     commit: () =>
                     {
                         order.Add($"after {k}");
 
                         if (k == ManyEntries - 1)
                         {
-                            trans.Last(() =>
+                            transaction.Last(() =>
                             {
                                 order.Add("last");
-                                trans.AfterLast(commit: () => order.Add("after again"), discard: static () => { });
+                                transaction.AfterLast(commit: () => order.Add("after again"), discard: static () => { });
                             });
                         }
                     },
@@ -151,12 +151,12 @@ public sealed class TransactionOverflowTests
         List<int> discarded = [];
 
         await Assert.That(() =>
-                TransactionInternal.Apply<UnitInternal>((trans, _) =>
+                TransactionInternal.Apply<UnitInternal>((transaction, _) =>
                 {
                     for (int i = 0; i < ManyEntries; i++)
                     {
                         int k = i;
-                        trans.Last(commit: static () => { }, discard: () => discarded.Add(k));
+                        transaction.Last(commit: static () => { }, discard: () => discarded.Add(k));
                     }
 
                     throw new InvalidOperationException("abort");
@@ -174,12 +174,12 @@ public sealed class TransactionOverflowTests
     {
         List<int> order = [];
 
-        TransactionInternal.Apply((trans, _) =>
+        TransactionInternal.Apply((transaction, _) =>
         {
             for (int i = 0; i < ManyEntries; i++)
             {
                 int k = i;
-                trans.Sample(() => order.Add(k));
+                transaction.Sample(() => order.Add(k));
             }
 
             return UnitInternal.Value;

@@ -294,7 +294,7 @@ internal sealed class TimerSystemInternal<T, TTimer> : IDisposable
             }
         }
 
-        void ILastAction.Commit(TransactionInternal trans)
+        void ILastAction.Commit(TransactionInternal transaction)
         {
             // A cancel and not a revoke. The timer that the commit replaces was correct until this
             // transaction, thus an event that it queued before the cancel is a true alarm.
@@ -308,7 +308,7 @@ internal sealed class TimerSystemInternal<T, TTimer> : IDisposable
             this.isChanged = false;
         }
 
-        void ILastAction.Discard(TransactionInternal trans)
+        void ILastAction.Discard(TransactionInternal transaction)
         {
             this.RevokePending();
             this.isChanged = false;

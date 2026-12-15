@@ -31,7 +31,7 @@ public class LoopedStream<T> : Stream<T>
         }
     }
 
-    internal void Loop(TransactionInternal trans, Stream<T> stream)
+    internal void Loop(TransactionInternal transaction, Stream<T> stream)
     {
         lock (this.isAssignedLock)
         {
@@ -46,7 +46,7 @@ public class LoopedStream<T> : Stream<T>
         this.AttachListenerInternal(
             stream.Listen(
                 target: this.Node,
-                trans: trans,
+                transaction: transaction,
                 action: new SendInto<T>(this),
                 suppressEarlierFirings: false));
 

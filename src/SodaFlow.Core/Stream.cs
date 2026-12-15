@@ -24,23 +24,23 @@ internal static class StreamInternal
     internal static IListenerInternal Capture<TInput>(
         Stream<TInput> input,
         OnceGate gate,
-        TransactionInternal trans,
+        TransactionInternal transaction,
         InputCapture<TInput> capture) =>
-        input.Listen(target: gate.Node, trans: trans, action: capture.Arm(gate), suppressEarlierFirings: false);
+        input.Listen(target: gate.Node, transaction: transaction, action: capture.Arm(gate), suppressEarlierFirings: false);
 
     /// <summary>
     ///     Calls an action with a value. The target of a link holds a delegate or
     ///     an <see cref="IStreamAction{T}" />, and this tests which.
     /// </summary>
-    internal static void Fire<T>(object action, TransactionInternal trans, T value)
+    internal static void Fire<T>(object action, TransactionInternal transaction, T value)
     {
         if (action is IStreamAction<T> streamAction)
         {
-            streamAction.Fire(trans: trans, value: value);
+            streamAction.Fire(transaction: transaction, value: value);
         }
         else
         {
-            ((Action<TransactionInternal, T>)action)(arg1: trans, arg2: value);
+            ((Action<TransactionInternal, T>)action)(arg1: transaction, arg2: value);
         }
     }
 }
@@ -71,7 +71,7 @@ public class Stream<T> : ILastAction, IStream<T>
     private List<IListenerInternal>? attachedListeners;
 
     // SodaFlow caches this delegate with the firings. A method group conversion allocates a
-    // new delegate each time, and Send gives this delegate to trans.Last on the first firing of
+    // new delegate each time, and Send gives this delegate to transaction.Last on the first firing of
     // each transaction.
     private List<T>? firings;
 
@@ -133,10 +133,10 @@ public class Stream<T> : ILastAction, IStream<T>
 
     // For a caller that holds the transaction, such as a cell's Listen, which makes the value
     // stream and listens to it in one.
-    internal IListenerInternal ListenImpl(TransactionInternal trans, Action<T> handler) =>
+    internal IListenerInternal ListenImpl(TransactionInternal transaction, Action<T> handler) =>
         this.Listen(
             target: Node<T>.Null,
-            trans: trans,
+            transaction: transaction,
             action: new HandlerAction<T>(handler),
             suppressEarlierFirings: false);
 
@@ -150,8 +150,8 @@ public class Stream<T> : ILastAction, IStream<T>
 
     internal IListener ListenOnceImpl(Action<T> handler) =>
         this.ListenOnce(
-            listen: static (stream, trans, action) =>
-                stream.Listen(target: Node<T>.Null, trans: trans, action: action, suppressEarlierFirings: false),
+            listen: static (stream, transaction, action) =>
+                stream.Listen(target: Node<T>.Null, transaction: transaction, action: action, suppressEarlierFirings: false),
             handler: handler);
 
     // The listener below gives the outcome of the transaction of the first firing. The task of
@@ -159,7 +159,7 @@ public class Stream<T> : ILastAction, IStream<T>
     // of a transaction that failed. See OnceWithOutcomeAction.
     internal IRootableListener ListenOnceWithOutcomeRootableImpl(Action<T> onCommitted, Action<Exception> onFailed) =>
         TransactionInternal.Apply(
-            code: static IRootableListener (trans, _, state) =>
+            code: static IRootableListener (transaction, _, state) =>
             {
                 OnceWithOutcomeAction<T> action = new(onCommitted: state.OnCommitted, onFailed: state.OnFailed);
 
@@ -168,7 +168,7 @@ public class Stream<T> : ILastAction, IStream<T>
                         stream: state.Self,
                         listener: state.Self.Listen(
                             target: Node<T>.Null,
-                            trans: trans,
+                            transaction: transaction,
                             action: action,
                             suppressEarlierFirings: false));
 
@@ -180,12 +180,12 @@ public class Stream<T> : ILastAction, IStream<T>
 
     internal IRootableListener ListenOnceRootableImpl(Action<T> handler) =>
         this.ListenOnce<IRootableListener>(
-            listen: static (stream, trans, action) =>
+            listen: static (stream, transaction, action) =>
                 new RootableListener(
                     stream: stream,
                     listener: stream.Listen(
                         target: Node<T>.Null,
-                        trans: trans,
+                        transaction: transaction,
                         action: action,
                         suppressEarlierFirings: false)),
             handler: handler);
@@ -200,12 +200,12 @@ public class Stream<T> : ILastAction, IStream<T>
         Action<T> handler)
         where TListener : class, IListener =>
         TransactionInternal.Apply(
-            code: static (trans, _, state) =>
-                state.Self.ListenOnce(trans: trans, listen: state.Listen, handler: state.Handler),
+            code: static (transaction, _, state) =>
+                state.Self.ListenOnce(transaction: transaction, listen: state.Listen, handler: state.Handler),
             state: (Self: this, Listen: listen, Handler: handler));
 
     private TListener ListenOnce<TListener>(
-        TransactionInternal trans,
+        TransactionInternal transaction,
         Func<Stream<T>, TransactionInternal, Action<TransactionInternal, T>, TListener> listen,
         Action<T> handler)
         where TListener : class, IListener
@@ -215,7 +215,7 @@ public class Stream<T> : ILastAction, IStream<T>
         TListener listenerToReturn =
             listen(
                 arg1: this,
-                arg2: trans,
+                arg2: transaction,
                 arg3: (_, a) =>
                 {
                     // The first firing stops the listener. A stopped link gets none of the firings
@@ -236,17 +236,17 @@ public class Stream<T> : ILastAction, IStream<T>
     // single-input operator makes. See SendImpl in StreamSink.
     internal IListenerInternal Listen(Node target, Action<TransactionInternal, T> action) =>
         TransactionInternal.Apply(
-            code: static (trans, _, state) =>
+            code: static (transaction, _, state) =>
                 state.Stream.Listen(
                     target: state.Target,
-                    trans: trans,
+                    transaction: transaction,
                     action: state.Action,
                     suppressEarlierFirings: false),
             state: (Stream: this, Target: target, Action: action));
 
     internal IListenerInternal Listen(
         Node target,
-        TransactionInternal trans,
+        TransactionInternal transaction,
         Action<TransactionInternal, T> action,
         bool suppressEarlierFirings) =>
         new ListenerImplementation(
@@ -254,7 +254,7 @@ public class Stream<T> : ILastAction, IStream<T>
             action: action,
             target: this.LinkAndReplay(
                 target: target,
-                trans: trans,
+                transaction: transaction,
                 action: action,
                 suppressEarlierFirings: suppressEarlierFirings));
 
@@ -265,17 +265,17 @@ public class Stream<T> : ILastAction, IStream<T>
     /// </summary>
     internal StreamAction<T> Listen(Node target, StreamAction<T> action) =>
         TransactionInternal.Apply(
-            code: static (trans, _, state) =>
+            code: static (transaction, _, state) =>
                 state.Stream.Listen(
                     target: state.Target,
-                    trans: trans,
+                    transaction: transaction,
                     action: state.Action,
                     suppressEarlierFirings: false),
             state: (Stream: this, Target: target, Action: action));
 
     internal StreamAction<T> Listen(
         Node target,
-        TransactionInternal trans,
+        TransactionInternal transaction,
         StreamAction<T> action,
         bool suppressEarlierFirings)
     {
@@ -283,7 +283,7 @@ public class Stream<T> : ILastAction, IStream<T>
             source: this,
             target: this.LinkAndReplay(
                 target: target,
-                trans: trans,
+                transaction: transaction,
                 action: action,
                 suppressEarlierFirings: suppressEarlierFirings));
 
@@ -297,29 +297,29 @@ public class Stream<T> : ILastAction, IStream<T>
     /// </summary>
     internal Node<T>.Target Listen(
         Node target,
-        TransactionInternal trans,
+        TransactionInternal transaction,
         IStreamAction<T> action,
         bool suppressEarlierFirings) =>
         this.LinkAndReplay(
             target: target,
-            trans: trans,
+            transaction: transaction,
             action: action,
             suppressEarlierFirings: suppressEarlierFirings);
 
     private Node<T>.Target LinkAndReplay(
         Node target,
-        TransactionInternal trans,
+        TransactionInternal transaction,
         object action,
         bool suppressEarlierFirings)
     {
-        Node<T>.Target nodeTarget = this.Node.Link(trans: trans, action: action, target: target);
+        Node<T>.Target nodeTarget = this.Node.Link(transaction: transaction, action: action, target: target);
 
         // Copy the firings only when the program will send them again. Before, the program
         // made this copy on each call to listen. That includes the most frequent
         // condition, a stream that did not fire in this transaction.
         if (!suppressEarlierFirings && this.firings is { Count: > 0 })
         {
-            trans.Prioritized(
+            transaction.Prioritized(
                 new ReplayEntry(target: target, action: action, link: nodeTarget, firings: [.. this.firings]));
         }
 
@@ -328,13 +328,13 @@ public class Stream<T> : ILastAction, IStream<T>
 
     // Adds a link that a demand node removed back to this stream, with the same replay as a new
     // link.
-    internal void RelinkAndReplay(TransactionInternal trans, Node<T>.Target link, object action)
+    internal void RelinkAndReplay(TransactionInternal transaction, Node<T>.Target link, object action)
     {
-        this.Node.Relink(trans: trans, t: link);
+        this.Node.Relink(transaction: transaction, t: link);
 
         if (this.firings is { Count: > 0 })
         {
-            trans.Prioritized(new ReplayEntry(target: link.Node, action: action, link: link, firings: [.. this.firings]));
+            transaction.Prioritized(new ReplayEntry(target: link.Node, action: action, link: link, firings: [.. this.firings]));
         }
     }
 
@@ -351,7 +351,7 @@ public class Stream<T> : ILastAction, IStream<T>
         private readonly List<T> firings = firings;
         private readonly Node<T>.Target? link = link;
 
-        public override void Execute(TransactionInternal trans)
+        public override void Execute(TransactionInternal transaction)
         {
             foreach (T a in this.firings)
             {
@@ -361,16 +361,16 @@ public class Stream<T> : ILastAction, IStream<T>
                     return;
                 }
 
-                trans.InCallback++;
+                transaction.InCallback++;
 
                 try
                 {
                     // A transaction must not change the internal parts of SodaFlow.
-                    StreamInternal.Fire(action: this.action, trans: trans, value: a);
+                    StreamInternal.Fire(action: this.action, transaction: transaction, value: a);
                 }
                 finally
                 {
-                    trans.InCallback--;
+                    transaction.InCallback--;
                 }
             }
         }
@@ -395,11 +395,11 @@ public class Stream<T> : ILastAction, IStream<T>
     ///     The count is the number of values that the router sent. A value that the
     ///     router sends after this call goes to the new listener from the router.
     /// </remarks>
-    internal void ReplayEarlierFirings(TransactionInternal trans, Node target, IStreamAction<T> action, int count)
+    internal void ReplayEarlierFirings(TransactionInternal transaction, Node target, IStreamAction<T> action, int count)
     {
         if (count > 0 && this.firings is { Count: > 0 } current)
         {
-            trans.Prioritized(
+            transaction.Prioritized(
                 new ReplayEntry(
                     target: target,
                     action: action,
@@ -419,11 +419,11 @@ public class Stream<T> : ILastAction, IStream<T>
     // The same, for an operator whose link goes to a node that is not the node of the output.
     internal Stream<TResult> LinkAndAttach<TResult>(Stream<TResult> @out, Node target, StreamAction<T> action) =>
         TransactionInternal.Apply(
-            code: static (trans, _, state) =>
+            code: static (transaction, _, state) =>
                 state.Out.UnsafeAttachListener(
                     state.Self.Listen(
                         target: state.Target,
-                        trans: trans,
+                        transaction: transaction,
                         action: state.Action,
                         suppressEarlierFirings: false)),
             state: (Self: this, Out: @out, Target: target, Action: action));
@@ -448,15 +448,15 @@ public class Stream<T> : ILastAction, IStream<T>
 
     internal Cell<T> HoldLazyImpl(LazySample<T> initialValue) =>
         TransactionInternal.Apply(
-            code: static (trans, _, state) =>
-                state.Self.HoldLazyCellInternal(trans: trans, initialValue: state.InitialValue),
+            code: static (transaction, _, state) =>
+                state.Self.HoldLazyCellInternal(transaction: transaction, initialValue: state.InitialValue),
             state: (Self: this, InitialValue: initialValue));
 
-    internal Behavior<T> HoldLazyInternal(TransactionInternal trans, LazySample<T> initialValue) =>
-        new(trans: trans, stream: this, lazyInitialValue: initialValue);
+    internal Behavior<T> HoldLazyInternal(TransactionInternal transaction, LazySample<T> initialValue) =>
+        new(transaction: transaction, stream: this, lazyInitialValue: initialValue);
 
-    internal Cell<T> HoldLazyCellInternal(TransactionInternal trans, LazySample<T> initialValue) =>
-        new(trans: trans, stream: this, lazyInitialValue: initialValue);
+    internal Cell<T> HoldLazyCellInternal(TransactionInternal transaction, LazySample<T> initialValue) =>
+        new(transaction: transaction, stream: this, lazyInitialValue: initialValue);
 
     internal Stream<TResult> SnapshotImpl<TResult>(Behavior<TResult> b) =>
         this.SnapshotImpl(b: b, f: static (_, a) => a);
@@ -632,30 +632,30 @@ public class Stream<T> : ILastAction, IStream<T>
 
     internal Stream<TResult> SnapshotLatestImpl<T1, TResult>(Behavior<T1> b, Func<T, T1, TResult> f) =>
         TransactionInternal.Apply(
-            code: static (trans, _, state) => state.Self.SnapshotLatest(trans: trans, b: state.B, f: state.F),
+            code: static (transaction, _, state) => state.Self.SnapshotLatest(transaction: transaction, b: state.B, f: state.F),
             state: (Self: this, B: b, F: f));
 
     private Stream<TResult> SnapshotLatest<T1, TResult>(
-        TransactionInternal trans,
+        TransactionInternal transaction,
         Behavior<T1> b,
         Func<T, T1, TResult> f) =>
-        SnapshotLatestOutput<T, T1, TResult>.Create(trans: trans, stream: this, b1: b, f: f);
+        SnapshotLatestOutput<T, T1, TResult>.Create(transaction: transaction, stream: this, b1: b, f: f);
 
     internal Stream<TResult> SnapshotLatestImpl<T1, T2, TResult>(
         Behavior<T1> b1,
         Behavior<T2> b2,
         Func<T, T1, T2, TResult> f) =>
         TransactionInternal.Apply(
-            code: static (trans, _, state) =>
-                state.Self.SnapshotLatest(trans: trans, b1: state.B1, b2: state.B2, f: state.F),
+            code: static (transaction, _, state) =>
+                state.Self.SnapshotLatest(transaction: transaction, b1: state.B1, b2: state.B2, f: state.F),
             state: (Self: this, B1: b1, B2: b2, F: f));
 
     private Stream<TResult> SnapshotLatest<T1, T2, TResult>(
-        TransactionInternal trans,
+        TransactionInternal transaction,
         Behavior<T1> b1,
         Behavior<T2> b2,
         Func<T, T1, T2, TResult> f) =>
-        SnapshotLatestOutput<T, T1, T2, TResult>.Create(trans: trans, stream: this, b1: b1, b2: b2, f: f);
+        SnapshotLatestOutput<T, T1, T2, TResult>.Create(transaction: transaction, stream: this, b1: b1, b2: b2, f: f);
 
     internal Stream<TResult> SnapshotLatestImpl<T1, T2, T3, TResult>(
         Behavior<T1> b1,
@@ -663,17 +663,17 @@ public class Stream<T> : ILastAction, IStream<T>
         Behavior<T3> b3,
         Func<T, T1, T2, T3, TResult> f) =>
         TransactionInternal.Apply(
-            code: static (trans, _, state) =>
-                state.Self.SnapshotLatest(trans: trans, b1: state.B1, b2: state.B2, b3: state.B3, f: state.F),
+            code: static (transaction, _, state) =>
+                state.Self.SnapshotLatest(transaction: transaction, b1: state.B1, b2: state.B2, b3: state.B3, f: state.F),
             state: (Self: this, B1: b1, B2: b2, B3: b3, F: f));
 
     private Stream<TResult> SnapshotLatest<T1, T2, T3, TResult>(
-        TransactionInternal trans,
+        TransactionInternal transaction,
         Behavior<T1> b1,
         Behavior<T2> b2,
         Behavior<T3> b3,
         Func<T, T1, T2, T3, TResult> f) =>
-        SnapshotLatestOutput<T, T1, T2, T3, TResult>.Create(trans: trans, stream: this, b1: b1, b2: b2, b3: b3, f: f);
+        SnapshotLatestOutput<T, T1, T2, T3, TResult>.Create(transaction: transaction, stream: this, b1: b1, b2: b2, b3: b3, f: f);
 
     internal Stream<TResult> SnapshotLatestImpl<T1, T2, T3, T4, TResult>(
         Behavior<T1> b1,
@@ -682,9 +682,9 @@ public class Stream<T> : ILastAction, IStream<T>
         Behavior<T4> b4,
         Func<T, T1, T2, T3, T4, TResult> f) =>
         TransactionInternal.Apply(
-            code: static (trans, _, state) =>
+            code: static (transaction, _, state) =>
                 state.Self.SnapshotLatest(
-                    trans: trans,
+                    transaction: transaction,
                     b1: state.B1,
                     b2: state.B2,
                     b3: state.B3,
@@ -693,14 +693,14 @@ public class Stream<T> : ILastAction, IStream<T>
             state: (Self: this, B1: b1, B2: b2, B3: b3, B4: b4, F: f));
 
     private Stream<TResult> SnapshotLatest<T1, T2, T3, T4, TResult>(
-        TransactionInternal trans,
+        TransactionInternal transaction,
         Behavior<T1> b1,
         Behavior<T2> b2,
         Behavior<T3> b3,
         Behavior<T4> b4,
         Func<T, T1, T2, T3, T4, TResult> f) =>
         SnapshotLatestOutput<T, T1, T2, T3, T4, TResult>.Create(
-            trans: trans,
+            transaction: transaction,
             stream: this,
             b1: b1,
             b2: b2,
@@ -716,9 +716,9 @@ public class Stream<T> : ILastAction, IStream<T>
         Behavior<T5> b5,
         Func<T, T1, T2, T3, T4, T5, TResult> f) =>
         TransactionInternal.Apply(
-            code: static (trans, _, state) =>
+            code: static (transaction, _, state) =>
                 state.Self.SnapshotLatest(
-                    trans: trans,
+                    transaction: transaction,
                     b1: state.B1,
                     b2: state.B2,
                     b3: state.B3,
@@ -728,7 +728,7 @@ public class Stream<T> : ILastAction, IStream<T>
             state: (Self: this, B1: b1, B2: b2, B3: b3, B4: b4, B5: b5, F: f));
 
     private Stream<TResult> SnapshotLatest<T1, T2, T3, T4, T5, TResult>(
-        TransactionInternal trans,
+        TransactionInternal transaction,
         Behavior<T1> b1,
         Behavior<T2> b2,
         Behavior<T3> b3,
@@ -736,7 +736,7 @@ public class Stream<T> : ILastAction, IStream<T>
         Behavior<T5> b5,
         Func<T, T1, T2, T3, T4, T5, TResult> f) =>
         SnapshotLatestOutput<T, T1, T2, T3, T4, T5, TResult>.Create(
-            trans: trans,
+            transaction: transaction,
             stream: this,
             b1: b1,
             b2: b2,
@@ -754,9 +754,9 @@ public class Stream<T> : ILastAction, IStream<T>
         Behavior<T6> b6,
         Func<T, T1, T2, T3, T4, T5, T6, TResult> f) =>
         TransactionInternal.Apply(
-            code: static (trans, _, state) =>
+            code: static (transaction, _, state) =>
                 state.Self.SnapshotLatest(
-                    trans: trans,
+                    transaction: transaction,
                     b1: state.B1,
                     b2: state.B2,
                     b3: state.B3,
@@ -767,7 +767,7 @@ public class Stream<T> : ILastAction, IStream<T>
             state: (Self: this, B1: b1, B2: b2, B3: b3, B4: b4, B5: b5, B6: b6, F: f));
 
     private Stream<TResult> SnapshotLatest<T1, T2, T3, T4, T5, T6, TResult>(
-        TransactionInternal trans,
+        TransactionInternal transaction,
         Behavior<T1> b1,
         Behavior<T2> b2,
         Behavior<T3> b3,
@@ -776,7 +776,7 @@ public class Stream<T> : ILastAction, IStream<T>
         Behavior<T6> b6,
         Func<T, T1, T2, T3, T4, T5, T6, TResult> f) =>
         SnapshotLatestOutput<T, T1, T2, T3, T4, T5, T6, TResult>.Create(
-            trans: trans,
+            transaction: transaction,
             stream: this,
             b1: b1,
             b2: b2,
@@ -796,9 +796,9 @@ public class Stream<T> : ILastAction, IStream<T>
         Behavior<T7> b7,
         Func<T, T1, T2, T3, T4, T5, T6, T7, TResult> f) =>
         TransactionInternal.Apply(
-            code: static (trans, _, state) =>
+            code: static (transaction, _, state) =>
                 state.Self.SnapshotLatest(
-                    trans: trans,
+                    transaction: transaction,
                     b1: state.B1,
                     b2: state.B2,
                     b3: state.B3,
@@ -810,7 +810,7 @@ public class Stream<T> : ILastAction, IStream<T>
             state: (Self: this, B1: b1, B2: b2, B3: b3, B4: b4, B5: b5, B6: b6, B7: b7, F: f));
 
     private Stream<TResult> SnapshotLatest<T1, T2, T3, T4, T5, T6, T7, TResult>(
-        TransactionInternal trans,
+        TransactionInternal transaction,
         Behavior<T1> b1,
         Behavior<T2> b2,
         Behavior<T3> b3,
@@ -820,7 +820,7 @@ public class Stream<T> : ILastAction, IStream<T>
         Behavior<T7> b7,
         Func<T, T1, T2, T3, T4, T5, T6, T7, TResult> f) =>
         SnapshotLatestOutput<T, T1, T2, T3, T4, T5, T6, T7, TResult>.Create(
-            trans: trans,
+            transaction: transaction,
             stream: this,
             b1: b1,
             b2: b2,
@@ -842,9 +842,9 @@ public class Stream<T> : ILastAction, IStream<T>
         Behavior<T8> b8,
         Func<T, T1, T2, T3, T4, T5, T6, T7, T8, TResult> f) =>
         TransactionInternal.Apply(
-            code: static (trans, _, state) =>
+            code: static (transaction, _, state) =>
                 state.Self.SnapshotLatest(
-                    trans: trans,
+                    transaction: transaction,
                     b1: state.B1,
                     b2: state.B2,
                     b3: state.B3,
@@ -857,7 +857,7 @@ public class Stream<T> : ILastAction, IStream<T>
             state: (Self: this, B1: b1, B2: b2, B3: b3, B4: b4, B5: b5, B6: b6, B7: b7, B8: b8, F: f));
 
     private Stream<TResult> SnapshotLatest<T1, T2, T3, T4, T5, T6, T7, T8, TResult>(
-        TransactionInternal trans,
+        TransactionInternal transaction,
         Behavior<T1> b1,
         Behavior<T2> b2,
         Behavior<T3> b3,
@@ -868,7 +868,7 @@ public class Stream<T> : ILastAction, IStream<T>
         Behavior<T8> b8,
         Func<T, T1, T2, T3, T4, T5, T6, T7, T8, TResult> f) =>
         SnapshotLatestOutput<T, T1, T2, T3, T4, T5, T6, T7, T8, TResult>.Create(
-            trans: trans,
+            transaction: transaction,
             stream: this,
             b1: b1,
             b2: b2,
@@ -884,45 +884,45 @@ public class Stream<T> : ILastAction, IStream<T>
 
     internal Stream<T> MergeImpl(Stream<T> s, Func<T, T, T> f) =>
         TransactionInternal.Apply(
-            code: static (trans, _, state) => state.Self.Merge(trans: trans, s: state.S, f: state.F),
+            code: static (transaction, _, state) => state.Self.Merge(transaction: transaction, s: state.S, f: state.F),
             state: (Self: this, S: s, F: f));
 
     // One node, with the two slots in fields. Before, this went through the list merge with an array
     // of two, and MergeTwo says what that cost. Before that, it was the merge without a function,
     // which fires one time for each input, and a coalesce operation after it: two nodes.
-    internal Stream<T> Merge(TransactionInternal trans, Stream<T> s, Func<T, T, T> f) =>
-        MergeTwo<T>.Create(trans: trans, first: this, second: s, f: f);
+    internal Stream<T> Merge(TransactionInternal transaction, Stream<T> s, Func<T, T, T> f) =>
+        MergeTwo<T>.Create(transaction: transaction, first: this, second: s, f: f);
 
     internal Stream<TResult> MergeMaybesImpl<T2, TResult>(
         Stream<T2> s2,
         Func<MaybeInternal<T>, MaybeInternal<T2>, TResult> f) =>
         TransactionInternal.Apply(
-            code: static (trans, _, state) => state.Self.MergeMaybes(trans: trans, s2: state.S2, f: state.F),
+            code: static (transaction, _, state) => state.Self.MergeMaybes(transaction: transaction, s2: state.S2, f: state.F),
             state: (Self: this, S2: s2, F: f));
 
     // One node, with the two slots in fields. MergeTwoMaybes tells why two inputs do not use
     // MergeMaybesOutput.
     private Stream<TResult> MergeMaybes<T2, TResult>(
-        TransactionInternal trans,
+        TransactionInternal transaction,
         Stream<T2> s2,
         Func<MaybeInternal<T>, MaybeInternal<T2>, TResult> f) =>
-        MergeTwoMaybes<T, T2, TResult>.Create(trans: trans, first: this, second: s2, f: f);
+        MergeTwoMaybes<T, T2, TResult>.Create(transaction: transaction, first: this, second: s2, f: f);
 
     internal Stream<TResult> MergeMaybesImpl<T2, T3, TResult>(
         Stream<T2> s2,
         Stream<T3> s3,
         Func<MaybeInternal<T>, MaybeInternal<T2>, MaybeInternal<T3>, TResult> f) =>
         TransactionInternal.Apply(
-            code: static (trans, _, state) =>
-                state.Self.MergeMaybes(trans: trans, s2: state.S2, s3: state.S3, f: state.F),
+            code: static (transaction, _, state) =>
+                state.Self.MergeMaybes(transaction: transaction, s2: state.S2, s3: state.S3, f: state.F),
             state: (Self: this, S2: s2, S3: s3, F: f));
 
     private Stream<TResult> MergeMaybes<T2, T3, TResult>(
-        TransactionInternal trans,
+        TransactionInternal transaction,
         Stream<T2> s2,
         Stream<T3> s3,
         Func<MaybeInternal<T>, MaybeInternal<T2>, MaybeInternal<T3>, TResult> f) =>
-        MergeMaybesOutput<T, T2, T3, TResult>.Create(trans: trans, s1: this, s2: s2, s3: s3, f: f);
+        MergeMaybesOutput<T, T2, T3, TResult>.Create(transaction: transaction, s1: this, s2: s2, s3: s3, f: f);
 
     internal Stream<TResult> MergeMaybesImpl<T2, T3, T4, TResult>(
         Stream<T2> s2,
@@ -930,17 +930,17 @@ public class Stream<T> : ILastAction, IStream<T>
         Stream<T4> s4,
         Func<MaybeInternal<T>, MaybeInternal<T2>, MaybeInternal<T3>, MaybeInternal<T4>, TResult> f) =>
         TransactionInternal.Apply(
-            code: static (trans, _, state) =>
-                state.Self.MergeMaybes(trans: trans, s2: state.S2, s3: state.S3, s4: state.S4, f: state.F),
+            code: static (transaction, _, state) =>
+                state.Self.MergeMaybes(transaction: transaction, s2: state.S2, s3: state.S3, s4: state.S4, f: state.F),
             state: (Self: this, S2: s2, S3: s3, S4: s4, F: f));
 
     private Stream<TResult> MergeMaybes<T2, T3, T4, TResult>(
-        TransactionInternal trans,
+        TransactionInternal transaction,
         Stream<T2> s2,
         Stream<T3> s3,
         Stream<T4> s4,
         Func<MaybeInternal<T>, MaybeInternal<T2>, MaybeInternal<T3>, MaybeInternal<T4>, TResult> f) =>
-        MergeMaybesOutput<T, T2, T3, T4, TResult>.Create(trans: trans, s1: this, s2: s2, s3: s3, s4: s4, f: f);
+        MergeMaybesOutput<T, T2, T3, T4, TResult>.Create(transaction: transaction, s1: this, s2: s2, s3: s3, s4: s4, f: f);
 
     internal Stream<TResult> MergeMaybesImpl<T2, T3, T4, T5, TResult>(
         Stream<T2> s2,
@@ -955,9 +955,9 @@ public class Stream<T> : ILastAction, IStream<T>
             MaybeInternal<T5>,
             TResult> f) =>
         TransactionInternal.Apply(
-            code: static (trans, _, state) =>
+            code: static (transaction, _, state) =>
                 state.Self.MergeMaybes(
-                    trans: trans,
+                    transaction: transaction,
                     s2: state.S2,
                     s3: state.S3,
                     s4: state.S4,
@@ -966,7 +966,7 @@ public class Stream<T> : ILastAction, IStream<T>
             state: (Self: this, S2: s2, S3: s3, S4: s4, S5: s5, F: f));
 
     private Stream<TResult> MergeMaybes<T2, T3, T4, T5, TResult>(
-        TransactionInternal trans,
+        TransactionInternal transaction,
         Stream<T2> s2,
         Stream<T3> s3,
         Stream<T4> s4,
@@ -979,7 +979,7 @@ public class Stream<T> : ILastAction, IStream<T>
             MaybeInternal<T5>,
             TResult> f) =>
         MergeMaybesOutput<T, T2, T3, T4, T5, TResult>.Create(
-            trans: trans,
+            transaction: transaction,
             s1: this,
             s2: s2,
             s3: s3,
@@ -1002,9 +1002,9 @@ public class Stream<T> : ILastAction, IStream<T>
             MaybeInternal<T6>,
             TResult> f) =>
         TransactionInternal.Apply(
-            code: static (trans, _, state) =>
+            code: static (transaction, _, state) =>
                 state.Self.MergeMaybes(
-                    trans: trans,
+                    transaction: transaction,
                     s2: state.S2,
                     s3: state.S3,
                     s4: state.S4,
@@ -1014,7 +1014,7 @@ public class Stream<T> : ILastAction, IStream<T>
             state: (Self: this, S2: s2, S3: s3, S4: s4, S5: s5, S6: s6, F: f));
 
     private Stream<TResult> MergeMaybes<T2, T3, T4, T5, T6, TResult>(
-        TransactionInternal trans,
+        TransactionInternal transaction,
         Stream<T2> s2,
         Stream<T3> s3,
         Stream<T4> s4,
@@ -1029,7 +1029,7 @@ public class Stream<T> : ILastAction, IStream<T>
             MaybeInternal<T6>,
             TResult> f) =>
         MergeMaybesOutput<T, T2, T3, T4, T5, T6, TResult>.Create(
-            trans: trans,
+            transaction: transaction,
             s1: this,
             s2: s2,
             s3: s3,
@@ -1055,9 +1055,9 @@ public class Stream<T> : ILastAction, IStream<T>
             MaybeInternal<T7>,
             TResult> f) =>
         TransactionInternal.Apply(
-            code: static (trans, _, state) =>
+            code: static (transaction, _, state) =>
                 state.Self.MergeMaybes(
-                    trans: trans,
+                    transaction: transaction,
                     s2: state.S2,
                     s3: state.S3,
                     s4: state.S4,
@@ -1068,7 +1068,7 @@ public class Stream<T> : ILastAction, IStream<T>
             state: (Self: this, S2: s2, S3: s3, S4: s4, S5: s5, S6: s6, S7: s7, F: f));
 
     private Stream<TResult> MergeMaybes<T2, T3, T4, T5, T6, T7, TResult>(
-        TransactionInternal trans,
+        TransactionInternal transaction,
         Stream<T2> s2,
         Stream<T3> s3,
         Stream<T4> s4,
@@ -1085,7 +1085,7 @@ public class Stream<T> : ILastAction, IStream<T>
             MaybeInternal<T7>,
             TResult> f) =>
         MergeMaybesOutput<T, T2, T3, T4, T5, T6, T7, TResult>.Create(
-            trans: trans,
+            transaction: transaction,
             s1: this,
             s2: s2,
             s3: s3,
@@ -1114,9 +1114,9 @@ public class Stream<T> : ILastAction, IStream<T>
             MaybeInternal<T8>,
             TResult> f) =>
         TransactionInternal.Apply(
-            code: static (trans, _, state) =>
+            code: static (transaction, _, state) =>
                 state.Self.MergeMaybes(
-                    trans: trans,
+                    transaction: transaction,
                     s2: state.S2,
                     s3: state.S3,
                     s4: state.S4,
@@ -1128,7 +1128,7 @@ public class Stream<T> : ILastAction, IStream<T>
             state: (Self: this, S2: s2, S3: s3, S4: s4, S5: s5, S6: s6, S7: s7, S8: s8, F: f));
 
     private Stream<TResult> MergeMaybes<T2, T3, T4, T5, T6, T7, T8, TResult>(
-        TransactionInternal trans,
+        TransactionInternal transaction,
         Stream<T2> s2,
         Stream<T3> s3,
         Stream<T4> s4,
@@ -1147,7 +1147,7 @@ public class Stream<T> : ILastAction, IStream<T>
             MaybeInternal<T8>,
             TResult> f) =>
         MergeMaybesOutput<T, T2, T3, T4, T5, T6, T7, T8, TResult>.Create(
-            trans: trans,
+            transaction: transaction,
             s1: this,
             s2: s2,
             s3: s3,
@@ -1158,7 +1158,7 @@ public class Stream<T> : ILastAction, IStream<T>
             s8: s8,
             f: f);
 
-    internal Stream<T> Coalesce(TransactionInternal trans1, Func<T, T, T> f)
+    internal Stream<T> Coalesce(TransactionInternal transaction1, Func<T, T, T> f)
     {
         // A demand node only over a demand node. A binding listens to the coalesce of the updates of a
         // cell. Over a source that never unlinks, such as a sink, a demand node saves nothing, and a
@@ -1170,7 +1170,7 @@ public class Stream<T> : ILastAction, IStream<T>
         return @out.UnsafeAttachListener(
             this.Listen(
                 target: @out.Node,
-                trans: trans1,
+                transaction: transaction1,
                 action: new CoalesceAction<T>(f: f, @out: @out),
                 suppressEarlierFirings: false));
     }
@@ -1210,13 +1210,13 @@ public class Stream<T> : ILastAction, IStream<T>
     /// </remarks>
     internal Stream<T> Calm(LazySample<MaybeInternal<T>> init, Func<T, T, bool> areEqual) =>
         TransactionInternal.Apply(
-            code: static (trans1, _, state) =>
-                state.Stream.Calm(trans1: trans1, init: state.Init, areEqual: state.AreEqual),
+            code: static (transaction1, _, state) =>
+                state.Stream.Calm(transaction1: transaction1, init: state.Init, areEqual: state.AreEqual),
             state: (Stream: this, Init: init, AreEqual: areEqual));
 
-    internal Stream<T> Calm(TransactionInternal trans1, LazySample<MaybeInternal<T>> init, Func<T, T, bool> areEqual) =>
+    internal Stream<T> Calm(TransactionInternal transaction1, LazySample<MaybeInternal<T>> init, Func<T, T, bool> areEqual) =>
         this.CarryState(
-            trans1: trans1,
+            transaction1: transaction1,
             initialState: init,
             f: (a, last) =>
             {
@@ -1236,16 +1236,16 @@ public class Stream<T> : ILastAction, IStream<T>
         LazySample<TState> initialState,
         Func<T, TState, (TReturn ReturnValue, TState State)> f) =>
         TransactionInternal.Apply(
-            code: static (trans, _, state) =>
-                state.Self.CollectLazy(trans: trans, initialState: state.InitialState, f: state.F),
+            code: static (transaction, _, state) =>
+                state.Self.CollectLazy(transaction: transaction, initialState: state.InitialState, f: state.F),
             state: (Self: this, InitialState: initialState, F: f));
 
     private Stream<TReturn> CollectLazy<TState, TReturn>(
-        TransactionInternal trans,
+        TransactionInternal transaction,
         LazySample<TState> initialState,
         Func<T, TState, (TReturn ReturnValue, TState State)> f) =>
         this.CarryState(
-            trans1: trans,
+            transaction1: transaction,
             initialState: initialState,
             f: (a, s) =>
             {
@@ -1260,23 +1260,23 @@ public class Stream<T> : ILastAction, IStream<T>
     // Apply in this one, which found the transaction open and allocated a closure for nothing.
     internal Cell<TReturn> AccumLazyImpl<TReturn>(LazySample<TReturn> initialState, Func<T, TReturn, TReturn> f) =>
         TransactionInternal.Apply(
-            code: static (trans, _, state) =>
-                state.Self.AccumLazy(trans: trans, initialState: state.InitialState, f: state.F),
+            code: static (transaction, _, state) =>
+                state.Self.AccumLazy(transaction: transaction, initialState: state.InitialState, f: state.F),
             state: (Self: this, InitialState: initialState, F: f));
 
     private Cell<TReturn> AccumLazy<TReturn>(
-        TransactionInternal trans,
+        TransactionInternal transaction,
         LazySample<TReturn> initialState,
         Func<T, TReturn, TReturn> f) =>
         this.CarryState(
-                trans1: trans,
+                transaction1: transaction,
                 initialState: initialState,
                 f: (a, s) =>
                 {
                     TReturn next = f(arg1: a, arg2: s);
                     return (true, next, next);
                 })
-            .HoldLazyCellInternal(trans: trans, initialValue: initialState);
+            .HoldLazyCellInternal(transaction: transaction, initialValue: initialState);
 
     /// <summary>
     ///     Runs <paramref name="f" /> on each firing and moves state between the
@@ -1284,7 +1284,7 @@ public class Stream<T> : ILastAction, IStream<T>
     ///     protocol.
     /// </summary>
     private Stream<TReturn> CarryState<TState, TReturn>(
-        TransactionInternal trans1,
+        TransactionInternal transaction1,
         LazySample<TState> initialState,
         Func<T, TState, (bool Emit, TReturn ReturnValue, TState State)> f)
     {
@@ -1293,10 +1293,10 @@ public class Stream<T> : ILastAction, IStream<T>
 
         // SodaFlow forces the initial state in the sample phase, and a firing reads it until the
         // first commit. A sample that a failed transaction forced forgets its value by itself.
-        trans1.Sample(state);
+        transaction1.Sample(state);
 
         return @out.UnsafeAttachListener(
-            this.Listen(target: @out.Node, trans: trans1, action: state, suppressEarlierFirings: false));
+            this.Listen(target: @out.Node, transaction: transaction1, action: state, suppressEarlierFirings: false));
     }
 
     internal Stream<T> OnceImpl()
@@ -1336,11 +1336,11 @@ public class Stream<T> : ILastAction, IStream<T>
     internal void Retain(IListenerInternal listener) => this.attachedListener = listener;
 
     // The firings of a transaction go at its end, whichever way it ends. See Send.
-    void ILastAction.Commit(TransactionInternal trans) => this.firings?.Clear();
+    void ILastAction.Commit(TransactionInternal transaction) => this.firings?.Clear();
 
-    void ILastAction.Discard(TransactionInternal trans) => this.firings?.Clear();
+    void ILastAction.Discard(TransactionInternal transaction) => this.firings?.Clear();
 
-    internal void Send(TransactionInternal trans, T a)
+    internal void Send(TransactionInternal transaction, T a)
     {
         this.firings ??= [];
 
@@ -1349,21 +1349,21 @@ public class Stream<T> : ILastAction, IStream<T>
             // A transaction that fails must also clear the firings. Otherwise, the count stays above
             // zero, no subsequent transaction queues the clear, and each subsequent Listen sends the
             // stale firings. The stream is its own last action, thus this allocates no delegate.
-            trans.Last(this);
+            transaction.Last(this);
         }
 
         this.firings.Add(a);
-        this.Node.Sending(trans);
+        this.Node.Sending(transaction);
 
         foreach (Node<T>.Target target in this.Node.GetListenersCopy())
         {
-            target.Node.InputFiring(trans);
+            target.Node.InputFiring(transaction);
 
             // This uses SendEntry and not a lambda. This code runs for each target of each
             // firing. A closure costs a display class and a delegate, and SodaFlow must
             // allocate the queue entry in all conditions. The entry holds the three values as
             // fields, thus SodaFlow makes only one allocation.
-            trans.Prioritized(new SendEntry(stream: this, target: target, value: a));
+            transaction.Prioritized(new SendEntry(stream: this, target: target, value: a));
         }
     }
 
@@ -1372,8 +1372,8 @@ public class Stream<T> : ILastAction, IStream<T>
         private readonly Func<T, TResult> f = f;
         private readonly Stream<TResult> @out = @out;
 
-        public override void Fire(TransactionInternal trans, T value) =>
-            this.@out.Send(trans: trans, a: this.f(value));
+        public override void Fire(TransactionInternal transaction, T value) =>
+            this.@out.Send(transaction: transaction, a: this.f(value));
     }
 
     private sealed class SnapshotAction<T1, TResult>(
@@ -1386,9 +1386,9 @@ public class Stream<T> : ILastAction, IStream<T>
         private readonly Func<T, T1, TResult> f = f;
         private readonly Stream<TResult> @out = @out;
 
-        public override void Fire(TransactionInternal trans, T value) =>
+        public override void Fire(TransactionInternal transaction, T value) =>
             this.@out.Send(
-                trans: trans,
+                transaction: transaction,
                 a: this.f(
                     arg1: value,
                     arg2: this.b1.SampleNoTransaction()));
@@ -1406,9 +1406,9 @@ public class Stream<T> : ILastAction, IStream<T>
         private readonly Func<T, T1, T2, TResult> f = f;
         private readonly Stream<TResult> @out = @out;
 
-        public override void Fire(TransactionInternal trans, T value) =>
+        public override void Fire(TransactionInternal transaction, T value) =>
             this.@out.Send(
-                trans: trans,
+                transaction: transaction,
                 a: this.f(
                     arg1: value,
                     arg2: this.b1.SampleNoTransaction(),
@@ -1429,9 +1429,9 @@ public class Stream<T> : ILastAction, IStream<T>
         private readonly Func<T, T1, T2, T3, TResult> f = f;
         private readonly Stream<TResult> @out = @out;
 
-        public override void Fire(TransactionInternal trans, T value) =>
+        public override void Fire(TransactionInternal transaction, T value) =>
             this.@out.Send(
-                trans: trans,
+                transaction: transaction,
                 a: this.f(
                     arg1: value,
                     arg2: this.b1.SampleNoTransaction(),
@@ -1455,9 +1455,9 @@ public class Stream<T> : ILastAction, IStream<T>
         private readonly Func<T, T1, T2, T3, T4, TResult> f = f;
         private readonly Stream<TResult> @out = @out;
 
-        public override void Fire(TransactionInternal trans, T value) =>
+        public override void Fire(TransactionInternal transaction, T value) =>
             this.@out.Send(
-                trans: trans,
+                transaction: transaction,
                 a: this.f(
                     arg1: value,
                     arg2: this.b1.SampleNoTransaction(),
@@ -1484,9 +1484,9 @@ public class Stream<T> : ILastAction, IStream<T>
         private readonly Func<T, T1, T2, T3, T4, T5, TResult> f = f;
         private readonly Stream<TResult> @out = @out;
 
-        public override void Fire(TransactionInternal trans, T value) =>
+        public override void Fire(TransactionInternal transaction, T value) =>
             this.@out.Send(
-                trans: trans,
+                transaction: transaction,
                 a: this.f(
                     arg1: value,
                     arg2: this.b1.SampleNoTransaction(),
@@ -1516,9 +1516,9 @@ public class Stream<T> : ILastAction, IStream<T>
         private readonly Func<T, T1, T2, T3, T4, T5, T6, TResult> f = f;
         private readonly Stream<TResult> @out = @out;
 
-        public override void Fire(TransactionInternal trans, T value) =>
+        public override void Fire(TransactionInternal transaction, T value) =>
             this.@out.Send(
-                trans: trans,
+                transaction: transaction,
                 a: this.f(
                     arg1: value,
                     arg2: this.b1.SampleNoTransaction(),
@@ -1551,9 +1551,9 @@ public class Stream<T> : ILastAction, IStream<T>
         private readonly Func<T, T1, T2, T3, T4, T5, T6, T7, TResult> f = f;
         private readonly Stream<TResult> @out = @out;
 
-        public override void Fire(TransactionInternal trans, T value) =>
+        public override void Fire(TransactionInternal transaction, T value) =>
             this.@out.Send(
-                trans: trans,
+                transaction: transaction,
                 a: this.f(
                     arg1: value,
                     arg2: this.b1.SampleNoTransaction(),
@@ -1589,9 +1589,9 @@ public class Stream<T> : ILastAction, IStream<T>
         private readonly Func<T, T1, T2, T3, T4, T5, T6, T7, T8, TResult> f = f;
         private readonly Stream<TResult> @out = @out;
 
-        public override void Fire(TransactionInternal trans, T value) =>
+        public override void Fire(TransactionInternal transaction, T value) =>
             this.@out.Send(
-                trans: trans,
+                transaction: transaction,
                 a: this.f(
                     arg1: value,
                     arg2: this.b1.SampleNoTransaction(),
@@ -1609,11 +1609,11 @@ public class Stream<T> : ILastAction, IStream<T>
         private readonly Stream<T> @out = @out;
         private readonly Func<T, bool> predicate = predicate;
 
-        public override void Fire(TransactionInternal trans, T value)
+        public override void Fire(TransactionInternal transaction, T value)
         {
             if (this.predicate(value))
             {
-                this.@out.Send(trans: trans, a: value);
+                this.@out.Send(transaction: transaction, a: value);
             }
         }
     }
@@ -1624,9 +1624,9 @@ public class Stream<T> : ILastAction, IStream<T>
     {
         private readonly Stream<T> @out = @out;
 
-        public override void Fire(TransactionInternal trans, T value)
+        public override void Fire(TransactionInternal transaction, T value)
         {
-            this.@out.Send(trans: trans, a: value);
+            this.@out.Send(transaction: transaction, a: value);
             this.Dispose();
         }
     }
@@ -1646,9 +1646,9 @@ public class Stream<T> : ILastAction, IStream<T>
         // captured into a mutable variable.
         private readonly T value = value;
 
-        public override void Execute(TransactionInternal trans)
+        public override void Execute(TransactionInternal transaction)
         {
-            trans.InCallback++;
+            transaction.InCallback++;
 
             try
             {
@@ -1660,7 +1660,7 @@ public class Stream<T> : ILastAction, IStream<T>
                     // stopped after the stream fired gets nothing. See Node<T>.Target.
                     if (this.target is { IsActivated: true, IsStopped: false })
                     {
-                        StreamInternal.Fire(action: action, trans: trans, value: this.value);
+                        StreamInternal.Fire(action: action, transaction: transaction, value: this.value);
                     }
                 }
                 else
@@ -1671,7 +1671,7 @@ public class Stream<T> : ILastAction, IStream<T>
             }
             finally
             {
-                trans.InCallback--;
+                transaction.InCallback--;
             }
         }
 

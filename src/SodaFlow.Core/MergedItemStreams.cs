@@ -105,7 +105,7 @@ internal sealed class MergedItemStreams<TList, TItem, TEvent, TOut>
     // link of the list gets a node of its own. Each subsequent list links its new streams in the
     // link phase. See SwitchS.
     internal static Stream<TOut> Create(
-        TransactionInternal trans,
+        TransactionInternal transaction,
         Cell<TList> items,
         Func<TItem, Stream<TEvent>> selector,
         Func<Stream<TOut>, MergeGate<TEvent, TOut>> gate)
@@ -116,11 +116,11 @@ internal sealed class MergedItemStreams<TList, TItem, TEvent, TOut>
         MergedItemStreams<TList, TItem, TEvent, TOut> merge =
             new(gate: gate(@out), items: items, selector: selector, keepListenersAlive: keepListenersAlive);
 
-        trans.Prioritized(new FirstSelection(merge));
+        transaction.Prioritized(new FirstSelection(merge));
 
         IListenerInternal outer = items.Updates().Listen(
             target: new Node<TOut>(),
-            trans: trans,
+            transaction: transaction,
             action: merge,
             suppressEarlierFirings: false);
 
@@ -131,12 +131,12 @@ internal sealed class MergedItemStreams<TList, TItem, TEvent, TOut>
     // A new list. The selector runs here, in the drain, thus a throw fails the transaction. This
     // code pins each new stream that is a demand node. Thus, its inputs link again in the drain, and
     // its link in the last phase links no input. See SwitchSAction.Fire.
-    public override void Fire(TransactionInternal trans, TList value)
+    public override void Fire(TransactionInternal transaction, TList value)
     {
         if (!this.selectionQueued)
         {
             this.selectionQueued = true;
-            trans.LastLink(this);
+            transaction.LastLink(this);
         }
 
         this.pending.Clear();
@@ -149,7 +149,7 @@ internal sealed class MergedItemStreams<TList, TItem, TEvent, TOut>
 
             if (!this.current.ContainsKey(stream) && stream.Node is DemandStreamNode<TEvent> node)
             {
-                node.Pin(trans);
+                node.Pin(transaction);
                 this.pinned.Add(node);
             }
         }
@@ -160,7 +160,7 @@ internal sealed class MergedItemStreams<TList, TItem, TEvent, TOut>
     // SwitchSAction.Link. After the link, the pending list holds the previous list for the undo.
     // The last action clears it when the transaction closes. Thus, the merge keeps no stream that
     // left.
-    object? ILinkAction.Link(TransactionInternal trans)
+    object? ILinkAction.Link(TransactionInternal transaction)
     {
         bool linked = false;
 
@@ -168,7 +168,7 @@ internal sealed class MergedItemStreams<TList, TItem, TEvent, TOut>
         {
             if (this.Out.Node is not DemandStreamNode<TOut> { IsUnlinked: true })
             {
-                this.Apply(trans: trans, streams: this.pending, suppressEarlierFirings: true);
+                this.Apply(transaction: transaction, streams: this.pending, suppressEarlierFirings: true);
                 (this.applied, this.pending) = (this.pending, this.applied);
                 linked = true;
             }
@@ -188,7 +188,7 @@ internal sealed class MergedItemStreams<TList, TItem, TEvent, TOut>
             return null;
         }
 
-        trans.Last(this);
+        transaction.Last(this);
 
         return this.pending;
     }
@@ -198,7 +198,7 @@ internal sealed class MergedItemStreams<TList, TItem, TEvent, TOut>
     // the undo and not the pending field. Thus, a change to that field cannot break the undo. An
     // output that has no link keeps no link. Its next link selects from the list. See
     // IDemandOwner.Relinking.
-    void ILinkAction.Unlink(TransactionInternal trans, object undo)
+    void ILinkAction.Unlink(TransactionInternal transaction, object undo)
     {
         if (this.Out.Node is DemandStreamNode<TOut> { IsUnlinked: true })
         {
@@ -207,7 +207,7 @@ internal sealed class MergedItemStreams<TList, TItem, TEvent, TOut>
 
         List<Stream<TEvent>> previous = (List<Stream<TEvent>>)undo;
 
-        this.Apply(trans: trans, streams: previous, suppressEarlierFirings: true);
+        this.Apply(transaction: transaction, streams: previous, suppressEarlierFirings: true);
         this.pending = this.applied;
         this.applied = previous;
     }
@@ -221,17 +221,17 @@ internal sealed class MergedItemStreams<TList, TItem, TEvent, TOut>
 
     // The transaction closed after the link. The pending list holds the list that the undo did not
     // use.
-    void ILastAction.Commit(TransactionInternal trans) => this.pending.Clear();
+    void ILastAction.Commit(TransactionInternal transaction) => this.pending.Clear();
 
-    void ILastAction.Discard(TransactionInternal trans) => this.pending.Clear();
+    void ILastAction.Discard(TransactionInternal transaction) => this.pending.Clear();
 
     // The output links again. Each link went at the unlink, thus each stream of the list is new.
-    void IDemandOwner.Relinking(TransactionInternal trans) => this.SelectFromTheList(trans);
+    void IDemandOwner.Relinking(TransactionInternal transaction) => this.SelectFromTheList(transaction);
 
     // The unlink stopped each link through the weak view. Thus, this code forgets them. The switch
     // then gets the set with no root. Otherwise, a listener that roots itself in the merge before
     // the next list stays in the sets of the streams that left.
-    void IDemandOwner.Unlinked(TransactionInternal trans)
+    void IDemandOwner.Unlinked(TransactionInternal transaction)
     {
         this.current.Clear();
         this.links.Clear();
@@ -249,7 +249,7 @@ internal sealed class MergedItemStreams<TList, TItem, TEvent, TOut>
     // the list reaches. A merge whose output has no link selects when it links again. See
     // IDemandOwner.Relinking. Where the cell reads a loop that the failed body did not define, the
     // cell has no value. The merge then stays with no link. See SwitchFailure.SampleOuter.
-    void IAfterFailure.AfterFailure(TransactionInternal trans)
+    void IAfterFailure.AfterFailure(TransactionInternal transaction)
     {
         if (this.Out.Node is DemandStreamNode<TOut> { IsUnlinked: true })
         {
@@ -258,7 +258,7 @@ internal sealed class MergedItemStreams<TList, TItem, TEvent, TOut>
 
         if (SwitchFailure.SampleOuter(this.items).TryGetValue(out TList list))
         {
-            this.SelectFrom(trans: trans, list: list);
+            this.SelectFrom(transaction: transaction, list: list);
         }
     }
 
@@ -274,8 +274,8 @@ internal sealed class MergedItemStreams<TList, TItem, TEvent, TOut>
         this.pinned.Clear();
     }
 
-    private void SelectFromTheList(TransactionInternal trans) =>
-        this.SelectFrom(trans: trans, list: this.items.SampleNoTransaction());
+    private void SelectFromTheList(TransactionInternal transaction) =>
+        this.SelectFrom(transaction: transaction, list: this.items.SampleNoTransaction());
 
     // The selector runs on each object before this code changes a link. Thus, a throw leaves the
     // links as they were. This runs at the build, after a failure, and at a link again. The new list
@@ -285,7 +285,7 @@ internal sealed class MergedItemStreams<TList, TItem, TEvent, TOut>
     // output again, and that link selects again inside this selection. That stream is a cycle, and
     // its link throws after the inner selection. Thus, the inner selection does nothing. Otherwise,
     // it takes the links of this selection, and the undo of Apply does not find them.
-    private void SelectFrom(TransactionInternal trans, IReadOnlyCollection<TItem> list)
+    private void SelectFrom(TransactionInternal transaction, IReadOnlyCollection<TItem> list)
     {
         if (this.selecting)
         {
@@ -304,7 +304,7 @@ internal sealed class MergedItemStreams<TList, TItem, TEvent, TOut>
                 streams.Add(this.selector(item));
             }
 
-            this.Apply(trans: trans, streams: streams, suppressEarlierFirings: false);
+            this.Apply(transaction: transaction, streams: streams, suppressEarlierFirings: false);
             this.applied = streams;
         }
         finally
@@ -319,7 +319,7 @@ internal sealed class MergedItemStreams<TList, TItem, TEvent, TOut>
     // the link takes. Thus, a list that moves its streams allocates nothing. If a link throws, this
     // code removes each new link, clears each mark, and rethrows. The merge then keeps the positions
     // of the list that the cell keeps. The positions and the sets change only after each link succeeds.
-    private void Apply(TransactionInternal trans, List<Stream<TEvent>> streams, bool suppressEarlierFirings)
+    private void Apply(TransactionInternal transaction, List<Stream<TEvent>> streams, bool suppressEarlierFirings)
     {
         int position = 0;
         bool setsChanged = false;
@@ -356,7 +356,7 @@ internal sealed class MergedItemStreams<TList, TItem, TEvent, TOut>
 
                 _ = stream.Listen(
                     target: this.Out.Node,
-                    trans: trans,
+                    transaction: transaction,
                     action: input,
                     suppressEarlierFirings: suppressEarlierFirings);
 
@@ -517,7 +517,7 @@ internal sealed class MergedItemStreams<TList, TItem, TEvent, TOut>
     {
         private readonly MergedItemStreams<TList, TItem, TEvent, TOut> owner = owner;
 
-        public override void Execute(TransactionInternal trans) => this.owner.SelectFromTheList(trans);
+        public override void Execute(TransactionInternal transaction) => this.owner.SelectFromTheList(transaction);
 
         public override void Discard(Exception cause) => TransactionInternal.AfterFailureImpl(this.owner);
     }
@@ -538,8 +538,8 @@ internal sealed class MergedItemStreams<TList, TItem, TEvent, TOut>
         /// <summary>A new list changes this at its commit, after each firing of that transaction.</summary>
         internal int Position { get; set; } = position;
 
-        public override void Fire(TransactionInternal trans, TEvent value) =>
-            this.gate.Fire(trans: trans, at: this.Position, fired: value);
+        public override void Fire(TransactionInternal transaction, TEvent value) =>
+            this.gate.Fire(transaction: transaction, at: this.Position, fired: value);
     }
 
     /// <summary>

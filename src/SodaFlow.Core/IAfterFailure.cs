@@ -8,5 +8,5 @@ internal interface IAfterFailure
     // Runs in the transaction that the failure opens. A throw does not stop the other items, and
     // that transaction commits their work. The caller gets the throw after the exception that failed
     // the first transaction.
-    void AfterFailure(TransactionInternal trans);
+    void AfterFailure(TransactionInternal transaction);
 }

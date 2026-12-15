@@ -30,7 +30,7 @@ internal static class StreamExtensionMethodsInternal
     // LiftBehaviorsImpl is not.
     private static Stream<T> MergeImpl<T>(Stream<T>[] inputs, Func<T, T, T> f) =>
         TransactionInternal.Apply(
-            code: static (trans, _, state) => MergeMany(trans: trans, inputs: state.Inputs, f: state.F),
+            code: static (transaction, _, state) => MergeMany(transaction: transaction, inputs: state.Inputs, f: state.F),
             state: (Inputs: inputs, F: f));
 
     /// <summary>
@@ -54,7 +54,7 @@ internal static class StreamExtensionMethodsInternal
     ///     slot stay apart.
     /// </remarks>
     // ReSharper disable once SuggestBaseTypeForParameter - CA1859 asks for the array, which the one caller gives.
-    private static Stream<T> MergeMany<T>(TransactionInternal trans, Stream<T>[] inputs, Func<T, T, T> f)
+    private static Stream<T> MergeMany<T>(TransactionInternal transaction, Stream<T>[] inputs, Func<T, T, T> f)
     {
         switch (inputs.Length)
         {
@@ -63,7 +63,7 @@ internal static class StreamExtensionMethodsInternal
             case 1:
                 return inputs[0];
             case 2:
-                return MergeTwo<T>.Create(trans: trans, first: inputs[0], second: inputs[1], f: f);
+                return MergeTwo<T>.Create(transaction: transaction, first: inputs[0], second: inputs[1], f: f);
         }
 
         IKeepListenersAlive[] roots = new IKeepListenersAlive[inputs.Length];
@@ -90,7 +90,7 @@ internal static class StreamExtensionMethodsInternal
                     inputs[i]
                         .Listen(
                             target: merge.Node,
-                            trans: trans,
+                            transaction: transaction,
                             action: new MergeInput<T>(merge: merge, index: i),
                             suppressEarlierFirings: false));
         }
@@ -142,17 +142,17 @@ internal static class StreamExtensionMethodsInternal
 
         internal override Node Node => this.Out.Node;
 
-        internal void Fold(TransactionInternal trans, int index, T value)
+        internal void Fold(TransactionInternal transaction, int index, T value)
         {
             this.slots[index] =
                 this.slots[index].TryGetValue(out T earlier)
                     ? MaybeInternal.Some(this.f(arg1: earlier, arg2: value))
                     : MaybeInternal.Some(value);
 
-            this.Arrived(trans);
+            this.Arrived(transaction);
         }
 
-        private protected override void Run(TransactionInternal trans)
+        private protected override void Run(TransactionInternal transaction)
         {
             MaybeInternal<T> folded = MaybeInternal<T>.None;
 
@@ -174,7 +174,7 @@ internal static class StreamExtensionMethodsInternal
 
             if (folded.TryGetValue(out T value))
             {
-                this.Out.Send(trans: trans, a: value);
+                this.Out.Send(transaction: transaction, a: value);
             }
         }
 
@@ -189,19 +189,19 @@ internal static class StreamExtensionMethodsInternal
         private readonly int index = index;
         private readonly ListMerge<T> merge = merge;
 
-        public override void Fire(TransactionInternal trans, T value) =>
-            this.merge.Fold(trans: trans, index: this.index, value: value);
+        public override void Fire(TransactionInternal transaction, T value) =>
+            this.merge.Fold(transaction: transaction, index: this.index, value: value);
     }
 
     private sealed class FilterSomeInternalAction<T>(in Stream<T> @out) : StreamAction<MaybeInternal<T>>
     {
         private readonly Stream<T> @out = @out;
 
-        public override void Fire(TransactionInternal trans, MaybeInternal<T> value)
+        public override void Fire(TransactionInternal transaction, MaybeInternal<T> value)
         {
             if (value.TryGetValue(out T v))
             {
-                this.@out.Send(trans: trans, a: v);
+                this.@out.Send(transaction: transaction, a: v);
             }
         }
     }
@@ -212,11 +212,11 @@ internal static class StreamExtensionMethodsInternal
         private readonly Func<T, MaybeInternal<TResult>> f = f;
         private readonly Stream<TResult> @out = @out;
 
-        public override void Fire(TransactionInternal trans, T value)
+        public override void Fire(TransactionInternal transaction, T value)
         {
             if (this.f(value).TryGetValue(out TResult v))
             {
-                this.@out.Send(trans: trans, a: v);
+                this.@out.Send(transaction: transaction, a: v);
             }
         }
     }
@@ -270,9 +270,9 @@ internal static class StreamExtensionMethodsInternal
         Func<TTime, TDeadline> arm,
         TDeadline disarmed) =>
         TransactionInternal.Apply(
-            code: static (trans, _, state) =>
+            code: static (transaction, _, state) =>
                 Debounce(
-                    trans: trans,
+                    transaction: transaction,
                     s: state.S,
                     time: state.Time,
                     at: state.At,
@@ -281,7 +281,7 @@ internal static class StreamExtensionMethodsInternal
             state: (S: s, Time: time, At: at, Arm: arm, Disarmed: disarmed));
 
     private static Stream<T> Debounce<T, TTime, TDeadline>(
-        TransactionInternal trans,
+        TransactionInternal transaction,
         Stream<T> s,
         Behavior<TTime> time,
         Func<Cell<TDeadline>, Stream<TTime>> at,
@@ -290,7 +290,7 @@ internal static class StreamExtensionMethodsInternal
     {
         (Stream<TTime> alarm, Cell<MaybeInternal<T>> latest) =
             LoopedCell<TDeadline>.WithCapturesImpl(
-                    trans: trans,
+                    transaction: transaction,
                     state: (S: s, Time: time, At: at, Arm: arm, Disarmed: disarmed),
                     f: static (deadline, state) =>
                     {

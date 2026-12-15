@@ -30,14 +30,14 @@ public class StreamSink<T> : Stream<T>
     // transaction in the process, which is where this showed.
     internal void SendImpl(T a) =>
         TransactionInternal.Apply(
-            code: static (trans, _, state) =>
+            code: static (transaction, _, state) =>
             {
-                if (trans.InCallback > 0)
+                if (transaction.InCallback > 0)
                 {
                     throw new InvalidOperationException("Send may not be called inside a callback, such as a listener or the function of Map. To send from there, call Transaction.Post (Transaction.post in F#), which sends after this transaction, or compute the value in the graph.");
                 }
 
-                trans.Send(new SendEntry(sink: state.Sink, value: state.Value));
+                transaction.Send(new SendEntry(sink: state.Sink, value: state.Value));
 
                 return UnitInternal.Value;
             },
@@ -48,7 +48,7 @@ public class StreamSink<T> : Stream<T>
         private readonly StreamSink<T> sink = sink;
         private readonly T value = value;
 
-        internal override void Run(TransactionInternal trans) =>
-            this.sink.coalescer.Fire(trans: trans, value: this.value);
+        internal override void Run(TransactionInternal transaction) =>
+            this.sink.coalescer.Fire(transaction: transaction, value: this.value);
     }
 }

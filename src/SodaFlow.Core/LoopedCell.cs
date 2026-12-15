@@ -30,34 +30,34 @@ public class LoopedCell<T> : Cell<T>
     // an argument, thus a static block makes no closure. The class name gives the type of the
     // loop, thus the compiler can infer the other type arguments.
     internal static Cell<T> WithoutCapturesImpl<TState>(
-        TransactionInternal trans,
+        TransactionInternal transaction,
         TState state,
         [InstantHandle] Func<LoopedCell<T>, TState, Cell<T>> f)
     {
         LoopedCell<T> loop = new();
         Cell<T> result = f(arg1: loop, arg2: state);
-        loop.Loop(trans: trans, c: result);
+        loop.Loop(transaction: transaction, c: result);
         return result;
     }
 
     // A cell loop as a block with captures, as above.
     internal static (Cell<T> Cell, TCaptures Captures) WithCapturesImpl<TState, TCaptures>(
-        TransactionInternal trans,
+        TransactionInternal transaction,
         TState state,
         [InstantHandle] Func<LoopedCell<T>, TState, (Cell<T> Cell, TCaptures Captures)> f)
     {
         LoopedCell<T> loop = new();
         (Cell<T> Cell, TCaptures Captures) result = f(arg1: loop, arg2: state);
-        loop.Loop(trans: trans, c: result.Cell);
+        loop.Loop(transaction: transaction, c: result.Cell);
         return result;
     }
 
     // This is LoopedBehavior.Loop again. A cell is a behavior, but a looped cell cannot also be a
     // looped behavior, thus the two classes each keep the loop stream.
-    internal void Loop(TransactionInternal trans, Cell<T> c)
+    internal void Loop(TransactionInternal transaction, Cell<T> c)
     {
-        this.streamLoop.Loop(trans: trans, stream: c.Updates());
-        this.SetLazyInitialValue(c.SampleLazy(trans));
+        this.streamLoop.Loop(transaction: transaction, stream: c.Updates());
+        this.SetLazyInitialValue(c.SampleLazy(transaction));
     }
 
     internal override T SampleNoTransaction() =>

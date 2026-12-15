@@ -1007,13 +1007,13 @@ file sealed class StateManager<TInput, TState>(
         return step.Start;
     }
 
-    void ILastAction.Commit(TransactionInternal trans)
+    void ILastAction.Commit(TransactionInternal transaction)
     {
         this.committed = this.state;
         this.isRegistered = false;
     }
 
-    void ILastAction.Discard(TransactionInternal trans)
+    void ILastAction.Discard(TransactionInternal transaction)
     {
         this.state = this.committed;
         this.isRegistered = false;
@@ -2975,7 +2975,7 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
     {
         Cell<Entry[]> trackedCell =
             TransactionInternal.Apply(
-                code: static (trans, _, state) => state.Self.BuildTrackedCell(trans: trans, source: state.Source),
+                code: static (transaction, _, state) => state.Self.BuildTrackedCell(transaction: transaction, source: state.Source),
                 state: (Self: this, Source: source));
 
         // Snapshot puts each send on a cancellation stream with the value of `tracked` from
@@ -3083,9 +3083,9 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
     // CurrentQueue reads this cell at the first edit of each transaction. The loop is necessary
     // because the transform below is upstream of the cell and reads it. The block gets the source
     // as its state and captures only this.
-    private Cell<Entry[]> BuildTrackedCell(TransactionInternal trans, Stream<TInput> source) =>
+    private Cell<Entry[]> BuildTrackedCell(TransactionInternal transaction, Stream<TInput> source) =>
         LoopedCell<Entry[]>.WithoutCapturesImpl(
-            trans: trans,
+            transaction: transaction,
             state: source,
             f: (trackedCellLoop, source) =>
             {

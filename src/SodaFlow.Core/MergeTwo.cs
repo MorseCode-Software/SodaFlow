@@ -37,7 +37,7 @@ internal sealed class MergeTwo<T> : OnceGate
     ///     Links <paramref name="first" /> and <paramref name="second" /> into a new
     ///     output stream and gives that stream.
     /// </summary>
-    internal static Stream<T> Create(TransactionInternal trans, Stream<T> first, Stream<T> second, Func<T, T, T> f)
+    internal static Stream<T> Create(TransactionInternal transaction, Stream<T> first, Stream<T> second, Func<T, T, T> f)
     {
         MergeTwo<T> merge =
             new(
@@ -49,14 +49,14 @@ internal sealed class MergeTwo<T> : OnceGate
         IListenerInternal l1 =
             first.Listen(
                 target: merge.Node,
-                trans: trans,
+                transaction: transaction,
                 action: new Input(merge: merge, left: true),
                 suppressEarlierFirings: false);
 
         IListenerInternal l2 =
             second.Listen(
                 target: merge.Node,
-                trans: trans,
+                transaction: transaction,
                 action: new Input(merge: merge, left: false),
                 suppressEarlierFirings: false);
 
@@ -70,35 +70,35 @@ internal sealed class MergeTwo<T> : OnceGate
         private readonly bool left = left;
         private readonly MergeTwo<T> merge = merge;
 
-        public override void Fire(TransactionInternal trans, T value)
+        public override void Fire(TransactionInternal transaction, T value)
         {
             if (this.left)
             {
-                this.merge.SetLeft(trans: trans, a: value);
+                this.merge.SetLeft(transaction: transaction, a: value);
             }
             else
             {
-                this.merge.SetRight(trans: trans, a: value);
+                this.merge.SetRight(transaction: transaction, a: value);
             }
         }
     }
 
-    private void SetLeft(TransactionInternal trans, T a)
+    private void SetLeft(TransactionInternal transaction, T a)
     {
         this.left = this.Fold(slot: this.left, a: a);
-        this.Arrived(trans);
+        this.Arrived(transaction);
     }
 
-    private void SetRight(TransactionInternal trans, T a)
+    private void SetRight(TransactionInternal transaction, T a)
     {
         this.right = this.Fold(slot: this.right, a: a);
-        this.Arrived(trans);
+        this.Arrived(transaction);
     }
 
     private MaybeInternal<T> Fold(MaybeInternal<T> slot, T a) =>
         slot.TryGetValue(out T earlier) ? MaybeInternal.Some(this.f(arg1: earlier, arg2: a)) : MaybeInternal.Some(a);
 
-    private protected override void Run(TransactionInternal trans)
+    private protected override void Run(TransactionInternal transaction)
     {
         MaybeInternal<T> l = this.left;
         MaybeInternal<T> r = this.right;
@@ -108,12 +108,12 @@ internal sealed class MergeTwo<T> : OnceGate
         if (l.TryGetValue(out T leftValue))
         {
             this.@out.Send(
-                trans: trans,
+                transaction: transaction,
                 a: r.TryGetValue(out T rightValue) ? this.f(arg1: leftValue, arg2: rightValue) : leftValue);
         }
         else if (r.TryGetValue(out T rightValue))
         {
-            this.@out.Send(trans: trans, a: rightValue);
+            this.@out.Send(transaction: transaction, a: rightValue);
         }
     }
 

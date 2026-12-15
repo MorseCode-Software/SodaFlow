@@ -481,17 +481,17 @@ public static class Shapes
 
     // S60. A Core block with captures, read before the close. Only the library can write one, as here.
     public static Cell<int> CoreBlockSample() =>
-        TransactionInternal.Apply(code: (trans, isNew) =>
+        TransactionInternal.Apply(code: (transaction, isNew) =>
             LoopedCell<int>.WithCapturesImpl(
-                    trans: trans,
+                    transaction: transaction,
                     state: Plain,
                     f: static (l, plain) => { int x = l.Sample(); return (Cell: S.Hold(x), Captures: plain); })
                 .Cell);
 
     // S61. A Core block without captures, closed with its own placeholder.
     public static Cell<int> CoreBlockCloseWithPlaceholder() =>
-        TransactionInternal.Apply(code: (trans, isNew) =>
-            LoopedCell<int>.WithoutCapturesImpl(trans: trans, state: 0, f: static (l, _) => l));
+        TransactionInternal.Apply(code: (transaction, isNew) =>
+            LoopedCell<int>.WithoutCapturesImpl(transaction: transaction, state: 0, f: static (l, _) => l));
 
     // S62. Named arguments in a sequence that is not the sequence of the parameters. The helper
     // returns its first parameter, which gets the loop.
