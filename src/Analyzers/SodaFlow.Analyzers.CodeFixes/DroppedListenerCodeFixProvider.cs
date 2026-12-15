@@ -16,19 +16,20 @@ using Microsoft.CodeAnalysis.Simplification;
 namespace SodaFlow.Analyzers.CodeFixes;
 
 /// <summary>
-///     The fixes for SF2001, a listener that nothing holds. Each fix gives the
-///     listener a holder, and the user chooses the one whose lifetime is right.
+///     The fixes for SF2001, a listener or the status of a pipeline that nothing
+///     holds. Each fix gives the result a holder, and the user chooses the one
+///     whose lifetime is right.
 /// </summary>
 /// <remarks>
 ///     <para>
-///         The field fix puts the listener in a new private field, so that it lives
+///         The field fix puts the result in a new private field, so that it lives
 ///         as long as its owner. The provider offers it in an instance member of a
 ///         class, where the code can write a field of the instance. In a static
-///         member, a static field holds the listener for the life of the process.
+///         member, a static field holds the result for the life of the process.
 ///         Thus, the provider does not offer the fix there.
 ///     </para>
 ///     <para>
-///         The <c>using</c> fix makes a <c>using</c> declaration of the listener,
+///         The <c>using</c> fix makes a <c>using</c> declaration of the result,
 ///         so that it lives to the end of its block and then stops. The provider
 ///         offers it for a statement in a block, where C# allows that declaration.
 ///     </para>
@@ -50,6 +51,12 @@ public sealed class DroppedListenerCodeFixProvider : CodeFixProvider
 
     /// <summary>The key of the <c>using</c> fix.</summary>
     public const string UsingKey = "SF2001.Using";
+
+    // The analyzer sets these in each report. They are copies of ListenerAnalyzer.HeldKey and
+    // ListenerAnalyzer.Listener, because this assembly does not reference the analyzer.
+    private const string HeldKey = "Held";
+
+    private const string Listener = "listener";
 
     /// <inheritdoc />
     public override ImmutableArray<string> FixableDiagnosticIds { get; } = ImmutableArray.Create(DiagnosticId);
@@ -73,7 +80,11 @@ public sealed class DroppedListenerCodeFixProvider : CodeFixProvider
         {
             if (root.FindNode(span: diagnostic.Location.SourceSpan, getInnermostNodeForTie: true)
                     .FirstAncestorOrSelf<InvocationExpressionSyntax>() is not { } call
-                || DroppedListener.Find(call: call, model: model, cancellation: cancellation) is not { } dropped)
+                || DroppedListener.Find(
+                    call: call,
+                    model: model,
+                    held: diagnostic.Properties.TryGetValue(key: HeldKey, value: out string? held) && held != null ? held : Listener,
+                    cancellation: cancellation) is not { } dropped)
             {
                 continue;
             }
@@ -82,7 +93,7 @@ public sealed class DroppedListenerCodeFixProvider : CodeFixProvider
             {
                 context.RegisterCodeFix(
                     action: CodeAction.Create(
-                        title: "Keep the listener in a field",
+                        title: $"Keep the {dropped.Held} in a field",
                         createChangedDocument: token => KeepInAField(document: document, dropped: dropped, owner: owner, cancellation: token),
                         equivalenceKey: FieldKey),
                     diagnostic: diagnostic);
@@ -92,7 +103,7 @@ public sealed class DroppedListenerCodeFixProvider : CodeFixProvider
             {
                 context.RegisterCodeFix(
                     action: CodeAction.Create(
-                        title: "Hold the listener to the end of the block with 'using'",
+                        title: $"Hold the {dropped.Held} to the end of the block with 'using'",
                         createChangedDocument: token => HoldWithUsing(document: document, dropped: dropped, cancellation: token),
                         equivalenceKey: UsingKey),
                     diagnostic: diagnostic);
@@ -146,7 +157,7 @@ public sealed class DroppedListenerCodeFixProvider : CodeFixProvider
     }
 
     // True when C# allows a using declaration in the place of the statement: a statement of a block,
-    // in C# 8 or later. Each listener is an IDisposable, but a declaration can give its local another
+    // in C# 8 or later. Each listener and each status is an IDisposable, but a declaration can give its local another
     // type. The code cannot assign a using local, thus a declaration whose local the code uses again
     // keeps its form. The rule does not report a using or a const declaration.
     private static bool CanHoldWithUsing(DroppedListener dropped)

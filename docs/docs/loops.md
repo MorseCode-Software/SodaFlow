@@ -240,8 +240,8 @@ one. An older compiler does not run it and gives warning `CS9057` instead, which
 treats warnings as errors. If you build with an older compiler, remove the analyzer with the target
 above.
 
-The same analyzer also has `SF2001`, for a listener that nothing holds. [Listener
-lifetimes](lifetimes.md#the-mistake-that-fails-silently) describes it.
+The same analyzer also has `SF2001`, for a listener or an async status that nothing holds.
+[Listener lifetimes](lifetimes.md#the-mistake-that-fails-silently) describes it.
 
 The analyzer reads the code that runs while a loop is open: the function that you give a loop
 block or a forward reference, and the methods, constructors, local functions, and property getters

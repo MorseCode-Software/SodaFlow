@@ -6,6 +6,8 @@ using System.Reflection;
 using System.Threading.Tasks;
 using Microsoft.CodeAnalysis.CSharp;
 using SodaFlow.Analyzers.CodeFixes;
+using SodaFlow.Async;
+using SodaFlow.Functional;
 using TUnit.Assertions;
 using TUnit.Assertions.Extensions;
 using TUnit.Core;
@@ -22,7 +24,10 @@ internal sealed class ListenerCodeFixTests
     private static readonly Assembly[] ShapeLibraries =
     [
         typeof(Cell<>).Assembly,
-        typeof(CellExtensionMethods).Assembly
+        typeof(CellExtensionMethods).Assembly,
+        typeof(Unit).Assembly,
+        typeof(AsyncMapStatus).Assembly,
+        typeof(AsyncStreamExtensions).Assembly
     ];
 
     [Test]
@@ -51,6 +56,127 @@ internal sealed class ListenerCodeFixTests
                     """))
                 .Select(static offer => offer.Title))
             .IsEquivalentTo(["Keep the listener in a field", "Hold the listener to the end of the block with 'using'"]);
+
+    [Test]
+    public async Task AnEditorNamesTheStatusInTheTitleOfEachFix() =>
+        await Assert.That(
+                (await Offers(
+                    """
+                    using System.Threading.Tasks;
+                    using SodaFlow;
+                    using SodaFlow.Async;
+
+                    public sealed class Sample
+                    {
+                        public void Start(StreamSink<int> clicks)
+                        {
+                            clicks.ListenAsync(
+                                handleException: static _ => { },
+                                handler: static (_, _) => Task.CompletedTask,
+                                strategy: AsyncConcurrencyStrategy.Parallel());
+                        }
+                    }
+                    """))
+                .Select(static offer => offer.Title))
+            .IsEquivalentTo(["Keep the status in a field", "Hold the status to the end of the block with 'using'"]);
+
+    [Test]
+    public async Task AStatusGetsAFieldOfItsTypeWithTheNameStatus()
+    {
+        string fixedText =
+            await Fixed(
+                source:
+                """
+                using System;
+                using System.Threading.Tasks;
+                using SodaFlow;
+                using SodaFlow.Async;
+
+                public sealed class Sample
+                {
+                    public void Start(StreamSink<string> searches, StreamSink<int> results, StreamSink<Exception> errors)
+                    {
+                        searches.MapAsync(
+                            results: results,
+                            errors: errors,
+                            handleException: static _ => { },
+                            operation: static (text, factory, _) => Task.FromResult(factory.FromValue(text.Length)),
+                            strategy: AsyncConcurrencyStrategy.SwitchLatest());
+                    }
+                }
+                """,
+                key: DroppedListenerCodeFixProvider.FieldKey);
+
+        await Assert.That(fixedText)
+            .IsEqualTo(
+                """
+                using System;
+                using System.Threading.Tasks;
+                using SodaFlow;
+                using SodaFlow.Async;
+
+                public sealed class Sample
+                {
+                    private AsyncMapStatus<string, int>? searchesStatus;
+
+                    public void Start(StreamSink<string> searches, StreamSink<int> results, StreamSink<Exception> errors)
+                    {
+                        searchesStatus = searches.MapAsync(
+                            results: results,
+                            errors: errors,
+                            handleException: static _ => { },
+                            operation: static (text, factory, _) => Task.FromResult(factory.FromValue(text.Length)),
+                            strategy: AsyncConcurrencyStrategy.SwitchLatest());
+                    }
+                }
+                """);
+    }
+
+    [Test]
+    public async Task AStatusGetsAUsingDeclarationWithTheNameStatus()
+    {
+        string fixedText =
+            await Fixed(
+                source:
+                """
+                using System.Threading.Tasks;
+                using SodaFlow;
+                using SodaFlow.Async;
+
+                public sealed class Sample
+                {
+                    public void Start(StreamSink<int> clicks)
+                    {
+                        clicks.ListenAsync(
+                            handleException: static _ => { },
+                            handler: static (_, _) => Task.CompletedTask,
+                            strategy: AsyncConcurrencyStrategy.Parallel());
+                        clicks.Send(1);
+                    }
+                }
+                """,
+                key: DroppedListenerCodeFixProvider.UsingKey);
+
+        await Assert.That(fixedText)
+            .IsEqualTo(
+                """
+                using System.Threading.Tasks;
+                using SodaFlow;
+                using SodaFlow.Async;
+
+                public sealed class Sample
+                {
+                    public void Start(StreamSink<int> clicks)
+                    {
+                        using var clicksStatus = clicks.ListenAsync(
+                            handleException: static _ => { },
+                            handler: static (_, _) => Task.CompletedTask,
+                            strategy: AsyncConcurrencyStrategy.Parallel());
+                        clicks.Send(1);
+                    }
+                }
+                """);
+    }
 
     [Test]
     public async Task AStatementGetsAField()
