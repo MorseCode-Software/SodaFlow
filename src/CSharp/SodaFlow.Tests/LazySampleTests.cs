@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Threading.Tasks;
 using TUnit.Assertions;
 using TUnit.Assertions.Extensions;
@@ -14,8 +15,9 @@ public sealed class LazySampleTests
 {
     private static T Read<T>(LazySample<T> sample) => Cell.ConstantLazy(sample).Sample();
 
-    // A lazy sample gives the value at the end of its transaction. Thus, a send after the sample in
-    // the same transaction changes the value, for a behavior as for a cell.
+    // A lazy sample that nothing reads in its transaction gives the value at the end of that
+    // transaction. Thus, a send after the sample in the same transaction changes the value, for a
+    // behavior as for a cell.
     [Test]
     public async Task SampleLazyOfABehaviorGivesTheValueAtTheEndOfTheTransaction()
     {
@@ -35,6 +37,55 @@ public sealed class LazySampleTests
 
         await Assert.That(Read(samples.FromBehavior)).IsEqualTo(2);
         await Assert.That(Read(samples.FromCell)).IsEqualTo(2);
+    }
+
+    // The listener reads the first cell, and that read fixes the value of the sample. The send after
+    // it does not change the value. Thus, the two cells that start from the sample agree.
+    [Test]
+    public async Task EachCellThatStartsFromASampleThatAListenerReadGetsTheSameValue()
+    {
+        CellSink<int> source = Cell.CreateSink(1);
+        List<int> seen = [];
+
+        (Cell<int> First, Cell<int> Second, IListener Listener) made =
+            Transaction.Run(() =>
+            {
+                LazySample<int> lazy = source.SampleLazy();
+                Cell<int> first = Stream.Never<int>().HoldLazy(lazy);
+                Cell<int> second = Stream.Never<int>().HoldLazy(lazy);
+                IListener l = first.Listen(seen.Add);
+                source.Send(2);
+                return (First: first, Second: second, Listener: l);
+            });
+
+        made.Listener.Dispose();
+
+        await Assert.That(seen).IsEquivalentTo(expected: [1]);
+        await Assert.That(made.First.Sample()).IsEqualTo(1);
+        await Assert.That(made.Second.Sample()).IsEqualTo(1);
+    }
+
+    // A read of a cell in the body of the transaction fixes the value of the sample, as a listener
+    // does.
+    [Test]
+    public async Task EachCellThatStartsFromASampleThatTheBodyReadGetsTheSameValue()
+    {
+        CellSink<int> source = Cell.CreateSink(1);
+
+        (Cell<int> First, Cell<int> Second, int Read) made =
+            Transaction.Run(() =>
+            {
+                LazySample<int> lazy = source.SampleLazy();
+                Cell<int> first = Stream.Never<int>().HoldLazy(lazy);
+                Cell<int> second = Stream.Never<int>().HoldLazy(lazy);
+                int read = first.Sample();
+                source.Send(2);
+                return (First: first, Second: second, Read: read);
+            });
+
+        await Assert.That(made.Read).IsEqualTo(1);
+        await Assert.That(made.First.Sample()).IsEqualTo(1);
+        await Assert.That(made.Second.Sample()).IsEqualTo(1);
     }
 
     [Test]

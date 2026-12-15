@@ -241,6 +241,13 @@ public sealed class LazySample<T> : ILastAction, ISampleAction
     // from the function throws, as it did when the function ran in a force.
     void ISampleAction.Sample(TransactionInternal transaction)
     {
+        // A cell that starts from the sample read it earlier in this transaction. Thus, the
+        // sample keeps that value, and each cell that starts from it gets the same value.
+        if (this.resolved)
+        {
+            return;
+        }
+
         transaction.InCallback++;
 
         try

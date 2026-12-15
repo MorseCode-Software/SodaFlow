@@ -62,6 +62,12 @@ stream of its outer behavior. A SwitchS selection whose link threw also kept the
 its inputs, so that stream ran its functions with nothing listening. Now that stream disconnects as any stream with no
 listener does.
 
+Fixed: a cell that starts from a lazy sample could hold a value other than the one that a read of it gave in the
+transaction that made the sample. A read of such a cell in that transaction, from the body or from a listener, gave the
+value of the sample at that time. At the end of the transaction, SodaFlow read the sample again, so a send after the
+first read changed the value that the cells kept. Now SodaFlow reads the sample one time in that transaction, and each
+read and each cell that starts from it gets that value.
+
 No change to the public API of this package from ListenOn. It holds the code behind ListenOn of SodaFlow 6.1.0 and
 listenOn of SodaFlow.FSharp 6.1.0, which require this version.
 
