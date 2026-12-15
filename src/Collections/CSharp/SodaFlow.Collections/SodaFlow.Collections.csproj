@@ -30,10 +30,6 @@
     </PropertyGroup>
 
     <ItemGroup>
-        <PackageReference Include="System.ValueTuple" Version="4.6.2"/>
-    </ItemGroup>
-
-    <ItemGroup>
         <Compile Include="CollectionExtensionMethods.cs"/>
         <Compile Include="CollectionFoldExtensionMethods.cs"/>
         <Compile Include="CollectionViewExtensionMethods.cs"/>

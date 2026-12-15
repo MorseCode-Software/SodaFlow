@@ -14,6 +14,14 @@ The message of a command that refuses its parameter names the type of the parame
 says null: "The command parameter must be of type System.Int32, but it is System.String." Before, it named only the
 type that the command needs, thus the author of the XAML could not see which binding gave the incorrect value.
 
+Changed: the package does not depend on System.ValueTuple. The ValueTuple types are part of every framework
+that this package targets, and on each of them the System.ValueTuple package gives only an empty marker.
+
+An application on .NET Framework 4.6.2 to 4.7 now gets System.ValueTuple.dll from the .NET Standard support files
+of the .NET SDK, and not from the System.ValueTuple package. Most applications do nothing about this. If the
+app.config of the application has a binding redirect for System.ValueTuple that was written by hand, remove the
+redirect, or add a reference to version 4.6.2 of the System.ValueTuple package to the application.
+
 5.0.0
 
 Requires SodaFlow.Core 6.x, which ships in the same release.

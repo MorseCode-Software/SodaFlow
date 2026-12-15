@@ -28,6 +28,14 @@ the others, as a short list or as one bit for each key, and gives an empty view 
 Accounts sample, a drain of 25,335 accounts out of 100,000 allocated 15.3 MB, against 12.1 MB on 2.0.0. It now
 allocates 12.2 MB, 1.3 percent more than 2.0.0.
 
+Changed: the package does not depend on System.ValueTuple. The ValueTuple types are part of every framework
+that this package targets, and on each of them the System.ValueTuple package gives only an empty marker.
+
+An application on .NET Framework 4.6.2 to 4.7 now gets System.ValueTuple.dll from the .NET Standard support files
+of the .NET SDK, and not from the System.ValueTuple package. Most applications do nothing about this. If the
+app.config of the application has a binding redirect for System.ValueTuple that was written by hand, remove the
+redirect, or add a reference to version 4.6.2 of the System.ValueTuple package to the application.
+
 3.0.0
 
 Requires SodaFlow.Core 6.x, which ships in the same release.

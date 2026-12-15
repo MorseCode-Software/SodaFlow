@@ -31,10 +31,6 @@
     </PropertyGroup>
 
     <ItemGroup>
-        <PackageReference Include="System.ValueTuple" Version="4.6.2"/>
-    </ItemGroup>
-
-    <ItemGroup>
         <Compile Include="Behavior.cs"/>
         <Compile Include="BehaviorExtensionMethods.cs"/>
         <Compile Include="BehaviorSinkExtensionMethods.cs"/>

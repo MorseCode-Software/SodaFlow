@@ -79,6 +79,14 @@ Changed: the loop analyzer knows ListenAsync, new in SodaFlow.Async 6.1.0, as it
 the call, so a read in the handler is not a read in the loop block, and its status and its cancelMatchingComparer are
 read as those of MapAsync are.
 
+Changed: the package does not depend on System.ValueTuple. The ValueTuple types are part of every framework
+that this package targets, and on each of them the System.ValueTuple package gives only an empty marker.
+
+An application on .NET Framework 4.6.2 to 4.7 now gets System.ValueTuple.dll from the .NET Standard support files
+of the .NET SDK, and not from the System.ValueTuple package. Most applications do nothing about this. If the
+app.config of the application has a binding redirect for System.ValueTuple that was written by hand, remove the
+redirect, or add a reference to version 4.6.2 of the System.ValueTuple package to the application.
+
 Fixed: the notes of 6.0.0 say that ExcludeAssets="analyzers" on the reference removes the analyzer. It does not, because
 the .NET SDK still gives the analyzer to the compiler. To silence a rule, add its id to NoWarn, or set its severity in
 .editorconfig. To remove the analyzer, for example from a project on a compiler that gives warning CS9057, use the

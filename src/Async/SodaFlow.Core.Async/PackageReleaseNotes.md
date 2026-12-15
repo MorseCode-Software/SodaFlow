@@ -21,6 +21,14 @@ lock. AsyncListenStatus gives IsRunning and Dispose. AsyncListenStatus<TInput> a
 result. The two types have no relation to AsyncMapStatus, whose Execute gives a result. Those two packages need this
 version.
 
+Changed: the package does not depend on System.ValueTuple. The ValueTuple types are part of every framework
+that this package targets, and on each of them the System.ValueTuple package gives only an empty marker.
+
+An application on .NET Framework 4.6.2 to 4.7 now gets System.ValueTuple.dll from the .NET Standard support files
+of the .NET SDK, and not from the System.ValueTuple package. Most applications do nothing about this. If the
+app.config of the application has a binding redirect for System.ValueTuple that was written by hand, remove the
+redirect, or add a reference to version 4.6.2 of the System.ValueTuple package to the application.
+
 Fixed: a custom strategy whose Admit returned a start list that holds null made Send throw a NullReferenceException.
 Send now throws an InvalidOperationException that says the start list holds null, as it does for each other start list
 that the pipeline refuses.

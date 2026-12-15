@@ -35,6 +35,14 @@ also throws, the caller now gets an AggregateException that holds the exception 
 the exception of the selection after it. Before, such a switch did not select at all, and the caller got only the
 exception that failed the transaction. This comes from the fix below.
 
+Changed: the package does not depend on System.ValueTuple. The ValueTuple types are part of every framework
+that this package targets, and on each of them the System.ValueTuple package gives only an empty marker.
+
+An application on .NET Framework 4.6.2 to 4.7 now gets System.ValueTuple.dll from the .NET Standard support files
+of the .NET SDK, and not from the System.ValueTuple package. Most applications do nothing about this. If the
+app.config of the application has a binding redirect for System.ValueTuple that was written by hand, remove the
+redirect, or add a reference to version 4.6.2 of the System.ValueTuple package to the application.
+
 Fixed: a SwitchS, SwitchB, or SwitchC that a transaction built did not follow its first inner stream or behavior when
 that transaction failed, so a later firing of that stream, or a change of that behavior, never reached it. Now such a
 switch selects from the current value of its outer behavior, and follows that selection from the next transaction.
