@@ -119,6 +119,105 @@ public sealed class ListenOnTests
         await Assert.That(seen).IsEquivalentTo(expected: committed, ordering: CollectionOrdering.Matching);
     }
 
+    // The listener that throws has a higher rank than the posted listener. Thus, the posted
+    // listener fires first, and the transaction fails after it.
+    [Test]
+    public async Task AStreamValueOfATransactionThatFailsAfterTheListenerDoesNotGetToThePostFunction()
+    {
+        Queue<Action> queue = new();
+        StreamSink<int> sink = Stream.CreateSink<int>();
+        List<int> handled = [];
+        using IListener l = sink.ListenOn(post: queue.Enqueue, handler: handled.Add);
+        using IListener thrower = ThrowOnSeven(RankAfter(sink));
+
+        await Assert.That(() => sink.Send(7)).ThrowsExactly<InvalidOperationException>();
+
+        sink.Send(8);
+        RunAll(queue);
+
+        await Assert.That(handled).IsEquivalentTo(expected: [8], ordering: CollectionOrdering.Matching);
+    }
+
+    // The listener that throws fires first. Thus, the posted listener does not fire.
+    [Test]
+    public async Task AStreamValueOfATransactionThatFailsBeforeTheListenerDoesNotGetToThePostFunction()
+    {
+        Queue<Action> queue = new();
+        StreamSink<int> sink = Stream.CreateSink<int>();
+        List<int> handled = [];
+        using IListener thrower = ThrowOnSeven(sink);
+        using IListener l = sink.ListenOn(post: queue.Enqueue, handler: handled.Add);
+
+        await Assert.That(() => sink.Send(7)).ThrowsExactly<InvalidOperationException>();
+
+        sink.Send(8);
+        RunAll(queue);
+
+        await Assert.That(handled).IsEquivalentTo(expected: [8], ordering: CollectionOrdering.Matching);
+    }
+
+    [Test]
+    public async Task ACellValueOfATransactionThatFailsAfterTheListenerDoesNotGetToThePostFunction()
+    {
+        Queue<Action> queue = new();
+        CellSink<int> sink = Cell.CreateSink(5);
+        List<int> handled = [];
+        using IListener l = sink.ListenOn(post: queue.Enqueue, handler: handled.Add);
+        using IListener thrower = ThrowOnSeven(RankAfter(sink.Updates()));
+
+        await Assert.That(() => sink.Send(7)).ThrowsExactly<InvalidOperationException>();
+
+        sink.Send(8);
+        RunAll(queue);
+
+        await Assert.That(sink.Sample()).IsEqualTo(8);
+        await Assert.That(handled).IsEquivalentTo(expected: [5, 8], ordering: CollectionOrdering.Matching);
+    }
+
+    [Test]
+    public async Task ACellValueOfATransactionThatFailsBeforeTheListenerDoesNotGetToThePostFunction()
+    {
+        Queue<Action> queue = new();
+        CellSink<int> sink = Cell.CreateSink(5);
+        List<int> handled = [];
+        using IListener thrower = ThrowOnSeven(sink.Updates());
+        using IListener l = sink.ListenOn(post: queue.Enqueue, handler: handled.Add);
+
+        await Assert.That(() => sink.Send(7)).ThrowsExactly<InvalidOperationException>();
+
+        sink.Send(8);
+        RunAll(queue);
+
+        await Assert.That(sink.Sample()).IsEqualTo(8);
+        await Assert.That(handled).IsEquivalentTo(expected: [5, 8], ordering: CollectionOrdering.Matching);
+    }
+
+    // Two posted listeners and two sends in one transaction. The post function gets the values in
+    // the sequence of the firings, as the handlers of Listen get them.
+    [Test]
+    public async Task ThePostFunctionGetsTheValuesOfOneTransactionInTheSequenceOfTheFirings()
+    {
+        Queue<Action> queue = new();
+        StreamSink<int> first = Stream.CreateSink<int>();
+        StreamSink<int> second = Stream.CreateSink<int>();
+        List<string> committed = [];
+        List<string> handled = [];
+        using IListener c1 = first.Listen(v => committed.Add($"first {v}"));
+        using IListener c2 = RankAfter(second).Listen(v => committed.Add($"second {v}"));
+        using IListener l1 = first.ListenOn(post: queue.Enqueue, handler: v => handled.Add($"first {v}"));
+        using IListener l2 = RankAfter(second).ListenOn(post: queue.Enqueue, handler: v => handled.Add($"second {v}"));
+
+        Transaction.RunVoid(() =>
+        {
+            second.Send(2);
+            first.Send(1);
+        });
+
+        RunAll(queue);
+
+        await Assert.That(handled).IsEquivalentTo(expected: committed, ordering: CollectionOrdering.Matching);
+    }
+
     [Test]
     public async Task AStreamThatIsNullThrows() =>
         // ReSharper disable once NullableWarningSuppressionIsUsed - Testing for exception on null.
@@ -160,6 +259,20 @@ public sealed class ListenOnTests
         await Assert.That(static () => Cell.CreateSink(0).ListenOn(post: static a => a(), handler: null!))
             .ThrowsExactly<ArgumentNullException>()
             .WithParameterName("handler");
+
+    // Four maps give the stream a rank above the rank of the source.
+    private static Stream<int> RankAfter(Stream<int> source) =>
+        source.Map(static v => v).Map(static v => v).Map(static v => v).Map(static v => v);
+
+    private static IListener ThrowOnSeven(Stream<int> stream) =>
+        // ReSharper disable once ParameterOnlyUsedForPreconditionCheck.Local - The throw is the test.
+        stream.Listen(static v =>
+        {
+            if (v == 7)
+            {
+                throw new InvalidOperationException("rejected");
+            }
+        });
 
     private static void SendRange(StreamSink<int> sink, int start)
     {

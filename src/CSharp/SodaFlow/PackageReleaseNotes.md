@@ -32,8 +32,9 @@ the Post of a dispatcher, and calls it inside the transaction with each value; t
 it. Use it for a handler that has to wait for another thread, such as one that must run on the UI thread: a Listen
 handler runs inside the transaction, which holds a lock for the whole process, so that wait deadlocks with any
 transaction the other thread opens. Because the post function is called inside the transaction, the queue gets the
-values in transaction order, even from several threads. A value still queued when the listener is disposed does not
-reach the handler. The analyzer's rule SF2001 reports a ListenOn whose listener nothing holds, as it does for Listen.
+values in transaction order, even from several threads. It is called only when the transaction commits, so a value from
+a transaction that fails never reaches the queue. A value still queued when the listener is disposed does not reach the
+handler. The analyzer's rule SF2001 reports a ListenOn whose listener nothing holds, as it does for Listen.
 
 New: the loop analyzer reads the Dispose of a DisposableGroup, from SodaFlow.Bindable.ObjectModel.Core 5.1.0, as a
 Dispose of each object that Add gave the group. Thus, a bindable action in the group whose enablement reads the

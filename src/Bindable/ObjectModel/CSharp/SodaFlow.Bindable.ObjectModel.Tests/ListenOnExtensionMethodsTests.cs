@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Threading;
 using System.Threading.Tasks;
 using TUnit.Assertions;
 using TUnit.Assertions.Enums;
@@ -89,6 +90,43 @@ public sealed class ListenOnExtensionMethodsTests
             .Because("the throw comes after the transaction committed");
     }
 
+    // The listener that throws has a higher rank than the posted listener. Thus, the posted
+    // listener fires first, and the transaction fails after it.
+    [Test]
+    public async Task AValueOfATransactionThatFailsDoesNotGetToTheHandlerThroughTheImmediateScheduler()
+    {
+        CellSink<int> sink = Cell.CreateSink(5);
+        List<int> handled = [];
+        using IListener l = sink.ListenOn(scheduler: BindingScheduler.Immediate, handler: handled.Add);
+        using IListener thrower = ThrowOnSeven(sink.Updates());
+
+        await Assert.That(() => sink.Send(7)).ThrowsExactly<InvalidOperationException>();
+
+        sink.Send(8);
+
+        await Assert.That(handled).IsEquivalentTo(expected: [5, 8], ordering: CollectionOrdering.Matching);
+    }
+
+    // A dispatcher gets one batch for each transaction. A transaction that fails gives no value to
+    // that batch.
+    [Test]
+    public async Task AValueOfATransactionThatFailsDoesNotGetToTheHandlerThroughAContext()
+    {
+        QueueingContext context = new();
+        SynchronizationContextBindingScheduler scheduler = new(context);
+        StreamSink<int> sink = Stream.CreateSink<int>();
+        List<int> handled = [];
+        using IListener l = sink.ListenOn(scheduler: scheduler, handler: handled.Add);
+        using IListener thrower = ThrowOnSeven(sink);
+
+        await Assert.That(() => sink.Send(7)).ThrowsExactly<InvalidOperationException>();
+
+        sink.Send(8);
+        context.RunAll();
+
+        await Assert.That(handled).IsEquivalentTo(expected: [8], ordering: CollectionOrdering.Matching);
+    }
+
     [Test]
     public async Task AStreamThatIsNullThrows() =>
         // ReSharper disable once NullableWarningSuppressionIsUsed - Testing for exception on null.
@@ -136,4 +174,37 @@ public sealed class ListenOnExtensionMethodsTests
                 .ListenOn(scheduler: BindingScheduler.Immediate, handler: null!))
             .ThrowsExactly<ArgumentNullException>()
             .WithParameterName("handler");
+
+    // Four maps give the listener a rank above the rank of the source.
+    private static IListener ThrowOnSeven(Stream<int> source) =>
+        source.Map(static v => v).Map(static v => v).Map(static v => v).Map(static v => v)
+            // ReSharper disable once ParameterOnlyUsedForPreconditionCheck.Local - The throw is the test.
+            .Listen(static v =>
+            {
+                if (v == 7)
+                {
+                    throw new InvalidOperationException("rejected");
+                }
+            });
+
+    // A synchronization context that keeps each item until the test runs it, as a dispatcher keeps
+    // it until its thread is free.
+    private sealed class QueueingContext : SynchronizationContext
+    {
+        private readonly Queue<(SendOrPostCallback Callback, object? State)> items = new();
+
+        public override void Post(SendOrPostCallback d, object? state) => this.items.Enqueue((d, state));
+
+        public override void Send(SendOrPostCallback d, object? state) =>
+            throw new NotSupportedException("The scheduler must post and never send.");
+
+        public void RunAll()
+        {
+            while (this.items.Count > 0)
+            {
+                (SendOrPostCallback callback, object? state) = this.items.Dequeue();
+                callback(state);
+            }
+        }
+    }
 }
