@@ -76,7 +76,7 @@ type ``ListenAsync Tests``() =
         }
 
     [<Test>]
-    member _.``Execute ends with unit when the handler ends``() =
+    member _.``Execute ends when the handler ends``() =
         task {
             let source = sinkS<int> ()
             let gate = TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously)
@@ -91,8 +91,48 @@ type ``ListenAsync Tests``() =
             do! Expect.False(result.IsCompleted)
 
             gate.SetResult true
-            let! value = result
-            do! Expect.Equal((), value)
+            do! result
+            do! Expect.Equal(TaskStatus.RanToCompletion, result.Status)
+
+            status.Dispose()
+        }
+
+    [<Test>]
+    member _.``Execute of a cell that holds Some runs the handler and gives true``() =
+        task {
+            let source = sinkS<int> ()
+            let handled = ConcurrentQueue<int>()
+
+            let handler (v: int) (_: CancellationToken) : Task =
+                handled.Enqueue v
+                Task.CompletedTask
+
+            let status =
+                source |> listenAsync unexpected handler (parallelStrategy ()) None None true
+
+            let! admitted = status.Execute(constantC (Some 5))
+            do! Expect.True(admitted)
+            do! Expect.Equal(5, handled |> Seq.exactlyOne)
+
+            status.Dispose()
+        }
+
+    [<Test>]
+    member _.``Execute of a cell that holds None runs nothing and gives false``() =
+        task {
+            let source = sinkS<int> ()
+            let handled = ConcurrentQueue<int>()
+
+            let handler (v: int) (_: CancellationToken) : Task =
+                handled.Enqueue v
+                Task.CompletedTask
+
+            let status =
+                source |> listenAsync unexpected handler (parallelStrategy ()) None None true
+
+            let! admitted = status.Execute(constantC (None: int option))
+            do! Expect.False(admitted)
+            do! Expect.True(handled.IsEmpty)
 
             status.Dispose()
         }

@@ -284,3 +284,106 @@ type ``Cell Tests``() =
             do! Expect.Equal(4, doubled |> sampleB)
             do! Expect.Equal(102, applied |> sampleB)
         }
+
+    // orElseStreams takes a cell of each type of list, with no map: an F# list, a ResizeArray, and
+    // an ImmutableArray, which is a struct.
+    [<Test>]
+    member _.``orElseStreams gives the first firing of the earliest item for each type of list``() =
+        task {
+            let a = sinkS<string> ()
+            let b = sinkS<string> ()
+            let ofList = sinkC [ a; b ]
+            let ofResizeArray = sinkC (ResizeArray [ b; a ])
+            let ofImmutableArray = sinkC (Collections.Immutable.ImmutableArray.Create(a, b))
+            let fromList = ResizeArray<string>()
+            let fromResizeArray = ResizeArray<string>()
+            let fromImmutableArray = ResizeArray<string>()
+            let selector (s: StreamSink<string>) : Stream<string> = s
+            use _ = ofList |> Cell.orElseStreams selector |> listenS fromList.Add
+            use _ = ofResizeArray |> Cell.orElseStreams selector |> listenS fromResizeArray.Add
+            use _ = ofImmutableArray |> Cell.orElseStreams selector |> listenS fromImmutableArray.Add
+
+            runT (fun () ->
+                b |> sendS "b"
+                a |> sendS "a")
+
+            ofList |> sendC [ b ]
+            a |> sendS "a after it left"
+
+            do! Expect.Sequence([ "a" ], fromList)
+            do! Expect.Sequence([ "b"; "a after it left" ], fromResizeArray)
+            do! Expect.Sequence([ "a"; "a after it left" ], fromImmutableArray)
+        }
+
+    // mergeStreams gives each firing of a transaction in one collection. Two items that give one
+    // stream give its firing one time.
+    [<Test>]
+    member _.``mergeStreams gives each firing of a transaction for each type of collection``() =
+        task {
+            let a = sinkS<string> ()
+            let b = sinkS<string> ()
+            let ofList = sinkC [ a; b; a ]
+            let ofSet = sinkC (Set.ofList [ "a"; "b" ])
+            let fromList = ResizeArray<string list>()
+            let fromSet = ResizeArray<string list>()
+            use _ = ofList |> Cell.mergeStreams (fun s -> s :> Stream<string>) |> listenS (List.ofSeq >> fromList.Add)
+
+            use _ =
+                ofSet
+                |> Cell.mergeStreams (fun name -> if name = "a" then a :> Stream<string> else b)
+                |> listenS (List.ofSeq >> fromSet.Add)
+
+            runT (fun () ->
+                b |> sendS "b"
+                a |> sendS "a")
+
+            ofSet |> sendC (Set.ofList [ "b" ])
+            a |> sendS "a again"
+
+            do! Expect.Sequence([ [ "a"; "b" ]; [ "a again" ] ], fromList)
+            do! Expect.Sequence([ [ "a"; "b" ] ], fromSet)
+        }
+
+    // A list with a null element throws ArgumentException at the call. The exception names the
+    // argument of liftAll and the index of the null. An array is a collection, and a seq expression
+    // is not. Thus, the two tests go through the two paths of liftAll.
+    [<Test>]
+    member _.``liftAll of an array with a null cell throws at the call``() =
+        task {
+            let cells: Cell<int>[] = [| constantC 1; null |]
+            let call () = cells |> liftAllC Seq.sum |> ignore
+            do! Expect.Throws<ArgumentException>(call)
+
+            let e =
+                try
+                    call ()
+                    null
+                with :? ArgumentException as e ->
+                    e
+
+            do! Expect.Equal("cells", e.ParamName)
+            do! Expect.True(e.Message.Contains "index 1 ")
+        }
+
+    [<Test>]
+    member _.``liftAll of a seq with a null cell throws at the call``() =
+        task {
+            let cells: seq<Cell<int>> =
+                seq {
+                    constantC 1
+                    null
+                }
+
+            let call () = cells |> liftAllC Seq.sum |> ignore
+            do! Expect.Throws<ArgumentException>(call)
+
+            let e =
+                try
+                    call ()
+                    null
+                with :? ArgumentException as e ->
+                    e
+
+            do! Expect.Equal("cells", e.ParamName)
+            do! Expect.True(e.Message.Contains "index 1 ")
+        }

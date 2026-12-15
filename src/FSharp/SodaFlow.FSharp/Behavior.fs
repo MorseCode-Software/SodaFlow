@@ -345,11 +345,11 @@ let lift8 f (behavior: Behavior<_>, behavior2, behavior3, behavior4, behavior5, 
 
 [<MethodImpl(MethodImplOptions.NoInlining)>]
 let private liftAllCollection f (behaviors: IReadOnlyCollection<'Behavior>) =
-    BehaviorExtensionMethodsInternal.LiftBehaviorsImpl(behaviors, (Func<_, _> f))
+    BehaviorExtensionMethodsInternal.LiftBehaviorsImpl(behaviors, (Func<_, _> f), nameof behaviors)
 
 [<MethodImpl(MethodImplOptions.NoInlining)>]
 let private liftAllSeq f (behaviors: seq<'Behavior>) =
-    BehaviorExtensionMethodsInternal.LiftBehaviorsImpl(behaviors, (Func<_, _> f))
+    BehaviorExtensionMethodsInternal.LiftBehaviorsImpl(behaviors, (Func<_, _> f), nameof behaviors)
 
 /// <summary>
 ///     Combines any number of behaviors into one whose value is a function of all of theirs.
@@ -357,6 +357,9 @@ let private liftAllSeq f (behaviors: seq<'Behavior>) =
 /// <param name="f">Combines the current values, in the sequence of the behaviors.</param>
 /// <param name="behaviors">The behaviors to put together.</param>
 /// <returns>A behavior whose value is the result of <paramref name="f" /> on all the current values.</returns>
+/// <exception cref="T:System.ArgumentException">
+///     <paramref name="behaviors" /> contains null.
+/// </exception>
 /// <remarks>
 ///     The <c>lift</c> family where the number of inputs is not known until run time. Glitch-free
 ///     in the same manner. At each count of the inputs that change in one transaction, the result
@@ -381,6 +384,14 @@ let liftAll f (behaviors: seq<'Behavior>) =
 /// <remarks>
 ///     This is how a graph changes its shape at run time. The external behavior selects the
 ///     internal behavior to follow.
+///     <para>
+///         If the transaction that makes this switch fails, the switch selects from the committed
+///         value of <paramref name="behavior" /> before a different transaction runs. Thus, the
+///         switch follows that selection in the next transaction. If that selection throws, its
+///         exception comes after the exception that failed the transaction, in one
+///         AggregateException. If <paramref name="behavior" /> reads a loop that the failed
+///         transaction did not define, the switch has no selection.
+///     </para>
 /// </remarks>
 [<MethodImpl(MethodImplOptions.NoInlining)>]
 let switchB behavior =
@@ -391,6 +402,14 @@ let switchB behavior =
 /// </summary>
 /// <param name="behavior">The behavior holding a cell.</param>
 /// <returns>A cell whose value is the current value of the currently held cell.</returns>
+/// <remarks>
+///     If the transaction that makes this switch fails, the switch selects from the committed value
+///     of <paramref name="behavior" /> before a different transaction runs. Thus, the switch
+///     follows that selection in the next transaction. If that selection throws, its exception
+///     comes after the exception that failed the transaction, in one AggregateException. If
+///     <paramref name="behavior" /> reads a loop that the failed transaction did not define, the
+///     switch has no selection.
+/// </remarks>
 [<MethodImpl(MethodImplOptions.NoInlining)>]
 let switchC behavior =
     BehaviorExtensionMethodsInternal.SwitchCImpl behavior
@@ -403,6 +422,14 @@ let switchC behavior =
 /// <remarks>
 ///     In the transaction where the behavior changes, the result takes the firing from the stream
 ///     at the start of that transaction. It does not use the firing from the new stream.
+///     <para>
+///         If the transaction that makes this switch fails, the switch selects from the committed
+///         value of <paramref name="behavior" /> before a different transaction runs. Thus, the
+///         switch follows that selection in the next transaction. If that selection throws, its
+///         exception comes after the exception that failed the transaction, in one
+///         AggregateException. If <paramref name="behavior" /> reads a loop that the failed
+///         transaction did not define, the switch has no selection.
+///     </para>
 /// </remarks>
 [<MethodImpl(MethodImplOptions.NoInlining)>]
 let switchS behavior =

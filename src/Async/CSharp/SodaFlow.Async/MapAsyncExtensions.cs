@@ -105,8 +105,16 @@ public static partial class AsyncStreamExtensions
         Stream<Unit>? cancelAll = null,
         Stream<IReadOnlyCollection<TInput>>? cancelMatching = null,
         bool cancelOnDispose = true,
-        IEqualityComparer<TInput>? cancelMatchingComparer = null) =>
-        source.MapAsyncImpl(
+        IEqualityComparer<TInput>? cancelMatchingComparer = null)
+    {
+        ThrowHelper.ThrowIfNull(argument: source, paramName: nameof(source));
+        ThrowHelper.ThrowIfNull(argument: results, paramName: nameof(results));
+        ThrowHelper.ThrowIfNull(argument: errors, paramName: nameof(errors));
+        ThrowHelper.ThrowIfNull(argument: handleException, paramName: nameof(handleException));
+        ThrowHelper.ThrowIfNull(argument: operation, paramName: nameof(operation));
+        ThrowHelper.ThrowIfNull(argument: strategy, paramName: nameof(strategy));
+
+        return source.MapAsyncImpl(
             results: results,
             errors: errors,
             handleException: handleException,
@@ -119,6 +127,7 @@ public static partial class AsyncStreamExtensions
             cancelMatching: cancelMatching,
             cancelOnDispose: cancelOnDispose,
             cancelMatchingComparer: cancelMatchingComparer);
+    }
 
     /// <summary>
     ///     For a strategy that reads the input. Here <typeparamref name="TInput" /> is
@@ -202,8 +211,16 @@ public static partial class AsyncStreamExtensions
         Stream<IReadOnlyCollection<TInput>>? cancelMatching = null,
         bool cancelOnDispose = true,
         IEqualityComparer<TInput>? cancelMatchingComparer = null)
-        where TInput : TStrategyInput =>
-        source.MapAsyncImpl(
+        where TInput : TStrategyInput
+    {
+        ThrowHelper.ThrowIfNull(argument: source, paramName: nameof(source));
+        ThrowHelper.ThrowIfNull(argument: results, paramName: nameof(results));
+        ThrowHelper.ThrowIfNull(argument: errors, paramName: nameof(errors));
+        ThrowHelper.ThrowIfNull(argument: handleException, paramName: nameof(handleException));
+        ThrowHelper.ThrowIfNull(argument: operation, paramName: nameof(operation));
+        ThrowHelper.ThrowIfNull(argument: strategy, paramName: nameof(strategy));
+
+        return source.MapAsyncImpl(
             results: results,
             errors: errors,
             handleException: handleException,
@@ -216,6 +233,7 @@ public static partial class AsyncStreamExtensions
             cancelMatching: cancelMatching,
             cancelOnDispose: cancelOnDispose,
             cancelMatchingComparer: cancelMatchingComparer);
+    }
 
     /// <summary>
     ///     The fully general shape. Each other MapAsync overload is this overload with
@@ -349,7 +367,8 @@ public static partial class AsyncStreamExtensions
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="source" />, <paramref name="results" />,
     ///     <paramref name="errors" />, <paramref name="handleException" />,
-    ///     <paramref name="operation" />, or <paramref name="strategy" /> is null.
+    ///     <paramref name="operation" />, <paramref name="strategy" />, or
+    ///     <paramref name="inputConverter" /> is null.
     /// </exception>
     public static AsyncMapStatus<TInput, TResult> MapAsync<TInput, TResult, TStrategyInput>(
         this Stream<TInput> source,
@@ -362,8 +381,17 @@ public static partial class AsyncStreamExtensions
         Stream<Unit>? cancelAll = null,
         Stream<IReadOnlyCollection<TInput>>? cancelMatching = null,
         bool cancelOnDispose = true,
-        IEqualityComparer<TInput>? cancelMatchingComparer = null) =>
-        source.MapAsyncImpl(
+        IEqualityComparer<TInput>? cancelMatchingComparer = null)
+    {
+        ThrowHelper.ThrowIfNull(argument: source, paramName: nameof(source));
+        ThrowHelper.ThrowIfNull(argument: results, paramName: nameof(results));
+        ThrowHelper.ThrowIfNull(argument: errors, paramName: nameof(errors));
+        ThrowHelper.ThrowIfNull(argument: handleException, paramName: nameof(handleException));
+        ThrowHelper.ThrowIfNull(argument: operation, paramName: nameof(operation));
+        ThrowHelper.ThrowIfNull(argument: strategy, paramName: nameof(strategy));
+        ThrowHelper.ThrowIfNull(argument: inputConverter, paramName: nameof(inputConverter));
+
+        return source.MapAsyncImpl(
             results: results,
             errors: errors,
             handleException: handleException,
@@ -376,6 +404,7 @@ public static partial class AsyncStreamExtensions
             cancelMatching: cancelMatching,
             cancelOnDispose: cancelOnDispose,
             cancelMatchingComparer: cancelMatchingComparer);
+    }
 
     // SodaFlow.Core.Async takes its cancelAll as a Stream<UnitInternal>, because Core has no
     // public type of its own for a value that a caller does not use. This code maps and does not

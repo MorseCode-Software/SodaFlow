@@ -141,6 +141,32 @@ public static class BehaviorExtensionMethods
     }
 
     /// <summary>
+    ///     Gives the behavior as a behavior of a base type of its values. This replaces
+    ///     a map with a function that only converts a value to its base type.
+    /// </summary>
+    /// <typeparam name="TBase">
+    ///     The type of values of the returned behavior. For values of a reference type,
+    ///     the compiler accepts a base type or the type itself. For values of a value
+    ///     type, it accepts only the type itself.
+    /// </typeparam>
+    /// <param name="behavior">The behavior.</param>
+    /// <returns>
+    ///     A behavior that holds the same values as <paramref name="behavior" />, as
+    ///     <typeparamref name="TBase" />.
+    /// </returns>
+    /// <exception cref="ArgumentNullException"><paramref name="behavior" /> is null.</exception>
+    /// <remarks>
+    ///     Widen to a base type costs what a map costs, because it is a map.
+    ///     Widen to the type itself gives the same object, and costs nothing.
+    /// </remarks>
+    public static Behavior<TBase> Widen<TBase>(this IBehavior<TBase> behavior)
+    {
+        ThrowHelper.ThrowIfNull(argument: behavior, paramName: nameof(behavior));
+
+        return behavior.WidenImpl();
+    }
+
+    /// <summary>
     ///     Lift a binary function into behaviors, so the returned behavior always
     ///     reflects the specified function applied to the input behaviors' values.
     /// </summary>
@@ -527,6 +553,15 @@ public static class BehaviorExtensionMethods
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="behavior" /> is null.
     /// </exception>
+    /// <remarks>
+    ///     If the transaction that makes this switch fails, the switch selects from
+    ///     the committed value of <paramref name="behavior" /> before a different
+    ///     transaction runs. Thus, the switch follows that selection in the next
+    ///     transaction. If that selection throws, its exception comes after the
+    ///     exception that failed the transaction, in one AggregateException. If
+    ///     <paramref name="behavior" /> reads a loop that the failed transaction
+    ///     did not define, the switch has no selection.
+    /// </remarks>
     public static Behavior<T> SwitchB<T>(this Behavior<Behavior<T>> behavior)
     {
         ThrowHelper.ThrowIfNull(argument: behavior, paramName: nameof(behavior));
@@ -543,6 +578,15 @@ public static class BehaviorExtensionMethods
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="behavior" /> is null.
     /// </exception>
+    /// <remarks>
+    ///     If the transaction that makes this switch fails, the switch selects from
+    ///     the committed value of <paramref name="behavior" /> before a different
+    ///     transaction runs. Thus, the switch follows that selection in the next
+    ///     transaction. If that selection throws, its exception comes after the
+    ///     exception that failed the transaction, in one AggregateException. If
+    ///     <paramref name="behavior" /> reads a loop that the failed transaction
+    ///     did not define, the switch has no selection.
+    /// </remarks>
     public static Cell<T> SwitchC<T>(this Behavior<Cell<T>> behavior)
     {
         ThrowHelper.ThrowIfNull(argument: behavior, paramName: nameof(behavior));
@@ -562,6 +606,15 @@ public static class BehaviorExtensionMethods
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="behavior" /> is null.
     /// </exception>
+    /// <remarks>
+    ///     If the transaction that makes this switch fails, the switch selects from
+    ///     the committed value of <paramref name="behavior" /> before a different
+    ///     transaction runs. Thus, the switch follows that selection in the next
+    ///     transaction. If that selection throws, its exception comes after the
+    ///     exception that failed the transaction, in one AggregateException. If
+    ///     <paramref name="behavior" /> reads a loop that the failed transaction
+    ///     did not define, the switch has no selection.
+    /// </remarks>
     public static Stream<T> SwitchS<T>(this Behavior<Stream<T>> behavior)
     {
         ThrowHelper.ThrowIfNull(argument: behavior, paramName: nameof(behavior));
@@ -585,6 +638,9 @@ public static class BehaviorExtensionMethods
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="behaviors" /> or <paramref name="f" /> is null.
     /// </exception>
+    /// <exception cref="ArgumentException">
+    ///     <paramref name="behaviors" /> contains null.
+    /// </exception>
     /// <remarks>
     ///     When nothing listens to the result, the function runs only when a read
     ///     or a listen needs the value. Thus, a throw from the function comes from
@@ -598,7 +654,7 @@ public static class BehaviorExtensionMethods
         ThrowHelper.ThrowIfNull(argument: behaviors, paramName: nameof(behaviors));
         ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
 
-        return behaviors.LiftBehaviorsImpl(f);
+        return behaviors.LiftBehaviorsImpl(f: f, paramName: nameof(behaviors));
     }
 
     /// <summary>
@@ -617,6 +673,9 @@ public static class BehaviorExtensionMethods
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="behaviors" /> or <paramref name="f" /> is null.
     /// </exception>
+    /// <exception cref="ArgumentException">
+    ///     <paramref name="behaviors" /> contains null.
+    /// </exception>
     /// <remarks>
     ///     When nothing listens to the result, the function runs only when a read
     ///     or a listen needs the value. Thus, a throw from the function comes from
@@ -630,7 +689,7 @@ public static class BehaviorExtensionMethods
         ThrowHelper.ThrowIfNull(argument: behaviors, paramName: nameof(behaviors));
         ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
 
-        return behaviors.LiftBehaviorsImpl(f);
+        return behaviors.LiftBehaviorsImpl(f: f, paramName: nameof(behaviors));
     }
 
     /// <summary>
@@ -642,6 +701,9 @@ public static class BehaviorExtensionMethods
     /// <returns>A behavior containing a list of the input behaviors' values.</returns>
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="behaviors" /> is null.
+    /// </exception>
+    /// <exception cref="ArgumentException">
+    ///     <paramref name="behaviors" /> contains null.
     /// </exception>
     /// <remarks>
     ///     When nothing listens to the result, the function runs only when a read
@@ -653,7 +715,9 @@ public static class BehaviorExtensionMethods
     {
         ThrowHelper.ThrowIfNull(argument: behaviors, paramName: nameof(behaviors));
 
-        return behaviors.LiftBehaviorsImpl<T, Behavior<T>, IReadOnlyList<T>>(static v => v);
+        return behaviors.LiftBehaviorsImpl<T, Behavior<T>, IReadOnlyList<T>>(
+            f: static v => v,
+            paramName: nameof(behaviors));
     }
 
     /// <summary>
@@ -666,6 +730,9 @@ public static class BehaviorExtensionMethods
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="behaviors" /> is null.
     /// </exception>
+    /// <exception cref="ArgumentException">
+    ///     <paramref name="behaviors" /> contains null.
+    /// </exception>
     /// <remarks>
     ///     When nothing listens to the result, the function runs only when a read
     ///     or a listen needs the value. Thus, a throw from the function comes from
@@ -676,6 +743,8 @@ public static class BehaviorExtensionMethods
     {
         ThrowHelper.ThrowIfNull(argument: behaviors, paramName: nameof(behaviors));
 
-        return behaviors.LiftBehaviorsImpl<T, Behavior<T>, IReadOnlyList<T>>(static v => v);
+        return behaviors.LiftBehaviorsImpl<T, Behavior<T>, IReadOnlyList<T>>(
+            f: static v => v,
+            paramName: nameof(behaviors));
     }
 }

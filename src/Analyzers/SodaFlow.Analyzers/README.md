@@ -42,7 +42,7 @@ and the build is quiet.
 
 | Rule | Reports | What to do |
 | --- | --- | --- |
-| `SF1001` | `Sample()`, the `Value` of a bindable, a write to the `Value` of a two-way bindable, or `CanExecute`, `Execute`, or `Dispose` of a bindable action, also through `ICommand`, `IDisposable`, or `IBindable`, on a value made from the placeholder, in the block. | Use `SampleLazy` or a lazy form, or move the read into a callback. |
+| `SF1001` | `Sample()`, the `Value` of a bindable, a write to the `Value` of a two-way bindable, or `CanExecute`, `Execute`, or `Dispose` of a bindable action, also through `ICommand`, `IDisposable`, `IBindable`, or the `Dispose` of a `DisposableGroup` that holds it, on a value made from the placeholder, in the block. | Use `SampleLazy` or a lazy form, or move the read into a callback. |
 | `SF1002` | A loop whose definition links to its own placeholder, with no hold that it samples, `Operational.Defer`, or timer between them. This throws `DependencyCycleException`, at the close or when a switch selects the loop. With `ForwardReference`, the same holds for a member of the object that is defined by reading that member back through the reference, for example with `SwitchC`. | Put a hold that the definition samples, `Operational.Defer`, or a timer in the cycle. |
 | `SF1003` | A value made from the placeholder that goes to code the analyzer cannot read, and that can read the value. Also a block whose function the analyzer cannot read. | If that code does not read the value before the close, [mark the argument](../../../docs/docs/loops.md#code-the-analyzer-cannot-read). |
 | `SF1004` | A method, constructor, local function, or lambda of your project that reads a value it gets from the block. Reported at the argument. | As for `SF1001`, in that code. |
@@ -91,10 +91,10 @@ and the build is quiet.
   value, because a firing of the stream comes after the close. That is also true for a hold that
   the block makes, after a send into its sink in the block: the hold takes the sent value only at
   the end of the transaction. The same goes for an `Accum` and for a cell sink. It also goes for a
-  read through a `Map`, a `Lift`, a `Calm`, or an `AsCell` of such a hold, through a bindable of
-  it, and through a `Cell.ConstantLazy` of its `SampleLazy`: each of these takes its first value
-  from the hold at the read. A switch of the hold is different: it takes the sent value at the end
-  of the transaction.
+  read through a `Map`, a `Lift`, a `Calm`, a `Widen`, an `AsCell`, or an `AsBehavior` of such a
+  hold, through a bindable of it, and through a `Cell.ConstantLazy` of its `SampleLazy`: each of
+  these takes its first value from the hold at the read. A switch of the hold is different: it
+  takes the sent value at the end of the transaction.
 
 ## How far it follows a value
 
@@ -793,22 +793,23 @@ careful side, so it can report a read that does not throw:
 - A sample of a hold gives only the initial value where the hold is made and sampled in the
   transaction of the block: in the block's own code, in a function that `Transaction.Run` runs, in
   the function of a `Map` of a `Cell.Constant`, or in a local function, lambda, or method that such
-  code calls or passes to a call that runs it there. A read through a `Map`, a `Lift`, a `Calm`, an
-  `AsCell`, a bindable, or a `Cell.ConstantLazy` of a `SampleLazy` counts where the same read of the
-  hold counts. A lambda written at a call counts only where the call is one of those two, a method
-  of your own, a method of an array or a `List<T>` that runs it, such as `ForEach`, `Find`, or
-  `Sort`, or a LINQ method that runs it in the call. A method that only keeps the lambda, such as
-  `Add` or `Array.Fill`, does not count. A LINQ query such as `Select` counts only where the same
-  code enumerates it in the transaction: a `First` or a `ToList` on it, a `foreach` over it, or a
-  local that holds it and that only such code reads. A hold that a method reads from its own object
-  counts where the code made that object with `new` and gave it the hold in the constructor of a
-  positional record, or in a readonly field or a get-only property that a primary constructor sets.
-  A hold that the code reads from a list that you write as a literal, at a constant index, counts as
-  the hold itself. So does a sample in the function of a `Lazy<T>` whose `Value` the code of the
-  transaction reads. A sample in a lambda written at any other call, such as a `Map` of a stream, or
-  of a hold kept in a member that code can set again, in a list that code can change, or in a list
-  at an index that is not a constant, gets each value sent into the sink as well. A close with such
-  a sample can then get `SF1002`, although the sample runs before the end of the transaction.
+  code calls or passes to a call that runs it there. A read through a `Map`, a `Lift`, a `Calm`, a
+  `Widen`, an `AsCell`, an `AsBehavior`, a bindable, or a `Cell.ConstantLazy` of a `SampleLazy`
+  counts where the same read of the hold counts. A lambda written at a call counts only where the
+  call is one of those two, a method of your own, a method of an array or a `List<T>` that runs it,
+  such as `ForEach`, `Find`, or `Sort`, or a LINQ method that runs it in the call. A method that
+  only keeps the lambda, such as `Add` or `Array.Fill`, does not count. A LINQ query such as
+  `Select` counts only where the same code enumerates it in the transaction: a `First` or a `ToList`
+  on it, a `foreach` over it, or a local that holds it and that only such code reads. A hold that a
+  method reads from its own object counts where the code made that object with `new` and gave it the
+  hold in the constructor of a positional record, or in a readonly field or a get-only property that
+  a primary constructor sets. A hold that the code reads from a list that you write as a literal, at
+  a constant index, counts as the hold itself. So does a sample in the function of a `Lazy<T>` whose
+  `Value` the code of the transaction reads. A sample in a lambda written at any other call, such as
+  a `Map` of a stream, or of a hold kept in a member that code can set again, in a list that code
+  can change, or in a list at an index that is not a constant, gets each value sent into the sink as
+  well. A close with such a sample can then get `SF1002`, although the sample runs before the end of
+  the transaction.
 - A local of a constructor or a method of your object, such as a delegate or a cell that the code
   gives to a `Map`, a `Lift`, or a `Lazy<T>` that a different method reads, counts with each of
   its values when a branch, a loop, a `goto`, or a lambda can give it a value before the build, and

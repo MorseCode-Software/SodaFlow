@@ -41,6 +41,7 @@ handlers, timers, and network callbacks; everything downstream stays pure.
 | C# | F# alias | Meaning |
 | --- | --- | --- |
 | `s.Map(f)` | `mapS f s` | Transform each value. |
+| `s.Widen<TBase>()` | — | The covariant upcast: the same values as a base type, for values of a reference type. The compiler checks the type. F# uses `mapS (fun x -> x :> TBase) s`. |
 | `s.MapTo(v)` | `mapToS v s` | Replace each value with a constant. |
 | `s.Filter(pred)` | `filterS pred s` | Drop firings failing the predicate. |
 | `s.FilterSome()` | `filterSomeS s` | Unwrap `Maybe<T>` / `option`, dropping empties. |
@@ -97,6 +98,7 @@ is already the new one.
 | `a.Lift(b, f)` | `LazySample.lift2 f (a, b)` | A `LazySample<T>` combining two to eight samples, which F# takes as one tuple, as `lift2C` takes its cells. |
 | `LazySample.Defer(f)` | `lazySample f` | A `LazySample<T>` from a function, for a starting value that is not a sample of the graph. |
 | `c.Map(f)` | `mapC f c` | Transform the value. |
+| `c.Widen<TBase>()` | — | The covariant upcast: the same value as a base type, for values of a reference type. The compiler checks the type. F# uses `mapC (fun x -> x :> TBase) c`. |
 | `c.Lift(c2, f)` | `lift2C f (c, c2)` | Combine two cells. Overloads up to 8 cells in both languages. |
 | `cells.Lift()` | `liftAllC id cells` | Combine a collection into `Cell<IReadOnlyList<T>>`. F#'s `liftAllC` always takes a combining function; C# also has `cells.Lift(f)`. |
 | `c.Apply(cf)` | `applyC cf c` | Apply a function held in a cell. The primitive `Lift` is built from. |
@@ -107,6 +109,8 @@ is already the new one.
 | `c.AsBehavior()` | `asBehaviorC c` | View this cell as a behavior. A cell already is one, so this is an upcast. |
 | `cc.SwitchC()` | `switchC cc` | Flatten `Cell<Cell<T>>`. See [Switch](switch.md). |
 | `cs.SwitchS()` | `switchS cs` | Flatten `Cell<Stream<T>>`. |
+| `items.OrElseStreams(f)` | `Cell.orElseStreams f items` | One stream from each item of a list in a cell: the first firing of each transaction, from the earliest item. Keeps the link of each stream that stays. See [Switch](switch.md#a-stream-from-each-item-of-a-collection). |
+| `items.MergeStreams(f)` | `Cell.mergeStreams f items` | One stream from each item of a collection in a cell: every firing of each transaction, in one collection. Keeps the link of each stream that stays. |
 | `cb.SwitchB()` | `switchB cb` | Flatten `Cell<Behavior<T>>`. |
 
 The function you give `Map` or `Lift` does not run on every update. Wiring that nothing listens to
@@ -138,6 +142,7 @@ that and needs none of the ceremony.
 | --- | --- | --- |
 | `b.Sample()` | `sampleB b` | Read the current value. |
 | `b.Map(f)` | `mapB f b` | Transform the value. |
+| `b.Widen<TBase>()` | — | The covariant upcast: the same value as a base type, for values of a reference type. The compiler checks the type. F# uses `mapB (fun x -> x :> TBase) b`. |
 | `b.Lift(b2, f)` | `lift2B f (b, b2)` | Combine behaviors. |
 | `b.Apply(bf)` | `applyB bf b` | Apply a function held in a behavior. |
 | `bb.SwitchB()` | `switchBB bb` | Flatten `Behavior<Behavior<T>>`. |

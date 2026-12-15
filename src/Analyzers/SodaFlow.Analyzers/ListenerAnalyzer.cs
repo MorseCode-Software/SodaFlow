@@ -9,10 +9,11 @@ using Microsoft.CodeAnalysis.Operations;
 namespace SodaFlow.Analyzers;
 
 /// <summary>
-///     Finds each call to <c>Listen</c> or <c>ListenOnce</c> of the library
-///     whose listener nothing keeps. It also finds each call that returns the
-///     <c>AsyncMapStatus</c> of a pipeline, such as <c>MapAsync</c> and
-///     <c>ListenAsync</c>, whose status nothing keeps.
+///     Finds each call to <c>Listen</c>, <c>ListenOnce</c>, or <c>ListenOn</c>
+///     of the library whose listener nothing keeps. It also finds each call
+///     that returns the status of a pipeline, whose status nothing keeps: an
+///     <c>AsyncMapStatus</c> of <c>MapAsync</c>, or an
+///     <c>AsyncListenStatus</c> of <c>ListenAsync</c>.
 /// </summary>
 /// <remarks>
 ///     <para>
@@ -54,9 +55,12 @@ public sealed class ListenerAnalyzer : DiagnosticAnalyzer
     /// <summary>The value of <see cref="HeldKey" /> for the status of a pipeline.</summary>
     internal const string Status = "status";
 
-    private const string StatusMetadataName = "SodaFlow.Async.AsyncMapStatus";
+    // The base types of the status of a pipeline: AsyncMapStatus of MapAsync, and AsyncListenStatus
+    // of ListenAsync. The two types have no relation to each other.
+    private static readonly ImmutableArray<string> StatusMetadataNames =
+        ImmutableArray.Create(item1: "SodaFlow.Async.AsyncMapStatus", item2: "SodaFlow.Async.AsyncListenStatus");
 
-    private static readonly ImmutableHashSet<string> ListenNames = ImmutableHashSet.Create("Listen", "ListenOnce");
+    private static readonly ImmutableHashSet<string> ListenNames = ImmutableHashSet.Create("Listen", "ListenOnce", "ListenOn");
 
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics =>
         ImmutableArray.Create(Diagnostics.DroppedListener);
@@ -76,24 +80,30 @@ public sealed class ListenerAnalyzer : DiagnosticAnalyzer
                 return;
             }
 
-            // The status type, when the compilation references the async library. A type of the same name in
-            // other code is not the status, and it does not hide the status.
-            INamedTypeSymbol? status =
-                start.Compilation.GetTypesByMetadataName(StatusMetadataName).FirstOrDefault(symbols.IsSodaFlow);
+            // The status types, when the compilation references the async library. A type of the same name in
+            // other code is not a status, and it does not hide the status.
+            ImmutableArray<INamedTypeSymbol> statuses =
+                StatusMetadataNames
+                    .Select(name => start.Compilation.GetTypesByMetadataName(name).FirstOrDefault(symbols.IsSodaFlow))
+                    .OfType<INamedTypeSymbol>()
+                    .ToImmutableArray();
 
             start.RegisterOperationAction(
-                action: operation => AnalyzeCall(context: operation, symbols: symbols, status: status),
+                action: operation => AnalyzeCall(context: operation, symbols: symbols, statuses: statuses),
                 OperationKind.Invocation);
         });
     }
 
-    private static void AnalyzeCall(OperationAnalysisContext context, SodaFlowSymbols symbols, ISymbol? status)
+    private static void AnalyzeCall(
+        OperationAnalysisContext context,
+        SodaFlowSymbols symbols,
+        ImmutableArray<INamedTypeSymbol> statuses)
     {
         IInvocationOperation call = (IInvocationOperation)context.Operation;
         IMethodSymbol method = call.TargetMethod;
 
         if (!IsPublic(method: method, symbols: symbols)
-            || Held(method: method, status: status) is not { } held
+            || Held(method: method, statuses: statuses) is not { } held
             || !IsDropped(call))
         {
             return;
@@ -109,16 +119,17 @@ public sealed class ListenerAnalyzer : DiagnosticAnalyzer
 
     // What the call returns that something must hold: a listener, the status of a pipeline, or
     // nothing that the rule knows.
-    private static string? Held(IMethodSymbol method, ISymbol? status)
+    private static string? Held(IMethodSymbol method, ImmutableArray<INamedTypeSymbol> statuses)
     {
         if (ListenNames.Contains(method.Name))
         {
             return Listener;
         }
 
-        for (ITypeSymbol? type = method.ReturnType; status != null && type != null; type = type.BaseType)
+        for (ITypeSymbol? type = method.ReturnType; !statuses.IsEmpty && type != null; type = type.BaseType)
         {
-            if (SymbolEqualityComparer.Default.Equals(x: type.OriginalDefinition, y: status))
+            if (type.OriginalDefinition is INamedTypeSymbol definition
+                && statuses.Any(status => SymbolEqualityComparer.Default.Equals(x: status, y: definition)))
             {
                 return Status;
             }

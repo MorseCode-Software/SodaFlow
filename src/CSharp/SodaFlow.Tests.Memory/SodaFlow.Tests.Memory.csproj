@@ -40,6 +40,7 @@
     <ItemGroup>
         <Compile Include="..\..\TestPolyfills.cs" Link="TestPolyfills.cs"/>
         <Compile Include="..\..\TestParallelism.cs" Link="TestParallelism.cs"/>
+        <Compile Include="..\..\TestPinsReleased.cs" Link="TestPinsReleased.cs"/>
         <Compile Include="..\..\TestUnobservedTaskExceptions.cs" Link="TestUnobservedTaskExceptions.cs"/>
         <Compile Include="DemandUnlinkRaceTests.cs"/>
         <Compile Include="GarbageCollectionTests.cs"/>

@@ -1,11 +1,25 @@
 6.1.0
 
-Requires SodaFlow.Core 6.x.
+Requires SodaFlow.Core 6.1.0, which ships in the same release.
 
-Added, for the language packages: the shared pipeline behind ListenAsync in SodaFlow.Async 6.1.0 and listenAsync in
-SodaFlow.FSharp.Async 6.1.0. It is a MapAsync pipeline with no results, whose operation awaits the handler and whose
-errors go to handleException after the transaction releases the lock. The public API of this package does not change,
-and those two packages need this version.
+Added: AsyncStrategyTesting, in the SodaFlow.Async.Testing namespace, lets a test call the methods of a custom strategy
+without a pipeline. CreateItem makes an item from a value, Track gives an item with its status, CreateState makes the
+first state, and Admit, OnCompleted, and OnCanceled call the methods of the same name. Before, a test could not make an
+item, because its constructor is internal, and could not call the methods, because they are protected. The section
+"Testing a strategy" in the documentation of MapAsync shows a test.
+
+Changed: code that gives a null error to AsyncCompletion.Failed, or a null function to AsyncCompletion.Match,
+AsyncCompletion.MatchVoid, or ResultFactory.Construct, now gets ArgumentNullException at the call. On 6.0.0, those
+calls kept the null or threw NullReferenceException from inside SodaFlow. Each public member of this package now throws
+ArgumentNullException at the call when a reference argument that must not be null is null, and the exception names that
+argument. The other members did this already. Code that gives no null argument runs as before.
+
+Added: AsyncListenStatus<TInput> and its base AsyncListenStatus, the status of a ListenAsync pipeline in SodaFlow.Async
+6.1.0 and of a listenAsync pipeline in SodaFlow.FSharp.Async 6.1.0. Such a pipeline is a MapAsync pipeline with no
+results, whose operation awaits the handler and whose errors go to handleException after the transaction releases the
+lock. AsyncListenStatus gives IsRunning and Dispose. AsyncListenStatus<TInput> adds Items and Execute, whose Task has no
+result. The two types have no relation to AsyncMapStatus, whose Execute gives a result. Those two packages need this
+version.
 
 Fixed: a custom strategy whose Admit returned a start list that holds null made Send throw a NullReferenceException.
 Send now throws an InvalidOperationException that says the start list holds null, as it does for each other start list
@@ -22,6 +36,14 @@ MapAsyncEndNotRecordedException no longer says that a listener threw.
 
 Fixed: AsyncItemsSnapshot.ToString() gave the name of an internal type, which a debugger showed for Items. It now gives
 the count and each item with its status, such as "Count = 2: a (Running), b (Queued)", for the first 20 items.
+
+Fixed: after Dispose, each send of the source stream still did work in the pipeline. Items took a new snapshot with the
+same contents and IsRunning took its value again, at each send, and the listeners of each ran. Now the pipeline removes
+its link from the source stream when the transaction of the disposal ends, so a later send of the source costs what a
+send with no listener costs: 208 bytes, where it was 912, and more with a listener on Items or IsRunning. A send in the
+transaction of the disposal, after Dispose, and an Execute call after Dispose no longer give Items or IsRunning a new
+value either. The Execute task is still canceled. A live pipeline gives each send of its source one more step, which
+allocates 80 bytes.
 
 6.0.0
 

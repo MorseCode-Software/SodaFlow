@@ -1,4 +1,5 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 
 namespace SodaFlow;
 
@@ -175,17 +176,25 @@ internal sealed class DemandStreamNode<T> : StreamNode<T>, ILastAction, IDemandN
     ///     unlink in the last phase then comes before the link of the caller. A
     ///     throw from the link of the inputs adds no pin.
     /// </remarks>
+    // Each selection of SwitchS calls this. With the count of the pins, the JIT of .NET 10 keeps the
+    // call if the attribute is not there.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal void Pin(TransactionInternal trans)
     {
         this.FirstListenerLinked(trans);
         this.pins++;
+        DemandPins.Count++;
     }
 
     /// <summary>
     ///     Removes one pin. A node with no listener stays linked until an input
     ///     fires, as after an unlisten.
     /// </summary>
-    internal void Unpin() => this.pins--;
+    internal void Unpin()
+    {
+        this.pins--;
+        DemandPins.Count--;
+    }
 
     // Only an unlink above this node, in the last phase on this thread, unlinks it here. An
     // unlisten by a caller keeps the links until an input fires.
@@ -346,6 +355,21 @@ internal interface IDemandNode
 }
 
 /// <summary>The state of an unlink across the nodes of a chain.</summary>
+/// <summary>
+///     The count of the pins on all <see cref="DemandStreamNode{T}" /> nodes.
+/// </summary>
+/// <remarks>
+///     Only the thread that holds the transaction lock writes it. A pin stays only
+///     in the transaction that adds it. Thus, each transaction starts with zero.
+///     After each test, the tests read it at the start of a transaction. A value
+///     that is not zero shows a pin that a transaction did not remove. The node
+///     is generic, thus the count is in a class of its own.
+/// </remarks>
+internal static class DemandPins
+{
+    internal static int Count;
+}
+
 file static class DemandUnlinks
 {
     /// <summary>

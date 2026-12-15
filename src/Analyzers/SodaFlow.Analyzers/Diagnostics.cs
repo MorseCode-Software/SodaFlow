@@ -92,7 +92,7 @@ internal static class Diagnostics
     public static readonly DiagnosticDescriptor DroppedListener =
         new(
             id: "SF2001",
-            title: "Nothing holds the listener of Listen or ListenOnce, or the status of MapAsync or ListenAsync",
+            title: "Nothing holds the listener of Listen, ListenOnce, or ListenOn, or the status of MapAsync or ListenAsync",
             messageFormat:
             "Nothing holds the {1} that '{0}' returns, thus a garbage collection can stop {2} with no message. "
             + "Keep it in a field, or in a local that later code reads.",

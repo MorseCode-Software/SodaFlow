@@ -12,6 +12,10 @@ internal sealed partial class LoopReadAnalyzerTests
             ["MapSample"] = ["SF1001"],
             ["LiftSample"] = ["SF1001"],
             ["CalmSample"] = ["SF1001"],
+            ["WidenSample"] = ["SF1001"],
+            ["BehaviorWidenSample"] = ["SF1001"],
+            ["CloseWithWiden"] = ["SF1002"],
+            ["CloseWithWidenOfAConstantOfALinkedCell"] = ["SF1002"],
             ["SwitchCSample"] = ["SF1001"],
             ["HoldLazySample"] = ["SF1001"],
             ["ConstantLazySample"] = ["SF1001"],
@@ -9265,6 +9269,14 @@ internal sealed partial class LoopReadAnalyzerTests
             ["Ab469TwoLambdasGiveTheListAndAdd"] = ["SF1001"],
             ["Ab468ALocalKeepsTheListAfterTheFirstFieldGetsANewList"] = ["SF1001"],
             ["Ab468ALocalKeepsTheListAfterTheSecondFieldGetsANewList"] = ["SF1001"],
-            ["Ab468ALocalKeepsTheListForAPutAtAnIndex"] = ["SF1001"]
+            ["Ab468ALocalKeepsTheListForAPutAtAnIndex"] = ["SF1001"],
+            ["G48ValueOfABindableThatADisposableGroupGivesBack"] = ["SF1001"],
+            ["G48ValueOfABindableWithNoGroup"] = ["SF1001"],
+            ["G65DisposeOfADisposableGroupThatHoldsAnActionWithAPendingEnablement"] = ["SF1001"],
+            ["G65DisposeOfADisposableGroupThatHoldsAnActionWithAHandlerThatSendsALinkedCell"] = ["SF1002"],
+            ["G65DisposeOfADisposableGroupWithSeveralObjectsOfWhichOneReadsAPendingEnablement"] = ["SF1001"],
+            ["G65UsingDeclarationOfADisposableGroupThatHoldsAnActionWithAPendingEnablement"] = ["SF1001"],
+            ["G65DisposeOfADisposableGroupThatHoldsAnObjectOfThisCodeWhoseDisposeReads"] = ["SF1005"],
+            ["G65DisposeOfADisposableGroupThroughASecondName"] = ["SF1001"]
         };
 }
