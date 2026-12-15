@@ -192,13 +192,8 @@ public sealed class MapAsyncDepthTests
             IListener thrower =
                 Transaction.Run(() =>
                     status.Items.Updates()
-                        .Listen(items =>
-                        {
-                            if (items.Any(item => item.Value == failing))
-                            {
-                                throw failure;
-                            }
-                        }));
+                        .Filter(items => items.Any(item => item.Value == failing))
+                        .Listen(_ => throw failure));
 
             Task<int> result = status.Execute(depth);
 
@@ -267,6 +262,7 @@ public sealed class MapAsyncDepthTests
 
             AsyncMapStatus<int, int>[] self = new AsyncMapStatus<int, int>[1];
             int fanOut = fanOutAt;
+            Func<int, Task<int>> executeOnTheQueue = queue.Execute;
 
             AsyncMapStatus<int, int> chain =
                 Stream.Never<int>()
@@ -278,7 +274,7 @@ public sealed class MapAsyncDepthTests
                         {
                             if (n == fanOut)
                             {
-                                Task<int>[] calls = Enumerable.Range(0, values).Select(queue.Execute).ToArray();
+                                Task<int>[] calls = [.. Enumerable.Range(start: 0, count: values).Select(executeOnTheQueue)];
 
                                 hold.SetResult(true);
 
@@ -307,7 +303,7 @@ public sealed class MapAsyncDepthTests
             }
 
             await Assert.That(order)
-                .IsEquivalentTo(expected: Enumerable.Range(0, values), ordering: CollectionOrdering.Matching)
+                .IsEquivalentTo(expected: Enumerable.Range(start: 0, count: values), ordering: CollectionOrdering.Matching)
                 .Because($"the calls at depth {fanOutAt} must start in their sequence");
 
             await Assert.That(unhandled).IsEmpty();
