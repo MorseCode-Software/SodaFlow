@@ -193,15 +193,16 @@ that package's own test project: `SodaFlow`, `SodaFlow.Collections`, `SodaFlow.A
 `SodaFlow.FSharp`, `SodaFlow.FSharp.Collections`, `SodaFlow.FSharp.Async`, and `SodaFlow.FSharp.Bindable.ObjectModel`.
 The F# test projects share the IL reader in `WrapperInlining`, in `SodaFlow.FSharp.Tests.Assertions`.
 
-In the C# wrappers `SodaFlow`, `SodaFlow.Async`, `SodaFlow.Bindable.ObjectModel`, and `SodaFlow.Collections`, each
-public member checks each reference argument that must not be null before it does any other work, with
-`ThrowHelper.ThrowIfNull`, or with `?? throw` where the check must be in an expression. Thus, a null fails at the call
-with an `ArgumentNullException` that names the argument, and not later inside the core. A constructor that chains to
-another constructor passes the argument on, and the constructor that it reaches checks it under the same name. Where the
-argument does not reach such a constructor, the chaining constructor checks it in its initializer with `?? throw`,
-because the chained constructor runs before its body. An argument whose type is a type parameter is not checked, because
-null can be a correct value of it. `NullArgumentTests`, in the test project of each of these packages, calls each public
-member with each such argument null in turn. The test projects share that check in `src/TestNullArguments.cs`.
+In the C# wrappers `SodaFlow`, `SodaFlow.Async`, `SodaFlow.Bindable.ObjectModel`, and `SodaFlow.Collections`, and in the
+core add-ons `SodaFlow.Async.Core` and `SodaFlow.Collections.Core`, each public member checks each reference argument
+that must not be null before it does any other work, with `ThrowHelper.ThrowIfNull`, or with `?? throw` where the check
+must be in an expression. Thus, a null fails at the call with an `ArgumentNullException` that names the argument, and
+not later inside the core. A constructor that chains to another constructor passes the argument on, and the constructor
+that it reaches checks it under the same name. Where the argument does not reach such a constructor, the chaining
+constructor checks it in its initializer with `?? throw`, because the chained constructor runs before its body. An
+argument whose type is a type parameter is not checked, because null can be a correct value of it. `NullArgumentTests`,
+in the test project of each of these packages, calls each public member with each such argument null in turn. The test
+projects share that check in `src/TestNullArguments.cs`.
 
 ### Versions and tags
 
