@@ -66,6 +66,11 @@ Fixed: an At stream that a failed transaction built never fired. The failure dis
 and the cell did not change after that, so no timer was set. The At stream and its listeners stay in the graph after
 such a failure. Now the At stream reads the deadline of its cell after the failure, and fires at that deadline.
 
+Fixed: an At stream threw InvalidOperationException, "A stream sink takes one send in each transaction", and did not
+fire, when two of its timers came due at one time. This occurred when the cell got the same deadline again while the
+timer of that deadline fired on its thread. The exception went to the handler of the timer system. Now the At stream
+fires one time for that deadline.
+
 No change to the public API of this package from ListenOn. It holds the code behind ListenOn of SodaFlow 6.1.0 and
 listenOn of SodaFlow.FSharp 6.1.0, which require this version.
 

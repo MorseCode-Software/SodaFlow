@@ -116,7 +116,10 @@ internal sealed class TimerSystemInternal<T, TTimer> : IDisposable
     /// <param name="read">Gives the time in a value of the cell.</param>
     internal Stream<T> At<TDeadline>(Cell<TDeadline> deadline, Func<TDeadline, MaybeInternal<T>> read)
     {
-        StreamSink<T> alarm = new();
+        // A commit cancels the timer that it replaces, and that timer can fire before the cancel. Its
+        // event is a true alarm, and the new deadline can be at the same time. The two events then
+        // come in one transaction, and the alarm fires one time.
+        StreamSink<T> alarm = new(static (first, _) => first);
         DeadlineTimer<TDeadline> timer = new(system: this, alarm: alarm, deadline: deadline, read: read);
 
         // The listen and the attach are in one transaction. See UnsafeAttachListener in Stream.

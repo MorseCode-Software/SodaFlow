@@ -461,6 +461,37 @@ public sealed class TimerTests
         await Assert.That(alarms).IsEquivalentTo(expected: [20], ordering: CollectionOrdering.Matching);
     }
 
+    // The deadline gets the same time again while the timer of that time fires. The commit cancels
+    // that timer too late, thus its event and the event of the new timer are in the queue, at one
+    // time. One transaction sends the two, and the alarm fires one time. Before, the second send
+    // threw, and the exception went to the handler with no alarm.
+    [Test]
+    public async Task TwoEventsOfOneAtAtOneTimeFireTheAlarmOneTime()
+    {
+        ScriptedClock clock = new();
+        List<Exception> failures = [];
+        TimerSystem<int> timers = this.Keep(clock.CreateTimerSystem(failures.Add));
+        CellSink<Maybe<int>> deadline = Cell.CreateSink(Maybe.Some(10));
+        List<int> alarms = [];
+        IListener l = timers.At(deadline).Listen(alarms.Add);
+
+        Transaction.RunVoid(() =>
+        {
+            deadline.Send(Maybe.Some(10));
+
+            // The timer of the committed deadline and the timer of the new one fire. The commit
+            // of this transaction cancels the first timer after its event is in the queue.
+            clock.MoveTo(10);
+            clock.RunTimersTo(10);
+        });
+
+        clock.AdvanceTo(10);
+        l.Dispose();
+
+        await Assert.That(failures).IsEmpty();
+        await Assert.That(alarms).IsEquivalentTo(expected: [10], ordering: CollectionOrdering.Matching);
+    }
+
     // RunTimersTo fires a due timer on the calling thread, and it fires nothing after a cancel of
     // the timer. The flag that lets it skip the lock in a transaction with no timer set has to
     // follow the set through the two.
