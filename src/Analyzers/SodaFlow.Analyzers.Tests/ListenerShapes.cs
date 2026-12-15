@@ -169,6 +169,21 @@ public static class ListenerShapes
         IDisposable listener = s.Listen(seen.Add); // SF2001
     }
 
+    // L20. A statement of a ListenOn alone. The post function runs the action at once, thus the handler runs in the
+    // send, as a Listen handler does.
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+    public static void ListenOnAsAStatement(StreamSink<int> s, List<int> seen)
+    {
+        s.ListenOn(post: static a => a(), handler: seen.Add); // SF2001
+    }
+
+    // L21. A ListenOn of a cell into a local that nothing reads.
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+    public static void CellListenOnIntoALocalThatNothingReads(StreamSink<int> s, List<int> seen)
+    {
+        IListener listener = s.Hold(0).ListenOn(post: static a => a(), handler: seen.Add); // SF2001
+    }
+
     // K01. A local read after the send.
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     public static void ListenIntoALocalReadAfter(StreamSink<int> s, List<int> seen)

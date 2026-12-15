@@ -87,6 +87,31 @@ let listen handler (stream: Stream<_>) : IListener =
     stream.ListenImpl(Action<_> handler) :> IListener
 
 /// <summary>
+///     Listens for firings, and gives each value to the handler through the post function. The handler runs out of the transaction lock.
+/// </summary>
+/// <param name="post">
+///     Puts an action in a queue that runs it after this call, such as the <c>Post</c> of a dispatcher or of an
+///     <c>IBindingScheduler</c>. It MUST NOT run the action and MUST NOT wait for it, because SodaFlow
+///     calls it in the transaction.
+/// </param>
+/// <param name="handler">Run with each value.</param>
+/// <param name="stream">The stream to listen to.</param>
+/// <returns>A listener. <c>Listener.unlisten</c> stops it, and a disposal also stops it.</returns>
+/// <remarks>
+///     Use this function for a handler that waits for a different thread, such as a handler that must
+///     run on the UI thread. A handler of <c>listen</c> runs in the transaction, with the lock held. A
+///     wait there causes a deadlock with each transaction that the other thread opens.
+///
+///     SodaFlow calls <c>post</c> in the transaction. Thus, the queue gets the values in the sequence of
+///     the transactions, also from different threads. Where the queue runs the action with no
+///     transaction open, the handler can send to a sink. After a disposal returns on the thread
+///     that runs the queue, the handler does not run again.
+/// </remarks>
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+let listenOn (post: Action -> unit) handler (stream: Stream<_>) : IListener =
+    PostedListener.ListenOnImpl(stream, Action<Action> post, Action<_> handler)
+
+/// <summary>
 ///     Listens for the next firing only, then stops.
 /// </summary>
 /// <param name="handler">Run with the first fired value.</param>

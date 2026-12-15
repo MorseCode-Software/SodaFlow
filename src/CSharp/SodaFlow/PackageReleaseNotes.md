@@ -1,6 +1,7 @@
 6.1.0
 
-Requires SodaFlow.Core 6.1.0 and SodaFlow.Functional 4.x, which ship in the same release.
+Requires SodaFlow.Core 6.1.0 or later and SodaFlow.Functional 4.x, which ship in the same release. Widen, OrElseStreams,
+MergeStreams, and ListenOn call code that SodaFlow.Core 6.1.0 adds.
 
 New: Widen gives a cell, a stream, or a behavior as one of a base type of its values. It is the covariant upcast. For
 example, cell.Widen<IReadOnlyList<IRow>>() on a Cell<List<Row>> gives a Cell<IReadOnlyList<IRow>>. It replaces a Map
@@ -25,6 +26,14 @@ collection that MergeStreams sends is read-only, and is not an array, because ea
 OrElseStreams takes an ICell<IReadOnlyList<T>> and MergeStreams an ICell<IReadOnlyCollection<T>>, so a cell of List<T>,
 ImmutableList<T>, or HashSet<T> binds with no map. A cell of a struct, such as ImmutableArray<T>, does not bind, because
 variance does not apply to a value type.
+
+New: ListenOn, for a Stream and a Cell, runs the handler outside the transaction lock. It takes a post function, such as
+the Post of a dispatcher, and calls it inside the transaction with each value; the handler runs wherever that queue runs
+it. Use it for a handler that has to wait for another thread, such as one that must run on the UI thread: a Listen
+handler runs inside the transaction, which holds a lock for the whole process, so that wait deadlocks with any
+transaction the other thread opens. Because the post function is called inside the transaction, the queue gets the
+values in transaction order, even from several threads. A value still queued when the listener is disposed does not
+reach the handler. The analyzer's rule SF2001 reports a ListenOn whose listener nothing holds, as it does for Listen.
 
 Changed: code that gives a null argument to one of these calls ran on 6.0.0, and now gets ArgumentNullException at
 the call: Merge with a null function when the two streams never fire in the same transaction, a stream sink with a null

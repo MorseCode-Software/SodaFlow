@@ -54,6 +54,9 @@ stream of its outer behavior. A SwitchS selection whose link threw also kept the
 its inputs, so that stream ran its functions with nothing listening. Now that stream disconnects as any stream with no
 listener does.
 
+No change to the public API of this package from ListenOn. It holds the code behind ListenOn of SodaFlow 6.1.0 and
+listenOn of SodaFlow.FSharp 6.1.0, which require this version.
+
 6.0.0
 
 Upgrading from an earlier major version: https://morsecode-software.github.io/SodaFlow/docs/upgrading.html lists each

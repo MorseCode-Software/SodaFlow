@@ -233,6 +233,20 @@ let inline loopWithNoCapturesS f = Stream.loopWithNoCaptures f
 let inline listenS handler stream = Stream.listen handler stream
 
 /// <summary>
+/// Listens to a stream, and runs the handler out of the transaction lock through the post function.
+/// </summary>
+/// <param name="post">
+/// Puts an action in a queue that runs it after this call. It must not run or wait for the action.
+/// </param>
+/// <param name="handler">Run with each value.</param>
+/// <param name="stream">The stream to listen to.</param>
+/// <returns>A listener. <c>Listener.unlisten</c> stops it, and a disposal also stops it.</returns>
+/// <remarks>
+/// Shorthand for <c>Stream.listenOn</c>. See it for the full contract.
+/// </remarks>
+let inline listenOnS post handler stream = Stream.listenOn post handler stream
+
+/// <summary>
 /// Listens for the next firing only, then stops.
 /// </summary>
 /// <param name="handler">Run with the first fired value.</param>
@@ -2130,6 +2144,20 @@ let inline asBehaviorC cell = Cell.asBehavior cell
 /// Fires the current value immediately, in the transaction of this call.
 /// </remarks>
 let inline listenC handler cell = Cell.listen handler cell
+
+/// <summary>
+/// Listens to a cell, and runs the handler out of the transaction lock through the post function.
+/// </summary>
+/// <param name="post">
+/// Puts an action in a queue that runs it after this call. It must not run or wait for the action.
+/// </param>
+/// <param name="handler">Run with each value.</param>
+/// <param name="cell">The cell to listen to.</param>
+/// <returns>A listener. <c>Listener.unlisten</c> stops it, and a disposal also stops it.</returns>
+/// <remarks>
+/// Shorthand for <c>Cell.listenOn</c>. See it for the full contract.
+/// </remarks>
+let inline listenOnC post handler cell = Cell.listenOn post handler cell
 
 /// <summary>
 /// Applies a cell of functions to a cell of values.
