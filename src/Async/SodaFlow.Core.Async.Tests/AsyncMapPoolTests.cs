@@ -1,10 +1,13 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
+using System.Threading;
 using System.Threading.Tasks;
 using TUnit.Assertions;
 using TUnit.Assertions.Enums;
 using TUnit.Assertions.Extensions;
 using TUnit.Core;
+using ThreadState = System.Threading.ThreadState;
 
 namespace SodaFlow.Async.Tests;
 
@@ -22,11 +25,11 @@ public sealed class AsyncMapPoolTests
         List<string> ran = [];
         AsyncMapPool pool = new(post: posted.Add);
 
-        pool.Run(() => ran.Add("admission 1"));
-        pool.Run(() => ran.Add("admission 2"));
-        pool.RunEnd(() => ran.Add("end 1"));
-        pool.Run(() => ran.Add("disposal"));
-        pool.RunEnd(() => ran.Add("end 2"));
+        pool.Run(work: () => ran.Add("admission 1"), onFailure: TestUtil.Unexpected);
+        pool.Run(work: () => ran.Add("admission 2"), onFailure: TestUtil.Unexpected);
+        pool.RunEnd(work: () => ran.Add("end 1"), onFailure: TestUtil.Unexpected);
+        pool.Run(work: () => ran.Add("disposal"), onFailure: TestUtil.Unexpected);
+        pool.RunEnd(work: () => ran.Add("end 2"), onFailure: TestUtil.Unexpected);
 
         posted[0]();
 
@@ -57,12 +60,14 @@ public sealed class AsyncMapPoolTests
         AsyncMapPool pool = new(post: posted.Enqueue);
         int workItems = 0;
 
-        pool.Run(() =>
-        {
-            ran.Add("admission");
-            pool.RunEnd(() => ran.Add("end"));
-            pool.Run(() => ran.Add("next admission"));
-        });
+        pool.Run(
+            work: () =>
+            {
+                ran.Add("admission");
+                pool.RunEnd(work: () => ran.Add("end"), onFailure: TestUtil.Unexpected);
+                pool.Run(work: () => ran.Add("next admission"), onFailure: TestUtil.Unexpected);
+            },
+            onFailure: TestUtil.Unexpected);
 
         // A unit can post more work items while it runs, thus the loop reads the queue again after
         // each one.
@@ -80,5 +85,102 @@ public sealed class AsyncMapPoolTests
 
         await Assert.That(ran)
             .IsEquivalentTo(expected: ["admission", "end", "next admission"], ordering: CollectionOrdering.Matching);
+    }
+
+    // A work item on one thread waits for the transaction lock, which the test holds. A second
+    // work item then runs on the thread of the test. The first admission must still commit first.
+    // Before, the first work item took its unit and then waited for the lock. The second work item
+    // then took the second unit, and that unit committed first.
+    [Test]
+    public async Task AdmissionsCommitInTheSequenceOfTheCallsWhenTheirWorkItemsRace()
+    {
+        List<Action> posted = [];
+        List<int> committed = [];
+        AsyncMapPool pool = new(post: posted.Add);
+
+        pool.Run(work: () => Transaction.RunVoid(() => committed.Add(1)), onFailure: TestUtil.Unexpected);
+        pool.Run(work: () => Transaction.RunVoid(() => committed.Add(2)), onFailure: TestUtil.Unexpected);
+
+        Thread first = new(() => posted[0]());
+
+        Transaction.RunVoid(() =>
+        {
+            first.Start();
+
+            // The first work item stops at the transaction lock. Before, it took its unit first.
+            Stopwatch waited = Stopwatch.StartNew();
+
+            while ((first.ThreadState & ThreadState.WaitSleepJoin) == 0 && waited.ElapsedMilliseconds < 5000)
+            {
+                Thread.Yield();
+            }
+
+            posted[1]();
+        });
+
+        first.Join();
+
+        await Assert.That(committed).IsEquivalentTo(expected: [1, 2], ordering: CollectionOrdering.Matching);
+    }
+
+    // The failure of the transaction of an admission goes to its onFailure, after that transaction.
+    [Test]
+    public async Task AFailedTransactionGoesToTheOnFailureOfItsAdmission()
+    {
+        List<Action> posted = [];
+        List<Exception> failures = [];
+        bool noTransactionOpen = false;
+        AsyncMapPool pool = new(post: posted.Add);
+        StreamSink<int> sink = Stream.CreateSink<int>();
+        InvalidOperationException failure = new("The test fails this transaction.");
+        IListener thrower = sink.Listen(_ => throw failure);
+
+        pool.Run(
+            work: () => sink.Send(1),
+            onFailure: e =>
+            {
+                noTransactionOpen = !Transaction.IsActive();
+                failures.Add(e);
+            });
+
+        posted[0]();
+
+        await Assert.That(failures).IsEquivalentTo(expected: new Exception[] { failure });
+        await Assert.That(noTransactionOpen).IsTrue();
+
+        thrower.Dispose();
+    }
+
+    // A start hook that throws fails the transaction of the work item before it takes a unit. That
+    // transaction belongs to the oldest admission, which thus fails, and its work does not run.
+    [Test]
+    public async Task AStartHookThatThrowsFailsTheOldestAdmission()
+    {
+        List<Action> posted = [];
+        List<string> ran = [];
+        List<string> failed = [];
+        AsyncMapPool pool = new(post: posted.Add);
+        InvalidOperationException failure = new("The test fails the start of this transaction.");
+        bool fail = true;
+
+        pool.Run(work: () => ran.Add("admission 1"), onFailure: _ => failed.Add("admission 1"));
+        pool.Run(work: () => ran.Add("admission 2"), onFailure: _ => failed.Add("admission 2"));
+
+        using (Transaction.OnStart(() =>
+               {
+                   if (fail)
+                   {
+                       fail = false;
+
+                       throw failure;
+                   }
+               }))
+        {
+            posted[0]();
+            posted[1]();
+        }
+
+        await Assert.That(failed).IsEquivalentTo(expected: ["admission 1"], ordering: CollectionOrdering.Matching);
+        await Assert.That(ran).IsEquivalentTo(expected: ["admission 2"], ordering: CollectionOrdering.Matching);
     }
 }

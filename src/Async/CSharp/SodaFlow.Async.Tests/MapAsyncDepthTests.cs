@@ -1,9 +1,11 @@
 using System;
 using System.Collections.Concurrent;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using TUnit.Assertions;
+using TUnit.Assertions.Enums;
 using TUnit.Assertions.Extensions;
 using TUnit.Core;
 
@@ -221,6 +223,97 @@ public sealed class MapAsyncDepthTests
 
             thrower.Dispose();
             status.Dispose();
+        }
+    }
+
+    // An operation calls Execute on a Queue pipeline for 40 values with no await. Where the operation
+    // runs at the depth limit, each admission goes to the thread pool. The Queue must start the
+    // values in the sequence of the calls. Before, several threads of the pool took the admissions,
+    // and the transactions of the admissions sometimes committed in a different sequence. The chain
+    // puts the calls at each depth near the limit.
+    [Test]
+    public async Task ExecuteCallsAtTheDepthLimitStartInTheSequenceOfTheCalls()
+    {
+        const int values = 40;
+
+        for (int fanOutAt = 28; fanOutAt <= 34; fanOutAt++)
+        {
+            ConcurrentQueue<Exception> unhandled = [];
+            List<int> started = [];
+            TaskCompletionSource<bool> hold = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+            AsyncMapStatus<int, int> queue =
+                Stream.Never<int>()
+                    .MapAsync(
+                        results: Stream.CreateSink<int>(),
+                        errors: Stream.CreateSink<Exception>(),
+                        handleException: unhandled.Enqueue,
+                        operation: async (v, factory, _) =>
+                        {
+                            lock (started)
+                            {
+                                started.Add(v);
+                            }
+
+                            // The first value holds the queue until each call has its admission.
+                            if (v == 0)
+                            {
+                                await hold.Task.ConfigureAwait(false);
+                            }
+
+                            return factory.FromValue(v);
+                        },
+                        strategy: AsyncConcurrencyStrategy.Queue());
+
+            AsyncMapStatus<int, int>[] self = new AsyncMapStatus<int, int>[1];
+            int fanOut = fanOutAt;
+
+            AsyncMapStatus<int, int> chain =
+                Stream.Never<int>()
+                    .MapAsync(
+                        results: Stream.CreateSink<int>(),
+                        errors: Stream.CreateSink<Exception>(),
+                        handleException: unhandled.Enqueue,
+                        operation: async (n, factory, _) =>
+                        {
+                            if (n == fanOut)
+                            {
+                                Task<int>[] calls = Enumerable.Range(0, values).Select(queue.Execute).ToArray();
+
+                                hold.SetResult(true);
+
+                                await Task.WhenAll(calls).ConfigureAwait(false);
+
+                                return factory.FromValue(0);
+                            }
+
+                            int above = await self[0].Execute(n + 1);
+
+                            return factory.FromValue(above + 1);
+                        },
+                        strategy: AsyncConcurrencyStrategy.Parallel());
+
+            self[0] = chain;
+
+            Task<int> result = chain.Execute(0);
+
+            await Assert.That(await EndsInTime(result)).IsTrue();
+
+            int[] order;
+
+            lock (started)
+            {
+                order = [.. started];
+            }
+
+            await Assert.That(order)
+                .IsEquivalentTo(expected: Enumerable.Range(0, values), ordering: CollectionOrdering.Matching)
+                .Because($"the calls at depth {fanOutAt} must start in their sequence");
+
+            await Assert.That(unhandled).IsEmpty();
+
+            chain.Dispose();
+            queue.Dispose();
         }
     }
 

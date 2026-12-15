@@ -59,6 +59,11 @@ depth limit of SodaFlow.Core, where the admission runs on the thread pool, the T
 operations that waited on it stayed Running. Now Execute gives a canceled Task in both cases, as it does when a
 transaction of the caller fails, and handleException gets the exception.
 
+Fixed: an operation at the depth limit of SodaFlow.Core that called Execute several times with no await could have
+its values admitted in a different sequence from its calls. There, each admission runs on the thread pool, and two
+threads of the pool could get the transaction lock in the opposite sequence, so a Queue pipeline could start the values
+out of sequence. Now the values are admitted in the sequence of the calls.
+
 6.0.0
 
 Requires SodaFlow.Core 6.x, which ships in the same release.
