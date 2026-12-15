@@ -8,6 +8,12 @@ first state, and Admit, OnCompleted, and OnCanceled call the methods of the same
 item, because its constructor is internal, and could not call the methods, because they are protected. The section
 "Testing a strategy" in the documentation of MapAsync shows a test.
 
+Changed: code that gives a null error to AsyncCompletion.Failed, or a null function to AsyncCompletion.Match,
+AsyncCompletion.MatchVoid, or ResultFactory.Construct, now gets ArgumentNullException at the call. On 6.0.0, those
+calls kept the null or threw NullReferenceException from inside SodaFlow. Each public member of this package now throws
+ArgumentNullException at the call when a reference argument that must not be null is null, and the exception names that
+argument. The other members did this already. Code that gives no null argument runs as before.
+
 Fixed: a custom strategy whose Admit returned a start list that holds null made Send throw a NullReferenceException.
 Send now throws an InvalidOperationException that says the start list holds null, as it does for each other start list
 that the pipeline refuses.

@@ -449,6 +449,19 @@ empties `Items` after the failure, and there a transaction on another thread can
 F# has `map`, `mapRetaining`, which takes the bound, and `mapWith`, which takes the bound and the
 eviction callback.
 
+### Events from the rows
+
+A row often owns a stream of its own, such as the deposits a row's buttons send, and the screen
+wants one stream of all of them. `OrElseStreams` and `MergeStreams` on `Items` give it, and keep the
+link of each row's stream while the row stays:
+
+```csharp
+Stream<Deposit> deposits = rows.Items.OrElseStreams(static row => row.DepositsStream);
+```
+
+[Switch](switch.md#a-stream-from-each-item-of-a-collection) describes both, and their timing. F#
+has `Cell.orElseStreams` and `Cell.mergeStreams`.
+
 ### Paging, and why there is no `Skip`
 
 `Slice(offset, limit)` is the window `Take` is a special case of — a take being a slice whose

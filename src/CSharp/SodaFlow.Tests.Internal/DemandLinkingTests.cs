@@ -961,6 +961,160 @@ public sealed class DemandLinkingTests
         await Assert.That(IsUnlinked(second)).IsTrue();
     }
 
+    // A later selection of the transaction makes a cycle, and its link throws. The transaction then
+    // discards that selection, and the discard removes its pin. The earlier selection removed its pin
+    // at its link, and its undo adds no pin. Thus, each new stream disconnects when it fires with no
+    // listener.
+    [Test]
+    public async Task ASelectionWhoseLinkMakesACycleLeavesNoPin()
+    {
+        StreamSink<int> first = Stream.CreateSink<int>();
+        StreamSink<int> source = Stream.CreateSink<int>();
+        Stream<int> second = source.Map(static x => x + 1);
+        CellSink<Stream<int>> outer = Cell.CreateSink<Stream<int>>(first);
+        CellSink<Stream<int>> cyclicOuter = Cell.CreateSink<Stream<int>>(first);
+        Stream<int> cyclicOutput = cyclicOuter.SwitchS();
+        Stream<int> cyclic = cyclicOutput.Map(static x => x + 100);
+        using IListener listener = outer.SwitchS().Listen(static _ => { });
+        using IListener cyclicListener = cyclicOutput.Listen(static _ => { });
+        bool threw = false;
+
+        try
+        {
+            Transaction.RunVoid(() =>
+            {
+                outer.Send(second);
+                cyclicOuter.Send(cyclic);
+            });
+        }
+        catch (DependencyCycleException)
+        {
+            threw = true;
+        }
+
+        source.Send(1);
+        first.Send(2);
+
+        await Assert.That(threw).IsTrue();
+        await Assert.That(IsUnlinked(second)).IsTrue();
+        await Assert.That(IsUnlinked(cyclic)).IsTrue();
+    }
+
+    // The link of the second selection throws. The link of the third selection does not run, and the
+    // transaction discards it. The discard removes the pin of its new stream. Thus, that stream
+    // disconnects when it fires with no listener.
+    [Test]
+    public async Task ASelectionAfterALinkThatThrowsLeavesNoPin()
+    {
+        StreamSink<int> first = Stream.CreateSink<int>();
+        StreamSink<int> source = Stream.CreateSink<int>();
+        Stream<int> second = source.Map(static x => x + 1);
+        Stream<int> third = source.Map(static x => x + 2);
+        CellSink<Stream<int>> outer = Cell.CreateSink<Stream<int>>(first);
+        CellSink<Stream<int>> cyclicOuter = Cell.CreateSink<Stream<int>>(first);
+        CellSink<Stream<int>> lastOuter = Cell.CreateSink<Stream<int>>(first);
+        Stream<int> cyclicOutput = cyclicOuter.SwitchS();
+        using IListener listener = outer.SwitchS().Listen(static _ => { });
+        using IListener cyclicListener = cyclicOutput.Listen(static _ => { });
+        using IListener lastListener = lastOuter.SwitchS().Listen(static _ => { });
+        bool threw = false;
+
+        try
+        {
+            Transaction.RunVoid(() =>
+            {
+                outer.Send(second);
+                cyclicOuter.Send(cyclicOutput.Map(static x => x + 100));
+                lastOuter.Send(third);
+            });
+        }
+        catch (DependencyCycleException)
+        {
+            threw = true;
+        }
+
+        source.Send(1);
+
+        await Assert.That(threw).IsTrue();
+        await Assert.That(ReferenceEquals(objA: lastOuter.Sample(), objB: first)).IsTrue();
+        await Assert.That(IsUnlinked(third)).IsTrue();
+    }
+
+    // A merge of item streams pins each new stream of its list until its link, as a switch does. An
+    // earlier merge removes its pins at its link, and its undo adds none. The later merge makes a
+    // cycle, and the discard of its list removes its pins. Thus, each new stream disconnects when it
+    // fires with no listener.
+    [Test]
+    public async Task AListWhoseLinkMakesACycleLeavesNoPin()
+    {
+        StreamSink<int> first = Stream.CreateSink<int>();
+        StreamSink<int> source = Stream.CreateSink<int>();
+        Stream<int> second = source.Map(static x => x + 1);
+        CellSink<IReadOnlyList<Stream<int>>> list = Cell.CreateSink<IReadOnlyList<Stream<int>>>([first]);
+        CellSink<IReadOnlyList<Stream<int>>> cyclicList = Cell.CreateSink<IReadOnlyList<Stream<int>>>([first]);
+        Stream<int> cyclicOutput = cyclicList.OrElseStreams(static stream => stream);
+        Stream<int> cyclic = cyclicOutput.Map(static x => x + 100);
+        using IListener listener = list.OrElseStreams(static stream => stream).Listen(static _ => { });
+        using IListener cyclicListener = cyclicOutput.Listen(static _ => { });
+        bool threw = false;
+
+        try
+        {
+            Transaction.RunVoid(() =>
+            {
+                list.Send([second]);
+                cyclicList.Send([cyclic]);
+            });
+        }
+        catch (DependencyCycleException)
+        {
+            threw = true;
+        }
+
+        source.Send(1);
+        first.Send(2);
+
+        await Assert.That(threw).IsTrue();
+        await Assert.That(IsUnlinked(second)).IsTrue();
+        await Assert.That(IsUnlinked(cyclic)).IsTrue();
+    }
+
+    // The link of a switch throws, thus the link of the merge after it does not run. The transaction
+    // discards the list, and the discard removes the pin of its new stream. Thus, that stream
+    // disconnects when it fires with no listener.
+    [Test]
+    public async Task AListAfterALinkThatThrowsLeavesNoPin()
+    {
+        StreamSink<int> first = Stream.CreateSink<int>();
+        StreamSink<int> source = Stream.CreateSink<int>();
+        Stream<int> third = source.Map(static x => x + 2);
+        CellSink<Stream<int>> cyclicOuter = Cell.CreateSink<Stream<int>>(first);
+        CellSink<IReadOnlyList<Stream<int>>> lastList = Cell.CreateSink<IReadOnlyList<Stream<int>>>([first]);
+        Stream<int> cyclicOutput = cyclicOuter.SwitchS();
+        using IListener cyclicListener = cyclicOutput.Listen(static _ => { });
+        using IListener lastListener = lastList.OrElseStreams(static stream => stream).Listen(static _ => { });
+        bool threw = false;
+
+        try
+        {
+            Transaction.RunVoid(() =>
+            {
+                cyclicOuter.Send(cyclicOutput.Map(static x => x + 100));
+                lastList.Send([third]);
+            });
+        }
+        catch (DependencyCycleException)
+        {
+            threw = true;
+        }
+
+        source.Send(1);
+
+        await Assert.That(threw).IsTrue();
+        await Assert.That(ReferenceEquals(objA: lastList.Sample()[0], objB: first)).IsTrue();
+        await Assert.That(IsUnlinked(third)).IsTrue();
+    }
+
     // The selection links the output in the last phase, and not in the drain. The new stream here
     // has a higher rank than the output. Thus, the link increases the rank of the output and of the
     // merge after it. In the drain, the merge can be in the middle of its entries at that time. The

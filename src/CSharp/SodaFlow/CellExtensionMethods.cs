@@ -252,6 +252,32 @@ public static class CellExtensionMethods
     }
 
     /// <summary>
+    ///     Gives the cell as a cell of a base type of its values. This replaces
+    ///     a map with a function that only converts a value to its base type.
+    /// </summary>
+    /// <typeparam name="TBase">
+    ///     The type of values of the returned cell. For values of a reference type,
+    ///     the compiler accepts a base type or the type itself. For values of a value
+    ///     type, it accepts only the type itself.
+    /// </typeparam>
+    /// <param name="cell">The cell.</param>
+    /// <returns>
+    ///     A cell that holds the same values as <paramref name="cell" />, as
+    ///     <typeparamref name="TBase" />.
+    /// </returns>
+    /// <exception cref="ArgumentNullException"><paramref name="cell" /> is null.</exception>
+    /// <remarks>
+    ///     Widen to a base type costs what a map costs, because it is a map.
+    ///     Widen to the type itself gives the same object, and costs nothing.
+    /// </remarks>
+    public static Cell<TBase> Widen<TBase>(this ICell<TBase> cell)
+    {
+        ThrowHelper.ThrowIfNull(argument: cell, paramName: nameof(cell));
+
+        return cell.WidenImpl();
+    }
+
+    /// <summary>
     ///     Lift a binary function into cells, so the returned cell always reflects the
     ///     specified function applied to the input cells' values.
     /// </summary>
@@ -768,6 +794,115 @@ public static class CellExtensionMethods
     }
 
     /// <summary>
+    ///     Merges one stream from each object of the list that a cell holds. Where
+    ///     two or more streams fire in one transaction, the stream of the object
+    ///     earlier in the list wins.
+    /// </summary>
+    /// <typeparam name="TItem">The type of the objects of the list.</typeparam>
+    /// <typeparam name="TEvent">The type of the values of the streams.</typeparam>
+    /// <param name="items">The cell that holds the list.</param>
+    /// <param name="selector">Gives the stream of one object.</param>
+    /// <returns>The first firing of each transaction, from the earliest object that fires.</returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="items" /> or <paramref name="selector" /> is null.
+    /// </exception>
+    /// <remarks>
+    ///     <para>
+    ///         This gives what
+    ///         <c>items.Map(list => list.Select(selector).OrElse()).SwitchS()</c>
+    ///         gives, at a lower cost. That switch builds a new merge at each new list,
+    ///         with one link for each object, and removes each link of the previous
+    ///         merge. Here, a new list links only each stream that is new and removes
+    ///         only each stream that left. A stream that stays keeps its link.
+    ///     </para>
+    ///     <para>
+    ///         A new list takes effect at the commit of its transaction, as in the
+    ///         switch. Thus, an object that left gives its firing of that transaction,
+    ///         and an object that came gives none. Two objects that give the same
+    ///         stream give it one time, at the position of the first.
+    ///     </para>
+    ///     <para>
+    ///         <paramref name="selector" /> runs for each object of each new
+    ///         collection, in the transaction of that collection, as the select of a
+    ///         switch does. Thus, give the stream that the object holds, and do not
+    ///         build a stream in it. A throw fails that transaction, and the merge keeps
+    ///         the collection from before. The selector also runs for each object each
+    ///         time the merge links again after it had no listener. A throw there comes
+    ///         out of the call to <c>Listen</c>.
+    ///     </para>
+    ///     <para>
+    ///         The cell is covariant. Thus, a cell of a collection class that
+    ///         implements the interface binds with no map. A cell of a struct, such as
+    ///         <c>ImmutableArray&lt;T&gt;</c>, does not bind, because variance does not
+    ///         apply to a value type. For that cell, give a map that converts each
+    ///         value to the interface.
+    ///     </para>
+    /// </remarks>
+    public static Stream<TEvent> OrElseStreams<TItem, TEvent>(
+        this ICell<IReadOnlyList<TItem>> items,
+        Func<TItem, Stream<TEvent>> selector)
+    {
+        ThrowHelper.ThrowIfNull(argument: items, paramName: nameof(items));
+        ThrowHelper.ThrowIfNull(argument: selector, paramName: nameof(selector));
+
+        return items.OrElseStreamsImpl(selector);
+    }
+
+    /// <summary>
+    ///     Merges one stream from each object of the collection that a cell holds.
+    ///     The output gives each firing of a transaction, from each object that
+    ///     fires, in one collection.
+    /// </summary>
+    /// <typeparam name="TItem">The type of the objects of the collection.</typeparam>
+    /// <typeparam name="TEvent">The type of the values of the streams.</typeparam>
+    /// <param name="items">The cell that holds the collection.</param>
+    /// <param name="selector">Gives the stream of one object.</param>
+    /// <returns>The firings of each transaction in which one or more streams fire.</returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="items" /> or <paramref name="selector" /> is null.
+    /// </exception>
+    /// <remarks>
+    ///     <para>
+    ///         This gives the firings that a switch of a merge gives, at a lower cost.
+    ///         That switch builds a new merge at each new collection, with one link for
+    ///         each object, and removes each link of the previous merge. Here, a new
+    ///         collection links only each stream that is new and removes only each
+    ///         stream that left. A stream that stays keeps its link.
+    ///     </para>
+    ///     <para>
+    ///         A new collection takes effect at the commit of its transaction, as in
+    ///         the switch. Thus, an object that left gives its firing of that
+    ///         transaction, and an object that came gives none. Two objects that give
+    ///         the same stream give its firing one time.
+    ///     </para>
+    ///     <para>
+    ///         <paramref name="selector" /> runs for each object of each new
+    ///         collection, in the transaction of that collection, as the select of a
+    ///         switch does. Thus, give the stream that the object holds, and do not
+    ///         build a stream in it. A throw fails that transaction, and the merge keeps
+    ///         the collection from before. The selector also runs for each object each
+    ///         time the merge links again after it had no listener. A throw there comes
+    ///         out of the call to <c>Listen</c>.
+    ///     </para>
+    ///     <para>
+    ///         The cell is covariant. Thus, a cell of a collection class that
+    ///         implements the interface binds with no map. A cell of a struct, such as
+    ///         <c>ImmutableArray&lt;T&gt;</c>, does not bind, because variance does not
+    ///         apply to a value type. For that cell, give a map that converts each
+    ///         value to the interface.
+    ///     </para>
+    /// </remarks>
+    public static Stream<IReadOnlyCollection<TEvent>> MergeStreams<TItem, TEvent>(
+        this ICell<IReadOnlyCollection<TItem>> items,
+        Func<TItem, Stream<TEvent>> selector)
+    {
+        ThrowHelper.ThrowIfNull(argument: items, paramName: nameof(items));
+        ThrowHelper.ThrowIfNull(argument: selector, paramName: nameof(selector));
+
+        return items.MergeStreamsImpl(selector);
+    }
+
+    /// <summary>
     ///     Lift a function into a collection of cells, so the returned cell always
     ///     reflects the specified function applied to the input cells' values.
     /// </summary>
@@ -781,6 +916,9 @@ public static class CellExtensionMethods
     /// </returns>
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="cells" /> or <paramref name="f" /> is null.
+    /// </exception>
+    /// <exception cref="ArgumentException">
+    ///     <paramref name="cells" /> contains null.
     /// </exception>
     /// <remarks>
     ///     When nothing listens to the result, the function runs only when a read
@@ -795,7 +933,7 @@ public static class CellExtensionMethods
         ThrowHelper.ThrowIfNull(argument: cells, paramName: nameof(cells));
         ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
 
-        return cells.LiftCellsImpl(f);
+        return cells.LiftCellsImpl(f: f, paramName: nameof(cells));
     }
 
     /// <summary>
@@ -813,6 +951,9 @@ public static class CellExtensionMethods
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="cells" /> or <paramref name="f" /> is null.
     /// </exception>
+    /// <exception cref="ArgumentException">
+    ///     <paramref name="cells" /> contains null.
+    /// </exception>
     /// <remarks>
     ///     When nothing listens to the result, the function runs only when a read
     ///     or a listen needs the value. Thus, a throw from the function comes from
@@ -826,7 +967,7 @@ public static class CellExtensionMethods
         ThrowHelper.ThrowIfNull(argument: cells, paramName: nameof(cells));
         ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
 
-        return cells.LiftCellsImpl(f);
+        return cells.LiftCellsImpl(f: f, paramName: nameof(cells));
     }
 
     /// <summary>
@@ -838,6 +979,9 @@ public static class CellExtensionMethods
     /// <returns>A cell containing a list of the input cells' values.</returns>
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="cells" /> is null.
+    /// </exception>
+    /// <exception cref="ArgumentException">
+    ///     <paramref name="cells" /> contains null.
     /// </exception>
     /// <remarks>
     ///     When nothing listens to the result, the function runs only when a read
@@ -849,7 +993,7 @@ public static class CellExtensionMethods
     {
         ThrowHelper.ThrowIfNull(argument: cells, paramName: nameof(cells));
 
-        return cells.LiftCellsImpl<T, Cell<T>, IReadOnlyList<T>>(static v => v);
+        return cells.LiftCellsImpl<T, Cell<T>, IReadOnlyList<T>>(f: static v => v, paramName: nameof(cells));
     }
 
     /// <summary>
@@ -862,6 +1006,9 @@ public static class CellExtensionMethods
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="cells" /> is null.
     /// </exception>
+    /// <exception cref="ArgumentException">
+    ///     <paramref name="cells" /> contains null.
+    /// </exception>
     /// <remarks>
     ///     When nothing listens to the result, the function runs only when a read
     ///     or a listen needs the value. Thus, a throw from the function comes from
@@ -872,6 +1019,6 @@ public static class CellExtensionMethods
     {
         ThrowHelper.ThrowIfNull(argument: cells, paramName: nameof(cells));
 
-        return cells.LiftCellsImpl<T, Cell<T>, IReadOnlyList<T>>(static v => v);
+        return cells.LiftCellsImpl<T, Cell<T>, IReadOnlyList<T>>(f: static v => v, paramName: nameof(cells));
     }
 }

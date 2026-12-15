@@ -1,6 +1,30 @@
 6.1.0
 
-Requires SodaFlow.Core 6.x and SodaFlow.Functional 4.x, which ship in the same release.
+Requires SodaFlow.Core 6.1.0 and SodaFlow.Functional 4.x, which ship in the same release.
+
+New: Widen gives a cell, a stream, or a behavior as one of a base type of its values. It is the covariant upcast. For
+example, cell.Widen<IReadOnlyList<IRow>>() on a Cell<List<Row>> gives a Cell<IReadOnlyList<IRow>>. It replaces a Map
+whose function only converts a value to its base type, and the compiler checks that the type is a base type. It works
+only for values of a reference type, because .NET has covariance only for those. To a base type, it is a map, so it
+costs what a map costs. To the type itself, it gives the same object and costs nothing. A null argument throws
+ArgumentNullException. The loop analyzers read Widen as they read a map: a read of Widen of a placeholder before the loop
+closes is SF1001, and a loop closed with one is SF1002.
+
+New: OrElseStreams and MergeStreams merge one stream from each item of the collection that a cell holds.
+items.OrElseStreams(selector) gives what items.Map(list => list.Select(selector).OrElse()).SwitchS() gives: the first
+firing of each transaction, from the earliest item that fires. items.MergeStreams(selector) gives each firing of the
+transaction in one IReadOnlyCollection, as the switch of a Merge with a concatenation gives. That switch builds a new
+merge at each new collection, with one link per item, and drops each link of the old one. These keep the link of each
+stream that stays and link only the streams that came. Thus, one row that comes, leaves, or moves in a page of a
+thousand rows costs a few links, not a thousand. On .NET 10 at a thousand rows, a row that leaves or arrives allocates
+8.0 KB with either method. The switch of an OrElse allocates 295 KB, and the switch of a Merge 622 KB. The build of
+OrElseStreams allocates 308 KB, about a tenth more than its idiom, and the build of MergeStreams half of what its idiom
+allocates. On .NET Framework 4.7.2, the build allocates 432 KB, 55 percent more than the switch of an OrElse.
+docs/switch.md has the figures. A new collection takes effect at the commit of its transaction, as in the switch. The
+collection that MergeStreams sends is read-only, and is not an array, because each listener gets the same one.
+OrElseStreams takes an ICell<IReadOnlyList<T>> and MergeStreams an ICell<IReadOnlyCollection<T>>, so a cell of List<T>,
+ImmutableList<T>, or HashSet<T> binds with no map. A cell of a struct, such as ImmutableArray<T>, does not bind, because
+variance does not apply to a value type.
 
 Changed: code that gives a null argument to one of these calls ran on 6.0.0, and now gets ArgumentNullException at
 the call: Merge with a null function when the two streams never fire in the same transaction, a stream sink with a null
@@ -12,6 +36,17 @@ threw NullReferenceException from inside SodaFlow throws ArgumentNullException i
 failed later, often at the first firing, now fails at the call. One such failure lasted past one transaction: after
 Transaction.OnStart(null), each later transaction in the process threw. Code that gives no null argument runs as before.
 A value of a type parameter, such as the value of Send or the initial value of Hold, can still be null.
+
+Changed: code that gives a list with a null element to Listener.CreateComposite, or a list whose only element is null to
+OrElse or Merge of a list of streams, ran on 6.0.0, and now gets ArgumentException at the call. On 6.0.0, the composite
+kept the null and skipped it when disposed, and OrElse and Merge gave null. Code that gives a list with a null element
+to the list forms of Lift for cells and behaviors, or a longer such list to OrElse or Merge, got NullReferenceException
+from inside SodaFlow, and now gets ArgumentException at the call. The exception names the argument and the index of the
+null. A list that is a sequence and not a collection is still read once.
+
+Changed: code that changes its list after a call to Listener.CreateComposite now sees no effect from the change, as the
+documentation of CreateComposite says. On 6.0.0, the composite read the list when disposed. Thus, it stopped a listener
+that was added to the list after the call, and it did not stop a listener that was replaced by null.
 
 Changed: StreamLooper<T>, CellLooper<T>, and BehaviorLooper<T>, which Stream.Loop, Cell.Loop, and Behavior.Loop return,
 are readonly structs, because none of them holds state. Code that keeps one in a readonly field or gives it as an in
