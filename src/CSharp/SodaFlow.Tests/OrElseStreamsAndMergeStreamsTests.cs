@@ -325,11 +325,7 @@ public sealed class OrElseStreamsAndMergeStreamsTests
     {
         StreamSink<string> a = Stream.CreateSink<string>();
         CellSink<IReadOnlyList<Item>> items = Cell.CreateSink<IReadOnlyList<Item>>([new Item(a)]);
-
-        Stream<string> mergedStream = mergeStreams
-            ? items.MergeStreams(static item => item.Events).Map(Joined)
-            : items.OrElseStreams(static item => item.Events);
-
+        Stream<string> mergedStream = Merged(items: items, mergeStreams: mergeStreams);
         List<string> merged = [];
         using IListener listener = mergedStream.Listen(merged.Add);
 
@@ -355,6 +351,99 @@ public sealed class OrElseStreamsAndMergeStreamsTests
         items.Send([new Item(stays)]);
 
         return new WeakReference(leaves);
+    }
+
+    // The link of a second merge makes a cycle before the link of the new list runs. The discard of
+    // the link action then clears the new list. Thus, the merge keeps no stream of it.
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task TheMergeKeepsNoStreamOfAListAfterAnEarlierLinkThatThrows(bool mergeStreams) =>
+        await KeepNoStreamOfAFailedList(mergeStreams: mergeStreams, cycleFirst: true);
+
+    // The merge links the new list, and the link of a second merge then makes a cycle. The undo
+    // links the previous list again, and the last action of the merge then clears the new list.
+    // Thus, the merge keeps no stream of the new list.
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task TheMergeKeepsNoStreamOfAListThatALaterLinkUndoes(bool mergeStreams) =>
+        await KeepNoStreamOfAFailedList(mergeStreams: mergeStreams, cycleFirst: false);
+
+    private static Stream<string> Merged(ICell<IReadOnlyList<Item>> items, bool mergeStreams) =>
+        mergeStreams
+            ? items.MergeStreams(static item => item.Events).Map(Joined)
+            : items.OrElseStreams(static item => item.Events);
+
+    // The link actions run in the sequence of the sends. Thus, cycleFirst sets which link comes
+    // first.
+    private static async Task KeepNoStreamOfAFailedList(bool mergeStreams, bool cycleFirst)
+    {
+        StreamSink<string> a = Stream.CreateSink<string>();
+        CellSink<IReadOnlyList<Item>> items = Cell.CreateSink<IReadOnlyList<Item>>([new Item(a)]);
+        Stream<string> mergedStream = Merged(items: items, mergeStreams: mergeStreams);
+        StreamSink<string> b = Stream.CreateSink<string>();
+        CellSink<IReadOnlyList<Stream<string>>> otherItems = Cell.CreateSink<IReadOnlyList<Stream<string>>>([b]);
+        Stream<string> otherStream = otherItems.OrElseStreams(static stream => stream);
+        List<string> merged = [];
+        using IListener listener = mergedStream.Listen(merged.Add);
+        using IListener otherListener = otherStream.Listen(static _ => { });
+
+        (WeakReference failed, Exception? thrown) = SendWithACycle(
+            items: items,
+            stays: a,
+            otherItems: otherItems,
+            otherStream: otherStream,
+            cycleFirst: cycleFirst);
+
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+
+        await Assert.That(thrown).IsTypeOf<DependencyCycleException>();
+        await Assert.That(failed.IsAlive).IsFalse();
+
+        a.Send("a");
+
+        await Assert.That(merged).IsEquivalentTo(expected: ["a"], ordering: CollectionOrdering.Matching);
+    }
+
+    // In a method of its own, so that no local of the test keeps the stream of the failed list.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static (WeakReference Failed, Exception? Thrown) SendWithACycle(
+        CellSink<IReadOnlyList<Item>> items,
+        Stream<string> stays,
+        CellSink<IReadOnlyList<Stream<string>>> otherItems,
+        Stream<string> otherStream,
+        bool cycleFirst)
+    {
+        StreamSink<string> failed = Stream.CreateSink<string>();
+
+        try
+        {
+#pragma warning disable SF1002 // The cycle is the subject of this test.
+            Transaction.RunVoid(() =>
+            {
+                if (cycleFirst)
+                {
+                    otherItems.Send([otherStream.Map(static value => value + "!")]);
+                }
+
+                items.Send([new Item(stays), new Item(failed)]);
+
+                if (!cycleFirst)
+                {
+                    otherItems.Send([otherStream.Map(static value => value + "!")]);
+                }
+            });
+#pragma warning restore SF1002 // The cycle is the subject of this test.
+        }
+        catch (DependencyCycleException e)
+        {
+            return (Failed: new WeakReference(failed), Thrown: e);
+        }
+
+        return (Failed: new WeakReference(failed), Thrown: null);
     }
 
     // The selector reads a dictionary. Thus, the stream of the cycle can come after the merge. It
