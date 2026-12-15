@@ -65276,6 +65276,29 @@ public static class Shapes
     public static Cell<int> G65DisposeOfADisposableGroupThroughASecondName() =>
         Cell.Loop<int>().WithoutCaptures(l => { SodaFlow.Bindable.ObjectModel.DisposableGroup g = new(); g.Add(R2ApiFactory.CreateBindableAction(Stream.CreateSink<Unit>(), l.Map(v => v > 0))); SodaFlow.Bindable.ObjectModel.DisposableGroup h = g; h.Dispose(); return S.Hold(0); });
 
+    // S15844. B103. A partial constructor has its body in its second part. That body samples its argument.
+    public static Cell<int> B103PartialConstructorSamples() =>
+        Cell.Loop<int>().WithoutCaptures(l => { Kept.Add(new B103Parts(l.Map(v => v)).Value); return S.Hold(0); });
+
+    // S15845. B103. Control: a partial constructor has its body in its second part. That body keeps its argument and does not sample it.
+    public static Cell<int> B103PartialConstructorThatDoesNotSample() =>
+        Cell.Loop<int>().WithoutCaptures(l => { Kept.Add(new B103Parts(l.Map(v => v), 1).Share); return S.Hold(0); });
+
+    public sealed partial class B103Parts
+    {
+        public partial B103Parts(Cell<int> share);
+
+        public partial B103Parts(Cell<int> share, int unused);
+
+        public int Value { get; }
+
+        public Cell<int>? Share { get; }
+
+        public partial B103Parts(Cell<int> share) => this.Value = share.Sample();
+
+        public partial B103Parts(Cell<int> share, int unused) => this.Share = share;
+    }
+
     public sealed class Scene(Stream<int> restarts)
     {
         public Cell<int> Count { get; } = restarts.Accum(0, (_, n) => n + 1);

@@ -92,6 +92,10 @@ the .NET SDK still gives the analyzer to the compiler. To silence a rule, add it
 .editorconfig. To remove the analyzer, for example from a project on a compiler that gives warning CS9057, use the
 target that https://morsecode-software.github.io/SodaFlow/docs/loops.html#the-loop-analyzer gives.
 
+Fixed: rule SF1004 now reports a partial constructor of C# 14 whose body samples a looped cell that the constructor
+gets. The analyzer read the part of the constructor that has no body, so it reported nothing, and the sample threw at
+run time. A partial constructor that does not sample gets no report.
+
 6.0.0
 
 Requires SodaFlow.Core 6.x and SodaFlow.Functional 4.x, which ship in the same release.
