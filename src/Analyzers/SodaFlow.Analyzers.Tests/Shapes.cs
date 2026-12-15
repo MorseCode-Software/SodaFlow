@@ -65228,6 +65228,14 @@ public static class Shapes
     public static Cell<int> G48OrElseStreamsAndMergeStreamsWithASelectorThatSamplesTheLoop() =>
         Cell.Loop<int>().WithoutCaptures(l => { MappedItems<int> m = Items().Map(project: k => k, onEvicted: _ => { }); Stream<int> first = m.Items.OrElseStreams(_ => { Kept.Add(l.Sample()); return S; }); Stream<IReadOnlyCollection<int>> all = m.Items.MergeStreams(_ => { Kept.Add(l.Sample()); return S; }); return first.OrElse(all.Map(v => v.Count)).Hold(0); });
 
+    // S15831. G48. Add of a DisposableGroup gives back its object with the state of that object. Thus, a read of the value of the bindable that it gives back reads the pending cell, as a read of the bindable itself does.
+    public static Cell<int> G48ValueOfABindableThatADisposableGroupGivesBack() =>
+        Cell.Loop<int>().WithoutCaptures(l => { SodaFlow.Bindable.ObjectModel.DisposableGroup g = new(); int x = g.Add(R2ApiFactory.CreateOneWay(l.Map(v => v))).Value; g.Dispose(); return S.Hold(x); });
+
+    // S15832. G48, a control. The same read with no group.
+    public static Cell<int> G48ValueOfABindableWithNoGroup() =>
+        Cell.Loop<int>().WithoutCaptures(l => { SodaFlow.Bindable.ObjectModel.IOneWayBindableValue<int> b = R2ApiFactory.CreateOneWay(l.Map(v => v)); int x = b.Value; b.Dispose(); return S.Hold(x); });
+
     public sealed class Scene(Stream<int> restarts)
     {
         public Cell<int> Count { get; } = restarts.Accum(0, (_, n) => n + 1);
