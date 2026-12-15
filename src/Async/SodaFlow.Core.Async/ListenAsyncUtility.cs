@@ -30,17 +30,16 @@ internal static class AsyncListenUtility
     ///         listener stopped, such as a listener of the items of the status.
     ///     </para>
     ///     <para>
-    ///         <paramref name="unitValue" /> is the one value of the result type of
-    ///         the wrapper: Unit in C#, and unit in F#.
+    ///         The result type of the pipeline is UnitInternal. The status hides it,
+    ///         thus no wrapper has to give the unit type of its language.
     ///     </para>
     /// </remarks>
-    internal static AsyncMapStatus<TInput, TUnit> ListenAsyncImpl<TInput, TUnit, TStrategyInput>(
+    internal static AsyncListenStatus<TInput> ListenAsyncImpl<TInput, TStrategyInput>(
         this Stream<TInput> source,
         Action<Exception> handleException,
         MapAsyncDeliveryExceptionFactory createDeliveryException,
         MapAsyncEndNotRecordedExceptionFactory createEndNotRecordedException,
         Func<TInput, CancellationToken, Task> handler,
-        TUnit unitValue,
         AsyncConcurrencyStrategyBase<TStrategyInput> strategy,
         Func<TInput, TStrategyInput> inputConverter,
         Stream<UnitInternal>? cancelAll,
@@ -54,7 +53,7 @@ internal static class AsyncListenUtility
         ThrowHelper.ThrowIfNull(argument: strategy, paramName: nameof(strategy));
         ThrowHelper.ThrowIfNull(argument: inputConverter, paramName: nameof(inputConverter));
 
-        ListenAsyncOperation<TInput, TUnit> operation = new(handler: handler, unitValue: unitValue);
+        ListenAsyncOperation<TInput> operation = new(handler);
         StreamSink<Exception> errors = StreamInternal.CreateSinkImpl<Exception>();
 
         // The listener comes before the pipeline. Thus, the first fault cannot come before it.
@@ -63,8 +62,8 @@ internal static class AsyncListenUtility
                 TransactionInternal.AfterReleaseImpl(() =>
                     AsyncMapTrampoline.Report(handleException: handleException, error: error)));
 
-        return source.MapAsyncImpl(
-            results: StreamInternal.CreateSinkImpl<TUnit>(),
+        AsyncMapStatus<TInput, UnitInternal> status = source.MapAsyncImpl(
+            results: StreamInternal.CreateSinkImpl<UnitInternal>(),
             errors: errors,
             handleException: handleException,
             createDeliveryException: createDeliveryException,
@@ -76,22 +75,21 @@ internal static class AsyncListenUtility
             cancelMatching: cancelMatching,
             cancelOnDispose: cancelOnDispose,
             cancelMatchingComparer: cancelMatchingComparer);
+
+        return new AsyncListenStatus<TInput>(status);
     }
 
     // The operation of the pipeline. The pipeline holds Run, and Run holds this object. Thus, the
     // listener of the errors lives for as long as the pipeline, and no code must hold it.
-    private sealed class ListenAsyncOperation<TInput, TUnit>(
-        in Func<TInput, CancellationToken, Task> handler,
-        in TUnit unitValue)
+    private sealed class ListenAsyncOperation<TInput>(in Func<TInput, CancellationToken, Task> handler)
     {
         private readonly Func<TInput, CancellationToken, Task> handler = handler;
-        private readonly TUnit unitValue = unitValue;
 
         // This field only holds the listener. No code reads it.
         // ReSharper disable once NotAccessedField.Local - The field keeps the listener of the errors.
         internal IListenerInternal? ErrorsListener;
 
-        internal async Task<MapAsyncResult<TUnit>> Run(TInput input, ResultFactory<TUnit> resultFactory, CancellationToken token)
+        internal async Task<MapAsyncResult<UnitInternal>> Run(TInput input, ResultFactory<UnitInternal> resultFactory, CancellationToken token)
         {
             Task task =
                 this.handler(arg1: input, arg2: token)
@@ -99,7 +97,7 @@ internal static class AsyncListenUtility
 
             await task.ConfigureAwait(false);
 
-            return resultFactory.FromValue(this.unitValue);
+            return resultFactory.FromValue(UnitInternal.Value);
         }
     }
 }

@@ -50,7 +50,7 @@ public static partial class AsyncStreamExtensions
     ///     <paramref name="source" />, <paramref name="handleException" />,
     ///     <paramref name="handler" />, or <paramref name="strategy" /> is null.
     /// </exception>
-    public static AsyncMapStatus<TInput, Unit> ListenAsync<TInput>(
+    public static AsyncListenStatus<TInput> ListenAsync<TInput>(
         this Stream<TInput> source,
         Action<Exception> handleException,
         Func<TInput, CancellationToken, Task> handler,
@@ -64,7 +64,6 @@ public static partial class AsyncStreamExtensions
             createDeliveryException: MapAsyncDeliveryException.Create,
             createEndNotRecordedException: MapAsyncEndNotRecordedException.Create,
             handler: handler,
-            unitValue: Unit.Value,
             strategy: strategy,
             inputConverter: static _ => Unit.Value,
             cancelAll: ToUnitInternalStream(cancelAll),
@@ -119,7 +118,7 @@ public static partial class AsyncStreamExtensions
     ///     <paramref name="source" />, <paramref name="handleException" />,
     ///     <paramref name="handler" />, or <paramref name="strategy" /> is null.
     /// </exception>
-    public static AsyncMapStatus<TInput, Unit> ListenAsync<TInput, TStrategyInput>(
+    public static AsyncListenStatus<TInput> ListenAsync<TInput, TStrategyInput>(
         this Stream<TInput> source,
         Action<Exception> handleException,
         Func<TInput, CancellationToken, Task> handler,
@@ -134,7 +133,6 @@ public static partial class AsyncStreamExtensions
             createDeliveryException: MapAsyncDeliveryException.Create,
             createEndNotRecordedException: MapAsyncEndNotRecordedException.Create,
             handler: handler,
-            unitValue: Unit.Value,
             strategy: strategy,
             inputConverter: static v => v,
             cancelAll: ToUnitInternalStream(cancelAll),
@@ -158,7 +156,7 @@ public static partial class AsyncStreamExtensions
     /// <typeparam name="TInput">
     ///     The type in the source stream. It is the input for each call of
     ///     <paramref name="handler" />, the type in
-    ///     <see cref="AsyncMapStatus{TInput}.Items" />, and the type that
+    ///     <see cref="AsyncListenStatus{TInput}.Items" />, and the type that
     ///     <paramref name="cancelMatching" /> compares.
     /// </typeparam>
     /// <typeparam name="TStrategyInput">
@@ -230,20 +228,21 @@ public static partial class AsyncStreamExtensions
     ///     cancels nothing.
     /// </param>
     /// <returns>
-    ///     An <see cref="AsyncMapStatus{TInput,TResult}" />, as MapAsync gives.
-    ///     IsRunning is true while one call or more has the Running status. Items
-    ///     gives each tracked value with its status. Execute starts one call and gives
-    ///     a Task that ends with it. That Task also gets the fault of the call, and
+    ///     An <see cref="AsyncListenStatus{TInput}" />. IsRunning is true while one
+    ///     call or more has the Running status. Items gives each tracked value with
+    ///     its status. Execute starts one call and gives a Task that ends with it.
+    ///     That Task also gets the fault of the call, and
     ///     <paramref name="handleException" /> gets the fault too. A disposal of the
     ///     status stops the pipeline. Keep the status. When no code holds it, the next
-    ///     garbage collection stops the pipeline.
+    ///     garbage collection stops the pipeline. A caller that reads only IsRunning
+    ///     can keep the status as an <see cref="AsyncListenStatus" />.
     /// </returns>
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="source" />, <paramref name="handleException" />,
     ///     <paramref name="handler" />, <paramref name="strategy" />, or
     ///     <paramref name="inputConverter" /> is null.
     /// </exception>
-    public static AsyncMapStatus<TInput, Unit> ListenAsync<TInput, TStrategyInput>(
+    public static AsyncListenStatus<TInput> ListenAsync<TInput, TStrategyInput>(
         this Stream<TInput> source,
         Action<Exception> handleException,
         Func<TInput, CancellationToken, Task> handler,
@@ -258,7 +257,6 @@ public static partial class AsyncStreamExtensions
             createDeliveryException: MapAsyncDeliveryException.Create,
             createEndNotRecordedException: MapAsyncEndNotRecordedException.Create,
             handler: handler,
-            unitValue: Unit.Value,
             strategy: strategy,
             inputConverter: inputConverter,
             cancelAll: ToUnitInternalStream(cancelAll),

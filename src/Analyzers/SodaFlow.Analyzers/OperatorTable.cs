@@ -441,8 +441,8 @@ internal static class OperatorTable
             // send into the sink of results after the transaction. The strategies, the results, and
             // the status of one item are data.
             "MapAsync",
-            // MapAsync with no results. Its handler runs after the transaction, and its status is
-            // the status of MapAsync.
+            // MapAsync with no results. Its handler runs after the transaction. Its status has the
+            // members of the status of MapAsync, and its Execute gives no result.
             "ListenAsync",
             "Construct",
             "FromValue",

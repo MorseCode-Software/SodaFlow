@@ -2,14 +2,16 @@
 ///     Connects an impure asynchronous operation to the FRP graph. These functions listen on a
 ///     <c>Stream&lt;'TInput&gt;</c>, run an async operation for each send, put the result into a
 ///     <c>StreamSink&lt;'TResult&gt;</c>, and give the Queued items and the Running items. They can
-///     also connect to streams that cancel Queued work and Running work. The
-///     <c>AsyncMapStatus&lt;'TInput, 'TResult&gt;</c> that each function here returns is
-///     IDisposable, and a disposal of it stops the full pipeline.
+///     also connect to streams that cancel Queued work and Running work. The status that each
+///     function here returns is IDisposable, and a disposal of it stops the full pipeline. The
+///     <c>mapAsync</c> functions return an <c>AsyncMapStatus&lt;'TInput, 'TResult&gt;</c>, and the
+///     <c>listenAsync</c> functions return an <c>AsyncListenStatus&lt;'TInput&gt;</c>.
 /// </summary>
 /// <remarks>
-///     This module is the F# equivalent of AsyncStreamExtensions, AsyncConcurrencyStrategy, and
-///     AsyncMapStatusExtensions in the C# wrapper SodaFlow.Async. It uses the F# <c>unit</c> and
-///     not <c>SodaFlow.Functional.Unit</c> for a value that a strategy does not use. It uses
+///     This module is the F# equivalent of AsyncStreamExtensions, AsyncConcurrencyStrategy,
+///     AsyncMapStatusExtensions, and AsyncListenStatusExtensions in the C# wrapper SodaFlow.Async.
+///     It uses the F# <c>unit</c> and not <c>SodaFlow.Functional.Unit</c> for a value that a
+///     strategy does not use. It uses
 ///     <c>option</c> where C# uses <c>Maybe</c>. F# has no overload and no optional parameter on a
 ///     let-bound function. Thus, the MapAsync overloads in C# are functions with different names
 ///     here, and each cancellation argument is explicit and has no default.
@@ -604,14 +606,13 @@ let listenAsyncWithCancelMatchingComparer
     (cancelMatching: Stream<IReadOnlyCollection<'TInput>> option)
     (cancelOnDispose: bool)
     (source: Stream<'TInput>)
-    : AsyncMapStatus<'TInput, unit> =
-    AsyncListenUtility.ListenAsyncImpl<'TInput, unit, unit>(
+    : AsyncListenStatus<'TInput> =
+    AsyncListenUtility.ListenAsyncImpl<'TInput, unit>(
         source,
         Action<exn> handleException,
         deliveryExceptionFactory,
         endNotRecordedExceptionFactory,
         Func<_, _, _> handler,
-        (),
         strategy,
         Func<_, _>(fun (_: 'TInput) -> ()),
         (cancelAll |> toUnitInternalStream),
@@ -655,14 +656,13 @@ let listenAsyncWithInputConverterAndCancelMatchingComparer
     (cancelMatching: Stream<IReadOnlyCollection<'TInput>> option)
     (cancelOnDispose: bool)
     (source: Stream<'TInput>)
-    : AsyncMapStatus<'TInput, unit> =
-    AsyncListenUtility.ListenAsyncImpl<'TInput, unit, 'TStrategyInput>(
+    : AsyncListenStatus<'TInput> =
+    AsyncListenUtility.ListenAsyncImpl<'TInput, 'TStrategyInput>(
         source,
         Action<exn> handleException,
         deliveryExceptionFactory,
         endNotRecordedExceptionFactory,
         Func<_, _, _> handler,
-        (),
         strategy,
         Func<_, _> inputConverter,
         (cancelAll |> toUnitInternalStream),
@@ -717,12 +717,13 @@ let listenAsyncWithInputConverterAndCancelMatchingComparer
 ///     send.
 /// </param>
 /// <returns>
-///     An <c>AsyncMapStatus&lt;'TInput, unit&gt;</c>, as <c>mapAsync</c> gives. <c>IsRunning</c>
-///     is true while one call or more has the Running status. <c>Items</c> gives each tracked value
-///     with its status. <c>Execute</c> starts one call and gives a Task that ends with it. That Task
-///     also gets the fault of the call, and <paramref name="handleException" /> gets the fault too.
-///     A disposal of the status stops the pipeline. Keep it. When no code holds it, the next
-///     garbage collection stops the pipeline.
+///     An <c>AsyncListenStatus&lt;'TInput&gt;</c>. <c>IsRunning</c> is true while one call or more
+///     has the Running status. <c>Items</c> gives each tracked value with its status.
+///     <c>Execute</c> starts one call and gives a Task that ends with it. That Task also gets the
+///     fault of the call, and <paramref name="handleException" /> gets the fault too. A disposal of
+///     the status stops the pipeline. Keep it. When no code holds it, the next garbage collection
+///     stops the pipeline. A caller that reads only <c>IsRunning</c> can keep the status as an
+///     <c>AsyncListenStatus</c>.
 /// </returns>
 let listenAsync
     (handleException: exn -> unit)
@@ -732,7 +733,7 @@ let listenAsync
     (cancelMatching: Stream<IReadOnlyCollection<'TInput>> option)
     (cancelOnDispose: bool)
     (source: Stream<'TInput>)
-    : AsyncMapStatus<'TInput, unit> =
+    : AsyncListenStatus<'TInput> =
     listenAsyncWithCancelMatchingComparer
         EqualityComparer<'TInput>.Default
         handleException
@@ -775,7 +776,7 @@ let listenAsyncWithInputConverter
     (cancelMatching: Stream<IReadOnlyCollection<'TInput>> option)
     (cancelOnDispose: bool)
     (source: Stream<'TInput>)
-    : AsyncMapStatus<'TInput, unit> =
+    : AsyncListenStatus<'TInput> =
     listenAsyncWithInputConverterAndCancelMatchingComparer
         EqualityComparer<'TInput>.Default
         handleException
@@ -835,3 +836,41 @@ type AsyncMapStatus<'TInput, 'TResult> with
         )
 
         completion.Task
+
+// The C# wrapper adds the same overload for Maybe<'T>, in AsyncListenStatusExtensions. This
+// assembly adds it as an optional type extension, as it does for AsyncMapStatus above.
+type AsyncListenStatus<'TInput> with
+
+    /// <summary>
+    ///     Puts the value of a cell into this pipeline only where the cell holds <c>Some</c>, and
+    ///     answers with the Task of that value alone. This method reads the cell in the transaction
+    ///     that puts the value in, as the <c>Execute</c> overload for a <c>Cell&lt;'TInput&gt;</c>
+    ///     does.
+    ///     <para>
+    ///         Where the cell holds <c>Some</c> at that instant, the pipeline admits its value. The
+    ///         Task then gives <c>true</c> when the handler completes, and it obeys the rules of
+    ///         <c>Execute</c> for each other condition.
+    ///     </para>
+    ///     <para>
+    ///         Where the cell holds <c>None</c> at that instant, the pipeline admits nothing and
+    ///         the handler does not run. The Task gives <c>false</c>. This method does not wait for
+    ///         the cell to hold <c>Some</c>. A cancellation never gives <c>false</c>, thus
+    ///         <c>false</c> always tells that the cell held <c>None</c>.
+    ///     </para>
+    /// </summary>
+    /// <param name="value">The cell to read.</param>
+    /// <returns>
+    ///     A Task that gives <c>true</c> when the handler of the value completes, or <c>false</c>
+    ///     where the cell holds <c>None</c>.
+    /// </returns>
+    [<MethodImpl(MethodImplOptions.NoInlining)>]
+    member status.Execute(value: Cell<'TInput option>) : Task<bool> =
+        if isNull value then
+            nullArg (nameof value)
+
+        status.ExecuteIfSome(
+            Func<_>(fun () ->
+                match value.SampleImpl() with
+                | Some v -> MaybeInternal.Some v
+                | None -> MaybeInternal<'TInput>.None)
+        )
