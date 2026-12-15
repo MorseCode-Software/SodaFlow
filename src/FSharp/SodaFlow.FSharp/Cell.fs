@@ -182,7 +182,8 @@ let listen handler (cell: Cell<_>) : IListener =
 ///     wait there causes a deadlock with each transaction that the other thread opens.
 ///
 ///     SodaFlow calls <c>post</c> in the transaction. Thus, the queue gets the values in the sequence of
-///     the transactions, also from different threads. Where the queue runs the action with no
+///     the transactions, also from different threads. SodaFlow calls <c>post</c> only when the
+///     transaction commits. Thus, a value of a transaction that fails does not get to the queue. Where the queue runs the action with no
 ///     transaction open, the handler can send to a sink. The handler gets the current value first, and then each update. After a disposal returns on the thread
 ///     that runs the queue, the handler does not run again.
 /// </remarks>

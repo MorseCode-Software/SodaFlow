@@ -123,6 +123,11 @@ public static class StreamExtensionMethods
     ///         open, the handler can send to a sink.
     ///     </para>
     ///     <para>
+    ///         SodaFlow calls <paramref name="post" /> only when the transaction
+    ///         commits. Thus, a value of a transaction that fails does not get to
+    ///         the queue.
+    ///     </para>
+    ///     <para>
     ///         After <see cref="IDisposable.Dispose" /> returns on the thread that
     ///         runs the queue, the handler does not run again. A value in the queue
     ///         at that time does not get to the handler.

@@ -257,6 +257,11 @@ public static class CellExtensionMethods
     ///         open, the handler can send to a sink.
     ///     </para>
     ///     <para>
+    ///         SodaFlow calls <paramref name="post" /> only when the transaction
+    ///         commits. Thus, a value of a transaction that fails does not get to
+    ///         the queue.
+    ///     </para>
+    ///     <para>
     ///         The current value goes to the post function in the transaction of
     ///         this call, as <see cref="Listen{T}(Cell{T},Action{T})" /> gives it.
     ///         Thus, the handler gets it first, and then each update.
