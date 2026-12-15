@@ -183,4 +183,53 @@ public sealed class AsyncMapPoolTests
         await Assert.That(failed).IsEquivalentTo(expected: ["admission 1"], ordering: CollectionOrdering.Matching);
         await Assert.That(ran).IsEquivalentTo(expected: ["admission 2"], ordering: CollectionOrdering.Matching);
     }
+
+    [Test]
+    public async Task AnEndThatThrowsGoesToItsOnFailure()
+    {
+        List<Action> posted = [];
+        List<Exception> failed = [];
+        AsyncMapPool pool = new(post: posted.Add);
+        InvalidOperationException failure = new("The test fails this end.");
+
+        pool.RunEnd(work: () => throw failure, onFailure: failed.Add);
+
+        posted[0]();
+
+        await Assert.That(failed).IsEquivalentTo(expected: new Exception[] { failure });
+    }
+
+    [Test]
+    public async Task AStartHookThatThrowsWithNoAdmissionGivesTheFailureToTheEndAndRunsIt()
+    {
+        List<Action> posted = [];
+        List<string> ran = [];
+        List<Exception> failed = [];
+        AsyncMapPool pool = new(post: posted.Add);
+        InvalidOperationException failure = new("The test fails the start of this transaction.");
+        bool fail = true;
+
+        pool.Run(work: () => ran.Add("admission"), onFailure: TestUtil.Unexpected);
+        posted[0]();
+
+        // The test runs the work item of the admission again, after its unit is gone. That is the
+        // state of a work item whose unit a different work item removed from the queue. The end
+        // comes while the transaction of this work item starts, before it removes a unit.
+        using (Transaction.OnStart(() =>
+               {
+                   if (fail)
+                   {
+                       fail = false;
+                       pool.RunEnd(work: () => ran.Add("end"), onFailure: failed.Add);
+
+                       throw failure;
+                   }
+               }))
+        {
+            posted[0]();
+        }
+
+        await Assert.That(failed).IsEquivalentTo(expected: new Exception[] { failure });
+        await Assert.That(ran).IsEquivalentTo(expected: ["admission", "end"], ordering: CollectionOrdering.Matching);
+    }
 }
