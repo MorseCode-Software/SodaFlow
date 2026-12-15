@@ -134,9 +134,10 @@ internal static class LazySampleInternal
 /// </summary>
 /// <remarks>
 ///     <para>
-///         SodaFlow reads the sample at the first read of a cell that starts from
-///         it in the transaction, or else at the end of the transaction. Each cell
-///         that starts from the sample gets that value.
+///         SodaFlow reads the sample one time in the transaction. It reads the
+///         sample at the first read of a cell that starts from it, or else at the
+///         end of the transaction. Each cell that starts from the sample gets that
+///         value.
 ///     </para>
 ///     <para>
 ///         Only SodaFlow forces a lazy sample, and only in a transaction. Thus, a
