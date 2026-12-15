@@ -66,6 +66,11 @@ public sealed class NullArgumentTests
             return Make(name: nameof(Strategy), arguments: arguments);
         }
 
+        if (definition == typeof(AsyncListenStatus<>))
+        {
+            return Make(name: nameof(ListenStatus), arguments: arguments);
+        }
+
         return definition == typeof(AsyncMapStatus<,>) ? Make(name: nameof(Status), arguments: arguments) : null;
     }
 
@@ -97,6 +102,21 @@ public sealed class NullArgumentTests
                 operation: static (_, _, _) => Task.FromResult<MapAsyncResult<TResult>>(null!),
                 strategy: AsyncConcurrencyStrategyFactory.Queue<TInput>(),
                 inputConverter: static v => v);
+
+    // The status of a ListenAsync pipeline on a stream that never fires. Thus, the handler never runs.
+    private static AsyncListenStatus<TInput> ListenStatus<TInput>() =>
+        Stream.Never<TInput>()
+            .ListenAsyncImpl(
+                handleException: TestUtil.Unexpected,
+                createDeliveryException: TestDeliveryException.Create,
+                createEndNotRecordedException: TestEndNotRecordedException.Create,
+                handler: static (_, _) => Task.CompletedTask,
+                strategy: AsyncConcurrencyStrategyFactory.Queue<TInput>(),
+                inputConverter: static v => v,
+                cancelAll: null,
+                cancelMatching: null,
+                cancelOnDispose: true,
+                cancelMatchingComparer: null);
 
     // A strategy for the calls of AsyncStrategyTesting. Each call that the check makes has a null
     // argument, thus it must throw before it calls the strategy. A call that gets here throws a

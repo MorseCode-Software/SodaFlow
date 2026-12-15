@@ -14,6 +14,13 @@ calls kept the null or threw NullReferenceException from inside SodaFlow. Each p
 ArgumentNullException at the call when a reference argument that must not be null is null, and the exception names that
 argument. The other members did this already. Code that gives no null argument runs as before.
 
+Added: AsyncListenStatus<TInput> and its base AsyncListenStatus, the status of a ListenAsync pipeline in SodaFlow.Async
+6.1.0 and of a listenAsync pipeline in SodaFlow.FSharp.Async 6.1.0. Such a pipeline is a MapAsync pipeline with no
+results, whose operation awaits the handler and whose errors go to handleException after the transaction releases the
+lock. AsyncListenStatus gives IsRunning and Dispose. AsyncListenStatus<TInput> adds Items and Execute, whose Task has no
+result. The two types have no relation to AsyncMapStatus, whose Execute gives a result. Those two packages need this
+version.
+
 Fixed: a custom strategy whose Admit returned a start list that holds null made Send throw a NullReferenceException.
 Send now throws an InvalidOperationException that says the start list holds null, as it does for each other start list
 that the pipeline refuses.

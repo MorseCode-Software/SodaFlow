@@ -58,6 +58,14 @@ public sealed class NullArgumentTests
                 .Invoke(obj: null, parameters: []);
         }
 
+        if (definition == typeof(AsyncListenStatus<>))
+        {
+            return typeof(NullArgumentTests)
+                .GetMethod(name: nameof(ListenStatus), bindingAttr: BindingFlags.NonPublic | BindingFlags.Static)
+                ?.MakeGenericMethod(arguments)
+                .Invoke(obj: null, parameters: []);
+        }
+
         return definition == typeof(AsyncMapStatus<,>)
             ? typeof(NullArgumentTests)
                 .GetMethod(name: nameof(Status), bindingAttr: BindingFlags.NonPublic | BindingFlags.Static)
@@ -84,5 +92,13 @@ public sealed class NullArgumentTests
                 handleException: static _ => { },
                 // ReSharper disable once NullableWarningSuppressionIsUsed - The operation never runs.
                 operation: static (_, _, _) => Task.FromResult<MapAsyncResult<TResult>>(null!),
+                strategy: AsyncConcurrencyStrategy.Parallel());
+
+    // The status of a ListenAsync pipeline on a stream that never fires. Thus, the handler never runs.
+    private static AsyncListenStatus<TInput> ListenStatus<TInput>() =>
+        Stream.Never<TInput>()
+            .ListenAsync(
+                handleException: static _ => { },
+                handler: static (_, _) => Task.CompletedTask,
                 strategy: AsyncConcurrencyStrategy.Parallel());
 }

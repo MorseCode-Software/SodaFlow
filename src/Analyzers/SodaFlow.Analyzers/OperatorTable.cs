@@ -441,6 +441,9 @@ internal static class OperatorTable
             // send into the sink of results after the transaction. The strategies, the results, and
             // the status of one item are data.
             "MapAsync",
+            // MapAsync with no results. Its handler runs after the transaction. Its status has the
+            // members of the status of MapAsync, and its Execute gives no result.
+            "ListenAsync",
             "Construct",
             "FromValue",
             "IsRunning",
@@ -550,9 +553,9 @@ internal static class OperatorTable
     ///     the public methods of the library with a delegate parameter. A run of
     ///     each method with a function that samples a loop is the source of this
     ///     list.
-    ///     The exceptions are <c>Construct</c>, <c>Debounce</c>, <c>MapAsync</c>,
-    ///     <c>OnStart</c>, <c>SetTimer</c>, and <c>Start</c>, whose documentation
-    ///     is the source.
+    ///     The exceptions are <c>Construct</c>, <c>Debounce</c>, <c>ListenAsync</c>,
+    ///     <c>MapAsync</c>, <c>OnStart</c>, <c>SetTimer</c>, and <c>Start</c>,
+    ///     whose documentation is the source.
     /// </remarks>
     public static readonly ImmutableHashSet<string> FunctionsAfterTheCall =
         ImmutableHashSet.Create(
@@ -578,6 +581,7 @@ internal static class OperatorTable
             "FoldByIdentity",
             "Lift",
             "Listen",
+            "ListenAsync",
             "ListenOn",
             "ListenOnce",
             "Map",
@@ -701,8 +705,8 @@ internal static class OperatorTable
     ///     which comes after the close. A calm cell compares each new value with
     ///     the last, and a one-way bindable compares at each refresh. A MapAsync
     ///     pipeline compares each value of <c>cancelMatching</c> with the input of
-    ///     each tracked item, when that stream fires. A read in such a comparer is
-    ///     not a read in the block.
+    ///     each tracked item, when that stream fires, and so does a ListenAsync
+    ///     pipeline. A read in such a comparer is not a read in the block.
     /// </summary>
     /// <remarks>
     ///     The analyzer does not read this table. The completeness test in the
@@ -714,7 +718,8 @@ internal static class OperatorTable
         ImmutableDictionary<string, ImmutableHashSet<string>>.Empty
             .Add(key: "Calm", value: ImmutableHashSet.Create("comparer"))
             .Add(key: "CreateOneWay", value: ImmutableHashSet.Create("comparer"))
-            .Add(key: "MapAsync", value: ImmutableHashSet.Create("cancelMatchingComparer"));
+            .Add(key: "MapAsync", value: ImmutableHashSet.Create("cancelMatchingComparer"))
+            .Add(key: "ListenAsync", value: ImmutableHashSet.Create("cancelMatchingComparer"));
 
     /// <summary>
     ///     True for a parameter that gets a comparer which the library calls when

@@ -37,8 +37,8 @@ listener until the firing that you wait for.
 
 The library keeps its own wiring alive. A combinator such as [`Switch`](switch.md) holds the
 subscriptions it makes for as long as the stream it returns lives, so the only listener you hold
-is your own. A `MapAsync` pipeline returns no stream: what you hold is its status, and the pipeline
-stops when nothing holds that. See [Keep the status](async.md#keep-the-status).
+is your own. A `MapAsync` or `ListenAsync` pipeline returns no stream: what you hold is its status,
+and the pipeline stops when nothing holds that. See [Keep the status](async.md#keep-the-status).
 
 Wiring that nothing listens to stops costing anything. A map, a lift, a filter, a merge, a
 snapshot, or a switch whose result has no listener disconnects from its inputs after the next

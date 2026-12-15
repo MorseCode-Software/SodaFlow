@@ -56,6 +56,7 @@
         <Compile Include="..\..\..\TestNullArguments.cs" Link="TestNullArguments.cs"/>
         <Compile Include="..\..\..\TestWrapperMethods.cs" Link="TestWrapperMethods.cs"/>
         <Compile Include="AsyncConcurrencyStrategyTests.cs"/>
+        <Compile Include="ListenAsyncExtensionsTests.cs"/>
         <Compile Include="MapAsyncDepthTests.cs"/>
         <Compile Include="MapAsyncExtensionsTests.cs"/>
         <Compile Include="NullArgumentTests.cs"/>
