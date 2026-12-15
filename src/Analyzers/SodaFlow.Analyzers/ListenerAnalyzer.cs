@@ -34,7 +34,7 @@ namespace SodaFlow.Analyzers;
 // ReSharper disable once InheritdocConsiderUsage - This class has its own summary, which says more than the base class does.
 public sealed class ListenerAnalyzer : DiagnosticAnalyzer
 {
-    private static readonly ImmutableHashSet<string> ListenNames = ImmutableHashSet.Create("Listen", "ListenOnce");
+    private static readonly ImmutableHashSet<string> ListenNames = ImmutableHashSet.Create("Listen", "ListenOnce", "ListenOn");
 
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics =>
         ImmutableArray.Create(Diagnostics.DroppedListener);
