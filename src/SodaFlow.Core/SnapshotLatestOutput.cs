@@ -64,20 +64,24 @@ internal abstract class SnapshotLatestGate<T, TValues, TResult> : OnceGate
     private protected Stream<TResult> Out { get; }
 
     /// <summary>Links the stream whose firings this object keeps.</summary>
-    private protected void Keep(Stream<T> stream, TransactionInternal trans) =>
+    private protected void Keep(Stream<T> stream, TransactionInternal transaction) =>
         this.Out.UnsafeAttachListener(
-            stream.Listen(target: this.Node, trans: trans, action: new Firing(this), suppressEarlierFirings: false));
+            stream.Listen(
+                target: this.Node,
+                transaction: transaction,
+                action: new Firing(this),
+                suppressEarlierFirings: false));
 
     /// <summary>Links one behavior into the output through the gate.</summary>
     private protected void Capture<TInput>(
         Behavior<TInput> input,
-        TransactionInternal trans,
+        TransactionInternal transaction,
         InputCapture<TInput> capture) =>
         this.Out.UnsafeAttachListener(
-            StreamInternal.Capture(input: input.Updates(), gate: this, trans: trans, capture: capture));
+            StreamInternal.Capture(input: input.Updates(), gate: this, transaction: transaction, capture: capture));
 
     /// <summary>Gives the values of the behaviors in the transaction, and clears the captures.</summary>
-    private protected abstract TValues Take(TransactionInternal trans);
+    private protected abstract TValues Take(TransactionInternal transaction);
 
     /// <summary>
     ///     Clears the captures, and does not read the behaviors that did not update.
@@ -88,7 +92,7 @@ internal abstract class SnapshotLatestGate<T, TValues, TResult> : OnceGate
 
     // The firings are clear before Take and f run. Thus, after an exception from either, the
     // next transaction does not send a firing of this transaction.
-    private protected override void Run(TransactionInternal trans)
+    private protected override void Run(TransactionInternal transaction)
     {
         switch (this.pending.Count)
         {
@@ -100,18 +104,18 @@ internal abstract class SnapshotLatestGate<T, TValues, TResult> : OnceGate
             {
                 T a = this.pending[0];
                 this.pending.Clear();
-                this.Out.Send(trans: trans, a: this.Combine(a: a, values: this.Take(trans)));
+                this.Out.Send(transaction: transaction, a: this.Combine(a: a, values: this.Take(transaction)));
                 return;
             }
             default:
             {
                 T[] firings = [.. this.pending];
                 this.pending.Clear();
-                TValues values = this.Take(trans);
+                TValues values = this.Take(transaction);
 
                 foreach (T a in firings)
                 {
-                    this.Out.Send(trans: trans, a: this.Combine(a: a, values: values));
+                    this.Out.Send(transaction: transaction, a: this.Combine(a: a, values: values));
                 }
 
                 return;
@@ -121,10 +125,10 @@ internal abstract class SnapshotLatestGate<T, TValues, TResult> : OnceGate
 
     private protected override void Discard() => this.pending.Clear();
 
-    private void Fired(TransactionInternal trans, T value)
+    private void Fired(TransactionInternal transaction, T value)
     {
         this.pending.Add(value);
-        this.Arrived(trans);
+        this.Arrived(transaction);
     }
 
     // The action of the link from the stream.
@@ -132,7 +136,8 @@ internal abstract class SnapshotLatestGate<T, TValues, TResult> : OnceGate
     {
         private readonly SnapshotLatestGate<T, TValues, TResult> gate = gate;
 
-        public override void Fire(TransactionInternal trans, T value) => this.gate.Fired(trans: trans, value: value);
+        public override void Fire(TransactionInternal transaction, T value) =>
+            this.gate.Fired(transaction: transaction, value: value);
     }
 }
 
@@ -148,20 +153,21 @@ internal sealed class SnapshotLatestOutput<T, T1, TResult>(
     private readonly InputCapture<T1> p1 = new();
 
     internal static Stream<TResult> Create(
-        TransactionInternal trans,
+        TransactionInternal transaction,
         Stream<T> stream,
         Behavior<T1> b1,
         Func<T, T1, TResult> f)
     {
         SnapshotLatestOutput<T, T1, TResult> snapshot = new(stream: stream, b1: b1, f: f);
 
-        snapshot.Keep(stream: stream, trans: trans);
-        snapshot.Capture(input: b1, trans: trans, capture: snapshot.p1);
+        snapshot.Keep(stream: stream, transaction: transaction);
+        snapshot.Capture(input: b1, transaction: transaction, capture: snapshot.p1);
 
         return snapshot.Out;
     }
 
-    private protected override T1 Take(TransactionInternal trans) => this.p1.Take(input: this.b1, trans: trans);
+    private protected override T1 Take(TransactionInternal transaction) =>
+        this.p1.Take(input: this.b1, transaction: transaction);
 
     private protected override void Clear() => this.p1.Clear();
 
@@ -183,7 +189,7 @@ internal sealed class SnapshotLatestOutput<T, T1, T2, TResult>(
     private readonly InputCapture<T2> p2 = new();
 
     internal static Stream<TResult> Create(
-        TransactionInternal trans,
+        TransactionInternal transaction,
         Stream<T> stream,
         Behavior<T1> b1,
         Behavior<T2> b2,
@@ -191,17 +197,17 @@ internal sealed class SnapshotLatestOutput<T, T1, T2, TResult>(
     {
         SnapshotLatestOutput<T, T1, T2, TResult> snapshot = new(stream: stream, b1: b1, b2: b2, f: f);
 
-        snapshot.Keep(stream: stream, trans: trans);
-        snapshot.Capture(input: b1, trans: trans, capture: snapshot.p1);
-        snapshot.Capture(input: b2, trans: trans, capture: snapshot.p2);
+        snapshot.Keep(stream: stream, transaction: transaction);
+        snapshot.Capture(input: b1, transaction: transaction, capture: snapshot.p1);
+        snapshot.Capture(input: b2, transaction: transaction, capture: snapshot.p2);
 
         return snapshot.Out;
     }
 
-    private protected override (T1, T2) Take(TransactionInternal trans) =>
+    private protected override (T1, T2) Take(TransactionInternal transaction) =>
     (
-        this.p1.Take(input: this.b1, trans: trans),
-        this.p2.Take(input: this.b2, trans: trans));
+        this.p1.Take(input: this.b1, transaction: transaction),
+        this.p2.Take(input: this.b2, transaction: transaction));
 
     private protected override void Clear()
     {
@@ -234,7 +240,7 @@ internal sealed class SnapshotLatestOutput<T, T1, T2, T3, TResult>(
     private readonly InputCapture<T3> p3 = new();
 
     internal static Stream<TResult> Create(
-        TransactionInternal trans,
+        TransactionInternal transaction,
         Stream<T> stream,
         Behavior<T1> b1,
         Behavior<T2> b2,
@@ -243,19 +249,19 @@ internal sealed class SnapshotLatestOutput<T, T1, T2, T3, TResult>(
     {
         SnapshotLatestOutput<T, T1, T2, T3, TResult> snapshot = new(stream: stream, b1: b1, b2: b2, b3: b3, f: f);
 
-        snapshot.Keep(stream: stream, trans: trans);
-        snapshot.Capture(input: b1, trans: trans, capture: snapshot.p1);
-        snapshot.Capture(input: b2, trans: trans, capture: snapshot.p2);
-        snapshot.Capture(input: b3, trans: trans, capture: snapshot.p3);
+        snapshot.Keep(stream: stream, transaction: transaction);
+        snapshot.Capture(input: b1, transaction: transaction, capture: snapshot.p1);
+        snapshot.Capture(input: b2, transaction: transaction, capture: snapshot.p2);
+        snapshot.Capture(input: b3, transaction: transaction, capture: snapshot.p3);
 
         return snapshot.Out;
     }
 
-    private protected override (T1, T2, T3) Take(TransactionInternal trans) =>
+    private protected override (T1, T2, T3) Take(TransactionInternal transaction) =>
     (
-        this.p1.Take(input: this.b1, trans: trans),
-        this.p2.Take(input: this.b2, trans: trans),
-        this.p3.Take(input: this.b3, trans: trans));
+        this.p1.Take(input: this.b1, transaction: transaction),
+        this.p2.Take(input: this.b2, transaction: transaction),
+        this.p3.Take(input: this.b3, transaction: transaction));
 
     private protected override void Clear()
     {
@@ -293,7 +299,7 @@ internal sealed class SnapshotLatestOutput<T, T1, T2, T3, T4, TResult>(
     private readonly InputCapture<T4> p4 = new();
 
     internal static Stream<TResult> Create(
-        TransactionInternal trans,
+        TransactionInternal transaction,
         Stream<T> stream,
         Behavior<T1> b1,
         Behavior<T2> b2,
@@ -304,21 +310,21 @@ internal sealed class SnapshotLatestOutput<T, T1, T2, T3, T4, TResult>(
         SnapshotLatestOutput<T, T1, T2, T3, T4, TResult> snapshot =
             new(stream: stream, b1: b1, b2: b2, b3: b3, b4: b4, f: f);
 
-        snapshot.Keep(stream: stream, trans: trans);
-        snapshot.Capture(input: b1, trans: trans, capture: snapshot.p1);
-        snapshot.Capture(input: b2, trans: trans, capture: snapshot.p2);
-        snapshot.Capture(input: b3, trans: trans, capture: snapshot.p3);
-        snapshot.Capture(input: b4, trans: trans, capture: snapshot.p4);
+        snapshot.Keep(stream: stream, transaction: transaction);
+        snapshot.Capture(input: b1, transaction: transaction, capture: snapshot.p1);
+        snapshot.Capture(input: b2, transaction: transaction, capture: snapshot.p2);
+        snapshot.Capture(input: b3, transaction: transaction, capture: snapshot.p3);
+        snapshot.Capture(input: b4, transaction: transaction, capture: snapshot.p4);
 
         return snapshot.Out;
     }
 
-    private protected override (T1, T2, T3, T4) Take(TransactionInternal trans) =>
+    private protected override (T1, T2, T3, T4) Take(TransactionInternal transaction) =>
     (
-        this.p1.Take(input: this.b1, trans: trans),
-        this.p2.Take(input: this.b2, trans: trans),
-        this.p3.Take(input: this.b3, trans: trans),
-        this.p4.Take(input: this.b4, trans: trans));
+        this.p1.Take(input: this.b1, transaction: transaction),
+        this.p2.Take(input: this.b2, transaction: transaction),
+        this.p3.Take(input: this.b3, transaction: transaction),
+        this.p4.Take(input: this.b4, transaction: transaction));
 
     private protected override void Clear()
     {
@@ -361,7 +367,7 @@ internal sealed class SnapshotLatestOutput<T, T1, T2, T3, T4, T5, TResult>(
     private readonly InputCapture<T5> p5 = new();
 
     internal static Stream<TResult> Create(
-        TransactionInternal trans,
+        TransactionInternal transaction,
         Stream<T> stream,
         Behavior<T1> b1,
         Behavior<T2> b2,
@@ -373,23 +379,23 @@ internal sealed class SnapshotLatestOutput<T, T1, T2, T3, T4, T5, TResult>(
         SnapshotLatestOutput<T, T1, T2, T3, T4, T5, TResult> snapshot =
             new(stream: stream, b1: b1, b2: b2, b3: b3, b4: b4, b5: b5, f: f);
 
-        snapshot.Keep(stream: stream, trans: trans);
-        snapshot.Capture(input: b1, trans: trans, capture: snapshot.p1);
-        snapshot.Capture(input: b2, trans: trans, capture: snapshot.p2);
-        snapshot.Capture(input: b3, trans: trans, capture: snapshot.p3);
-        snapshot.Capture(input: b4, trans: trans, capture: snapshot.p4);
-        snapshot.Capture(input: b5, trans: trans, capture: snapshot.p5);
+        snapshot.Keep(stream: stream, transaction: transaction);
+        snapshot.Capture(input: b1, transaction: transaction, capture: snapshot.p1);
+        snapshot.Capture(input: b2, transaction: transaction, capture: snapshot.p2);
+        snapshot.Capture(input: b3, transaction: transaction, capture: snapshot.p3);
+        snapshot.Capture(input: b4, transaction: transaction, capture: snapshot.p4);
+        snapshot.Capture(input: b5, transaction: transaction, capture: snapshot.p5);
 
         return snapshot.Out;
     }
 
-    private protected override (T1, T2, T3, T4, T5) Take(TransactionInternal trans) =>
+    private protected override (T1, T2, T3, T4, T5) Take(TransactionInternal transaction) =>
     (
-        this.p1.Take(input: this.b1, trans: trans),
-        this.p2.Take(input: this.b2, trans: trans),
-        this.p3.Take(input: this.b3, trans: trans),
-        this.p4.Take(input: this.b4, trans: trans),
-        this.p5.Take(input: this.b5, trans: trans));
+        this.p1.Take(input: this.b1, transaction: transaction),
+        this.p2.Take(input: this.b2, transaction: transaction),
+        this.p3.Take(input: this.b3, transaction: transaction),
+        this.p4.Take(input: this.b4, transaction: transaction),
+        this.p5.Take(input: this.b5, transaction: transaction));
 
     private protected override void Clear()
     {
@@ -437,7 +443,7 @@ internal sealed class SnapshotLatestOutput<T, T1, T2, T3, T4, T5, T6, TResult>(
     private readonly InputCapture<T6> p6 = new();
 
     internal static Stream<TResult> Create(
-        TransactionInternal trans,
+        TransactionInternal transaction,
         Stream<T> stream,
         Behavior<T1> b1,
         Behavior<T2> b2,
@@ -450,25 +456,25 @@ internal sealed class SnapshotLatestOutput<T, T1, T2, T3, T4, T5, T6, TResult>(
         SnapshotLatestOutput<T, T1, T2, T3, T4, T5, T6, TResult> snapshot =
             new(stream: stream, b1: b1, b2: b2, b3: b3, b4: b4, b5: b5, b6: b6, f: f);
 
-        snapshot.Keep(stream: stream, trans: trans);
-        snapshot.Capture(input: b1, trans: trans, capture: snapshot.p1);
-        snapshot.Capture(input: b2, trans: trans, capture: snapshot.p2);
-        snapshot.Capture(input: b3, trans: trans, capture: snapshot.p3);
-        snapshot.Capture(input: b4, trans: trans, capture: snapshot.p4);
-        snapshot.Capture(input: b5, trans: trans, capture: snapshot.p5);
-        snapshot.Capture(input: b6, trans: trans, capture: snapshot.p6);
+        snapshot.Keep(stream: stream, transaction: transaction);
+        snapshot.Capture(input: b1, transaction: transaction, capture: snapshot.p1);
+        snapshot.Capture(input: b2, transaction: transaction, capture: snapshot.p2);
+        snapshot.Capture(input: b3, transaction: transaction, capture: snapshot.p3);
+        snapshot.Capture(input: b4, transaction: transaction, capture: snapshot.p4);
+        snapshot.Capture(input: b5, transaction: transaction, capture: snapshot.p5);
+        snapshot.Capture(input: b6, transaction: transaction, capture: snapshot.p6);
 
         return snapshot.Out;
     }
 
-    private protected override (T1, T2, T3, T4, T5, T6) Take(TransactionInternal trans) =>
+    private protected override (T1, T2, T3, T4, T5, T6) Take(TransactionInternal transaction) =>
     (
-        this.p1.Take(input: this.b1, trans: trans),
-        this.p2.Take(input: this.b2, trans: trans),
-        this.p3.Take(input: this.b3, trans: trans),
-        this.p4.Take(input: this.b4, trans: trans),
-        this.p5.Take(input: this.b5, trans: trans),
-        this.p6.Take(input: this.b6, trans: trans));
+        this.p1.Take(input: this.b1, transaction: transaction),
+        this.p2.Take(input: this.b2, transaction: transaction),
+        this.p3.Take(input: this.b3, transaction: transaction),
+        this.p4.Take(input: this.b4, transaction: transaction),
+        this.p5.Take(input: this.b5, transaction: transaction),
+        this.p6.Take(input: this.b6, transaction: transaction));
 
     private protected override void Clear()
     {
@@ -521,7 +527,7 @@ internal sealed class SnapshotLatestOutput<T, T1, T2, T3, T4, T5, T6, T7, TResul
     private readonly InputCapture<T7> p7 = new();
 
     internal static Stream<TResult> Create(
-        TransactionInternal trans,
+        TransactionInternal transaction,
         Stream<T> stream,
         Behavior<T1> b1,
         Behavior<T2> b2,
@@ -535,27 +541,27 @@ internal sealed class SnapshotLatestOutput<T, T1, T2, T3, T4, T5, T6, T7, TResul
         SnapshotLatestOutput<T, T1, T2, T3, T4, T5, T6, T7, TResult> snapshot =
             new(stream: stream, b1: b1, b2: b2, b3: b3, b4: b4, b5: b5, b6: b6, b7: b7, f: f);
 
-        snapshot.Keep(stream: stream, trans: trans);
-        snapshot.Capture(input: b1, trans: trans, capture: snapshot.p1);
-        snapshot.Capture(input: b2, trans: trans, capture: snapshot.p2);
-        snapshot.Capture(input: b3, trans: trans, capture: snapshot.p3);
-        snapshot.Capture(input: b4, trans: trans, capture: snapshot.p4);
-        snapshot.Capture(input: b5, trans: trans, capture: snapshot.p5);
-        snapshot.Capture(input: b6, trans: trans, capture: snapshot.p6);
-        snapshot.Capture(input: b7, trans: trans, capture: snapshot.p7);
+        snapshot.Keep(stream: stream, transaction: transaction);
+        snapshot.Capture(input: b1, transaction: transaction, capture: snapshot.p1);
+        snapshot.Capture(input: b2, transaction: transaction, capture: snapshot.p2);
+        snapshot.Capture(input: b3, transaction: transaction, capture: snapshot.p3);
+        snapshot.Capture(input: b4, transaction: transaction, capture: snapshot.p4);
+        snapshot.Capture(input: b5, transaction: transaction, capture: snapshot.p5);
+        snapshot.Capture(input: b6, transaction: transaction, capture: snapshot.p6);
+        snapshot.Capture(input: b7, transaction: transaction, capture: snapshot.p7);
 
         return snapshot.Out;
     }
 
-    private protected override (T1, T2, T3, T4, T5, T6, T7) Take(TransactionInternal trans) =>
+    private protected override (T1, T2, T3, T4, T5, T6, T7) Take(TransactionInternal transaction) =>
     (
-        this.p1.Take(input: this.b1, trans: trans),
-        this.p2.Take(input: this.b2, trans: trans),
-        this.p3.Take(input: this.b3, trans: trans),
-        this.p4.Take(input: this.b4, trans: trans),
-        this.p5.Take(input: this.b5, trans: trans),
-        this.p6.Take(input: this.b6, trans: trans),
-        this.p7.Take(input: this.b7, trans: trans));
+        this.p1.Take(input: this.b1, transaction: transaction),
+        this.p2.Take(input: this.b2, transaction: transaction),
+        this.p3.Take(input: this.b3, transaction: transaction),
+        this.p4.Take(input: this.b4, transaction: transaction),
+        this.p5.Take(input: this.b5, transaction: transaction),
+        this.p6.Take(input: this.b6, transaction: transaction),
+        this.p7.Take(input: this.b7, transaction: transaction));
 
     private protected override void Clear()
     {
@@ -613,7 +619,7 @@ internal sealed class SnapshotLatestOutput<T, T1, T2, T3, T4, T5, T6, T7, T8, TR
     private readonly InputCapture<T8> p8 = new();
 
     internal static Stream<TResult> Create(
-        TransactionInternal trans,
+        TransactionInternal transaction,
         Stream<T> stream,
         Behavior<T1> b1,
         Behavior<T2> b2,
@@ -628,29 +634,29 @@ internal sealed class SnapshotLatestOutput<T, T1, T2, T3, T4, T5, T6, T7, T8, TR
         SnapshotLatestOutput<T, T1, T2, T3, T4, T5, T6, T7, T8, TResult> snapshot =
             new(stream: stream, b1: b1, b2: b2, b3: b3, b4: b4, b5: b5, b6: b6, b7: b7, b8: b8, f: f);
 
-        snapshot.Keep(stream: stream, trans: trans);
-        snapshot.Capture(input: b1, trans: trans, capture: snapshot.p1);
-        snapshot.Capture(input: b2, trans: trans, capture: snapshot.p2);
-        snapshot.Capture(input: b3, trans: trans, capture: snapshot.p3);
-        snapshot.Capture(input: b4, trans: trans, capture: snapshot.p4);
-        snapshot.Capture(input: b5, trans: trans, capture: snapshot.p5);
-        snapshot.Capture(input: b6, trans: trans, capture: snapshot.p6);
-        snapshot.Capture(input: b7, trans: trans, capture: snapshot.p7);
-        snapshot.Capture(input: b8, trans: trans, capture: snapshot.p8);
+        snapshot.Keep(stream: stream, transaction: transaction);
+        snapshot.Capture(input: b1, transaction: transaction, capture: snapshot.p1);
+        snapshot.Capture(input: b2, transaction: transaction, capture: snapshot.p2);
+        snapshot.Capture(input: b3, transaction: transaction, capture: snapshot.p3);
+        snapshot.Capture(input: b4, transaction: transaction, capture: snapshot.p4);
+        snapshot.Capture(input: b5, transaction: transaction, capture: snapshot.p5);
+        snapshot.Capture(input: b6, transaction: transaction, capture: snapshot.p6);
+        snapshot.Capture(input: b7, transaction: transaction, capture: snapshot.p7);
+        snapshot.Capture(input: b8, transaction: transaction, capture: snapshot.p8);
 
         return snapshot.Out;
     }
 
-    private protected override (T1, T2, T3, T4, T5, T6, T7, T8) Take(TransactionInternal trans) =>
+    private protected override (T1, T2, T3, T4, T5, T6, T7, T8) Take(TransactionInternal transaction) =>
     (
-        this.p1.Take(input: this.b1, trans: trans),
-        this.p2.Take(input: this.b2, trans: trans),
-        this.p3.Take(input: this.b3, trans: trans),
-        this.p4.Take(input: this.b4, trans: trans),
-        this.p5.Take(input: this.b5, trans: trans),
-        this.p6.Take(input: this.b6, trans: trans),
-        this.p7.Take(input: this.b7, trans: trans),
-        this.p8.Take(input: this.b8, trans: trans));
+        this.p1.Take(input: this.b1, transaction: transaction),
+        this.p2.Take(input: this.b2, transaction: transaction),
+        this.p3.Take(input: this.b3, transaction: transaction),
+        this.p4.Take(input: this.b4, transaction: transaction),
+        this.p5.Take(input: this.b5, transaction: transaction),
+        this.p6.Take(input: this.b6, transaction: transaction),
+        this.p7.Take(input: this.b7, transaction: transaction),
+        this.p8.Take(input: this.b8, transaction: transaction));
 
     private protected override void Clear()
     {

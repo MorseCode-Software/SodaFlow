@@ -34,33 +34,33 @@ internal sealed class InputCapture<T> : StreamAction<T>, IDemandOwner
     }
 
     /// <summary>
-    ///     Gives the value that <paramref name="trans" /> captured, or the current
+    ///     Gives the value that <paramref name="transaction" /> captured, or the current
     ///     value of <paramref name="input" />, and clears the slot. See
     ///     <see cref="Behavior{T}.Take{TInput}" />.
     /// </summary>
-    internal T Take(Behavior<T> input, TransactionInternal trans) =>
-        Behavior<T>.Take(pending: ref this.slot, input: input, trans: trans);
+    internal T Take(Behavior<T> input, TransactionInternal transaction) =>
+        Behavior<T>.Take(pending: ref this.slot, input: input, transaction: transaction);
 
     /// <summary>
-    ///     Gives the value that <paramref name="trans" /> captured, when the input
+    ///     Gives the value that <paramref name="transaction" /> captured, when the input
     ///     fired in it, and clears the slot. See <see cref="CaptureSlot{T}.Take" />.
     /// </summary>
-    internal MaybeInternal<T> Take(TransactionInternal trans) => this.slot.Take(trans);
+    internal MaybeInternal<T> Take(TransactionInternal transaction) => this.slot.Take(transaction);
 
     /// <summary>Clears the slot without a read of the input.</summary>
     internal void Clear() => this.slot.Clear();
 
     // The node of a lift finds the lift through its first capture.
-    void IDemandOwner.Relinking(TransactionInternal trans) => (this.gate as IDemandOwner)?.Relinking(trans);
+    void IDemandOwner.Relinking(TransactionInternal transaction) => (this.gate as IDemandOwner)?.Relinking(transaction);
 
-    void IDemandOwner.Unlinked(TransactionInternal trans) => (this.gate as IDemandOwner)?.Unlinked(trans);
+    void IDemandOwner.Unlinked(TransactionInternal transaction) => (this.gate as IDemandOwner)?.Unlinked(transaction);
 
-    public override void Fire(TransactionInternal trans, T value)
+    public override void Fire(TransactionInternal transaction, T value)
     {
-        this.slot.Set(trans: trans, value: value);
+        this.slot.Set(transaction: transaction, value: value);
 
         // ReSharper disable once NullableWarningSuppressionIsUsed - Arm set the gate before the input could fire,
         // because Capture arms this object and then links it.
-        this.gate!.Arrived(trans);
+        this.gate!.Arrived(transaction);
     }
 }

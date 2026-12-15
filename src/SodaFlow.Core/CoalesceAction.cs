@@ -26,7 +26,7 @@ internal sealed class CoalesceAction<T> : StreamAction<T>
         this.discard = this.Discard;
     }
 
-    public override void Fire(TransactionInternal trans, T value)
+    public override void Fire(TransactionInternal transaction, T value)
     {
         if (this.accumValid)
         {
@@ -38,14 +38,14 @@ internal sealed class CoalesceAction<T> : StreamAction<T>
         {
             this.accum = value;
             this.accumValid = true;
-            trans.Prioritized(node: this.@out.Node, action: this.send, discard: this.discard);
+            transaction.Prioritized(node: this.@out.Node, action: this.send, discard: this.discard);
         }
     }
 
-    private void Send(TransactionInternal trans)
+    private void Send(TransactionInternal transaction)
     {
         // ReSharper disable once NullableWarningSuppressionIsUsed - accum has a value when a send is queued.
-        this.@out.Send(trans: trans, a: this.accum!);
+        this.@out.Send(transaction: transaction, a: this.accum!);
         this.Discard();
     }
 

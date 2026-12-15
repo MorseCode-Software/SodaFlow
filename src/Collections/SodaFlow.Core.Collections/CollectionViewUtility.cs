@@ -63,13 +63,13 @@ internal static class CollectionViewUtility
             KeyOrder<TKey, TIdentity, TState>.ByArrival().With(collection.Root.KeyEqualityComparer);
 
         return TransactionInternal.Apply(
-            code: static (trans, _, state) =>
-                CreateRoot(trans: trans, collection: state.Collection, order: state.Order),
+            code: static (transaction, _, state) =>
+                CreateRoot(transaction: transaction, collection: state.Collection, order: state.Order),
             state: (Collection: collection, Order: order));
     }
 
     private static ReactiveCollection<TKey, TIdentity, TState> CreateRoot<TKey, TIdentity, TState>(
-        TransactionInternal trans,
+        TransactionInternal transaction,
         ReactiveCollection<TKey, TIdentity, TState> collection,
         KeyOrder<TKey, TIdentity, TState> order)
         where TKey : notnull
@@ -78,7 +78,7 @@ internal static class CollectionViewUtility
         (Cell<OrderedKeys<TKey, TIdentity, TState>> keysCell,
             Stream<StageResult<TKey, TIdentity, TState>> resultsStream) =
             LoopedCell<OrderedKeys<TKey, TIdentity, TState>>.WithCapturesImpl(
-                trans: trans,
+                transaction: transaction,
                 state: (Collection: collection, Order: order),
                 f: static (stateLoopCell, state) =>
                 {
@@ -443,9 +443,9 @@ internal static class CollectionViewUtility
         where TKey : notnull
         where TIdentity : notnull =>
         TransactionInternal.Apply(
-            code: static (trans, _, state) =>
+            code: static (transaction, _, state) =>
                 BuildStage(
-                    trans: trans,
+                    transaction: transaction,
                     upstream: state.Upstream,
                     criteriaCell: state.CriteriaCell,
                     rebuild: state.Rebuild,
@@ -463,7 +463,7 @@ internal static class CollectionViewUtility
                 Rebase: rebase));
 
     private static ReactiveCollection<TKey, TIdentity, TState> BuildStage<TKey, TIdentity, TState, TCriteria>(
-        TransactionInternal trans,
+        TransactionInternal transaction,
         ReactiveCollection<TKey, TIdentity, TState> upstream,
         Cell<TCriteria> criteriaCell,
         Rebuild<TCriteria, TKey, TIdentity, TState> rebuild,
@@ -477,7 +477,7 @@ internal static class CollectionViewUtility
         (Cell<OrderedKeys<TKey, TIdentity, TState>> keysCell,
             Stream<StageResult<TKey, TIdentity, TState>> resultsStream) =
             LoopedCell<OrderedKeys<TKey, TIdentity, TState>>.WithCapturesImpl(
-                trans: trans,
+                transaction: transaction,
                 state: (
                     Upstream: upstream,
                     CriteriaCell: criteriaCell,
@@ -824,7 +824,7 @@ internal static class CollectionViewUtility
             items: items,
             dispose: () =>
                 TransactionInternal.Apply(
-                    code: static (trans, _, state) =>
+                    code: static (transaction, _, state) =>
                     {
                         if (state.Cache.Release() is not { } held)
                         {
@@ -836,7 +836,7 @@ internal static class CollectionViewUtility
 
                         TransactionInternal.AfterReleaseImpl(() => cache.Evict(held));
 
-                        if (trans.InCallback > 0)
+                        if (transaction.InCallback > 0)
                         {
                             TransactionInternal.PostImpl(
                                 action: () => releases.SendImpl(UnitInternal.Value),
@@ -845,7 +845,7 @@ internal static class CollectionViewUtility
                             return UnitInternal.Value;
                         }
 
-                        trans.Last(
+                        transaction.Last(
                             commit: static () =>
                             {
                             },

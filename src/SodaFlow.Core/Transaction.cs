@@ -286,7 +286,7 @@ internal sealed class TransactionInternal
             state: action);
 
     internal static T Apply<T>([InstantHandle] Func<TransactionInternal, bool, T> code) =>
-        Apply(code: static (trans, created, c) => c(arg1: trans, arg2: created), state: code);
+        Apply(code: static (transaction, created, c) => c(arg1: transaction, arg2: created), state: code);
 
     /// <summary>
     ///     Runs the code in a new transaction, with a state for the code, as
@@ -312,7 +312,7 @@ internal sealed class TransactionInternal
         }
 
         return Apply(
-            code: static (trans, _, s) => s.Code(arg1: trans, arg2: s.State),
+            code: static (transaction, _, s) => s.Code(arg1: transaction, arg2: s.State),
             state: (Code: code, State: state));
     }
 
@@ -793,7 +793,7 @@ internal sealed class TransactionInternal
                 {
                     if (LinkActions[j].Undo is { } undo)
                     {
-                        LinkActions[j].Action.Unlink(trans: this, undo: undo);
+                        LinkActions[j].Action.Unlink(transaction: this, undo: undo);
                     }
                 }
 
@@ -905,11 +905,11 @@ internal sealed class TransactionInternal
     /// </summary>
     internal static void PostImpl<TState>(Action<TState> action, TState state, Action<Exception>? onFailure = null) =>
         Apply(
-            code: static (trans, createdNewTransaction, s) =>
+            code: static (transaction, createdNewTransaction, s) =>
             {
                 if (!createdNewTransaction)
                 {
-                    trans.Post(action: _ => s.Action(s.State), onFailure: s.OnFailure);
+                    transaction.Post(action: _ => s.Action(s.State), onFailure: s.OnFailure);
 
                     return UnitInternal.Value;
                 }
@@ -1838,7 +1838,7 @@ internal sealed class TransactionInternal
     // each send from outside a transaction, and this is one.
     internal abstract class SendEntry
     {
-        internal abstract void Run(TransactionInternal trans);
+        internal abstract void Run(TransactionInternal transaction);
     }
 
     // One last action, with the alternative action for a transaction that fails. A readonly
@@ -1858,16 +1858,16 @@ internal sealed class TransactionInternal
 
         // One method for each phase and both types of entry, thus each queue runs an entry in the
         // same manner, whichever type it holds.
-        public void Commit(TransactionInternal trans)
+        public void Commit(TransactionInternal transaction)
         {
             this.commit?.Invoke();
-            this.lastAction?.Commit(trans);
+            this.lastAction?.Commit(transaction);
         }
 
-        public void Discard(TransactionInternal trans)
+        public void Discard(TransactionInternal transaction)
         {
             this.discard?.Invoke();
-            this.lastAction?.Discard(trans);
+            this.lastAction?.Discard(transaction);
         }
     }
 
@@ -1877,10 +1877,10 @@ internal sealed class TransactionInternal
         private readonly Action? action = action;
         private readonly ISampleAction? sampler = sampler;
 
-        public void Run(TransactionInternal trans)
+        public void Run(TransactionInternal transaction)
         {
             this.action?.Invoke();
-            this.sampler?.Sample(trans);
+            this.sampler?.Sample(transaction);
         }
     }
 
@@ -1962,7 +1962,7 @@ internal sealed class TransactionInternal
 
         // A subclass holds the state that the queued work needs, as fields. Thus, a caller on a
         // frequent path does not allocate a closure and a delegate and also the entry.
-        public abstract void Execute(TransactionInternal trans);
+        public abstract void Execute(TransactionInternal transaction);
 
         // A transaction that fails calls this, and not Execute, for each entry that did not run. The
         // cause is the exception that failed the transaction.
@@ -1978,7 +1978,7 @@ internal sealed class TransactionInternal
     {
         private readonly Action<TransactionInternal> action = action;
 
-        public override void Execute(TransactionInternal trans) => this.action(trans);
+        public override void Execute(TransactionInternal transaction) => this.action(transaction);
     }
 
     private sealed class DiscardableActionEntry(Node node, Action<TransactionInternal> action, Action discard)
@@ -1992,7 +1992,7 @@ internal sealed class TransactionInternal
         // captured into a mutable variable.
         private readonly Action discard = discard;
 
-        public override void Execute(TransactionInternal trans) => this.action(trans);
+        public override void Execute(TransactionInternal transaction) => this.action(transaction);
 
         public override void Discard(Exception cause) => this.discard();
     }
@@ -2160,13 +2160,13 @@ internal interface ILinkAction
     ///     The value that <see cref="Unlink" /> needs, or null when no link
     ///     replaced an earlier link.
     /// </returns>
-    object? Link(TransactionInternal trans);
+    object? Link(TransactionInternal transaction);
 
     /// <summary>
     ///     Removes the link that <see cref="Link" /> made. A link action after
     ///     this one threw.
     /// </summary>
-    void Unlink(TransactionInternal trans, object undo);
+    void Unlink(TransactionInternal transaction, object undo);
 
     /// <summary>
     ///     The transaction failed before <see cref="Link" /> ran, or
@@ -2193,10 +2193,10 @@ internal readonly struct LinkEntry(in ILinkAction action, in object? undo)
 internal interface ILastAction
 {
     /// <summary>Applies the state that the transaction gave this object.</summary>
-    void Commit(TransactionInternal trans);
+    void Commit(TransactionInternal transaction);
 
     /// <summary>Forgets the state that the failed transaction gave this object.</summary>
-    void Discard(TransactionInternal trans);
+    void Discard(TransactionInternal transaction);
 }
 
 /// <summary>
@@ -2206,5 +2206,5 @@ internal interface ILastAction
 internal interface ISampleAction
 {
     /// <summary>Reads the value at the end of the transaction.</summary>
-    void Sample(TransactionInternal trans);
+    void Sample(TransactionInternal transaction);
 }

@@ -29,20 +29,20 @@ internal struct CaptureSlot<T>
     private long owner;
 
     /// <summary>Records the value that an input gave in a transaction.</summary>
-    internal void Set(TransactionInternal trans, T value)
+    internal void Set(TransactionInternal transaction, T value)
     {
         this.value = value;
-        this.owner = trans.Id;
+        this.owner = transaction.Id;
     }
 
     /// <summary>
-    ///     Gives the value when <paramref name="trans" /> filled the slot, and
+    ///     Gives the value when <paramref name="transaction" /> filled the slot, and
     ///     clears the slot in each case. Thus, a slot does not hold a second
     ///     reference to the last value of its input for the life of the operation.
     /// </summary>
-    internal MaybeInternal<T> Take(TransactionInternal trans)
+    internal MaybeInternal<T> Take(TransactionInternal transaction)
     {
-        MaybeInternal<T> result = this.Peek(trans);
+        MaybeInternal<T> result = this.Peek(transaction);
         this.Clear();
         return result;
     }
@@ -59,8 +59,8 @@ internal struct CaptureSlot<T>
     ///     inputs with this. It puts them together at the update of each one, and the
     ///     second read in one transaction must see the first value.
     /// </summary>
-    private MaybeInternal<T> Peek(TransactionInternal trans) =>
+    private MaybeInternal<T> Peek(TransactionInternal transaction) =>
         // ReSharper disable once NullableWarningSuppressionIsUsed - Set put a value here when owner is the id of a
         // transaction.
-        this.owner == trans.Id ? MaybeInternal.Some(this.value!) : MaybeInternal<T>.None;
+        this.owner == transaction.Id ? MaybeInternal.Some(this.value!) : MaybeInternal<T>.None;
 }

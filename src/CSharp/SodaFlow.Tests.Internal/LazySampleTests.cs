@@ -117,7 +117,7 @@ public sealed class LazySampleTests
     public async Task ASampleThatForcesItselfThrows()
     {
         LazySample<int>[] box = new LazySample<int>[1];
-        box[0] = new LazySample<int>(trans => box[0].Force(trans));
+        box[0] = new LazySample<int>(transaction => box[0].Force(transaction));
 
         Exception? thrown = await Assert.That(box[0].Force).ThrowsExactly<InvalidOperationException>();
 

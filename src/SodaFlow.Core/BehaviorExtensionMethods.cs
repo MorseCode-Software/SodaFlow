@@ -9,28 +9,34 @@ internal static partial class BehaviorExtensionMethodsInternal
     internal static Behavior<T> SwitchBImpl<T, T2>(this Behavior<T2> bba)
         where T2 : Behavior<T> =>
         TransactionInternal.Apply(
-            code: static (trans, _, bba) =>
+            code: static (transaction, _, bba) =>
                 new Behavior<T>(
-                    trans: trans,
-                    derivation: BehaviorSwitch<T, T2>.Create(trans: trans, outer: bba, select: static ba => ba)),
+                    transaction: transaction,
+                    derivation: BehaviorSwitch<T, T2>.Create(
+                        transaction: transaction,
+                        outer: bba,
+                        select: static ba => ba)),
             state: bba);
 
     internal static Cell<T> SwitchCImpl<T, T2>(this Behavior<T2> bca)
         where T2 : Cell<T> =>
         TransactionInternal.Apply(
-            code: static (trans, _, bca) =>
+            code: static (transaction, _, bca) =>
                 new Cell<T>(
-                    trans: trans,
-                    derivation: BehaviorSwitch<T, T2>.Create(trans: trans, outer: bca, select: static c => c)),
+                    transaction: transaction,
+                    derivation: BehaviorSwitch<T, T2>.Create(
+                        transaction: transaction,
+                        outer: bca,
+                        select: static c => c)),
             state: bca);
 
     internal static Stream<T> SwitchSImpl<T, T2>(this Behavior<T2> bsa)
         where T2 : Stream<T> =>
         TransactionInternal.Apply(
-            code: static (trans1, _, state) => SwitchS<T, T2>(trans1: trans1, bsa: state),
+            code: static (transaction1, _, state) => SwitchS<T, T2>(transaction1: transaction1, bsa: state),
             state: bsa);
 
-    private static Stream<T> SwitchS<T, T2>(TransactionInternal trans1, Behavior<T2> bsa)
+    private static Stream<T> SwitchS<T, T2>(TransactionInternal transaction1, Behavior<T2> bsa)
         where T2 : Stream<T>
     {
         SwitchKeepListenersAlive keepListenersAlive = new(bsa.KeepListenersAlive);
@@ -42,7 +48,7 @@ internal static partial class BehaviorExtensionMethodsInternal
 
         // The first selection queues on the shared rank-zero node, and the outer link gets a new
         // node. The output node, which SwitchB links its outer behavior to, is not one of them.
-        // The action links the output in trans2.Last, after each prioritized action of the
+        // The action links the output in transaction.LastLink, after each prioritized action of the
         // transaction. Thus, the outer update needs no rank below the output, and the first
         // selection samples the outer behavior out of the rank order too. A link from the outer
         // behavior to the output node puts the output in the rank graph of its own selector. A
@@ -55,10 +61,15 @@ internal static partial class BehaviorExtensionMethodsInternal
         // The switch then selects in the transaction that the failure opens. A selection that runs
         // and throws fails the transaction itself, and the switch does not select again. See
         // SwitchSAction.FirstSelection.
-        trans1.Prioritized(new SwitchSAction<T, T2>.FirstSelection(action));
+        transaction1.Prioritized(new SwitchSAction<T, T2>.FirstSelection(action));
 
         IListenerInternal l1 =
-            bsa.Updates().Listen(target: new Node<T>(), trans: trans1, action: action, suppressEarlierFirings: false);
+            bsa.Updates()
+                .Listen(
+                    target: new Node<T>(),
+                    transaction: transaction1,
+                    action: action,
+                    suppressEarlierFirings: false);
 
         return @out.UnsafeAttachListener(l1).UnsafeAttachListener(action.Current);
     }
@@ -83,9 +94,9 @@ internal static partial class BehaviorExtensionMethodsInternal
         Func<TItem, Stream<TEvent>> selector)
         where TList : IReadOnlyList<TItem> =>
         TransactionInternal.Apply(
-            code: static (trans, _, state) =>
+            code: static (transaction, _, state) =>
                 MergedItemStreams<TList, TItem, TEvent, TEvent>.Create(
-                    trans: trans,
+                    transaction: transaction,
                     items: state.Items,
                     selector: state.Selector,
                     gate: static @out => new FirstFiringGate<TEvent>(@out)),
@@ -97,9 +108,9 @@ internal static partial class BehaviorExtensionMethodsInternal
         Func<TItem, Stream<TEvent>> selector)
         where TList : IReadOnlyCollection<TItem> =>
         TransactionInternal.Apply(
-            code: static (trans, _, state) =>
+            code: static (transaction, _, state) =>
                 MergedItemStreams<TList, TItem, TEvent, IReadOnlyCollection<TEvent>>.Create(
-                    trans: trans,
+                    transaction: transaction,
                     items: state.Items,
                     selector: state.Selector,
                     gate: static @out => new AllFiringsGate<TEvent>(@out)),
@@ -156,9 +167,9 @@ internal static partial class BehaviorExtensionMethodsInternal
         // The link into the output stays in the last phase, because it can increase the rank of the
         // output and of each node after it. A node that ran some of its entries must not change
         // rank: the change loses the sequence of the entries that stay.
-        public override void Fire(TransactionInternal trans, T2 value)
+        public override void Fire(TransactionInternal transaction, T2 value)
         {
-            (value.Node as DemandStreamNode<T>)?.Pin(trans);
+            (value.Node as DemandStreamNode<T>)?.Pin(transaction);
 
             // The updates of the outer behavior fire one time in a transaction, thus a second firing
             // does not occur now. If it occurs, the last stream replaces the pending stream, as the
@@ -172,18 +183,18 @@ internal static partial class BehaviorExtensionMethodsInternal
             }
 
             this.pending = value;
-            trans.LastLink(this);
+            transaction.LastLink(this);
         }
 
         // The switch selects from the value of the outer behavior immediately, and not at rank zero
         // as the first selection does. A transaction that fails discards a queued step, but it keeps
         // the listener that linked the switch again. The firings of the inner stream in this
         // transaction come in a queued replay, thus no value goes to the output two times.
-        void IDemandOwner.Relinking(TransactionInternal trans) =>
-            this.Select(trans: trans, sa: this.outer.SampleNoTransaction(), suppressEarlierFirings: false);
+        void IDemandOwner.Relinking(TransactionInternal transaction) =>
+            this.Select(transaction: transaction, sa: this.outer.SampleNoTransaction(), suppressEarlierFirings: false);
 
         // A stream holds no value, thus nothing goes stale.
-        void IDemandOwner.Unlinked(TransactionInternal trans)
+        void IDemandOwner.Unlinked(TransactionInternal transaction)
         {
         }
 
@@ -196,7 +207,7 @@ internal static partial class BehaviorExtensionMethodsInternal
         // the same two checks. Where the outer behavior reads a loop that the failed body did not
         // define, the outer behavior has no value. The switch then stays with no selection. See
         // SwitchFailure.SampleOuter.
-        void IAfterFailure.AfterFailure(TransactionInternal trans)
+        void IAfterFailure.AfterFailure(TransactionInternal transaction)
         {
             if (this.Current.HasListener || this.@out.Node is DemandStreamNode<T> { IsUnlinked: true })
             {
@@ -205,20 +216,20 @@ internal static partial class BehaviorExtensionMethodsInternal
 
             if (SwitchFailure.SampleOuter(this.outer).TryGetValue(out T2 sa))
             {
-                this.Select(trans: trans, sa: sa, suppressEarlierFirings: false);
+                this.Select(transaction: transaction, sa: sa, suppressEarlierFirings: false);
             }
         }
 
         // Each set stops the previous listener, which the mutable listener holds. The keep-alive
         // set moves its listeners to the root of the new stream at the same time.
-        private void Select(TransactionInternal trans, Stream<T> sa, bool suppressEarlierFirings)
+        private void Select(TransactionInternal transaction, Stream<T> sa, bool suppressEarlierFirings)
         {
             this.selectedStream = sa;
 
             this.Current.SetListener(
                 sa.Listen(
                     target: this.@out.Node,
-                    trans: trans,
+                    transaction: transaction,
                     action: new SendInto<T>(this.@out),
                     suppressEarlierFirings: suppressEarlierFirings));
 
@@ -234,9 +245,9 @@ internal static partial class BehaviorExtensionMethodsInternal
         {
             private readonly SwitchSAction<T, T2> owner = owner;
 
-            public override void Execute(TransactionInternal trans) =>
+            public override void Execute(TransactionInternal transaction) =>
                 this.owner.Select(
-                    trans: trans,
+                    transaction: transaction,
                     sa: this.owner.outer.SampleNoTransaction(),
                     suppressEarlierFirings: false);
 
@@ -255,7 +266,7 @@ internal static partial class BehaviorExtensionMethodsInternal
         // after the unlink links an inner stream to a switch with no listener, and nothing unlinks
         // it after that. Thus, the selection stops there, and the next link of the switch selects
         // from the outer behavior.
-        object? ILinkAction.Link(TransactionInternal trans)
+        object? ILinkAction.Link(TransactionInternal transaction)
         {
             // ReSharper disable once NullableWarningSuppressionIsUsed - Fire sets it before it queues this.
             Stream<T> selected = this.pending!;
@@ -267,7 +278,7 @@ internal static partial class BehaviorExtensionMethodsInternal
 
                 // A throw here leaves the stream pending. The transaction then discards this action,
                 // and the discard removes the pin.
-                this.Select(trans: trans, sa: selected, suppressEarlierFirings: true);
+                this.Select(transaction: transaction, sa: selected, suppressEarlierFirings: true);
             }
 
             this.pending = null;
@@ -278,8 +289,8 @@ internal static partial class BehaviorExtensionMethodsInternal
 
         // A later link of the transaction threw. The switch links its previous stream again, as the
         // outer behavior keeps its previous value.
-        void ILinkAction.Unlink(TransactionInternal trans, object undo) =>
-            this.Select(trans: trans, sa: (Stream<T>)undo, suppressEarlierFirings: true);
+        void ILinkAction.Unlink(TransactionInternal transaction, object undo) =>
+            this.Select(transaction: transaction, sa: (Stream<T>)undo, suppressEarlierFirings: true);
 
         // A transaction that fails discards the update of the outer behavior. Thus, the switch
         // keeps its stream, and the new stream loses its pin.
@@ -328,8 +339,8 @@ internal static partial class BehaviorExtensionMethodsInternal
         Func<IReadOnlyList<T>, TResult> f)
         where T2 : Behavior<T> =>
         TransactionInternal.Apply(
-            code: static (trans1, _, state) =>
-                LiftBehaviors(trans1: trans1, inputs: state.Inputs, f: state.F).Hold(trans1),
+            code: static (transaction1, _, state) =>
+                LiftBehaviors(transaction1: transaction1, inputs: state.Inputs, f: state.F).Hold(transaction1),
             state: (Inputs: inputs, F: f));
 
     // The lift of a list is a derivation, as the lift of a fixed number of inputs is.
@@ -337,14 +348,14 @@ internal static partial class BehaviorExtensionMethodsInternal
     // lift was a stream, and a hold kept its value. A hold cannot unlink, because its value then
     // becomes stale.
     internal static LiftOutput<TResult> LiftBehaviors<T, T2, TResult>(
-        TransactionInternal trans1,
+        TransactionInternal transaction1,
         T2[] inputs,
         Func<IReadOnlyList<T>, TResult> f)
         where T2 : Behavior<T>
     {
         IKeepListenersAlive[] roots = [.. inputs.Select(static behavior => behavior.KeepListenersAlive)];
         ListLift<T, T2, TResult> lift = new(keepListenersAlive: KeepListenersAliveInternal.Combine(roots), inputs: inputs, f: f);
-        lift.Link(trans1);
+        lift.Link(transaction1);
 
         return lift;
     }
@@ -369,7 +380,7 @@ internal static partial class BehaviorExtensionMethodsInternal
         private readonly T2[] inputs = inputs;
         private readonly CaptureSlot<T>[] slots = new CaptureSlot<T>[inputs.Length];
 
-        internal void Link(TransactionInternal trans)
+        internal void Link(TransactionInternal transaction)
         {
             for (int i = 0; i < this.inputs.Length; i++)
             {
@@ -379,14 +390,18 @@ internal static partial class BehaviorExtensionMethodsInternal
                 this.Attach(
                     this.inputs[i]
                         .Updates()
-                        .Listen(target: this.Node, trans: trans, action: action, suppressEarlierFirings: false));
+                        .Listen(
+                            target: this.Node,
+                            transaction: transaction,
+                            action: action,
+                            suppressEarlierFirings: false));
             }
         }
 
-        internal void Capture(TransactionInternal trans, int index, T value)
+        internal void Capture(TransactionInternal transaction, int index, T value)
         {
-            this.slots[index].Set(trans: trans, value: value);
-            this.Arrived(trans);
+            this.slots[index].Set(transaction: transaction, value: value);
+            this.Arrived(transaction);
         }
 
         private protected override int InputCount => this.inputs.Length;
@@ -426,13 +441,14 @@ internal static partial class BehaviorExtensionMethodsInternal
             }
         }
 
-        private protected override TResult Recombine(TransactionInternal trans)
+        private protected override TResult Recombine(TransactionInternal transaction)
         {
             T[] values = new T[this.inputs.Length];
 
             for (int i = 0; i < this.inputs.Length; i++)
             {
-                values[i] = Behavior<T>.Take(pending: ref this.slots[i], input: this.inputs[i], trans: trans);
+                values[i] =
+                    Behavior<T>.Take(pending: ref this.slots[i], input: this.inputs[i], transaction: transaction);
             }
 
             return this.f(values);
@@ -455,11 +471,12 @@ internal static partial class BehaviorExtensionMethodsInternal
         private readonly int index = index;
         private readonly ListLift<T, T2, TResult> lift = lift;
 
-        void IDemandOwner.Relinking(TransactionInternal trans) => ((IDemandOwner)this.lift).Relinking(trans);
+        void IDemandOwner.Relinking(TransactionInternal transaction) =>
+            ((IDemandOwner)this.lift).Relinking(transaction);
 
-        void IDemandOwner.Unlinked(TransactionInternal trans) => ((IDemandOwner)this.lift).Unlinked(trans);
+        void IDemandOwner.Unlinked(TransactionInternal transaction) => ((IDemandOwner)this.lift).Unlinked(transaction);
 
-        public override void Fire(TransactionInternal trans, T value) =>
-            this.lift.Capture(trans: trans, index: this.index, value: value);
+        public override void Fire(TransactionInternal transaction, T value) =>
+            this.lift.Capture(transaction: transaction, index: this.index, value: value);
     }
 }

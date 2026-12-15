@@ -21,9 +21,9 @@ public sealed class ApplyInNewTransactionTests
         bool givenIsCurrent = false;
 
         int result = TransactionInternal.ApplyInNewTransaction(
-            code: (trans, state) =>
+            code: (transaction, state) =>
             {
-                givenIsCurrent = ReferenceEquals(objA: trans, objB: TransactionInternal.GetCurrentTransaction());
+                givenIsCurrent = ReferenceEquals(objA: transaction, objB: TransactionInternal.GetCurrentTransaction());
 
                 return state + 1;
             },

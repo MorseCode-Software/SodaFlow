@@ -14,7 +14,8 @@ internal static class LazySampleInternal
         Func<T1, T2, TResult> f) =>
         f == null
             ? throw new ArgumentNullException(nameof(f))
-            : new LazySample<TResult>(trans => f(arg1: sample1.Force(trans), arg2: sample2.Force(trans)));
+            : new LazySample<TResult>(transaction =>
+                f(arg1: sample1.Force(transaction), arg2: sample2.Force(transaction)));
 
     internal static LazySample<TResult> LiftImpl<T1, T2, T3, TResult>(
         LazySample<T1> sample1,
@@ -23,11 +24,11 @@ internal static class LazySampleInternal
         Func<T1, T2, T3, TResult> f) =>
         f == null
             ? throw new ArgumentNullException(nameof(f))
-            : new LazySample<TResult>(trans =>
+            : new LazySample<TResult>(transaction =>
                 f(
-                    arg1: sample1.Force(trans),
-                    arg2: sample2.Force(trans),
-                    arg3: sample3.Force(trans)));
+                    arg1: sample1.Force(transaction),
+                    arg2: sample2.Force(transaction),
+                    arg3: sample3.Force(transaction)));
 
     internal static LazySample<TResult> LiftImpl<T1, T2, T3, T4, TResult>(
         LazySample<T1> sample1,
@@ -37,12 +38,12 @@ internal static class LazySampleInternal
         Func<T1, T2, T3, T4, TResult> f) =>
         f == null
             ? throw new ArgumentNullException(nameof(f))
-            : new LazySample<TResult>(trans =>
+            : new LazySample<TResult>(transaction =>
                 f(
-                    arg1: sample1.Force(trans),
-                    arg2: sample2.Force(trans),
-                    arg3: sample3.Force(trans),
-                    arg4: sample4.Force(trans)));
+                    arg1: sample1.Force(transaction),
+                    arg2: sample2.Force(transaction),
+                    arg3: sample3.Force(transaction),
+                    arg4: sample4.Force(transaction)));
 
     internal static LazySample<TResult> LiftImpl<T1, T2, T3, T4, T5, TResult>(
         LazySample<T1> sample1,
@@ -53,13 +54,13 @@ internal static class LazySampleInternal
         Func<T1, T2, T3, T4, T5, TResult> f) =>
         f == null
             ? throw new ArgumentNullException(nameof(f))
-            : new LazySample<TResult>(trans =>
+            : new LazySample<TResult>(transaction =>
                 f(
-                    arg1: sample1.Force(trans),
-                    arg2: sample2.Force(trans),
-                    arg3: sample3.Force(trans),
-                    arg4: sample4.Force(trans),
-                    arg5: sample5.Force(trans)));
+                    arg1: sample1.Force(transaction),
+                    arg2: sample2.Force(transaction),
+                    arg3: sample3.Force(transaction),
+                    arg4: sample4.Force(transaction),
+                    arg5: sample5.Force(transaction)));
 
     internal static LazySample<TResult> LiftImpl<T1, T2, T3, T4, T5, T6, TResult>(
         LazySample<T1> sample1,
@@ -71,14 +72,14 @@ internal static class LazySampleInternal
         Func<T1, T2, T3, T4, T5, T6, TResult> f) =>
         f == null
             ? throw new ArgumentNullException(nameof(f))
-            : new LazySample<TResult>(trans =>
+            : new LazySample<TResult>(transaction =>
                 f(
-                    arg1: sample1.Force(trans),
-                    arg2: sample2.Force(trans),
-                    arg3: sample3.Force(trans),
-                    arg4: sample4.Force(trans),
-                    arg5: sample5.Force(trans),
-                    arg6: sample6.Force(trans)));
+                    arg1: sample1.Force(transaction),
+                    arg2: sample2.Force(transaction),
+                    arg3: sample3.Force(transaction),
+                    arg4: sample4.Force(transaction),
+                    arg5: sample5.Force(transaction),
+                    arg6: sample6.Force(transaction)));
 
     internal static LazySample<TResult> LiftImpl<T1, T2, T3, T4, T5, T6, T7, TResult>(
         LazySample<T1> sample1,
@@ -91,15 +92,15 @@ internal static class LazySampleInternal
         Func<T1, T2, T3, T4, T5, T6, T7, TResult> f) =>
         f == null
             ? throw new ArgumentNullException(nameof(f))
-            : new LazySample<TResult>(trans =>
+            : new LazySample<TResult>(transaction =>
                 f(
-                    arg1: sample1.Force(trans),
-                    arg2: sample2.Force(trans),
-                    arg3: sample3.Force(trans),
-                    arg4: sample4.Force(trans),
-                    arg5: sample5.Force(trans),
-                    arg6: sample6.Force(trans),
-                    arg7: sample7.Force(trans)));
+                    arg1: sample1.Force(transaction),
+                    arg2: sample2.Force(transaction),
+                    arg3: sample3.Force(transaction),
+                    arg4: sample4.Force(transaction),
+                    arg5: sample5.Force(transaction),
+                    arg6: sample6.Force(transaction),
+                    arg7: sample7.Force(transaction)));
 
     internal static LazySample<TResult> LiftImpl<T1, T2, T3, T4, T5, T6, T7, T8, TResult>(
         LazySample<T1> sample1,
@@ -113,16 +114,16 @@ internal static class LazySampleInternal
         Func<T1, T2, T3, T4, T5, T6, T7, T8, TResult> f) =>
         f == null
             ? throw new ArgumentNullException(nameof(f))
-            : new LazySample<TResult>(trans =>
+            : new LazySample<TResult>(transaction =>
                 f(
-                    arg1: sample1.Force(trans),
-                    arg2: sample2.Force(trans),
-                    arg3: sample3.Force(trans),
-                    arg4: sample4.Force(trans),
-                    arg5: sample5.Force(trans),
-                    arg6: sample6.Force(trans),
-                    arg7: sample7.Force(trans),
-                    arg8: sample8.Force(trans)));
+                    arg1: sample1.Force(transaction),
+                    arg2: sample2.Force(transaction),
+                    arg3: sample3.Force(transaction),
+                    arg4: sample4.Force(transaction),
+                    arg5: sample5.Force(transaction),
+                    arg6: sample6.Force(transaction),
+                    arg7: sample7.Force(transaction),
+                    arg8: sample8.Force(transaction)));
 }
 
 /// <summary>
@@ -177,7 +178,7 @@ public sealed class LazySample<T> : ILastAction, ISampleAction
     ///     this thread.
     /// </summary>
     internal T Force() =>
-        TransactionInternal.Apply(code: static (trans, _, sample) => sample.Force(trans), state: this);
+        TransactionInternal.Apply(code: static (transaction, _, sample) => sample.Force(transaction), state: this);
 
     /// <summary>
     ///     Gives the value. Only SodaFlow calls this, in a transaction, which is what
@@ -192,7 +193,7 @@ public sealed class LazySample<T> : ILastAction, ISampleAction
     ///     forgets the value and computes it again at the next call.
     /// </remarks>
     /// <exception cref="InvalidOperationException">The sample forces itself.</exception>
-    internal T Force(TransactionInternal trans)
+    internal T Force(TransactionInternal transaction)
     {
         if (this.resolved)
         {
@@ -208,9 +209,9 @@ public sealed class LazySample<T> : ILastAction, ISampleAction
 
         try
         {
-            T computed = this.Read(trans);
+            T computed = this.Read(transaction);
 
-            this.Capture(trans: trans, captured: computed);
+            this.Capture(transaction: transaction, captured: computed);
 
             return computed;
         }
@@ -226,12 +227,12 @@ public sealed class LazySample<T> : ILastAction, ISampleAction
     ///     behavior through this, and <see cref="Force(TransactionInternal)" /> keeps
     ///     what it computed.
     /// </summary>
-    internal void Capture(TransactionInternal trans, T captured)
+    internal void Capture(TransactionInternal transaction, T captured)
     {
         this.value = captured;
         this.resolved = true;
 
-        trans.Last(this);
+        transaction.Last(this);
     }
 
     /// <inheritdoc />
@@ -239,33 +240,33 @@ public sealed class LazySample<T> : ILastAction, ISampleAction
     // of the behavior at the end of that transaction. The function of a mapped source runs here,
     // and a transaction must not change the internal parts of SodaFlow from it. Thus, a send
     // from the function throws, as it did when the function ran in a force.
-    void ISampleAction.Sample(TransactionInternal trans)
+    void ISampleAction.Sample(TransactionInternal transaction)
     {
-        trans.InCallback++;
+        transaction.InCallback++;
 
         try
         {
-            this.Capture(trans: trans, captured: this.Read(trans));
+            this.Capture(transaction: transaction, captured: this.Read(transaction));
         }
         finally
         {
-            trans.InCallback--;
+            transaction.InCallback--;
         }
     }
 
-    private T Read(TransactionInternal trans) =>
+    private T Read(TransactionInternal transaction) =>
         // ReSharper disable once NullableWarningSuppressionIsUsed - The constructor that sets no source sets compute.
-        this.source != null ? this.source.Read() : this.compute!(trans);
+        this.source != null ? this.source.Read() : this.compute!(transaction);
 
     /// <inheritdoc />
     // The value stays. A commit changes nothing, and the entry exists for the discard.
-    void ILastAction.Commit(TransactionInternal trans)
+    void ILastAction.Commit(TransactionInternal transaction)
     {
     }
 
     /// <inheritdoc />
     // The transaction that gave the value failed, thus the next Force reads the committed state.
-    void ILastAction.Discard(TransactionInternal trans)
+    void ILastAction.Discard(TransactionInternal transaction)
     {
         // ReSharper disable once NullableWarningSuppressionIsUsed - Read only while resolved is true, which the next line clears.
         this.value = default!;
@@ -275,7 +276,7 @@ public sealed class LazySample<T> : ILastAction, ISampleAction
     internal LazySample<TResult> MapImpl<TResult>(Func<T, TResult> f) =>
         f == null
             ? throw new ArgumentNullException(nameof(f))
-            : new LazySample<TResult>(trans => f(this.Force(trans)));
+            : new LazySample<TResult>(transaction => f(this.Force(transaction)));
 }
 
 /// <summary>

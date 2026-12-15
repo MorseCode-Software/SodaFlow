@@ -35,8 +35,11 @@ internal static class CellExtensionMethodsInternal
     private static Cell<TResult> LiftCellsImpl<T, T2, TResult>(T2[] inputs, Func<IReadOnlyList<T>, TResult> f)
         where T2 : Cell<T> =>
         TransactionInternal.Apply(
-            code: static (trans1, _, state) =>
-                BehaviorExtensionMethodsInternal.LiftBehaviors(trans1: trans1, inputs: state.Inputs, f: state.F)
-                    .HoldCell(trans1),
+            code: static (transaction1, _, state) =>
+                BehaviorExtensionMethodsInternal.LiftBehaviors(
+                        transaction1: transaction1,
+                        inputs: state.Inputs,
+                        f: state.F)
+                    .HoldCell(transaction1),
             state: (Inputs: inputs, F: f));
 }

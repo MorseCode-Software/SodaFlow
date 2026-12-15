@@ -70,24 +70,31 @@ internal abstract class KeyedRouter<TKey, TChange> : StreamAction<TChange>
     /// <summary>The transaction of the last change, or zero. No transaction has the id zero.</summary>
     private long routedTransactionId;
 
-    private protected KeyedRouter(TransactionInternal trans, Stream<TChange> source, IEqualityComparer<TKey> comparer)
+    private protected KeyedRouter(
+        TransactionInternal transaction,
+        Stream<TChange> source,
+        IEqualityComparer<TKey> comparer)
     {
         this.source = source;
         this.buckets = new Dictionary<TKey, object>(comparer);
         this.anchor = new Stream<TChange>(source.KeepListenersAlive);
 
         this.anchor.UnsafeAttachListener(
-            source.Listen(target: this.anchor.Node, trans: trans, action: this, suppressEarlierFirings: false));
+            source.Listen(
+                target: this.anchor.Node,
+                transaction: transaction,
+                action: this,
+                suppressEarlierFirings: false));
     }
 
     /// <summary>The number of keys that have a bucket. Tests read it.</summary>
     internal int KeyCount => this.buckets.Count;
 
-    public override void Fire(TransactionInternal trans, TChange value)
+    public override void Fire(TransactionInternal transaction, TChange value)
     {
-        if (trans.Id != this.routedTransactionId)
+        if (transaction.Id != this.routedTransactionId)
         {
-            this.routedTransactionId = trans.Id;
+            this.routedTransactionId = transaction.Id;
             this.routedFirings = 0;
         }
 
@@ -102,7 +109,7 @@ internal abstract class KeyedRouter<TKey, TChange> : StreamAction<TChange>
 
         if (this.NamedKeyCount(value) <= this.buckets.Count)
         {
-            this.RouteNamedKeys(trans: trans, change: value);
+            this.RouteNamedKeys(transaction: transaction, change: value);
         }
         else
         {
@@ -110,7 +117,7 @@ internal abstract class KeyedRouter<TKey, TChange> : StreamAction<TChange>
             // projection of each stream then tests its own key, as the filter did.
             foreach (KeyValuePair<TKey, object> pair in this.buckets)
             {
-                this.RouteEntry(trans: trans, change: value, key: pair.Key, entry: pair.Value);
+                this.RouteEntry(transaction: transaction, change: value, key: pair.Key, entry: pair.Value);
             }
         }
 
@@ -134,7 +141,7 @@ internal abstract class KeyedRouter<TKey, TChange> : StreamAction<TChange>
     ///     gets that change again, as a filter on the change stream did.
     /// </remarks>
     internal Stream<TProjected> StreamFor<TProjected>(
-        TransactionInternal trans,
+        TransactionInternal transaction,
         TKey key,
         Func<TChange, MaybeInternal<TProjected>> project)
     {
@@ -142,15 +149,19 @@ internal abstract class KeyedRouter<TKey, TChange> : StreamAction<TChange>
         PerKey<TProjected> perKey = new(router: this, @out: @out, project: project);
 
         @out.UnsafeAttachListener(
-            this.anchor.Listen(target: @out.Node, trans: trans, action: perKey, suppressEarlierFirings: true));
+            this.anchor.Listen(
+                target: @out.Node,
+                transaction: transaction,
+                action: perKey,
+                suppressEarlierFirings: true));
 
         // The link on the anchor holds the action weakly. The router uses that reference, and does not
         // make a second one, because each weak reference is a handle that each collection examines.
         this.Register(key: key, route: ((Node<TChange>.Target)perKey.GetListenerWithWeakReference()).Action);
 
-        if (this.routedTransactionId == trans.Id)
+        if (this.routedTransactionId == transaction.Id)
         {
-            this.source.ReplayEarlierFirings(trans: trans, target: @out.Node, action: perKey, count: this.routedFirings);
+            this.source.ReplayEarlierFirings(transaction: transaction, target: @out.Node, action: perKey, count: this.routedFirings);
         }
 
         return @out;
@@ -160,13 +171,13 @@ internal abstract class KeyedRouter<TKey, TChange> : StreamAction<TChange>
     private protected abstract int NamedKeyCount(TChange change);
 
     /// <summary>Calls <see cref="RouteKey" /> for each key that the change names. A key can occur two or more times.</summary>
-    private protected abstract void RouteNamedKeys(TransactionInternal trans, TChange change);
+    private protected abstract void RouteNamedKeys(TransactionInternal transaction, TChange change);
 
-    private protected void RouteKey(TransactionInternal trans, TChange change, TKey key)
+    private protected void RouteKey(TransactionInternal transaction, TChange change, TKey key)
     {
         if (this.buckets.TryGetValue(key: key, value: out object? entry))
         {
-            this.RouteEntry(trans: trans, change: change, key: key, entry: entry);
+            this.RouteEntry(transaction: transaction, change: change, key: key, entry: entry);
         }
     }
 
@@ -193,11 +204,11 @@ internal abstract class KeyedRouter<TKey, TChange> : StreamAction<TChange>
         this.buckets[key] = first.TryGetTarget(out _) ? new Bucket(first: first, second: route) : route;
     }
 
-    private void RouteEntry(TransactionInternal trans, TChange change, TKey key, object entry)
+    private void RouteEntry(TransactionInternal transaction, TChange change, TKey key, object entry)
     {
         if (entry is Bucket bucket)
         {
-            this.RouteBucket(trans: trans, change: change, key: key, bucket: bucket);
+            this.RouteBucket(transaction: transaction, change: change, key: key, bucket: bucket);
 
             return;
         }
@@ -217,10 +228,10 @@ internal abstract class KeyedRouter<TKey, TChange> : StreamAction<TChange>
         }
 
         route.Generation = this.generation;
-        route.RouteChange(trans: trans, change: change);
+        route.RouteChange(transaction: transaction, change: change);
     }
 
-    private void RouteBucket(TransactionInternal trans, TChange change, TKey key, Bucket bucket)
+    private void RouteBucket(TransactionInternal transaction, TChange change, TKey key, Bucket bucket)
     {
         if (bucket.Generation == this.generation)
         {
@@ -235,7 +246,7 @@ internal abstract class KeyedRouter<TKey, TChange> : StreamAction<TChange>
         {
             if (routes[index].TryGetTarget(out object? route))
             {
-                ((Route)route).RouteChange(trans: trans, change: change);
+                ((Route)route).RouteChange(transaction: transaction, change: change);
             }
             else
             {
@@ -312,7 +323,7 @@ internal abstract class KeyedRouter<TKey, TChange> : StreamAction<TChange>
         /// </summary>
         internal long Generation = -1;
 
-        internal abstract void RouteChange(TransactionInternal trans, TChange change);
+        internal abstract void RouteChange(TransactionInternal transaction, TChange change);
     }
 
     /// <summary>The action of one per-key stream.</summary>
@@ -332,27 +343,30 @@ internal abstract class KeyedRouter<TKey, TChange> : StreamAction<TChange>
         // ReSharper disable once UnusedMember.Local - The field is a strong reference and nothing reads it.
         private readonly KeyedRouter<TKey, TChange> router = router;
 
-        internal override void RouteChange(TransactionInternal trans, TChange change)
+        internal override void RouteChange(TransactionInternal transaction, TChange change)
         {
             if (this.project(change).TryGetValue(out TProjected value))
             {
-                this.@out.Send(trans: trans, a: value);
+                this.@out.Send(transaction: transaction, a: value);
             }
         }
 
         // The anchor never fires. A replay of the changes of the current transaction comes here.
-        public override void Fire(TransactionInternal trans, TChange value) =>
-            this.RouteChange(trans: trans, change: value);
+        public override void Fire(TransactionInternal transaction, TChange value) =>
+            this.RouteChange(transaction: transaction, change: value);
     }
 }
 
 /// <summary>The router of the per-key streams of a root collection.</summary>
 // ReSharper disable once InheritdocConsiderUsage - The summary says what the router does, which the base action does not.
 internal sealed class ItemChangeRouter<TKey, TIdentity, TState>(
-    in TransactionInternal trans,
+    in TransactionInternal transaction,
     in Stream<ItemChange<TKey, TIdentity, TState>> source,
     in IEqualityComparer<TKey> comparer)
-    : KeyedRouter<TKey, ItemChange<TKey, TIdentity, TState>>(trans: trans, source: source, comparer: comparer)
+    : KeyedRouter<TKey, ItemChange<TKey, TIdentity, TState>>(
+        transaction: transaction,
+        source: source,
+        comparer: comparer)
     where TKey : notnull
     where TIdentity : notnull
 {
@@ -360,21 +374,21 @@ internal sealed class ItemChangeRouter<TKey, TIdentity, TState>(
     private protected override int NamedKeyCount(ItemChange<TKey, TIdentity, TState> change) =>
         change.NewStates.Count + change.Removed.Count + change.Added.Count;
 
-    private protected override void RouteNamedKeys(TransactionInternal trans, ItemChange<TKey, TIdentity, TState> change)
+    private protected override void RouteNamedKeys(TransactionInternal transaction, ItemChange<TKey, TIdentity, TState> change)
     {
         foreach (KeyValuePair<TKey, TState> pair in change.NewStates)
         {
-            this.RouteKey(trans: trans, change: change, key: pair.Key);
+            this.RouteKey(transaction: transaction, change: change, key: pair.Key);
         }
 
         foreach (TKey key in change.Removed)
         {
-            this.RouteKey(trans: trans, change: change, key: key);
+            this.RouteKey(transaction: transaction, change: change, key: key);
         }
 
         foreach (TKey key in change.Added)
         {
-            this.RouteKey(trans: trans, change: change, key: key);
+            this.RouteKey(transaction: transaction, change: change, key: key);
         }
     }
 }
@@ -382,10 +396,13 @@ internal sealed class ItemChangeRouter<TKey, TIdentity, TState>(
 /// <summary>The router of the per-key streams of a view stage.</summary>
 // ReSharper disable once InheritdocConsiderUsage - The summary says what the router does, which the base action does not.
 internal sealed class ViewChangeRouter<TKey, TIdentity, TState>(
-    in TransactionInternal trans,
+    in TransactionInternal transaction,
     in Stream<CollectionViewChange<TKey, TIdentity, TState>> source,
     in IEqualityComparer<TKey> comparer)
-    : KeyedRouter<TKey, CollectionViewChange<TKey, TIdentity, TState>>(trans: trans, source: source, comparer: comparer)
+    : KeyedRouter<TKey, CollectionViewChange<TKey, TIdentity, TState>>(
+        transaction: transaction,
+        source: source,
+        comparer: comparer)
     where TKey : notnull
     where TIdentity : notnull
 {
@@ -395,7 +412,7 @@ internal sealed class ViewChangeRouter<TKey, TIdentity, TState>(
         change.IsReset ? int.MaxValue : change.Operations.Count;
 
     private protected override void RouteNamedKeys(
-        TransactionInternal trans,
+        TransactionInternal transaction,
         CollectionViewChange<TKey, TIdentity, TState> change)
     {
         IReadOnlyList<ViewOperation<TKey>> operations = change.Operations;
@@ -403,7 +420,7 @@ internal sealed class ViewChangeRouter<TKey, TIdentity, TState>(
         // ReSharper disable once ForCanBeConvertedToForeach - An index does not box an enumerator of the interface.
         for (int index = 0; index < operations.Count; index++)
         {
-            this.RouteKey(trans: trans, change: change, key: operations[index].Key);
+            this.RouteKey(transaction: transaction, change: change, key: operations[index].Key);
         }
     }
 }

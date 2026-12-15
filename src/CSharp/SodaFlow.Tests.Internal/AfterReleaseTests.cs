@@ -81,9 +81,9 @@ public sealed class AfterReleaseTests
         List<string> order = [];
         bool lockWasFree = false;
 
-        TransactionInternal.Apply((trans, _) =>
+        TransactionInternal.Apply((transaction, _) =>
         {
-            trans.Split(
+            transaction.Split(
                 index: 0,
                 action: _ =>
                 {
@@ -167,9 +167,9 @@ public sealed class AfterReleaseTests
         bool lockWasFree = false;
 
         await Assert.That(() =>
-                TransactionInternal.Apply((trans, _) =>
+                TransactionInternal.Apply((transaction, _) =>
                 {
-                    trans.Split(
+                    transaction.Split(
                         index: 0,
                         action: _ =>
                         {
@@ -184,7 +184,7 @@ public sealed class AfterReleaseTests
                             throw new InvalidOperationException("split");
                         });
 
-                    trans.Split(index: 1, action: _ => order.Add("next split"));
+                    transaction.Split(index: 1, action: _ => order.Add("next split"));
                     return UnitInternal.Value;
                 }))
             .ThrowsExactly<InvalidOperationException>()
@@ -537,9 +537,9 @@ public sealed class AfterReleaseTests
             TransactionInternal.AfterReleaseImpl(() => order.Add("after release from the hook"));
         });
 
-        TransactionInternal.Apply((trans, _) =>
+        TransactionInternal.Apply((transaction, _) =>
         {
-            trans.Split(
+            transaction.Split(
                 index: 0,
                 action: _ =>
                 {
@@ -589,9 +589,9 @@ public sealed class AfterReleaseTests
             });
         });
 
-        TransactionInternal.Apply((trans, _) =>
+        TransactionInternal.Apply((transaction, _) =>
         {
-            trans.Split(
+            transaction.Split(
                 index: 0,
                 action: _ =>
                 {
@@ -647,9 +647,9 @@ public sealed class AfterReleaseTests
 
             armed = false;
 
-            TransactionInternal.Apply((trans, _) =>
+            TransactionInternal.Apply((transaction, _) =>
             {
-                trans.Split(
+                transaction.Split(
                     index: 0,
                     action: _ =>
                     {
@@ -717,9 +717,9 @@ public sealed class AfterReleaseTests
 
             armed = false;
 
-            TransactionInternal.Apply((trans, _) =>
+            TransactionInternal.Apply((transaction, _) =>
             {
-                trans.Split(
+                transaction.Split(
                     index: 0,
                     action: _ =>
                     {

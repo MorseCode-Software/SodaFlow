@@ -17,7 +17,7 @@ namespace SodaFlow;
 internal interface IStreamAction<in T>
 {
     /// <summary>Takes one value of the stream, in the transaction that sends it.</summary>
-    void Fire(TransactionInternal trans, T value);
+    void Fire(TransactionInternal transaction, T value);
 }
 
 /// <summary>
@@ -67,7 +67,7 @@ internal abstract class StreamAction<T> : IStreamAction<T>, IListenerInternal, I
     }
 
     /// <inheritdoc />
-    public abstract void Fire(TransactionInternal trans, T value);
+    public abstract void Fire(TransactionInternal transaction, T value);
 
     /// <inheritdoc />
     public void Dispose() => this.target?.Unlisten();
@@ -77,7 +77,7 @@ internal abstract class StreamAction<T> : IStreamAction<T>, IListenerInternal, I
     public IListenerWithWeakReference GetListenerWithWeakReference() => this.target!;
 
     // Links this action to its source again, on the same target node, and gives the new link.
-    IListenerWithWeakReference IRelinkable.Relink(TransactionInternal trans)
+    IListenerWithWeakReference IRelinkable.Relink(TransactionInternal transaction)
     {
         // A stream attaches only an action that it linked, and a demand node links again only its attached
         // actions.
@@ -86,7 +86,7 @@ internal abstract class StreamAction<T> : IStreamAction<T>, IListenerInternal, I
             throw new System.InvalidOperationException("An action that was never linked cannot link again.");
         }
 
-        source.RelinkAndReplay(trans: trans, link: target, action: this);
+        source.RelinkAndReplay(transaction: transaction, link: target, action: this);
 
         return target;
     }
@@ -95,7 +95,7 @@ internal abstract class StreamAction<T> : IStreamAction<T>, IListenerInternal, I
 /// <summary>An action that can link to its source again.</summary>
 internal interface IRelinkable
 {
-    IListenerWithWeakReference Relink(TransactionInternal trans);
+    IListenerWithWeakReference Relink(TransactionInternal transaction);
 }
 
 /// <summary>
@@ -109,7 +109,8 @@ internal sealed class SendInto<T>(in Stream<T> @out) : StreamAction<T>
     private readonly Stream<T> @out = @out;
 
     /// <inheritdoc />
-    public override void Fire(TransactionInternal trans, T value) => this.@out.Send(trans: trans, a: value);
+    public override void Fire(TransactionInternal transaction, T value) =>
+        this.@out.Send(transaction: transaction, a: value);
 }
 
 /// <summary>
@@ -122,7 +123,7 @@ internal sealed class HandlerAction<T>(in System.Action<T> handler) : StreamActi
     private readonly System.Action<T> handler = handler;
 
     /// <inheritdoc />
-    public override void Fire(TransactionInternal trans, T value) => this.handler(value);
+    public override void Fire(TransactionInternal transaction, T value) => this.handler(value);
 }
 
 /// <summary>
@@ -166,7 +167,7 @@ internal sealed class OnceWithOutcomeAction<T>(
     internal void Own(IListener listener) => this.owner = listener;
 
     /// <inheritdoc />
-    public override void Fire(TransactionInternal trans, T value)
+    public override void Fire(TransactionInternal transaction, T value)
     {
         if (!this.End())
         {

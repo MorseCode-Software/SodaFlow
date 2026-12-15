@@ -48,12 +48,12 @@ internal sealed class DemandStreamNode<T> : StreamNode<T>, ILastAction, IDemandN
     int IDemandNode.AttachedCount =>
         this.FirstAttached is null ? 0 : 1 + (this.MoreAttached?.Count ?? 0);
 
-    void ILastAction.Commit(TransactionInternal trans) => this.UnlinkIfUnused(trans);
+    void ILastAction.Commit(TransactionInternal transaction) => this.UnlinkIfUnused(transaction);
 
     // A transaction that failed did not unlink. The next firing with no listener tries again.
-    void ILastAction.Discard(TransactionInternal trans) => this.unlinkQueued = false;
+    void ILastAction.Discard(TransactionInternal transaction) => this.unlinkQueued = false;
 
-    private protected override void FiredWithNoListener(TransactionInternal trans)
+    private protected override void FiredWithNoListener(TransactionInternal transaction)
     {
         if (this.IsUnlinked || this.unlinkQueued)
         {
@@ -61,7 +61,7 @@ internal sealed class DemandStreamNode<T> : StreamNode<T>, ILastAction, IDemandN
         }
 
         this.unlinkQueued = true;
-        trans.Last(this);
+        transaction.Last(this);
     }
 
     // The first listener of a node that is unlinked links it to its inputs again, and each input that
@@ -69,17 +69,17 @@ internal sealed class DemandStreamNode<T> : StreamNode<T>, ILastAction, IDemandN
     // owner reads its value from them. Thus, the inputs link from the top down. A call for each input
     // links a graph that is not deep, and allocates nothing. Past the depth limit, a loop with a
     // stack of its own does the work. Thus, a long chain of nodes does not overflow the stack.
-    private protected override void FirstListenerLinked(TransactionInternal trans)
+    private protected override void FirstListenerLinked(TransactionInternal transaction)
     {
         if (this.IsUnlinked)
         {
-            LinkFromTheTop(node: this, trans: trans, depth: 0);
+            LinkFromTheTop(node: this, transaction: transaction, depth: 0);
         }
     }
 
     // Links each unlinked input of the node, then the node. A node that two paths get to links one
     // time, because the second path finds it linked.
-    private static void LinkFromTheTop(IDemandNode node, TransactionInternal trans, int depth)
+    private static void LinkFromTheTop(IDemandNode node, TransactionInternal transaction, int depth)
     {
         for (int index = 0; index < node.AttachedCount; index++)
         {
@@ -90,18 +90,18 @@ internal sealed class DemandStreamNode<T> : StreamNode<T>, ILastAction, IDemandN
 
             if (depth < MaxLinkDepth)
             {
-                LinkFromTheTop(node: input, trans: trans, depth: depth + 1);
+                LinkFromTheTop(node: input, transaction: transaction, depth: depth + 1);
             }
             else
             {
                 foreach (IDemandNode above in UnlinkedNodesFromTheTop(input))
                 {
-                    above.LinkAgain(trans);
+                    above.LinkAgain(transaction);
                 }
             }
         }
 
-        node.LinkAgain(trans);
+        node.LinkAgain(transaction);
     }
 
     IDemandNode? IDemandNode.UnlinkedInputAt(int index) =>
@@ -120,9 +120,9 @@ internal sealed class DemandStreamNode<T> : StreamNode<T>, ILastAction, IDemandN
     // This node links to its inputs again. Each input that is a demand node is linked when this
     // runs. A throw from the owner leaves this node unlinked, and each node above it that linked in
     // this walk has no listener. The next firing of such a node unlinks it again.
-    void IDemandNode.LinkAgain(TransactionInternal trans) => this.LinkAgain(trans);
+    void IDemandNode.LinkAgain(TransactionInternal transaction) => this.LinkAgain(transaction);
 
-    private void LinkAgain(TransactionInternal trans)
+    private void LinkAgain(TransactionInternal transaction)
     {
         if (!this.IsUnlinked)
         {
@@ -135,21 +135,21 @@ internal sealed class DemandStreamNode<T> : StreamNode<T>, ILastAction, IDemandN
         // the link from its source.
         if (this.FirstAttached is Node.Target { ReachableAction: IDemandOwner owner })
         {
-            owner.Relinking(trans);
+            owner.Relinking(transaction);
         }
 
         this.IsUnlinked = false;
 
         try
         {
-            this.FirstAttached = Relink(trans: trans, view: this.FirstAttached);
+            this.FirstAttached = Relink(transaction: transaction, view: this.FirstAttached);
 
             if (this.MoreAttached != null)
             {
                 for (int index = 0; index < this.MoreAttached.Count; index++)
                 {
                     // ReSharper disable once NullableWarningSuppressionIsUsed - The list holds no null, and a link again gives a link.
-                    this.MoreAttached[index] = Relink(trans: trans, view: this.MoreAttached[index])!;
+                    this.MoreAttached[index] = Relink(transaction: transaction, view: this.MoreAttached[index])!;
                 }
             }
         }
@@ -160,7 +160,7 @@ internal sealed class DemandStreamNode<T> : StreamNode<T>, ILastAction, IDemandN
             // only, and IsUnlinked is false. Thus, no subsequent first link links it again. The
             // unlink returns the node and its inputs to the state before this call. The unlisten
             // of a link that did not link again does nothing.
-            this.Unlink(trans);
+            this.Unlink(transaction);
 
             throw;
         }
@@ -179,9 +179,9 @@ internal sealed class DemandStreamNode<T> : StreamNode<T>, ILastAction, IDemandN
     // Each selection of SwitchS calls this. With the count of the pins, the JIT of .NET 10 keeps the
     // call if the attribute is not there.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    internal void Pin(TransactionInternal trans)
+    internal void Pin(TransactionInternal transaction)
     {
-        this.FirstListenerLinked(trans);
+        this.FirstListenerLinked(transaction);
         this.pins++;
         DemandPins.Count++;
     }
@@ -204,12 +204,12 @@ internal sealed class DemandStreamNode<T> : StreamNode<T>, ILastAction, IDemandN
     // here makes one stack frame for each node, and a long chain then overflows the stack.
     private protected override void LastListenerRemoved()
     {
-        if (DemandUnlinks.Unlinking is { } trans
-            && TransactionInternal.GetCurrentTransaction() == trans
+        if (DemandUnlinks.Unlinking is { } transaction
+            && TransactionInternal.GetCurrentTransaction() == transaction
             && !this.unlinkQueued)
         {
             this.unlinkQueued = true;
-            trans.Last(this);
+            transaction.Last(this);
         }
     }
 
@@ -245,10 +245,11 @@ internal sealed class DemandStreamNode<T> : StreamNode<T>, ILastAction, IDemandN
         return order;
     }
 
-    private static IListenerWithWeakReference? Relink(TransactionInternal trans, IListenerWithWeakReference? view) =>
-        view is Node.Target { ReachableAction: IRelinkable action } ? action.Relink(trans) : view;
+    private static IListenerWithWeakReference?
+        Relink(TransactionInternal transaction, IListenerWithWeakReference? view) =>
+        view is Node.Target { ReachableAction: IRelinkable action } ? action.Relink(transaction) : view;
 
-    private void UnlinkIfUnused(TransactionInternal trans)
+    private void UnlinkIfUnused(TransactionInternal transaction)
     {
         this.unlinkQueued = false;
 
@@ -257,14 +258,14 @@ internal sealed class DemandStreamNode<T> : StreamNode<T>, ILastAction, IDemandN
             return;
         }
 
-        this.Unlink(trans);
+        this.Unlink(transaction);
     }
 
-    private void Unlink(TransactionInternal trans)
+    private void Unlink(TransactionInternal transaction)
     {
         this.IsUnlinked = true;
         TransactionInternal? outer = DemandUnlinks.Unlinking;
-        DemandUnlinks.Unlinking = trans;
+        DemandUnlinks.Unlinking = transaction;
 
         // The cleanup thread can release this node at this time. Thus, each field is read one time.
         // See the fields in StreamNode.
@@ -290,7 +291,7 @@ internal sealed class DemandStreamNode<T> : StreamNode<T>, ILastAction, IDemandN
 
         if (first is Node.Target { ReachableAction: IDemandOwner owner })
         {
-            owner.Unlinked(trans);
+            owner.Unlinked(transaction);
         }
     }
 }
@@ -306,13 +307,13 @@ internal interface IDemandOwner
     ///     keeps it, because the links give it only the changes after this. A
     ///     switch of streams selects again.
     /// </summary>
-    void Relinking(TransactionInternal trans);
+    void Relinking(TransactionInternal transaction);
 
     /// <summary>
     ///     The node unlinked in this transaction. A derived behavior keeps its
     ///     committed value for the first read after this.
     /// </summary>
-    void Unlinked(TransactionInternal trans);
+    void Unlinked(TransactionInternal transaction);
 }
 
 /// <summary>
@@ -351,7 +352,7 @@ internal interface IDemandNode
     ///     Links the node to its inputs again, when it is unlinked. Each unlinked
     ///     input must be linked first.
     /// </summary>
-    void LinkAgain(TransactionInternal trans);
+    void LinkAgain(TransactionInternal transaction);
 }
 
 /// <summary>The state of an unlink across the nodes of a chain.</summary>

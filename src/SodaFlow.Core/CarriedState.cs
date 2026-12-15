@@ -48,38 +48,38 @@ internal sealed class CarriedState<T, TState, TReturn>(
     private TState? pending;
 
     /// <inheritdoc />
-    public override void Fire(TransactionInternal trans, T a)
+    public override void Fire(TransactionInternal transaction, T a)
     {
         // ReSharper disable once NullableWarningSuppressionIsUsed - committed is set when committedIsSet is true.
-        TState current = this.committedIsSet ? this.committed! : this.initialState.Force(trans);
+        TState current = this.committedIsSet ? this.committed! : this.initialState.Force(transaction);
         (bool emit, TReturn returnValue, TState state) = this.f(arg1: a, arg2: current);
 
         if (!this.hasPending)
         {
             this.hasPending = true;
-            trans.Last(this);
+            transaction.Last(this);
         }
 
         this.pending = state;
 
         if (emit)
         {
-            this.@out.Send(trans: trans, a: returnValue);
+            this.@out.Send(transaction: transaction, a: returnValue);
         }
     }
 
     // SodaFlow forces the initial state in the sample phase of the construction transaction. The
     // behavior that this code replaced forced its lazy initial value in that phase, also when
     // nothing fired.
-    void ISampleAction.Sample(TransactionInternal trans)
+    void ISampleAction.Sample(TransactionInternal transaction)
     {
         if (!this.committedIsSet)
         {
-            this.initialState.Force(trans);
+            this.initialState.Force(transaction);
         }
     }
 
-    void ILastAction.Commit(TransactionInternal trans)
+    void ILastAction.Commit(TransactionInternal transaction)
     {
         this.committed = this.pending;
         this.committedIsSet = true;
@@ -88,7 +88,7 @@ internal sealed class CarriedState<T, TState, TReturn>(
 
     // A transaction that fails does not commit its state, and it must also clear hasPending.
     // Otherwise, no subsequent transaction queues the commit.
-    void ILastAction.Discard(TransactionInternal trans)
+    void ILastAction.Discard(TransactionInternal transaction)
     {
         this.hasPending = false;
         this.pending = default;

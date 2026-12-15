@@ -12,9 +12,9 @@ type ``Node Tests``() =
             let a = Node<int>()
             let b = Node<int>()
 
-            TransactionInternal.Apply(fun trans _ ->
-                a.Link(trans, (fun _ _ -> ()), b) |> ignore
-                trans.Prioritized(a, (fun _ -> ())))
+            TransactionInternal.Apply(fun transaction _ ->
+                a.Link(transaction, (fun _ _ -> ()), b) |> ignore
+                transaction.Prioritized(a, (fun _ -> ())))
 
             do! Expect.LessThan(b.Rank, a.Rank)
         }

@@ -41,9 +41,9 @@ public sealed class SnapshotLatestTests
 
     private static void Send(Stream<int> s, int a) =>
         TransactionInternal.Apply(
-            code: static (trans, _, state) =>
+            code: static (transaction, _, state) =>
             {
-                state.S.Send(trans: trans, a: state.A);
+                state.S.Send(transaction: transaction, a: state.A);
                 return UnitInternal.Value;
             },
             state: (S: s, A: a));

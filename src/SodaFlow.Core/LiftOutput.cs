@@ -45,9 +45,10 @@ internal abstract class LiftOutput<TResult> : OnceGate, IDerivation<TResult>, ID
     /// </summary>
     private protected void Capture<TInput>(
         Behavior<TInput> input,
-        TransactionInternal trans,
+        TransactionInternal transaction,
         InputCapture<TInput> capture) =>
-        this.Attach(StreamInternal.Capture(input: input.Updates(), gate: this, trans: trans, capture: capture));
+        this.Attach(
+            StreamInternal.Capture(input: input.Updates(), gate: this, transaction: transaction, capture: capture));
 
     /// <summary>
     ///     Keeps the link of one input. The lift of a list links its inputs through
@@ -63,10 +64,10 @@ internal abstract class LiftOutput<TResult> : OnceGate, IDerivation<TResult>, ID
     }
 
     /// <summary>Makes the lifted behavior.</summary>
-    internal Behavior<TResult> Hold(TransactionInternal trans) => new(trans: trans, derivation: this);
+    internal Behavior<TResult> Hold(TransactionInternal transaction) => new(transaction: transaction, derivation: this);
 
     /// <summary>Makes the lifted cell, as <see cref="Hold" /> makes the behavior.</summary>
-    internal Cell<TResult> HoldCell(TransactionInternal trans) => new(trans: trans, derivation: this);
+    internal Cell<TResult> HoldCell(TransactionInternal transaction) => new(transaction: transaction, derivation: this);
 
     /// <inheritdoc />
     public void Bind(Behavior<TResult> behavior) => this.core.Bind(behavior);
@@ -76,8 +77,10 @@ internal abstract class LiftOutput<TResult> : OnceGate, IDerivation<TResult>, ID
 
     /// <inheritdoc />
     // A lift of no inputs has no link to keep.
-    public Stream<TResult> CreateUpdates(TransactionInternal trans) =>
-        this.core.CreateUpdates(trans: trans, retained: this.firstCapture ?? ListenerInternal.EmptyInternal);
+    public Stream<TResult> CreateUpdates(TransactionInternal transaction) =>
+        this.core.CreateUpdates(
+            transaction: transaction,
+            retained: this.firstCapture ?? ListenerInternal.EmptyInternal);
 
     /// <inheritdoc />
     public bool IsUnlinked => this.core.IsUnlinked;
@@ -137,11 +140,11 @@ internal abstract class LiftOutput<TResult> : OnceGate, IDerivation<TResult>, ID
     /// <inheritdoc />
     IDerivedInput IDerivation<TResult>.PendingInputAt(int index) => this.InputAt(index);
 
-    void IDemandOwner.Relinking(TransactionInternal trans) => this.core.Relinking();
+    void IDemandOwner.Relinking(TransactionInternal transaction) => this.core.Relinking();
 
-    void IDemandOwner.Unlinked(TransactionInternal trans) => this.core.Unlinked(trans);
+    void IDemandOwner.Unlinked(TransactionInternal transaction) => this.core.Unlinked(transaction);
 
-    private protected abstract TResult Recombine(TransactionInternal trans);
+    private protected abstract TResult Recombine(TransactionInternal transaction);
 
     private protected abstract IDerivedInput InputAt(int index);
 
@@ -150,8 +153,8 @@ internal abstract class LiftOutput<TResult> : OnceGate, IDerivation<TResult>, ID
     // The function over the value of each input at the end of this transaction.
     private protected abstract TResult PendingValue();
 
-    private protected override void Run(TransactionInternal trans) =>
-        this.core.Arrive(trans: trans, value: this.Recombine(trans));
+    private protected override void Run(TransactionInternal transaction) =>
+        this.core.Arrive(transaction: transaction, value: this.Recombine(transaction));
 }
 
 /// <inheritdoc />
@@ -169,23 +172,23 @@ internal sealed class LiftOutput<T1, T2, TResult>(
     private readonly InputCapture<T2> p2 = new();
 
     internal static LiftOutput<TResult> Create(
-        TransactionInternal trans,
+        TransactionInternal transaction,
         Behavior<T1> b1,
         Behavior<T2> b2,
         Func<T1, T2, TResult> f)
     {
         LiftOutput<T1, T2, TResult> lift = new(b1: b1, b2: b2, f: f);
 
-        lift.Capture(input: b1, trans: trans, capture: lift.p1);
-        lift.Capture(input: b2, trans: trans, capture: lift.p2);
+        lift.Capture(input: b1, transaction: transaction, capture: lift.p1);
+        lift.Capture(input: b2, transaction: transaction, capture: lift.p2);
 
         return lift;
     }
 
-    private protected override TResult Recombine(TransactionInternal trans) =>
+    private protected override TResult Recombine(TransactionInternal transaction) =>
         this.f(
-            arg1: this.p1.Take(input: this.b1, trans: trans),
-            arg2: this.p2.Take(input: this.b2, trans: trans));
+            arg1: this.p1.Take(input: this.b1, transaction: transaction),
+            arg2: this.p2.Take(input: this.b2, transaction: transaction));
 
     private protected override TResult Initial() =>
         this.f(
@@ -234,7 +237,7 @@ internal sealed class LiftOutput<T1, T2, T3, TResult>(
     private readonly InputCapture<T3> p3 = new();
 
     internal static LiftOutput<TResult> Create(
-        TransactionInternal trans,
+        TransactionInternal transaction,
         Behavior<T1> b1,
         Behavior<T2> b2,
         Behavior<T3> b3,
@@ -242,18 +245,18 @@ internal sealed class LiftOutput<T1, T2, T3, TResult>(
     {
         LiftOutput<T1, T2, T3, TResult> lift = new(b1: b1, b2: b2, b3: b3, f: f);
 
-        lift.Capture(input: b1, trans: trans, capture: lift.p1);
-        lift.Capture(input: b2, trans: trans, capture: lift.p2);
-        lift.Capture(input: b3, trans: trans, capture: lift.p3);
+        lift.Capture(input: b1, transaction: transaction, capture: lift.p1);
+        lift.Capture(input: b2, transaction: transaction, capture: lift.p2);
+        lift.Capture(input: b3, transaction: transaction, capture: lift.p3);
 
         return lift;
     }
 
-    private protected override TResult Recombine(TransactionInternal trans) =>
+    private protected override TResult Recombine(TransactionInternal transaction) =>
         this.f(
-            arg1: this.p1.Take(input: this.b1, trans: trans),
-            arg2: this.p2.Take(input: this.b2, trans: trans),
-            arg3: this.p3.Take(input: this.b3, trans: trans));
+            arg1: this.p1.Take(input: this.b1, transaction: transaction),
+            arg2: this.p2.Take(input: this.b2, transaction: transaction),
+            arg3: this.p3.Take(input: this.b3, transaction: transaction));
 
     private protected override TResult Initial() =>
         this.f(
@@ -309,7 +312,7 @@ internal sealed class LiftOutput<T1, T2, T3, T4, TResult>(
     private readonly InputCapture<T4> p4 = new();
 
     internal static LiftOutput<TResult> Create(
-        TransactionInternal trans,
+        TransactionInternal transaction,
         Behavior<T1> b1,
         Behavior<T2> b2,
         Behavior<T3> b3,
@@ -318,20 +321,20 @@ internal sealed class LiftOutput<T1, T2, T3, T4, TResult>(
     {
         LiftOutput<T1, T2, T3, T4, TResult> lift = new(b1: b1, b2: b2, b3: b3, b4: b4, f: f);
 
-        lift.Capture(input: b1, trans: trans, capture: lift.p1);
-        lift.Capture(input: b2, trans: trans, capture: lift.p2);
-        lift.Capture(input: b3, trans: trans, capture: lift.p3);
-        lift.Capture(input: b4, trans: trans, capture: lift.p4);
+        lift.Capture(input: b1, transaction: transaction, capture: lift.p1);
+        lift.Capture(input: b2, transaction: transaction, capture: lift.p2);
+        lift.Capture(input: b3, transaction: transaction, capture: lift.p3);
+        lift.Capture(input: b4, transaction: transaction, capture: lift.p4);
 
         return lift;
     }
 
-    private protected override TResult Recombine(TransactionInternal trans) =>
+    private protected override TResult Recombine(TransactionInternal transaction) =>
         this.f(
-            arg1: this.p1.Take(input: this.b1, trans: trans),
-            arg2: this.p2.Take(input: this.b2, trans: trans),
-            arg3: this.p3.Take(input: this.b3, trans: trans),
-            arg4: this.p4.Take(input: this.b4, trans: trans));
+            arg1: this.p1.Take(input: this.b1, transaction: transaction),
+            arg2: this.p2.Take(input: this.b2, transaction: transaction),
+            arg3: this.p3.Take(input: this.b3, transaction: transaction),
+            arg4: this.p4.Take(input: this.b4, transaction: transaction));
 
     private protected override TResult Initial() =>
         this.f(
@@ -394,7 +397,7 @@ internal sealed class LiftOutput<T1, T2, T3, T4, T5, TResult>(
     private readonly InputCapture<T5> p5 = new();
 
     internal static LiftOutput<TResult> Create(
-        TransactionInternal trans,
+        TransactionInternal transaction,
         Behavior<T1> b1,
         Behavior<T2> b2,
         Behavior<T3> b3,
@@ -404,22 +407,22 @@ internal sealed class LiftOutput<T1, T2, T3, T4, T5, TResult>(
     {
         LiftOutput<T1, T2, T3, T4, T5, TResult> lift = new(b1: b1, b2: b2, b3: b3, b4: b4, b5: b5, f: f);
 
-        lift.Capture(input: b1, trans: trans, capture: lift.p1);
-        lift.Capture(input: b2, trans: trans, capture: lift.p2);
-        lift.Capture(input: b3, trans: trans, capture: lift.p3);
-        lift.Capture(input: b4, trans: trans, capture: lift.p4);
-        lift.Capture(input: b5, trans: trans, capture: lift.p5);
+        lift.Capture(input: b1, transaction: transaction, capture: lift.p1);
+        lift.Capture(input: b2, transaction: transaction, capture: lift.p2);
+        lift.Capture(input: b3, transaction: transaction, capture: lift.p3);
+        lift.Capture(input: b4, transaction: transaction, capture: lift.p4);
+        lift.Capture(input: b5, transaction: transaction, capture: lift.p5);
 
         return lift;
     }
 
-    private protected override TResult Recombine(TransactionInternal trans) =>
+    private protected override TResult Recombine(TransactionInternal transaction) =>
         this.f(
-            arg1: this.p1.Take(input: this.b1, trans: trans),
-            arg2: this.p2.Take(input: this.b2, trans: trans),
-            arg3: this.p3.Take(input: this.b3, trans: trans),
-            arg4: this.p4.Take(input: this.b4, trans: trans),
-            arg5: this.p5.Take(input: this.b5, trans: trans));
+            arg1: this.p1.Take(input: this.b1, transaction: transaction),
+            arg2: this.p2.Take(input: this.b2, transaction: transaction),
+            arg3: this.p3.Take(input: this.b3, transaction: transaction),
+            arg4: this.p4.Take(input: this.b4, transaction: transaction),
+            arg5: this.p5.Take(input: this.b5, transaction: transaction));
 
     private protected override TResult Initial() =>
         this.f(
@@ -489,7 +492,7 @@ internal sealed class LiftOutput<T1, T2, T3, T4, T5, T6, TResult>(
     private readonly InputCapture<T6> p6 = new();
 
     internal static LiftOutput<TResult> Create(
-        TransactionInternal trans,
+        TransactionInternal transaction,
         Behavior<T1> b1,
         Behavior<T2> b2,
         Behavior<T3> b3,
@@ -500,24 +503,24 @@ internal sealed class LiftOutput<T1, T2, T3, T4, T5, T6, TResult>(
     {
         LiftOutput<T1, T2, T3, T4, T5, T6, TResult> lift = new(b1: b1, b2: b2, b3: b3, b4: b4, b5: b5, b6: b6, f: f);
 
-        lift.Capture(input: b1, trans: trans, capture: lift.p1);
-        lift.Capture(input: b2, trans: trans, capture: lift.p2);
-        lift.Capture(input: b3, trans: trans, capture: lift.p3);
-        lift.Capture(input: b4, trans: trans, capture: lift.p4);
-        lift.Capture(input: b5, trans: trans, capture: lift.p5);
-        lift.Capture(input: b6, trans: trans, capture: lift.p6);
+        lift.Capture(input: b1, transaction: transaction, capture: lift.p1);
+        lift.Capture(input: b2, transaction: transaction, capture: lift.p2);
+        lift.Capture(input: b3, transaction: transaction, capture: lift.p3);
+        lift.Capture(input: b4, transaction: transaction, capture: lift.p4);
+        lift.Capture(input: b5, transaction: transaction, capture: lift.p5);
+        lift.Capture(input: b6, transaction: transaction, capture: lift.p6);
 
         return lift;
     }
 
-    private protected override TResult Recombine(TransactionInternal trans) =>
+    private protected override TResult Recombine(TransactionInternal transaction) =>
         this.f(
-            arg1: this.p1.Take(input: this.b1, trans: trans),
-            arg2: this.p2.Take(input: this.b2, trans: trans),
-            arg3: this.p3.Take(input: this.b3, trans: trans),
-            arg4: this.p4.Take(input: this.b4, trans: trans),
-            arg5: this.p5.Take(input: this.b5, trans: trans),
-            arg6: this.p6.Take(input: this.b6, trans: trans));
+            arg1: this.p1.Take(input: this.b1, transaction: transaction),
+            arg2: this.p2.Take(input: this.b2, transaction: transaction),
+            arg3: this.p3.Take(input: this.b3, transaction: transaction),
+            arg4: this.p4.Take(input: this.b4, transaction: transaction),
+            arg5: this.p5.Take(input: this.b5, transaction: transaction),
+            arg6: this.p6.Take(input: this.b6, transaction: transaction));
 
     private protected override TResult Initial() =>
         this.f(
@@ -594,7 +597,7 @@ internal sealed class LiftOutput<T1, T2, T3, T4, T5, T6, T7, TResult>(
     private readonly InputCapture<T7> p7 = new();
 
     internal static LiftOutput<TResult> Create(
-        TransactionInternal trans,
+        TransactionInternal transaction,
         Behavior<T1> b1,
         Behavior<T2> b2,
         Behavior<T3> b3,
@@ -607,26 +610,26 @@ internal sealed class LiftOutput<T1, T2, T3, T4, T5, T6, T7, TResult>(
         LiftOutput<T1, T2, T3, T4, T5, T6, T7, TResult> lift =
             new(b1: b1, b2: b2, b3: b3, b4: b4, b5: b5, b6: b6, b7: b7, f: f);
 
-        lift.Capture(input: b1, trans: trans, capture: lift.p1);
-        lift.Capture(input: b2, trans: trans, capture: lift.p2);
-        lift.Capture(input: b3, trans: trans, capture: lift.p3);
-        lift.Capture(input: b4, trans: trans, capture: lift.p4);
-        lift.Capture(input: b5, trans: trans, capture: lift.p5);
-        lift.Capture(input: b6, trans: trans, capture: lift.p6);
-        lift.Capture(input: b7, trans: trans, capture: lift.p7);
+        lift.Capture(input: b1, transaction: transaction, capture: lift.p1);
+        lift.Capture(input: b2, transaction: transaction, capture: lift.p2);
+        lift.Capture(input: b3, transaction: transaction, capture: lift.p3);
+        lift.Capture(input: b4, transaction: transaction, capture: lift.p4);
+        lift.Capture(input: b5, transaction: transaction, capture: lift.p5);
+        lift.Capture(input: b6, transaction: transaction, capture: lift.p6);
+        lift.Capture(input: b7, transaction: transaction, capture: lift.p7);
 
         return lift;
     }
 
-    private protected override TResult Recombine(TransactionInternal trans) =>
+    private protected override TResult Recombine(TransactionInternal transaction) =>
         this.f(
-            arg1: this.p1.Take(input: this.b1, trans: trans),
-            arg2: this.p2.Take(input: this.b2, trans: trans),
-            arg3: this.p3.Take(input: this.b3, trans: trans),
-            arg4: this.p4.Take(input: this.b4, trans: trans),
-            arg5: this.p5.Take(input: this.b5, trans: trans),
-            arg6: this.p6.Take(input: this.b6, trans: trans),
-            arg7: this.p7.Take(input: this.b7, trans: trans));
+            arg1: this.p1.Take(input: this.b1, transaction: transaction),
+            arg2: this.p2.Take(input: this.b2, transaction: transaction),
+            arg3: this.p3.Take(input: this.b3, transaction: transaction),
+            arg4: this.p4.Take(input: this.b4, transaction: transaction),
+            arg5: this.p5.Take(input: this.b5, transaction: transaction),
+            arg6: this.p6.Take(input: this.b6, transaction: transaction),
+            arg7: this.p7.Take(input: this.b7, transaction: transaction));
 
     private protected override TResult Initial() =>
         this.f(
@@ -710,7 +713,7 @@ internal sealed class LiftOutput<T1, T2, T3, T4, T5, T6, T7, T8, TResult>(
     private readonly InputCapture<T8> p8 = new();
 
     internal static LiftOutput<TResult> Create(
-        TransactionInternal trans,
+        TransactionInternal transaction,
         Behavior<T1> b1,
         Behavior<T2> b2,
         Behavior<T3> b3,
@@ -724,28 +727,28 @@ internal sealed class LiftOutput<T1, T2, T3, T4, T5, T6, T7, T8, TResult>(
         LiftOutput<T1, T2, T3, T4, T5, T6, T7, T8, TResult> lift =
             new(b1: b1, b2: b2, b3: b3, b4: b4, b5: b5, b6: b6, b7: b7, b8: b8, f: f);
 
-        lift.Capture(input: b1, trans: trans, capture: lift.p1);
-        lift.Capture(input: b2, trans: trans, capture: lift.p2);
-        lift.Capture(input: b3, trans: trans, capture: lift.p3);
-        lift.Capture(input: b4, trans: trans, capture: lift.p4);
-        lift.Capture(input: b5, trans: trans, capture: lift.p5);
-        lift.Capture(input: b6, trans: trans, capture: lift.p6);
-        lift.Capture(input: b7, trans: trans, capture: lift.p7);
-        lift.Capture(input: b8, trans: trans, capture: lift.p8);
+        lift.Capture(input: b1, transaction: transaction, capture: lift.p1);
+        lift.Capture(input: b2, transaction: transaction, capture: lift.p2);
+        lift.Capture(input: b3, transaction: transaction, capture: lift.p3);
+        lift.Capture(input: b4, transaction: transaction, capture: lift.p4);
+        lift.Capture(input: b5, transaction: transaction, capture: lift.p5);
+        lift.Capture(input: b6, transaction: transaction, capture: lift.p6);
+        lift.Capture(input: b7, transaction: transaction, capture: lift.p7);
+        lift.Capture(input: b8, transaction: transaction, capture: lift.p8);
 
         return lift;
     }
 
-    private protected override TResult Recombine(TransactionInternal trans) =>
+    private protected override TResult Recombine(TransactionInternal transaction) =>
         this.f(
-            arg1: this.p1.Take(input: this.b1, trans: trans),
-            arg2: this.p2.Take(input: this.b2, trans: trans),
-            arg3: this.p3.Take(input: this.b3, trans: trans),
-            arg4: this.p4.Take(input: this.b4, trans: trans),
-            arg5: this.p5.Take(input: this.b5, trans: trans),
-            arg6: this.p6.Take(input: this.b6, trans: trans),
-            arg7: this.p7.Take(input: this.b7, trans: trans),
-            arg8: this.p8.Take(input: this.b8, trans: trans));
+            arg1: this.p1.Take(input: this.b1, transaction: transaction),
+            arg2: this.p2.Take(input: this.b2, transaction: transaction),
+            arg3: this.p3.Take(input: this.b3, transaction: transaction),
+            arg4: this.p4.Take(input: this.b4, transaction: transaction),
+            arg5: this.p5.Take(input: this.b5, transaction: transaction),
+            arg6: this.p6.Take(input: this.b6, transaction: transaction),
+            arg7: this.p7.Take(input: this.b7, transaction: transaction),
+            arg8: this.p8.Take(input: this.b8, transaction: transaction));
 
     private protected override TResult Initial() =>
         this.f(

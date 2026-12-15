@@ -237,11 +237,11 @@ internal static partial class BindableCoreExtensionMethods
             this.scheduler.Post(this.refresh);
         }
 
-        void ILastAction.Commit(TransactionInternal trans)
+        void ILastAction.Commit(TransactionInternal transaction)
         {
         }
 
-        void ILastAction.Discard(TransactionInternal trans) =>
+        void ILastAction.Discard(TransactionInternal transaction) =>
             Interlocked.Exchange(location1: ref this.refreshPosted, value: 0);
 
         // A transaction that fails after the update can discard the change of the cell. Thus, this

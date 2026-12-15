@@ -134,16 +134,18 @@ public readonly struct CellLooper<T>
     {
         ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
 
-        return TransactionInternal.Apply(code: static (trans, _, f) => WithCaptures(trans: trans, f: f), state: f);
+        return TransactionInternal.Apply(
+            code: static (transaction, _, f) => WithCaptures(transaction: transaction, f: f),
+            state: f);
     }
 
     private static (Cell<T> Cell, TCaptures Captures) WithCaptures<TCaptures>(
-        TransactionInternal trans,
+        TransactionInternal transaction,
         [InstantHandle] Func<LoopedCell<T>, (Cell<T> Cell, TCaptures Captures)> f)
     {
         LoopedCell<T> loop = new();
         (Cell<T> Cell, TCaptures Captures) result = f(loop);
-        loop.Loop(trans: trans, c: result.Cell);
+        loop.Loop(transaction: transaction, c: result.Cell);
         return result;
     }
 

@@ -39,25 +39,26 @@ internal abstract class ValueListener<T> : StreamAction<T>
     private bool onlyTheInitialValue;
 
     // A switch that links again selects with no initial value, because its behavior has that value.
-    protected ValueListener(TransactionInternal trans, Behavior<T> source, Node target, bool giveInitial)
+    protected ValueListener(TransactionInternal transaction, Behavior<T> source, Node target, bool giveInitial)
     {
         this.Source = source;
         this.target = target;
 
         // The link gives the node of the consumer its rank. The send does not use it.
-        this.arrivals.Link(trans: trans, action: NoAction, target: target);
+        this.arrivals.Link(transaction: transaction, action: NoAction, target: target);
 
         if (giveInitial)
         {
-            trans.Prioritized(new InitialEntry(this));
+            transaction.Prioritized(new InitialEntry(this));
         }
 
-        source.Updates().Listen(target: this.arrivals, trans: trans, action: this, suppressEarlierFirings: false);
+        source.Updates()
+            .Listen(target: this.arrivals, transaction: transaction, action: this, suppressEarlierFirings: false);
     }
 
     protected Behavior<T> Source { get; }
 
-    protected abstract void Consume(TransactionInternal trans, T value, bool onlyTheInitialValue);
+    protected abstract void Consume(TransactionInternal transaction, T value, bool onlyTheInitialValue);
 
     // A transaction that failed discarded the initial value, or a send, before Consume got it. A
     // value or a send that ran and threw is not discarded. Only a switch does something here. See
@@ -68,11 +69,11 @@ internal abstract class ValueListener<T> : StreamAction<T>
 
     /// <inheritdoc />
     // The arrival of one update.
-    public override void Fire(TransactionInternal trans, T value) =>
-        this.Arrive(trans: trans, value: value, initial: false);
+    public override void Fire(TransactionInternal transaction, T value) =>
+        this.Arrive(transaction: transaction, value: value, initial: false);
 
     // The arrival of one update, or of the initial value.
-    private void Arrive(TransactionInternal trans, T value, bool initial)
+    private void Arrive(TransactionInternal transaction, T value, bool initial)
     {
         this.accum = value;
 
@@ -80,7 +81,7 @@ internal abstract class ValueListener<T> : StreamAction<T>
         {
             this.accumValid = true;
             this.onlyTheInitialValue = initial;
-            trans.Prioritized(new SendEntry(this));
+            transaction.Prioritized(new SendEntry(this));
         }
         else
         {
@@ -88,13 +89,13 @@ internal abstract class ValueListener<T> : StreamAction<T>
         }
     }
 
-    private void Send(TransactionInternal trans)
+    private void Send(TransactionInternal transaction)
     {
         // ReSharper disable once NullableWarningSuppressionIsUsed - accum has a value when a send is queued.
         T value = this.accum!;
         bool initial = this.onlyTheInitialValue;
         this.Clear();
-        this.Consume(trans: trans, value: value, onlyTheInitialValue: initial);
+        this.Consume(transaction: transaction, value: value, onlyTheInitialValue: initial);
     }
 
     private void Clear()
@@ -108,8 +109,11 @@ internal abstract class ValueListener<T> : StreamAction<T>
     {
         private readonly ValueListener<T> listener = listener;
 
-        public override void Execute(TransactionInternal trans) =>
-            this.listener.Arrive(trans: trans, value: this.listener.Source.SampleNoTransaction(), initial: true);
+        public override void Execute(TransactionInternal transaction) =>
+            this.listener.Arrive(
+                transaction: transaction,
+                value: this.listener.Source.SampleNoTransaction(),
+                initial: true);
 
         public override void Discard(Exception cause) => this.listener.ValueDiscarded();
     }
@@ -118,7 +122,7 @@ internal abstract class ValueListener<T> : StreamAction<T>
     {
         private readonly ValueListener<T> listener = listener;
 
-        public override void Execute(TransactionInternal trans) => this.listener.Send(trans);
+        public override void Execute(TransactionInternal transaction) => this.listener.Send(transaction);
 
         public override void Discard(Exception cause)
         {

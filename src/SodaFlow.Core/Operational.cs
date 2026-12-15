@@ -11,11 +11,12 @@ internal static class OperationalInternal
         b is Cell<T> cell
             ? cell.UpdatesImpl
             : TransactionInternal.Apply(
-                code: static (trans, _, b) => b.Updates().Coalesce(trans1: trans, f: static (_, right) => right),
+                code: static (transaction, _, b) =>
+                    b.Updates().Coalesce(transaction1: transaction, f: static (_, right) => right),
                 state: b);
 
     internal static Stream<T> ValueImpl<T>(Behavior<T> b) =>
-        TransactionInternal.Apply(code: static (trans, _, b) => b.Value(trans), state: b);
+        TransactionInternal.Apply(code: static (transaction, _, b) => b.Value(transaction), state: b);
 
     internal static Stream<T> DeferImpl<T>(Stream<T> s) => SplitImpl<T, T[]>(s.MapImpl(static a => new[] { a }));
 
@@ -32,13 +33,16 @@ internal static class OperationalInternal
     {
         private readonly Stream<T> @out = @out;
 
-        public override void Fire(TransactionInternal trans, TCollection value)
+        public override void Fire(TransactionInternal transaction, TCollection value)
         {
             int childIx = 0;
 
             foreach (T a in value)
             {
-                trans.Split(index: childIx, action: trans1 => this.@out.Send(trans: trans1, a: a));
+                transaction.Split(
+                    index: childIx,
+                    action: transaction1 => this.@out.Send(transaction: transaction1, a: a));
+
                 childIx++;
             }
         }

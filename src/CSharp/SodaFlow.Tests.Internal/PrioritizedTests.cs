@@ -25,21 +25,21 @@ public sealed class PrioritizedTests
         Node<int> own = new();
         int runs = 0;
 
-        TransactionInternal.Apply((trans, _) =>
+        TransactionInternal.Apply((transaction, _) =>
         {
-            Node<int> high = Chain(trans: trans, length: 3);
+            Node<int> high = Chain(transaction: transaction, length: 3);
 
             // An entry with a higher rank stays in the queue after the first entry runs. Thus, the
             // close examines the queue again after the change of rank.
-            Node<int> later = Chain(trans: trans, length: 5);
-            trans.Prioritized(node: later, action: static _ => { });
+            Node<int> later = Chain(transaction: transaction, length: 5);
+            transaction.Prioritized(node: later, action: static _ => { });
 
-            trans.Prioritized(
+            transaction.Prioritized(
                 node: own,
                 action: t =>
                 {
                     runs++;
-                    high.Link(trans: t, action: NoAction, target: own);
+                    high.Link(transaction: t, action: NoAction, target: own);
                 });
 
             return UnitInternal.Value;
@@ -58,9 +58,9 @@ public sealed class PrioritizedTests
         int runs = 0;
 
         await Assert.That(() =>
-                TransactionInternal.Apply((trans, _) =>
+                TransactionInternal.Apply((transaction, _) =>
                 {
-                    trans.Prioritized(
+                    transaction.Prioritized(
                         node: own,
                         action: _ =>
                         {
@@ -72,10 +72,10 @@ public sealed class PrioritizedTests
                 }))
             .ThrowsExactly<InvalidOperationException>();
 
-        TransactionInternal.Apply((trans, _) =>
+        TransactionInternal.Apply((transaction, _) =>
         {
-            Chain(trans: trans, length: 3).Link(trans: trans, action: NoAction, target: own);
-            trans.Prioritized(node: new Node<int>(), action: static _ => { });
+            Chain(transaction: transaction, length: 3).Link(transaction: transaction, action: NoAction, target: own);
+            transaction.Prioritized(node: new Node<int>(), action: static _ => { });
             return UnitInternal.Value;
         });
 
@@ -90,12 +90,12 @@ public sealed class PrioritizedTests
     {
         List<int> order = [];
 
-        TransactionInternal.Apply((trans, _) =>
+        TransactionInternal.Apply((transaction, _) =>
         {
-            Node<int> deep = Chain(trans: trans, length: 5);
-            Node<int> shallow = Chain(trans: trans, length: 2);
-            trans.Prioritized(node: deep, action: _ => order.Add(5));
-            trans.Prioritized(node: shallow, action: _ => order.Add(2));
+            Node<int> deep = Chain(transaction: transaction, length: 5);
+            Node<int> shallow = Chain(transaction: transaction, length: 2);
+            transaction.Prioritized(node: deep, action: _ => order.Add(5));
+            transaction.Prioritized(node: shallow, action: _ => order.Add(2));
             return UnitInternal.Value;
         });
 
@@ -110,12 +110,12 @@ public sealed class PrioritizedTests
     {
         List<int> order = [];
 
-        TransactionInternal.Apply((trans, _) =>
+        TransactionInternal.Apply((transaction, _) =>
         {
-            Node<int> deep = Chain(trans: trans, length: 5);
-            Node<int> shallow = Chain(trans: trans, length: 2);
+            Node<int> deep = Chain(transaction: transaction, length: 5);
+            Node<int> shallow = Chain(transaction: transaction, length: 2);
 
-            trans.Prioritized(
+            transaction.Prioritized(
                 node: deep,
                 action: t =>
                 {
@@ -161,21 +161,21 @@ public sealed class PrioritizedTests
     {
         List<string> order = [];
 
-        TransactionInternal.Apply((trans, _) =>
+        TransactionInternal.Apply((transaction, _) =>
         {
-            Node<int> waiting = Chain(trans: trans, length: 2);
-            Node<int> middle = Chain(trans: trans, length: 4);
-            Node<int> deeper = Chain(trans: trans, length: 6);
+            Node<int> waiting = Chain(transaction: transaction, length: 2);
+            Node<int> middle = Chain(transaction: transaction, length: 4);
+            Node<int> deeper = Chain(transaction: transaction, length: 6);
 
-            trans.Prioritized(node: waiting, action: _ => order.Add("waiting"));
-            trans.Prioritized(node: middle, action: _ => order.Add("middle"));
+            transaction.Prioritized(node: waiting, action: _ => order.Add("waiting"));
+            transaction.Prioritized(node: middle, action: _ => order.Add("middle"));
 
-            trans.Prioritized(
+            transaction.Prioritized(
                 node: new Node<int>(),
                 action: t =>
                 {
                     order.Add("first");
-                    deeper.Link(trans: t, action: NoAction, target: waiting);
+                    deeper.Link(transaction: t, action: NoAction, target: waiting);
                 });
 
             return UnitInternal.Value;
@@ -193,15 +193,15 @@ public sealed class PrioritizedTests
         List<string> order = [];
 
         await Assert.That(() =>
-                TransactionInternal.Apply((trans, _) =>
+                TransactionInternal.Apply((transaction, _) =>
                 {
-                    Node<int> waiting = Chain(trans: trans, length: 2);
-                    Node<int> middle = Chain(trans: trans, length: 4);
-                    Node<int> deeper = Chain(trans: trans, length: 6);
+                    Node<int> waiting = Chain(transaction: transaction, length: 2);
+                    Node<int> middle = Chain(transaction: transaction, length: 4);
+                    Node<int> deeper = Chain(transaction: transaction, length: 6);
 
-                    trans.Prioritized(node: waiting, action: _ => order.Add("waiting"));
+                    transaction.Prioritized(node: waiting, action: _ => order.Add("waiting"));
 
-                    trans.Prioritized(
+                    transaction.Prioritized(
                         node: middle,
                         action: _ =>
                         {
@@ -209,21 +209,21 @@ public sealed class PrioritizedTests
                             throw new InvalidOperationException("abort");
                         });
 
-                    trans.Prioritized(
+                    transaction.Prioritized(
                         node: new Node<int>(),
                         action: t =>
                         {
                             order.Add("first");
-                            deeper.Link(trans: t, action: NoAction, target: waiting);
+                            deeper.Link(transaction: t, action: NoAction, target: waiting);
                         });
 
                     return UnitInternal.Value;
                 }))
             .ThrowsExactly<InvalidOperationException>();
 
-        TransactionInternal.Apply((trans, _) =>
+        TransactionInternal.Apply((transaction, _) =>
         {
-            trans.Prioritized(node: Chain(trans: trans, length: 3), action: _ => order.Add("next"));
+            transaction.Prioritized(node: Chain(transaction: transaction, length: 3), action: _ => order.Add("next"));
             return UnitInternal.Value;
         });
 
@@ -283,15 +283,19 @@ public sealed class PrioritizedTests
     {
         List<int> order = [];
 
-        TransactionInternal.Apply((trans, _) =>
+        TransactionInternal.Apply((transaction, _) =>
         {
-            Node<int> node = Chain(trans: trans, length: 2);
-            Node<int> other = Chain(trans: trans, length: 2);
-            Node<int> deep = Chain(trans: trans, length: 4);
-            trans.Prioritized(node: node, action: _ => order.Add(1));
-            trans.Prioritized(node: other, action: t => deep.Link(trans: t, action: NoAction, target: node));
-            trans.Prioritized(node: node, action: _ => order.Add(2));
-            trans.Prioritized(node: node, action: _ => order.Add(3));
+            Node<int> node = Chain(transaction: transaction, length: 2);
+            Node<int> other = Chain(transaction: transaction, length: 2);
+            Node<int> deep = Chain(transaction: transaction, length: 4);
+            transaction.Prioritized(node: node, action: _ => order.Add(1));
+
+            transaction.Prioritized(
+                node: other,
+                action: t => deep.Link(transaction: t, action: NoAction, target: node));
+
+            transaction.Prioritized(node: node, action: _ => order.Add(2));
+            transaction.Prioritized(node: node, action: _ => order.Add(3));
             return UnitInternal.Value;
         });
 
@@ -306,18 +310,18 @@ public sealed class PrioritizedTests
     {
         List<int> order = [];
 
-        TransactionInternal.Apply((trans, _) =>
+        TransactionInternal.Apply((transaction, _) =>
         {
-            Node<int> node = Chain(trans: trans, length: 2);
-            Node<int> other = Chain(trans: trans, length: 1);
-            Node<int> deep = Chain(trans: trans, length: 4);
-            trans.Prioritized(node: node, action: _ => order.Add(1));
+            Node<int> node = Chain(transaction: transaction, length: 2);
+            Node<int> other = Chain(transaction: transaction, length: 1);
+            Node<int> deep = Chain(transaction: transaction, length: 4);
+            transaction.Prioritized(node: node, action: _ => order.Add(1));
 
-            trans.Prioritized(
+            transaction.Prioritized(
                 node: other,
                 action: t =>
                 {
-                    deep.Link(trans: t, action: NoAction, target: node);
+                    deep.Link(transaction: t, action: NoAction, target: node);
                     t.Prioritized(node: node, action: _ => order.Add(2));
                 });
 
@@ -335,23 +339,23 @@ public sealed class PrioritizedTests
     {
         List<int> order = [];
 
-        TransactionInternal.Apply((trans, _) =>
+        TransactionInternal.Apply((transaction, _) =>
         {
-            Node<int> node = Chain(trans: trans, length: 2);
-            Node<int> other = Chain(trans: trans, length: 2);
-            Node<int> deep = Chain(trans: trans, length: 4);
-            trans.Prioritized(node: node, action: _ => order.Add(1));
+            Node<int> node = Chain(transaction: transaction, length: 2);
+            Node<int> other = Chain(transaction: transaction, length: 2);
+            Node<int> deep = Chain(transaction: transaction, length: 4);
+            transaction.Prioritized(node: node, action: _ => order.Add(1));
 
-            trans.Prioritized(
+            transaction.Prioritized(
                 node: other,
                 action: t =>
                 {
-                    deep.Link(trans: t, action: NoAction, target: node);
+                    deep.Link(transaction: t, action: NoAction, target: node);
                     t.Prioritized(node: node, action: _ => order.Add(4));
                 });
 
-            trans.Prioritized(node: node, action: _ => order.Add(2));
-            trans.Prioritized(node: node, action: _ => order.Add(3));
+            transaction.Prioritized(node: node, action: _ => order.Add(2));
+            transaction.Prioritized(node: node, action: _ => order.Add(3));
             return UnitInternal.Value;
         });
 
@@ -365,39 +369,39 @@ public sealed class PrioritizedTests
     {
         List<int> order = [];
 
-        TransactionInternal.Apply((trans, _) =>
+        TransactionInternal.Apply((transaction, _) =>
         {
-            Node<int> node = Chain(trans: trans, length: 2);
-            Node<int> other = Chain(trans: trans, length: 2);
-            Node<int> deep = Chain(trans: trans, length: 4);
-            Node<int> deeper = Chain(trans: trans, length: 6);
-            trans.Prioritized(node: node, action: _ => order.Add(1));
+            Node<int> node = Chain(transaction: transaction, length: 2);
+            Node<int> other = Chain(transaction: transaction, length: 2);
+            Node<int> deep = Chain(transaction: transaction, length: 4);
+            Node<int> deeper = Chain(transaction: transaction, length: 6);
+            transaction.Prioritized(node: node, action: _ => order.Add(1));
 
-            trans.Prioritized(
+            transaction.Prioritized(
                 node: other,
                 action: t =>
                 {
-                    deep.Link(trans: t, action: NoAction, target: node);
+                    deep.Link(transaction: t, action: NoAction, target: node);
                     t.Prioritized(node: node, action: _ => order.Add(4));
-                    deeper.Link(trans: t, action: NoAction, target: node);
+                    deeper.Link(transaction: t, action: NoAction, target: node);
                 });
 
-            trans.Prioritized(node: node, action: _ => order.Add(2));
-            trans.Prioritized(node: node, action: _ => order.Add(3));
+            transaction.Prioritized(node: node, action: _ => order.Add(2));
+            transaction.Prioritized(node: node, action: _ => order.Add(3));
             return UnitInternal.Value;
         });
 
         await Assert.That(order).IsEquivalentTo(expected: [1, 2, 3, 4], ordering: CollectionOrdering.Matching);
     }
 
-    private static Node<int> Chain(TransactionInternal trans, int length)
+    private static Node<int> Chain(TransactionInternal transaction, int length)
     {
         Node<int> node = new();
 
         for (int i = 0; i < length; i++)
         {
             Node<int> next = new();
-            node.Link(trans: trans, action: NoAction, target: next);
+            node.Link(transaction: transaction, action: NoAction, target: next);
             node = next;
         }
 

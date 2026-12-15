@@ -36,14 +36,14 @@ public sealed class NodeTests
         Node<int> a = new();
         Node<int> b = new();
 
-        TransactionInternal.Apply((trans, _) =>
+        TransactionInternal.Apply((transaction, _) =>
         {
             a.Link(
-                trans: trans,
+                transaction: transaction,
                 action: NoAction,
                 target: b);
 
-            trans.Prioritized(
+            transaction.Prioritized(
                 node: a,
                 action: static _ =>
                 {
@@ -112,12 +112,12 @@ public sealed class NodeTests
         Node<int> c = new();
         Node<int> d = new() { Rank = 10 };
 
-        TransactionInternal.Apply((trans, _) =>
+        TransactionInternal.Apply((transaction, _) =>
         {
-            a.Link(trans: trans, action: NoAction, target: b);
-            Node<int>.Target bc = b.Link(trans: trans, action: NoAction, target: c);
+            a.Link(transaction: transaction, action: NoAction, target: b);
+            Node<int>.Target bc = b.Link(transaction: transaction, action: NoAction, target: c);
             b.RemoveListener(bc);
-            d.Link(trans: trans, action: NoAction, target: b);
+            d.Link(transaction: transaction, action: NoAction, target: b);
 
             return UnitInternal.Value;
         });
@@ -125,9 +125,9 @@ public sealed class NodeTests
         await Assert.That(b.Rank).IsEqualTo(11);
         await Assert.That(c.Rank).IsEqualTo(2);
 
-        TransactionInternal.Apply((trans, _) =>
+        TransactionInternal.Apply((transaction, _) =>
         {
-            b.Link(trans: trans, action: NoAction, target: c);
+            b.Link(transaction: transaction, action: NoAction, target: c);
 
             return UnitInternal.Value;
         });
@@ -149,20 +149,20 @@ public sealed class NodeTests
         int bRankAfterSecondRemoval = 0;
         int eRankAfterSecondRemoval = 0;
 
-        TransactionInternal.Apply((trans, _) =>
+        TransactionInternal.Apply((transaction, _) =>
         {
-            a.Link(trans: trans, action: NoAction, target: b);
-            Node<int>.Target bc = b.Link(trans: trans, action: NoAction, target: c);
-            Node<int>.Target be = b.Link(trans: trans, action: NoAction, target: e);
+            a.Link(transaction: transaction, action: NoAction, target: b);
+            Node<int>.Target bc = b.Link(transaction: transaction, action: NoAction, target: c);
+            Node<int>.Target be = b.Link(transaction: transaction, action: NoAction, target: e);
             b.RemoveListener(bc);
-            d.Link(trans: trans, action: NoAction, target: b);
+            d.Link(transaction: transaction, action: NoAction, target: b);
             cRankAfterFirstRemoval = c.Rank;
             eRankAfterFirstRemoval = e.Rank;
             b.RemoveListener(be);
-            g.Link(trans: trans, action: NoAction, target: b);
+            g.Link(transaction: transaction, action: NoAction, target: b);
             bRankAfterSecondRemoval = b.Rank;
             eRankAfterSecondRemoval = e.Rank;
-            b.Link(trans: trans, action: NoAction, target: e);
+            b.Link(transaction: transaction, action: NoAction, target: e);
 
             return UnitInternal.Value;
         });
@@ -187,17 +187,17 @@ public sealed class NodeTests
         List<string> order = [];
         bool threw = false;
 
-        TransactionInternal.Apply((trans, _) =>
+        TransactionInternal.Apply((transaction, _) =>
         {
-            a.Link(trans: trans, action: NoAction, target: b);
-            b.Link(trans: trans, action: NoAction, target: c);
-            trans.Prioritized(node: other, action: _ => order.Add("other"));
-            trans.Prioritized(node: b, action: _ => order.Add("b"));
-            trans.Prioritized(node: c, action: _ => order.Add("c"));
+            a.Link(transaction: transaction, action: NoAction, target: b);
+            b.Link(transaction: transaction, action: NoAction, target: c);
+            transaction.Prioritized(node: other, action: _ => order.Add("other"));
+            transaction.Prioritized(node: b, action: _ => order.Add("b"));
+            transaction.Prioritized(node: c, action: _ => order.Add("c"));
 
             try
             {
-                c.Link(trans: trans, action: NoAction, target: a);
+                c.Link(transaction: transaction, action: NoAction, target: a);
             }
             catch (DependencyCycleException)
             {
@@ -231,21 +231,21 @@ public sealed class NodeTests
         int cRankBefore = 0;
         int cRankAfter = 0;
 
-        TransactionInternal.Apply((trans, _) =>
+        TransactionInternal.Apply((transaction, _) =>
         {
-            o.Link(trans: trans, action: NoAction, target: a);
-            a.Link(trans: trans, action: NoAction, target: c);
-            o.Link(trans: trans, action: NoAction, target: b1);
-            b1.Link(trans: trans, action: NoAction, target: b2);
-            b2.Link(trans: trans, action: NoAction, target: b3);
-            b3.Link(trans: trans, action: NoAction, target: c);
-            o.Link(trans: trans, action: NoAction, target: d);
-            d.Link(trans: trans, action: NoAction, target: s);
+            o.Link(transaction: transaction, action: NoAction, target: a);
+            a.Link(transaction: transaction, action: NoAction, target: c);
+            o.Link(transaction: transaction, action: NoAction, target: b1);
+            b1.Link(transaction: transaction, action: NoAction, target: b2);
+            b2.Link(transaction: transaction, action: NoAction, target: b3);
+            b3.Link(transaction: transaction, action: NoAction, target: c);
+            o.Link(transaction: transaction, action: NoAction, target: d);
+            d.Link(transaction: transaction, action: NoAction, target: s);
             cRankBefore = c.Rank;
 
             try
             {
-                s.Link(trans: trans, action: NoAction, target: o);
+                s.Link(transaction: transaction, action: NoAction, target: o);
             }
             catch (DependencyCycleException)
             {

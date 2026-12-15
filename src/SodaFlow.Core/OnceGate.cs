@@ -32,7 +32,7 @@ internal abstract class OnceGate
     /// <summary>The node into which each input links. It is the node of the output.</summary>
     internal abstract Node Node { get; }
 
-    internal void Arrived(TransactionInternal trans)
+    internal void Arrived(TransactionInternal transaction)
     {
         if (this.queued)
         {
@@ -40,11 +40,11 @@ internal abstract class OnceGate
         }
 
         this.queued = true;
-        trans.Prioritized(new GateEntry(this));
+        transaction.Prioritized(new GateEntry(this));
     }
 
     /// <summary>Reads the inputs of the transaction and sends.</summary>
-    private protected abstract void Run(TransactionInternal trans);
+    private protected abstract void Run(TransactionInternal transaction);
 
     /// <summary>Clears what the inputs left when their transaction fails.</summary>
     private protected virtual void Discard()
@@ -56,10 +56,10 @@ internal abstract class OnceGate
     {
         private readonly OnceGate gate = gate;
 
-        public override void Execute(TransactionInternal trans)
+        public override void Execute(TransactionInternal transaction)
         {
             this.gate.queued = false;
-            this.gate.Run(trans);
+            this.gate.Run(transaction);
         }
 
         public override void Discard(System.Exception cause)

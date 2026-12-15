@@ -42,7 +42,7 @@ internal interface IDerivation<T>
     ///     Makes the stream of the updates, at the first ask. The behavior calls
     ///     this in a transaction.
     /// </summary>
-    Stream<T> CreateUpdates(TransactionInternal trans);
+    Stream<T> CreateUpdates(TransactionInternal transaction);
 
     /// <summary>
     ///     True while the derivation has no link to its inputs. The behavior then
@@ -217,10 +217,10 @@ internal struct DerivedCore<T>(in IKeepListenersAlive keepListenersAlive, in Dem
     // The node unlinked in this transaction. The first read keeps the committed value of the
     // behavior. Before, the first read ran the function again. A read of the value in an after-last
     // action costs 224 B for each unlink, and these fields cost no allocation.
-    internal void Unlinked(TransactionInternal trans)
+    internal void Unlinked(TransactionInternal transaction)
     {
         this.hasCache = false;
-        this.cachedVersion = trans.Id;
+        this.cachedVersion = transaction.Id;
         this.keepsCommitted = true;
     }
 
@@ -231,43 +231,43 @@ internal struct DerivedCore<T>(in IKeepListenersAlive keepListenersAlive, in Dem
     ///     Gives one value of the operator to the stream of the updates, when it
     ///     exists, and otherwise to the behavior.
     /// </summary>
-    internal void Arrive(TransactionInternal trans, T value)
+    internal void Arrive(TransactionInternal transaction, T value)
     {
         if (this.updates is { } stream)
         {
-            stream.Send(trans: trans, a: value);
+            stream.Send(transaction: transaction, a: value);
         }
         else
         {
-            this.arrival.Set(trans: trans, value: value);
+            this.arrival.Set(transaction: transaction, value: value);
 
             // No stream of the updates exists, thus no listener exists.
-            this.Node.Sending(trans);
+            this.Node.Sending(transaction);
         }
 
         // The behavior gets each value directly, also after the stream exists. A link from the stream
         // to the behavior is a listener, and with it the inputs never unlink. A collected behavior gets
         // nothing.
-        this.Behavior?.QueueUpdate(trans: trans, value: value);
+        this.Behavior?.QueueUpdate(transaction: transaction, value: value);
     }
 
     /// <summary>
     ///     Makes the stream of the updates on the node of the derivation, and makes
     ///     the behavior follow it.
     /// </summary>
-    /// <param name="trans">The current transaction.</param>
+    /// <param name="transaction">The current transaction.</param>
     /// <param name="retained">
     ///     The listener that keeps the derivation alive while the stream lives. A
     ///     listener on the stream holds the stream and not the behavior.
     /// </param>
-    internal Stream<T> CreateUpdates(TransactionInternal trans, IListenerInternal retained)
+    internal Stream<T> CreateUpdates(TransactionInternal transaction, IListenerInternal retained)
     {
         Stream<T> stream = new(keepListenersAlive: this.KeepListenersAlive, node: this.Node);
         stream.Retain(retained);
 
-        if (this.arrival.Take(trans).TryGetValue(out T value))
+        if (this.arrival.Take(transaction).TryGetValue(out T value))
         {
-            stream.Send(trans: trans, a: value);
+            stream.Send(transaction: transaction, a: value);
         }
 
         // The behavior queued the value above. The behavior does not follow the stream, and from here
@@ -298,14 +298,14 @@ internal sealed class MapDerivation<TSource, T>
     private readonly Node<TSource>.Target target;
     private DerivedCore<T> core;
 
-    private MapDerivation(TransactionInternal trans, Behavior<TSource> source, Func<TSource, T> f)
+    private MapDerivation(TransactionInternal transaction, Behavior<TSource> source, Func<TSource, T> f)
     {
         this.source = source;
         this.f = f;
         this.core = new DerivedCore<T>(keepListenersAlive: source.KeepListenersAlive, node: new DemandStreamNode<T>());
 
         this.target = source.Updates()
-            .Listen(target: this.core.Node, trans: trans, action: this, suppressEarlierFirings: false);
+            .Listen(target: this.core.Node, transaction: transaction, action: this, suppressEarlierFirings: false);
 
         // The registry stops the link when no behavior and no stream holds this map. The target
         // is the weak view, thus the registry needs no handle.
@@ -316,10 +316,10 @@ internal sealed class MapDerivation<TSource, T>
     public IKeepListenersAlive KeepListenersAlive => this.core.KeepListenersAlive;
 
     internal static MapDerivation<TSource, T> Create(
-        TransactionInternal trans,
+        TransactionInternal transaction,
         Behavior<TSource> source,
         Func<TSource, T> f) =>
-        new(trans: trans, source: source, f: f);
+        new(transaction: transaction, source: source, f: f);
 
     /// <inheritdoc />
     public void Bind(Behavior<T> behavior) => this.core.Bind(behavior);
@@ -328,8 +328,8 @@ internal sealed class MapDerivation<TSource, T>
     public T Initial() => this.f(this.source.PendingOrCurrent());
 
     /// <inheritdoc />
-    public Stream<T> CreateUpdates(TransactionInternal trans) =>
-        this.core.CreateUpdates(trans: trans, retained: this);
+    public Stream<T> CreateUpdates(TransactionInternal transaction) =>
+        this.core.CreateUpdates(transaction: transaction, retained: this);
 
     /// <inheritdoc />
     public bool IsUnlinked => this.core.IsUnlinked;
@@ -380,21 +380,21 @@ internal sealed class MapDerivation<TSource, T>
         return value;
     }
 
-    void IDemandOwner.Relinking(TransactionInternal trans) => this.core.Relinking();
+    void IDemandOwner.Relinking(TransactionInternal transaction) => this.core.Relinking();
 
-    void IDemandOwner.Unlinked(TransactionInternal trans) => this.core.Unlinked(trans);
+    void IDemandOwner.Unlinked(TransactionInternal transaction) => this.core.Unlinked(transaction);
 
     // The demand node links the map to its source again.
-    IListenerWithWeakReference IRelinkable.Relink(TransactionInternal trans)
+    IListenerWithWeakReference IRelinkable.Relink(TransactionInternal transaction)
     {
-        this.source.Updates().RelinkAndReplay(trans: trans, link: this.target, action: this);
+        this.source.Updates().RelinkAndReplay(transaction: transaction, link: this.target, action: this);
 
         return this.target;
     }
 
     /// <inheritdoc />
-    public void Fire(TransactionInternal trans, TSource value) =>
-        this.core.Arrive(trans: trans, value: this.f(value));
+    public void Fire(TransactionInternal transaction, TSource value) =>
+        this.core.Arrive(transaction: transaction, value: this.f(value));
 
     /// <inheritdoc />
     public void Dispose() => this.target.Unlisten();

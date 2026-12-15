@@ -29,12 +29,12 @@ internal static partial class BehaviorExtensionMethodsInternal
         private DerivedCore<T> core;
 
         private BehaviorSwitch(
-            TransactionInternal trans,
+            TransactionInternal transaction,
             Behavior<T2> outer,
             Func<T2, Behavior<T>> select,
             SwitchKeepListenersAlive keepListenersAlive,
             DemandStreamNode<T> node)
-            : base(trans: trans, source: outer, target: node, giveInitial: true)
+            : base(transaction: transaction, source: outer, target: node, giveInitial: true)
         {
             this.keepListenersAlive = keepListenersAlive;
             this.select = select;
@@ -90,14 +90,14 @@ internal static partial class BehaviorExtensionMethodsInternal
 
         // SwitchB holds the switch in a behavior, and SwitchC holds it in a cell.
         internal static BehaviorSwitch<T, T2> Create(
-            TransactionInternal trans,
+            TransactionInternal transaction,
             Behavior<T2> outer,
             Func<T2, Behavior<T>> select)
         {
             DemandStreamNode<T> node = new();
 
             BehaviorSwitch<T, T2> @switch = new(
-                trans: trans,
+                transaction: transaction,
                 outer: outer,
                 select: select,
                 keepListenersAlive: new SwitchKeepListenersAlive(outer.KeepListenersAlive),
@@ -121,8 +121,8 @@ internal static partial class BehaviorExtensionMethodsInternal
 
         /// <inheritdoc />
         // The stream holds the switch, and the switch holds the selection.
-        public Stream<T> CreateUpdates(TransactionInternal trans) =>
-            this.core.CreateUpdates(trans: trans, retained: this);
+        public Stream<T> CreateUpdates(TransactionInternal transaction) =>
+            this.core.CreateUpdates(transaction: transaction, retained: this);
 
         /// <inheritdoc />
         public T Pull(bool pending)
@@ -150,12 +150,12 @@ internal static partial class BehaviorExtensionMethodsInternal
         // selection immediately, and not at the commit. No previous selection has a link to keep, and a
         // transaction that fails keeps the listener that linked the switch again. An outer update in
         // this transaction comes again through the outer link, and selects after this.
-        void IDemandOwner.Relinking(TransactionInternal trans)
+        void IDemandOwner.Relinking(TransactionInternal transaction)
         {
             this.core.Relinking();
 
             Selection selection = new(
-                trans: trans,
+                transaction: transaction,
                 @switch: this,
                 source: this.select(this.Source.SampleNoTransaction()),
                 giveInitial: false,
@@ -164,7 +164,7 @@ internal static partial class BehaviorExtensionMethodsInternal
             this.Use(selection);
         }
 
-        void IDemandOwner.Unlinked(TransactionInternal trans) => this.core.Unlinked(trans);
+        void IDemandOwner.Unlinked(TransactionInternal transaction) => this.core.Unlinked(transaction);
 
         // The transaction that made the switch failed before the first selection committed. The switch
         // stays in the graph, but the failure discards the initial value, its send, or the selection
@@ -180,7 +180,7 @@ internal static partial class BehaviorExtensionMethodsInternal
         // IDemandOwner.Relinking. Where the outer behavior reads a loop that the failed body did not
         // define, the outer behavior has no value. The switch then stays with no selection. See
         // SwitchFailure.SampleOuter.
-        void IAfterFailure.AfterFailure(TransactionInternal trans)
+        void IAfterFailure.AfterFailure(TransactionInternal transaction)
         {
             if (this.current.HasListener || this.core.IsUnlinked)
             {
@@ -191,7 +191,7 @@ internal static partial class BehaviorExtensionMethodsInternal
             {
                 this.Use(
                     new Selection(
-                        trans: trans,
+                        transaction: transaction,
                         @switch: this,
                         source: this.select(outer),
                         giveInitial: false,
@@ -222,10 +222,10 @@ internal static partial class BehaviorExtensionMethodsInternal
         // gave the value. An update in that transaction, of the outer behavior or of the selected one,
         // still arrives, as does each later selection. A selection after a new link gives no initial
         // value at all.
-        protected override void Consume(TransactionInternal trans, T2 value, bool onlyTheInitialValue) =>
-            trans.Last(
+        protected override void Consume(TransactionInternal transaction, T2 value, bool onlyTheInitialValue) =>
+            transaction.Last(
                 new Selection(
-                    trans: trans,
+                    transaction: transaction,
                     @switch: this,
                     source: this.select(value),
                     giveInitial: true,
@@ -249,12 +249,16 @@ internal static partial class BehaviorExtensionMethodsInternal
         // which the switch makes on its node. A dependency of an inner behavior on the switch is a
         // cycle, which Link refuses. FailedTransactionTests holds the two cases.
         private sealed class Selection(
-            in TransactionInternal trans,
+            in TransactionInternal transaction,
             in BehaviorSwitch<T, T2> @switch,
             in Behavior<T> source,
             in bool giveInitial,
             in bool initial)
-            : ValueListener<T>(trans: trans, source: source, target: @switch.core.Node, giveInitial: giveInitial),
+            : ValueListener<T>(
+                    transaction: transaction,
+                    source: source,
+                    target: @switch.core.Node,
+                    giveInitial: giveInitial),
                 ILastAction
         {
             private readonly bool initial = initial;
@@ -265,7 +269,7 @@ internal static partial class BehaviorExtensionMethodsInternal
             // An unlink in the last phase sometimes comes before this commit. The selection then has a
             // link that nothing else removes, thus it removes that link. The next link of the switch
             // selects again.
-            void ILastAction.Commit(TransactionInternal trans)
+            void ILastAction.Commit(TransactionInternal transaction)
             {
                 if (this.@switch.core.IsUnlinked)
                 {
@@ -278,20 +282,20 @@ internal static partial class BehaviorExtensionMethodsInternal
 
             // A selection that the failure discards before its commit. Where the switch has no other
             // selection, this was the first selection, and the switch selects after the failure.
-            void ILastAction.Discard(TransactionInternal trans)
+            void ILastAction.Discard(TransactionInternal transaction)
             {
                 this.Dispose();
                 this.@switch.SelectAfterTheFailure();
             }
 
-            protected override void Consume(TransactionInternal trans, T value, bool onlyTheInitialValue)
+            protected override void Consume(TransactionInternal transaction, T value, bool onlyTheInitialValue)
             {
                 if (this.initial && onlyTheInitialValue)
                 {
                     return;
                 }
 
-                this.@switch.core.Arrive(trans: trans, value: value);
+                this.@switch.core.Arrive(transaction: transaction, value: value);
             }
         }
     }
