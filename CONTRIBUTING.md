@@ -264,7 +264,8 @@ below come before it.
    from a maintenance branch in place of `main`; see [A patch of an earlier major](#a-patch-of-an-earlier-major).
 2. Run `dotnet cake --target=Pack` on that commit. It builds and tests first. It fails for a package whose newest
    section of release notes is longer than nuget.org accepts, for any warning from the pack, and for a package with a
-   stable version that depends on a prerelease.
+   stable version that depends on a prerelease. With `--tag`, and in a tag build, that last check covers only the
+   package of the tag, which is the one package that the tag build publishes.
 3. For each tag, run `dotnet cake --target=Verify-Release-Order --exclusive --tag=<tag>`. It fails for a tag that names
    no package, and for a package that compiles against a package here whose folder changed after that package's last
    tag, and it lists the packages to release first, in order. It does not see a change outside the folders of the
@@ -399,8 +400,12 @@ that already has its release, so a run again does no harm.
 The publish job runs only for a tag, so a change to it, or to an action that it uses, is not tried until a release.
 Before a release that follows such a change, a prerelease tag of `SodaFlow.Functional`, such as
 `sodaflow-functional-<version>-rc.1`, runs the whole job, the exchange of the publishing key with nuget.org included.
-`SodaFlow.Functional` depends on no package of this repository, so its checks have nothing to wait for. The cost is a
-prerelease version that stays on nuget.org, where it can be unlisted but not deleted.
+`SodaFlow.Functional` depends on no package of this repository, so its checks have nothing to wait for. The packages
+that depend on it pack at their stable versions in the same build. A tag build checks only the tagged package for a
+dependency on a prerelease, so they do not stop it. Before the push, put the tag on the commit and run
+`dotnet cake --target=Pack --tag=<tag>`, which makes the check of the tag build. Without `--tag`, Pack checks every
+package and refuses the stable ones that now depend on the prerelease. The cost is a prerelease version that stays on
+nuget.org, where it can be unlisted but not deleted.
 
 #### The settings that guard a release
 
