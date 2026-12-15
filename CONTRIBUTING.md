@@ -1,15 +1,192 @@
 # Contributing to SodaFlow
 
-This file is for people who work on SodaFlow itself: how parts of the libraries work inside, how they are tested, and
-how the packages are released. To use SodaFlow, start with the
-[documentation](https://morsecode-software.github.io/SodaFlow/) instead. How to build and test the repository is in the
-[README](README.md#building).
+This file is for people who work on SodaFlow itself: how to build and test it, what the published documentation holds,
+how parts of the libraries work inside, and how the packages are released. To use SodaFlow, start with the
+[documentation](https://morsecode-software.github.io/SodaFlow/) instead. How to build and test the repository is in
+[Building and testing](#building-and-testing) below.
+
+## Building and testing
+
+```bash
+dotnet build src/SodaFlow.slnx
+dotnet test  src/CSharp/SodaFlow.Tests/SodaFlow.Tests.csproj
+```
+
+A test project runs its tests on each framework it targets. To run them on one framework, name the project and the
+framework:
+
+```bash
+dotnet test --project src/CSharp/SodaFlow.Tests/SodaFlow.Tests.csproj -f net6.0
+```
+
+Give `-f` with a project and not with the solution. Not every test project targets every framework: the analyzer tests
+target .NET 10 only, so `dotnet test --solution src/SodaFlow.slnx -f net6.0` stops with a build error before any test
+runs.
+
+The full CI build — restore, build, test, test again with coverage, pack, inspect — lives in `build.cake` and runs
+locally with `dotnet tool restore && dotnet cake`. GitHub Actions runs the same targets; see
+`.github/workflows/build.yml`.
+
+A pull request that changes the loop analyzer is also timed against the analyzer on its base branch, on several runners
+at once, and fails if the analyzer got slower by the median of those runners; see
+`.github/workflows/analyzer-timing.yml`. To run the comparison on one machine locally, use
+`dotnet cake --target=Time-Analyzer --baseline=origin/main`. It takes several minutes, and its numbers are only
+meaningful on an otherwise idle machine. One machine can disagree with the median by a few points, so a local result
+close to the limit does not settle what CI will decide.
+
+To build the documentation site, follow [docs/README.md](docs/README.md).
+
+### Test conventions
+
+- A `Values` stream fires in the transaction that obtains it, so every test of `Values` obtains the stream and listens
+  to it inside one `Transaction.Run`.
+- The tests hold their listeners with `using` throughout.
+- A test on a manual clock does not wait on wall-clock time, so it runs as fast as the processor can walk the graph. A
+  test that makes a timer system disposes it; [Time and timers inside the
+  library](#time-and-timers-inside-the-library) says why.
+
+## The bar for published documentation
+
+The published documentation is for people who use SodaFlow. It is:
+
+- the pages under `docs/`, which the documentation site publishes;
+- the XMLDoc of every public member, which builds the API reference and is what IntelliSense shows;
+- the root `README.md`;
+- the README of each package, which is its page on NuGet.
+
+A user wants the public API and how to use it in practice, and trusts that the library is correct and optimized. Hold
+every change to those files, as its author and as its reviewer, to these rules:
+
+1. **The current state only.** Say what the library does now. No history ("used to", "no longer", "as the package
+   already did"), except in the [upgrade guide](docs/docs/upgrading.md), whose purpose it is. The release notes record
+   what changed.
+2. **No performance characteristics of any kind.** No figures (bytes, microseconds, percentages, "N times", tables),
+   and no qualitative claims either: "allocates nothing", "cheap", "per row", "O(log n)", "the most expensive
+   construct". They describe an implementation that can change.
+3. **Advice that cost motivates stays, briefly.** Give the advice and a short mention that it is for performance, with
+   no figure and no mechanism: "For performance, put a `Filter` before a sort."
+4. **No design decisions.** No reason a design was chosen, no alternative that was considered or left out, and no
+   comparison with another idiom that exists to justify the design. To say that something does not exist is fine
+   where a user would look for it ("There is no `Skip`; use `Slice`."), without the reason. Comparisons with Sodium
+   stay.
+5. **At most one sentence of reason**, and only where it matters to the user: a rule that would otherwise look
+   arbitrary.
+6. **No internals that a user cannot act on**: internal types and members, how a type is built inside, lock and
+   memory-model mechanics, internal limits, and repository, test, CI, and build details. Behavior that a user observes
+   stays. A listener that nothing holds stops at the next garbage collection, and that is semantics, not cost.
+
+Keep everything a user acts on: what a call does and guarantees, the threading rules for their own code, what can go
+wrong and what to do about it, and examples.
+
+What comes out goes to a file that is not published:
+
+- A measured figure goes to the [benchmarks README](src/CSharp/SodaFlow.Benchmarks/README.md), beside the class that
+  took it.
+- A design reason, an internal mechanism, or a qualitative cost goes to this file, in the section on that part of the
+  library, or to the README beside a project that is not a package, such as the docs site or the samples.
+- A reason in the XMLDoc of a member becomes an ordinary `//` comment beside the code it explains.
+
+Some examples of the split. The Reactive collections page says to put a `Filter` before a sort, for performance; why
+that is so is under [A change of order or criteria](#a-change-of-order-or-criteria), and the measurement is in the
+benchmarks README. The Reactive collections page says that there is no `Skip`; why is under [Take and
+Slice](#take-and-slice). The Transactions page says that a very deep chain of deferred work throws
+`DeferredChainLimitException`; the limits are under [Limits on deferred work](#limits-on-deferred-work).
+
+## Transactions inside the library
+
+The [Transactions](docs/docs/transactions.md) page gives the guarantees that a user relies on. Everything else in the
+library serves the atomicity of a transaction.
+
+Atomicity does not come from the order of the listeners. Each node of the dependency graph has a rank, updates
+propagate in rank order within the transaction, and nothing fires until everything it depends on has settled.
+
+There is no `Merge` that fires twice, because two firings in one transaction is what the model forbids. Being made to
+state the resolution is the point rather than an inconvenience: it surfaces a decision that the caller was making
+implicitly anyway. The `coalesce` argument of `Stream.CreateSink` has the same reason. Without it, a second send in one
+transaction is an error rather than a silent last write that wins.
+
+### Limits on deferred work
+
+A chain of deferred work, from `Operational.Defer`, from `Operational.Split`, or from a posted action that posts again,
+stops at 100,000 laps with `DeferredChainLimitException`. The limit counts depth, not work, so a list of a million
+elements given to `Split` is one lap. The Transactions page says only that a very deep chain throws.
+
+Releases, the `onFailure` actions of `Transaction.Post`, may nest 32 levels deep on one thread. At that depth, a new
+transaction or post on the thread throws `DeferredChainLimitException` before it starts. Nothing real comes close to
+that depth. `MapAsync` is the one part of SodaFlow that can go that deep, when each operation calls `Execute` before its
+first `await`, and at the limit it moves that work to the thread pool rather than throw; see [Where an operation
+starts](#where-an-operation-starts).
+
+### Transaction.OnStart
+
+`Transaction.OnStart` is a low-level integration point rather than a debugging aid. Its hook runs at the start of every
+transaction in the process, so a hook has a cost for every transaction. Instrumentation is a reasonable secondary use.
+The timer system is the user inside the library; see [SodaFlow.Core](#sodaflowcore) under the internal members, and
+[Time and timers inside the library](#time-and-timers-inside-the-library).
+
+## Combinators and operations inside the library
+
+The [Core concepts](docs/docs/concepts.md), [Operation reference](docs/docs/operations.md), [Switch and dynamic
+graphs](docs/docs/switch.md), and [Feedback loops](docs/docs/loops.md) pages say what each operation does. This is why
+some of them have the shape they have.
+
+### Cells and behaviors
+
+The API makes the asymmetry between a cell and a behavior visible on purpose. A behavior is defined at every point in
+time, so "the moments at which it changes" is not a question the model answers: an answer would let a caller detect
+steps that are meant to be invisible, and that would break the guarantees of the model. Thus, `Behavior<T>` has a much
+smaller surface than `Cell<T>`, with no `Listen`, `Updates`, or `Values`. A cell goes anywhere a behavior is expected
+with no conversion, because to use a cell as a behavior discards information rather than inventing it.
+
+`Operational.Updates` and `Operational.Value` break that rule. Their XMLDoc says that they are not part of the main
+SodaFlow API, and that a caller may use them only inside a function that does not let its own caller detect the steps
+of a behavior. In practice, they are fine inside the library and a smell in application code.
+
+### Operations
+
+`Apply` is the primitive that `Lift` is built from.
+
+`Gate` is `Snapshot` plus `Filter`, and `MapTo` is `Map` with a constant, but each specific operator does less work
+than the composition. That is why the Operation reference page tells a user to reach for the specific one.
+
+### Switch
+
+`SwitchS` fires, in the transaction where the outer cell changes, the firing of the stream that the cell held at the
+start of that transaction. This is the only choice that preserves the model. A transaction is atomic: within it, the
+graph has one consistent shape, decided when the transaction opened. If a switch took effect at once, the same
+transaction would have two different graph shapes depending on when one looked, and the atomicity guarantee would be
+gone.
+
+`Switch` is where an FRP graph starts to allocate and release at run time, and it is the most expensive construct in
+the library, both to run and to follow in the code that uses it. That is why the Switch page tells a user to check
+whether the shape of the graph really needs to change.
+
+The switch of a merge over a list of rows builds a new merge for each new list, one link per row, and drops every link
+of the old one. A page of a thousand rows then pays for a thousand links when one row comes or one row moves.
+`OrElseStreams` and `MergeStreams` give the same values and keep the link of each stream that stays. A new list links
+only the streams that came, and removes only the streams that left. A stream that stays keeps its link and takes its
+new position. The build of `OrElseStreams` costs a little more than its idiom, for the table that keeps each link and
+its position. The figures are in the [benchmarks
+README](src/CSharp/SodaFlow.Benchmarks/README.md#orelsestreams-and-mergestreams).
+
+### ForwardReference
+
+Without a forward reference, two objects that each need the other at construction force one of them to be built
+half-formed and completed later, through a member that must then stay settable. `ForwardReference<T>` builds the whole
+object in one block instead. The [Feedback loops](docs/docs/loops.md) page is the authority on which loop form to
+use.
 
 ## Listener lifetimes inside the library
 
 The [Listener lifetimes](docs/docs/lifetimes.md) page gives the rule a user follows. This is the machinery behind it.
 
+Wiring that nothing listens to stops costing anything. It disconnects from its inputs at their next update, so later
+sends skip it, and a read of a disconnected cell computes its value from its inputs.
+
 ### The machinery behind a combinator
+
+The node holds the handler of a user through a `WeakReference`, so the `IListener` from the call is the only thing that
+keeps the handler alive. That is also why a view model does not root a control that listens to it.
 
 `Listen` gives a handle that holds the stream, so the subscription lives exactly as long as the caller keeps the
 handle. `ListenOnceAsync` has no handle to give, so it roots its listener in the keep-alive set of each root the stream
@@ -30,7 +207,8 @@ target can be re-pointed is attached once.
 
 Application code never gets into that situation, which is why this machinery is internal rather than merely discouraged:
 building a primitive this way needs the `Listen` overload taking a node, which is `internal`, and a handler that sends,
-which throws. Earlier versions exposed parts of it: `AttachListener`, the weak view through
+which throws. A `Send` from a handler throws because the sinks are not meant to be used to build new primitives, as the
+XMLDoc of the listen methods says. Earlier versions exposed parts of it: `AttachListener`, the weak view through
 `GetListenerWithWeakReference`, `MutableListener`, and `Cleanup`. SodaFlow.Core 6.0.0 removed the last of them from the
 public surface.
 
@@ -38,9 +216,28 @@ public surface.
 
 These invariants are enforced by `SodaFlow.Tests.Memory`, which asserts them using weak references, the listener set
 of the node, and the registry count of the manager, with no profiler. If you change cleanup behavior, those tests are
-the specification.
+the specification. Among them, they pin for a lift, a merge, and a switch that a `ListenOnceAsync` wait lives while any
+root of the stream does.
 
 ## Conformance with the denotational semantics
+
+Most reactive libraries define their behavior by what the code happens to do. Edge cases, such as simultaneous events,
+a stream that feeds itself, and a `switch` that changes the graph mid-transaction, get whatever the implementation
+gives, and the answer can change between releases. A denotational semantics removes that ambiguity, and it is what
+makes the guarantees of the Transactions and Switch pages trustworthy rather than aspirational.
+
+The paper and its executable Haskell reference are vendored in this repository under `denotational/`, with their full
+history:
+
+| | In this repository |
+| --- | --- |
+| Paper | `denotational/Denotational Semantics of Sodium - 1.1.pdf` |
+| Executable reference | `denotational/sodium.hs` |
+| Core definitions | `denotational/Reactive/Sodium/Denotational.hs` |
+
+That material is Copyright © 2015 Stephen Blackheath and is licensed separately from the rest of SodaFlow: see
+[`denotational/LICENSE`](denotational/LICENSE) and the [`NOTICE`](NOTICE) file. It is included unmodified, and it
+describes Sodium, so the naming inside it is left alone on purpose.
 
 The [Denotational semantics](docs/docs/semantics.md) page says that SodaFlow is tested against the specification.
 `DenotationalSemanticsTests` transcribes the Haskell reference cases into both language surfaces, the same cases in
@@ -60,20 +257,166 @@ time is run, and the observed output list is compared against the value the spec
 `Test_Merge_TestCase` in C#, and `Merge: Test Case` in F#, for instance, pins down exactly what simultaneous
 occurrences produce, which is the case most libraries leave undefined.
 
+## Time and timers inside the library
+
+The [Time and timers](docs/docs/time.md) page gives what a user does with a timer system. The code behind it is in
+`SodaFlow.Core` and shared by both language packages; see [SodaFlow.Core](#sodaflowcore) under the internal members.
+
+A timer system's constructor registers a `Transaction.OnStart` hook that runs at the start of every transaction in the
+process, and disposing the timer system removes the hook. Thus, a test that makes a timer system per test and does not
+dispose it makes every later transaction in the run pay for its hook.
+
+The hook moves `Time` only when the reading of the clock changes, which is what the updates of a behavior mean
+everywhere else in the library. A real clock moves between any two transactions, so without a resolution it never gets
+the saving of an unchanged reading. With a resolution of a millisecond, only the first transaction of each millisecond
+pays for the update and the listeners on it. A resolution of zero does no arithmetic.
+
+After a disposal inside a transaction, the timer thread and the `Stop` of a custom implementation stop only when that
+transaction ends, because an alarm on that thread waits for the lock of the transaction.
+`TimerSystemImplementationBase<T>.Start` spins a background thread that waits out the interval to the next alarm.
+
+`Time` is a behavior with no `Listen` and no `Updates`, which is exactly right, since there is no discrete sequence of
+moments; see [Cells and behaviors](#cells-and-behaviors).
+
+There is no `Periodic`. The repeating timer on the Time and timers page is a loop over `At`, and that loop is what
+makes it ordinary FRP rather than a callback that sends into a sink. It is short, and written out, its catch-up behavior
+is visible instead of hidden behind an interval argument. `Debounce` is the other way round: written by hand, it takes a
+cell loop, a deadline cell, a `Hold` for the last value, and care about which side of an `OrElse` wins when a firing and
+the alarm share a transaction, so it is in the library.
+
+## Asynchronous pipelines inside the library
+
+The [Asynchronous work](docs/docs/async.md) page gives what a user does with `MapAsync` and `ListenAsync`. This is
+why the pipeline is shaped as it is.
+
+### Strategies
+
+`OnCompleted` gets one item and not a list because a stream carries one value per transaction, and the queue edit for
+that end happens in the same transaction as its send. Thus, a graph that reads `Items` and `results` together never
+sees two instants where the pipeline made one. `cancelAll` and `cancelMatching` can end several items at one instant,
+so those items arrive in one `OnCanceled` call and one `Items` edit, rather than a sequence of decisions each of which
+still sees the others.
+
+`AsyncCompletion` carries no result, which is what lets the pipeline build a result, with the `factory.Construct`
+function, only for an item that it is going to publish.
+
+`OnCompleted` and `Admit` can run one after the other in one transaction when a result feeds back into the input. Each
+sees the queue edit of the other, and that is what stops a queueing strategy from stalling because both believed that
+an item was still running.
+
+Neither `Queue` nor `QueuePerGroup` keeps a queue in its own state, because the pipeline already has one in the right
+order. `Queue` starts an item when nothing is `Running` and, when items end, starts the first item still `Queued`, but
+only if nothing is `Running`, since a cancellation can end queued items while another is still going. `QueuePerGroup`
+does the same test per group, once for each group that an end leaves free.
+
+When a custom strategy throws in `OnCompleted` or after it, or returns a list of items to start that the pipeline
+refuses, the item's `Execute` task fails with the `MapAsyncDeliveryException`, because the pipeline cannot deliver the
+outcome: a throw leaves no decision about it, and a refused list stops the transaction that carries the decision.
+
+### Where an operation starts
+
+An operation starts after the transaction that started it releases its lock, on the same thread. If the synchronous
+work at the start of an operation ran inside the transaction, it would hold the lock that every thread needs to start a
+transaction, so slow work there would stall all of them, and waiting there on another thread that needs a transaction
+would deadlock.
+
+A chain of operations that each call `Execute` before their first `await` goes one level deeper on that thread with
+each call. After 32 levels, the pipeline admits the value on the thread pool instead, so the inner operation starts on
+a pool thread and the chain goes on at any depth. An operation that calls `Execute` with no end never stops on its own:
+it moves to the pool every 32 levels. That is why the Asynchronous work page says that an item which starts as
+soon as it is admitted "normally" starts on the thread that sent its value. The limit is the nesting limit of releases
+under [Limits on deferred work](#limits-on-deferred-work).
+
+With a transaction open, `Execute` defers the value into the post queue of that transaction, and a transaction that
+fails discards the queue, so the value never arrives. `Execute` registers a cancellation for exactly that case, so the
+task ends as canceled.
+
+### Cancellation and status
+
+A cancellation takes effect in two steps. At the commit, the pipeline records the cancellation, so a running item does
+not publish even when its operation has returned and its result is only waiting for the lock. The tokens are canceled
+after the lock is released, which is what makes a cancellation safe to react to. The cost is small: an operation that
+polls its token sees the cancellation just after the commit rather than at it.
+
+A `foreach` over `AsyncItemsSnapshot<TInput>` itself allocates nothing, which is why the page says to use the snapshot
+type itself, for performance. Disposing the status unlinks the pipeline from the source stream, so a later send of the
+source does no work in the pipeline.
+
+## Bindables inside the library
+
+The [Data binding](docs/docs/bindable.md) page gives what a user binds and how. This is why the bindables behave as
+they do.
+
+A two-way setter updates its cached value at once, because a setter that waited for a round trip through the graph
+would fight the caret of the user. After the graph settles, a reconciliation pass samples the cell and corrects the
+cached value if the graph changed or rejected the write.
+
+A two-way setter posts an exception from the graph to the binding scheduler rather than throw it. The caller of the
+setter is the binding engine, and binding engines catch what a setter throws. Avalonia turns it into a validation
+error, which the two-way refresh clears a moment later, or, for a property without data validation, discards it
+outright. Either way, the bug disappears, and the control is left showing a value that the graph never took.
+
+A bindable that nothing is bound to still costs a little time on the UI thread at each change of its cell. That is what
+keeps every bindable at the same point as the ones on screen. For most views the cost does not matter. It matters for
+thousands of bindables behind a view that is often closed while its data changes quickly.
+
+Before `SodaFlow.Bindable.ObjectModel.Core` 5.0, a chain of notifications under `BindingScheduler.Immediate` threw at
+the 33rd step. A chain of any length runs now. The upgrade guide does not give the old depth.
+
 ## Reactive collections
 
-What the [Reactive collections](docs/docs/collections.md) page promises a user, and the costs it gives, rest on the
-design below. None of it is public.
+What the [Reactive collections](docs/docs/collections.md) page promises a user rests on the design below, and the
+measurements behind its advice are in the [benchmarks
+README](src/CSharp/SodaFlow.Benchmarks/README.md#reactive-collections-orelsestreams-and-mergestreams). None of it is
+public.
+
+### Why a collection, and why it is declared whole
+
+Two obvious shapes both scale with the collection rather than with the screen.
+
+- A cell holding a dictionary or a list. `Cell<IReadOnlyDictionary<K, V>>` fires on every edit, so every observer wakes
+  for every change, whether or not the change concerns it, and a list bound to it rebuilds every row on every edit.
+  That is right for a search result, which is one answer that changes as a whole, and wrong for a hundred thousand
+  accounts behind a page of six.
+- A cell per field per item. That fans out correctly, but it builds graph nodes for every item whether or not anything
+  reads them, and those cells cannot be fed from a stream. A sink is how an event from outside the graph gets in, and
+  that is enforced: `Send` throws `Send may not be called inside a callback` when it is reached from within a
+  transaction. Thus, a cell per field fed by sinks holds only while every mutable value arrives whole from outside, with
+  no logic between the source and the value. Derive one field from another, such as a balance from a running total,
+  and it can no longer be sent.
+
+A reactive collection is neither. One cell holds the whole snapshot, one stream carries resolved changes, and a change
+reaches only the cells of the keys it names, through the index under [What a stage holds](#what-a-stage-holds). Each
+stage of a view keeps itself current rather than being rebuilt. The split of identity from state, and a `Map` that ends
+the chain, are what decide whether that pays for a given view.
+
+`Create` takes every stream that will ever edit a collection, so what the collection can do is fully defined before it
+exists and readable in one place.
+
+Nothing in the update path can reach the identity, because an update carries `Func<TState, TState>`. Thus, key
+stability is structural rather than checked at run time, and re-keying is a remove plus an add: a structural edit, which
+is where it belongs.
+
+There is no `Root` on a view to reach through, because there is nothing a view should need it for.
+
+Merge order is arbitrary in SodaFlow. That is safe for the edits of a collection because their union is commutative,
+and the two cases that depend on order, two transforms for one key and two adds of one key in one transaction, throw
+rather than resolve in an undefined order.
 
 ### What a stage holds
 
 Each stage of a view keeps its own snapshot current with one graph node, and each change makes one small object, which
-holds the two maps behind the visible keys of that stage.
+holds the two maps behind the visible keys of that stage. The items themselves are never copied by a stage. The order
+of the root is built lazily: a collection that nobody lists never builds its ordered key set.
 
 Each collection and each view keeps one index from key to cell, and a change looks its keys up there. That is what
 makes an edit of one row cost the same whether a hundred rows are bound or ten thousand. A cell that nothing holds any
 more is skipped, even before the garbage collector reclaims it. The index is paid for when a cell is made: a few
 hundred bytes for each cell.
+
+`StateCell` takes its new value straight off the change event rather than sampling `SnapshotCell`, because a cell
+sampled during a transaction still holds its value from before the transaction. `ItemCell` costs one cell, where
+lifting `IdentityCell` and `StateCell` together costs two cells plus a lift.
 
 The weak cache of `StateCell` is the one member where the split between the core and the language surfaces could
 have cost something. The cache stays in the core and takes the projection from the wrapper, so neither surface pays
@@ -122,6 +465,82 @@ the root, the order of arrival, is such an order, and so is each filter directly
 skips the removal and the add that would find that out, which is worth about a tenth of an edit and a fifth of its
 allocation, as `KeyedCollectionViewBenchmarks` measured it.
 
+### Orders
+
+The default comparer of `string` reads the culture of the current thread on every call. A sorted view keeps its keys in
+a tree, so a view built on one thread and edited from a thread with another culture would be searched in an order it
+was not filed in. That is why a sort with no comparer compares a `string` by ordinal.
+
+A `KeyOrder<TKey, TIdentity, TState>` hides the type of its sort value, but inside it the sort value stays a real
+generic parameter down to the comparer, so its sort values are not boxed. An order with one level or two keeps each
+sort value in its own type. From the third level on, the order holds each sort value as an object: a level whose value
+is a value type boxes it once for each key the order files, and a comparison still allocates nothing. That keeps the
+type of an order from growing with every level, which matters under native AOT, where the compiler builds every generic
+type ahead of time and gives up past a fixed depth. The two typed levels have a cost of their own under native AOT; see
+[Trimming and native AOT](#trimming-and-native-aot).
+
+### A change of order or criteria
+
+An order, a criteria, and an offset are each a cell, so a change of one re-files the stage already there instead of
+building a second chain to choose between.
+
+A new order rebuilds that stage and reports `IsReset`. Three cases cost less than a rebuild:
+
+- An order equivalent to the one already held is no change at all, and reports nothing.
+- The same order reversed reads the set that the stage already holds from its end, through a view that costs nothing
+  to make, rather than filing or sorting any key again. An order with more than one level counts as reversed when every
+  level changes direction; flipping one level of several is a new order. It still reports `IsReset`.
+- A reorder with nothing else in the transaction lets the stages below do less than rebuild. A filter already holds the
+  right members, because its predicate reads nothing that changed, so it files them under the new order without walking
+  the stage above or testing a single item. A sort below keeps its list outright, because neither its members nor its
+  own order moved. Both still report `IsReset` and pass on that it was only a reorder, so the same holds a stage
+  further down.
+
+A slice is where that stops. Reordering what is above a window changes which keys fall inside it, so the slice rebuilds
+and the stages under it rebuild too. An edit or another criteria change in the same transaction makes it an ordinary
+reset, all the way down.
+
+None of that has to be communicated downward. A filter files under the order of its upstream, whatever that order has
+become, so a stage below re-files under the new one without being told anything about it.
+
+A sort above a filter files every key in the collection under the new order, where below a filter it files only the
+keys that the filter kept. That is the reason for the advice of the Reactive collections page to put a `Filter` before a
+sort.
+
+Changing a criteria costs a pass over the upstream of the stage however it is applied, because every key has to be
+tested against the new criteria. A predicate is the expensive end: the filter re-tests every upstream key and files the
+ones that moved, reporting them as inserts and removes rather than as `IsReset`, so the stages below adjust rather than
+rebuild. Move enough keys and a rebuild is worth more than listing them, and then the filter rebuilds and reports a
+reset like any other stage. The offset of a slice is the cheap end by a wide margin: an offset cannot reorder anything,
+so the rebuild is one lazy window over an ordering that did not move.
+
+A new predicate loses to deriving the view again. A rebuild files every surviving key into a fresh ordered set, so the
+chain builds a persistent tree where deriving again sorts an array, and a tree costs an allocation per node where an
+array sort costs none. That gap is the data structure rather than a constant waiting to be shaved: the tree is what
+makes every other operation of the chain cheap. Both are Θ(n), so no work on the chain will beat deriving again at a
+new predicate; the ceiling is parity. If a predicate changes as often as the data does, a plain `Lift` is the right
+shape. That is why the page tells a user to debounce a predicate that a keystroke drives.
+
+### Take and Slice
+
+`Take(limit)` is a slice whose offset is zero.
+
+A slice keeps its window current by diffing the old window against the new one rather than by translating the
+operations it is handed: O(limit) per transaction. That is why a reorder inside the window reports as removes and
+inserts from the first differing position rather than as moves. For a top-n, that is the cheap direction to be wrong
+in. It is also why a slice always pays for its window on an edit, even an edit of a key that the window does not hold:
+the diff is how it finds that the edit did not concern it. A `Filter` in front avoids work, and a `Slice` does not,
+which is the reason for the advice to put a `Filter` before a `Take` or a `Slice`.
+
+There is no `Skip`. Under the strategy above, a skip has no limit, so it would materialize the whole remainder of the
+collection twice on every edit. Translating operations instead would bound that: an insert above the window pushes
+exactly one key into it, and a remove above it pops exactly one out. Thus, a `Skip` can be implemented, and the argument
+for one is that it composes. What it cannot do is stop being a view whose size follows the collection, which is the one
+property this design exists to avoid. Paging wants both ends of the window anyway, and that is `Slice`.
+
+A negative offset or count on the constant overloads of `Slice` is almost always an arithmetic slip in the caller, and
+clamping it silently would hide that, so those overloads throw.
+
 ### Observing through a view
 
 Observing through a view costs nothing over observing the collection directly, and that is only because of how it is
@@ -139,6 +558,8 @@ every comparison finding nothing. Thus, a `CollectionViewChange` with at least
 by a scan. Both constants are 8. A wide edit through a view therefore costs close to the same edit on the collection,
 where the item change always answers from a dictionary.
 
+A state edit never wakes an `IdentityCell`, which is what makes one nearly free to hold for the life of a row.
+
 ### Optionality
 
 `SodaFlow.Collections.Core` has no optional type of its own, and depends on neither `SodaFlow.Functional` nor anything
@@ -148,7 +569,8 @@ returning `-1`, and each language surface puts its own optional type back on top
 surface exposes is the one answering `Maybe<int>` or `int option`.
 
 It is the same reason `SodaFlow.FSharp` does not depend on `SodaFlow.Functional`, applied one layer down: nothing that
-installs the F# collections package acquires `Maybe<T>`, which F# has no use for.
+installs the F# collections package acquires `Maybe<T>`, which F# has no use for. See [SodaFlow.Functional inside the
+library](#sodaflowfunctional-inside-the-library).
 
 ### Storage
 
@@ -161,8 +583,73 @@ that instance**. SodaFlow reads the pre-transaction value of a cell during a tra
 storage you have since mutated will silently report the future. An in-place strategy therefore has to version its
 storage and serve older instances from a log, rather than handing back the live map.
 
+### Fold
+
+A total depends on every item, which makes it the real test of whether a collection is good for anything but windows.
+`Fold` takes a group rather than one combining function, and that is the whole design: an edit replaces the value of a
+key, so the fold subtracts what the key contributed before and adds what it contributes now. The cost of an edit is the
+number of keys in that edit, whatever the size of the collection. What `Fold` avoids is a cell over the store, a `Map`
+of `SnapshotCell` that reads the whole collection on every edit.
+
+A balance edit costs `FoldByIdentity` one check and sends nothing, where `Fold` with the same `select` would subtract
+and re-add every key in the edit and send the unchanged count again. For the same reason as `FilterByIdentity` and
+`SortByIdentity`, its `select` cannot read the state that it says it does not read.
+
+A reset is the one change that costs a fold more. A filter resets when its predicate moved more keys than listing them
+would be worth. `Fold` stays correct across a reset, at Θ(view) for that one change rather than Θ(keys edited).
+
 `Fold` reads `Pairs` for its first value, not `Keys` with a lookup for each, which measured three times slower at every
 size.
+
+On the root, the `Before` of a change is the same object as the `After` of the change before it, so following a
+sequence of changes retains no more than following their `After` alone would.
+
+### Map
+
+What `Map` keeps is bounded, or a projection over a hundred thousand items would hold an object for every key ever
+shown. The bound counts keys that have left, so a bound smaller than the view cannot evict rows that it is about to be
+asked for again. Departed keys go oldest first, which makes paging back and forth over the same rows free.
+
+A dispose of a `MappedItems` from inside a callback empties `Items` in the transaction just after, because SodaFlow does
+not let a callback send into the transaction it runs in. That transaction runs before the lock is let go, so no other
+thread sees the released rows.
+
+## SodaFlow.Functional inside the library
+
+The [Maybe, Either and Unit](docs/docs/functional.md) page gives what a user does with `SodaFlow.Functional`. This is
+why it is shaped as it is.
+
+F# already has `option`, `Result`, and `unit`, which is why `SodaFlow.FSharp` does not depend on `SodaFlow.Functional`.
+The collections packages follow the same rule one layer down; see [Optionality](#optionality).
+
+`Maybe<T>` orders, with no value before every value, but it has no `<` and `>` operators on purpose. `Nullable<T>` has
+them, and they answer `false` in both directions when either side is absent, so `!(a < b)` stops meaning `a >= b`.
+
+A lambda that reads a local variable captures it, and the compiled code makes a closure and a delegate for it each time
+the call runs. .NET 10 can keep some of that off the heap for a small match in fully optimized code. .NET Framework
+never does. With the local passed as the `state` and the lambdas marked `static`, the call allocates nothing. In code
+that does not run often, the allocation does not matter, and the plain overloads read better.
+
+`SomeNotNull` is not what `Some` does, on purpose. It is the bridge from the older convention where `null` is the
+absence.
+
+On the empty path, the asynchronous operators of `Maybe<T>` return one cached completed task per type rather than
+allocate one per miss. There is no conversion from `Maybe<Task<T>>` to `Task<Maybe<T>>`, on purpose. That shape almost
+always means that `Map` was used where `MapAsync` was meant, and a conversion that repairs it would make the mistake
+easier to keep.
+
+The `OrNone` operators exist because `FirstOrDefault` over an `IEnumerable<int>` returns zero both for an empty
+sequence and for one whose first element is zero, and because `Min` and the seedless `Aggregate` throw rather than
+answer. `SingleOrNone` still throws when there is more than one element, as `SingleOrDefault` does: that is not a
+missing answer, it is a contradicted assumption. `MinOrNone` and `MaxOrNone` skip `null` elements because
+`Comparer<T>.Default` sorts `null` before everything, so without the skip one null element would be the answer for each
+sequence of a reference type.
+
+A framework `TryParse` method, which returns a `bool` and an `out` parameter, cannot be composed. Each parsing helper
+wraps one and answers with a `Maybe<T>` instead.
+
+With three or more cases there is no single exchange to make, and to name one of the several reorderings `Swap` would
+make the others look unavailable rather than unnamed. That is why `Swap` stops at two cases.
 
 ## Packages and releases
 
@@ -249,6 +736,26 @@ what actually moved.
 
 The `net8.0` build of each C# package runs the .NET trim, AOT, and single-file analyzers and fails on any warning, so
 code that needs reflection can't reach a release unnoticed.
+
+Only the `net8.0` builds of the C# packages are marked as compatible with trimming and native AOT, because the .NET
+trim and AOT analyzers do not exist for the other targets. The F# packages are not marked, because the analyzers do not
+run on F#.
+
+The native AOT compiler builds the code of every generic type before the app runs. Where a type nests inside itself
+with no limit that the compiler can prove, it stops at a fixed depth and reports IL3054, and code that needed an
+expansion past that depth throws at run time. That is why an order of a reactive collection holds its sort values as
+objects from the third level on; see [Orders](#orders).
+
+The two typed levels of an order have a cost of their own under native AOT, and only there. The compiler cannot tell
+which level will meet which at run time, so it builds a pair for every combination: each sort value type that the app
+uses for a level, with each one that it gives to `ThenBy`. All reference types share one form. Every value type counts
+separately, including each enum and each nullable type. The size of the app therefore grows with the square of the
+number of value types the app sorts by, and the time of the compiler grows a little faster than that. A selector that
+returns an enum as an `int` makes all of those levels one type, which is the advice that the Which package do I install?
+and Reactive collections pages give. A third level and beyond adds nothing here, because those levels hold their sort
+values as objects, and an app on the JIT pays none of it. The publish times and sizes are in the [benchmarks
+README](src/CSharp/SodaFlow.Benchmarks/README.md#sodaflowcollectionscore-300), in the paragraph on the pair of sort
+values at a native AOT publish.
 
 ### How to release
 
