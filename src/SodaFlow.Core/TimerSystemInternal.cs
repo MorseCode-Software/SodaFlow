@@ -122,13 +122,20 @@ internal sealed class TimerSystemInternal<T, TTimer> : IDisposable
         StreamSink<T> alarm = new(static (first, _) => first);
         DeadlineTimer<TDeadline> timer = new(system: this, alarm: alarm, deadline: deadline, read: read);
 
-        // The listen and the attach are in one transaction. See UnsafeAttachListener in Stream.
+        // The listen and the attach are in one transaction. See UnsafeAttachListener in Stream. The
+        // timer is the action of the listen, thus each firing gives the timer its transaction.
         return TransactionInternal.Apply(
             code: static (transaction, _, state) =>
             {
                 state.Timer.Build(transaction);
 
-                return state.Alarm.AttachListenerInternal(state.Deadline.ListenImpl(state.Timer.Change));
+                return state.Alarm.AttachListenerInternal(
+                    state.Deadline.Value(transaction)
+                        .Listen(
+                            target: Node<TDeadline>.Null,
+                            transaction: transaction,
+                            action: state.Timer,
+                            suppressEarlierFirings: false));
             },
             state: (Alarm: alarm, Deadline: deadline, Timer: timer));
     }
@@ -272,7 +279,7 @@ internal sealed class TimerSystemInternal<T, TTimer> : IDisposable
         in TimerSystemInternal<T, TTimer> system,
         in StreamSink<T> alarm,
         in Cell<TDeadline> deadline,
-        in Func<TDeadline, MaybeInternal<T>> read) : ILastAction, IAfterFailure
+        in Func<TDeadline, MaybeInternal<T>> read) : StreamAction<TDeadline>, ILastAction, IAfterFailure
     {
         private readonly StreamSink<T> alarm = alarm;
         private readonly Cell<TDeadline> deadline = deadline;
@@ -304,7 +311,11 @@ internal sealed class TimerSystemInternal<T, TTimer> : IDisposable
             transaction.Last(this);
         }
 
-        internal void Change(TDeadline deadline)
+        // Each value of the cell, in the transaction that gives it.
+        public override void Fire(TransactionInternal transaction, TDeadline value) =>
+            this.Change(transaction: transaction, deadline: value);
+
+        private void Change(TransactionInternal transaction, TDeadline deadline)
         {
             if (this.isChanged)
             {
@@ -314,7 +325,7 @@ internal sealed class TimerSystemInternal<T, TTimer> : IDisposable
             else
             {
                 this.isChanged = true;
-                TransactionInternal.CurrentTransaction().Last(this);
+                transaction.Last(this);
             }
 
             if (!this.read(deadline).TryGetValue(out T time))
@@ -404,7 +415,7 @@ internal sealed class TimerSystemInternal<T, TTimer> : IDisposable
                 return;
             }
 
-            this.Change(value);
+            this.Change(transaction: transaction, deadline: value);
         }
 
         private void RevokePending()
