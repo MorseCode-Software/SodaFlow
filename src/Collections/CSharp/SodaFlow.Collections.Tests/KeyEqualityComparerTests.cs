@@ -530,4 +530,59 @@ public sealed class KeyEqualityComparerTests
 
         await Assert.That(scores).IsEquivalentTo(expected: [1, 2], ordering: CollectionOrdering.Matching);
     }
+
+    /// <summary>
+    ///     A by-identity collection compares its keys with no case. An identity whose
+    ///     key changes only in case is a different identity, thus a reset fires its
+    ///     identity and its item.
+    /// </summary>
+    [Test]
+    public async Task AResetFiresTheIdentityOfAKeyWhoseIdentityChangesOnlyInCase()
+    {
+        StreamSink<CollectionEdit<string, SelfNamedIdentity, NamedState>> edits =
+            Stream.CreateSink<CollectionEdit<string, SelfNamedIdentity, NamedState>>();
+
+        ReactiveCollection<string, SelfNamedIdentity, NamedState> collection =
+            ReactiveCollection.Create(
+                keyEqualityComparer: StringComparer.OrdinalIgnoreCase,
+                initialItems:
+                [
+                    new Item<SelfNamedIdentity, NamedState>(
+                        identity: new SelfNamedIdentity("ABC"),
+                        state: new NamedState(1)),
+                    new Item<SelfNamedIdentity, NamedState>(
+                        identity: new SelfNamedIdentity("DEF"),
+                        state: new NamedState(2))
+                ],
+                edits);
+
+        CellSink<KeyOrder<string, SelfNamedIdentity, NamedState>> order =
+            Cell.CreateSink(KeyOrder<string, SelfNamedIdentity, NamedState>.By(static (_, state) => state.Score));
+
+        ReactiveCollection<string, SelfNamedIdentity, NamedState> page =
+            collection.SortBy(order).Slice(offsetCell: Cell.Constant(0), limitCell: Cell.Constant(2));
+
+        List<string> fired = [];
+
+        using IListener identity = page.IdentityCell("abc").Updates().Listen(_ => fired.Add("identity"));
+        using IListener state = page.StateCell("abc").Updates().Listen(_ => fired.Add("state"));
+        using IListener item = page.ItemCell("abc").Updates().Listen(_ => fired.Add("item"));
+
+        Transaction.RunVoid(() =>
+        {
+            order.Send(KeyOrder<string, SelfNamedIdentity, NamedState>.ByDescending(static (_, s) => s.Score));
+
+            edits.Send(
+                CollectionEdit<string, SelfNamedIdentity, NamedState>.Remove("ABC")
+                    .CombineWith(
+                        CollectionEdit<string, SelfNamedIdentity, NamedState>.Add(
+                            new Item<SelfNamedIdentity, NamedState>(
+                                identity: new SelfNamedIdentity("abc"),
+                                state: new NamedState(1)))));
+        });
+
+        await Assert.That(fired)
+            .IsEquivalentTo(expected: ["identity", "item"], ordering: CollectionOrdering.Any)
+            .Because("the key of the identity changes in case, and the state keeps an equal value");
+    }
 }
