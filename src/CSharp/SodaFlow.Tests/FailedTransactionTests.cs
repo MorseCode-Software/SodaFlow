@@ -95,7 +95,7 @@ public sealed class FailedTransactionTests
         StreamSink<int> clicksStreamSink = Stream.CreateSink<int>();
         Cell<int> firstClickCell = clicksStreamSink.Once().Hold(0);
         List<int> seen = [];
-        IListener l = clicksStreamSink.Once().Listen(seen.Add);
+        IListener listener = clicksStreamSink.Once().Listen(seen.Add);
 
         Fail(
             s: clicksStreamSink.Map(static x => x).Map(static x => x).Map(static x => x).Map(static x => x),
@@ -103,7 +103,7 @@ public sealed class FailedTransactionTests
 
         clicksStreamSink.Send(2);
         clicksStreamSink.Send(3);
-        l.Dispose();
+        listener.Dispose();
 
         await Assert.That(seen).IsEquivalentTo(expected: [1, 2], ordering: CollectionOrdering.Matching);
         await Assert.That(firstClickCell.Sample()).IsEqualTo(2);
