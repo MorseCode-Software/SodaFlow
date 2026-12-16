@@ -3,13 +3,13 @@ using System;
 namespace SodaFlow.Async;
 
 /// <summary>
-///     Tells if a value of a <see cref="SequenceTree{TValue,TMark}" /> is marked.
-///     The tree keeps the count of the marked values in each node.
+///     Tells if a value of a <see cref="SequenceTree{TValue,TMark}" /> has the mark.
+///     The tree keeps the count of the values with the mark in each node.
 /// </summary>
 /// <typeparam name="TValue">The type of the values.</typeparam>
 internal interface ISequenceMark<in TValue>
 {
-    /// <summary>True when <paramref name="value" /> is marked.</summary>
+    /// <summary>True when <paramref name="value" /> has the mark.</summary>
     bool IsMarked(TValue value);
 }
 
@@ -32,9 +32,9 @@ internal readonly struct NoSequenceMark<TValue> : ISequenceMark<TValue>
 ///         logarithm of the count.
 ///     </para>
 ///     <para>
-///         Each node keeps the count of the values and the count of the marked
-///         values below it. Thus, a read of these counts, or of the first value
-///         that is not marked, does not walk the tree.
+///         Each node keeps the count of the values below it, and the count of
+///         those with the mark. Thus, a read of these counts, or of the first
+///         value without the mark, does not walk the tree.
 ///     </para>
 ///     <para>
 ///         The default value of this struct is the empty tree.
@@ -57,7 +57,7 @@ internal readonly struct SequenceTree<TValue, TMark>
     /// <summary>The count of the values.</summary>
     public int Count => this.root?.Size ?? 0;
 
-    /// <summary>The count of the marked values.</summary>
+    /// <summary>The count of the values with the mark.</summary>
     public int MarkedCount => this.root?.Marked ?? 0;
 
     // The count of the nodes on the longest path from the root. A test reads it to check the balance.
@@ -114,8 +114,8 @@ internal readonly struct SequenceTree<TValue, TMark>
         return node;
     }
 
-    /// <summary>Finds the node with the lowest key of the values that are not marked.</summary>
-    /// <returns>The node, or null where each value of the tree is marked.</returns>
+    /// <summary>Finds the node with the lowest key of the values without the mark.</summary>
+    /// <returns>The node, or null where each value of the tree has the mark.</returns>
     public Node? FindFirstUnmarked()
     {
         Node? node = this.root;
@@ -125,8 +125,8 @@ internal readonly struct SequenceTree<TValue, TMark>
             return null;
         }
 
-        // Each node on this path has a value below it that is not marked. Where the left side
-        // has none and this node is marked, the right side has one.
+        // Each node on this path has a value without the mark below it. Where the left side
+        // has none and this node has the mark, the right side has one.
         while (true)
         {
             if (node.Left is { } left && left.Size > left.Marked)

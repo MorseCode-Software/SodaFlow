@@ -2051,10 +2051,9 @@ internal static class AsyncConcurrencyStrategyFactory
     /// <typeparam name="TInput">The input type of <paramref name="getGroup" />.</typeparam>
     /// <typeparam name="TGroup">The type of the group key.</typeparam>
     /// <param name="getGroup">
-    ///     Calculates the group key of an input value. It must be deterministic,
-    ///     because the strategy calls it at the admission of the value and again at
-    ///     its end. The two calls must agree, or the strategy cannot find the queue of
-    ///     the item.
+    ///     Calculates the group key of an input value. It must give the same key
+    ///     each time for the same input value. The strategy can call it more than
+    ///     once for a value, or use the key from an earlier call.
     /// </param>
     /// <param name="groupComparer">
     ///     An optional equality comparer for the group keys. The default is
