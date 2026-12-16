@@ -339,7 +339,7 @@ public sealed class PerKeyRoutingTests
 
     /// <summary>
     ///     A reset names no key, thus it goes to the cell of each key on its two sides.
-    ///     A key that stays in the view with the same identity and the same state has
+    ///     A key that stays in the view with an equal identity and an equal state has
     ///     no change, and its cells do not fire. A new order, a new page, and an edit
     ///     that moves many other keys each give a reset here.
     /// </summary>
@@ -397,6 +397,110 @@ public sealed class PerKeyRoutingTests
         await Assert.That(fired)
             .IsEquivalentTo(expected: ["identity", "state", "item"], ordering: CollectionOrdering.Any)
             .Because("the new page does not hold the key");
+    }
+
+    /// <summary>
+    ///     A value type has no instance. The default comparer of the state decides,
+    ///     thus a state that keeps an equal value through a reset does not fire.
+    /// </summary>
+    [Test]
+    public async Task AResetDoesNotFireTheCellsOfAKeyWhoseValueTypeStateStaysEqual()
+    {
+        StreamSink<CollectionEdit<int, ItemIdentity, int>> edits =
+            Stream.CreateSink<CollectionEdit<int, ItemIdentity, int>>();
+
+        ReactiveCollection<int, ItemIdentity, int> collection =
+            ReactiveCollection<int, ItemIdentity, int>.Create(
+                keySelector: TestUtil.KeyOf,
+                initialItems:
+                [
+                    .. Enumerable.Range(start: 1, count: 20)
+                        .Select(static n =>
+                            new Item<ItemIdentity, int>(identity: new ItemIdentity(Number: n, Code: $"C{n}"), state: n))
+                ],
+                edits);
+
+        CellSink<KeyOrder<int, ItemIdentity, int>> order =
+            Cell.CreateSink(KeyOrder<int, ItemIdentity, int>.By(static (_, state) => state));
+
+        ReactiveCollection<int, ItemIdentity, int> page =
+            collection.SortBy(order).Slice(offsetCell: Cell.Constant(0), limitCell: Cell.Constant(20));
+
+        List<string> fired = [];
+
+        using IListener identity = page.IdentityCell(10).Updates().Listen(_ => fired.Add("identity"));
+        using IListener state = page.StateCell(10).Updates().Listen(_ => fired.Add("state"));
+        using IListener item = page.ItemCell(10).Updates().Listen(_ => fired.Add("item"));
+
+        order.Send(KeyOrder<int, ItemIdentity, int>.ByDescending(static (_, s) => s));
+
+        await Assert.That(fired).IsEmpty().Because("the state of the key keeps an equal value");
+
+        // A changed value fires the state and the item, and not the identity.
+        Transaction.RunVoid(() =>
+        {
+            order.Send(KeyOrder<int, ItemIdentity, int>.By(static (_, s) => s));
+            edits.Send(CollectionEdit<int, ItemIdentity, int>.Update(key: 10, transform: static s => s + 100));
+        });
+
+        await Assert.That(fired)
+            .IsEquivalentTo(expected: ["state", "item"], ordering: CollectionOrdering.Any)
+            .Because("the reset gives the key a different state");
+    }
+
+    /// <summary>
+    ///     An edit removes a key and adds an equal item for it in the transaction of a
+    ///     reset. The records of the key stay equal, thus the reset does not fire its
+    ///     cells. A different record fires the state and the item.
+    /// </summary>
+    [Test]
+    public async Task AResetDoesNotFireTheCellsOfAKeyWhoseRecordsStayEqual()
+    {
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+            Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
+
+        ReactiveCollection<int, ItemIdentity, ItemState> collection =
+            Create(
+                edits: edits,
+                initial:
+                [
+                    .. Enumerable.Range(start: 1, count: 20)
+                        .Select(static n => TestUtil.Item(number: n, name: "n", score: n))
+                ]);
+
+        CellSink<KeyOrder<int, ItemIdentity, ItemState>> order =
+            Cell.CreateSink(KeyOrder<int, ItemIdentity, ItemState>.By(static (_, state) => state.Score));
+
+        ReactiveCollection<int, ItemIdentity, ItemState> page =
+            collection.SortBy(order).Slice(offsetCell: Cell.Constant(0), limitCell: Cell.Constant(20));
+
+        List<string> fired = [];
+
+        using IListener identity = page.IdentityCell(10).Updates().Listen(_ => fired.Add("identity"));
+        using IListener state = page.StateCell(10).Updates().Listen(_ => fired.Add("state"));
+        using IListener item = page.ItemCell(10).Updates().Listen(_ => fired.Add("item"));
+
+        Transaction.RunVoid(() =>
+        {
+            order.Send(KeyOrder<int, ItemIdentity, ItemState>.ByDescending(static (_, s) => s.Score));
+
+            edits.Send(
+                TestUtil.Remove(10).CombineWith(TestUtil.Add(TestUtil.Item(number: 10, name: "n", score: 10))));
+        });
+
+        await Assert.That(fired).IsEmpty().Because("the new records of the key are equal to the records before them");
+
+        Transaction.RunVoid(() =>
+        {
+            order.Send(KeyOrder<int, ItemIdentity, ItemState>.By(static (_, s) => s.Score));
+
+            edits.Send(
+                TestUtil.Remove(10).CombineWith(TestUtil.Add(TestUtil.Item(number: 10, name: "ten", score: 10))));
+        });
+
+        await Assert.That(fired)
+            .IsEquivalentTo(expected: ["state", "item"], ordering: CollectionOrdering.Any)
+            .Because("the reset gives the key a different state");
     }
 
     /// <summary>

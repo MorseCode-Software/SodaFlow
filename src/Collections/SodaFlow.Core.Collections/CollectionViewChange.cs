@@ -340,14 +340,14 @@ public sealed class CollectionViewChange<TKey, TIdentity, TState>
 
     /// <summary>
     ///     True when this reset changes the key. The key enters the view or leaves
-    ///     it, or a part that the caller reads is a different instance.
+    ///     it, or a part that the caller reads is not equal on the two sides.
     /// </summary>
     /// <remarks>
-    ///     A reset names no key, thus each key on its two sides comes here. An edit
-    ///     gives a new instance of each part that it changes. Thus, a key that stays,
-    ///     with the same instances, has no change. A new order or a new page leaves
-    ///     most keys so. A value type has no instance, thus a key with a value-type
-    ///     part that the caller reads always has a change.
+    ///     A reset names no key, thus each key on its two sides comes here. A new
+    ///     order or a new page leaves most keys with equal parts, and those keys have
+    ///     no change. The default equality comparer of each part decides. Thus, a
+    ///     record or a value type compares by value, and a class with no override of
+    ///     Equals compares by reference.
     /// </remarks>
     private bool ResetChanges(TKey key, bool identity, bool state)
     {
@@ -362,14 +362,13 @@ public sealed class CollectionViewChange<TKey, TIdentity, TState>
             return true;
         }
 
+        // ReSharper disable NullableWarningSuppressionIsUsed - The default comparer takes null, but .NET Framework
+        // 4.7.2 and .NET Standard 2.0 do not mark its parameters as nullable.
         return before
-            && ((identity && !IsSameInstance(before: identityBefore, after: identityAfter))
-                || (state && !IsSameInstance(before: stateBefore, after: stateAfter)));
+            && ((identity && !EqualityComparer<TIdentity>.Default.Equals(x: identityBefore!, y: identityAfter!))
+                || (state && !EqualityComparer<TState>.Default.Equals(x: stateBefore!, y: stateAfter!)));
+        // ReSharper restore NullableWarningSuppressionIsUsed
     }
-
-    // For a value type, the JIT removes the reference test, thus this boxes nothing.
-    private static bool IsSameInstance<TValue>(TValue before, TValue after) =>
-        !typeof(TValue).IsValueType && ReferenceEquals(objA: before, objB: after);
 
     /// <summary>The key's two parts as this change left them, or their absence.</summary>
     private MaybeInternal<TProjected> ProjectItem<TProjected>(
