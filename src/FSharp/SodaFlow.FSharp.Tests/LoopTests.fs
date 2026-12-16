@@ -50,7 +50,8 @@ type ``Loop Tests``() =
             let behaviorSink = sinkB 0
 
             let resultBehavior =
-                loopWithNoCapturesB (fun r -> behaviorSink |> Operational.updates |> snapshotB r (+) |> holdS 0 |> asBehaviorC)
+                loopWithNoCapturesB
+                    (fun r -> behaviorSink |> Operational.updates |> snapshotB r (+) |> holdS 0 |> asBehaviorC)
 
             let out = List<_>()
             let listener = runT (fun () -> resultBehavior |> Operational.value |> listenS out.Add)
@@ -68,7 +69,8 @@ type ``Loop Tests``() =
 
             let struct (resultBehavior, secondBehavior) =
                 loopB (fun r ->
-                    struct (behaviorSink |> Operational.updates |> snapshotB r (+) |> holdS 0 |> asBehaviorC, behaviorSink |> mapB ((*) 2)))
+                    struct (behaviorSink |> Operational.updates |> snapshotB r (+) |> holdS 0 |> asBehaviorC,
+                            behaviorSink |> mapB ((*) 2)))
 
             let out = List<_>()
             let out2 = List<_>()

@@ -294,7 +294,8 @@ type ``Cell Tests``() =
             let secondStreamSink = sinkS<string> ()
             let ofListCellSink = sinkC [ firstStreamSink; secondStreamSink ]
             let ofResizeArrayCellSink = sinkC (ResizeArray [ secondStreamSink; firstStreamSink ])
-            let ofImmutableArrayCellSink = sinkC (Collections.Immutable.ImmutableArray.Create(firstStreamSink, secondStreamSink))
+            let ofImmutableArrayCellSink =
+                sinkC (Collections.Immutable.ImmutableArray.Create(firstStreamSink, secondStreamSink))
             let fromList = ResizeArray<string>()
             let fromResizeArray = ResizeArray<string>()
             let fromImmutableArray = ResizeArray<string>()
@@ -326,11 +327,15 @@ type ``Cell Tests``() =
             let ofSetCellSink = sinkC (Set.ofList [ "a"; "b" ])
             let fromList = ResizeArray<string list>()
             let fromSet = ResizeArray<string list>()
-            use _ = ofListCellSink |> Cell.mergeStreams (fun streamSink -> streamSink :> Stream<string>) |> listenS (List.ofSeq >> fromList.Add)
+            use _ =
+                ofListCellSink
+                |> Cell.mergeStreams (fun streamSink -> streamSink :> Stream<string>)
+                |> listenS (List.ofSeq >> fromList.Add)
 
             use _ =
                 ofSetCellSink
-                |> Cell.mergeStreams (fun name -> if name = "a" then firstStreamSink :> Stream<string> else secondStreamSink)
+                |> Cell.mergeStreams
+                    (fun name -> if name = "a" then firstStreamSink :> Stream<string> else secondStreamSink)
                 |> listenS (List.ofSeq >> fromSet.Add)
 
             runT (fun () ->

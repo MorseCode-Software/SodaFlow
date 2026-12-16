@@ -39,7 +39,12 @@ let private listenAndSend (streamSink: StreamSink<int>) (out: List<int>) (values
     GC.KeepAlive listener
 
 [<MethodImpl(MethodImplOptions.NoInlining)>]
-let private listenAndSendMapped (streamSink: StreamSink<int>) (secondStream: Stream<int>) (out: List<int>) (values: int list) =
+let private listenAndSendMapped
+    (streamSink: StreamSink<int>)
+    (secondStream: Stream<int>)
+    (out: List<int>)
+    (values: int list)
+    =
     let listener = secondStream |> listenS out.Add
     values |> List.iter (fun v -> streamSink |> sendS v)
     // Only this function holds the listener, and it must hold it until the sends are done.
@@ -376,7 +381,10 @@ type ``Stream Tests``() =
             let secondStreamSink = sinkS ()
             let thirdStreamSink = sinkS ()
             let out = List<_>()
-            let listener = [ firstStreamSink; secondStreamSink; thirdStreamSink ] |> mergeAllS (fun left right -> left + "," + right) |> listenS out.Add
+            let listener =
+                [ firstStreamSink; secondStreamSink; thirdStreamSink ]
+                |> mergeAllS (fun left right -> left + "," + right)
+                |> listenS out.Add
 
             runT (fun () ->
                 thirdStreamSink |> sendS "c"
@@ -838,30 +846,100 @@ type ``Stream Tests``() =
             let listeners =
                 [ streamSink |> snapshotLatest2C firstCellSink secondCellSink (fun a v1 v2 -> [ a; v1; v2 ])
                   streamSink |> snapshotLatest2B firstBehavior secondBehavior (fun a v1 v2 -> [ a; v1; v2 ])
-                  streamSink |> snapshotLatest3C firstCellSink secondCellSink thirdCellSink (fun a v1 v2 v3 -> [ a; v1; v2; v3 ])
-                  streamSink |> snapshotLatest3B firstBehavior secondBehavior thirdBehavior (fun a v1 v2 v3 -> [ a; v1; v2; v3 ])
-                  streamSink |> snapshotLatest4C firstCellSink secondCellSink thirdCellSink fourthCellSink (fun a v1 v2 v3 v4 -> [ a; v1; v2; v3; v4 ])
-                  streamSink |> snapshotLatest4B firstBehavior secondBehavior thirdBehavior fourthBehavior (fun a v1 v2 v3 v4 -> [ a; v1; v2; v3; v4 ])
                   streamSink
-                  |> snapshotLatest5C firstCellSink secondCellSink thirdCellSink fourthCellSink fifthCellSink (fun a v1 v2 v3 v4 v5 -> [ a; v1; v2; v3; v4; v5 ])
+                  |> snapshotLatest3C firstCellSink secondCellSink thirdCellSink (fun a v1 v2 v3 -> [ a; v1; v2; v3 ])
                   streamSink
-                  |> snapshotLatest5B firstBehavior secondBehavior thirdBehavior fourthBehavior fifthBehavior (fun a v1 v2 v3 v4 v5 -> [ a; v1; v2; v3; v4; v5 ])
+                  |> snapshotLatest3B firstBehavior secondBehavior thirdBehavior (fun a v1 v2 v3 -> [ a; v1; v2; v3 ])
                   streamSink
-                  |> snapshotLatest6C firstCellSink secondCellSink thirdCellSink fourthCellSink fifthCellSink sixthCellSink (fun a v1 v2 v3 v4 v5 v6 -> [ a; v1; v2; v3; v4; v5; v6 ])
+                  |> snapshotLatest4C
+                      firstCellSink
+                      secondCellSink
+                      thirdCellSink
+                      fourthCellSink
+                      (fun a v1 v2 v3 v4 -> [ a; v1; v2; v3; v4 ])
                   streamSink
-                  |> snapshotLatest6B firstBehavior secondBehavior thirdBehavior fourthBehavior fifthBehavior sixthBehavior (fun a v1 v2 v3 v4 v5 v6 -> [ a; v1; v2; v3; v4; v5; v6 ])
+                  |> snapshotLatest4B
+                      firstBehavior
+                      secondBehavior
+                      thirdBehavior
+                      fourthBehavior
+                      (fun a v1 v2 v3 v4 -> [ a; v1; v2; v3; v4 ])
                   streamSink
-                  |> snapshotLatest7C firstCellSink secondCellSink thirdCellSink fourthCellSink fifthCellSink sixthCellSink seventhCellSink (fun a v1 v2 v3 v4 v5 v6 v7 ->
-                      [ a; v1; v2; v3; v4; v5; v6; v7 ])
+                  |> snapshotLatest5C
+                      firstCellSink
+                      secondCellSink
+                      thirdCellSink
+                      fourthCellSink
+                      fifthCellSink
+                      (fun a v1 v2 v3 v4 v5 -> [ a; v1; v2; v3; v4; v5 ])
                   streamSink
-                  |> snapshotLatest7B firstBehavior secondBehavior thirdBehavior fourthBehavior fifthBehavior sixthBehavior seventhBehavior (fun a v1 v2 v3 v4 v5 v6 v7 ->
-                      [ a; v1; v2; v3; v4; v5; v6; v7 ])
+                  |> snapshotLatest5B
+                      firstBehavior
+                      secondBehavior
+                      thirdBehavior
+                      fourthBehavior
+                      fifthBehavior
+                      (fun a v1 v2 v3 v4 v5 -> [ a; v1; v2; v3; v4; v5 ])
                   streamSink
-                  |> snapshotLatest8C firstCellSink secondCellSink thirdCellSink fourthCellSink fifthCellSink sixthCellSink seventhCellSink eighthCellSink (fun a v1 v2 v3 v4 v5 v6 v7 v8 ->
-                      [ a; v1; v2; v3; v4; v5; v6; v7; v8 ])
+                  |> snapshotLatest6C
+                      firstCellSink
+                      secondCellSink
+                      thirdCellSink
+                      fourthCellSink
+                      fifthCellSink
+                      sixthCellSink
+                      (fun a v1 v2 v3 v4 v5 v6 -> [ a; v1; v2; v3; v4; v5; v6 ])
                   streamSink
-                  |> snapshotLatest8B firstBehavior secondBehavior thirdBehavior fourthBehavior fifthBehavior sixthBehavior seventhBehavior eighthBehavior (fun a v1 v2 v3 v4 v5 v6 v7 v8 ->
-                      [ a; v1; v2; v3; v4; v5; v6; v7; v8 ]) ]
+                  |> snapshotLatest6B
+                      firstBehavior
+                      secondBehavior
+                      thirdBehavior
+                      fourthBehavior
+                      fifthBehavior
+                      sixthBehavior
+                      (fun a v1 v2 v3 v4 v5 v6 -> [ a; v1; v2; v3; v4; v5; v6 ])
+                  streamSink
+                  |> snapshotLatest7C
+                      firstCellSink
+                      secondCellSink
+                      thirdCellSink
+                      fourthCellSink
+                      fifthCellSink
+                      sixthCellSink
+                      seventhCellSink
+                      (fun a v1 v2 v3 v4 v5 v6 v7 -> [ a; v1; v2; v3; v4; v5; v6; v7 ])
+                  streamSink
+                  |> snapshotLatest7B
+                      firstBehavior
+                      secondBehavior
+                      thirdBehavior
+                      fourthBehavior
+                      fifthBehavior
+                      sixthBehavior
+                      seventhBehavior
+                      (fun a v1 v2 v3 v4 v5 v6 v7 -> [ a; v1; v2; v3; v4; v5; v6; v7 ])
+                  streamSink
+                  |> snapshotLatest8C
+                      firstCellSink
+                      secondCellSink
+                      thirdCellSink
+                      fourthCellSink
+                      fifthCellSink
+                      sixthCellSink
+                      seventhCellSink
+                      eighthCellSink
+                      (fun a v1 v2 v3 v4 v5 v6 v7 v8 -> [ a; v1; v2; v3; v4; v5; v6; v7; v8 ])
+                  streamSink
+                  |> snapshotLatest8B
+                      firstBehavior
+                      secondBehavior
+                      thirdBehavior
+                      fourthBehavior
+                      fifthBehavior
+                      sixthBehavior
+                      seventhBehavior
+                      eighthBehavior
+                      (fun a v1 v2 v3 v4 v5 v6 v7 v8 -> [ a; v1; v2; v3; v4; v5; v6; v7; v8 ]) ]
                 |> List.map (listenS out.Add)
 
             // The stream fires between the updates of the cells. Each result must see the new value of
@@ -908,7 +986,15 @@ type ``Stream Tests``() =
             let sixthCellSink = sinkC 6
             let seventhCellSink = sinkC 7
             let eighthCellSink = sinkC 8
-            let cells = [ firstCellSink; secondCellSink; thirdCellSink; fourthCellSink; fifthCellSink; sixthCellSink; seventhCellSink; eighthCellSink ]
+            let cells =
+                [ firstCellSink
+                  secondCellSink
+                  thirdCellSink
+                  fourthCellSink
+                  fifthCellSink
+                  sixthCellSink
+                  seventhCellSink
+                  eighthCellSink ]
             let firstBehavior = firstCellSink |> asBehaviorC
             let secondBehavior = secondCellSink |> asBehaviorC
             let thirdBehavior = thirdCellSink |> asBehaviorC
@@ -917,7 +1003,15 @@ type ``Stream Tests``() =
             let sixthBehavior = sixthCellSink |> asBehaviorC
             let seventhBehavior = seventhCellSink |> asBehaviorC
             let eighthBehavior = eighthCellSink |> asBehaviorC
-            let behaviors = [ firstBehavior; secondBehavior; thirdBehavior; fourthBehavior; fifthBehavior; sixthBehavior; seventhBehavior; eighthBehavior ]
+            let behaviors =
+                [ firstBehavior
+                  secondBehavior
+                  thirdBehavior
+                  fourthBehavior
+                  fifthBehavior
+                  sixthBehavior
+                  seventhBehavior
+                  eighthBehavior ]
             let join (values: seq<int>) = String.Join(",", values)
 
             let liftCells count =
@@ -942,23 +1036,48 @@ type ``Stream Tests``() =
             // examines. Snapshot on s reads the initial value of a lifted cell until an input updates,
             // and each input starts with a different value.
             let lift7Cell =
-                (firstCellSink, secondCellSink, thirdCellSink, fourthCellSink, fifthCellSink, sixthCellSink, seventhCellSink)
+                (firstCellSink,
+                 secondCellSink,
+                 thirdCellSink,
+                 fourthCellSink,
+                 fifthCellSink,
+                 sixthCellSink,
+                 seventhCellSink)
                 |> lift7C (fun v1 v2 v3 v4 v5 v6 v7 -> join [ v1; v2; v3; v4; v5; v6; v7 ])
 
             let lift8Cell =
-                (firstCellSink, secondCellSink, thirdCellSink, fourthCellSink, fifthCellSink, sixthCellSink, seventhCellSink, eighthCellSink)
+                (firstCellSink,
+                 secondCellSink,
+                 thirdCellSink,
+                 fourthCellSink,
+                 fifthCellSink,
+                 sixthCellSink,
+                 seventhCellSink,
+                 eighthCellSink)
                 |> lift8C (fun v1 v2 v3 v4 v5 v6 v7 v8 -> join [ v1; v2; v3; v4; v5; v6; v7; v8 ])
 
             check "updates of lift7C" (lift7Cell |> updatesC) (liftCells 7 |> updatesC)
-            check "snapshot of lift7C" (streamSink |> snapshotAndTakeC lift7Cell) (streamSink |> snapshotAndTakeC (liftCells 7))
+            check
+                "snapshot of lift7C"
+                (streamSink |> snapshotAndTakeC lift7Cell)
+                (streamSink |> snapshotAndTakeC (liftCells 7))
             check "updates of lift8C" (lift8Cell |> updatesC) (liftCells 8 |> updatesC)
-            check "snapshot of lift8C" (streamSink |> snapshotAndTakeC lift8Cell) (streamSink |> snapshotAndTakeC (liftCells 8))
+            check
+                "snapshot of lift8C"
+                (streamSink |> snapshotAndTakeC lift8Cell)
+                (streamSink |> snapshotAndTakeC (liftCells 8))
 
             check
                 "lift7B"
                 (streamSink
                  |> snapshotLatestAndTakeB (
-                     (firstBehavior, secondBehavior, thirdBehavior, fourthBehavior, fifthBehavior, sixthBehavior, seventhBehavior)
+                     (firstBehavior,
+                      secondBehavior,
+                      thirdBehavior,
+                      fourthBehavior,
+                      fifthBehavior,
+                      sixthBehavior,
+                      seventhBehavior)
                      |> lift7B (fun v1 v2 v3 v4 v5 v6 v7 -> join [ v1; v2; v3; v4; v5; v6; v7 ])
                  ))
                 (streamSink |> snapshotLatestAndTakeB (liftBehaviors 7))
@@ -967,7 +1086,14 @@ type ``Stream Tests``() =
                 "lift8B"
                 (streamSink
                  |> snapshotLatestAndTakeB (
-                     (firstBehavior, secondBehavior, thirdBehavior, fourthBehavior, fifthBehavior, sixthBehavior, seventhBehavior, eighthBehavior)
+                     (firstBehavior,
+                      secondBehavior,
+                      thirdBehavior,
+                      fourthBehavior,
+                      fifthBehavior,
+                      sixthBehavior,
+                      seventhBehavior,
+                      eighthBehavior)
                      |> lift8B (fun v1 v2 v3 v4 v5 v6 v7 v8 -> join [ v1; v2; v3; v4; v5; v6; v7; v8 ])
                  ))
                 (streamSink |> snapshotLatestAndTakeB (liftBehaviors 8))
@@ -978,53 +1104,109 @@ type ``Stream Tests``() =
             check
                 "snapshot5C"
                 (streamSink
-                 |> snapshot5C firstCellSink secondCellSink thirdCellSink fourthCellSink fifthCellSink (fun a v1 v2 v3 v4 v5 -> $"{a}:{join [ v1; v2; v3; v4; v5 ]}"))
+                 |> snapshot5C
+                     firstCellSink
+                     secondCellSink
+                     thirdCellSink
+                     fourthCellSink
+                     fifthCellSink
+                     (fun a v1 v2 v3 v4 v5 -> $"{a}:{join [ v1; v2; v3; v4; v5 ]}"))
                 (expectedSnapshot 5)
 
             check
                 "snapshot5B"
                 (streamSink
-                 |> snapshot5B firstBehavior secondBehavior thirdBehavior fourthBehavior fifthBehavior (fun a v1 v2 v3 v4 v5 -> $"{a}:{join [ v1; v2; v3; v4; v5 ]}"))
+                 |> snapshot5B
+                     firstBehavior
+                     secondBehavior
+                     thirdBehavior
+                     fourthBehavior
+                     fifthBehavior
+                     (fun a v1 v2 v3 v4 v5 -> $"{a}:{join [ v1; v2; v3; v4; v5 ]}"))
                 (expectedSnapshot 5)
 
             check
                 "snapshot6C"
                 (streamSink
-                 |> snapshot6C firstCellSink secondCellSink thirdCellSink fourthCellSink fifthCellSink sixthCellSink (fun a v1 v2 v3 v4 v5 v6 -> $"{a}:{join [ v1; v2; v3; v4; v5; v6 ]}"))
+                 |> snapshot6C
+                     firstCellSink
+                     secondCellSink
+                     thirdCellSink
+                     fourthCellSink
+                     fifthCellSink
+                     sixthCellSink
+                     (fun a v1 v2 v3 v4 v5 v6 -> $"{a}:{join [ v1; v2; v3; v4; v5; v6 ]}"))
                 (expectedSnapshot 6)
 
             check
                 "snapshot6B"
                 (streamSink
-                 |> snapshot6B firstBehavior secondBehavior thirdBehavior fourthBehavior fifthBehavior sixthBehavior (fun a v1 v2 v3 v4 v5 v6 -> $"{a}:{join [ v1; v2; v3; v4; v5; v6 ]}"))
+                 |> snapshot6B
+                     firstBehavior
+                     secondBehavior
+                     thirdBehavior
+                     fourthBehavior
+                     fifthBehavior
+                     sixthBehavior
+                     (fun a v1 v2 v3 v4 v5 v6 -> $"{a}:{join [ v1; v2; v3; v4; v5; v6 ]}"))
                 (expectedSnapshot 6)
 
             check
                 "snapshot7C"
                 (streamSink
-                 |> snapshot7C firstCellSink secondCellSink thirdCellSink fourthCellSink fifthCellSink sixthCellSink seventhCellSink (fun a v1 v2 v3 v4 v5 v6 v7 ->
-                     $"{a}:{join [ v1; v2; v3; v4; v5; v6; v7 ]}"))
+                 |> snapshot7C
+                     firstCellSink
+                     secondCellSink
+                     thirdCellSink
+                     fourthCellSink
+                     fifthCellSink
+                     sixthCellSink
+                     seventhCellSink
+                     (fun a v1 v2 v3 v4 v5 v6 v7 -> $"{a}:{join [ v1; v2; v3; v4; v5; v6; v7 ]}"))
                 (expectedSnapshot 7)
 
             check
                 "snapshot7B"
                 (streamSink
-                 |> snapshot7B firstBehavior secondBehavior thirdBehavior fourthBehavior fifthBehavior sixthBehavior seventhBehavior (fun a v1 v2 v3 v4 v5 v6 v7 ->
-                     $"{a}:{join [ v1; v2; v3; v4; v5; v6; v7 ]}"))
+                 |> snapshot7B
+                     firstBehavior
+                     secondBehavior
+                     thirdBehavior
+                     fourthBehavior
+                     fifthBehavior
+                     sixthBehavior
+                     seventhBehavior
+                     (fun a v1 v2 v3 v4 v5 v6 v7 -> $"{a}:{join [ v1; v2; v3; v4; v5; v6; v7 ]}"))
                 (expectedSnapshot 7)
 
             check
                 "snapshot8C"
                 (streamSink
-                 |> snapshot8C firstCellSink secondCellSink thirdCellSink fourthCellSink fifthCellSink sixthCellSink seventhCellSink eighthCellSink (fun a v1 v2 v3 v4 v5 v6 v7 v8 ->
-                     $"{a}:{join [ v1; v2; v3; v4; v5; v6; v7; v8 ]}"))
+                 |> snapshot8C
+                     firstCellSink
+                     secondCellSink
+                     thirdCellSink
+                     fourthCellSink
+                     fifthCellSink
+                     sixthCellSink
+                     seventhCellSink
+                     eighthCellSink
+                     (fun a v1 v2 v3 v4 v5 v6 v7 v8 -> $"{a}:{join [ v1; v2; v3; v4; v5; v6; v7; v8 ]}"))
                 (expectedSnapshot 8)
 
             check
                 "snapshot8B"
                 (streamSink
-                 |> snapshot8B firstBehavior secondBehavior thirdBehavior fourthBehavior fifthBehavior sixthBehavior seventhBehavior eighthBehavior (fun a v1 v2 v3 v4 v5 v6 v7 v8 ->
-                     $"{a}:{join [ v1; v2; v3; v4; v5; v6; v7; v8 ]}"))
+                 |> snapshot8B
+                     firstBehavior
+                     secondBehavior
+                     thirdBehavior
+                     fourthBehavior
+                     fifthBehavior
+                     sixthBehavior
+                     seventhBehavior
+                     eighthBehavior
+                     (fun a v1 v2 v3 v4 v5 v6 v7 v8 -> $"{a}:{join [ v1; v2; v3; v4; v5; v6; v7; v8 ]}"))
                 (expectedSnapshot 8)
 
             let sends: (int -> unit) list =
@@ -1074,11 +1256,39 @@ type ``Stream Tests``() =
             let listeners =
                 [ (firstStreamSink, secondStreamSink) |> mergeOptions2S |> listenS out2.Add
                   (firstStreamSink, secondStreamSink, thirdStreamSink) |> mergeOptions3S |> listenS out3.Add
-                  (firstStreamSink, secondStreamSink, thirdStreamSink, fourthStreamSink) |> mergeOptions4S |> listenS out4.Add
-                  (firstStreamSink, secondStreamSink, thirdStreamSink, fourthStreamSink, fifthStreamSink) |> mergeOptions5S |> listenS out5.Add
-                  (firstStreamSink, secondStreamSink, thirdStreamSink, fourthStreamSink, fifthStreamSink, sixthStreamSink) |> mergeOptions6S |> listenS out6.Add
-                  (firstStreamSink, secondStreamSink, thirdStreamSink, fourthStreamSink, fifthStreamSink, sixthStreamSink, seventhStreamSink) |> mergeOptions7S |> listenS out7.Add
-                  (firstStreamSink, secondStreamSink, thirdStreamSink, fourthStreamSink, fifthStreamSink, sixthStreamSink, seventhStreamSink, eighthStreamSink) |> mergeOptions8S |> listenS out8.Add ]
+                  (firstStreamSink, secondStreamSink, thirdStreamSink, fourthStreamSink)
+                  |> mergeOptions4S
+                  |> listenS out4.Add
+                  (firstStreamSink, secondStreamSink, thirdStreamSink, fourthStreamSink, fifthStreamSink)
+                  |> mergeOptions5S
+                  |> listenS out5.Add
+                  (firstStreamSink,
+                   secondStreamSink,
+                   thirdStreamSink,
+                   fourthStreamSink,
+                   fifthStreamSink,
+                   sixthStreamSink)
+                  |> mergeOptions6S
+                  |> listenS out6.Add
+                  (firstStreamSink,
+                   secondStreamSink,
+                   thirdStreamSink,
+                   fourthStreamSink,
+                   fifthStreamSink,
+                   sixthStreamSink,
+                   seventhStreamSink)
+                  |> mergeOptions7S
+                  |> listenS out7.Add
+                  (firstStreamSink,
+                   secondStreamSink,
+                   thirdStreamSink,
+                   fourthStreamSink,
+                   fifthStreamSink,
+                   sixthStreamSink,
+                   seventhStreamSink,
+                   eighthStreamSink)
+                  |> mergeOptions8S
+                  |> listenS out8.Add ]
 
             firstStreamSink |> sendS 1
             thirdStreamSink |> sendS 'c'
@@ -1365,7 +1575,9 @@ type ``Stream Tests``() =
             let streamSink = sinkS<int> ()
 
             use _thrower =
-                streamSink |> mapS id |> listenS (fun (_: int) -> raise (InvalidOperationException "The listener throws."))
+                streamSink
+                |> mapS id
+                |> listenS (fun (_: int) -> raise (InvalidOperationException "The listener throws."))
 
             do! Expect.True(failATransactionForAnAsyncThatNeverRuns streamSink None)
         }
@@ -1380,7 +1592,9 @@ type ``Stream Tests``() =
             cts.Cancel()
 
             use _thrower =
-                streamSink |> mapS id |> listenS (fun (_: int) -> raise (InvalidOperationException "The listener throws."))
+                streamSink
+                |> mapS id
+                |> listenS (fun (_: int) -> raise (InvalidOperationException "The listener throws."))
 
             do! Expect.True(failATransactionForAnAsyncThatNeverRuns streamSink (Some cts.Token))
         }

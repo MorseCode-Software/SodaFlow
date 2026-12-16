@@ -465,7 +465,10 @@ type ``Collections Tests``() =
             let collection =
                 runT (fun () ->
                     let built =
-                        createByIdentityWithC StringComparer.OrdinalIgnoreCase initialEntriesCellSink [ editsStreamSink ]
+                        createByIdentityWithC
+                            StringComparer.OrdinalIgnoreCase
+                            initialEntriesCellSink
+                            [ editsStreamSink ]
 
                     initialEntriesCellSink
                     |> sendC (Seq.ofList [ ofHalves { Label = "ABC" } { Name = "one"; Score = 1 } ])
