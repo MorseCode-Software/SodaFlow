@@ -1274,7 +1274,7 @@ internal sealed class TransactionInternal
                         }
                         catch (Exception e)
                         {
-                            (this.deferredFailures ??= []).Add(e);
+                            this.Defer(e);
 
                             // This entry kept no promise, thus its own release runs, after the lock
                             // is free. A throw from the release comes after the throws of the drain.
@@ -1325,7 +1325,7 @@ internal sealed class TransactionInternal
                         }
                         catch (Exception e)
                         {
-                            (this.deferredFailures ??= []).Add(e);
+                            this.Defer(e);
                         }
 
                         groupStart = groupEnd;
@@ -1353,6 +1353,11 @@ internal sealed class TransactionInternal
             this.ThrowDeferred();
         }
     }
+
+    // Adds a throw to the deferred failures. The catches of the drain in Close call this, and do
+    // not add to the list themselves. Thus, the JIT does not put the code of the list in Close.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void Defer(Exception failure) => (this.deferredFailures ??= []).Add(failure);
 
     // An after-last action can throw, and then a check after it can fail the transaction. The
     // caller then gets the cause first, and then each throw before it. With no such throw, this
