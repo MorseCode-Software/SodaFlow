@@ -770,9 +770,11 @@ below come before it.
    commits can pair a package with a dependency that was built from other source. A patch of an earlier major comes
    from a maintenance branch in place of `main`; see [A patch of an earlier major](#a-patch-of-an-earlier-major).
 2. Run `dotnet cake --target=Pack` on that commit. It builds and tests first. It fails for a package whose newest
-   section of release notes is longer than nuget.org accepts, for any warning from the pack, and for a package with a
-   stable version that depends on a prerelease. With `--tag`, and in a tag build, that last check covers only the
-   package of the tag, which is the one package that the tag build publishes.
+   section of release notes is longer than nuget.org accepts, and for any warning from the pack. It also lists each
+   package with a stable version that depends on a prerelease. Without `--tag`, that list is a warning, because a build
+   with no tag publishes nothing, so read it: a package on the list cannot be released until its dependency is. With
+   `--tag`, and in a tag build, the check fails, and it covers only the package of the tag, which is the one package
+   that the tag build publishes.
 3. For each tag, run `dotnet cake --target=Verify-Release-Order --exclusive --tag=<tag>`. It fails for a tag that names
    no package, and for a package that compiles against a package here whose folder changed after that package's last
    tag, and it lists the packages to release first, in order. It does not see a change outside the folders of the
