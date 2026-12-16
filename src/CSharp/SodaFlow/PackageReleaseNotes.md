@@ -92,6 +92,15 @@ the .NET SDK still gives the analyzer to the compiler. To silence a rule, add it
 .editorconfig. To remove the analyzer, for example from a project on a compiler that gives warning CS9057, use the
 target that https://morsecode-software.github.io/SodaFlow/docs/loops.html#the-loop-analyzer gives.
 
+Fixed: rule SF1004 now reports a partial constructor of C# 14 whose body samples a looped cell that the constructor
+gets. The analyzer read the part of the constructor that has no body, so it reported nothing, and the sample threw at
+run time. A partial constructor that does not sample gets no report.
+
+Fixed: rule SF1004 now reports an instance compound assignment operator of C# 14, such as void operator +=(Cell<int> c),
+that samples a looped cell that it gets. Rule SF1005 now reports an instance ++ or -- operator of C# 14 that samples a
+member built from a looped value. The analyzer gave the left operand to the operator as its argument and lost the right
+operand, so it reported nothing, and the sample threw at run time.
+
 Fixed: the code fix "Keep the listener in a field" for rule SF2001 is no longer offered for a call in the body of a
 loop, or in a lambda, an anonymous method, or a local function. That code can run more than once, and each run wrote the
 same field. The field kept only the last listener, so the earlier ones were still dropped, and the warning went away.

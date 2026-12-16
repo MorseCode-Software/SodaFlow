@@ -117,6 +117,29 @@ let private listenOnceAsyncOnACountedMap
 
     start mapped
 
+// The async that this makes never runs. The send fails the transaction after the stream fired. The
+// async is out of scope when this returns, thus a GC can finalize its task. The check of each test
+// for an unobserved task exception then finds a fault that no code observed.
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+let private failATransactionForAnAsyncThatNeverRuns (s: StreamSink<int>) (token: CancellationToken option) =
+    let never = s |> listenOnceAsyncS
+
+    match token with
+    | Some canceled ->
+        let t = Async.StartAsTask(never, cancellationToken = canceled)
+        (t :> IAsyncResult).AsyncWaitHandle.WaitOne() |> ignore
+    | None -> ()
+
+    let failed =
+        try
+            s |> sendS 1
+            false
+        with :? InvalidOperationException ->
+            true
+
+    GC.KeepAlive never
+    failed
+
 type ``Stream Tests``() =
 
     [<Test>]
@@ -1331,6 +1354,35 @@ type ``Stream Tests``() =
             let! _ = Task.WhenAny [| t :> Task; Task.Delay 5000 |]
             do! Expect.Equal(TaskStatus.Faulted, t.Status)
             do! Expect.Same(fromOperator, t.Exception.InnerException)
+        }
+
+    /// An async that never runs does not observe the exception that its listener gets. The check
+    /// for an unobserved task exception after each test fails this test if the task keeps that
+    /// fault unobserved.
+    [<Test>]
+    member _.``listenOnceAsync that never runs leaves no unobserved exception after a transaction that fails``() =
+        task {
+            let s = sinkS<int> ()
+
+            use _thrower =
+                s |> mapS id |> listenS (fun (_: int) -> raise (InvalidOperationException "The listener throws."))
+
+            do! Expect.True(failATransactionForAnAsyncThatNeverRuns s None)
+        }
+
+    /// The same, with the async started with a canceled token. The async does not run. The
+    /// listener stays on the stream while code holds the async.
+    [<Test>]
+    member _.``listenOnceAsync started with a canceled token leaves no unobserved exception after a transaction that fails``() =
+        task {
+            let s = sinkS<int> ()
+            use cts = new CancellationTokenSource()
+            cts.Cancel()
+
+            use _thrower =
+                s |> mapS id |> listenS (fun (_: int) -> raise (InvalidOperationException "The listener throws."))
+
+            do! Expect.True(failATransactionForAnAsyncThatNeverRuns s (Some cts.Token))
         }
 
     /// A transaction that fails before the stream fires gives the stream no firing. The body of a
