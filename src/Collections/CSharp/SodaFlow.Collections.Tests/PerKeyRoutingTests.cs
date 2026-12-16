@@ -179,7 +179,9 @@ public sealed class PerKeyRoutingTests
                     .Hold(cell.Sample());
 
             listeners.Add(cell.Updates().Listen(state => routed.Add(step.Value + " " + k + " " + NameOf(state))));
-            listeners.Add(filterCell.Updates().Listen(state => filtered.Add(step.Value + " " + k + " " + NameOf(state))));
+
+            listeners.Add(
+                filterCell.Updates().Listen(state => filtered.Add(step.Value + " " + k + " " + NameOf(state))));
         }
 
         HashSet<int> present = [.. Enumerable.Range(start: 0, count: KeyCount / 2).Select(static n => n * 2)];

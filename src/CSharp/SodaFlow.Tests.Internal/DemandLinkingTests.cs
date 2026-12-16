@@ -126,7 +126,10 @@ public sealed class DemandLinkingTests
         StreamSink<int> secondStreamSink = Stream.CreateSink<int>();
         StreamSink<int> thirdStreamSink = Stream.CreateSink<int>();
         StreamSink<int> fourthStreamSink = Stream.CreateSink<int>();
-        CellSink<IReadOnlyList<Stream<int>>> rowsCellSink = Cell.CreateSink<IReadOnlyList<Stream<int>>>([firstStreamSink, secondStreamSink, thirdStreamSink]);
+
+        CellSink<IReadOnlyList<Stream<int>>> rowsCellSink =
+            Cell.CreateSink<IReadOnlyList<Stream<int>>>([firstStreamSink, secondStreamSink, thirdStreamSink]);
+
         Stream<int> editsStream = rowsCellSink.Map(static list => list.OrElse()).SwitchS();
         List<int> received = [];
 
@@ -548,11 +551,17 @@ public sealed class DemandLinkingTests
             return values.Sum();
         });
 
-        int linkedBefore = firstCellSink.Updates().Node.GetListenersCopy().Count + secondCellSink.Updates().Node.GetListenersCopy().Count;
+        int linkedBefore =
+            firstCellSink.Updates().Node.GetListenersCopy().Count
+            + secondCellSink.Updates().Node.GetListenersCopy().Count;
+
         sumCell.UpdatesImpl.Listen(static _ => { }).Dispose();
         firstCellSink.Send(2);
         bool unlinked = ((DemandStreamNode<int>)sumCell.Updates().Node).IsUnlinked;
-        int linkedAfter = firstCellSink.Updates().Node.GetListenersCopy().Count + secondCellSink.Updates().Node.GetListenersCopy().Count;
+
+        int linkedAfter =
+            firstCellSink.Updates().Node.GetListenersCopy().Count
+            + secondCellSink.Updates().Node.GetListenersCopy().Count;
 
         int callsBeforeSends = calls;
         secondCellSink.Send(20);
@@ -576,7 +585,10 @@ public sealed class DemandLinkingTests
     {
         CellSink<int> firstCellSink = Cell.CreateSink(1);
         CellSink<int> secondCellSink = Cell.CreateSink(2);
-        Cell<int> productCell = new Cell<int>[] { firstCellSink, secondCellSink }.Lift(static values => values[0] * values[1]);
+
+        Cell<int> productCell =
+            new Cell<int>[] { firstCellSink, secondCellSink }.Lift(static values => values[0] * values[1]);
+
         List<int> received = [];
 
         productCell.UpdatesImpl.Listen(static _ => { }).Dispose();
@@ -1050,8 +1062,13 @@ public sealed class DemandLinkingTests
         StreamSink<int> firstStreamSink = Stream.CreateSink<int>();
         StreamSink<int> sourceStreamSink = Stream.CreateSink<int>();
         Stream<int> secondStream = sourceStreamSink.Map(static x => x + 1);
-        CellSink<IReadOnlyList<Stream<int>>> listCellSink = Cell.CreateSink<IReadOnlyList<Stream<int>>>([firstStreamSink]);
-        CellSink<IReadOnlyList<Stream<int>>> cyclicListCellSink = Cell.CreateSink<IReadOnlyList<Stream<int>>>([firstStreamSink]);
+
+        CellSink<IReadOnlyList<Stream<int>>> listCellSink =
+            Cell.CreateSink<IReadOnlyList<Stream<int>>>([firstStreamSink]);
+
+        CellSink<IReadOnlyList<Stream<int>>> cyclicListCellSink =
+            Cell.CreateSink<IReadOnlyList<Stream<int>>>([firstStreamSink]);
+
         Stream<int> cyclicOutputStream = cyclicListCellSink.OrElseStreams(static stream => stream);
         Stream<int> cyclicStream = cyclicOutputStream.Map(static x => x + 100);
         using IListener listener = listCellSink.OrElseStreams(static stream => stream).Listen(static _ => { });
@@ -1089,7 +1106,10 @@ public sealed class DemandLinkingTests
         StreamSink<int> sourceStreamSink = Stream.CreateSink<int>();
         Stream<int> thirdStream = sourceStreamSink.Map(static x => x + 2);
         CellSink<Stream<int>> cyclicOuterCellSink = Cell.CreateSink<Stream<int>>(firstStreamSink);
-        CellSink<IReadOnlyList<Stream<int>>> lastListCellSink = Cell.CreateSink<IReadOnlyList<Stream<int>>>([firstStreamSink]);
+
+        CellSink<IReadOnlyList<Stream<int>>> lastListCellSink =
+            Cell.CreateSink<IReadOnlyList<Stream<int>>>([firstStreamSink]);
+
         Stream<int> cyclicOutputStream = cyclicOuterCellSink.SwitchS();
         using IListener cyclicListener = cyclicOutputStream.Listen(static _ => { });
         using IListener lastListener = lastListCellSink.OrElseStreams(static stream => stream).Listen(static _ => { });
@@ -1127,10 +1147,17 @@ public sealed class DemandLinkingTests
         StreamSink<int> firstStreamSink = Stream.CreateSink<int>();
         StreamSink<int> secondStreamSink = Stream.CreateSink<int>();
         StreamSink<int> thirdStreamSink = Stream.CreateSink<int>();
-        Stream<int> threeStream = firstStreamSink.Merge(stream2: secondStreamSink, s3: zerothStreamSink).Map(static p => Sum(a: p.Item1, b: p.Item2, c: p.Item3));
+
+        Stream<int> threeStream =
+            firstStreamSink.Merge(stream2: secondStreamSink, s3: zerothStreamSink)
+                .Map(static p => Sum(a: p.Item1, b: p.Item2, c: p.Item3));
+
         Stream<int> twoStream = thirdStreamSink.Merge(stream2: firstStreamSink, f: static (x, y) => (x + 2 * y) % 1009);
         Stream<int> mappedStream = threeStream.Map(static x => (x * 3 + 1) % 1009);
-        Stream<int> highStream = new List<Stream<int>> { threeStream, thirdStreamSink, twoStream, thirdStreamSink }.OrElse();
+
+        Stream<int> highStream =
+            new List<Stream<int>> { threeStream, thirdStreamSink, twoStream, thirdStreamSink }.OrElse();
+
         Cell<int> sumCell = twoStream.Accum(initialState: 0, f: static (x, s) => (s + x) % 1009);
         Stream<int>[] pool = [firstStreamSink, threeStream, highStream];
         Stream<int> switchedStream = sumCell.Map(v => pool[v % pool.Length]).SwitchS();
@@ -1139,7 +1166,16 @@ public sealed class DemandLinkingTests
             .Merge(stream2: thirdStreamSink, s3: zerothStreamSink)
             .Map(static p => Sum(a: p.Item1, b: p.Item2, c: p.Item3));
 
-        Stream<int> mergedStream = new List<Stream<int>> { twoStream, mappedStream, thirdStreamSink, switchedStream, otherStream }.OrElse();
+        Stream<int> mergedStream =
+            new List<Stream<int>>
+            {
+                twoStream,
+                mappedStream,
+                thirdStreamSink,
+                switchedStream,
+                otherStream
+            }.OrElse();
+
         List<int> received = [];
         IListener? listener = null;
 
@@ -1590,63 +1626,71 @@ public sealed class DemandLinkingTests
         CellSink<bool> openCellSink = Cell.CreateSink(true);
         bool transactionOpen = Transaction.IsActive();
 
-        Stream<int> builtStream = op switch
-        {
-            "Map" => streamSink.Map(static x => x * 10),
-            "MapTo" => streamSink.MapTo(7),
-            "Filter" => streamSink.Filter(static x => x > 0),
-            "FilterSome" => streamSink.Map(Maybe.Some).FilterSome(),
-            "Choose" => streamSink.Choose(static x => Maybe.Some(x + 1)),
-            "Gate" => streamSink.Gate(openCellSink),
-            "Snapshot" => streamSink.Snapshot(cellSink),
-            "Snapshot1" => streamSink.Snapshot(cell: cellSink, f: static (x, v1) => x + v1),
-            "Snapshot2" => streamSink.Snapshot(cell1: cellSink, cell2: cellSink, f: static (x, v1, v2) => x + v1 + v2),
-            "Snapshot3" => streamSink.Snapshot(cell1: cellSink, cell2: cellSink, cell3: cellSink, f: static (x, v1, v2, v3) => x + v1 + v2 + v3),
-            "Snapshot4" => streamSink.Snapshot(
-                cell1: cellSink,
-                cell2: cellSink,
-                cell3: cellSink,
-                cell4: cellSink,
-                f: static (x, v1, v2, v3, v4) => x + v1 + v2 + v3 + v4),
-            "Snapshot5" => streamSink.Snapshot(
-                cell1: cellSink,
-                cell2: cellSink,
-                cell3: cellSink,
-                cell4: cellSink,
-                cell5: cellSink,
-                f: static (x, v1, v2, v3, v4, v5) => x + v1 + v2 + v3 + v4 + v5),
-            "Snapshot6" => streamSink.Snapshot(
-                cell1: cellSink,
-                cell2: cellSink,
-                cell3: cellSink,
-                cell4: cellSink,
-                cell5: cellSink,
-                cell6: cellSink,
-                f: static (x, v1, v2, v3, v4, v5, v6) => x + v1 + v2 + v3 + v4 + v5 + v6),
-            "Snapshot7" => streamSink.Snapshot(
-                cell1: cellSink,
-                cell2: cellSink,
-                cell3: cellSink,
-                cell4: cellSink,
-                cell5: cellSink,
-                cell6: cellSink,
-                cell7: cellSink,
-                f: static (x, v1, v2, v3, v4, v5, v6, v7) => x + v1 + v2 + v3 + v4 + v5 + v6 + v7),
-            "Snapshot8" => streamSink.Snapshot(
-                cell1: cellSink,
-                cell2: cellSink,
-                cell3: cellSink,
-                cell4: cellSink,
-                cell5: cellSink,
-                cell6: cellSink,
-                cell7: cellSink,
-                cell8: cellSink,
-                f: static (x, v1, v2, v3, v4, v5, v6, v7, v8) => x + v1 + v2 + v3 + v4 + v5 + v6 + v7 + v8),
-            "Once" => streamSink.Once(),
-            "Split" => Operational.Split<int, int[]>(streamSink.Map(static x => new[] { x + 1 })),
-            "Defer" => Operational.Defer(streamSink),
-            _ => throw new ArgumentOutOfRangeException(paramName: nameof(op))
-        };
+        Stream<int> builtStream =
+            op switch
+            {
+                "Map" => streamSink.Map(static x => x * 10),
+                "MapTo" => streamSink.MapTo(7),
+                "Filter" => streamSink.Filter(static x => x > 0),
+                "FilterSome" => streamSink.Map(Maybe.Some).FilterSome(),
+                "Choose" => streamSink.Choose(static x => Maybe.Some(x + 1)),
+                "Gate" => streamSink.Gate(openCellSink),
+                "Snapshot" => streamSink.Snapshot(cellSink),
+                "Snapshot1" => streamSink.Snapshot(cell: cellSink, f: static (x, v1) => x + v1),
+                "Snapshot2" => streamSink.Snapshot(
+                    cell1: cellSink,
+                    cell2: cellSink,
+                    f: static (x, v1, v2) => x + v1 + v2),
+                "Snapshot3" => streamSink.Snapshot(
+                    cell1: cellSink,
+                    cell2: cellSink,
+                    cell3: cellSink,
+                    f: static (x, v1, v2, v3) => x + v1 + v2 + v3),
+                "Snapshot4" => streamSink.Snapshot(
+                    cell1: cellSink,
+                    cell2: cellSink,
+                    cell3: cellSink,
+                    cell4: cellSink,
+                    f: static (x, v1, v2, v3, v4) => x + v1 + v2 + v3 + v4),
+                "Snapshot5" => streamSink.Snapshot(
+                    cell1: cellSink,
+                    cell2: cellSink,
+                    cell3: cellSink,
+                    cell4: cellSink,
+                    cell5: cellSink,
+                    f: static (x, v1, v2, v3, v4, v5) => x + v1 + v2 + v3 + v4 + v5),
+                "Snapshot6" => streamSink.Snapshot(
+                    cell1: cellSink,
+                    cell2: cellSink,
+                    cell3: cellSink,
+                    cell4: cellSink,
+                    cell5: cellSink,
+                    cell6: cellSink,
+                    f: static (x, v1, v2, v3, v4, v5, v6) => x + v1 + v2 + v3 + v4 + v5 + v6),
+                "Snapshot7" => streamSink.Snapshot(
+                    cell1: cellSink,
+                    cell2: cellSink,
+                    cell3: cellSink,
+                    cell4: cellSink,
+                    cell5: cellSink,
+                    cell6: cellSink,
+                    cell7: cellSink,
+                    f: static (x, v1, v2, v3, v4, v5, v6, v7) => x + v1 + v2 + v3 + v4 + v5 + v6 + v7),
+                "Snapshot8" => streamSink.Snapshot(
+                    cell1: cellSink,
+                    cell2: cellSink,
+                    cell3: cellSink,
+                    cell4: cellSink,
+                    cell5: cellSink,
+                    cell6: cellSink,
+                    cell7: cellSink,
+                    cell8: cellSink,
+                    f: static (x, v1, v2, v3, v4, v5, v6, v7, v8) => x + v1 + v2 + v3 + v4 + v5 + v6 + v7 + v8),
+                "Once" => streamSink.Once(),
+                "Split" => Operational.Split<int, int[]>(streamSink.Map(static x => new[] { x + 1 })),
+                "Defer" => Operational.Defer(streamSink),
+                _ => throw new ArgumentOutOfRangeException(paramName: nameof(op))
+            };
 
         List<int> got = [];
         IListener listener = builtStream.Listen(got.Add);

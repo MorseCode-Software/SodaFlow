@@ -298,7 +298,8 @@ public sealed class CollectionFoldTests
 
         // One edit removes key 2 and adds it again. The view names key 2 as a removal and as an
         // add. A fold that removes the previous value for each of the two gives 10 - 20 + 7.
-        editsStreamSink.Send(TestUtil.Remove(2).CombineWith(TestUtil.Add(TestUtil.Item(number: 2, name: "c", score: 7))));
+        editsStreamSink.Send(
+            TestUtil.Remove(2).CombineWith(TestUtil.Add(TestUtil.Item(number: 2, name: "c", score: 7))));
 
         await Assert.That(Transaction.Run(totalCell.Sample)).IsEqualTo(17);
     }

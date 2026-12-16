@@ -39,7 +39,8 @@ public sealed class OrElseStreamsTests
             .Map(key => new Row(Key: key, EventsStreamSink: sinks.For(key)));
 
     private static Stream<string> TheSwitchOfAMerge(MappedItems<Row> rows) =>
-        rows.Items.Map(static items => items.Select(static Stream<string> (row) => row.EventsStreamSink).OrElse()).SwitchS();
+        rows.Items.Map(static items => items.Select(static Stream<string> (row) => row.EventsStreamSink).OrElse())
+            .SwitchS();
 
     [Test]
     public async Task AMergeGivesTheFiringOfEachRow()
@@ -49,7 +50,8 @@ public sealed class OrElseStreamsTests
 
         Sinks sinks = new();
 
-        using MappedItems<Row> rows = Rows(collection: Create(editsStream: editsStreamSink, numbers: [1, 2, 3]), sinks: sinks);
+        using MappedItems<Row> rows =
+            Rows(collection: Create(editsStream: editsStreamSink, numbers: [1, 2, 3]), sinks: sinks);
 
         List<string> merged = [];
         using IListener listener = rows.Items.OrElseStreams(static row => row.EventsStreamSink).Listen(merged.Add);
@@ -69,7 +71,8 @@ public sealed class OrElseStreamsTests
 
         Sinks sinks = new();
 
-        using MappedItems<Row> rows = Rows(collection: Create(editsStream: editsStreamSink, numbers: [1, 2, 3]), sinks: sinks);
+        using MappedItems<Row> rows =
+            Rows(collection: Create(editsStream: editsStreamSink, numbers: [1, 2, 3]), sinks: sinks);
 
         List<string> merged = [];
         using IListener listener = rows.Items.OrElseStreams(static row => row.EventsStreamSink).Listen(merged.Add);
@@ -92,7 +95,8 @@ public sealed class OrElseStreamsTests
 
         Sinks sinks = new();
 
-        using MappedItems<Row> rows = Rows(collection: Create(editsStream: editsStreamSink, numbers: [1, 2, 3]), sinks: sinks);
+        using MappedItems<Row> rows =
+            Rows(collection: Create(editsStream: editsStreamSink, numbers: [1, 2, 3]), sinks: sinks);
 
         List<string> merged = [];
         using IListener listener = rows.Items.OrElseStreams(static row => row.EventsStreamSink).Listen(merged.Add);
@@ -124,7 +128,8 @@ public sealed class OrElseStreamsTests
 
         Sinks sinks = new();
 
-        using MappedItems<Row> rows = Rows(collection: Create(editsStream: editsStreamSink, numbers: [1, 2]), sinks: sinks);
+        using MappedItems<Row> rows =
+            Rows(collection: Create(editsStream: editsStreamSink, numbers: [1, 2]), sinks: sinks);
 
         List<string> merged = [];
         using IListener listener = rows.Items.OrElseStreams(static row => row.EventsStreamSink).Listen(merged.Add);
@@ -183,7 +188,8 @@ public sealed class OrElseStreamsTests
 
         Sinks sinks = new();
 
-        using MappedItems<Row> rows = Rows(collection: Create(editsStream: editsStreamSink, numbers: [1, 2]), sinks: sinks);
+        using MappedItems<Row> rows =
+            Rows(collection: Create(editsStream: editsStreamSink, numbers: [1, 2]), sinks: sinks);
 
         List<string> merged = [];
 
@@ -214,7 +220,8 @@ public sealed class OrElseStreamsTests
 
         Sinks sinks = new();
 
-        using MappedItems<Row> rows = Rows(collection: Create(editsStream: editsStreamSink, numbers: [1, 2]), sinks: sinks);
+        using MappedItems<Row> rows =
+            Rows(collection: Create(editsStream: editsStreamSink, numbers: [1, 2]), sinks: sinks);
 
         Stream<string> mergeStream = rows.Items.OrElseStreams(static row => row.EventsStreamSink);
         List<string> merged = [];
@@ -269,7 +276,8 @@ public sealed class OrElseStreamsTests
 
         Sinks sinks = new();
 
-        using MappedItems<Row> rows = Rows(collection: Create(editsStream: editsStreamSink, numbers: [1, 2]), sinks: sinks);
+        using MappedItems<Row> rows =
+            Rows(collection: Create(editsStream: editsStreamSink, numbers: [1, 2]), sinks: sinks);
 
         WeakReference merge = MergeAndDrop(rows: rows, sinks: sinks);
 
@@ -320,12 +328,15 @@ public sealed class OrElseStreamsTests
         await CompareWithTheIdiom(
             seed: seed,
             merge: static rows => rows.Items.MergeStreams(static row => row.EventsStreamSink).Map(Joined),
-            idiom: static rows => rows.Items
-                .Map(static items => items
-                    .Select(static row => row.EventsStreamSink.Map(static IReadOnlyCollection<string> (value) => [value]))
-                    .Merge(static IReadOnlyCollection<string> (left, right) => [.. left, .. right]))
-                .SwitchS()
-                .Map(Joined));
+            idiom: static rows =>
+                rows.Items
+                    .Map(static items =>
+                        items
+                            .Select(static row =>
+                                row.EventsStreamSink.Map(static IReadOnlyCollection<string> (value) => [value]))
+                            .Merge(static IReadOnlyCollection<string> (left, right) => [.. left, .. right]))
+                    .SwitchS()
+                    .Map(Joined));
 
     private static string Joined(IReadOnlyCollection<string> values) => string.Join(separator: "|", values: values);
 
@@ -370,7 +381,8 @@ public sealed class OrElseStreamsTests
                         edited = present.Add(key);
 
                         actions.Add(() =>
-                            editsStreamSink.Send(TestUtil.Add(TestUtil.Item(number: key, name: "k" + key, score: score))));
+                            editsStreamSink.Send(
+                                TestUtil.Add(TestUtil.Item(number: key, name: "k" + key, score: score))));
 
                         break;
                     case 1 when present.Contains(key):
@@ -491,7 +503,8 @@ public sealed class OrElseStreamsTests
 
         Sinks sinks = new();
 
-        using MappedItems<Row> rows = Rows(collection: Create(editsStream: editsStreamSink, numbers: [1, 2]), sinks: sinks);
+        using MappedItems<Row> rows =
+            Rows(collection: Create(editsStream: editsStreamSink, numbers: [1, 2]), sinks: sinks);
 
         Stream<string> mergeStream = rows.Items.OrElseStreams(static row => row.EventsStreamSink);
         mergeStream.Listen(static _ => { }).Dispose();
@@ -645,7 +658,8 @@ public sealed class OrElseStreamsTests
 
         Sinks sinks = new();
 
-        using MappedItems<Row> rows = Rows(collection: Create(editsStream: editsStreamSink, numbers: [1, 2, 3]), sinks: sinks);
+        using MappedItems<Row> rows =
+            Rows(collection: Create(editsStream: editsStreamSink, numbers: [1, 2, 3]), sinks: sinks);
 
         Stream<string> mergeStream = rows.Items.OrElseStreams(static row => row.EventsStreamSink);
         mergeStream.Listen(static _ => { }).Dispose();
@@ -674,7 +688,8 @@ public sealed class OrElseStreamsTests
 
         Sinks sinks = new();
 
-        using MappedItems<Row> rows = Rows(collection: Create(editsStream: editsStreamSink, numbers: [1, 2]), sinks: sinks);
+        using MappedItems<Row> rows =
+            Rows(collection: Create(editsStream: editsStreamSink, numbers: [1, 2]), sinks: sinks);
 
         List<Cell<string>> made = [];
 
@@ -706,7 +721,8 @@ public sealed class OrElseStreamsTests
 
         Sinks sinks = new();
 
-        using MappedItems<Row> rows = Rows(collection: Create(editsStream: editsStreamSink, numbers: [1, 2]), sinks: sinks);
+        using MappedItems<Row> rows =
+            Rows(collection: Create(editsStream: editsStreamSink, numbers: [1, 2]), sinks: sinks);
 
         List<Stream<string>> made = [];
 
@@ -742,7 +758,8 @@ public sealed class OrElseStreamsTests
 
         Sinks sinks = new();
 
-        using MappedItems<Row> rows = Rows(collection: Create(editsStream: editsStreamSink, numbers: [1, 2]), sinks: sinks);
+        using MappedItems<Row> rows =
+            Rows(collection: Create(editsStream: editsStreamSink, numbers: [1, 2]), sinks: sinks);
 
         List<Stream<string>> made = [];
 
@@ -783,7 +800,8 @@ public sealed class OrElseStreamsTests
 
         Sinks sinks = new();
 
-        using MappedItems<Row> rows = Rows(collection: Create(editsStream: editsStreamSink, numbers: [1, 2]), sinks: sinks);
+        using MappedItems<Row> rows =
+            Rows(collection: Create(editsStream: editsStreamSink, numbers: [1, 2]), sinks: sinks);
 
         List<Cell<string>> made = [];
 
@@ -882,7 +900,9 @@ public sealed class OrElseStreamsTests
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
         Sinks sinks = new();
-        MappedItems<Row> rows = Rows(collection: Create(editsStream: editsStreamSink, numbers: [1, 2, 3]), sinks: sinks);
+
+        MappedItems<Row> rows =
+            Rows(collection: Create(editsStream: editsStreamSink, numbers: [1, 2, 3]), sinks: sinks);
 
         return (rows.Items.OrElseStreams(static row => row.EventsStreamSink).ListenOnceAsync(), sinks.For(3));
     }

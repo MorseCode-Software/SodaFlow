@@ -212,7 +212,9 @@ public sealed class FailedTransactionTests
         CellSink<int> firstCellSink = Cell.CreateSink(1);
         CellSink<int> secondCellSink = Cell.CreateSink(10);
         CellSink<int> thirdCellSink = Cell.CreateSink(100);
-        Cell<IReadOnlyList<int>> valuesCell = new List<Cell<int>> { firstCellSink, secondCellSink, thirdCellSink }.Lift();
+
+        Cell<IReadOnlyList<int>> valuesCell =
+            new List<Cell<int>> { firstCellSink, secondCellSink, thirdCellSink }.Lift();
 
         Fail(
             stream: firstCellSink.Updates().Map<int, int>(static _ => throw new InvalidOperationException("abort")),
@@ -375,7 +377,10 @@ public sealed class FailedTransactionTests
     public async Task AnUpdateOfTheOldCellInTheSwitchTransactionDoesNotReachTheOutputLast()
     {
         CellSink<int> sourceCellSink = Cell.CreateSink(1);
-        Cell<int> firstCell = sourceCellSink.Map(static v => v).Map(static v => v).Map(static v => v).Map(static v => v);
+
+        Cell<int> firstCell =
+            sourceCellSink.Map(static v => v).Map(static v => v).Map(static v => v).Map(static v => v);
+
         CellSink<int> secondCellSink = Cell.CreateSink(10);
         CellSink<Cell<int>> selectorCellSink = Cell.CreateSink(firstCell);
         Cell<int> switchedCell = selectorCellSink.SwitchC();
@@ -395,7 +400,8 @@ public sealed class FailedTransactionTests
         await Assert.That(@out).IsEquivalentTo(expected: [10], ordering: CollectionOrdering.Matching);
     }
 
-    private static void Fail(StreamSink<int> streamSink, int value) => Fail(stream: streamSink, send: () => streamSink.Send(value));
+    private static void Fail(StreamSink<int> streamSink, int value) =>
+        Fail(stream: streamSink, send: () => streamSink.Send(value));
 
     // Sends with a listener that throws, and removes the listener after the failure.
     private static void Fail<T>(Stream<T> stream, Action send)
@@ -928,7 +934,10 @@ public sealed class FailedTransactionTests
     {
         CellSink<int> cellSink = Cell.CreateSink(0);
         StreamSink<int> triggerStreamSink = Stream.CreateSink<int>();
-        using IListener throwerListener = triggerStreamSink.Listen(static _ => throw new InvalidOperationException("drain"));
+
+        using IListener throwerListener =
+            triggerStreamSink.Listen(static _ => throw new InvalidOperationException("drain"));
+
         List<Cell<int>> made = [];
 
         await Assert.That(() =>
@@ -950,7 +959,10 @@ public sealed class FailedTransactionTests
     {
         BehaviorSink<int> behaviorSink = Behavior.CreateSink(0);
         StreamSink<int> triggerStreamSink = Stream.CreateSink<int>();
-        using IListener throwerListener = triggerStreamSink.Listen(static _ => throw new InvalidOperationException("drain"));
+
+        using IListener throwerListener =
+            triggerStreamSink.Listen(static _ => throw new InvalidOperationException("drain"));
+
         List<Cell<int>> made = [];
 
         await Assert.That(() =>
@@ -1156,7 +1168,9 @@ public sealed class FailedTransactionTests
                 Transaction.RunVoid(() =>
                     Transaction.Post(() =>
                     {
-                        made.Add(Operational.Updates(Cell.Constant(behaviorSink.Map(static x => x)).SwitchB()).Hold(-1));
+                        made.Add(
+                            Operational.Updates(Cell.Constant(behaviorSink.Map(static x => x)).SwitchB()).Hold(-1));
+
                         throw new InvalidOperationException("posted");
                     })))
             .ThrowsExactly<InvalidOperationException>()

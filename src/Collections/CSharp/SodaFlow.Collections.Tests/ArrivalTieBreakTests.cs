@@ -109,7 +109,9 @@ public sealed class ArrivalTieBreakTests
         StreamSink<CollectionEdit<NoOrder, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<NoOrder, ItemIdentity, ItemState>>();
 
-        ReactiveCollection<NoOrder, ItemIdentity, ItemState> collection = Create(editsStream: editsStreamSink, items: Tied());
+        ReactiveCollection<NoOrder, ItemIdentity, ItemState> collection =
+            Create(editsStream: editsStreamSink, items: Tied());
+
         ReactiveCollection<NoOrder, ItemIdentity, ItemState> view = collection.SortBy(static (_, state) => state.Score);
         using IListener listener = view.KeysCell.Listen(static _ => { });
 
@@ -302,7 +304,8 @@ public sealed class ArrivalTieBreakTests
         StreamSink<CollectionEdit<NoOrder, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<NoOrder, ItemIdentity, ItemState>>();
 
-        ReactiveCollection<NoOrder, ItemIdentity, ItemState> collection = Create(editsStream: editsStreamSink, items: Tied());
+        ReactiveCollection<NoOrder, ItemIdentity, ItemState> collection =
+            Create(editsStream: editsStreamSink, items: Tied());
 
         ReactiveCollection<NoOrder, ItemIdentity, ItemState> stage =
             overASort ? collection.SortBy(static (_, state) => state.Score) : collection;

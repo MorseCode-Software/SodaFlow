@@ -79,7 +79,8 @@ internal sealed class MergeMaybesOutput<T1, T2, T3, TResult>(
         Stream<T3> thirdStream,
         Func<MaybeInternal<T1>, MaybeInternal<T2>, MaybeInternal<T3>, TResult> f)
     {
-        MergeMaybesOutput<T1, T2, T3, TResult> merge = new(firstStream: firstStream, secondStream: secondStream, thirdStream: thirdStream, f: f);
+        MergeMaybesOutput<T1, T2, T3, TResult> merge =
+            new(firstStream: firstStream, secondStream: secondStream, thirdStream: thirdStream, f: f);
 
         merge.Capture(inputStream: firstStream, transaction: transaction, capture: merge.p1);
         merge.Capture(inputStream: secondStream, transaction: transaction, capture: merge.p2);
@@ -123,7 +124,13 @@ internal sealed class MergeMaybesOutput<T1, T2, T3, T4, TResult>(
         Stream<T4> fourthStream,
         Func<MaybeInternal<T1>, MaybeInternal<T2>, MaybeInternal<T3>, MaybeInternal<T4>, TResult> f)
     {
-        MergeMaybesOutput<T1, T2, T3, T4, TResult> merge = new(firstStream: firstStream, secondStream: secondStream, thirdStream: thirdStream, fourthStream: fourthStream, f: f);
+        MergeMaybesOutput<T1, T2, T3, T4, TResult> merge =
+            new(
+                firstStream: firstStream,
+                secondStream: secondStream,
+                thirdStream: thirdStream,
+                fourthStream: fourthStream,
+                f: f);
 
         merge.Capture(inputStream: firstStream, transaction: transaction, capture: merge.p1);
         merge.Capture(inputStream: secondStream, transaction: transaction, capture: merge.p2);
@@ -180,7 +187,14 @@ internal sealed class MergeMaybesOutput<T1, T2, T3, T4, T5, TResult>(
         Stream<T5> fifthStream,
         Func<MaybeInternal<T1>, MaybeInternal<T2>, MaybeInternal<T3>, MaybeInternal<T4>, MaybeInternal<T5>, TResult> f)
     {
-        MergeMaybesOutput<T1, T2, T3, T4, T5, TResult> merge = new(firstStream: firstStream, secondStream: secondStream, thirdStream: thirdStream, fourthStream: fourthStream, fifthStream: fifthStream, f: f);
+        MergeMaybesOutput<T1, T2, T3, T4, T5, TResult> merge =
+            new(
+                firstStream: firstStream,
+                secondStream: secondStream,
+                thirdStream: thirdStream,
+                fourthStream: fourthStream,
+                fifthStream: fifthStream,
+                f: f);
 
         merge.Capture(inputStream: firstStream, transaction: transaction, capture: merge.p1);
         merge.Capture(inputStream: secondStream, transaction: transaction, capture: merge.p2);
@@ -259,7 +273,14 @@ internal sealed class MergeMaybesOutput<T1, T2, T3, T4, T5, T6, TResult>(
             TResult> f)
     {
         MergeMaybesOutput<T1, T2, T3, T4, T5, T6, TResult> merge =
-            new(firstStream: firstStream, secondStream: secondStream, thirdStream: thirdStream, fourthStream: fourthStream, fifthStream: fifthStream, sixthStream: sixthStream, f: f);
+            new(
+                firstStream: firstStream,
+                secondStream: secondStream,
+                thirdStream: thirdStream,
+                fourthStream: fourthStream,
+                fifthStream: fifthStream,
+                sixthStream: sixthStream,
+                f: f);
 
         merge.Capture(inputStream: firstStream, transaction: transaction, capture: merge.p1);
         merge.Capture(inputStream: secondStream, transaction: transaction, capture: merge.p2);
@@ -347,7 +368,15 @@ internal sealed class MergeMaybesOutput<T1, T2, T3, T4, T5, T6, T7, TResult>(
             TResult> f)
     {
         MergeMaybesOutput<T1, T2, T3, T4, T5, T6, T7, TResult> merge =
-            new(firstStream: firstStream, secondStream: secondStream, thirdStream: thirdStream, fourthStream: fourthStream, fifthStream: fifthStream, sixthStream: sixthStream, seventhStream: seventhStream, f: f);
+            new(
+                firstStream: firstStream,
+                secondStream: secondStream,
+                thirdStream: thirdStream,
+                fourthStream: fourthStream,
+                fifthStream: fifthStream,
+                sixthStream: sixthStream,
+                seventhStream: seventhStream,
+                f: f);
 
         merge.Capture(inputStream: firstStream, transaction: transaction, capture: merge.p1);
         merge.Capture(inputStream: secondStream, transaction: transaction, capture: merge.p2);
@@ -444,7 +473,16 @@ internal sealed class MergeMaybesOutput<T1, T2, T3, T4, T5, T6, T7, T8, TResult>
             TResult> f)
     {
         MergeMaybesOutput<T1, T2, T3, T4, T5, T6, T7, T8, TResult> merge =
-            new(firstStream: firstStream, secondStream: secondStream, thirdStream: thirdStream, fourthStream: fourthStream, fifthStream: fifthStream, sixthStream: sixthStream, seventhStream: seventhStream, eighthStream: eighthStream, f: f);
+            new(
+                firstStream: firstStream,
+                secondStream: secondStream,
+                thirdStream: thirdStream,
+                fourthStream: fourthStream,
+                fifthStream: fifthStream,
+                sixthStream: sixthStream,
+                seventhStream: seventhStream,
+                eighthStream: eighthStream,
+                f: f);
 
         merge.Capture(inputStream: firstStream, transaction: transaction, capture: merge.p1);
         merge.Capture(inputStream: secondStream, transaction: transaction, capture: merge.p2);

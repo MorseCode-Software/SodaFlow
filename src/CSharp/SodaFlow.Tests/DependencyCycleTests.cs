@@ -253,8 +253,13 @@ public sealed class DependencyCycleTests
     {
         StreamSink<int> firstStreamSink = Stream.CreateSink<int>();
         StreamSink<int> secondStreamSink = Stream.CreateSink<int>();
-        CellSink<IReadOnlyList<Stream<int>>> firstListCellSink = Cell.CreateSink<IReadOnlyList<Stream<int>>>([firstStreamSink]);
-        CellSink<IReadOnlyList<Stream<int>>> secondListCellSink = Cell.CreateSink<IReadOnlyList<Stream<int>>>([firstStreamSink]);
+
+        CellSink<IReadOnlyList<Stream<int>>> firstListCellSink =
+            Cell.CreateSink<IReadOnlyList<Stream<int>>>([firstStreamSink]);
+
+        CellSink<IReadOnlyList<Stream<int>>> secondListCellSink =
+            Cell.CreateSink<IReadOnlyList<Stream<int>>>([firstStreamSink]);
+
         Stream<int> secondOutputStream = secondListCellSink.OrElseStreams(static stream => stream);
         List<int> values = [];
 
@@ -287,8 +292,13 @@ public sealed class DependencyCycleTests
     {
         StreamSink<int> firstStreamSink = Stream.CreateSink<int>();
         StreamSink<int> secondStreamSink = Stream.CreateSink<int>();
-        CellSink<IReadOnlyList<Stream<int>>> firstListCellSink = Cell.CreateSink<IReadOnlyList<Stream<int>>>([firstStreamSink]);
-        CellSink<IReadOnlyList<Stream<int>>> secondListCellSink = Cell.CreateSink<IReadOnlyList<Stream<int>>>([firstStreamSink]);
+
+        CellSink<IReadOnlyList<Stream<int>>> firstListCellSink =
+            Cell.CreateSink<IReadOnlyList<Stream<int>>>([firstStreamSink]);
+
+        CellSink<IReadOnlyList<Stream<int>>> secondListCellSink =
+            Cell.CreateSink<IReadOnlyList<Stream<int>>>([firstStreamSink]);
+
         Stream<int> secondOutputStream = secondListCellSink.OrElseStreams(static stream => stream);
         List<int> values = [];
 
@@ -325,7 +335,10 @@ public sealed class DependencyCycleTests
         StreamSink<int> firstStreamSink = Stream.CreateSink<int>();
         StreamSink<int> secondStreamSink = Stream.CreateSink<int>();
         CellSink<Stream<int>> selectCellSink = Cell.CreateSink<Stream<int>>(firstStreamSink);
-        CellSink<IReadOnlyList<Stream<int>>> listCellSink = Cell.CreateSink<IReadOnlyList<Stream<int>>>([firstStreamSink]);
+
+        CellSink<IReadOnlyList<Stream<int>>> listCellSink =
+            Cell.CreateSink<IReadOnlyList<Stream<int>>>([firstStreamSink]);
+
         Stream<int> mergeOutputStream = listCellSink.OrElseStreams(static stream => stream);
         List<int> values = [];
         using IListener switchListener = selectCellSink.SwitchS().Listen(v => Collect(values: values, value: v));
@@ -355,7 +368,10 @@ public sealed class DependencyCycleTests
     {
         StreamSink<int> firstStreamSink = Stream.CreateSink<int>();
         StreamSink<int> secondStreamSink = Stream.CreateSink<int>();
-        CellSink<IReadOnlyList<Stream<int>>> listCellSink = Cell.CreateSink<IReadOnlyList<Stream<int>>>([firstStreamSink]);
+
+        CellSink<IReadOnlyList<Stream<int>>> listCellSink =
+            Cell.CreateSink<IReadOnlyList<Stream<int>>>([firstStreamSink]);
+
         CellSink<Stream<int>> selectCellSink = Cell.CreateSink<Stream<int>>(firstStreamSink);
         Stream<int> switchOutputStream = selectCellSink.SwitchS();
         List<int> values = [];
@@ -388,10 +404,19 @@ public sealed class DependencyCycleTests
     public async Task TwoMergesThatHoldEachOtherThrowAndKeepTheirLists()
     {
         StreamSink<int> streamSink = Stream.CreateSink<int>();
-        CellSink<IReadOnlyCollection<Stream<int>>> firstListCellSink = Cell.CreateSink<IReadOnlyCollection<Stream<int>>>([streamSink]);
-        CellSink<IReadOnlyCollection<Stream<int>>> secondListCellSink = Cell.CreateSink<IReadOnlyCollection<Stream<int>>>([streamSink]);
-        Stream<int> firstAddedStream = firstListCellSink.MergeStreams(static stream => stream).Map(static v => v.Sum() + 1);
-        Stream<int> secondAddedStream = secondListCellSink.MergeStreams(static stream => stream).Map(static v => v.Sum() + 2);
+
+        CellSink<IReadOnlyCollection<Stream<int>>> firstListCellSink =
+            Cell.CreateSink<IReadOnlyCollection<Stream<int>>>([streamSink]);
+
+        CellSink<IReadOnlyCollection<Stream<int>>> secondListCellSink =
+            Cell.CreateSink<IReadOnlyCollection<Stream<int>>>([streamSink]);
+
+        Stream<int> firstAddedStream =
+            firstListCellSink.MergeStreams(static stream => stream).Map(static v => v.Sum() + 1);
+
+        Stream<int> secondAddedStream =
+            secondListCellSink.MergeStreams(static stream => stream).Map(static v => v.Sum() + 2);
+
         List<int> firstValues = [];
         List<int> secondValues = [];
         using IListener firstListener = firstAddedStream.Listen(v => Collect(values: firstValues, value: v));

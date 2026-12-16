@@ -324,7 +324,8 @@ public sealed class BindableFactoryTests
         StreamSink<int> editsStreamSink = Stream.CreateSink<int>();
         Cell<int> acceptedCell = editsStreamSink.Map(v => v < 0 ? throw defect : v).Hold(0);
 
-        using ITwoWayBindableValue<int> fromEdits = factory.CreateTwoWay(cell: acceptedCell, editsStreamSink: editsStreamSink);
+        using ITwoWayBindableValue<int> fromEdits =
+            factory.CreateTwoWay(cell: acceptedCell, editsStreamSink: editsStreamSink);
 
         CellSink<int> cellSink = Cell.CreateSink(0);
         Cell<int> checkedValueCell = cellSink.Map(v => v < 0 ? throw defect : v);
@@ -364,7 +365,9 @@ public sealed class BindableFactoryTests
         Cell<int> acceptedCell = editsStreamSink.Map(v => v < 0 ? throw defect : v).Hold(0);
 
         using ITwoWayBindableValue<int> b =
-            new BindableFactory(BindingScheduler.Immediate).CreateTwoWay(cell: acceptedCell, editsStreamSink: editsStreamSink);
+            new BindableFactory(BindingScheduler.Immediate).CreateTwoWay(
+                cell: acceptedCell,
+                editsStreamSink: editsStreamSink);
 
         // The assertion runs the lambda before it returns, thus the lambda cannot have a longer life
         // than the using block.
@@ -616,7 +619,10 @@ public sealed class BindableFactoryTests
         List<int> fired = [];
 
         using IBindableAction<int> withoutCell = CreateInGenericMethod(streamSink);
-        using IBindableAction<int> withCell = CreateInGenericMethod(firingsStreamSink: streamSink, isEnabledCell: enabledCellSink);
+
+        using IBindableAction<int> withCell =
+            CreateInGenericMethod(firingsStreamSink: streamSink, isEnabledCell: enabledCellSink);
+
         using IListener listener = streamSink.Listen(fired.Add);
 
         enabledCellSink.Send(false);

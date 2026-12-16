@@ -105,7 +105,9 @@ public sealed class CalmTests
 
         IListener listener =
             TransactionInternal.Apply((_, _) =>
-                Calm(sourceStream: streamSink, init: new LazySample<MaybeInternal<int>>(static _ => MaybeInternal.Some(7)))
+                Calm(
+                        sourceStream: streamSink,
+                        init: new LazySample<MaybeInternal<int>>(static _ => MaybeInternal.Some(7)))
                     .Listen(@out.Add));
 
         streamSink.Send(7);
@@ -130,7 +132,9 @@ public sealed class CalmTests
 
         IListener listener =
             TransactionInternal.Apply((_, _) =>
-                Calm(sourceStream: streamSink, init: new LazySample<MaybeInternal<int>>(static _ => MaybeInternal<int>.None))
+                Calm(
+                        sourceStream: streamSink,
+                        init: new LazySample<MaybeInternal<int>>(static _ => MaybeInternal<int>.None))
                     .Listen(@out.Add));
 
         streamSink.Send(1);
@@ -162,7 +166,9 @@ public sealed class CalmTests
 
         Stream<int> calmedStream =
             TransactionInternal.Apply((_, _) =>
-                Calm(sourceStream: streamSink, init: new LazySample<MaybeInternal<int>>(static _ => MaybeInternal<int>.None)));
+                Calm(
+                    sourceStream: streamSink,
+                    init: new LazySample<MaybeInternal<int>>(static _ => MaybeInternal<int>.None)));
 
         IListener goodListener = calmedStream.Listen(@out.Add);
         IListener boomListener = calmedStream.Listen(static _ => throw new InvalidOperationException("abort"));
@@ -194,7 +200,9 @@ public sealed class CalmTests
 
         IListener listener =
             TransactionInternal.Apply((_, _) =>
-                Calm(sourceStream: mergedStream, init: new LazySample<MaybeInternal<int>>(static _ => MaybeInternal<int>.None))
+                Calm(
+                        sourceStream: mergedStream,
+                        init: new LazySample<MaybeInternal<int>>(static _ => MaybeInternal<int>.None))
                     .Listen(@out.Add));
 
         Transaction.RunVoid(() =>

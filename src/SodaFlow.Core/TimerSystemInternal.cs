@@ -290,7 +290,8 @@ internal sealed class TimerSystemInternal<T, TTimer> : IDisposable
             if (this.read(deadline).TryGetValue(out T time))
             {
                 this.pending =
-                    MaybeInternal.Some(AlarmTimer.Create(system: this.system, time: time, alarmStreamSink: this.alarmStreamSink));
+                    MaybeInternal.Some(
+                        AlarmTimer.Create(system: this.system, time: time, alarmStreamSink: this.alarmStreamSink));
             }
         }
 

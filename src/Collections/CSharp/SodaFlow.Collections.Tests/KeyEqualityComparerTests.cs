@@ -238,7 +238,8 @@ public sealed class KeyEqualityComparerTests
         List<string> changedKeys = [];
         List<string> operationKeys = [];
 
-        IListener changesListener = collection.ItemChangesStream.Listen(change => changedKeys.AddRange(change.ChangedKeys));
+        IListener changesListener =
+            collection.ItemChangesStream.Listen(change => changedKeys.AddRange(change.ChangedKeys));
 
         IListener operationsListener =
             view.KeyChangesStream.Listen(change =>
@@ -316,7 +317,8 @@ public sealed class KeyEqualityComparerTests
 
         List<string> changedKeys = [];
 
-        IListener changesListener = collection.ItemChangesStream.Listen(change => changedKeys.AddRange(change.ChangedKeys));
+        IListener changesListener =
+            collection.ItemChangesStream.Listen(change => changedKeys.AddRange(change.ChangedKeys));
 
         editsStreamSink.Send(
             CollectionEdit<string, NamedIdentity, NamedState>.Add(Item(name: "GHI", score: 4))

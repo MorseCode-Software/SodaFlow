@@ -183,7 +183,10 @@ public sealed class MapEvictionTests
         ReactiveCollection<int, ItemIdentity, ItemState> collection = Create(editsStream: editsStreamSink, count: 3);
 
         using MappedItems<string> mapped =
-            collection.Map(project: static key => "row " + key, retainedBeyondTheView: 0, onEvicted: releasedStreamSink.Send);
+            collection.Map(
+                project: static key => "row " + key,
+                retainedBeyondTheView: 0,
+                onEvicted: releasedStreamSink.Send);
 
         _ = mapped.Items.Sample();
         editsStreamSink.Send(TestUtil.Remove(2, 3));
@@ -297,7 +300,8 @@ public sealed class MapEvictionTests
         using IListener listener = releasedStreamSink.Listen(received.Add);
 
         MappedItems<string> mapped =
-            Create(editsStream: editsStreamSink, count: 2).Map(project: static key => "row " + key, onEvicted: releasedStreamSink.Send);
+            Create(editsStream: editsStreamSink, count: 2)
+                .Map(project: static key => "row " + key, onEvicted: releasedStreamSink.Send);
 
         _ = mapped.Items.Sample();
         using IListener disposerListener = triggerStreamSink.Listen(_ => mapped.Dispose());

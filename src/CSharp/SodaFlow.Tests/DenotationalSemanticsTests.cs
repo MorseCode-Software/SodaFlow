@@ -38,7 +38,9 @@ public sealed class DenotationalSemanticsTests
         (Stream<char> firstStream, Dictionary<int, Action> s1F) =
             MkStream(new Dictionary<int, char> { { 0, 'a' }, { 3, 'b' }, { 5, 'c' } });
 
-        (Stream<int> secondStream, Dictionary<int, Action> s2F) = MkStream(new Dictionary<int, int> { { 1, 4 }, { 5, 7 } });
+        (Stream<int> secondStream, Dictionary<int, Action> s2F) =
+            MkStream(new Dictionary<int, int> { { 1, 4 }, { 5, 7 } });
+
         Cell<int> cell = secondStream.Hold(3);
 
         List<int> @out =
@@ -52,7 +54,8 @@ public sealed class DenotationalSemanticsTests
     [Test]
     public async Task Test_Merge_TestCase()
     {
-        (Stream<int> firstStream, Dictionary<int, Action> s1F) = MkStream(new Dictionary<int, int> { { 0, 0 }, { 2, 2 } });
+        (Stream<int> firstStream, Dictionary<int, Action> s1F) =
+            MkStream(new Dictionary<int, int> { { 0, 0 }, { 2, 2 } });
 
         (Stream<int> secondStream, Dictionary<int, Action> s2F) =
             MkStream(new Dictionary<int, int> { { 1, 10 }, { 2, 20 }, { 3, 30 } });

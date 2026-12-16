@@ -45,7 +45,8 @@ public sealed class BindableValueTests
         int notifications = 0;
         oneWay.PropertyChanged += (_, _) => notifications++;
 
-        IListener throwsListener = cellSink.Updates().Listen(static _ => throw new InvalidOperationException("from the graph"));
+        IListener throwsListener =
+            cellSink.Updates().Listen(static _ => throw new InvalidOperationException("from the graph"));
 
         try
         {
@@ -128,7 +129,9 @@ public sealed class BindableValueTests
         CellSink<int> cellSink = Cell.CreateSink(0);
         ITwoWayBindableValue<int> twoWay = TwoWay(cellSink);
         _ = twoWay.Value;
-        IListener throwsListener = cellSink.Updates().Listen(static _ => throw new InvalidOperationException("from the graph"));
+
+        IListener throwsListener =
+            cellSink.Updates().Listen(static _ => throw new InvalidOperationException("from the graph"));
 
         try
         {
@@ -658,7 +661,8 @@ public sealed class BindableValueTests
         await Assert.That(() => cellSink.ToTwoWayImpl(editsStreamSink: editsStreamSink, scheduler: null!))
             .ThrowsExactly<ArgumentNullException>();
 
-        await Assert.That(() => editsStreamSink.ToBindableActionImpl(scheduler: null!)).ThrowsExactly<ArgumentNullException>();
+        await Assert.That(() => editsStreamSink.ToBindableActionImpl(scheduler: null!))
+            .ThrowsExactly<ArgumentNullException>();
         // ReSharper restore NullableWarningSuppressionIsUsed
     }
 

@@ -94,7 +94,10 @@ public sealed class BehaviorTests
         BehaviorSink<int> behaviorSink = Behavior.CreateSink(0);
         StreamSink<long> triggerStreamSink = Stream.CreateSink<long>();
         List<string> @out = [];
-        IListener listener = triggerStreamSink.Snapshot(behavior: behaviorSink, f: static (x, y) => x + " " + y).Listen(@out.Add);
+
+        IListener listener =
+            triggerStreamSink.Snapshot(behavior: behaviorSink, f: static (x, y) => x + " " + y).Listen(@out.Add);
+
         triggerStreamSink.Send(100L);
         behaviorSink.Send(2);
         triggerStreamSink.Send(200L);
@@ -457,7 +460,8 @@ public sealed class BehaviorTests
         StreamSink<int> streamSink = Stream.CreateSink<int>();
 
         Cell<int> cell =
-            Cell.Loop<int>().WithoutCaptures(cellLoop => streamSink.Snapshot(cell: cellLoop, f: static (x, y) => x + y).Hold(1));
+            Cell.Loop<int>()
+                .WithoutCaptures(cellLoop => streamSink.Snapshot(cell: cellLoop, f: static (x, y) => x + y).Hold(1));
 
         List<int> @out = [];
         IListener listener = cell.Listen(@out.Add);
@@ -534,7 +538,8 @@ public sealed class BehaviorTests
                         Stream<int> switchedStream = loop.SwitchS();
 
                         Cell<Stream<int>> selectorCell =
-                            switchedStream.Map(v => v % 2 == 0 ? (Stream<int>)oddsStreamSink : evensStreamSink).Hold(evensStreamSink);
+                            switchedStream.Map(v => v % 2 == 0 ? (Stream<int>)oddsStreamSink : evensStreamSink)
+                                .Hold(evensStreamSink);
 
                         return (selectorCell, switchedStream);
                     }));
@@ -637,7 +642,10 @@ public sealed class BehaviorTests
     {
         BehaviorSink<int> behaviorSink = Behavior.CreateSink(9);
         List<int> @out = [];
-        IListener listener = Transaction.Run(() => Operational.Value(behaviorSink).Map(static x => x + 100).Listen(@out.Add));
+
+        IListener listener =
+            Transaction.Run(() => Operational.Value(behaviorSink).Map(static x => x + 100).Listen(@out.Add));
+
         behaviorSink.Send(2);
         behaviorSink.Send(7);
         listener.Dispose();
@@ -690,7 +698,10 @@ public sealed class BehaviorTests
         List<int> @out = [];
 
         IListener listener =
-            Transaction.Run(() => firstCellSink.Values().Merge(stream2: secondCellSink.Values(), f: static (x, y) => x + y).Listen(@out.Add));
+            Transaction.Run(() =>
+                firstCellSink.Values()
+                    .Merge(stream2: secondCellSink.Values(), f: static (x, y) => x + y)
+                    .Listen(@out.Add));
 
         firstCellSink.Send(1);
         secondCellSink.Send(4);
@@ -710,7 +721,10 @@ public sealed class BehaviorTests
     {
         BehaviorSink<int> behaviorSink = Behavior.CreateSink(9);
         List<int> @out = [];
-        IListener listener = Transaction.Run(() => Operational.Value(behaviorSink).Filter(static x => x % 2 != 0).Listen(@out.Add));
+
+        IListener listener =
+            Transaction.Run(() => Operational.Value(behaviorSink).Filter(static x => x % 2 != 0).Listen(@out.Add));
+
         behaviorSink.Send(2);
         behaviorSink.Send(7);
         listener.Dispose();
@@ -860,7 +874,10 @@ public sealed class BehaviorTests
         CellSink<int> firstCellSink = Cell.CreateSink(1);
         CellSink<long> secondCellSink = Cell.CreateSink(5L);
         List<string> @out = [];
-        IListener listener = firstCellSink.Lift(cell2: secondCellSink, f: static (x, y) => x + " " + y).Listen(@out.Add);
+
+        IListener listener =
+            firstCellSink.Lift(cell2: secondCellSink, f: static (x, y) => x + " " + y).Listen(@out.Add);
+
         firstCellSink.Send(12);
         secondCellSink.Send(6L);
         listener.Dispose();
@@ -962,14 +979,17 @@ public sealed class BehaviorTests
         CellSink<int> innerCellSink = Cell.CreateSink(1);
         BehaviorSink<int> innerBehaviorSink = Behavior.CreateSink(1);
 
-        await Assert.That(UpdatesInTheTransactionThatBuilds(() => Cell.Constant<Cell<int>>(innerCellSink).SwitchC().Updates()))
-            .IsEmpty();
-
-        await Assert.That(UpdatesInTheTransactionThatBuilds(() => Cell.CreateSink<Cell<int>>(innerCellSink).SwitchC().Updates()))
+        await Assert.That(
+                UpdatesInTheTransactionThatBuilds(() => Cell.Constant<Cell<int>>(innerCellSink).SwitchC().Updates()))
             .IsEmpty();
 
         await Assert.That(
-                UpdatesInTheTransactionThatBuilds(() => Behavior.Constant<Cell<int>>(innerCellSink).SwitchC().Updates()))
+                UpdatesInTheTransactionThatBuilds(() => Cell.CreateSink<Cell<int>>(innerCellSink).SwitchC().Updates()))
+            .IsEmpty();
+
+        await Assert.That(
+                UpdatesInTheTransactionThatBuilds(() =>
+                    Behavior.Constant<Cell<int>>(innerCellSink).SwitchC().Updates()))
             .IsEmpty();
 
         await Assert.That(
@@ -995,7 +1015,8 @@ public sealed class BehaviorTests
         CellSink<int> innerCellSink = Cell.CreateSink(1);
         BehaviorSink<int> innerBehaviorSink = Behavior.CreateSink(1);
 
-        await Assert.That(UpdatesInTheTransactionThatBuilds(() => Cell.Constant<Cell<int>>(innerCellSink).SwitchC().Values()))
+        await Assert.That(
+                UpdatesInTheTransactionThatBuilds(() => Cell.Constant<Cell<int>>(innerCellSink).SwitchC().Values()))
             .IsEquivalentTo(expected: [1], ordering: CollectionOrdering.Matching);
 
         await Assert.That(
@@ -1018,7 +1039,9 @@ public sealed class BehaviorTests
         using IListener innerListener =
             Transaction.Run(() =>
             {
-                IListener listener = Cell.Constant<Cell<int>>(innerCellSink).SwitchC().Updates().Listen(fromTheInner.Add);
+                IListener listener =
+                    Cell.Constant<Cell<int>>(innerCellSink).SwitchC().Updates().Listen(fromTheInner.Add);
+
                 innerCellSink.Send(5);
 
                 return listener;
@@ -1277,7 +1300,11 @@ public sealed class BehaviorTests
         CellSink<int> secondCellSink = Cell.CreateSink(10);
         CellSink<int> thirdCellSink = Cell.CreateSink(100);
 
-        Cell<string> liftedCell = firstCellSink.Lift(cell2: secondCellSink, cell3: thirdCellSink, f: static (x, y, z) => x + "/" + y + "/" + z);
+        Cell<string> liftedCell =
+            firstCellSink.Lift(
+                cell2: secondCellSink,
+                cell3: thirdCellSink,
+                f: static (x, y, z) => x + "/" + y + "/" + z);
 
         List<string> @out = [];
         IListener listener = liftedCell.Listen(@out.Add);
@@ -1532,7 +1559,9 @@ public sealed class BehaviorTests
                     CellSink<int> c2LocalCellSink = Cell.CreateSink(11);
                     Cell<int> cLocalCell = loop.SwitchC();
                     CellSink<Cell<int>> sLocalCellSink = Cell.CreateSink(c1LocalCellSink.AsCell());
-                    return (Cell: sLocalCellSink.AsCell(), Captures: (cLocalCell, c1LocalCellSink, c2LocalCellSink, sLocalCellSink));
+
+                    return (Cell: sLocalCellSink.AsCell(),
+                        Captures: (cLocalCell, c1LocalCellSink, c2LocalCellSink, sLocalCellSink));
                 })
                 .Captures;
 
@@ -1560,7 +1589,8 @@ public sealed class BehaviorTests
     [Test]
     public async Task SwitchSOnBehaviorLoop()
     {
-        (Stream<int> stream, StreamSink<int> firstStreamSink, StreamSink<int> secondStreamSink, BehaviorSink<Stream<int>> behaviorSink) =
+        (Stream<int> stream, StreamSink<int> firstStreamSink, StreamSink<int> secondStreamSink,
+                BehaviorSink<Stream<int>> behaviorSink) =
             Behavior.Loop<Stream<int>>()
                 .WithCaptures(static loop =>
                 {
@@ -1568,7 +1598,9 @@ public sealed class BehaviorTests
                     StreamSink<int> b2LocalStreamSink = Stream.CreateSink<int>();
                     Stream<int> bLocalStream = loop.SwitchS();
                     BehaviorSink<Stream<int>> sLocalBehaviorSink = Behavior.CreateSink(b1LocalStreamSink.AsStream());
-                    return (Behavior: sLocalBehaviorSink.AsBehavior(), Captures: (bLocalStream, b1LocalStreamSink, b2LocalStreamSink, sLocalBehaviorSink));
+
+                    return (Behavior: sLocalBehaviorSink.AsBehavior(),
+                        Captures: (bLocalStream, b1LocalStreamSink, b2LocalStreamSink, sLocalBehaviorSink));
                 })
                 .Captures;
 
@@ -1638,7 +1670,8 @@ public sealed class BehaviorTests
     {
         List<int> output = [];
 
-        (StreamSink<int> firstStreamSink, StreamSink<int> secondStreamSink, BehaviorSink<Stream<int>> behaviorSink, IListener listener) =
+        (StreamSink<int> firstStreamSink, StreamSink<int> secondStreamSink, BehaviorSink<Stream<int>> behaviorSink,
+                IListener listener) =
             Transaction.Run(() =>
             {
                 StreamSink<int> c1LocalStreamSink = Stream.CreateSink<int>();
@@ -1678,7 +1711,8 @@ public sealed class BehaviorTests
     {
         List<int> output = [];
 
-        (StreamSink<int> firstStreamSink, StreamSink<int> secondStreamSink, BehaviorSink<Stream<int>> behaviorSink, IListener listener) =
+        (StreamSink<int> firstStreamSink, StreamSink<int> secondStreamSink, BehaviorSink<Stream<int>> behaviorSink,
+                IListener listener) =
             Transaction.Run(() =>
             {
                 StreamSink<int> c1LocalStreamSink = Stream.CreateSink<int>();
@@ -1722,7 +1756,8 @@ public sealed class BehaviorTests
 
         BehaviorSink<IReadOnlyList<Test>> behaviorSink = Behavior.CreateSink(list1);
 
-        Behavior<IReadOnlyList<int>> behavior = behaviorSink.Map(static oo => oo.Select(static o => o.Value).Lift()).SwitchB();
+        Behavior<IReadOnlyList<int>> behavior =
+            behaviorSink.Map(static oo => oo.Select(static o => o.Value).Lift()).SwitchB();
 
         List<IReadOnlyList<int>> streamOutput = [];
         IListener listener = Operational.Updates(behavior).Listen(streamOutput.Add);
@@ -1787,7 +1822,9 @@ public sealed class BehaviorTests
         BehaviorSink<IReadOnlyList<Test>> behaviorSink = Behavior.CreateSink(list1);
 
         Behavior<IReadOnlyList<int>> behavior =
-            behaviorSink.Map(static oo => oo.Select(static o => o.Value).Lift()).Map(static behaviorLambdaParameter => behaviorLambdaParameter).SwitchB();
+            behaviorSink.Map(static oo => oo.Select(static o => o.Value).Lift())
+                .Map(static behaviorLambdaParameter => behaviorLambdaParameter)
+                .SwitchB();
 
         List<IReadOnlyList<int>> streamOutput = [];
         IListener listener = Operational.Updates(behavior).Listen(streamOutput.Add);

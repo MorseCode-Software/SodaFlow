@@ -225,7 +225,10 @@ internal struct DerivedCore<T>(in IKeepListenersAlive keepListenersAlive, in Dem
     }
 
     private readonly Behavior<T>? Behavior =>
-        this.behavior ?? (this.weakBehavior != null && this.weakBehavior.TryGetTarget(out Behavior<T>? behaviorLocal) ? behaviorLocal : null);
+        this.behavior
+        ?? (this.weakBehavior != null && this.weakBehavior.TryGetTarget(out Behavior<T>? behaviorLocal)
+            ? behaviorLocal
+            : null);
 
     /// <summary>
     ///     Gives one value of the operator to the stream of the updates, when it
@@ -302,7 +305,9 @@ internal sealed class MapDerivation<TSource, T>
     {
         this.sourceBehavior = sourceBehavior;
         this.f = f;
-        this.core = new DerivedCore<T>(keepListenersAlive: sourceBehavior.KeepListenersAlive, node: new DemandStreamNode<T>());
+
+        this.core =
+            new DerivedCore<T>(keepListenersAlive: sourceBehavior.KeepListenersAlive, node: new DemandStreamNode<T>());
 
         this.target = sourceBehavior.Updates()
             .Listen(target: this.core.Node, transaction: transaction, action: this, suppressEarlierFirings: false);
@@ -336,7 +341,9 @@ internal sealed class MapDerivation<TSource, T>
 
     /// <inheritdoc />
     public long SourceVersion =>
-        this.core.TryGetSourceVersion(out long version) ? version : this.core.KeepSourceVersion(this.sourceBehavior.Version);
+        this.core.TryGetSourceVersion(out long version)
+            ? version
+            : this.core.KeepSourceVersion(this.sourceBehavior.Version);
 
     /// <inheritdoc />
     public bool SourcesHavePending => this.sourceBehavior.HasPendingUpdate;

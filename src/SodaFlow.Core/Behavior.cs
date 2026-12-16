@@ -519,8 +519,11 @@ public class Behavior<T> : ISampleSource<T>, ILastAction, IStreamAction<T>, ISam
     {
         // A demand node. Without it, the link from the updates stays after the last listener of this
         // stream goes, until a sweep. Then a derived behavior never unlinks.
-        Stream<T> outStream = new(keepListenersAlive: this.Updates().KeepListenersAlive, node: new DemandStreamNode<T>());
-        return outStream.UnsafeAttachListener(new ValueStream(transaction: transaction1, sourceBehavior: this, outStream: outStream));
+        Stream<T> outStream =
+            new(keepListenersAlive: this.Updates().KeepListenersAlive, node: new DemandStreamNode<T>());
+
+        return outStream.UnsafeAttachListener(
+            new ValueStream(transaction: transaction1, sourceBehavior: this, outStream: outStream));
     }
 
     internal Behavior<TResult> MapImpl<TResult>(Func<T, TResult> f) =>
@@ -557,14 +560,20 @@ public class Behavior<T> : ISampleSource<T>, ILastAction, IStreamAction<T>, ISam
 
     internal Behavior<TResult> LiftImpl<T2, TResult>(Behavior<T2> secondBehavior, Func<T, T2, TResult> f) =>
         TransactionInternal.Apply(
-            code: static (transaction, _, state) => state.Self.Lift(transaction: transaction, secondBehavior: state.B2, f: state.F),
+            code: static (transaction, _, state) =>
+                state.Self.Lift(transaction: transaction, secondBehavior: state.B2, f: state.F),
             state: (Self: this, B2: secondBehavior, F: f));
 
     private Behavior<TResult> Lift<T2, TResult>(
         TransactionInternal transaction,
         Behavior<T2> secondBehavior,
         Func<T, T2, TResult> f) =>
-        LiftOutput<T, T2, TResult>.Create(transaction: transaction, firstBehavior: this, secondBehavior: secondBehavior, f: f).Hold(transaction);
+        LiftOutput<T, T2, TResult>.Create(
+                transaction: transaction,
+                firstBehavior: this,
+                secondBehavior: secondBehavior,
+                f: f)
+            .Hold(transaction);
 
     internal Behavior<TResult> LiftImpl<T2, T3, TResult>(
         Behavior<T2> secondBehavior,
@@ -572,7 +581,11 @@ public class Behavior<T> : ISampleSource<T>, ILastAction, IStreamAction<T>, ISam
         Func<T, T2, T3, TResult> f) =>
         TransactionInternal.Apply(
             code: static (transaction, _, state) =>
-                state.Self.Lift(transaction: transaction, secondBehavior: state.B2, thirdBehavior: state.B3, f: state.F),
+                state.Self.Lift(
+                    transaction: transaction,
+                    secondBehavior: state.B2,
+                    thirdBehavior: state.B3,
+                    f: state.F),
             state: (Self: this, B2: secondBehavior, B3: thirdBehavior, F: f));
 
     private Behavior<TResult> Lift<T2, T3, TResult>(
@@ -580,7 +593,12 @@ public class Behavior<T> : ISampleSource<T>, ILastAction, IStreamAction<T>, ISam
         Behavior<T2> secondBehavior,
         Behavior<T3> thirdBehavior,
         Func<T, T2, T3, TResult> f) =>
-        LiftOutput<T, T2, T3, TResult>.Create(transaction: transaction, firstBehavior: this, secondBehavior: secondBehavior, thirdBehavior: thirdBehavior, f: f)
+        LiftOutput<T, T2, T3, TResult>.Create(
+                transaction: transaction,
+                firstBehavior: this,
+                secondBehavior: secondBehavior,
+                thirdBehavior: thirdBehavior,
+                f: f)
             .Hold(transaction);
 
     internal Behavior<TResult> LiftImpl<T2, T3, T4, TResult>(
@@ -590,7 +608,12 @@ public class Behavior<T> : ISampleSource<T>, ILastAction, IStreamAction<T>, ISam
         Func<T, T2, T3, T4, TResult> f) =>
         TransactionInternal.Apply(
             code: static (transaction, _, state) =>
-                state.Self.Lift(transaction: transaction, secondBehavior: state.B2, thirdBehavior: state.B3, fourthBehavior: state.B4, f: state.F),
+                state.Self.Lift(
+                    transaction: transaction,
+                    secondBehavior: state.B2,
+                    thirdBehavior: state.B3,
+                    fourthBehavior: state.B4,
+                    f: state.F),
             state: (Self: this, B2: secondBehavior, B3: thirdBehavior, B4: fourthBehavior, F: f));
 
     private Behavior<TResult> Lift<T2, T3, T4, TResult>(
@@ -599,7 +622,13 @@ public class Behavior<T> : ISampleSource<T>, ILastAction, IStreamAction<T>, ISam
         Behavior<T3> thirdBehavior,
         Behavior<T4> fourthBehavior,
         Func<T, T2, T3, T4, TResult> f) =>
-        LiftOutput<T, T2, T3, T4, TResult>.Create(transaction: transaction, firstBehavior: this, secondBehavior: secondBehavior, thirdBehavior: thirdBehavior, fourthBehavior: fourthBehavior, f: f)
+        LiftOutput<T, T2, T3, T4, TResult>.Create(
+                transaction: transaction,
+                firstBehavior: this,
+                secondBehavior: secondBehavior,
+                thirdBehavior: thirdBehavior,
+                fourthBehavior: fourthBehavior,
+                f: f)
             .Hold(transaction);
 
     internal Behavior<TResult> LiftImpl<T2, T3, T4, T5, TResult>(
@@ -645,7 +674,8 @@ public class Behavior<T> : ISampleSource<T>, ILastAction, IStreamAction<T>, ISam
                     fifthBehavior: state.B5,
                     sixthBehavior: state.B6,
                     f: state.F),
-            state: (Self: this, B2: secondBehavior, B3: thirdBehavior, B4: fourthBehavior, B5: fifthBehavior, B6: sixthBehavior, F: f));
+            state: (Self: this, B2: secondBehavior, B3: thirdBehavior, B4: fourthBehavior, B5: fifthBehavior,
+                B6: sixthBehavior, F: f));
 
     private Behavior<TResult> Lift<T2, T3, T4, T5, T6, TResult>(
         TransactionInternal transaction,
@@ -684,7 +714,8 @@ public class Behavior<T> : ISampleSource<T>, ILastAction, IStreamAction<T>, ISam
                     sixthBehavior: state.B6,
                     seventhBehavior: state.B7,
                     f: state.F),
-            state: (Self: this, B2: secondBehavior, B3: thirdBehavior, B4: fourthBehavior, B5: fifthBehavior, B6: sixthBehavior, B7: seventhBehavior, F: f));
+            state: (Self: this, B2: secondBehavior, B3: thirdBehavior, B4: fourthBehavior, B5: fifthBehavior,
+                B6: sixthBehavior, B7: seventhBehavior, F: f));
 
     private Behavior<TResult> Lift<T2, T3, T4, T5, T6, T7, TResult>(
         TransactionInternal transaction,
@@ -727,7 +758,8 @@ public class Behavior<T> : ISampleSource<T>, ILastAction, IStreamAction<T>, ISam
                     seventhBehavior: state.B7,
                     eighthBehavior: state.B8,
                     f: state.F),
-            state: (Self: this, B2: secondBehavior, B3: thirdBehavior, B4: fourthBehavior, B5: fifthBehavior, B6: sixthBehavior, B7: seventhBehavior, B8: eighthBehavior, F: f));
+            state: (Self: this, B2: secondBehavior, B3: thirdBehavior, B4: fourthBehavior, B5: fifthBehavior,
+                B6: sixthBehavior, B7: seventhBehavior, B8: eighthBehavior, F: f));
 
     private Behavior<TResult> Lift<T2, T3, T4, T5, T6, T7, T8, TResult>(
         TransactionInternal transaction,
@@ -786,8 +818,15 @@ public class Behavior<T> : ISampleSource<T>, ILastAction, IStreamAction<T>, ISam
             this.behavior.OnFiring(transaction2: transaction, a: this.value);
     }
 
-    private sealed class ValueStream(in TransactionInternal transaction, in Behavior<T> sourceBehavior, in Stream<T> outStream)
-        : ValueListener<T>(transaction: transaction, sourceBehavior: sourceBehavior, target: outStream.Node, giveInitial: true)
+    private sealed class ValueStream(
+        in TransactionInternal transaction,
+        in Behavior<T> sourceBehavior,
+        in Stream<T> outStream)
+        : ValueListener<T>(
+            transaction: transaction,
+            sourceBehavior: sourceBehavior,
+            target: outStream.Node,
+            giveInitial: true)
     {
         private readonly Stream<T> outStream = outStream;
 

@@ -119,7 +119,10 @@ public sealed class LoopTests
         Behavior<int> resultBehavior =
             Behavior.Loop<int>()
                 .WithoutCaptures(l =>
-                    Operational.Updates(behaviorSink).Snapshot(behavior: l, f: static (n, o) => n + o).Hold(0).AsBehavior());
+                    Operational.Updates(behaviorSink)
+                        .Snapshot(behavior: l, f: static (n, o) => n + o)
+                        .Hold(0)
+                        .AsBehavior());
 
         List<int> @out = [];
 
@@ -208,7 +211,8 @@ public sealed class LoopTests
         CellSink<int> cellSink = Cell.CreateSink(0);
 
         Cell<int> resultCell =
-            Cell.Loop<int>().WithoutCaptures(l => cellSink.Updates().Snapshot(cell: l, f: static (n, o) => n + o).Hold(0));
+            Cell.Loop<int>()
+                .WithoutCaptures(l => cellSink.Updates().Snapshot(cell: l, f: static (n, o) => n + o).Hold(0));
 
         List<int> @out = [];
 
@@ -324,7 +328,8 @@ public sealed class LoopTests
             Cell<IReadOnlyList<TestObject>> cell =
                 Cell.Loop<IReadOnlyList<TestObject>>()
                     .WithoutCaptures(cellLoop =>
-                        cellStreamSink.Map(static v => (Func<IReadOnlyList<TestObject>, IReadOnlyList<TestObject>>)(_ => v))
+                        cellStreamSink
+                            .Map(static v => (Func<IReadOnlyList<TestObject>, IReadOnlyList<TestObject>>)(_ => v))
                             .Merge(
                                 stream2: cellLoop
                                     .Map(static oo =>

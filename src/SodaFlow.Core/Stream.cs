@@ -438,7 +438,8 @@ public class Stream<T> : ILastAction, IStream<T>
 
     internal Stream<TResult> MapImpl<TResult>(Func<T, TResult> f)
     {
-        Stream<TResult> outStream = new(keepListenersAlive: this.KeepListenersAlive, node: new DemandStreamNode<TResult>());
+        Stream<TResult> outStream =
+            new(keepListenersAlive: this.KeepListenersAlive, node: new DemandStreamNode<TResult>());
 
         return this.LinkAndAttach(outStream: outStream, action: new MapAction<TResult>(outStream: outStream, f: f));
     }
@@ -471,7 +472,8 @@ public class Stream<T> : ILastAction, IStream<T>
 
     internal Stream<TResult> SnapshotImpl<T1, TResult>(Behavior<T1> behavior, Func<T, T1, TResult> f)
     {
-        Stream<TResult> outStream = new(keepListenersAlive: this.KeepListenersAlive, node: new DemandStreamNode<TResult>());
+        Stream<TResult> outStream =
+            new(keepListenersAlive: this.KeepListenersAlive, node: new DemandStreamNode<TResult>());
 
         return this.LinkAndAttach(
             outStream: outStream,
@@ -486,7 +488,8 @@ public class Stream<T> : ILastAction, IStream<T>
         Behavior<T2> secondBehavior,
         Func<T, T1, T2, TResult> f)
     {
-        Stream<TResult> outStream = new(keepListenersAlive: this.KeepListenersAlive, node: new DemandStreamNode<TResult>());
+        Stream<TResult> outStream =
+            new(keepListenersAlive: this.KeepListenersAlive, node: new DemandStreamNode<TResult>());
 
         return this.LinkAndAttach(
             outStream: outStream,
@@ -503,7 +506,8 @@ public class Stream<T> : ILastAction, IStream<T>
         Behavior<T3> thirdBehavior,
         Func<T, T1, T2, T3, TResult> f)
     {
-        Stream<TResult> outStream = new(keepListenersAlive: this.KeepListenersAlive, node: new DemandStreamNode<TResult>());
+        Stream<TResult> outStream =
+            new(keepListenersAlive: this.KeepListenersAlive, node: new DemandStreamNode<TResult>());
 
         return this.LinkAndAttach(
             outStream: outStream,
@@ -522,7 +526,8 @@ public class Stream<T> : ILastAction, IStream<T>
         Behavior<T4> fourthBehavior,
         Func<T, T1, T2, T3, T4, TResult> f)
     {
-        Stream<TResult> outStream = new(keepListenersAlive: this.KeepListenersAlive, node: new DemandStreamNode<TResult>());
+        Stream<TResult> outStream =
+            new(keepListenersAlive: this.KeepListenersAlive, node: new DemandStreamNode<TResult>());
 
         return this.LinkAndAttach(
             outStream: outStream,
@@ -543,7 +548,8 @@ public class Stream<T> : ILastAction, IStream<T>
         Behavior<T5> fifthBehavior,
         Func<T, T1, T2, T3, T4, T5, TResult> f)
     {
-        Stream<TResult> outStream = new(keepListenersAlive: this.KeepListenersAlive, node: new DemandStreamNode<TResult>());
+        Stream<TResult> outStream =
+            new(keepListenersAlive: this.KeepListenersAlive, node: new DemandStreamNode<TResult>());
 
         return this.LinkAndAttach(
             outStream: outStream,
@@ -566,7 +572,8 @@ public class Stream<T> : ILastAction, IStream<T>
         Behavior<T6> sixthBehavior,
         Func<T, T1, T2, T3, T4, T5, T6, TResult> f)
     {
-        Stream<TResult> outStream = new(keepListenersAlive: this.KeepListenersAlive, node: new DemandStreamNode<TResult>());
+        Stream<TResult> outStream =
+            new(keepListenersAlive: this.KeepListenersAlive, node: new DemandStreamNode<TResult>());
 
         return this.LinkAndAttach(
             outStream: outStream,
@@ -591,7 +598,8 @@ public class Stream<T> : ILastAction, IStream<T>
         Behavior<T7> seventhBehavior,
         Func<T, T1, T2, T3, T4, T5, T6, T7, TResult> f)
     {
-        Stream<TResult> outStream = new(keepListenersAlive: this.KeepListenersAlive, node: new DemandStreamNode<TResult>());
+        Stream<TResult> outStream =
+            new(keepListenersAlive: this.KeepListenersAlive, node: new DemandStreamNode<TResult>());
 
         return this.LinkAndAttach(
             outStream: outStream,
@@ -618,7 +626,8 @@ public class Stream<T> : ILastAction, IStream<T>
         Behavior<T8> eighthBehavior,
         Func<T, T1, T2, T3, T4, T5, T6, T7, T8, TResult> f)
     {
-        Stream<TResult> outStream = new(keepListenersAlive: this.KeepListenersAlive, node: new DemandStreamNode<TResult>());
+        Stream<TResult> outStream =
+            new(keepListenersAlive: this.KeepListenersAlive, node: new DemandStreamNode<TResult>());
 
         return this.LinkAndAttach(
             outStream: outStream,
@@ -648,7 +657,11 @@ public class Stream<T> : ILastAction, IStream<T>
         TransactionInternal transaction,
         Behavior<T1> behavior,
         Func<T, T1, TResult> f) =>
-        SnapshotLatestOutput<T, T1, TResult>.Create(transaction: transaction, stream: this, firstBehavior: behavior, f: f);
+        SnapshotLatestOutput<T, T1, TResult>.Create(
+            transaction: transaction,
+            stream: this,
+            firstBehavior: behavior,
+            f: f);
 
     internal Stream<TResult> SnapshotLatestImpl<T1, T2, TResult>(
         Behavior<T1> firstBehavior,
@@ -656,7 +669,11 @@ public class Stream<T> : ILastAction, IStream<T>
         Func<T, T1, T2, TResult> f) =>
         TransactionInternal.Apply(
             code: static (transaction, _, state) =>
-                state.Self.SnapshotLatest(transaction: transaction, firstBehavior: state.B1, secondBehavior: state.B2, f: state.F),
+                state.Self.SnapshotLatest(
+                    transaction: transaction,
+                    firstBehavior: state.B1,
+                    secondBehavior: state.B2,
+                    f: state.F),
             state: (Self: this, B1: firstBehavior, B2: secondBehavior, F: f));
 
     private Stream<TResult> SnapshotLatest<T1, T2, TResult>(
@@ -664,7 +681,12 @@ public class Stream<T> : ILastAction, IStream<T>
         Behavior<T1> firstBehavior,
         Behavior<T2> secondBehavior,
         Func<T, T1, T2, TResult> f) =>
-        SnapshotLatestOutput<T, T1, T2, TResult>.Create(transaction: transaction, stream: this, firstBehavior: firstBehavior, secondBehavior: secondBehavior, f: f);
+        SnapshotLatestOutput<T, T1, T2, TResult>.Create(
+            transaction: transaction,
+            stream: this,
+            firstBehavior: firstBehavior,
+            secondBehavior: secondBehavior,
+            f: f);
 
     internal Stream<TResult> SnapshotLatestImpl<T1, T2, T3, TResult>(
         Behavior<T1> firstBehavior,
@@ -745,7 +767,8 @@ public class Stream<T> : ILastAction, IStream<T>
                     fourthBehavior: state.B4,
                     fifthBehavior: state.B5,
                     f: state.F),
-            state: (Self: this, B1: firstBehavior, B2: secondBehavior, B3: thirdBehavior, B4: fourthBehavior, B5: fifthBehavior, F: f));
+            state: (Self: this, B1: firstBehavior, B2: secondBehavior, B3: thirdBehavior, B4: fourthBehavior,
+                B5: fifthBehavior, F: f));
 
     private Stream<TResult> SnapshotLatest<T1, T2, T3, T4, T5, TResult>(
         TransactionInternal transaction,
@@ -784,7 +807,8 @@ public class Stream<T> : ILastAction, IStream<T>
                     fifthBehavior: state.B5,
                     sixthBehavior: state.B6,
                     f: state.F),
-            state: (Self: this, B1: firstBehavior, B2: secondBehavior, B3: thirdBehavior, B4: fourthBehavior, B5: fifthBehavior, B6: sixthBehavior, F: f));
+            state: (Self: this, B1: firstBehavior, B2: secondBehavior, B3: thirdBehavior, B4: fourthBehavior,
+                B5: fifthBehavior, B6: sixthBehavior, F: f));
 
     private Stream<TResult> SnapshotLatest<T1, T2, T3, T4, T5, T6, TResult>(
         TransactionInternal transaction,
@@ -827,7 +851,8 @@ public class Stream<T> : ILastAction, IStream<T>
                     sixthBehavior: state.B6,
                     seventhBehavior: state.B7,
                     f: state.F),
-            state: (Self: this, B1: firstBehavior, B2: secondBehavior, B3: thirdBehavior, B4: fourthBehavior, B5: fifthBehavior, B6: sixthBehavior, B7: seventhBehavior, F: f));
+            state: (Self: this, B1: firstBehavior, B2: secondBehavior, B3: thirdBehavior, B4: fourthBehavior,
+                B5: fifthBehavior, B6: sixthBehavior, B7: seventhBehavior, F: f));
 
     private Stream<TResult> SnapshotLatest<T1, T2, T3, T4, T5, T6, T7, TResult>(
         TransactionInternal transaction,
@@ -874,7 +899,8 @@ public class Stream<T> : ILastAction, IStream<T>
                     seventhBehavior: state.B7,
                     eighthBehavior: state.B8,
                     f: state.F),
-            state: (Self: this, B1: firstBehavior, B2: secondBehavior, B3: thirdBehavior, B4: fourthBehavior, B5: fifthBehavior, B6: sixthBehavior, B7: seventhBehavior, B8: eighthBehavior, F: f));
+            state: (Self: this, B1: firstBehavior, B2: secondBehavior, B3: thirdBehavior, B4: fourthBehavior,
+                B5: fifthBehavior, B6: sixthBehavior, B7: seventhBehavior, B8: eighthBehavior, F: f));
 
     private Stream<TResult> SnapshotLatest<T1, T2, T3, T4, T5, T6, T7, T8, TResult>(
         TransactionInternal transaction,
@@ -904,7 +930,8 @@ public class Stream<T> : ILastAction, IStream<T>
 
     internal Stream<T> MergeImpl(Stream<T> stream, Func<T, T, T> f) =>
         TransactionInternal.Apply(
-            code: static (transaction, _, state) => state.Self.Merge(transaction: transaction, stream: state.S, f: state.F),
+            code: static (transaction, _, state) =>
+                state.Self.Merge(transaction: transaction, stream: state.S, f: state.F),
             state: (Self: this, S: stream, F: f));
 
     // One node, with the two slots in fields. Before, this went through the list merge with an array
@@ -927,7 +954,11 @@ public class Stream<T> : ILastAction, IStream<T>
         TransactionInternal transaction,
         Stream<T2> secondStream,
         Func<MaybeInternal<T>, MaybeInternal<T2>, TResult> f) =>
-        MergeTwoMaybes<T, T2, TResult>.Create(transaction: transaction, firstStream: this, secondStream: secondStream, f: f);
+        MergeTwoMaybes<T, T2, TResult>.Create(
+            transaction: transaction,
+            firstStream: this,
+            secondStream: secondStream,
+            f: f);
 
     internal Stream<TResult> MergeMaybesImpl<T2, T3, TResult>(
         Stream<T2> secondStream,
@@ -935,7 +966,11 @@ public class Stream<T> : ILastAction, IStream<T>
         Func<MaybeInternal<T>, MaybeInternal<T2>, MaybeInternal<T3>, TResult> f) =>
         TransactionInternal.Apply(
             code: static (transaction, _, state) =>
-                state.Self.MergeMaybes(transaction: transaction, secondStream: state.S2, thirdStream: state.S3, f: state.F),
+                state.Self.MergeMaybes(
+                    transaction: transaction,
+                    secondStream: state.S2,
+                    thirdStream: state.S3,
+                    f: state.F),
             state: (Self: this, S2: secondStream, S3: thirdStream, F: f));
 
     private Stream<TResult> MergeMaybes<T2, T3, TResult>(
@@ -943,7 +978,12 @@ public class Stream<T> : ILastAction, IStream<T>
         Stream<T2> secondStream,
         Stream<T3> thirdStream,
         Func<MaybeInternal<T>, MaybeInternal<T2>, MaybeInternal<T3>, TResult> f) =>
-        MergeMaybesOutput<T, T2, T3, TResult>.Create(transaction: transaction, firstStream: this, secondStream: secondStream, thirdStream: thirdStream, f: f);
+        MergeMaybesOutput<T, T2, T3, TResult>.Create(
+            transaction: transaction,
+            firstStream: this,
+            secondStream: secondStream,
+            thirdStream: thirdStream,
+            f: f);
 
     internal Stream<TResult> MergeMaybesImpl<T2, T3, T4, TResult>(
         Stream<T2> secondStream,
@@ -952,7 +992,12 @@ public class Stream<T> : ILastAction, IStream<T>
         Func<MaybeInternal<T>, MaybeInternal<T2>, MaybeInternal<T3>, MaybeInternal<T4>, TResult> f) =>
         TransactionInternal.Apply(
             code: static (transaction, _, state) =>
-                state.Self.MergeMaybes(transaction: transaction, secondStream: state.S2, thirdStream: state.S3, fourthStream: state.S4, f: state.F),
+                state.Self.MergeMaybes(
+                    transaction: transaction,
+                    secondStream: state.S2,
+                    thirdStream: state.S3,
+                    fourthStream: state.S4,
+                    f: state.F),
             state: (Self: this, S2: secondStream, S3: thirdStream, S4: fourthStream, F: f));
 
     private Stream<TResult> MergeMaybes<T2, T3, T4, TResult>(
@@ -1038,7 +1083,8 @@ public class Stream<T> : ILastAction, IStream<T>
                     fifthStream: state.S5,
                     sixthStream: state.S6,
                     f: state.F),
-            state: (Self: this, S2: secondStream, S3: thirdStream, S4: fourthStream, S5: fifthStream, S6: sixthStream, F: f));
+            state: (Self: this, S2: secondStream, S3: thirdStream, S4: fourthStream, S5: fifthStream, S6: sixthStream,
+                F: f));
 
     private Stream<TResult> MergeMaybes<T2, T3, T4, T5, T6, TResult>(
         TransactionInternal transaction,
@@ -1092,7 +1138,8 @@ public class Stream<T> : ILastAction, IStream<T>
                     sixthStream: state.S6,
                     seventhStream: state.S7,
                     f: state.F),
-            state: (Self: this, S2: secondStream, S3: thirdStream, S4: fourthStream, S5: fifthStream, S6: sixthStream, S7: seventhStream, F: f));
+            state: (Self: this, S2: secondStream, S3: thirdStream, S4: fourthStream, S5: fifthStream, S6: sixthStream,
+                S7: seventhStream, F: f));
 
     private Stream<TResult> MergeMaybes<T2, T3, T4, T5, T6, T7, TResult>(
         TransactionInternal transaction,
@@ -1152,7 +1199,8 @@ public class Stream<T> : ILastAction, IStream<T>
                     seventhStream: state.S7,
                     eighthStream: state.S8,
                     f: state.F),
-            state: (Self: this, S2: secondStream, S3: thirdStream, S4: fourthStream, S5: fifthStream, S6: sixthStream, S7: seventhStream, S8: eighthStream, F: f));
+            state: (Self: this, S2: secondStream, S3: thirdStream, S4: fourthStream, S5: fifthStream, S6: sixthStream,
+                S7: seventhStream, S8: eighthStream, F: f));
 
     private Stream<TResult> MergeMaybes<T2, T3, T4, T5, T6, T7, T8, TResult>(
         TransactionInternal transaction,
@@ -1206,11 +1254,15 @@ public class Stream<T> : ILastAction, IStream<T>
     {
         Stream<T> outStream = new(keepListenersAlive: this.KeepListenersAlive, node: new DemandStreamNode<T>());
 
-        return this.LinkAndAttach(outStream: outStream, action: new FilterAction(outStream: outStream, predicate: predicate));
+        return this.LinkAndAttach(
+            outStream: outStream,
+            action: new FilterAction(outStream: outStream, predicate: predicate));
     }
 
     internal Stream<T> GateImpl(Behavior<bool> behavior) =>
-        this.SnapshotImpl(behavior: behavior, f: static (a, pred) => pred ? MaybeInternal.Some(a) : MaybeInternal<T>.None)
+        this.SnapshotImpl(
+                behavior: behavior,
+                f: static (a, pred) => pred ? MaybeInternal.Some(a) : MaybeInternal<T>.None)
             .FilterSomeInternal();
 
     internal Stream<T> CalmImpl(Func<T, T, bool> areEqual) =>
@@ -1326,7 +1378,11 @@ public class Stream<T> : ILastAction, IStream<T>
         transaction1.Sample(state);
 
         return outStream.UnsafeAttachListener(
-            this.Listen(target: outStream.Node, transaction: transaction1, action: state, suppressEarlierFirings: false));
+            this.Listen(
+                target: outStream.Node,
+                transaction: transaction1,
+                action: state,
+                suppressEarlierFirings: false));
     }
 
     internal Stream<T> OnceImpl()

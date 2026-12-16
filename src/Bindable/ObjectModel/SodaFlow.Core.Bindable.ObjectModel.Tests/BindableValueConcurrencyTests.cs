@@ -425,7 +425,9 @@ public sealed class BindableValueConcurrencyTests
                         Transaction.Run(() =>
                         {
                             ITwoWayBindableValue<int> inner =
-                                cellLoop.ToTwoWayImpl(editsStreamSink: streamSink, scheduler: BindingScheduler.Immediate);
+                                cellLoop.ToTwoWayImpl(
+                                    editsStreamSink: streamSink,
+                                    scheduler: BindingScheduler.Immediate);
 
                             streamSink.Send(5);
 
@@ -866,7 +868,8 @@ public sealed class BindableValueConcurrencyTests
         StreamSink<string> editsStreamSink = Stream.CreateSink<string>();
         Cell<string> acceptedCell = editsStreamSink.Map(v => v == "refused" ? throw defect : v).Hold("kept");
 
-        using ITwoWayBindableValue<string> b = acceptedCell.ToTwoWayImpl(editsStreamSink: editsStreamSink, scheduler: scheduler);
+        using ITwoWayBindableValue<string> b =
+            acceptedCell.ToTwoWayImpl(editsStreamSink: editsStreamSink, scheduler: scheduler);
 
         List<string> observed = [];
 
@@ -1004,7 +1007,8 @@ public sealed class BindableValueConcurrencyTests
         StreamSink<string> editsStreamSink = Stream.CreateSink<string>();
         Cell<string> acceptedCell = editsStreamSink.Map(v => v == "refused" ? throw defect : v).Hold("kept");
 
-        using ITwoWayBindableValue<string> b = acceptedCell.ToTwoWayImpl(editsStreamSink: editsStreamSink, scheduler: scheduler);
+        using ITwoWayBindableValue<string> b =
+            acceptedCell.ToTwoWayImpl(editsStreamSink: editsStreamSink, scheduler: scheduler);
 
         // The lambda runs immediately in RunVoid, thus it cannot have a longer life than the
         // using block.
@@ -1160,7 +1164,8 @@ public sealed class BindableValueConcurrencyTests
 
         cellSink.Send(1);
 
-        IListener throwsListener = cellSink.Updates().Listen(static _ => throw new InvalidOperationException("from the graph"));
+        IListener throwsListener =
+            cellSink.Updates().Listen(static _ => throw new InvalidOperationException("from the graph"));
 
         try
         {
@@ -1396,7 +1401,8 @@ public sealed class BindableValueConcurrencyTests
 
         _ = b.Value;
 
-        IListener throwsListener = cellSink.Updates().Listen(static _ => throw new InvalidOperationException("from the graph"));
+        IListener throwsListener =
+            cellSink.Updates().Listen(static _ => throw new InvalidOperationException("from the graph"));
 
         try
         {
@@ -1437,7 +1443,8 @@ public sealed class BindableValueConcurrencyTests
 
         _ = b.Value;
 
-        IListener throwsListener = cellSink.Updates().Listen(static _ => throw new InvalidOperationException("from the graph"));
+        IListener throwsListener =
+            cellSink.Updates().Listen(static _ => throw new InvalidOperationException("from the graph"));
 
         try
         {
@@ -1474,7 +1481,8 @@ public sealed class BindableValueConcurrencyTests
 
         cellSink.Send(1);
 
-        IListener throwsListener = cellSink.Updates().Listen(static _ => throw new InvalidOperationException("from the graph"));
+        IListener throwsListener =
+            cellSink.Updates().Listen(static _ => throw new InvalidOperationException("from the graph"));
 
         try
         {
@@ -1519,7 +1527,8 @@ public sealed class BindableValueConcurrencyTests
 
         cellSink.Send(1);
 
-        IListener throwsListener = cellSink.Updates().Listen(static _ => throw new InvalidOperationException("from the graph"));
+        IListener throwsListener =
+            cellSink.Updates().Listen(static _ => throw new InvalidOperationException("from the graph"));
 
         try
         {

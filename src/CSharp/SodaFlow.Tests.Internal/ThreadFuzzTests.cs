@@ -64,7 +64,10 @@ public sealed class ThreadFuzzTests
             this.log = log;
             this.pairCell = this.firstCellSink.Lift(cell2: this.secondCellSink, f: static (x, y) => (x, y));
             this.totalCell = this.counterStreamSink.Accum(initialState: 0, f: static (v, s) => s + v);
-            this.switchedCell = this.selectorCellSink.Map(i => i % 2 == 0 ? (Cell<int>)this.firstCellSink : this.secondCellSink).SwitchC();
+
+            this.switchedCell =
+                this.selectorCellSink.Map(i => i % 2 == 0 ? (Cell<int>)this.firstCellSink : this.secondCellSink)
+                    .SwitchC();
         }
 
         internal void Run()
@@ -350,7 +353,8 @@ public sealed class ThreadFuzzTests
 
                 // The two sinks always hold the same value, thus the switch has it too. The two
                 // samples are in one transaction, thus no other thread can send between them.
-                (int switched, int a) = Transaction.Run(() => (this.fuzz.switchedCell.Sample(), this.fuzz.firstCellSink.Sample()));
+                (int switched, int a) =
+                    Transaction.Run(() => (this.fuzz.switchedCell.Sample(), this.fuzz.firstCellSink.Sample()));
 
                 if (switched != a)
                 {

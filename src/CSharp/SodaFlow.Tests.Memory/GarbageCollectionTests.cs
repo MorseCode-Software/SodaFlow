@@ -62,7 +62,9 @@ public sealed class GarbageCollectionTests
         StreamSink<int> streamSink = Stream.CreateSink<int>();
         List<string> @out = [];
 
-        await Assert.That(streamSink.Node.GetListenersCopy().Count).IsEqualTo(0).Because("a fresh sink has no listeners");
+        await Assert.That(streamSink.Node.GetListenersCopy().Count)
+            .IsEqualTo(0)
+            .Because("a fresh sink has no listeners");
 
         WeakReference mapped = CreateMappedStreamAndUnlisten(streamSink: streamSink, @out: @out);
 
@@ -222,14 +224,18 @@ public sealed class GarbageCollectionTests
             Transaction.Run(() =>
                 new List<IListener>
                 {
-                    firstStreamSink.Map(static v => v + 1).Map(static v => v * 2).Listen(Mark<int>(seen: seen, tag: "map")),
+                    firstStreamSink.Map(static v => v + 1)
+                        .Map(static v => v * 2)
+                        .Listen(Mark<int>(seen: seen, tag: "map")),
                     firstStreamSink.Filter(static v => v > 0).Listen(Mark<int>(seen: seen, tag: "filter")),
                     firstStreamSink.Choose(Maybe.Some).Listen(Mark<int>(seen: seen, tag: "choose")),
-                    firstStreamSink.Snapshot(cell: cellSink, f: static (v, w) => v + w).Listen(Mark<int>(seen: seen, tag: "snapshot")),
+                    firstStreamSink.Snapshot(cell: cellSink, f: static (v, w) => v + w)
+                        .Listen(Mark<int>(seen: seen, tag: "snapshot")),
                     firstStreamSink.SnapshotLatest(cell: cellSink, f: static (v, w) => v + w)
                         .Listen(Mark<int>(seen: seen, tag: "snapshot latest")),
                     firstStreamSink.OrElse(secondStreamSink).Listen(Mark<int>(seen: seen, tag: "or else")),
-                    firstStreamSink.Merge(secondStreamSink).Listen(Mark<(Maybe<int>, Maybe<int>)>(seen: seen, tag: "merge of two types")),
+                    firstStreamSink.Merge(secondStreamSink)
+                        .Listen(Mark<(Maybe<int>, Maybe<int>)>(seen: seen, tag: "merge of two types")),
                     new[] { firstStreamSink, secondStreamSink, Stream.Never<int>() }.OrElse()
                         .Listen(Mark<int>(seen: seen, tag: "or else of three")),
                     firstStreamSink.Accum(initialState: 0, f: static (v, total) => total + v)
@@ -289,7 +295,8 @@ public sealed class GarbageCollectionTests
         Node<int> source = cellSink.Updates().Node;
         int before = source.GetListenersCopy().Count;
 
-        (WeakReference map, WeakReference lift) = CreateDerivedCells(sourceCell: cellSink, readTheUpdates: readTheUpdates);
+        (WeakReference map, WeakReference lift) =
+            CreateDerivedCells(sourceCell: cellSink, readTheUpdates: readTheUpdates);
 
         await Assert.That(source.GetListenersCopy().Count).IsEqualTo(before + 2).Because("the map and the lift link in");
 
@@ -909,7 +916,8 @@ public sealed class GarbageCollectionTests
 
     [Test]
     public async Task NothingHoldsAWaitFromBeforeTheCloseOfALoopAfterItsSourceIsDropped() =>
-        await AssertThatNothingHoldsTheSource(static sourceStream => CreateWaitOnALoopStreamBeforeItsClose(sourceStream));
+        await AssertThatNothingHoldsTheSource(static
+            sourceStream => CreateWaitOnALoopStreamBeforeItsClose(sourceStream));
 
     [Test]
     public async Task NothingHoldsAWaitOnAMergeOfALoopStreamAfterItsSourceIsDropped() =>
@@ -917,7 +925,8 @@ public sealed class GarbageCollectionTests
 
     [Test]
     public async Task NothingHoldsAWaitOnASwitchThatSelectsALoopStreamAfterItsSourceIsDropped() =>
-        await AssertThatNothingHoldsTheSource(static sourceStream => CreateWaitOnASwitchThatSelectsALoopStream(sourceStream));
+        await AssertThatNothingHoldsTheSource(static sourceStream =>
+            CreateWaitOnASwitchThatSelectsALoopStream(sourceStream));
 
     [Test]
     public async Task NothingHoldsAWaitThatASwitchMovesToALoopAfterItsSourceIsDropped() =>
@@ -925,11 +934,13 @@ public sealed class GarbageCollectionTests
 
     [Test]
     public async Task NothingHoldsTwoWaitsThatASwitchMovesToALoopAfterTheirSourceIsDropped() =>
-        await AssertThatNothingHoldsTheSource(static sourceStream => CreateTwoWaitsThatASwitchMovesToALoop(sourceStream));
+        await AssertThatNothingHoldsTheSource(static
+            sourceStream => CreateTwoWaitsThatASwitchMovesToALoop(sourceStream));
 
     [Test]
     public async Task NothingHoldsAWaitOnAChainOfLoopsAfterItsSourceIsDropped() =>
-        await AssertThatNothingHoldsTheSource(static sourceStream => CreateWaitOnAChainOfLoops(sourceStream: sourceStream, length: 3));
+        await AssertThatNothingHoldsTheSource(static sourceStream =>
+            CreateWaitOnAChainOfLoops(sourceStream: sourceStream, length: 3));
 
     private static async Task AssertThatNothingHoldsTheSource(Func<Stream<int>, object> startWait)
     {
@@ -995,7 +1006,11 @@ public sealed class GarbageCollectionTests
         StreamSink<int> otherStreamSink = Stream.CreateSink<int>();
         CellSink<bool> inLoopCellSink = Cell.CreateSink(true);
 
-        WeakReference first = CreateThreeSwitchLoopMoveAndCancel(keptStream: keptStreamSink, otherStream: otherStreamSink, inLoopCellSink: inLoopCellSink);
+        WeakReference first =
+            CreateThreeSwitchLoopMoveAndCancel(
+                keptStream: keptStreamSink,
+                otherStream: otherStreamSink,
+                inLoopCellSink: inLoopCellSink);
 
         await Assert.That(await IsCollectedSoon(first))
             .IsTrue()
@@ -1018,7 +1033,11 @@ public sealed class GarbageCollectionTests
         // value. Thus, its registration passes the switches in the loop, and each move of the
         // second switch walks it again.
         (Task<int> wait, WeakReference[] dropped) =
-            CreateThreeSwitchLoopWithAWaitAndListeners(keptStreamSink: keptStreamSink, otherStreamSink: otherStreamSink, inLoopCellSink: inLoopCellSink, seen: seen);
+            CreateThreeSwitchLoopWithAWaitAndListeners(
+                keptStreamSink: keptStreamSink,
+                otherStreamSink: otherStreamSink,
+                inLoopCellSink: inLoopCellSink,
+                seen: seen);
 
         inLoopCellSink.Send(false);
         inLoopCellSink.Send(true);
@@ -1246,13 +1265,17 @@ public sealed class GarbageCollectionTests
     // depends on that loop. The keep-alive set of each switch reaches itself through the loop.
     private static Cell<int> LoopThroughASwitch(Stream<int> keptStream) =>
         Transaction.Run(() =>
-            ForwardReference<Looped>.WithoutCaptures(reference =>
-            {
-                Stream<int> fromLoopStream = reference.Map(static l => l.Output).SwitchS();
-                Cell<int> totalCell = fromLoopStream.OrElse(keptStream).Accum(initialState: 0, f: static (x, sum) => sum + x);
-                Stream<int> outputStream = totalCell.Map(_ => keptStream).SwitchS();
-                return new Looped(outputStream: outputStream.Filter(static x => x < 0), totalCell: totalCell);
-            })).Total;
+                ForwardReference<Looped>.WithoutCaptures(reference =>
+                {
+                    Stream<int> fromLoopStream = reference.Map(static l => l.Output).SwitchS();
+
+                    Cell<int> totalCell =
+                        fromLoopStream.OrElse(keptStream).Accum(initialState: 0, f: static (x, sum) => sum + x);
+
+                    Stream<int> outputStream = totalCell.Map(_ => keptStream).SwitchS();
+                    return new Looped(outputStream: outputStream.Filter(static x => x < 0), totalCell: totalCell);
+                }))
+            .Total;
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static Task<int> CreateWaitInALoopThroughASwitch(Stream<int> keptStream) =>
@@ -1277,7 +1300,8 @@ public sealed class GarbageCollectionTests
             .Captures;
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static Task<int> CreateWaitOnALoopStream(Stream<int> keptStream) => MapOfALoopStream(keptStream).ListenOnceAsync();
+    private static Task<int> CreateWaitOnALoopStream(Stream<int> keptStream) =>
+        MapOfALoopStream(keptStream).ListenOnceAsync();
 
     // The same total in a cell loop. The wait is on a map of the updates of the looped cell.
     [MethodImpl(MethodImplOptions.NoInlining)]
@@ -1363,7 +1387,10 @@ public sealed class GarbageCollectionTests
     {
         CellSink<Stream<int>> selectedCellSink = Cell.CreateSink<Stream<int>>(Stream.CreateSink<int>());
         Stream<int> switchedStream = selectedCellSink.SwitchS();
-        (Task<int> First, Task<int> Second) waits = (switchedStream.ListenOnceAsync(), switchedStream.ListenOnceAsync());
+
+        (Task<int> First, Task<int> Second)
+            waits = (switchedStream.ListenOnceAsync(), switchedStream.ListenOnceAsync());
+
         selectedCellSink.Send(MapOfALoopStream(keptStream));
         return waits;
     }
@@ -1383,7 +1410,8 @@ public sealed class GarbageCollectionTests
             lastStream =
                 Stream.Loop<int>()
                     .WithCaptures(l =>
-                        (Stream: feedStream.Snapshot(cell: l.Hold(0), f: static (n, _) => n), Captures: l.Map(static v => v)))
+                        (Stream: feedStream.Snapshot(cell: l.Hold(0), f: static (n, _) => n),
+                            Captures: l.Map(static v => v)))
                     .Captures;
         }
 
@@ -1440,7 +1468,10 @@ public sealed class GarbageCollectionTests
             ForwardReference<SwitchLoop>.WithoutCaptures(reference =>
             {
                 Stream<int> firstStream = reference.Map(static l => l.Output).SwitchS();
-                Cell<int> totalCell = firstStream.OrElse(keptStream).Accum(initialState: 0, f: static (x, sum) => sum + x);
+
+                Cell<int> totalCell =
+                    firstStream.OrElse(keptStream).Accum(initialState: 0, f: static (x, sum) => sum + x);
+
                 Stream<int> thirdStream = totalCell.Map(_ => keptStream).SwitchS();
                 Stream<int> secondStream = inLoopCell.Map(on => on ? thirdStream : otherStream).SwitchS();
                 return new SwitchLoop(outputStream: secondStream, firstStream: firstStream);
@@ -1473,7 +1504,9 @@ public sealed class GarbageCollectionTests
         CellSink<bool> inLoopCellSink,
         List<string> seen)
     {
-        SwitchLoop loop = ThreeSwitchLoop(keptStream: keptStreamSink, otherStream: otherStreamSink, inLoopCell: inLoopCellSink);
+        SwitchLoop loop =
+            ThreeSwitchLoop(keptStream: keptStreamSink, otherStream: otherStreamSink, inLoopCell: inLoopCellSink);
+
         Task<int> wait = loop.First.Filter(static v => v == LastValue).ListenOnceAsync();
 
         Stream<int> mapStream = loop.Output.Map(static v => v + 1);
@@ -1584,7 +1617,9 @@ public sealed class GarbageCollectionTests
         // the check waits for that release, up to a limit. A link that leaks stays, and the check then
         // fails.
         SpinWait.SpinUntil(
-            condition: () => firstStreamSink.Node.GetListenersCopy().Count == 0 && secondStreamSink.Node.GetListenersCopy().Count == 0,
+            condition: () =>
+                firstStreamSink.Node.GetListenersCopy().Count == 0
+                && secondStreamSink.Node.GetListenersCopy().Count == 0,
             timeout: TimeSpan.FromSeconds(10));
 
         await Assert.That(firstStreamSink.Node.GetListenersCopy().Count).IsEqualTo(0);
@@ -1616,7 +1651,13 @@ public sealed class GarbageCollectionTests
         CellSink<int> thirdCellSink = Cell.CreateSink(3);
         List<int> received = [];
 
-        using IListener listener = ListenToAListLift(firstCell: firstCellSink, secondCell: secondCellSink, thirdCell: thirdCellSink, received: received);
+        using IListener listener =
+            ListenToAListLift(
+                firstCell: firstCellSink,
+                secondCell: secondCellSink,
+                thirdCell: thirdCellSink,
+                received: received);
+
         Collect();
         secondCellSink.Send(20);
         thirdCellSink.Send(30);
@@ -1625,9 +1666,14 @@ public sealed class GarbageCollectionTests
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static IListener ListenToAListLift(Cell<int> firstCell, Cell<int> secondCell, Cell<int> thirdCell, ICollection<int> received)
+    private static IListener ListenToAListLift(
+        Cell<int> firstCell,
+        Cell<int> secondCell,
+        Cell<int> thirdCell,
+        ICollection<int> received)
     {
-        Cell<int> sumCell = new[] { firstCell, secondCell, thirdCell }.Lift(static values => values[0] + values[1] + values[2]);
+        Cell<int> sumCell =
+            new[] { firstCell, secondCell, thirdCell }.Lift(static values => values[0] + values[1] + values[2]);
 
         return sumCell.Updates().Listen(received.Add);
     }

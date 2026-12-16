@@ -174,7 +174,8 @@ public sealed class SynchronizationContextBindingSchedulerTests
 
         // A listener added after the listener of the value, thus it runs after that listener and
         // after the post.
-        IListener throwsListener = sourceCellSink.Updates().Listen(static _ => throw new InvalidOperationException("from the graph"));
+        IListener throwsListener =
+            sourceCellSink.Updates().Listen(static _ => throw new InvalidOperationException("from the graph"));
 
         try
         {
@@ -212,7 +213,10 @@ public sealed class SynchronizationContextBindingSchedulerTests
         SynchronizationContextBindingScheduler scheduler = new(context);
         CellSink<bool> enabledCellSink = Cell.CreateSink(false);
         StreamSink<int> firingsStreamSink = Stream.CreateSink<int>();
-        IBindableAction<int> action = firingsStreamSink.ToBindableActionImpl(scheduler: scheduler, isEnabledCell: enabledCellSink);
+
+        IBindableAction<int> action =
+            firingsStreamSink.ToBindableActionImpl(scheduler: scheduler, isEnabledCell: enabledCellSink);
+
         bool initial = action.CanExecute(null);
         int notifications = 0;
         action.CanExecuteChanged += (_, _) => notifications++;

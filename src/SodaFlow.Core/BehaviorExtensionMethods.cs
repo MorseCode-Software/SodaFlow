@@ -33,7 +33,8 @@ internal static partial class BehaviorExtensionMethodsInternal
     internal static Stream<T> SwitchSImpl<T, T2>(this Behavior<T2> bsaBehavior)
         where T2 : Stream<T> =>
         TransactionInternal.Apply(
-            code: static (transaction1, _, stateBehavior) => SwitchS<T, T2>(transaction1: transaction1, bsaBehavior: stateBehavior),
+            code: static (transaction1, _, stateBehavior) =>
+                SwitchS<T, T2>(transaction1: transaction1, bsaBehavior: stateBehavior),
             state: bsaBehavior);
 
     private static Stream<T> SwitchS<T, T2>(TransactionInternal transaction1, Behavior<T2> bsaBehavior)
@@ -44,7 +45,9 @@ internal static partial class BehaviorExtensionMethodsInternal
         // A demand node. The inner link is a mutable listener, which the node cannot link again.
         // Thus, the action owns the node, and selects again when the node links again.
         Stream<T> outStream = new(keepListenersAlive: keepListenersAlive, node: new DemandStreamNode<T>());
-        SwitchSAction<T, T2> action = new(outStream: outStream, outerBehavior: bsaBehavior, keepListenersAlive: keepListenersAlive);
+
+        SwitchSAction<T, T2> action =
+            new(outStream: outStream, outerBehavior: bsaBehavior, keepListenersAlive: keepListenersAlive);
 
         // The first selection queues on the shared rank-zero node, and the outer link gets a new
         // node. The output node, which SwitchB links its outer behavior to, is not one of them.
@@ -191,7 +194,10 @@ internal static partial class BehaviorExtensionMethodsInternal
         // the listener that linked the switch again. The firings of the inner stream in this
         // transaction come in a queued replay, thus no value goes to the output two times.
         void IDemandOwner.Relinking(TransactionInternal transaction) =>
-            this.Select(transaction: transaction, stream: this.outerBehavior.SampleNoTransaction(), suppressEarlierFirings: false);
+            this.Select(
+                transaction: transaction,
+                stream: this.outerBehavior.SampleNoTransaction(),
+                suppressEarlierFirings: false);
 
         // A stream holds no value, thus nothing goes stale.
         void IDemandOwner.Unlinked(TransactionInternal transaction)
@@ -448,7 +454,10 @@ internal static partial class BehaviorExtensionMethodsInternal
             for (int i = 0; i < this.inputs.Length; i++)
             {
                 values[i] =
-                    Behavior<T>.Take(pending: ref this.slots[i], inputBehavior: this.inputs[i], transaction: transaction);
+                    Behavior<T>.Take(
+                        pending: ref this.slots[i],
+                        inputBehavior: this.inputs[i],
+                        transaction: transaction);
             }
 
             return this.f(values);

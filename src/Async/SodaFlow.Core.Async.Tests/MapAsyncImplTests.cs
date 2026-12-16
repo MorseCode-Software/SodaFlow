@@ -243,7 +243,10 @@ public sealed class MapAsyncImplTests
         StreamSink<int> resultsStreamSink = Stream.CreateSink<int>();
         StreamSink<Exception> errorsStreamSink = Stream.CreateSink<Exception>();
         List<Exception> reported = [];
-        using IListener resultsListener = resultsStreamSink.Listen(static _ => throw new InvalidOperationException("results listener"));
+
+        using IListener resultsListener =
+            resultsStreamSink.Listen(static _ => throw new InvalidOperationException("results listener"));
+
         using IListener errorsListener = errorsStreamSink.Listen(reported.Add);
 
         AsyncMapStatus<int, int> status =
@@ -368,7 +371,10 @@ public sealed class MapAsyncImplTests
         StreamSink<Exception> errorsStreamSink = Stream.CreateSink<Exception>();
         ControlledOperation<int, int> op = new();
         List<Exception> failures = [];
-        using IListener resultsListener = resultsStreamSink.Listen(static _ => throw new InvalidOperationException("results listener"));
+
+        using IListener resultsListener =
+            resultsStreamSink.Listen(static _ => throw new InvalidOperationException("results listener"));
+
         using IListener errorsListener = errorsStreamSink.Listen(failures.Add);
 
         AsyncMapStatus<int> status =
@@ -406,8 +412,12 @@ public sealed class MapAsyncImplTests
         StreamSink<Exception> errorsStreamSink = Stream.CreateSink<Exception>();
         ControlledOperation<int, int> op = new();
         List<Exception> unhandled = [];
-        using IListener resultsListener = resultsStreamSink.Listen(static _ => throw new InvalidOperationException("results listener"));
-        using IListener errorsListener = errorsStreamSink.Listen(static _ => throw new InvalidOperationException("errors listener"));
+
+        using IListener resultsListener =
+            resultsStreamSink.Listen(static _ => throw new InvalidOperationException("results listener"));
+
+        using IListener errorsListener =
+            errorsStreamSink.Listen(static _ => throw new InvalidOperationException("errors listener"));
 
         AsyncMapStatus<int> status =
             sourceStreamSink.MapAsyncImpl(
@@ -444,7 +454,9 @@ public sealed class MapAsyncImplTests
         StreamSink<int> resultsStreamSink = Stream.CreateSink<int>();
         StreamSink<Exception> errorsStreamSink = Stream.CreateSink<Exception>();
         List<Exception> unhandled = [];
-        using IListener listener = resultsStreamSink.Listen(static _ => throw new InvalidOperationException("results listener"));
+
+        using IListener listener =
+            resultsStreamSink.Listen(static _ => throw new InvalidOperationException("results listener"));
 
         AsyncMapStatus<int> status =
             sourceStreamSink.MapAsyncImpl(
@@ -1311,7 +1323,8 @@ public sealed class MapAsyncImplTests
         // A listener on the sink gets its firing when the transaction sends, which is before each
         // listener below a node. Two maps put a listener after the listener of the trigger, which
         // is one node below its sink.
-        Stream<int> throwsHereStream = throwAfterTheTrigger ? otherStreamSink.Map(static v => v).Map(static v => v) : otherStreamSink;
+        Stream<int> throwsHereStream =
+            throwAfterTheTrigger ? otherStreamSink.Map(static v => v).Map(static v => v) : otherStreamSink;
 
         using IListener throwsListener =
             throwsHereStream.Listen(_ =>
@@ -1379,7 +1392,8 @@ public sealed class MapAsyncImplTests
         sourceStreamSink.Send(1);
         TestUtil.WaitUntil(() => op.HasStarted(1));
 
-        await Assert.That(() => cancelAllStreamSink.Send(UnitInternal.Value)).ThrowsExactly<InvalidOperationException>();
+        await Assert.That(() => cancelAllStreamSink.Send(UnitInternal.Value))
+            .ThrowsExactly<InvalidOperationException>();
 
         AsyncItemCancellationSource cancellation = strategy.FirstItem.Cancellation;
 
@@ -1788,7 +1802,8 @@ public sealed class MapAsyncImplTests
         TaskCompletionSource<bool> gate = new();
         List<string> log = [];
 
-        using IListener listener = resultsStreamSink.Listen(v => log.Add("result " + v.ToString(CultureInfo.InvariantCulture)));
+        using IListener listener =
+            resultsStreamSink.Listen(v => log.Add("result " + v.ToString(CultureInfo.InvariantCulture)));
 
         AsyncMapStatus<int> status =
             sourceStreamSink.MapAsyncImpl(

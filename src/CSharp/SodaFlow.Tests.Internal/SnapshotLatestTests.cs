@@ -25,7 +25,11 @@ public sealed class SnapshotLatestTests
         List<int> @out = [];
 
         IListener listener =
-            stream.SnapshotLatestImpl(firstBehavior: firstBehavior, secondBehavior: secondBehavior, f: static (a, v1, v2) => a + v1 + v2).Listen(@out.Add);
+            stream.SnapshotLatestImpl(
+                    firstBehavior: firstBehavior,
+                    secondBehavior: secondBehavior,
+                    f: static (a, v1, v2) => a + v1 + v2)
+                .Listen(@out.Add);
 
         secondBehavior.Reads = 0;
 

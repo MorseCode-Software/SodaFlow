@@ -179,7 +179,8 @@ public sealed class BindableActionTests
         StreamSink<int> streamSink = Stream.CreateSink<int>();
         List<int> fired = [];
 
-        using IBindableAction<int> a = streamSink.ToBindableActionImpl(isEnabledCell: enabledCellSink, scheduler: scheduler);
+        using IBindableAction<int> a =
+            streamSink.ToBindableActionImpl(isEnabledCell: enabledCellSink, scheduler: scheduler);
 
         using (a.FiringsStream.Listen(fired.Add))
         {

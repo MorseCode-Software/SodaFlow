@@ -131,7 +131,10 @@ public sealed class ForwardReferenceTests
                 ForwardReference<Looped>.WithoutCaptures(reference =>
                 {
                     Stream<int> fromLoopStream = reference.Map(static l => l.Output).SwitchS();
-                    Cell<int> totalCell = fromLoopStream.OrElse(streamSink).Accum(initialState: 0, f: static (x, sum) => sum + x);
+
+                    Cell<int> totalCell =
+                        fromLoopStream.OrElse(streamSink).Accum(initialState: 0, f: static (x, sum) => sum + x);
+
                     Stream<int> outputStream = totalCell.Map(Stream<int> (_) => streamSink).SwitchS();
                     return new Looped(outputStream: outputStream.Filter(static x => x < 0), totalCell: totalCell);
                 }));

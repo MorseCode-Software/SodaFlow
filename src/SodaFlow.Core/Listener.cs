@@ -60,7 +60,9 @@ internal static class ListenerInternal
     // A listener that a caller wrote has no weak view of its own. Its view holds it, and calls it.
     // Only a composite listener can hold such a listener.
     private static IListenerWithWeakReference GetListenerWithWeakReference(IListener listener) =>
-        listener is IListenerInternal listenerLocal ? listenerLocal.GetListenerWithWeakReference() : new ExternalListenerView(listener);
+        listener is IListenerInternal listenerLocal
+            ? listenerLocal.GetListenerWithWeakReference()
+            : new ExternalListenerView(listener);
 
     private sealed class EmptyListener : IListenerInternal, IListenerWithWeakReference
     {

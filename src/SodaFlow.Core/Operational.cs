@@ -16,16 +16,22 @@ internal static class OperationalInternal
                 state: behavior);
 
     internal static Stream<T> ValueImpl<T>(Behavior<T> behavior) =>
-        TransactionInternal.Apply(code: static (transaction, _, behavior) => behavior.Value(transaction), state: behavior);
+        TransactionInternal.Apply(
+            code: static (transaction, _, behavior) => behavior.Value(transaction),
+            state: behavior);
 
-    internal static Stream<T> DeferImpl<T>(Stream<T> stream) => SplitImpl<T, T[]>(stream.MapImpl(static a => new[] { a }));
+    internal static Stream<T> DeferImpl<T>(Stream<T> stream) =>
+        SplitImpl<T, T[]>(stream.MapImpl(static a => new[] { a }));
 
     internal static Stream<T> SplitImpl<T, TCollection>(Stream<TCollection> stream)
         where TCollection : IEnumerable<T>
     {
         Stream<T> outStream = new(stream.KeepListenersAlive);
 
-        return stream.LinkAndAttach(outStream: outStream, target: new Node<T>(), action: new SplitAction<T, TCollection>(outStream));
+        return stream.LinkAndAttach(
+            outStream: outStream,
+            target: new Node<T>(),
+            action: new SplitAction<T, TCollection>(outStream));
     }
 
     private sealed class SplitAction<T, TCollection>(in Stream<T> outStream) : StreamAction<TCollection>

@@ -150,7 +150,9 @@ public sealed class CellTests
         CellSink<IReadOnlyList<Test>> cellSink = Cell.CreateSink(list1);
 
         Cell<IReadOnlyList<int>> cell =
-            cellSink.Map(static oo => oo.Select(static o => o.Value).Lift()).Map(static cellLambdaParameter => cellLambdaParameter).SwitchC();
+            cellSink.Map(static oo => oo.Select(static o => o.Value).Lift())
+                .Map(static cellLambdaParameter => cellLambdaParameter)
+                .SwitchC();
 
         List<IReadOnlyList<int>> streamOutput = [];
         IListener listener = cell.Updates().Listen(streamOutput.Add);
@@ -212,7 +214,11 @@ public sealed class CellTests
         List<int> @out = [];
         CellSink<int> cellSink = Cell.CreateSink(0);
         Cell<Cell<int>> firstCell = Cell.Constant(Cell.Constant(1));
-        Cell<Cell<int>> secondCell = firstCell.Map(secondCellLambdaParameter => secondCellLambdaParameter.Lift(cell2: cellSink, f: static (v1, v2) => v1 + v2));
+
+        Cell<Cell<int>> secondCell =
+            firstCell.Map(secondCellLambdaParameter =>
+                secondCellLambdaParameter.Lift(cell2: cellSink, f: static (v1, v2) => v1 + v2));
+
         IListener listener = secondCell.SwitchC().Listen(@out.Add);
         cellSink.Send(2);
         cellSink.Send(4);
@@ -423,7 +429,8 @@ public sealed class CellTests
         CellSink<int> sourceCellSink = Cell.CreateSink(1);
         Cell<int> mappedCell = sourceCellSink.Map(static v => v * 10);
 
-        await Assert.That(UpdatesAskedForInTheFiringTransaction(sourceCellSink: sourceCellSink, derivedBehavior: mappedCell))
+        await Assert.That(
+                UpdatesAskedForInTheFiringTransaction(sourceCellSink: sourceCellSink, derivedBehavior: mappedCell))
             .IsEquivalentTo(expected: [20, 30], ordering: CollectionOrdering.Matching);
     }
 
@@ -434,11 +441,14 @@ public sealed class CellTests
         CellSink<int> otherCellSink = Cell.CreateSink(100);
         Cell<int> liftedCell = sourceCellSink.Lift(cell2: otherCellSink, f: static (x, y) => x + y);
 
-        await Assert.That(UpdatesAskedForInTheFiringTransaction(sourceCellSink: sourceCellSink, derivedBehavior: liftedCell))
+        await Assert.That(
+                UpdatesAskedForInTheFiringTransaction(sourceCellSink: sourceCellSink, derivedBehavior: liftedCell))
             .IsEquivalentTo(expected: [102, 103], ordering: CollectionOrdering.Matching);
     }
 
-    private static List<int> UpdatesAskedForInTheFiringTransaction(CellSink<int> sourceCellSink, Behavior<int> derivedBehavior)
+    private static List<int> UpdatesAskedForInTheFiringTransaction(
+        CellSink<int> sourceCellSink,
+        Behavior<int> derivedBehavior)
     {
         List<int> @out = [];
         IListener? lateListener = null;

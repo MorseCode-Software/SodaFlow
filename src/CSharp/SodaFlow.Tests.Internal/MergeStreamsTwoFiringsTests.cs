@@ -22,7 +22,10 @@ public sealed class MergeStreamsTwoFiringsTests
     {
         Stream<string> firstStream = new();
         Stream<string> secondStream = new();
-        CellSink<IReadOnlyList<Stream<string>>> itemsCellSink = Cell.CreateSink<IReadOnlyList<Stream<string>>>([secondStream, firstStream]);
+
+        CellSink<IReadOnlyList<Stream<string>>> itemsCellSink =
+            Cell.CreateSink<IReadOnlyList<Stream<string>>>([secondStream, firstStream]);
+
         List<string> merged = [];
         List<string> idiom = [];
         using IListener mergeListener = itemsCellSink.OrElseStreams(static stream => stream).Listen(merged.Add);
@@ -41,7 +44,10 @@ public sealed class MergeStreamsTwoFiringsTests
     {
         Stream<string> firstStream = new();
         Stream<string> secondStream = new();
-        CellSink<IReadOnlyList<Stream<string>>> itemsCellSink = Cell.CreateSink<IReadOnlyList<Stream<string>>>([secondStream, firstStream]);
+
+        CellSink<IReadOnlyList<Stream<string>>> itemsCellSink =
+            Cell.CreateSink<IReadOnlyList<Stream<string>>>([secondStream, firstStream]);
+
         List<string> merged = [];
         List<string> idiom = [];
 

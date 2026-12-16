@@ -189,7 +189,10 @@ public sealed class AsyncConcurrencyStrategyTests
         StreamSink<string> sourceStreamSink = Stream.CreateSink<string>();
         StreamSink<string> resultsStreamSink = Stream.CreateSink<string>();
         StreamSink<Exception> errorsStreamSink = Stream.CreateSink<Exception>();
-        StreamSink<IReadOnlyCollection<string>> cancelMatchingStreamSink = Stream.CreateSink<IReadOnlyCollection<string>>();
+
+        StreamSink<IReadOnlyCollection<string>> cancelMatchingStreamSink =
+            Stream.CreateSink<IReadOnlyCollection<string>>();
+
         ControlledOperation<string, string> op = new();
         List<string> received = [];
         IListener listener = resultsStreamSink.Listen(received.Add);
@@ -238,7 +241,10 @@ public sealed class AsyncConcurrencyStrategyTests
         StreamSink<string> sourceStreamSink = Stream.CreateSink<string>();
         StreamSink<string> resultsStreamSink = Stream.CreateSink<string>();
         StreamSink<Exception> errorsStreamSink = Stream.CreateSink<Exception>();
-        StreamSink<IReadOnlyCollection<string>> cancelMatchingStreamSink = Stream.CreateSink<IReadOnlyCollection<string>>();
+
+        StreamSink<IReadOnlyCollection<string>> cancelMatchingStreamSink =
+            Stream.CreateSink<IReadOnlyCollection<string>>();
+
         ControlledOperation<string, string> op = new();
 
         AsyncConcurrencyStrategyBase<string> strategy =
@@ -293,7 +299,10 @@ public sealed class AsyncConcurrencyStrategyTests
         StreamSink<string> sourceStreamSink = Stream.CreateSink<string>();
         StreamSink<string> resultsStreamSink = Stream.CreateSink<string>();
         StreamSink<Exception> errorsStreamSink = Stream.CreateSink<Exception>();
-        StreamSink<IReadOnlyCollection<string>> cancelMatchingStreamSink = Stream.CreateSink<IReadOnlyCollection<string>>();
+
+        StreamSink<IReadOnlyCollection<string>> cancelMatchingStreamSink =
+            Stream.CreateSink<IReadOnlyCollection<string>>();
+
         ControlledOperation<string, string> op = new();
         List<string> received = [];
         using IListener listener = resultsStreamSink.Listen(received.Add);
@@ -909,7 +918,8 @@ public sealed class AsyncConcurrencyStrategyTests
         Task<string> b = status.Execute("b");
 
         IListener throwerListener =
-            sourceStreamSink.Listen(static _ => throw new InvalidOperationException("The test fails this transaction."));
+            sourceStreamSink.Listen(static _ =>
+                throw new InvalidOperationException("The test fails this transaction."));
 
         // The admission of c cancels b, in a transaction that fails.
         await Assert.That(() => sourceStreamSink.Send("c")).ThrowsExactly<InvalidOperationException>();
@@ -1160,7 +1170,8 @@ public sealed class AsyncConcurrencyStrategyTests
         ControlledOperation<string, string> op = new();
         CountingStrategy strategy = new();
 
-        Stream<string> inputStream = triggerStreamSink.OrElse(resultsStreamSink.Filter(static r => r.Length < 2).Map(static r => r + "x"));
+        Stream<string> inputStream =
+            triggerStreamSink.OrElse(resultsStreamSink.Filter(static r => r.Length < 2).Map(static r => r + "x"));
 
         AsyncMapStatus<string> status =
             inputStream.MapAsync(
@@ -1200,7 +1211,8 @@ public sealed class AsyncConcurrencyStrategyTests
 
         using IListener errorsListener = errorsStreamSink.Listen(failures.Add);
 
-        Stream<string> inputStream = triggerStreamSink.OrElse(resultsStreamSink.Filter(static r => r.Length < 2).Map(static r => r + "x"));
+        Stream<string> inputStream =
+            triggerStreamSink.OrElse(resultsStreamSink.Filter(static r => r.Length < 2).Map(static r => r + "x"));
 
         AsyncMapStatus<string> status =
             inputStream.MapAsync(

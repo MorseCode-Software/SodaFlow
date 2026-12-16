@@ -64,7 +64,11 @@ internal static class StreamExtensionMethodsInternal
             case 1:
                 return inputs[0];
             case 2:
-                return MergeTwo<T>.Create(transaction: transaction, firstStream: inputs[0], secondStream: inputs[1], f: f);
+                return MergeTwo<T>.Create(
+                    transaction: transaction,
+                    firstStream: inputs[0],
+                    secondStream: inputs[1],
+                    f: f);
         }
 
         IKeepListenersAlive[] roots = new IKeepListenersAlive[inputs.Length];
@@ -128,9 +132,12 @@ internal static class StreamExtensionMethodsInternal
     /// </remarks>
     internal static Stream<TResult> ChooseInternal<T, TResult>(this Stream<T> stream, Func<T, MaybeInternal<TResult>> f)
     {
-        Stream<TResult> outStream = new(keepListenersAlive: stream.KeepListenersAlive, node: new DemandStreamNode<TResult>());
+        Stream<TResult> outStream =
+            new(keepListenersAlive: stream.KeepListenersAlive, node: new DemandStreamNode<TResult>());
 
-        return stream.LinkAndAttach(outStream: outStream, action: new ChooseInternalAction<T, TResult>(outStream: outStream, f: f));
+        return stream.LinkAndAttach(
+            outStream: outStream,
+            action: new ChooseInternalAction<T, TResult>(outStream: outStream, f: f));
     }
 
     // The output of the list merge, its slots, and the gate. Before, the slots, the fold, and the
@@ -207,7 +214,9 @@ internal static class StreamExtensionMethodsInternal
         }
     }
 
-    private sealed class ChooseInternalAction<T, TResult>(in Stream<TResult> outStream, in Func<T, MaybeInternal<TResult>> f)
+    private sealed class ChooseInternalAction<T, TResult>(
+        in Stream<TResult> outStream,
+        in Func<T, MaybeInternal<TResult>> f)
         : StreamAction<T>
     {
         private readonly Func<T, MaybeInternal<TResult>> f = f;
@@ -305,9 +314,12 @@ internal static class StreamExtensionMethodsInternal
                         // The value of each firing, for the alarm to read. This holds MaybeInternal and not
                         // the optional type of a caller. The alarm comes after a firing, thus the first value of
                         // this cell never reaches the result.
-                        Cell<MaybeInternal<T>> latestCell = stream.MapImpl(MaybeInternal.Some).HoldImpl(MaybeInternal<T>.None);
+                        Cell<MaybeInternal<T>> latestCell =
+                            stream.MapImpl(MaybeInternal.Some).HoldImpl(MaybeInternal<T>.None);
 
-                        Stream<TDeadline> armedStream = stream.SnapshotImpl(behavior: timeBehavior, f: (_, now) => arm(now));
+                        Stream<TDeadline> armedStream =
+                            stream.SnapshotImpl(behavior: timeBehavior, f: (_, now) => arm(now));
+
                         Stream<TDeadline> clearedStream = alarmStream.MapToImpl(disarmed);
 
                         return (

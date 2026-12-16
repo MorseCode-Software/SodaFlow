@@ -551,7 +551,13 @@ public static class CellExtensionMethods
         ThrowHelper.ThrowIfNull(argument: cell6, paramName: nameof(cell6));
         ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
 
-        return cell.LiftImpl(secondCell: cell2, thirdCell: cell3, fourthCell: cell4, fifthCell: cell5, sixthCell: cell6, f: f);
+        return cell.LiftImpl(
+            secondCell: cell2,
+            thirdCell: cell3,
+            fourthCell: cell4,
+            fifthCell: cell5,
+            sixthCell: cell6,
+            f: f);
     }
 
     /// <summary>
@@ -612,7 +618,14 @@ public static class CellExtensionMethods
         ThrowHelper.ThrowIfNull(argument: cell7, paramName: nameof(cell7));
         ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
 
-        return cell.LiftImpl(secondCell: cell2, thirdCell: cell3, fourthCell: cell4, fifthCell: cell5, sixthCell: cell6, seventhCell: cell7, f: f);
+        return cell.LiftImpl(
+            secondCell: cell2,
+            thirdCell: cell3,
+            fourthCell: cell4,
+            fifthCell: cell5,
+            sixthCell: cell6,
+            seventhCell: cell7,
+            f: f);
     }
 
     /// <summary>
@@ -678,7 +691,15 @@ public static class CellExtensionMethods
         ThrowHelper.ThrowIfNull(argument: cell8, paramName: nameof(cell8));
         ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
 
-        return cell.LiftImpl(secondCell: cell2, thirdCell: cell3, fourthCell: cell4, fifthCell: cell5, sixthCell: cell6, seventhCell: cell7, eighthCell: cell8, f: f);
+        return cell.LiftImpl(
+            secondCell: cell2,
+            thirdCell: cell3,
+            fourthCell: cell4,
+            fifthCell: cell5,
+            sixthCell: cell6,
+            seventhCell: cell7,
+            eighthCell: cell8,
+            f: f);
     }
 
     /// <summary>

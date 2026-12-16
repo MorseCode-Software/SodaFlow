@@ -114,7 +114,11 @@ internal sealed class MergedItemStreams<TList, TItem, TEvent, TOut>
         Stream<TOut> outStream = new(keepListenersAlive: keepListenersAlive, node: new DemandStreamNode<TOut>());
 
         MergedItemStreams<TList, TItem, TEvent, TOut> merge =
-            new(gate: gate(outStream), itemsCell: itemsCell, selector: selector, keepListenersAlive: keepListenersAlive);
+            new(
+                gate: gate(outStream),
+                itemsCell: itemsCell,
+                selector: selector,
+                keepListenersAlive: keepListenersAlive);
 
         transaction.Prioritized(new FirstSelection(merge));
 

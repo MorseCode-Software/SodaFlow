@@ -333,7 +333,12 @@ public static class BehaviorExtensionMethods
         ThrowHelper.ThrowIfNull(argument: behavior5, paramName: nameof(behavior5));
         ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
 
-        return behavior.LiftImpl(secondBehavior: behavior2, thirdBehavior: behavior3, fourthBehavior: behavior4, fifthBehavior: behavior5, f: f);
+        return behavior.LiftImpl(
+            secondBehavior: behavior2,
+            thirdBehavior: behavior3,
+            fourthBehavior: behavior4,
+            fifthBehavior: behavior5,
+            f: f);
     }
 
     /// <summary>
@@ -387,7 +392,13 @@ public static class BehaviorExtensionMethods
         ThrowHelper.ThrowIfNull(argument: behavior6, paramName: nameof(behavior6));
         ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
 
-        return behavior.LiftImpl(secondBehavior: behavior2, thirdBehavior: behavior3, fourthBehavior: behavior4, fifthBehavior: behavior5, sixthBehavior: behavior6, f: f);
+        return behavior.LiftImpl(
+            secondBehavior: behavior2,
+            thirdBehavior: behavior3,
+            fourthBehavior: behavior4,
+            fifthBehavior: behavior5,
+            sixthBehavior: behavior6,
+            f: f);
     }
 
     /// <summary>

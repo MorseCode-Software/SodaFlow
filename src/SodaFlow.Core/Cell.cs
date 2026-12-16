@@ -119,7 +119,11 @@ public class Cell<T> : Behavior<T>, ICell<T>
         Func<T, T2, TResult> f) =>
         TransactionInternal.Apply(
             code: static (transaction, _, state) =>
-                LiftOutput<T, T2, TResult>.Create(transaction: transaction, firstBehavior: state.Self, secondBehavior: state.B2, f: state.F)
+                LiftOutput<T, T2, TResult>.Create(
+                        transaction: transaction,
+                        firstBehavior: state.Self,
+                        secondBehavior: state.B2,
+                        f: state.F)
                     .HoldCell(transaction),
             state: (Self: this, B2: secondCell, F: f));
 
@@ -181,7 +185,8 @@ public class Cell<T> : Behavior<T>, ICell<T>
             code: static (transaction, _, state) =>
                 LiftOutput<T, T2, T3, T4, T5, T6, T7, TResult>.Create(transaction: transaction, firstBehavior: state.Self, secondBehavior: state.B2, thirdBehavior: state.B3, fourthBehavior: state.B4, fifthBehavior: state.B5, sixthBehavior: state.B6, seventhBehavior: state.B7, f: state.F)
                     .HoldCell(transaction),
-            state: (Self: this, B2: secondCell, B3: thirdCell, B4: fourthCell, B5: fifthCell, B6: sixthCell, B7: seventhCell, F: f));
+            state: (Self: this, B2: secondCell, B3: thirdCell, B4: fourthCell, B5: fifthCell, B6: sixthCell,
+                B7: seventhCell, F: f));
 
     internal Cell<TResult> LiftImpl<T2, T3, T4, T5, T6, T7, T8, TResult>(
         Cell<T2> secondCell,
@@ -196,7 +201,8 @@ public class Cell<T> : Behavior<T>, ICell<T>
             code: static (transaction, _, state) =>
                 LiftOutput<T, T2, T3, T4, T5, T6, T7, T8, TResult>.Create(transaction: transaction, firstBehavior: state.Self, secondBehavior: state.B2, thirdBehavior: state.B3, fourthBehavior: state.B4, fifthBehavior: state.B5, sixthBehavior: state.B6, seventhBehavior: state.B7, eighthBehavior: state.B8, f: state.F)
                     .HoldCell(transaction),
-            state: (Self: this, B2: secondCell, B3: thirdCell, B4: fourthCell, B5: fifthCell, B6: sixthCell, B7: seventhCell, B8: eighthCell, F: f));
+            state: (Self: this, B2: secondCell, B3: thirdCell, B4: fourthCell, B5: fifthCell, B6: sixthCell,
+                B7: seventhCell, B8: eighthCell, F: f));
 
     internal Cell<TResult> ApplyImpl<TResult>(Cell<Func<T, TResult>> functionCell) =>
         functionCell.LiftImpl(secondCell: this, f: static (function, value) => function(value));

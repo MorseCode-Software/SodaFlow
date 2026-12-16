@@ -76,7 +76,9 @@ public sealed class LazySampleTests
         await Assert.That(() =>
                 Transaction.RunVoid(() =>
                 {
-                    totalCell = additionsStreamSink.AccumLazy(initialState: cellSink.SampleLazy(), f: static (a, s) => s + a);
+                    totalCell =
+                        additionsStreamSink.AccumLazy(initialState: cellSink.SampleLazy(), f: static (a, s) => s + a);
+
                     cellSink.Send(5);
                     FailInTheSamplePhase();
                 }))

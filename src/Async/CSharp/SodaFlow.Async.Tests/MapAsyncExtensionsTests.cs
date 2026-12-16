@@ -266,7 +266,10 @@ public sealed class MapAsyncExtensionsTests
         StreamSink<string> sourceStreamSink = Stream.CreateSink<string>();
         StreamSink<string> resultsStreamSink = Stream.CreateSink<string>();
         StreamSink<Exception> errorsStreamSink = Stream.CreateSink<Exception>();
-        StreamSink<IReadOnlyCollection<string>> cancelMatchingStreamSink = Stream.CreateSink<IReadOnlyCollection<string>>();
+
+        StreamSink<IReadOnlyCollection<string>> cancelMatchingStreamSink =
+            Stream.CreateSink<IReadOnlyCollection<string>>();
+
         ControlledOperation<string, string> op = new();
         List<string> received = [];
         IListener listener = resultsStreamSink.Listen(received.Add);
@@ -303,7 +306,10 @@ public sealed class MapAsyncExtensionsTests
         StreamSink<string> sourceStreamSink = Stream.CreateSink<string>();
         StreamSink<string> resultsStreamSink = Stream.CreateSink<string>();
         StreamSink<Exception> errorsStreamSink = Stream.CreateSink<Exception>();
-        StreamSink<IReadOnlyCollection<string>> cancelMatchingStreamSink = Stream.CreateSink<IReadOnlyCollection<string>>();
+
+        StreamSink<IReadOnlyCollection<string>> cancelMatchingStreamSink =
+            Stream.CreateSink<IReadOnlyCollection<string>>();
+
         ControlledOperation<string, string> op = new();
         List<string> received = [];
         IListener listener = resultsStreamSink.Listen(received.Add);
@@ -343,7 +349,10 @@ public sealed class MapAsyncExtensionsTests
         StreamSink<string> sourceStreamSink = Stream.CreateSink<string>();
         StreamSink<string> resultsStreamSink = Stream.CreateSink<string>();
         StreamSink<Exception> errorsStreamSink = Stream.CreateSink<Exception>();
-        StreamSink<IReadOnlyCollection<string>> cancelMatchingStreamSink = Stream.CreateSink<IReadOnlyCollection<string>>();
+
+        StreamSink<IReadOnlyCollection<string>> cancelMatchingStreamSink =
+            Stream.CreateSink<IReadOnlyCollection<string>>();
+
         ControlledOperation<string, string> op = new();
         List<string> received = [];
         IListener listener = resultsStreamSink.Listen(received.Add);
@@ -419,7 +428,10 @@ public sealed class MapAsyncExtensionsTests
         StreamSink<string> sourceStreamSink = Stream.CreateSink<string>();
         StreamSink<string> resultsStreamSink = Stream.CreateSink<string>();
         StreamSink<Exception> errorsStreamSink = Stream.CreateSink<Exception>();
-        StreamSink<IReadOnlyCollection<string>> cancelMatchingStreamSink = Stream.CreateSink<IReadOnlyCollection<string>>();
+
+        StreamSink<IReadOnlyCollection<string>> cancelMatchingStreamSink =
+            Stream.CreateSink<IReadOnlyCollection<string>>();
+
         ControlledOperation<string, string> op = new();
 
         AsyncMapStatus<string> status =
@@ -506,7 +518,10 @@ public sealed class MapAsyncExtensionsTests
         StreamSink<string> sourceStreamSink = Stream.CreateSink<string>();
         StreamSink<string> resultsStreamSink = Stream.CreateSink<string>();
         StreamSink<Exception> errorsStreamSink = Stream.CreateSink<Exception>();
-        StreamSink<IReadOnlyCollection<string>> cancelMatchingStreamSink = Stream.CreateSink<IReadOnlyCollection<string>>();
+
+        StreamSink<IReadOnlyCollection<string>> cancelMatchingStreamSink =
+            Stream.CreateSink<IReadOnlyCollection<string>>();
+
         ControlledOperation<string, string> op = new();
         List<string> received = [];
         IListener listener = resultsStreamSink.Listen(received.Add);
@@ -590,7 +605,10 @@ public sealed class MapAsyncExtensionsTests
         StreamSink<string> sourceStreamSink = Stream.CreateSink<string>();
         StreamSink<string> resultsStreamSink = Stream.CreateSink<string>();
         StreamSink<Exception> errorsStreamSink = Stream.CreateSink<Exception>();
-        StreamSink<IReadOnlyCollection<string>> cancelMatchingStreamSink = Stream.CreateSink<IReadOnlyCollection<string>>();
+
+        StreamSink<IReadOnlyCollection<string>> cancelMatchingStreamSink =
+            Stream.CreateSink<IReadOnlyCollection<string>>();
+
         ControlledOperation<string, string> op = new();
         List<string> received = [];
         IListener listener = resultsStreamSink.Listen(received.Add);
@@ -830,7 +848,10 @@ public sealed class MapAsyncExtensionsTests
         StreamSink<string> sourceStreamSink = Stream.CreateSink<string>();
         StreamSink<string> resultsStreamSink = Stream.CreateSink<string>();
         StreamSink<Exception> errorsStreamSink = Stream.CreateSink<Exception>();
-        StreamSink<IReadOnlyCollection<string>> cancelMatchingStreamSink = Stream.CreateSink<IReadOnlyCollection<string>>();
+
+        StreamSink<IReadOnlyCollection<string>> cancelMatchingStreamSink =
+            Stream.CreateSink<IReadOnlyCollection<string>>();
+
         ControlledOperation<string, string> op = new();
 
         AsyncMapStatus<string> status =
@@ -884,7 +905,10 @@ public sealed class MapAsyncExtensionsTests
         StreamSink<string> sourceStreamSink = Stream.CreateSink<string>();
         StreamSink<string> resultsStreamSink = Stream.CreateSink<string>();
         StreamSink<Exception> errorsStreamSink = Stream.CreateSink<Exception>();
-        StreamSink<IReadOnlyCollection<string>> cancelMatchingStreamSink = Stream.CreateSink<IReadOnlyCollection<string>>();
+
+        StreamSink<IReadOnlyCollection<string>> cancelMatchingStreamSink =
+            Stream.CreateSink<IReadOnlyCollection<string>>();
+
         ControlledOperation<string, string> op = new();
 
         AsyncMapStatus<string> status =
@@ -923,7 +947,10 @@ public sealed class MapAsyncExtensionsTests
         StreamSink<string> sourceStreamSink = Stream.CreateSink<string>();
         StreamSink<string> resultsStreamSink = Stream.CreateSink<string>();
         StreamSink<Exception> errorsStreamSink = Stream.CreateSink<Exception>();
-        StreamSink<IReadOnlyCollection<string>> cancelMatchingStreamSink = Stream.CreateSink<IReadOnlyCollection<string>>();
+
+        StreamSink<IReadOnlyCollection<string>> cancelMatchingStreamSink =
+            Stream.CreateSink<IReadOnlyCollection<string>>();
+
         ControlledOperation<string, string> op = new();
         QueueFromTrackedStrategy strategy = new();
 
@@ -965,7 +992,10 @@ public sealed class MapAsyncExtensionsTests
         StreamSink<string> sourceStreamSink = Stream.CreateSink<string>();
         StreamSink<string> resultsStreamSink = Stream.CreateSink<string>();
         StreamSink<Exception> errorsStreamSink = Stream.CreateSink<Exception>();
-        StreamSink<IReadOnlyCollection<string>> cancelMatchingStreamSink = Stream.CreateSink<IReadOnlyCollection<string>>();
+
+        StreamSink<IReadOnlyCollection<string>> cancelMatchingStreamSink =
+            Stream.CreateSink<IReadOnlyCollection<string>>();
+
         ControlledOperation<string, string> op = new();
         QueueFromTrackedStrategy strategy = new();
 
@@ -1160,7 +1190,9 @@ public sealed class MapAsyncExtensionsTests
 
         sourceStreamSink.Send("c");
 
-        await Assert.That(Transaction.Run(trackedCell.Sample).Count).IsEqualTo(0).Because("the pipeline stays disposed");
+        await Assert.That(Transaction.Run(trackedCell.Sample).Count)
+            .IsEqualTo(0)
+            .Because("the pipeline stays disposed");
     }
 
     // A disposal in a transaction that a listener fails. The first listener throws before the
@@ -1195,7 +1227,8 @@ public sealed class MapAsyncExtensionsTests
         // A listener on the sink gets its firing when the transaction sends, which is before each
         // listener below a node. Two maps put a listener after the listener of the trigger, which
         // is one node below its sink.
-        Stream<int> throwsHereStream = throwAfterTheTrigger ? otherStreamSink.Map(static v => v).Map(static v => v) : otherStreamSink;
+        Stream<int> throwsHereStream =
+            throwAfterTheTrigger ? otherStreamSink.Map(static v => v).Map(static v => v) : otherStreamSink;
 
         using IListener throwsListener =
             throwsHereStream.Listen(_ =>
@@ -1339,7 +1372,9 @@ public sealed class MapAsyncExtensionsTests
 
         sourceStreamSink.Send("c");
 
-        await Assert.That(Transaction.Run(trackedCell.Sample).Count).IsEqualTo(0).Because("the pipeline stays disposed");
+        await Assert.That(Transaction.Run(trackedCell.Sample).Count)
+            .IsEqualTo(0)
+            .Because("the pipeline stays disposed");
 
         listener.Dispose();
     }
@@ -3237,7 +3272,8 @@ public sealed class MapAsyncExtensionsTests
         // The input depends on the result. Thus Flush publishes, the input fires, and Admit
         // runs in the transaction that Flush opened. The two read the queue, and the two must
         // see that the item which ends here does not count as an item that runs.
-        Stream<string> inputStream = triggerStreamSink.OrElse(resultsStreamSink.Filter(static r => r.Length < 2).Map(static r => r + "x"));
+        Stream<string> inputStream =
+            triggerStreamSink.OrElse(resultsStreamSink.Filter(static r => r.Length < 2).Map(static r => r + "x"));
 
         AsyncMapStatus<string> status =
             inputStream.MapAsync(

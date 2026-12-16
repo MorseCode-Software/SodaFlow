@@ -507,7 +507,10 @@ public sealed class TransactionTests
     public async Task APostedActionWhoseTransactionFailsRunsNoneOfItsPosts()
     {
         StreamSink<int> streamSink = Stream.CreateSink<int>();
-        using IListener throwerListener = streamSink.Listen(static _ => throw new InvalidOperationException("listener"));
+
+        using IListener
+            throwerListener = streamSink.Listen(static _ => throw new InvalidOperationException("listener"));
+
         bool ran = false;
 
         await Assert.That(() =>
@@ -679,10 +682,13 @@ public sealed class TransactionTests
             Operational.Split<string, List<string>>(sourceStreamSink.Map(static _ => new List<string> { "a0", "a1" }));
 
         Stream<string> threeStream =
-            Operational.Split<string, List<string>>(sourceStreamSink.Map(static _ => new List<string> { "b0", "b1", "b2" }));
+            Operational.Split<string, List<string>>(
+                sourceStreamSink.Map(static _ => new List<string> { "b0", "b1", "b2" }));
 
         List<string> seen = [];
-        using IListener listener = twoStream.Merge(stream2: threeStream, f: static (a, b) => a + "+" + b).Listen(seen.Add);
+
+        using IListener listener =
+            twoStream.Merge(stream2: threeStream, f: static (a, b) => a + "+" + b).Listen(seen.Add);
 
         sourceStreamSink.Send(1);
 
@@ -702,14 +708,18 @@ public sealed class TransactionTests
 
         Stream<string> shorterStream =
             Operational.Split<string, List<string>>(
-                sourceStreamSink.Map(static _ => Enumerable.Range(start: 0, count: fewer).Select(static i => "a" + i).ToList()));
+                sourceStreamSink.Map(static _ =>
+                    Enumerable.Range(start: 0, count: fewer).Select(static i => "a" + i).ToList()));
 
         Stream<string> longerStream =
             Operational.Split<string, List<string>>(
-                sourceStreamSink.Map(static _ => Enumerable.Range(start: 0, count: more).Select(static i => "b" + i).ToList()));
+                sourceStreamSink.Map(static _ =>
+                    Enumerable.Range(start: 0, count: more).Select(static i => "b" + i).ToList()));
 
         List<string> seen = [];
-        using IListener listener = shorterStream.Merge(stream2: longerStream, f: static (a, b) => a + "+" + b).Listen(seen.Add);
+
+        using IListener listener =
+            shorterStream.Merge(stream2: longerStream, f: static (a, b) => a + "+" + b).Listen(seen.Add);
 
         sourceStreamSink.Send(1);
 

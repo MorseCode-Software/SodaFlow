@@ -2799,7 +2799,8 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
     // Dispose always sends this in a transaction. It uses the Snapshot(tracked) and Cancel()
     // pattern of a cancelAll stream from the caller. Attach always connects it, and a cancelAll
     // stream from the caller does not change that.
-    private readonly StreamSink<UnitInternal> disposeCancelTriggerStreamSink = StreamInternal.CreateSinkImpl<UnitInternal>();
+    private readonly StreamSink<UnitInternal> disposeCancelTriggerStreamSink =
+        StreamInternal.CreateSinkImpl<UnitInternal>();
 
     private readonly StreamSink<Exception> errorsStreamSink;
 
@@ -2807,7 +2808,8 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
     // through a switch on the cell of this sink. Thus, after the disposal, the core removes the link
     // from the source to this pipeline, and a send of the source does no work here. See Attach and
     // SendTheDisposal.
-    private readonly StreamSink<Stream<TInput>> sourceSwitchStreamSink = StreamInternal.CreateSinkImpl<Stream<TInput>>();
+    private readonly StreamSink<Stream<TInput>>
+        sourceSwitchStreamSink = StreamInternal.CreateSinkImpl<Stream<TInput>>();
 
     // Gets each exception that has no caller and that the errors cannot receive. Report is the one
     // caller. See the handleException parameter of MapAsyncImpl.
@@ -3143,7 +3145,8 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
                             // The queue that the strategy reads holds each item that this pipeline
                             // tracks now. That is the value after each edit of this transaction. It
                             // does not hold `incoming`, because the edit below is what adds that one.
-                            Entry[] tracked = this.CurrentQueue(transaction: transaction, trackedBehavior: trackedCellLoop);
+                            Entry[] tracked =
+                                this.CurrentQueue(transaction: transaction, trackedBehavior: trackedCellLoop);
 
                             IReadOnlyList<AsyncToStart<TStrategyInput>> toStart =
                                 this.stateManager.Admit(

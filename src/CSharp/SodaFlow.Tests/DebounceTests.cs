@@ -28,7 +28,9 @@ public sealed class DebounceTests
         ManualClock clock = this.clock;
         StreamSink<string> keysStreamSink = Stream.CreateSink<string>();
         List<string> seen = [];
-        IListener listener = Transaction.Run(() => Debounced(keysStream: keysStreamSink, clock: clock).Listen(seen.Add));
+
+        IListener listener =
+            Transaction.Run(() => Debounced(keysStream: keysStreamSink, clock: clock).Listen(seen.Add));
 
         keysStreamSink.Send("a");
         clock.AdvanceTo(3);
@@ -54,7 +56,9 @@ public sealed class DebounceTests
         ManualClock clock = this.clock;
         StreamSink<string> keysStreamSink = Stream.CreateSink<string>();
         List<string> seen = [];
-        IListener listener = Transaction.Run(() => Debounced(keysStream: keysStreamSink, clock: clock).Listen(seen.Add));
+
+        IListener listener =
+            Transaction.Run(() => Debounced(keysStream: keysStreamSink, clock: clock).Listen(seen.Add));
 
         keysStreamSink.Send("a");
         clock.AdvanceTo(10);
@@ -78,7 +82,9 @@ public sealed class DebounceTests
         ManualClock clock = this.clock;
         StreamSink<string> keysStreamSink = Stream.CreateSink<string>();
         List<string> seen = [];
-        IListener listener = Transaction.Run(() => Debounced(keysStream: keysStreamSink, clock: clock).Listen(seen.Add));
+
+        IListener listener =
+            Transaction.Run(() => Debounced(keysStream: keysStreamSink, clock: clock).Listen(seen.Add));
 
         keysStreamSink.Send("a");
         clock.AdvanceTo(10);
@@ -99,7 +105,9 @@ public sealed class DebounceTests
         ManualClock clock = this.clock;
         StreamSink<string> keysStreamSink = Stream.CreateSink<string>();
         List<string> seen = [];
-        IListener listener = Transaction.Run(() => Debounced(keysStream: keysStreamSink, clock: clock).Listen(seen.Add));
+
+        IListener listener =
+            Transaction.Run(() => Debounced(keysStream: keysStreamSink, clock: clock).Listen(seen.Add));
 
         keysStreamSink.Send("a");
 

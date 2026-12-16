@@ -359,7 +359,9 @@ public sealed class TimerTests
         List<int> times = [];
         IListener listener = timers.At(deadlineCellSink).Listen(alarms.Add);
         IListener timeListener = Operational.Updates(timers.Time).Listen(times.Add);
-        IListener throwerListener = ThrowAfterAt(deadlineCell: deadlineCellSink, refused: 15, beforeThrow: clock.FireHeldBackTimer);
+
+        IListener throwerListener =
+            ThrowAfterAt(deadlineCell: deadlineCellSink, refused: 15, beforeThrow: clock.FireHeldBackTimer);
 
         await Assert.That(() => deadlineCellSink.Send(Maybe.Some(15))).ThrowsExactly<InvalidOperationException>();
 
@@ -782,7 +784,8 @@ public sealed class TimerTests
         {
         });
 
-        await Assert.That(() => deadlineCellSink.Send(Maybe.Some(double.NaN))).ThrowsExactly<ArgumentOutOfRangeException>();
+        await Assert.That(() => deadlineCellSink.Send(Maybe.Some(double.NaN)))
+            .ThrowsExactly<ArgumentOutOfRangeException>();
 
         otherStreamSink.Send(1);
 

@@ -76,7 +76,9 @@ public sealed class ListenOnTests
         StreamSink<int> targetStreamSink = Stream.CreateSink<int>();
         List<int> seen = [];
         using IListener targetListener = targetStreamSink.Listen(seen.Add);
-        using IListener sourceListener = sourceStreamSink.ListenOn(post: queue.Enqueue, handler: v => targetStreamSink.Send(v * 10));
+
+        using IListener sourceListener =
+            sourceStreamSink.ListenOn(post: queue.Enqueue, handler: v => targetStreamSink.Send(v * 10));
 
         sourceStreamSink.Send(1);
         sourceStreamSink.Send(2);

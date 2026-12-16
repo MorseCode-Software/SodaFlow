@@ -158,7 +158,9 @@ public sealed class ListenOnceTests
     // start.
     private static IListener RootedWithOutcome(Stream<int> stream, Action<int> onCommitted, Action<Exception> onFailed)
     {
-        IRootableListener listener = stream.ListenOnceWithOutcomeRootableImpl(onCommitted: onCommitted, onFailed: onFailed);
+        IRootableListener listener =
+            stream.ListenOnceWithOutcomeRootableImpl(onCommitted: onCommitted, onFailed: onFailed);
+
         listener.Root();
         return listener;
     }

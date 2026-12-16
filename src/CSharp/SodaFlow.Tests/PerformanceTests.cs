@@ -26,11 +26,16 @@ public sealed class PerformanceTests
                     TestObject[] l =
                     [
                         .. Enumerable.Range(start: 0, count: 5000)
-                            .Select(_ => new TestObject(stream: loop, firstStream: firstCellStreamSink, secondStream: secondCellStreamSink))
+                            .Select(_ =>
+                                new TestObject(
+                                    stream: loop,
+                                    firstStream: firstCellStreamSink,
+                                    secondStream: secondCellStreamSink))
                     ];
 
                     Stream<bool> allZeroStream =
-                        streamSink.Snapshot(l.Select(static o => o.Cell).Lift()).Map(static o => o.All(static v => v == 0));
+                        streamSink.Snapshot(l.Select(static o => o.Cell).Lift())
+                            .Map(static o => o.All(static v => v == 0));
 
                     return (Stream: allZeroStream, Captures: l);
                 })
@@ -85,7 +90,8 @@ public sealed class PerformanceTests
     [Test]
     public async Task TestRunConstruct2()
     {
-        (var objectsAndIsSelectedCell, Stream<bool> selectAllStream, CellSink<IReadOnlyList<TestObject2>> objectsCellSink) =
+        (var objectsAndIsSelectedCell, Stream<bool> selectAllStream,
+                CellSink<IReadOnlyList<TestObject2>> objectsCellSink) =
             Cell.Loop<bool?>()
                 .WithCaptures(static allSelectedCellLoop =>
                 {
@@ -163,14 +169,17 @@ public sealed class PerformanceTests
             (Cell<int> cell, IListener listener) =
                 Transaction.Run(() =>
                 {
-                    Cell<int> cellLocalCell = stream.Map(static v => v ? 1 : 0).OrElse(firstStream).OrElse(secondStream).Hold(0);
+                    Cell<int> cellLocalCell =
+                        stream.Map(static v => v ? 1 : 0).OrElse(firstStream).OrElse(secondStream).Hold(0);
 
                     // ReSharper disable once UnusedVariable - Keeps Cell in scope.
                     Cell<int> secondCell =
                         firstStream.Snapshot(cell: cellLocalCell, f: static (left, right) => left + right)
                             .Filter(static v => v > 5)
                             .OrElse(
-                                stream.Snapshot(firstStream.Hold(0).Lift(cell2: secondStream.Hold(1), f: static (left, right) => left + right))
+                                stream.Snapshot(
+                                        firstStream.Hold(0)
+                                            .Lift(cell2: secondStream.Hold(1), f: static (left, right) => left + right))
                                     .Map(static v => v + 1))
                             .Hold(3);
 
@@ -179,7 +188,9 @@ public sealed class PerformanceTests
                         firstStream.Snapshot(cell: cellLocalCell, f: static (left, right) => left + right)
                             .Filter(static v => v > 5)
                             .OrElse(
-                                stream.Snapshot(firstStream.Hold(0).Lift(cell2: secondStream.Hold(1), f: static (left, right) => left + right))
+                                stream.Snapshot(
+                                        firstStream.Hold(0)
+                                            .Lift(cell2: secondStream.Hold(1), f: static (left, right) => left + right))
                                     .Map(static v => v + 1))
                             .Hold(3);
 
@@ -188,7 +199,9 @@ public sealed class PerformanceTests
                         firstStream.Snapshot(cell: cellLocalCell, f: static (left, right) => left + right)
                             .Filter(static v => v > 5)
                             .OrElse(
-                                stream.Snapshot(firstStream.Hold(0).Lift(cell2: secondStream.Hold(1), f: static (left, right) => left + right))
+                                stream.Snapshot(
+                                        firstStream.Hold(0)
+                                            .Lift(cell2: secondStream.Hold(1), f: static (left, right) => left + right))
                                     .Map(static v => v + 1))
                             .Hold(3);
 
@@ -197,7 +210,9 @@ public sealed class PerformanceTests
                         firstStream.Snapshot(cell: cellLocalCell, f: static (left, right) => left + right)
                             .Filter(static v => v > 5)
                             .OrElse(
-                                stream.Snapshot(firstStream.Hold(0).Lift(cell2: secondStream.Hold(1), f: static (left, right) => left + right))
+                                stream.Snapshot(
+                                        firstStream.Hold(0)
+                                            .Lift(cell2: secondStream.Hold(1), f: static (left, right) => left + right))
                                     .Map(static v => v + 1))
                             .Hold(3);
 
@@ -206,7 +221,9 @@ public sealed class PerformanceTests
                         firstStream.Snapshot(cell: cellLocalCell, f: static (left, right) => left + right)
                             .Filter(static v => v > 5)
                             .OrElse(
-                                stream.Snapshot(firstStream.Hold(0).Lift(cell2: secondStream.Hold(1), f: static (left, right) => left + right))
+                                stream.Snapshot(
+                                        firstStream.Hold(0)
+                                            .Lift(cell2: secondStream.Hold(1), f: static (left, right) => left + right))
                                     .Map(static v => v + 1))
                             .Hold(3);
 
@@ -215,7 +232,9 @@ public sealed class PerformanceTests
                         firstStream.Snapshot(cell: cellLocalCell, f: static (left, right) => left + right)
                             .Filter(static v => v > 5)
                             .OrElse(
-                                stream.Snapshot(firstStream.Hold(0).Lift(cell2: secondStream.Hold(1), f: static (left, right) => left + right))
+                                stream.Snapshot(
+                                        firstStream.Hold(0)
+                                            .Lift(cell2: secondStream.Hold(1), f: static (left, right) => left + right))
                                     .Map(static v => v + 1))
                             .Hold(3);
 
@@ -224,7 +243,9 @@ public sealed class PerformanceTests
                         firstStream.Snapshot(cell: cellLocalCell, f: static (left, right) => left + right)
                             .Filter(static v => v > 5)
                             .OrElse(
-                                stream.Snapshot(firstStream.Hold(0).Lift(cell2: secondStream.Hold(1), f: static (left, right) => left + right))
+                                stream.Snapshot(
+                                        firstStream.Hold(0)
+                                            .Lift(cell2: secondStream.Hold(1), f: static (left, right) => left + right))
                                     .Map(static v => v + 1))
                             .Hold(3);
 
@@ -233,7 +254,9 @@ public sealed class PerformanceTests
                         firstStream.Snapshot(cell: cellLocalCell, f: static (left, right) => left + right)
                             .Filter(static v => v > 5)
                             .OrElse(
-                                stream.Snapshot(firstStream.Hold(0).Lift(cell2: secondStream.Hold(1), f: static (left, right) => left + right))
+                                stream.Snapshot(
+                                        firstStream.Hold(0)
+                                            .Lift(cell2: secondStream.Hold(1), f: static (left, right) => left + right))
                                     .Map(static v => v + 1))
                             .Hold(3);
 

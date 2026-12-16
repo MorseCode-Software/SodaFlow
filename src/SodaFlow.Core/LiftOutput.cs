@@ -48,7 +48,11 @@ internal abstract class LiftOutput<TResult> : OnceGate, IDerivation<TResult>, ID
         TransactionInternal transaction,
         InputCapture<TInput> capture) =>
         this.Attach(
-            StreamInternal.Capture(inputStream: inputBehavior.Updates(), gate: this, transaction: transaction, capture: capture));
+            StreamInternal.Capture(
+                inputStream: inputBehavior.Updates(),
+                gate: this,
+                transaction: transaction,
+                capture: capture));
 
     /// <summary>
     ///     Keeps the link of one input. The lift of a list links its inputs through
@@ -163,7 +167,9 @@ internal sealed class LiftOutput<T1, T2, TResult>(
     in Behavior<T2> secondBehavior,
     in Func<T1, T2, TResult> f)
     : LiftOutput<TResult>(
-        KeepListenersAliveInternal.Combine(first: firstBehavior.KeepListenersAlive, second: secondBehavior.KeepListenersAlive))
+        KeepListenersAliveInternal.Combine(
+            first: firstBehavior.KeepListenersAlive,
+            second: secondBehavior.KeepListenersAlive))
 {
     private readonly Behavior<T1> firstBehavior = firstBehavior;
     private readonly Behavior<T2> secondBehavior = secondBehavior;
@@ -243,7 +249,8 @@ internal sealed class LiftOutput<T1, T2, T3, TResult>(
         Behavior<T3> thirdBehavior,
         Func<T1, T2, T3, TResult> f)
     {
-        LiftOutput<T1, T2, T3, TResult> lift = new(firstBehavior: firstBehavior, secondBehavior: secondBehavior, thirdBehavior: thirdBehavior, f: f);
+        LiftOutput<T1, T2, T3, TResult> lift =
+            new(firstBehavior: firstBehavior, secondBehavior: secondBehavior, thirdBehavior: thirdBehavior, f: f);
 
         lift.Capture(inputBehavior: firstBehavior, transaction: transaction, capture: lift.p1);
         lift.Capture(inputBehavior: secondBehavior, transaction: transaction, capture: lift.p2);
@@ -275,10 +282,14 @@ internal sealed class LiftOutput<T1, T2, T3, TResult>(
         };
 
     private protected override long SourceVersion =>
-        Math.Max(val1: Math.Max(val1: this.firstBehavior.Version, val2: this.secondBehavior.Version), val2: this.thirdBehavior.Version);
+        Math.Max(
+            val1: Math.Max(val1: this.firstBehavior.Version, val2: this.secondBehavior.Version),
+            val2: this.thirdBehavior.Version);
 
     private protected override bool SourcesHavePending =>
-        this.firstBehavior.HasPendingUpdate || this.secondBehavior.HasPendingUpdate || this.thirdBehavior.HasPendingUpdate;
+        this.firstBehavior.HasPendingUpdate
+        || this.secondBehavior.HasPendingUpdate
+        || this.thirdBehavior.HasPendingUpdate;
 
     private protected override TResult PendingValue() =>
         this.f(
@@ -319,7 +330,13 @@ internal sealed class LiftOutput<T1, T2, T3, T4, TResult>(
         Behavior<T4> fourthBehavior,
         Func<T1, T2, T3, T4, TResult> f)
     {
-        LiftOutput<T1, T2, T3, T4, TResult> lift = new(firstBehavior: firstBehavior, secondBehavior: secondBehavior, thirdBehavior: thirdBehavior, fourthBehavior: fourthBehavior, f: f);
+        LiftOutput<T1, T2, T3, T4, TResult> lift =
+            new(
+                firstBehavior: firstBehavior,
+                secondBehavior: secondBehavior,
+                thirdBehavior: thirdBehavior,
+                fourthBehavior: fourthBehavior,
+                f: f);
 
         lift.Capture(inputBehavior: firstBehavior, transaction: transaction, capture: lift.p1);
         lift.Capture(inputBehavior: secondBehavior, transaction: transaction, capture: lift.p2);
@@ -358,7 +375,10 @@ internal sealed class LiftOutput<T1, T2, T3, T4, TResult>(
         Math.Max(val1: Math.Max(val1: Math.Max(val1: this.firstBehavior.Version, val2: this.secondBehavior.Version), val2: this.thirdBehavior.Version), val2: this.fourthBehavior.Version);
 
     private protected override bool SourcesHavePending =>
-        this.firstBehavior.HasPendingUpdate || this.secondBehavior.HasPendingUpdate || this.thirdBehavior.HasPendingUpdate || this.fourthBehavior.HasPendingUpdate;
+        this.firstBehavior.HasPendingUpdate
+        || this.secondBehavior.HasPendingUpdate
+        || this.thirdBehavior.HasPendingUpdate
+        || this.fourthBehavior.HasPendingUpdate;
 
     private protected override TResult PendingValue() =>
         this.f(
@@ -405,7 +425,14 @@ internal sealed class LiftOutput<T1, T2, T3, T4, T5, TResult>(
         Behavior<T5> fifthBehavior,
         Func<T1, T2, T3, T4, T5, TResult> f)
     {
-        LiftOutput<T1, T2, T3, T4, T5, TResult> lift = new(firstBehavior: firstBehavior, secondBehavior: secondBehavior, thirdBehavior: thirdBehavior, fourthBehavior: fourthBehavior, fifthBehavior: fifthBehavior, f: f);
+        LiftOutput<T1, T2, T3, T4, T5, TResult> lift =
+            new(
+                firstBehavior: firstBehavior,
+                secondBehavior: secondBehavior,
+                thirdBehavior: thirdBehavior,
+                fourthBehavior: fourthBehavior,
+                fifthBehavior: fifthBehavior,
+                f: f);
 
         lift.Capture(inputBehavior: firstBehavior, transaction: transaction, capture: lift.p1);
         lift.Capture(inputBehavior: secondBehavior, transaction: transaction, capture: lift.p2);
@@ -501,7 +528,15 @@ internal sealed class LiftOutput<T1, T2, T3, T4, T5, T6, TResult>(
         Behavior<T6> sixthBehavior,
         Func<T1, T2, T3, T4, T5, T6, TResult> f)
     {
-        LiftOutput<T1, T2, T3, T4, T5, T6, TResult> lift = new(firstBehavior: firstBehavior, secondBehavior: secondBehavior, thirdBehavior: thirdBehavior, fourthBehavior: fourthBehavior, fifthBehavior: fifthBehavior, sixthBehavior: sixthBehavior, f: f);
+        LiftOutput<T1, T2, T3, T4, T5, T6, TResult> lift =
+            new(
+                firstBehavior: firstBehavior,
+                secondBehavior: secondBehavior,
+                thirdBehavior: thirdBehavior,
+                fourthBehavior: fourthBehavior,
+                fifthBehavior: fifthBehavior,
+                sixthBehavior: sixthBehavior,
+                f: f);
 
         lift.Capture(inputBehavior: firstBehavior, transaction: transaction, capture: lift.p1);
         lift.Capture(inputBehavior: secondBehavior, transaction: transaction, capture: lift.p2);
@@ -608,7 +643,15 @@ internal sealed class LiftOutput<T1, T2, T3, T4, T5, T6, T7, TResult>(
         Func<T1, T2, T3, T4, T5, T6, T7, TResult> f)
     {
         LiftOutput<T1, T2, T3, T4, T5, T6, T7, TResult> lift =
-            new(firstBehavior: firstBehavior, secondBehavior: secondBehavior, thirdBehavior: thirdBehavior, fourthBehavior: fourthBehavior, fifthBehavior: fifthBehavior, sixthBehavior: sixthBehavior, seventhBehavior: seventhBehavior, f: f);
+            new(
+                firstBehavior: firstBehavior,
+                secondBehavior: secondBehavior,
+                thirdBehavior: thirdBehavior,
+                fourthBehavior: fourthBehavior,
+                fifthBehavior: fifthBehavior,
+                sixthBehavior: sixthBehavior,
+                seventhBehavior: seventhBehavior,
+                f: f);
 
         lift.Capture(inputBehavior: firstBehavior, transaction: transaction, capture: lift.p1);
         lift.Capture(inputBehavior: secondBehavior, transaction: transaction, capture: lift.p2);
@@ -725,7 +768,16 @@ internal sealed class LiftOutput<T1, T2, T3, T4, T5, T6, T7, T8, TResult>(
         Func<T1, T2, T3, T4, T5, T6, T7, T8, TResult> f)
     {
         LiftOutput<T1, T2, T3, T4, T5, T6, T7, T8, TResult> lift =
-            new(firstBehavior: firstBehavior, secondBehavior: secondBehavior, thirdBehavior: thirdBehavior, fourthBehavior: fourthBehavior, fifthBehavior: fifthBehavior, sixthBehavior: sixthBehavior, seventhBehavior: seventhBehavior, eighthBehavior: eighthBehavior, f: f);
+            new(
+                firstBehavior: firstBehavior,
+                secondBehavior: secondBehavior,
+                thirdBehavior: thirdBehavior,
+                fourthBehavior: fourthBehavior,
+                fifthBehavior: fifthBehavior,
+                sixthBehavior: sixthBehavior,
+                seventhBehavior: seventhBehavior,
+                eighthBehavior: eighthBehavior,
+                f: f);
 
         lift.Capture(inputBehavior: firstBehavior, transaction: transaction, capture: lift.p1);
         lift.Capture(inputBehavior: secondBehavior, transaction: transaction, capture: lift.p2);

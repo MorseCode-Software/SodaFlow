@@ -564,7 +564,8 @@ public sealed class CollectionViewTests
                 TestUtil.Item(number: 3, name: "three", score: 30),
                 TestUtil.Item(number: 4, name: "four", score: 40));
 
-        ReactiveCollection<int, ItemIdentity, ItemState> view = collection.FilterByIdentity(predicateCell: predicateCellSink);
+        ReactiveCollection<int, ItemIdentity, ItemState> view =
+            collection.FilterByIdentity(predicateCell: predicateCellSink);
 
         await Assert.That(KeysOf(view)).IsEquivalentTo(expected: [2, 4], ordering: CollectionOrdering.Matching);
 
@@ -744,7 +745,8 @@ public sealed class CollectionViewTests
 
         ReactiveCollection<int, ItemIdentity, ItemState> sorted =
             collection.SortBy(
-                sortsStreamSink.Hold(KeyOrder<int, ItemIdentity, ItemState>.ByIdentity(static identity => identity.Code)));
+                sortsStreamSink.Hold(
+                    KeyOrder<int, ItemIdentity, ItemState>.ByIdentity(static identity => identity.Code)));
 
         ReactiveCollection<int, ItemIdentity, ItemState> filtered =
             sorted.FilterByIdentity(static identity => identity.Number % 2 == 1);
@@ -752,7 +754,8 @@ public sealed class CollectionViewTests
         await Assert.That(KeysOf(sorted)).IsEquivalentTo(expected: [1, 2, 3, 4], ordering: CollectionOrdering.Matching);
         await Assert.That(KeysOf(filtered)).IsEquivalentTo(expected: [1, 3], ordering: CollectionOrdering.Matching);
 
-        sortsStreamSink.Send(KeyOrder<int, ItemIdentity, ItemState>.ByIdentityDescending(static identity => identity.Code));
+        sortsStreamSink.Send(
+            KeyOrder<int, ItemIdentity, ItemState>.ByIdentityDescending(static identity => identity.Code));
 
         await Assert.That(KeysOf(sorted)).IsEquivalentTo(expected: [4, 3, 2, 1], ordering: CollectionOrdering.Matching);
         await Assert.That(KeysOf(filtered)).IsEquivalentTo(expected: [3, 1], ordering: CollectionOrdering.Matching);
@@ -774,7 +777,8 @@ public sealed class CollectionViewTests
 
         ReactiveCollection<int, ItemIdentity, ItemState> sorted =
             collection.SortBy(
-                sortsStreamSink.Hold(KeyOrder<int, ItemIdentity, ItemState>.ByIdentity(static identity => identity.Code)));
+                sortsStreamSink.Hold(
+                    KeyOrder<int, ItemIdentity, ItemState>.ByIdentity(static identity => identity.Code)));
 
         ReactiveCollection<int, ItemIdentity, ItemState> filtered =
             sorted.Filter(static (_, state) => state.Score / 10 % 2 == 1);
@@ -782,7 +786,8 @@ public sealed class CollectionViewTests
         await Assert.That(KeysOf(sorted)).IsEquivalentTo(expected: [1, 2, 3, 4], ordering: CollectionOrdering.Matching);
         await Assert.That(KeysOf(filtered)).IsEquivalentTo(expected: [1, 3], ordering: CollectionOrdering.Matching);
 
-        sortsStreamSink.Send(KeyOrder<int, ItemIdentity, ItemState>.ByIdentityDescending(static identity => identity.Code));
+        sortsStreamSink.Send(
+            KeyOrder<int, ItemIdentity, ItemState>.ByIdentityDescending(static identity => identity.Code));
 
         await Assert.That(KeysOf(sorted)).IsEquivalentTo(expected: [4, 3, 2, 1], ordering: CollectionOrdering.Matching);
         await Assert.That(KeysOf(filtered)).IsEquivalentTo(expected: [3, 1], ordering: CollectionOrdering.Matching);
@@ -2668,7 +2673,8 @@ public sealed class CollectionViewTests
 
         (List<bool> resets, List<string> kinds, IListener listener) = Record(collection);
 
-        editsStreamSink.Send(Rescore(keys: Enumerable.Range(start: 1, count: 3_000), score: static key => key + 10_000));
+        editsStreamSink.Send(
+            Rescore(keys: Enumerable.Range(start: 1, count: 3_000), score: static key => key + 10_000));
 
         listener.Dispose();
 
@@ -2798,7 +2804,8 @@ public sealed class CollectionViewTests
         (List<bool> resets, _, IListener listener) = Record(byScore);
 
         // This moves the first 3,000 keys to the front of the order.
-        editsStreamSink.Send(Rescore(keys: Enumerable.Range(start: 1, count: 3_000), score: static key => 20_000 - key));
+        editsStreamSink.Send(
+            Rescore(keys: Enumerable.Range(start: 1, count: 3_000), score: static key => 20_000 - key));
 
         listener.Dispose();
 
@@ -3055,7 +3062,10 @@ public sealed class CollectionViewTests
         CellSink<int> minimumCellSink = Cell.CreateSink(1);
 
         ReactiveCollection<int, ItemIdentity, ItemState> view =
-            FromMinimum(collection: FiveThousand(editsStreamSink), minimumCell: minimumCellSink, byIdentity: byIdentity);
+            FromMinimum(
+                collection: FiveThousand(editsStreamSink),
+                minimumCell: minimumCellSink,
+                byIdentity: byIdentity);
 
         await Assert.That(KeysOf(view).Count).IsEqualTo(5_000);
 
@@ -3121,7 +3131,10 @@ public sealed class CollectionViewTests
         CellSink<int> minimumCellSink = Cell.CreateSink(1);
 
         ReactiveCollection<int, ItemIdentity, ItemState> view =
-            FromMinimum(collection: FiveThousand(editsStreamSink), minimumCell: minimumCellSink, byIdentity: byIdentity);
+            FromMinimum(
+                collection: FiveThousand(editsStreamSink),
+                minimumCell: minimumCellSink,
+                byIdentity: byIdentity);
 
         await Assert.That(KeysOf(view).Count).IsEqualTo(5_000);
 
@@ -3172,7 +3185,10 @@ public sealed class CollectionViewTests
         CellSink<int> firstCellSink = Cell.CreateSink(301);
 
         ReactiveCollection<int, ItemIdentity, ItemState> view =
-            TwoThousandFrom(collection: FiveThousand(editsStreamSink), firstCell: firstCellSink, byIdentity: byIdentity);
+            TwoThousandFrom(
+                collection: FiveThousand(editsStreamSink),
+                firstCell: firstCellSink,
+                byIdentity: byIdentity);
 
         await Assert.That(KeysOf(view))
             .IsEquivalentTo(expected: [.. Enumerable.Range(start: 301, count: 2_000)], ordering: CollectionOrdering.Matching);
@@ -3387,7 +3403,10 @@ public sealed class CollectionViewTests
         CellSink<int> multipleCellSink = Cell.CreateSink(0);
 
         ReactiveCollection<int, ItemIdentity, ItemState> above =
-            FromMinimum(collection: FiveThousand(editsStreamSink), minimumCell: minimumCellSink, byIdentity: !byIdentity);
+            FromMinimum(
+                collection: FiveThousand(editsStreamSink),
+                minimumCell: minimumCellSink,
+                byIdentity: !byIdentity);
 
         ReactiveCollection<int, ItemIdentity, ItemState> view = DropMultiples(collection: above, multipleCell: multipleCellSink, byIdentity: byIdentity);
 
@@ -3460,7 +3479,10 @@ public sealed class CollectionViewTests
         CellSink<int> multipleCellSink = Cell.CreateSink(0);
 
         ReactiveCollection<int, ItemIdentity, ItemState> view =
-            DropMultiples(collection: FiveThousand(editsStreamSink).SortBy(orderCellSink), multipleCell: multipleCellSink, byIdentity: false);
+            DropMultiples(
+                collection: FiveThousand(editsStreamSink).SortBy(orderCellSink),
+                multipleCell: multipleCellSink,
+                byIdentity: false);
 
         IListener listener =
             view.KeyChangesStream.Listen(static _ =>
@@ -3533,7 +3555,8 @@ public sealed class CollectionViewTests
                     isDescending: true);
 
         ReactiveCollection<int, ItemIdentity, ItemState> view =
-            DropMultiples(collection: FiveThousand(editsStreamSink), multipleCell: multipleCellSink, byIdentity: true).SortBy(order);
+            DropMultiples(collection: FiveThousand(editsStreamSink), multipleCell: multipleCellSink, byIdentity: true)
+                .SortBy(order);
 
         await Assert.That(KeysOf(view)).IsEquivalentTo(expected: NotMultiplesOfDescending(0), ordering: CollectionOrdering.Matching);
 
@@ -3624,7 +3647,8 @@ public sealed class CollectionViewTests
         CellSink<KeyOrder<int, ItemIdentity, ItemState>> orderCellSink = Cell.CreateSink(OnScore(isDescending: true));
 
         ReactiveCollection<int, ItemIdentity, ItemState> view =
-            DropMultiples(collection: FiveThousand(editsStreamSink), multipleCell: multipleCellSink, byIdentity: true).SortBy(orderCellSink);
+            DropMultiples(collection: FiveThousand(editsStreamSink), multipleCell: multipleCellSink, byIdentity: true)
+                .SortBy(orderCellSink);
 
         IListener listener =
             view.KeyChangesStream.Listen(static _ =>

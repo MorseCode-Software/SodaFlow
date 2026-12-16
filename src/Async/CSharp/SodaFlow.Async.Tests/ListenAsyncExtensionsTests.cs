@@ -363,7 +363,10 @@ public sealed class ListenAsyncExtensionsTests
     public async Task ListenAsync_CancelMatchingUsesTheComparer()
     {
         StreamSink<string> sourceStreamSink = Stream.CreateSink<string>();
-        StreamSink<IReadOnlyCollection<string>> cancelMatchingStreamSink = Stream.CreateSink<IReadOnlyCollection<string>>();
+
+        StreamSink<IReadOnlyCollection<string>> cancelMatchingStreamSink =
+            Stream.CreateSink<IReadOnlyCollection<string>>();
+
         ConcurrentQueue<string> canceled = new();
 
         using AsyncListenStatus<string> status =

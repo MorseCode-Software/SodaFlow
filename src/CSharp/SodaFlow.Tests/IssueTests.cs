@@ -20,47 +20,50 @@ public sealed class IssueTests
             CellSink<int> thresholdCellSink = Cell.CreateSink(10);
             StreamSink<int> addPoolStreamSink = Stream.CreateSink<int>();
 
-            _ = Stream.Loop<int>()
-                .WithCaptures(submitPooledAmount =>
-                {
-                    // The ways to change the pool.
-                    Stream<Func<int, int>> poolAddByInputStream = addPoolStreamSink.Map(static i => (Func<int, int>)(x => x + i));
+            _ =
+                Stream.Loop<int>()
+                    .WithCaptures(submitPooledAmount =>
+                    {
+                        // The ways to change the pool.
+                        Stream<Func<int, int>> poolAddByInputStream =
+                            addPoolStreamSink.Map(static i => (Func<int, int>)(x => x + i));
 
-                    Stream<Func<int, int>>
-                        poolRemoveByUsageStream = submitPooledAmount.Map(static i => (Func<int, int>)(x => x - i));
+                        Stream<Func<int, int>>
+                            poolRemoveByUsageStream = submitPooledAmount.Map(static i => (Func<int, int>)(x => x - i));
 
-                    // The current level of the pool
-                    Cell<int> poolLocalCell =
-                        poolAddByInputStream
-                            .Merge(stream2: poolRemoveByUsageStream, f: static (f, g) => x => g(f(x)))
-                            .Accum(initialState: 0, f: static (f, x) => f(x));
+                        // The current level of the pool
+                        Cell<int> poolLocalCell =
+                            poolAddByInputStream
+                                .Merge(stream2: poolRemoveByUsageStream, f: static (f, g) => x => g(f(x)))
+                                .Accum(initialState: 0, f: static (f, x) => f(x));
 
-                    // The current input changes combined with the pool as a stream
-                    Stream<int> inputByAddedStream =
-                        poolAddByInputStream
-                            .Snapshot(
-                                cell1: poolLocalCell,
-                                cell2: thresholdCellSink,
-                                f: static (f, x, t) =>
-                                    f(x) >= t
-                                        ? Maybe.Some(f(x))
-                                        : Maybe.None)
-                            .FilterSome();
+                        // The current input changes combined with the pool as a stream
+                        Stream<int> inputByAddedStream =
+                            poolAddByInputStream
+                                .Snapshot(
+                                    cell1: poolLocalCell,
+                                    cell2: thresholdCellSink,
+                                    f: static (f, x, t) =>
+                                        f(x) >= t
+                                            ? Maybe.Some(f(x))
+                                            : Maybe.None)
+                                .FilterSome();
 
-                    // Simple rising edge on pool threshold satisfaction.
-                    Stream<int> inputBySatisfactionStream =
-                        poolLocalCell.Updates()
-                            .Snapshot(
-                                cell1: poolLocalCell,
-                                cell2: thresholdCellSink,
-                                f: static (neu, alt, t) =>
-                                    neu >= t && alt < t
-                                        ? Maybe.Some(neu)
-                                        : Maybe.None)
-                            .FilterSome();
+                        // Simple rising edge on pool threshold satisfaction.
+                        Stream<int> inputBySatisfactionStream =
+                            poolLocalCell.Updates()
+                                .Snapshot(
+                                    cell1: poolLocalCell,
+                                    cell2: thresholdCellSink,
+                                    f: static (neu, alt, t) =>
+                                        neu >= t && alt < t
+                                            ? Maybe.Some(neu)
+                                            : Maybe.None)
+                                .FilterSome();
 
 #pragma warning disable SF1002 // The cycle is the subject of this test.
-                    return (Stream: inputByAddedStream.Merge(stream2: inputBySatisfactionStream, f: Math.Max), Captures: poolLocalCell);
+                        return (Stream: inputByAddedStream.Merge(stream2: inputBySatisfactionStream, f: Math.Max),
+                            Captures: poolLocalCell);
 #pragma warning restore SF1002 // The cycle is the subject of this test.
                 });
         }
@@ -84,7 +87,8 @@ public sealed class IssueTests
                 .WithCaptures(submitPooledAmount =>
                 {
                     // The ways to change the pool.
-                    Stream<Func<int, int>> poolAddByInputStream = addPoolStreamSink.Map(static i => (Func<int, int>)(x => x + i));
+                    Stream<Func<int, int>> poolAddByInputStream =
+                        addPoolStreamSink.Map(static i => (Func<int, int>)(x => x + i));
 
                     Stream<Func<int, int>> poolRemoveByUsageStream =
                         Operational.Defer(submitPooledAmount.Map(static i => (Func<int, int>)(x => x - i)));
@@ -119,7 +123,8 @@ public sealed class IssueTests
                                         : Maybe.None)
                             .FilterSome();
 
-                    return (Stream: inputByAddedStream.Merge(stream2: inputBySatisfactionStream, f: Math.Max), Captures: poolLocalCell);
+                    return (Stream: inputByAddedStream.Merge(stream2: inputBySatisfactionStream, f: Math.Max),
+                        Captures: poolLocalCell);
                 });
 
         List<int> submissions = [];
