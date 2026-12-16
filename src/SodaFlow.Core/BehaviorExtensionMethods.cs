@@ -153,10 +153,10 @@ internal static partial class BehaviorExtensionMethodsInternal
         internal MutableListener Current { get; } = new();
 
         // The switch is the link action of its selection, thus a selection allocates no object. The
-        // pending stream is the stream that the link action links. The selected stream is the stream
+        // pending stream is the stream that the link action links. The active stream is the stream
         // of the current link, which the link action gives to the transaction for an undo.
         private Stream<T>? pending;
-        private Stream<T>? selectedStream;
+        private Stream<T>? active;
 
         // A stream that disconnected links its inputs again when it gets its first link. That code
         // reads committed values and queues a replay, thus it is correct only in the drain. A
@@ -224,7 +224,7 @@ internal static partial class BehaviorExtensionMethodsInternal
         // set moves its listeners to the root of the new stream at the same time.
         private void Select(TransactionInternal transaction, Stream<T> sa, bool suppressEarlierFirings)
         {
-            this.selectedStream = sa;
+            this.active = sa;
 
             this.Current.SetListener(
                 sa.Listen(
@@ -274,7 +274,7 @@ internal static partial class BehaviorExtensionMethodsInternal
 
             if (this.@out.Node is not DemandStreamNode<T> { IsUnlinked: true })
             {
-                previous = this.selectedStream;
+                previous = this.active;
 
                 // A throw here leaves the stream pending. The transaction then discards this action,
                 // and the discard removes the pin.

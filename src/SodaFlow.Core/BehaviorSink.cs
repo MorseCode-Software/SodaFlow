@@ -14,21 +14,21 @@ namespace SodaFlow;
 // ReSharper disable once InheritdocConsiderUsage
 public class BehaviorSink<T> : Behavior<T>
 {
-    private readonly StreamSink<T> streamSink;
+    private readonly StreamSink<T> updates;
 
     internal BehaviorSink(T initialValue)
-        : this(streamSink: new StreamSink<T>(static (_, right) => right), initialValue: initialValue)
+        : this(updates: new StreamSink<T>(static (_, right) => right), initialValue: initialValue)
     {
     }
 
     internal BehaviorSink(T initialValue, Func<T, T, T> coalesce)
-        : this(streamSink: new StreamSink<T>(coalesce), initialValue: initialValue)
+        : this(updates: new StreamSink<T>(coalesce), initialValue: initialValue)
     {
     }
 
-    private BehaviorSink(StreamSink<T> streamSink, T initialValue)
-        : base(stream: streamSink, initialValue: initialValue) =>
-        this.streamSink = streamSink;
+    private BehaviorSink(StreamSink<T> updates, T initialValue)
+        : base(stream: updates, initialValue: initialValue) =>
+        this.updates = updates;
 
-    internal void SendImpl(T a) => this.streamSink.SendImpl(a);
+    internal void SendImpl(T a) => this.updates.SendImpl(a);
 }
