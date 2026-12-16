@@ -1206,19 +1206,19 @@ type ``MapAsync Tests``() =
     [<Test>]
     member _.``Execute fails with a MapAsyncEndNotRecordedException when both transactions of the end fail``() =
         task {
-            let sourceStreamSink = sinkS<int> ()
-            let resultsStreamSink = sinkS<int> ()
-            let errorsStreamSink = sinkS<exn> ()
+            let source = sinkS<int> ()
+            let results = sinkS<int> ()
+            let errors = sinkS<exn> ()
             let op = ControlledOperation<int, int>()
             let reported = ConcurrentQueue<exn>()
             let unhandled = ConcurrentQueue<exn>()
             let mutable failing = false
 
             let status =
-                sourceStreamSink
-                |> mapAsync resultsStreamSink errorsStreamSink unhandled.Enqueue op.Operation (queueStrategy ()) None None true
+                source
+                |> mapAsync results errors unhandled.Enqueue op.Operation (queueStrategy ()) None None true
 
-            let e = errorsStreamSink |> listenS reported.Enqueue
+            let e = errors |> listenS reported.Enqueue
 
             let i =
                 status.Items

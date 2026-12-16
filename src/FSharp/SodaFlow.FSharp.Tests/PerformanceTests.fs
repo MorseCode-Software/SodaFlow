@@ -46,14 +46,14 @@ module private Types =
             with get () = currentValue |> sampleC
             and set value = currentValue <- constantC value
 
-    type TestObject2(id: int, initialIsSelected: bool, selectAllStream: Stream<bool>) =
-        let isSelectedStreamSink = sinkS ()
+    type TestObject2(id: int, initialIsSelected: bool, selectAll: Stream<bool>) =
+        let setIsSelected = sinkS ()
 
         let isSelected =
-            (selectAllStream, isSelectedStreamSink) |> orElseS |> holdS initialIsSelected
+            (selectAll, setIsSelected) |> orElseS |> holdS initialIsSelected
 
         member _.Id = id
-        member _.IsSelectedStreamSink = isSelectedStreamSink
+        member _.IsSelectedStreamSink = setIsSelected
         member _.IsSelected = isSelected
 
 type ``Performance Tests``() =
@@ -97,19 +97,19 @@ type ``Performance Tests``() =
     [<Test>]
     member _.``Test Run Construct 2``() =
         task {
-            let struct (_, (objectsAndIsSelected, selectAllStream, objects)) =
+            let struct (_, (objectsAndIsSelected, selectAll, objects)) =
                 loopC (fun allSelected ->
-                    let toggleAllSelectedStream = sinkS ()
+                    let toggleAllSelected = sinkS ()
 
-                    let selectAllStream =
-                        toggleAllSelectedStream
+                    let selectAll =
+                        toggleAllSelected
                         |> snapshotAndTakeC allSelected
                         |> mapS (fun a ->
                             match a with
                             | Some a -> not a
                             | None -> true)
 
-                    let o2 = List.init 10000 (fun n -> TestObject2(n, n < 1500, selectAllStream))
+                    let o2 = List.init 10000 (fun n -> TestObject2(n, n < 1500, selectAll))
                     let objects = sinkC o2
 
                     let objectsAndIsSelected =
@@ -133,7 +133,7 @@ type ``Performance Tests``() =
                             else
                                 defaultValue)
 
-                    struct (allSelected, (objectsAndIsSelected, selectAllStream, objects)))
+                    struct (allSelected, (objectsAndIsSelected, selectAll, objects)))
 
             let out = List<_>()
 
@@ -146,7 +146,7 @@ type ``Performance Tests``() =
 
                  runT (fun () ->
                      objects
-                     |> sendC (List.init 20000 (fun n -> TestObject2(n, n < 500, selectAllStream)))))
+                     |> sendC (List.init 20000 (fun n -> TestObject2(n, n < 500, selectAll)))))
 
             do! Expect.Sequence([ 1500; 500 ], out)
         }

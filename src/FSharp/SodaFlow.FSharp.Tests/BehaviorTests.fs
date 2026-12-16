@@ -8,20 +8,20 @@ open SodaFlow.Tests
 open TUnit.Core
 
 type private TestObject(n1: int, n2: int) =
-    let removeStreamSink = sinkS ()
-    let changeNumber1StreamSink = sinkS ()
-    let changeNumber2StreamSink = sinkS ()
-    let number1Cell = changeNumber1StreamSink |> holdS n1
-    let number2Cell = changeNumber2StreamSink |> holdS n2
+    let remove = sinkS ()
+    let changeNumber1 = sinkS ()
+    let changeNumber2 = sinkS ()
+    let number1 = changeNumber1 |> holdS n1
+    let number2 = changeNumber2 |> holdS n2
 
-    member val RemoveStream: Stream<unit> = upcast removeStreamSink
-    member _.Number1Cell = number1Cell
-    member _.Number2Cell = number2Cell
-    member val BothNumbersCell = (number1Cell, number2Cell) |> lift2C (fun n1 n2 -> (n1, n2))
+    member val RemoveStream: Stream<unit> = upcast remove
+    member _.Number1Cell = number1
+    member _.Number2Cell = number2
+    member val BothNumbersCell = (number1, number2) |> lift2C (fun n1 n2 -> (n1, n2))
 
-    member _.Remove() = removeStreamSink |> sendS ()
-    member _.ChangeNumber1 n = changeNumber1StreamSink |> sendS n
-    member _.ChangeNumber2 n = changeNumber2StreamSink |> sendS n
+    member _.Remove() = remove |> sendS ()
+    member _.ChangeNumber1 n = changeNumber1 |> sendS n
+    member _.ChangeNumber2 n = changeNumber2 |> sendS n
 
 type private Sc =
     { a: char option
@@ -175,23 +175,23 @@ type ``Behavior Tests``() =
     member _.``Test CellLoop Complex``() =
         task {
             let s = sinkS ()
-            let addItemStreamSink = sinkS ()
-            let removeItemsStreamSink = sinkS ()
+            let addItem = sinkS ()
+            let removeItems = sinkS ()
 
-            let listCell =
-                loopWithNoCapturesC (fun listCell ->
-                    ((addItemStreamSink, (s |> mapS (fun v -> v, v)))
+            let objects =
+                loopWithNoCapturesC (fun objects ->
+                    ((addItem, (s |> mapS (fun v -> v, v)))
                      |> orElseS
                      |> mapS (fun o -> (fun c -> Seq.append c [ (TestObject o) ] |> Array.ofSeq)),
-                     removeItemsStreamSink
+                     removeItems
                      |> mapS (fun o -> (fun c -> c |> Seq.except o |> Array.ofSeq)))
                     |> mergeS (fun f g -> (fun c -> f c |> g))
-                    |> snapshotC listCell id
+                    |> snapshotC objects id
                     |> holdS Array.empty)
 
             let l2 =
                 runT (fun () ->
-                    listCell
+                    objects
                     |> valuesC
                     |> listenS (fun c ->
                         postT (fun () ->
@@ -199,7 +199,7 @@ type ``Behavior Tests``() =
                                 let n1, n2 = (c |> Array.last).BothNumbersCell |> sampleC
 
                                 if n1 = 9 && n2 = 9 then
-                                    addItemStreamSink |> sendS (0, 0))))
+                                    addItem |> sendS (0, 0))))
 
             let _yo =
                 Seq.map (fun (o: TestObject) -> o.RemoveStream |> mapToS [| o |])
@@ -207,14 +207,14 @@ type ``Behavior Tests``() =
 
             let l3 =
                 runT (fun () ->
-                    listCell
+                    objects
                     |> mapC (Seq.map (fun o -> o.RemoveStream |> mapToS [| o |]) >> mergeAllS Array.append)
                     |> switchS
-                    |> listenS (fun o -> postT (fun () -> removeItemsStreamSink |> sendS o)))
+                    |> listenS (fun o -> postT (fun () -> removeItems |> sendS o)))
 
             let l4 =
                 runT (fun () ->
-                    listCell
+                    objects
                     |> mapC (fun c ->
                         if c.Length > 0 then
                             ((c |> Array.last).Number1Cell, (c |> Array.last).Number2Cell)
@@ -224,12 +224,12 @@ type ``Behavior Tests``() =
                             neverS ())
                     |> switchS
                     |> filterS id
-                    |> listenS (fun _ -> postT (fun () -> addItemStreamSink |> sendS (0, 0))))
+                    |> listenS (fun _ -> postT (fun () -> addItem |> sendS (0, 0))))
 
             let out = List<_>()
 
             let l =
-                listCell
+                objects
                 |> mapC (fun c ->
                     c
                     |> Seq.map (fun o -> (o.Number1Cell, o.Number2Cell) |> lift2C (fun x y -> x, y))
@@ -237,21 +237,21 @@ type ``Behavior Tests``() =
                 |> switchC
                 |> listenC out.Add
 
-            addItemStreamSink |> sendS (5, 2)
-            addItemStreamSink |> sendS (9, 2)
-            (listCell |> sampleC |> (fun o -> o[0])).Remove()
-            addItemStreamSink |> sendS (2, 9)
-            (listCell |> sampleC |> (fun o -> o[1])).ChangeNumber1 9
-            addItemStreamSink |> sendS (9, 9)
+            addItem |> sendS (5, 2)
+            addItem |> sendS (9, 2)
+            (objects |> sampleC |> (fun o -> o[0])).Remove()
+            addItem |> sendS (2, 9)
+            (objects |> sampleC |> (fun o -> o[1])).ChangeNumber1 9
+            addItem |> sendS (9, 9)
             s |> sendS 5
             s |> sendS 9
 
             runT (fun () ->
-                addItemStreamSink |> sendS (5, 5)
+                addItem |> sendS (5, 5)
                 s |> sendS 5)
 
-            (listCell |> sampleC |> (fun o -> o[8])).ChangeNumber2 9
-            (listCell |> sampleC |> (fun o -> o[8])).ChangeNumber1 9
+            (objects |> sampleC |> (fun o -> o[8])).ChangeNumber2 9
+            (objects |> sampleC |> (fun o -> o[8])).ChangeNumber1 9
             l |> unlistenL
             l2 |> unlistenL
             l3 |> unlistenL
@@ -345,7 +345,7 @@ type ``Behavior Tests``() =
     [<Test>]
     member _.``Test CellLoop SwitchS``() =
         task {
-            let addStreamSink = sinkS ()
+            let add = sinkS ()
 
             let cell: Cell<TestObject[]> =
                 loopWithNoCapturesC (fun cell ->
@@ -353,7 +353,7 @@ type ``Behavior Tests``() =
                      |> mapC (Seq.map (fun o -> o.RemoveStream |> mapToS [| o |]) >> mergeAllS Array.append)
                      |> switchS
                      |> mapS Array.except,
-                     (addStreamSink |> mapS Array.singleton |> mapS Array.append))
+                     (add |> mapS Array.singleton |> mapS Array.append))
                     |> mergeS (>>)
                     |> snapshotC cell (<|)
                     |> holdS Array.empty)
@@ -361,20 +361,20 @@ type ``Behavior Tests``() =
             let out = List<_>()
             let l = cell |> listenC (out.Add << Array.length)
             let t1 = TestObject(1, 1)
-            addStreamSink |> sendS t1
+            add |> sendS t1
             let t2 = TestObject(2, 2)
-            addStreamSink |> sendS t2
+            add |> sendS t2
             let t3 = TestObject(3, 3)
-            addStreamSink |> sendS t3
+            add |> sendS t3
             t2.Remove()
             let t4 = TestObject(4, 4)
 
             runT (fun () ->
-                addStreamSink |> sendS t4
+                add |> sendS t4
                 t3.Remove())
 
             let t5 = TestObject(5, 5)
-            addStreamSink |> sendS t5
+            add |> sendS t5
             l |> unlistenL
             do! Expect.Sequence([ 0; 1; 2; 3; 2; 2; 3 ], out)
         }

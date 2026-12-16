@@ -16,11 +16,11 @@ module Issue151 =
                 let actual =
                     try
                         let threshold = sinkC 10
-                        let addPoolSink = sinkS ()
+                        let addPool = sinkS ()
 
                         let struct (_submitPooledAmount, _pool) =
                             loopS (fun submitPooledAmount ->
-                                let poolAddByInput = addPoolSink |> mapS (flip (+))
+                                let poolAddByInput = addPool |> mapS (flip (+))
                                 let poolRemoveByUsage = submitPooledAmount |> mapS (flip (-))
                                 let pool = (poolAddByInput, poolRemoveByUsage) |> mergeS (>>) |> accumS 0 (<|)
 
@@ -53,11 +53,11 @@ module Issue151 =
         member _.``Pool Double Subtraction: Fixed``() =
             task {
                 let threshold = sinkC 10
-                let addPoolSink = sinkS ()
+                let addPool = sinkS ()
 
                 let struct (input, pool) =
                     loopS (fun submitPooledAmount ->
-                        let poolAddByInput = addPoolSink |> mapS (flip (+))
+                        let poolAddByInput = addPool |> mapS (flip (+))
 
                         let poolRemoveByUsage = submitPooledAmount |> mapS (flip (-)) |> Operational.defer
 
@@ -81,7 +81,7 @@ module Issue151 =
 
                 let submissions = List<_>()
                 let l = input |> listenS submissions.Add
-                addPoolSink |> sendS 10
+                addPool |> sendS 10
                 l |> unlistenL
                 do! Expect.Equal(1, submissions.Count)
                 do! Expect.Equal(10, submissions[0])
@@ -102,10 +102,10 @@ module Issue138 =
 
             static member create() =
                 let input1 = sinkCS ()
-                let input1Cell = input1 |> holdS 3
+                let held1 = input1 |> holdS 3
                 let input2 = sinkCS ()
-                let input2Cell = input2 |> holdS 2
-                let output = (input1Cell, input2Cell) |> lift2C (+)
+                let held2 = input2 |> holdS 2
+                let output = (held1, held2) |> lift2C (+)
 
                 { Input1' = input1
                   Input2' = input2
@@ -138,11 +138,11 @@ module Issue138 =
             task {
                 let actual =
                     try
-                        let streamSink = sinkCS ()
+                        let sink = sinkCS ()
 
                         let _cell: Cell<TestObject list> =
                             loopWithNoCapturesC (fun cell ->
-                                (streamSink |> mapS (fun v _ -> v),
+                                (sink |> mapS (fun v _ -> v),
                                  cell
                                  |> mapC (Seq.map TestObject.output >> liftAllC Seq.sum)
                                  |> switchC
@@ -172,11 +172,11 @@ module Issue138 =
         [<Test>]
         member _.``Test SwitchS Values Loop``() =
             task {
-                let streamSink = sinkCS ()
+                let sink = sinkCS ()
 
                 let cell: Cell<TestObject list> =
                     loopWithNoCapturesC (fun cell ->
-                        (streamSink |> mapS (fun v _ -> v),
+                        (sink |> mapS (fun v _ -> v),
                          cell
                          |> mapC (Seq.map TestObject.output >> liftAllC Seq.sum >> valuesC)
                          |> switchS
@@ -196,7 +196,7 @@ module Issue138 =
                 // ReSharper disable once FSharpRedundantDotInIndexer - Inpection is incorrect as the dot is needed here.
                 (cell |> sampleC).[1].Input1 |> sendS -20
                 objectCounts.Add -1
-                streamSink |> sendS List.empty
+                sink |> sendS List.empty
                 objectCounts.Add -1
                 l |> unlistenL
 
@@ -218,11 +218,11 @@ module Issue138 =
         [<Test>]
         member _.``Test SwitchC Deferred Loop``() =
             task {
-                let streamSink = sinkCS ()
+                let sink = sinkCS ()
 
                 let cell: Cell<TestObject list> =
                     loopWithNoCapturesC (fun cell ->
-                        (streamSink,
+                        (sink,
                          cell
                          |> mapC (Seq.map TestObject.output >> liftAllC Seq.sum)
                          |> switchC
@@ -244,7 +244,7 @@ module Issue138 =
                 // ReSharper disable once FSharpRedundantDotInIndexer - Inpection is incorrect as the dot is needed here.
                 (cell |> sampleC).[1].Input1 |> sendS -20
                 objectCounts.Add -1
-                streamSink |> sendS List.empty
+                sink |> sendS List.empty
                 objectCounts.Add -1
                 l |> unlistenL
 
@@ -275,11 +275,11 @@ module Issue138 =
                 cell |> switchC |> valuesC |> Operational.defer
 
             task {
-                let streamSink = sinkCS ()
+                let sink = sinkCS ()
 
                 let cell: Cell<TestObject list> =
                     loopWithNoCapturesC (fun cell ->
-                        (streamSink,
+                        (sink,
                          cell
                          |> mapC (Seq.map TestObject.output >> liftAllC Seq.sum)
                          |> switchCWithDeferredValues
@@ -299,7 +299,7 @@ module Issue138 =
                 // ReSharper disable once FSharpRedundantDotInIndexer - Inpection is incorrect as the dot is needed here.
                 (cell |> sampleC).[1].Input1 |> sendS -20
                 objectCounts.Add -1
-                streamSink |> sendS List.empty
+                sink |> sendS List.empty
                 objectCounts.Add -1
                 l |> unlistenL
 

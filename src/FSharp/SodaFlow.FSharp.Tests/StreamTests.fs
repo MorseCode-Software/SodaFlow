@@ -1448,11 +1448,11 @@ type ``Stream Tests``() =
             let struct (called, l) =
                 loopC (fun calledLoop ->
                     let result = (a1, a2) |> lift2C (+)
-                    let incrementStream = result |> valuesC |> mapToS ()
-                    let decrementStream = sinkS ()
+                    let increment = result |> valuesC |> mapToS ()
+                    let decrement = sinkS ()
 
                     let called =
-                        (incrementStream |> mapToS 1, decrementStream |> mapToS -1)
+                        (increment |> mapToS 1, decrement |> mapToS -1)
                         |> mergeS (+)
                         |> snapshotC calledLoop (+)
                         |> holdS 0
@@ -1461,7 +1461,7 @@ type ``Stream Tests``() =
                         result
                         |> listenC (fun v ->
                             results.Add v
-                            decrements.Add(async { decrementStream |> sendS () } |> Async.StartAsVoidTask))
+                            decrements.Add(async { decrement |> sendS () } |> Async.StartAsVoidTask))
 
                     struct (called, l))
 
@@ -1482,19 +1482,19 @@ type ``Stream Tests``() =
     [<Test>]
     member _.``Test Stream Loop``() =
         task {
-            let streamSink = sinkS ()
+            let input = sinkS ()
 
             let s =
                 loopWithNoCapturesS (fun sl ->
                     let c = sl |> mapS ((+) 2) |> holdS 0
-                    streamSink |> snapshotC c (+))
+                    input |> snapshotC c (+))
 
             let out = List<_>()
             let l = s |> listenS out.Add
-            streamSink |> sendS 3
-            streamSink |> sendS 4
-            streamSink |> sendS 7
-            streamSink |> sendS 8
+            input |> sendS 3
+            input |> sendS 4
+            input |> sendS 7
+            input |> sendS 8
             l |> unlistenL
             do! Expect.Sequence([ 3; 9; 18; 28 ], out)
         }
@@ -1502,11 +1502,11 @@ type ``Stream Tests``() =
     [<Test>]
     member _.``Test Stream Loop Defer``() =
         task {
-            let streamSink = sinkS ()
+            let input = sinkS ()
 
             let stream =
                 loopWithNoCapturesS (fun streamLoop ->
-                    (streamSink, streamLoop)
+                    (input, streamLoop)
                     |> orElseS
                     |> filterS (flip (<) 5)
                     |> mapS ((+) 1)
@@ -1514,7 +1514,7 @@ type ``Stream Tests``() =
 
             let out = List<_>()
             let l = stream |> listenS out.Add
-            streamSink |> sendS 2
+            input |> sendS 2
             l |> unlistenL
             do! Expect.Sequence([ 3; 4; 5 ], out)
         }

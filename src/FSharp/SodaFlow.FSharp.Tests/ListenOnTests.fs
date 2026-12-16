@@ -45,12 +45,12 @@ type ``Listen On Tests``() =
     member _.``the shorthand forms listen through the post function``() =
         task {
             let queue = Queue<Action>()
-            let streamSink = sinkS<int> ()
-            let cellSink = sinkC 1
+            let stream = sinkS<int> ()
+            let cell = sinkC 1
             let seen = List<int>()
-            use _ = streamSink |> listenOnS queue.Enqueue seen.Add
-            use _ = cellSink |> listenOnC queue.Enqueue seen.Add
-            streamSink |> sendS 10
+            use _ = stream |> listenOnS queue.Enqueue seen.Add
+            use _ = cell |> listenOnC queue.Enqueue seen.Add
+            stream |> sendS 10
             runAll queue
             do! Expect.Sequence([ 1; 10 ], seen)
         }

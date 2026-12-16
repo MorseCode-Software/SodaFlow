@@ -53,11 +53,11 @@ type ``Cell Tests``() =
     member _.``Test Lift Simultaneous Updates``() =
         task {
             let out = List<_>()
-            let cellSink = sinkC 1
-            let cell = cellSink |> mapC ((*) 2)
-            let l = (cellSink, cell) |> lift2C (+) |> updatesC |> listenS out.Add
-            cellSink |> sendC 2
-            cellSink |> sendC 7
+            let input = sinkC 1
+            let cell = input |> mapC ((*) 2)
+            let l = (input, cell) |> lift2C (+) |> updatesC |> listenS out.Add
+            input |> sendC 2
+            input |> sendC 7
             l |> unlistenL
             do! Expect.Sequence([ 6; 21 ], out)
         }
