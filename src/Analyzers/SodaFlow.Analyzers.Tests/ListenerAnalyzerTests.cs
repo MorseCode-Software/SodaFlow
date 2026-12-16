@@ -311,7 +311,7 @@ internal sealed class ListenerAnalyzerTests
 
         foreach (MethodInfo shape in shapes.GetMethods(BindingFlags.Public | BindingFlags.Static | BindingFlags.DeclaredOnly))
         {
-            StreamSink<int> sink = Stream.CreateSink<int>();
+            StreamSink<int> streamSink = Stream.CreateSink<int>();
             List<int> seen = [];
             bool expected = !reported.Contains(shape.Name) && !Misses.ContainsKey(shape.Name);
             bool firesItself = textOf[shape.Name].Contains(value: "Probe.Fire", comparisonType: StringComparison.Ordinal);
@@ -325,7 +325,7 @@ internal sealed class ListenerAnalyzerTests
                     + $"{(expected ? string.Empty : "not ")}call Probe.Fire.");
             }
 
-            shape.Invoke(obj: null, parameters: [sink, seen]);
+            shape.Invoke(obj: null, parameters: [streamSink, seen]);
             count++;
 
             if (!firesItself)
@@ -334,9 +334,9 @@ internal sealed class ListenerAnalyzerTests
                 // expect to stop passes also when nothing sends.
                 List<int> sent = [];
 
-                using (sink.Listen(sent.Add))
+                using (streamSink.Listen(sent.Add))
                 {
-                    fire.Invoke(obj: null, parameters: [sink]);
+                    fire.Invoke(obj: null, parameters: [streamSink]);
                 }
 
                 if (!sent.Contains(1))
