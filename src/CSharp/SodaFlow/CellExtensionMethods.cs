@@ -262,6 +262,12 @@ public static class CellExtensionMethods
     ///         the queue.
     ///     </para>
     ///     <para>
+    ///         A throw from <paramref name="post" /> does not cause the transaction
+    ///         to fail, because the transaction committed. The other listeners and
+    ///         the posted actions of the transaction run. Then the code that ended
+    ///         the transaction gets the exception.
+    ///     </para>
+    ///     <para>
     ///         The current value goes to the post function in the transaction of
     ///         this call, as <see cref="Listen{T}(Cell{T},Action{T})" /> gives it.
     ///         Thus, the handler gets it first, and then each update.

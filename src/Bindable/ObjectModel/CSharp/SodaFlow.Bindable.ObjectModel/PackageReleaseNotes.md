@@ -6,8 +6,9 @@ the same release. ListenOn calls the ListenOn of SodaFlow 6.1.0.
 New: ListenOn, for a Stream and a Cell, takes an IBindingScheduler, such as the one given to the BindableFactory. It is
 the ListenOn of SodaFlow 6.1.0 with the scheduler's Post as the post function, so the handler runs on the UI thread
 after the transaction has ended, sees the values in order, gets no value from a transaction that fails, and can send to
-a sink. Use it in place of a Listen handler that calls Dispatcher.Invoke, which deadlocks with any transaction the UI
-thread opens, such as the one of a command.
+a sink. A scheduler whose Post throws does not undo the transaction, as with the ListenOn of SodaFlow. Use it in place
+of a Listen handler that calls Dispatcher.Invoke, which deadlocks with any transaction the UI thread opens, such as the
+one of a command.
 
 Changed: code that gives a null CellSink to CreateTwoWay now gets ArgumentNullException for sink, where it got
 ArgumentException with no parameter name. ArgumentNullException is an ArgumentException, thus a catch of

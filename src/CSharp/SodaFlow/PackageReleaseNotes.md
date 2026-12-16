@@ -33,8 +33,10 @@ it. Use it for a handler that has to wait for another thread, such as one that m
 handler runs inside the transaction, which holds a lock for the whole process, so that wait deadlocks with any
 transaction the other thread opens. Because the post function is called inside the transaction, the queue gets the
 values in transaction order, even from several threads. It is called only when the transaction commits, so a value from
-a transaction that fails never reaches the queue. A value still queued when the listener is disposed does not reach the
-handler. The analyzer's rule SF2001 reports a ListenOn whose listener nothing holds, as it does for Listen.
+a transaction that fails never reaches the queue. A post function that throws does not undo the transaction, which has
+committed: the other listeners and the posted actions still run, and then the exception reaches the code that ended the
+transaction. A value still queued when the listener is disposed does not reach the handler. The analyzer's rule SF2001
+reports a ListenOn whose listener nothing holds, as it does for Listen.
 
 New: the loop analyzer reads the Dispose of a DisposableGroup, from SodaFlow.Bindable.ObjectModel.Core 5.1.0, as a
 Dispose of each object that Add gave the group. Thus, a bindable action in the group whose enablement reads the

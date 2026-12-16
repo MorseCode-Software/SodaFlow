@@ -128,6 +128,12 @@ public static class StreamExtensionMethods
     ///         the queue.
     ///     </para>
     ///     <para>
+    ///         A throw from <paramref name="post" /> does not cause the transaction
+    ///         to fail, because the transaction committed. The other listeners and
+    ///         the posted actions of the transaction run. Then the code that ended
+    ///         the transaction gets the exception.
+    ///     </para>
+    ///     <para>
     ///         After <see cref="IDisposable.Dispose" /> returns on the thread that
     ///         runs the queue, the handler does not run again. A value in the queue
     ///         at that time does not get to the handler.
