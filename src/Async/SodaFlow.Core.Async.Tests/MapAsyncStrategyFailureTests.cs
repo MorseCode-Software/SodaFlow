@@ -244,7 +244,7 @@ public sealed class MapAsyncStrategyFailureTests
                     operation: this.Operation.Operation,
                     strategy: strategy,
                     inputConverter: static v => v,
-                    cancelAll: this.CancelAll);
+                    cancelAllStream: this.CancelAll);
         }
 
         public StreamSink<int> Source { get; } = Stream.CreateSink<int>();

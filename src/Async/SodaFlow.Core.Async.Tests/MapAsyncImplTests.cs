@@ -1367,7 +1367,7 @@ public sealed class MapAsyncImplTests
                 operation: op.Operation,
                 strategy: strategy,
                 inputConverter: static v => v,
-                cancelAll: cancelAll);
+                cancelAllStream: cancelAll);
 
         // The two maps put this listener after the listener of the pipeline on the stream. Thus, the
         // pipeline gets the cancellation before the throw.
@@ -1419,7 +1419,7 @@ public sealed class MapAsyncImplTests
                 operation: op.Operation,
                 strategy: AsyncConcurrencyStrategyFactory.Queue<int>(),
                 inputConverter: static v => v,
-                cancelMatching: cancelMatching);
+                cancelMatchingStream: cancelMatching);
 
         for (int i = 0; i < count; i++)
         {

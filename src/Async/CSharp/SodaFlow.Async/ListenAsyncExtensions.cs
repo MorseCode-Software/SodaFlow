@@ -66,8 +66,8 @@ public static partial class AsyncStreamExtensions
             handler: handler,
             strategy: strategy,
             inputConverter: static _ => Unit.Value,
-            cancelAll: ToUnitInternalStream(cancelAll),
-            cancelMatching: cancelMatching,
+            cancelAllStream: ToUnitInternalStream(cancelAll),
+            cancelMatchingStream: cancelMatching,
             cancelOnDispose: cancelOnDispose,
             cancelMatchingComparer: cancelMatchingComparer);
 
@@ -135,8 +135,8 @@ public static partial class AsyncStreamExtensions
             handler: handler,
             strategy: strategy,
             inputConverter: static v => v,
-            cancelAll: ToUnitInternalStream(cancelAll),
-            cancelMatching: cancelMatching,
+            cancelAllStream: ToUnitInternalStream(cancelAll),
+            cancelMatchingStream: cancelMatching,
             cancelOnDispose: cancelOnDispose,
             cancelMatchingComparer: cancelMatchingComparer);
 
@@ -259,8 +259,8 @@ public static partial class AsyncStreamExtensions
             handler: handler,
             strategy: strategy,
             inputConverter: inputConverter,
-            cancelAll: ToUnitInternalStream(cancelAll),
-            cancelMatching: cancelMatching,
+            cancelAllStream: ToUnitInternalStream(cancelAll),
+            cancelMatchingStream: cancelMatching,
             cancelOnDispose: cancelOnDispose,
             cancelMatchingComparer: cancelMatchingComparer);
 }

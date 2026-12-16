@@ -111,7 +111,7 @@ public sealed class MapAsyncCancellationTests
                     ? AsyncConcurrencyStrategyFactory.SwitchLatest<int>()
                     : AsyncConcurrencyStrategyFactory.Parallel(0),
                 inputConverter: static v => v,
-                cancelAll: cancelAll,
+                cancelAllStream: cancelAll,
                 cancelOnDispose: true);
 
         // The operation starts inline after the release of the lock. Thus, it awaits its token now.
@@ -187,7 +187,7 @@ public sealed class MapAsyncCancellationTests
                 operation: async (v, factory, _) => factory.FromValue(await gate.Task.ConfigureAwait(false) + v),
                 strategy: AsyncConcurrencyStrategyFactory.Parallel(0),
                 inputConverter: static v => v,
-                cancelAll: cancelAll,
+                cancelAllStream: cancelAll,
                 cancelOnDispose: true);
 
         Task<int>? executed = null;
