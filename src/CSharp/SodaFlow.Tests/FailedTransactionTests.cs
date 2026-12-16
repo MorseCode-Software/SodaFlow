@@ -173,7 +173,7 @@ public sealed class FailedTransactionTests
             inputStreams.Merge(f: static (x, y) => x == "boom" ? throw new FormatException("boom") : x + "+" + y);
 
         List<string> @out = [];
-        IListener l = mergedStream.Listen(@out.Add);
+        IListener listener = mergedStream.Listen(@out.Add);
 
         await Assert.That(() =>
                 Transaction.RunVoid(() =>
@@ -186,7 +186,7 @@ public sealed class FailedTransactionTests
 
         firstStreamSink.Send("a");
         secondStreamSink.Send("b");
-        l.Dispose();
+        listener.Dispose();
 
         await Assert.That(@out).IsEquivalentTo(expected: ["a", "b"], ordering: CollectionOrdering.Matching);
     }
