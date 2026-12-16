@@ -127,8 +127,8 @@ public sealed class ListenOnTests
         Queue<Action> queue = new();
         StreamSink<int> inputStreamSink = Stream.CreateSink<int>();
         List<int> handled = [];
-        using IListener l = inputStreamSink.ListenOn(post: queue.Enqueue, handler: handled.Add);
-        using IListener thrower = ThrowOnSeven(RankAfter(inputStreamSink));
+        using IListener listener = inputStreamSink.ListenOn(post: queue.Enqueue, handler: handled.Add);
+        using IListener throwerListener = ThrowOnSeven(RankAfter(inputStreamSink));
 
         await Assert.That(() => inputStreamSink.Send(7)).ThrowsExactly<InvalidOperationException>();
 
@@ -145,8 +145,8 @@ public sealed class ListenOnTests
         Queue<Action> queue = new();
         StreamSink<int> inputStreamSink = Stream.CreateSink<int>();
         List<int> handled = [];
-        using IListener thrower = ThrowOnSeven(inputStreamSink);
-        using IListener l = inputStreamSink.ListenOn(post: queue.Enqueue, handler: handled.Add);
+        using IListener throwerListener = ThrowOnSeven(inputStreamSink);
+        using IListener listener = inputStreamSink.ListenOn(post: queue.Enqueue, handler: handled.Add);
 
         await Assert.That(() => inputStreamSink.Send(7)).ThrowsExactly<InvalidOperationException>();
 
@@ -162,8 +162,8 @@ public sealed class ListenOnTests
         Queue<Action> queue = new();
         CellSink<int> inputCellSink = Cell.CreateSink(5);
         List<int> handled = [];
-        using IListener l = inputCellSink.ListenOn(post: queue.Enqueue, handler: handled.Add);
-        using IListener thrower = ThrowOnSeven(RankAfter(inputCellSink.Updates()));
+        using IListener listener = inputCellSink.ListenOn(post: queue.Enqueue, handler: handled.Add);
+        using IListener throwerListener = ThrowOnSeven(RankAfter(inputCellSink.Updates()));
 
         await Assert.That(() => inputCellSink.Send(7)).ThrowsExactly<InvalidOperationException>();
 
@@ -180,8 +180,8 @@ public sealed class ListenOnTests
         Queue<Action> queue = new();
         CellSink<int> inputCellSink = Cell.CreateSink(5);
         List<int> handled = [];
-        using IListener thrower = ThrowOnSeven(inputCellSink.Updates());
-        using IListener l = inputCellSink.ListenOn(post: queue.Enqueue, handler: handled.Add);
+        using IListener throwerListener = ThrowOnSeven(inputCellSink.Updates());
+        using IListener listener = inputCellSink.ListenOn(post: queue.Enqueue, handler: handled.Add);
 
         await Assert.That(() => inputCellSink.Send(7)).ThrowsExactly<InvalidOperationException>();
 
@@ -202,11 +202,13 @@ public sealed class ListenOnTests
         StreamSink<int> secondStreamSink = Stream.CreateSink<int>();
         List<string> committed = [];
         List<string> handled = [];
-        using IListener c1 = firstStreamSink.Listen(v => committed.Add($"first {v}"));
-        using IListener c2 = RankAfter(secondStreamSink).Listen(v => committed.Add($"second {v}"));
-        using IListener l1 = firstStreamSink.ListenOn(post: queue.Enqueue, handler: v => handled.Add($"first {v}"));
+        using IListener firstCommittedListener = firstStreamSink.Listen(v => committed.Add($"first {v}"));
+        using IListener secondCommittedListener = RankAfter(secondStreamSink).Listen(v => committed.Add($"second {v}"));
 
-        using IListener l2 =
+        using IListener firstPostedListener =
+            firstStreamSink.ListenOn(post: queue.Enqueue, handler: v => handled.Add($"first {v}"));
+
+        using IListener secondPostedListener =
             RankAfter(secondStreamSink).ListenOn(post: queue.Enqueue, handler: v => handled.Add($"second {v}"));
 
         Transaction.RunVoid(() =>
@@ -231,8 +233,8 @@ public sealed class ListenOnTests
         Cell<int> heldCell = inputStreamSink.Hold(0);
         List<int> handled = [];
         bool posted = false;
-        using IListener failing = inputStreamSink.ListenOn(post: ThrowWith("post"), handler: static _ => { });
-        using IListener working = inputStreamSink.ListenOn(post: queue.Enqueue, handler: handled.Add);
+        using IListener failingListener = inputStreamSink.ListenOn(post: ThrowWith("post"), handler: static _ => { });
+        using IListener workingListener = inputStreamSink.ListenOn(post: queue.Enqueue, handler: handled.Add);
 
         await Assert.That(() =>
                 Transaction.RunVoid(() =>
@@ -257,8 +259,8 @@ public sealed class ListenOnTests
     {
         StreamSink<int> inputStreamSink = Stream.CreateSink<int>();
         Cell<int> heldCell = inputStreamSink.Hold(0);
-        using IListener first = inputStreamSink.ListenOn(post: ThrowWith("first"), handler: static _ => { });
-        using IListener second = inputStreamSink.ListenOn(post: ThrowWith("second"), handler: static _ => { });
+        using IListener firstListener = inputStreamSink.ListenOn(post: ThrowWith("first"), handler: static _ => { });
+        using IListener secondListener = inputStreamSink.ListenOn(post: ThrowWith("second"), handler: static _ => { });
 
         AggregateException? thrown =
             await Assert.That(() => inputStreamSink.Send(7)).ThrowsExactly<AggregateException>();
@@ -279,7 +281,7 @@ public sealed class ListenOnTests
         StreamSink<int> inputStreamSink = Stream.CreateSink<int>();
         Cell<int> heldCell = inputStreamSink.Hold(0);
         bool postedByTheChild = false;
-        using IListener failing = inputStreamSink.ListenOn(post: ThrowWith("post"), handler: static _ => { });
+        using IListener failingListener = inputStreamSink.ListenOn(post: ThrowWith("post"), handler: static _ => { });
 
         await Assert.That(() =>
                 Transaction.RunVoid(() =>

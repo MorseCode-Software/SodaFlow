@@ -97,8 +97,8 @@ public sealed class ListenOnExtensionMethodsTests
     {
         CellSink<int> inputCellSink = Cell.CreateSink(5);
         List<int> handled = [];
-        using IListener l = inputCellSink.ListenOn(scheduler: BindingScheduler.Immediate, handler: handled.Add);
-        using IListener thrower = ThrowOnSeven(inputCellSink.Updates());
+        using IListener listener = inputCellSink.ListenOn(scheduler: BindingScheduler.Immediate, handler: handled.Add);
+        using IListener throwerListener = ThrowOnSeven(inputCellSink.Updates());
 
         await Assert.That(() => inputCellSink.Send(7)).ThrowsExactly<InvalidOperationException>();
 
@@ -116,8 +116,8 @@ public sealed class ListenOnExtensionMethodsTests
         SynchronizationContextBindingScheduler scheduler = new(context);
         StreamSink<int> inputStreamSink = Stream.CreateSink<int>();
         List<int> handled = [];
-        using IListener l = inputStreamSink.ListenOn(scheduler: scheduler, handler: handled.Add);
-        using IListener thrower = ThrowOnSeven(inputStreamSink);
+        using IListener listener = inputStreamSink.ListenOn(scheduler: scheduler, handler: handled.Add);
+        using IListener throwerListener = ThrowOnSeven(inputStreamSink);
 
         await Assert.That(() => inputStreamSink.Send(7)).ThrowsExactly<InvalidOperationException>();
 
