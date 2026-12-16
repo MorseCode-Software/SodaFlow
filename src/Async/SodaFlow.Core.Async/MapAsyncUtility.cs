@@ -2158,9 +2158,15 @@ internal static class AsyncConcurrencyStrategyFactory
 
         private static bool IsBusy(IReadOnlyList<AsyncTrackedItem<TUnit>> tracked)
         {
-            // An indexed loop, and not Any: this runs for each admission, and the item with the
-            // Running status is the oldest one that the pipeline holds, thus it is at the start
-            // of the list.
+            // The queue of the pipeline counts its Running items. A list from a test has no count,
+            // thus the loop below reads it.
+            if (tracked is IAsyncTrackedQueue<TUnit> queue)
+            {
+                return queue.HasRunning;
+            }
+
+            // An indexed loop, and not Any: the Running item is the oldest item of the pipeline, thus
+            // it is at the start of the list.
             // ReSharper disable once LoopCanBeConvertedToQuery - Done for performance reasons.
             // ReSharper disable once ForCanBeConvertedToForeach - Done for performance reasons.
             for (int i = 0; i < tracked.Count; i++)
@@ -2176,6 +2182,11 @@ internal static class AsyncConcurrencyStrategyFactory
 
         private static AsyncTrackedItem<TUnit>? FirstQueued(IReadOnlyList<AsyncTrackedItem<TUnit>> tracked)
         {
+            if (tracked is IAsyncTrackedQueue<TUnit> queue)
+            {
+                return queue.FirstQueued;
+            }
+
             // ReSharper disable once LoopCanBeConvertedToQuery - Done for performance reasons.
             // ReSharper disable once ForCanBeConvertedToForeach - Done for performance reasons.
             for (int i = 0; i < tracked.Count; i++)
@@ -2207,16 +2218,23 @@ internal static class AsyncConcurrencyStrategyFactory
 
         protected override State CreateState() => new(this.groupComparer);
 
+        // The pipeline keeps this index with its queue. Thus, a decision reads the Running count
+        // and the first Queued item of one group, and does not walk the queue. A list from a test
+        // has no index, and the walks below read it.
+        internal override AsyncTrackedIndex<TInput> CreateIndex() =>
+            new GroupIndex(owner: this, comparer: this.groupComparer ?? EqualityComparer<TGroup>.Default);
+
         protected internal override AsyncStrategyStep<TInput, State> Admit(
             State state,
             AsyncQueuedItem<TInput> incoming,
             IReadOnlyList<AsyncTrackedItem<TInput>> tracked)
         {
-            TGroup group = this.getGroup(incoming.Value);
+            GroupIndex? index = this.IndexOf(tracked);
+            TGroup group = this.GroupOf(incoming);
 
             return new AsyncStrategyStep<TInput, State>(
                 state: state,
-                start: this.IsBusy(tracked: tracked, state: state, group: group)
+                start: index?.IsBusy(group) ?? this.IsBusy(tracked: tracked, state: state, group: group)
 
                     // The item keeps the Queued status, and a cancellation can remove it during
                     // the wait. The pipeline holds it, thus this strategy does not.
@@ -2230,9 +2248,10 @@ internal static class AsyncConcurrencyStrategyFactory
             AsyncCompletion completion,
             IReadOnlyList<AsyncTrackedItem<TInput>> tracked)
         {
-            TGroup group = this.getGroup(item.Value);
+            GroupIndex? index = this.IndexOf(tracked);
+            TGroup group = this.GroupOf(item);
 
-            if (this.IsBusy(tracked: tracked, state: state, group: group))
+            if (index?.IsBusy(group) ?? this.IsBusy(tracked: tracked, state: state, group: group))
             {
                 return new AsyncStrategyResult<TInput, State>(
                     state: state,
@@ -2243,15 +2262,17 @@ internal static class AsyncConcurrencyStrategyFactory
             // `tracked` holds no item that ended, thus this takes the first Queued item of the
             // group. The sequence of `tracked` is the sequence of the admissions, and a different
             // group between two items of this group does not change that sequence.
-            AsyncTrackedItem<TInput>? first =
-                this.FirstQueued(tracked: tracked, state: state, group: group);
+            AsyncQueuedItem<TInput>? first =
+                index != null
+                    ? index.FirstQueued(group)
+                    : this.FirstQueued(tracked: tracked, state: state, group: group)?.Item;
 
             return new AsyncStrategyResult<TInput, State>(
                 state: state,
                 publish: true,
                 next: first is null
                     ? AsyncToStart<TInput>.None
-                    : [new AsyncToStart<TInput>(first.Item)]);
+                    : [new AsyncToStart<TInput>(first)]);
         }
 
         protected internal override AsyncStrategyStep<TInput, State> OnCanceled(
@@ -2266,6 +2287,16 @@ internal static class AsyncConcurrencyStrategyFactory
                 return new AsyncStrategyStep<TInput, State>(state: state, start: AsyncToStart<TInput>.None);
             }
 
+            if (this.IndexOf(tracked) is { } groupIndex)
+            {
+                return new AsyncStrategyStep<TInput, State>(
+                    state: state,
+                    start: this.StartTheFreeGroups(
+                        canceled: canceled,
+                        index: groupIndex,
+                        comparer: state.GroupComparer));
+            }
+
             // Each group of the canceled items, one time each, in the sequence of the canceled
             // items. The starts keep that sequence.
             GroupScans scans = new(capacity: canceled.Count, comparer: state.GroupComparer);
@@ -2273,7 +2304,7 @@ internal static class AsyncConcurrencyStrategyFactory
             // ReSharper disable once ForCanBeConvertedToForeach - Done for performance reasons.
             for (int i = 0; i < canceled.Count; i++)
             {
-                scans.Add(this.getGroup(canceled[i].Value));
+                scans.Add(this.GroupOf(canceled[i]));
             }
 
             // One walk of the queue finds, for each of these groups, a running item and the first
@@ -2294,7 +2325,7 @@ internal static class AsyncConcurrencyStrategyFactory
                     continue;
                 }
 
-                int index = scans.IndexOf(this.getGroup(item.Item.Value));
+                int index = scans.IndexOf(this.GroupOf(item.Item));
 
                 if (index < 0)
                 {
@@ -2336,6 +2367,49 @@ internal static class AsyncConcurrencyStrategyFactory
             return new AsyncStrategyStep<TInput, State>(state: state, start: next ?? AsyncToStart<TInput>.None);
         }
 
+        // The index of the pipeline, where `tracked` is the queue of a pipeline of this strategy.
+        private GroupIndex? IndexOf(IEnumerable<AsyncTrackedItem<TInput>> tracked) =>
+            tracked is IAsyncTrackedQueue<TInput> { Index: GroupIndex index }
+            && ReferenceEquals(objA: index.Owner, objB: this)
+                ? index
+                : null;
+
+        // The group of an item. An item that a long queue admitted has its group as its key, thus
+        // this does not call getGroup again. Other items have no key.
+        private TGroup GroupOf(AsyncQueuedItem<TInput> item) =>
+            item.IndexKey is TGroup key ? key : this.getGroup(item.Value);
+
+        // Each group of the canceled items, one time each, in the sequence of the canceled items.
+        // A group with no Running item starts its first Queued item. The starts keep that sequence.
+        private IReadOnlyList<AsyncToStart<TInput>> StartTheFreeGroups(
+            IReadOnlyList<AsyncQueuedItem<TInput>> canceled,
+            GroupIndex index,
+            IEqualityComparer<TGroup> comparer)
+        {
+            GroupScans seen = new(capacity: canceled.Count, comparer: comparer);
+            List<AsyncToStart<TInput>>? next = null;
+
+            // ReSharper disable once ForCanBeConvertedToForeach - Done for performance reasons.
+            for (int i = 0; i < canceled.Count; i++)
+            {
+                TGroup group = this.GroupOf(canceled[i]);
+
+                if (seen.IndexOf(group) >= 0)
+                {
+                    continue;
+                }
+
+                seen.Add(group);
+
+                if (!index.IsBusy(group) && index.FirstQueued(group) is { } first)
+                {
+                    (next ??= []).Add(new AsyncToStart<TInput>(first));
+                }
+            }
+
+            return next ?? AsyncToStart<TInput>.None;
+        }
+
         private bool IsBusy(IReadOnlyList<AsyncTrackedItem<TInput>> tracked, State state, TGroup group)
         {
             // ReSharper disable once LoopCanBeConvertedToQuery - Done for performance reasons.
@@ -2343,7 +2417,7 @@ internal static class AsyncConcurrencyStrategyFactory
             for (int i = 0; i < tracked.Count; i++)
             {
                 if (tracked[i].Status == AsyncItemStatus.Running
-                    && state.GroupComparer.Equals(x: this.getGroup(tracked[i].Item.Value), y: group))
+                    && state.GroupComparer.Equals(x: this.GroupOf(tracked[i].Item), y: group))
                 {
                     return true;
                 }
@@ -2362,7 +2436,7 @@ internal static class AsyncConcurrencyStrategyFactory
             for (int i = 0; i < tracked.Count; i++)
             {
                 if (tracked[i].Status == AsyncItemStatus.Queued
-                    && state.GroupComparer.Equals(x: this.getGroup(tracked[i].Item.Value), y: group))
+                    && state.GroupComparer.Equals(x: this.GroupOf(tracked[i].Item), y: group))
                 {
                     return tracked[i];
                 }
@@ -2437,6 +2511,164 @@ internal static class AsyncConcurrencyStrategyFactory
 
                 return -1;
             }
+        }
+
+        // The Running count and the Queued items of each group of the queue of a pipeline. The
+        // groups are in a tree with the hash code of the group as the key. Groups with the same
+        // hash code share one array. A group with no item leaves the tree, thus the tree holds only
+        // the groups that the queue holds.
+        private sealed class GroupIndex : AsyncTrackedIndex<TInput>
+        {
+            private readonly IEqualityComparer<TGroup> comparer;
+            private readonly SequenceTree<GroupRecord[], NoSequenceMark<GroupRecord[]>> groups;
+
+            public GroupIndex(QueuePerGroupStrategy<TUnit, TInput, TGroup> owner, IEqualityComparer<TGroup> comparer)
+                : this(owner: owner, comparer: comparer, groups: default)
+            {
+            }
+
+            private GroupIndex(
+                QueuePerGroupStrategy<TUnit, TInput, TGroup> owner,
+                IEqualityComparer<TGroup> comparer,
+                SequenceTree<GroupRecord[], NoSequenceMark<GroupRecord[]>> groups)
+            {
+                this.Owner = owner;
+                this.comparer = comparer;
+                this.groups = groups;
+            }
+
+            // The strategy that made this index. Its getGroup and its comparer made the keys.
+            public QueuePerGroupStrategy<TUnit, TInput, TGroup> Owner { get; }
+
+            public bool IsBusy(TGroup group) => this.Find(group) is { Running: > 0 };
+
+            public AsyncQueuedItem<TInput>? FirstQueued(TGroup group) =>
+                this.Find(group)?.Queued.FindFirst()?.Value;
+
+            internal override object KeyOf(TInput value) => this.Owner.getGroup(value);
+
+            internal override AsyncTrackedIndex<TInput> Add(AsyncQueuedItem<TInput> item)
+            {
+                TGroup group = this.Owner.GroupOf(item);
+                GroupRecord? record = this.Find(group);
+
+                return this.With(
+                    group: group,
+                    running: record?.Running ?? 0,
+                    queued: (record?.Queued ?? default).Add(key: item.Sequence, value: item));
+            }
+
+            internal override AsyncTrackedIndex<TInput> Promote(AsyncQueuedItem<TInput> item)
+            {
+                TGroup group = this.Owner.GroupOf(item);
+
+                return this.Find(group) is { } record
+                    ? this.With(group: group, running: record.Running + 1, queued: record.Queued.Remove(item.Sequence))
+                    : this;
+            }
+
+            internal override AsyncTrackedIndex<TInput> Remove(AsyncQueuedItem<TInput> item, AsyncItemStatus status)
+            {
+                TGroup group = this.Owner.GroupOf(item);
+
+                if (this.Find(group) is not { } record)
+                {
+                    return this;
+                }
+
+                return status == AsyncItemStatus.Running
+                    ? this.With(group: group, running: record.Running - 1, queued: record.Queued)
+                    : this.With(group: group, running: record.Running, queued: record.Queued.Remove(item.Sequence));
+            }
+
+            private GroupRecord? Find(TGroup group)
+            {
+                if (this.groups.Find(this.comparer.GetHashCode(group)) is not { Value: var bucket })
+                {
+                    return null;
+                }
+
+                // ReSharper disable once LoopCanBeConvertedToQuery - Done for performance reasons.
+                foreach (GroupRecord record in bucket)
+                {
+                    if (this.comparer.Equals(x: record.Group, y: group))
+                    {
+                        return record;
+                    }
+                }
+
+                return null;
+            }
+
+            // Gives the index with this record for `group`. A record with no item leaves the index.
+            private GroupIndex With(
+                TGroup group,
+                int running,
+                SequenceTree<AsyncQueuedItem<TInput>, NoSequenceMark<AsyncQueuedItem<TInput>>> queued)
+            {
+                long hash = this.comparer.GetHashCode(group);
+                bool empty = running == 0 && queued.Count == 0;
+                // The index removes a bucket with no record, thus an empty bucket is one that the
+                // index does not hold.
+                GroupRecord[] bucket = this.groups.Find(hash)?.Value ?? [];
+                int position = -1;
+
+                for (int i = 0; i < bucket.Length; i++)
+                {
+                    if (this.comparer.Equals(x: bucket[i].Group, y: group))
+                    {
+                        position = i;
+
+                        break;
+                    }
+                }
+
+                GroupRecord record = new(group: group, running: running, queued: queued);
+                GroupRecord[] next;
+
+                if (position < 0)
+                {
+                    if (empty)
+                    {
+                        return this;
+                    }
+
+                    next = [.. bucket, record];
+                }
+                else if (empty)
+                {
+                    next = [.. bucket.Take(position), .. bucket.Skip(position + 1)];
+                }
+                else
+                {
+                    next = [.. bucket];
+                    next[position] = record;
+                }
+
+                SequenceTree<GroupRecord[], NoSequenceMark<GroupRecord[]>> groupsAfter =
+                    next.Length == 0
+                        ? this.groups.Remove(hash)
+                        : bucket.Length > 0
+                            ? this.groups.SetValue(key: hash, value: next)
+                            : this.groups.Add(key: hash, value: next);
+
+                return new GroupIndex(owner: this.Owner, comparer: this.comparer, groups: groupsAfter);
+            }
+        }
+
+        // One group of the index: the count of its Running items, and its Queued items in the
+        // sequence of the admissions.
+        private sealed class GroupRecord(
+            in TGroup group,
+            in int running,
+            in SequenceTree<AsyncQueuedItem<TInput>, NoSequenceMark<AsyncQueuedItem<TInput>>> queued)
+        {
+            public TGroup Group { get; } = group;
+
+            public int Running { get; } = running;
+
+            public SequenceTree<AsyncQueuedItem<TInput>, NoSequenceMark<AsyncQueuedItem<TInput>>> Queued { get; } =
+                queued;
         }
 
         /// <summary>
