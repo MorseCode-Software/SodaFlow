@@ -92,21 +92,21 @@ public sealed class FailedTransactionTests
     [Test]
     public async Task OnceFiresInTheTransactionAfterATransactionThatFailedAfterItFired()
     {
-        StreamSink<int> clicks = Stream.CreateSink<int>();
-        Cell<int> firstClick = clicks.Once().Hold(0);
+        StreamSink<int> clicksStreamSink = Stream.CreateSink<int>();
+        Cell<int> firstClickCell = clicksStreamSink.Once().Hold(0);
         List<int> seen = [];
-        IListener l = clicks.Once().Listen(seen.Add);
+        IListener l = clicksStreamSink.Once().Listen(seen.Add);
 
         Fail(
-            s: clicks.Map(static x => x).Map(static x => x).Map(static x => x).Map(static x => x),
-            send: () => clicks.Send(1));
+            s: clicksStreamSink.Map(static x => x).Map(static x => x).Map(static x => x).Map(static x => x),
+            send: () => clicksStreamSink.Send(1));
 
-        clicks.Send(2);
-        clicks.Send(3);
+        clicksStreamSink.Send(2);
+        clicksStreamSink.Send(3);
         l.Dispose();
 
         await Assert.That(seen).IsEquivalentTo(expected: [1, 2], ordering: CollectionOrdering.Matching);
-        await Assert.That(firstClick.Sample()).IsEqualTo(2);
+        await Assert.That(firstClickCell.Sample()).IsEqualTo(2);
     }
 
     // The merge combines a value only when a throw stops the transaction after the merge and before
