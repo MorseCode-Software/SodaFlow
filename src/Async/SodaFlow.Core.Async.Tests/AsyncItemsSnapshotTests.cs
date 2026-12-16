@@ -50,11 +50,11 @@ public sealed class AsyncItemsSnapshotTests
     [Test]
     public async Task ToStringGivesTheCountAndEachItemWithItsStatus()
     {
-        StreamSink<string> source = Stream.CreateSink<string>();
+        StreamSink<string> sourceStreamSink = Stream.CreateSink<string>();
         ControlledOperation<string, string> operation = new();
 
         AsyncMapStatus<string> status =
-            source.MapAsyncImpl(
+            sourceStreamSink.MapAsyncImpl(
                 results: Stream.CreateSink<string>(),
                 errors: Stream.CreateSink<Exception>(),
                 handleException: TestUtil.Unexpected,
@@ -66,8 +66,8 @@ public sealed class AsyncItemsSnapshotTests
 
         await Assert.That(status.Items.Sample().ToString()).IsEqualTo("Count = 0");
 
-        source.Send("a");
-        source.Send("b");
+        sourceStreamSink.Send("a");
+        sourceStreamSink.Send("b");
 
         await Assert.That(status.Items.Sample().ToString()).IsEqualTo("Count = 2: a (Running), b (Queued)");
 
@@ -78,11 +78,11 @@ public sealed class AsyncItemsSnapshotTests
     [Test]
     public async Task ToStringOfALongQueueGivesTheFirstItemsOnly()
     {
-        StreamSink<int> source = Stream.CreateSink<int>();
+        StreamSink<int> sourceStreamSink = Stream.CreateSink<int>();
         ControlledOperation<int, int> operation = new();
 
         AsyncMapStatus<int> status =
-            source.MapAsyncImpl(
+            sourceStreamSink.MapAsyncImpl(
                 results: Stream.CreateSink<int>(),
                 errors: Stream.CreateSink<Exception>(),
                 handleException: TestUtil.Unexpected,
@@ -94,7 +94,7 @@ public sealed class AsyncItemsSnapshotTests
 
         for (int i = 0; i < 25; i++)
         {
-            source.Send(i);
+            sourceStreamSink.Send(i);
         }
 
         string expected =

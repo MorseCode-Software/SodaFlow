@@ -79,10 +79,10 @@ public sealed class MapAsyncDepthTests
 
         ConcurrentQueue<Exception> unhandled = [];
         TaskCompletionSource<bool> otherCanceled = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        StreamSink<int> otherSource = Stream.CreateSink<int>();
+        StreamSink<int> otherSourceStreamSink = Stream.CreateSink<int>();
 
         AsyncMapStatus<int, int> other =
-            otherSource.MapAsync(
+            otherSourceStreamSink.MapAsync(
                 results: Stream.CreateSink<int>(),
                 errors: Stream.CreateSink<Exception>(),
                 handleException: unhandled.Enqueue,
@@ -107,7 +107,7 @@ public sealed class MapAsyncDepthTests
                 },
                 strategy: AsyncConcurrencyStrategy.Parallel());
 
-        otherSource.Send(1);
+        otherSourceStreamSink.Send(1);
 
         AsyncMapStatus<int, int>[] self = new AsyncMapStatus<int, int>[1];
 
