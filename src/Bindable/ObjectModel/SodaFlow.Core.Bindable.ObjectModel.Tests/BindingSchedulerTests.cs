@@ -33,14 +33,14 @@ public sealed class BindingSchedulerTests
     [Test]
     public async Task ImmediateOpensNoTransactionForAnAction()
     {
-        StreamSink<int> sink = Stream.CreateSink<int>();
+        StreamSink<int> streamSink = Stream.CreateSink<int>();
         List<int> seen = [];
-        using IListener l = sink.Listen(seen.Add);
+        using IListener listener = streamSink.Listen(seen.Add);
 
         await Assert.That(() =>
                 BindingScheduler.Immediate.Post(() =>
                 {
-                    sink.Send(1);
+                    streamSink.Send(1);
 
                     throw new InvalidOperationException("after the send");
                 }))
@@ -150,14 +150,14 @@ public sealed class BindingSchedulerTests
     [Test]
     public async Task AHandlerCanSendIntoAnotherSink()
     {
-        CellSink<int> source = Cell.CreateSink(0);
-        CellSink<int> other = Cell.CreateSink(0);
+        CellSink<int> sourceCellSink = Cell.CreateSink(0);
+        CellSink<int> otherCellSink = Cell.CreateSink(0);
 
-        using IOneWayBindableValue<int> b = source.ToOneWayImpl(scheduler: BindingScheduler.Immediate);
+        using IOneWayBindableValue<int> b = sourceCellSink.ToOneWayImpl(scheduler: BindingScheduler.Immediate);
 
-        using IDisposable _ = b.ListenForValueChanges(value => other.Send(value * 2));
+        using IDisposable _ = b.ListenForValueChanges(value => otherCellSink.Send(value * 2));
 
-        await Assert.That(() => source.Send(21)).ThrowsNothing();
-        await Assert.That(other.Sample()).IsEqualTo(42);
+        await Assert.That(() => sourceCellSink.Send(21)).ThrowsNothing();
+        await Assert.That(otherCellSink.Sample()).IsEqualTo(42);
     }
 }

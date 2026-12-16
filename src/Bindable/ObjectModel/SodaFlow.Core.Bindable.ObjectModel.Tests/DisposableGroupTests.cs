@@ -40,18 +40,18 @@ public sealed class DisposableGroupTests
     public async Task AddGivesBackTheObjectThatItTakes()
     {
         DisposableGroup group = new();
-        CellSink<int> cell = Cell.CreateSink(1);
+        CellSink<int> cellSink = Cell.CreateSink(1);
 
-        IOneWayBindableValue<int> built = cell.ToOneWayImpl(scheduler: BindingScheduler.Immediate);
+        IOneWayBindableValue<int> built = cellSink.ToOneWayImpl(scheduler: BindingScheduler.Immediate);
         IOneWayBindableValue<int> value = group.Add(built);
         int raised = 0;
 
         // A binding attaches a handler. The value follows its cell while it has one.
         value.PropertyChanged += (_, _) => raised++;
-        cell.Send(2);
+        cellSink.Send(2);
 
         group.Dispose();
-        cell.Send(3);
+        cellSink.Send(3);
 
         await Assert.That(value).IsSameReferenceAs(built);
         await Assert.That(raised).IsEqualTo(1).Because("the disposed value stops following its cell");

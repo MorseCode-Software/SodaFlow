@@ -15,45 +15,45 @@ namespace SodaFlow.Bindable.ObjectModel.Tests;
 /// </summary>
 public sealed class BindableActionTests
 {
-    private static IBindableAction<T> Action<T>(StreamSink<T> sink, Cell<bool>? isEnabled = null)
+    private static IBindableAction<T> Action<T>(StreamSink<T> streamSink, Cell<bool>? isEnabledCell = null)
         where T : notnull =>
-        sink.ToBindableActionImpl(isEnabledCell: isEnabled, scheduler: BindingScheduler.Immediate);
+        streamSink.ToBindableActionImpl(isEnabledCell: isEnabledCell, scheduler: BindingScheduler.Immediate);
 
     // The same rule as the one-way value: with this scheduler, a transaction that fails discards
     // its posts, and CanExecute answers from the cell's committed value.
     [Test]
     public async Task ReportsTheCommittedEnablementAfterATransactionThatFails()
     {
-        CellSink<bool> isEnabled = Cell.CreateSink(false);
-        StreamSink<int> sink = Stream.CreateSink<int>();
+        CellSink<bool> isEnabledCellSink = Cell.CreateSink(false);
+        StreamSink<int> streamSink = Stream.CreateSink<int>();
 
         IBindableAction<int> action =
-            sink.ToBindableActionImpl(isEnabledCell: isEnabled, scheduler: BindingScheduler.Immediate);
+            streamSink.ToBindableActionImpl(isEnabledCell: isEnabledCellSink, scheduler: BindingScheduler.Immediate);
 
         bool initial = action.CanExecute(null);
         int notifications = 0;
         action.CanExecuteChanged += (_, _) => notifications++;
 
-        IListener throws =
-            isEnabled.Updates().Listen(static _ => throw new InvalidOperationException("from the graph"));
+        IListener throwsListener =
+            isEnabledCellSink.Updates().Listen(static _ => throw new InvalidOperationException("from the graph"));
 
         try
         {
-            isEnabled.Send(true);
+            isEnabledCellSink.Send(true);
         }
         catch (InvalidOperationException)
         {
         }
         finally
         {
-            throws.Dispose();
+            throwsListener.Dispose();
         }
 
         await Assert.That(initial).IsFalse();
         await Assert.That(action.CanExecute(null)).IsFalse();
         await Assert.That(notifications).IsEqualTo(0);
 
-        isEnabled.Send(true);
+        isEnabledCellSink.Send(true);
 
         await Assert.That(action.CanExecute(null)).IsTrue();
         await Assert.That(notifications).IsEqualTo(1);
@@ -66,18 +66,18 @@ public sealed class BindableActionTests
     [Test]
     public async Task ReportsTheCommittedEnablementWithASchedulerThatRunsDuringPropagation()
     {
-        CellSink<bool> isEnabled = Cell.CreateSink(false);
+        CellSink<bool> isEnabledCellSink = Cell.CreateSink(false);
         ThreadPerActionScheduler scheduler = new();
 
         IBindableAction<int> action =
-            Stream.CreateSink<int>().ToBindableActionImpl(isEnabledCell: isEnabled, scheduler: scheduler);
+            Stream.CreateSink<int>().ToBindableActionImpl(isEnabledCell: isEnabledCellSink, scheduler: scheduler);
 
         int notifications = 0;
         action.CanExecuteChanged += (_, _) => Interlocked.Increment(ref notifications);
         bool finishedWhileTheTransactionWasOpen = false;
 
         // This listener runs after the listener of the command, which posted before it.
-        IListener throws = isEnabled.Updates().Listen(_ =>
+        IListener throwsListener = isEnabledCellSink.Updates().Listen(_ =>
         {
             scheduler.AnActionStarted.Wait();
             finishedWhileTheTransactionWasOpen = scheduler.AnActionFinished.Wait(TimeSpan.FromMilliseconds(500));
@@ -86,14 +86,14 @@ public sealed class BindableActionTests
 
         try
         {
-            isEnabled.Send(true);
+            isEnabledCellSink.Send(true);
         }
         catch (InvalidOperationException)
         {
         }
         finally
         {
-            throws.Dispose();
+            throwsListener.Dispose();
         }
 
         scheduler.Join();
@@ -102,7 +102,7 @@ public sealed class BindableActionTests
         await Assert.That(action.CanExecute(null)).IsFalse();
         await Assert.That(notifications).IsEqualTo(0);
 
-        isEnabled.Send(true);
+        isEnabledCellSink.Send(true);
         scheduler.Join();
 
         await Assert.That(action.CanExecute(null)).IsTrue();
@@ -121,16 +121,16 @@ public sealed class BindableActionTests
     [Test]
     public async Task FollowsItsEnablementCell()
     {
-        CellSink<bool> enabled = Cell.CreateSink(false);
+        CellSink<bool> enabledCellSink = Cell.CreateSink(false);
 
-        using IBindableAction<int> a = Action(sink: Stream.CreateSink<int>(), isEnabled: enabled);
+        using IBindableAction<int> a = Action(streamSink: Stream.CreateSink<int>(), isEnabledCell: enabledCellSink);
 
         await Assert.That(a.CanExecute(null)).IsFalse().Because("the constructor samples the cell");
 
         int notifications = 0;
         a.CanExecuteChanged += (_, _) => notifications++;
 
-        enabled.Send(true);
+        enabledCellSink.Send(true);
 
         await Assert.That(a.CanExecute(null)).IsTrue();
         await Assert.That(notifications).IsEqualTo(1);
@@ -139,10 +139,10 @@ public sealed class BindableActionTests
     [Test]
     public async Task CarriesItsParameterIntoTheStream()
     {
-        StreamSink<int> sink = Stream.CreateSink<int>();
+        StreamSink<int> streamSink = Stream.CreateSink<int>();
         List<int> fired = [];
 
-        using IBindableAction<int> a = Action(sink);
+        using IBindableAction<int> a = Action(streamSink);
 
         using (a.FiringsStream.Listen(fired.Add))
         {
@@ -155,10 +155,10 @@ public sealed class BindableActionTests
     [Test]
     public async Task DoesNotFireWhileDisabled()
     {
-        StreamSink<int> sink = Stream.CreateSink<int>();
+        StreamSink<int> streamSink = Stream.CreateSink<int>();
         List<int> fired = [];
 
-        using IBindableAction<int> a = Action(sink: sink, isEnabled: Cell.Constant(false));
+        using IBindableAction<int> a = Action(streamSink: streamSink, isEnabledCell: Cell.Constant(false));
 
         using (a.FiringsStream.Listen(fired.Add))
         {
@@ -175,15 +175,15 @@ public sealed class BindableActionTests
     public async Task DoesNotFireWhenTheGraphDisabledItBeforeTheViewKnew()
     {
         QueueingScheduler scheduler = new();
-        CellSink<bool> enabled = Cell.CreateSink(true);
-        StreamSink<int> sink = Stream.CreateSink<int>();
+        CellSink<bool> enabledCellSink = Cell.CreateSink(true);
+        StreamSink<int> streamSink = Stream.CreateSink<int>();
         List<int> fired = [];
 
-        using IBindableAction<int> a = sink.ToBindableActionImpl(isEnabledCell: enabled, scheduler: scheduler);
+        using IBindableAction<int> a = streamSink.ToBindableActionImpl(isEnabledCell: enabledCellSink, scheduler: scheduler);
 
         using (a.FiringsStream.Listen(fired.Add))
         {
-            enabled.Send(false);
+            enabledCellSink.Send(false);
 
             await Assert.That(a.CanExecute(null)).IsTrue().Because("the change of the copy is still in the queue");
 
@@ -203,11 +203,11 @@ public sealed class BindableActionTests
     [Test]
     public async Task DoesNotFireWhenTheTransactionOfTheCallDisablesIt()
     {
-        CellSink<bool> enabled = Cell.CreateSink(true);
-        StreamSink<int> sink = Stream.CreateSink<int>();
+        CellSink<bool> enabledCellSink = Cell.CreateSink(true);
+        StreamSink<int> streamSink = Stream.CreateSink<int>();
         List<int> fired = [];
 
-        using IBindableAction<int> a = Action(sink: sink, isEnabled: enabled);
+        using IBindableAction<int> a = Action(streamSink: streamSink, isEnabledCell: enabledCellSink);
 
         using (a.FiringsStream.Listen(fired.Add))
         {
@@ -216,7 +216,7 @@ public sealed class BindableActionTests
                 // ReSharper disable once AccessToDisposedClosure - Transaction.RunVoid runs the lambda before the
                 // using disposes a.
                 a.Execute(1);
-                enabled.Send(false);
+                enabledCellSink.Send(false);
             });
 
             await Assert.That(fired).IsEmpty().Because("the cell was false when the send ran");
@@ -229,18 +229,18 @@ public sealed class BindableActionTests
     [Test]
     public async Task FiresWhenTheTransactionOfTheCallFails()
     {
-        StreamSink<int> sink = Stream.CreateSink<int>();
-        CellSink<int> other = Cell.CreateSink(0);
+        StreamSink<int> streamSink = Stream.CreateSink<int>();
+        CellSink<int> otherCellSink = Cell.CreateSink(0);
         List<int> fired = [];
 
-        using IBindableAction<int> a = Action(sink);
+        using IBindableAction<int> a = Action(streamSink);
 
         using (a.FiringsStream.Listen(fired.Add))
         {
             // The listener runs immediately in the Send below, thus it cannot have a longer life
             // than the using block.
             // ReSharper disable AccessToDisposedClosure
-            IListener nested = other.Updates().Listen(_ =>
+            IListener nestedListener = otherCellSink.Updates().Listen(_ =>
             {
                 a.Execute(7);
 
@@ -251,11 +251,11 @@ public sealed class BindableActionTests
 
             try
             {
-                await Assert.That(() => other.Send(1)).ThrowsExactly<InvalidOperationException>();
+                await Assert.That(() => otherCellSink.Send(1)).ThrowsExactly<InvalidOperationException>();
             }
             finally
             {
-                nested.Dispose();
+                nestedListener.Dispose();
             }
 
             await Assert.That(fired)
@@ -268,11 +268,11 @@ public sealed class BindableActionTests
     [Test]
     public async Task FiresWhenTheCellIsTrueAtTheSend()
     {
-        CellSink<bool> enabled = Cell.CreateSink(true);
-        StreamSink<int> sink = Stream.CreateSink<int>();
+        CellSink<bool> enabledCellSink = Cell.CreateSink(true);
+        StreamSink<int> streamSink = Stream.CreateSink<int>();
         List<int> fired = [];
 
-        using IBindableAction<int> a = Action(sink: sink, isEnabled: enabled);
+        using IBindableAction<int> a = Action(streamSink: streamSink, isEnabledCell: enabledCellSink);
 
         using (a.FiringsStream.Listen(fired.Add))
         {
@@ -281,10 +281,10 @@ public sealed class BindableActionTests
                 // ReSharper disable once AccessToDisposedClosure - Transaction.RunVoid runs the lambda before the
                 // using disposes a.
                 a.Execute(1);
-                enabled.Send(false);
+                enabledCellSink.Send(false);
             });
 
-            enabled.Send(true);
+            enabledCellSink.Send(true);
 
             // ReSharper disable once AccessToDisposedClosure - Transaction.RunVoid runs the lambda before the
             // using disposes a.
@@ -335,10 +335,10 @@ public sealed class BindableActionTests
     [Test]
     public async Task StopsFiringOnceDisposed()
     {
-        StreamSink<int> sink = Stream.CreateSink<int>();
+        StreamSink<int> streamSink = Stream.CreateSink<int>();
         List<int> fired = [];
 
-        IBindableAction<int> a = Action(sink);
+        IBindableAction<int> a = Action(streamSink);
 
         using (a.FiringsStream.Listen(fired.Add))
         {
@@ -356,10 +356,10 @@ public sealed class BindableActionTests
     [Test]
     public async Task DisposedInTheTransactionOfTheCallDoesNotFire()
     {
-        StreamSink<int> sink = Stream.CreateSink<int>();
+        StreamSink<int> streamSink = Stream.CreateSink<int>();
         List<int> fired = [];
 
-        IBindableAction<int> a = Action(sink);
+        IBindableAction<int> a = Action(streamSink);
 
         using (a.FiringsStream.Listen(fired.Add))
         {
@@ -391,7 +391,7 @@ public sealed class BindableActionTests
     [Test]
     public async Task DoesNotNotifyWhenDisposingAnAlreadyDisabledCommand()
     {
-        IBindableAction<int> a = Action(sink: Stream.CreateSink<int>(), isEnabled: Cell.Constant(false));
+        IBindableAction<int> a = Action(streamSink: Stream.CreateSink<int>(), isEnabledCell: Cell.Constant(false));
         int notifications = 0;
         a.CanExecuteChanged += (_, _) => notifications++;
 
@@ -420,18 +420,18 @@ public sealed class BindableActionTests
     public async Task ABurstOfEnablementChangesPostsOneRefreshAndNotifiesOnce()
     {
         QueueingScheduler scheduler = new();
-        CellSink<bool> enabled = Cell.CreateSink(false);
+        CellSink<bool> enabledCellSink = Cell.CreateSink(false);
 
         IBindableAction<int> a =
-            Stream.CreateSink<int>().ToBindableActionImpl(scheduler: scheduler, isEnabledCell: enabled);
+            Stream.CreateSink<int>().ToBindableActionImpl(scheduler: scheduler, isEnabledCell: enabledCellSink);
 
         bool initial = a.CanExecute(null);
         int notifications = 0;
         a.CanExecuteChanged += (_, _) => notifications++;
 
-        enabled.Send(true);
-        enabled.Send(false);
-        enabled.Send(true);
+        enabledCellSink.Send(true);
+        enabledCellSink.Send(false);
+        enabledCellSink.Send(true);
 
         int ran = scheduler.RunAll();
 
@@ -448,17 +448,17 @@ public sealed class BindableActionTests
     public async Task ABurstThatEndsAtTheAnswerOfTheViewNotifiesNothing()
     {
         QueueingScheduler scheduler = new();
-        CellSink<bool> enabled = Cell.CreateSink(false);
+        CellSink<bool> enabledCellSink = Cell.CreateSink(false);
 
         IBindableAction<int> a =
-            Stream.CreateSink<int>().ToBindableActionImpl(scheduler: scheduler, isEnabledCell: enabled);
+            Stream.CreateSink<int>().ToBindableActionImpl(scheduler: scheduler, isEnabledCell: enabledCellSink);
 
         bool initial = a.CanExecute(null);
         int notifications = 0;
         a.CanExecuteChanged += (_, _) => notifications++;
 
-        enabled.Send(true);
-        enabled.Send(false);
+        enabledCellSink.Send(true);
+        enabledCellSink.Send(false);
 
         int ran = scheduler.RunAll();
 
@@ -476,30 +476,30 @@ public sealed class BindableActionTests
     public async Task ARefreshReadsTheCellWhenTheNewerChangeComesFromATransactionThatFailed()
     {
         QueueingScheduler scheduler = new();
-        CellSink<bool> enabled = Cell.CreateSink(false);
+        CellSink<bool> enabledCellSink = Cell.CreateSink(false);
 
         IBindableAction<int> a =
-            Stream.CreateSink<int>().ToBindableActionImpl(scheduler: scheduler, isEnabledCell: enabled);
+            Stream.CreateSink<int>().ToBindableActionImpl(scheduler: scheduler, isEnabledCell: enabledCellSink);
 
         bool initial = a.CanExecute(null);
         int notifications = 0;
         a.CanExecuteChanged += (_, _) => notifications++;
 
-        enabled.Send(true);
+        enabledCellSink.Send(true);
 
-        IListener throws =
-            enabled.Updates().Listen(static _ => throw new InvalidOperationException("from the graph"));
+        IListener throwsListener =
+            enabledCellSink.Updates().Listen(static _ => throw new InvalidOperationException("from the graph"));
 
         try
         {
-            enabled.Send(false);
+            enabledCellSink.Send(false);
         }
         catch (InvalidOperationException)
         {
         }
         finally
         {
-            throws.Dispose();
+            throwsListener.Dispose();
         }
 
         scheduler.RunAll();
@@ -523,10 +523,10 @@ public sealed class BindableActionTests
     public async Task ARefreshThatRunsInTheChangingTransactionWaitsForIt()
     {
         QueueingScheduler scheduler = new();
-        CellSink<bool> enabled = Cell.CreateSink(false);
+        CellSink<bool> enabledCellSink = Cell.CreateSink(false);
 
         IBindableAction<int> a =
-            Stream.CreateSink<int>().ToBindableActionImpl(scheduler: scheduler, isEnabledCell: enabled);
+            Stream.CreateSink<int>().ToBindableActionImpl(scheduler: scheduler, isEnabledCell: enabledCellSink);
 
         bool initial = a.CanExecute(null);
         int notifications = 0;
@@ -536,14 +536,14 @@ public sealed class BindableActionTests
         int notificationsInside = -1;
 
         // This listener is newer than the listener of the command, thus it runs after it.
-        IListener pump = enabled.Updates().Listen(_ =>
+        IListener pumpListener = enabledCellSink.Updates().Listen(_ =>
         {
             ranInside = scheduler.RunAll();
             notificationsInside = notifications;
         });
 
-        enabled.Send(true);
-        pump.Dispose();
+        enabledCellSink.Send(true);
+        pumpListener.Dispose();
 
         int ranAfter = scheduler.RunAll();
 
@@ -564,21 +564,21 @@ public sealed class BindableActionTests
     public async Task ARefreshThatWaitsForAChangingTransactionThatFailsPostsAgain()
     {
         QueueingScheduler scheduler = new();
-        CellSink<bool> enabled = Cell.CreateSink(false);
+        CellSink<bool> enabledCellSink = Cell.CreateSink(false);
 
         IBindableAction<int> a =
-            Stream.CreateSink<int>().ToBindableActionImpl(scheduler: scheduler, isEnabledCell: enabled);
+            Stream.CreateSink<int>().ToBindableActionImpl(scheduler: scheduler, isEnabledCell: enabledCellSink);
 
         bool initial = a.CanExecute(null);
         int notifications = 0;
         a.CanExecuteChanged += (_, _) => notifications++;
 
-        enabled.Send(true);
+        enabledCellSink.Send(true);
 
         int ranInside = 0;
 
         // This listener is newer than the listener of the command, thus it runs after it.
-        IListener pump = enabled.Updates().Listen(v =>
+        IListener pumpListener = enabledCellSink.Updates().Listen(v =>
         {
             if (!v)
             {
@@ -590,11 +590,11 @@ public sealed class BindableActionTests
 
         try
         {
-            await Assert.That(() => enabled.Send(false)).ThrowsExactly<InvalidOperationException>();
+            await Assert.That(() => enabledCellSink.Send(false)).ThrowsExactly<InvalidOperationException>();
         }
         finally
         {
-            pump.Dispose();
+            pumpListener.Dispose();
         }
 
         int ranAfter = scheduler.RunAll();
@@ -614,30 +614,30 @@ public sealed class BindableActionTests
     public async Task ARefreshInATransactionAfterAFailedChangeReadsTheCell()
     {
         QueueingScheduler scheduler = new();
-        CellSink<bool> enabled = Cell.CreateSink(false);
+        CellSink<bool> enabledCellSink = Cell.CreateSink(false);
 
         IBindableAction<int> a =
-            Stream.CreateSink<int>().ToBindableActionImpl(scheduler: scheduler, isEnabledCell: enabled);
+            Stream.CreateSink<int>().ToBindableActionImpl(scheduler: scheduler, isEnabledCell: enabledCellSink);
 
         bool initial = a.CanExecute(null);
         int notifications = 0;
         a.CanExecuteChanged += (_, _) => notifications++;
 
-        enabled.Send(true);
+        enabledCellSink.Send(true);
 
-        IListener throws =
-            enabled.Updates().Listen(static _ => throw new InvalidOperationException("from the graph"));
+        IListener throwsListener =
+            enabledCellSink.Updates().Listen(static _ => throw new InvalidOperationException("from the graph"));
 
         try
         {
-            enabled.Send(false);
+            enabledCellSink.Send(false);
         }
         catch (InvalidOperationException)
         {
         }
         finally
         {
-            throws.Dispose();
+            throwsListener.Dispose();
         }
 
         // A drain in a transaction, as a nested message loop runs it from a callback.
@@ -661,34 +661,34 @@ public sealed class BindableActionTests
     [Test]
     public async Task AChangeAfterAFailedTransactionPostsAgainWithASchedulerThatDropsThePost()
     {
-        CellSink<bool> enabled = Cell.CreateSink(false);
+        CellSink<bool> enabledCellSink = Cell.CreateSink(false);
 
         IBindableAction<int> a =
             Stream.CreateSink<int>()
-                .ToBindableActionImpl(scheduler: new PostDroppingScheduler(), isEnabledCell: enabled);
+                .ToBindableActionImpl(scheduler: new PostDroppingScheduler(), isEnabledCell: enabledCellSink);
 
         bool initial = a.CanExecute(null);
         int notifications = 0;
         a.CanExecuteChanged += (_, _) => notifications++;
 
-        IListener throws =
-            enabled.Updates().Listen(static _ => throw new InvalidOperationException("from the graph"));
+        IListener throwsListener =
+            enabledCellSink.Updates().Listen(static _ => throw new InvalidOperationException("from the graph"));
 
         try
         {
-            enabled.Send(true);
+            enabledCellSink.Send(true);
         }
         catch (InvalidOperationException)
         {
         }
         finally
         {
-            throws.Dispose();
+            throwsListener.Dispose();
         }
 
         bool afterTheFailure = a.CanExecute(null);
 
-        enabled.Send(true);
+        enabledCellSink.Send(true);
 
         await Assert.That(initial).IsFalse();
         await Assert.That(afterTheFailure).IsFalse();
@@ -708,16 +708,16 @@ public sealed class BindableActionTests
     public async Task AChangeOfTheEnablementAllocatesNoMoreThanAChangeOfAOneWayValue()
     {
         QueueingScheduler scheduler = new();
-        CellSink<bool> enabled = Cell.CreateSink(false);
-        CellSink<bool> shown = Cell.CreateSink(false);
+        CellSink<bool> enabledCellSink = Cell.CreateSink(false);
+        CellSink<bool> shownCellSink = Cell.CreateSink(false);
 
         IBindableAction<int> command =
-            Stream.CreateSink<int>().ToBindableActionImpl(scheduler: scheduler, isEnabledCell: enabled);
+            Stream.CreateSink<int>().ToBindableActionImpl(scheduler: scheduler, isEnabledCell: enabledCellSink);
 
-        IOneWayBindableValue<bool> value = shown.ToOneWayImpl(scheduler: scheduler);
+        IOneWayBindableValue<bool> value = shownCellSink.ToOneWayImpl(scheduler: scheduler);
 
-        long forTheCommand = BytesForChanges(sink: enabled, scheduler: scheduler);
-        long forTheValue = BytesForChanges(sink: shown, scheduler: scheduler);
+        long forTheCommand = BytesForChanges(cellSink: enabledCellSink, scheduler: scheduler);
+        long forTheValue = BytesForChanges(cellSink: shownCellSink, scheduler: scheduler);
 
         // The two subscriptions are weak. These calls keep the two objects alive until here.
         command.Dispose();
@@ -728,7 +728,7 @@ public sealed class BindableActionTests
 
         return;
 
-        static long BytesForChanges(CellSink<bool> sink, QueueingScheduler scheduler)
+        static long BytesForChanges(CellSink<bool> cellSink, QueueingScheduler scheduler)
         {
             const int changes = 1000;
             bool next = false;
@@ -737,7 +737,7 @@ public sealed class BindableActionTests
             for (int i = 0; i < changes; i++)
             {
                 next = !next;
-                sink.Send(next);
+                cellSink.Send(next);
                 scheduler.RunAll();
             }
 
@@ -746,7 +746,7 @@ public sealed class BindableActionTests
             for (int i = 0; i < changes; i++)
             {
                 next = !next;
-                sink.Send(next);
+                cellSink.Send(next);
                 scheduler.RunAll();
             }
 

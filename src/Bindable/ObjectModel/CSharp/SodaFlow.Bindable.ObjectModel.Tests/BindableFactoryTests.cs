@@ -23,11 +23,11 @@ public sealed class BindableFactoryTests
     public async Task OneWayUsesTheInjectedScheduler()
     {
         RecordingScheduler scheduler = new();
-        CellSink<int> c = Cell.CreateSink(0);
+        CellSink<int> cellSink = Cell.CreateSink(0);
 
-        using IOneWayBindableValue<int> b = new BindableFactory(scheduler).CreateOneWay(c);
+        using IOneWayBindableValue<int> b = new BindableFactory(scheduler).CreateOneWay(cellSink);
 
-        c.Send(1);
+        cellSink.Send(1);
 
         await Assert.That(b.Value).IsEqualTo(1);
         await Assert.That(scheduler.Posts).IsEqualTo(1);
@@ -37,11 +37,11 @@ public sealed class BindableFactoryTests
     public async Task TwoWayUsesTheInjectedScheduler()
     {
         RecordingScheduler scheduler = new();
-        CellSink<int> c = Cell.CreateSink(0);
+        CellSink<int> cellSink = Cell.CreateSink(0);
 
-        using ITwoWayBindableValue<int> b = new BindableFactory(scheduler).CreateTwoWay(c);
+        using ITwoWayBindableValue<int> b = new BindableFactory(scheduler).CreateTwoWay(cellSink);
 
-        c.Send(1);
+        cellSink.Send(1);
 
         await Assert.That(b.Value).IsEqualTo(1);
         await Assert.That(scheduler.Posts).IsGreaterThanOrEqualTo(1);
@@ -54,14 +54,14 @@ public sealed class BindableFactoryTests
     public async Task BindableActionUsesTheInjectedScheduler()
     {
         RecordingScheduler scheduler = new();
-        CellSink<bool> enabled = Cell.CreateSink(false);
+        CellSink<bool> enabledCellSink = Cell.CreateSink(false);
 
         using IBindableAction<int> a =
             new BindableFactory(scheduler).CreateBindableAction(
                 firingsStreamSink: Stream.CreateSink<int>(),
-                isEnabledCell: enabled);
+                isEnabledCell: enabledCellSink);
 
-        enabled.Send(true);
+        enabledCellSink.Send(true);
 
         await Assert.That(a.CanExecute(null)).IsTrue();
 
@@ -74,14 +74,14 @@ public sealed class BindableFactoryTests
     public async Task ParameterlessBindableActionUsesTheInjectedScheduler()
     {
         RecordingScheduler scheduler = new();
-        CellSink<bool> enabled = Cell.CreateSink(false);
+        CellSink<bool> enabledCellSink = Cell.CreateSink(false);
 
         using IBindableAction a =
             new BindableFactory(scheduler).CreateBindableAction(
                 firingsStreamSink: Stream.CreateSink<Unit>(),
-                isEnabledCell: enabled);
+                isEnabledCell: enabledCellSink);
 
-        enabled.Send(true);
+        enabledCellSink.Send(true);
 
         await Assert.That(a.CanExecute(null)).IsTrue();
 
@@ -93,11 +93,11 @@ public sealed class BindableFactoryTests
     [Test]
     public async Task ParameterlessBindableActionIgnoresItsParameter()
     {
-        StreamSink<Unit> sink = Stream.CreateSink<Unit>();
+        StreamSink<Unit> streamSink = Stream.CreateSink<Unit>();
         List<Unit> fired = [];
 
         using IBindableAction a =
-            new BindableFactory(BindingScheduler.Immediate).CreateBindableAction(sink);
+            new BindableFactory(BindingScheduler.Immediate).CreateBindableAction(streamSink);
 
         using (a.FiringsStream.Listen(fired.Add))
         {
@@ -110,9 +110,9 @@ public sealed class BindableFactoryTests
     }
 
     // A method that is generic in T can call only the general overload.
-    private static IBindableAction<T> FromAGenericMethod<T>(StreamSink<T> sink)
+    private static IBindableAction<T> FromAGenericMethod<T>(StreamSink<T> streamSink)
         where T : notnull =>
-        new BindableFactory(BindingScheduler.Immediate).CreateBindableAction(sink);
+        new BindableFactory(BindingScheduler.Immediate).CreateBindableAction(streamSink);
 
     // The general overload gets a Unit sink from a method that is generic in T, and from a call
     // with the type argument written. Before, each built a command that accepted only a Unit as its
@@ -120,16 +120,16 @@ public sealed class BindableFactoryTests
     [Test]
     public async Task TheGeneralOverloadBuildsACommandThatIgnoresItsParameterForUnit()
     {
-        StreamSink<Unit> sink = Stream.CreateSink<Unit>();
+        StreamSink<Unit> streamSink = Stream.CreateSink<Unit>();
         List<Unit> fired = [];
 
-        using IBindableAction<Unit> fromAGenericMethod = FromAGenericMethod(sink);
+        using IBindableAction<Unit> fromAGenericMethod = FromAGenericMethod(streamSink);
 
         // With the type argument written, the compiler selects the general overload.
         using IBindableAction<Unit> withTheTypeArgument =
-            new BindableFactory(BindingScheduler.Immediate).CreateBindableAction<Unit>(sink);
+            new BindableFactory(BindingScheduler.Immediate).CreateBindableAction<Unit>(streamSink);
 
-        using (sink.Listen(fired.Add))
+        using (streamSink.Listen(fired.Add))
         {
             fromAGenericMethod.Execute(null);
             fromAGenericMethod.Execute("anything at all");
@@ -145,13 +145,13 @@ public sealed class BindableFactoryTests
     [Test]
     public async Task TheGeneralOverloadRefusesAMaybe()
     {
-        StreamSink<Maybe<int>> sink = Stream.CreateSink<Maybe<int>>();
+        StreamSink<Maybe<int>> streamSink = Stream.CreateSink<Maybe<int>>();
         List<string> messages = [];
 
         List<Func<IDisposable>> calls =
         [
-            () => FromAGenericMethod(sink),
-            () => new BindableFactory(BindingScheduler.Immediate).CreateBindableAction<Maybe<int>>(sink)
+            () => FromAGenericMethod(streamSink),
+            () => new BindableFactory(BindingScheduler.Immediate).CreateBindableAction<Maybe<int>>(streamSink)
         ];
 
         foreach (Func<IDisposable> call in calls)
@@ -180,7 +180,7 @@ public sealed class BindableFactoryTests
         // With no type argument the compiler selects the overload for a Maybe, as before.
         List<Maybe<int>> fired = [];
 
-        using IBindableAction<Maybe<int>> a = new BindableFactory(BindingScheduler.Immediate).CreateBindableAction(sink);
+        using IBindableAction<Maybe<int>> a = new BindableFactory(BindingScheduler.Immediate).CreateBindableAction(streamSink);
 
         using (a.FiringsStream.Listen(fired.Add))
         {
@@ -195,10 +195,10 @@ public sealed class BindableFactoryTests
     [Test]
     public async Task TheGeneralOverloadStillCarriesEachOtherParameterFromAGenericMethod()
     {
-        StreamSink<int> sink = Stream.CreateSink<int>();
+        StreamSink<int> streamSink = Stream.CreateSink<int>();
         List<int> fired = [];
 
-        using IBindableAction<int> a = FromAGenericMethod(sink);
+        using IBindableAction<int> a = FromAGenericMethod(streamSink);
 
         using (a.FiringsStream.Listen(fired.Add))
         {
@@ -215,19 +215,19 @@ public sealed class BindableFactoryTests
     [Test]
     public async Task ACommandWithAParameterDoesNotSendWhenItsCellIsFalseAtTheSend()
     {
-        CellSink<bool> enabled = Cell.CreateSink(true);
-        StreamSink<int> sink = Stream.CreateSink<int>();
+        CellSink<bool> enabledCellSink = Cell.CreateSink(true);
+        StreamSink<int> streamSink = Stream.CreateSink<int>();
         List<int> fired = [];
 
         using IBindableAction<int> a =
             new BindableFactory(BindingScheduler.Immediate).CreateBindableAction(
-                firingsStreamSink: sink,
-                isEnabledCell: enabled);
+                firingsStreamSink: streamSink,
+                isEnabledCell: enabledCellSink);
 
         using (a.FiringsStream.Listen(fired.Add))
         {
-            ExecuteThenDisable(command: a, parameter: 1, enabled: enabled);
-            EnableThenExecute(command: a, parameter: 2, enabled: enabled);
+            ExecuteThenDisable(command: a, parameter: 1, enabledCellSink: enabledCellSink);
+            EnableThenExecute(command: a, parameter: 2, enabledCellSink: enabledCellSink);
 
             await Assert.That(fired)
                 .IsEquivalentTo(expected: [2], ordering: CollectionOrdering.Matching)
@@ -238,19 +238,19 @@ public sealed class BindableFactoryTests
     [Test]
     public async Task ACommandWithNoParameterDoesNotSendWhenItsCellIsFalseAtTheSend()
     {
-        CellSink<bool> enabled = Cell.CreateSink(true);
-        StreamSink<Unit> sink = Stream.CreateSink<Unit>();
+        CellSink<bool> enabledCellSink = Cell.CreateSink(true);
+        StreamSink<Unit> streamSink = Stream.CreateSink<Unit>();
         List<Unit> fired = [];
 
         using IBindableAction a =
             new BindableFactory(BindingScheduler.Immediate).CreateBindableAction(
-                firingsStreamSink: sink,
-                isEnabledCell: enabled);
+                firingsStreamSink: streamSink,
+                isEnabledCell: enabledCellSink);
 
         using (a.FiringsStream.Listen(fired.Add))
         {
-            ExecuteThenDisable(command: a, parameter: null, enabled: enabled);
-            EnableThenExecute(command: a, parameter: null, enabled: enabled);
+            ExecuteThenDisable(command: a, parameter: null, enabledCellSink: enabledCellSink);
+            EnableThenExecute(command: a, parameter: null, enabledCellSink: enabledCellSink);
 
             await Assert.That(fired.Count).IsEqualTo(1).Because("only the second call found the cell true");
         }
@@ -259,22 +259,22 @@ public sealed class BindableFactoryTests
     [Test]
     public async Task ACommandWithAMaybeParameterDoesNotSendWhenItsCellIsFalseAtTheSend()
     {
-        CellSink<bool> enabled = Cell.CreateSink(true);
-        StreamSink<Maybe<int>> sink = Stream.CreateSink<Maybe<int>>();
+        CellSink<bool> enabledCellSink = Cell.CreateSink(true);
+        StreamSink<Maybe<int>> streamSink = Stream.CreateSink<Maybe<int>>();
         List<Maybe<int>> fired = [];
 
         using IBindableAction<Maybe<int>> a =
             new BindableFactory(BindingScheduler.Immediate).CreateBindableAction(
-                firingsStreamSink: sink,
-                isEnabledCell: enabled);
+                firingsStreamSink: streamSink,
+                isEnabledCell: enabledCellSink);
 
         using (a.FiringsStream.Listen(fired.Add))
         {
-            ExecuteThenDisable(command: a, parameter: null, enabled: enabled);
+            ExecuteThenDisable(command: a, parameter: null, enabledCellSink: enabledCellSink);
 
             // An int and not a Maybe. Only the command for a Maybe parameter accepts it, thus
             // this also shows that the factory built that command.
-            EnableThenExecute(command: a, parameter: 2, enabled: enabled);
+            EnableThenExecute(command: a, parameter: 2, enabledCellSink: enabledCellSink);
 
             await Assert.That(fired)
                 .IsEquivalentTo(expected: [Maybe.Some(2)], ordering: CollectionOrdering.Matching)
@@ -321,25 +321,25 @@ public sealed class BindableFactoryTests
         List<BindableWriteFailure> failures = [];
         BindableFactory factory = new(bindingScheduler: BindingScheduler.Immediate, handleWriteFailure: failures.Add);
 
-        StreamSink<int> edits = Stream.CreateSink<int>();
-        Cell<int> accepted = edits.Map(v => v < 0 ? throw defect : v).Hold(0);
+        StreamSink<int> editsStreamSink = Stream.CreateSink<int>();
+        Cell<int> acceptedCell = editsStreamSink.Map(v => v < 0 ? throw defect : v).Hold(0);
 
-        using ITwoWayBindableValue<int> fromEdits = factory.CreateTwoWay(cell: accepted, editsStreamSink: edits);
+        using ITwoWayBindableValue<int> fromEdits = factory.CreateTwoWay(cell: acceptedCell, editsStreamSink: editsStreamSink);
 
-        CellSink<int> sink = Cell.CreateSink(0);
-        Cell<int> checkedValue = sink.Map(v => v < 0 ? throw defect : v);
+        CellSink<int> cellSink = Cell.CreateSink(0);
+        Cell<int> checkedValueCell = cellSink.Map(v => v < 0 ? throw defect : v);
 
         // The listener keeps the map linked, thus a send into the sink runs it.
-        using IListener listener = checkedValue.Listen(static _ => { });
-        using ITwoWayBindableValue<int> fromSink = factory.CreateTwoWay(sink);
+        using IListener listener = checkedValueCell.Listen(static _ => { });
+        using ITwoWayBindableValue<int> fromSink = factory.CreateTwoWay(cellSink);
 
         using ITwoWayBindableValue<int> fromEditsWithComparer = factory.CreateTwoWay(
-            cell: accepted,
-            editsStreamSink: edits,
+            cell: acceptedCell,
+            editsStreamSink: editsStreamSink,
             comparer: EqualityComparer<int>.Default);
 
         using ITwoWayBindableValue<int> fromSinkWithComparer =
-            factory.CreateTwoWay(sink: sink, comparer: EqualityComparer<int>.Default);
+            factory.CreateTwoWay(sink: cellSink, comparer: EqualityComparer<int>.Default);
 
         fromEdits.Value = -1;
         fromSink.Value = -2;
@@ -360,11 +360,11 @@ public sealed class BindableFactoryTests
     public async Task AFactoryWithNoHandlerThrowsAFailedWrite()
     {
         InvalidOperationException defect = new("The graph refused the value.");
-        StreamSink<int> edits = Stream.CreateSink<int>();
-        Cell<int> accepted = edits.Map(v => v < 0 ? throw defect : v).Hold(0);
+        StreamSink<int> editsStreamSink = Stream.CreateSink<int>();
+        Cell<int> acceptedCell = editsStreamSink.Map(v => v < 0 ? throw defect : v).Hold(0);
 
         using ITwoWayBindableValue<int> b =
-            new BindableFactory(BindingScheduler.Immediate).CreateTwoWay(cell: accepted, editsStreamSink: edits);
+            new BindableFactory(BindingScheduler.Immediate).CreateTwoWay(cell: acceptedCell, editsStreamSink: editsStreamSink);
 
         // The assertion runs the lambda before it returns, thus the lambda cannot have a longer life
         // than the using block.
@@ -381,11 +381,11 @@ public sealed class BindableFactoryTests
     public async Task OneWayUsesTheSuppliedComparer()
     {
         CountingComparer comparer = new();
-        CellSink<int> c = Cell.CreateSink(0);
+        CellSink<int> cellSink = Cell.CreateSink(0);
 
-        using IOneWayBindableValue<int> b = Factory().CreateOneWay(cell: c, comparer: comparer);
+        using IOneWayBindableValue<int> b = Factory().CreateOneWay(cell: cellSink, comparer: comparer);
 
-        c.Send(1);
+        cellSink.Send(1);
 
         await Assert.That(b.Value).IsEqualTo(1);
         await Assert.That(comparer.Calls).IsGreaterThan(0);
@@ -395,13 +395,13 @@ public sealed class BindableFactoryTests
     public async Task TwoWayOnACellAndAStreamSinkUsesTheSuppliedComparer()
     {
         CountingComparer comparer = new();
-        CellSink<int> c = Cell.CreateSink(0);
-        StreamSink<int> edits = Stream.CreateSink<int>();
+        CellSink<int> cellSink = Cell.CreateSink(0);
+        StreamSink<int> editsStreamSink = Stream.CreateSink<int>();
 
         using ITwoWayBindableValue<int> b =
-            Factory().CreateTwoWay(cell: c, editsStreamSink: edits, comparer: comparer);
+            Factory().CreateTwoWay(cell: cellSink, editsStreamSink: editsStreamSink, comparer: comparer);
 
-        c.Send(1);
+        cellSink.Send(1);
 
         await Assert.That(b.Value).IsEqualTo(1);
         await Assert.That(comparer.Calls).IsGreaterThan(0);
@@ -411,11 +411,11 @@ public sealed class BindableFactoryTests
     public async Task TwoWayOnACellSinkUsesTheSuppliedComparer()
     {
         CountingComparer comparer = new();
-        CellSink<int> c = Cell.CreateSink(0);
+        CellSink<int> cellSink = Cell.CreateSink(0);
 
-        using ITwoWayBindableValue<int> b = Factory().CreateTwoWay(sink: c, comparer: comparer);
+        using ITwoWayBindableValue<int> b = Factory().CreateTwoWay(sink: cellSink, comparer: comparer);
 
-        c.Send(1);
+        cellSink.Send(1);
 
         await Assert.That(b.Value).IsEqualTo(1);
         await Assert.That(comparer.Calls).IsGreaterThan(0);
@@ -424,14 +424,14 @@ public sealed class BindableFactoryTests
     [Test]
     public async Task TwoWayOnACellAndAStreamSinkWithNoComparerSendsTheWritesOfTheView()
     {
-        CellSink<int> c = Cell.CreateSink(0);
-        StreamSink<int> edits = Stream.CreateSink<int>();
+        CellSink<int> cellSink = Cell.CreateSink(0);
+        StreamSink<int> editsStreamSink = Stream.CreateSink<int>();
         List<int> written = [];
 
-        using ITwoWayBindableValue<int> b = Factory().CreateTwoWay(cell: c, editsStreamSink: edits);
-        using IListener listener = edits.Listen(written.Add);
+        using ITwoWayBindableValue<int> b = Factory().CreateTwoWay(cell: cellSink, editsStreamSink: editsStreamSink);
+        using IListener listener = editsStreamSink.Listen(written.Add);
 
-        c.Send(1);
+        cellSink.Send(1);
         b.Value = 2;
 
         // No code sends the edit to the cell. Thus, the bindable shows the value of the cell.
@@ -504,10 +504,10 @@ public sealed class BindableFactoryTests
     [Test]
     public async Task ACommandWithAParameterAndNoCellSendsItsParameter()
     {
-        StreamSink<int> sink = Stream.CreateSink<int>();
+        StreamSink<int> streamSink = Stream.CreateSink<int>();
         List<int> fired = [];
 
-        using IBindableAction<int> a = Factory().CreateBindableAction(sink);
+        using IBindableAction<int> a = Factory().CreateBindableAction(streamSink);
         using IListener listener = a.FiringsStream.Listen(fired.Add);
 
         await Assert.That(a.CanExecute(1)).IsTrue();
@@ -520,12 +520,12 @@ public sealed class BindableFactoryTests
     [Test]
     public async Task ACommandWithNoParameterAndNoCellIgnoresItsParameter()
     {
-        StreamSink<Unit> sink = Stream.CreateSink<Unit>();
+        StreamSink<Unit> streamSink = Stream.CreateSink<Unit>();
         List<Unit> fired = [];
 
         // The type of the variable is the type with no type parameter. Thus, this compiles only
         // when the compiler selects the member for a StreamSink of Unit.
-        using IBindableAction a = Factory().CreateBindableAction(sink);
+        using IBindableAction a = Factory().CreateBindableAction(streamSink);
         using IListener listener = a.FiringsStream.Listen(fired.Add);
 
         await Assert.That(a.CanExecute(null)).IsTrue();
@@ -538,10 +538,10 @@ public sealed class BindableFactoryTests
     [Test]
     public async Task ACommandWithAMaybeParameterAndNoCellAcceptsAValueAndNull()
     {
-        StreamSink<Maybe<int>> sink = Stream.CreateSink<Maybe<int>>();
+        StreamSink<Maybe<int>> streamSink = Stream.CreateSink<Maybe<int>>();
         List<Maybe<int>> fired = [];
 
-        using IBindableAction<Maybe<int>> a = Factory().CreateBindableAction(sink);
+        using IBindableAction<Maybe<int>> a = Factory().CreateBindableAction(streamSink);
         using IListener listener = a.FiringsStream.Listen(fired.Add);
 
         await Assert.That(a.CanExecute(null)).IsTrue();
@@ -573,11 +573,11 @@ public sealed class BindableFactoryTests
     [Test]
     public async Task ACommandWithNoParameterAndACellIgnoresItsParameter()
     {
-        StreamSink<Unit> sink = Stream.CreateSink<Unit>();
+        StreamSink<Unit> streamSink = Stream.CreateSink<Unit>();
         List<Unit> fired = [];
 
         using IBindableAction a = Factory().CreateBindableAction(
-            firingsStreamSink: sink,
+            firingsStreamSink: streamSink,
             isEnabledCell: Cell.Constant(true));
 
         using IListener listener = a.FiringsStream.Listen(fired.Add);
@@ -590,11 +590,11 @@ public sealed class BindableFactoryTests
     [Test]
     public async Task ACommandWithAMaybeParameterAndACellAcceptsAValueAndNull()
     {
-        StreamSink<Maybe<int>> sink = Stream.CreateSink<Maybe<int>>();
+        StreamSink<Maybe<int>> streamSink = Stream.CreateSink<Maybe<int>>();
         List<Maybe<int>> fired = [];
 
         using IBindableAction<Maybe<int>> a = Factory().CreateBindableAction(
-            firingsStreamSink: sink,
+            firingsStreamSink: streamSink,
             isEnabledCell: Cell.Constant(true));
 
         using IListener listener = a.FiringsStream.Listen(fired.Add);
@@ -611,15 +611,15 @@ public sealed class BindableFactoryTests
     [Test]
     public async Task AMethodThatIsGenericInTGetsTheGenericCommand()
     {
-        StreamSink<int> sink = Stream.CreateSink<int>();
-        CellSink<bool> enabled = Cell.CreateSink(true);
+        StreamSink<int> streamSink = Stream.CreateSink<int>();
+        CellSink<bool> enabledCellSink = Cell.CreateSink(true);
         List<int> fired = [];
 
-        using IBindableAction<int> withoutCell = CreateInGenericMethod(sink);
-        using IBindableAction<int> withCell = CreateInGenericMethod(firingsStreamSink: sink, isEnabledCell: enabled);
-        using IListener listener = sink.Listen(fired.Add);
+        using IBindableAction<int> withoutCell = CreateInGenericMethod(streamSink);
+        using IBindableAction<int> withCell = CreateInGenericMethod(firingsStreamSink: streamSink, isEnabledCell: enabledCellSink);
+        using IListener listener = streamSink.Listen(fired.Add);
 
-        enabled.Send(false);
+        enabledCellSink.Send(false);
         withoutCell.Execute(1);
         withCell.Execute(2);
 
@@ -634,17 +634,17 @@ public sealed class BindableFactoryTests
     [Test]
     public async Task TheGenericMemberWithACellBuildsForUnitAndRefusesAMaybe()
     {
-        StreamSink<Unit> sink = Stream.CreateSink<Unit>();
-        CellSink<bool> enabled = Cell.CreateSink(true);
+        StreamSink<Unit> streamSink = Stream.CreateSink<Unit>();
+        CellSink<bool> enabledCellSink = Cell.CreateSink(true);
         List<Unit> fired = [];
 
         using IBindableAction<Unit> a =
-            Factory().CreateBindableAction<Unit>(firingsStreamSink: sink, isEnabledCell: enabled);
+            Factory().CreateBindableAction<Unit>(firingsStreamSink: streamSink, isEnabledCell: enabledCellSink);
 
-        using IListener listener = sink.Listen(fired.Add);
+        using IListener listener = streamSink.Listen(fired.Add);
 
         a.Execute("anything at all");
-        enabled.Send(false);
+        enabledCellSink.Send(false);
         a.Execute(null);
 
         await Assert.That(fired.Count).IsEqualTo(1).Because("the cell was false at the second call");
@@ -652,7 +652,7 @@ public sealed class BindableFactoryTests
         await Assert.That(() => Factory()
                 .CreateBindableAction<Maybe<int>>(
                     firingsStreamSink: Stream.CreateSink<Maybe<int>>(),
-                    isEnabledCell: enabled))
+                    isEnabledCell: enabledCellSink))
             .ThrowsExactly<ArgumentException>();
     }
 
@@ -678,17 +678,17 @@ public sealed class BindableFactoryTests
     ///     Calls the command and makes the cell false in one transaction. The send
     ///     runs after that transaction closes, thus it finds the cell false.
     /// </summary>
-    private static void ExecuteThenDisable(ICommand command, object? parameter, CellSink<bool> enabled) =>
+    private static void ExecuteThenDisable(ICommand command, object? parameter, CellSink<bool> enabledCellSink) =>
         Transaction.RunVoid(() =>
         {
             command.Execute(parameter);
-            enabled.Send(false);
+            enabledCellSink.Send(false);
         });
 
     /// <summary>Makes the cell true, and then calls the command.</summary>
-    private static void EnableThenExecute(ICommand command, object? parameter, CellSink<bool> enabled)
+    private static void EnableThenExecute(ICommand command, object? parameter, CellSink<bool> enabledCellSink)
     {
-        enabled.Send(true);
+        enabledCellSink.Send(true);
         command.Execute(parameter);
     }
 
