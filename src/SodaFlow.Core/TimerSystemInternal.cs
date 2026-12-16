@@ -282,7 +282,9 @@ internal sealed class TimerSystemInternal<T, TTimer> : IDisposable
         // The timer of the deadline that the cell holds.
         private MaybeInternal<AlarmTimer> current;
 
-        // True after the commit of the transaction that made the At.
+        // True after the first commit that this timer joins. After that commit, the timer agrees with the
+        // committed deadline of the cell. A failure does not change the cell or the timer, thus the timer
+        // does not read the cell again.
         private bool isCommitted;
 
         // The time that the implementation refused in the open transaction. See AfterFailure.
