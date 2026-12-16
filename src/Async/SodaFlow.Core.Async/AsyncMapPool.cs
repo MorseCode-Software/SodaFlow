@@ -11,12 +11,10 @@ namespace SodaFlow.Async;
 /// </summary>
 /// <remarks>
 ///     <para>
-///         An item stays in the tracked items until its end runs, and each
-///         transaction of the pipeline copies the tracked items. Each operation at
-///         the limit can put more admissions on the pool than ends. In one queue,
-///         the ends then wait behind the admissions. The tracked items increase,
-///         each transaction costs more, and the pipeline gets slower while the
-///         queue increases. Thus, the ends have a queue of their own.
+///         An item stays in the tracked items until its end runs. Each operation
+///         at the limit can put more admissions on the pool than ends. In one
+///         queue, the ends then wait behind the admissions, and the tracked items
+///         increase with no limit. Thus, the ends have a queue of their own.
 ///     </para>
 ///     <para>
 ///         Each call puts one unit of work in a queue and one work item on the

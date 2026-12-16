@@ -34,6 +34,7 @@
         <Compile Include="AssemblyInfo.cs"/>
         <Compile Include="AsyncListenStatus.cs"/>
         <Compile Include="AsyncMapPool.cs"/>
+        <Compile Include="AsyncTrackedIndex.cs"/>
         <Compile Include="ListenAsyncUtility.cs"/>
         <Compile Include="MapAsyncDeliveryExceptionBase.cs"/>
         <Compile Include="MapAsyncEndNotRecordedExceptionBase.cs"/>
