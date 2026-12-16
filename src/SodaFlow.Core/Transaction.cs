@@ -831,13 +831,14 @@ internal sealed class TransactionInternal
     ///     Use this where an action gives work to a different thread, and that work
     ///     reads <see cref="Outcome" />. The outcome is known before these actions
     ///     run, in each condition. The same rules as for a last action apply: the
-    ///     action must not send, sample, or queue a prioritized action. A throw from
-    ///     this action does not cause the transaction to fail, because the outcome
-    ///     is committed. The actions after it run, and then the posted actions run.
-    ///     The caller of the transaction then gets the exception. This action can
-    ///     queue a last action. That last action commits in the same Close, after
-    ///     the after-last actions that are in the queue. A throw from that commit
-    ///     is the same as a throw from an after-last action.
+    ///     action must not send, sample, or queue a prioritized action. A throw
+    ///     from this action does not cause the transaction to fail, because the
+    ///     transaction already set the Committed outcome. The actions after it run,
+    ///     and then the posted actions run. The caller of the transaction then gets
+    ///     the exception. This action can queue a last action. That last action
+    ///     commits in the same Close, after the after-last actions that are in the
+    ///     queue. A throw from that commit is the same as a throw from an
+    ///     after-last action.
     /// </remarks>
     internal void AfterLast(Action commit, Action discard) =>
         (this.afterLastQueue ??= TakeQueue(ref spareAfterLastQueue))
@@ -1005,10 +1006,11 @@ internal sealed class TransactionInternal
     // committed when this method returns. A failure before the commit throws.
     private List<Exception>? CloseAndKeepFailures()
     {
-        // The throws that came after the commit. An after-last action runs after the outcome is
-        // committed. A posted and a split action each run in a transaction of their own, after
-        // this transaction committed. Thus, a throw from one of them does not stop the others and
-        // does not fail this transaction. The throws come out together after the drain.
+        // The throws that came after the commit. An after-last action runs after the transaction
+        // sets the Committed outcome. A posted and a split action each run in a transaction of
+        // their own, after this transaction committed. Thus, a throw from one of them does not stop
+        // the others and does not fail this transaction. The throws come out together after the
+        // drain.
         List<Exception>? deferredFailures = null;
 
         try
@@ -1368,12 +1370,12 @@ internal sealed class TransactionInternal
     // and each cycle of the loop ends with a drain of it. Thus, the loop tests only the after-last
     // queue.
     //
-    // The outcome is committed before these actions run. Thus, a throw from one of them does not
-    // fail the transaction, and does not discard the actions after it. Each throw goes to
-    // failures, and the subsequent actions run. Before, a throw went to the failure path. The
-    // failure path discarded the after-last actions that were in the queue, on a transaction that
-    // committed. Thus, an after-last action after the throw did not run. Examples are the start of
-    // a MapAsync item and the post of a different ListenOn.
+    // The transaction sets the Committed outcome before these actions run. Thus, a throw from one
+    // of them does not fail the transaction, and does not discard the actions after it. Each throw
+    // goes to failures, and the subsequent actions run. Before, a throw went to the failure path.
+    // The failure path discarded the after-last actions that were in the queue, on a transaction
+    // that committed. Thus, an after-last action after the throw did not run. Examples are the
+    // start of a MapAsync item and the post of a different ListenOn.
     private void RunAfterLast(ref List<Exception>? failures)
     {
         while (this.afterLastQueue?.Count > 0)
