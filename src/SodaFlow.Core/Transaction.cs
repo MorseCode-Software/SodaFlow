@@ -170,6 +170,15 @@ internal sealed class TransactionInternal
     // The actions that run after the last actions. Only the scheduler of a binding uses this today,
     // to send its posts after the outcome of the transaction is known.
     private SpillQueue<LastEntry>? afterLastQueue;
+
+    // The throws that came after the commit. An after-last action runs after the transaction sets
+    // the Committed outcome. A posted and a split action each run in a transaction of their own,
+    // after this transaction committed. Thus, a throw from one of them does not stop the others and
+    // does not fail this transaction. The throws come out together after the drain.
+    //
+    // This is a field and not a local of Close. Thus, the catches of Close read no local, and Close
+    // compiles as it did before it kept these throws.
+    private List<Exception>? deferredFailures;
     private bool isElevated;
     private SpillQueue<LastEntry>? lastQueue;
     private bool obtainedLock;
@@ -982,13 +991,6 @@ internal sealed class TransactionInternal
 
     private void Close()
     {
-        // The throws that came after the commit. An after-last action runs after the transaction
-        // sets the Committed outcome. A posted and a split action each run in a transaction of
-        // their own, after this transaction committed. Thus, a throw from one of them does not stop
-        // the others and does not fail this transaction. The throws come out together after the
-        // drain.
-        List<Exception>? deferredFailures = null;
-
         try
         {
             EnsureElevated(this);
@@ -1088,11 +1090,36 @@ internal sealed class TransactionInternal
             // these actions too.
             this.outcome?.MarkCommitted();
 
-            // The after-last actions run in a method of their own. Thus, the try in that method
-            // costs nothing in a transaction with no after-last action.
-            if (this.afterLastQueue?.Count > 0)
+            // An after-last action can queue a last action, and that last action can queue an
+            // after-last action. This loop runs each of them, until the two queues are empty. The
+            // last queue is empty at each test of the loop. The drain above empties it, and each
+            // cycle of the loop ends with a drain of it. Thus, the loop tests only the after-last
+            // queue.
+            //
+            // A throw from one of these actions does not fail the transaction, and the actions
+            // after it run. See CommitNext. Close holds no try for these actions, thus
+            // the loop compiles as it did when a throw failed the transaction.
+            while (this.afterLastQueue?.Count > 0)
             {
-                this.RunAfterLast(ref deferredFailures);
+                while (this.afterLastQueue?.Count > 0)
+                {
+                    this.CommitNext(this.afterLastQueue);
+                }
+
+                if (this.afterLastQueue?.More != null)
+                {
+                    this.CommitEach(this.afterLastQueue);
+                }
+
+                while (this.lastQueue?.Count > 0)
+                {
+                    this.CommitNext(this.lastQueue);
+                }
+
+                if (this.lastQueue?.More != null)
+                {
+                    this.CommitEach(this.lastQueue);
+                }
             }
 
             // A last action runs after the drain, thus work that it queues on this transaction has
@@ -1116,7 +1143,7 @@ internal sealed class TransactionInternal
                 // Runs one posted action, or the splits of one position, in a child transaction.
                 // A caller gives the action, or the list with the range of the splits.
                 // A child that committed throws a ChildCommittedFailures, with the throws of its
-                // after-last actions. The caller adds them to the deferred failures.
+                // after-last actions. This method does not catch it. See DeferFailure.
                 void ExecuteInNewTransaction(
                     Action<TransactionInternal>? action,
                     // ReSharper disable once SuggestBaseTypeForParameter - The one caller gives the list, and the
@@ -1174,14 +1201,10 @@ internal sealed class TransactionInternal
 
                         transaction.Close();
                     }
-                    catch (ChildCommittedFailures)
-                    {
-                        // The child committed. Thus, the catch below does not remove its work.
-                        this.TakeQueuesOf(transaction);
-
-                        throw;
-                    }
-                    catch (Exception childFailure)
+                    // A child that committed is not a failure, thus this catch does not remove its
+                    // work. Its exception goes to the drain, and DeferFailure takes its queues. A
+                    // catch of its own here changed the path with no throw. See DeferFailure.
+                    catch (Exception childFailure) when (childFailure is not ChildCommittedFailures)
                     {
                         this.TakeQueuesOf(transaction);
                         this.DropChildWork(firstPost: firstPost, firstSplit: firstSplit, cause: childFailure);
@@ -1231,7 +1254,7 @@ internal sealed class TransactionInternal
                     {
                         if (postsLeft == 0)
                         {
-                            if (!this.CountStep(count: ref generations, failures: ref deferredFailures))
+                            if (!this.CountStep(count: ref generations, failures: ref this.deferredFailures))
                             {
                                 break;
                             }
@@ -1252,18 +1275,12 @@ internal sealed class TransactionInternal
                                 end: 0,
                                 runStartHooks: true);
                         }
-                        catch (ChildCommittedFailures childFailures)
-                        {
-                            // The child kept its promise, thus no release runs.
-                            (deferredFailures ??= []).AddRange(childFailures.Failures);
-                        }
                         catch (Exception e)
                         {
-                            (deferredFailures ??= []).Add(e);
-
-                            // This entry kept no promise, thus its own release runs, after the lock
-                            // is free. A throw from the release comes after the throws of the drain.
-                            if (entry.OnFailure != null)
+                            // A child that failed kept no promise, thus the release of its entry
+                            // runs, after the lock is free. A throw from the release comes after
+                            // the throws of the drain.
+                            if (this.DeferFailure(e) && entry.OnFailure != null)
                             {
                                 ReleaseAfterTheLock(onFailure: entry.OnFailure, cause: e);
                             }
@@ -1275,7 +1292,7 @@ internal sealed class TransactionInternal
                     // At the limit, CountStep removes the splits, and the loop ends.
                     if (round == null
                         || round.Count == 0
-                        || !this.CountStep(count: ref rounds, failures: ref deferredFailures))
+                        || !this.CountStep(count: ref rounds, failures: ref this.deferredFailures))
                     {
                         continue;
                     }
@@ -1308,13 +1325,9 @@ internal sealed class TransactionInternal
                                 end: groupEnd,
                                 runStartHooks: false);
                         }
-                        catch (ChildCommittedFailures childFailures)
-                        {
-                            (deferredFailures ??= []).AddRange(childFailures.Failures);
-                        }
                         catch (Exception e)
                         {
-                            (deferredFailures ??= []).Add(e);
+                            this.DeferFailure(e);
                         }
 
                         groupStart = groupEnd;
@@ -1330,23 +1343,51 @@ internal sealed class TransactionInternal
         catch (Exception transactionException)
         {
             this.Discard(transactionException);
+            this.ThrowCauseThenDeferred(transactionException);
 
-            // An after-last action can throw, and then a check after it can fail the transaction.
-            // The caller gets the cause first, and then each throw before it.
-            if (deferredFailures == null)
-            {
-                throw;
-            }
-
-            throw CauseThen(cause: transactionException, failures: deferredFailures);
+            throw;
         }
 
         // Outside the catch above, because this transaction committed. A discard here made its
         // outcome show a failure, although each value that it sent stays in the graph.
-        if (deferredFailures != null)
+        if (this.deferredFailures != null)
         {
-            this.ThrowDeferred(deferredFailures);
+            this.ThrowDeferred();
         }
+    }
+
+    // An after-last action can throw, and then a check after it can fail the transaction. The
+    // caller then gets the cause first, and then each throw before it. With no such throw, this
+    // returns, and the catch throws the cause.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void ThrowCauseThenDeferred(Exception cause)
+    {
+        if (this.deferredFailures != null)
+        {
+            throw CauseThen(cause: cause, failures: this.deferredFailures);
+        }
+    }
+
+    // Adds the throw of a posted or a split child to the deferred failures, and gives true where
+    // the child failed. A child that committed throws a ChildCommittedFailures. Its posts and its
+    // splits stay, and this takes its queues, as the child method does where no throw occurs.
+    //
+    // Before, the child method caught this exception itself. That catch gave the try of the child
+    // a second exit, and the JIT then made the path with no throw longer.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private bool DeferFailure(Exception failure)
+    {
+        if (failure is ChildCommittedFailures childFailures)
+        {
+            this.TakeQueuesOf(childFailures.Child);
+            (this.deferredFailures ??= []).AddRange(childFailures.Failures);
+
+            return false;
+        }
+
+        (this.deferredFailures ??= []).Add(failure);
+
+        return true;
     }
 
     // A transaction that committed gives the throws that came after its commit in one exception.
@@ -1355,53 +1396,53 @@ internal sealed class TransactionInternal
     //
     // Before, the child gave the list back from a second method, and the parent kept it in a local
     // and a ref parameter. A posted action was then about 3% slower on .NET 10 on Windows. Now the
-    // child throws, and only a child with a failure pays for that.
-    // ReSharper disable once SuggestBaseTypeForParameter - The caller gives the list, and the indexer of a
-    // List<T> costs less than a call through an interface.
+    // child throws, and only a child with a failure pays for that. Close also keeps no list in a
+    // local, and its catch reads no local.
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private void ThrowDeferred(List<Exception> deferredFailures)
+    private void ThrowDeferred()
     {
+        // ReSharper disable once NullableWarningSuppressionIsUsed - Close calls this only where the list is not null.
+        List<Exception> failures = this.deferredFailures!;
+
         if (this.hasParentTransaction)
         {
-            throw new ChildCommittedFailures(deferredFailures);
+            throw new ChildCommittedFailures(failures: failures, child: this);
         }
 
-        if (deferredFailures.Count == 1)
+        if (failures.Count == 1)
         {
-            ExceptionDispatchInfo.Capture(deferredFailures[0]).Throw();
+            ExceptionDispatchInfo.Capture(failures[0]).Throw();
         }
 
-        throw new AggregateException(deferredFailures);
+        throw new AggregateException(failures);
     }
 
-    // The after-last actions. An after-last action can queue a last action, and that last action
-    // can queue an after-last action. This loop runs each of them, until the two queues are empty.
-    // The last queue is empty at each test of the loop. The drain before the commit empties it,
-    // and each cycle of the loop ends with a drain of it. Thus, the loop tests only the after-last
-    // queue.
-    //
-    // The transaction sets the Committed outcome before these actions run. Thus, a throw from one
-    // of them does not fail the transaction, and does not discard the actions after it. Each throw
-    // goes to failures, and the subsequent actions run. Before, a throw went to the failure path.
-    // The failure path discarded the after-last actions that were in the queue, on a transaction
-    // that committed. Thus, an after-last action after the throw did not run. Examples are the
-    // start of a MapAsync item and the post of a different ListenOn.
-    private void RunAfterLast(ref List<Exception>? failures)
+    // Commits the next after-last action, or last action that an after-last action queued. The
+    // transaction sets the Committed outcome before these actions run. Thus, a throw does not fail
+    // the transaction, and does not discard the actions after it. The throw goes to the deferred
+    // failures. Before, a throw went to the failure path. The failure path discarded the after-last
+    // actions that were in the queue, on a transaction that committed. Thus, an after-last action
+    // after the throw did not run. Examples are the start of a MapAsync item and the post of a
+    // different ListenOn.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void CommitNext(SpillQueue<LastEntry> queue)
     {
-        while (this.afterLastQueue?.Count > 0)
-        {
-            this.CommitEach(queue: this.afterLastQueue, failures: ref failures);
+        // The entry leaves the queue before its commit, as in the other drains.
+        LastEntry entry = queue.Dequeue();
 
-            if (this.lastQueue != null)
-            {
-                this.CommitEach(queue: this.lastQueue, failures: ref failures);
-            }
+        try
+        {
+            entry.Commit(this);
+        }
+        catch (Exception e)
+        {
+            (this.deferredFailures ??= []).Add(e);
         }
     }
 
-    // Commits each entry of the queue and of its overflow. A throw goes to failures, and the
-    // entries after it commit.
-    private void CommitEach(SpillQueue<LastEntry> queue, ref List<Exception>? failures)
+    // Commits each entry of the queue and of its overflow. A throw goes to the deferred failures,
+    // and the entries after it commit.
+    private void CommitEach(SpillQueue<LastEntry> queue)
     {
         while (queue.Count > 0)
         {
@@ -1413,7 +1454,7 @@ internal sealed class TransactionInternal
             }
             catch (Exception e)
             {
-                (failures ??= []).Add(e);
+                (this.deferredFailures ??= []).Add(e);
             }
         }
 
@@ -1432,7 +1473,7 @@ internal sealed class TransactionInternal
             }
             catch (Exception e)
             {
-                (failures ??= []).Add(e);
+                (this.deferredFailures ??= []).Add(e);
             }
         }
 
@@ -1884,10 +1925,13 @@ internal sealed class TransactionInternal
         public Action<Exception>? OnFailure { get; } = onFailure;
     }
 
-    // The throws of a posted child that committed. The child throws this from its Close, and its
-    // parent adds the throws to the deferred failures. No code outside this class catches it.
-    private sealed class ChildCommittedFailures(in List<Exception> failures) : Exception
+    // The throws of a posted child that committed, and that child. The child throws this from its
+    // Close, and its parent adds the throws to the deferred failures. No code outside this class
+    // catches it.
+    private sealed class ChildCommittedFailures(in List<Exception> failures, in TransactionInternal child) : Exception
     {
+        public TransactionInternal Child { get; } = child;
+
         public List<Exception> Failures { get; } = failures;
     }
 
