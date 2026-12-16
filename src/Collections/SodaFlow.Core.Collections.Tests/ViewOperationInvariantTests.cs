@@ -74,12 +74,12 @@ public sealed class ViewOperationInvariantTests
             ("filterOverRoot",
                 CollectionViewUtility.FilterImpl(
                     upstream: collection,
-                    predicateCell: Cell.Constant<Func<ItemIdentity, ItemState, bool>>(static (_, state) =>
+                    predicate: Cell.Constant<Func<ItemIdentity, ItemState, bool>>(static (_, state) =>
                         state.Score >= 20))),
             ("filterOverSort",
                 CollectionViewUtility.FilterImpl(
                     upstream: byScore,
-                    predicateCell: Cell.Constant<Func<ItemIdentity, ItemState, bool>>(static (_, state) =>
+                    predicate: Cell.Constant<Func<ItemIdentity, ItemState, bool>>(static (_, state) =>
                         state.Score >= 20))),
             ("sliceOverSort",
                 CollectionViewUtility.SliceImpl(
@@ -320,13 +320,13 @@ public sealed class ViewOperationInvariantTests
         ReactiveCollection<int, ItemIdentity, ItemState> filtered =
             CollectionViewUtility.FilterImpl(
                 upstream: sorted,
-                predicateCell:
+                predicate:
                 Cell.Constant<Func<ItemIdentity, ItemState, bool>>(static (_, state) => state.Score >= 20));
 
         ReactiveCollection<int, ItemIdentity, ItemState> byIdentity =
             CollectionViewUtility.FilterByIdentityImpl(
                 upstream: filtered,
-                predicateCell: Cell.Constant<Func<ItemIdentity, bool>>(static identity => identity.Number != 4));
+                predicate: Cell.Constant<Func<ItemIdentity, bool>>(static identity => identity.Number != 4));
 
         ReactiveCollection<int, ItemIdentity, ItemState> resorted =
             CollectionViewUtility.SortByImpl(
@@ -342,7 +342,7 @@ public sealed class ViewOperationInvariantTests
         ReactiveCollection<int, ItemIdentity, ItemState> belowWindow =
             CollectionViewUtility.FilterImpl(
                 upstream: window,
-                predicateCell: Cell.Constant<Func<ItemIdentity, ItemState, bool>>(static (_, _) => true));
+                predicate: Cell.Constant<Func<ItemIdentity, ItemState, bool>>(static (_, _) => true));
 
         List<(string Name, ReactiveCollection<int, ItemIdentity, ItemState> View)> stages =
         [

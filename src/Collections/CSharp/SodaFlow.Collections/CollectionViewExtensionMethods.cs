@@ -165,7 +165,7 @@ public static class CollectionViewExtensionMethods
         ThrowHelper.ThrowIfNull(argument: upstream, paramName: nameof(upstream));
         ThrowHelper.ThrowIfNull(argument: predicate, paramName: nameof(predicate));
 
-        return CollectionViewUtility.FilterImpl(upstream: upstream, predicateCell: Cell.Constant(predicate));
+        return CollectionViewUtility.FilterImpl(upstream: upstream, predicate: Cell.Constant(predicate));
     }
 
     /// <summary>
@@ -196,7 +196,7 @@ public static class CollectionViewExtensionMethods
         ThrowHelper.ThrowIfNull(argument: upstream, paramName: nameof(upstream));
         ThrowHelper.ThrowIfNull(argument: predicateCell, paramName: nameof(predicateCell));
 
-        return CollectionViewUtility.FilterImpl(upstream: upstream, predicateCell: predicateCell);
+        return CollectionViewUtility.FilterImpl(upstream: upstream, predicate: predicateCell);
     }
 
     /// <summary>
@@ -240,7 +240,7 @@ public static class CollectionViewExtensionMethods
 
         return CollectionViewUtility.FilterImpl(
             upstream: upstream,
-            predicateCell: criteriaCell.Map(criteria =>
+            predicate: criteriaCell.Map(criteria =>
                 (Func<TIdentity, TState, bool>)(
                     (identity, state) => predicate(arg1: criteria, arg2: identity, arg3: state))));
     }
@@ -505,7 +505,7 @@ public static class CollectionViewExtensionMethods
         ThrowHelper.ThrowIfNull(argument: upstream, paramName: nameof(upstream));
         ThrowHelper.ThrowIfNull(argument: predicate, paramName: nameof(predicate));
 
-        return CollectionViewUtility.FilterByIdentityImpl(upstream: upstream, predicateCell: Cell.Constant(predicate));
+        return CollectionViewUtility.FilterByIdentityImpl(upstream: upstream, predicate: Cell.Constant(predicate));
     }
 
     /// <summary>
@@ -541,7 +541,7 @@ public static class CollectionViewExtensionMethods
         ThrowHelper.ThrowIfNull(argument: upstream, paramName: nameof(upstream));
         ThrowHelper.ThrowIfNull(argument: predicateCell, paramName: nameof(predicateCell));
 
-        return CollectionViewUtility.FilterByIdentityImpl(upstream: upstream, predicateCell: predicateCell);
+        return CollectionViewUtility.FilterByIdentityImpl(upstream: upstream, predicate: predicateCell);
     }
 
     /// <summary>
@@ -588,7 +588,7 @@ public static class CollectionViewExtensionMethods
 
         return CollectionViewUtility.FilterByIdentityImpl(
             upstream: upstream,
-            predicateCell: criteriaCell.Map(criteria =>
+            predicate: criteriaCell.Map(criteria =>
                 (Func<TIdentity, bool>)(identity => predicate(arg1: criteria, arg2: identity))));
     }
 
@@ -813,7 +813,7 @@ public static class CollectionViewExtensionMethods
         ThrowHelper.ThrowIfNull(argument: upstream, paramName: nameof(upstream));
         ThrowHelper.ThrowIfNull(argument: limitCell, paramName: nameof(limitCell));
 
-        return CollectionViewUtility.TakeImpl(upstream: upstream, limitCell: limitCell);
+        return CollectionViewUtility.TakeImpl(upstream: upstream, limit: limitCell);
     }
 
     /// <summary>

@@ -21,9 +21,9 @@ internal sealed class ViewStage<TKey, TIdentity, TState> : ReactiveCollection<TK
 {
     private readonly Func<Cell<CollectionSnapshot<TKey, TIdentity, TState>>> snapshotCellFactory;
 
-    private Stream<ItemChange<TKey, TIdentity, TState>>? itemChangesStream;
+    private Stream<ItemChange<TKey, TIdentity, TState>>? itemChanges;
 
-    private Cell<IReadOnlyDictionary<TKey, TIdentity>>? shapeCell;
+    private Cell<IReadOnlyDictionary<TKey, TIdentity>>? shape;
 
     /// <summary>
     ///     The first read builds it, thus a stage that no code reads has no cost for
@@ -39,7 +39,7 @@ internal sealed class ViewStage<TKey, TIdentity, TState> : ReactiveCollection<TK
     ///     consumers read the keys, the changes, and the cells for one item, and never
     ///     read the items of a view together.
     /// </remarks>
-    private Cell<CollectionSnapshot<TKey, TIdentity, TState>>? snapshotCell;
+    private Cell<CollectionSnapshot<TKey, TIdentity, TState>>? snapshot;
 
     /// <summary>The stage above this one, or the collection if this is the first.</summary>
     private readonly ReactiveCollection<TKey, TIdentity, TState> source;
@@ -49,13 +49,13 @@ internal sealed class ViewStage<TKey, TIdentity, TState> : ReactiveCollection<TK
 
     internal ViewStage(
         ReactiveCollection<TKey, TIdentity, TState> source,
-        Cell<OrderedKeys<TKey, TIdentity, TState>> keysCell,
+        Cell<OrderedKeys<TKey, TIdentity, TState>> keys,
         Func<Cell<CollectionSnapshot<TKey, TIdentity, TState>>> snapshotCell,
-        Stream<CollectionViewChange<TKey, TIdentity, TState>> keyChangesStream)
+        Stream<CollectionViewChange<TKey, TIdentity, TState>> keyChanges)
     {
         this.source = source;
-        this.KeysCell = keysCell;
-        this.KeyChangesStream = keyChangesStream;
+        this.KeysCell = keys;
+        this.KeyChangesStream = keyChanges;
         this.snapshotCellFactory = snapshotCell;
     }
 
@@ -67,11 +67,11 @@ internal sealed class ViewStage<TKey, TIdentity, TState> : ReactiveCollection<TK
 
     /// <inheritdoc />
     public override Cell<CollectionSnapshot<TKey, TIdentity, TState>> SnapshotCell =>
-        Volatile.Read(ref this.snapshotCell) ??
+        Volatile.Read(ref this.snapshot) ??
         TransactionInternal.Apply(
             code: static (_, _, stage) =>
                 MakeAtFirstRead(
-                    field: ref stage.snapshotCell,
+                    field: ref stage.snapshot,
                     arg: stage,
                     create: static s => s.snapshotCellFactory()),
             state: this);
@@ -93,11 +93,11 @@ internal sealed class ViewStage<TKey, TIdentity, TState> : ReactiveCollection<TK
     ///     the item stream of the collection.
     /// </remarks>
     public override Stream<ItemChange<TKey, TIdentity, TState>> ItemChangesStream =>
-        Volatile.Read(ref this.itemChangesStream) ??
+        Volatile.Read(ref this.itemChanges) ??
         TransactionInternal.Apply(
             code: static (_, _, stage) =>
                 MakeAtFirstRead(
-                    field: ref stage.itemChangesStream,
+                    field: ref stage.itemChanges,
                     arg: stage,
                     create: static s =>
                         s.KeyChangesStream.MapImpl(change =>
@@ -111,11 +111,11 @@ internal sealed class ViewStage<TKey, TIdentity, TState> : ReactiveCollection<TK
     ///     its content, and this cell sends no value at that change.
     /// </remarks>
     public override Cell<IReadOnlyDictionary<TKey, TIdentity>> ShapeCell =>
-        Volatile.Read(ref this.shapeCell) ??
+        Volatile.Read(ref this.shape) ??
         TransactionInternal.Apply(
             code: static (transaction, _, stage) =>
                 MakeAtFirstRead(
-                    field: ref stage.shapeCell,
+                    field: ref stage.shape,
                     arg: (Stage: stage, Trans: transaction),
                     create: static a =>
                         a.Stage.KeyChangesStream

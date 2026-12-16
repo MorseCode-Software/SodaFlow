@@ -75,20 +75,20 @@ internal static class CollectionViewUtility
         where TKey : notnull
         where TIdentity : notnull
     {
-        (Cell<OrderedKeys<TKey, TIdentity, TState>> keysCell,
-            Stream<StageResult<TKey, TIdentity, TState>> resultsStream) =
+        (Cell<OrderedKeys<TKey, TIdentity, TState>> keys,
+            Stream<StageResult<TKey, TIdentity, TState>> results) =
             LoopedCell<OrderedKeys<TKey, TIdentity, TState>>.WithCapturesImpl(
                 transaction: transaction,
                 state: (Collection: collection, Order: order),
-                f: static (stateLoopCell, state) =>
+                f: static (stateLoop, state) =>
                 {
                     (ReactiveCollection<TKey, TIdentity, TState> collection, KeyOrder<TKey, TIdentity, TState> order) =
                         state;
 
-                    Stream<StageResult<TKey, TIdentity, TState>> resultsStream =
+                    Stream<StageResult<TKey, TIdentity, TState>> results =
                         collection.ItemChangesStream
                             .SnapshotImpl(
-                                b: stateLoopCell,
+                                b: stateLoop,
                                 f: (change, state) =>
                                     ProcessRoot(change: change, state: state)
                                         .Match(
@@ -109,24 +109,24 @@ internal static class CollectionViewUtility
                                                     reordersOnly: false);
                                             }));
 
-                    Cell<OrderedKeys<TKey, TIdentity, TState>> keysCell =
-                        resultsStream
+                    Cell<OrderedKeys<TKey, TIdentity, TState>> keys =
+                        results
                             .MapImpl(static result => result.Keys)
                             .HoldLazyImpl(
                                 collection.SnapshotCell.SampleLazyImpl()
                                     .MapImpl(snapshot => RebuildRoot(order: order, snapshot: snapshot)));
 
-                    return (Cell: keysCell, Captures: resultsStream);
+                    return (Cell: keys, Captures: results);
                 });
 
         return new ViewStage<TKey, TIdentity, TState>(
             source: collection,
-            keysCell: PublishedKeys(resultsStream: resultsStream, stateKeysCell: keysCell),
+            keys: PublishedKeys(results: results, stateKeysCell: keys),
             // The order of the root holds each key, thus a scope on it puts the store in a
             // filter that accepts each key.
             snapshotCell: () => collection.SnapshotCell,
-            keyChangesStream: ToChangesStream(
-                resultsStream: resultsStream,
+            keyChanges: ToChangesStream(
+                results: results,
                 keyEqualityComparer: collection.Root.KeyEqualityComparer));
     }
 
@@ -162,12 +162,12 @@ internal static class CollectionViewUtility
     /// </summary>
     internal static ReactiveCollection<TKey, TIdentity, TState> FilterImpl<TKey, TIdentity, TState>(
         ReactiveCollection<TKey, TIdentity, TState> upstream,
-        Cell<Func<TIdentity, TState, bool>> predicateCell)
+        Cell<Func<TIdentity, TState, bool>> predicate)
         where TKey : notnull
         where TIdentity : notnull =>
         BuildStage(
             upstream: upstream,
-            criteriaCell: predicateCell,
+            criteria: predicate,
             rebuild: RebuildFilter,
             processNewCriteria: ProcessFilterNewCriteria,
             process: ProcessFilter,
@@ -211,12 +211,12 @@ internal static class CollectionViewUtility
     /// </remarks>
     internal static ReactiveCollection<TKey, TIdentity, TState> FilterByIdentityImpl<TKey, TIdentity, TState>(
         ReactiveCollection<TKey, TIdentity, TState> upstream,
-        Cell<Func<TIdentity, bool>> predicateCell)
+        Cell<Func<TIdentity, bool>> predicate)
         where TKey : notnull
         where TIdentity : notnull =>
         BuildStage(
             upstream: upstream,
-            criteriaCell: predicateCell,
+            criteria: predicate,
             rebuild: RebuildFilterByIdentity,
             processNewCriteria: ProcessFilterByIdentityNewCriteria,
             process: ProcessFilterByIdentity,
@@ -299,7 +299,7 @@ internal static class CollectionViewUtility
         where TIdentity : notnull =>
         BuildStage(
             upstream: upstream,
-            criteriaCell: orderCell.MapImpl(order => order.With(upstream.Root.KeyEqualityComparer)),
+            criteria: orderCell.MapImpl(order => order.With(upstream.Root.KeyEqualityComparer)),
             rebuild: static (order, upstreamKeys, snapshot) =>
                 RebuildSort(order: order, upstreamKeys: upstreamKeys, snapshot: snapshot),
             processNewCriteria: ProcessSortNewCriteria,
@@ -325,10 +325,10 @@ internal static class CollectionViewUtility
     /// </remarks>
     internal static ReactiveCollection<TKey, TIdentity, TState> TakeImpl<TKey, TIdentity, TState>(
         ReactiveCollection<TKey, TIdentity, TState> upstream,
-        Cell<int> limitCell)
+        Cell<int> limit)
         where TKey : notnull
         where TIdentity : notnull =>
-        SliceImpl(upstream: upstream, offsetCell: CellInternal.ConstantImpl(0), limitCell: limitCell);
+        SliceImpl(upstream: upstream, offsetCell: CellInternal.ConstantImpl(0), limitCell: limit);
 
     /// <summary>
     ///     The first <paramref name="limit" /> keys, for a limit that does not change.
@@ -421,7 +421,7 @@ internal static class CollectionViewUtility
         where TIdentity : notnull =>
         BuildStage(
             upstream: upstream,
-            criteriaCell: offsetCell.LiftImpl(
+            criteria: offsetCell.LiftImpl(
                 b2: limitCell,
                 f: static (offset, limit) => (Offset: offset, Limit: limit)),
             rebuild: static (bounds, upstreamKeys, _) =>
@@ -434,7 +434,7 @@ internal static class CollectionViewUtility
 
     private static ReactiveCollection<TKey, TIdentity, TState> BuildStage<TKey, TIdentity, TState, TCriteria>(
         ReactiveCollection<TKey, TIdentity, TState> upstream,
-        Cell<TCriteria> criteriaCell,
+        Cell<TCriteria> criteria,
         Rebuild<TCriteria, TKey, TIdentity, TState> rebuild,
         ProcessNewCriteria<TCriteria, TKey, TIdentity, TState> processNewCriteria,
         Process<TCriteria, TKey, TIdentity, TState> process,
@@ -455,7 +455,7 @@ internal static class CollectionViewUtility
                     rebase: state.Rebase),
             state: (
                 Upstream: upstream,
-                CriteriaCell: criteriaCell,
+                CriteriaCell: criteria,
                 Rebuild: rebuild,
                 ProcessNewCriteria: processNewCriteria,
                 Process: process,
@@ -475,7 +475,7 @@ internal static class CollectionViewUtility
         where TIdentity : notnull
     {
         (Cell<OrderedKeys<TKey, TIdentity, TState>> keysCell,
-            Stream<StageResult<TKey, TIdentity, TState>> resultsStream) =
+            Stream<StageResult<TKey, TIdentity, TState>> results) =
             LoopedCell<OrderedKeys<TKey, TIdentity, TState>>.WithCapturesImpl(
                 transaction: transaction,
                 state: (
@@ -486,7 +486,7 @@ internal static class CollectionViewUtility
                     Process: process,
                     Reorder: reorder,
                     Rebase: rebase),
-                f: static (stateLoopCell, state) =>
+                f: static (stateLoop, state) =>
                 {
                     (ReactiveCollection<TKey, TIdentity, TState> upstream,
                         Cell<TCriteria> criteriaCell,
@@ -500,12 +500,12 @@ internal static class CollectionViewUtility
                     // upstream.SnapshotCell here makes the lazy scoped cell of each stage in the chain,
                     // which is the cost that the deferral prevents. This code needs no scope, because the
                     // code below gives an explicit scope to the value that it receives.
-                    Cell<CollectionSnapshot<TKey, TIdentity, TState>> storeSnapshotCell = upstream.Root.SnapshotCell;
+                    Cell<CollectionSnapshot<TKey, TIdentity, TState>> storeSnapshot = upstream.Root.SnapshotCell;
 
                     // One node that takes a change from above and a new criteria as two slots. Before, a map
                     // of each input made a StageInput with one slot full, and a merge of the two combined
                     // them. That was three nodes, and up to three objects in a transaction that had the two.
-                    Stream<StageInput<TKey, TIdentity, TState, TCriteria>> inputStream =
+                    Stream<StageInput<TKey, TIdentity, TState, TCriteria>> inputs =
                         upstream.KeyChangesStream.MergeMaybesImpl(
                             s2: criteriaCell.UpdatesImpl,
                             f: static (change, criteria) =>
@@ -515,12 +515,12 @@ internal static class CollectionViewUtility
                     // Before, a lift of the three held them in one object. The lift cost a cell and a hold
                     // at the construction, and an object at each change of any of the three. Each cell
                     // gives the snapshot the value from before the transaction, as the lift did.
-                    Stream<StageResult<TKey, TIdentity, TState>> resultsStream =
-                        inputStream.SnapshotImpl(
-                            b1: stateLoopCell,
+                    Stream<StageResult<TKey, TIdentity, TState>> results =
+                        inputs.SnapshotImpl(
+                            b1: stateLoop,
                             b2: criteriaCell,
                             b3: upstream.KeysCell,
-                            b4: storeSnapshotCell,
+                            b4: storeSnapshot,
                             f: (input, state, criteriaBefore, upstreamKeysBefore, snapshotBefore) =>
                             {
                                 // Each value in the input is newer than the three samples from before the
@@ -638,22 +638,22 @@ internal static class CollectionViewUtility
                             });
 
                     Cell<OrderedKeys<TKey, TIdentity, TState>> keysCell =
-                        resultsStream
+                        results
                             .MapImpl(static result => result.Keys)
                             .HoldLazyImpl(
                                 LazySampleInternal.LiftImpl(
                                     sample1: criteriaCell.SampleLazyImpl(),
                                     sample2: upstream.KeysCell.SampleLazyImpl(),
-                                    sample3: storeSnapshotCell.SampleLazyImpl(),
+                                    sample3: storeSnapshot.SampleLazyImpl(),
                                     f: (criteria, upstreamKeys, snapshot) =>
                                         rebuild(criteria: criteria, upstreamKeys: upstreamKeys, snapshot: snapshot)));
 
-                    return (Cell: keysCell, Captures: resultsStream);
+                    return (Cell: keysCell, Captures: results);
                 });
 
         return new ViewStage<TKey, TIdentity, TState>(
             source: upstream,
-            keysCell: PublishedKeys(resultsStream: resultsStream, stateKeysCell: keysCell),
+            keys: PublishedKeys(results: results, stateKeysCell: keysCell),
             // The cell above it is behind the keys of this stage, and this code builds it
             // only when other code reads it.
             snapshotCell: () =>
@@ -663,18 +663,18 @@ internal static class CollectionViewUtility
                             b2: state.KeysCell,
                             f: static (snapshot, keys) => snapshot.ScopedTo(keys)),
                     state: (Upstream: upstream, KeysCell: keysCell)),
-            keyChangesStream: ToChangesStream(
-                resultsStream: resultsStream,
+            keyChanges: ToChangesStream(
+                results: results,
                 keyEqualityComparer: upstream.Root.KeyEqualityComparer));
     }
 
     private static Stream<CollectionViewChange<TKey, TIdentity, TState>> ToChangesStream<TKey, TIdentity, TState>(
-        Stream<StageResult<TKey, TIdentity, TState>> resultsStream,
+        Stream<StageResult<TKey, TIdentity, TState>> results,
         IEqualityComparer<TKey> keyEqualityComparer)
         where TKey : notnull
         where TIdentity : notnull =>
         // The test comes before the change, thus a result with no operation makes no change.
-        resultsStream.ChooseInternal(result =>
+        results.ChooseInternal(result =>
             result.IsReset || result.Operations.Count > 0
                 ? MaybeInternal.Some(
                     new CollectionViewChange<TKey, TIdentity, TState>(
@@ -711,11 +711,11 @@ internal static class CollectionViewUtility
     ///     </para>
     /// </remarks>
     private static Cell<OrderedKeys<TKey, TIdentity, TState>> PublishedKeys<TKey, TIdentity, TState>(
-        Stream<StageResult<TKey, TIdentity, TState>> resultsStream,
+        Stream<StageResult<TKey, TIdentity, TState>> results,
         Behavior<OrderedKeys<TKey, TIdentity, TState>> stateKeysCell)
         where TKey : notnull
         where TIdentity : notnull =>
-        resultsStream
+        results
             .ChooseInternal(static result =>
                 result.MovesKeys
                     ? MaybeInternal.Some(result.Keys)

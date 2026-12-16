@@ -75,7 +75,7 @@ public sealed class KeyedRouterTests
         ReactiveCollection<int, ItemIdentity, ItemState> view =
             CollectionViewUtility.FilterImpl(
                 upstream: Create(edits: edits, count: 10),
-                predicateCell: Cell.Constant<Func<ItemIdentity, ItemState, bool>>(static (_, state) => state.Score >= 0));
+                predicate: Cell.Constant<Func<ItemIdentity, ItemState, bool>>(static (_, state) => state.Score >= 0));
 
         Cell<int> held = view.StateCellImpl(key: 1, projection: Score);
         MakeCells(collection: view, from: 5, count: 1);

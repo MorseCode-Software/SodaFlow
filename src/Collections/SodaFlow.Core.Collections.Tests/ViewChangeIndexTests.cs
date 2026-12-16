@@ -195,7 +195,7 @@ public sealed class ViewChangeIndexTests
 
         return CollectionViewUtility.FilterImpl(
             upstream: collection,
-            predicateCell: Cell.Constant<Func<ItemIdentity, ItemState, bool>>(static (_, state) => state.Score >= 0));
+            predicate: Cell.Constant<Func<ItemIdentity, ItemState, bool>>(static (_, state) => state.Score >= 0));
     }
 
     /// <summary>

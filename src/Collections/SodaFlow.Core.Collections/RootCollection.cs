@@ -47,14 +47,14 @@ internal sealed class RootCollection<TKey, TIdentity, TState>
 
     private RootCollection(
         IEqualityComparer<TKey> keyEqualityComparer,
-        Stream<ItemChange<TKey, TIdentity, TState>> itemChangesStream,
-        Cell<CollectionSnapshot<TKey, TIdentity, TState>> snapshotCell,
-        Cell<IReadOnlyDictionary<TKey, TIdentity>> shapeCell)
+        Stream<ItemChange<TKey, TIdentity, TState>> itemChanges,
+        Cell<CollectionSnapshot<TKey, TIdentity, TState>> snapshot,
+        Cell<IReadOnlyDictionary<TKey, TIdentity>> shape)
     {
         this.KeyEqualityComparer = keyEqualityComparer;
-        this.ItemChangesStream = itemChangesStream;
-        this.SnapshotCell = snapshotCell;
-        this.ShapeCell = shapeCell;
+        this.ItemChangesStream = itemChanges;
+        this.SnapshotCell = snapshot;
+        this.ShapeCell = shape;
     }
 
     private ReactiveCollection<TKey, TIdentity, TState> OrderedByArrival =>
@@ -182,30 +182,30 @@ internal sealed class RootCollection<TKey, TIdentity, TState>
                         nextArrival: arrivals.Count);
                 });
 
-        Stream<CollectionEdit<TKey, TIdentity, TState>> editsStream = MergeEdits(editStreams);
+        Stream<CollectionEdit<TKey, TIdentity, TState>> edits = MergeEdits(editStreams);
 
         // The resolution of an edit uses the state that it resolves against, and the
         // resolution of the edits makes that state. Thus, this code has a loop.
-        (Cell<CollectionSnapshot<TKey, TIdentity, TState>> snapshotCell,
-            Stream<ItemChange<TKey, TIdentity, TState>> itemChangesStream) =
+        (Cell<CollectionSnapshot<TKey, TIdentity, TState>> snapshot,
+            Stream<ItemChange<TKey, TIdentity, TState>> itemChanges) =
             LoopedCell<CollectionSnapshot<TKey, TIdentity, TState>>.WithCapturesImpl(
                 transaction: transaction,
                 state: (
                     KeyEqualityComparer: keyEqualityComparer,
                     KeySelector: keySelector,
-                    EditsStream: editsStream,
+                    EditsStream: edits,
                     Initial: initial),
-                f: static (snapshotLoopCell, state) =>
+                f: static (snapshotLoop, state) =>
                 {
                     (IEqualityComparer<TKey> keyEqualityComparer,
                         Func<TIdentity, TKey> keySelector,
-                        Stream<CollectionEdit<TKey, TIdentity, TState>> editsStream,
+                        Stream<CollectionEdit<TKey, TIdentity, TState>> edits,
                         LazySample<CollectionSnapshot<TKey, TIdentity, TState>> initial) = state;
 
-                    Stream<ItemChange<TKey, TIdentity, TState>> itemChangesStream =
-                        editsStream
+                    Stream<ItemChange<TKey, TIdentity, TState>> itemChanges =
+                        edits
                             .SnapshotImpl(
-                                b: snapshotLoopCell,
+                                b: snapshotLoop,
                                 f: (edit, before) =>
                                     Resolve(
                                         keyEqualityComparer: keyEqualityComparer,
@@ -214,20 +214,20 @@ internal sealed class RootCollection<TKey, TIdentity, TState>
                                         before: before))
                             .FilterSomeInternal();
 
-                    Cell<CollectionSnapshot<TKey, TIdentity, TState>> snapshotCell =
-                        itemChangesStream
+                    Cell<CollectionSnapshot<TKey, TIdentity, TState>> snapshot =
+                        itemChanges
                             .MapImpl(static change => change.After)
                             .HoldLazyImpl(initial);
 
-                    return (Cell: snapshotCell, Captures: itemChangesStream);
+                    return (Cell: snapshot, Captures: itemChanges);
                 });
 
         // This comes from its own hold on the same stream, and not from a Calm on a map of
         // the snapshot cell. The two holds read the same transaction, thus the two views always
         // agree. This cell also sends a value only at the condition above: a change of the item
         // count, or a change of a key.
-        Cell<IReadOnlyDictionary<TKey, TIdentity>> shapeCell =
-            itemChangesStream
+        Cell<IReadOnlyDictionary<TKey, TIdentity>> shape =
+            itemChanges
                 .ChooseInternal(static change =>
                     change.IsStructural
                         ? MaybeInternal.Some(change.After.Identities)
@@ -236,9 +236,9 @@ internal sealed class RootCollection<TKey, TIdentity, TState>
 
         return new RootCollection<TKey, TIdentity, TState>(
             keyEqualityComparer: keyEqualityComparer,
-            itemChangesStream: itemChangesStream,
-            snapshotCell: snapshotCell,
-            shapeCell: shapeCell);
+            itemChanges: itemChanges,
+            snapshot: snapshot,
+            shape: shape);
     }
 
     /// <inheritdoc />

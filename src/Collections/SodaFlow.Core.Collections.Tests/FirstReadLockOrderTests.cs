@@ -133,7 +133,7 @@ public sealed class FirstReadLockOrderTests
         ReactiveCollection<int, ItemIdentity, ItemState> collection) =>
         CollectionViewUtility.FilterImpl(
             upstream: collection,
-            predicateCell: Cell.Constant<Func<ItemIdentity, ItemState, bool>>(static (_, state) => state.Score > 0));
+            predicate: Cell.Constant<Func<ItemIdentity, ItemState, bool>>(static (_, state) => state.Score > 0));
 
     private static Action Read<T>(Func<T> read) => () => read();
 
