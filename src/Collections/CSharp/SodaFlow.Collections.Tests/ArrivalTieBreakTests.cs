@@ -21,12 +21,12 @@ public sealed class ArrivalTieBreakTests
     private sealed record NoOrder(int Value);
 
     private static ReactiveCollection<NoOrder, ItemIdentity, ItemState> Create(
-        Stream<CollectionEdit<NoOrder, ItemIdentity, ItemState>> edits,
+        Stream<CollectionEdit<NoOrder, ItemIdentity, ItemState>> editsStream,
         IEnumerable<Item<ItemIdentity, ItemState>> items) =>
         ReactiveCollection<NoOrder, ItemIdentity, ItemState>.Create(
             keySelector: static identity => new NoOrder(identity.Number),
             initialItems: items,
-            edits);
+            editsStream);
 
     private static List<int> Numbers(ReactiveCollection<NoOrder, ItemIdentity, ItemState> view) =>
         [.. view.KeysCell.Sample().Select(static key => key.Value)];
@@ -49,7 +49,7 @@ public sealed class ArrivalTieBreakTests
     public async Task ASortOfKeysWithNoOrderBuildsWithATieAndKeepsTheArrival()
     {
         ReactiveCollection<NoOrder, ItemIdentity, ItemState> collection =
-            Create(edits: Stream.Never<CollectionEdit<NoOrder, ItemIdentity, ItemState>>(), items: Tied());
+            Create(editsStream: Stream.Never<CollectionEdit<NoOrder, ItemIdentity, ItemState>>(), items: Tied());
 
         await Assert.That(Numbers(collection.SortBy(static (_, state) => state.Score)))
             .IsEquivalentTo(expected: [2, 3, 1, 4], ordering: CollectionOrdering.Matching);
@@ -64,7 +64,7 @@ public sealed class ArrivalTieBreakTests
     public async Task ADescendingSortKeepsTheArrivalOfTiedKeys()
     {
         ReactiveCollection<NoOrder, ItemIdentity, ItemState> collection =
-            Create(edits: Stream.Never<CollectionEdit<NoOrder, ItemIdentity, ItemState>>(), items: Tied());
+            Create(editsStream: Stream.Never<CollectionEdit<NoOrder, ItemIdentity, ItemState>>(), items: Tied());
 
         await Assert.That(Numbers(collection.SortByDescending(static (_, state) => state.Score)))
             .IsEquivalentTo(expected: [3, 1, 4, 2], ordering: CollectionOrdering.Matching);
@@ -75,12 +75,12 @@ public sealed class ArrivalTieBreakTests
     [Test]
     public async Task AnUpdateThatMakesATieMovesTheKeyByItsArrival()
     {
-        StreamSink<CollectionEdit<NoOrder, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<NoOrder, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<NoOrder, ItemIdentity, ItemState>>();
 
         ReactiveCollection<NoOrder, ItemIdentity, ItemState> collection =
             Create(
-                edits: edits,
+                editsStream: editsStreamSink,
                 items:
                 [
                     TestUtil.Item(number: 3, name: "c", score: 30),
@@ -91,9 +91,9 @@ public sealed class ArrivalTieBreakTests
         ReactiveCollection<NoOrder, ItemIdentity, ItemState> view = collection.SortBy(static (_, state) => state.Score);
         using IListener listener = view.KeysCell.Listen(static _ => { });
 
-        edits.Send(Score(number: 3, score: 10));
+        editsStreamSink.Send(Score(number: 3, score: 10));
         List<int> afterOneTie = Numbers(view);
-        edits.Send(Score(number: 2, score: 10));
+        editsStreamSink.Send(Score(number: 2, score: 10));
 
         await Assert.That(afterOneTie).IsEquivalentTo(expected: [3, 1, 2], ordering: CollectionOrdering.Matching);
         await Assert.That(Numbers(view)).IsEquivalentTo(expected: [3, 1, 2], ordering: CollectionOrdering.Matching);
@@ -106,10 +106,10 @@ public sealed class ArrivalTieBreakTests
     [Arguments(true)]
     public async Task AKeyThatLeavesAndComesBackIsANewArrival(bool inOneTransaction)
     {
-        StreamSink<CollectionEdit<NoOrder, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<NoOrder, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<NoOrder, ItemIdentity, ItemState>>();
 
-        ReactiveCollection<NoOrder, ItemIdentity, ItemState> collection = Create(edits: edits, items: Tied());
+        ReactiveCollection<NoOrder, ItemIdentity, ItemState> collection = Create(editsStream: editsStreamSink, items: Tied());
         ReactiveCollection<NoOrder, ItemIdentity, ItemState> view = collection.SortBy(static (_, state) => state.Score);
         using IListener listener = view.KeysCell.Listen(static _ => { });
 
@@ -121,12 +121,12 @@ public sealed class ArrivalTieBreakTests
 
         if (inOneTransaction)
         {
-            edits.Send(remove.CombineWith(add));
+            editsStreamSink.Send(remove.CombineWith(add));
         }
         else
         {
-            edits.Send(remove);
-            edits.Send(add);
+            editsStreamSink.Send(remove);
+            editsStreamSink.Send(add);
         }
 
         await Assert.That(Numbers(view)).IsEquivalentTo(expected: [2, 1, 4, 3], ordering: CollectionOrdering.Matching);
@@ -138,19 +138,19 @@ public sealed class ArrivalTieBreakTests
     public async Task AChangeOfDirectionKeepsTheArrivalOfTiedKeys()
     {
         ReactiveCollection<NoOrder, ItemIdentity, ItemState> collection =
-            Create(edits: Stream.Never<CollectionEdit<NoOrder, ItemIdentity, ItemState>>(), items: Tied());
+            Create(editsStream: Stream.Never<CollectionEdit<NoOrder, ItemIdentity, ItemState>>(), items: Tied());
 
         Func<ItemIdentity, ItemState, int> byScore = static (_, state) => state.Score;
 
-        CellSink<KeyOrder<NoOrder, ItemIdentity, ItemState>> order =
+        CellSink<KeyOrder<NoOrder, ItemIdentity, ItemState>> orderCellSink =
             Cell.CreateSink(KeyOrder<NoOrder, ItemIdentity, ItemState>.By(byScore));
 
-        ReactiveCollection<NoOrder, ItemIdentity, ItemState> view = collection.SortBy(order);
+        ReactiveCollection<NoOrder, ItemIdentity, ItemState> view = collection.SortBy(orderCellSink);
         using IListener listener = view.KeysCell.Listen(static _ => { });
 
-        order.Send(KeyOrder<NoOrder, ItemIdentity, ItemState>.ByDescending(byScore));
+        orderCellSink.Send(KeyOrder<NoOrder, ItemIdentity, ItemState>.ByDescending(byScore));
         List<int> descending = Numbers(view);
-        order.Send(KeyOrder<NoOrder, ItemIdentity, ItemState>.By(byScore));
+        orderCellSink.Send(KeyOrder<NoOrder, ItemIdentity, ItemState>.By(byScore));
 
         await Assert.That(descending).IsEquivalentTo(expected: [3, 1, 4, 2], ordering: CollectionOrdering.Matching);
         await Assert.That(Numbers(view)).IsEquivalentTo(expected: [2, 3, 1, 4], ordering: CollectionOrdering.Matching);
@@ -163,7 +163,7 @@ public sealed class ArrivalTieBreakTests
     {
         ReactiveCollection<NoOrder, ItemIdentity, ItemState> collection =
             Create(
-                edits: Stream.Never<CollectionEdit<NoOrder, ItemIdentity, ItemState>>(),
+                editsStream: Stream.Never<CollectionEdit<NoOrder, ItemIdentity, ItemState>>(),
                 items:
                 [
                     TestUtil.Item(number: 3, name: "x", score: 1),
@@ -186,7 +186,7 @@ public sealed class ArrivalTieBreakTests
     public async Task ASortWithASortComparerAndNoKeyComparerKeepsTheArrival()
     {
         ReactiveCollection<NoOrder, ItemIdentity, ItemState> collection =
-            Create(edits: Stream.Never<CollectionEdit<NoOrder, ItemIdentity, ItemState>>(), items: Tied());
+            Create(editsStream: Stream.Never<CollectionEdit<NoOrder, ItemIdentity, ItemState>>(), items: Tied());
 
         IComparer<int> reversed = Comparer<int>.Create(static (x, y) => y.CompareTo(x));
 
@@ -240,14 +240,14 @@ public sealed class ArrivalTieBreakTests
     public async Task ASortOverEachStageReadsTheArrivalOfEachKey(string above)
     {
         ReactiveCollection<NoOrder, ItemIdentity, ItemState> collection =
-            Create(edits: Stream.Never<CollectionEdit<NoOrder, ItemIdentity, ItemState>>(), items: Tied());
+            Create(editsStream: Stream.Never<CollectionEdit<NoOrder, ItemIdentity, ItemState>>(), items: Tied());
 
         Func<ItemIdentity, ItemState, int> byScore = static (_, state) => state.Score;
 
-        CellSink<KeyOrder<NoOrder, ItemIdentity, ItemState>> orderAbove =
+        CellSink<KeyOrder<NoOrder, ItemIdentity, ItemState>> orderAboveCellSink =
             Cell.CreateSink(KeyOrder<NoOrder, ItemIdentity, ItemState>.By(byScore));
 
-        ReactiveCollection<NoOrder, ItemIdentity, ItemState> sorted = collection.SortBy(orderAbove);
+        ReactiveCollection<NoOrder, ItemIdentity, ItemState> sorted = collection.SortBy(orderAboveCellSink);
 
         ReactiveCollection<NoOrder, ItemIdentity, ItemState> stage =
             above switch
@@ -266,19 +266,19 @@ public sealed class ArrivalTieBreakTests
                 _ => throw new ArgumentOutOfRangeException(paramName: nameof(above), message: above)
             };
 
-        CellSink<KeyOrder<NoOrder, ItemIdentity, ItemState>> order =
+        CellSink<KeyOrder<NoOrder, ItemIdentity, ItemState>> orderCellSink =
             Cell.CreateSink(KeyOrder<NoOrder, ItemIdentity, ItemState>.ByIdentity(static _ => 0));
 
-        ReactiveCollection<NoOrder, ItemIdentity, ItemState> view = stage.SortBy(order);
+        ReactiveCollection<NoOrder, ItemIdentity, ItemState> view = stage.SortBy(orderCellSink);
         using IListener listener = view.KeysCell.Listen(static _ => { });
         List<int> atTheFirstBuild = Numbers(view);
 
         if (above == "a sort read from its end")
         {
-            orderAbove.Send(KeyOrder<NoOrder, ItemIdentity, ItemState>.ByDescending(byScore));
+            orderAboveCellSink.Send(KeyOrder<NoOrder, ItemIdentity, ItemState>.ByDescending(byScore));
         }
 
-        order.Send(KeyOrder<NoOrder, ItemIdentity, ItemState>.ByIdentity(static _ => 1));
+        orderCellSink.Send(KeyOrder<NoOrder, ItemIdentity, ItemState>.ByIdentity(static _ => 1));
 
         int[] expected =
             above switch
@@ -299,29 +299,29 @@ public sealed class ArrivalTieBreakTests
     [Arguments(true)]
     public async Task ANewBuildWithARemovalAndAnAddReadsTheNewArrival(bool overASort)
     {
-        StreamSink<CollectionEdit<NoOrder, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<NoOrder, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<NoOrder, ItemIdentity, ItemState>>();
 
-        ReactiveCollection<NoOrder, ItemIdentity, ItemState> collection = Create(edits: edits, items: Tied());
+        ReactiveCollection<NoOrder, ItemIdentity, ItemState> collection = Create(editsStream: editsStreamSink, items: Tied());
 
         ReactiveCollection<NoOrder, ItemIdentity, ItemState> stage =
             overASort ? collection.SortBy(static (_, state) => state.Score) : collection;
 
-        CellSink<KeyOrder<NoOrder, ItemIdentity, ItemState>> order =
+        CellSink<KeyOrder<NoOrder, ItemIdentity, ItemState>> orderCellSink =
             Cell.CreateSink(KeyOrder<NoOrder, ItemIdentity, ItemState>.ByIdentity(static _ => 0));
 
-        ReactiveCollection<NoOrder, ItemIdentity, ItemState> view = stage.SortBy(order);
+        ReactiveCollection<NoOrder, ItemIdentity, ItemState> view = stage.SortBy(orderCellSink);
         using IListener listener = view.KeysCell.Listen(static _ => { });
 
         Transaction.RunVoid(() =>
         {
-            edits.Send(
+            editsStreamSink.Send(
                 CollectionEdit<NoOrder, ItemIdentity, ItemState>.Remove(new NoOrder(3))
                     .CombineWith(
                         CollectionEdit<NoOrder, ItemIdentity, ItemState>.Add(
                             TestUtil.Item(number: 3, name: "c", score: 10))));
 
-            order.Send(KeyOrder<NoOrder, ItemIdentity, ItemState>.ByIdentity(static _ => 1));
+            orderCellSink.Send(KeyOrder<NoOrder, ItemIdentity, ItemState>.ByIdentity(static _ => 1));
         });
 
         await Assert.That(Numbers(view)).IsEquivalentTo(expected: [1, 2, 4, 3], ordering: CollectionOrdering.Matching);
@@ -333,7 +333,7 @@ public sealed class ArrivalTieBreakTests
     public async Task AKeyComparerFromTheCallerBreaksTheTie()
     {
         ReactiveCollection<NoOrder, ItemIdentity, ItemState> collection =
-            Create(edits: Stream.Never<CollectionEdit<NoOrder, ItemIdentity, ItemState>>(), items: Tied());
+            Create(editsStream: Stream.Never<CollectionEdit<NoOrder, ItemIdentity, ItemState>>(), items: Tied());
 
         IComparer<NoOrder> byValue = Comparer<NoOrder>.Create(static (x, y) => x.Value.CompareTo(y.Value));
 
@@ -355,7 +355,7 @@ public sealed class ArrivalTieBreakTests
     public async Task AnOrderByKeyWithNoComparerThrowsAtTheCallForKeysWithNoOrder()
     {
         ReactiveCollection<NoOrder, ItemIdentity, ItemState> collection =
-            Create(edits: Stream.Never<CollectionEdit<NoOrder, ItemIdentity, ItemState>>(), items: Tied());
+            Create(editsStream: Stream.Never<CollectionEdit<NoOrder, ItemIdentity, ItemState>>(), items: Tied());
 
         List<Func<object>> calls =
         [

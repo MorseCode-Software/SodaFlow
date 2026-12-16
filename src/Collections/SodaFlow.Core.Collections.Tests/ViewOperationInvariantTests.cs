@@ -41,12 +41,12 @@ namespace SodaFlow.Collections.Tests;
 public sealed class ViewOperationInvariantTests
 {
     private static ReactiveCollection<int, ItemIdentity, ItemState> Create(
-        Stream<CollectionEdit<int, ItemIdentity, ItemState>> edits,
+        Stream<CollectionEdit<int, ItemIdentity, ItemState>> editsStream,
         params Item<ItemIdentity, ItemState>[] initial) =>
         ReactiveCollection<int, ItemIdentity, ItemState>.Create(
             keySelector: TestUtil.KeyOf,
             initialItems: initial,
-            edits);
+            editsStream);
 
     /// <summary>
     ///     Every shape of stage, over the same collection, so one run of edits
@@ -93,30 +93,30 @@ public sealed class ViewOperationInvariantTests
     ///     A sequence of edits that makes each stage add a key, remove a key, update a
     ///     key, and sort a key again.
     /// </summary>
-    private static void SendEdits(StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits)
+    private static void SendEdits(StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink)
     {
         // This sorts again in the score order, and moves rows into the filter and the slice and out
         // of them.
-        edits.Send(TestUtil.Score(key: 1, score: 99));
-        edits.Send(TestUtil.Score(key: 5, score: 1));
-        edits.Send(TestUtil.Score(key: 3, score: 3));
+        editsStreamSink.Send(TestUtil.Score(key: 1, score: 99));
+        editsStreamSink.Send(TestUtil.Score(key: 5, score: 1));
+        editsStreamSink.Send(TestUtil.Score(key: 3, score: 3));
 
         // This changes no sort value, thus it can be only an update.
-        edits.Send(
+        editsStreamSink.Send(
             CollectionEdit<int, ItemIdentity, ItemState>.Update(
                 key: 2,
                 transform: static state => state with { Name = "renamed" }));
 
-        edits.Send(TestUtil.Add(TestUtil.Item(number: 6, name: "six", score: 15)));
-        edits.Send(TestUtil.Remove(4));
+        editsStreamSink.Send(TestUtil.Add(TestUtil.Item(number: 6, name: "six", score: 15)));
+        editsStreamSink.Send(TestUtil.Remove(4));
 
         // This is an add and a removal in one transaction.
-        edits.Send(
+        editsStreamSink.Send(
             TestUtil.Add(TestUtil.Item(number: 7, name: "seven", score: 5))
                 .CombineWith(TestUtil.Remove(2)));
 
         // This is sufficiently large for an answer of a reset and not a list of operations.
-        edits.Send(TestUtil.Remove([.. Enumerable.Range(start: 1, count: 7)]));
+        editsStreamSink.Send(TestUtil.Remove([.. Enumerable.Range(start: 1, count: 7)]));
     }
 
     private static string Describe(ViewOperation<int> operation) =>
@@ -125,12 +125,12 @@ public sealed class ViewOperationInvariantTests
     [Test]
     public async Task NoOperationCarriesAPositionThatWasNeverFound()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
         ReactiveCollection<int, ItemIdentity, ItemState> collection =
             Create(
-                edits: edits,
+                editsStream: editsStreamSink,
                 initial:
                 [
                     .. Enumerable.Range(start: 1, count: 5)
@@ -165,7 +165,7 @@ public sealed class ViewOperationInvariantTests
                     }))
         ];
 
-        SendEdits(edits);
+        SendEdits(editsStreamSink);
 
         foreach (IListener listener in listeners)
         {
@@ -178,12 +178,12 @@ public sealed class ViewOperationInvariantTests
     [Test]
     public async Task TheFlagsAChangeCarriesAgreeWithItsOperations()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
         ReactiveCollection<int, ItemIdentity, ItemState> collection =
             Create(
-                edits: edits,
+                editsStream: editsStreamSink,
                 initial:
                 [
                     .. Enumerable.Range(start: 1, count: 5)
@@ -225,7 +225,7 @@ public sealed class ViewOperationInvariantTests
                     }))
         ];
 
-        SendEdits(edits);
+        SendEdits(editsStreamSink);
 
         foreach (IListener listener in listeners)
         {
@@ -248,12 +248,12 @@ public sealed class ViewOperationInvariantTests
     [Test]
     public async Task EveryStagePublishesTheKeysItsOwnOperationsAddUpTo()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
         ReactiveCollection<int, ItemIdentity, ItemState> collection =
             Create(
-                edits: edits,
+                editsStream: editsStreamSink,
                 initial:
                 [
                     .. Enumerable.Range(start: 1, count: 5)
@@ -274,7 +274,7 @@ public sealed class ViewOperationInvariantTests
                 stage.View.KeyChangesStream.Listen(change => reported[stage.Name] = TestUtil.Keys(change.Keys)))
         ];
 
-        SendEdits(edits);
+        SendEdits(editsStreamSink);
 
         foreach (IListener listener in listeners)
         {
@@ -297,12 +297,12 @@ public sealed class ViewOperationInvariantTests
     [Test]
     public async Task ANewOrderIsReportedAsAReorderDownToAWindow()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
         ReactiveCollection<int, ItemIdentity, ItemState> collection =
             Create(
-                edits: edits,
+                editsStream: editsStreamSink,
                 initial:
                 [
                     .. Enumerable.Range(start: 1, count: 6)
@@ -312,10 +312,10 @@ public sealed class ViewOperationInvariantTests
         KeyOrder<int, ItemIdentity, ItemState> ascending =
             KeyOrder<int, ItemIdentity, ItemState>.By(static (_, state) => state.Score);
 
-        CellSink<KeyOrder<int, ItemIdentity, ItemState>> order = Cell.CreateSink(ascending);
+        CellSink<KeyOrder<int, ItemIdentity, ItemState>> orderCellSink = Cell.CreateSink(ascending);
 
         ReactiveCollection<int, ItemIdentity, ItemState> sorted =
-            CollectionViewUtility.SortByImpl(upstream: collection, orderCell: order);
+            CollectionViewUtility.SortByImpl(upstream: collection, orderCell: orderCellSink);
 
         ReactiveCollection<int, ItemIdentity, ItemState> filtered =
             CollectionViewUtility.FilterImpl(
@@ -365,15 +365,15 @@ public sealed class ViewOperationInvariantTests
                         + $"changesMembership={change.ChangesMembership}")))
         ];
 
-        order.Send(KeyOrder<int, ItemIdentity, ItemState>.By(static (_, state) => -state.Score));
+        orderCellSink.Send(KeyOrder<int, ItemIdentity, ItemState>.By(static (_, state) => -state.Score));
 
         List<string> reorder = [.. seen];
         seen.Clear();
 
         Transaction.RunVoid(() =>
         {
-            order.Send(ascending);
-            edits.Send(TestUtil.Score(key: 2, score: 25));
+            orderCellSink.Send(ascending);
+            editsStreamSink.Send(TestUtil.Score(key: 2, score: 25));
         });
 
         List<string> reorderWithAnEdit = [.. seen];

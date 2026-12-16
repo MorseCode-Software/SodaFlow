@@ -60,9 +60,9 @@ type ``Collections Tests``() =
     [<Test>]
     member _.``create holds its initial items``() =
         task {
-            let edits = sinkS<CollectionEdit<int, ItemIdentity, ItemState>> ()
+            let editsStreamSink = sinkS<CollectionEdit<int, ItemIdentity, ItemState>> ()
 
-            let collection = create keyOf [ item 1 "one" 10; item 2 "two" 20 ] [ edits ]
+            let collection = create keyOf [ item 1 "one" 10; item 2 "two" 20 ] [ editsStreamSink ]
 
             let snapshot = collection |> snapshotCell |> sampleC
 
@@ -76,17 +76,17 @@ type ``Collections Tests``() =
     [<Test>]
     member _.``an add edit reaches the shape cell and the state cell``() =
         task {
-            let edits = sinkS<CollectionEdit<int, ItemIdentity, ItemState>> ()
-            let collection = create keyOf [] [ edits ]
+            let editsStreamSink = sinkS<CollectionEdit<int, ItemIdentity, ItemState>> ()
+            let collection = create keyOf [] [ editsStreamSink ]
 
             // This code builds the cell before the key is in the collection. Code can make a bound
             // view before its item, and that view can continue after the item, because this is a
             // cell of `option` and not a value that throws an exception.
-            let seven = collection |> stateCell 7
+            let sevenCell = collection |> stateCell 7
             let seen = List<string>()
 
-            let l =
-                seven
+            let listener =
+                sevenCell
                 |> updatesC
                 |> listenS (fun state ->
                     seen.Add(
@@ -95,10 +95,10 @@ type ``Collections Tests``() =
                         | None -> "gone"
                     ))
 
-            edits |> sendS (addEdit [ item 7 "seven" 70 ])
-            edits |> sendS (removeEdit [ 7 ])
+            editsStreamSink |> sendS (addEdit [ item 7 "seven" 70 ])
+            editsStreamSink |> sendS (removeEdit [ 7 ])
 
-            l |> unlistenL
+            listener |> unlistenL
 
             do! Expect.Sequence([ "seven"; "gone" ], seen)
             do! Expect.Equal(0, (collection |> shapeCell |> sampleC).Count)
@@ -107,14 +107,14 @@ type ``Collections Tests``() =
     [<Test>]
     member _.``the item cell gives the two parts as one option``() =
         task {
-            let edits = sinkS<CollectionEdit<int, ItemIdentity, ItemState>> ()
-            let collection = create keyOf [] [ edits ]
+            let editsStreamSink = sinkS<CollectionEdit<int, ItemIdentity, ItemState>> ()
+            let collection = create keyOf [] [ editsStreamSink ]
 
-            let seven = collection |> itemCell 7
+            let sevenCell = collection |> itemCell 7
             let seen = List<string>()
 
-            let l =
-                seven
+            let listener =
+                sevenCell
                 |> updatesC
                 |> listenS (fun item ->
                     seen.Add(
@@ -123,14 +123,14 @@ type ``Collections Tests``() =
                         | None -> "gone"
                     ))
 
-            edits |> sendS (addEdit [ item 7 "seven" 70 ])
+            editsStreamSink |> sendS (addEdit [ item 7 "seven" 70 ])
 
             // An item holds the state, thus a state edit gives a new item. The identity cell
             // sleeps through this one.
-            edits |> sendS (updateEdit 7 (fun state -> { state with Name = "renamed" }))
-            edits |> sendS (removeEdit [ 7 ])
+            editsStreamSink |> sendS (updateEdit 7 (fun state -> { state with Name = "renamed" }))
+            editsStreamSink |> sendS (removeEdit [ 7 ])
 
-            l |> unlistenL
+            listener |> unlistenL
 
             do! Expect.Sequence([ "C7:seven"; "C7:renamed"; "gone" ], seen)
         }
@@ -138,11 +138,11 @@ type ``Collections Tests``() =
     [<Test>]
     member _.``fromUpdates lifts a domain stream into edits``() =
         task {
-            let scores = sinkS<int * (ItemState -> ItemState)> ()
+            let scoresStreamSink = sinkS<int * (ItemState -> ItemState)> ()
 
-            let collection = create keyOf [ item 1 "one" 10 ] [ fromUpdates scores ]
+            let collection = create keyOf [ item 1 "one" 10 ] [ fromUpdates scoresStreamSink ]
 
-            scores |> sendS (1, (fun state -> { state with Score = 99 }))
+            scoresStreamSink |> sendS (1, (fun state -> { state with Score = 99 }))
 
             let snapshot = collection |> snapshotCell |> sampleC
 
@@ -152,21 +152,21 @@ type ``Collections Tests``() =
     [<Test>]
     member _.``the root keeps the order items arrived in``() =
         task {
-            let edits = sinkS<CollectionEdit<int, ItemIdentity, ItemState>> ()
+            let editsStreamSink = sinkS<CollectionEdit<int, ItemIdentity, ItemState>> ()
 
             let collection =
-                create keyOf [ item 3 "three" 30; item 1 "one" 10; item 2 "two" 20 ] [ edits ]
+                create keyOf [ item 3 "three" 30; item 1 "one" 10; item 2 "two" 20 ] [ editsStreamSink ]
 
             // This is the sequence of the enumeration of the initial items, and not the sequence
             // of their keys.
             do! Expect.Sequence([ 3; 1; 2 ], keysOf collection)
 
-            edits |> sendS (addEdit [ item 0 "zero" 0 ])
+            editsStreamSink |> sendS (addEdit [ item 0 "zero" 0 ])
 
             do! Expect.Sequence([ 3; 1; 2; 0 ], keysOf collection)
 
             // An update is not an arrival.
-            edits |> sendS (updateEdit 3 (fun state -> { state with Score = 99 }))
+            editsStreamSink |> sendS (updateEdit 3 (fun state -> { state with Score = 99 }))
 
             do! Expect.Sequence([ 3; 1; 2; 0 ], keysOf collection)
         }
@@ -174,17 +174,17 @@ type ``Collections Tests``() =
     [<Test>]
     member _.``orderByArrival takes a sort back to the order items arrived in``() =
         task {
-            let edits = sinkS<CollectionEdit<int, ItemIdentity, ItemState>> ()
+            let editsStreamSink = sinkS<CollectionEdit<int, ItemIdentity, ItemState>> ()
 
             let collection =
-                create keyOf [ item 3 "three" 30; item 1 "one" 10; item 2 "two" 20 ] [ edits ]
+                create keyOf [ item 3 "three" 30; item 1 "one" 10; item 2 "two" 20 ] [ editsStreamSink ]
 
-            let order = sinkC (orderBy (fun _ (state: ItemState) -> state.Score))
-            let sorted = collection |> sortByOrderC order
+            let orderCellSink = sinkC (orderBy (fun _ (state: ItemState) -> state.Score))
+            let sorted = collection |> sortByOrderC orderCellSink
 
             do! Expect.Sequence([ 1; 2; 3 ], keysOf sorted)
 
-            order |> sendC (orderByArrival ())
+            orderCellSink |> sendC (orderByArrival ())
 
             do! Expect.Sequence([ 3; 1; 2 ], keysOf sorted)
 
@@ -197,7 +197,7 @@ type ``Collections Tests``() =
     [<Test>]
     member _.``a chain runs in the order it is written``() =
         task {
-            let edits = sinkS<CollectionEdit<int, ItemIdentity, ItemState>> ()
+            let editsStreamSink = sinkS<CollectionEdit<int, ItemIdentity, ItemState>> ()
 
             let collection =
                 create
@@ -207,7 +207,7 @@ type ``Collections Tests``() =
                       item 3 "three" 30
                       item 4 "four" 20
                       item 5 "five" 10 ]
-                    [ edits ]
+                    [ editsStreamSink ]
 
             let topTwoOfTheEvens =
                 collection
@@ -219,7 +219,7 @@ type ``Collections Tests``() =
 
             // The filter is above the window, thus an odd item with the highest score changes
             // nothing.
-            edits |> sendS (updateEdit 1 (fun state -> { state with Score = 99 }))
+            editsStreamSink |> sendS (updateEdit 1 (fun state -> { state with Score = 99 }))
 
             do! Expect.Sequence([ 2; 4 ], keysOf topTwoOfTheEvens)
         }
@@ -227,17 +227,17 @@ type ``Collections Tests``() =
     [<Test>]
     member _.``filterByIdentityC follows a predicate that changes``() =
         task {
-            let edits = sinkS<CollectionEdit<int, ItemIdentity, ItemState>> ()
+            let editsStreamSink = sinkS<CollectionEdit<int, ItemIdentity, ItemState>> ()
 
             let collection =
-                create keyOf [ item 1 "one" 10; item 2 "two" 20; item 3 "three" 30 ] [ edits ]
+                create keyOf [ item 1 "one" 10; item 2 "two" 20; item 3 "three" 30 ] [ editsStreamSink ]
 
-            let predicate = sinkC (fun (identity: ItemIdentity) -> identity.Number % 2 = 0)
-            let view = collection |> filterByIdentityC predicate
+            let predicateCellSink = sinkC (fun (identity: ItemIdentity) -> identity.Number % 2 = 0)
+            let view = collection |> filterByIdentityC predicateCellSink
 
             do! Expect.Sequence([ 2 ], keysOf view)
 
-            predicate |> sendC (fun identity -> identity.Number % 2 = 1)
+            predicateCellSink |> sendC (fun identity -> identity.Number % 2 = 1)
 
             do! Expect.Sequence([ 1; 3 ], keysOf view)
         }
@@ -245,25 +245,25 @@ type ``Collections Tests``() =
     [<Test>]
     member _.``filterCriteriaC reads its criteria from a cell``() =
         task {
-            let edits = sinkS<CollectionEdit<int, ItemIdentity, ItemState>> ()
+            let editsStreamSink = sinkS<CollectionEdit<int, ItemIdentity, ItemState>> ()
 
             let collection =
-                create keyOf [ item 1 "one" 10; item 2 "two" 20; item 3 "three" 30 ] [ edits ]
+                create keyOf [ item 1 "one" 10; item 2 "two" 20; item 3 "three" 30 ] [ editsStreamSink ]
 
-            let minimum = sinkC 15
+            let minimumCellSink = sinkC 15
 
             let view =
                 collection
-                |> filterCriteriaC minimum (fun least _ state -> state.Score >= least)
+                |> filterCriteriaC minimumCellSink (fun least _ state -> state.Score >= least)
 
             do! Expect.Sequence([ 2; 3 ], keysOf view)
 
-            minimum |> sendC 25
+            minimumCellSink |> sendC 25
 
             do! Expect.Sequence([ 3 ], keysOf view)
 
             // A state edit tests the item against the criteria in force.
-            edits |> sendS (updateEdit 1 (fun state -> { state with Score = 40 }))
+            editsStreamSink |> sendS (updateEdit 1 (fun state -> { state with Score = 40 }))
 
             do! Expect.Sequence([ 1; 3 ], keysOf view)
         }
@@ -271,20 +271,20 @@ type ``Collections Tests``() =
     [<Test>]
     member _.``filterByIdentityCriteriaC reads its criteria from a cell``() =
         task {
-            let edits = sinkS<CollectionEdit<int, ItemIdentity, ItemState>> ()
+            let editsStreamSink = sinkS<CollectionEdit<int, ItemIdentity, ItemState>> ()
 
             let collection =
-                create keyOf [ item 1 "one" 10; item 2 "two" 20; item 3 "three" 30 ] [ edits ]
+                create keyOf [ item 1 "one" 10; item 2 "two" 20; item 3 "three" 30 ] [ editsStreamSink ]
 
-            let remainder = sinkC 0
+            let remainderCellSink = sinkC 0
 
             let view =
                 collection
-                |> filterByIdentityCriteriaC remainder (fun wanted identity -> identity.Number % 2 = wanted)
+                |> filterByIdentityCriteriaC remainderCellSink (fun wanted identity -> identity.Number % 2 = wanted)
 
             do! Expect.Sequence([ 2 ], keysOf view)
 
-            remainder |> sendC 1
+            remainderCellSink |> sendC 1
 
             do! Expect.Sequence([ 1; 3 ], keysOf view)
         }
@@ -292,25 +292,25 @@ type ``Collections Tests``() =
     [<Test>]
     member _.``sortByKey orders by key in either direction``() =
         task {
-            let edits = sinkS<CollectionEdit<int, ItemIdentity, ItemState>> ()
+            let editsStreamSink = sinkS<CollectionEdit<int, ItemIdentity, ItemState>> ()
 
             let collection =
-                create keyOf [ item 2 "two" 10; item 3 "three" 30; item 1 "one" 20 ] [ edits ]
+                create keyOf [ item 2 "two" 10; item 3 "three" 30; item 1 "one" 20 ] [ editsStreamSink ]
 
             do! Expect.Sequence([ 1; 2; 3 ], keysOf (collection |> sortByKey))
             do! Expect.Sequence([ 3; 2; 1 ], keysOf (collection |> sortByKeyDescending))
             do! Expect.Sequence([ 3; 2; 1 ], keysOf (collection |> sortByKeyWith Comparer<int>.Default true))
 
-            let order = sinkC (orderByKey ())
-            let sorted = collection |> sortByOrderC order
+            let orderCellSink = sinkC (orderByKey ())
+            let sorted = collection |> sortByOrderC orderCellSink
 
             do! Expect.Sequence([ 1; 2; 3 ], keysOf sorted)
 
-            order |> sendC (orderByKeyDescending ())
+            orderCellSink |> sendC (orderByKeyDescending ())
 
             do! Expect.Sequence([ 3; 2; 1 ], keysOf sorted)
 
-            order |> sendC (orderByKeyWith Comparer<int>.Default false)
+            orderCellSink |> sendC (orderByKeyWith Comparer<int>.Default false)
 
             do! Expect.Sequence([ 1; 2; 3 ], keysOf sorted)
         }
@@ -318,16 +318,16 @@ type ``Collections Tests``() =
     [<Test>]
     member _.``createByIdentity takes the key from the identity``() =
         task {
-            let edits = sinkS<CollectionEdit<int, SelfKeyedItemIdentity, ItemState>> ()
+            let editsStreamSink = sinkS<CollectionEdit<int, SelfKeyedItemIdentity, ItemState>> ()
 
             // There is no keyOf, because the identity is an IIdentity<int>.
             let collection =
-                createByIdentity [ selfKeyedItem 1 "one" 10; selfKeyedItem 2 "two" 20 ] [ edits ]
+                createByIdentity [ selfKeyedItem 1 "one" 10; selfKeyedItem 2 "two" 20 ] [ editsStreamSink ]
 
             do! Expect.Sequence([ 1; 2 ], keysOf collection)
 
             // A subsequent add also uses the derived selector, and not only the initial contents.
-            edits |> sendS (addEdit [ selfKeyedItem 3 "three" 30 ])
+            editsStreamSink |> sendS (addEdit [ selfKeyedItem 3 "three" 30 ])
 
             do! Expect.Sequence([ 1; 2; 3 ], keysOf collection)
         }
@@ -335,14 +335,14 @@ type ``Collections Tests``() =
     [<Test>]
     member _.``createWith matches keys with the given comparer``() =
         task {
-            let edits = sinkS<CollectionEdit<string, LabeledIdentity, ItemState>> ()
+            let editsStreamSink = sinkS<CollectionEdit<string, LabeledIdentity, ItemState>> ()
 
             let collection =
                 createWith
                     StringComparer.OrdinalIgnoreCase
                     (fun (identity: LabeledIdentity) -> identity.Label)
                     [ ofHalves { Label = "ABC" } { Name = "one"; Score = 1 } ]
-                    [ edits ]
+                    [ editsStreamSink ]
 
             let scoreOf key =
                 collection |> stateCell key |> sampleC |> Option.map (fun state -> state.Score)
@@ -350,7 +350,7 @@ type ``Collections Tests``() =
             do! Expect.Equal(Some 1, scoreOf "abc")
 
             // The update names another spelling, and the store keeps the spelling of the arrival.
-            edits |> sendS (updateEdit "aBc" (fun state -> { state with Score = 2 }))
+            editsStreamSink |> sendS (updateEdit "aBc" (fun state -> { state with Score = 2 }))
 
             do! Expect.Equal(Some 2, scoreOf "ABC")
 
@@ -363,20 +363,20 @@ type ``Collections Tests``() =
     [<Test>]
     member _.``createByIdentityWith takes the key from the identity and matches it with the comparer``() =
         task {
-            let edits = sinkS<CollectionEdit<string, LabeledIdentity, ItemState>> ()
+            let editsStreamSink = sinkS<CollectionEdit<string, LabeledIdentity, ItemState>> ()
 
             let collection =
                 createByIdentityWith
                     StringComparer.OrdinalIgnoreCase
                     [ ofHalves { Label = "ABC" } { Name = "one"; Score = 1 } ]
-                    [ edits ]
+                    [ editsStreamSink ]
 
             let scoreOf key =
                 collection |> stateCell key |> sampleC |> Option.map (fun state -> state.Score)
 
             do! Expect.Equal(Some 1, scoreOf "abc")
 
-            edits |> sendS (updateEdit "aBc" (fun state -> { state with Score = 2 }))
+            editsStreamSink |> sendS (updateEdit "aBc" (fun state -> { state with Score = 2 }))
 
             do! Expect.Equal(Some 2, scoreOf "ABC")
         }
@@ -387,19 +387,19 @@ type ``Collections Tests``() =
     [<Test>]
     member _.``createC reads its initial items from a cell at the close of the transaction``() =
         task {
-            let edits = sinkS<CollectionEdit<int, ItemIdentity, ItemState>> ()
-            let initialEntries = sinkC (Seq.ofList [ item 1 "one" 10 ])
+            let editsStreamSink = sinkS<CollectionEdit<int, ItemIdentity, ItemState>> ()
+            let initialEntriesCellSink = sinkC (Seq.ofList [ item 1 "one" 10 ])
 
             let collection =
                 runT (fun () ->
-                    let built = createC keyOf initialEntries [ edits ]
-                    initialEntries |> sendC (Seq.ofList [ item 1 "one" 10; item 2 "two" 20 ])
+                    let built = createC keyOf initialEntriesCellSink [ editsStreamSink ]
+                    initialEntriesCellSink |> sendC (Seq.ofList [ item 1 "one" 10; item 2 "two" 20 ])
                     built)
 
             do! Expect.Sequence([ 1; 2 ], keysOf collection)
 
-            initialEntries |> sendC (Seq.ofList [ item 9 "nine" 90 ])
-            edits |> sendS (addEdit [ item 3 "three" 30 ])
+            initialEntriesCellSink |> sendC (Seq.ofList [ item 9 "nine" 90 ])
+            editsStreamSink |> sendS (addEdit [ item 3 "three" 30 ])
 
             do! Expect.Sequence([ 1; 2; 3 ], keysOf collection)
         }
@@ -407,8 +407,8 @@ type ``Collections Tests``() =
     [<Test>]
     member _.``createWithC reads its initial items from a cell and matches keys with the comparer``() =
         task {
-            let edits = sinkS<CollectionEdit<string, LabeledIdentity, ItemState>> ()
-            let initialEntries = sinkC (Seq.ofList [])
+            let editsStreamSink = sinkS<CollectionEdit<string, LabeledIdentity, ItemState>> ()
+            let initialEntriesCellSink = sinkC (Seq.ofList [])
 
             let collection =
                 runT (fun () ->
@@ -416,10 +416,10 @@ type ``Collections Tests``() =
                         createWithC
                             StringComparer.OrdinalIgnoreCase
                             (fun (identity: LabeledIdentity) -> identity.Label)
-                            initialEntries
-                            [ edits ]
+                            initialEntriesCellSink
+                            [ editsStreamSink ]
 
-                    initialEntries
+                    initialEntriesCellSink
                     |> sendC (Seq.ofList [ ofHalves { Label = "ABC" } { Name = "one"; Score = 1 } ])
 
                     built)
@@ -429,7 +429,7 @@ type ``Collections Tests``() =
 
             do! Expect.Equal(Some 1, scoreOf "abc")
 
-            edits |> sendS (updateEdit "aBc" (fun state -> { state with Score = 2 }))
+            editsStreamSink |> sendS (updateEdit "aBc" (fun state -> { state with Score = 2 }))
 
             do! Expect.Equal(Some 2, scoreOf "ABC")
         }
@@ -437,21 +437,21 @@ type ``Collections Tests``() =
     [<Test>]
     member _.``createByIdentityC reads its initial items from a cell and takes the key from the identity``() =
         task {
-            let edits = sinkS<CollectionEdit<int, SelfKeyedItemIdentity, ItemState>> ()
-            let initialEntries = sinkC (Seq.ofList [ selfKeyedItem 1 "one" 10 ])
+            let editsStreamSink = sinkS<CollectionEdit<int, SelfKeyedItemIdentity, ItemState>> ()
+            let initialEntriesCellSink = sinkC (Seq.ofList [ selfKeyedItem 1 "one" 10 ])
 
             let collection =
                 runT (fun () ->
-                    let built = createByIdentityC initialEntries [ edits ]
+                    let built = createByIdentityC initialEntriesCellSink [ editsStreamSink ]
 
-                    initialEntries
+                    initialEntriesCellSink
                     |> sendC (Seq.ofList [ selfKeyedItem 1 "one" 10; selfKeyedItem 2 "two" 20 ])
 
                     built)
 
             do! Expect.Sequence([ 1; 2 ], keysOf collection)
 
-            edits |> sendS (addEdit [ selfKeyedItem 3 "three" 30 ])
+            editsStreamSink |> sendS (addEdit [ selfKeyedItem 3 "three" 30 ])
 
             do! Expect.Sequence([ 1; 2; 3 ], keysOf collection)
         }
@@ -459,15 +459,15 @@ type ``Collections Tests``() =
     [<Test>]
     member _.``createByIdentityWithC reads its initial items from a cell and matches keys with the comparer``() =
         task {
-            let edits = sinkS<CollectionEdit<string, LabeledIdentity, ItemState>> ()
-            let initialEntries = sinkC (Seq.ofList [])
+            let editsStreamSink = sinkS<CollectionEdit<string, LabeledIdentity, ItemState>> ()
+            let initialEntriesCellSink = sinkC (Seq.ofList [])
 
             let collection =
                 runT (fun () ->
                     let built =
-                        createByIdentityWithC StringComparer.OrdinalIgnoreCase initialEntries [ edits ]
+                        createByIdentityWithC StringComparer.OrdinalIgnoreCase initialEntriesCellSink [ editsStreamSink ]
 
-                    initialEntries
+                    initialEntriesCellSink
                     |> sendC (Seq.ofList [ ofHalves { Label = "ABC" } { Name = "one"; Score = 1 } ])
 
                     built)
@@ -477,7 +477,7 @@ type ``Collections Tests``() =
 
             do! Expect.Equal(Some 1, scoreOf "abc")
 
-            edits |> sendS (updateEdit "aBc" (fun state -> { state with Score = 2 }))
+            editsStreamSink |> sendS (updateEdit "aBc" (fun state -> { state with Score = 2 }))
 
             do! Expect.Equal(Some 2, scoreOf "ABC")
         }
@@ -487,13 +487,13 @@ type ``Collections Tests``() =
     [<Test>]
     member _.``per-key cells are shared across spellings of one key``() =
         task {
-            let edits = sinkS<CollectionEdit<string, LabeledIdentity, ItemState>> ()
+            let editsStreamSink = sinkS<CollectionEdit<string, LabeledIdentity, ItemState>> ()
 
             let collection =
                 createByIdentityWith
                     StringComparer.OrdinalIgnoreCase
                     [ ofHalves { Label = "ABC" } { Name = "one"; Score = 1 } ]
-                    [ edits ]
+                    [ editsStreamSink ]
 
             let sameStateCell = obj.ReferenceEquals(collection |> stateCell "abc", collection |> stateCell "ABC")
             let sameItemCell = obj.ReferenceEquals(collection |> itemCell "abc", collection |> itemCell "ABC")
@@ -505,9 +505,9 @@ type ``Collections Tests``() =
     [<Test>]
     member _.``map keeps an object per key and releases them all``() =
         task {
-            let edits = sinkS<CollectionEdit<int, ItemIdentity, ItemState>> ()
+            let editsStreamSink = sinkS<CollectionEdit<int, ItemIdentity, ItemState>> ()
 
-            let collection = create keyOf [ item 1 "one" 10; item 2 "two" 20 ] [ edits ]
+            let collection = create keyOf [ item 1 "one" 10; item 2 "two" 20 ] [ editsStreamSink ]
 
             let projections = ref 0
             let released = ResizeArray<string>()
@@ -522,14 +522,14 @@ type ``Collections Tests``() =
             do! Expect.Equal(2, projections.Value)
 
             // An edit that moves no key makes no new object.
-            edits |> sendS (updateEdit 1 (fun state -> { state with Name = "renamed" }))
+            editsStreamSink |> sendS (updateEdit 1 (fun state -> { state with Name = "renamed" }))
 
             do! Expect.Equal(2, projections.Value)
             do! Expect.Equal(0, released.Count)
 
             // A removal of one key removes its object, because the key left and this limit keeps
             // none.
-            edits |> sendS (removeEdit [ 2 ])
+            editsStreamSink |> sendS (removeEdit [ 2 ])
 
             do! Expect.Sequence([ "row 2" ], released)
 
@@ -543,22 +543,22 @@ type ``Collections Tests``() =
     [<Test>]
     member _.``Cell.orElseStreams on the items of a map follows the stream of each object as a switch of a merge does``() =
         task {
-            let edits = sinkS<CollectionEdit<int, ItemIdentity, ItemState>> ()
+            let editsStreamSink = sinkS<CollectionEdit<int, ItemIdentity, ItemState>> ()
             let sinks = Dictionary<int, StreamSink<string>>()
 
             let sinkFor key =
                 match sinks.TryGetValue key with
-                | true, sink -> sink
+                | true, streamSink -> streamSink
                 | _ ->
-                    let sink = sinkS<string> ()
-                    sinks.Add(key, sink)
-                    sink
+                    let streamSink = sinkS<string> ()
+                    sinks.Add(key, streamSink)
+                    streamSink
 
             let mapped =
-                create keyOf [ item 1 "one" 10; item 2 "two" 20; item 3 "three" 30 ] [ edits ]
+                create keyOf [ item 1 "one" 10; item 2 "two" 20; item 3 "three" 30 ] [ editsStreamSink ]
                 |> map (fun key -> (key, sinkFor key))
 
-            let selector (_: int, sink: StreamSink<string>) : Stream<string> = sink
+            let selector (_: int, streamSink: StreamSink<string>) : Stream<string> = streamSink
 
             let merged = ResizeArray<string>()
             let switched = ResizeArray<string>()
@@ -580,11 +580,11 @@ type ``Collections Tests``() =
             // The row that leaves gives its firing of the transaction, and the row that comes gives
             // none.
             runT (fun () ->
-                edits |> sendS (removeEdit [ 1 ])
+                editsStreamSink |> sendS (removeEdit [ 1 ])
                 sinkFor 1 |> sendS "one as it leaves")
 
             runT (fun () ->
-                edits |> sendS (addEdit [ item 4 "four" 40 ])
+                editsStreamSink |> sendS (addEdit [ item 4 "four" 40 ])
                 sinkFor 4 |> sendS "four as it comes")
 
             sinkFor 1 |> sendS "one after it left"
@@ -599,7 +599,7 @@ type ``Collections Tests``() =
     [<Test>]
     member _.``mapRetaining keeps the object of a key that left and comes back``() =
         task {
-            let limit = sinkC 2
+            let limitCellSink = sinkC 2
 
             let collection =
                 create keyOf [ item 1 "one" 10; item 2 "two" 20; item 3 "three" 30 ] []
@@ -609,7 +609,7 @@ type ``Collections Tests``() =
             use mapped =
                 collection
                 |> sortByKey
-                |> takeC limit
+                |> takeC limitCellSink
                 |> mapRetaining 1 (fun key ->
                     incr projections
                     sprintf "row %d" key)
@@ -619,8 +619,8 @@ type ``Collections Tests``() =
             do! Expect.Sequence([ "row 1"; "row 2" ], first)
 
             // Key 2 leaves the window, and this limit keeps the object of one key that left.
-            limit |> sendC 1
-            limit |> sendC 2
+            limitCellSink |> sendC 1
+            limitCellSink |> sendC 2
 
             let second = List<string>(mapped.Items |> sampleC)
 
@@ -629,9 +629,9 @@ type ``Collections Tests``() =
 
             // Key 3 enters, and then key 2 and key 3 leave together. This limit keeps the object of
             // one of them, thus the return of both builds one object again.
-            limit |> sendC 3
-            limit |> sendC 1
-            limit |> sendC 3
+            limitCellSink |> sendC 3
+            limitCellSink |> sendC 1
+            limitCellSink |> sendC 3
 
             do! Expect.Equal(4, projections.Value)
         }
@@ -639,10 +639,10 @@ type ``Collections Tests``() =
     [<Test>]
     member _.``the view operation pattern names each kind of operation``() =
         task {
-            let edits = sinkS<CollectionEdit<int, ItemIdentity, ItemState>> ()
+            let editsStreamSink = sinkS<CollectionEdit<int, ItemIdentity, ItemState>> ()
 
             let collection =
-                create keyOf [ item 1 "one" 10; item 2 "two" 20; item 3 "three" 30 ] [ edits ]
+                create keyOf [ item 1 "one" 10; item 2 "two" 20; item 3 "three" 30 ] [ editsStreamSink ]
 
             let view = collection |> sortBy (fun _ state -> state.Score)
             let seen = ResizeArray<string>()
@@ -659,10 +659,10 @@ type ``Collections Tests``() =
                 |> keyChangesStream
                 |> listenS (fun change -> change.Operations |> Seq.map describe |> seen.AddRange)
 
-            edits |> sendS (addEdit [ item 4 "four" 15 ])
-            edits |> sendS (removeEdit [ 2 ])
-            edits |> sendS (updateEdit 3 (fun state -> { state with Score = 5 }))
-            edits |> sendS (updateEdit 1 (fun state -> { state with Name = "renamed" }))
+            editsStreamSink |> sendS (addEdit [ item 4 "four" 15 ])
+            editsStreamSink |> sendS (removeEdit [ 2 ])
+            editsStreamSink |> sendS (updateEdit 3 (fun state -> { state with Score = 5 }))
+            editsStreamSink |> sendS (updateEdit 1 (fun state -> { state with Name = "renamed" }))
 
             do!
                 Expect.Sequence(
@@ -677,7 +677,7 @@ type ``Collections Tests``() =
     [<Test>]
     member _.``slice windows the middle of the upstream``() =
         task {
-            let edits = sinkS<CollectionEdit<int, ItemIdentity, ItemState>> ()
+            let editsStreamSink = sinkS<CollectionEdit<int, ItemIdentity, ItemState>> ()
 
             let collection =
                 create
@@ -687,7 +687,7 @@ type ``Collections Tests``() =
                       item 3 "three" 30
                       item 4 "four" 40
                       item 5 "five" 50 ]
-                    [ edits ]
+                    [ editsStreamSink ]
 
             let page = collection |> slice 1 2
 
@@ -695,7 +695,7 @@ type ``Collections Tests``() =
 
             // A removal of a key before the window moves each key after it one position earlier,
             // thus the window holds different items and its limits do not change.
-            edits |> sendS (removeEdit [ 1 ])
+            editsStreamSink |> sendS (removeEdit [ 1 ])
 
             do! Expect.Sequence([ 3; 4 ], keysOf page)
         }
@@ -703,8 +703,8 @@ type ``Collections Tests``() =
     [<Test>]
     member _.``sliceC turns the page when the offset changes``() =
         task {
-            let edits = sinkS<CollectionEdit<int, ItemIdentity, ItemState>> ()
-            let offset = sinkC 0
+            let editsStreamSink = sinkS<CollectionEdit<int, ItemIdentity, ItemState>> ()
+            let offsetCellSink = sinkC 0
 
             let collection =
                 create
@@ -714,23 +714,23 @@ type ``Collections Tests``() =
                       item 3 "three" 30
                       item 4 "four" 40
                       item 5 "five" 50 ]
-                    [ edits ]
+                    [ editsStreamSink ]
 
-            let page = collection |> sliceC offset (constantC 2)
+            let page = collection |> sliceC offsetCellSink (constantC 2)
 
             do! Expect.Sequence([ 1; 2 ], keysOf page)
 
-            offset |> sendC 2
+            offsetCellSink |> sendC 2
 
             do! Expect.Sequence([ 3; 4 ], keysOf page)
 
             // The last page has fewer keys and no fill values, and an offset above the end gives an
             // empty page.
-            offset |> sendC 4
+            offsetCellSink |> sendC 4
 
             do! Expect.Sequence([ 5 ], keysOf page)
 
-            offset |> sendC 99
+            offsetCellSink |> sendC 99
 
             do! Expect.Sequence([], keysOf page)
         }
@@ -738,16 +738,16 @@ type ``Collections Tests``() =
     [<Test>]
     member _.``sortBy re-files an item whose sort value moved``() =
         task {
-            let edits = sinkS<CollectionEdit<int, ItemIdentity, ItemState>> ()
+            let editsStreamSink = sinkS<CollectionEdit<int, ItemIdentity, ItemState>> ()
 
             let collection =
-                create keyOf [ item 1 "one" 30; item 2 "two" 10; item 3 "three" 20 ] [ edits ]
+                create keyOf [ item 1 "one" 30; item 2 "two" 10; item 3 "three" 20 ] [ editsStreamSink ]
 
             let byScore = collection |> sortBy (fun _ state -> state.Score)
 
             do! Expect.Sequence([ 2; 3; 1 ], keysOf byScore)
 
-            edits |> sendS (updateEdit 1 (fun state -> { state with Score = 5 }))
+            editsStreamSink |> sendS (updateEdit 1 (fun state -> { state with Score = 5 }))
 
             do! Expect.Sequence([ 1; 2; 3 ], keysOf byScore)
         }
@@ -755,10 +755,10 @@ type ``Collections Tests``() =
     [<Test>]
     member _.``thenBy breaks the ties the first level leaves``() =
         task {
-            let edits = sinkS<CollectionEdit<int, ItemIdentity, ItemState>> ()
+            let editsStreamSink = sinkS<CollectionEdit<int, ItemIdentity, ItemState>> ()
 
             let collection =
-                create keyOf [ item 1 "b" 10; item 2 "a" 10; item 3 "c" 5; item 4 "a" 5 ] [ edits ]
+                create keyOf [ item 1 "b" 10; item 2 "a" 10; item 3 "c" 5; item 4 "a" 5 ] [ editsStreamSink ]
 
             let sorted =
                 collection
@@ -773,10 +773,10 @@ type ``Collections Tests``() =
     [<Test>]
     member _.``sortByOrderC follows whichever order the cell holds``() =
         task {
-            let edits = sinkS<CollectionEdit<int, ItemIdentity, ItemState>> ()
+            let editsStreamSink = sinkS<CollectionEdit<int, ItemIdentity, ItemState>> ()
 
             let collection =
-                create keyOf [ item 1 "one" 30; item 2 "two" 10; item 3 "three" 20 ] [ edits ]
+                create keyOf [ item 1 "one" 30; item 2 "two" 10; item 3 "three" 20 ] [ editsStreamSink ]
 
             // One order gives an int and the other gives a string, and one cell holds the two. An
             // order holds its own sort value type, and that type is not in the type of the
@@ -784,12 +784,12 @@ type ``Collections Tests``() =
             let byScore = orderBy (fun _ state -> state.Score)
             let byName = orderBy (fun _ (state: ItemState) -> state.Name)
 
-            let order = sinkC byScore
-            let sorted = collection |> sortByOrderC order
+            let orderCellSink = sinkC byScore
+            let sorted = collection |> sortByOrderC orderCellSink
 
             do! Expect.Sequence([ 2; 3; 1 ], keysOf sorted)
 
-            order |> sendC byName
+            orderCellSink |> sendC byName
 
             do! Expect.Sequence([ 1; 3; 2 ], keysOf sorted)
         }
@@ -797,96 +797,96 @@ type ``Collections Tests``() =
     [<Test>]
     member _.``a fold starts from the store and follows each edit``() =
         task {
-            let edits = sinkS<CollectionEdit<int, ItemIdentity, ItemState>> ()
+            let editsStreamSink = sinkS<CollectionEdit<int, ItemIdentity, ItemState>> ()
 
-            let collection = create keyOf [ item 1 "one" 10; item 2 "two" 5 ] [ edits ]
+            let collection = create keyOf [ item 1 "one" 10; item 2 "two" 5 ] [ editsStreamSink ]
 
             // The fold reads the store at its construction, thus it does not wait for an edit.
-            let total = collection |> fold (fun _ state -> state.Score) 0 (+) (-)
+            let totalCell = collection |> fold (fun _ state -> state.Score) 0 (+) (-)
 
-            do! Expect.Equal(15, total |> sampleC)
+            do! Expect.Equal(15, totalCell |> sampleC)
 
-            edits |> sendS (addEdit [ item 3 "three" 100 ])
-            do! Expect.Equal(115, total |> sampleC)
+            editsStreamSink |> sendS (addEdit [ item 3 "three" 100 ])
+            do! Expect.Equal(115, totalCell |> sampleC)
 
             // An update replaces the value of its key, thus this is 115 - 5 + 7 and not 115 + 7.
-            edits |> sendS (updateEdit 2 (fun state -> { state with Score = 7 }))
-            do! Expect.Equal(117, total |> sampleC)
+            editsStreamSink |> sendS (updateEdit 2 (fun state -> { state with Score = 7 }))
+            do! Expect.Equal(117, totalCell |> sampleC)
 
-            edits |> sendS (removeEdit [ 1; 3 ])
-            do! Expect.Equal(7, total |> sampleC)
+            editsStreamSink |> sendS (removeEdit [ 1; 3 ])
+            do! Expect.Equal(7, totalCell |> sampleC)
         }
 
     [<Test>]
     member _.``the select of a fold reads the identity and the state``() =
         task {
-            let edits = sinkS<CollectionEdit<int, ItemIdentity, ItemState>> ()
+            let editsStreamSink = sinkS<CollectionEdit<int, ItemIdentity, ItemState>> ()
 
-            let collection = create keyOf [ item 1 "one" 10; item 2 "two" 5 ] [ edits ]
+            let collection = create keyOf [ item 1 "one" 10; item 2 "two" 5 ] [ editsStreamSink ]
 
-            let weighted =
+            let weightedCell =
                 collection
                 |> fold (fun identity state -> identity.Number * 100 + state.Score) 0 (+) (-)
 
-            do! Expect.Equal(315, weighted |> sampleC)
+            do! Expect.Equal(315, weightedCell |> sampleC)
 
-            edits |> sendS (updateEdit 2 (fun state -> { state with Score = 7 }))
-            do! Expect.Equal(317, weighted |> sampleC)
+            editsStreamSink |> sendS (updateEdit 2 (fun state -> { state with Score = 7 }))
+            do! Expect.Equal(317, weightedCell |> sampleC)
         }
 
     [<Test>]
     member _.``a fold by identity sends no value at a state edit``() =
         task {
-            let edits = sinkS<CollectionEdit<int, ItemIdentity, ItemState>> ()
+            let editsStreamSink = sinkS<CollectionEdit<int, ItemIdentity, ItemState>> ()
 
-            let collection = create keyOf [ item 1 "one" 10; item 2 "two" 5 ] [ edits ]
+            let collection = create keyOf [ item 1 "one" 10; item 2 "two" 5 ] [ editsStreamSink ]
 
-            let numbers =
+            let numbersCell =
                 collection |> foldByIdentity (fun identity -> identity.Number) 0 (+) (-)
 
             let seen = ResizeArray<int>()
-            use _ = numbers |> updatesC |> listenS seen.Add
+            use _ = numbersCell |> updatesC |> listenS seen.Add
 
-            do! Expect.Equal(3, numbers |> sampleC)
+            do! Expect.Equal(3, numbersCell |> sampleC)
 
-            edits |> sendS (updateEdit 2 (fun state -> { state with Score = 7 }))
+            editsStreamSink |> sendS (updateEdit 2 (fun state -> { state with Score = 7 }))
             do! Expect.Equal(0, seen.Count)
 
-            edits |> sendS (addEdit [ item 3 "three" 100 ])
-            do! Expect.Equal(6, numbers |> sampleC)
+            editsStreamSink |> sendS (addEdit [ item 3 "three" 100 ])
+            do! Expect.Equal(6, numbersCell |> sampleC)
             do! Expect.Equal(1, seen.Count)
         }
 
     [<Test>]
     member _.``a fold of a view follows that view``() =
         task {
-            let edits = sinkS<CollectionEdit<int, ItemIdentity, ItemState>> ()
+            let editsStreamSink = sinkS<CollectionEdit<int, ItemIdentity, ItemState>> ()
 
-            let collection = create keyOf [ item 1 "one" 10; item 2 "two" 1 ] [ edits ]
+            let collection = create keyOf [ item 1 "one" 10; item 2 "two" 1 ] [ editsStreamSink ]
 
             let high = collection |> filter (fun _ state -> state.Score >= 5)
-            let total = high |> fold (fun _ state -> state.Score) 0 (+) (-)
+            let totalCell = high |> fold (fun _ state -> state.Score) 0 (+) (-)
 
-            do! Expect.Equal(10, total |> sampleC)
+            do! Expect.Equal(10, totalCell |> sampleC)
 
             // An item that the filter refuses, and that stays refused, adds nothing.
-            edits |> sendS (updateEdit 2 (fun state -> { state with Score = 2 }))
-            do! Expect.Equal(10, total |> sampleC)
+            editsStreamSink |> sendS (updateEdit 2 (fun state -> { state with Score = 2 }))
+            do! Expect.Equal(10, totalCell |> sampleC)
 
             // The same item enters the view, and then leaves it.
-            edits |> sendS (updateEdit 2 (fun state -> { state with Score = 6 }))
-            do! Expect.Equal(16, total |> sampleC)
+            editsStreamSink |> sendS (updateEdit 2 (fun state -> { state with Score = 6 }))
+            do! Expect.Equal(16, totalCell |> sampleC)
 
-            edits |> sendS (updateEdit 2 (fun state -> { state with Score = 0 }))
-            do! Expect.Equal(10, total |> sampleC)
+            editsStreamSink |> sendS (updateEdit 2 (fun state -> { state with Score = 0 }))
+            do! Expect.Equal(10, totalCell |> sampleC)
         }
 
     [<Test>]
     member _.``a view answers for itself, not for the store behind it``() =
         task {
-            let edits = sinkS<CollectionEdit<int, ItemIdentity, ItemState>> ()
+            let editsStreamSink = sinkS<CollectionEdit<int, ItemIdentity, ItemState>> ()
 
-            let collection = create keyOf [ item 1 "one" 10; item 2 "two" 20 ] [ edits ]
+            let collection = create keyOf [ item 1 "one" 10; item 2 "two" 20 ] [ editsStreamSink ]
 
             let passing = collection |> filter (fun _ state -> state.Score >= 20)
 
@@ -907,8 +907,8 @@ type ``Collections Tests``() =
     [<Test>]
     member _.``a negative constant count or offset throws``() =
         task {
-            let edits = sinkS<CollectionEdit<int, ItemIdentity, ItemState>> ()
-            let collection = create keyOf [ item 1 "one" 10; item 2 "two" 20 ] [ edits ]
+            let editsStreamSink = sinkS<CollectionEdit<int, ItemIdentity, ItemState>> ()
+            let collection = create keyOf [ item 1 "one" 10; item 2 "two" 20 ] [ editsStreamSink ]
 
             // A negative count or offset is an error in the arithmetic of the caller. The constant
             // functions throw at the call, where the clamp hid it.
@@ -923,20 +923,20 @@ type ``Collections Tests``() =
     [<Test>]
     member _.``a negative count or offset in a cell counts as zero``() =
         task {
-            let edits = sinkS<CollectionEdit<int, ItemIdentity, ItemState>> ()
-            let collection = create keyOf [ item 1 "one" 10; item 2 "two" 20 ] [ edits ]
-            let limit = sinkC 1
-            let offset = sinkC 1
-            let window = collection |> takeC limit
-            let page = collection |> sliceC offset (Cell.constant 1)
+            let editsStreamSink = sinkS<CollectionEdit<int, ItemIdentity, ItemState>> ()
+            let collection = create keyOf [ item 1 "one" 10; item 2 "two" 20 ] [ editsStreamSink ]
+            let limitCellSink = sinkC 1
+            let offsetCellSink = sinkC 1
+            let window = collection |> takeC limitCellSink
+            let page = collection |> sliceC offsetCellSink (Cell.constant 1)
 
             do! Expect.Sequence([ 1 ], keysOf window)
             do! Expect.Sequence([ 2 ], keysOf page)
 
             // A cell can move to a negative value in a transaction, and a throw there fails that
             // transaction. Thus, the cell functions count a negative value as zero.
-            limit |> sendC (-1)
-            offset |> sendC (-1)
+            limitCellSink |> sendC (-1)
+            offsetCellSink |> sendC (-1)
 
             do! Expect.Sequence(([]: int list), keysOf window)
             do! Expect.Sequence([ 1 ], keysOf page)
@@ -945,11 +945,11 @@ type ``Collections Tests``() =
     [<Test>]
     member _.``a sort with no comparer orders a string by ordinal``() =
         task {
-            let edits = sinkS<CollectionEdit<int, ItemIdentity, ItemState>> ()
+            let editsStreamSink = sinkS<CollectionEdit<int, ItemIdentity, ItemState>> ()
 
             // In ordinal order an uppercase letter comes before each lowercase letter. In the order
             // of a culture, "a" and "b" come before "C".
-            let collection = create keyOf [ item 1 "b" 0; item 2 "C" 0; item 3 "a" 0 ] [ edits ]
+            let collection = create keyOf [ item 1 "b" 0; item 2 "C" 0; item 3 "a" 0 ] [ editsStreamSink ]
 
             let byName = collection |> sortBy (fun _ (state: ItemState) -> state.Name)
 
@@ -967,11 +967,11 @@ type ``Collections Tests``() =
     [<Test>]
     member _.``a sort with no key comparer keeps tied keys in the sequence of their arrival``() =
         task {
-            let edits = sinkS<CollectionEdit<int, ItemIdentity, ItemState>> ()
+            let editsStreamSink = sinkS<CollectionEdit<int, ItemIdentity, ItemState>> ()
 
             // The sequence of the items is 3, 1, 2, 4. The items 3, 1, and 4 have the same score.
             let collection =
-                create keyOf [ item 3 "c" 10; item 1 "a" 10; item 2 "b" 5; item 4 "d" 10 ] [ edits ]
+                create keyOf [ item 3 "c" 10; item 1 "a" 10; item 2 "b" 5; item 4 "d" 10 ] [ editsStreamSink ]
 
             let byScore = collection |> sortBy (fun _ (state: ItemState) -> state.Score)
 
@@ -994,7 +994,7 @@ type ``Collections Tests``() =
     [<Test>]
     member _.``a sort with a sort comparer and no key comparer uses that comparer and keeps ties by arrival``() =
         task {
-            let edits = sinkS<CollectionEdit<int, ItemIdentity, ItemState>> ()
+            let editsStreamSink = sinkS<CollectionEdit<int, ItemIdentity, ItemState>> ()
 
             // The sequence of the items is 3, 1, 2, 4. The items 3, 1, and 4 have the same score. The
             // comparer reverses the order of the integers, thus a sort without a direction puts the
@@ -1002,7 +1002,7 @@ type ``Collections Tests``() =
             let reversed = Comparer<int>.Create(fun a b -> compare b a)
 
             let collection =
-                create keyOf [ item 3 "c" 10; item 1 "a" 10; item 2 "b" 5; item 4 "d" 10 ] [ edits ]
+                create keyOf [ item 3 "c" 10; item 1 "a" 10; item 2 "b" 5; item 4 "d" 10 ] [ editsStreamSink ]
 
             let score = fun _ (state: ItemState) -> state.Score
             let parity = fun (identity: ItemIdentity) -> identity.Number % 2

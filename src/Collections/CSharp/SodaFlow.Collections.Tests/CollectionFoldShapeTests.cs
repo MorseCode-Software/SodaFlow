@@ -19,12 +19,12 @@ public sealed class CollectionFoldShapeTests
     [Test]
     public async Task AnAverageThroughAPairAccumulator()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
-        ReactiveCollection<int, ItemIdentity, ItemState> collection = Create(edits);
+        ReactiveCollection<int, ItemIdentity, ItemState> collection = Create(editsStreamSink);
 
-        Cell<(long Sum, int Count)> parts =
+        Cell<(long Sum, int Count)> partsCell =
             Transaction.Run(() =>
                 collection.Fold(
                     select: static (_, state) => (Sum: state.Score, Count: 1),
@@ -32,37 +32,37 @@ public sealed class CollectionFoldShapeTests
                     add: static (a, b) => (Sum: a.Sum + b.Sum, Count: a.Count + b.Count),
                     subtract: static (a, b) => (Sum: a.Sum - b.Sum, Count: a.Count - b.Count)));
 
-        Cell<double> average =
-            Transaction.Run(() => parts.Map(static p => p.Count == 0 ? 0.0 : (double)p.Sum / p.Count));
+        Cell<double> averageCell =
+            Transaction.Run(() => partsCell.Map(static p => p.Count == 0 ? 0.0 : (double)p.Sum / p.Count));
 
-        edits.Send(
+        editsStreamSink.Send(
             TestUtil.Add(
                 TestUtil.Item(number: 1, name: "a", score: 10),
                 TestUtil.Item(number: 2, name: "b", score: 20)));
 
-        await Assert.That(Transaction.Run(average.Sample)).IsEqualTo(15.0);
+        await Assert.That(Transaction.Run(averageCell.Sample)).IsEqualTo(15.0);
 
-        edits.Send(TestUtil.Score(key: 2, score: 50));
-        await Assert.That(Transaction.Run(average.Sample)).IsEqualTo(30.0);
+        editsStreamSink.Send(TestUtil.Score(key: 2, score: 50));
+        await Assert.That(Transaction.Run(averageCell.Sample)).IsEqualTo(30.0);
 
-        edits.Send(TestUtil.Remove(1));
-        await Assert.That(Transaction.Run(average.Sample)).IsEqualTo(50.0);
+        editsStreamSink.Send(TestUtil.Remove(1));
+        await Assert.That(Transaction.Run(averageCell.Sample)).IsEqualTo(50.0);
 
-        await Assert.That(Transaction.Run(average.Sample))
+        await Assert.That(Transaction.Run(averageCell.Sample))
             .IsEqualTo(Direct(collection: collection, f: static scores => scores.Average()));
     }
 
     [Test]
     public async Task AHistogramThroughADictionaryAccumulator()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
-        ReactiveCollection<int, ItemIdentity, ItemState> collection = Create(edits);
+        ReactiveCollection<int, ItemIdentity, ItemState> collection = Create(editsStreamSink);
 
         // One counter for each bucket. A counter of zero goes away. Thus, two collections with
         // the same items give the same map, at each sequence of the edits that made them.
-        Cell<ImmutableSortedDictionary<string, int>> byBucket =
+        Cell<ImmutableSortedDictionary<string, int>> byBucketCell =
             Transaction.Run(() =>
                 collection.Fold(
                     select: static (_, state) =>
@@ -71,35 +71,35 @@ public sealed class CollectionFoldShapeTests
                     add: static (a, b) => Combine(left: a, right: b, sign: 1),
                     subtract: static (a, b) => Combine(left: a, right: b, sign: -1)));
 
-        edits.Send(
+        editsStreamSink.Send(
             TestUtil.Add(
                 TestUtil.Item(number: 1, name: "a", score: 5),
                 TestUtil.Item(number: 2, name: "b", score: 50),
                 TestUtil.Item(number: 3, name: "c", score: 60)));
 
-        await Assert.That(Describe(Transaction.Run(byBucket.Sample))).IsEqualTo("high=2,low=1");
+        await Assert.That(Describe(Transaction.Run(byBucketCell.Sample))).IsEqualTo("high=2,low=1");
 
         // An update that moves a key from one bucket to the other.
-        edits.Send(TestUtil.Score(key: 3, score: 1));
-        await Assert.That(Describe(Transaction.Run(byBucket.Sample))).IsEqualTo("high=1,low=2");
+        editsStreamSink.Send(TestUtil.Score(key: 3, score: 1));
+        await Assert.That(Describe(Transaction.Run(byBucketCell.Sample))).IsEqualTo("high=1,low=2");
 
-        edits.Send(TestUtil.Remove(1));
-        await Assert.That(Describe(Transaction.Run(byBucket.Sample))).IsEqualTo("high=1,low=1");
+        editsStreamSink.Send(TestUtil.Remove(1));
+        await Assert.That(Describe(Transaction.Run(byBucketCell.Sample))).IsEqualTo("high=1,low=1");
 
         // Each item leaves, thus each counter must go to zero and go away.
-        edits.Send(TestUtil.Remove(2, 3));
-        await Assert.That(Describe(Transaction.Run(byBucket.Sample))).IsEqualTo(string.Empty);
+        editsStreamSink.Send(TestUtil.Remove(2, 3));
+        await Assert.That(Describe(Transaction.Run(byBucketCell.Sample))).IsEqualTo(string.Empty);
     }
 
     [Test]
     public async Task AConditionalCountAndAFingerprint()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
-        ReactiveCollection<int, ItemIdentity, ItemState> collection = Create(edits);
+        ReactiveCollection<int, ItemIdentity, ItemState> collection = Create(editsStreamSink);
 
-        Cell<int> high =
+        Cell<int> highCell =
             Transaction.Run(() =>
                 collection.Fold(
                     select: static (_, state) => state.Score >= 20 ? 1 : 0,
@@ -109,7 +109,7 @@ public sealed class CollectionFoldShapeTests
 
         // Exclusive or is its own inverse, thus one function is the add and the subtract. This gives
         // a fingerprint of the states, for a test of equality and not for an order.
-        Cell<int> fingerprint =
+        Cell<int> fingerprintCell =
             Transaction.Run(() =>
                 collection.Fold(
                     select: static (_, state) => state.Score * 31,
@@ -117,25 +117,25 @@ public sealed class CollectionFoldShapeTests
                     add: static (a, b) => a ^ b,
                     subtract: static (a, b) => a ^ b));
 
-        edits.Send(
+        editsStreamSink.Send(
             TestUtil.Add(
                 TestUtil.Item(number: 1, name: "a", score: 5),
                 TestUtil.Item(number: 2, name: "b", score: 50)));
 
-        await Assert.That(Transaction.Run(high.Sample)).IsEqualTo(1);
+        await Assert.That(Transaction.Run(highCell.Sample)).IsEqualTo(1);
 
-        int before = Transaction.Run(fingerprint.Sample);
+        int before = Transaction.Run(fingerprintCell.Sample);
 
-        edits.Send(TestUtil.Score(key: 1, score: 30));
+        editsStreamSink.Send(TestUtil.Score(key: 1, score: 30));
 
-        await Assert.That(Transaction.Run(high.Sample))
+        await Assert.That(Transaction.Run(highCell.Sample))
             .IsEqualTo(2)
             .Because("the item crossed the line without a Filter stage");
 
         // The same set of states again, by the other order of the edits, gives the same fingerprint.
-        edits.Send(TestUtil.Score(key: 1, score: 5));
+        editsStreamSink.Send(TestUtil.Score(key: 1, score: 5));
 
-        await Assert.That(Transaction.Run(fingerprint.Sample))
+        await Assert.That(Transaction.Run(fingerprintCell.Sample))
             .IsEqualTo(before)
             .Because("a group of this shape does not read the order");
     }
@@ -167,9 +167,9 @@ public sealed class CollectionFoldShapeTests
         f(Transaction.Run(collection.SnapshotCell.Sample).States.Pairs.Select(static pair => pair.Value.Score));
 
     private static ReactiveCollection<int, ItemIdentity, ItemState> Create(
-        Stream<CollectionEdit<int, ItemIdentity, ItemState>> edits) =>
+        Stream<CollectionEdit<int, ItemIdentity, ItemState>> editsStream) =>
         ReactiveCollection<int, ItemIdentity, ItemState>.Create(
             keySelector: TestUtil.KeyOf,
             initialItems: [],
-            edits);
+            editsStream);
 }
