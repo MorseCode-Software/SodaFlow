@@ -18,10 +18,10 @@ module private Types =
               c': Cell<int> }
 
         static member create initialValue =
-            let s = sinkS ()
+            let streamSink = sinkS ()
 
-            { s' = s
-              c' = s |> holdLazyS initialValue }
+            { s' = streamSink
+              c' = streamSink |> holdLazyS initialValue }
 
         member this.s = this.s'
         member this.c = this.c'
@@ -31,20 +31,20 @@ type ``Cell Tests``() =
     [<Test>]
     member _.``Test Loop``() =
         task {
-            let struct (_, (c, s)) =
+            let struct (_, (cell, cellStreamSink)) =
                 loopC (fun cl ->
-                    let c = cl |> mapC ((*) 5)
-                    let s = sinkCS<int> ()
-                    struct (s |> holdS 3, (c, s)))
+                    let cell = cl |> mapC ((*) 5)
+                    let cellStreamSink = sinkCS<int> ()
+                    struct (cellStreamSink |> holdS 3, (cell, cellStreamSink)))
 
             let output1 = List<_>()
             let output2 = List<_>()
-            let l = c |> listenC output1.Add
-            let l2 = c |> updatesC |> listenS output2.Add
-            s |> sendS 5
-            s |> sendS 7
-            l2 |> unlistenL
-            l |> unlistenL
+            let listener = cell |> listenC output1.Add
+            let secondListener = cell |> updatesC |> listenS output2.Add
+            cellStreamSink |> sendS 5
+            cellStreamSink |> sendS 7
+            secondListener |> unlistenL
+            listener |> unlistenL
             do! Expect.Sequence([ 15; 25; 35 ], output1)
             do! Expect.Sequence([ 25; 35 ], output2)
         }
@@ -55,10 +55,10 @@ type ``Cell Tests``() =
             let out = List<_>()
             let cellSink = sinkC 1
             let cell = cellSink |> mapC ((*) 2)
-            let l = (cellSink, cell) |> lift2C (+) |> updatesC |> listenS out.Add
+            let listener = (cellSink, cell) |> lift2C (+) |> updatesC |> listenS out.Add
             cellSink |> sendC 2
             cellSink |> sendC 7
-            l |> unlistenL
+            listener |> unlistenL
             do! Expect.Sequence([ 6; 21 ], out)
         }
 
@@ -67,12 +67,12 @@ type ``Cell Tests``() =
         task {
             let list1 = [| Test(0); Test(1); Test(2); Test(3); Test(4) |]
             let list2 = [| Test(5); Test(6); Test(7); Test(8); Test(9) |]
-            let v = sinkC list1
-            let c = v |> mapC (Seq.map (fun o -> o.Value) >> liftAllC id) |> switchC
+            let cellSink = sinkC list1
+            let cell = cellSink |> mapC (Seq.map (fun o -> o.Value) >> liftAllC id) |> switchC
             let streamOutput = List<_>()
-            let l = c |> updatesC |> listenS streamOutput.Add
+            let listener = cell |> updatesC |> listenS streamOutput.Add
             let cellOutput = List<_>()
-            let l2 = c |> listenC cellOutput.Add
+            let secondListener = cell |> listenC cellOutput.Add
             list1[2].Value |> sendC 12
             list2[1].Value |> sendC 16
             list1[4].Value |> sendC 14
@@ -80,12 +80,12 @@ type ``Cell Tests``() =
             runT (fun () ->
                 list2[2].Value |> sendC 17
                 list1[0].Value |> sendC 10
-                v |> sendC list2)
+                cellSink |> sendC list2)
 
             list1[3].Value |> sendC 13
             list2[3].Value |> sendC 18
-            l2 |> unlistenL
-            l |> unlistenL
+            secondListener |> unlistenL
+            listener |> unlistenL
             do! Expect.Equal(4, streamOutput.Count)
             do! Expect.Equal(5, cellOutput.Count)
             do! Expect.Sequence([ 0; 1; 2; 3; 4 ], cellOutput[0])
@@ -104,15 +104,15 @@ type ``Cell Tests``() =
         task {
             let list1 = [| Test(0); Test(1); Test(2); Test(3); Test(4) |]
             let list2 = [| Test(5); Test(6); Test(7); Test(8); Test(9) |]
-            let v = sinkC list1
+            let cellSink = sinkC list1
 
-            let c =
-                v |> mapC ((Seq.map (fun o -> o.Value)) >> liftAllC id) |> mapC id |> switchC
+            let cell =
+                cellSink |> mapC ((Seq.map (fun o -> o.Value)) >> liftAllC id) |> mapC id |> switchC
 
             let streamOutput = List<_>()
-            let l = c |> updatesC |> listenS streamOutput.Add
+            let listener = cell |> updatesC |> listenS streamOutput.Add
             let cellOutput = List<_>()
-            let l2 = c |> listenC cellOutput.Add
+            let secondListener = cell |> listenC cellOutput.Add
             list1[2].Value |> sendC 12
             list2[1].Value |> sendC 16
             list1[4].Value |> sendC 14
@@ -120,12 +120,12 @@ type ``Cell Tests``() =
             runT (fun () ->
                 list2[2].Value |> sendC 17
                 list1[0].Value |> sendC 10
-                v |> sendC list2)
+                cellSink |> sendC list2)
 
             list1[3].Value |> sendC 13
             list2[3].Value |> sendC 18
-            l2 |> unlistenL
-            l |> unlistenL
+            secondListener |> unlistenL
+            listener |> unlistenL
             do! Expect.Equal(4, streamOutput.Count)
             do! Expect.Equal(5, cellOutput.Count)
             do! Expect.Sequence([ 0; 1; 2; 3; 4 ], cellOutput[0])
@@ -143,75 +143,75 @@ type ``Cell Tests``() =
     member _.``Test Lift Cells In SwitchC``() =
         task {
             let out = List<_>()
-            let s = sinkC 0
-            let c = constantC <| constantC 1
-            let r = c |> mapC (fun c -> (c, s) |> lift2C (+))
-            let l = r |> switchC |> listenC out.Add
-            s |> sendC 2
-            s |> sendC 4
-            l |> unlistenL
+            let cellSink = sinkC 0
+            let firstCell = constantC <| constantC 1
+            let secondCell = firstCell |> mapC (fun cell -> (cell, cellSink) |> lift2C (+))
+            let listener = secondCell |> switchC |> listenC out.Add
+            cellSink |> sendC 2
+            cellSink |> sendC 4
+            listener |> unlistenL
         }
 
     [<Test>]
     member _.``Test Lazy Cell Creation``() =
         task {
             let out = List<_>()
-            let s = sinkS ()
-            let c = constantC 1 |> mapC (fun _ -> s |> holdS 0)
-            s |> sendS 1
-            let l = c |> switchC |> listenC out.Add
-            s |> sendS 3
-            s |> sendS 5
-            l |> unlistenL
+            let streamSink = sinkS ()
+            let cell = constantC 1 |> mapC (fun _ -> streamSink |> holdS 0)
+            streamSink |> sendS 1
+            let listener = cell |> switchC |> listenC out.Add
+            streamSink |> sendS 3
+            streamSink |> sendS 5
+            listener |> unlistenL
             do! Expect.Sequence([ 1; 3; 5 ], out)
         }
 
     [<Test>]
     member _.``Test Cell Values With Previous``() =
         task {
-            let s = sinkS ()
-            let c = s |> holdS 0
+            let streamSink = sinkS ()
+            let cell = streamSink |> holdS 0
             let out = List<_>()
 
-            let l =
+            let listener =
                 runT (fun () ->
-                    let r =
-                        (c |> updatesC |> snapshotC c (fun c p -> (c, Some p)),
-                         constantLazyC (c |> sampleLazyC) |> valuesC |> mapS (fun c -> (c, None)))
+                    let stream =
+                        (cell |> updatesC |> snapshotC cell (fun c p -> (c, Some p)),
+                         constantLazyC (cell |> sampleLazyC) |> valuesC |> mapS (fun c -> (c, None)))
                         |> orElseS
 
-                    r |> listenS out.Add)
+                    stream |> listenS out.Add)
 
-            s |> sendS 1
-            s |> sendS 2
-            s |> sendS 3
-            s |> sendS 4
-            l |> unlistenL
+            streamSink |> sendS 1
+            streamSink |> sendS 2
+            streamSink |> sendS 3
+            streamSink |> sendS 4
+            listener |> unlistenL
             do! Expect.Sequence([ (0, None); (1, Some 0); (2, Some 1); (3, Some 2); (4, Some 3) ], out)
         }
 
     [<Test>]
     member _.``Test Cell Values With Previous Having Initial Update``() =
         task {
-            let s = sinkS ()
-            let c = s |> holdS 0
+            let streamSink = sinkS ()
+            let cell = streamSink |> holdS 0
             let out = List<_>()
 
-            let l =
+            let listener =
                 runT (fun () ->
-                    let r =
-                        (c |> updatesC |> snapshotC c (fun c p -> (c, Some p)),
-                         constantLazyC (c |> sampleLazyC) |> valuesC |> mapS (fun c -> (c, None)))
+                    let stream =
+                        (cell |> updatesC |> snapshotC cell (fun c p -> (c, Some p)),
+                         constantLazyC (cell |> sampleLazyC) |> valuesC |> mapS (fun c -> (c, None)))
                         |> orElseS
 
-                    s |> sendS 1
-                    r |> listenS out.Add)
+                    streamSink |> sendS 1
+                    stream |> listenS out.Add)
 
-            s |> sendS 2
-            s |> sendS 3
-            s |> sendS 4
-            s |> sendS 5
-            l |> unlistenL
+            streamSink |> sendS 2
+            streamSink |> sendS 3
+            streamSink |> sendS 4
+            streamSink |> sendS 5
+            listener |> unlistenL
             do! Expect.Sequence([ (1, Some 0); (2, Some 1); (3, Some 2); (4, Some 3); (5, Some 4) ], out)
         }
 
@@ -221,9 +221,9 @@ type ``Cell Tests``() =
             let e =
                 try
                     loopWithNoCapturesC (fun c ->
-                        let s = sinkS ()
-                        let cc = s |> holdS (Inner.create (c |> sampleLazyC))
-                        cc |> mapC (fun o -> o.c) |> switchC)
+                        let streamSink = sinkS ()
+                        let cell = streamSink |> holdS (Inner.create (c |> sampleLazyC))
+                        cell |> mapC (fun o -> o.c) |> switchC)
                     |> ignore
 
                     None
@@ -245,9 +245,9 @@ type ``Cell Tests``() =
         task {
             let struct (resultCell, (innerCell, innerStreamSink)) =
                 loopC (fun c ->
-                    let s = sinkS ()
-                    let cc = s |> holdS (Inner.create (c |> sampleLazyC))
-                    struct (cc |> mapC (fun o -> o.c) |> switchC |> valuesC |> holdS 3, (cc, s)))
+                    let streamSink = sinkS ()
+                    let cell = streamSink |> holdS (Inner.create (c |> sampleLazyC))
+                    struct (cell |> mapC (fun o -> o.c) |> switchC |> valuesC |> holdS 3, (cell, streamSink)))
 
             let out = List<_>()
 
@@ -268,21 +268,21 @@ type ``Cell Tests``() =
     [<Test>]
     member _.``A cell lifts with a behavior``() =
         task {
-            let c = sinkC 1
-            let b = sinkB 10
-            let sum = lift2B (+) (c, b)
-            let doubled = c |> mapB ((*) 2)
-            let applied = c |> applyB (constantB (fun v -> v + 100))
+            let cellSink = sinkC 1
+            let behaviorSink = sinkB 10
+            let sumBehavior = lift2B (+) (cellSink, behaviorSink)
+            let doubledBehavior = cellSink |> mapB ((*) 2)
+            let appliedBehavior = cellSink |> applyB (constantB (fun v -> v + 100))
 
-            c |> sendC 2
-            let afterCell = sum |> sampleB
-            b |> sendB 20
+            cellSink |> sendC 2
+            let afterCell = sumBehavior |> sampleB
+            behaviorSink |> sendB 20
 
             do! Expect.Equal(12, afterCell)
-            do! Expect.Equal(22, sum |> sampleB)
-            do! Expect.Equal(2, c |> sampleB)
-            do! Expect.Equal(4, doubled |> sampleB)
-            do! Expect.Equal(102, applied |> sampleB)
+            do! Expect.Equal(22, sumBehavior |> sampleB)
+            do! Expect.Equal(2, cellSink |> sampleB)
+            do! Expect.Equal(4, doubledBehavior |> sampleB)
+            do! Expect.Equal(102, appliedBehavior |> sampleB)
         }
 
     // orElseStreams takes a cell of each type of list, with no map: an F# list, a ResizeArray, and
@@ -290,25 +290,25 @@ type ``Cell Tests``() =
     [<Test>]
     member _.``orElseStreams gives the first firing of the earliest item for each type of list``() =
         task {
-            let a = sinkS<string> ()
-            let b = sinkS<string> ()
-            let ofList = sinkC [ a; b ]
-            let ofResizeArray = sinkC (ResizeArray [ b; a ])
-            let ofImmutableArray = sinkC (Collections.Immutable.ImmutableArray.Create(a, b))
+            let firstStreamSink = sinkS<string> ()
+            let secondStreamSink = sinkS<string> ()
+            let ofListCellSink = sinkC [ firstStreamSink; secondStreamSink ]
+            let ofResizeArrayCellSink = sinkC (ResizeArray [ secondStreamSink; firstStreamSink ])
+            let ofImmutableArrayCellSink = sinkC (Collections.Immutable.ImmutableArray.Create(firstStreamSink, secondStreamSink))
             let fromList = ResizeArray<string>()
             let fromResizeArray = ResizeArray<string>()
             let fromImmutableArray = ResizeArray<string>()
-            let selector (s: StreamSink<string>) : Stream<string> = s
-            use _ = ofList |> Cell.orElseStreams selector |> listenS fromList.Add
-            use _ = ofResizeArray |> Cell.orElseStreams selector |> listenS fromResizeArray.Add
-            use _ = ofImmutableArray |> Cell.orElseStreams selector |> listenS fromImmutableArray.Add
+            let selector (thirdStreamSink: StreamSink<string>) : Stream<string> = thirdStreamSink
+            use _ = ofListCellSink |> Cell.orElseStreams selector |> listenS fromList.Add
+            use _ = ofResizeArrayCellSink |> Cell.orElseStreams selector |> listenS fromResizeArray.Add
+            use _ = ofImmutableArrayCellSink |> Cell.orElseStreams selector |> listenS fromImmutableArray.Add
 
             runT (fun () ->
-                b |> sendS "b"
-                a |> sendS "a")
+                secondStreamSink |> sendS "b"
+                firstStreamSink |> sendS "a")
 
-            ofList |> sendC [ b ]
-            a |> sendS "a after it left"
+            ofListCellSink |> sendC [ secondStreamSink ]
+            firstStreamSink |> sendS "a after it left"
 
             do! Expect.Sequence([ "a" ], fromList)
             do! Expect.Sequence([ "b"; "a after it left" ], fromResizeArray)
@@ -320,25 +320,25 @@ type ``Cell Tests``() =
     [<Test>]
     member _.``mergeStreams gives each firing of a transaction for each type of collection``() =
         task {
-            let a = sinkS<string> ()
-            let b = sinkS<string> ()
-            let ofList = sinkC [ a; b; a ]
-            let ofSet = sinkC (Set.ofList [ "a"; "b" ])
+            let firstStreamSink = sinkS<string> ()
+            let secondStreamSink = sinkS<string> ()
+            let ofListCellSink = sinkC [ firstStreamSink; secondStreamSink; firstStreamSink ]
+            let ofSetCellSink = sinkC (Set.ofList [ "a"; "b" ])
             let fromList = ResizeArray<string list>()
             let fromSet = ResizeArray<string list>()
-            use _ = ofList |> Cell.mergeStreams (fun s -> s :> Stream<string>) |> listenS (List.ofSeq >> fromList.Add)
+            use _ = ofListCellSink |> Cell.mergeStreams (fun streamSink -> streamSink :> Stream<string>) |> listenS (List.ofSeq >> fromList.Add)
 
             use _ =
-                ofSet
-                |> Cell.mergeStreams (fun name -> if name = "a" then a :> Stream<string> else b)
+                ofSetCellSink
+                |> Cell.mergeStreams (fun name -> if name = "a" then firstStreamSink :> Stream<string> else secondStreamSink)
                 |> listenS (List.ofSeq >> fromSet.Add)
 
             runT (fun () ->
-                b |> sendS "b"
-                a |> sendS "a")
+                secondStreamSink |> sendS "b"
+                firstStreamSink |> sendS "a")
 
-            ofSet |> sendC (Set.ofList [ "b" ])
-            a |> sendS "a again"
+            ofSetCellSink |> sendC (Set.ofList [ "b" ])
+            firstStreamSink |> sendS "a again"
 
             do! Expect.Sequence([ [ "a"; "b" ]; [ "a again" ] ], fromList)
             do! Expect.Sequence([ [ "a"; "b" ] ], fromSet)

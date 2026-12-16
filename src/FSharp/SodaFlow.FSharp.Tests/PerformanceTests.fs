@@ -9,20 +9,20 @@ open TUnit.Core
 [<AutoOpen>]
 module private Types =
 
-    type TestObject(s: Stream<bool>, s1: Stream<int>, s2: Stream<int>) as this =
-        let mutable currentValue = constantC 0
+    type TestObject(stream: Stream<bool>, firstStream: Stream<int>, secondStream: Stream<int>) as this =
+        let mutable currentValueCell = constantC 0
 
-        let cell, l =
+        let cell, listener =
             runT (fun () ->
                 let cell =
-                    ((s |> mapS (fun v -> if v then 1 else 0), s1) |> orElseS, s2)
+                    ((stream |> mapS (fun v -> if v then 1 else 0), firstStream) |> orElseS, secondStream)
                     |> orElseS
                     |> holdS 0
 
                 let createCell () =
-                    (s1 |> snapshotC cell (+) |> filterS (flip (>) 5),
-                     s
-                     |> snapshotAndTakeC ((s1 |> holdS 0, s2 |> holdS 1) |> lift2C (+))
+                    (firstStream |> snapshotC cell (+) |> filterS (flip (>) 5),
+                     stream
+                     |> snapshotAndTakeC ((firstStream |> holdS 0, secondStream |> holdS 1) |> lift2C (+))
                      |> mapS ((+) 1))
                     |> orElseS
                     |> holdS 3
@@ -35,41 +35,41 @@ module private Types =
                 let _cell7 = createCell ()
                 let _cell8 = createCell ()
                 let _cell9 = createCell ()
-                currentValue <- constantLazyC (cell |> sampleLazyC)
-                let l = cell |> updatesC |> listenS (fun v -> this.CurrentValue <- v)
-                (cell, l))
+                currentValueCell <- constantLazyC (cell |> sampleLazyC)
+                let listener = cell |> updatesC |> listenS (fun v -> this.CurrentValue <- v)
+                (cell, listener))
 
-        member private _.L = l
+        member private _.L = listener
         member _.Cell = cell
 
         member _.CurrentValue
-            with get () = currentValue |> sampleC
-            and set value = currentValue <- constantC value
+            with get () = currentValueCell |> sampleC
+            and set value = currentValueCell <- constantC value
 
     type TestObject2(id: int, initialIsSelected: bool, selectAllStream: Stream<bool>) =
         let isSelectedStreamSink = sinkS ()
 
-        let isSelected =
+        let isSelectedCell =
             (selectAllStream, isSelectedStreamSink) |> orElseS |> holdS initialIsSelected
 
         member _.Id = id
         member _.IsSelectedStreamSink = isSelectedStreamSink
-        member _.IsSelected = isSelected
+        member _.IsSelected = isSelectedCell
 
 type ``Performance Tests``() =
 
     [<Test>]
     member _.``Test Merge``() =
         task {
-            let s = sinkS<unit> ()
+            let streamSink = sinkS<unit> ()
 
             let struct (_, obj) =
                 loopS (fun loop ->
-                    let s1 = sinkCS ()
-                    let s2 = sinkCS ()
-                    let l = Array.init 5000 (fun _ -> TestObject(loop, s1, s2))
+                    let firstCellStreamSink = sinkCS ()
+                    let secondCellStreamSink = sinkCS ()
+                    let l = Array.init 5000 (fun _ -> TestObject(loop, firstCellStreamSink, secondCellStreamSink))
 
-                    struct (s
+                    struct (streamSink
                             |> snapshotAndTakeC (l |> Seq.map (fun o -> o.Cell) |> liftAllC id)
                             |> mapS (Seq.forall (fun v -> v = 0)),
                             l))
@@ -81,14 +81,14 @@ type ``Performance Tests``() =
     [<Test>]
     member _.``Test Run Construct``() =
         task {
-            let objects =
+            let objectsCellSink =
                 runT (fun () ->
                     let o2 = List.init 10000 (fun n -> TestObject2(n, n < 1500, neverS ()))
                     sinkC o2)
 
-            runT (fun () -> objects |> sendC (List.init 20000 (fun n -> TestObject2(n, n < 500, neverS ()))))
+            runT (fun () -> objectsCellSink |> sendC (List.init 20000 (fun n -> TestObject2(n, n < 500, neverS ()))))
 
-            let sent = objects |> sampleC
+            let sent = objectsCellSink |> sampleC
 
             do! Expect.Equal(20000, List.length sent)
             do! Expect.Equal(500, sent |> List.filter (fun o -> o.IsSelected |> sampleC) |> List.length)
@@ -97,12 +97,12 @@ type ``Performance Tests``() =
     [<Test>]
     member _.``Test Run Construct 2``() =
         task {
-            let struct (_, (objectsAndIsSelected, selectAllStream, objects)) =
+            let struct (_, (objectsAndIsSelectedCell, selectAllStream, objectsCellSink)) =
                 loopC (fun allSelected ->
-                    let toggleAllSelectedStream = sinkS ()
+                    let toggleAllSelectedStreamSink = sinkS ()
 
                     let selectAllStream =
-                        toggleAllSelectedStream
+                        toggleAllSelectedStreamSink
                         |> snapshotAndTakeC allSelected
                         |> mapS (fun a ->
                             match a with
@@ -110,17 +110,17 @@ type ``Performance Tests``() =
                             | None -> true)
 
                     let o2 = List.init 10000 (fun n -> TestObject2(n, n < 1500, selectAllStream))
-                    let objects = sinkC o2
+                    let objectsCellSink = sinkC o2
 
-                    let objectsAndIsSelected =
-                        objects
+                    let objectsAndIsSelectedCell =
+                        objectsCellSink
                         |> mapC (Seq.map (fun o -> o.IsSelected |> mapC (fun s -> (o, s))) >> liftAllC id)
                         |> switchC
 
                     let defaultValue = Some(o2.Length < 1)
 
-                    let allSelected =
-                        objectsAndIsSelected
+                    let allSelectedCell =
+                        objectsAndIsSelectedCell
                         |> mapC (fun oo ->
                             if oo.Count > 0 then
                                 (if oo |> Seq.forall snd then
@@ -133,19 +133,19 @@ type ``Performance Tests``() =
                             else
                                 defaultValue)
 
-                    struct (allSelected, (objectsAndIsSelected, selectAllStream, objects)))
+                    struct (allSelectedCell, (objectsAndIsSelectedCell, selectAllStream, objectsCellSink)))
 
             let out = List<_>()
 
             let _ =
                 (use _l =
                     runT (fun () ->
-                        objectsAndIsSelected
+                        objectsAndIsSelectedCell
                         |> mapC (Seq.where snd >> Seq.length)
                         |> listenC out.Add)
 
                  runT (fun () ->
-                     objects
+                     objectsCellSink
                      |> sendC (List.init 20000 (fun n -> TestObject2(n, n < 500, selectAllStream)))))
 
             do! Expect.Sequence([ 1500; 500 ], out)

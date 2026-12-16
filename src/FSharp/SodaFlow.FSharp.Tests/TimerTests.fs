@@ -87,7 +87,7 @@ type ``Timer Tests``() =
             let times = List<int>()
             let alarms = List<int>()
 
-            let l =
+            let listener =
                 Transaction.run (fun () ->
                     Listener.fromList
                         [ timers.Time |> Operational.updates |> Stream.listen times.Add
@@ -95,7 +95,7 @@ type ``Timer Tests``() =
                           timers.At(Cell.constant (Some 11)) |> Stream.listen alarms.Add ])
 
             advanceTo implementation 12
-            l |> Listener.unlisten
+            listener |> Listener.unlisten
 
             do! Expect.Sequence([ 10; 11 ], alarms)
             do! Expect.Sequence([ 10; 11; 12 ], times)
@@ -110,7 +110,7 @@ type ``Timer Tests``() =
             let times = List<int>()
             let alarms = List<int>()
 
-            let l =
+            let listener =
                 Transaction.run (fun () ->
                     Listener.fromList
                         [ timers.Time |> Operational.updates |> Stream.listen times.Add
@@ -118,7 +118,7 @@ type ``Timer Tests``() =
 
             advanceTo implementation 12
             implementation.FireHeldBackTimer()
-            l |> Listener.unlisten
+            listener |> Listener.unlisten
 
             do! Expect.Sequence([ 10 ], alarms)
             // The transaction that brings the event sends no time, because the clock reads 12, as before.
@@ -134,12 +134,12 @@ type ``Timer Tests``() =
             let implementation = ManualImplementation()
             use timerSystem = new TimerSystem<int>(implementation, (fun _ -> ()))
             let timers = timerSystem :> ITimerSystem<int>
-            let deadline = sinkC (Some 10)
+            let deadlineCellSink = sinkC (Some 10)
             let alarms = List<int>()
-            let l = timers.At deadline |> Stream.listen alarms.Add
+            let listener = timers.At deadlineCellSink |> Stream.listen alarms.Add
 
-            let thrower =
-                deadline
+            let throwerListener =
+                deadlineCellSink
                 |> updatesC
                 |> Stream.map id
                 |> Stream.map id
@@ -147,16 +147,16 @@ type ``Timer Tests``() =
                     if d = Some 20 then
                         raise (InvalidOperationException "The test fails this transaction."))
 
-            do! Expect.Throws<InvalidOperationException>(fun () -> deadline |> sendC (Some 20))
-            do! Expect.Equal(Some 10, deadline |> Cell.sample)
+            do! Expect.Throws<InvalidOperationException>(fun () -> deadlineCellSink |> sendC (Some 20))
+            do! Expect.Equal(Some 10, deadlineCellSink |> Cell.sample)
 
             advanceTo implementation 10
 
             do! Expect.Sequence([ 10 ], alarms)
 
             advanceTo implementation 25
-            thrower |> Listener.unlisten
-            l |> Listener.unlisten
+            throwerListener |> Listener.unlisten
+            listener |> Listener.unlisten
 
             do! Expect.Sequence([ 10 ], alarms)
         }
@@ -171,13 +171,13 @@ type ``Timer Tests``() =
             let timers = timerSystem :> ITimerSystem<int>
             let alarms = List<int>()
 
-            let l =
+            let listener =
                 Transaction.run (fun () -> timers.At(Cell.constant (Some 10)) |> Stream.listen alarms.Add)
 
             advanceTo implementation 5
             timers.Dispose()
             advanceTo implementation 12
-            l |> Listener.unlisten
+            listener |> Listener.unlisten
 
             do! Expect.True implementation.Stopped
             do! Expect.Equal(5, timers.Time |> Behavior.sample)
@@ -198,13 +198,13 @@ type ``Timer Tests``() =
 
             let timers = timerSystem :> ITimerSystem<DateTime>
             let times = List<DateTime>()
-            let l = timers.Time |> Operational.updates |> Stream.listen times.Add
+            let listener = timers.Time |> Operational.updates |> Stream.listen times.Add
 
             for step in 1..5 do
                 now <- start.AddTicks(int64 step * 4L * TimeSpan.TicksPerMillisecond / 10L)
                 Transaction.run (fun () -> ())
 
-            l |> Listener.unlisten
+            listener |> Listener.unlisten
 
             do! Expect.Sequence([ start.AddMilliseconds 1.0; start.AddMilliseconds 2.0 ], times)
             do! Expect.Equal(start.AddMilliseconds 2.0, timers.Time |> Behavior.sample)
@@ -236,24 +236,24 @@ type ``Timer Tests``() =
         task {
             use timerSystem = new SecondsTimerSystem(fun _ -> ())
             let timers = timerSystem :> ITimerSystem<float>
-            let deadline = sinkC None
-            let other = sinkS ()
-            let held = other |> holdS 0
-            let l = timers.At deadline |> Stream.listen ignore
+            let deadlineCellSink = sinkC None
+            let otherStreamSink = sinkS ()
+            let heldCell = otherStreamSink |> holdS 0
+            let listener = timers.At deadlineCellSink |> Stream.listen ignore
 
-            deadline |> sendC (Some Double.PositiveInfinity)
-            other |> sendS 1
-            deadline |> sendC None
-            other |> sendS 2
+            deadlineCellSink |> sendC (Some Double.PositiveInfinity)
+            otherStreamSink |> sendS 1
+            deadlineCellSink |> sendC None
+            otherStreamSink |> sendS 2
 
-            do! Expect.Equal(2, held |> Cell.sample)
-            do! Expect.Throws<ArgumentOutOfRangeException>(fun () -> deadline |> sendC (Some Double.NaN))
+            do! Expect.Equal(2, heldCell |> Cell.sample)
+            do! Expect.Throws<ArgumentOutOfRangeException>(fun () -> deadlineCellSink |> sendC (Some Double.NaN))
 
-            other |> sendS 3
-            l |> Listener.unlisten
+            otherStreamSink |> sendS 3
+            listener |> Listener.unlisten
 
-            do! Expect.Equal(None, deadline |> Cell.sample)
-            do! Expect.Equal(3, held |> Cell.sample)
+            do! Expect.Equal(None, deadlineCellSink |> Cell.sample)
+            do! Expect.Equal(3, heldCell |> Cell.sample)
         }
 
     [<Test>]
@@ -264,10 +264,10 @@ type ``Timer Tests``() =
             let timers = timerSystem :> ITimerSystem<int>
             let times = List<int>()
 
-            let l = timers.Time |> Operational.updates |> Stream.listen times.Add
+            let listener = timers.Time |> Operational.updates |> Stream.listen times.Add
             advanceTo implementation 12
             advanceTo implementation 5
-            l |> Listener.unlisten
+            listener |> Listener.unlisten
 
             do! Expect.Sequence([ 12; 5 ], times)
         }
@@ -277,18 +277,18 @@ type ``Timer Tests``() =
         task {
             use timerSystem = new SystemClockTimerSystem(fun _ -> ())
             let ts = timerSystem :> ITimerSystem<DateTime>
-            let time = ts.Time
+            let timeBehavior = ts.Time
             let l = List<DateTime>()
 
             // The listener holds the alarms. Thus, the test keeps it until the end.
             use _listener =
                 Transaction.run (fun () ->
-                    let now = time |> Behavior.sample
-                    let a1 = ts.At(Cell.constant (Some(now.AddMilliseconds(99.0))))
-                    let a2 = ts.At(Cell.constant (Some(now.AddMilliseconds(100.0))))
-                    let a3 = ts.At(Cell.constant (Some(now.AddMilliseconds(100.0))))
-                    let m = Stream.orElseAll [ a1; a2; a3 ]
-                    m |> Stream.listen (fun v -> lock l (fun () -> l.Add v)))
+                    let now = timeBehavior |> Behavior.sample
+                    let firstAlarmStream = ts.At(Cell.constant (Some(now.AddMilliseconds(99.0))))
+                    let secondAlarmStream = ts.At(Cell.constant (Some(now.AddMilliseconds(100.0))))
+                    let thirdAlarmStream = ts.At(Cell.constant (Some(now.AddMilliseconds(100.0))))
+                    let stream = Stream.orElseAll [ firstAlarmStream; secondAlarmStream; thirdAlarmStream ]
+                    stream |> Stream.listen (fun v -> lock l (fun () -> l.Add v)))
 
             // This waits for the alarms, and does not use a constant window. The alarms are 99ms and 100ms
             // in the future. Thus, a constant sleep of 200ms left approximately 100ms of margin, and a CI
@@ -297,8 +297,8 @@ type ``Timer Tests``() =
             // wait on the condition makes a slow machine use more time, and does not fail.
             //
             // The wait after this keeps the assertion useful. The count must stay at two. Thus, the test
-            // sees a third firing when a2 and a3 do not coalesce, and does not complete before that
-            // firing.
+            // sees a third firing when secondAlarmStream and thirdAlarmStream do not coalesce, and does
+            // not complete before that firing.
             //
             // The lock is necessary, because the timer thread writes l and this code reads it. The initial
             // test with a constant sleep had no lock.
@@ -318,7 +318,7 @@ type ``Timer Tests``() =
             let implementation = ManualImplementation()
             use timerSystem = new TimerSystem<int>(implementation, (fun _ -> ()))
             let timers = timerSystem :> ITimerSystem<int>
-            let keys = StreamSink.create<string> ()
+            let keysStreamSink = StreamSink.create<string> ()
             let seen = List<string>()
 
             let advanceTo value =
@@ -326,17 +326,17 @@ type ``Timer Tests``() =
                 // The timer system reads the clock at the start of a transaction.
                 Transaction.run (fun () -> ())
 
-            let l =
+            let listener =
                 Transaction.run (fun () ->
-                    keys
+                    keysStreamSink
                     |> Time.debounce timers (fun now -> now + 10)
                     |> Stream.listen seen.Add)
 
-            keys |> StreamSink.send "a"
+            keysStreamSink |> StreamSink.send "a"
             advanceTo 3
-            keys |> StreamSink.send "ab"
+            keysStreamSink |> StreamSink.send "ab"
             advanceTo 6
-            keys |> StreamSink.send "abc"
+            keysStreamSink |> StreamSink.send "abc"
 
             do! Expect.Equal(0, seen.Count)
 
@@ -345,11 +345,11 @@ type ``Timer Tests``() =
             do! Expect.Sequence([ "abc" ], seen)
 
             // The debounce works again after it fired.
-            keys |> StreamSink.send "z"
+            keysStreamSink |> StreamSink.send "z"
             advanceTo 26
             do! Expect.Sequence([ "abc"; "z" ], seen)
 
-            l |> Listener.unlisten
+            listener |> Listener.unlisten
         }
 
 type ``System Clock Timer System Tests``() =
@@ -441,9 +441,9 @@ type ``System Clock Timer System Tests``() =
 
             do! Expect.Throws<ObjectDisposedException>(fun () -> timers.At(Cell.constant (Some 1.0)) |> ignore)
 
-            let alarm = sinkC None
-            let at = timers.At alarm
-            do! Expect.Throws<ObjectDisposedException>(fun () -> alarm |> sendC (Some 1.0))
+            let alarmCellSink = sinkC None
+            let alarmStream = timers.At alarmCellSink
+            do! Expect.Throws<ObjectDisposedException>(fun () -> alarmCellSink |> sendC (Some 1.0))
             // Only this test holds the stream of the alarm, which is the graph that refuses the send.
-            GC.KeepAlive at
+            GC.KeepAlive alarmStream
         }

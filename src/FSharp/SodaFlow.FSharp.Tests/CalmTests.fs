@@ -31,29 +31,29 @@ let private bytesForEachCall (send: unit -> unit) =
 
 // Each send gives a new point. Thus, calm lets each one through.
 let private bytesThroughAStream (build: Stream<Point> -> Stream<Point>) =
-    let s = sinkS ()
-    let l = build s |> listenS ignore
+    let streamSink = sinkS ()
+    let listener = build streamSink |> listenS ignore
     let x = ref 0
 
     let bytes =
         bytesForEachCall (fun () ->
             x.Value <- x.Value + 1
-            s |> sendS { X = x.Value; Y = 0 })
+            streamSink |> sendS { X = x.Value; Y = 0 })
 
-    l |> unlistenL
+    listener |> unlistenL
     bytes
 
 let private bytesThroughACell (build: Cell<Point> -> Cell<Point>) =
-    let s = sinkS ()
-    let l = s |> holdS { X = 0; Y = 0 } |> build |> listenC ignore
+    let streamSink = sinkS ()
+    let listener = streamSink |> holdS { X = 0; Y = 0 } |> build |> listenC ignore
     let x = ref 0
 
     let bytes =
         bytesForEachCall (fun () ->
             x.Value <- x.Value + 1
-            s |> sendS { X = x.Value; Y = 0 })
+            streamSink |> sendS { X = x.Value; Y = 0 })
 
-    l |> unlistenL
+    listener |> unlistenL
     bytes
 #endif
 
@@ -84,19 +84,19 @@ type ``Calm Tests``() =
     [<Test>]
     member _.``Calm Lets Each NaN Through``() =
         task {
-            let s = sinkS ()
+            let streamSink = sinkS ()
             let out = List<float>()
-            let l = s |> calmS |> listenS out.Add
-            s |> sendS nan
-            s |> sendS nan
-            l |> unlistenL
+            let listener = streamSink |> calmS |> listenS out.Add
+            streamSink |> sendS nan
+            streamSink |> sendS nan
+            listener |> unlistenL
             do! Expect.Equal(2, out.Count)
 
-            let c = sinkS ()
+            let streamSink = sinkS ()
             let cellOut = List<float>()
-            let cl = c |> holdS 0.0 |> calmC |> updatesC |> listenS cellOut.Add
-            c |> sendS nan
-            c |> sendS nan
-            cl |> unlistenL
+            let listener = streamSink |> holdS 0.0 |> calmC |> updatesC |> listenS cellOut.Add
+            streamSink |> sendS nan
+            streamSink |> sendS nan
+            listener |> unlistenL
             do! Expect.Equal(2, cellOut.Count)
         }
