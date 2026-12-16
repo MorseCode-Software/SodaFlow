@@ -38,7 +38,7 @@ internal abstract class KeyedRouter<TKey, TChange> : StreamAction<TChange>
     /// <summary>The smallest number of keys at which a registration prunes dead routes.</summary>
     private const int MinPruneThreshold = 64;
 
-    private readonly Stream<TChange> anchor;
+    private readonly Stream<TChange> anchorStream;
 
     /// <summary>
     ///     The routes of each key: the weak reference of its one route, or a
@@ -50,7 +50,7 @@ internal abstract class KeyedRouter<TKey, TChange> : StreamAction<TChange>
     /// <summary>The keys whose buckets a change emptied, for removal after the change.</summary>
     private readonly List<TKey> emptied = [];
 
-    private readonly Stream<TChange> source;
+    private readonly Stream<TChange> sourceStream;
 
     /// <summary>
     ///     A new value for each change. A bucket, or the one route of a key, records
@@ -72,16 +72,16 @@ internal abstract class KeyedRouter<TKey, TChange> : StreamAction<TChange>
 
     private protected KeyedRouter(
         TransactionInternal transaction,
-        Stream<TChange> source,
+        Stream<TChange> sourceStream,
         IEqualityComparer<TKey> comparer)
     {
-        this.source = source;
+        this.sourceStream = sourceStream;
         this.buckets = new Dictionary<TKey, object>(comparer);
-        this.anchor = new Stream<TChange>(source.KeepListenersAlive);
+        this.anchorStream = new Stream<TChange>(sourceStream.KeepListenersAlive);
 
-        this.anchor.UnsafeAttachListener(
-            source.Listen(
-                target: this.anchor.Node,
+        this.anchorStream.UnsafeAttachListener(
+            sourceStream.Listen(
+                target: this.anchorStream.Node,
                 transaction: transaction,
                 action: this,
                 suppressEarlierFirings: false));
@@ -145,12 +145,12 @@ internal abstract class KeyedRouter<TKey, TChange> : StreamAction<TChange>
         TKey key,
         Func<TChange, MaybeInternal<TProjected>> project)
     {
-        Stream<TProjected> @out = new(this.anchor.KeepListenersAlive);
-        PerKey<TProjected> perKey = new(router: this, @out: @out, project: project);
+        Stream<TProjected> outStream = new(this.anchorStream.KeepListenersAlive);
+        PerKey<TProjected> perKey = new(router: this, outStream: outStream, project: project);
 
-        @out.UnsafeAttachListener(
-            this.anchor.Listen(
-                target: @out.Node,
+        outStream.UnsafeAttachListener(
+            this.anchorStream.Listen(
+                target: outStream.Node,
                 transaction: transaction,
                 action: perKey,
                 suppressEarlierFirings: true));
@@ -161,10 +161,10 @@ internal abstract class KeyedRouter<TKey, TChange> : StreamAction<TChange>
 
         if (this.routedTransactionId == transaction.Id)
         {
-            this.source.ReplayEarlierFirings(transaction: transaction, target: @out.Node, action: perKey, count: this.routedFirings);
+            this.sourceStream.ReplayEarlierFirings(transaction: transaction, target: outStream.Node, action: perKey, count: this.routedFirings);
         }
 
-        return @out;
+        return outStream;
     }
 
     /// <summary>The number of keys that a change names, or <see cref="int.MaxValue" /> when it names no list of keys.</summary>
@@ -330,10 +330,10 @@ internal abstract class KeyedRouter<TKey, TChange> : StreamAction<TChange>
     // ReSharper disable once InheritdocConsiderUsage - The summary says what this action does, which the base action does not.
     private sealed class PerKey<TProjected>(
         in KeyedRouter<TKey, TChange> router,
-        in Stream<TProjected> @out,
+        in Stream<TProjected> outStream,
         in Func<TChange, MaybeInternal<TProjected>> project) : Route
     {
-        private readonly Stream<TProjected> @out = @out;
+        private readonly Stream<TProjected> outStream = outStream;
         private readonly Func<TChange, MaybeInternal<TProjected>> project = project;
 
         /// <summary>
@@ -347,7 +347,7 @@ internal abstract class KeyedRouter<TKey, TChange> : StreamAction<TChange>
         {
             if (this.project(change).TryGetValue(out TProjected value))
             {
-                this.@out.Send(transaction: transaction, a: value);
+                this.outStream.Send(transaction: transaction, a: value);
             }
         }
 
@@ -361,11 +361,11 @@ internal abstract class KeyedRouter<TKey, TChange> : StreamAction<TChange>
 // ReSharper disable once InheritdocConsiderUsage - The summary says what the router does, which the base action does not.
 internal sealed class ItemChangeRouter<TKey, TIdentity, TState>(
     in TransactionInternal transaction,
-    in Stream<ItemChange<TKey, TIdentity, TState>> source,
+    in Stream<ItemChange<TKey, TIdentity, TState>> sourceStream,
     in IEqualityComparer<TKey> comparer)
     : KeyedRouter<TKey, ItemChange<TKey, TIdentity, TState>>(
         transaction: transaction,
-        source: source,
+        sourceStream: sourceStream,
         comparer: comparer)
     where TKey : notnull
     where TIdentity : notnull
@@ -397,11 +397,11 @@ internal sealed class ItemChangeRouter<TKey, TIdentity, TState>(
 // ReSharper disable once InheritdocConsiderUsage - The summary says what the router does, which the base action does not.
 internal sealed class ViewChangeRouter<TKey, TIdentity, TState>(
     in TransactionInternal transaction,
-    in Stream<CollectionViewChange<TKey, TIdentity, TState>> source,
+    in Stream<CollectionViewChange<TKey, TIdentity, TState>> sourceStream,
     in IEqualityComparer<TKey> comparer)
     : KeyedRouter<TKey, CollectionViewChange<TKey, TIdentity, TState>>(
         transaction: transaction,
-        source: source,
+        sourceStream: sourceStream,
         comparer: comparer)
     where TKey : notnull
     where TIdentity : notnull

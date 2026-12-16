@@ -81,7 +81,7 @@ internal sealed class ViewStage<TKey, TIdentity, TState> : ReactiveCollection<TK
     private ViewChangeRouter<TKey, TIdentity, TState> Router(TransactionInternal transaction) =>
         this.router ??= new ViewChangeRouter<TKey, TIdentity, TState>(
             transaction: transaction,
-            source: this.KeyChangesStream,
+            sourceStream: this.KeyChangesStream,
             comparer: this.source.Root.KeyEqualityComparer);
 
     /// <inheritdoc />

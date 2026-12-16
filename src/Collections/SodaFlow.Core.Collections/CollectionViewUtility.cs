@@ -121,7 +121,7 @@ internal static class CollectionViewUtility
 
         return new ViewStage<TKey, TIdentity, TState>(
             source: collection,
-            keysCell: PublishedKeys(resultsStream: resultsStream, stateKeysCell: keysCell),
+            keysCell: PublishedKeys(resultsStream: resultsStream, stateKeysBehavior: keysCell),
             // The order of the root holds each key, thus a scope on it puts the store in a
             // filter that accepts each key.
             snapshotCell: () => collection.SnapshotCell,
@@ -653,7 +653,7 @@ internal static class CollectionViewUtility
 
         return new ViewStage<TKey, TIdentity, TState>(
             source: upstream,
-            keysCell: PublishedKeys(resultsStream: resultsStream, stateKeysCell: keysCell),
+            keysCell: PublishedKeys(resultsStream: resultsStream, stateKeysBehavior: keysCell),
             // The cell above it is behind the keys of this stage, and this code builds it
             // only when other code reads it.
             snapshotCell: () =>
@@ -712,7 +712,7 @@ internal static class CollectionViewUtility
     /// </remarks>
     private static Cell<OrderedKeys<TKey, TIdentity, TState>> PublishedKeys<TKey, TIdentity, TState>(
         Stream<StageResult<TKey, TIdentity, TState>> resultsStream,
-        Behavior<OrderedKeys<TKey, TIdentity, TState>> stateKeysCell)
+        Behavior<OrderedKeys<TKey, TIdentity, TState>> stateKeysBehavior)
         where TKey : notnull
         where TIdentity : notnull =>
         resultsStream
@@ -720,7 +720,7 @@ internal static class CollectionViewUtility
                 result.MovesKeys
                     ? MaybeInternal.Some(result.Keys)
                     : MaybeInternal<OrderedKeys<TKey, TIdentity, TState>>.None)
-            .HoldLazyImpl(stateKeysCell.SampleLazyImpl());
+            .HoldLazyImpl(stateKeysBehavior.SampleLazyImpl());
 
     /// <summary>
     ///     Increases the operation counter. It returns <see langword="false" /> when
@@ -781,12 +781,12 @@ internal static class CollectionViewUtility
                 keyEqualityComparer: collection.Root.KeyEqualityComparer);
 
         // The disposal sends here.
-        StreamSink<UnitInternal> releases = new();
+        StreamSink<UnitInternal> releasesStreamSink = new();
 
         // One transaction, thus the first value and the first update use one version of the keys.
-        Cell<IReadOnlyList<TResult>> items =
+        Cell<IReadOnlyList<TResult>> itemsCell =
             TransactionInternal.RunImpl(() =>
-                releases.MapToImpl<IReadOnlyList<TResult>>([])
+                releasesStreamSink.MapToImpl<IReadOnlyList<TResult>>([])
                     .OrElseImpl(collection.KeysCell.UpdatesImpl.MapImpl(cache.ProjectUnlessReleased).FilterSomeInternal())
                     .HoldLazyImpl(
                         collection.KeysCell.SampleLazyMappedImpl(keys =>
@@ -821,7 +821,7 @@ internal static class CollectionViewUtility
         // action, which does the same. After a failure, the transaction cannot receive a send. Thus,
         // that send must wait for the release of the lock.
         return new MappedItems<TResult>(
-            items: items,
+            itemsCell: itemsCell,
             dispose: () =>
                 TransactionInternal.Apply(
                     code: static (transaction, _, state) =>
@@ -831,7 +831,7 @@ internal static class CollectionViewUtility
                             return UnitInternal.Value;
                         }
 
-                        StreamSink<UnitInternal> releases = state.Releases;
+                        StreamSink<UnitInternal> releasesStreamSink = state.Releases;
                         MappedItemCache<TKey, TResult> cache = state.Cache;
 
                         TransactionInternal.AfterReleaseImpl(() => cache.Evict(held));
@@ -839,8 +839,8 @@ internal static class CollectionViewUtility
                         if (transaction.InCallback > 0)
                         {
                             TransactionInternal.PostImpl(
-                                action: () => releases.SendImpl(UnitInternal.Value),
-                                onFailure: _ => SendAfterTheTransaction(releases));
+                                action: () => releasesStreamSink.SendImpl(UnitInternal.Value),
+                                onFailure: _ => SendAfterTheTransaction(releasesStreamSink));
 
                             return UnitInternal.Value;
                         }
@@ -849,27 +849,27 @@ internal static class CollectionViewUtility
                             commit: static () =>
                             {
                             },
-                            discard: () => SendAfterTheTransaction(releases));
+                            discard: () => SendAfterTheTransaction(releasesStreamSink));
 
-                        releases.SendImpl(UnitInternal.Value);
+                        releasesStreamSink.SendImpl(UnitInternal.Value);
 
                         return UnitInternal.Value;
                     },
-                    state: (Cache: cache, Releases: releases)));
+                    state: (Cache: cache, Releases: releasesStreamSink)));
     }
 
     // After the release, no transaction is open. Thus, the send opens a transaction of its own, and
     // ApplyInNewTransaction throws where one is open.
-    private static void SendAfterTheTransaction(StreamSink<UnitInternal> releases) =>
+    private static void SendAfterTheTransaction(StreamSink<UnitInternal> releasesStreamSink) =>
         TransactionInternal.AfterReleaseImpl(() =>
             TransactionInternal.ApplyInNewTransaction(
-                code: static (_, r) =>
+                code: static (_, streamSink) =>
                 {
-                    r.SendImpl(UnitInternal.Value);
+                    streamSink.SendImpl(UnitInternal.Value);
 
                     return UnitInternal.Value;
                 },
-                state: releases));
+                state: releasesStreamSink));
 
     #endregion
 

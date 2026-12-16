@@ -74,7 +74,7 @@ internal sealed class RootCollection<TKey, TIdentity, TState>
     private ItemChangeRouter<TKey, TIdentity, TState> Router(TransactionInternal transaction) =>
         this.router ??= new ItemChangeRouter<TKey, TIdentity, TState>(
             transaction: transaction,
-            source: this.ItemChangesStream,
+            sourceStream: this.ItemChangesStream,
             comparer: this.KeyEqualityComparer);
 
     /// <inheritdoc />
@@ -108,7 +108,7 @@ internal sealed class RootCollection<TKey, TIdentity, TState>
     /// </summary>
     /// <param name="keySelector">Makes the key of an item from its immutable part.</param>
     /// <param name="keyEqualityComparer">The equality comparer for keys.</param>
-    /// <param name="initialItems">
+    /// <param name="initialItemsCell">
     ///     The initial contents of the collection, read at
     ///     their first use.
     /// </param>
@@ -117,7 +117,7 @@ internal sealed class RootCollection<TKey, TIdentity, TState>
     internal static ReactiveCollection<TKey, TIdentity, TState> CreateImpl(
         Func<TIdentity, TKey> keySelector,
         IEqualityComparer<TKey> keyEqualityComparer,
-        Cell<IEnumerable<Item<TIdentity, TState>>> initialItems,
+        Cell<IEnumerable<Item<TIdentity, TState>>> initialItemsCell,
         params Stream<CollectionEdit<TKey, TIdentity, TState>>[] editStreams) =>
         TransactionInternal.Apply(
             code: static (transaction, _, state) =>
@@ -125,26 +125,26 @@ internal sealed class RootCollection<TKey, TIdentity, TState>
                     transaction: transaction,
                     keySelector: state.KeySelector,
                     keyEqualityComparer: state.KeyEqualityComparer,
-                    initialItems: state.InitialItems,
+                    initialItemsBehavior: state.InitialItems,
                     editStreams: state.EditStreams),
             state: (
                 KeySelector: keySelector,
                 KeyEqualityComparer: keyEqualityComparer,
-                InitialItems: initialItems,
+                InitialItems: initialItemsCell,
                 EditStreams: editStreams));
 
     private static ReactiveCollection<TKey, TIdentity, TState> Create(
         TransactionInternal transaction,
         Func<TIdentity, TKey> keySelector,
         IEqualityComparer<TKey> keyEqualityComparer,
-        Behavior<IEnumerable<Item<TIdentity, TState>>> initialItems,
+        Behavior<IEnumerable<Item<TIdentity, TState>>> initialItemsBehavior,
         params Stream<CollectionEdit<TKey, TIdentity, TState>>[] editStreams)
     {
         // The builders live inside the function, because the function can run more than one
         // time. A transaction that fails after the sample phase forgets the snapshot, and the
         // next read builds it again. Builders made outside then hold each key two times.
         LazySample<CollectionSnapshot<TKey, TIdentity, TState>> initial =
-            initialItems.SampleLazyImpl()
+            initialItemsBehavior.SampleLazyImpl()
                 .MapImpl(initialItems =>
                 {
                     ImmutableDictionary<TKey, TIdentity>.Builder identities =
