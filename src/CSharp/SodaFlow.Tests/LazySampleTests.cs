@@ -44,25 +44,25 @@ public sealed class LazySampleTests
     [Test]
     public async Task EachCellThatStartsFromASampleThatAListenerReadGetsTheSameValue()
     {
-        CellSink<int> source = Cell.CreateSink(1);
+        CellSink<int> sourceCellSink = Cell.CreateSink(1);
         List<int> seen = [];
 
-        (Cell<int> First, Cell<int> Second, IListener Listener) made =
+        (Cell<int> FirstCell, Cell<int> SecondCell, IListener Listener) made =
             Transaction.Run(() =>
             {
-                LazySample<int> lazy = source.SampleLazy();
-                Cell<int> first = Stream.Never<int>().HoldLazy(lazy);
-                Cell<int> second = Stream.Never<int>().HoldLazy(lazy);
-                IListener l = first.Listen(seen.Add);
-                source.Send(2);
-                return (First: first, Second: second, Listener: l);
+                LazySample<int> lazy = sourceCellSink.SampleLazy();
+                Cell<int> firstCell = Stream.Never<int>().HoldLazy(lazy);
+                Cell<int> secondCell = Stream.Never<int>().HoldLazy(lazy);
+                IListener l = firstCell.Listen(seen.Add);
+                sourceCellSink.Send(2);
+                return (FirstCell: firstCell, SecondCell: secondCell, Listener: l);
             });
 
         made.Listener.Dispose();
 
         await Assert.That(seen).IsEquivalentTo(expected: [1]);
-        await Assert.That(made.First.Sample()).IsEqualTo(1);
-        await Assert.That(made.Second.Sample()).IsEqualTo(1);
+        await Assert.That(made.FirstCell.Sample()).IsEqualTo(1);
+        await Assert.That(made.SecondCell.Sample()).IsEqualTo(1);
     }
 
     // A read of a cell in the body of the transaction fixes the value of the sample, as a listener
@@ -70,22 +70,22 @@ public sealed class LazySampleTests
     [Test]
     public async Task EachCellThatStartsFromASampleThatTheBodyReadGetsTheSameValue()
     {
-        CellSink<int> source = Cell.CreateSink(1);
+        CellSink<int> sourceCellSink = Cell.CreateSink(1);
 
-        (Cell<int> First, Cell<int> Second, int Read) made =
+        (Cell<int> FirstCell, Cell<int> SecondCell, int Read) made =
             Transaction.Run(() =>
             {
-                LazySample<int> lazy = source.SampleLazy();
-                Cell<int> first = Stream.Never<int>().HoldLazy(lazy);
-                Cell<int> second = Stream.Never<int>().HoldLazy(lazy);
-                int read = first.Sample();
-                source.Send(2);
-                return (First: first, Second: second, Read: read);
+                LazySample<int> lazy = sourceCellSink.SampleLazy();
+                Cell<int> firstCell = Stream.Never<int>().HoldLazy(lazy);
+                Cell<int> secondCell = Stream.Never<int>().HoldLazy(lazy);
+                int read = firstCell.Sample();
+                sourceCellSink.Send(2);
+                return (FirstCell: firstCell, SecondCell: secondCell, Read: read);
             });
 
         await Assert.That(made.Read).IsEqualTo(1);
-        await Assert.That(made.First.Sample()).IsEqualTo(1);
-        await Assert.That(made.Second.Sample()).IsEqualTo(1);
+        await Assert.That(made.FirstCell.Sample()).IsEqualTo(1);
+        await Assert.That(made.SecondCell.Sample()).IsEqualTo(1);
     }
 
     [Test]
