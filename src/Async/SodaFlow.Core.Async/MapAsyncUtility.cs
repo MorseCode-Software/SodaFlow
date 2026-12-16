@@ -5016,13 +5016,13 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
         {
             get
             {
-                if (this.array is not { } entries)
+                if (this.array == null)
                 {
                     return this.tree.FindFirstUnmarked()?.Value.Tracked;
                 }
 
                 // ReSharper disable once LoopCanBeConvertedToQuery - Done for performance reasons.
-                foreach (Entry entry in entries)
+                foreach (Entry entry in this.array)
                 {
                     if (entry.Status != AsyncItemStatus.Running)
                     {
@@ -5044,9 +5044,9 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
 
         public IEnumerator<AsyncTrackedItem<TStrategyInput>> GetEnumerator()
         {
-            if (this.array is { } entries)
+            if (this.array != null)
             {
-                foreach (Entry entry in entries)
+                foreach (Entry entry in this.array)
                 {
                     yield return entry.Tracked;
                 }
@@ -5088,7 +5088,7 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
         {
             int runningAfter = this.running + (entry.Status == AsyncItemStatus.Running ? 1 : 0);
 
-            if (this.array is not { } entries)
+            if (this.array == null)
             {
                 return new TrackedQueue(
                     array: null,
@@ -5098,24 +5098,22 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
                     index: this.Index?.Add(entry.Tracked.Item));
             }
 
-            if (entries.Length < TreeAbove)
+            if (this.array.Length < TreeAbove)
             {
                 return new TrackedQueue(
-                    array: [.. entries, entry],
+                    array: [.. this.array, entry],
                     tree: default,
                     running: runningAfter,
                     emptyIndex: this.emptyIndex,
                     index: null);
             }
 
-            SequenceTree<Entry, RunningEntry> grown = default;
-
-            foreach (Entry each in entries)
-            {
-                grown = grown.Add(key: each.Sequence, value: each);
-            }
-
-            grown = grown.Add(key: entry.Sequence, value: entry);
+            SequenceTree<Entry, RunningEntry> grown =
+                this.array
+                    .Aggregate(
+                        seed: default(SequenceTree<Entry, RunningEntry>),
+                        func: static (tree, each) => tree.Add(key: each.Sequence, value: each))
+                    .Add(key: entry.Sequence, value: entry);
 
             return new TrackedQueue(
                 array: null,
@@ -5128,8 +5126,8 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
         // Gives the queue without each entry in `removed`. An entry that the queue does not hold, or
         // that the list names two times, changes nothing.
         public TrackedQueue Remove(IReadOnlyList<Entry> removed) =>
-            this.array is { } entries
-                ? this.RemoveFromArray(entries: entries, removed: removed)
+            this.array != null
+                ? this.RemoveFromArray(entries: this.array, removed: removed)
                 : this.RemoveFromTree(removed);
 
         // Gives the queue with each entry in `promoted` Running. An entry that the queue does not
@@ -5141,9 +5139,9 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
                 return this;
             }
 
-            if (this.array is { } entries)
+            if (this.array != null)
             {
-                return this.PromoteInArray(entries: entries, promoted: promoted);
+                return this.PromoteInArray(entries: this.array, promoted: promoted);
             }
 
             SequenceTree<Entry, RunningEntry> updated = this.tree;
@@ -5182,9 +5180,9 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
         // Each entry that `match` accepts, in the sequence of the admissions.
         public Entry[] FindAll(Predicate<Entry> match)
         {
-            if (this.array is { } entries)
+            if (this.array != null)
             {
-                return Array.FindAll(array: entries, match: match);
+                return Array.FindAll(array: this.array, match: match);
             }
 
             List<Entry> found = [];
@@ -5203,10 +5201,10 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
         // The items of Items, in the sequence of the admissions.
         public AsyncItem<TInput>[] ToItems()
         {
-            if (this.array is { } entries)
+            if (this.array != null)
             {
                 return Array.ConvertAll(
-                    array: entries,
+                    array: this.array,
                     converter: static e => new AsyncItem<TInput>(value: e.Value, status: e.Status));
             }
 
@@ -5222,6 +5220,7 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
         }
 
         // The position of the entry with this key in an array in the sequence of the keys, or -1.
+        // ReSharper disable once SuggestBaseTypeForParameter - Done for performance reasons.
         private static int PositionOf(Entry[] entries, long sequence)
         {
             int low = 0;
@@ -5264,6 +5263,7 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
 
                 Entry[] rest = new Entry[entries.Length - 1];
                 Array.Copy(sourceArray: entries, destinationArray: rest, length: only);
+
                 Array.Copy(
                     sourceArray: entries,
                     sourceIndex: only + 1,
@@ -5317,12 +5317,14 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
             for (int i = 0; i < count; i++)
             {
                 int length = positions[i] - from;
+
                 Array.Copy(
                     sourceArray: entries,
                     sourceIndex: from,
                     destinationArray: kept,
                     destinationIndex: to,
                     length: length);
+
                 to += length;
                 from = positions[i] + 1;
             }

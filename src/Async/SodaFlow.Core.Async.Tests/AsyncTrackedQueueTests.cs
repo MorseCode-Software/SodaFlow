@@ -299,13 +299,13 @@ public sealed class AsyncTrackedQueueTests
         }
 
         // An end of each third item.
-        ReleaseWhere(i => i % 3 == 2);
+        ReleaseWhere(static i => i % 3 == 2);
         pipeline.Source.Send(count + 1);
 
         await AssertTheRecord(Enumerable.Range(start: 1, count: count).Where(static i => i % 3 != 2));
 
         // Ends that keep a few items.
-        ReleaseWhere(i => i % 3 == 0 || (i % 3 == 1 && i > 30));
+        ReleaseWhere(static i => i % 3 == 0 || (i % 3 == 1 && i > 30));
         pipeline.Source.Send(count + 2);
 
         await AssertTheRecord(
@@ -364,7 +364,7 @@ public sealed class AsyncTrackedQueueTests
                     wrongStarts++;
                 }
 
-                if (pipeline.Count != 300 - (k * 3) - g)
+                if (pipeline.Count != 300 - k * 3 - g)
                 {
                     counts++;
                 }
