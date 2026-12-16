@@ -29,10 +29,11 @@ namespace SodaFlow.Analyzers.CodeFixes;
 ///         Thus, the provider does not offer the fix there.
 ///     </para>
 ///     <para>
-///         The provider also does not offer the field fix in the body of a loop,
-///         or in a lambda, an anonymous method, or a local function. That code
-///         can run more than once, and each run writes the same field. The field
-///         keeps only the last result, thus the fix drops the others.
+///         The provider also does not offer the field fix in the body of a loop.
+///         It does not offer it in a lambda, an anonymous method, or a local
+///         function. That code can run more than once, and each run writes the
+///         same field. The field keeps only the last result, thus the fix drops
+///         the others.
 ///     </para>
 ///     <para>
 ///         The <c>using</c> fix makes a <c>using</c> declaration of the result,
@@ -164,7 +165,7 @@ public sealed class DroppedListenerCodeFixProvider : CodeFixProvider
 
     // True when the call runs at most once in each run of its member. A call in the body of a loop,
     // or in a function in the member, can run more than once. Each run then writes the same field,
-    // and the field holds only the last result. Thus, the earlier results are dropped, and the
+    // and the field holds only the last result. Thus, nothing keeps the earlier results, and the
     // warning stops.
     private static bool RunsOnce(DroppedListener dropped)
     {

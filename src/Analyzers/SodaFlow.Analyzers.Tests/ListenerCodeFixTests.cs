@@ -464,8 +464,8 @@ internal sealed class ListenerCodeFixTests
                 """);
     }
 
-    // A lambda can run more than once, and each run writes the same field. A field fix there would
-    // keep only the last listener.
+    // A lambda can run more than once, and each run writes the same field. A field fix there keeps
+    // only the last listener.
     [Test]
     public async Task AnExpressionLambdaGetsNoFix() =>
         await Assert.That(
