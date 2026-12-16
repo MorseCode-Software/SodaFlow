@@ -13,27 +13,27 @@ type IBindableAction =
 
 /// The commands that the factory builds for the F# surface.
 module internal Bindable =
-    type internal BindableAction(firingsStreamSink, isEnabledCell: Cell<bool> option, scheduler: IBindingScheduler) =
+    type internal BindableAction(firings, isEnabled: Cell<bool> option, scheduler: IBindingScheduler) =
         inherit
             BindableCoreExtensionMethods.BindableAction<unit>(
-                firingsStreamSink,
-                isEnabledCell |> Option.defaultValue null,
+                firings,
+                isEnabled |> Option.defaultValue null,
                 scheduler
             )
 
         // A parameterless command ignores its parameter, so nothing can be mistyped.
         override this.ValidateParameter _ = ()
 
-        override this.SendValue(streamSink, _) = streamSink.SendImpl()
+        override this.SendValue(firings, _) = firings.SendImpl()
 
         interface IBindableAction
 
     type internal BindableOptionAction<'T>
-        (firingsStreamSink, isEnabledCell: Cell<bool> option, scheduler: IBindingScheduler) =
+        (firings, isEnabled: Cell<bool> option, scheduler: IBindingScheduler) =
         inherit
             BindableCoreExtensionMethods.BindableAction<'T option>(
-                firingsStreamSink,
-                isEnabledCell |> Option.defaultValue null,
+                firings,
+                isEnabled |> Option.defaultValue null,
                 scheduler
             )
 
@@ -55,8 +55,8 @@ module internal Bindable =
             | :? ('T option) -> ()
             | _ -> BindableOptionAction<'T>.GetInvalidTypeException value |> raise
 
-        override this.SendValue(streamSink, value) =
-            streamSink.SendImpl(
+        override this.SendValue(firings, value) =
+            firings.SendImpl(
                 match value with
                 | null -> None
                 | :? 'T as value -> Some value
