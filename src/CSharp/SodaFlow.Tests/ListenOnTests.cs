@@ -297,6 +297,38 @@ public sealed class ListenOnTests
         await Assert.That(postedByTheChild).IsTrue();
     }
 
+    // Each item of a split runs in a child transaction of its own. The post function of a listener
+    // throws in the child of the first item. That child committed before the call. Thus, the caller
+    // gets the exception, and the child of the second item runs.
+    [Test]
+    public async Task APostFunctionThatThrowsInASplitItemDoesNotStopTheNextItem()
+    {
+        StreamSink<IReadOnlyList<int>> inputStreamSink = Stream.CreateSink<IReadOnlyList<int>>();
+        Stream<int> itemStream = Operational.Split<int, IReadOnlyList<int>>(inputStreamSink);
+        List<int> seen = [];
+        int calls = 0;
+        using IListener seenListener = itemStream.Listen(seen.Add);
+
+        using IListener failingListener = itemStream.ListenOn(
+            post: action =>
+            {
+                if (calls++ == 0)
+                {
+                    throw new InvalidOperationException("post");
+                }
+
+                action();
+            },
+            handler: static _ => { });
+
+        await Assert.That(() => inputStreamSink.Send([1, 2]))
+            .ThrowsExactly<InvalidOperationException>()
+            .WithMessage("post");
+
+        await Assert.That(seen).IsEquivalentTo(expected: [1, 2], ordering: CollectionOrdering.Matching);
+        await Assert.That(calls).IsEqualTo(2);
+    }
+
     [Test]
     public async Task AStreamThatIsNullThrows() =>
         // ReSharper disable once NullableWarningSuppressionIsUsed - Testing for exception on null.

@@ -982,30 +982,6 @@ internal sealed class TransactionInternal
 
     private void Close()
     {
-        if (this.CloseAndKeepFailures() is { } deferredFailures)
-        {
-            ThrowDeferred(deferredFailures);
-        }
-    }
-
-    // A transaction that committed gives the throws that came after its commit in one exception.
-    // One throw stays as it is.
-    // ReSharper disable once SuggestBaseTypeForParameter - The callers give the list, and the indexer of a
-    // List<T> costs less than a call through an interface.
-    private static void ThrowDeferred(List<Exception> deferredFailures)
-    {
-        if (deferredFailures.Count == 1)
-        {
-            ExceptionDispatchInfo.Capture(deferredFailures[0]).Throw();
-        }
-
-        throw new AggregateException(deferredFailures);
-    }
-
-    // Closes the transaction, and gives the throws that came after the commit. The transaction
-    // committed when this method returns. A failure before the commit throws.
-    private List<Exception>? CloseAndKeepFailures()
-    {
         // The throws that came after the commit. An after-last action runs after the transaction
         // sets the Committed outcome. A posted and a split action each run in a transaction of
         // their own, after this transaction committed. Thus, a throw from one of them does not stop
@@ -1139,7 +1115,8 @@ internal sealed class TransactionInternal
             {
                 // Runs one posted action, or the splits of one position, in a child transaction.
                 // A caller gives the action, or the list with the range of the splits.
-                // A child that committed adds the throws of its after-last actions to failures.
+                // A child that committed throws a ChildCommittedFailures, with the throws of its
+                // after-last actions. The caller adds them to the deferred failures.
                 void ExecuteInNewTransaction(
                     Action<TransactionInternal>? action,
                     // ReSharper disable once SuggestBaseTypeForParameter - The one caller gives the list, and the
@@ -1147,15 +1124,13 @@ internal sealed class TransactionInternal
                     List<SplitEntry>? splits,
                     int first,
                     int end,
-                    bool runStartHooks,
-                    ref List<Exception>? failures)
+                    bool runStartHooks)
                 {
                     // The child puts the work that it defers after these counts. See postQueue.
                     int firstPost = this.postQueue?.Count ?? 0;
                     int firstSplit = this.splitQueue?.Count ?? 0;
 
                     TransactionInternal transaction = new(postQueue: this.postQueue, splitQueue: this.splitQueue);
-                    List<Exception>? committedFailures;
 
                     try
                     {
@@ -1197,9 +1172,14 @@ internal sealed class TransactionInternal
                             throw;
                         }
 
-                        // The child committed when this returns. Thus, its throws do not go to the
-                        // catch below, which removes the work of a child that failed.
-                        committedFailures = transaction.CloseAndKeepFailures();
+                        transaction.Close();
+                    }
+                    catch (ChildCommittedFailures)
+                    {
+                        // The child committed. Thus, the catch below does not remove its work.
+                        this.TakeQueuesOf(transaction);
+
+                        throw;
                     }
                     catch (Exception childFailure)
                     {
@@ -1230,11 +1210,6 @@ internal sealed class TransactionInternal
                     // The child committed. The queues hold its posts and its splits, and the
                     // drain here runs them.
                     this.TakeQueuesOf(transaction);
-
-                    if (committedFailures != null)
-                    {
-                        (failures ??= []).AddRange(committedFailures);
-                    }
                 }
 
                 // The list of the round before, empty, for the splits of the next round. The
@@ -1275,8 +1250,12 @@ internal sealed class TransactionInternal
                                 splits: null,
                                 first: 0,
                                 end: 0,
-                                runStartHooks: true,
-                                failures: ref deferredFailures);
+                                runStartHooks: true);
+                        }
+                        catch (ChildCommittedFailures childFailures)
+                        {
+                            // The child kept its promise, thus no release runs.
+                            (deferredFailures ??= []).AddRange(childFailures.Failures);
                         }
                         catch (Exception e)
                         {
@@ -1327,8 +1306,11 @@ internal sealed class TransactionInternal
                                 splits: round,
                                 first: groupStart,
                                 end: groupEnd,
-                                runStartHooks: false,
-                                failures: ref deferredFailures);
+                                runStartHooks: false);
+                        }
+                        catch (ChildCommittedFailures childFailures)
+                        {
+                            (deferredFailures ??= []).AddRange(childFailures.Failures);
                         }
                         catch (Exception e)
                         {
@@ -1359,9 +1341,37 @@ internal sealed class TransactionInternal
             throw CauseThen(cause: transactionException, failures: deferredFailures);
         }
 
-        // The caller throws these, because this transaction committed. A discard here made its
+        // Outside the catch above, because this transaction committed. A discard here made its
         // outcome show a failure, although each value that it sent stays in the graph.
-        return deferredFailures;
+        if (deferredFailures != null)
+        {
+            this.ThrowDeferred(deferredFailures);
+        }
+    }
+
+    // A transaction that committed gives the throws that came after its commit in one exception.
+    // One throw stays as it is. A child gives them to its parent in a ChildCommittedFailures. Thus,
+    // the parent keeps the posts and the splits of the child.
+    //
+    // Before, the child gave the list back from a second method, and the parent kept it in a local
+    // and a ref parameter. A posted action was then about 3% slower on .NET 10 on Windows. Now the
+    // child throws, and only a child with a failure pays for that.
+    // ReSharper disable once SuggestBaseTypeForParameter - The caller gives the list, and the indexer of a
+    // List<T> costs less than a call through an interface.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void ThrowDeferred(List<Exception> deferredFailures)
+    {
+        if (this.hasParentTransaction)
+        {
+            throw new ChildCommittedFailures(deferredFailures);
+        }
+
+        if (deferredFailures.Count == 1)
+        {
+            ExceptionDispatchInfo.Capture(deferredFailures[0]).Throw();
+        }
+
+        throw new AggregateException(deferredFailures);
     }
 
     // The after-last actions. An after-last action can queue a last action, and that last action
@@ -1872,6 +1882,13 @@ internal sealed class TransactionInternal
         // Null where the caller of Post gave no release. Most posted actions keep no promise to
         // code that waits, thus most entries have none.
         public Action<Exception>? OnFailure { get; } = onFailure;
+    }
+
+    // The throws of a posted child that committed. The child throws this from its Close, and its
+    // parent adds the throws to the deferred failures. No code outside this class catches it.
+    private sealed class ChildCommittedFailures(in List<Exception> failures) : Exception
+    {
+        public List<Exception> Failures { get; } = failures;
     }
 
     // The handle that OnStartImpl gives. A disposal removes the hook from the next transaction
