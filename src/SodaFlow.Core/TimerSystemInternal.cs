@@ -377,9 +377,7 @@ internal sealed class TimerSystemInternal<T, TTimer> : IDisposable
             MaybeInternal<T> refusedTime = this.refused;
             this.refused = MaybeInternal<T>.None;
 
-            if (this.isCommitted ||
-                this.isChanged ||
-                !SwitchFailure.SampleOuter(this.deadline).TryGetValue(out TDeadline value))
+            if (!SwitchFailure.SampleOuter(this.deadline).TryGetValue(out TDeadline value))
             {
                 return;
             }
