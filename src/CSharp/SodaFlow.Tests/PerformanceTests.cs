@@ -56,7 +56,7 @@ public sealed class PerformanceTests
                         .Select(static n =>
                             new TestObject2(
                                 initialIsSelected: n < 1500,
-                                selectAllStream: Stream.Never<bool>()))
+                                selectAll: Stream.Never<bool>()))
                 ];
 
                 CellSink<IReadOnlyList<TestObject2>> objectsLocal = Cell.CreateSink(o2);
@@ -70,7 +70,7 @@ public sealed class PerformanceTests
             [
                 .. Enumerable.Range(start: 0, count: 20000)
                     .Select(static n =>
-                        new TestObject2(initialIsSelected: n < 500, selectAllStream: Stream.Never<bool>()))
+                        new TestObject2(initialIsSelected: n < 500, selectAll: Stream.Never<bool>()))
             ]);
 
             return Unit.Value;
@@ -85,7 +85,7 @@ public sealed class PerformanceTests
     [Test]
     public async Task TestRunConstruct2()
     {
-        (var objectsAndIsSelected, Stream<bool> selectAllStream, CellSink<IReadOnlyList<TestObject2>> objects) =
+        (var objectsAndIsSelected, Stream<bool> selectAll, CellSink<IReadOnlyList<TestObject2>> objects) =
             Cell.Loop<bool?>()
                 .WithCaptures(static allSelectedCellLoop =>
                 {
@@ -100,7 +100,7 @@ public sealed class PerformanceTests
                             .Select(n =>
                                 new TestObject2(
                                     initialIsSelected: n < 1500,
-                                    selectAllStream: selectAllStreamLocal))
+                                    selectAll: selectAllStreamLocal))
                     ];
 
                     CellSink<IReadOnlyList<TestObject2>> objectsLocal = Cell.CreateSink(o2);
@@ -142,7 +142,7 @@ public sealed class PerformanceTests
                 [
                     .. Enumerable.Range(start: 0, count: 20000)
                         .Select(n =>
-                            new TestObject2(initialIsSelected: n < 500, selectAllStream: selectAllStream))
+                            new TestObject2(initialIsSelected: n < 500, selectAll: selectAll))
                 ]);
 
                 return Unit.Value;
@@ -258,10 +258,10 @@ public sealed class PerformanceTests
 
     private sealed class TestObject2
     {
-        public TestObject2(bool initialIsSelected, Stream<bool> selectAllStream)
+        public TestObject2(bool initialIsSelected, Stream<bool> selectAll)
         {
             this.IsSelectedStreamSink = Stream.CreateSink<bool>();
-            this.IsSelected = selectAllStream.OrElse(this.IsSelectedStreamSink).Hold(initialIsSelected);
+            this.IsSelected = selectAll.OrElse(this.IsSelectedStreamSink).Hold(initialIsSelected);
         }
 
         private StreamSink<bool> IsSelectedStreamSink { get; }

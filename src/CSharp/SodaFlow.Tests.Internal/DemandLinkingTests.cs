@@ -738,7 +738,7 @@ public sealed class DemandLinkingTests
         List<int> received = [];
         using IListener listener = outer.SwitchS().Listen(received.Add);
         List<int> deferred = [];
-        using IListener deferredListener = Operational.Defer(source).Listen(deferred.Add);
+        using IListener recordsDeferred = Operational.Defer(source).Listen(deferred.Add);
         bool posted = false;
 
         trigger.Send(1);
@@ -976,7 +976,7 @@ public sealed class DemandLinkingTests
         Stream<int> cyclicOutput = cyclicOuter.SwitchS();
         Stream<int> cyclic = cyclicOutput.Map(static x => x + 100);
         using IListener listener = outer.SwitchS().Listen(static _ => { });
-        using IListener cyclicListener = cyclicOutput.Listen(static _ => { });
+        using IListener keepCyclicOutput = cyclicOutput.Listen(static _ => { });
         bool threw = false;
 
         try
@@ -1015,8 +1015,8 @@ public sealed class DemandLinkingTests
         CellSink<Stream<int>> lastOuter = Cell.CreateSink<Stream<int>>(first);
         Stream<int> cyclicOutput = cyclicOuter.SwitchS();
         using IListener listener = outer.SwitchS().Listen(static _ => { });
-        using IListener cyclicListener = cyclicOutput.Listen(static _ => { });
-        using IListener lastListener = lastOuter.SwitchS().Listen(static _ => { });
+        using IListener keepCyclicOutput = cyclicOutput.Listen(static _ => { });
+        using IListener last = lastOuter.SwitchS().Listen(static _ => { });
         bool threw = false;
 
         try
@@ -1055,7 +1055,7 @@ public sealed class DemandLinkingTests
         Stream<int> cyclicOutput = cyclicList.OrElseStreams(static stream => stream);
         Stream<int> cyclic = cyclicOutput.Map(static x => x + 100);
         using IListener listener = list.OrElseStreams(static stream => stream).Listen(static _ => { });
-        using IListener cyclicListener = cyclicOutput.Listen(static _ => { });
+        using IListener keepCyclicOutput = cyclicOutput.Listen(static _ => { });
         bool threw = false;
 
         try
@@ -1091,8 +1091,8 @@ public sealed class DemandLinkingTests
         CellSink<Stream<int>> cyclicOuter = Cell.CreateSink<Stream<int>>(first);
         CellSink<IReadOnlyList<Stream<int>>> lastList = Cell.CreateSink<IReadOnlyList<Stream<int>>>([first]);
         Stream<int> cyclicOutput = cyclicOuter.SwitchS();
-        using IListener cyclicListener = cyclicOutput.Listen(static _ => { });
-        using IListener lastListener = lastList.OrElseStreams(static stream => stream).Listen(static _ => { });
+        using IListener keepCyclicOutput = cyclicOutput.Listen(static _ => { });
+        using IListener last = lastList.OrElseStreams(static stream => stream).Listen(static _ => { });
         bool threw = false;
 
         try

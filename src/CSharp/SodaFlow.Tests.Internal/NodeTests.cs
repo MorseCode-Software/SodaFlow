@@ -58,20 +58,20 @@ public sealed class NodeTests
     [Test]
     public async Task TestDependency()
     {
-        StreamSink<int> streamSink = Stream.CreateSink<int>();
-        Stream<int> stream = streamSink.Map(static v => v * 2);
+        StreamSink<int> input = Stream.CreateSink<int>();
+        Stream<int> stream = input.Map(static v => v * 2);
 
-        await Assert.That(streamSink.Node.Rank).IsLessThan(stream.Node.Rank);
+        await Assert.That(input.Node.Rank).IsLessThan(stream.Node.Rank);
     }
 
     [Test]
     public async Task TestSnapshot()
     {
-        CellSink<int> cellSink = Cell.CreateSink(0);
-        StreamSink<Unit> streamSink = Stream.CreateSink<Unit>();
+        CellSink<int> input = Cell.CreateSink(0);
+        StreamSink<Unit> trigger = Stream.CreateSink<Unit>();
 
         Cell<int> cell =
-            cellSink.Map(n =>
+            input.Map(n =>
                 {
                     Cell<int> c = Cell.Constant(0);
 
@@ -83,7 +83,7 @@ public sealed class NodeTests
                         }
                     }
 
-                    return n > 1 ? c : streamSink.Snapshot(c).Hold(0);
+                    return n > 1 ? c : trigger.Snapshot(c).Hold(0);
                 })
                 .SwitchC();
 
@@ -92,11 +92,11 @@ public sealed class NodeTests
         using IListener listener = cell.UpdatesImpl.Listen(static _ => { });
         long rank1 = cell.UpdatesImpl.Node.Rank;
 
-        cellSink.Send(1);
+        input.Send(1);
 
         long rank2 = cell.UpdatesImpl.Node.Rank;
 
-        cellSink.Send(2);
+        input.Send(2);
 
         long rank3 = cell.UpdatesImpl.Node.Rank;
 

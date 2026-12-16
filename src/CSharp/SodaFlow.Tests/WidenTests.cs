@@ -15,14 +15,14 @@ public sealed class WidenTests
     {
         List<string> first = ["a"];
         List<string> second = ["b"];
-        CellSink<List<string>> sinkCellSink = Cell.CreateSink(first);
-        Cell<IReadOnlyList<string>> widenCell = sinkCellSink.Widen<IReadOnlyList<string>>();
+        CellSink<List<string>> sink = Cell.CreateSink(first);
+        Cell<IReadOnlyList<string>> widened = sink.Widen<IReadOnlyList<string>>();
         List<IReadOnlyList<string>> seen = [];
-        using IListener listener = widenCell.Listen(seen.Add);
+        using IListener listener = widened.Listen(seen.Add);
 
-        sinkCellSink.Send(second);
+        sink.Send(second);
 
-        await Assert.That(widenCell.Sample()).IsSameReferenceAs(second);
+        await Assert.That(widened.Sample()).IsSameReferenceAs(second);
         await Assert.That(seen).IsEquivalentTo(expected: new IReadOnlyList<string>[] { first, second }, ordering: CollectionOrdering.Matching);
     }
 
@@ -31,13 +31,13 @@ public sealed class WidenTests
     {
         List<string> first = ["a"];
         List<string> second = ["b"];
-        StreamSink<List<string>> sinkStreamSink = Stream.CreateSink<List<string>>();
-        Stream<IEnumerable<string>> widenStream = sinkStreamSink.Widen<IEnumerable<string>>();
+        StreamSink<List<string>> sink = Stream.CreateSink<List<string>>();
+        Stream<IEnumerable<string>> widened = sink.Widen<IEnumerable<string>>();
         List<IEnumerable<string>> seen = [];
-        using IListener listener = widenStream.Listen(seen.Add);
+        using IListener listener = widened.Listen(seen.Add);
 
-        sinkStreamSink.Send(first);
-        sinkStreamSink.Send(second);
+        sink.Send(first);
+        sink.Send(second);
 
         await Assert.That(seen)
             .IsEquivalentTo(
@@ -70,9 +70,9 @@ public sealed class WidenTests
     {
         Cell<string> cell = Cell.Constant("a");
 
-        Cell<IComparable<string>> widenCell = cell.Widen<IComparable<string>>();
+        Cell<IComparable<string>> widened = cell.Widen<IComparable<string>>();
 
-        await Assert.That(widenCell.Sample()).IsEqualTo("a");
+        await Assert.That(widened.Sample()).IsEqualTo("a");
     }
 
     // Covariance is only for reference types. Thus, a cell of int is not an ICell<object>, and the
@@ -133,12 +133,12 @@ public sealed class WidenTests
             Cell.Loop<string>()
                 .WithCaptures(l =>
                 {
-                    Cell<object> widenCell = l.Widen<object>();
+                    Cell<object> widened = l.Widen<object>();
 
                     Cell<string> next =
-                        sink.Snapshot(cell: widenCell, f: static (s, previous) => previous + s).Hold("a");
+                        sink.Snapshot(cell: widened, f: static (s, previous) => previous + s).Hold("a");
 
-                    return (Cell: next, Captures: widenCell.SampleLazy());
+                    return (Cell: next, Captures: widened.SampleLazy());
                 });
 
         sink.Send("b");
@@ -157,7 +157,7 @@ public sealed class WidenTests
         int readsAtTheWiden = -1;
         StreamSink<string> sink = Stream.CreateSink<string>();
 
-        Cell<object> widenCell = Transaction.Run(() =>
+        Cell<object> widened = Transaction.Run(() =>
         {
             Cell<object> widen =
                 sink.HoldLazy(
@@ -175,7 +175,7 @@ public sealed class WidenTests
         });
 
         await Assert.That(readsAtTheWiden).IsEqualTo(0);
-        await Assert.That(widenCell.Sample()).IsEqualTo("a");
+        await Assert.That(widened.Sample()).IsEqualTo("a");
         await Assert.That(reads).IsEqualTo(1);
     }
 }

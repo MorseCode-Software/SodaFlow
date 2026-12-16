@@ -440,8 +440,8 @@ public sealed class DenotationalSemanticsTests
             throw new InvalidOperationException("All firings must occur at T >= 0.");
         }
 
-        Stream<T> returnStream = s;
-        return (Stream: returnStream, Firings: f);
+        Stream<T> result = s;
+        return (Stream: result, Firings: f);
     }
 
     private static (Stream<T> Stream, ILookup<int, Action> Firings) MkStream<T>(
@@ -460,8 +460,8 @@ public sealed class DenotationalSemanticsTests
             throw new InvalidOperationException("All firings must occur at T >= 0.");
         }
 
-        Stream<T> returnStream = s;
-        return (Stream: returnStream, Firings: f);
+        Stream<T> result = s;
+        return (Stream: result, Firings: f);
     }
 
     private static List<T> RunSimulation<T>(

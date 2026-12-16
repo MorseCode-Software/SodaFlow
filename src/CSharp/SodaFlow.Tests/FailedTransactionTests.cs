@@ -725,9 +725,9 @@ public sealed class FailedTransactionTests
     public async Task ASwitchCWhoseFirstSelectionAFailureInTheLastPhaseDiscardedFollowsItsFirstCell()
     {
         CellSink<int> c = Cell.CreateSink(0);
-        CellSink<Stream<int>> selectCellSink = Cell.CreateSink(Stream.Never<int>());
-        Stream<int> switchedStream = selectCellSink.SwitchS();
-        using IListener l = switchedStream.Listen(static _ => { });
+        CellSink<Stream<int>> select = Cell.CreateSink(Stream.Never<int>());
+        Stream<int> switched = select.SwitchS();
+        using IListener l = switched.Listen(static _ => { });
         List<Cell<int>> made = [];
 
 #pragma warning disable SF1002 // The cycle is the subject of this test.
@@ -742,7 +742,7 @@ public sealed class FailedTransactionTests
                             .Updates()
                             .Hold(-1));
 
-                    selectCellSink.Send(switchedStream.Map(static x => x + 1));
+                    select.Send(switched.Map(static x => x + 1));
                 }))
             .Throws<DependencyCycleException>();
 #pragma warning restore SF1002 // The cycle is the subject of this test.
@@ -756,9 +756,9 @@ public sealed class FailedTransactionTests
     public async Task ASwitchBWhoseFirstSelectionAFailureInTheLastPhaseDiscardedFollowsItsFirstBehavior()
     {
         BehaviorSink<int> b = Behavior.CreateSink(0);
-        CellSink<Stream<int>> selectCellSink = Cell.CreateSink(Stream.Never<int>());
-        Stream<int> switchedStream = selectCellSink.SwitchS();
-        using IListener l = switchedStream.Listen(static _ => { });
+        CellSink<Stream<int>> select = Cell.CreateSink(Stream.Never<int>());
+        Stream<int> switched = select.SwitchS();
+        using IListener l = switched.Listen(static _ => { });
         List<Cell<int>> made = [];
 
 #pragma warning disable SF1002 // The cycle is the subject of this test.
@@ -773,7 +773,7 @@ public sealed class FailedTransactionTests
                                     .SwitchB())
                             .Hold(-1));
 
-                    selectCellSink.Send(switchedStream.Map(static x => x + 1));
+                    select.Send(switched.Map(static x => x + 1));
                 }))
             .Throws<DependencyCycleException>();
 #pragma warning restore SF1002 // The cycle is the subject of this test.
@@ -796,7 +796,7 @@ public sealed class FailedTransactionTests
         await Assert.That(() =>
                 Transaction.RunVoid(() =>
                 {
-                    Stream<int> switchedStream =
+                    Stream<int> switched =
                         Cell.Constant(
                                 s.Map(x =>
                                 {
@@ -805,8 +805,8 @@ public sealed class FailedTransactionTests
                                 }))
                             .SwitchS();
 
-                    made.Add(switchedStream);
-                    switchedStream.Listen(static _ => { }).Dispose();
+                    made.Add(switched);
+                    switched.Listen(static _ => { }).Dispose();
                     throw new InvalidOperationException("body");
                 }))
             .ThrowsExactly<InvalidOperationException>()
@@ -837,7 +837,7 @@ public sealed class FailedTransactionTests
         await Assert.That(() =>
                 Transaction.RunVoid(() =>
                 {
-                    Stream<int> updatesStream =
+                    Stream<int> updates =
                         Cell.Constant(
                                 c.Map(x =>
                                 {
@@ -847,8 +847,8 @@ public sealed class FailedTransactionTests
                             .SwitchC()
                             .Updates();
 
-                    made.Add(updatesStream);
-                    updatesStream.Listen(static _ => { }).Dispose();
+                    made.Add(updates);
+                    updates.Listen(static _ => { }).Dispose();
                     throw new InvalidOperationException("body");
                 }))
             .ThrowsExactly<InvalidOperationException>()
@@ -973,7 +973,7 @@ public sealed class FailedTransactionTests
     public async Task ASwitchCWhoseFirstSendAFailureInTheDrainDiscardedFollowsItsFirstCell()
     {
         CellSink<int> c = Cell.CreateSink(0);
-        CellSink<Cell<int>> outerCellSink = Cell.CreateSink<Cell<int>>(c);
+        CellSink<Cell<int>> outer = Cell.CreateSink<Cell<int>>(c);
         StreamSink<int> first = Stream.CreateSink<int>();
         StreamSink<int> second = Stream.CreateSink<int>();
 
@@ -987,7 +987,7 @@ public sealed class FailedTransactionTests
                 Transaction.RunVoid(() =>
                 {
                     made.Add(
-                        outerCellSink
+                        outer
                             .Map(static x => x)
                             .Map(static x => x)
                             .Map(static x => x)
@@ -1010,7 +1010,7 @@ public sealed class FailedTransactionTests
     public async Task ASwitchBWhoseFirstSendAFailureInTheDrainDiscardedFollowsItsFirstBehavior()
     {
         BehaviorSink<int> b = Behavior.CreateSink(0);
-        CellSink<Behavior<int>> outerCellSink = Cell.CreateSink<Behavior<int>>(b);
+        CellSink<Behavior<int>> outer = Cell.CreateSink<Behavior<int>>(b);
         StreamSink<int> first = Stream.CreateSink<int>();
         StreamSink<int> second = Stream.CreateSink<int>();
 
@@ -1025,7 +1025,7 @@ public sealed class FailedTransactionTests
                 {
                     made.Add(
                         Operational.Updates(
-                                outerCellSink
+                                outer
                                     .Map(static x => x)
                                     .Map(static x => x)
                                     .Map(static x => x)
@@ -1071,14 +1071,14 @@ public sealed class FailedTransactionTests
     {
         StreamSink<int> first = Stream.CreateSink<int>();
         StreamSink<int> second = Stream.CreateSink<int>();
-        CellSink<Stream<int>> selectCellSink = Cell.CreateSink<Stream<int>>(first);
+        CellSink<Stream<int>> select = Cell.CreateSink<Stream<int>>(first);
         List<Stream<int>> made = [];
 
         await Assert.That(() =>
                 Transaction.RunVoid(() =>
                 {
-                    made.Add(selectCellSink.SwitchS());
-                    selectCellSink.Send(second);
+                    made.Add(select.SwitchS());
+                    select.Send(second);
                     throw new InvalidOperationException("body");
                 }))
             .ThrowsExactly<InvalidOperationException>()
@@ -1330,8 +1330,8 @@ public sealed class FailedTransactionTests
     {
         CellSink<int> first = Cell.CreateSink(1);
         CellSink<Cell<int>> outer = Cell.CreateSink<Cell<int>>(first);
-        Cell<int> switchedCell = outer.SwitchC();
-        using IListener l = switchedCell.Updates().Listen(static _ => { });
+        Cell<int> switched = outer.SwitchC();
+        using IListener l = switched.Updates().Listen(static _ => { });
 
         using IListener thrower = outer
             .Updates()
@@ -1351,7 +1351,7 @@ public sealed class FailedTransactionTests
         }
 
         await Assert.That(thrown?.Message).IsEqualTo("drain");
-        await Assert.That(switchedCell.Sample()).IsEqualTo(1);
+        await Assert.That(switched.Sample()).IsEqualTo(1);
     }
 
     // The first selection runs and throws. That throw fails the transaction, and the switch does not
@@ -1616,9 +1616,9 @@ public sealed class FailedTransactionTests
                 _ = Cell.Loop<int>()
                     .WithoutCaptures(static loop =>
                     {
-                        Cell<int> switchedCell = Cell.Constant(loop.Map(static x => x + 1)).SwitchC();
+                        Cell<int> switched = Cell.Constant(loop.Map(static x => x + 1)).SwitchC();
 
-                        return switchedCell.Updates().Hold(0);
+                        return switched.Updates().Hold(0);
                     });
 
                 throw new InvalidOperationException("body");

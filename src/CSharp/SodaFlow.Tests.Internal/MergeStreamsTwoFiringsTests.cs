@@ -25,8 +25,8 @@ public sealed class MergeStreamsTwoFiringsTests
         CellSink<IReadOnlyList<Stream<string>>> items = Cell.CreateSink<IReadOnlyList<Stream<string>>>([t, s]);
         List<string> merged = [];
         List<string> idiom = [];
-        using IListener mergeListener = items.OrElseStreams(static stream => stream).Listen(merged.Add);
-        using IListener idiomListener = items.Map(static list => list.OrElse()).SwitchS().Listen(idiom.Add);
+        using IListener recordsMerged = items.OrElseStreams(static stream => stream).Listen(merged.Add);
+        using IListener recordsIdiom = items.Map(static list => list.OrElse()).SwitchS().Listen(idiom.Add);
 
         FireTwoTimes(s: s, t: t);
 
@@ -45,10 +45,10 @@ public sealed class MergeStreamsTwoFiringsTests
         List<string> merged = [];
         List<string> idiom = [];
 
-        using IListener mergeListener =
+        using IListener recordsMerged =
             items.MergeStreams(static stream => stream).Listen(values => merged.Add(string.Join(separator: "|", values: values)));
 
-        using IListener idiomListener = items
+        using IListener recordsIdiom = items
             .Map(static list => list
                 .Select(static stream => stream.Map(static IReadOnlyCollection<string> (value) => [value]))
                 .Merge(static IReadOnlyCollection<string> (left, right) => [.. left, .. right]))

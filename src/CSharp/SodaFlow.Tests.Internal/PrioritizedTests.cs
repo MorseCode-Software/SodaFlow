@@ -239,8 +239,8 @@ public sealed class PrioritizedTests
     {
         StreamSink<int> s = Stream.CreateSink<int>();
         CellSink<int> shallow = Cell.CreateSink(1);
-        CellSink<int> deepSink = Cell.CreateSink(100);
-        Cell<int> deep = deepSink;
+        CellSink<int> deepRoot = Cell.CreateSink(100);
+        Cell<int> deep = deepRoot;
 
         for (int i = 0; i < 20; i++)
         {
@@ -266,7 +266,7 @@ public sealed class PrioritizedTests
         Transaction.RunVoid(() =>
         {
             s.Send(8);
-            deepSink.Send(200);
+            deepRoot.Send(200);
         });
 
         await Assert.That(seen).IsEquivalentTo(expected: [7120, 8220], ordering: CollectionOrdering.Matching);

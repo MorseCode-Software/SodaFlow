@@ -149,15 +149,15 @@ public sealed class TimerTests
     {
         ScriptedClock clock = new();
         TimerSystem<int> timers = this.Keep(clock.CreateTimerSystem());
-        Stream<int> alarmStream = Transaction.Run(() => timers.At(Cell.Constant(Maybe.Some(10))));
-        using IListener l = alarmStream.Listen(static _ => { });
+        Stream<int> alarm = Transaction.Run(() => timers.At(Cell.Constant(Maybe.Some(10))));
+        using IListener l = alarm.Listen(static _ => { });
         List<Cell<int>> made = [];
 
         await Assert.That(() =>
                 Transaction.RunVoid(() =>
                 {
                     clock.MoveTo(12);
-                    made.Add(Cell.Constant(alarmStream.Map(static _ => 1)).SwitchS().Hold(-1));
+                    made.Add(Cell.Constant(alarm.Map(static _ => 1)).SwitchS().Hold(-1));
                     throw new InvalidOperationException("body");
                 }))
             .ThrowsExactly<InvalidOperationException>()
@@ -357,7 +357,7 @@ public sealed class TimerTests
         List<int> alarms = [];
         List<int> times = [];
         IListener l = timers.At(deadline).Listen(alarms.Add);
-        IListener timeListener = Operational.Updates(timers.Time).Listen(times.Add);
+        IListener time = Operational.Updates(timers.Time).Listen(times.Add);
         IListener thrower = ThrowAfterAt(deadline: deadline, refused: 15, beforeThrow: clock.FireHeldBackTimer);
 
         await Assert.That(() => deadline.Send(Maybe.Some(15))).ThrowsExactly<InvalidOperationException>();
@@ -369,7 +369,7 @@ public sealed class TimerTests
 
         clock.AdvanceTo(20);
         thrower.Dispose();
-        timeListener.Dispose();
+        time.Dispose();
         l.Dispose();
 
         await Assert.That(alarms).IsEquivalentTo(expected: [20], ordering: CollectionOrdering.Matching);

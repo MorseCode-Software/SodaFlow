@@ -49,9 +49,9 @@ public sealed class OrElseStreamsAndMergeStreamsTests
         CellSink<ImmutableList<Item>> immutable = Cell.CreateSink(ImmutableList.Create(new Item(b), new Item(a)));
         List<string> fromTheList = [];
         List<string> fromTheImmutableList = [];
-        using IListener listListener = list.OrElseStreams(static item => item.Events).Listen(fromTheList.Add);
+        using IListener recordsList = list.OrElseStreams(static item => item.Events).Listen(fromTheList.Add);
 
-        using IListener immutableListener =
+        using IListener recordsImmutable =
             immutable.OrElseStreams(static item => item.Events).Listen(fromTheImmutableList.Add);
 
         Transaction.RunVoid(() =>
@@ -117,10 +117,10 @@ public sealed class OrElseStreamsAndMergeStreamsTests
         List<string> fromTheImmutableList = [];
         List<string> fromTheSet = [];
 
-        using IListener immutableListener =
+        using IListener recordsImmutable =
             immutable.MergeStreams(static item => item.Events).Listen(values => fromTheImmutableList.Add(Joined(values)));
 
-        using IListener setListener =
+        using IListener recordsSet =
             set.MergeStreams(static item => item.Events).Listen(values => fromTheSet.Add(Joined(values)));
 
         Transaction.RunVoid(() =>
@@ -149,9 +149,9 @@ public sealed class OrElseStreamsAndMergeStreamsTests
         CellSink<IReadOnlyList<Item>> items = Cell.CreateSink<IReadOnlyList<Item>>([new Item(a), new Item(b)]);
         List<string> first = [];
         List<string> all = [];
-        using IListener firstListener = items.OrElseStreams(static item => item.Events).Listen(first.Add);
+        using IListener recordsFirst = items.OrElseStreams(static item => item.Events).Listen(first.Add);
 
-        using IListener allListener =
+        using IListener recordsAll =
             items.MergeStreams(static item => item.Events).Listen(values => all.Add(Joined(values)));
 
         Transaction.RunVoid(() =>
@@ -188,9 +188,9 @@ public sealed class OrElseStreamsAndMergeStreamsTests
 
         List<string> first = [];
         List<string> all = [];
-        using IListener firstListener = items.OrElseStreams(static item => item.Events).Listen(first.Add);
+        using IListener recordsFirst = items.OrElseStreams(static item => item.Events).Listen(first.Add);
 
-        using IListener allListener =
+        using IListener recordsAll =
             items.MergeStreams(static item => item.Events).Listen(values => all.Add(Joined(values)));
 
         Transaction.RunVoid(() =>
@@ -284,11 +284,11 @@ public sealed class OrElseStreamsAndMergeStreamsTests
         StreamSink<string> b = Stream.CreateSink<string>();
         Dictionary<string, Stream<string>> streams = new() { ["a"] = a, ["b"] = b };
         CellSink<IReadOnlyList<string>> items = Cell.CreateSink<IReadOnlyList<string>>(["a", "b"]);
-        Stream<string> mergedStream = items.OrElseStreams(key => streams[key]);
-        streams["cycle"] = mergedStream.Filter(static _ => false);
-        List<string> merged = [];
+        Stream<string> merged = items.OrElseStreams(key => streams[key]);
+        streams["cycle"] = merged.Filter(static _ => false);
+        List<string> fromTheMerge = [];
 
-        using (mergedStream.Listen(merged.Add))
+        using (merged.Listen(fromTheMerge.Add))
         {
             a.Send("a1");
         }
@@ -297,12 +297,12 @@ public sealed class OrElseStreamsAndMergeStreamsTests
         a.Send("no listener");
         items.Send(["a", "cycle", "b"]);
 
-        await Assert.That(() => mergedStream.Listen(merged.Add)).Throws<DependencyCycleException>();
+        await Assert.That(() => merged.Listen(fromTheMerge.Add)).Throws<DependencyCycleException>();
         await Assert.That(LinkCount(a)).IsEqualTo(0);
 
         items.Send(["b", "a"]);
 
-        using (mergedStream.Listen(merged.Add))
+        using (merged.Listen(fromTheMerge.Add))
         {
             Transaction.RunVoid(() =>
             {
@@ -313,7 +313,7 @@ public sealed class OrElseStreamsAndMergeStreamsTests
             await Assert.That(LinkCount(a)).IsEqualTo(1);
         }
 
-        await Assert.That(merged).IsEquivalentTo(expected: ["a1", "b2"], ordering: CollectionOrdering.Matching);
+        await Assert.That(fromTheMerge).IsEquivalentTo(expected: ["a1", "b2"], ordering: CollectionOrdering.Matching);
     }
 
     // The merge keeps the previous list until its transaction closes, for an undo. After that, it
@@ -325,9 +325,9 @@ public sealed class OrElseStreamsAndMergeStreamsTests
     {
         StreamSink<string> a = Stream.CreateSink<string>();
         CellSink<IReadOnlyList<Item>> items = Cell.CreateSink<IReadOnlyList<Item>>([new Item(a)]);
-        Stream<string> mergedStream = Merged(items: items, mergeStreams: mergeStreams);
-        List<string> merged = [];
-        using IListener listener = mergedStream.Listen(merged.Add);
+        Stream<string> merged = Merged(items: items, mergeStreams: mergeStreams);
+        List<string> fromTheMerge = [];
+        using IListener listener = merged.Listen(fromTheMerge.Add);
 
         WeakReference left = AddAndRemove(items: items, stays: a);
 
@@ -339,7 +339,7 @@ public sealed class OrElseStreamsAndMergeStreamsTests
 
         a.Send("a");
 
-        await Assert.That(merged).IsEquivalentTo(expected: ["a"], ordering: CollectionOrdering.Matching);
+        await Assert.That(fromTheMerge).IsEquivalentTo(expected: ["a"], ordering: CollectionOrdering.Matching);
     }
 
     // In a method of its own, so that no local of the test keeps the stream that leaves.
@@ -381,19 +381,19 @@ public sealed class OrElseStreamsAndMergeStreamsTests
     {
         StreamSink<string> a = Stream.CreateSink<string>();
         CellSink<IReadOnlyList<Item>> items = Cell.CreateSink<IReadOnlyList<Item>>([new Item(a)]);
-        Stream<string> mergedStream = Merged(items: items, mergeStreams: mergeStreams);
+        Stream<string> merged = Merged(items: items, mergeStreams: mergeStreams);
         StreamSink<string> b = Stream.CreateSink<string>();
         CellSink<IReadOnlyList<Stream<string>>> otherItems = Cell.CreateSink<IReadOnlyList<Stream<string>>>([b]);
-        Stream<string> otherStream = otherItems.OrElseStreams(static stream => stream);
-        List<string> merged = [];
-        using IListener listener = mergedStream.Listen(merged.Add);
-        using IListener otherListener = otherStream.Listen(static _ => { });
+        Stream<string> other = otherItems.OrElseStreams(static stream => stream);
+        List<string> fromTheMerge = [];
+        using IListener listener = merged.Listen(fromTheMerge.Add);
+        using IListener keepOther = other.Listen(static _ => { });
 
         (WeakReference failed, Exception? thrown) = SendWithACycle(
             items: items,
             stays: a,
             otherItems: otherItems,
-            otherStream: otherStream,
+            other: other,
             cycleFirst: cycleFirst);
 
         GC.Collect();
@@ -405,7 +405,7 @@ public sealed class OrElseStreamsAndMergeStreamsTests
 
         a.Send("a");
 
-        await Assert.That(merged).IsEquivalentTo(expected: ["a"], ordering: CollectionOrdering.Matching);
+        await Assert.That(fromTheMerge).IsEquivalentTo(expected: ["a"], ordering: CollectionOrdering.Matching);
     }
 
     // In a method of its own, so that no local of the test keeps the stream of the failed list.
@@ -414,7 +414,7 @@ public sealed class OrElseStreamsAndMergeStreamsTests
         CellSink<IReadOnlyList<Item>> items,
         Stream<string> stays,
         CellSink<IReadOnlyList<Stream<string>>> otherItems,
-        Stream<string> otherStream,
+        Stream<string> other,
         bool cycleFirst)
     {
         StreamSink<string> failed = Stream.CreateSink<string>();
@@ -426,14 +426,14 @@ public sealed class OrElseStreamsAndMergeStreamsTests
             {
                 if (cycleFirst)
                 {
-                    otherItems.Send([otherStream.Map(static value => value + "!")]);
+                    otherItems.Send([other.Map(static value => value + "!")]);
                 }
 
                 items.Send([new Item(stays), new Item(failed)]);
 
                 if (!cycleFirst)
                 {
-                    otherItems.Send([otherStream.Map(static value => value + "!")]);
+                    otherItems.Send([other.Map(static value => value + "!")]);
                 }
             });
 #pragma warning restore SF1002 // The cycle is the subject of this test.
@@ -458,13 +458,13 @@ public sealed class OrElseStreamsAndMergeStreamsTests
         StreamSink<string> c = Stream.CreateSink<string>();
         Dictionary<string, Stream<string>> streams = new() { ["a"] = a, ["b"] = b, ["c"] = c };
         CellSink<IReadOnlyList<string>> items = Cell.CreateSink<IReadOnlyList<string>>(["a", "b"]);
-        Stream<string> mergedStream = merge(arg1: items, arg2: key => streams[key]);
-        Stream<string> idiomStream = idiom(arg1: items, arg2: key => streams[key]);
-        streams["cycle"] = mergedStream.Filter(static _ => false);
-        List<string> merged = [];
+        Stream<string> merged = merge(arg1: items, arg2: key => streams[key]);
+        Stream<string> idiomatic = idiom(arg1: items, arg2: key => streams[key]);
+        streams["cycle"] = merged.Filter(static _ => false);
+        List<string> fromTheMerge = [];
         List<string> fromTheIdiom = [];
-        using IListener mergeListener = mergedStream.Listen(merged.Add);
-        using IListener idiomListener = idiomStream.Listen(fromTheIdiom.Add);
+        using IListener recordsMerged = merged.Listen(fromTheMerge.Add);
+        using IListener recordsIdiom = idiomatic.Listen(fromTheIdiom.Add);
 
         await Assert.That(() => items.Send(["b", "cycle", "c"])).Throws<DependencyCycleException>();
         await Assert.That(items.Sample()).IsEquivalentTo(expected: ["a", "b"], ordering: CollectionOrdering.Matching);
@@ -488,7 +488,7 @@ public sealed class OrElseStreamsAndMergeStreamsTests
             c.Send("c4");
         });
 
-        await Assert.That(merged).IsEquivalentTo(expected: expected, ordering: CollectionOrdering.Matching);
+        await Assert.That(fromTheMerge).IsEquivalentTo(expected: expected, ordering: CollectionOrdering.Matching);
         await Assert.That(fromTheIdiom).IsEquivalentTo(expected: expected, ordering: CollectionOrdering.Matching);
         await Assert.That(LinkCount(a)).IsEqualTo(0);
     }
@@ -506,8 +506,8 @@ public sealed class OrElseStreamsAndMergeStreamsTests
         CellSink<IReadOnlyList<Item>> items = Cell.CreateSink<IReadOnlyList<Item>>([.. sinks.Select(static sink => new Item(sink))]);
         List<string> merged = [];
         List<string> expected = [];
-        using IListener mergeListener = merge(items).Listen(merged.Add);
-        using IListener idiomListener = idiom(items).Listen(expected.Add);
+        using IListener recordsMerged = merge(items).Listen(merged.Add);
+        using IListener recordsIdiom = idiom(items).Listen(expected.Add);
 
         for (int step = 0; step < 400; step++)
         {

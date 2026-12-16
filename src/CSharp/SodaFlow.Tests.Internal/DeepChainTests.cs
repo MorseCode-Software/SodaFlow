@@ -323,10 +323,10 @@ public sealed class DeepChainTests
     [Test]
     public async Task TheNextFiringUnlinksTheNodesAboveAFunctionThatThrowsInALinkAgain()
     {
-        CellSink<int> sourceCellSink = Cell.CreateSink(0);
+        CellSink<int> source = Cell.CreateSink(0);
         StrongBox<bool> fails = new(false);
         List<Cell<int>> chain = [];
-        Cell<int> last = sourceCellSink;
+        Cell<int> last = source;
 
         for (int i = 0; i < 6; i++)
         {
@@ -336,27 +336,27 @@ public sealed class DeepChainTests
             chain.Add(last);
         }
 
-        sourceCellSink.Send(1);
+        source.Send(1);
 
         bool[] unlinkedAfterTheFirstFiring = [.. chain.Select(IsUnlinked)];
-        int linksOfTheSourceAfterTheFirstFiring = sourceCellSink.Updates().Node.GetListenersCopy().Count;
+        int linksOfTheSourceAfterTheFirstFiring = source.Updates().Node.GetListenersCopy().Count;
 
         // A change while the chain is unlinked, thus the link again runs each function.
         fails.Value = true;
-        sourceCellSink.Send(2);
+        source.Send(2);
 
         await Assert.That(() => last.Updates().Listen(static _ => { })).ThrowsExactly<InvalidOperationException>();
 
         bool[] unlinkedAfterTheThrow = [.. chain.Select(IsUnlinked)];
 
         fails.Value = false;
-        sourceCellSink.Send(3);
+        source.Send(3);
 
         await Assert.That(unlinkedAfterTheFirstFiring).IsEquivalentTo([true, true, true, true, true, true]);
         await Assert.That(unlinkedAfterTheThrow).IsEquivalentTo([false, false, false, true, true, true]);
         await Assert.That(chain.Select(IsUnlinked)).IsEquivalentTo([true, true, true, true, true, true]);
 
-        await Assert.That(sourceCellSink.Updates().Node.GetListenersCopy().Count)
+        await Assert.That(source.Updates().Node.GetListenersCopy().Count)
             .IsEqualTo(linksOfTheSourceAfterTheFirstFiring);
 
         return;

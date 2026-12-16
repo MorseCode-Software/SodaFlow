@@ -40,9 +40,9 @@ public sealed class StreamTests
     [Test]
     public async Task ASecondSendInATransactionNamesTheFactoriesThatCombineTheValues()
     {
-        StreamSink<int> streamSink = Stream.CreateSink<int>();
-        CellSink<int> cellSink = Cell.CreateSink(0);
-        BehaviorSink<int> behaviorSink = Behavior.CreateSink(0);
+        StreamSink<int> stream = Stream.CreateSink<int>();
+        CellSink<int> cell = Cell.CreateSink(0);
+        BehaviorSink<int> behavior = Behavior.CreateSink(0);
 
         InvalidOperationException? actual = null;
 
@@ -50,8 +50,8 @@ public sealed class StreamTests
         {
             Transaction.RunVoid(() =>
             {
-                streamSink.Send(1);
-                streamSink.Send(2);
+                stream.Send(1);
+                stream.Send(2);
             });
         }
         catch (InvalidOperationException e)
@@ -61,18 +61,18 @@ public sealed class StreamTests
 
         Transaction.RunVoid(() =>
         {
-            cellSink.Send(1);
-            cellSink.Send(2);
-            behaviorSink.Send(1);
-            behaviorSink.Send(2);
+            cell.Send(1);
+            cell.Send(2);
+            behavior.Send(1);
+            behavior.Send(2);
         });
 
         await Assert.That(actual?.Message)
             .IsEqualTo(
                 "A stream sink takes one send in each transaction. To send to it more than once in a transaction, make it with a function that combines the values: Stream.CreateSink(coalesce) in C#, or StreamSink.createWithCoalesce or sinkWithCoalesceS in F#.");
 
-        await Assert.That(cellSink.Sample()).IsEqualTo(2);
-        await Assert.That(behaviorSink.Sample()).IsEqualTo(2);
+        await Assert.That(cell.Sample()).IsEqualTo(2);
+        await Assert.That(behavior.Sample()).IsEqualTo(2);
     }
 
     [Test]
@@ -952,26 +952,26 @@ public sealed class StreamTests
     [Test]
     public async Task SnapshotForALateListenerReadsTheCellFromBeforeTheTransaction()
     {
-        StreamSink<int> sourceStreamSink = Stream.CreateSink<int>();
-        StreamSink<int> triggerStreamSink = Stream.CreateSink<int>();
-        Cell<int> heldCell = sourceStreamSink.Hold(0);
-        Stream<int> snapshotStream = triggerStreamSink.Snapshot(cell: heldCell, f: static (trigger, held) => trigger * 10 + held);
+        StreamSink<int> source = Stream.CreateSink<int>();
+        StreamSink<int> trigger = Stream.CreateSink<int>();
+        Cell<int> held = source.Hold(0);
+        Stream<int> snapshot = trigger.Snapshot(cell: held, f: static (triggerValue, heldValue) => triggerValue * 10 + heldValue);
         List<int> seen = [];
         List<IListener> late = [];
-        triggerStreamSink.Send(4);
+        trigger.Send(4);
 
-        IListener first = sourceStreamSink.Listen(_ =>
+        IListener first = source.Listen(_ =>
         {
             if (late.Count == 0)
             {
-                late.Add(snapshotStream.Listen(seen.Add));
+                late.Add(snapshot.Listen(seen.Add));
             }
         });
 
         Transaction.RunVoid(() =>
         {
-            sourceStreamSink.Send(3);
-            triggerStreamSink.Send(1);
+            source.Send(3);
+            trigger.Send(1);
         });
 
         first.Dispose();
@@ -1406,9 +1406,9 @@ public sealed class StreamTests
         List<string> calmWords = [];
         List<int> calmNumbers = [];
 
-        using IListener wordListener = words.Calm(comparer: StringComparer.OrdinalIgnoreCase).Listen(calmWords.Add);
+        using IListener word = words.Calm(comparer: StringComparer.OrdinalIgnoreCase).Listen(calmWords.Add);
 
-        using IListener numberListener =
+        using IListener number =
             numbers.Calm(areEqual: static (a, b) => Math.Abs(a - b) < 3).Listen(calmNumbers.Add);
 
         words.Send("a");
@@ -2615,13 +2615,13 @@ public sealed class StreamTests
             Transaction.Run(() =>
             {
                 Cell<int> result = a1.Lift(cell2: a2, f: static (x, y) => x + y);
-                Stream<Unit> incrementStream = result.Values().MapTo(Unit.Value);
+                Stream<Unit> increment = result.Values().MapTo(Unit.Value);
                 StreamSink<Unit> decrementStream = Stream.CreateSink<Unit>();
 
                 Cell<int> calledLocal =
                     Cell.Loop<int>()
                         .WithoutCaptures(calledLoop =>
-                            incrementStream.MapTo(1)
+                            increment.MapTo(1)
                                 .Merge(stream2: decrementStream.MapTo(-1), f: static (x, y) => x + y)
                                 .Snapshot(cell: calledLoop, f: static (u, c) => c + u)
                                 .Hold(0));
@@ -2658,22 +2658,22 @@ public sealed class StreamTests
     [Test]
     public async Task TestStreamLoop()
     {
-        StreamSink<int> streamSink = Stream.CreateSink<int>();
+        StreamSink<int> input = Stream.CreateSink<int>();
 
         Stream<int> s =
             Stream.Loop<int>()
                 .WithoutCaptures(sl =>
                 {
                     Cell<int> c = sl.Map(static v => v + 2).Hold(0);
-                    return streamSink.Snapshot(cell: c, f: static (x, y) => x + y);
+                    return input.Snapshot(cell: c, f: static (x, y) => x + y);
                 });
 
         List<int> @out = [];
         IListener l = s.Listen(@out.Add);
-        streamSink.Send(3);
-        streamSink.Send(4);
-        streamSink.Send(7);
-        streamSink.Send(8);
+        input.Send(3);
+        input.Send(4);
+        input.Send(7);
+        input.Send(8);
         l.Dispose();
 
         await Assert.That(@out).IsEquivalentTo(expected: [3, 9, 18, 28], ordering: CollectionOrdering.Matching);
@@ -2682,16 +2682,16 @@ public sealed class StreamTests
     [Test]
     public async Task TestStreamLoopDefer()
     {
-        StreamSink<int> streamSink = Stream.CreateSink<int>();
+        StreamSink<int> input = Stream.CreateSink<int>();
 
         Stream<int> stream =
             Stream.Loop<int>()
                 .WithoutCaptures(streamLoop =>
-                    Operational.Defer(streamSink.OrElse(streamLoop).Filter(static v => v < 5).Map(static v => v + 1)));
+                    Operational.Defer(input.OrElse(streamLoop).Filter(static v => v < 5).Map(static v => v + 1)));
 
         List<int> @out = [];
         IListener l = stream.Listen(@out.Add);
-        streamSink.Send(2);
+        input.Send(2);
         l.Dispose();
 
         await Assert.That(@out).IsEquivalentTo(expected: [3, 4, 5], ordering: CollectionOrdering.Matching);
@@ -2725,11 +2725,11 @@ public sealed class StreamTests
                 .Because($"chain of depth {depth}");
         }
 
-        StreamSink<int> shallowSink = Stream.CreateSink<int>();
+        StreamSink<int> shallow = Stream.CreateSink<int>();
         List<int> shallowOut = [];
-        IListener shallowListener = shallowSink.Map(static v => v + 1).Listen(shallowOut.Add);
-        shallowSink.Send(1);
-        shallowListener.Dispose();
+        IListener recordsShallow = shallow.Map(static v => v + 1).Listen(shallowOut.Add);
+        shallow.Send(1);
+        recordsShallow.Dispose();
 
         await Assert.That(shallowOut).IsEquivalentTo(expected: [2], ordering: CollectionOrdering.Matching);
     }

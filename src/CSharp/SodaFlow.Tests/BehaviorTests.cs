@@ -205,19 +205,19 @@ public sealed class BehaviorTests
 
     private sealed class TestObject
     {
-        private readonly StreamSink<int> changeNumber1StreamSink;
-        private readonly StreamSink<int> changeNumber2StreamSink;
-        private readonly StreamSink<Unit> removeStreamSink;
+        private readonly StreamSink<int> changeNumber1;
+        private readonly StreamSink<int> changeNumber2;
+        private readonly StreamSink<Unit> remove;
 
         public TestObject(int n1, int n2)
         {
-            this.removeStreamSink = Stream.CreateSink<Unit>();
-            this.RemoveStream = this.removeStreamSink;
+            this.remove = Stream.CreateSink<Unit>();
+            this.RemoveStream = this.remove;
 
-            this.changeNumber1StreamSink = Stream.CreateSink<int>();
-            this.Number1Cell = this.changeNumber1StreamSink.Hold(n1);
-            this.changeNumber2StreamSink = Stream.CreateSink<int>();
-            this.Number2Cell = this.changeNumber2StreamSink.Hold(n2);
+            this.changeNumber1 = Stream.CreateSink<int>();
+            this.Number1Cell = this.changeNumber1.Hold(n1);
+            this.changeNumber2 = Stream.CreateSink<int>();
+            this.Number2Cell = this.changeNumber2.Hold(n2);
 
             this.BothNumbersCell =
                 this.Number1Cell.Lift(
@@ -232,42 +232,42 @@ public sealed class BehaviorTests
         public Cell<int> Number2Cell { get; }
         public Cell<(int Number1, int Number2)> BothNumbersCell { get; }
 
-        public void Remove() => this.removeStreamSink.Send(Unit.Value);
+        public void Remove() => this.remove.Send(Unit.Value);
 
-        public void ChangeNumber1(int n) => this.changeNumber1StreamSink.Send(n);
+        public void ChangeNumber1(int n) => this.changeNumber1.Send(n);
 
-        public void ChangeNumber2(int n) => this.changeNumber2StreamSink.Send(n);
+        public void ChangeNumber2(int n) => this.changeNumber2.Send(n);
     }
 
     [Test]
     public async Task TestCellLoopComplex()
     {
         StreamSink<int> s = Stream.CreateSink<int>();
-        StreamSink<(int Number1, int Number2)> addItemStreamSink = Stream.CreateSink<(int Number1, int Number2)>();
+        StreamSink<(int Number1, int Number2)> addItem = Stream.CreateSink<(int Number1, int Number2)>();
 
         StreamSink<IReadOnlyList<TestObject>>
-            removeItemsStreamSink = Stream.CreateSink<IReadOnlyList<TestObject>>();
+            removeItems = Stream.CreateSink<IReadOnlyList<TestObject>>();
 
-        Cell<IReadOnlyList<TestObject>> listCell =
+        Cell<IReadOnlyList<TestObject>> objects =
             Cell.Loop<IReadOnlyList<TestObject>>()
-                .WithoutCaptures(listCellLoop =>
-                    addItemStreamSink.OrElse(s.Map(static v => (Number1: v, Number2: v)))
+                .WithoutCaptures(objectsLoop =>
+                    addItem.OrElse(s.Map(static v => (Number1: v, Number2: v)))
                         .Map(static o =>
                             (Func<IReadOnlyList<TestObject>, IReadOnlyList<TestObject>>)(c =>
                             [
                                 .. c, new TestObject(n1: o.Number1, n2: o.Number2)
                             ]))
                         .Merge(
-                            stream2: removeItemsStreamSink.Map(static o =>
+                            stream2: removeItems.Map(static o =>
                                 (Func<IReadOnlyList<TestObject>, IReadOnlyList<TestObject>>)(c => [.. c.Except(o)])),
                             f: static (f, g) => c => g(f(c)))
-                        .Snapshot(cell: listCellLoop, f: static (f, c) => f(c))
+                        .Snapshot(cell: objectsLoop, f: static (f, c) => f(c))
                         .Hold([]));
 
         IListener l2 =
             Transaction.Run(() =>
             {
-                return listCell.Values()
+                return objects.Values()
                     .Listen(c =>
                         Transaction.Post(() =>
                         {
@@ -278,7 +278,7 @@ public sealed class BehaviorTests
 
                                 if (n1 == 9 && n2 == 9)
                                 {
-                                    addItemStreamSink.Send((Number1: 0, Number2: 0));
+                                    addItem.Send((Number1: 0, Number2: 0));
                                 }
                             }
                         }));
@@ -286,15 +286,15 @@ public sealed class BehaviorTests
 
         IListener l3 =
             Transaction.Run(() =>
-                listCell
+                objects
                     .Map(static c =>
                         c.Select(static o => o.RemoveStream.MapTo(new[] { o })).Merge(static (x, y) => [.. x, .. y]))
                     .SwitchS()
-                    .Listen(o => Transaction.Post(() => removeItemsStreamSink.Send(o))));
+                    .Listen(o => Transaction.Post(() => removeItems.Send(o))));
 
         IListener l4 =
             Transaction.Run(() =>
-                listCell
+                objects
                     .Map(static c =>
                         // ReSharper disable UseIndexFromEndExpression - net472 has no System.Index.
                         c.Count > 0
@@ -305,13 +305,13 @@ public sealed class BehaviorTests
                     // ReSharper restore UseIndexFromEndExpression
                     .SwitchS()
                     .Filter(static v => v)
-                    .Listen(_ => Transaction.Post(() => addItemStreamSink.Send((Number1: 0, Number2: 0)))));
+                    .Listen(_ => Transaction.Post(() => addItem.Send((Number1: 0, Number2: 0)))));
 
         List<IReadOnlyList<(int Number1, int Number2)>>
             @out = [];
 
         IListener l =
-            listCell.Map(static c =>
+            objects.Map(static c =>
                     c.Select(static o =>
                             o.Number1Cell.Lift(
                                 cell2: o.Number2Cell,
@@ -320,23 +320,23 @@ public sealed class BehaviorTests
                 .SwitchC()
                 .Listen(@out.Add);
 
-        addItemStreamSink.Send((Number1: 5, Number2: 2));
-        addItemStreamSink.Send((Number1: 9, Number2: 2));
-        listCell.Sample()[0].Remove();
-        addItemStreamSink.Send((Number1: 2, Number2: 9));
-        listCell.Sample()[1].ChangeNumber1(9);
-        addItemStreamSink.Send((Number1: 9, Number2: 9));
+        addItem.Send((Number1: 5, Number2: 2));
+        addItem.Send((Number1: 9, Number2: 2));
+        objects.Sample()[0].Remove();
+        addItem.Send((Number1: 2, Number2: 9));
+        objects.Sample()[1].ChangeNumber1(9);
+        addItem.Send((Number1: 9, Number2: 9));
         s.Send(5);
         s.Send(9);
 
         Transaction.RunVoid(() =>
         {
-            addItemStreamSink.Send((Number1: 5, Number2: 5));
+            addItem.Send((Number1: 5, Number2: 5));
             s.Send(5);
         });
 
-        listCell.Sample()[8].ChangeNumber2(9);
-        listCell.Sample()[8].ChangeNumber1(9);
+        objects.Sample()[8].ChangeNumber2(9);
+        objects.Sample()[8].ChangeNumber1(9);
         l.Dispose();
         l2.Dispose();
         l3.Dispose();
@@ -565,7 +565,7 @@ public sealed class BehaviorTests
     [Test]
     public async Task TestCellLoopSwitchS()
     {
-        StreamSink<TestObject> addStreamSink = Stream.CreateSink<TestObject>();
+        StreamSink<TestObject> add = Stream.CreateSink<TestObject>();
 
         Cell<IReadOnlyList<TestObject>> cell =
             Cell.Loop<IReadOnlyList<TestObject>>()
@@ -578,7 +578,7 @@ public sealed class BehaviorTests
                         .Map(static o =>
                             (Func<IReadOnlyList<TestObject>, IReadOnlyList<TestObject>>)(c => [.. c.Except(o)]))
                         .Merge(
-                            stream2: addStreamSink.Map(static o =>
+                            stream2: add.Map(static o =>
                                 (Func<IReadOnlyList<TestObject>, IReadOnlyList<TestObject>>)(c => [.. c, o])),
                             f: static (f, g) => c => g(f(c)))
                         .Snapshot(cell: cellLoop, f: static (f, c) => f(c))
@@ -587,22 +587,22 @@ public sealed class BehaviorTests
         List<int> @out = [];
         IListener l = cell.Listen(c => @out.Add(c.Count));
         TestObject t1 = new(n1: 1, n2: 1);
-        addStreamSink.Send(t1);
+        add.Send(t1);
         TestObject t2 = new(n1: 2, n2: 2);
-        addStreamSink.Send(t2);
+        add.Send(t2);
         TestObject t3 = new(n1: 3, n2: 3);
-        addStreamSink.Send(t3);
+        add.Send(t3);
         t2.Remove();
         TestObject t4 = new(n1: 4, n2: 4);
 
         Transaction.RunVoid(() =>
         {
-            addStreamSink.Send(t4);
+            add.Send(t4);
             t3.Remove();
         });
 
         TestObject t5 = new(n1: 5, n2: 5);
-        addStreamSink.Send(t5);
+        add.Send(t5);
         l.Dispose();
 
         await Assert.That(@out).IsEquivalentTo(expected: [0, 1, 2, 3, 2, 2, 3], ordering: CollectionOrdering.Matching);
@@ -1015,7 +1015,7 @@ public sealed class BehaviorTests
 
         List<int> fromTheInner = [];
 
-        using IListener innerListener =
+        using IListener recordsInner =
             Transaction.Run(() =>
             {
                 IListener l = Cell.Constant<Cell<int>>(inner).SwitchC().Updates().Listen(fromTheInner.Add);
@@ -1028,7 +1028,7 @@ public sealed class BehaviorTests
 
         List<int> fromTheOuter = [];
 
-        using IListener outerListener =
+        using IListener recordsOuter =
             Transaction.Run(() =>
             {
                 IListener l = outer.SwitchC().Updates().Listen(fromTheOuter.Add);
@@ -1353,9 +1353,9 @@ public sealed class BehaviorTests
         // Each cell at the same time.
         Transaction.RunVoid(() =>
         {
-            foreach (CellSink<int> cellSink in cellSinks)
+            foreach (CellSink<int> sink in cellSinks)
             {
-                cellSink.Send(1);
+                sink.Send(1);
             }
         });
 

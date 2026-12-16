@@ -269,14 +269,14 @@ public sealed class LoopTests
 
             try
             {
-                CellStreamSink<IReadOnlyList<TestObject>> streamSink =
+                CellStreamSink<IReadOnlyList<TestObject>> sink =
                     Cell.CreateStreamSink<IReadOnlyList<TestObject>>();
 
 #pragma warning disable SF1002 // The cycle is the subject of this test.
                 Cell<IReadOnlyList<TestObject>> cell =
                     Cell.Loop<IReadOnlyList<TestObject>>()
                         .WithoutCaptures(cellLoop =>
-                            streamSink
+                            sink
                                 .Map(static v => (Func<IReadOnlyList<TestObject>, IReadOnlyList<TestObject>>)(_ => v))
                                 .Merge(
                                     stream2: cellLoop
@@ -296,7 +296,7 @@ public sealed class LoopTests
 
                 cell.Sample()[2].Input1.Send(1);
                 cell.Sample()[1].Input1.Send(-20);
-                streamSink.Send([]);
+                sink.Send([]);
             }
             catch (AggregateException e)
             {
@@ -318,13 +318,13 @@ public sealed class LoopTests
         [Test]
         public async Task TestSwitchSValuesLoop()
         {
-            CellStreamSink<IReadOnlyList<TestObject>> streamSink =
+            CellStreamSink<IReadOnlyList<TestObject>> sink =
                 Cell.CreateStreamSink<IReadOnlyList<TestObject>>();
 
             Cell<IReadOnlyList<TestObject>> cell =
                 Cell.Loop<IReadOnlyList<TestObject>>()
                     .WithoutCaptures(cellLoop =>
-                        streamSink.Map(static v => (Func<IReadOnlyList<TestObject>, IReadOnlyList<TestObject>>)(_ => v))
+                        sink.Map(static v => (Func<IReadOnlyList<TestObject>, IReadOnlyList<TestObject>>)(_ => v))
                             .Merge(
                                 stream2: cellLoop
                                     .Map(static oo =>
@@ -347,7 +347,7 @@ public sealed class LoopTests
             objectCounts.Add(-1);
             cell.Sample()[1].Input1.Send(-20);
             objectCounts.Add(-1);
-            streamSink.Send([]);
+            sink.Send([]);
             objectCounts.Add(-1);
 
             // Ideal result, likely not achievable.
@@ -369,13 +369,13 @@ public sealed class LoopTests
         [Test]
         public async Task TestSwitchCDeferredLoop()
         {
-            CellStreamSink<IReadOnlyList<TestObject>> streamSink =
+            CellStreamSink<IReadOnlyList<TestObject>> sink =
                 Cell.CreateStreamSink<IReadOnlyList<TestObject>>();
 
             Cell<IReadOnlyList<TestObject>> cell =
                 Cell.Loop<IReadOnlyList<TestObject>>()
                     .WithoutCaptures(cellLoop =>
-                        streamSink
+                        sink
                             .OrElse(
                                 Operational
                                     .Defer(
@@ -397,7 +397,7 @@ public sealed class LoopTests
             objectCounts.Add(-1);
             cell.Sample()[1].Input1.Send(-20);
             objectCounts.Add(-1);
-            streamSink.Send([]);
+            sink.Send([]);
             objectCounts.Add(-1);
 
             // Ideal result, likely not achievable.
@@ -419,13 +419,13 @@ public sealed class LoopTests
         [Test]
         public async Task TestSwitchCDeferredLoopWithBetterApi()
         {
-            CellStreamSink<IReadOnlyList<TestObject>> streamSink =
+            CellStreamSink<IReadOnlyList<TestObject>> sink =
                 Cell.CreateStreamSink<IReadOnlyList<TestObject>>();
 
             Cell<IReadOnlyList<TestObject>> cell =
                 Cell.Loop<IReadOnlyList<TestObject>>()
                     .WithoutCaptures(cellLoop =>
-                        streamSink
+                        sink
                             .OrElse(
                                 cellLoop.Map(static oo => oo.Select(static o => o.Output).Lift(static vv => vv.Sum()))
                                     .SwitchCWithDeferredValues()
@@ -443,7 +443,7 @@ public sealed class LoopTests
             objectCounts.Add(-1);
             cell.Sample()[1].Input1.Send(-20);
             objectCounts.Add(-1);
-            streamSink.Send([]);
+            sink.Send([]);
             objectCounts.Add(-1);
 
             // Ideal result, likely not achievable.
@@ -459,12 +459,12 @@ public sealed class LoopTests
             public TestObject()
             {
                 this.Input1 = Cell.CreateStreamSink<int>();
-                Cell<int> input1Cell = this.Input1.Hold(3);
+                Cell<int> input1 = this.Input1.Hold(3);
 
                 this.Input2 = Cell.CreateStreamSink<int>();
-                Cell<int> input2Cell = this.Input2.Hold(2);
+                Cell<int> input2 = this.Input2.Hold(2);
 
-                this.Output = input1Cell.Lift(cell2: input2Cell, f: static (i1, i2) => i1 + i2);
+                this.Output = input1.Lift(cell2: input2, f: static (i1, i2) => i1 + i2);
             }
 
             public StreamSink<int> Input1 { get; }

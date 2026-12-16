@@ -18,13 +18,13 @@ public sealed class IssueTests
         try
         {
             CellSink<int> threshold = Cell.CreateSink(10);
-            StreamSink<int> addPoolSink = Stream.CreateSink<int>();
+            StreamSink<int> addPool = Stream.CreateSink<int>();
 
             _ = Stream.Loop<int>()
                 .WithCaptures(submitPooledAmount =>
                 {
                     // The ways to change the pool.
-                    Stream<Func<int, int>> poolAddByInput = addPoolSink.Map(static i => (Func<int, int>)(x => x + i));
+                    Stream<Func<int, int>> poolAddByInput = addPool.Map(static i => (Func<int, int>)(x => x + i));
 
                     Stream<Func<int, int>>
                         poolRemoveByUsage = submitPooledAmount.Map(static i => (Func<int, int>)(x => x - i));
@@ -77,14 +77,14 @@ public sealed class IssueTests
     public async Task Issue151_PoolDoubleSubtraction_Fixed()
     {
         CellSink<int> threshold = Cell.CreateSink(10);
-        StreamSink<int> addPoolSink = Stream.CreateSink<int>();
+        StreamSink<int> addPool = Stream.CreateSink<int>();
 
         (Stream<int> input, Cell<int> pool) =
             Stream.Loop<int>()
                 .WithCaptures(submitPooledAmount =>
                 {
                     // The ways to change the pool.
-                    Stream<Func<int, int>> poolAddByInput = addPoolSink.Map(static i => (Func<int, int>)(x => x + i));
+                    Stream<Func<int, int>> poolAddByInput = addPool.Map(static i => (Func<int, int>)(x => x + i));
 
                     Stream<Func<int, int>> poolRemoveByUsage =
                         Operational.Defer(submitPooledAmount.Map(static i => (Func<int, int>)(x => x - i)));
@@ -128,7 +128,7 @@ public sealed class IssueTests
         {
             // The quantity to add, which the code can use immediately with the threshold.
             // Pool must stay at zero after the transaction completes.
-            addPoolSink.Send(10);
+            addPool.Send(10);
         }
 
         await Assert.That(submissions.Count).IsEqualTo(1);

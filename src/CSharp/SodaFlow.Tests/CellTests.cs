@@ -16,12 +16,12 @@ public sealed class CellTests
     public async Task AsStreamSinkIsThatSinkAndASendThroughItReachesTheHold()
     {
         CellStreamSink<int> sink = Cell.CreateStreamSink<int>();
-        StreamSink<int> asStreamSink = sink.AsStreamSink();
+        StreamSink<int> converted = sink.AsStreamSink();
         Cell<int> held = sink.Hold(0);
 
-        asStreamSink.Send(4);
+        converted.Send(4);
 
-        await Assert.That(asStreamSink).IsSameReferenceAs(sink);
+        await Assert.That(converted).IsSameReferenceAs(sink);
         await Assert.That(held.Sample()).IsEqualTo(4);
     }
 
@@ -65,12 +65,12 @@ public sealed class CellTests
     public async Task TestLiftSimultaneousUpdates()
     {
         List<int> @out = [];
-        CellSink<int> cellSink = Cell.CreateSink(1);
-        Cell<int> cell = cellSink.Map(static v => 2 * v);
-        IListener l = cellSink.Lift(cell2: cell, f: static (x, y) => x + y).Updates().Listen(@out.Add);
+        CellSink<int> input = Cell.CreateSink(1);
+        Cell<int> cell = input.Map(static v => 2 * v);
+        IListener l = input.Lift(cell2: cell, f: static (x, y) => x + y).Updates().Listen(@out.Add);
 
-        cellSink.Send(2);
-        cellSink.Send(7);
+        input.Send(2);
+        input.Send(7);
 
         l.Dispose();
 
@@ -348,7 +348,7 @@ public sealed class CellTests
     [Test]
     public async Task TestLoopAndSwitchC()
     {
-        (Cell<int> resultCell, (Cell<Inner> innerCell, StreamSink<Inner> innerStreamSink)) =
+        (Cell<int> result, (Cell<Inner> inner, StreamSink<Inner> newInner)) =
             Cell.Loop<int>()
                 .WithCaptures(static l =>
                 {
@@ -360,11 +360,11 @@ public sealed class CellTests
 
         List<int> @out = [];
 
-        using (resultCell.Listen(@out.Add))
+        using (result.Listen(@out.Add))
         {
-            innerCell.Sample().S.Send(5);
-            innerStreamSink.Send(new Inner(resultCell.SampleLazy().Map(static v => v - 1)));
-            innerCell.Sample().S.Send(7);
+            inner.Sample().S.Send(5);
+            newInner.Send(new Inner(result.SampleLazy().Map(static v => v - 1)));
+            inner.Sample().S.Send(7);
         }
 
         await Assert.That(@out).IsEquivalentTo(expected: [3, 5, 4, 7], ordering: CollectionOrdering.Matching);

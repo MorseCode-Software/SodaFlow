@@ -25,8 +25,8 @@ public sealed class VersionCacheTests
     public async Task AReadOfLayersThatShareTheirInputVisitsEachLayerOneTime()
     {
         StrongBox<int> calls = new(0);
-        CellSink<long> sourceCellSink = Cell.CreateSink(1L);
-        Cell<long> x = sourceCellSink;
+        CellSink<long> source = Cell.CreateSink(1L);
+        Cell<long> x = source;
 
         for (int i = 0; i < 32; i++)
         {
@@ -43,8 +43,8 @@ public sealed class VersionCacheTests
         Cell<long> last = x;
 
         // The first send unlinks each layer, because nothing listens.
-        sourceCellSink.Send(2);
-        sourceCellSink.Send(3);
+        source.Send(2);
+        source.Send(3);
         calls.Value = 0;
 
         (long first, TimeSpan firstTime) = Read(last);
@@ -63,9 +63,9 @@ public sealed class VersionCacheTests
     [Test]
     public async Task AReadOfLayersThatShareTwoInputsVisitsEachLayerOneTime()
     {
-        CellSink<long> sourceCellSink = Cell.CreateSink(1L);
-        Cell<long> previous = sourceCellSink;
-        Cell<long> x = sourceCellSink.Map(static v => v);
+        CellSink<long> source = Cell.CreateSink(1L);
+        Cell<long> previous = source;
+        Cell<long> x = source.Map(static v => v);
 
         for (int i = 0; i < 46; i++)
         {
@@ -76,8 +76,8 @@ public sealed class VersionCacheTests
 
         Cell<long> last = x;
 
-        sourceCellSink.Send(2);
-        sourceCellSink.Send(3);
+        source.Send(2);
+        source.Send(3);
 
         (long first, TimeSpan firstTime) = Read(last);
         (long second, TimeSpan secondTime) = Read(last);
@@ -91,13 +91,13 @@ public sealed class VersionCacheTests
     [Test]
     public async Task AReadAfterASendGetsTheNewValue()
     {
-        CellSink<int> sourceCellSink = Cell.CreateSink(1);
-        Cell<int> doubled = sourceCellSink.Map(static v => v * 2);
-        Cell<int> sum = doubled.Lift(cell2: sourceCellSink, f: static (a, b) => a + b);
+        CellSink<int> source = Cell.CreateSink(1);
+        Cell<int> doubled = source.Map(static v => v * 2);
+        Cell<int> sum = doubled.Lift(cell2: source, f: static (a, b) => a + b);
 
-        sourceCellSink.Send(2);
+        source.Send(2);
         int before = sum.Sample();
-        sourceCellSink.Send(5);
+        source.Send(5);
         int after = sum.Sample();
 
         await Assert.That(before).IsEqualTo(6);
@@ -109,18 +109,18 @@ public sealed class VersionCacheTests
     [Test]
     public async Task AReadOfASwitchGetsEachChangeOfItsSelection()
     {
-        CellSink<int> aCellSink = Cell.CreateSink(1);
-        CellSink<int> bCellSink = Cell.CreateSink(10);
-        CellSink<Cell<int>> selectedCellSink = Cell.CreateSink<Cell<int>>(aCellSink);
-        Cell<int> doubled = selectedCellSink.SwitchC().Map(static v => v * 2);
+        CellSink<int> a = Cell.CreateSink(1);
+        CellSink<int> b = Cell.CreateSink(10);
+        CellSink<Cell<int>> selected = Cell.CreateSink<Cell<int>>(a);
+        Cell<int> doubled = selected.SwitchC().Map(static v => v * 2);
 
-        aCellSink.Send(2);
+        a.Send(2);
         int first = doubled.Sample();
-        aCellSink.Send(3);
+        a.Send(3);
         int afterASendToTheSelection = doubled.Sample();
-        selectedCellSink.Send(bCellSink);
+        selected.Send(b);
         int afterANewSelection = doubled.Sample();
-        bCellSink.Send(20);
+        b.Send(20);
         int afterASendToTheNewSelection = doubled.Sample();
 
         await Assert.That(first).IsEqualTo(4);
@@ -133,14 +133,14 @@ public sealed class VersionCacheTests
     [Test]
     public async Task AReadOfAMapOfALoopedCellGetsTheValueOfItsDefinition()
     {
-        CellSink<int> sourceCellSink = Cell.CreateSink(1);
+        CellSink<int> source = Cell.CreateSink(1);
 
         (_, Cell<int> doubled) =
-            Cell.Loop<int>().WithCaptures(loop => (Cell: sourceCellSink, Captures: loop.Map(static v => v * 2)));
+            Cell.Loop<int>().WithCaptures(loop => (Cell: source, Captures: loop.Map(static v => v * 2)));
 
-        sourceCellSink.Send(2);
+        source.Send(2);
         int first = doubled.Sample();
-        sourceCellSink.Send(3);
+        source.Send(3);
         int second = doubled.Sample();
 
         await Assert.That(first).IsEqualTo(4);
@@ -152,15 +152,15 @@ public sealed class VersionCacheTests
     [Test]
     public async Task AReadOfAMapOfALazyHoldGetsEachValue()
     {
-        CellSink<int> sourceCellSink = Cell.CreateSink(1);
-        StreamSink<int> sendsStreamSink = Stream.CreateSink<int>();
+        CellSink<int> source = Cell.CreateSink(1);
+        StreamSink<int> sends = Stream.CreateSink<int>();
 
         Cell<int> doubled =
-            Transaction.Run(() => sendsStreamSink.HoldLazy(sourceCellSink.SampleLazy()).Map(static v => v * 2));
+            Transaction.Run(() => sends.HoldLazy(source.SampleLazy()).Map(static v => v * 2));
 
-        sendsStreamSink.Send(5);
+        sends.Send(5);
         int first = doubled.Sample();
-        sendsStreamSink.Send(7);
+        sends.Send(7);
         int second = doubled.Sample();
 
         await Assert.That(first).IsEqualTo(10);
@@ -172,16 +172,16 @@ public sealed class VersionCacheTests
     [Test]
     public async Task AReadAfterATransactionThatFailedGetsTheCommittedValue()
     {
-        CellSink<int> sourceCellSink = Cell.CreateSink(1);
-        Cell<int> doubled = sourceCellSink.Map(static v => v * 2);
+        CellSink<int> source = Cell.CreateSink(1);
+        Cell<int> doubled = source.Map(static v => v * 2);
 
-        sourceCellSink.Send(2);
+        source.Send(2);
         int before = doubled.Sample();
 
         await Assert.That(() =>
                 Transaction.RunVoid(() =>
                 {
-                    sourceCellSink.Send(9);
+                    source.Send(9);
                     _ = doubled.Sample();
 
                     throw new InvalidOperationException("fail");
