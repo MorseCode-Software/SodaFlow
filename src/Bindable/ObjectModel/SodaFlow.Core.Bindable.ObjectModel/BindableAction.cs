@@ -30,7 +30,7 @@ internal static partial class BindableCoreExtensionMethods
 
         private const int Executable = 2;
 
-        private readonly StreamSink<T> firingsStreamSink;
+        private readonly StreamSink<T> firings;
 
         /// <summary>
         ///     The sample from the constructor. See
@@ -75,25 +75,25 @@ internal static partial class BindableCoreExtensionMethods
             Cell<bool>? isEnabledCell,
             IBindingScheduler scheduler)
         {
-            this.firingsStreamSink =
+            this.firings =
                 firingsStreamSink
                 ?? throw new ArgumentNullException(nameof(firingsStreamSink));
 
             this.scheduler = scheduler ?? throw new ArgumentNullException(nameof(scheduler));
 
-            Cell<bool> resolvedIsEnabledCell = isEnabledCell ?? CellInternal.ConstantImpl(true);
+            Cell<bool> resolvedIsEnabled = isEnabledCell ?? CellInternal.ConstantImpl(true);
             this.refresh = this.Refresh;
 
             (this.initialCanExecute, this.listener) =
-                SampleAtCloseAndListenToUpdates(cell: resolvedIsEnabledCell, handler: this.OnIsEnabledChanged);
+                SampleAtCloseAndListenToUpdates(cell: resolvedIsEnabled, handler: this.OnIsEnabledChanged);
 
-            this.IsEnabledCell = resolvedIsEnabledCell;
+            this.IsEnabledCell = resolvedIsEnabled;
         }
 
         public event EventHandler? CanExecuteChanged;
 
         /// <inheritdoc />
-        public Stream<T> FiringsStream => this.firingsStreamSink;
+        public Stream<T> FiringsStream => this.firings;
 
         /// <inheritdoc />
         public Cell<bool> IsEnabledCell { get; }
@@ -132,7 +132,7 @@ internal static partial class BindableCoreExtensionMethods
                 return;
             }
 
-            this.SendValue(streamSink: this.firingsStreamSink, value: parameter);
+            this.SendValue(firings: this.firings, value: parameter);
         }
 
         public void Dispose()
@@ -206,8 +206,8 @@ internal static partial class BindableCoreExtensionMethods
         ///     Sends the parameter into the stream. <see cref="ValidateParameter" />
         ///     accepted it before this point, thus the conversion here cannot fail.
         /// </summary>
-        protected virtual void SendValue(StreamSink<T> streamSink, object? value) =>
-            streamSink.SendImpl(
+        protected virtual void SendValue(StreamSink<T> firings, object? value) =>
+            firings.SendImpl(
                 value switch
                 {
                     T typedValue => typedValue,

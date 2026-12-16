@@ -61,13 +61,13 @@ internal static partial class BindableCoreExtensionMethods
     ///     <c>CommandParameter</c>.
     /// </summary>
     internal static IBindableAction<T> ToBindableActionImpl<T>(
-        this StreamSink<T> firingsStreamSink,
+        this StreamSink<T> firings,
         IBindingScheduler scheduler,
-        Cell<bool>? isEnabledCell = null)
+        Cell<bool>? isEnabled = null)
         where T : notnull =>
         new BindableAction<T>(
-            firingsStreamSink: firingsStreamSink,
-            isEnabledCell: isEnabledCell,
+            firingsStreamSink: firings,
+            isEnabledCell: isEnabled,
             scheduler: scheduler);
 
     /// <summary>

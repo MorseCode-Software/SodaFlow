@@ -200,8 +200,8 @@ public sealed class BindableFactory : IBindableFactory
         ThrowHelper.ThrowIfNull(argument: firingsStreamSink, paramName: nameof(firingsStreamSink));
 
         return new BindableActions.BindableAction(
-            firingsStreamSink: firingsStreamSink,
-            isEnabledCell: null,
+            firings: firingsStreamSink,
+            isEnabled: null,
             scheduler: this.bindingScheduler);
     }
 
@@ -216,8 +216,8 @@ public sealed class BindableFactory : IBindableFactory
         ThrowHelper.ThrowIfNull(argument: isEnabledCell, paramName: nameof(isEnabledCell));
 
         return new BindableActions.BindableAction(
-            firingsStreamSink: firingsStreamSink,
-            isEnabledCell: isEnabledCell,
+            firings: firingsStreamSink,
+            isEnabled: isEnabledCell,
             scheduler: this.bindingScheduler);
     }
 
@@ -231,8 +231,8 @@ public sealed class BindableFactory : IBindableFactory
         ThrowHelper.ThrowIfNull(argument: firingsStreamSink, paramName: nameof(firingsStreamSink));
 
         return new BindableActions.BindableMaybeAction<T>(
-            firingsStreamSink: firingsStreamSink,
-            isEnabledCell: null,
+            firings: firingsStreamSink,
+            isEnabled: null,
             scheduler: this.bindingScheduler);
     }
 
@@ -250,8 +250,8 @@ public sealed class BindableFactory : IBindableFactory
         ThrowHelper.ThrowIfNull(argument: isEnabledCell, paramName: nameof(isEnabledCell));
 
         return new BindableActions.BindableMaybeAction<T>(
-            firingsStreamSink: firingsStreamSink,
-            isEnabledCell: isEnabledCell,
+            firings: firingsStreamSink,
+            isEnabled: isEnabledCell,
             scheduler: this.bindingScheduler);
     }
 
@@ -272,8 +272,8 @@ public sealed class BindableFactory : IBindableFactory
             // The command with no parameter is an IBindableAction<Unit>, and it ignores its
             // parameter. No reflection is necessary, thus this builds it.
             return (IBindableAction<T>)(object)new BindableActions.BindableAction(
-                firingsStreamSink: (StreamSink<Unit>)(object)firingsStreamSink,
-                isEnabledCell: isEnabledCell,
+                firings: (StreamSink<Unit>)(object)firingsStreamSink,
+                isEnabled: isEnabledCell,
                 scheduler: this.bindingScheduler);
         }
 
@@ -292,6 +292,6 @@ public sealed class BindableFactory : IBindableFactory
                 paramName: nameof(firingsStreamSink));
         }
 
-        return firingsStreamSink.ToBindableActionImpl(scheduler: this.bindingScheduler, isEnabledCell: isEnabledCell);
+        return firingsStreamSink.ToBindableActionImpl(scheduler: this.bindingScheduler, isEnabled: isEnabledCell);
     }
 }

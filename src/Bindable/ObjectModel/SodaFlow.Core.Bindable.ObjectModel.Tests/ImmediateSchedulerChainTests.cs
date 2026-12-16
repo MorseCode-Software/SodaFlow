@@ -73,7 +73,7 @@ public sealed class ImmediateSchedulerChainTests
         StreamSink<int> firingsStreamSink = Stream.CreateSink<int>();
 
         using IBindableAction<int> action =
-            firingsStreamSink.ToBindableActionImpl(isEnabledCell: null, scheduler: BindingScheduler.Immediate);
+            firingsStreamSink.ToBindableActionImpl(isEnabled: null, scheduler: BindingScheduler.Immediate);
 
         using IOneWayBindableValue<int> last =
             firingsStreamSink.Hold(0).ToOneWayImpl(scheduler: BindingScheduler.Immediate);

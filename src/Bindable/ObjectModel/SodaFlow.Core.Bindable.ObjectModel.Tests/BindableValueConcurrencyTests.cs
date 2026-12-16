@@ -286,7 +286,7 @@ public sealed class BindableValueConcurrencyTests
             {
                 IBindableAction<int> created =
                     Stream.CreateSink<int>()
-                        .ToBindableActionImpl(isEnabledCell: enabled, scheduler: BindingScheduler.Immediate);
+                        .ToBindableActionImpl(isEnabled: enabled, scheduler: BindingScheduler.Immediate);
 
                 enabled.Send(true);
 
@@ -308,7 +308,7 @@ public sealed class BindableValueConcurrencyTests
             {
                 IBindableAction<int> created =
                     Stream.CreateSink<int>()
-                        .ToBindableActionImpl(isEnabledCell: enabled, scheduler: BindingScheduler.Immediate);
+                        .ToBindableActionImpl(isEnabled: enabled, scheduler: BindingScheduler.Immediate);
 
                 enabled.Send(false);
 
@@ -370,7 +370,7 @@ public sealed class BindableValueConcurrencyTests
                 .WithCaptures(cellLoop =>
                     (Cell: Cell.Constant(true),
                         Captures: Stream.CreateSink<int>()
-                            .ToBindableActionImpl(isEnabledCell: cellLoop, scheduler: scheduler)));
+                            .ToBindableActionImpl(isEnabled: cellLoop, scheduler: scheduler)));
 
         using (a)
         {
@@ -458,7 +458,7 @@ public sealed class BindableValueConcurrencyTests
                             IBindableAction<int> inner =
                                 Stream.CreateSink<int>()
                                     .ToBindableActionImpl(
-                                        isEnabledCell: cellLoop,
+                                        isEnabled: cellLoop,
                                         scheduler: BindingScheduler.Immediate);
 
                             enabled.Send(true);
@@ -492,7 +492,7 @@ public sealed class BindableValueConcurrencyTests
                             IBindableAction<int> inner =
                                 Stream.CreateSink<int>()
                                     .ToBindableActionImpl(
-                                        isEnabledCell: cellLoop,
+                                        isEnabled: cellLoop,
                                         scheduler: BindingScheduler.Immediate);
 
                             enabled.Send(false);
@@ -648,7 +648,7 @@ public sealed class BindableValueConcurrencyTests
                 {
                     IBindableAction<int> created =
                         Stream.CreateSink<int>()
-                            .ToBindableActionImpl(isEnabledCell: cellLoop, scheduler: BindingScheduler.Immediate);
+                            .ToBindableActionImpl(isEnabled: cellLoop, scheduler: BindingScheduler.Immediate);
 
 #pragma warning disable SF1001 // The read before the close is the subject of this test.
                     return (Cell: Cell.Constant(true), Captures: (created, Caught(() => _ = created.CanExecute(null))));

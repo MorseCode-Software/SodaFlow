@@ -9,10 +9,10 @@ internal static class BindableActions
     internal sealed class BindableAction : BindableCoreExtensionMethods.BindableAction<Unit>, IBindableAction
     {
         internal BindableAction(
-            StreamSink<Unit> firingsStreamSink,
-            Cell<bool>? isEnabledCell,
+            StreamSink<Unit> firings,
+            Cell<bool>? isEnabled,
             IBindingScheduler scheduler)
-            : base(firingsStreamSink: firingsStreamSink, isEnabledCell: isEnabledCell, scheduler: scheduler)
+            : base(firingsStreamSink: firings, isEnabledCell: isEnabled, scheduler: scheduler)
         {
         }
 
@@ -26,18 +26,18 @@ internal static class BindableActions
         }
 
         /// <inheritdoc />
-        protected override void SendValue(StreamSink<Unit> streamSink, object? value) =>
-            streamSink.SendImpl(Unit.Value);
+        protected override void SendValue(StreamSink<Unit> firings, object? value) =>
+            firings.SendImpl(Unit.Value);
     }
 
     internal sealed class BindableMaybeAction<T> : BindableCoreExtensionMethods.BindableAction<Maybe<T>>
         where T : notnull
     {
         internal BindableMaybeAction(
-            StreamSink<Maybe<T>> firingsStreamSink,
-            Cell<bool>? isEnabledCell,
+            StreamSink<Maybe<T>> firings,
+            Cell<bool>? isEnabled,
             IBindingScheduler scheduler)
-            : base(firingsStreamSink: firingsStreamSink, isEnabledCell: isEnabledCell, scheduler: scheduler)
+            : base(firingsStreamSink: firings, isEnabledCell: isEnabled, scheduler: scheduler)
         {
         }
 
@@ -68,8 +68,8 @@ internal static class BindableActions
         }
 
         /// <inheritdoc />
-        protected override void SendValue(StreamSink<Maybe<T>> streamSink, object? value) =>
-            streamSink.SendImpl(
+        protected override void SendValue(StreamSink<Maybe<T>> firings, object? value) =>
+            firings.SendImpl(
                 value switch
                 {
                     Maybe<T> typedMaybeValue => typedMaybeValue,

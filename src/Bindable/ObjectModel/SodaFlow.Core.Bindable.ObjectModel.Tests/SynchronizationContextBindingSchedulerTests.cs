@@ -212,7 +212,7 @@ public sealed class SynchronizationContextBindingSchedulerTests
         SynchronizationContextBindingScheduler scheduler = new(context);
         CellSink<bool> enabled = Cell.CreateSink(false);
         StreamSink<int> firings = Stream.CreateSink<int>();
-        IBindableAction<int> action = firings.ToBindableActionImpl(scheduler: scheduler, isEnabledCell: enabled);
+        IBindableAction<int> action = firings.ToBindableActionImpl(scheduler: scheduler, isEnabled: enabled);
         bool initial = action.CanExecute(null);
         int notifications = 0;
         action.CanExecuteChanged += (_, _) => notifications++;

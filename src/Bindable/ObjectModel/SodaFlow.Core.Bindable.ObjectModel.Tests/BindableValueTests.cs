@@ -609,7 +609,7 @@ public sealed class BindableValueTests
             await OnAnotherThread(() =>
                 Stream.CreateSink<int>()
                     .ToBindableActionImpl(
-                        isEnabledCell: enabled,
+                        isEnabled: enabled,
                         scheduler: BindingScheduler.Immediate));
 
         await Assert.That(a.CanExecute(null)).IsTrue().Because("the sampled enablement survived the handover");
