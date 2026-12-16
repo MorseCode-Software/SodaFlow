@@ -97,15 +97,15 @@ public sealed class MapAsyncImplTests
     [Test]
     public async Task AnItemStartsWhenAnAfterLastActionBeforeItsStartThrows()
     {
-        StreamSink<string> source = Stream.CreateSink<string>();
-        StreamSink<string> results = Stream.CreateSink<string>();
-        StreamSink<Exception> errors = Stream.CreateSink<Exception>();
+        StreamSink<string> sourceStreamSink = Stream.CreateSink<string>();
+        StreamSink<string> resultsStreamSink = Stream.CreateSink<string>();
+        StreamSink<Exception> errorsStreamSink = Stream.CreateSink<Exception>();
         TaskCompletionSource<string> started = new();
 
         AsyncMapStatus<string> status =
-            source.MapAsyncImpl(
-                results: results,
-                errors: errors,
+            sourceStreamSink.MapAsyncImpl(
+                results: resultsStreamSink,
+                errors: errorsStreamSink,
                 handleException: TestUtil.Unexpected,
                 createDeliveryException: TestDeliveryException.Create,
                 createEndNotRecordedException: TestEndNotRecordedException.Create,
@@ -125,7 +125,7 @@ public sealed class MapAsyncImplTests
                         commit: static () => throw new InvalidOperationException("after last"),
                         discard: static () => { });
 
-                    source.Send("hello");
+                    sourceStreamSink.Send("hello");
                 }))
             .ThrowsExactly<InvalidOperationException>()
             .WithMessage("after last");

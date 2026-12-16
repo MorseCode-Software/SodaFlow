@@ -125,14 +125,14 @@ public sealed class ListenOnTests
     public async Task AStreamValueOfATransactionThatFailsAfterTheListenerDoesNotGetToThePostFunction()
     {
         Queue<Action> queue = new();
-        StreamSink<int> sink = Stream.CreateSink<int>();
+        StreamSink<int> inputStreamSink = Stream.CreateSink<int>();
         List<int> handled = [];
-        using IListener l = sink.ListenOn(post: queue.Enqueue, handler: handled.Add);
-        using IListener thrower = ThrowOnSeven(RankAfter(sink));
+        using IListener l = inputStreamSink.ListenOn(post: queue.Enqueue, handler: handled.Add);
+        using IListener thrower = ThrowOnSeven(RankAfter(inputStreamSink));
 
-        await Assert.That(() => sink.Send(7)).ThrowsExactly<InvalidOperationException>();
+        await Assert.That(() => inputStreamSink.Send(7)).ThrowsExactly<InvalidOperationException>();
 
-        sink.Send(8);
+        inputStreamSink.Send(8);
         RunAll(queue);
 
         await Assert.That(handled).IsEquivalentTo(expected: [8], ordering: CollectionOrdering.Matching);
@@ -143,14 +143,14 @@ public sealed class ListenOnTests
     public async Task AStreamValueOfATransactionThatFailsBeforeTheListenerDoesNotGetToThePostFunction()
     {
         Queue<Action> queue = new();
-        StreamSink<int> sink = Stream.CreateSink<int>();
+        StreamSink<int> inputStreamSink = Stream.CreateSink<int>();
         List<int> handled = [];
-        using IListener thrower = ThrowOnSeven(sink);
-        using IListener l = sink.ListenOn(post: queue.Enqueue, handler: handled.Add);
+        using IListener thrower = ThrowOnSeven(inputStreamSink);
+        using IListener l = inputStreamSink.ListenOn(post: queue.Enqueue, handler: handled.Add);
 
-        await Assert.That(() => sink.Send(7)).ThrowsExactly<InvalidOperationException>();
+        await Assert.That(() => inputStreamSink.Send(7)).ThrowsExactly<InvalidOperationException>();
 
-        sink.Send(8);
+        inputStreamSink.Send(8);
         RunAll(queue);
 
         await Assert.That(handled).IsEquivalentTo(expected: [8], ordering: CollectionOrdering.Matching);
@@ -160,17 +160,17 @@ public sealed class ListenOnTests
     public async Task ACellValueOfATransactionThatFailsAfterTheListenerDoesNotGetToThePostFunction()
     {
         Queue<Action> queue = new();
-        CellSink<int> sink = Cell.CreateSink(5);
+        CellSink<int> inputCellSink = Cell.CreateSink(5);
         List<int> handled = [];
-        using IListener l = sink.ListenOn(post: queue.Enqueue, handler: handled.Add);
-        using IListener thrower = ThrowOnSeven(RankAfter(sink.Updates()));
+        using IListener l = inputCellSink.ListenOn(post: queue.Enqueue, handler: handled.Add);
+        using IListener thrower = ThrowOnSeven(RankAfter(inputCellSink.Updates()));
 
-        await Assert.That(() => sink.Send(7)).ThrowsExactly<InvalidOperationException>();
+        await Assert.That(() => inputCellSink.Send(7)).ThrowsExactly<InvalidOperationException>();
 
-        sink.Send(8);
+        inputCellSink.Send(8);
         RunAll(queue);
 
-        await Assert.That(sink.Sample()).IsEqualTo(8);
+        await Assert.That(inputCellSink.Sample()).IsEqualTo(8);
         await Assert.That(handled).IsEquivalentTo(expected: [5, 8], ordering: CollectionOrdering.Matching);
     }
 
@@ -178,17 +178,17 @@ public sealed class ListenOnTests
     public async Task ACellValueOfATransactionThatFailsBeforeTheListenerDoesNotGetToThePostFunction()
     {
         Queue<Action> queue = new();
-        CellSink<int> sink = Cell.CreateSink(5);
+        CellSink<int> inputCellSink = Cell.CreateSink(5);
         List<int> handled = [];
-        using IListener thrower = ThrowOnSeven(sink.Updates());
-        using IListener l = sink.ListenOn(post: queue.Enqueue, handler: handled.Add);
+        using IListener thrower = ThrowOnSeven(inputCellSink.Updates());
+        using IListener l = inputCellSink.ListenOn(post: queue.Enqueue, handler: handled.Add);
 
-        await Assert.That(() => sink.Send(7)).ThrowsExactly<InvalidOperationException>();
+        await Assert.That(() => inputCellSink.Send(7)).ThrowsExactly<InvalidOperationException>();
 
-        sink.Send(8);
+        inputCellSink.Send(8);
         RunAll(queue);
 
-        await Assert.That(sink.Sample()).IsEqualTo(8);
+        await Assert.That(inputCellSink.Sample()).IsEqualTo(8);
         await Assert.That(handled).IsEquivalentTo(expected: [5, 8], ordering: CollectionOrdering.Matching);
     }
 
@@ -198,19 +198,21 @@ public sealed class ListenOnTests
     public async Task ThePostFunctionGetsTheValuesOfOneTransactionInTheSequenceOfTheFirings()
     {
         Queue<Action> queue = new();
-        StreamSink<int> first = Stream.CreateSink<int>();
-        StreamSink<int> second = Stream.CreateSink<int>();
+        StreamSink<int> firstStreamSink = Stream.CreateSink<int>();
+        StreamSink<int> secondStreamSink = Stream.CreateSink<int>();
         List<string> committed = [];
         List<string> handled = [];
-        using IListener c1 = first.Listen(v => committed.Add($"first {v}"));
-        using IListener c2 = RankAfter(second).Listen(v => committed.Add($"second {v}"));
-        using IListener l1 = first.ListenOn(post: queue.Enqueue, handler: v => handled.Add($"first {v}"));
-        using IListener l2 = RankAfter(second).ListenOn(post: queue.Enqueue, handler: v => handled.Add($"second {v}"));
+        using IListener c1 = firstStreamSink.Listen(v => committed.Add($"first {v}"));
+        using IListener c2 = RankAfter(secondStreamSink).Listen(v => committed.Add($"second {v}"));
+        using IListener l1 = firstStreamSink.ListenOn(post: queue.Enqueue, handler: v => handled.Add($"first {v}"));
+
+        using IListener l2 =
+            RankAfter(secondStreamSink).ListenOn(post: queue.Enqueue, handler: v => handled.Add($"second {v}"));
 
         Transaction.RunVoid(() =>
         {
-            second.Send(2);
-            first.Send(1);
+            secondStreamSink.Send(2);
+            firstStreamSink.Send(1);
         });
 
         RunAll(queue);
@@ -225,17 +227,17 @@ public sealed class ListenOnTests
     public async Task APostFunctionThatThrowsDoesNotUndoTheTransactionThatCommitted()
     {
         Queue<Action> queue = new();
-        StreamSink<int> sink = Stream.CreateSink<int>();
-        Cell<int> held = sink.Hold(0);
+        StreamSink<int> inputStreamSink = Stream.CreateSink<int>();
+        Cell<int> heldCell = inputStreamSink.Hold(0);
         List<int> handled = [];
         bool posted = false;
-        using IListener failing = sink.ListenOn(post: ThrowWith("post"), handler: static _ => { });
-        using IListener working = sink.ListenOn(post: queue.Enqueue, handler: handled.Add);
+        using IListener failing = inputStreamSink.ListenOn(post: ThrowWith("post"), handler: static _ => { });
+        using IListener working = inputStreamSink.ListenOn(post: queue.Enqueue, handler: handled.Add);
 
         await Assert.That(() =>
                 Transaction.RunVoid(() =>
                 {
-                    sink.Send(7);
+                    inputStreamSink.Send(7);
                     Transaction.Post(() => posted = true);
                 }))
             .ThrowsExactly<InvalidOperationException>()
@@ -243,7 +245,7 @@ public sealed class ListenOnTests
 
         RunAll(queue);
 
-        await Assert.That(held.Sample()).IsEqualTo(7);
+        await Assert.That(heldCell.Sample()).IsEqualTo(7);
         await Assert.That(handled).IsEquivalentTo(expected: [7], ordering: CollectionOrdering.Matching);
         await Assert.That(posted).IsTrue();
     }
@@ -253,18 +255,19 @@ public sealed class ListenOnTests
     [Test]
     public async Task TwoPostFunctionsThatThrowGiveBothExceptions()
     {
-        StreamSink<int> sink = Stream.CreateSink<int>();
-        Cell<int> held = sink.Hold(0);
-        using IListener first = sink.ListenOn(post: ThrowWith("first"), handler: static _ => { });
-        using IListener second = sink.ListenOn(post: ThrowWith("second"), handler: static _ => { });
+        StreamSink<int> inputStreamSink = Stream.CreateSink<int>();
+        Cell<int> heldCell = inputStreamSink.Hold(0);
+        using IListener first = inputStreamSink.ListenOn(post: ThrowWith("first"), handler: static _ => { });
+        using IListener second = inputStreamSink.ListenOn(post: ThrowWith("second"), handler: static _ => { });
 
-        AggregateException? thrown = await Assert.That(() => sink.Send(7)).ThrowsExactly<AggregateException>();
+        AggregateException? thrown =
+            await Assert.That(() => inputStreamSink.Send(7)).ThrowsExactly<AggregateException>();
 
         // ReSharper disable once NullableWarningSuppressionIsUsed - ThrowsExactly failed the test if nothing threw.
         await Assert.That(thrown!.InnerExceptions.Count).IsEqualTo(2);
         await Assert.That(thrown.InnerExceptions[0].Message).IsEqualTo("first");
         await Assert.That(thrown.InnerExceptions[1].Message).IsEqualTo("second");
-        await Assert.That(held.Sample()).IsEqualTo(7);
+        await Assert.That(heldCell.Sample()).IsEqualTo(7);
     }
 
     // A posted action runs in a child transaction. The post function of a listener throws in that
@@ -273,22 +276,22 @@ public sealed class ListenOnTests
     [Test]
     public async Task APostFunctionThatThrowsInAPostedActionDoesNotUndoThatAction()
     {
-        StreamSink<int> sink = Stream.CreateSink<int>();
-        Cell<int> held = sink.Hold(0);
+        StreamSink<int> inputStreamSink = Stream.CreateSink<int>();
+        Cell<int> heldCell = inputStreamSink.Hold(0);
         bool postedByTheChild = false;
-        using IListener failing = sink.ListenOn(post: ThrowWith("post"), handler: static _ => { });
+        using IListener failing = inputStreamSink.ListenOn(post: ThrowWith("post"), handler: static _ => { });
 
         await Assert.That(() =>
                 Transaction.RunVoid(() =>
                     Transaction.Post(() =>
                     {
-                        sink.Send(7);
+                        inputStreamSink.Send(7);
                         Transaction.Post(() => postedByTheChild = true);
                     })))
             .ThrowsExactly<InvalidOperationException>()
             .WithMessage("post");
 
-        await Assert.That(held.Sample()).IsEqualTo(7);
+        await Assert.That(heldCell.Sample()).IsEqualTo(7);
         await Assert.That(postedByTheChild).IsTrue();
     }
 
@@ -335,12 +338,12 @@ public sealed class ListenOnTests
             .WithParameterName("handler");
 
     // Four maps give the stream a rank above the rank of the source.
-    private static Stream<int> RankAfter(Stream<int> source) =>
-        source.Map(static v => v).Map(static v => v).Map(static v => v).Map(static v => v);
+    private static Stream<int> RankAfter(Stream<int> sourceStream) =>
+        sourceStream.Map(static v => v).Map(static v => v).Map(static v => v).Map(static v => v);
 
-    private static IListener ThrowOnSeven(Stream<int> stream) =>
+    private static IListener ThrowOnSeven(Stream<int> sourceStream) =>
         // ReSharper disable once ParameterOnlyUsedForPreconditionCheck.Local - The throw is the test.
-        stream.Listen(static v =>
+        sourceStream.Listen(static v =>
         {
             if (v == 7)
             {

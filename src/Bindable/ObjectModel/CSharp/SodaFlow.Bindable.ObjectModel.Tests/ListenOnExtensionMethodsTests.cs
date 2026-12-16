@@ -95,14 +95,14 @@ public sealed class ListenOnExtensionMethodsTests
     [Test]
     public async Task AValueOfATransactionThatFailsDoesNotGetToTheHandlerThroughTheImmediateScheduler()
     {
-        CellSink<int> sink = Cell.CreateSink(5);
+        CellSink<int> inputCellSink = Cell.CreateSink(5);
         List<int> handled = [];
-        using IListener l = sink.ListenOn(scheduler: BindingScheduler.Immediate, handler: handled.Add);
-        using IListener thrower = ThrowOnSeven(sink.Updates());
+        using IListener l = inputCellSink.ListenOn(scheduler: BindingScheduler.Immediate, handler: handled.Add);
+        using IListener thrower = ThrowOnSeven(inputCellSink.Updates());
 
-        await Assert.That(() => sink.Send(7)).ThrowsExactly<InvalidOperationException>();
+        await Assert.That(() => inputCellSink.Send(7)).ThrowsExactly<InvalidOperationException>();
 
-        sink.Send(8);
+        inputCellSink.Send(8);
 
         await Assert.That(handled).IsEquivalentTo(expected: [5, 8], ordering: CollectionOrdering.Matching);
     }
@@ -114,14 +114,14 @@ public sealed class ListenOnExtensionMethodsTests
     {
         QueueingContext context = new();
         SynchronizationContextBindingScheduler scheduler = new(context);
-        StreamSink<int> sink = Stream.CreateSink<int>();
+        StreamSink<int> inputStreamSink = Stream.CreateSink<int>();
         List<int> handled = [];
-        using IListener l = sink.ListenOn(scheduler: scheduler, handler: handled.Add);
-        using IListener thrower = ThrowOnSeven(sink);
+        using IListener l = inputStreamSink.ListenOn(scheduler: scheduler, handler: handled.Add);
+        using IListener thrower = ThrowOnSeven(inputStreamSink);
 
-        await Assert.That(() => sink.Send(7)).ThrowsExactly<InvalidOperationException>();
+        await Assert.That(() => inputStreamSink.Send(7)).ThrowsExactly<InvalidOperationException>();
 
-        sink.Send(8);
+        inputStreamSink.Send(8);
         context.RunAll();
 
         await Assert.That(handled).IsEquivalentTo(expected: [8], ordering: CollectionOrdering.Matching);
@@ -176,8 +176,8 @@ public sealed class ListenOnExtensionMethodsTests
             .WithParameterName("handler");
 
     // Four maps give the listener a rank above the rank of the source.
-    private static IListener ThrowOnSeven(Stream<int> source) =>
-        source.Map(static v => v).Map(static v => v).Map(static v => v).Map(static v => v)
+    private static IListener ThrowOnSeven(Stream<int> sourceStream) =>
+        sourceStream.Map(static v => v).Map(static v => v).Map(static v => v).Map(static v => v)
             // ReSharper disable once ParameterOnlyUsedForPreconditionCheck.Local - The throw is the test.
             .Listen(static v =>
             {
