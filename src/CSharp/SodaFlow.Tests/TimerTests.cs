@@ -461,6 +461,37 @@ public sealed class TimerTests
         await Assert.That(alarms).IsEquivalentTo(expected: [20], ordering: CollectionOrdering.Matching);
     }
 
+    // The deadline is a loop, and the body throws before it defines the loop. After the failure,
+    // the loop has no value, thus the timer has no deadline. The caller gets the exception of the
+    // body and no other, the handler gets nothing, and no alarm fires.
+    [Test]
+    public async Task AnAtOverALoopThatAFailedBodyDidNotDefineSendsNoAlarm()
+    {
+        ScriptedClock clock = new();
+        List<Exception> handled = [];
+        TimerSystem<int> timers = this.Keep(clock.CreateTimerSystem(handleException: handled.Add));
+        List<int> alarms = [];
+        List<IListener> made = [];
+
+        await Assert.That(() =>
+                Transaction.RunVoid(() =>
+                    Cell.Loop<Maybe<int>>()
+                        // ReSharper disable once ReturnValueOfPureMethodIsNotUsed - The body throws first.
+                        .WithoutCaptures(loop =>
+                        {
+                            made.Add(timers.At(loop).Listen(alarms.Add));
+                            throw new FormatException("body");
+                        })))
+            .ThrowsExactly<FormatException>()
+            .WithMessage("body");
+
+        clock.AdvanceTo(int.MaxValue);
+        made[0].Dispose();
+
+        await Assert.That(handled).IsEmpty();
+        await Assert.That(alarms).IsEmpty();
+    }
+
     // The deadline gets the same time again while the timer of that time fires. The commit cancels
     // that timer too late, thus its event and the event of the new timer are in the queue, at one
     // time. One transaction sends the two, and the alarm fires one time. Before, the second send
