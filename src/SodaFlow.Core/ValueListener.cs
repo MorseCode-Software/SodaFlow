@@ -39,9 +39,9 @@ internal abstract class ValueListener<T> : StreamAction<T>
     private bool onlyTheInitialValue;
 
     // A switch that links again selects with no initial value, because its behavior has that value.
-    protected ValueListener(TransactionInternal transaction, Behavior<T> source, Node target, bool giveInitial)
+    protected ValueListener(TransactionInternal transaction, Behavior<T> sourceBehavior, Node target, bool giveInitial)
     {
-        this.Source = source;
+        this.Source = sourceBehavior;
         this.target = target;
 
         // The link gives the node of the consumer its rank. The send does not use it.
@@ -52,7 +52,7 @@ internal abstract class ValueListener<T> : StreamAction<T>
             transaction.Prioritized(new InitialEntry(this));
         }
 
-        source.Updates()
+        sourceBehavior.Updates()
             .Listen(target: this.arrivals, transaction: transaction, action: this, suppressEarlierFirings: false);
     }
 

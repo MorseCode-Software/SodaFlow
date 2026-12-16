@@ -74,11 +74,11 @@ internal abstract class SnapshotLatestGate<T, TValues, TResult> : OnceGate
 
     /// <summary>Links one behavior into the output through the gate.</summary>
     private protected void Capture<TInput>(
-        Behavior<TInput> input,
+        Behavior<TInput> inputBehavior,
         TransactionInternal transaction,
         InputCapture<TInput> capture) =>
         this.Out.UnsafeAttachListener(
-            StreamInternal.Capture(input: input.Updates(), gate: this, transaction: transaction, capture: capture));
+            StreamInternal.Capture(inputStream: inputBehavior.Updates(), gate: this, transaction: transaction, capture: capture));
 
     /// <summary>Gives the values of the behaviors in the transaction, and clears the captures.</summary>
     private protected abstract TValues Take(TransactionInternal transaction);
@@ -144,30 +144,30 @@ internal abstract class SnapshotLatestGate<T, TValues, TResult> : OnceGate
 /// <inheritdoc />
 internal sealed class SnapshotLatestOutput<T, T1, TResult>(
     in Stream<T> stream,
-    in Behavior<T1> b1,
+    in Behavior<T1> firstBehavior,
     in Func<T, T1, TResult> f)
     : SnapshotLatestGate<T, T1, TResult>(stream.KeepListenersAlive)
 {
-    private readonly Behavior<T1> b1 = b1;
+    private readonly Behavior<T1> firstBehavior = firstBehavior;
     private readonly Func<T, T1, TResult> f = f;
     private readonly InputCapture<T1> p1 = new();
 
     internal static Stream<TResult> Create(
         TransactionInternal transaction,
         Stream<T> stream,
-        Behavior<T1> b1,
+        Behavior<T1> firstBehavior,
         Func<T, T1, TResult> f)
     {
-        SnapshotLatestOutput<T, T1, TResult> snapshot = new(stream: stream, b1: b1, f: f);
+        SnapshotLatestOutput<T, T1, TResult> snapshot = new(stream: stream, firstBehavior: firstBehavior, f: f);
 
         snapshot.Keep(stream: stream, transaction: transaction);
-        snapshot.Capture(input: b1, transaction: transaction, capture: snapshot.p1);
+        snapshot.Capture(inputBehavior: firstBehavior, transaction: transaction, capture: snapshot.p1);
 
         return snapshot.Out;
     }
 
     private protected override T1 Take(TransactionInternal transaction) =>
-        this.p1.Take(input: this.b1, transaction: transaction);
+        this.p1.Take(inputBehavior: this.firstBehavior, transaction: transaction);
 
     private protected override void Clear() => this.p1.Clear();
 
@@ -177,13 +177,13 @@ internal sealed class SnapshotLatestOutput<T, T1, TResult>(
 /// <inheritdoc />
 internal sealed class SnapshotLatestOutput<T, T1, T2, TResult>(
     in Stream<T> stream,
-    in Behavior<T1> b1,
-    in Behavior<T2> b2,
+    in Behavior<T1> firstBehavior,
+    in Behavior<T2> secondBehavior,
     in Func<T, T1, T2, TResult> f)
     : SnapshotLatestGate<T, (T1, T2), TResult>(stream.KeepListenersAlive)
 {
-    private readonly Behavior<T1> b1 = b1;
-    private readonly Behavior<T2> b2 = b2;
+    private readonly Behavior<T1> firstBehavior = firstBehavior;
+    private readonly Behavior<T2> secondBehavior = secondBehavior;
     private readonly Func<T, T1, T2, TResult> f = f;
     private readonly InputCapture<T1> p1 = new();
     private readonly InputCapture<T2> p2 = new();
@@ -191,23 +191,23 @@ internal sealed class SnapshotLatestOutput<T, T1, T2, TResult>(
     internal static Stream<TResult> Create(
         TransactionInternal transaction,
         Stream<T> stream,
-        Behavior<T1> b1,
-        Behavior<T2> b2,
+        Behavior<T1> firstBehavior,
+        Behavior<T2> secondBehavior,
         Func<T, T1, T2, TResult> f)
     {
-        SnapshotLatestOutput<T, T1, T2, TResult> snapshot = new(stream: stream, b1: b1, b2: b2, f: f);
+        SnapshotLatestOutput<T, T1, T2, TResult> snapshot = new(stream: stream, firstBehavior: firstBehavior, secondBehavior: secondBehavior, f: f);
 
         snapshot.Keep(stream: stream, transaction: transaction);
-        snapshot.Capture(input: b1, transaction: transaction, capture: snapshot.p1);
-        snapshot.Capture(input: b2, transaction: transaction, capture: snapshot.p2);
+        snapshot.Capture(inputBehavior: firstBehavior, transaction: transaction, capture: snapshot.p1);
+        snapshot.Capture(inputBehavior: secondBehavior, transaction: transaction, capture: snapshot.p2);
 
         return snapshot.Out;
     }
 
     private protected override (T1, T2) Take(TransactionInternal transaction) =>
     (
-        this.p1.Take(input: this.b1, transaction: transaction),
-        this.p2.Take(input: this.b2, transaction: transaction));
+        this.p1.Take(inputBehavior: this.firstBehavior, transaction: transaction),
+        this.p2.Take(inputBehavior: this.secondBehavior, transaction: transaction));
 
     private protected override void Clear()
     {
@@ -225,15 +225,15 @@ internal sealed class SnapshotLatestOutput<T, T1, T2, TResult>(
 /// <inheritdoc />
 internal sealed class SnapshotLatestOutput<T, T1, T2, T3, TResult>(
     in Stream<T> stream,
-    in Behavior<T1> b1,
-    in Behavior<T2> b2,
-    in Behavior<T3> b3,
+    in Behavior<T1> firstBehavior,
+    in Behavior<T2> secondBehavior,
+    in Behavior<T3> thirdBehavior,
     in Func<T, T1, T2, T3, TResult> f)
     : SnapshotLatestGate<T, (T1, T2, T3), TResult>(stream.KeepListenersAlive)
 {
-    private readonly Behavior<T1> b1 = b1;
-    private readonly Behavior<T2> b2 = b2;
-    private readonly Behavior<T3> b3 = b3;
+    private readonly Behavior<T1> firstBehavior = firstBehavior;
+    private readonly Behavior<T2> secondBehavior = secondBehavior;
+    private readonly Behavior<T3> thirdBehavior = thirdBehavior;
     private readonly Func<T, T1, T2, T3, TResult> f = f;
     private readonly InputCapture<T1> p1 = new();
     private readonly InputCapture<T2> p2 = new();
@@ -242,26 +242,26 @@ internal sealed class SnapshotLatestOutput<T, T1, T2, T3, TResult>(
     internal static Stream<TResult> Create(
         TransactionInternal transaction,
         Stream<T> stream,
-        Behavior<T1> b1,
-        Behavior<T2> b2,
-        Behavior<T3> b3,
+        Behavior<T1> firstBehavior,
+        Behavior<T2> secondBehavior,
+        Behavior<T3> thirdBehavior,
         Func<T, T1, T2, T3, TResult> f)
     {
-        SnapshotLatestOutput<T, T1, T2, T3, TResult> snapshot = new(stream: stream, b1: b1, b2: b2, b3: b3, f: f);
+        SnapshotLatestOutput<T, T1, T2, T3, TResult> snapshot = new(stream: stream, firstBehavior: firstBehavior, secondBehavior: secondBehavior, thirdBehavior: thirdBehavior, f: f);
 
         snapshot.Keep(stream: stream, transaction: transaction);
-        snapshot.Capture(input: b1, transaction: transaction, capture: snapshot.p1);
-        snapshot.Capture(input: b2, transaction: transaction, capture: snapshot.p2);
-        snapshot.Capture(input: b3, transaction: transaction, capture: snapshot.p3);
+        snapshot.Capture(inputBehavior: firstBehavior, transaction: transaction, capture: snapshot.p1);
+        snapshot.Capture(inputBehavior: secondBehavior, transaction: transaction, capture: snapshot.p2);
+        snapshot.Capture(inputBehavior: thirdBehavior, transaction: transaction, capture: snapshot.p3);
 
         return snapshot.Out;
     }
 
     private protected override (T1, T2, T3) Take(TransactionInternal transaction) =>
     (
-        this.p1.Take(input: this.b1, transaction: transaction),
-        this.p2.Take(input: this.b2, transaction: transaction),
-        this.p3.Take(input: this.b3, transaction: transaction));
+        this.p1.Take(inputBehavior: this.firstBehavior, transaction: transaction),
+        this.p2.Take(inputBehavior: this.secondBehavior, transaction: transaction),
+        this.p3.Take(inputBehavior: this.thirdBehavior, transaction: transaction));
 
     private protected override void Clear()
     {
@@ -281,17 +281,17 @@ internal sealed class SnapshotLatestOutput<T, T1, T2, T3, TResult>(
 /// <inheritdoc />
 internal sealed class SnapshotLatestOutput<T, T1, T2, T3, T4, TResult>(
     in Stream<T> stream,
-    in Behavior<T1> b1,
-    in Behavior<T2> b2,
-    in Behavior<T3> b3,
-    in Behavior<T4> b4,
+    in Behavior<T1> firstBehavior,
+    in Behavior<T2> secondBehavior,
+    in Behavior<T3> thirdBehavior,
+    in Behavior<T4> fourthBehavior,
     in Func<T, T1, T2, T3, T4, TResult> f)
     : SnapshotLatestGate<T, (T1, T2, T3, T4), TResult>(stream.KeepListenersAlive)
 {
-    private readonly Behavior<T1> b1 = b1;
-    private readonly Behavior<T2> b2 = b2;
-    private readonly Behavior<T3> b3 = b3;
-    private readonly Behavior<T4> b4 = b4;
+    private readonly Behavior<T1> firstBehavior = firstBehavior;
+    private readonly Behavior<T2> secondBehavior = secondBehavior;
+    private readonly Behavior<T3> thirdBehavior = thirdBehavior;
+    private readonly Behavior<T4> fourthBehavior = fourthBehavior;
     private readonly Func<T, T1, T2, T3, T4, TResult> f = f;
     private readonly InputCapture<T1> p1 = new();
     private readonly InputCapture<T2> p2 = new();
@@ -301,30 +301,30 @@ internal sealed class SnapshotLatestOutput<T, T1, T2, T3, T4, TResult>(
     internal static Stream<TResult> Create(
         TransactionInternal transaction,
         Stream<T> stream,
-        Behavior<T1> b1,
-        Behavior<T2> b2,
-        Behavior<T3> b3,
-        Behavior<T4> b4,
+        Behavior<T1> firstBehavior,
+        Behavior<T2> secondBehavior,
+        Behavior<T3> thirdBehavior,
+        Behavior<T4> fourthBehavior,
         Func<T, T1, T2, T3, T4, TResult> f)
     {
         SnapshotLatestOutput<T, T1, T2, T3, T4, TResult> snapshot =
-            new(stream: stream, b1: b1, b2: b2, b3: b3, b4: b4, f: f);
+            new(stream: stream, firstBehavior: firstBehavior, secondBehavior: secondBehavior, thirdBehavior: thirdBehavior, fourthBehavior: fourthBehavior, f: f);
 
         snapshot.Keep(stream: stream, transaction: transaction);
-        snapshot.Capture(input: b1, transaction: transaction, capture: snapshot.p1);
-        snapshot.Capture(input: b2, transaction: transaction, capture: snapshot.p2);
-        snapshot.Capture(input: b3, transaction: transaction, capture: snapshot.p3);
-        snapshot.Capture(input: b4, transaction: transaction, capture: snapshot.p4);
+        snapshot.Capture(inputBehavior: firstBehavior, transaction: transaction, capture: snapshot.p1);
+        snapshot.Capture(inputBehavior: secondBehavior, transaction: transaction, capture: snapshot.p2);
+        snapshot.Capture(inputBehavior: thirdBehavior, transaction: transaction, capture: snapshot.p3);
+        snapshot.Capture(inputBehavior: fourthBehavior, transaction: transaction, capture: snapshot.p4);
 
         return snapshot.Out;
     }
 
     private protected override (T1, T2, T3, T4) Take(TransactionInternal transaction) =>
     (
-        this.p1.Take(input: this.b1, transaction: transaction),
-        this.p2.Take(input: this.b2, transaction: transaction),
-        this.p3.Take(input: this.b3, transaction: transaction),
-        this.p4.Take(input: this.b4, transaction: transaction));
+        this.p1.Take(inputBehavior: this.firstBehavior, transaction: transaction),
+        this.p2.Take(inputBehavior: this.secondBehavior, transaction: transaction),
+        this.p3.Take(inputBehavior: this.thirdBehavior, transaction: transaction),
+        this.p4.Take(inputBehavior: this.fourthBehavior, transaction: transaction));
 
     private protected override void Clear()
     {
@@ -346,19 +346,19 @@ internal sealed class SnapshotLatestOutput<T, T1, T2, T3, T4, TResult>(
 /// <inheritdoc />
 internal sealed class SnapshotLatestOutput<T, T1, T2, T3, T4, T5, TResult>(
     in Stream<T> stream,
-    in Behavior<T1> b1,
-    in Behavior<T2> b2,
-    in Behavior<T3> b3,
-    in Behavior<T4> b4,
-    in Behavior<T5> b5,
+    in Behavior<T1> firstBehavior,
+    in Behavior<T2> secondBehavior,
+    in Behavior<T3> thirdBehavior,
+    in Behavior<T4> fourthBehavior,
+    in Behavior<T5> fifthBehavior,
     in Func<T, T1, T2, T3, T4, T5, TResult> f)
     : SnapshotLatestGate<T, (T1, T2, T3, T4, T5), TResult>(stream.KeepListenersAlive)
 {
-    private readonly Behavior<T1> b1 = b1;
-    private readonly Behavior<T2> b2 = b2;
-    private readonly Behavior<T3> b3 = b3;
-    private readonly Behavior<T4> b4 = b4;
-    private readonly Behavior<T5> b5 = b5;
+    private readonly Behavior<T1> firstBehavior = firstBehavior;
+    private readonly Behavior<T2> secondBehavior = secondBehavior;
+    private readonly Behavior<T3> thirdBehavior = thirdBehavior;
+    private readonly Behavior<T4> fourthBehavior = fourthBehavior;
+    private readonly Behavior<T5> fifthBehavior = fifthBehavior;
     private readonly Func<T, T1, T2, T3, T4, T5, TResult> f = f;
     private readonly InputCapture<T1> p1 = new();
     private readonly InputCapture<T2> p2 = new();
@@ -369,33 +369,33 @@ internal sealed class SnapshotLatestOutput<T, T1, T2, T3, T4, T5, TResult>(
     internal static Stream<TResult> Create(
         TransactionInternal transaction,
         Stream<T> stream,
-        Behavior<T1> b1,
-        Behavior<T2> b2,
-        Behavior<T3> b3,
-        Behavior<T4> b4,
-        Behavior<T5> b5,
+        Behavior<T1> firstBehavior,
+        Behavior<T2> secondBehavior,
+        Behavior<T3> thirdBehavior,
+        Behavior<T4> fourthBehavior,
+        Behavior<T5> fifthBehavior,
         Func<T, T1, T2, T3, T4, T5, TResult> f)
     {
         SnapshotLatestOutput<T, T1, T2, T3, T4, T5, TResult> snapshot =
-            new(stream: stream, b1: b1, b2: b2, b3: b3, b4: b4, b5: b5, f: f);
+            new(stream: stream, firstBehavior: firstBehavior, secondBehavior: secondBehavior, thirdBehavior: thirdBehavior, fourthBehavior: fourthBehavior, fifthBehavior: fifthBehavior, f: f);
 
         snapshot.Keep(stream: stream, transaction: transaction);
-        snapshot.Capture(input: b1, transaction: transaction, capture: snapshot.p1);
-        snapshot.Capture(input: b2, transaction: transaction, capture: snapshot.p2);
-        snapshot.Capture(input: b3, transaction: transaction, capture: snapshot.p3);
-        snapshot.Capture(input: b4, transaction: transaction, capture: snapshot.p4);
-        snapshot.Capture(input: b5, transaction: transaction, capture: snapshot.p5);
+        snapshot.Capture(inputBehavior: firstBehavior, transaction: transaction, capture: snapshot.p1);
+        snapshot.Capture(inputBehavior: secondBehavior, transaction: transaction, capture: snapshot.p2);
+        snapshot.Capture(inputBehavior: thirdBehavior, transaction: transaction, capture: snapshot.p3);
+        snapshot.Capture(inputBehavior: fourthBehavior, transaction: transaction, capture: snapshot.p4);
+        snapshot.Capture(inputBehavior: fifthBehavior, transaction: transaction, capture: snapshot.p5);
 
         return snapshot.Out;
     }
 
     private protected override (T1, T2, T3, T4, T5) Take(TransactionInternal transaction) =>
     (
-        this.p1.Take(input: this.b1, transaction: transaction),
-        this.p2.Take(input: this.b2, transaction: transaction),
-        this.p3.Take(input: this.b3, transaction: transaction),
-        this.p4.Take(input: this.b4, transaction: transaction),
-        this.p5.Take(input: this.b5, transaction: transaction));
+        this.p1.Take(inputBehavior: this.firstBehavior, transaction: transaction),
+        this.p2.Take(inputBehavior: this.secondBehavior, transaction: transaction),
+        this.p3.Take(inputBehavior: this.thirdBehavior, transaction: transaction),
+        this.p4.Take(inputBehavior: this.fourthBehavior, transaction: transaction),
+        this.p5.Take(inputBehavior: this.fifthBehavior, transaction: transaction));
 
     private protected override void Clear()
     {
@@ -419,21 +419,21 @@ internal sealed class SnapshotLatestOutput<T, T1, T2, T3, T4, T5, TResult>(
 /// <inheritdoc />
 internal sealed class SnapshotLatestOutput<T, T1, T2, T3, T4, T5, T6, TResult>(
     in Stream<T> stream,
-    in Behavior<T1> b1,
-    in Behavior<T2> b2,
-    in Behavior<T3> b3,
-    in Behavior<T4> b4,
-    in Behavior<T5> b5,
-    in Behavior<T6> b6,
+    in Behavior<T1> firstBehavior,
+    in Behavior<T2> secondBehavior,
+    in Behavior<T3> thirdBehavior,
+    in Behavior<T4> fourthBehavior,
+    in Behavior<T5> fifthBehavior,
+    in Behavior<T6> sixthBehavior,
     in Func<T, T1, T2, T3, T4, T5, T6, TResult> f)
     : SnapshotLatestGate<T, (T1, T2, T3, T4, T5, T6), TResult>(stream.KeepListenersAlive)
 {
-    private readonly Behavior<T1> b1 = b1;
-    private readonly Behavior<T2> b2 = b2;
-    private readonly Behavior<T3> b3 = b3;
-    private readonly Behavior<T4> b4 = b4;
-    private readonly Behavior<T5> b5 = b5;
-    private readonly Behavior<T6> b6 = b6;
+    private readonly Behavior<T1> firstBehavior = firstBehavior;
+    private readonly Behavior<T2> secondBehavior = secondBehavior;
+    private readonly Behavior<T3> thirdBehavior = thirdBehavior;
+    private readonly Behavior<T4> fourthBehavior = fourthBehavior;
+    private readonly Behavior<T5> fifthBehavior = fifthBehavior;
+    private readonly Behavior<T6> sixthBehavior = sixthBehavior;
     private readonly Func<T, T1, T2, T3, T4, T5, T6, TResult> f = f;
     private readonly InputCapture<T1> p1 = new();
     private readonly InputCapture<T2> p2 = new();
@@ -445,36 +445,36 @@ internal sealed class SnapshotLatestOutput<T, T1, T2, T3, T4, T5, T6, TResult>(
     internal static Stream<TResult> Create(
         TransactionInternal transaction,
         Stream<T> stream,
-        Behavior<T1> b1,
-        Behavior<T2> b2,
-        Behavior<T3> b3,
-        Behavior<T4> b4,
-        Behavior<T5> b5,
-        Behavior<T6> b6,
+        Behavior<T1> firstBehavior,
+        Behavior<T2> secondBehavior,
+        Behavior<T3> thirdBehavior,
+        Behavior<T4> fourthBehavior,
+        Behavior<T5> fifthBehavior,
+        Behavior<T6> sixthBehavior,
         Func<T, T1, T2, T3, T4, T5, T6, TResult> f)
     {
         SnapshotLatestOutput<T, T1, T2, T3, T4, T5, T6, TResult> snapshot =
-            new(stream: stream, b1: b1, b2: b2, b3: b3, b4: b4, b5: b5, b6: b6, f: f);
+            new(stream: stream, firstBehavior: firstBehavior, secondBehavior: secondBehavior, thirdBehavior: thirdBehavior, fourthBehavior: fourthBehavior, fifthBehavior: fifthBehavior, sixthBehavior: sixthBehavior, f: f);
 
         snapshot.Keep(stream: stream, transaction: transaction);
-        snapshot.Capture(input: b1, transaction: transaction, capture: snapshot.p1);
-        snapshot.Capture(input: b2, transaction: transaction, capture: snapshot.p2);
-        snapshot.Capture(input: b3, transaction: transaction, capture: snapshot.p3);
-        snapshot.Capture(input: b4, transaction: transaction, capture: snapshot.p4);
-        snapshot.Capture(input: b5, transaction: transaction, capture: snapshot.p5);
-        snapshot.Capture(input: b6, transaction: transaction, capture: snapshot.p6);
+        snapshot.Capture(inputBehavior: firstBehavior, transaction: transaction, capture: snapshot.p1);
+        snapshot.Capture(inputBehavior: secondBehavior, transaction: transaction, capture: snapshot.p2);
+        snapshot.Capture(inputBehavior: thirdBehavior, transaction: transaction, capture: snapshot.p3);
+        snapshot.Capture(inputBehavior: fourthBehavior, transaction: transaction, capture: snapshot.p4);
+        snapshot.Capture(inputBehavior: fifthBehavior, transaction: transaction, capture: snapshot.p5);
+        snapshot.Capture(inputBehavior: sixthBehavior, transaction: transaction, capture: snapshot.p6);
 
         return snapshot.Out;
     }
 
     private protected override (T1, T2, T3, T4, T5, T6) Take(TransactionInternal transaction) =>
     (
-        this.p1.Take(input: this.b1, transaction: transaction),
-        this.p2.Take(input: this.b2, transaction: transaction),
-        this.p3.Take(input: this.b3, transaction: transaction),
-        this.p4.Take(input: this.b4, transaction: transaction),
-        this.p5.Take(input: this.b5, transaction: transaction),
-        this.p6.Take(input: this.b6, transaction: transaction));
+        this.p1.Take(inputBehavior: this.firstBehavior, transaction: transaction),
+        this.p2.Take(inputBehavior: this.secondBehavior, transaction: transaction),
+        this.p3.Take(inputBehavior: this.thirdBehavior, transaction: transaction),
+        this.p4.Take(inputBehavior: this.fourthBehavior, transaction: transaction),
+        this.p5.Take(inputBehavior: this.fifthBehavior, transaction: transaction),
+        this.p6.Take(inputBehavior: this.sixthBehavior, transaction: transaction));
 
     private protected override void Clear()
     {
@@ -500,23 +500,23 @@ internal sealed class SnapshotLatestOutput<T, T1, T2, T3, T4, T5, T6, TResult>(
 /// <inheritdoc />
 internal sealed class SnapshotLatestOutput<T, T1, T2, T3, T4, T5, T6, T7, TResult>(
     in Stream<T> stream,
-    in Behavior<T1> b1,
-    in Behavior<T2> b2,
-    in Behavior<T3> b3,
-    in Behavior<T4> b4,
-    in Behavior<T5> b5,
-    in Behavior<T6> b6,
-    in Behavior<T7> b7,
+    in Behavior<T1> firstBehavior,
+    in Behavior<T2> secondBehavior,
+    in Behavior<T3> thirdBehavior,
+    in Behavior<T4> fourthBehavior,
+    in Behavior<T5> fifthBehavior,
+    in Behavior<T6> sixthBehavior,
+    in Behavior<T7> seventhBehavior,
     in Func<T, T1, T2, T3, T4, T5, T6, T7, TResult> f)
     : SnapshotLatestGate<T, (T1, T2, T3, T4, T5, T6, T7), TResult>(stream.KeepListenersAlive)
 {
-    private readonly Behavior<T1> b1 = b1;
-    private readonly Behavior<T2> b2 = b2;
-    private readonly Behavior<T3> b3 = b3;
-    private readonly Behavior<T4> b4 = b4;
-    private readonly Behavior<T5> b5 = b5;
-    private readonly Behavior<T6> b6 = b6;
-    private readonly Behavior<T7> b7 = b7;
+    private readonly Behavior<T1> firstBehavior = firstBehavior;
+    private readonly Behavior<T2> secondBehavior = secondBehavior;
+    private readonly Behavior<T3> thirdBehavior = thirdBehavior;
+    private readonly Behavior<T4> fourthBehavior = fourthBehavior;
+    private readonly Behavior<T5> fifthBehavior = fifthBehavior;
+    private readonly Behavior<T6> sixthBehavior = sixthBehavior;
+    private readonly Behavior<T7> seventhBehavior = seventhBehavior;
     private readonly Func<T, T1, T2, T3, T4, T5, T6, T7, TResult> f = f;
     private readonly InputCapture<T1> p1 = new();
     private readonly InputCapture<T2> p2 = new();
@@ -529,39 +529,39 @@ internal sealed class SnapshotLatestOutput<T, T1, T2, T3, T4, T5, T6, T7, TResul
     internal static Stream<TResult> Create(
         TransactionInternal transaction,
         Stream<T> stream,
-        Behavior<T1> b1,
-        Behavior<T2> b2,
-        Behavior<T3> b3,
-        Behavior<T4> b4,
-        Behavior<T5> b5,
-        Behavior<T6> b6,
-        Behavior<T7> b7,
+        Behavior<T1> firstBehavior,
+        Behavior<T2> secondBehavior,
+        Behavior<T3> thirdBehavior,
+        Behavior<T4> fourthBehavior,
+        Behavior<T5> fifthBehavior,
+        Behavior<T6> sixthBehavior,
+        Behavior<T7> seventhBehavior,
         Func<T, T1, T2, T3, T4, T5, T6, T7, TResult> f)
     {
         SnapshotLatestOutput<T, T1, T2, T3, T4, T5, T6, T7, TResult> snapshot =
-            new(stream: stream, b1: b1, b2: b2, b3: b3, b4: b4, b5: b5, b6: b6, b7: b7, f: f);
+            new(stream: stream, firstBehavior: firstBehavior, secondBehavior: secondBehavior, thirdBehavior: thirdBehavior, fourthBehavior: fourthBehavior, fifthBehavior: fifthBehavior, sixthBehavior: sixthBehavior, seventhBehavior: seventhBehavior, f: f);
 
         snapshot.Keep(stream: stream, transaction: transaction);
-        snapshot.Capture(input: b1, transaction: transaction, capture: snapshot.p1);
-        snapshot.Capture(input: b2, transaction: transaction, capture: snapshot.p2);
-        snapshot.Capture(input: b3, transaction: transaction, capture: snapshot.p3);
-        snapshot.Capture(input: b4, transaction: transaction, capture: snapshot.p4);
-        snapshot.Capture(input: b5, transaction: transaction, capture: snapshot.p5);
-        snapshot.Capture(input: b6, transaction: transaction, capture: snapshot.p6);
-        snapshot.Capture(input: b7, transaction: transaction, capture: snapshot.p7);
+        snapshot.Capture(inputBehavior: firstBehavior, transaction: transaction, capture: snapshot.p1);
+        snapshot.Capture(inputBehavior: secondBehavior, transaction: transaction, capture: snapshot.p2);
+        snapshot.Capture(inputBehavior: thirdBehavior, transaction: transaction, capture: snapshot.p3);
+        snapshot.Capture(inputBehavior: fourthBehavior, transaction: transaction, capture: snapshot.p4);
+        snapshot.Capture(inputBehavior: fifthBehavior, transaction: transaction, capture: snapshot.p5);
+        snapshot.Capture(inputBehavior: sixthBehavior, transaction: transaction, capture: snapshot.p6);
+        snapshot.Capture(inputBehavior: seventhBehavior, transaction: transaction, capture: snapshot.p7);
 
         return snapshot.Out;
     }
 
     private protected override (T1, T2, T3, T4, T5, T6, T7) Take(TransactionInternal transaction) =>
     (
-        this.p1.Take(input: this.b1, transaction: transaction),
-        this.p2.Take(input: this.b2, transaction: transaction),
-        this.p3.Take(input: this.b3, transaction: transaction),
-        this.p4.Take(input: this.b4, transaction: transaction),
-        this.p5.Take(input: this.b5, transaction: transaction),
-        this.p6.Take(input: this.b6, transaction: transaction),
-        this.p7.Take(input: this.b7, transaction: transaction));
+        this.p1.Take(inputBehavior: this.firstBehavior, transaction: transaction),
+        this.p2.Take(inputBehavior: this.secondBehavior, transaction: transaction),
+        this.p3.Take(inputBehavior: this.thirdBehavior, transaction: transaction),
+        this.p4.Take(inputBehavior: this.fourthBehavior, transaction: transaction),
+        this.p5.Take(inputBehavior: this.fifthBehavior, transaction: transaction),
+        this.p6.Take(inputBehavior: this.sixthBehavior, transaction: transaction),
+        this.p7.Take(inputBehavior: this.seventhBehavior, transaction: transaction));
 
     private protected override void Clear()
     {
@@ -589,25 +589,25 @@ internal sealed class SnapshotLatestOutput<T, T1, T2, T3, T4, T5, T6, T7, TResul
 /// <inheritdoc />
 internal sealed class SnapshotLatestOutput<T, T1, T2, T3, T4, T5, T6, T7, T8, TResult>(
     in Stream<T> stream,
-    in Behavior<T1> b1,
-    in Behavior<T2> b2,
-    in Behavior<T3> b3,
-    in Behavior<T4> b4,
-    in Behavior<T5> b5,
-    in Behavior<T6> b6,
-    in Behavior<T7> b7,
-    in Behavior<T8> b8,
+    in Behavior<T1> firstBehavior,
+    in Behavior<T2> secondBehavior,
+    in Behavior<T3> thirdBehavior,
+    in Behavior<T4> fourthBehavior,
+    in Behavior<T5> fifthBehavior,
+    in Behavior<T6> sixthBehavior,
+    in Behavior<T7> seventhBehavior,
+    in Behavior<T8> eighthBehavior,
     in Func<T, T1, T2, T3, T4, T5, T6, T7, T8, TResult> f)
     : SnapshotLatestGate<T, (T1, T2, T3, T4, T5, T6, T7, T8), TResult>(stream.KeepListenersAlive)
 {
-    private readonly Behavior<T1> b1 = b1;
-    private readonly Behavior<T2> b2 = b2;
-    private readonly Behavior<T3> b3 = b3;
-    private readonly Behavior<T4> b4 = b4;
-    private readonly Behavior<T5> b5 = b5;
-    private readonly Behavior<T6> b6 = b6;
-    private readonly Behavior<T7> b7 = b7;
-    private readonly Behavior<T8> b8 = b8;
+    private readonly Behavior<T1> firstBehavior = firstBehavior;
+    private readonly Behavior<T2> secondBehavior = secondBehavior;
+    private readonly Behavior<T3> thirdBehavior = thirdBehavior;
+    private readonly Behavior<T4> fourthBehavior = fourthBehavior;
+    private readonly Behavior<T5> fifthBehavior = fifthBehavior;
+    private readonly Behavior<T6> sixthBehavior = sixthBehavior;
+    private readonly Behavior<T7> seventhBehavior = seventhBehavior;
+    private readonly Behavior<T8> eighthBehavior = eighthBehavior;
     private readonly Func<T, T1, T2, T3, T4, T5, T6, T7, T8, TResult> f = f;
     private readonly InputCapture<T1> p1 = new();
     private readonly InputCapture<T2> p2 = new();
@@ -621,42 +621,42 @@ internal sealed class SnapshotLatestOutput<T, T1, T2, T3, T4, T5, T6, T7, T8, TR
     internal static Stream<TResult> Create(
         TransactionInternal transaction,
         Stream<T> stream,
-        Behavior<T1> b1,
-        Behavior<T2> b2,
-        Behavior<T3> b3,
-        Behavior<T4> b4,
-        Behavior<T5> b5,
-        Behavior<T6> b6,
-        Behavior<T7> b7,
-        Behavior<T8> b8,
+        Behavior<T1> firstBehavior,
+        Behavior<T2> secondBehavior,
+        Behavior<T3> thirdBehavior,
+        Behavior<T4> fourthBehavior,
+        Behavior<T5> fifthBehavior,
+        Behavior<T6> sixthBehavior,
+        Behavior<T7> seventhBehavior,
+        Behavior<T8> eighthBehavior,
         Func<T, T1, T2, T3, T4, T5, T6, T7, T8, TResult> f)
     {
         SnapshotLatestOutput<T, T1, T2, T3, T4, T5, T6, T7, T8, TResult> snapshot =
-            new(stream: stream, b1: b1, b2: b2, b3: b3, b4: b4, b5: b5, b6: b6, b7: b7, b8: b8, f: f);
+            new(stream: stream, firstBehavior: firstBehavior, secondBehavior: secondBehavior, thirdBehavior: thirdBehavior, fourthBehavior: fourthBehavior, fifthBehavior: fifthBehavior, sixthBehavior: sixthBehavior, seventhBehavior: seventhBehavior, eighthBehavior: eighthBehavior, f: f);
 
         snapshot.Keep(stream: stream, transaction: transaction);
-        snapshot.Capture(input: b1, transaction: transaction, capture: snapshot.p1);
-        snapshot.Capture(input: b2, transaction: transaction, capture: snapshot.p2);
-        snapshot.Capture(input: b3, transaction: transaction, capture: snapshot.p3);
-        snapshot.Capture(input: b4, transaction: transaction, capture: snapshot.p4);
-        snapshot.Capture(input: b5, transaction: transaction, capture: snapshot.p5);
-        snapshot.Capture(input: b6, transaction: transaction, capture: snapshot.p6);
-        snapshot.Capture(input: b7, transaction: transaction, capture: snapshot.p7);
-        snapshot.Capture(input: b8, transaction: transaction, capture: snapshot.p8);
+        snapshot.Capture(inputBehavior: firstBehavior, transaction: transaction, capture: snapshot.p1);
+        snapshot.Capture(inputBehavior: secondBehavior, transaction: transaction, capture: snapshot.p2);
+        snapshot.Capture(inputBehavior: thirdBehavior, transaction: transaction, capture: snapshot.p3);
+        snapshot.Capture(inputBehavior: fourthBehavior, transaction: transaction, capture: snapshot.p4);
+        snapshot.Capture(inputBehavior: fifthBehavior, transaction: transaction, capture: snapshot.p5);
+        snapshot.Capture(inputBehavior: sixthBehavior, transaction: transaction, capture: snapshot.p6);
+        snapshot.Capture(inputBehavior: seventhBehavior, transaction: transaction, capture: snapshot.p7);
+        snapshot.Capture(inputBehavior: eighthBehavior, transaction: transaction, capture: snapshot.p8);
 
         return snapshot.Out;
     }
 
     private protected override (T1, T2, T3, T4, T5, T6, T7, T8) Take(TransactionInternal transaction) =>
     (
-        this.p1.Take(input: this.b1, transaction: transaction),
-        this.p2.Take(input: this.b2, transaction: transaction),
-        this.p3.Take(input: this.b3, transaction: transaction),
-        this.p4.Take(input: this.b4, transaction: transaction),
-        this.p5.Take(input: this.b5, transaction: transaction),
-        this.p6.Take(input: this.b6, transaction: transaction),
-        this.p7.Take(input: this.b7, transaction: transaction),
-        this.p8.Take(input: this.b8, transaction: transaction));
+        this.p1.Take(inputBehavior: this.firstBehavior, transaction: transaction),
+        this.p2.Take(inputBehavior: this.secondBehavior, transaction: transaction),
+        this.p3.Take(inputBehavior: this.thirdBehavior, transaction: transaction),
+        this.p4.Take(inputBehavior: this.fourthBehavior, transaction: transaction),
+        this.p5.Take(inputBehavior: this.fifthBehavior, transaction: transaction),
+        this.p6.Take(inputBehavior: this.sixthBehavior, transaction: transaction),
+        this.p7.Take(inputBehavior: this.seventhBehavior, transaction: transaction),
+        this.p8.Take(inputBehavior: this.eighthBehavior, transaction: transaction));
 
     private protected override void Clear()
     {

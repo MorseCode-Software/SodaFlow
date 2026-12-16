@@ -45,7 +45,7 @@ internal sealed class TimerSystemInternal<T, TTimer> : IDisposable
     // The transaction hook. Dispose removes it, and the hook then runs in no transaction after that.
     private readonly IDisposable startHook;
 
-    private readonly BehaviorSink<T> time;
+    private readonly BehaviorSink<T> timeBehaviorSink;
 
     // The last value that the hook sent to Time. Only the hook uses this, and it runs with the
     // transaction lock.
@@ -75,12 +75,12 @@ internal sealed class TimerSystemInternal<T, TTimer> : IDisposable
         this.eventQueue = new SortedSet<Event>(new EventComparer(comparer));
         this.implementation.Start(handleException);
         this.lastTime = this.implementation.Now;
-        this.time = new BehaviorSink<T>(this.lastTime);
+        this.timeBehaviorSink = new BehaviorSink<T>(this.lastTime);
         this.startHook = TransactionInternal.OnStartImpl(this.OnStart);
     }
 
     /// <summary>Gets the behavior of the current time.</summary>
-    internal Behavior<T> Time => this.time;
+    internal Behavior<T> Time => this.timeBehaviorSink;
 
     /// <summary>
     ///     Removes the transaction hook, and stops the implementation. This drops an
@@ -104,7 +104,7 @@ internal sealed class TimerSystemInternal<T, TTimer> : IDisposable
     }
 
     /// <summary>
-    ///     Gives a stream that fires at the time that <paramref name="deadline" />
+    ///     Gives a stream that fires at the time that <paramref name="deadlineCell" />
     ///     holds. A change of the cell that commits cancels the timer that the
     ///     previous value set.
     /// </summary>
@@ -112,18 +112,18 @@ internal sealed class TimerSystemInternal<T, TTimer> : IDisposable
     ///     The timer follows the cell through a transaction that fails. The cell
     ///     then keeps the deadline it had, and the alarm fires at that deadline.
     /// </remarks>
-    /// <param name="deadline">The time of the alarm, or no time.</param>
+    /// <param name="deadlineCell">The time of the alarm, or no time.</param>
     /// <param name="read">Gives the time in a value of the cell.</param>
-    internal Stream<T> At<TDeadline>(Cell<TDeadline> deadline, Func<TDeadline, MaybeInternal<T>> read)
+    internal Stream<T> At<TDeadline>(Cell<TDeadline> deadlineCell, Func<TDeadline, MaybeInternal<T>> read)
     {
-        StreamSink<T> alarm = new();
-        DeadlineTimer<TDeadline> timer = new(system: this, alarm: alarm, read: read);
+        StreamSink<T> alarmStreamSink = new();
+        DeadlineTimer<TDeadline> timer = new(system: this, alarmStreamSink: alarmStreamSink, read: read);
 
         // The listen and the attach are in one transaction. See UnsafeAttachListener in Stream.
         return TransactionInternal.Apply(
             code: static (_, _, state) =>
                 state.Alarm.AttachListenerInternal(state.Deadline.ListenImpl(state.Timer.Change)),
-            state: (Alarm: alarm, Deadline: deadline, Timer: timer));
+            state: (Alarm: alarmStreamSink, Deadline: deadlineCell, Timer: timer));
     }
 
     private void OnStart()
@@ -190,7 +190,7 @@ internal sealed class TimerSystemInternal<T, TTimer> : IDisposable
     {
         try
         {
-            this.time.SendImpl(t);
+            this.timeBehaviorSink.SendImpl(t);
             this.lastTime = t;
         }
         catch (Exception e)
@@ -258,10 +258,10 @@ internal sealed class TimerSystemInternal<T, TTimer> : IDisposable
     // timer. The alarm fired at the deadline that did not commit.
     private sealed class DeadlineTimer<TDeadline>(
         in TimerSystemInternal<T, TTimer> system,
-        in StreamSink<T> alarm,
+        in StreamSink<T> alarmStreamSink,
         in Func<TDeadline, MaybeInternal<T>> read) : ILastAction
     {
-        private readonly StreamSink<T> alarm = alarm;
+        private readonly StreamSink<T> alarmStreamSink = alarmStreamSink;
         private readonly Func<TDeadline, MaybeInternal<T>> read = read;
         private readonly TimerSystemInternal<T, TTimer> system = system;
 
@@ -290,7 +290,7 @@ internal sealed class TimerSystemInternal<T, TTimer> : IDisposable
             if (this.read(deadline).TryGetValue(out T time))
             {
                 this.pending =
-                    MaybeInternal.Some(AlarmTimer.Create(system: this.system, time: time, alarm: this.alarm));
+                    MaybeInternal.Some(AlarmTimer.Create(system: this.system, time: time, alarmStreamSink: this.alarmStreamSink));
             }
         }
 
@@ -332,7 +332,7 @@ internal sealed class TimerSystemInternal<T, TTimer> : IDisposable
     // queue before the transaction fails.
     private sealed class AlarmTimer
     {
-        private readonly StreamSink<T> alarm;
+        private readonly StreamSink<T> alarmStreamSink;
         private readonly TimerSystemInternal<T, TTimer> system;
         private readonly T time;
 
@@ -344,18 +344,18 @@ internal sealed class TimerSystemInternal<T, TTimer> : IDisposable
 
         private MaybeInternal<Event> queued;
 
-        private AlarmTimer(TimerSystemInternal<T, TTimer> system, T time, StreamSink<T> alarm)
+        private AlarmTimer(TimerSystemInternal<T, TTimer> system, T time, StreamSink<T> alarmStreamSink)
         {
             this.system = system;
             this.time = time;
-            this.alarm = alarm;
+            this.alarmStreamSink = alarmStreamSink;
         }
 
         // The implementation can run the callback before it gives the handle. The callback does
         // not use the handle, thus that is safe.
-        internal static AlarmTimer Create(TimerSystemInternal<T, TTimer> system, T time, StreamSink<T> alarm)
+        internal static AlarmTimer Create(TimerSystemInternal<T, TTimer> system, T time, StreamSink<T> alarmStreamSink)
         {
-            AlarmTimer timer = new(system: system, time: time, alarm: alarm);
+            AlarmTimer timer = new(system: system, time: time, alarmStreamSink: alarmStreamSink);
             timer.handle = MaybeInternal.Some(system.implementation.SetTimer(time: time, callback: timer.Arrive));
 
             return timer;
@@ -394,7 +394,7 @@ internal sealed class TimerSystemInternal<T, TTimer> : IDisposable
                     return;
                 }
 
-                Event ev = new(time: this.time, seq: this.system.nextEventSeq++, alarm: this.alarm);
+                Event ev = new(time: this.time, seq: this.system.nextEventSeq++, alarmStreamSink: this.alarmStreamSink);
                 this.queued = MaybeInternal.Some(ev);
                 this.system.eventQueue.Add(ev);
             }
@@ -406,9 +406,9 @@ internal sealed class TimerSystemInternal<T, TTimer> : IDisposable
         }
     }
 
-    private sealed class Event(in T time, in long seq, in StreamSink<T> alarm)
+    private sealed class Event(in T time, in long seq, in StreamSink<T> alarmStreamSink)
     {
-        internal readonly StreamSink<T> Alarm = alarm;
+        internal readonly StreamSink<T> Alarm = alarmStreamSink;
 
         internal readonly long Seq = seq;
 

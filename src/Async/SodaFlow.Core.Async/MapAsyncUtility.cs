@@ -2987,7 +2987,7 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
         {
             this.cancelAllListener =
                 this.cancelAll
-                    .SnapshotImpl(b: trackedCell, f: static (_, entries) => entries)
+                    .SnapshotImpl(behavior: trackedCell, f: static (_, entries) => entries)
                     .ListenImpl(entries => this.CancelAfterCommit(entries: entries, trackedCell: trackedCell));
         }
 
@@ -2996,7 +2996,7 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
             this.cancelMatchingListener =
                 this.cancelMatching
                     .SnapshotImpl(
-                        b: trackedCell,
+                        behavior: trackedCell,
                         f: static (toCancel, entries) => (ToCancel: toCancel, Entries: entries))
                     .ListenImpl(pair =>
                     {
@@ -3032,7 +3032,7 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
         // not in this callback. See RecordTheCancel.
         this.disposeCancelListener =
             this.disposeCancelTrigger
-                .SnapshotImpl(b: trackedCell, f: static (_, entries) => entries)
+                .SnapshotImpl(behavior: trackedCell, f: static (_, entries) => entries)
                 .ListenImpl(entries =>
                 {
                     this.RemoveListeners();

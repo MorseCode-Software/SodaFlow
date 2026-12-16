@@ -145,7 +145,7 @@ public readonly struct CellLooper<T>
     {
         LoopedCell<T> loop = new();
         (Cell<T> Cell, TCaptures Captures) result = f(loop);
-        loop.Loop(transaction: transaction, c: result.Cell);
+        loop.Loop(transaction: transaction, cell: result.Cell);
         return result;
     }
 

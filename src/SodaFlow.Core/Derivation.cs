@@ -127,7 +127,7 @@ internal struct DerivedCore<T>(in IKeepListenersAlive keepListenersAlive, in Dem
     // behavior alive. Before, the behavior followed the stream through a link, which was a target
     // with a weak reference of its own.
     private WeakReference<Behavior<T>>? weakBehavior;
-    private Stream<T>? updates;
+    private Stream<T>? updatesStream;
 
     // A caller can ask for the stream after a value arrived in the same transaction. The stream
     // must then give that value again, as the output stream gave its earlier firings to a later
@@ -225,7 +225,7 @@ internal struct DerivedCore<T>(in IKeepListenersAlive keepListenersAlive, in Dem
     }
 
     private readonly Behavior<T>? Behavior =>
-        this.behavior ?? (this.weakBehavior != null && this.weakBehavior.TryGetTarget(out Behavior<T>? b) ? b : null);
+        this.behavior ?? (this.weakBehavior != null && this.weakBehavior.TryGetTarget(out Behavior<T>? behaviorLocal) ? behaviorLocal : null);
 
     /// <summary>
     ///     Gives one value of the operator to the stream of the updates, when it
@@ -233,7 +233,7 @@ internal struct DerivedCore<T>(in IKeepListenersAlive keepListenersAlive, in Dem
     /// </summary>
     internal void Arrive(TransactionInternal transaction, T value)
     {
-        if (this.updates is { } stream)
+        if (this.updatesStream is { } stream)
         {
             stream.Send(transaction: transaction, a: value);
         }
@@ -256,14 +256,14 @@ internal struct DerivedCore<T>(in IKeepListenersAlive keepListenersAlive, in Dem
     ///     the behavior follow it.
     /// </summary>
     /// <param name="transaction">The current transaction.</param>
-    /// <param name="retained">
+    /// <param name="retainedListener">
     ///     The listener that keeps the derivation alive while the stream lives. A
     ///     listener on the stream holds the stream and not the behavior.
     /// </param>
-    internal Stream<T> CreateUpdates(TransactionInternal transaction, IListenerInternal retained)
+    internal Stream<T> CreateUpdates(TransactionInternal transaction, IListenerInternal retainedListener)
     {
         Stream<T> stream = new(keepListenersAlive: this.KeepListenersAlive, node: this.Node);
-        stream.Retain(retained);
+        stream.Retain(retainedListener);
 
         if (this.arrival.Take(transaction).TryGetValue(out T value))
         {
@@ -275,7 +275,7 @@ internal struct DerivedCore<T>(in IKeepListenersAlive keepListenersAlive, in Dem
         // ReSharper disable once NullableWarningSuppressionIsUsed - The behavior asks for its updates one time, and binds before that.
         this.weakBehavior = new WeakReference<Behavior<T>>(this.behavior!);
         this.behavior = null;
-        this.updates = stream;
+        this.updatesStream = stream;
 
         return stream;
     }
@@ -293,18 +293,18 @@ internal sealed class MapDerivation<TSource, T>
 {
     // The map holds its source, thus the stream of the source lives while the map does. See the
     // remarks on StreamAction.
-    private readonly Behavior<TSource> source;
+    private readonly Behavior<TSource> sourceBehavior;
     private readonly Func<TSource, T> f;
     private readonly Node<TSource>.Target target;
     private DerivedCore<T> core;
 
-    private MapDerivation(TransactionInternal transaction, Behavior<TSource> source, Func<TSource, T> f)
+    private MapDerivation(TransactionInternal transaction, Behavior<TSource> sourceBehavior, Func<TSource, T> f)
     {
-        this.source = source;
+        this.sourceBehavior = sourceBehavior;
         this.f = f;
-        this.core = new DerivedCore<T>(keepListenersAlive: source.KeepListenersAlive, node: new DemandStreamNode<T>());
+        this.core = new DerivedCore<T>(keepListenersAlive: sourceBehavior.KeepListenersAlive, node: new DemandStreamNode<T>());
 
-        this.target = source.Updates()
+        this.target = sourceBehavior.Updates()
             .Listen(target: this.core.Node, transaction: transaction, action: this, suppressEarlierFirings: false);
 
         // The registry stops the link when no behavior and no stream holds this map. The target
@@ -317,29 +317,29 @@ internal sealed class MapDerivation<TSource, T>
 
     internal static MapDerivation<TSource, T> Create(
         TransactionInternal transaction,
-        Behavior<TSource> source,
+        Behavior<TSource> sourceBehavior,
         Func<TSource, T> f) =>
-        new(transaction: transaction, source: source, f: f);
+        new(transaction: transaction, sourceBehavior: sourceBehavior, f: f);
 
     /// <inheritdoc />
     public void Bind(Behavior<T> behavior) => this.core.Bind(behavior);
 
     /// <inheritdoc />
-    public T Initial() => this.f(this.source.PendingOrCurrent());
+    public T Initial() => this.f(this.sourceBehavior.PendingOrCurrent());
 
     /// <inheritdoc />
     public Stream<T> CreateUpdates(TransactionInternal transaction) =>
-        this.core.CreateUpdates(transaction: transaction, retained: this);
+        this.core.CreateUpdates(transaction: transaction, retainedListener: this);
 
     /// <inheritdoc />
     public bool IsUnlinked => this.core.IsUnlinked;
 
     /// <inheritdoc />
     public long SourceVersion =>
-        this.core.TryGetSourceVersion(out long version) ? version : this.core.KeepSourceVersion(this.source.Version);
+        this.core.TryGetSourceVersion(out long version) ? version : this.core.KeepSourceVersion(this.sourceBehavior.Version);
 
     /// <inheritdoc />
-    public bool SourcesHavePending => this.source.HasPendingUpdate;
+    public bool SourcesHavePending => this.sourceBehavior.HasPendingUpdate;
 
     /// <inheritdoc />
     public int InputCount => 1;
@@ -351,30 +351,30 @@ internal sealed class MapDerivation<TSource, T>
     public bool HasKeptValue => this.core.TryGetSourceVersion(out long version) && this.core.HasCached(version);
 
     /// <inheritdoc />
-    public IDerivedInput InputAt(int index) => this.source;
+    public IDerivedInput InputAt(int index) => this.sourceBehavior;
 
     /// <inheritdoc />
     public int PendingInputCount(bool values) => 1;
 
     /// <inheritdoc />
-    public IDerivedInput PendingInputAt(int index) => this.source;
+    public IDerivedInput PendingInputAt(int index) => this.sourceBehavior;
 
     /// <inheritdoc />
     public T Pull(bool pending)
     {
-        if (pending && this.source.HasPendingUpdate)
+        if (pending && this.sourceBehavior.HasPendingUpdate)
         {
-            return this.f(this.source.PendingOrCurrent());
+            return this.f(this.sourceBehavior.PendingOrCurrent());
         }
 
-        long version = this.source.Version;
+        long version = this.sourceBehavior.Version;
 
         if (this.core.Cached(version).TryGetValue(out T cached))
         {
             return cached;
         }
 
-        T value = this.f(this.source.SampleNoTransaction());
+        T value = this.f(this.sourceBehavior.SampleNoTransaction());
         this.core.SetCached(version: version, value: value);
 
         return value;
@@ -387,7 +387,7 @@ internal sealed class MapDerivation<TSource, T>
     // The demand node links the map to its source again.
     IListenerWithWeakReference IRelinkable.Relink(TransactionInternal transaction)
     {
-        this.source.Updates().RelinkAndReplay(transaction: transaction, link: this.target, action: this);
+        this.sourceBehavior.Updates().RelinkAndReplay(transaction: transaction, link: this.target, action: this);
 
         return this.target;
     }

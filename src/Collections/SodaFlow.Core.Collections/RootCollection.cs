@@ -205,7 +205,7 @@ internal sealed class RootCollection<TKey, TIdentity, TState>
                     Stream<ItemChange<TKey, TIdentity, TState>> itemChangesStream =
                         editsStream
                             .SnapshotImpl(
-                                b: snapshotLoopCell,
+                                behavior: snapshotLoopCell,
                                 f: (edit, before) =>
                                     Resolve(
                                         keyEqualityComparer: keyEqualityComparer,

@@ -42,11 +42,11 @@ internal abstract class MergeMaybesOutput<TResult> : OnceGate
 
     /// <summary>Links one input into the output through the gate.</summary>
     private protected void Capture<TInput>(
-        Stream<TInput> input,
+        Stream<TInput> inputStream,
         TransactionInternal transaction,
         InputCapture<TInput> capture) =>
         this.Out.UnsafeAttachListener(
-            StreamInternal.Capture(input: input, gate: this, transaction: transaction, capture: capture));
+            StreamInternal.Capture(inputStream: inputStream, gate: this, transaction: transaction, capture: capture));
 
     /// <summary>Reads the captures of the transaction, clears them, and gives the output value.</summary>
     private protected abstract TResult Combine(TransactionInternal transaction);
@@ -57,15 +57,15 @@ internal abstract class MergeMaybesOutput<TResult> : OnceGate
 
 /// <inheritdoc />
 internal sealed class MergeMaybesOutput<T1, T2, T3, TResult>(
-    in Stream<T1> s1,
-    in Stream<T2> s2,
-    in Stream<T3> s3,
+    in Stream<T1> firstStream,
+    in Stream<T2> secondStream,
+    in Stream<T3> thirdStream,
     in Func<MaybeInternal<T1>, MaybeInternal<T2>, MaybeInternal<T3>, TResult> f)
     : MergeMaybesOutput<TResult>(
         KeepListenersAliveInternal.Combine(
-            s1.KeepListenersAlive,
-            s2.KeepListenersAlive,
-            s3.KeepListenersAlive))
+            firstStream.KeepListenersAlive,
+            secondStream.KeepListenersAlive,
+            thirdStream.KeepListenersAlive))
 {
     private readonly Func<MaybeInternal<T1>, MaybeInternal<T2>, MaybeInternal<T3>, TResult> f = f;
     private readonly InputCapture<T1> p1 = new();
@@ -74,16 +74,16 @@ internal sealed class MergeMaybesOutput<T1, T2, T3, TResult>(
 
     internal static Stream<TResult> Create(
         TransactionInternal transaction,
-        Stream<T1> s1,
-        Stream<T2> s2,
-        Stream<T3> s3,
+        Stream<T1> firstStream,
+        Stream<T2> secondStream,
+        Stream<T3> thirdStream,
         Func<MaybeInternal<T1>, MaybeInternal<T2>, MaybeInternal<T3>, TResult> f)
     {
-        MergeMaybesOutput<T1, T2, T3, TResult> merge = new(s1: s1, s2: s2, s3: s3, f: f);
+        MergeMaybesOutput<T1, T2, T3, TResult> merge = new(firstStream: firstStream, secondStream: secondStream, thirdStream: thirdStream, f: f);
 
-        merge.Capture(input: s1, transaction: transaction, capture: merge.p1);
-        merge.Capture(input: s2, transaction: transaction, capture: merge.p2);
-        merge.Capture(input: s3, transaction: transaction, capture: merge.p3);
+        merge.Capture(inputStream: firstStream, transaction: transaction, capture: merge.p1);
+        merge.Capture(inputStream: secondStream, transaction: transaction, capture: merge.p2);
+        merge.Capture(inputStream: thirdStream, transaction: transaction, capture: merge.p3);
 
         return merge.Out;
     }
@@ -97,17 +97,17 @@ internal sealed class MergeMaybesOutput<T1, T2, T3, TResult>(
 
 /// <inheritdoc />
 internal sealed class MergeMaybesOutput<T1, T2, T3, T4, TResult>(
-    in Stream<T1> s1,
-    in Stream<T2> s2,
-    in Stream<T3> s3,
-    in Stream<T4> s4,
+    in Stream<T1> firstStream,
+    in Stream<T2> secondStream,
+    in Stream<T3> thirdStream,
+    in Stream<T4> fourthStream,
     in Func<MaybeInternal<T1>, MaybeInternal<T2>, MaybeInternal<T3>, MaybeInternal<T4>, TResult> f)
     : MergeMaybesOutput<TResult>(
         KeepListenersAliveInternal.Combine(
-            s1.KeepListenersAlive,
-            s2.KeepListenersAlive,
-            s3.KeepListenersAlive,
-            s4.KeepListenersAlive))
+            firstStream.KeepListenersAlive,
+            secondStream.KeepListenersAlive,
+            thirdStream.KeepListenersAlive,
+            fourthStream.KeepListenersAlive))
 {
     private readonly Func<MaybeInternal<T1>, MaybeInternal<T2>, MaybeInternal<T3>, MaybeInternal<T4>, TResult> f = f;
     private readonly InputCapture<T1> p1 = new();
@@ -117,18 +117,18 @@ internal sealed class MergeMaybesOutput<T1, T2, T3, T4, TResult>(
 
     internal static Stream<TResult> Create(
         TransactionInternal transaction,
-        Stream<T1> s1,
-        Stream<T2> s2,
-        Stream<T3> s3,
-        Stream<T4> s4,
+        Stream<T1> firstStream,
+        Stream<T2> secondStream,
+        Stream<T3> thirdStream,
+        Stream<T4> fourthStream,
         Func<MaybeInternal<T1>, MaybeInternal<T2>, MaybeInternal<T3>, MaybeInternal<T4>, TResult> f)
     {
-        MergeMaybesOutput<T1, T2, T3, T4, TResult> merge = new(s1: s1, s2: s2, s3: s3, s4: s4, f: f);
+        MergeMaybesOutput<T1, T2, T3, T4, TResult> merge = new(firstStream: firstStream, secondStream: secondStream, thirdStream: thirdStream, fourthStream: fourthStream, f: f);
 
-        merge.Capture(input: s1, transaction: transaction, capture: merge.p1);
-        merge.Capture(input: s2, transaction: transaction, capture: merge.p2);
-        merge.Capture(input: s3, transaction: transaction, capture: merge.p3);
-        merge.Capture(input: s4, transaction: transaction, capture: merge.p4);
+        merge.Capture(inputStream: firstStream, transaction: transaction, capture: merge.p1);
+        merge.Capture(inputStream: secondStream, transaction: transaction, capture: merge.p2);
+        merge.Capture(inputStream: thirdStream, transaction: transaction, capture: merge.p3);
+        merge.Capture(inputStream: fourthStream, transaction: transaction, capture: merge.p4);
 
         return merge.Out;
     }
@@ -143,19 +143,19 @@ internal sealed class MergeMaybesOutput<T1, T2, T3, T4, TResult>(
 
 /// <inheritdoc />
 internal sealed class MergeMaybesOutput<T1, T2, T3, T4, T5, TResult>(
-    in Stream<T1> s1,
-    in Stream<T2> s2,
-    in Stream<T3> s3,
-    in Stream<T4> s4,
-    in Stream<T5> s5,
+    in Stream<T1> firstStream,
+    in Stream<T2> secondStream,
+    in Stream<T3> thirdStream,
+    in Stream<T4> fourthStream,
+    in Stream<T5> fifthStream,
     in Func<MaybeInternal<T1>, MaybeInternal<T2>, MaybeInternal<T3>, MaybeInternal<T4>, MaybeInternal<T5>, TResult> f)
     : MergeMaybesOutput<TResult>(
         KeepListenersAliveInternal.Combine(
-            s1.KeepListenersAlive,
-            s2.KeepListenersAlive,
-            s3.KeepListenersAlive,
-            s4.KeepListenersAlive,
-            s5.KeepListenersAlive))
+            firstStream.KeepListenersAlive,
+            secondStream.KeepListenersAlive,
+            thirdStream.KeepListenersAlive,
+            fourthStream.KeepListenersAlive,
+            fifthStream.KeepListenersAlive))
 {
     private readonly Func<
         MaybeInternal<T1>,
@@ -173,20 +173,20 @@ internal sealed class MergeMaybesOutput<T1, T2, T3, T4, T5, TResult>(
 
     internal static Stream<TResult> Create(
         TransactionInternal transaction,
-        Stream<T1> s1,
-        Stream<T2> s2,
-        Stream<T3> s3,
-        Stream<T4> s4,
-        Stream<T5> s5,
+        Stream<T1> firstStream,
+        Stream<T2> secondStream,
+        Stream<T3> thirdStream,
+        Stream<T4> fourthStream,
+        Stream<T5> fifthStream,
         Func<MaybeInternal<T1>, MaybeInternal<T2>, MaybeInternal<T3>, MaybeInternal<T4>, MaybeInternal<T5>, TResult> f)
     {
-        MergeMaybesOutput<T1, T2, T3, T4, T5, TResult> merge = new(s1: s1, s2: s2, s3: s3, s4: s4, s5: s5, f: f);
+        MergeMaybesOutput<T1, T2, T3, T4, T5, TResult> merge = new(firstStream: firstStream, secondStream: secondStream, thirdStream: thirdStream, fourthStream: fourthStream, fifthStream: fifthStream, f: f);
 
-        merge.Capture(input: s1, transaction: transaction, capture: merge.p1);
-        merge.Capture(input: s2, transaction: transaction, capture: merge.p2);
-        merge.Capture(input: s3, transaction: transaction, capture: merge.p3);
-        merge.Capture(input: s4, transaction: transaction, capture: merge.p4);
-        merge.Capture(input: s5, transaction: transaction, capture: merge.p5);
+        merge.Capture(inputStream: firstStream, transaction: transaction, capture: merge.p1);
+        merge.Capture(inputStream: secondStream, transaction: transaction, capture: merge.p2);
+        merge.Capture(inputStream: thirdStream, transaction: transaction, capture: merge.p3);
+        merge.Capture(inputStream: fourthStream, transaction: transaction, capture: merge.p4);
+        merge.Capture(inputStream: fifthStream, transaction: transaction, capture: merge.p5);
 
         return merge.Out;
     }
@@ -202,12 +202,12 @@ internal sealed class MergeMaybesOutput<T1, T2, T3, T4, T5, TResult>(
 
 /// <inheritdoc />
 internal sealed class MergeMaybesOutput<T1, T2, T3, T4, T5, T6, TResult>(
-    in Stream<T1> s1,
-    in Stream<T2> s2,
-    in Stream<T3> s3,
-    in Stream<T4> s4,
-    in Stream<T5> s5,
-    in Stream<T6> s6,
+    in Stream<T1> firstStream,
+    in Stream<T2> secondStream,
+    in Stream<T3> thirdStream,
+    in Stream<T4> fourthStream,
+    in Stream<T5> fifthStream,
+    in Stream<T6> sixthStream,
     in Func<
         MaybeInternal<T1>,
         MaybeInternal<T2>,
@@ -218,12 +218,12 @@ internal sealed class MergeMaybesOutput<T1, T2, T3, T4, T5, T6, TResult>(
         TResult> f)
     : MergeMaybesOutput<TResult>(
         KeepListenersAliveInternal.Combine(
-            s1.KeepListenersAlive,
-            s2.KeepListenersAlive,
-            s3.KeepListenersAlive,
-            s4.KeepListenersAlive,
-            s5.KeepListenersAlive,
-            s6.KeepListenersAlive))
+            firstStream.KeepListenersAlive,
+            secondStream.KeepListenersAlive,
+            thirdStream.KeepListenersAlive,
+            fourthStream.KeepListenersAlive,
+            fifthStream.KeepListenersAlive,
+            sixthStream.KeepListenersAlive))
 {
     private readonly Func<
         MaybeInternal<T1>,
@@ -243,12 +243,12 @@ internal sealed class MergeMaybesOutput<T1, T2, T3, T4, T5, T6, TResult>(
 
     internal static Stream<TResult> Create(
         TransactionInternal transaction,
-        Stream<T1> s1,
-        Stream<T2> s2,
-        Stream<T3> s3,
-        Stream<T4> s4,
-        Stream<T5> s5,
-        Stream<T6> s6,
+        Stream<T1> firstStream,
+        Stream<T2> secondStream,
+        Stream<T3> thirdStream,
+        Stream<T4> fourthStream,
+        Stream<T5> fifthStream,
+        Stream<T6> sixthStream,
         Func<
             MaybeInternal<T1>,
             MaybeInternal<T2>,
@@ -259,14 +259,14 @@ internal sealed class MergeMaybesOutput<T1, T2, T3, T4, T5, T6, TResult>(
             TResult> f)
     {
         MergeMaybesOutput<T1, T2, T3, T4, T5, T6, TResult> merge =
-            new(s1: s1, s2: s2, s3: s3, s4: s4, s5: s5, s6: s6, f: f);
+            new(firstStream: firstStream, secondStream: secondStream, thirdStream: thirdStream, fourthStream: fourthStream, fifthStream: fifthStream, sixthStream: sixthStream, f: f);
 
-        merge.Capture(input: s1, transaction: transaction, capture: merge.p1);
-        merge.Capture(input: s2, transaction: transaction, capture: merge.p2);
-        merge.Capture(input: s3, transaction: transaction, capture: merge.p3);
-        merge.Capture(input: s4, transaction: transaction, capture: merge.p4);
-        merge.Capture(input: s5, transaction: transaction, capture: merge.p5);
-        merge.Capture(input: s6, transaction: transaction, capture: merge.p6);
+        merge.Capture(inputStream: firstStream, transaction: transaction, capture: merge.p1);
+        merge.Capture(inputStream: secondStream, transaction: transaction, capture: merge.p2);
+        merge.Capture(inputStream: thirdStream, transaction: transaction, capture: merge.p3);
+        merge.Capture(inputStream: fourthStream, transaction: transaction, capture: merge.p4);
+        merge.Capture(inputStream: fifthStream, transaction: transaction, capture: merge.p5);
+        merge.Capture(inputStream: sixthStream, transaction: transaction, capture: merge.p6);
 
         return merge.Out;
     }
@@ -283,13 +283,13 @@ internal sealed class MergeMaybesOutput<T1, T2, T3, T4, T5, T6, TResult>(
 
 /// <inheritdoc />
 internal sealed class MergeMaybesOutput<T1, T2, T3, T4, T5, T6, T7, TResult>(
-    in Stream<T1> s1,
-    in Stream<T2> s2,
-    in Stream<T3> s3,
-    in Stream<T4> s4,
-    in Stream<T5> s5,
-    in Stream<T6> s6,
-    in Stream<T7> s7,
+    in Stream<T1> firstStream,
+    in Stream<T2> secondStream,
+    in Stream<T3> thirdStream,
+    in Stream<T4> fourthStream,
+    in Stream<T5> fifthStream,
+    in Stream<T6> sixthStream,
+    in Stream<T7> seventhStream,
     in Func<
         MaybeInternal<T1>,
         MaybeInternal<T2>,
@@ -301,13 +301,13 @@ internal sealed class MergeMaybesOutput<T1, T2, T3, T4, T5, T6, T7, TResult>(
         TResult> f)
     : MergeMaybesOutput<TResult>(
         KeepListenersAliveInternal.Combine(
-            s1.KeepListenersAlive,
-            s2.KeepListenersAlive,
-            s3.KeepListenersAlive,
-            s4.KeepListenersAlive,
-            s5.KeepListenersAlive,
-            s6.KeepListenersAlive,
-            s7.KeepListenersAlive))
+            firstStream.KeepListenersAlive,
+            secondStream.KeepListenersAlive,
+            thirdStream.KeepListenersAlive,
+            fourthStream.KeepListenersAlive,
+            fifthStream.KeepListenersAlive,
+            sixthStream.KeepListenersAlive,
+            seventhStream.KeepListenersAlive))
 {
     private readonly Func<
         MaybeInternal<T1>,
@@ -329,13 +329,13 @@ internal sealed class MergeMaybesOutput<T1, T2, T3, T4, T5, T6, T7, TResult>(
 
     internal static Stream<TResult> Create(
         TransactionInternal transaction,
-        Stream<T1> s1,
-        Stream<T2> s2,
-        Stream<T3> s3,
-        Stream<T4> s4,
-        Stream<T5> s5,
-        Stream<T6> s6,
-        Stream<T7> s7,
+        Stream<T1> firstStream,
+        Stream<T2> secondStream,
+        Stream<T3> thirdStream,
+        Stream<T4> fourthStream,
+        Stream<T5> fifthStream,
+        Stream<T6> sixthStream,
+        Stream<T7> seventhStream,
         Func<
             MaybeInternal<T1>,
             MaybeInternal<T2>,
@@ -347,15 +347,15 @@ internal sealed class MergeMaybesOutput<T1, T2, T3, T4, T5, T6, T7, TResult>(
             TResult> f)
     {
         MergeMaybesOutput<T1, T2, T3, T4, T5, T6, T7, TResult> merge =
-            new(s1: s1, s2: s2, s3: s3, s4: s4, s5: s5, s6: s6, s7: s7, f: f);
+            new(firstStream: firstStream, secondStream: secondStream, thirdStream: thirdStream, fourthStream: fourthStream, fifthStream: fifthStream, sixthStream: sixthStream, seventhStream: seventhStream, f: f);
 
-        merge.Capture(input: s1, transaction: transaction, capture: merge.p1);
-        merge.Capture(input: s2, transaction: transaction, capture: merge.p2);
-        merge.Capture(input: s3, transaction: transaction, capture: merge.p3);
-        merge.Capture(input: s4, transaction: transaction, capture: merge.p4);
-        merge.Capture(input: s5, transaction: transaction, capture: merge.p5);
-        merge.Capture(input: s6, transaction: transaction, capture: merge.p6);
-        merge.Capture(input: s7, transaction: transaction, capture: merge.p7);
+        merge.Capture(inputStream: firstStream, transaction: transaction, capture: merge.p1);
+        merge.Capture(inputStream: secondStream, transaction: transaction, capture: merge.p2);
+        merge.Capture(inputStream: thirdStream, transaction: transaction, capture: merge.p3);
+        merge.Capture(inputStream: fourthStream, transaction: transaction, capture: merge.p4);
+        merge.Capture(inputStream: fifthStream, transaction: transaction, capture: merge.p5);
+        merge.Capture(inputStream: sixthStream, transaction: transaction, capture: merge.p6);
+        merge.Capture(inputStream: seventhStream, transaction: transaction, capture: merge.p7);
 
         return merge.Out;
     }
@@ -373,14 +373,14 @@ internal sealed class MergeMaybesOutput<T1, T2, T3, T4, T5, T6, T7, TResult>(
 
 /// <inheritdoc />
 internal sealed class MergeMaybesOutput<T1, T2, T3, T4, T5, T6, T7, T8, TResult>(
-    in Stream<T1> s1,
-    in Stream<T2> s2,
-    in Stream<T3> s3,
-    in Stream<T4> s4,
-    in Stream<T5> s5,
-    in Stream<T6> s6,
-    in Stream<T7> s7,
-    in Stream<T8> s8,
+    in Stream<T1> firstStream,
+    in Stream<T2> secondStream,
+    in Stream<T3> thirdStream,
+    in Stream<T4> fourthStream,
+    in Stream<T5> fifthStream,
+    in Stream<T6> sixthStream,
+    in Stream<T7> seventhStream,
+    in Stream<T8> eighthStream,
     in Func<
         MaybeInternal<T1>,
         MaybeInternal<T2>,
@@ -393,14 +393,14 @@ internal sealed class MergeMaybesOutput<T1, T2, T3, T4, T5, T6, T7, T8, TResult>
         TResult> f)
     : MergeMaybesOutput<TResult>(
         KeepListenersAliveInternal.Combine(
-            s1.KeepListenersAlive,
-            s2.KeepListenersAlive,
-            s3.KeepListenersAlive,
-            s4.KeepListenersAlive,
-            s5.KeepListenersAlive,
-            s6.KeepListenersAlive,
-            s7.KeepListenersAlive,
-            s8.KeepListenersAlive))
+            firstStream.KeepListenersAlive,
+            secondStream.KeepListenersAlive,
+            thirdStream.KeepListenersAlive,
+            fourthStream.KeepListenersAlive,
+            fifthStream.KeepListenersAlive,
+            sixthStream.KeepListenersAlive,
+            seventhStream.KeepListenersAlive,
+            eighthStream.KeepListenersAlive))
 {
     private readonly Func<
         MaybeInternal<T1>,
@@ -424,14 +424,14 @@ internal sealed class MergeMaybesOutput<T1, T2, T3, T4, T5, T6, T7, T8, TResult>
 
     internal static Stream<TResult> Create(
         TransactionInternal transaction,
-        Stream<T1> s1,
-        Stream<T2> s2,
-        Stream<T3> s3,
-        Stream<T4> s4,
-        Stream<T5> s5,
-        Stream<T6> s6,
-        Stream<T7> s7,
-        Stream<T8> s8,
+        Stream<T1> firstStream,
+        Stream<T2> secondStream,
+        Stream<T3> thirdStream,
+        Stream<T4> fourthStream,
+        Stream<T5> fifthStream,
+        Stream<T6> sixthStream,
+        Stream<T7> seventhStream,
+        Stream<T8> eighthStream,
         Func<
             MaybeInternal<T1>,
             MaybeInternal<T2>,
@@ -444,16 +444,16 @@ internal sealed class MergeMaybesOutput<T1, T2, T3, T4, T5, T6, T7, T8, TResult>
             TResult> f)
     {
         MergeMaybesOutput<T1, T2, T3, T4, T5, T6, T7, T8, TResult> merge =
-            new(s1: s1, s2: s2, s3: s3, s4: s4, s5: s5, s6: s6, s7: s7, s8: s8, f: f);
+            new(firstStream: firstStream, secondStream: secondStream, thirdStream: thirdStream, fourthStream: fourthStream, fifthStream: fifthStream, sixthStream: sixthStream, seventhStream: seventhStream, eighthStream: eighthStream, f: f);
 
-        merge.Capture(input: s1, transaction: transaction, capture: merge.p1);
-        merge.Capture(input: s2, transaction: transaction, capture: merge.p2);
-        merge.Capture(input: s3, transaction: transaction, capture: merge.p3);
-        merge.Capture(input: s4, transaction: transaction, capture: merge.p4);
-        merge.Capture(input: s5, transaction: transaction, capture: merge.p5);
-        merge.Capture(input: s6, transaction: transaction, capture: merge.p6);
-        merge.Capture(input: s7, transaction: transaction, capture: merge.p7);
-        merge.Capture(input: s8, transaction: transaction, capture: merge.p8);
+        merge.Capture(inputStream: firstStream, transaction: transaction, capture: merge.p1);
+        merge.Capture(inputStream: secondStream, transaction: transaction, capture: merge.p2);
+        merge.Capture(inputStream: thirdStream, transaction: transaction, capture: merge.p3);
+        merge.Capture(inputStream: fourthStream, transaction: transaction, capture: merge.p4);
+        merge.Capture(inputStream: fifthStream, transaction: transaction, capture: merge.p5);
+        merge.Capture(inputStream: sixthStream, transaction: transaction, capture: merge.p6);
+        merge.Capture(inputStream: seventhStream, transaction: transaction, capture: merge.p7);
+        merge.Capture(inputStream: eighthStream, transaction: transaction, capture: merge.p8);
 
         return merge.Out;
     }

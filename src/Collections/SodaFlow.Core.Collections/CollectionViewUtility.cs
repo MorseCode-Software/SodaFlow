@@ -88,7 +88,7 @@ internal static class CollectionViewUtility
                     Stream<StageResult<TKey, TIdentity, TState>> resultsStream =
                         collection.ItemChangesStream
                             .SnapshotImpl(
-                                b: stateLoopCell,
+                                behavior: stateLoopCell,
                                 f: (change, state) =>
                                     ProcessRoot(change: change, state: state)
                                         .Match(
@@ -422,7 +422,7 @@ internal static class CollectionViewUtility
         BuildStage(
             upstream: upstream,
             criteriaCell: offsetCell.LiftImpl(
-                b2: limitCell,
+                secondCell: limitCell,
                 f: static (offset, limit) => (Offset: offset, Limit: limit)),
             rebuild: static (bounds, upstreamKeys, _) =>
                 RebuildSlice(upstreamKeys: upstreamKeys, offset: bounds.Offset, limit: bounds.Limit),
@@ -507,7 +507,7 @@ internal static class CollectionViewUtility
                     // them. That was three nodes, and up to three objects in a transaction that had the two.
                     Stream<StageInput<TKey, TIdentity, TState, TCriteria>> inputStream =
                         upstream.KeyChangesStream.MergeMaybesImpl(
-                            s2: criteriaCell.UpdatesImpl,
+                            secondStream: criteriaCell.UpdatesImpl,
                             f: static (change, criteria) =>
                                 new StageInput<TKey, TIdentity, TState, TCriteria>(change: change, criteria: criteria));
 
@@ -517,10 +517,10 @@ internal static class CollectionViewUtility
                     // gives the snapshot the value from before the transaction, as the lift did.
                     Stream<StageResult<TKey, TIdentity, TState>> resultsStream =
                         inputStream.SnapshotImpl(
-                            b1: stateLoopCell,
-                            b2: criteriaCell,
-                            b3: upstream.KeysCell,
-                            b4: storeSnapshotCell,
+                            firstBehavior: stateLoopCell,
+                            secondBehavior: criteriaCell,
+                            thirdBehavior: upstream.KeysCell,
+                            fourthBehavior: storeSnapshotCell,
                             f: (input, state, criteriaBefore, upstreamKeysBefore, snapshotBefore) =>
                             {
                                 // Each value in the input is newer than the three samples from before the
@@ -660,7 +660,7 @@ internal static class CollectionViewUtility
                 TransactionInternal.Apply(
                     code: static (_, _, state) =>
                         state.Upstream.SnapshotCell.LiftImpl(
-                            b2: state.KeysCell,
+                            secondCell: state.KeysCell,
                             f: static (snapshot, keys) => snapshot.ScopedTo(keys)),
                     state: (Upstream: upstream, KeysCell: keysCell)),
             keyChangesStream: ToChangesStream(

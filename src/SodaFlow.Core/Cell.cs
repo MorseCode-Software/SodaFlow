@@ -48,7 +48,7 @@ public class Cell<T> : Behavior<T>, ICell<T>
     //
     // A stale null is not a defect, because the reader then takes the slow path and gets the
     // same answer. Volatile prevents the incomplete Stream.
-    private volatile Stream<T>? updates;
+    private volatile Stream<T>? updatesStream;
 
     internal Cell(T value)
         : base(value)
@@ -74,7 +74,7 @@ public class Cell<T> : Behavior<T>, ICell<T>
     // hold no lock of their own. The library runs one transaction at a time across the process,
     // thus only one thread can be here. See the remarks on SodaFlow.Transaction.
     internal Stream<T> UpdatesImpl =>
-        this.updates
+        this.updatesStream
         ?? TransactionInternal.Apply(
             code: static (transaction, _, cell) => cell.CoalescedUpdates(transaction),
             state: this);
@@ -84,7 +84,7 @@ public class Cell<T> : Behavior<T>, ICell<T>
     internal Stream<T> CoalescedUpdates(TransactionInternal transaction) =>
         // ReSharper disable once NonAtomicCompoundOperator - This is fine since the updates field is only
         // set within a Transaction.
-        this.updates ??= this.Updates().Coalesce(transaction1: transaction, f: static (_, right) => right);
+        this.updatesStream ??= this.Updates().Coalesce(transaction1: transaction, f: static (_, right) => right);
 
     internal Stream<T> ValuesImpl =>
         TransactionInternal.Apply(code: static (transaction, _, cell) => cell.Value(transaction), state: this);
@@ -103,7 +103,7 @@ public class Cell<T> : Behavior<T>, ICell<T>
                     transaction: transaction,
                     derivation: MapDerivation<T, TResult>.Create(
                         transaction: transaction,
-                        source: state.Self,
+                        sourceBehavior: state.Self,
                         f: state.F)),
             state: (Self: this, F: f));
 
@@ -115,91 +115,91 @@ public class Cell<T> : Behavior<T>, ICell<T>
     TResult ICell<T>.Accept<TResult>(ICellVisitor<T, TResult> visitor) => visitor.Visit(this);
 
     internal Cell<TResult> LiftImpl<T2, TResult>(
-        Cell<T2> b2,
+        Cell<T2> secondCell,
         Func<T, T2, TResult> f) =>
         TransactionInternal.Apply(
             code: static (transaction, _, state) =>
-                LiftOutput<T, T2, TResult>.Create(transaction: transaction, b1: state.Self, b2: state.B2, f: state.F)
+                LiftOutput<T, T2, TResult>.Create(transaction: transaction, firstBehavior: state.Self, secondBehavior: state.B2, f: state.F)
                     .HoldCell(transaction),
-            state: (Self: this, B2: b2, F: f));
+            state: (Self: this, B2: secondCell, F: f));
 
     internal Cell<TResult> LiftImpl<T2, T3, TResult>(
-        Cell<T2> b2,
-        Cell<T3> b3,
+        Cell<T2> secondCell,
+        Cell<T3> thirdCell,
         Func<T, T2, T3, TResult> f) =>
         TransactionInternal.Apply(
             code: static (transaction, _, state) =>
-                LiftOutput<T, T2, T3, TResult>.Create(transaction: transaction, b1: state.Self, b2: state.B2, b3: state.B3, f: state.F)
+                LiftOutput<T, T2, T3, TResult>.Create(transaction: transaction, firstBehavior: state.Self, secondBehavior: state.B2, thirdBehavior: state.B3, f: state.F)
                     .HoldCell(transaction),
-            state: (Self: this, B2: b2, B3: b3, F: f));
+            state: (Self: this, B2: secondCell, B3: thirdCell, F: f));
 
     internal Cell<TResult> LiftImpl<T2, T3, T4, TResult>(
-        Cell<T2> b2,
-        Cell<T3> b3,
-        Cell<T4> b4,
+        Cell<T2> secondCell,
+        Cell<T3> thirdCell,
+        Cell<T4> fourthCell,
         Func<T, T2, T3, T4, TResult> f) =>
         TransactionInternal.Apply(
             code: static (transaction, _, state) =>
-                LiftOutput<T, T2, T3, T4, TResult>.Create(transaction: transaction, b1: state.Self, b2: state.B2, b3: state.B3, b4: state.B4, f: state.F)
+                LiftOutput<T, T2, T3, T4, TResult>.Create(transaction: transaction, firstBehavior: state.Self, secondBehavior: state.B2, thirdBehavior: state.B3, fourthBehavior: state.B4, f: state.F)
                     .HoldCell(transaction),
-            state: (Self: this, B2: b2, B3: b3, B4: b4, F: f));
+            state: (Self: this, B2: secondCell, B3: thirdCell, B4: fourthCell, F: f));
 
     internal Cell<TResult> LiftImpl<T2, T3, T4, T5, TResult>(
-        Cell<T2> b2,
-        Cell<T3> b3,
-        Cell<T4> b4,
-        Cell<T5> b5,
+        Cell<T2> secondCell,
+        Cell<T3> thirdCell,
+        Cell<T4> fourthCell,
+        Cell<T5> fifthCell,
         Func<T, T2, T3, T4, T5, TResult> f) =>
         TransactionInternal.Apply(
             code: static (transaction, _, state) =>
-                LiftOutput<T, T2, T3, T4, T5, TResult>.Create(transaction: transaction, b1: state.Self, b2: state.B2, b3: state.B3, b4: state.B4, b5: state.B5, f: state.F)
+                LiftOutput<T, T2, T3, T4, T5, TResult>.Create(transaction: transaction, firstBehavior: state.Self, secondBehavior: state.B2, thirdBehavior: state.B3, fourthBehavior: state.B4, fifthBehavior: state.B5, f: state.F)
                     .HoldCell(transaction),
-            state: (Self: this, B2: b2, B3: b3, B4: b4, B5: b5, F: f));
+            state: (Self: this, B2: secondCell, B3: thirdCell, B4: fourthCell, B5: fifthCell, F: f));
 
     internal Cell<TResult> LiftImpl<T2, T3, T4, T5, T6, TResult>(
-        Cell<T2> b2,
-        Cell<T3> b3,
-        Cell<T4> b4,
-        Cell<T5> b5,
-        Cell<T6> b6,
+        Cell<T2> secondCell,
+        Cell<T3> thirdCell,
+        Cell<T4> fourthCell,
+        Cell<T5> fifthCell,
+        Cell<T6> sixthCell,
         Func<T, T2, T3, T4, T5, T6, TResult> f) =>
         TransactionInternal.Apply(
             code: static (transaction, _, state) =>
-                LiftOutput<T, T2, T3, T4, T5, T6, TResult>.Create(transaction: transaction, b1: state.Self, b2: state.B2, b3: state.B3, b4: state.B4, b5: state.B5, b6: state.B6, f: state.F)
+                LiftOutput<T, T2, T3, T4, T5, T6, TResult>.Create(transaction: transaction, firstBehavior: state.Self, secondBehavior: state.B2, thirdBehavior: state.B3, fourthBehavior: state.B4, fifthBehavior: state.B5, sixthBehavior: state.B6, f: state.F)
                     .HoldCell(transaction),
-            state: (Self: this, B2: b2, B3: b3, B4: b4, B5: b5, B6: b6, F: f));
+            state: (Self: this, B2: secondCell, B3: thirdCell, B4: fourthCell, B5: fifthCell, B6: sixthCell, F: f));
 
     internal Cell<TResult> LiftImpl<T2, T3, T4, T5, T6, T7, TResult>(
-        Cell<T2> b2,
-        Cell<T3> b3,
-        Cell<T4> b4,
-        Cell<T5> b5,
-        Cell<T6> b6,
-        Cell<T7> b7,
+        Cell<T2> secondCell,
+        Cell<T3> thirdCell,
+        Cell<T4> fourthCell,
+        Cell<T5> fifthCell,
+        Cell<T6> sixthCell,
+        Cell<T7> seventhCell,
         Func<T, T2, T3, T4, T5, T6, T7, TResult> f) =>
         TransactionInternal.Apply(
             code: static (transaction, _, state) =>
-                LiftOutput<T, T2, T3, T4, T5, T6, T7, TResult>.Create(transaction: transaction, b1: state.Self, b2: state.B2, b3: state.B3, b4: state.B4, b5: state.B5, b6: state.B6, b7: state.B7, f: state.F)
+                LiftOutput<T, T2, T3, T4, T5, T6, T7, TResult>.Create(transaction: transaction, firstBehavior: state.Self, secondBehavior: state.B2, thirdBehavior: state.B3, fourthBehavior: state.B4, fifthBehavior: state.B5, sixthBehavior: state.B6, seventhBehavior: state.B7, f: state.F)
                     .HoldCell(transaction),
-            state: (Self: this, B2: b2, B3: b3, B4: b4, B5: b5, B6: b6, B7: b7, F: f));
+            state: (Self: this, B2: secondCell, B3: thirdCell, B4: fourthCell, B5: fifthCell, B6: sixthCell, B7: seventhCell, F: f));
 
     internal Cell<TResult> LiftImpl<T2, T3, T4, T5, T6, T7, T8, TResult>(
-        Cell<T2> b2,
-        Cell<T3> b3,
-        Cell<T4> b4,
-        Cell<T5> b5,
-        Cell<T6> b6,
-        Cell<T7> b7,
-        Cell<T8> b8,
+        Cell<T2> secondCell,
+        Cell<T3> thirdCell,
+        Cell<T4> fourthCell,
+        Cell<T5> fifthCell,
+        Cell<T6> sixthCell,
+        Cell<T7> seventhCell,
+        Cell<T8> eighthCell,
         Func<T, T2, T3, T4, T5, T6, T7, T8, TResult> f) =>
         TransactionInternal.Apply(
             code: static (transaction, _, state) =>
-                LiftOutput<T, T2, T3, T4, T5, T6, T7, T8, TResult>.Create(transaction: transaction, b1: state.Self, b2: state.B2, b3: state.B3, b4: state.B4, b5: state.B5, b6: state.B6, b7: state.B7, b8: state.B8, f: state.F)
+                LiftOutput<T, T2, T3, T4, T5, T6, T7, T8, TResult>.Create(transaction: transaction, firstBehavior: state.Self, secondBehavior: state.B2, thirdBehavior: state.B3, fourthBehavior: state.B4, fifthBehavior: state.B5, sixthBehavior: state.B6, seventhBehavior: state.B7, eighthBehavior: state.B8, f: state.F)
                     .HoldCell(transaction),
-            state: (Self: this, B2: b2, B3: b3, B4: b4, B5: b5, B6: b6, B7: b7, B8: b8, F: f));
+            state: (Self: this, B2: secondCell, B3: thirdCell, B4: fourthCell, B5: fifthCell, B6: sixthCell, B7: seventhCell, B8: eighthCell, F: f));
 
-    internal Cell<TResult> ApplyImpl<TResult>(Cell<Func<T, TResult>> bf) =>
-        bf.LiftImpl(b2: this, f: static (function, value) => function(value));
+    internal Cell<TResult> ApplyImpl<TResult>(Cell<Func<T, TResult>> functionCell) =>
+        functionCell.LiftImpl(secondCell: this, f: static (function, value) => function(value));
 
     // One transaction for the two samples, the updates, the calm, and the hold. Before, each
     // step opened its own transaction when no transaction was open. One calm then cost four

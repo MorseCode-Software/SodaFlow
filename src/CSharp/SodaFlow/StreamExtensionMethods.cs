@@ -479,7 +479,7 @@ public static class StreamExtensionMethods
         ThrowHelper.ThrowIfNull(argument: cell, paramName: nameof(cell));
         ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
 
-        return stream.SnapshotImpl(b: cell, f: f);
+        return stream.SnapshotImpl(behavior: cell, f: f);
     }
 
     /// <summary>
@@ -512,7 +512,7 @@ public static class StreamExtensionMethods
         ThrowHelper.ThrowIfNull(argument: behavior, paramName: nameof(behavior));
         ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
 
-        return stream.SnapshotImpl(b: behavior, f: f);
+        return stream.SnapshotImpl(behavior: behavior, f: f);
     }
 
     /// <summary>
@@ -549,7 +549,7 @@ public static class StreamExtensionMethods
         ThrowHelper.ThrowIfNull(argument: cell2, paramName: nameof(cell2));
         ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
 
-        return stream.SnapshotImpl(b1: cell1, b2: cell2, f: f);
+        return stream.SnapshotImpl(firstBehavior: cell1, secondBehavior: cell2, f: f);
     }
 
     /// <summary>
@@ -586,7 +586,7 @@ public static class StreamExtensionMethods
         ThrowHelper.ThrowIfNull(argument: behavior2, paramName: nameof(behavior2));
         ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
 
-        return stream.SnapshotImpl(b1: behavior1, b2: behavior2, f: f);
+        return stream.SnapshotImpl(firstBehavior: behavior1, secondBehavior: behavior2, f: f);
     }
 
     /// <summary>
@@ -628,7 +628,7 @@ public static class StreamExtensionMethods
         ThrowHelper.ThrowIfNull(argument: cell3, paramName: nameof(cell3));
         ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
 
-        return stream.SnapshotImpl(b1: cell1, b2: cell2, b3: cell3, f: f);
+        return stream.SnapshotImpl(firstBehavior: cell1, secondBehavior: cell2, thirdBehavior: cell3, f: f);
     }
 
     /// <summary>
@@ -670,7 +670,7 @@ public static class StreamExtensionMethods
         ThrowHelper.ThrowIfNull(argument: behavior3, paramName: nameof(behavior3));
         ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
 
-        return stream.SnapshotImpl(b1: behavior1, b2: behavior2, b3: behavior3, f: f);
+        return stream.SnapshotImpl(firstBehavior: behavior1, secondBehavior: behavior2, thirdBehavior: behavior3, f: f);
     }
 
     /// <summary>
@@ -716,7 +716,7 @@ public static class StreamExtensionMethods
         ThrowHelper.ThrowIfNull(argument: cell4, paramName: nameof(cell4));
         ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
 
-        return stream.SnapshotImpl(b1: cell1, b2: cell2, b3: cell3, b4: cell4, f: f);
+        return stream.SnapshotImpl(firstBehavior: cell1, secondBehavior: cell2, thirdBehavior: cell3, fourthBehavior: cell4, f: f);
     }
 
     /// <summary>
@@ -762,7 +762,7 @@ public static class StreamExtensionMethods
         ThrowHelper.ThrowIfNull(argument: behavior4, paramName: nameof(behavior4));
         ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
 
-        return stream.SnapshotImpl(b1: behavior1, b2: behavior2, b3: behavior3, b4: behavior4, f: f);
+        return stream.SnapshotImpl(firstBehavior: behavior1, secondBehavior: behavior2, thirdBehavior: behavior3, fourthBehavior: behavior4, f: f);
     }
 
     /// <summary>
@@ -813,7 +813,7 @@ public static class StreamExtensionMethods
         ThrowHelper.ThrowIfNull(argument: cell5, paramName: nameof(cell5));
         ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
 
-        return stream.SnapshotImpl(b1: cell1, b2: cell2, b3: cell3, b4: cell4, b5: cell5, f: f);
+        return stream.SnapshotImpl(firstBehavior: cell1, secondBehavior: cell2, thirdBehavior: cell3, fourthBehavior: cell4, fifthBehavior: cell5, f: f);
     }
 
     /// <summary>
@@ -864,7 +864,7 @@ public static class StreamExtensionMethods
         ThrowHelper.ThrowIfNull(argument: behavior5, paramName: nameof(behavior5));
         ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
 
-        return stream.SnapshotImpl(b1: behavior1, b2: behavior2, b3: behavior3, b4: behavior4, b5: behavior5, f: f);
+        return stream.SnapshotImpl(firstBehavior: behavior1, secondBehavior: behavior2, thirdBehavior: behavior3, fourthBehavior: behavior4, fifthBehavior: behavior5, f: f);
     }
 
     /// <summary>
@@ -919,7 +919,7 @@ public static class StreamExtensionMethods
         ThrowHelper.ThrowIfNull(argument: cell6, paramName: nameof(cell6));
         ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
 
-        return stream.SnapshotImpl(b1: cell1, b2: cell2, b3: cell3, b4: cell4, b5: cell5, b6: cell6, f: f);
+        return stream.SnapshotImpl(firstBehavior: cell1, secondBehavior: cell2, thirdBehavior: cell3, fourthBehavior: cell4, fifthBehavior: cell5, sixthBehavior: cell6, f: f);
     }
 
     /// <summary>
@@ -974,7 +974,7 @@ public static class StreamExtensionMethods
         ThrowHelper.ThrowIfNull(argument: behavior6, paramName: nameof(behavior6));
         ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
 
-        return stream.SnapshotImpl(b1: behavior1, b2: behavior2, b3: behavior3, b4: behavior4, b5: behavior5, b6: behavior6, f: f);
+        return stream.SnapshotImpl(firstBehavior: behavior1, secondBehavior: behavior2, thirdBehavior: behavior3, fourthBehavior: behavior4, fifthBehavior: behavior5, sixthBehavior: behavior6, f: f);
     }
 
     /// <summary>
@@ -1034,7 +1034,7 @@ public static class StreamExtensionMethods
         ThrowHelper.ThrowIfNull(argument: cell7, paramName: nameof(cell7));
         ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
 
-        return stream.SnapshotImpl(b1: cell1, b2: cell2, b3: cell3, b4: cell4, b5: cell5, b6: cell6, b7: cell7, f: f);
+        return stream.SnapshotImpl(firstBehavior: cell1, secondBehavior: cell2, thirdBehavior: cell3, fourthBehavior: cell4, fifthBehavior: cell5, sixthBehavior: cell6, seventhBehavior: cell7, f: f);
     }
 
     /// <summary>
@@ -1094,7 +1094,7 @@ public static class StreamExtensionMethods
         ThrowHelper.ThrowIfNull(argument: behavior7, paramName: nameof(behavior7));
         ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
 
-        return stream.SnapshotImpl(b1: behavior1, b2: behavior2, b3: behavior3, b4: behavior4, b5: behavior5, b6: behavior6, b7: behavior7, f: f);
+        return stream.SnapshotImpl(firstBehavior: behavior1, secondBehavior: behavior2, thirdBehavior: behavior3, fourthBehavior: behavior4, fifthBehavior: behavior5, sixthBehavior: behavior6, seventhBehavior: behavior7, f: f);
     }
 
     /// <summary>
@@ -1158,7 +1158,7 @@ public static class StreamExtensionMethods
         ThrowHelper.ThrowIfNull(argument: cell8, paramName: nameof(cell8));
         ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
 
-        return stream.SnapshotImpl(b1: cell1, b2: cell2, b3: cell3, b4: cell4, b5: cell5, b6: cell6, b7: cell7, b8: cell8, f: f);
+        return stream.SnapshotImpl(firstBehavior: cell1, secondBehavior: cell2, thirdBehavior: cell3, fourthBehavior: cell4, fifthBehavior: cell5, sixthBehavior: cell6, seventhBehavior: cell7, eighthBehavior: cell8, f: f);
     }
 
     /// <summary>
@@ -1222,7 +1222,7 @@ public static class StreamExtensionMethods
         ThrowHelper.ThrowIfNull(argument: behavior8, paramName: nameof(behavior8));
         ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
 
-        return stream.SnapshotImpl(b1: behavior1, b2: behavior2, b3: behavior3, b4: behavior4, b5: behavior5, b6: behavior6, b7: behavior7, b8: behavior8, f: f);
+        return stream.SnapshotImpl(firstBehavior: behavior1, secondBehavior: behavior2, thirdBehavior: behavior3, fourthBehavior: behavior4, fifthBehavior: behavior5, sixthBehavior: behavior6, seventhBehavior: behavior7, eighthBehavior: behavior8, f: f);
     }
 
     /// <summary>
@@ -1346,7 +1346,7 @@ public static class StreamExtensionMethods
         ThrowHelper.ThrowIfNull(argument: cell, paramName: nameof(cell));
         ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
 
-        return stream.SnapshotLatestImpl(b: cell, f: f);
+        return stream.SnapshotLatestImpl(behavior: cell, f: f);
     }
 
     /// <summary>
@@ -1392,7 +1392,7 @@ public static class StreamExtensionMethods
         ThrowHelper.ThrowIfNull(argument: behavior, paramName: nameof(behavior));
         ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
 
-        return stream.SnapshotLatestImpl(b: behavior, f: f);
+        return stream.SnapshotLatestImpl(behavior: behavior, f: f);
     }
 
     /// <summary>
@@ -1437,7 +1437,7 @@ public static class StreamExtensionMethods
         ThrowHelper.ThrowIfNull(argument: cell2, paramName: nameof(cell2));
         ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
 
-        return stream.SnapshotLatestImpl(b1: cell1, b2: cell2, f: f);
+        return stream.SnapshotLatestImpl(firstBehavior: cell1, secondBehavior: cell2, f: f);
     }
 
     /// <summary>
@@ -1483,7 +1483,7 @@ public static class StreamExtensionMethods
         ThrowHelper.ThrowIfNull(argument: behavior2, paramName: nameof(behavior2));
         ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
 
-        return stream.SnapshotLatestImpl(b1: behavior1, b2: behavior2, f: f);
+        return stream.SnapshotLatestImpl(firstBehavior: behavior1, secondBehavior: behavior2, f: f);
     }
 
     /// <summary>
@@ -1533,7 +1533,7 @@ public static class StreamExtensionMethods
         ThrowHelper.ThrowIfNull(argument: cell3, paramName: nameof(cell3));
         ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
 
-        return stream.SnapshotLatestImpl(b1: cell1, b2: cell2, b3: cell3, f: f);
+        return stream.SnapshotLatestImpl(firstBehavior: cell1, secondBehavior: cell2, thirdBehavior: cell3, f: f);
     }
 
     /// <summary>
@@ -1584,7 +1584,7 @@ public static class StreamExtensionMethods
         ThrowHelper.ThrowIfNull(argument: behavior3, paramName: nameof(behavior3));
         ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
 
-        return stream.SnapshotLatestImpl(b1: behavior1, b2: behavior2, b3: behavior3, f: f);
+        return stream.SnapshotLatestImpl(firstBehavior: behavior1, secondBehavior: behavior2, thirdBehavior: behavior3, f: f);
     }
 
     /// <summary>
@@ -1638,7 +1638,7 @@ public static class StreamExtensionMethods
         ThrowHelper.ThrowIfNull(argument: cell4, paramName: nameof(cell4));
         ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
 
-        return stream.SnapshotLatestImpl(b1: cell1, b2: cell2, b3: cell3, b4: cell4, f: f);
+        return stream.SnapshotLatestImpl(firstBehavior: cell1, secondBehavior: cell2, thirdBehavior: cell3, fourthBehavior: cell4, f: f);
     }
 
     /// <summary>
@@ -1693,7 +1693,7 @@ public static class StreamExtensionMethods
         ThrowHelper.ThrowIfNull(argument: behavior4, paramName: nameof(behavior4));
         ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
 
-        return stream.SnapshotLatestImpl(b1: behavior1, b2: behavior2, b3: behavior3, b4: behavior4, f: f);
+        return stream.SnapshotLatestImpl(firstBehavior: behavior1, secondBehavior: behavior2, thirdBehavior: behavior3, fourthBehavior: behavior4, f: f);
     }
 
     /// <summary>
@@ -1752,7 +1752,7 @@ public static class StreamExtensionMethods
         ThrowHelper.ThrowIfNull(argument: cell5, paramName: nameof(cell5));
         ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
 
-        return stream.SnapshotLatestImpl(b1: cell1, b2: cell2, b3: cell3, b4: cell4, b5: cell5, f: f);
+        return stream.SnapshotLatestImpl(firstBehavior: cell1, secondBehavior: cell2, thirdBehavior: cell3, fourthBehavior: cell4, fifthBehavior: cell5, f: f);
     }
 
     /// <summary>
@@ -1812,7 +1812,7 @@ public static class StreamExtensionMethods
         ThrowHelper.ThrowIfNull(argument: behavior5, paramName: nameof(behavior5));
         ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
 
-        return stream.SnapshotLatestImpl(b1: behavior1, b2: behavior2, b3: behavior3, b4: behavior4, b5: behavior5, f: f);
+        return stream.SnapshotLatestImpl(firstBehavior: behavior1, secondBehavior: behavior2, thirdBehavior: behavior3, fourthBehavior: behavior4, fifthBehavior: behavior5, f: f);
     }
 
     /// <summary>
@@ -1875,7 +1875,7 @@ public static class StreamExtensionMethods
         ThrowHelper.ThrowIfNull(argument: cell6, paramName: nameof(cell6));
         ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
 
-        return stream.SnapshotLatestImpl(b1: cell1, b2: cell2, b3: cell3, b4: cell4, b5: cell5, b6: cell6, f: f);
+        return stream.SnapshotLatestImpl(firstBehavior: cell1, secondBehavior: cell2, thirdBehavior: cell3, fourthBehavior: cell4, fifthBehavior: cell5, sixthBehavior: cell6, f: f);
     }
 
     /// <summary>
@@ -1939,7 +1939,7 @@ public static class StreamExtensionMethods
         ThrowHelper.ThrowIfNull(argument: behavior6, paramName: nameof(behavior6));
         ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
 
-        return stream.SnapshotLatestImpl(b1: behavior1, b2: behavior2, b3: behavior3, b4: behavior4, b5: behavior5, b6: behavior6, f: f);
+        return stream.SnapshotLatestImpl(firstBehavior: behavior1, secondBehavior: behavior2, thirdBehavior: behavior3, fourthBehavior: behavior4, fifthBehavior: behavior5, sixthBehavior: behavior6, f: f);
     }
 
     /// <summary>
@@ -2007,7 +2007,7 @@ public static class StreamExtensionMethods
         ThrowHelper.ThrowIfNull(argument: cell7, paramName: nameof(cell7));
         ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
 
-        return stream.SnapshotLatestImpl(b1: cell1, b2: cell2, b3: cell3, b4: cell4, b5: cell5, b6: cell6, b7: cell7, f: f);
+        return stream.SnapshotLatestImpl(firstBehavior: cell1, secondBehavior: cell2, thirdBehavior: cell3, fourthBehavior: cell4, fifthBehavior: cell5, sixthBehavior: cell6, seventhBehavior: cell7, f: f);
     }
 
     /// <summary>
@@ -2076,7 +2076,7 @@ public static class StreamExtensionMethods
         ThrowHelper.ThrowIfNull(argument: behavior7, paramName: nameof(behavior7));
         ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
 
-        return stream.SnapshotLatestImpl(b1: behavior1, b2: behavior2, b3: behavior3, b4: behavior4, b5: behavior5, b6: behavior6, b7: behavior7, f: f);
+        return stream.SnapshotLatestImpl(firstBehavior: behavior1, secondBehavior: behavior2, thirdBehavior: behavior3, fourthBehavior: behavior4, fifthBehavior: behavior5, sixthBehavior: behavior6, seventhBehavior: behavior7, f: f);
     }
 
     /// <summary>
@@ -2148,7 +2148,7 @@ public static class StreamExtensionMethods
         ThrowHelper.ThrowIfNull(argument: cell8, paramName: nameof(cell8));
         ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
 
-        return stream.SnapshotLatestImpl(b1: cell1, b2: cell2, b3: cell3, b4: cell4, b5: cell5, b6: cell6, b7: cell7, b8: cell8, f: f);
+        return stream.SnapshotLatestImpl(firstBehavior: cell1, secondBehavior: cell2, thirdBehavior: cell3, fourthBehavior: cell4, fifthBehavior: cell5, sixthBehavior: cell6, seventhBehavior: cell7, eighthBehavior: cell8, f: f);
     }
 
     /// <summary>
@@ -2221,7 +2221,7 @@ public static class StreamExtensionMethods
         ThrowHelper.ThrowIfNull(argument: behavior8, paramName: nameof(behavior8));
         ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
 
-        return stream.SnapshotLatestImpl(b1: behavior1, b2: behavior2, b3: behavior3, b4: behavior4, b5: behavior5, b6: behavior6, b7: behavior7, b8: behavior8, f: f);
+        return stream.SnapshotLatestImpl(firstBehavior: behavior1, secondBehavior: behavior2, thirdBehavior: behavior3, fourthBehavior: behavior4, fifthBehavior: behavior5, sixthBehavior: behavior6, seventhBehavior: behavior7, eighthBehavior: behavior8, f: f);
     }
 
     /// <summary>
@@ -2293,7 +2293,7 @@ public static class StreamExtensionMethods
         ThrowHelper.ThrowIfNull(argument: stream2, paramName: nameof(stream2));
         ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
 
-        return stream.MergeImpl(s: stream2, f: f);
+        return stream.MergeImpl(stream: stream2, f: f);
     }
 
     /// <summary>
@@ -2322,7 +2322,7 @@ public static class StreamExtensionMethods
         ThrowHelper.ThrowIfNull(argument: stream, paramName: nameof(stream));
         ThrowHelper.ThrowIfNull(argument: stream2, paramName: nameof(stream2));
 
-        return stream.MergeMaybesImpl(s2: stream2, f: static (m1, m2) => (ToMaybe(m1), ToMaybe(m2)));
+        return stream.MergeMaybesImpl(secondStream: stream2, f: static (m1, m2) => (ToMaybe(m1), ToMaybe(m2)));
     }
 
     /// <summary>
@@ -2360,8 +2360,8 @@ public static class StreamExtensionMethods
         ThrowHelper.ThrowIfNull(argument: s3, paramName: nameof(s3));
 
         return stream.MergeMaybesImpl(
-            s2: stream2,
-            s3: s3,
+            secondStream: stream2,
+            thirdStream: s3,
             f: static (m1, m2, m3) => (ToMaybe(m1), ToMaybe(m2), ToMaybe(m3)));
     }
 
@@ -2404,9 +2404,9 @@ public static class StreamExtensionMethods
         ThrowHelper.ThrowIfNull(argument: s4, paramName: nameof(s4));
 
         return stream.MergeMaybesImpl(
-            s2: stream2,
-            s3: s3,
-            s4: s4,
+            secondStream: stream2,
+            thirdStream: s3,
+            fourthStream: s4,
             f: static (m1, m2, m3, m4) => (ToMaybe(m1), ToMaybe(m2), ToMaybe(m3), ToMaybe(m4)));
     }
 
@@ -2454,10 +2454,10 @@ public static class StreamExtensionMethods
         ThrowHelper.ThrowIfNull(argument: s5, paramName: nameof(s5));
 
         return stream.MergeMaybesImpl(
-            s2: stream2,
-            s3: s3,
-            s4: s4,
-            s5: s5,
+            secondStream: stream2,
+            thirdStream: s3,
+            fourthStream: s4,
+            fifthStream: s5,
             f: static (m1, m2, m3, m4, m5) =>
                 (ToMaybe(m1), ToMaybe(m2), ToMaybe(m3), ToMaybe(m4), ToMaybe(m5)));
     }
@@ -2511,11 +2511,11 @@ public static class StreamExtensionMethods
         ThrowHelper.ThrowIfNull(argument: s6, paramName: nameof(s6));
 
         return stream.MergeMaybesImpl(
-            s2: stream2,
-            s3: s3,
-            s4: s4,
-            s5: s5,
-            s6: s6,
+            secondStream: stream2,
+            thirdStream: s3,
+            fourthStream: s4,
+            fifthStream: s5,
+            sixthStream: s6,
             f: static (m1, m2, m3, m4, m5, m6) =>
                 (ToMaybe(m1), ToMaybe(m2), ToMaybe(m3), ToMaybe(m4), ToMaybe(m5), ToMaybe(m6)));
     }
@@ -2573,12 +2573,12 @@ public static class StreamExtensionMethods
         ThrowHelper.ThrowIfNull(argument: s7, paramName: nameof(s7));
 
         return stream.MergeMaybesImpl(
-            s2: stream2,
-            s3: s3,
-            s4: s4,
-            s5: s5,
-            s6: s6,
-            s7: s7,
+            secondStream: stream2,
+            thirdStream: s3,
+            fourthStream: s4,
+            fifthStream: s5,
+            sixthStream: s6,
+            seventhStream: s7,
             f: static (m1, m2, m3, m4, m5, m6, m7) =>
                 (ToMaybe(m1), ToMaybe(m2), ToMaybe(m3), ToMaybe(m4), ToMaybe(m5), ToMaybe(m6), ToMaybe(m7)));
     }
@@ -2641,13 +2641,13 @@ public static class StreamExtensionMethods
         ThrowHelper.ThrowIfNull(argument: s8, paramName: nameof(s8));
 
         return stream.MergeMaybesImpl(
-            s2: stream2,
-            s3: s3,
-            s4: s4,
-            s5: s5,
-            s6: s6,
-            s7: s7,
-            s8: s8,
+            secondStream: stream2,
+            thirdStream: s3,
+            fourthStream: s4,
+            fifthStream: s5,
+            sixthStream: s6,
+            seventhStream: s7,
+            eighthStream: s8,
             f: static (m1, m2, m3, m4, m5, m6, m7, m8) =>
             (
                 ToMaybe(m1),
@@ -3140,7 +3140,7 @@ public static class StreamExtensionMethods
         ThrowHelper.ThrowIfNull(argument: deadline, paramName: nameof(deadline));
 
         return stream.DebounceImpl(
-            time: timers.Time,
+            timeBehavior: timers.Time,
             at: timers.At,
             arm: now => Maybe.Some(deadline(now)),
             disarmed: Maybe<TTime>.None);
