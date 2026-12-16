@@ -21,12 +21,12 @@ public sealed class DenotationalSemanticsTests
     [Test]
     public async Task Test_MapS_TestCase()
     {
-        (Stream<int> s, Dictionary<int, Action> sf) =
+        (Stream<int> stream, Dictionary<int, Action> sf) =
             MkStream(new Dictionary<int, int> { { 0, 5 }, { 1, 10 }, { 2, 12 } });
 
         List<int> @out =
             RunSimulation<int>(
-                listen: s.Map(static x => x + 1).Listen,
+                listen: stream.Map(static x => x + 1).Listen,
                 firings: (IReadOnlyList<Dictionary<int, Action>>)[sf]);
 
         await Assert.That(@out).IsEquivalentTo(expected: [6, 11, 13], ordering: CollectionOrdering.Matching);
@@ -35,15 +35,15 @@ public sealed class DenotationalSemanticsTests
     [Test]
     public async Task Test_Snapshot_TestCase()
     {
-        (Stream<char> s1, Dictionary<int, Action> s1F) =
+        (Stream<char> firstStream, Dictionary<int, Action> s1F) =
             MkStream(new Dictionary<int, char> { { 0, 'a' }, { 3, 'b' }, { 5, 'c' } });
 
-        (Stream<int> s2, Dictionary<int, Action> s2F) = MkStream(new Dictionary<int, int> { { 1, 4 }, { 5, 7 } });
-        Cell<int> c = s2.Hold(3);
+        (Stream<int> secondStream, Dictionary<int, Action> s2F) = MkStream(new Dictionary<int, int> { { 1, 4 }, { 5, 7 } });
+        Cell<int> cell = secondStream.Hold(3);
 
         List<int> @out =
             RunSimulation<int>(
-                listen: s1.Snapshot(c).Listen,
+                listen: firstStream.Snapshot(cell).Listen,
                 firings: (IReadOnlyList<Dictionary<int, Action>>)[s1F, s2F]);
 
         await Assert.That(@out).IsEquivalentTo(expected: [3, 4, 4], ordering: CollectionOrdering.Matching);
@@ -52,14 +52,14 @@ public sealed class DenotationalSemanticsTests
     [Test]
     public async Task Test_Merge_TestCase()
     {
-        (Stream<int> s1, Dictionary<int, Action> s1F) = MkStream(new Dictionary<int, int> { { 0, 0 }, { 2, 2 } });
+        (Stream<int> firstStream, Dictionary<int, Action> s1F) = MkStream(new Dictionary<int, int> { { 0, 0 }, { 2, 2 } });
 
-        (Stream<int> s2, Dictionary<int, Action> s2F) =
+        (Stream<int> secondStream, Dictionary<int, Action> s2F) =
             MkStream(new Dictionary<int, int> { { 1, 10 }, { 2, 20 }, { 3, 30 } });
 
         List<int> @out =
             RunSimulation<int>(
-                listen: s1.Merge(stream2: s2, f: static (x, y) => x + y).Listen,
+                listen: firstStream.Merge(stream2: secondStream, f: static (x, y) => x + y).Listen,
                 firings: (IReadOnlyList<Dictionary<int, Action>>)[s1F, s2F]);
 
         await Assert.That(@out).IsEquivalentTo(expected: [0, 10, 22, 30], ordering: CollectionOrdering.Matching);
@@ -68,12 +68,12 @@ public sealed class DenotationalSemanticsTests
     [Test]
     public async Task Test_Filter_TestCase()
     {
-        (Stream<int> s, Dictionary<int, Action> sf) =
+        (Stream<int> stream, Dictionary<int, Action> sf) =
             MkStream(new Dictionary<int, int> { { 0, 5 }, { 1, 6 }, { 2, 7 } });
 
         List<int> @out =
             RunSimulation<int>(
-                listen: s.Filter(static x => x % 2 != 0).Listen,
+                listen: stream.Filter(static x => x % 2 != 0).Listen,
                 firings: (IReadOnlyList<Dictionary<int, Action>>)[sf]);
 
         await Assert.That(@out).IsEquivalentTo(expected: [5, 7], ordering: CollectionOrdering.Matching);
@@ -84,23 +84,23 @@ public sealed class DenotationalSemanticsTests
         await RunPermutations<char>(
             createListAndListener: static createFiringsListAndListener =>
             {
-                (Stream<char> s1, Dictionary<int, Action> s1F) =
+                (Stream<char> firstStream, Dictionary<int, Action> s1F) =
                     MkStream(new Dictionary<int, char> { { 0, 'a' }, { 1, 'b' }, { 2, 'c' }, { 3, 'd' } });
 
-                (Stream<char> s2, Dictionary<int, Action> s2F) =
+                (Stream<char> secondStream, Dictionary<int, Action> s2F) =
                     MkStream(new Dictionary<int, char> { { 0, 'W' }, { 1, 'X' }, { 2, 'Y' }, { 3, 'Z' } });
 
-                (Stream<Stream<char>> switcher, Dictionary<int, Action> switcherF) =
-                    MkStream(new Dictionary<int, Stream<char>> { { 1, s2 } });
+                (Stream<Stream<char>> switcherStream, Dictionary<int, Action> switcherF) =
+                    MkStream(new Dictionary<int, Stream<char>> { { 1, secondStream } });
 
-                Cell<Stream<char>> c = switcher.Hold(s1);
+                Cell<Stream<char>> cell = switcherStream.Hold(firstStream);
 
                 IReadOnlyList<(string Name, Dictionary<int, Action> Firings)> firings =
                 [
                     (Name: "s1", Firings: s1F), (Name: "s2", Firings: s2F), (Name: "switcher", Firings: switcherF)
                 ];
 
-                return createFiringsListAndListener(arg1: firings, arg2: c.SwitchS().Listen);
+                return createFiringsListAndListener(arg1: firings, arg2: cell.SwitchS().Listen);
             },
             assert: static async @out =>
                 await Assert.That(@out)
@@ -109,14 +109,14 @@ public sealed class DenotationalSemanticsTests
     [Test]
     public async Task Test_Updates_TestCase()
     {
-        (Stream<char> s, Dictionary<int, Action> sf) =
+        (Stream<char> stream, Dictionary<int, Action> sf) =
             MkStream(new Dictionary<int, char> { { 1, 'b' }, { 3, 'c' } });
 
-        Cell<char> c = s.Hold('a');
+        Cell<char> cell = stream.Hold('a');
 
         List<char> @out =
             RunSimulation<char>(
-                listen: c.Updates().Listen,
+                listen: cell.Updates().Listen,
                 firings: (IReadOnlyList<Dictionary<int, Action>>)[sf]);
 
         await Assert.That(@out).IsEquivalentTo(expected: ['b', 'c'], ordering: CollectionOrdering.Matching);
@@ -125,14 +125,14 @@ public sealed class DenotationalSemanticsTests
     [Test]
     public async Task Test_Value_TestCase1()
     {
-        (Stream<char> s, Dictionary<int, Action> sf) =
+        (Stream<char> stream, Dictionary<int, Action> sf) =
             MkStream(new Dictionary<int, char> { { 1, 'b' }, { 3, 'c' } });
 
-        Cell<char> c = s.Hold('a');
+        Cell<char> cell = stream.Hold('a');
 
         List<char> @out =
             RunSimulation<char>(
-                listen: h => Transaction.Run(() => c.Values().Listen(h)),
+                listen: h => Transaction.Run(() => cell.Values().Listen(h)),
                 firings: (IReadOnlyList<Dictionary<int, Action>>)[sf]);
 
         await Assert.That(@out).IsEquivalentTo(expected: ['a', 'b', 'c'], ordering: CollectionOrdering.Matching);
@@ -141,14 +141,14 @@ public sealed class DenotationalSemanticsTests
     [Test]
     public async Task Test_Value_TestCase2()
     {
-        (Stream<char> s, Dictionary<int, Action> sf) =
+        (Stream<char> stream, Dictionary<int, Action> sf) =
             MkStream(new Dictionary<int, char> { { 0, 'b' }, { 1, 'c' }, { 3, 'd' } });
 
-        Cell<char> c = s.Hold('a');
+        Cell<char> cell = stream.Hold('a');
 
         List<char> @out =
             RunSimulation<char>(
-                listen: h => Transaction.Run(() => c.Values().Listen(h)),
+                listen: h => Transaction.Run(() => cell.Values().Listen(h)),
                 firings: (IReadOnlyList<Dictionary<int, Action>>)[sf]);
 
         await Assert.That(@out).IsEquivalentTo(expected: ['b', 'c', 'd'], ordering: CollectionOrdering.Matching);
@@ -157,13 +157,13 @@ public sealed class DenotationalSemanticsTests
     [Test]
     public async Task Test_ListenC_TestCase1()
     {
-        (Stream<char> s, Dictionary<int, Action> sf) =
+        (Stream<char> stream, Dictionary<int, Action> sf) =
             MkStream(new Dictionary<int, char> { { 1, 'b' }, { 3, 'c' } });
 
-        Cell<char> c = s.Hold('a');
+        Cell<char> cell = stream.Hold('a');
 
         List<char> @out =
-            RunSimulation<char>(listen: c.Listen, firings: (IReadOnlyList<Dictionary<int, Action>>)[sf]);
+            RunSimulation<char>(listen: cell.Listen, firings: (IReadOnlyList<Dictionary<int, Action>>)[sf]);
 
         await Assert.That(@out).IsEquivalentTo(expected: ['a', 'b', 'c'], ordering: CollectionOrdering.Matching);
     }
@@ -171,13 +171,13 @@ public sealed class DenotationalSemanticsTests
     [Test]
     public async Task Test_ListenC_TestCase2()
     {
-        (Stream<char> s, Dictionary<int, Action> sf) =
+        (Stream<char> stream, Dictionary<int, Action> sf) =
             MkStream(new Dictionary<int, char> { { 0, 'b' }, { 1, 'c' }, { 3, 'd' } });
 
-        Cell<char> c = s.Hold('a');
+        Cell<char> cell = stream.Hold('a');
 
         List<char> @out =
-            RunSimulation<char>(listen: c.Listen, firings: (IReadOnlyList<Dictionary<int, Action>>)[sf]);
+            RunSimulation<char>(listen: cell.Listen, firings: (IReadOnlyList<Dictionary<int, Action>>)[sf]);
 
         await Assert.That(@out).IsEquivalentTo(expected: ['b', 'c', 'd'], ordering: CollectionOrdering.Matching);
     }
@@ -185,7 +185,7 @@ public sealed class DenotationalSemanticsTests
     [Test]
     public async Task Test_Split_TestCase()
     {
-        (Stream<IReadOnlyList<char>> s, ILookup<int, Action> sf) =
+        (Stream<IReadOnlyList<char>> stream, ILookup<int, Action> sf) =
             MkStream(
                 firings: new (int Time, IReadOnlyList<char> Value)[]
                          {
@@ -195,7 +195,7 @@ public sealed class DenotationalSemanticsTests
 
         List<char> @out =
             RunSimulation<char>(
-                listen: Operational.Split<char, IReadOnlyList<char>>(s).Listen,
+                listen: Operational.Split<char, IReadOnlyList<char>>(stream).Listen,
                 firings: [sf]);
 
         await Assert.That(@out)
@@ -205,29 +205,29 @@ public sealed class DenotationalSemanticsTests
     [Test]
     public async Task Test_Constant_TestCase()
     {
-        Cell<char> c = Cell.Constant('a');
-        List<char> @out = RunSimulation<char>(c.Listen);
+        Cell<char> cell = Cell.Constant('a');
+        List<char> @out = RunSimulation<char>(cell.Listen);
         await Assert.That(@out).IsEquivalentTo(expected: ['a'], ordering: CollectionOrdering.Matching);
     }
 
     [Test]
     public async Task Test_ConstantLazy_TestCase()
     {
-        Cell<char> c = Cell.ConstantLazy(LazySample.Defer(static () => 'a'));
-        List<char> @out = RunSimulation<char>(c.Listen);
+        Cell<char> cell = Cell.ConstantLazy(LazySample.Defer(static () => 'a'));
+        List<char> @out = RunSimulation<char>(cell.Listen);
         await Assert.That(@out).IsEquivalentTo(expected: ['a'], ordering: CollectionOrdering.Matching);
     }
 
     [Test]
     public async Task Test_Hold_TestCase()
     {
-        (Stream<char> s, Dictionary<int, Action> sf) =
+        (Stream<char> stream, Dictionary<int, Action> sf) =
             MkStream(new Dictionary<int, char> { { 1, 'b' }, { 3, 'c' } });
 
-        Cell<char> c = s.Hold('a');
+        Cell<char> cell = stream.Hold('a');
 
         List<char> @out =
-            RunSimulation<char>(listen: c.Listen, firings: (IReadOnlyList<Dictionary<int, Action>>)[sf]);
+            RunSimulation<char>(listen: cell.Listen, firings: (IReadOnlyList<Dictionary<int, Action>>)[sf]);
 
         await Assert.That(@out).IsEquivalentTo(expected: ['a', 'b', 'c'], ordering: CollectionOrdering.Matching);
     }
@@ -235,12 +235,12 @@ public sealed class DenotationalSemanticsTests
     [Test]
     public async Task Test_MapC_TestCase()
     {
-        (Stream<int> s, Dictionary<int, Action> sf) = MkStream(new Dictionary<int, int> { { 2, 3 }, { 3, 5 } });
-        Cell<int> c = s.Hold(0);
+        (Stream<int> stream, Dictionary<int, Action> sf) = MkStream(new Dictionary<int, int> { { 2, 3 }, { 3, 5 } });
+        Cell<int> cell = stream.Hold(0);
 
         List<int> @out =
             RunSimulation<int>(
-                listen: c.Map(static x => x + 1).Listen,
+                listen: cell.Map(static x => x + 1).Listen,
                 firings: (IReadOnlyList<Dictionary<int, Action>>)[sf]);
 
         await Assert.That(@out).IsEquivalentTo(expected: [1, 4, 6], ordering: CollectionOrdering.Matching);
@@ -249,19 +249,19 @@ public sealed class DenotationalSemanticsTests
     [Test]
     public async Task Test_Apply_TestCase()
     {
-        (Stream<int> s1, Dictionary<int, Action> s1F) =
+        (Stream<int> firstStream, Dictionary<int, Action> s1F) =
             MkStream(new Dictionary<int, int> { { 1, 200 }, { 2, 300 }, { 4, 400 } });
 
-        Cell<int> ca = s1.Hold(100);
+        Cell<int> argumentCell = firstStream.Hold(100);
 
-        (Stream<Func<int, int>> s2, Dictionary<int, Action> s2F) =
+        (Stream<Func<int, int>> secondStream, Dictionary<int, Action> s2F) =
             MkStream(new Dictionary<int, Func<int, int>> { { 1, static x => x + 5 }, { 3, static x => x + 6 } });
 
-        Cell<Func<int, int>> cf = s2.Hold(static x => x + 0);
+        Cell<Func<int, int>> functionCell = secondStream.Hold(static x => x + 0);
 
         List<int> @out =
             RunSimulation<int>(
-                listen: ca.Apply(cf).Listen,
+                listen: argumentCell.Apply(functionCell).Listen,
                 firings: (IReadOnlyList<Dictionary<int, Action>>)[s1F, s2F]);
 
         await Assert.That(@out)
@@ -273,27 +273,27 @@ public sealed class DenotationalSemanticsTests
         await RunPermutations<char>(
             createListAndListener: static createFiringsListAndListener =>
             {
-                (Stream<char> s1, Dictionary<int, Action> s1F) =
+                (Stream<char> firstStream, Dictionary<int, Action> s1F) =
                     MkStream(new Dictionary<int, char> { { 0, 'b' }, { 1, 'c' }, { 2, 'd' }, { 3, 'e' } });
 
-                Cell<char> c1 = s1.Hold('a');
+                Cell<char> firstCell = firstStream.Hold('a');
 
-                (Stream<char> s2, Dictionary<int, Action> s2F) =
+                (Stream<char> secondStream, Dictionary<int, Action> s2F) =
                     MkStream(new Dictionary<int, char> { { 0, 'W' }, { 1, 'X' }, { 2, 'Y' }, { 3, 'Z' } });
 
-                Cell<char> c2 = s2.Hold('V');
+                Cell<char> secondCell = secondStream.Hold('V');
 
-                (Stream<Cell<char>> switcher, Dictionary<int, Action> switcherF) =
-                    MkStream(new Dictionary<int, Cell<char>> { { 1, c2 } });
+                (Stream<Cell<char>> switcherStream, Dictionary<int, Action> switcherF) =
+                    MkStream(new Dictionary<int, Cell<char>> { { 1, secondCell } });
 
-                Cell<Cell<char>> c = switcher.Hold(c1);
+                Cell<Cell<char>> cell = switcherStream.Hold(firstCell);
 
                 IReadOnlyList<(string Name, Dictionary<int, Action> Firings)> firings =
                 [
                     (Name: "s1", Firings: s1F), (Name: "s2", Firings: s2F), (Name: "switcher", Firings: switcherF)
                 ];
 
-                return createFiringsListAndListener(arg1: firings, arg2: c.SwitchC().Listen);
+                return createFiringsListAndListener(arg1: firings, arg2: cell.SwitchC().Listen);
             },
             assert: static async @out =>
                 await Assert.That(@out)
@@ -304,27 +304,27 @@ public sealed class DenotationalSemanticsTests
         await RunPermutations<char>(
             createListAndListener: static createFiringsListAndListener =>
             {
-                (Stream<char> s1, Dictionary<int, Action> s1F) =
+                (Stream<char> firstStream, Dictionary<int, Action> s1F) =
                     MkStream(new Dictionary<int, char> { { 0, 'b' }, { 1, 'c' }, { 2, 'd' }, { 3, 'e' } });
 
-                Cell<char> c1 = s1.Hold('a');
+                Cell<char> firstCell = firstStream.Hold('a');
 
-                (Stream<char> s2, Dictionary<int, Action> s2F) =
+                (Stream<char> secondStream, Dictionary<int, Action> s2F) =
                     MkStream(new Dictionary<int, char> { { 1, 'X' }, { 2, 'Y' }, { 3, 'Z' } });
 
-                Cell<char> c2 = s2.Hold('W');
+                Cell<char> secondCell = secondStream.Hold('W');
 
-                (Stream<Cell<char>> switcher, Dictionary<int, Action> switcherF) =
-                    MkStream(new Dictionary<int, Cell<char>> { { 1, c2 } });
+                (Stream<Cell<char>> switcherStream, Dictionary<int, Action> switcherF) =
+                    MkStream(new Dictionary<int, Cell<char>> { { 1, secondCell } });
 
-                Cell<Cell<char>> c = switcher.Hold(c1);
+                Cell<Cell<char>> cell = switcherStream.Hold(firstCell);
 
                 IReadOnlyList<(string Name, Dictionary<int, Action> Firings)> firings =
                 [
                     (Name: "s1", Firings: s1F), (Name: "s2", Firings: s2F), (Name: "switcher", Firings: switcherF)
                 ];
 
-                return createFiringsListAndListener(arg1: firings, arg2: c.SwitchC().Listen);
+                return createFiringsListAndListener(arg1: firings, arg2: cell.SwitchC().Listen);
             },
             assert: static async @out =>
                 await Assert.That(@out)
@@ -335,27 +335,27 @@ public sealed class DenotationalSemanticsTests
         await RunPermutations<char>(
             createListAndListener: static createFiringsListAndListener =>
             {
-                (Stream<char> s1, Dictionary<int, Action> s1F) =
+                (Stream<char> firstStream, Dictionary<int, Action> s1F) =
                     MkStream(new Dictionary<int, char> { { 0, 'b' }, { 1, 'c' }, { 2, 'd' }, { 3, 'e' } });
 
-                Cell<char> c1 = s1.Hold('a');
+                Cell<char> firstCell = firstStream.Hold('a');
 
-                (Stream<char> s2, Dictionary<int, Action> s2F) =
+                (Stream<char> secondStream, Dictionary<int, Action> s2F) =
                     MkStream(new Dictionary<int, char> { { 2, 'Y' }, { 3, 'Z' } });
 
-                Cell<char> c2 = s2.Hold('X');
+                Cell<char> secondCell = secondStream.Hold('X');
 
-                (Stream<Cell<char>> switcher, Dictionary<int, Action> switcherF) =
-                    MkStream(new Dictionary<int, Cell<char>> { { 1, c2 } });
+                (Stream<Cell<char>> switcherStream, Dictionary<int, Action> switcherF) =
+                    MkStream(new Dictionary<int, Cell<char>> { { 1, secondCell } });
 
-                Cell<Cell<char>> c = switcher.Hold(c1);
+                Cell<Cell<char>> cell = switcherStream.Hold(firstCell);
 
                 IReadOnlyList<(string Name, Dictionary<int, Action> Firings)> firings =
                 [
                     (Name: "s1", Firings: s1F), (Name: "s2", Firings: s2F), (Name: "switcher", Firings: switcherF)
                 ];
 
-                return createFiringsListAndListener(arg1: firings, arg2: c.SwitchC().Listen);
+                return createFiringsListAndListener(arg1: firings, arg2: cell.SwitchC().Listen);
             },
             assert: static async @out =>
                 await Assert.That(@out)
@@ -366,25 +366,25 @@ public sealed class DenotationalSemanticsTests
         await RunPermutations<char>(
             createListAndListener: static createFiringsListAndListener =>
             {
-                (Stream<char> s1, Dictionary<int, Action> s1F) =
+                (Stream<char> firstStream, Dictionary<int, Action> s1F) =
                     MkStream(new Dictionary<int, char> { { 0, 'b' }, { 1, 'c' }, { 2, 'd' }, { 3, 'e' } });
 
-                Cell<char> c1 = s1.Hold('a');
+                Cell<char> firstCell = firstStream.Hold('a');
 
-                (Stream<char> s2, Dictionary<int, Action> s2F) =
+                (Stream<char> secondStream, Dictionary<int, Action> s2F) =
                     MkStream(new Dictionary<int, char> { { 0, 'W' }, { 1, 'X' }, { 2, 'Y' }, { 3, 'Z' } });
 
-                Cell<char> c2 = s2.Hold('V');
+                Cell<char> secondCell = secondStream.Hold('V');
 
-                (Stream<char> s3, Dictionary<int, Action> s3F) =
+                (Stream<char> thirdStream, Dictionary<int, Action> s3F) =
                     MkStream(new Dictionary<int, char> { { 0, '2' }, { 1, '3' }, { 2, '4' }, { 3, '5' } });
 
-                Cell<char> c3 = s3.Hold('1');
+                Cell<char> thirdCell = thirdStream.Hold('1');
 
-                (Stream<Cell<char>> switcher, Dictionary<int, Action> switcherF) =
-                    MkStream(new Dictionary<int, Cell<char>> { { 1, c2 }, { 3, c3 } });
+                (Stream<Cell<char>> switcherStream, Dictionary<int, Action> switcherF) =
+                    MkStream(new Dictionary<int, Cell<char>> { { 1, secondCell }, { 3, thirdCell } });
 
-                Cell<Cell<char>> c = switcher.Hold(c1);
+                Cell<Cell<char>> cell = switcherStream.Hold(firstCell);
 
                 IReadOnlyList<(string Name, Dictionary<int, Action> Firings)> firings =
                 [
@@ -394,7 +394,7 @@ public sealed class DenotationalSemanticsTests
                     (Name: "switcher", Firings: switcherF)
                 ];
 
-                return createFiringsListAndListener(arg1: firings, arg2: c.SwitchC().Listen);
+                return createFiringsListAndListener(arg1: firings, arg2: cell.SwitchC().Listen);
             },
             assert: static async @out =>
                 await Assert.That(@out)
@@ -403,11 +403,11 @@ public sealed class DenotationalSemanticsTests
     [Test]
     public async Task Test_Sample_TestCase()
     {
-        StreamSink<char> s = Stream.CreateSink<char>();
-        Cell<char> c = s.Hold('a');
-        char sample1 = c.Sample();
-        s.Send('b');
-        char sample2 = c.Sample();
+        StreamSink<char> streamSink = Stream.CreateSink<char>();
+        Cell<char> cell = streamSink.Hold('a');
+        char sample1 = cell.Sample();
+        streamSink.Send('b');
+        char sample2 = cell.Sample();
         await Assert.That(sample1).IsEqualTo('a');
         await Assert.That(sample2).IsEqualTo('b');
     }
@@ -415,11 +415,11 @@ public sealed class DenotationalSemanticsTests
     [Test]
     public async Task Test_SampleLazy_TestCase()
     {
-        StreamSink<char> s = Stream.CreateSink<char>();
-        Cell<char> c = s.Hold('a');
-        LazySample<char> sample1 = c.SampleLazy();
-        s.Send('b');
-        LazySample<char> sample2 = c.SampleLazy();
+        StreamSink<char> streamSink = Stream.CreateSink<char>();
+        Cell<char> cell = streamSink.Hold('a');
+        LazySample<char> sample1 = cell.SampleLazy();
+        streamSink.Send('b');
+        LazySample<char> sample2 = cell.SampleLazy();
 
         // Only SodaFlow reads a lazy sample. A constant cell made from one gives its value.
         await Assert.That(Cell.ConstantLazy(sample1).Sample()).IsEqualTo('a');
@@ -428,19 +428,19 @@ public sealed class DenotationalSemanticsTests
 
     private static (Stream<T> Stream, Dictionary<int, Action> Firings) MkStream<T>(Dictionary<int, T> firings)
     {
-        StreamSink<T> s = Stream.CreateSink<T>();
+        StreamSink<T> streamSink = Stream.CreateSink<T>();
 
         Dictionary<int, Action> f =
             firings.ToDictionary(
                 keySelector: static firing => firing.Key,
-                elementSelector: firing => (Action)(() => s.Send(firing.Value)));
+                elementSelector: firing => (Action)(() => streamSink.Send(firing.Value)));
 
         if (f.Keys.Any(static k => k < 0))
         {
             throw new InvalidOperationException("All firings must occur at T >= 0.");
         }
 
-        Stream<T> returnStream = s;
+        Stream<T> returnStream = streamSink;
         return (Stream: returnStream, Firings: f);
     }
 
@@ -448,19 +448,19 @@ public sealed class DenotationalSemanticsTests
         IEnumerable<(int Time, T Value)> firings,
         Func<T, T, T> coalesce)
     {
-        StreamSink<T> s = Stream.CreateSink(coalesce);
+        StreamSink<T> streamSink = Stream.CreateSink(coalesce);
 
         ILookup<int, Action> f =
             firings.ToLookup(
                 keySelector: static firing => firing.Time,
-                elementSelector: firing => (Action)(() => s.Send(firing.Value)));
+                elementSelector: firing => (Action)(() => streamSink.Send(firing.Value)));
 
         if (f.Any(static g => g.Key < 0))
         {
             throw new InvalidOperationException("All firings must occur at T >= 0.");
         }
 
-        Stream<T> returnStream = s;
+        Stream<T> returnStream = streamSink;
         return (Stream: returnStream, Firings: f);
     }
 
@@ -481,7 +481,7 @@ public sealed class DenotationalSemanticsTests
     {
         int maxKey = firings?.SelectMany(static d => d.Select(static g => g.Key)).DefaultIfEmpty(-1).Max() ?? -1;
         List<T> @out = [];
-        IListener? l = null;
+        IListener? listener = null;
 
         try
         {
@@ -498,12 +498,12 @@ public sealed class DenotationalSemanticsTests
 
             if (maxKey > -1)
             {
-                l =
+                listener =
                     Transaction.Run(() =>
                     {
-                        IListener lLocal = listen(@out.Add);
+                        IListener lLocalListener = listen(@out.Add);
                         Run(0);
-                        return lLocal;
+                        return lLocalListener;
                     });
 
                 for (int i = 1; i <= maxKey; i++)
@@ -518,12 +518,12 @@ public sealed class DenotationalSemanticsTests
             }
             else
             {
-                l = listen(@out.Add);
+                listener = listen(@out.Add);
             }
         }
         finally
         {
-            l?.Dispose();
+            listener?.Dispose();
         }
 
         return @out;

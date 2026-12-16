@@ -58,7 +58,7 @@ public sealed class CellTests
     {
         int thread = Environment.CurrentManagedThreadId;
         int opened = 0;
-        CellSink<int> sink = Cell.CreateSink(1);
+        CellSink<int> cellSink = Cell.CreateSink(1);
 
         using (Transaction.OnStart(() =>
         {
@@ -68,22 +68,22 @@ public sealed class CellTests
             }
         }))
         {
-            Cell<int> calm = sink.Calm();
+            Cell<int> calmCell = cellSink.Calm();
 
             await Assert.That(opened).IsEqualTo(1);
-            await Assert.That(calm.Sample()).IsEqualTo(1);
+            await Assert.That(calmCell.Sample()).IsEqualTo(1);
 
             int beforeListen = opened;
             List<int> @out = [];
-            IListener l = calm.Listen(@out.Add);
+            IListener listener = calmCell.Listen(@out.Add);
 
             await Assert.That(opened - beforeListen).IsEqualTo(1);
 
-            sink.Send(1);
-            sink.Send(2);
-            sink.Send(2);
-            sink.Send(3);
-            l.Dispose();
+            cellSink.Send(1);
+            cellSink.Send(2);
+            cellSink.Send(2);
+            cellSink.Send(3);
+            listener.Dispose();
 
             await Assert.That(@out).IsEquivalentTo(expected: [1, 2, 3], ordering: CollectionOrdering.Matching);
         }

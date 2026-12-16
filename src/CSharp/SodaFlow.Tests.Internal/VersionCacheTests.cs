@@ -26,12 +26,12 @@ public sealed class VersionCacheTests
     {
         StrongBox<int> calls = new(0);
         CellSink<long> sourceCellSink = Cell.CreateSink(1L);
-        Cell<long> x = sourceCellSink;
+        Cell<long> cell = sourceCellSink;
 
         for (int i = 0; i < 32; i++)
         {
-            x = x.Lift(
-                cell2: x,
+            cell = cell.Lift(
+                cell2: cell,
                 f: (a, b) =>
                 {
                     Interlocked.Increment(ref calls.Value);
@@ -40,16 +40,16 @@ public sealed class VersionCacheTests
                 });
         }
 
-        Cell<long> last = x;
+        Cell<long> lastCell = cell;
 
         // The first send unlinks each layer, because nothing listens.
         sourceCellSink.Send(2);
         sourceCellSink.Send(3);
         calls.Value = 0;
 
-        (long first, TimeSpan firstTime) = Read(last);
+        (long first, TimeSpan firstTime) = Read(lastCell);
         int callsOfTheFirstRead = calls.Value;
-        (long second, TimeSpan secondTime) = Read(last);
+        (long second, TimeSpan secondTime) = Read(lastCell);
 
         await Assert.That(first).IsEqualTo(3L << 32);
         await Assert.That(second).IsEqualTo(first);
@@ -64,23 +64,23 @@ public sealed class VersionCacheTests
     public async Task AReadOfLayersThatShareTwoInputsVisitsEachLayerOneTime()
     {
         CellSink<long> sourceCellSink = Cell.CreateSink(1L);
-        Cell<long> previous = sourceCellSink;
-        Cell<long> x = sourceCellSink.Map(static v => v);
+        Cell<long> previousCell = sourceCellSink;
+        Cell<long> cell = sourceCellSink.Map(static v => v);
 
         for (int i = 0; i < 46; i++)
         {
-            Cell<long> next = previous.Lift(cell2: x, f: static (a, b) => a + b);
-            previous = x;
-            x = next;
+            Cell<long> nextCell = previousCell.Lift(cell2: cell, f: static (a, b) => a + b);
+            previousCell = cell;
+            cell = nextCell;
         }
 
-        Cell<long> last = x;
+        Cell<long> lastCell = cell;
 
         sourceCellSink.Send(2);
         sourceCellSink.Send(3);
 
-        (long first, TimeSpan firstTime) = Read(last);
-        (long second, TimeSpan secondTime) = Read(last);
+        (long first, TimeSpan firstTime) = Read(lastCell);
+        (long second, TimeSpan secondTime) = Read(lastCell);
 
         await Assert.That(second).IsEqualTo(first);
         await Assert.That(firstTime).IsLessThan(Limit);
@@ -92,13 +92,13 @@ public sealed class VersionCacheTests
     public async Task AReadAfterASendGetsTheNewValue()
     {
         CellSink<int> sourceCellSink = Cell.CreateSink(1);
-        Cell<int> doubled = sourceCellSink.Map(static v => v * 2);
-        Cell<int> sum = doubled.Lift(cell2: sourceCellSink, f: static (a, b) => a + b);
+        Cell<int> doubledCell = sourceCellSink.Map(static v => v * 2);
+        Cell<int> sumCell = doubledCell.Lift(cell2: sourceCellSink, f: static (a, b) => a + b);
 
         sourceCellSink.Send(2);
-        int before = sum.Sample();
+        int before = sumCell.Sample();
         sourceCellSink.Send(5);
-        int after = sum.Sample();
+        int after = sumCell.Sample();
 
         await Assert.That(before).IsEqualTo(6);
         await Assert.That(after).IsEqualTo(15);
@@ -112,16 +112,16 @@ public sealed class VersionCacheTests
         CellSink<int> aCellSink = Cell.CreateSink(1);
         CellSink<int> bCellSink = Cell.CreateSink(10);
         CellSink<Cell<int>> selectedCellSink = Cell.CreateSink<Cell<int>>(aCellSink);
-        Cell<int> doubled = selectedCellSink.SwitchC().Map(static v => v * 2);
+        Cell<int> doubledCell = selectedCellSink.SwitchC().Map(static v => v * 2);
 
         aCellSink.Send(2);
-        int first = doubled.Sample();
+        int first = doubledCell.Sample();
         aCellSink.Send(3);
-        int afterASendToTheSelection = doubled.Sample();
+        int afterASendToTheSelection = doubledCell.Sample();
         selectedCellSink.Send(bCellSink);
-        int afterANewSelection = doubled.Sample();
+        int afterANewSelection = doubledCell.Sample();
         bCellSink.Send(20);
-        int afterASendToTheNewSelection = doubled.Sample();
+        int afterASendToTheNewSelection = doubledCell.Sample();
 
         await Assert.That(first).IsEqualTo(4);
         await Assert.That(afterASendToTheSelection).IsEqualTo(6);
@@ -135,13 +135,13 @@ public sealed class VersionCacheTests
     {
         CellSink<int> sourceCellSink = Cell.CreateSink(1);
 
-        (_, Cell<int> doubled) =
+        (_, Cell<int> doubledCell) =
             Cell.Loop<int>().WithCaptures(loop => (Cell: sourceCellSink, Captures: loop.Map(static v => v * 2)));
 
         sourceCellSink.Send(2);
-        int first = doubled.Sample();
+        int first = doubledCell.Sample();
         sourceCellSink.Send(3);
-        int second = doubled.Sample();
+        int second = doubledCell.Sample();
 
         await Assert.That(first).IsEqualTo(4);
         await Assert.That(second).IsEqualTo(6);
@@ -155,13 +155,13 @@ public sealed class VersionCacheTests
         CellSink<int> sourceCellSink = Cell.CreateSink(1);
         StreamSink<int> sendsStreamSink = Stream.CreateSink<int>();
 
-        Cell<int> doubled =
+        Cell<int> doubledCell =
             Transaction.Run(() => sendsStreamSink.HoldLazy(sourceCellSink.SampleLazy()).Map(static v => v * 2));
 
         sendsStreamSink.Send(5);
-        int first = doubled.Sample();
+        int first = doubledCell.Sample();
         sendsStreamSink.Send(7);
-        int second = doubled.Sample();
+        int second = doubledCell.Sample();
 
         await Assert.That(first).IsEqualTo(10);
         await Assert.That(second).IsEqualTo(14);
@@ -173,22 +173,22 @@ public sealed class VersionCacheTests
     public async Task AReadAfterATransactionThatFailedGetsTheCommittedValue()
     {
         CellSink<int> sourceCellSink = Cell.CreateSink(1);
-        Cell<int> doubled = sourceCellSink.Map(static v => v * 2);
+        Cell<int> doubledCell = sourceCellSink.Map(static v => v * 2);
 
         sourceCellSink.Send(2);
-        int before = doubled.Sample();
+        int before = doubledCell.Sample();
 
         await Assert.That(() =>
                 Transaction.RunVoid(() =>
                 {
                     sourceCellSink.Send(9);
-                    _ = doubled.Sample();
+                    _ = doubledCell.Sample();
 
                     throw new InvalidOperationException("fail");
                 }))
             .ThrowsExactly<InvalidOperationException>();
 
-        int after = doubled.Sample();
+        int after = doubledCell.Sample();
 
         await Assert.That(before).IsEqualTo(4);
         await Assert.That(after).IsEqualTo(4);

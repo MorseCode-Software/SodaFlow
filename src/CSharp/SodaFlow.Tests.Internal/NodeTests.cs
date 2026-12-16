@@ -20,11 +20,11 @@ public sealed class NodeTests
     [Test]
     public async Task TheSharedRankZeroNodeTakesNoRegistration()
     {
-        CellSink<int> cell = Cell.CreateSink(1);
-        CellSink<Stream<int>> selector = Cell.CreateSink(Stream.Never<int>());
+        CellSink<int> cellSink = Cell.CreateSink(1);
+        CellSink<Stream<int>> selectorCellSink = Cell.CreateSink(Stream.Never<int>());
 
-        using IListener l1 = cell.Listen(static _ => { });
-        using IListener l2 = selector.SwitchS().Listen(static _ => { });
+        using IListener firstListener = cellSink.Listen(static _ => { });
+        using IListener secondListener = selectorCellSink.SwitchS().Listen(static _ => { });
 
         await Assert.That(Node.RankZero.Entries).IsNull();
         await Assert.That(Node.RankZero.Rank).IsEqualTo(0);
@@ -73,17 +73,17 @@ public sealed class NodeTests
         Cell<int> cell =
             cellSink.Map(n =>
                 {
-                    Cell<int> c = Cell.Constant(0);
+                    Cell<int> cellLocal = Cell.Constant(0);
 
                     if (n > 0)
                     {
                         for (int i = 0; i < 50; i++)
                         {
-                            c = c.Map(static v => v);
+                            cellLocal = cellLocal.Map(static v => v);
                         }
                     }
 
-                    return n > 1 ? c : streamSink.Snapshot(c).Hold(0);
+                    return n > 1 ? cellLocal : streamSink.Snapshot(cellLocal).Hold(0);
                 })
                 .SwitchC();
 

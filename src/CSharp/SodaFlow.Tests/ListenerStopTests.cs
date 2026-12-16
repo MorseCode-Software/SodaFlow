@@ -20,17 +20,17 @@ public sealed class ListenerStopTests
     [Test]
     public async Task TheListenerThatAppendGivesStopsTheTwoListeners()
     {
-        StreamSink<int> s = Stream.CreateSink<int>();
+        StreamSink<int> streamSink = Stream.CreateSink<int>();
         List<string> calls = [];
 
-        IListener both =
+        IListener bothListener =
             Listener.Append(
-                listener1: s.Listen(v => calls.Add("a" + v)),
-                listener2: s.Listen(v => calls.Add("b" + v)));
+                listener1: streamSink.Listen(v => calls.Add("a" + v)),
+                listener2: streamSink.Listen(v => calls.Add("b" + v)));
 
-        s.Send(1);
-        both.Dispose();
-        s.Send(2);
+        streamSink.Send(1);
+        bothListener.Dispose();
+        streamSink.Send(2);
 
         await Assert.That(calls).IsEquivalentTo(expected: ["a1", "b1"], ordering: CollectionOrdering.Any);
     }
@@ -40,25 +40,25 @@ public sealed class ListenerStopTests
     [Test]
     public async Task OfTwoListenersThatStopEachOtherOnlyTheFirstRuns()
     {
-        StreamSink<int> s = Stream.CreateSink<int>();
+        StreamSink<int> streamSink = Stream.CreateSink<int>();
         List<string> calls = [];
         List<IListener> listeners = [];
 
         listeners.Add(
-            s.Listen(v =>
+            streamSink.Listen(v =>
             {
                 calls.Add("a" + v);
                 listeners[1].Dispose();
             }));
 
         listeners.Add(
-            s.Listen(v =>
+            streamSink.Listen(v =>
             {
                 calls.Add("b" + v);
                 listeners[0].Dispose();
             }));
 
-        s.Send(1);
+        streamSink.Send(1);
 
         await Assert.That(calls.Count).IsEqualTo(1);
     }
@@ -69,11 +69,11 @@ public sealed class ListenerStopTests
     [Test]
     public async Task AListenerThatAnEarlierListenerStopsGetsNothing()
     {
-        StreamSink<int> s = Stream.CreateSink<int>();
+        StreamSink<int> streamSink = Stream.CreateSink<int>();
         List<string> calls = [];
         List<IListener> late = [];
 
-        using IListener early = s.Listen(v =>
+        using IListener earlyListener = streamSink.Listen(v =>
         {
             calls.Add("early" + v);
 
@@ -84,10 +84,10 @@ public sealed class ListenerStopTests
             }
         });
 
-        late.Add(s.Map(static v => v * 10).Listen(v => calls.Add("late" + v)));
+        late.Add(streamSink.Map(static v => v * 10).Listen(v => calls.Add("late" + v)));
 
-        s.Send(1);
-        s.Send(2);
+        streamSink.Send(1);
+        streamSink.Send(2);
 
         await Assert.That(calls).IsEquivalentTo(expected: ["early1", "early2"], ordering: CollectionOrdering.Matching);
     }
@@ -97,20 +97,20 @@ public sealed class ListenerStopTests
     [Test]
     public async Task AListenerThatADifferentThreadStopsDuringTheTransactionGetsNothing()
     {
-        StreamSink<int> s = Stream.CreateSink<int>();
+        StreamSink<int> streamSink = Stream.CreateSink<int>();
         List<string> calls = [];
-        IListener late = s.Map(static v => v * 10).Listen(v => calls.Add("late" + v));
+        IListener lateListener = streamSink.Map(static v => v * 10).Listen(v => calls.Add("late" + v));
 
-        using IListener early = s.Listen(v =>
+        using IListener earlyListener = streamSink.Listen(v =>
         {
             calls.Add("early" + v);
 
-            Thread other = new(late.Dispose);
+            Thread other = new(lateListener.Dispose);
             other.Start();
             other.Join();
         });
 
-        s.Send(1);
+        streamSink.Send(1);
 
         await Assert.That(calls).IsEquivalentTo(expected: ["early1"], ordering: CollectionOrdering.Matching);
     }
@@ -120,16 +120,16 @@ public sealed class ListenerStopTests
     [Test]
     public async Task AListenerThatStopsBeforeItsReplayGetsNothing()
     {
-        StreamSink<int> s = Stream.CreateSink<int>();
+        StreamSink<int> streamSink = Stream.CreateSink<int>();
         List<int> calls = [];
 
-        using IListener maker = s.Listen(_ =>
+        using IListener makerListener = streamSink.Listen(_ =>
         {
-            IListener made = s.Listen(calls.Add);
-            made.Dispose();
+            IListener madeListener = streamSink.Listen(calls.Add);
+            madeListener.Dispose();
         });
 
-        s.Send(1);
+        streamSink.Send(1);
 
         await Assert.That(calls).IsEmpty();
     }

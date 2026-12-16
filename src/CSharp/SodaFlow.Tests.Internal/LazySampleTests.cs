@@ -24,21 +24,21 @@ public sealed class LazySampleTests
     [Test]
     public async Task ASampleTakenInATransactionThatFailsAfterItsCaptureGivesTheCommittedValue()
     {
-        CellSink<int> cell = Cell.CreateSink(1);
+        CellSink<int> cellSink = Cell.CreateSink(1);
         LazySample<int>? sample = null;
         LazySample<int>? mapped = null;
 
         await Assert.That(() =>
                 Transaction.RunVoid(() =>
                 {
-                    sample = cell.SampleLazyImpl();
+                    sample = cellSink.SampleLazyImpl();
                     mapped = sample.MapImpl(static v => v * 10);
-                    cell.Send(5);
+                    cellSink.Send(5);
                     FailInTheSamplePhase();
                 }))
             .ThrowsExactly<InvalidOperationException>();
 
-        await Assert.That(cell.Sample()).IsEqualTo(1);
+        await Assert.That(cellSink.Sample()).IsEqualTo(1);
         await Assert.That(sample?.Force()).IsEqualTo(1);
         await Assert.That(mapped?.Force()).IsEqualTo(10);
     }
@@ -46,47 +46,47 @@ public sealed class LazySampleTests
     [Test]
     public async Task AHoldLazyMadeInATransactionThatFailsStartsFromTheCommittedValue()
     {
-        CellSink<int> cell = Cell.CreateSink(1);
-        StreamSink<int> updates = Stream.CreateSink<int>();
-        Cell<int>? held = null;
+        CellSink<int> cellSink = Cell.CreateSink(1);
+        StreamSink<int> updatesStreamSink = Stream.CreateSink<int>();
+        Cell<int>? heldCell = null;
 
         await Assert.That(() =>
                 Transaction.RunVoid(() =>
                 {
-                    held = updates.HoldLazy(cell.SampleLazy());
-                    cell.Send(5);
+                    heldCell = updatesStreamSink.HoldLazy(cellSink.SampleLazy());
+                    cellSink.Send(5);
                     FailInTheSamplePhase();
                 }))
             .ThrowsExactly<InvalidOperationException>();
 
-        await Assert.That(held?.Sample()).IsEqualTo(1);
+        await Assert.That(heldCell?.Sample()).IsEqualTo(1);
 
-        updates.Send(7);
+        updatesStreamSink.Send(7);
 
-        await Assert.That(held?.Sample()).IsEqualTo(7);
+        await Assert.That(heldCell?.Sample()).IsEqualTo(7);
     }
 
     [Test]
     public async Task AnAccumLazyMadeInATransactionThatFailsStartsFromTheCommittedValue()
     {
-        CellSink<int> cell = Cell.CreateSink(1);
-        StreamSink<int> additions = Stream.CreateSink<int>();
-        Cell<int>? total = null;
+        CellSink<int> cellSink = Cell.CreateSink(1);
+        StreamSink<int> additionsStreamSink = Stream.CreateSink<int>();
+        Cell<int>? totalCell = null;
 
         await Assert.That(() =>
                 Transaction.RunVoid(() =>
                 {
-                    total = additions.AccumLazy(initialState: cell.SampleLazy(), f: static (a, s) => s + a);
-                    cell.Send(5);
+                    totalCell = additionsStreamSink.AccumLazy(initialState: cellSink.SampleLazy(), f: static (a, s) => s + a);
+                    cellSink.Send(5);
                     FailInTheSamplePhase();
                 }))
             .ThrowsExactly<InvalidOperationException>();
 
-        await Assert.That(total?.Sample()).IsEqualTo(1);
+        await Assert.That(totalCell?.Sample()).IsEqualTo(1);
 
-        additions.Send(2);
+        additionsStreamSink.Send(2);
 
-        await Assert.That(total?.Sample()).IsEqualTo(3);
+        await Assert.That(totalCell?.Sample()).IsEqualTo(3);
     }
 
     // A looped cell forces its sample when a read asks for its value. A read after the sample
@@ -95,14 +95,14 @@ public sealed class LazySampleTests
     [Test]
     public async Task ALoopedCellReadInATransactionThatFailsStartsFromTheCommittedValue()
     {
-        CellSink<int> cell = Cell.CreateSink(1);
+        CellSink<int> cellSink = Cell.CreateSink(1);
         LoopedCell<int>? placeholder = null;
 
         await Assert.That(() =>
                 Transaction.RunVoid(() =>
                 {
-                    (_, placeholder) = Cell.Loop<int>().WithCaptures(l => (Cell: cell, Captures: l));
-                    cell.Send(5);
+                    (_, placeholder) = Cell.Loop<int>().WithCaptures(l => (Cell: cellSink, Captures: l));
+                    cellSink.Send(5);
 
                     LoopedCell<int> placeholderNow = placeholder;
                     Stream.Never<int>().HoldLazy(LazySample.Defer(placeholderNow.Sample));

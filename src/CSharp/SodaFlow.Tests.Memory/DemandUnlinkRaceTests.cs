@@ -40,15 +40,15 @@ public sealed class DemandUnlinkRaceTests
     [Test]
     public async Task ASendThatUnlinksMergesDoesNotThrowWhileADifferentThreadReleasesThem()
     {
-        StreamSink<int> a = Stream.CreateSink<int>();
-        StreamSink<int> b = Stream.CreateSink<int>();
+        StreamSink<int> firstStreamSink = Stream.CreateSink<int>();
+        StreamSink<int> secondStreamSink = Stream.CreateSink<int>();
         Stopwatch stopwatch = Stopwatch.StartNew();
         Exception? failure = null;
         int rounds = 0;
 
         while (failure == null && stopwatch.Elapsed < Duration)
         {
-            DemandStreamNode<int>[] nodes = BuildMerges(a: a, b: b);
+            DemandStreamNode<int>[] nodes = BuildMerges(firstStream: firstStreamSink, secondStream: secondStreamSink);
 
             // The release of a node starts while the send unlinks a node before it. The distance
             // changes from round to round, thus some release meets the unlink of its node.
@@ -62,7 +62,7 @@ public sealed class DemandUnlinkRaceTests
 
             try
             {
-                a.Send(1);
+                firstStreamSink.Send(1);
             }
             catch (Exception e)
             {
@@ -82,13 +82,13 @@ public sealed class DemandUnlinkRaceTests
             .Because($"the send of round {rounds} threw {failure}");
     }
 
-    private static DemandStreamNode<int>[] BuildMerges(Stream<int> a, Stream<int> b)
+    private static DemandStreamNode<int>[] BuildMerges(Stream<int> firstStream, Stream<int> secondStream)
     {
         DemandStreamNode<int>[] nodes = new DemandStreamNode<int>[MergesPerRound];
 
         for (int i = 0; i < MergesPerRound; i++)
         {
-            nodes[i] = (DemandStreamNode<int>)a.Merge(stream2: b, f: static (x, y) => x + y).Node;
+            nodes[i] = (DemandStreamNode<int>)firstStream.Merge(stream2: secondStream, f: static (x, y) => x + y).Node;
         }
 
         return nodes;

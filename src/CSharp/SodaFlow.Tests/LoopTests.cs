@@ -34,18 +34,18 @@ public sealed class LoopTests
     [Test]
     public async Task FunctionalStreamLoop()
     {
-        StreamSink<int> s = Stream.CreateSink<int>();
+        StreamSink<int> streamSink = Stream.CreateSink<int>();
 
-        Stream<int> result =
-            Stream.Loop<int>().WithoutCaptures(l => s.Snapshot(cell: l.Hold(0), f: static (n, o) => n + o));
+        Stream<int> resultStream =
+            Stream.Loop<int>().WithoutCaptures(l => streamSink.Snapshot(cell: l.Hold(0), f: static (n, o) => n + o));
 
         List<int> @out = [];
 
-        using (result.Listen(@out.Add))
+        using (resultStream.Listen(@out.Add))
         {
-            s.Send(1);
-            s.Send(2);
-            s.Send(3);
+            streamSink.Send(1);
+            streamSink.Send(2);
+            streamSink.Send(3);
         }
 
         await Assert.That(@out).IsEquivalentTo(expected: [1, 3, 6], ordering: CollectionOrdering.Matching);
@@ -59,27 +59,27 @@ public sealed class LoopTests
     public async Task FunctionalStreamLoopOverALongChain()
     {
         const int length = 50_000;
-        StreamSink<int> s = Stream.CreateSink<int>();
+        StreamSink<int> streamSink = Stream.CreateSink<int>();
 
-        (_, Stream<int> tail) =
+        (_, Stream<int> tailStream) =
             Stream.Loop<int>()
                 .WithCaptures(l =>
                 {
-                    Stream<int> chain = l;
+                    Stream<int> chainStream = l;
 
                     for (int i = 0; i < length; i++)
                     {
-                        chain = chain.Map(static v => v + 1);
+                        chainStream = chainStream.Map(static v => v + 1);
                     }
 
-                    return (Stream: s.Map(static v => v), Captures: chain);
+                    return (Stream: streamSink.Map(static v => v), Captures: chainStream);
                 });
 
         List<int> @out = [];
 
-        using (tail.Listen(@out.Add))
+        using (tailStream.Listen(@out.Add))
         {
-            s.Send(0);
+            streamSink.Send(0);
         }
 
         await Assert.That(@out).IsEquivalentTo(expected: [length], ordering: CollectionOrdering.Matching);
@@ -88,23 +88,23 @@ public sealed class LoopTests
     [Test]
     public async Task FunctionalStreamLoopWithCaptures()
     {
-        StreamSink<int> s = Stream.CreateSink<int>();
+        StreamSink<int> streamSink = Stream.CreateSink<int>();
 
-        (Stream<int> result, Stream<int> s2) =
+        (Stream<int> resultStream, Stream<int> secondStream) =
             Stream.Loop<int>()
                 .WithCaptures(l =>
-                    (Stream: s.Snapshot(cell: l.Hold(0), f: static (n, o) => n + o), Captures: s.Map(static v => 2 * v)));
+                    (Stream: streamSink.Snapshot(cell: l.Hold(0), f: static (n, o) => n + o), Captures: streamSink.Map(static v => 2 * v)));
 
         List<int> @out = [];
         List<int> out2 = [];
 
-        using (result.Listen(@out.Add))
-        using (s2.Listen(out2.Add))
+        using (resultStream.Listen(@out.Add))
+        using (secondStream.Listen(out2.Add))
 
         {
-            s.Send(1);
-            s.Send(2);
-            s.Send(3);
+            streamSink.Send(1);
+            streamSink.Send(2);
+            streamSink.Send(3);
         }
 
         await Assert.That(@out).IsEquivalentTo(expected: [1, 3, 6], ordering: CollectionOrdering.Matching);
@@ -114,20 +114,20 @@ public sealed class LoopTests
     [Test]
     public async Task FunctionalBehaviorLoop()
     {
-        BehaviorSink<int> s = Behavior.CreateSink(0);
+        BehaviorSink<int> behaviorSink = Behavior.CreateSink(0);
 
-        Behavior<int> result =
+        Behavior<int> resultBehavior =
             Behavior.Loop<int>()
                 .WithoutCaptures(l =>
-                    Operational.Updates(s).Snapshot(behavior: l, f: static (n, o) => n + o).Hold(0).AsBehavior());
+                    Operational.Updates(behaviorSink).Snapshot(behavior: l, f: static (n, o) => n + o).Hold(0).AsBehavior());
 
         List<int> @out = [];
 
-        using (Transaction.Run(() => Operational.Value(result).Listen(@out.Add)))
+        using (Transaction.Run(() => Operational.Value(resultBehavior).Listen(@out.Add)))
         {
-            s.Send(1);
-            s.Send(2);
-            s.Send(3);
+            behaviorSink.Send(1);
+            behaviorSink.Send(2);
+            behaviorSink.Send(3);
         }
 
         await Assert.That(@out).IsEquivalentTo(expected: [0, 1, 3, 6], ordering: CollectionOrdering.Matching);
@@ -178,24 +178,24 @@ public sealed class LoopTests
     [Test]
     public async Task FunctionalBehaviorLoopWithCaptures()
     {
-        BehaviorSink<int> s = Behavior.CreateSink(0);
+        BehaviorSink<int> behaviorSink = Behavior.CreateSink(0);
 
-        (Behavior<int> result, Behavior<int> s2) =
+        (Behavior<int> resultBehavior, Behavior<int> secondBehavior) =
             Behavior.Loop<int>()
                 .WithCaptures(l =>
-                    (Behavior: Operational.Updates(s).Snapshot(behavior: l, f: static (n, o) => n + o).Hold(0).AsBehavior(),
-                        Captures: s.Map(static v => 2 * v)));
+                    (Behavior: Operational.Updates(behaviorSink).Snapshot(behavior: l, f: static (n, o) => n + o).Hold(0).AsBehavior(),
+                        Captures: behaviorSink.Map(static v => 2 * v)));
 
         List<int> @out = [];
         List<int> out2 = [];
 
-        using (Transaction.Run(() => Operational.Value(result).Listen(@out.Add)))
-        using (Transaction.Run(() => Operational.Value(s2).Listen(out2.Add)))
+        using (Transaction.Run(() => Operational.Value(resultBehavior).Listen(@out.Add)))
+        using (Transaction.Run(() => Operational.Value(secondBehavior).Listen(out2.Add)))
 
         {
-            s.Send(1);
-            s.Send(2);
-            s.Send(3);
+            behaviorSink.Send(1);
+            behaviorSink.Send(2);
+            behaviorSink.Send(3);
         }
 
         await Assert.That(@out).IsEquivalentTo(expected: [0, 1, 3, 6], ordering: CollectionOrdering.Matching);
@@ -205,18 +205,18 @@ public sealed class LoopTests
     [Test]
     public async Task FunctionalCellLoop()
     {
-        CellSink<int> s = Cell.CreateSink(0);
+        CellSink<int> cellSink = Cell.CreateSink(0);
 
-        Cell<int> result =
-            Cell.Loop<int>().WithoutCaptures(l => s.Updates().Snapshot(cell: l, f: static (n, o) => n + o).Hold(0));
+        Cell<int> resultCell =
+            Cell.Loop<int>().WithoutCaptures(l => cellSink.Updates().Snapshot(cell: l, f: static (n, o) => n + o).Hold(0));
 
         List<int> @out = [];
 
-        using (Transaction.Run(() => result.Listen(@out.Add)))
+        using (Transaction.Run(() => resultCell.Listen(@out.Add)))
         {
-            s.Send(1);
-            s.Send(2);
-            s.Send(3);
+            cellSink.Send(1);
+            cellSink.Send(2);
+            cellSink.Send(3);
         }
 
         await Assert.That(@out).IsEquivalentTo(expected: [0, 1, 3, 6], ordering: CollectionOrdering.Matching);
@@ -225,24 +225,24 @@ public sealed class LoopTests
     [Test]
     public async Task FunctionalCellLoopWithCaptures()
     {
-        CellSink<int> s = Cell.CreateSink(0);
+        CellSink<int> cellSink = Cell.CreateSink(0);
 
-        (Cell<int> result, Cell<int> s2) =
+        (Cell<int> resultCell, Cell<int> secondCell) =
             Cell.Loop<int>()
                 .WithCaptures(l =>
-                    (Cell: s.Updates().Snapshot(cell: l, f: static (n, o) => n + o).Hold(0),
-                        Captures: s.Map(static v => 2 * v)));
+                    (Cell: cellSink.Updates().Snapshot(cell: l, f: static (n, o) => n + o).Hold(0),
+                        Captures: cellSink.Map(static v => 2 * v)));
 
         List<int> @out = [];
         List<int> out2 = [];
 
-        using (Transaction.Run(() => result.Listen(@out.Add)))
-        using (Transaction.Run(() => s2.Listen(out2.Add)))
+        using (Transaction.Run(() => resultCell.Listen(@out.Add)))
+        using (Transaction.Run(() => secondCell.Listen(out2.Add)))
 
         {
-            s.Send(1);
-            s.Send(2);
-            s.Send(3);
+            cellSink.Send(1);
+            cellSink.Send(2);
+            cellSink.Send(3);
         }
 
         await Assert.That(@out).IsEquivalentTo(expected: [0, 1, 3, 6], ordering: CollectionOrdering.Matching);
@@ -269,14 +269,14 @@ public sealed class LoopTests
 
             try
             {
-                CellStreamSink<IReadOnlyList<TestObject>> streamSink =
+                CellStreamSink<IReadOnlyList<TestObject>> cellStreamSink =
                     Cell.CreateStreamSink<IReadOnlyList<TestObject>>();
 
 #pragma warning disable SF1002 // The cycle is the subject of this test.
                 Cell<IReadOnlyList<TestObject>> cell =
                     Cell.Loop<IReadOnlyList<TestObject>>()
                         .WithoutCaptures(cellLoop =>
-                            streamSink
+                            cellStreamSink
                                 .Map(static v => (Func<IReadOnlyList<TestObject>, IReadOnlyList<TestObject>>)(_ => v))
                                 .Merge(
                                     stream2: cellLoop
@@ -296,7 +296,7 @@ public sealed class LoopTests
 
                 cell.Sample()[2].Input1.Send(1);
                 cell.Sample()[1].Input1.Send(-20);
-                streamSink.Send([]);
+                cellStreamSink.Send([]);
             }
             catch (AggregateException e)
             {
@@ -318,13 +318,13 @@ public sealed class LoopTests
         [Test]
         public async Task TestSwitchSValuesLoop()
         {
-            CellStreamSink<IReadOnlyList<TestObject>> streamSink =
+            CellStreamSink<IReadOnlyList<TestObject>> cellStreamSink =
                 Cell.CreateStreamSink<IReadOnlyList<TestObject>>();
 
             Cell<IReadOnlyList<TestObject>> cell =
                 Cell.Loop<IReadOnlyList<TestObject>>()
                     .WithoutCaptures(cellLoop =>
-                        streamSink.Map(static v => (Func<IReadOnlyList<TestObject>, IReadOnlyList<TestObject>>)(_ => v))
+                        cellStreamSink.Map(static v => (Func<IReadOnlyList<TestObject>, IReadOnlyList<TestObject>>)(_ => v))
                             .Merge(
                                 stream2: cellLoop
                                     .Map(static oo =>
@@ -347,7 +347,7 @@ public sealed class LoopTests
             objectCounts.Add(-1);
             cell.Sample()[1].Input1.Send(-20);
             objectCounts.Add(-1);
-            streamSink.Send([]);
+            cellStreamSink.Send([]);
             objectCounts.Add(-1);
 
             // Ideal result, likely not achievable.
@@ -369,13 +369,13 @@ public sealed class LoopTests
         [Test]
         public async Task TestSwitchCDeferredLoop()
         {
-            CellStreamSink<IReadOnlyList<TestObject>> streamSink =
+            CellStreamSink<IReadOnlyList<TestObject>> cellStreamSink =
                 Cell.CreateStreamSink<IReadOnlyList<TestObject>>();
 
             Cell<IReadOnlyList<TestObject>> cell =
                 Cell.Loop<IReadOnlyList<TestObject>>()
                     .WithoutCaptures(cellLoop =>
-                        streamSink
+                        cellStreamSink
                             .OrElse(
                                 Operational
                                     .Defer(
@@ -397,7 +397,7 @@ public sealed class LoopTests
             objectCounts.Add(-1);
             cell.Sample()[1].Input1.Send(-20);
             objectCounts.Add(-1);
-            streamSink.Send([]);
+            cellStreamSink.Send([]);
             objectCounts.Add(-1);
 
             // Ideal result, likely not achievable.
@@ -419,13 +419,13 @@ public sealed class LoopTests
         [Test]
         public async Task TestSwitchCDeferredLoopWithBetterApi()
         {
-            CellStreamSink<IReadOnlyList<TestObject>> streamSink =
+            CellStreamSink<IReadOnlyList<TestObject>> cellStreamSink =
                 Cell.CreateStreamSink<IReadOnlyList<TestObject>>();
 
             Cell<IReadOnlyList<TestObject>> cell =
                 Cell.Loop<IReadOnlyList<TestObject>>()
                     .WithoutCaptures(cellLoop =>
-                        streamSink
+                        cellStreamSink
                             .OrElse(
                                 cellLoop.Map(static oo => oo.Select(static o => o.Output).Lift(static vv => vv.Sum()))
                                     .SwitchCWithDeferredValues()
@@ -443,7 +443,7 @@ public sealed class LoopTests
             objectCounts.Add(-1);
             cell.Sample()[1].Input1.Send(-20);
             objectCounts.Add(-1);
-            streamSink.Send([]);
+            cellStreamSink.Send([]);
             objectCounts.Add(-1);
 
             // Ideal result, likely not achievable.
@@ -476,6 +476,6 @@ public sealed class LoopTests
 
 file static class TestExtensions
 {
-    public static Stream<T> SwitchCWithDeferredValues<T>(this Cell<Cell<T>> cca) =>
-        Operational.Defer(cca.SwitchC().Values());
+    public static Stream<T> SwitchCWithDeferredValues<T>(this Cell<Cell<T>> ccaCell) =>
+        Operational.Defer(ccaCell.SwitchC().Values());
 }

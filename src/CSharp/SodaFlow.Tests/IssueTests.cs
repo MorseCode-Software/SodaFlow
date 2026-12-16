@@ -17,30 +17,30 @@ public sealed class IssueTests
 
         try
         {
-            CellSink<int> threshold = Cell.CreateSink(10);
-            StreamSink<int> addPoolSink = Stream.CreateSink<int>();
+            CellSink<int> thresholdCellSink = Cell.CreateSink(10);
+            StreamSink<int> addPoolStreamSink = Stream.CreateSink<int>();
 
             _ = Stream.Loop<int>()
                 .WithCaptures(submitPooledAmount =>
                 {
                     // The ways to change the pool.
-                    Stream<Func<int, int>> poolAddByInput = addPoolSink.Map(static i => (Func<int, int>)(x => x + i));
+                    Stream<Func<int, int>> poolAddByInputStream = addPoolStreamSink.Map(static i => (Func<int, int>)(x => x + i));
 
                     Stream<Func<int, int>>
-                        poolRemoveByUsage = submitPooledAmount.Map(static i => (Func<int, int>)(x => x - i));
+                        poolRemoveByUsageStream = submitPooledAmount.Map(static i => (Func<int, int>)(x => x - i));
 
                     // The current level of the pool
-                    Cell<int> poolLocal =
-                        poolAddByInput
-                            .Merge(stream2: poolRemoveByUsage, f: static (f, g) => x => g(f(x)))
+                    Cell<int> poolLocalCell =
+                        poolAddByInputStream
+                            .Merge(stream2: poolRemoveByUsageStream, f: static (f, g) => x => g(f(x)))
                             .Accum(initialState: 0, f: static (f, x) => f(x));
 
                     // The current input changes combined with the pool as a stream
-                    Stream<int> inputByAdded =
-                        poolAddByInput
+                    Stream<int> inputByAddedStream =
+                        poolAddByInputStream
                             .Snapshot(
-                                cell1: poolLocal,
-                                cell2: threshold,
+                                cell1: poolLocalCell,
+                                cell2: thresholdCellSink,
                                 f: static (f, x, t) =>
                                     f(x) >= t
                                         ? Maybe.Some(f(x))
@@ -48,11 +48,11 @@ public sealed class IssueTests
                             .FilterSome();
 
                     // Simple rising edge on pool threshold satisfaction.
-                    Stream<int> inputBySatisfaction =
-                        poolLocal.Updates()
+                    Stream<int> inputBySatisfactionStream =
+                        poolLocalCell.Updates()
                             .Snapshot(
-                                cell1: poolLocal,
-                                cell2: threshold,
+                                cell1: poolLocalCell,
+                                cell2: thresholdCellSink,
                                 f: static (neu, alt, t) =>
                                     neu >= t && alt < t
                                         ? Maybe.Some(neu)
@@ -60,7 +60,7 @@ public sealed class IssueTests
                             .FilterSome();
 
 #pragma warning disable SF1002 // The cycle is the subject of this test.
-                    return (Stream: inputByAdded.Merge(stream2: inputBySatisfaction, f: Math.Max), Captures: poolLocal);
+                    return (Stream: inputByAddedStream.Merge(stream2: inputBySatisfactionStream, f: Math.Max), Captures: poolLocalCell);
 #pragma warning restore SF1002 // The cycle is the subject of this test.
                 });
         }
@@ -76,31 +76,31 @@ public sealed class IssueTests
     [Test]
     public async Task Issue151_PoolDoubleSubtraction_Fixed()
     {
-        CellSink<int> threshold = Cell.CreateSink(10);
-        StreamSink<int> addPoolSink = Stream.CreateSink<int>();
+        CellSink<int> thresholdCellSink = Cell.CreateSink(10);
+        StreamSink<int> addPoolStreamSink = Stream.CreateSink<int>();
 
-        (Stream<int> input, Cell<int> pool) =
+        (Stream<int> inputStream, Cell<int> poolCell) =
             Stream.Loop<int>()
                 .WithCaptures(submitPooledAmount =>
                 {
                     // The ways to change the pool.
-                    Stream<Func<int, int>> poolAddByInput = addPoolSink.Map(static i => (Func<int, int>)(x => x + i));
+                    Stream<Func<int, int>> poolAddByInputStream = addPoolStreamSink.Map(static i => (Func<int, int>)(x => x + i));
 
-                    Stream<Func<int, int>> poolRemoveByUsage =
+                    Stream<Func<int, int>> poolRemoveByUsageStream =
                         Operational.Defer(submitPooledAmount.Map(static i => (Func<int, int>)(x => x - i)));
 
                     // The current level of the pool
-                    Cell<int> poolLocal =
-                        poolAddByInput
-                            .Merge(stream2: poolRemoveByUsage, f: static (f, g) => x => g(f(x)))
+                    Cell<int> poolLocalCell =
+                        poolAddByInputStream
+                            .Merge(stream2: poolRemoveByUsageStream, f: static (f, g) => x => g(f(x)))
                             .Accum(initialState: 0, f: static (f, x) => f(x));
 
                     // The current input changes combined with the pool as a stream
-                    Stream<int> inputByAdded =
-                        poolAddByInput
+                    Stream<int> inputByAddedStream =
+                        poolAddByInputStream
                             .Snapshot(
-                                cell1: poolLocal,
-                                cell2: threshold,
+                                cell1: poolLocalCell,
+                                cell2: thresholdCellSink,
                                 f: static (f, x, t) =>
                                     f(x) >= t
                                         ? Maybe.Some(f(x))
@@ -108,31 +108,31 @@ public sealed class IssueTests
                             .FilterSome();
 
                     // Simple rising edge on pool threshold satisfaction.
-                    Stream<int> inputBySatisfaction =
-                        poolLocal.Updates()
+                    Stream<int> inputBySatisfactionStream =
+                        poolLocalCell.Updates()
                             .Snapshot(
-                                cell1: poolLocal,
-                                cell2: threshold,
+                                cell1: poolLocalCell,
+                                cell2: thresholdCellSink,
                                 f: static (neu, alt, t) =>
                                     neu >= t && alt < t
                                         ? Maybe.Some(neu)
                                         : Maybe.None)
                             .FilterSome();
 
-                    return (Stream: inputByAdded.Merge(stream2: inputBySatisfaction, f: Math.Max), Captures: poolLocal);
+                    return (Stream: inputByAddedStream.Merge(stream2: inputBySatisfactionStream, f: Math.Max), Captures: poolLocalCell);
                 });
 
         List<int> submissions = [];
 
-        using (input.Listen(submissions.Add))
+        using (inputStream.Listen(submissions.Add))
         {
             // The quantity to add, which the code can use immediately with the threshold.
             // Pool must stay at zero after the transaction completes.
-            addPoolSink.Send(10);
+            addPoolStreamSink.Send(10);
         }
 
         await Assert.That(submissions.Count).IsEqualTo(1);
         await Assert.That(submissions[0]).IsEqualTo(10);
-        await Assert.That(pool.Sample()).IsEqualTo(0);
+        await Assert.That(poolCell.Sample()).IsEqualTo(0);
     }
 }

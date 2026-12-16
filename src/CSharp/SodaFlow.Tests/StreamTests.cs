@@ -16,21 +16,21 @@ public sealed class StreamTests
     [Test]
     public async Task AsStreamOnAPlainStreamIsThatStream()
     {
-        Stream<int> s = Stream.Never<int>();
+        Stream<int> stream = Stream.Never<int>();
 
-        await Assert.That(s.AsStream()).IsSameReferenceAs(s);
+        await Assert.That(stream.AsStream()).IsSameReferenceAs(stream);
     }
 
     [Test]
     public async Task TestStreamSend()
     {
-        StreamSink<int> s = Stream.CreateSink<int>();
+        StreamSink<int> streamSink = Stream.CreateSink<int>();
         List<int> @out = [];
-        IListener l = s.Listen(@out.Add);
-        s.Send(5);
-        l.Dispose();
+        IListener listener = streamSink.Listen(@out.Add);
+        streamSink.Send(5);
+        listener.Dispose();
         await Assert.That(@out).IsEquivalentTo(expected: [5], ordering: CollectionOrdering.Matching);
-        s.Send(6);
+        streamSink.Send(6);
         await Assert.That(@out).IsEquivalentTo(expected: [5], ordering: CollectionOrdering.Matching);
     }
 
@@ -80,14 +80,14 @@ public sealed class StreamTests
     {
         InvalidOperationException? actual = null;
 
-        StreamSink<int> s = Stream.CreateSink<int>();
-        StreamSink<int> s2 = Stream.CreateSink<int>();
+        StreamSink<int> streamSink = Stream.CreateSink<int>();
+        StreamSink<int> secondStreamSink = Stream.CreateSink<int>();
 
-        using (s.Listen(s2.Send))
+        using (streamSink.Listen(secondStreamSink.Send))
         {
             try
             {
-                s.Send(5);
+                streamSink.Send(5);
             }
             catch (InvalidOperationException e)
             {
@@ -104,12 +104,12 @@ public sealed class StreamTests
     {
         InvalidOperationException? actual = null;
 
-        StreamSink<int> s = Stream.CreateSink<int>();
-        StreamSink<int> s2 = Stream.CreateSink<int>();
+        StreamSink<int> streamSink = Stream.CreateSink<int>();
+        StreamSink<int> secondStreamSink = Stream.CreateSink<int>();
 
-        using (s.Map(v =>
+        using (streamSink.Map(v =>
                    {
-                       s2.Send(v);
+                       secondStreamSink.Send(v);
                        return Unit.Value;
                    })
                    .Listen(static _ =>
@@ -118,7 +118,7 @@ public sealed class StreamTests
         {
             try
             {
-                s.Send(5);
+                streamSink.Send(5);
             }
             catch (InvalidOperationException e)
             {
@@ -135,14 +135,14 @@ public sealed class StreamTests
     {
         InvalidOperationException? actual = null;
 
-        CellSink<int> c = Cell.CreateSink(5);
-        StreamSink<int> s2 = Stream.CreateSink<int>();
+        CellSink<int> cellSink = Cell.CreateSink(5);
+        StreamSink<int> secondStreamSink = Stream.CreateSink<int>();
 
         try
         {
-            using (c.Map(v =>
+            using (cellSink.Map(v =>
                        {
-                           s2.Send(v);
+                           secondStreamSink.Send(v);
                            return Unit.Value;
                        })
                        .Listen(static _ =>
@@ -165,17 +165,17 @@ public sealed class StreamTests
     {
         InvalidOperationException? actual = null;
 
-        Cell<int> c = Cell.Constant(5);
-        Cell<int> c2 = Cell.Constant(7);
-        StreamSink<int> s2 = Stream.CreateSink<int>();
+        Cell<int> cell = Cell.Constant(5);
+        Cell<int> secondCell = Cell.Constant(7);
+        StreamSink<int> secondStreamSink = Stream.CreateSink<int>();
 
         try
         {
-            using (c.Lift(
-                           cell2: c2,
+            using (cell.Lift(
+                           cell2: secondCell,
                            f: (_, _) =>
                            {
-                               s2.Send(5);
+                               secondStreamSink.Send(5);
                                return Unit.Value;
                            })
                        .Listen(static _ =>
@@ -198,19 +198,19 @@ public sealed class StreamTests
     {
         InvalidOperationException? actual = null;
 
-        Cell<int> c = Cell.Constant(5);
-        StreamSink<int> s2 = Stream.CreateSink<int>();
+        Cell<int> cell = Cell.Constant(5);
+        StreamSink<int> secondStreamSink = Stream.CreateSink<int>();
 
-        Cell<Func<int, Unit>> c2 =
+        Cell<Func<int, Unit>> secondCell =
             Cell.Constant<Func<int, Unit>>(_ =>
             {
-                s2.Send(5);
+                secondStreamSink.Send(5);
                 return Unit.Value;
             });
 
         try
         {
-            using (c.Apply(c2)
+            using (cell.Apply(secondCell)
                        .Listen(static _ =>
                        {
                        }))
@@ -229,114 +229,114 @@ public sealed class StreamTests
     [Test]
     public async Task TestMap()
     {
-        StreamSink<int> s = Stream.CreateSink<int>();
-        Stream<string> m = s.Map(static x => (x + 2).ToString());
+        StreamSink<int> streamSink = Stream.CreateSink<int>();
+        Stream<string> stream = streamSink.Map(static x => (x + 2).ToString());
         List<string> @out = [];
-        IListener l = m.Listen(@out.Add);
-        s.Send(5);
-        s.Send(3);
-        l.Dispose();
+        IListener listener = stream.Listen(@out.Add);
+        streamSink.Send(5);
+        streamSink.Send(3);
+        listener.Dispose();
         await Assert.That(@out).IsEquivalentTo(expected: ["7", "5"], ordering: CollectionOrdering.Matching);
     }
 
     [Test]
     public async Task TestOrElseNonSimultaneous()
     {
-        StreamSink<int> s1 = Stream.CreateSink<int>();
-        StreamSink<int> s2 = Stream.CreateSink<int>();
+        StreamSink<int> firstStreamSink = Stream.CreateSink<int>();
+        StreamSink<int> secondStreamSink = Stream.CreateSink<int>();
         List<int> @out = [];
-        IListener l = s1.OrElse(s2).Listen(@out.Add);
-        s1.Send(7);
-        s2.Send(9);
-        s1.Send(8);
-        l.Dispose();
+        IListener listener = firstStreamSink.OrElse(secondStreamSink).Listen(@out.Add);
+        firstStreamSink.Send(7);
+        secondStreamSink.Send(9);
+        firstStreamSink.Send(8);
+        listener.Dispose();
         await Assert.That(@out).IsEquivalentTo(expected: [7, 9, 8], ordering: CollectionOrdering.Matching);
     }
 
     [Test]
     public async Task TestOrElseSimultaneous1()
     {
-        StreamSink<int> s1 = Stream.CreateSink<int>(static (_, r) => r);
-        StreamSink<int> s2 = Stream.CreateSink<int>(static (_, r) => r);
+        StreamSink<int> firstStreamSink = Stream.CreateSink<int>(static (_, r) => r);
+        StreamSink<int> secondStreamSink = Stream.CreateSink<int>(static (_, r) => r);
         List<int> @out = [];
-        IListener l = s2.OrElse(s1).Listen(@out.Add);
+        IListener listener = secondStreamSink.OrElse(firstStreamSink).Listen(@out.Add);
 
         Transaction.RunVoid(() =>
         {
-            s1.Send(7);
-            s2.Send(60);
+            firstStreamSink.Send(7);
+            secondStreamSink.Send(60);
         });
 
         Transaction.RunVoid(() =>
         {
-            s1.Send(9);
+            firstStreamSink.Send(9);
         });
 
         Transaction.RunVoid(() =>
         {
-            s1.Send(7);
-            s1.Send(60);
-            s2.Send(8);
-            s2.Send(90);
+            firstStreamSink.Send(7);
+            firstStreamSink.Send(60);
+            secondStreamSink.Send(8);
+            secondStreamSink.Send(90);
         });
 
         Transaction.RunVoid(() =>
         {
-            s2.Send(8);
-            s2.Send(90);
-            s1.Send(7);
-            s1.Send(60);
+            secondStreamSink.Send(8);
+            secondStreamSink.Send(90);
+            firstStreamSink.Send(7);
+            firstStreamSink.Send(60);
         });
 
         Transaction.RunVoid(() =>
         {
-            s2.Send(8);
-            s1.Send(7);
-            s2.Send(90);
-            s1.Send(60);
+            secondStreamSink.Send(8);
+            firstStreamSink.Send(7);
+            secondStreamSink.Send(90);
+            firstStreamSink.Send(60);
         });
 
-        l.Dispose();
+        listener.Dispose();
         await Assert.That(@out).IsEquivalentTo(expected: [60, 9, 90, 90, 90], ordering: CollectionOrdering.Matching);
     }
 
     [Test]
     public async Task TestOrElseSimultaneous2()
     {
-        StreamSink<int> s = Stream.CreateSink<int>();
-        Stream<int> s2 = s.Map(static x => 2 * x);
+        StreamSink<int> streamSink = Stream.CreateSink<int>();
+        Stream<int> secondStream = streamSink.Map(static x => 2 * x);
         List<int> @out = [];
-        IListener l = s.OrElse(s2).Listen(@out.Add);
-        s.Send(7);
-        s.Send(9);
-        l.Dispose();
+        IListener listener = streamSink.OrElse(secondStream).Listen(@out.Add);
+        streamSink.Send(7);
+        streamSink.Send(9);
+        listener.Dispose();
         await Assert.That(@out).IsEquivalentTo(expected: [7, 9], ordering: CollectionOrdering.Matching);
     }
 
     [Test]
     public async Task TestOrElseLeftBias()
     {
-        StreamSink<int> s = Stream.CreateSink<int>();
-        Stream<int> s2 = s.Map(static x => 2 * x);
+        StreamSink<int> streamSink = Stream.CreateSink<int>();
+        Stream<int> secondStream = streamSink.Map(static x => 2 * x);
         List<int> @out = [];
-        IListener l = s2.OrElse(s).Listen(@out.Add);
-        s.Send(7);
-        s.Send(9);
-        l.Dispose();
+        IListener listener = secondStream.OrElse(streamSink).Listen(@out.Add);
+        streamSink.Send(7);
+        streamSink.Send(9);
+        listener.Dispose();
         await Assert.That(@out).IsEquivalentTo(expected: [14, 18], ordering: CollectionOrdering.Matching);
     }
 
     [Test]
     public async Task TestMergeNonSimultaneous()
     {
-        StreamSink<int> s1 = Stream.CreateSink<int>();
-        StreamSink<int> s2 = Stream.CreateSink<int>();
+        StreamSink<int> firstStreamSink = Stream.CreateSink<int>();
+        StreamSink<int> secondStreamSink = Stream.CreateSink<int>();
         List<int> @out = [];
-        IListener l = s1.Merge(stream2: s2, f: static (x, y) => x + y).Listen(@out.Add);
-        s1.Send(7);
-        s2.Send(9);
-        s1.Send(8);
-        l.Dispose();
+        IListener listener = firstStreamSink.Merge(stream2: secondStreamSink, f: static (x, y) => x + y).Listen(@out.Add);
+        firstStreamSink.Send(7);
+        secondStreamSink.Send(9);
+        firstStreamSink.Send(8);
+        listener.Dispose();
         await Assert.That(@out).IsEquivalentTo(expected: [7, 9, 8], ordering: CollectionOrdering.Matching);
     }
 
@@ -345,31 +345,31 @@ public sealed class StreamTests
     [Test]
     public async Task TestMergeListFoldsInListOrder()
     {
-        StreamSink<string> a = Stream.CreateSink<string>();
-        StreamSink<string> b = Stream.CreateSink<string>();
-        StreamSink<string> c = Stream.CreateSink<string>();
+        StreamSink<string> firstStreamSink = Stream.CreateSink<string>();
+        StreamSink<string> secondStreamSink = Stream.CreateSink<string>();
+        StreamSink<string> thirdStreamSink = Stream.CreateSink<string>();
         List<string> @out = [];
 
-        IListener l =
-            new[] { a.AsStream(), b.AsStream(), c.AsStream() }
+        IListener listener =
+            new[] { firstStreamSink.AsStream(), secondStreamSink.AsStream(), thirdStreamSink.AsStream() }
                 .Merge(static (left, right) => left + "," + right)
                 .Listen(@out.Add);
 
         Transaction.RunVoid(() =>
         {
-            c.Send("c");
-            a.Send("a");
-            b.Send("b");
+            thirdStreamSink.Send("c");
+            firstStreamSink.Send("a");
+            secondStreamSink.Send("b");
         });
 
         Transaction.RunVoid(() =>
         {
-            c.Send("c");
-            a.Send("a");
+            thirdStreamSink.Send("c");
+            firstStreamSink.Send("a");
         });
 
-        b.Send("b");
-        l.Dispose();
+        secondStreamSink.Send("b");
+        listener.Dispose();
 
         await Assert.That(@out).IsEquivalentTo(expected: ["a,b,c", "a,c", "b"], ordering: CollectionOrdering.Matching);
     }
@@ -377,92 +377,92 @@ public sealed class StreamTests
     [Test]
     public async Task TestMergeSimultaneous()
     {
-        StreamSink<int> s = Stream.CreateSink<int>();
-        Stream<int> s2 = s.Map(static x => 2 * x);
+        StreamSink<int> streamSink = Stream.CreateSink<int>();
+        Stream<int> secondStream = streamSink.Map(static x => 2 * x);
         List<int> @out = [];
-        IListener l = s.Merge(stream2: s2, f: static (x, y) => x + y).Listen(@out.Add);
-        s.Send(7);
-        s.Send(9);
-        l.Dispose();
+        IListener listener = streamSink.Merge(stream2: secondStream, f: static (x, y) => x + y).Listen(@out.Add);
+        streamSink.Send(7);
+        streamSink.Send(9);
+        listener.Dispose();
         await Assert.That(@out).IsEquivalentTo(expected: [21, 27], ordering: CollectionOrdering.Matching);
     }
 
     [Test]
     public async Task TestCoalesce()
     {
-        StreamSink<int> s = Stream.CreateSink<int>(static (x, y) => x + y);
+        StreamSink<int> streamSink = Stream.CreateSink<int>(static (x, y) => x + y);
         List<int> @out = [];
-        IListener l = s.Listen(@out.Add);
+        IListener listener = streamSink.Listen(@out.Add);
 
         Transaction.RunVoid(() =>
         {
-            s.Send(2);
+            streamSink.Send(2);
         });
 
         Transaction.RunVoid(() =>
         {
-            s.Send(8);
-            s.Send(40);
+            streamSink.Send(8);
+            streamSink.Send(40);
         });
 
-        l.Dispose();
+        listener.Dispose();
         await Assert.That(@out).IsEquivalentTo(expected: [2, 48], ordering: CollectionOrdering.Matching);
     }
 
     [Test]
     public async Task TestCoalesce2()
     {
-        StreamSink<int> s = Stream.CreateSink<int>(static (x, y) => x + y);
+        StreamSink<int> streamSink = Stream.CreateSink<int>(static (x, y) => x + y);
         List<int> @out = [];
-        IListener l = s.Listen(@out.Add);
+        IListener listener = streamSink.Listen(@out.Add);
 
         Transaction.RunVoid(() =>
         {
-            s.Send(1);
-            s.Send(2);
-            s.Send(3);
-            s.Send(4);
-            s.Send(5);
+            streamSink.Send(1);
+            streamSink.Send(2);
+            streamSink.Send(3);
+            streamSink.Send(4);
+            streamSink.Send(5);
         });
 
         Transaction.RunVoid(() =>
         {
-            s.Send(6);
-            s.Send(7);
-            s.Send(8);
-            s.Send(9);
-            s.Send(10);
+            streamSink.Send(6);
+            streamSink.Send(7);
+            streamSink.Send(8);
+            streamSink.Send(9);
+            streamSink.Send(10);
         });
 
-        l.Dispose();
+        listener.Dispose();
         await Assert.That(@out).IsEquivalentTo(expected: [15, 40], ordering: CollectionOrdering.Matching);
     }
 
     [Test]
     public async Task TestFilter()
     {
-        StreamSink<char> s = Stream.CreateSink<char>();
+        StreamSink<char> streamSink = Stream.CreateSink<char>();
         List<char> @out = [];
-        IListener l = s.Filter(char.IsUpper).Listen(@out.Add);
-        s.Send('H');
-        s.Send('o');
-        s.Send('I');
-        l.Dispose();
+        IListener listener = streamSink.Filter(char.IsUpper).Listen(@out.Add);
+        streamSink.Send('H');
+        streamSink.Send('o');
+        streamSink.Send('I');
+        listener.Dispose();
         await Assert.That(@out).IsEquivalentTo(expected: ['H', 'I'], ordering: CollectionOrdering.Matching);
     }
 
     [Test]
     public async Task TestFilterSome()
     {
-        StreamSink<Maybe<string>> s = Stream.CreateSink<Maybe<string>>();
+        StreamSink<Maybe<string>> streamSink = Stream.CreateSink<Maybe<string>>();
         List<string> @out = [];
-        IListener l = s.FilterSome().Listen(@out.Add);
-        s.Send(Maybe.Some("tomato"));
-        s.Send(Maybe.None);
-        s.Send(Maybe.Some("peach"));
-        s.Send(Maybe.None);
-        s.Send(Maybe.Some("pear"));
-        l.Dispose();
+        IListener listener = streamSink.FilterSome().Listen(@out.Add);
+        streamSink.Send(Maybe.Some("tomato"));
+        streamSink.Send(Maybe.None);
+        streamSink.Send(Maybe.Some("peach"));
+        streamSink.Send(Maybe.None);
+        streamSink.Send(Maybe.Some("pear"));
+        listener.Dispose();
 
         await Assert.That(@out)
             .IsEquivalentTo(expected: ["tomato", "peach", "pear"], ordering: CollectionOrdering.Matching);
@@ -471,40 +471,40 @@ public sealed class StreamTests
     [Test]
     public async Task TestChoose()
     {
-        StreamSink<string> s = Stream.CreateSink<string>();
+        StreamSink<string> streamSink = Stream.CreateSink<string>();
         List<int> @out = [];
 
-        IListener l =
-            s.Choose(static v => int.TryParse(s: v, result: out int n) ? Maybe.Some(n) : Maybe.None)
+        IListener listener =
+            streamSink.Choose(static v => int.TryParse(s: v, result: out int n) ? Maybe.Some(n) : Maybe.None)
                 .Listen(@out.Add);
 
-        s.Send("1");
-        s.Send("tomato");
-        s.Send("2");
-        s.Send(string.Empty);
-        s.Send("3");
-        l.Dispose();
+        streamSink.Send("1");
+        streamSink.Send("tomato");
+        streamSink.Send("2");
+        streamSink.Send(string.Empty);
+        streamSink.Send("3");
+        listener.Dispose();
         await Assert.That(@out).IsEquivalentTo(expected: [1, 2, 3], ordering: CollectionOrdering.Matching);
     }
 
     [Test]
     public async Task TestChooseMatchesMapThenFilterSome()
     {
-        StreamSink<string> s = Stream.CreateSink<string>();
+        StreamSink<string> streamSink = Stream.CreateSink<string>();
         List<int> chosen = [];
         List<int> mapped = [];
 
         Func<string, Maybe<int>> f = static v => int.TryParse(s: v, result: out int n) ? Maybe.Some(n) : Maybe.None;
 
-        IListener l1 = s.Choose(f).Listen(chosen.Add);
-        IListener l2 = s.Map(f).FilterSome().Listen(mapped.Add);
+        IListener firstListener = streamSink.Choose(f).Listen(chosen.Add);
+        IListener secondListener = streamSink.Map(f).FilterSome().Listen(mapped.Add);
 
-        s.Send("1");
-        s.Send("tomato");
-        s.Send("2");
+        streamSink.Send("1");
+        streamSink.Send("tomato");
+        streamSink.Send("2");
 
-        l1.Dispose();
-        l2.Dispose();
+        firstListener.Dispose();
+        secondListener.Dispose();
 
         await Assert.That(chosen).IsEquivalentTo(expected: mapped, ordering: CollectionOrdering.Matching);
         await Assert.That(chosen).IsEquivalentTo(expected: [1, 2], ordering: CollectionOrdering.Matching);
@@ -513,12 +513,12 @@ public sealed class StreamTests
     [Test]
     public async Task TestChooseNoneFiresNothing()
     {
-        StreamSink<string> s = Stream.CreateSink<string>();
+        StreamSink<string> streamSink = Stream.CreateSink<string>();
         List<int> @out = [];
-        IListener l = s.Choose(static _ => Maybe<int>.None).Listen(@out.Add);
-        s.Send("1");
-        s.Send("2");
-        l.Dispose();
+        IListener listener = streamSink.Choose(static _ => Maybe<int>.None).Listen(@out.Add);
+        streamSink.Send("1");
+        streamSink.Send("2");
+        listener.Dispose();
         await Assert.That(@out).IsEquivalentTo(expected: Array.Empty<int>(), ordering: CollectionOrdering.Matching);
     }
 
@@ -532,43 +532,43 @@ public sealed class StreamTests
     [Test]
     public async Task FilterSomeAndChooseAllocateWhatAFilterAndAMapAllocate()
     {
-        await Assert.That(BytesForEachSend(build: static s => s.FilterSome(), value: Maybe.Some(1)))
-            .IsEqualTo(BytesForEachSend(build: static s => s.Filter(static m => m.HasValue()), value: Maybe.Some(1)));
+        await Assert.That(BytesForEachSend(build: static stream => stream.FilterSome(), value: Maybe.Some(1)))
+            .IsEqualTo(BytesForEachSend(build: static stream => stream.Filter(static m => m.HasValue()), value: Maybe.Some(1)));
 
-        await Assert.That(BytesForEachSend(build: static s => s.FilterSome(), value: Maybe<int>.None))
-            .IsEqualTo(BytesForEachSend(build: static s => s.Filter(static m => m.HasValue()), value: Maybe<int>.None));
+        await Assert.That(BytesForEachSend(build: static stream => stream.FilterSome(), value: Maybe<int>.None))
+            .IsEqualTo(BytesForEachSend(build: static stream => stream.Filter(static m => m.HasValue()), value: Maybe<int>.None));
 
-        await Assert.That(BytesForEachSend(build: static s => s.Choose(Maybe.Some), value: 1))
-            .IsEqualTo(BytesForEachSend(build: static s => s.Map(static v => v), value: 1));
+        await Assert.That(BytesForEachSend(build: static stream => stream.Choose(Maybe.Some), value: 1))
+            .IsEqualTo(BytesForEachSend(build: static stream => stream.Map(static v => v), value: 1));
 
-        await Assert.That(BytesForEachSend(build: static s => s.Choose(static _ => Maybe<int>.None), value: 1))
-            .IsEqualTo(BytesForEachSend(build: static s => s.Filter(static _ => false), value: 1));
+        await Assert.That(BytesForEachSend(build: static stream => stream.Choose(static _ => Maybe<int>.None), value: 1))
+            .IsEqualTo(BytesForEachSend(build: static stream => stream.Filter(static _ => false), value: 1));
     }
 
     private static long BytesForEachSend<TIn, TOut>(Func<Stream<TIn>, Stream<TOut>> build, TIn value)
     {
         const int sends = 1000;
-        StreamSink<TIn> sink = Stream.CreateSink<TIn>();
+        StreamSink<TIn> streamSink = Stream.CreateSink<TIn>();
 
-        IListener l = build(sink).Listen(static _ =>
+        IListener listener = build(streamSink).Listen(static _ =>
         {
         });
 
         // The first sends make the spare queues of the transaction and compile the code.
         for (int i = 0; i < sends; i++)
         {
-            sink.Send(value);
+            streamSink.Send(value);
         }
 
         long before = GC.GetAllocatedBytesForCurrentThread();
 
         for (int i = 0; i < sends; i++)
         {
-            sink.Send(value);
+            streamSink.Send(value);
         }
 
         long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
-        l.Dispose();
+        listener.Dispose();
 
         return bytes / sends;
     }
@@ -577,29 +577,29 @@ public sealed class StreamTests
     [Test]
     public async Task TestLoopStream()
     {
-        StreamSink<int> sa = Stream.CreateSink<int>();
+        StreamSink<int> streamSink = Stream.CreateSink<int>();
 
-        (Stream<int> sb, Stream<int> sb2, Stream<int> sc) =
+        (Stream<int> loopStream, Stream<int> outStream, Stream<int> mergedStream) =
             Stream.Loop<int>()
                 .WithCaptures(sbLocal =>
                 {
-                    Stream<int> scLocal = sa.Map(static x => x % 10).Merge(stream2: sbLocal, f: static (x, y) => x * y);
-                    Stream<int> sbOut = sa.Map(static x => x / 10).Filter(static x => x != 0);
-                    return (Stream: sbOut, Captures: (sbLocal.AsStream(), sbOut, scLocal));
+                    Stream<int> scLocalStream = streamSink.Map(static x => x % 10).Merge(stream2: sbLocal, f: static (x, y) => x * y);
+                    Stream<int> sbOutStream = streamSink.Map(static x => x / 10).Filter(static x => x != 0);
+                    return (Stream: sbOutStream, Captures: (sbLocal.AsStream(), sbOutStream, scLocalStream));
                 })
                 .Captures;
 
         List<int> @out = [];
         List<int> out2 = [];
         List<int> out3 = [];
-        IListener l = sb.Listen(@out.Add);
-        IListener l2 = sb2.Listen(out2.Add);
-        IListener l3 = sc.Listen(out3.Add);
-        sa.Send(2);
-        sa.Send(52);
-        l3.Dispose();
-        l2.Dispose();
-        l.Dispose();
+        IListener listener = loopStream.Listen(@out.Add);
+        IListener secondListener = outStream.Listen(out2.Add);
+        IListener thirdListener = mergedStream.Listen(out3.Add);
+        streamSink.Send(2);
+        streamSink.Send(52);
+        thirdListener.Dispose();
+        secondListener.Dispose();
+        listener.Dispose();
         await Assert.That(@out).IsEquivalentTo(expected: [5], ordering: CollectionOrdering.Matching);
         await Assert.That(out2).IsEquivalentTo(expected: [5], ordering: CollectionOrdering.Matching);
         await Assert.That(out3).IsEquivalentTo(expected: [2, 10], ordering: CollectionOrdering.Matching);
@@ -608,29 +608,29 @@ public sealed class StreamTests
     [Test]
     public async Task TestLoopCell()
     {
-        CellSink<int> ca = Cell.CreateSink(22);
+        CellSink<int> cellSink = Cell.CreateSink(22);
 
-        (Cell<int> cb, Cell<int> cb2, Cell<int> cc) =
+        (Cell<int> loopCell, Cell<int> outCell, Cell<int> liftedCell) =
             Cell.Loop<int>()
                 .WithCaptures(cbLocal =>
                 {
-                    Cell<int> ccLocal = ca.Map(static x => x % 10).Lift(cell2: cbLocal, f: static (x, y) => x * y);
-                    Cell<int> cbOut = ca.Map(static x => x / 10);
-                    return (Cell: cbOut, Captures: (cbLocal.AsCell(), cbOut, ccLocal));
+                    Cell<int> ccLocalCell = cellSink.Map(static x => x % 10).Lift(cell2: cbLocal, f: static (x, y) => x * y);
+                    Cell<int> cbOutCell = cellSink.Map(static x => x / 10);
+                    return (Cell: cbOutCell, Captures: (cbLocal.AsCell(), cbOutCell, ccLocalCell));
                 })
                 .Captures;
 
         List<int> @out = [];
         List<int> out2 = [];
         List<int> out3 = [];
-        IListener l = cb.Listen(@out.Add);
-        IListener l2 = cb2.Listen(out2.Add);
-        IListener l3 = cc.Listen(out3.Add);
-        ca.Send(2);
-        ca.Send(52);
-        l3.Dispose();
-        l2.Dispose();
-        l.Dispose();
+        IListener listener = loopCell.Listen(@out.Add);
+        IListener secondListener = outCell.Listen(out2.Add);
+        IListener thirdListener = liftedCell.Listen(out3.Add);
+        cellSink.Send(2);
+        cellSink.Send(52);
+        thirdListener.Dispose();
+        secondListener.Dispose();
+        listener.Dispose();
         await Assert.That(@out).IsEquivalentTo(expected: [2, 0, 5], ordering: CollectionOrdering.Matching);
         await Assert.That(out2).IsEquivalentTo(expected: [2, 0, 5], ordering: CollectionOrdering.Matching);
         await Assert.That(out3).IsEquivalentTo(expected: [4, 0, 10], ordering: CollectionOrdering.Matching);
@@ -639,16 +639,16 @@ public sealed class StreamTests
     [Test]
     public async Task TestGate()
     {
-        StreamSink<char?> sc = Stream.CreateSink<char?>();
-        BehaviorSink<bool> cGate = Behavior.CreateSink(true);
+        StreamSink<char?> streamSink = Stream.CreateSink<char?>();
+        BehaviorSink<bool> cGateBehaviorSink = Behavior.CreateSink(true);
         List<char?> @out = [];
-        IListener l = sc.Gate(cGate).Listen(@out.Add);
-        sc.Send('H');
-        cGate.Send(false);
-        sc.Send('O');
-        cGate.Send(true);
-        sc.Send('I');
-        l.Dispose();
+        IListener listener = streamSink.Gate(cGateBehaviorSink).Listen(@out.Add);
+        streamSink.Send('H');
+        cGateBehaviorSink.Send(false);
+        streamSink.Send('O');
+        cGateBehaviorSink.Send(true);
+        streamSink.Send('I');
+        listener.Dispose();
 
         // char?[] rather than char[]: this collection holds char?, and TUnit compares element
         // types where NUnit coerced them.
@@ -659,55 +659,55 @@ public sealed class StreamTests
     [Test]
     public async Task TestCalm()
     {
-        StreamSink<int> s = Stream.CreateSink<int>();
+        StreamSink<int> streamSink = Stream.CreateSink<int>();
         List<int> @out = [];
-        IListener l = s.Calm().Listen(@out.Add);
-        s.Send(2);
-        s.Send(2);
-        s.Send(2);
-        s.Send(4);
-        s.Send(2);
-        s.Send(4);
-        s.Send(4);
-        s.Send(2);
-        s.Send(2);
-        s.Send(2);
-        s.Send(2);
-        s.Send(2);
-        s.Send(4);
-        s.Send(2);
-        s.Send(4);
-        s.Send(4);
-        s.Send(2);
-        s.Send(2);
-        s.Send(2);
-        s.Send(2);
-        s.Send(2);
-        s.Send(4);
-        s.Send(2);
-        s.Send(4);
-        s.Send(4);
-        s.Send(2);
-        s.Send(2);
-        s.Send(2);
-        s.Send(2);
-        s.Send(2);
-        s.Send(4);
-        s.Send(2);
-        s.Send(4);
-        s.Send(4);
-        s.Send(2);
-        s.Send(2);
-        s.Send(2);
-        s.Send(2);
-        s.Send(2);
-        s.Send(4);
-        s.Send(2);
-        s.Send(4);
-        s.Send(4);
-        s.Send(2);
-        s.Send(2);
-        l.Dispose();
+        IListener listener = streamSink.Calm().Listen(@out.Add);
+        streamSink.Send(2);
+        streamSink.Send(2);
+        streamSink.Send(2);
+        streamSink.Send(4);
+        streamSink.Send(2);
+        streamSink.Send(4);
+        streamSink.Send(4);
+        streamSink.Send(2);
+        streamSink.Send(2);
+        streamSink.Send(2);
+        streamSink.Send(2);
+        streamSink.Send(2);
+        streamSink.Send(4);
+        streamSink.Send(2);
+        streamSink.Send(4);
+        streamSink.Send(4);
+        streamSink.Send(2);
+        streamSink.Send(2);
+        streamSink.Send(2);
+        streamSink.Send(2);
+        streamSink.Send(2);
+        streamSink.Send(4);
+        streamSink.Send(2);
+        streamSink.Send(4);
+        streamSink.Send(4);
+        streamSink.Send(2);
+        streamSink.Send(2);
+        streamSink.Send(2);
+        streamSink.Send(2);
+        streamSink.Send(2);
+        streamSink.Send(4);
+        streamSink.Send(2);
+        streamSink.Send(4);
+        streamSink.Send(4);
+        streamSink.Send(2);
+        streamSink.Send(2);
+        streamSink.Send(2);
+        streamSink.Send(2);
+        streamSink.Send(2);
+        streamSink.Send(4);
+        streamSink.Send(2);
+        streamSink.Send(4);
+        streamSink.Send(4);
+        streamSink.Send(2);
+        streamSink.Send(2);
+        listener.Dispose();
 
         await Assert.That(@out)
             .IsEquivalentTo(
@@ -718,17 +718,17 @@ public sealed class StreamTests
     [Test]
     public async Task TestCalm2()
     {
-        StreamSink<int> s = Stream.CreateSink<int>();
+        StreamSink<int> streamSink = Stream.CreateSink<int>();
         List<int> @out = [];
-        IListener l = s.Calm().Listen(@out.Add);
-        s.Send(2);
-        s.Send(4);
-        s.Send(2);
-        s.Send(4);
-        s.Send(4);
-        s.Send(2);
-        s.Send(2);
-        l.Dispose();
+        IListener listener = streamSink.Calm().Listen(@out.Add);
+        streamSink.Send(2);
+        streamSink.Send(4);
+        streamSink.Send(2);
+        streamSink.Send(4);
+        streamSink.Send(4);
+        streamSink.Send(2);
+        streamSink.Send(2);
+        listener.Dispose();
         await Assert.That(@out).IsEquivalentTo(expected: [2, 4, 2, 4, 2], ordering: CollectionOrdering.Matching);
     }
 
@@ -741,34 +741,34 @@ public sealed class StreamTests
     [Test]
     public async Task TestCalmRemembersAcrossTransactions()
     {
-        StreamSink<int> a = Stream.CreateSink<int>();
-        StreamSink<int> b = Stream.CreateSink<int>();
-        Stream<int> merged = a.Merge(stream2: b, f: static (x, y) => x + y);
+        StreamSink<int> firstStreamSink = Stream.CreateSink<int>();
+        StreamSink<int> secondStreamSink = Stream.CreateSink<int>();
+        Stream<int> mergedStream = firstStreamSink.Merge(stream2: secondStreamSink, f: static (x, y) => x + y);
 
         List<int> @out = [];
-        IListener l = merged.Calm().Listen(@out.Add);
+        IListener listener = mergedStream.Calm().Listen(@out.Add);
 
         Transaction.RunVoid(() =>
         {
-            a.Send(1);
-            b.Send(1);
+            firstStreamSink.Send(1);
+            secondStreamSink.Send(1);
         });
 
         // 2 again, from one source this time. The cell must suppress it.
-        a.Send(2);
+        firstStreamSink.Send(2);
 
         Transaction.RunVoid(() =>
         {
-            a.Send(1);
-            b.Send(2);
+            firstStreamSink.Send(1);
+            secondStreamSink.Send(2);
         });
 
         // 3 again - suppressed.
-        a.Send(3);
+        firstStreamSink.Send(3);
 
-        b.Send(4);
+        secondStreamSink.Send(4);
 
-        l.Dispose();
+        listener.Dispose();
 
         await Assert.That(@out).IsEquivalentTo(expected: [2, 3, 4], ordering: CollectionOrdering.Matching);
     }
@@ -776,11 +776,11 @@ public sealed class StreamTests
     [Test]
     public async Task TestCollect()
     {
-        StreamSink<int> sa = Stream.CreateSink<int>();
+        StreamSink<int> streamSink = Stream.CreateSink<int>();
         List<int> @out = [];
 
-        Stream<int> sum =
-            sa.Collect(
+        Stream<int> sumStream =
+            streamSink.Collect(
                 initialState: (Value: 100, Test: true),
                 f: static (a, s) =>
                 {
@@ -788,13 +788,13 @@ public sealed class StreamTests
                     return (ReturnValue: outputValue, State: (Value: outputValue, Test: outputValue % 2 == 0));
                 });
 
-        IListener l = sum.Listen(@out.Add);
-        sa.Send(5);
-        sa.Send(7);
-        sa.Send(1);
-        sa.Send(2);
-        sa.Send(3);
-        l.Dispose();
+        IListener listener = sumStream.Listen(@out.Add);
+        streamSink.Send(5);
+        streamSink.Send(7);
+        streamSink.Send(1);
+        streamSink.Send(2);
+        streamSink.Send(3);
+        listener.Dispose();
 
         await Assert.That(@out)
             .IsEquivalentTo(expected: [115, 122, 125, 127, 130], ordering: CollectionOrdering.Matching);
@@ -803,16 +803,16 @@ public sealed class StreamTests
     [Test]
     public async Task TestAccum()
     {
-        StreamSink<int> sa = Stream.CreateSink<int>();
+        StreamSink<int> streamSink = Stream.CreateSink<int>();
         List<int> @out = [];
-        Cell<int> sum = sa.Accum(initialState: 100, f: static (a, s) => a + s);
-        IListener l = sum.Listen(@out.Add);
-        sa.Send(5);
-        sa.Send(7);
-        sa.Send(1);
-        sa.Send(2);
-        sa.Send(3);
-        l.Dispose();
+        Cell<int> sumCell = streamSink.Accum(initialState: 100, f: static (a, s) => a + s);
+        IListener listener = sumCell.Listen(@out.Add);
+        streamSink.Send(5);
+        streamSink.Send(7);
+        streamSink.Send(1);
+        streamSink.Send(2);
+        streamSink.Send(3);
+        listener.Dispose();
 
         await Assert.That(@out)
             .IsEquivalentTo(expected: [100, 105, 112, 113, 115, 118], ordering: CollectionOrdering.Matching);
@@ -826,14 +826,14 @@ public sealed class StreamTests
     [Test]
     public async Task TestCollectStateSurvivesTransactions()
     {
-        StreamSink<int> a = Stream.CreateSink<int>();
-        StreamSink<int> b = Stream.CreateSink<int>();
-        Stream<int> merged = a.Merge(stream2: b, f: static (x, y) => x + y);
+        StreamSink<int> firstStreamSink = Stream.CreateSink<int>();
+        StreamSink<int> secondStreamSink = Stream.CreateSink<int>();
+        Stream<int> mergedStream = firstStreamSink.Merge(stream2: secondStreamSink, f: static (x, y) => x + y);
 
         List<string> @out = [];
 
-        IListener l =
-            merged
+        IListener listener =
+            mergedStream
                 .Collect(
                     initialState: (Total: 0, Count: 0),
                     f: static (v, s) =>
@@ -843,19 +843,19 @@ public sealed class StreamTests
 
         Transaction.RunVoid(() =>
         {
-            a.Send(1);
-            b.Send(2);
+            firstStreamSink.Send(1);
+            secondStreamSink.Send(2);
         });
 
-        a.Send(10);
+        firstStreamSink.Send(10);
 
         Transaction.RunVoid(() =>
         {
-            a.Send(1);
-            b.Send(1);
+            firstStreamSink.Send(1);
+            secondStreamSink.Send(1);
         });
 
-        l.Dispose();
+        listener.Dispose();
 
         await Assert.That(@out)
             .IsEquivalentTo(expected: ["3/1", "13/2", "15/3"], ordering: CollectionOrdering.Matching);
@@ -865,28 +865,28 @@ public sealed class StreamTests
     [Test]
     public async Task TestAccumStateSurvivesTransactions()
     {
-        StreamSink<int> a = Stream.CreateSink<int>();
-        StreamSink<int> b = Stream.CreateSink<int>();
-        Stream<int> merged = a.Merge(stream2: b, f: static (x, y) => x + y);
+        StreamSink<int> firstStreamSink = Stream.CreateSink<int>();
+        StreamSink<int> secondStreamSink = Stream.CreateSink<int>();
+        Stream<int> mergedStream = firstStreamSink.Merge(stream2: secondStreamSink, f: static (x, y) => x + y);
 
         List<int> @out = [];
-        IListener l = merged.Accum(initialState: 0, f: static (v, s) => s + v).Listen(@out.Add);
+        IListener listener = mergedStream.Accum(initialState: 0, f: static (v, s) => s + v).Listen(@out.Add);
 
         Transaction.RunVoid(() =>
         {
-            a.Send(1);
-            b.Send(2);
+            firstStreamSink.Send(1);
+            secondStreamSink.Send(2);
         });
 
-        a.Send(10);
+        firstStreamSink.Send(10);
 
         Transaction.RunVoid(() =>
         {
-            a.Send(1);
-            b.Send(1);
+            firstStreamSink.Send(1);
+            secondStreamSink.Send(1);
         });
 
-        l.Dispose();
+        listener.Dispose();
 
         await Assert.That(@out).IsEquivalentTo(expected: [0, 3, 13, 15], ordering: CollectionOrdering.Matching);
     }
@@ -894,55 +894,55 @@ public sealed class StreamTests
     [Test]
     public async Task TestOnce()
     {
-        StreamSink<char> s = Stream.CreateSink<char>();
+        StreamSink<char> streamSink = Stream.CreateSink<char>();
         List<char> @out = [];
-        IListener l = s.Once().Listen(@out.Add);
-        s.Send('A');
-        s.Send('B');
-        s.Send('C');
-        l.Dispose();
+        IListener listener = streamSink.Once().Listen(@out.Add);
+        streamSink.Send('A');
+        streamSink.Send('B');
+        streamSink.Send('C');
+        listener.Dispose();
         await Assert.That(@out).IsEquivalentTo(expected: ['A'], ordering: CollectionOrdering.Matching);
     }
 
     [Test]
     public async Task TestHold()
     {
-        StreamSink<char> s = Stream.CreateSink<char>();
-        Cell<char> c = s.Hold(' ');
+        StreamSink<char> streamSink = Stream.CreateSink<char>();
+        Cell<char> cell = streamSink.Hold(' ');
         List<char> @out = [];
-        IListener l = c.Listen(@out.Add);
-        s.Send('C');
-        s.Send('B');
-        s.Send('A');
-        l.Dispose();
+        IListener listener = cell.Listen(@out.Add);
+        streamSink.Send('C');
+        streamSink.Send('B');
+        streamSink.Send('A');
+        listener.Dispose();
         await Assert.That(@out).IsEquivalentTo(expected: [' ', 'C', 'B', 'A'], ordering: CollectionOrdering.Matching);
     }
 
     [Test]
     public async Task TestHoldImplicitDelay()
     {
-        StreamSink<char> s = Stream.CreateSink<char>();
-        Cell<char> c = s.Hold(' ');
+        StreamSink<char> streamSink = Stream.CreateSink<char>();
+        Cell<char> cell = streamSink.Hold(' ');
         List<char> @out = [];
-        IListener l = s.Snapshot(c).Listen(@out.Add);
-        s.Send('C');
-        s.Send('B');
-        s.Send('A');
-        l.Dispose();
+        IListener listener = streamSink.Snapshot(cell).Listen(@out.Add);
+        streamSink.Send('C');
+        streamSink.Send('B');
+        streamSink.Send('A');
+        listener.Dispose();
         await Assert.That(@out).IsEquivalentTo(expected: [' ', 'C', 'B'], ordering: CollectionOrdering.Matching);
     }
 
     [Test]
     public async Task TestDefer()
     {
-        StreamSink<char> s = Stream.CreateSink<char>();
-        Cell<char> c = s.Hold(' ');
+        StreamSink<char> streamSink = Stream.CreateSink<char>();
+        Cell<char> cell = streamSink.Hold(' ');
         List<char> @out = [];
-        IListener l = Operational.Defer(s).Snapshot(c).Listen(@out.Add);
-        s.Send('C');
-        s.Send('B');
-        s.Send('A');
-        l.Dispose();
+        IListener listener = Operational.Defer(streamSink).Snapshot(cell).Listen(@out.Add);
+        streamSink.Send('C');
+        streamSink.Send('B');
+        streamSink.Send('A');
+        listener.Dispose();
         await Assert.That(@out).IsEquivalentTo(expected: ['C', 'B', 'A'], ordering: CollectionOrdering.Matching);
     }
 
@@ -960,7 +960,7 @@ public sealed class StreamTests
         List<IListener> late = [];
         triggerStreamSink.Send(4);
 
-        IListener first = sourceStreamSink.Listen(_ =>
+        IListener firstListener = sourceStreamSink.Listen(_ =>
         {
             if (late.Count == 0)
             {
@@ -974,7 +974,7 @@ public sealed class StreamTests
             triggerStreamSink.Send(1);
         });
 
-        first.Dispose();
+        firstListener.Dispose();
         late.ForEach(static listener => listener.Dispose());
         await Assert.That(late).Count().IsEqualTo(1);
         await Assert.That(seen).IsEquivalentTo(expected: [10], ordering: CollectionOrdering.Matching);
@@ -983,53 +983,53 @@ public sealed class StreamTests
     [Test]
     public async Task TestSnapshotLatestNoImplicitDelay()
     {
-        StreamSink<char> s = Stream.CreateSink<char>();
-        Cell<char> c = s.Hold(' ');
+        StreamSink<char> streamSink = Stream.CreateSink<char>();
+        Cell<char> cell = streamSink.Hold(' ');
         List<char> @out = [];
-        IListener l = s.SnapshotLatest(c).Listen(@out.Add);
-        s.Send('C');
-        s.Send('B');
-        s.Send('A');
-        l.Dispose();
+        IListener listener = streamSink.SnapshotLatest(cell).Listen(@out.Add);
+        streamSink.Send('C');
+        streamSink.Send('B');
+        streamSink.Send('A');
+        listener.Dispose();
         await Assert.That(@out).IsEquivalentTo(expected: ['C', 'B', 'A'], ordering: CollectionOrdering.Matching);
     }
 
     [Test]
     public async Task TestSnapshotLatestSimultaneousUpdate()
     {
-        CellSink<int> c1 = Cell.CreateSink(1);
-        CellSink<int> c2 = Cell.CreateSink(10);
+        CellSink<int> firstCellSink = Cell.CreateSink(1);
+        CellSink<int> secondCellSink = Cell.CreateSink(10);
         List<string> snapshot = [];
         List<string> latest = [];
 
-        IListener l1 =
-            c1.Updates().Snapshot(cell: c2, f: static (a, b) => $"{a},{b}").Listen(snapshot.Add);
+        IListener firstListener =
+            firstCellSink.Updates().Snapshot(cell: secondCellSink, f: static (a, b) => $"{a},{b}").Listen(snapshot.Add);
 
-        IListener l2 =
-            c1.Updates().SnapshotLatest(cell: c2, f: static (a, b) => $"{a},{b}").Listen(latest.Add);
+        IListener secondListener =
+            firstCellSink.Updates().SnapshotLatest(cell: secondCellSink, f: static (a, b) => $"{a},{b}").Listen(latest.Add);
 
         // The cell updates after the stream fires.
         Transaction.RunVoid(() =>
         {
-            c1.Send(2);
-            c2.Send(20);
+            firstCellSink.Send(2);
+            secondCellSink.Send(20);
         });
 
         // The cell updates before the stream fires.
         Transaction.RunVoid(() =>
         {
-            c2.Send(30);
-            c1.Send(3);
+            secondCellSink.Send(30);
+            firstCellSink.Send(3);
         });
 
         // Only the cell updates. This gives no firing.
-        c2.Send(40);
+        secondCellSink.Send(40);
 
         // Only the stream fires. This gives the current value of the cell.
-        c1.Send(4);
+        firstCellSink.Send(4);
 
-        l1.Dispose();
-        l2.Dispose();
+        firstListener.Dispose();
+        secondListener.Dispose();
 
         await Assert.That(snapshot)
             .IsEquivalentTo(expected: ["2,10", "3,20", "4,40"], ordering: CollectionOrdering.Matching);
@@ -1041,15 +1041,15 @@ public sealed class StreamTests
     [Test]
     public async Task TestSnapshotLatestMatchesLiftAndMerge()
     {
-        CellSink<int> c1 = Cell.CreateSink(0);
-        CellSink<int> c2 = Cell.CreateSink(0);
+        CellSink<int> firstCellSink = Cell.CreateSink(0);
+        CellSink<int> secondCellSink = Cell.CreateSink(0);
         List<string> expected = [];
         List<string> actual = [];
 
-        IListener l1 = Reference(c1: c1, c2: c2, f: static (a, b) => $"{a},{b}").Listen(expected.Add);
+        IListener firstListener = Reference(firstCell: firstCellSink, secondCell: secondCellSink, f: static (a, b) => $"{a},{b}").Listen(expected.Add);
 
-        IListener l2 =
-            c1.Updates().SnapshotLatest(cell: c2, f: static (a, b) => $"{a},{b}").Listen(actual.Add);
+        IListener secondListener =
+            firstCellSink.Updates().SnapshotLatest(cell: secondCellSink, f: static (a, b) => $"{a},{b}").Listen(actual.Add);
 
         Random random = new(1234);
 
@@ -1057,30 +1057,31 @@ public sealed class StreamTests
         {
             int value = i;
 
-            // 0 updates c1, 1 updates c2, 2 updates c1 then c2, and 3 updates c2 then c1.
+            // 0 updates firstCellSink, 1 updates secondCellSink, 2 updates firstCellSink then
+            // secondCellSink, and 3 updates secondCellSink then firstCellSink.
             int choice = random.Next(4);
 
             Transaction.RunVoid(() =>
             {
                 if (choice is 0 or 2)
                 {
-                    c1.Send(value);
+                    firstCellSink.Send(value);
                 }
 
                 if (choice is 1 or 2 or 3)
                 {
-                    c2.Send(-value);
+                    secondCellSink.Send(-value);
                 }
 
                 if (choice is 3)
                 {
-                    c1.Send(value);
+                    firstCellSink.Send(value);
                 }
             });
         }
 
-        l1.Dispose();
-        l2.Dispose();
+        firstListener.Dispose();
+        secondListener.Dispose();
 
         await Assert.That(actual.Count).IsGreaterThan(0);
         await Assert.That(actual).IsEquivalentTo(expected: expected, ordering: CollectionOrdering.Matching);
@@ -1089,12 +1090,12 @@ public sealed class StreamTests
 
         // Before SnapshotLatest, this composition gave this result. The lifted cell fires
         // in each transaction that updates an input, with the new values. The merge keeps only the
-        // transactions in which c1 also fires.
-        static Stream<string> Reference(Cell<int> c1, Cell<int> c2, Func<int, int, string> f) =>
-            c1.Updates()
+        // transactions in which firstCell also fires.
+        static Stream<string> Reference(Cell<int> firstCell, Cell<int> secondCell, Func<int, int, string> f) =>
+            firstCell.Updates()
                 .Map(static _ => (fromC1: true, value: string.Empty))
                 .Merge(
-                    stream2: c1.Lift(cell2: c2, f: f).Updates().Map(static v => (fromC1: false, value: v)),
+                    stream2: firstCell.Lift(cell2: secondCell, f: f).Updates().Map(static v => (fromC1: false, value: v)),
                     f: static (_, r) => r with { fromC1 = true })
                 .Filter(static t => t.fromC1)
                 .Map(static t => t.value);
@@ -1103,12 +1104,12 @@ public sealed class StreamTests
     [Test]
     public async Task TestSnapshotLatestManyMatchesLift()
     {
-        StreamSink<int> s = Stream.CreateSink<int>();
-        CellSink<int> c1 = Cell.CreateSink(0);
-        CellSink<int> c2 = Cell.CreateSink(0);
-        CellSink<int> c3 = Cell.CreateSink(0);
-        CellSink<int> c4 = Cell.CreateSink(0);
-        CellSink<int> c5 = Cell.CreateSink(0);
+        StreamSink<int> streamSink = Stream.CreateSink<int>();
+        CellSink<int> firstCellSink = Cell.CreateSink(0);
+        CellSink<int> secondCellSink = Cell.CreateSink(0);
+        CellSink<int> thirdCellSink = Cell.CreateSink(0);
+        CellSink<int> fourthCellSink = Cell.CreateSink(0);
+        CellSink<int> fifthCellSink = Cell.CreateSink(0);
         List<IListener> listeners = [];
 
         // This test compares each overload with the one-cell overload on a lifted cell of the same
@@ -1116,92 +1117,92 @@ public sealed class StreamTests
         // Merge composition. The behavior overloads get the same cells as behaviors.
         List<string> lift2 =
             ListenTo(
-                s.SnapshotLatest(
-                    cell: c1.Lift(cell2: c2, f: static (v1, v2) => $"{v1},{v2}"),
+                streamSink.SnapshotLatest(
+                    cell: firstCellSink.Lift(cell2: secondCellSink, f: static (v1, v2) => $"{v1},{v2}"),
                     f: static (a, v) => $"{a}:{v}"));
 
-        List<string> actual2 = ListenTo(s.SnapshotLatest(cell1: c1, cell2: c2, f: static (a, v1, v2) => $"{a}:{v1},{v2}"));
+        List<string> actual2 = ListenTo(streamSink.SnapshotLatest(cell1: firstCellSink, cell2: secondCellSink, f: static (a, v1, v2) => $"{a}:{v1},{v2}"));
 
         List<string> actual2B =
             ListenTo(
-                s.SnapshotLatest(
-                    behavior1: c1.AsBehavior(),
-                    behavior2: c2.AsBehavior(),
+                streamSink.SnapshotLatest(
+                    behavior1: firstCellSink.AsBehavior(),
+                    behavior2: secondCellSink.AsBehavior(),
                     f: static (a, v1, v2) => $"{a}:{v1},{v2}"));
 
         List<string> lift3 =
             ListenTo(
-                s.SnapshotLatest(
-                    cell: c1.Lift(cell2: c2, cell3: c3, f: static (v1, v2, v3) => $"{v1},{v2},{v3}"),
+                streamSink.SnapshotLatest(
+                    cell: firstCellSink.Lift(cell2: secondCellSink, cell3: thirdCellSink, f: static (v1, v2, v3) => $"{v1},{v2},{v3}"),
                     f: static (a, v) => $"{a}:{v}"));
 
         List<string> actual3 =
-            ListenTo(s.SnapshotLatest(cell1: c1, cell2: c2, cell3: c3, f: static (a, v1, v2, v3) => $"{a}:{v1},{v2},{v3}"));
+            ListenTo(streamSink.SnapshotLatest(cell1: firstCellSink, cell2: secondCellSink, cell3: thirdCellSink, f: static (a, v1, v2, v3) => $"{a}:{v1},{v2},{v3}"));
 
         List<string> actual3B =
             ListenTo(
-                s.SnapshotLatest(
-                    behavior1: c1.AsBehavior(),
-                    behavior2: c2.AsBehavior(),
-                    behavior3: c3.AsBehavior(),
+                streamSink.SnapshotLatest(
+                    behavior1: firstCellSink.AsBehavior(),
+                    behavior2: secondCellSink.AsBehavior(),
+                    behavior3: thirdCellSink.AsBehavior(),
                     f: static (a, v1, v2, v3) => $"{a}:{v1},{v2},{v3}"));
 
         List<string> lift4 =
             ListenTo(
-                s.SnapshotLatest(
-                    cell: c1.Lift(cell2: c2, cell3: c3, cell4: c4, f: static (v1, v2, v3, v4) => $"{v1},{v2},{v3},{v4}"),
+                streamSink.SnapshotLatest(
+                    cell: firstCellSink.Lift(cell2: secondCellSink, cell3: thirdCellSink, cell4: fourthCellSink, f: static (v1, v2, v3, v4) => $"{v1},{v2},{v3},{v4}"),
                     f: static (a, v) => $"{a}:{v}"));
 
         List<string> actual4 =
             ListenTo(
-                s.SnapshotLatest(
-                    cell1: c1,
-                    cell2: c2,
-                    cell3: c3,
-                    cell4: c4,
+                streamSink.SnapshotLatest(
+                    cell1: firstCellSink,
+                    cell2: secondCellSink,
+                    cell3: thirdCellSink,
+                    cell4: fourthCellSink,
                     f: static (a, v1, v2, v3, v4) => $"{a}:{v1},{v2},{v3},{v4}"));
 
         List<string> actual4B =
             ListenTo(
-                s.SnapshotLatest(
-                    behavior1: c1.AsBehavior(),
-                    behavior2: c2.AsBehavior(),
-                    behavior3: c3.AsBehavior(),
-                    behavior4: c4.AsBehavior(),
+                streamSink.SnapshotLatest(
+                    behavior1: firstCellSink.AsBehavior(),
+                    behavior2: secondCellSink.AsBehavior(),
+                    behavior3: thirdCellSink.AsBehavior(),
+                    behavior4: fourthCellSink.AsBehavior(),
                     f: static (a, v1, v2, v3, v4) => $"{a}:{v1},{v2},{v3},{v4}"));
 
         List<string> lift5 =
             ListenTo(
-                s.SnapshotLatest(
-                    cell: c1.Lift(
-                        cell2: c2,
-                        cell3: c3,
-                        cell4: c4,
-                        cell5: c5,
+                streamSink.SnapshotLatest(
+                    cell: firstCellSink.Lift(
+                        cell2: secondCellSink,
+                        cell3: thirdCellSink,
+                        cell4: fourthCellSink,
+                        cell5: fifthCellSink,
                         f: static (v1, v2, v3, v4, v5) => $"{v1},{v2},{v3},{v4},{v5}"),
                     f: static (a, v) => $"{a}:{v}"));
 
         List<string> actual5 =
             ListenTo(
-                s.SnapshotLatest(
-                    cell1: c1,
-                    cell2: c2,
-                    cell3: c3,
-                    cell4: c4,
-                    cell5: c5,
+                streamSink.SnapshotLatest(
+                    cell1: firstCellSink,
+                    cell2: secondCellSink,
+                    cell3: thirdCellSink,
+                    cell4: fourthCellSink,
+                    cell5: fifthCellSink,
                     f: static (a, v1, v2, v3, v4, v5) => $"{a}:{v1},{v2},{v3},{v4},{v5}"));
 
         List<string> actual5B =
             ListenTo(
-                s.SnapshotLatest(
-                    behavior1: c1.AsBehavior(),
-                    behavior2: c2.AsBehavior(),
-                    behavior3: c3.AsBehavior(),
-                    behavior4: c4.AsBehavior(),
-                    behavior5: c5.AsBehavior(),
+                streamSink.SnapshotLatest(
+                    behavior1: firstCellSink.AsBehavior(),
+                    behavior2: secondCellSink.AsBehavior(),
+                    behavior3: thirdCellSink.AsBehavior(),
+                    behavior4: fourthCellSink.AsBehavior(),
+                    behavior5: fifthCellSink.AsBehavior(),
                     f: static (a, v1, v2, v3, v4, v5) => $"{a}:{v1},{v2},{v3},{v4},{v5}"));
 
-        IReadOnlyList<Action<int>> sends = [s.Send, c1.Send, c2.Send, c3.Send, c4.Send, c5.Send];
+        IReadOnlyList<Action<int>> sends = [streamSink.Send, firstCellSink.Send, secondCellSink.Send, thirdCellSink.Send, fourthCellSink.Send, fifthCellSink.Send];
         Random random = new(5678);
 
         for (int i = 1; i <= 500; i++)
@@ -1253,18 +1254,18 @@ public sealed class StreamTests
     [Test]
     public async Task TestMergeTwoTypes()
     {
-        StreamSink<int> s1 = Stream.CreateSink<int>();
-        StreamSink<string> s2 = Stream.CreateSink<string>();
+        StreamSink<int> firstStreamSink = Stream.CreateSink<int>();
+        StreamSink<string> secondStreamSink = Stream.CreateSink<string>();
         List<(Maybe<int>, Maybe<string>)> @out = [];
-        IListener l = s1.Merge(s2).Listen(@out.Add);
+        IListener listener = firstStreamSink.Merge(secondStreamSink).Listen(@out.Add);
 
-        s1.Send(1);
-        s2.Send("a");
+        firstStreamSink.Send(1);
+        secondStreamSink.Send("a");
 
         Transaction.RunVoid(() =>
         {
-            s2.Send("b");
-            s1.Send(2);
+            secondStreamSink.Send("b");
+            firstStreamSink.Send(2);
         });
 
         // A transaction in which no input fires gives no firing.
@@ -1272,7 +1273,7 @@ public sealed class StreamTests
         {
         });
 
-        l.Dispose();
+        listener.Dispose();
 
         List<(Maybe<int>, Maybe<string>)> expected =
         [
@@ -1287,10 +1288,10 @@ public sealed class StreamTests
     [Test]
     public async Task TestMergeManyTypesMatchesMapAndMerge()
     {
-        StreamSink<int> s1 = Stream.CreateSink<int>();
-        StreamSink<string> s2 = Stream.CreateSink<string>();
-        StreamSink<char> s3 = Stream.CreateSink<char>();
-        StreamSink<long> s4 = Stream.CreateSink<long>();
+        StreamSink<int> firstStreamSink = Stream.CreateSink<int>();
+        StreamSink<string> secondStreamSink = Stream.CreateSink<string>();
+        StreamSink<char> thirdStreamSink = Stream.CreateSink<char>();
+        StreamSink<long> fourthStreamSink = Stream.CreateSink<long>();
         List<IListener> listeners = [];
 
         // The reference maps each stream to a tuple that has a value only in its own element. The
@@ -1298,44 +1299,44 @@ public sealed class StreamTests
         // one of the two tuples has.
         List<(Maybe<int>, Maybe<string>)> expected2 =
             ListenTo(
-                s1.Map(static a => (Maybe.Some(a), Maybe<string>.None))
+                firstStreamSink.Map(static a => (Maybe.Some(a), Maybe<string>.None))
                     .Merge(
-                        stream2: s2.Map(static b => (Maybe<int>.None, Maybe.Some(b))),
+                        stream2: secondStreamSink.Map(static b => (Maybe<int>.None, Maybe.Some(b))),
                         f: static (l, r) => (l.Item1.OrElse(r.Item1), l.Item2.OrElse(r.Item2))));
 
-        List<(Maybe<int>, Maybe<string>)> merge2 = ListenTo(s1.Merge(s2));
+        List<(Maybe<int>, Maybe<string>)> merge2 = ListenTo(firstStreamSink.Merge(secondStreamSink));
 
         List<(Maybe<int>, Maybe<string>, Maybe<char>)> expected3 =
             ListenTo(
-                s1.Map(static a => (Maybe.Some(a), Maybe<string>.None, Maybe<char>.None))
+                firstStreamSink.Map(static a => (Maybe.Some(a), Maybe<string>.None, Maybe<char>.None))
                     .Merge(
-                        stream2: s2.Map(static b => (Maybe<int>.None, Maybe.Some(b), Maybe<char>.None)),
+                        stream2: secondStreamSink.Map(static b => (Maybe<int>.None, Maybe.Some(b), Maybe<char>.None)),
                         f: Combine3)
                     .Merge(
-                        stream2: s3.Map(static c => (Maybe<int>.None, Maybe<string>.None, Maybe.Some(c))),
+                        stream2: thirdStreamSink.Map(static c => (Maybe<int>.None, Maybe<string>.None, Maybe.Some(c))),
                         f: Combine3));
 
-        List<(Maybe<int>, Maybe<string>, Maybe<char>)> merge3 = ListenTo(s1.Merge(stream2: s2, s3: s3));
+        List<(Maybe<int>, Maybe<string>, Maybe<char>)> merge3 = ListenTo(firstStreamSink.Merge(stream2: secondStreamSink, s3: thirdStreamSink));
 
         List<(Maybe<int>, Maybe<string>, Maybe<char>, Maybe<long>)> expected4 =
             ListenTo(
-                s1.Map(static a => (Maybe.Some(a), Maybe<string>.None, Maybe<char>.None, Maybe<long>.None))
+                firstStreamSink.Map(static a => (Maybe.Some(a), Maybe<string>.None, Maybe<char>.None, Maybe<long>.None))
                     .Merge(
-                        stream2: s2.Map(static b => (Maybe<int>.None, Maybe.Some(b), Maybe<char>.None, Maybe<long>.None)),
+                        stream2: secondStreamSink.Map(static b => (Maybe<int>.None, Maybe.Some(b), Maybe<char>.None, Maybe<long>.None)),
                         f: Combine4)
                     .Merge(
-                        stream2: s3.Map(static c => (Maybe<int>.None, Maybe<string>.None, Maybe.Some(c), Maybe<long>.None)),
+                        stream2: thirdStreamSink.Map(static c => (Maybe<int>.None, Maybe<string>.None, Maybe.Some(c), Maybe<long>.None)),
                         f: Combine4)
                     .Merge(
-                        stream2: s4.Map(static d => (Maybe<int>.None, Maybe<string>.None, Maybe<char>.None, Maybe.Some(d))),
+                        stream2: fourthStreamSink.Map(static d => (Maybe<int>.None, Maybe<string>.None, Maybe<char>.None, Maybe.Some(d))),
                         f: Combine4));
 
         List<(Maybe<int>, Maybe<string>, Maybe<char>, Maybe<long>)> merge4 =
-            ListenTo(s1.Merge(stream2: s2, s3: s3, s4: s4));
+            ListenTo(firstStreamSink.Merge(stream2: secondStreamSink, s3: thirdStreamSink, s4: fourthStreamSink));
 
         IReadOnlyList<Action<int>> sends =
         [
-            s1.Send, v => s2.Send($"s{v}"), v => s3.Send((char)('a' + v % 26)), v => s4.Send(v * 1000L)
+            firstStreamSink.Send, v => secondStreamSink.Send($"s{v}"), v => thirdStreamSink.Send((char)('a' + v % 26)), v => fourthStreamSink.Send(v * 1000L)
         ];
 
         Random random = new(4321);
@@ -1401,29 +1402,29 @@ public sealed class StreamTests
     [Test]
     public async Task CalmWithAComparerOrAFunctionDropsTheValuesThatItFindsEqual()
     {
-        StreamSink<string> words = Stream.CreateSink<string>();
-        StreamSink<int> numbers = Stream.CreateSink<int>();
+        StreamSink<string> wordsStreamSink = Stream.CreateSink<string>();
+        StreamSink<int> numbersStreamSink = Stream.CreateSink<int>();
         List<string> calmWords = [];
         List<int> calmNumbers = [];
 
-        using IListener wordListener = words.Calm(comparer: StringComparer.OrdinalIgnoreCase).Listen(calmWords.Add);
+        using IListener wordListener = wordsStreamSink.Calm(comparer: StringComparer.OrdinalIgnoreCase).Listen(calmWords.Add);
 
         using IListener numberListener =
-            numbers.Calm(areEqual: static (a, b) => Math.Abs(a - b) < 3).Listen(calmNumbers.Add);
+            numbersStreamSink.Calm(areEqual: static (a, b) => Math.Abs(a - b) < 3).Listen(calmNumbers.Add);
 
-        words.Send("a");
-        words.Send("A");
-        words.Send("b");
-        words.Send("B");
-        words.Send("a");
+        wordsStreamSink.Send("a");
+        wordsStreamSink.Send("A");
+        wordsStreamSink.Send("b");
+        wordsStreamSink.Send("B");
+        wordsStreamSink.Send("a");
 
-        numbers.Send(1);
-        numbers.Send(2);
-        numbers.Send(3);
-        numbers.Send(4);
-        numbers.Send(8);
-        numbers.Send(9);
-        numbers.Send(1);
+        numbersStreamSink.Send(1);
+        numbersStreamSink.Send(2);
+        numbersStreamSink.Send(3);
+        numbersStreamSink.Send(4);
+        numbersStreamSink.Send(8);
+        numbersStreamSink.Send(9);
+        numbersStreamSink.Send(1);
 
         await Assert.That(calmWords).IsEquivalentTo(expected: ["a", "b", "a"], ordering: CollectionOrdering.Matching);
         await Assert.That(calmNumbers).IsEquivalentTo(expected: [1, 4, 8, 1], ordering: CollectionOrdering.Matching);
@@ -1432,25 +1433,25 @@ public sealed class StreamTests
     [Test]
     public async Task TestWideOverloadsMatchALiftOfAList()
     {
-        StreamSink<int> s = Stream.CreateSink<int>();
-        CellSink<int> c1 = Cell.CreateSink(1);
-        CellSink<int> c2 = Cell.CreateSink(2);
-        CellSink<int> c3 = Cell.CreateSink(3);
-        CellSink<int> c4 = Cell.CreateSink(4);
-        CellSink<int> c5 = Cell.CreateSink(5);
-        CellSink<int> c6 = Cell.CreateSink(6);
-        CellSink<int> c7 = Cell.CreateSink(7);
-        CellSink<int> c8 = Cell.CreateSink(8);
-        IReadOnlyList<Cell<int>> cells = [c1, c2, c3, c4, c5, c6, c7, c8];
-        Behavior<int> b1 = c1.AsBehavior();
-        Behavior<int> b2 = c2.AsBehavior();
-        Behavior<int> b3 = c3.AsBehavior();
-        Behavior<int> b4 = c4.AsBehavior();
-        Behavior<int> b5 = c5.AsBehavior();
-        Behavior<int> b6 = c6.AsBehavior();
-        Behavior<int> b7 = c7.AsBehavior();
-        Behavior<int> b8 = c8.AsBehavior();
-        IReadOnlyList<Behavior<int>> behaviors = [b1, b2, b3, b4, b5, b6, b7, b8];
+        StreamSink<int> streamSink = Stream.CreateSink<int>();
+        CellSink<int> firstCellSink = Cell.CreateSink(1);
+        CellSink<int> secondCellSink = Cell.CreateSink(2);
+        CellSink<int> thirdCellSink = Cell.CreateSink(3);
+        CellSink<int> fourthCellSink = Cell.CreateSink(4);
+        CellSink<int> fifthCellSink = Cell.CreateSink(5);
+        CellSink<int> sixthCellSink = Cell.CreateSink(6);
+        CellSink<int> seventhCellSink = Cell.CreateSink(7);
+        CellSink<int> eighthCellSink = Cell.CreateSink(8);
+        IReadOnlyList<Cell<int>> cells = [firstCellSink, secondCellSink, thirdCellSink, fourthCellSink, fifthCellSink, sixthCellSink, seventhCellSink, eighthCellSink];
+        Behavior<int> firstBehavior = firstCellSink.AsBehavior();
+        Behavior<int> secondBehavior = secondCellSink.AsBehavior();
+        Behavior<int> thirdBehavior = thirdCellSink.AsBehavior();
+        Behavior<int> fourthBehavior = fourthCellSink.AsBehavior();
+        Behavior<int> fifthBehavior = fifthCellSink.AsBehavior();
+        Behavior<int> sixthBehavior = sixthCellSink.AsBehavior();
+        Behavior<int> seventhBehavior = seventhCellSink.AsBehavior();
+        Behavior<int> eighthBehavior = eighthCellSink.AsBehavior();
+        IReadOnlyList<Behavior<int>> behaviors = [firstBehavior, secondBehavior, thirdBehavior, fourthBehavior, fifthBehavior, sixthBehavior, seventhBehavior, eighthBehavior];
         List<IListener> listeners = [];
         List<(string name, List<string> actual, List<string> expected)> checks = [];
 
@@ -1459,334 +1460,334 @@ public sealed class StreamTests
         // lifted behavior has no stream of its own, thus SnapshotLatest on s reads it in each
         // transaction. Snapshot on s reads the initial value of a lifted cell until an input updates,
         // and each input starts with a different value.
-        Cell<string> lift6 =
-            c1.Lift(
-                cell2: c2,
-                cell3: c3,
-                cell4: c4,
-                cell5: c5,
-                cell6: c6,
+        Cell<string> lift6Cell =
+            firstCellSink.Lift(
+                cell2: secondCellSink,
+                cell3: thirdCellSink,
+                cell4: fourthCellSink,
+                cell5: fifthCellSink,
+                cell6: sixthCellSink,
                 f: static (v1, v2, v3, v4, v5, v6) => Join(v1, v2, v3, v4, v5, v6));
 
-        Check(name: "Updates of a Lift of six cells", actual: lift6.Updates(), expected: LiftCells(6).Updates());
-        Check(name: "Snapshot of a Lift of six cells", actual: s.Snapshot(lift6), expected: s.Snapshot(LiftCells(6)));
+        Check(name: "Updates of a Lift of six cells", actualStream: lift6Cell.Updates(), expectedStream: LiftCells(6).Updates());
+        Check(name: "Snapshot of a Lift of six cells", actualStream: streamSink.Snapshot(lift6Cell), expectedStream: streamSink.Snapshot(LiftCells(6)));
 
-        Cell<string> lift7 =
-            c1.Lift(
-                cell2: c2,
-                cell3: c3,
-                cell4: c4,
-                cell5: c5,
-                cell6: c6,
-                cell7: c7,
+        Cell<string> lift7Cell =
+            firstCellSink.Lift(
+                cell2: secondCellSink,
+                cell3: thirdCellSink,
+                cell4: fourthCellSink,
+                cell5: fifthCellSink,
+                cell6: sixthCellSink,
+                cell7: seventhCellSink,
                 f: static (v1, v2, v3, v4, v5, v6, v7) => Join(v1, v2, v3, v4, v5, v6, v7));
 
-        Check(name: "Updates of a Lift of seven cells", actual: lift7.Updates(), expected: LiftCells(7).Updates());
-        Check(name: "Snapshot of a Lift of seven cells", actual: s.Snapshot(lift7), expected: s.Snapshot(LiftCells(7)));
+        Check(name: "Updates of a Lift of seven cells", actualStream: lift7Cell.Updates(), expectedStream: LiftCells(7).Updates());
+        Check(name: "Snapshot of a Lift of seven cells", actualStream: streamSink.Snapshot(lift7Cell), expectedStream: streamSink.Snapshot(LiftCells(7)));
 
-        Cell<string> lift8 =
-            c1.Lift(
-                cell2: c2,
-                cell3: c3,
-                cell4: c4,
-                cell5: c5,
-                cell6: c6,
-                cell7: c7,
-                cell8: c8,
+        Cell<string> lift8Cell =
+            firstCellSink.Lift(
+                cell2: secondCellSink,
+                cell3: thirdCellSink,
+                cell4: fourthCellSink,
+                cell5: fifthCellSink,
+                cell6: sixthCellSink,
+                cell7: seventhCellSink,
+                cell8: eighthCellSink,
                 f: static (v1, v2, v3, v4, v5, v6, v7, v8) => Join(v1, v2, v3, v4, v5, v6, v7, v8));
 
-        Check(name: "Updates of a Lift of eight cells", actual: lift8.Updates(), expected: LiftCells(8).Updates());
-        Check(name: "Snapshot of a Lift of eight cells", actual: s.Snapshot(lift8), expected: s.Snapshot(LiftCells(8)));
+        Check(name: "Updates of a Lift of eight cells", actualStream: lift8Cell.Updates(), expectedStream: LiftCells(8).Updates());
+        Check(name: "Snapshot of a Lift of eight cells", actualStream: streamSink.Snapshot(lift8Cell), expectedStream: streamSink.Snapshot(LiftCells(8)));
 
         Check(
             name: "Lift of three behaviors",
-            actual: s.SnapshotLatest(b1.Lift(behavior2: b2, behavior3: b3, f: static (v1, v2, v3) => Join(v1, v2, v3))),
-            expected: s.SnapshotLatest(LiftBehaviors(3)));
+            actualStream: streamSink.SnapshotLatest(firstBehavior.Lift(behavior2: secondBehavior, behavior3: thirdBehavior, f: static (v1, v2, v3) => Join(v1, v2, v3))),
+            expectedStream: streamSink.SnapshotLatest(LiftBehaviors(3)));
 
         Check(
             name: "Lift of four behaviors",
-            actual: s.SnapshotLatest(
-                b1.Lift(behavior2: b2, behavior3: b3, behavior4: b4, f: static (v1, v2, v3, v4) => Join(v1, v2, v3, v4))),
-            expected: s.SnapshotLatest(LiftBehaviors(4)));
+            actualStream: streamSink.SnapshotLatest(
+                firstBehavior.Lift(behavior2: secondBehavior, behavior3: thirdBehavior, behavior4: fourthBehavior, f: static (v1, v2, v3, v4) => Join(v1, v2, v3, v4))),
+            expectedStream: streamSink.SnapshotLatest(LiftBehaviors(4)));
 
         Check(
             name: "Lift of five behaviors",
-            actual: s.SnapshotLatest(
-                b1.Lift(
-                    behavior2: b2,
-                    behavior3: b3,
-                    behavior4: b4,
-                    behavior5: b5,
+            actualStream: streamSink.SnapshotLatest(
+                firstBehavior.Lift(
+                    behavior2: secondBehavior,
+                    behavior3: thirdBehavior,
+                    behavior4: fourthBehavior,
+                    behavior5: fifthBehavior,
                     f: static (v1, v2, v3, v4, v5) => Join(v1, v2, v3, v4, v5))),
-            expected: s.SnapshotLatest(LiftBehaviors(5)));
+            expectedStream: streamSink.SnapshotLatest(LiftBehaviors(5)));
 
         Check(
             name: "Lift of six behaviors",
-            actual: s.SnapshotLatest(
-                b1.Lift(
-                    behavior2: b2,
-                    behavior3: b3,
-                    behavior4: b4,
-                    behavior5: b5,
-                    behavior6: b6,
+            actualStream: streamSink.SnapshotLatest(
+                firstBehavior.Lift(
+                    behavior2: secondBehavior,
+                    behavior3: thirdBehavior,
+                    behavior4: fourthBehavior,
+                    behavior5: fifthBehavior,
+                    behavior6: sixthBehavior,
                     f: static (v1, v2, v3, v4, v5, v6) => Join(v1, v2, v3, v4, v5, v6))),
-            expected: s.SnapshotLatest(LiftBehaviors(6)));
+            expectedStream: streamSink.SnapshotLatest(LiftBehaviors(6)));
 
         // The list of all the behaviors is a read-only collection, thus it uses the overload for a
         // collection. The reference uses the overload for a sequence.
         Check(
             name: "Lift of a collection of behaviors",
-            actual: s.SnapshotLatest(behaviors.Lift(f: static values => string.Join(separator: ",", values: values))),
-            expected: s.SnapshotLatest(LiftBehaviors(8)));
+            actualStream: streamSink.SnapshotLatest(behaviors.Lift(f: static values => string.Join(separator: ",", values: values))),
+            expectedStream: streamSink.SnapshotLatest(LiftBehaviors(8)));
 
         Check(
             name: "Lift of seven behaviors",
-            actual: s.SnapshotLatest(
-                b1.Lift(
-                    behavior2: b2,
-                    behavior3: b3,
-                    behavior4: b4,
-                    behavior5: b5,
-                    behavior6: b6,
-                    behavior7: b7,
+            actualStream: streamSink.SnapshotLatest(
+                firstBehavior.Lift(
+                    behavior2: secondBehavior,
+                    behavior3: thirdBehavior,
+                    behavior4: fourthBehavior,
+                    behavior5: fifthBehavior,
+                    behavior6: sixthBehavior,
+                    behavior7: seventhBehavior,
                     f: static (v1, v2, v3, v4, v5, v6, v7) => Join(v1, v2, v3, v4, v5, v6, v7))),
-            expected: s.SnapshotLatest(LiftBehaviors(7)));
+            expectedStream: streamSink.SnapshotLatest(LiftBehaviors(7)));
 
         Check(
             name: "Lift of eight behaviors",
-            actual: s.SnapshotLatest(
-                b1.Lift(
-                    behavior2: b2,
-                    behavior3: b3,
-                    behavior4: b4,
-                    behavior5: b5,
-                    behavior6: b6,
-                    behavior7: b7,
-                    behavior8: b8,
+            actualStream: streamSink.SnapshotLatest(
+                firstBehavior.Lift(
+                    behavior2: secondBehavior,
+                    behavior3: thirdBehavior,
+                    behavior4: fourthBehavior,
+                    behavior5: fifthBehavior,
+                    behavior6: sixthBehavior,
+                    behavior7: seventhBehavior,
+                    behavior8: eighthBehavior,
                     f: static (v1, v2, v3, v4, v5, v6, v7, v8) => Join(v1, v2, v3, v4, v5, v6, v7, v8))),
-            expected: s.SnapshotLatest(LiftBehaviors(8)));
+            expectedStream: streamSink.SnapshotLatest(LiftBehaviors(8)));
 
         Check(
             name: "Snapshot of three cells",
-            actual: s.Snapshot(cell1: c1, cell2: c2, cell3: c3, f: static (a, v1, v2, v3) => $"{a}:{Join(v1, v2, v3)}"),
-            expected: s.Snapshot(cell: LiftCells(3), f: static (a, v) => $"{a}:{v}"));
+            actualStream: streamSink.Snapshot(cell1: firstCellSink, cell2: secondCellSink, cell3: thirdCellSink, f: static (a, v1, v2, v3) => $"{a}:{Join(v1, v2, v3)}"),
+            expectedStream: streamSink.Snapshot(cell: LiftCells(3), f: static (a, v) => $"{a}:{v}"));
 
         Check(
             name: "Snapshot of four cells",
-            actual: s.Snapshot(
-                cell1: c1,
-                cell2: c2,
-                cell3: c3,
-                cell4: c4,
+            actualStream: streamSink.Snapshot(
+                cell1: firstCellSink,
+                cell2: secondCellSink,
+                cell3: thirdCellSink,
+                cell4: fourthCellSink,
                 f: static (a, v1, v2, v3, v4) => $"{a}:{Join(v1, v2, v3, v4)}"),
-            expected: s.Snapshot(cell: LiftCells(4), f: static (a, v) => $"{a}:{v}"));
+            expectedStream: streamSink.Snapshot(cell: LiftCells(4), f: static (a, v) => $"{a}:{v}"));
 
         Check(
             name: "Snapshot of one behavior with no function",
-            actual: s.Snapshot(LiftBehaviors(2)),
-            expected: s.Snapshot(behavior: LiftBehaviors(2), f: static (_, v) => v));
+            actualStream: streamSink.Snapshot(LiftBehaviors(2)),
+            expectedStream: streamSink.Snapshot(behavior: LiftBehaviors(2), f: static (_, v) => v));
 
         Check(
             name: "Snapshot of two behaviors",
-            actual: s.Snapshot(behavior1: b1, behavior2: b2, f: static (a, v1, v2) => $"{a}:{Join(v1, v2)}"),
-            expected: s.Snapshot(behavior: LiftBehaviors(2), f: static (a, v) => $"{a}:{v}"));
+            actualStream: streamSink.Snapshot(behavior1: firstBehavior, behavior2: secondBehavior, f: static (a, v1, v2) => $"{a}:{Join(v1, v2)}"),
+            expectedStream: streamSink.Snapshot(behavior: LiftBehaviors(2), f: static (a, v) => $"{a}:{v}"));
 
         Check(
             name: "Snapshot of three behaviors",
-            actual: s.Snapshot(behavior1: b1, behavior2: b2, behavior3: b3, f: static (a, v1, v2, v3) => $"{a}:{Join(v1, v2, v3)}"),
-            expected: s.Snapshot(behavior: LiftBehaviors(3), f: static (a, v) => $"{a}:{v}"));
+            actualStream: streamSink.Snapshot(behavior1: firstBehavior, behavior2: secondBehavior, behavior3: thirdBehavior, f: static (a, v1, v2, v3) => $"{a}:{Join(v1, v2, v3)}"),
+            expectedStream: streamSink.Snapshot(behavior: LiftBehaviors(3), f: static (a, v) => $"{a}:{v}"));
 
         Check(
             name: "Snapshot of four behaviors",
-            actual: s.Snapshot(
-                behavior1: b1,
-                behavior2: b2,
-                behavior3: b3,
-                behavior4: b4,
+            actualStream: streamSink.Snapshot(
+                behavior1: firstBehavior,
+                behavior2: secondBehavior,
+                behavior3: thirdBehavior,
+                behavior4: fourthBehavior,
                 f: static (a, v1, v2, v3, v4) => $"{a}:{Join(v1, v2, v3, v4)}"),
-            expected: s.Snapshot(behavior: LiftBehaviors(4), f: static (a, v) => $"{a}:{v}"));
+            expectedStream: streamSink.Snapshot(behavior: LiftBehaviors(4), f: static (a, v) => $"{a}:{v}"));
 
         Check(
             name: "Snapshot of five cells",
-            actual: s.Snapshot(
-                cell1: c1,
-                cell2: c2,
-                cell3: c3,
-                cell4: c4,
-                cell5: c5,
+            actualStream: streamSink.Snapshot(
+                cell1: firstCellSink,
+                cell2: secondCellSink,
+                cell3: thirdCellSink,
+                cell4: fourthCellSink,
+                cell5: fifthCellSink,
                 f: static (a, v1, v2, v3, v4, v5) => $"{a}:{Join(v1, v2, v3, v4, v5)}"),
-            expected: s.Snapshot(cell: LiftCells(5), f: static (a, v) => $"{a}:{v}"));
+            expectedStream: streamSink.Snapshot(cell: LiftCells(5), f: static (a, v) => $"{a}:{v}"));
 
         Check(
             name: "Snapshot of five behaviors",
-            actual: s.Snapshot(
-                behavior1: b1,
-                behavior2: b2,
-                behavior3: b3,
-                behavior4: b4,
-                behavior5: b5,
+            actualStream: streamSink.Snapshot(
+                behavior1: firstBehavior,
+                behavior2: secondBehavior,
+                behavior3: thirdBehavior,
+                behavior4: fourthBehavior,
+                behavior5: fifthBehavior,
                 f: static (a, v1, v2, v3, v4, v5) => $"{a}:{Join(v1, v2, v3, v4, v5)}"),
-            expected: s.Snapshot(behavior: LiftBehaviors(5), f: static (a, v) => $"{a}:{v}"));
+            expectedStream: streamSink.Snapshot(behavior: LiftBehaviors(5), f: static (a, v) => $"{a}:{v}"));
 
         Check(
             name: "Snapshot of six cells",
-            actual: s.Snapshot(
-                cell1: c1,
-                cell2: c2,
-                cell3: c3,
-                cell4: c4,
-                cell5: c5,
-                cell6: c6,
+            actualStream: streamSink.Snapshot(
+                cell1: firstCellSink,
+                cell2: secondCellSink,
+                cell3: thirdCellSink,
+                cell4: fourthCellSink,
+                cell5: fifthCellSink,
+                cell6: sixthCellSink,
                 f: static (a, v1, v2, v3, v4, v5, v6) => $"{a}:{Join(v1, v2, v3, v4, v5, v6)}"),
-            expected: s.Snapshot(cell: LiftCells(6), f: static (a, v) => $"{a}:{v}"));
+            expectedStream: streamSink.Snapshot(cell: LiftCells(6), f: static (a, v) => $"{a}:{v}"));
 
         Check(
             name: "Snapshot of six behaviors",
-            actual: s.Snapshot(
-                behavior1: b1,
-                behavior2: b2,
-                behavior3: b3,
-                behavior4: b4,
-                behavior5: b5,
-                behavior6: b6,
+            actualStream: streamSink.Snapshot(
+                behavior1: firstBehavior,
+                behavior2: secondBehavior,
+                behavior3: thirdBehavior,
+                behavior4: fourthBehavior,
+                behavior5: fifthBehavior,
+                behavior6: sixthBehavior,
                 f: static (a, v1, v2, v3, v4, v5, v6) => $"{a}:{Join(v1, v2, v3, v4, v5, v6)}"),
-            expected: s.Snapshot(behavior: LiftBehaviors(6), f: static (a, v) => $"{a}:{v}"));
+            expectedStream: streamSink.Snapshot(behavior: LiftBehaviors(6), f: static (a, v) => $"{a}:{v}"));
 
         Check(
             name: "Snapshot of seven cells",
-            actual: s.Snapshot(
-                cell1: c1,
-                cell2: c2,
-                cell3: c3,
-                cell4: c4,
-                cell5: c5,
-                cell6: c6,
-                cell7: c7,
+            actualStream: streamSink.Snapshot(
+                cell1: firstCellSink,
+                cell2: secondCellSink,
+                cell3: thirdCellSink,
+                cell4: fourthCellSink,
+                cell5: fifthCellSink,
+                cell6: sixthCellSink,
+                cell7: seventhCellSink,
                 f: static (a, v1, v2, v3, v4, v5, v6, v7) => $"{a}:{Join(v1, v2, v3, v4, v5, v6, v7)}"),
-            expected: s.Snapshot(cell: LiftCells(7), f: static (a, v) => $"{a}:{v}"));
+            expectedStream: streamSink.Snapshot(cell: LiftCells(7), f: static (a, v) => $"{a}:{v}"));
 
         Check(
             name: "Snapshot of seven behaviors",
-            actual: s.Snapshot(
-                behavior1: b1,
-                behavior2: b2,
-                behavior3: b3,
-                behavior4: b4,
-                behavior5: b5,
-                behavior6: b6,
-                behavior7: b7,
+            actualStream: streamSink.Snapshot(
+                behavior1: firstBehavior,
+                behavior2: secondBehavior,
+                behavior3: thirdBehavior,
+                behavior4: fourthBehavior,
+                behavior5: fifthBehavior,
+                behavior6: sixthBehavior,
+                behavior7: seventhBehavior,
                 f: static (a, v1, v2, v3, v4, v5, v6, v7) => $"{a}:{Join(v1, v2, v3, v4, v5, v6, v7)}"),
-            expected: s.Snapshot(behavior: LiftBehaviors(7), f: static (a, v) => $"{a}:{v}"));
+            expectedStream: streamSink.Snapshot(behavior: LiftBehaviors(7), f: static (a, v) => $"{a}:{v}"));
 
         Check(
             name: "Snapshot of eight cells",
-            actual: s.Snapshot(
-                cell1: c1,
-                cell2: c2,
-                cell3: c3,
-                cell4: c4,
-                cell5: c5,
-                cell6: c6,
-                cell7: c7,
-                cell8: c8,
+            actualStream: streamSink.Snapshot(
+                cell1: firstCellSink,
+                cell2: secondCellSink,
+                cell3: thirdCellSink,
+                cell4: fourthCellSink,
+                cell5: fifthCellSink,
+                cell6: sixthCellSink,
+                cell7: seventhCellSink,
+                cell8: eighthCellSink,
                 f: static (a, v1, v2, v3, v4, v5, v6, v7, v8) => $"{a}:{Join(v1, v2, v3, v4, v5, v6, v7, v8)}"),
-            expected: s.Snapshot(cell: LiftCells(8), f: static (a, v) => $"{a}:{v}"));
+            expectedStream: streamSink.Snapshot(cell: LiftCells(8), f: static (a, v) => $"{a}:{v}"));
 
         Check(
             name: "Snapshot of eight behaviors",
-            actual: s.Snapshot(
-                behavior1: b1,
-                behavior2: b2,
-                behavior3: b3,
-                behavior4: b4,
-                behavior5: b5,
-                behavior6: b6,
-                behavior7: b7,
-                behavior8: b8,
+            actualStream: streamSink.Snapshot(
+                behavior1: firstBehavior,
+                behavior2: secondBehavior,
+                behavior3: thirdBehavior,
+                behavior4: fourthBehavior,
+                behavior5: fifthBehavior,
+                behavior6: sixthBehavior,
+                behavior7: seventhBehavior,
+                behavior8: eighthBehavior,
                 f: static (a, v1, v2, v3, v4, v5, v6, v7, v8) => $"{a}:{Join(v1, v2, v3, v4, v5, v6, v7, v8)}"),
-            expected: s.Snapshot(behavior: LiftBehaviors(8), f: static (a, v) => $"{a}:{v}"));
+            expectedStream: streamSink.Snapshot(behavior: LiftBehaviors(8), f: static (a, v) => $"{a}:{v}"));
 
         Check(
             name: "SnapshotLatest of six cells",
-            actual: s.SnapshotLatest(
-                cell1: c1,
-                cell2: c2,
-                cell3: c3,
-                cell4: c4,
-                cell5: c5,
-                cell6: c6,
+            actualStream: streamSink.SnapshotLatest(
+                cell1: firstCellSink,
+                cell2: secondCellSink,
+                cell3: thirdCellSink,
+                cell4: fourthCellSink,
+                cell5: fifthCellSink,
+                cell6: sixthCellSink,
                 f: static (a, v1, v2, v3, v4, v5, v6) => $"{a}:{Join(v1, v2, v3, v4, v5, v6)}"),
-            expected: s.SnapshotLatest(cell: LiftCells(6), f: static (a, v) => $"{a}:{v}"));
+            expectedStream: streamSink.SnapshotLatest(cell: LiftCells(6), f: static (a, v) => $"{a}:{v}"));
 
         Check(
             name: "SnapshotLatest of six behaviors",
-            actual: s.SnapshotLatest(
-                behavior1: b1,
-                behavior2: b2,
-                behavior3: b3,
-                behavior4: b4,
-                behavior5: b5,
-                behavior6: b6,
+            actualStream: streamSink.SnapshotLatest(
+                behavior1: firstBehavior,
+                behavior2: secondBehavior,
+                behavior3: thirdBehavior,
+                behavior4: fourthBehavior,
+                behavior5: fifthBehavior,
+                behavior6: sixthBehavior,
                 f: static (a, v1, v2, v3, v4, v5, v6) => $"{a}:{Join(v1, v2, v3, v4, v5, v6)}"),
-            expected: s.SnapshotLatest(behavior: LiftBehaviors(6), f: static (a, v) => $"{a}:{v}"));
+            expectedStream: streamSink.SnapshotLatest(behavior: LiftBehaviors(6), f: static (a, v) => $"{a}:{v}"));
 
         Check(
             name: "SnapshotLatest of seven cells",
-            actual: s.SnapshotLatest(
-                cell1: c1,
-                cell2: c2,
-                cell3: c3,
-                cell4: c4,
-                cell5: c5,
-                cell6: c6,
-                cell7: c7,
+            actualStream: streamSink.SnapshotLatest(
+                cell1: firstCellSink,
+                cell2: secondCellSink,
+                cell3: thirdCellSink,
+                cell4: fourthCellSink,
+                cell5: fifthCellSink,
+                cell6: sixthCellSink,
+                cell7: seventhCellSink,
                 f: static (a, v1, v2, v3, v4, v5, v6, v7) => $"{a}:{Join(v1, v2, v3, v4, v5, v6, v7)}"),
-            expected: s.SnapshotLatest(cell: LiftCells(7), f: static (a, v) => $"{a}:{v}"));
+            expectedStream: streamSink.SnapshotLatest(cell: LiftCells(7), f: static (a, v) => $"{a}:{v}"));
 
         Check(
             name: "SnapshotLatest of seven behaviors",
-            actual: s.SnapshotLatest(
-                behavior1: b1,
-                behavior2: b2,
-                behavior3: b3,
-                behavior4: b4,
-                behavior5: b5,
-                behavior6: b6,
-                behavior7: b7,
+            actualStream: streamSink.SnapshotLatest(
+                behavior1: firstBehavior,
+                behavior2: secondBehavior,
+                behavior3: thirdBehavior,
+                behavior4: fourthBehavior,
+                behavior5: fifthBehavior,
+                behavior6: sixthBehavior,
+                behavior7: seventhBehavior,
                 f: static (a, v1, v2, v3, v4, v5, v6, v7) => $"{a}:{Join(v1, v2, v3, v4, v5, v6, v7)}"),
-            expected: s.SnapshotLatest(behavior: LiftBehaviors(7), f: static (a, v) => $"{a}:{v}"));
+            expectedStream: streamSink.SnapshotLatest(behavior: LiftBehaviors(7), f: static (a, v) => $"{a}:{v}"));
 
         Check(
             name: "SnapshotLatest of eight cells",
-            actual: s.SnapshotLatest(
-                cell1: c1,
-                cell2: c2,
-                cell3: c3,
-                cell4: c4,
-                cell5: c5,
-                cell6: c6,
-                cell7: c7,
-                cell8: c8,
+            actualStream: streamSink.SnapshotLatest(
+                cell1: firstCellSink,
+                cell2: secondCellSink,
+                cell3: thirdCellSink,
+                cell4: fourthCellSink,
+                cell5: fifthCellSink,
+                cell6: sixthCellSink,
+                cell7: seventhCellSink,
+                cell8: eighthCellSink,
                 f: static (a, v1, v2, v3, v4, v5, v6, v7, v8) => $"{a}:{Join(v1, v2, v3, v4, v5, v6, v7, v8)}"),
-            expected: s.SnapshotLatest(cell: LiftCells(8), f: static (a, v) => $"{a}:{v}"));
+            expectedStream: streamSink.SnapshotLatest(cell: LiftCells(8), f: static (a, v) => $"{a}:{v}"));
 
         Check(
             name: "SnapshotLatest of eight behaviors",
-            actual: s.SnapshotLatest(
-                behavior1: b1,
-                behavior2: b2,
-                behavior3: b3,
-                behavior4: b4,
-                behavior5: b5,
-                behavior6: b6,
-                behavior7: b7,
-                behavior8: b8,
+            actualStream: streamSink.SnapshotLatest(
+                behavior1: firstBehavior,
+                behavior2: secondBehavior,
+                behavior3: thirdBehavior,
+                behavior4: fourthBehavior,
+                behavior5: fifthBehavior,
+                behavior6: sixthBehavior,
+                behavior7: seventhBehavior,
+                behavior8: eighthBehavior,
                 f: static (a, v1, v2, v3, v4, v5, v6, v7, v8) => $"{a}:{Join(v1, v2, v3, v4, v5, v6, v7, v8)}"),
-            expected: s.SnapshotLatest(behavior: LiftBehaviors(8), f: static (a, v) => $"{a}:{v}"));
+            expectedStream: streamSink.SnapshotLatest(behavior: LiftBehaviors(8), f: static (a, v) => $"{a}:{v}"));
 
         IReadOnlyList<Action<int>> sends =
         [
-            s.Send, c1.Send, c2.Send, c3.Send, c4.Send, c5.Send, c6.Send, c7.Send, c8.Send
+            streamSink.Send, firstCellSink.Send, secondCellSink.Send, thirdCellSink.Send, fourthCellSink.Send, fifthCellSink.Send, sixthCellSink.Send, seventhCellSink.Send, eighthCellSink.Send
         ];
 
         Random random = new(8765);
@@ -1836,8 +1837,8 @@ public sealed class StreamTests
         Behavior<string> LiftBehaviors(int count) =>
             behaviors.Take(count).Lift(f: static values => string.Join(separator: ",", values: values));
 
-        void Check(string name, Stream<string> actual, Stream<string> expected) =>
-            checks.Add((name, ListenTo(actual), ListenTo(expected)));
+        void Check(string name, Stream<string> actualStream, Stream<string> expectedStream) =>
+            checks.Add((name, ListenTo(actualStream), ListenTo(expectedStream)));
 
         List<string> ListenTo(Stream<string> stream)
         {
@@ -1850,14 +1851,14 @@ public sealed class StreamTests
     [Test]
     public async Task TestMergeFiveToEightTypesMatchesAMergeOfSlots()
     {
-        StreamSink<int> s1 = Stream.CreateSink<int>();
-        StreamSink<string> s2 = Stream.CreateSink<string>();
-        StreamSink<char> s3 = Stream.CreateSink<char>();
-        StreamSink<long> s4 = Stream.CreateSink<long>();
-        StreamSink<bool> s5 = Stream.CreateSink<bool>();
-        StreamSink<short> s6 = Stream.CreateSink<short>();
-        StreamSink<byte> s7 = Stream.CreateSink<byte>();
-        StreamSink<uint> s8 = Stream.CreateSink<uint>();
+        StreamSink<int> firstStreamSink = Stream.CreateSink<int>();
+        StreamSink<string> secondStreamSink = Stream.CreateSink<string>();
+        StreamSink<char> thirdStreamSink = Stream.CreateSink<char>();
+        StreamSink<long> fourthStreamSink = Stream.CreateSink<long>();
+        StreamSink<bool> fifthStreamSink = Stream.CreateSink<bool>();
+        StreamSink<short> sixthStreamSink = Stream.CreateSink<short>();
+        StreamSink<byte> seventhStreamSink = Stream.CreateSink<byte>();
+        StreamSink<uint> eighthStreamSink = Stream.CreateSink<uint>();
         List<IListener> listeners = [];
 
         // The reference gives each stream a list of slots with a value only in its own slot. The Merge
@@ -1865,14 +1866,14 @@ public sealed class StreamTests
         // form for each count, thus the reference does not use the overloads that this test examines.
         IReadOnlyList<Stream<string>> texts =
         [
-            s1.Map(static v => $"{v}"),
-            s2.Map(static v => $"{v}"),
-            s3.Map(static v => $"{v}"),
-            s4.Map(static v => $"{v}"),
-            s5.Map(static v => $"{v}"),
-            s6.Map(static v => $"{v}"),
-            s7.Map(static v => $"{v}"),
-            s8.Map(static v => $"{v}")
+            firstStreamSink.Map(static v => $"{v}"),
+            secondStreamSink.Map(static v => $"{v}"),
+            thirdStreamSink.Map(static v => $"{v}"),
+            fourthStreamSink.Map(static v => $"{v}"),
+            fifthStreamSink.Map(static v => $"{v}"),
+            sixthStreamSink.Map(static v => $"{v}"),
+            seventhStreamSink.Map(static v => $"{v}"),
+            eighthStreamSink.Map(static v => $"{v}")
         ];
 
         List<(string name, List<string> actual, List<string> expected)> checks =
@@ -1880,7 +1881,7 @@ public sealed class StreamTests
             (
                 "Merge of five streams",
                 ListenTo(
-                    s1.Merge(stream2: s2, s3: s3, s4: s4, s5: s5)
+                    firstStreamSink.Merge(stream2: secondStreamSink, s3: thirdStreamSink, s4: fourthStreamSink, s5: fifthStreamSink)
                         .Map(static t =>
                             Show(
                                 Slot(t.Item1),
@@ -1892,7 +1893,7 @@ public sealed class StreamTests
             (
                 "Merge of six streams",
                 ListenTo(
-                    s1.Merge(stream2: s2, s3: s3, s4: s4, s5: s5, s6: s6)
+                    firstStreamSink.Merge(stream2: secondStreamSink, s3: thirdStreamSink, s4: fourthStreamSink, s5: fifthStreamSink, s6: sixthStreamSink)
                         .Map(static t =>
                             Show(
                                 Slot(t.Item1),
@@ -1905,7 +1906,7 @@ public sealed class StreamTests
             (
                 "Merge of seven streams",
                 ListenTo(
-                    s1.Merge(stream2: s2, s3: s3, s4: s4, s5: s5, s6: s6, s7: s7)
+                    firstStreamSink.Merge(stream2: secondStreamSink, s3: thirdStreamSink, s4: fourthStreamSink, s5: fifthStreamSink, s6: sixthStreamSink, s7: seventhStreamSink)
                         .Map(static t =>
                             Show(
                                 Slot(t.Item1),
@@ -1919,7 +1920,7 @@ public sealed class StreamTests
             (
                 "Merge of eight streams",
                 ListenTo(
-                    s1.Merge(stream2: s2, s3: s3, s4: s4, s5: s5, s6: s6, s7: s7, s8: s8)
+                    firstStreamSink.Merge(stream2: secondStreamSink, s3: thirdStreamSink, s4: fourthStreamSink, s5: fifthStreamSink, s6: sixthStreamSink, s7: seventhStreamSink, s8: eighthStreamSink)
                         .Map(static t =>
                             Show(
                                 Slot(t.Item1),
@@ -1935,14 +1936,14 @@ public sealed class StreamTests
 
         IReadOnlyList<Action<int>> sends =
         [
-            s1.Send,
-            v => s2.Send($"s{v}"),
-            v => s3.Send((char)('a' + v % 26)),
-            v => s4.Send(v * 1000L),
-            v => s5.Send(v % 2 == 0),
-            v => s6.Send((short)v),
-            v => s7.Send((byte)(v % 256)),
-            v => s8.Send((uint)v)
+            firstStreamSink.Send,
+            v => secondStreamSink.Send($"s{v}"),
+            v => thirdStreamSink.Send((char)('a' + v % 26)),
+            v => fourthStreamSink.Send(v * 1000L),
+            v => fifthStreamSink.Send(v % 2 == 0),
+            v => sixthStreamSink.Send((short)v),
+            v => seventhStreamSink.Send((byte)(v % 256)),
+            v => eighthStreamSink.Send((uint)v)
         ];
 
         Random random = new(9876);
@@ -1986,7 +1987,7 @@ public sealed class StreamTests
 
         Stream<string> Reference(int count) =>
             texts.Take(count)
-                .Select((text, index) => text.Map(v => Slots(index: index, count: count, value: v)))
+                .Select((textStream, index) => textStream.Map(v => Slots(index: index, count: count, value: v)))
                 .Merge(f: static (l, r) => [.. l.Zip(second: r, resultSelector: static (x, y) => x == "-" ? y : x)])
                 .Map(static slots => Show(slots));
 
@@ -2010,97 +2011,97 @@ public sealed class StreamTests
     [Test]
     public async Task TestSnapshotLatestValues()
     {
-        CellSink<int> c1 = Cell.CreateSink(1);
-        CellSink<int> c2 = Cell.CreateSink(10);
+        CellSink<int> firstCellSink = Cell.CreateSink(1);
+        CellSink<int> secondCellSink = Cell.CreateSink(10);
         List<int> @out = [];
 
-        IListener l =
+        IListener listener =
             Transaction.Run(() =>
-                c1.Values().SnapshotLatest(cell: c2, f: static (a, b) => a + b).Listen(@out.Add));
+                firstCellSink.Values().SnapshotLatest(cell: secondCellSink, f: static (a, b) => a + b).Listen(@out.Add));
 
         Transaction.RunVoid(() =>
         {
-            c1.Send(2);
-            c2.Send(20);
+            firstCellSink.Send(2);
+            secondCellSink.Send(20);
         });
 
-        l.Dispose();
+        listener.Dispose();
         await Assert.That(@out).IsEquivalentTo(expected: [11, 22], ordering: CollectionOrdering.Matching);
     }
 
     [Test]
     public async Task TestSnapshotLatestBehavior()
     {
-        StreamSink<int> s = Stream.CreateSink<int>();
-        BehaviorSink<int> b = Behavior.CreateSink(0);
+        StreamSink<int> streamSink = Stream.CreateSink<int>();
+        BehaviorSink<int> behaviorSink = Behavior.CreateSink(0);
         List<int> @out = [];
-        IListener l = s.SnapshotLatest(behavior: b, f: static (a, v) => a + v).Listen(@out.Add);
+        IListener listener = streamSink.SnapshotLatest(behavior: behaviorSink, f: static (a, v) => a + v).Listen(@out.Add);
 
         Transaction.RunVoid(() =>
         {
-            s.Send(1);
-            b.Send(100);
+            streamSink.Send(1);
+            behaviorSink.Send(100);
         });
 
-        s.Send(2);
-        l.Dispose();
+        streamSink.Send(2);
+        listener.Dispose();
         await Assert.That(@out).IsEquivalentTo(expected: [101, 102], ordering: CollectionOrdering.Matching);
     }
 
     [Test]
     public async Task TestSnapshotLatestLift()
     {
-        CellSink<int> c1 = Cell.CreateSink(1);
-        CellSink<int> c2 = Cell.CreateSink(10);
-        CellSink<int> c3 = Cell.CreateSink(100);
+        CellSink<int> firstCellSink = Cell.CreateSink(1);
+        CellSink<int> secondCellSink = Cell.CreateSink(10);
+        CellSink<int> thirdCellSink = Cell.CreateSink(100);
         List<int> @out = [];
 
-        IListener l =
-            c1.Updates()
-                .SnapshotLatest(c2.Lift(cell2: c3, f: static (b, c) => b + c))
+        IListener listener =
+            firstCellSink.Updates()
+                .SnapshotLatest(secondCellSink.Lift(cell2: thirdCellSink, f: static (b, c) => b + c))
                 .Listen(@out.Add);
 
         Transaction.RunVoid(() =>
         {
-            c1.Send(2);
-            c2.Send(20);
-            c3.Send(200);
+            firstCellSink.Send(2);
+            secondCellSink.Send(20);
+            thirdCellSink.Send(200);
         });
 
         Transaction.RunVoid(() =>
         {
-            c3.Send(300);
-            c1.Send(3);
+            thirdCellSink.Send(300);
+            firstCellSink.Send(3);
         });
 
-        l.Dispose();
+        listener.Dispose();
         await Assert.That(@out).IsEquivalentTo(expected: [220, 320], ordering: CollectionOrdering.Matching);
     }
 
     [Test]
     public async Task TestListen()
     {
-        StreamSink<int> s = Stream.CreateSink<int>();
+        StreamSink<int> streamSink = Stream.CreateSink<int>();
 
         List<int> @out = [];
 
         ((Action)(() =>
         {
-            IListener l = s.Listen(@out.Add);
+            IListener listener = streamSink.Listen(@out.Add);
 
-            s.Send(1);
-            s.Send(2);
+            streamSink.Send(1);
+            streamSink.Send(2);
 
             // The listener must live until the block returns. In a Release build, the JIT reads a
             // local as dead after its last use. Thus, a collection during the sends can remove the
             // listener before the block ends. This read is that last use. The collection after
             // the block removes the listener, as the test asks.
-            GC.KeepAlive(l);
+            GC.KeepAlive(listener);
         }))();
 
         Collect();
-        s.Send(3);
-        s.Send(4);
+        streamSink.Send(3);
+        streamSink.Send(4);
 
         await Assert.That(@out.Count).IsEqualTo(2);
     }
@@ -2108,43 +2109,43 @@ public sealed class StreamTests
     [Test]
     public async Task TestListenWithMap()
     {
-        StreamSink<int> s = Stream.CreateSink<int>();
+        StreamSink<int> streamSink = Stream.CreateSink<int>();
 
         List<int> @out = [];
 
         ((Action)(() =>
         {
-            Stream<int> s2 = s.Map(static v => v + 1);
+            Stream<int> secondStream = streamSink.Map(static v => v + 1);
 
             ((Action)(() =>
             {
-                IListener l = s2.Listen(@out.Add);
+                IListener listener = secondStream.Listen(@out.Add);
 
-                s.Send(1);
-                s.Send(2);
+                streamSink.Send(1);
+                streamSink.Send(2);
 
                 // See TestListen.
-                GC.KeepAlive(l);
+                GC.KeepAlive(listener);
             }))();
 
             Collect();
 
             ((Action)(() =>
             {
-                IListener l = s2.Listen(@out.Add);
+                IListener listener = secondStream.Listen(@out.Add);
 
-                s.Send(3);
-                s.Send(4);
-                s.Send(5);
+                streamSink.Send(3);
+                streamSink.Send(4);
+                streamSink.Send(5);
 
                 // See TestListen.
-                GC.KeepAlive(l);
+                GC.KeepAlive(listener);
             }))();
         }))();
 
         Collect();
-        s.Send(6);
-        s.Send(7);
+        streamSink.Send(6);
+        streamSink.Send(7);
 
         await Assert.That(@out.Count).IsEqualTo(5);
     }
@@ -2152,24 +2153,24 @@ public sealed class StreamTests
     [Test]
     public async Task TestUnlisten()
     {
-        StreamSink<int> s = Stream.CreateSink<int>();
+        StreamSink<int> streamSink = Stream.CreateSink<int>();
 
         List<int> @out = [];
 
         ((Action)(() =>
         {
             // ReSharper disable once UnusedVariable
-            IListener l = s.Listen(@out.Add);
+            IListener listener = streamSink.Listen(@out.Add);
 
-            s.Send(1);
+            streamSink.Send(1);
 
-            l.Dispose();
+            listener.Dispose();
 
-            s.Send(2);
+            streamSink.Send(2);
         }))();
 
-        s.Send(3);
-        s.Send(4);
+        streamSink.Send(3);
+        streamSink.Send(4);
 
         await Assert.That(@out.Count).IsEqualTo(1);
     }
@@ -2177,24 +2178,24 @@ public sealed class StreamTests
     [Test]
     public async Task TestUnlistenWeak()
     {
-        StreamSink<int> s = Stream.CreateSink<int>();
+        StreamSink<int> streamSink = Stream.CreateSink<int>();
 
         List<int> @out = [];
 
         ((Action)(() =>
         {
             // ReSharper disable once UnusedVariable
-            IListener l = s.Listen(@out.Add);
+            IListener listener = streamSink.Listen(@out.Add);
 
-            s.Send(1);
+            streamSink.Send(1);
 
-            l.Dispose();
+            listener.Dispose();
 
-            s.Send(2);
+            streamSink.Send(2);
         }))();
 
-        s.Send(3);
-        s.Send(4);
+        streamSink.Send(3);
+        streamSink.Send(4);
 
         await Assert.That(@out.Count).IsEqualTo(1);
     }
@@ -2202,27 +2203,27 @@ public sealed class StreamTests
     [Test]
     public async Task TestMultipleUnlisten()
     {
-        StreamSink<int> s = Stream.CreateSink<int>();
+        StreamSink<int> streamSink = Stream.CreateSink<int>();
 
         List<int> @out = [];
 
         ((Action)(() =>
         {
             // ReSharper disable once UnusedVariable
-            IListener l = s.Listen(@out.Add);
+            IListener listener = streamSink.Listen(@out.Add);
 
-            s.Send(1);
+            streamSink.Send(1);
 
-            l.Dispose();
-            l.Dispose();
+            listener.Dispose();
+            listener.Dispose();
 
-            s.Send(2);
+            streamSink.Send(2);
 
-            l.Dispose();
+            listener.Dispose();
         }))();
 
-        s.Send(3);
-        s.Send(4);
+        streamSink.Send(3);
+        streamSink.Send(4);
 
         await Assert.That(@out.Count).IsEqualTo(1);
     }
@@ -2230,27 +2231,27 @@ public sealed class StreamTests
     [Test]
     public async Task TestMultipleUnlistenWeak()
     {
-        StreamSink<int> s = Stream.CreateSink<int>();
+        StreamSink<int> streamSink = Stream.CreateSink<int>();
 
         List<int> @out = [];
 
         ((Action)(() =>
         {
             // ReSharper disable once UnusedVariable
-            IListener l = s.Listen(@out.Add);
+            IListener listener = streamSink.Listen(@out.Add);
 
-            s.Send(1);
+            streamSink.Send(1);
 
-            l.Dispose();
-            l.Dispose();
+            listener.Dispose();
+            listener.Dispose();
 
-            s.Send(2);
+            streamSink.Send(2);
 
-            l.Dispose();
+            listener.Dispose();
         }))();
 
-        s.Send(3);
-        s.Send(4);
+        streamSink.Send(3);
+        streamSink.Send(4);
 
         await Assert.That(@out.Count).IsEqualTo(1);
     }
@@ -2258,58 +2259,58 @@ public sealed class StreamTests
     [Test]
     public async Task TestListenOnce()
     {
-        StreamSink<char> s = Stream.CreateSink<char>();
+        StreamSink<char> streamSink = Stream.CreateSink<char>();
         List<char> @out = [];
-        IListener l = s.ListenOnce(@out.Add);
-        s.Send('A');
-        s.Send('B');
-        s.Send('C');
-        l.Dispose();
+        IListener listener = streamSink.ListenOnce(@out.Add);
+        streamSink.Send('A');
+        streamSink.Send('B');
+        streamSink.Send('C');
+        listener.Dispose();
         await Assert.That(@out).IsEquivalentTo(expected: ['A'], ordering: CollectionOrdering.Matching);
     }
 
     [Test]
     public async Task TestListenOnceUnlistenBeforeTheFirstFiring()
     {
-        StreamSink<char> s = Stream.CreateSink<char>();
+        StreamSink<char> streamSink = Stream.CreateSink<char>();
         List<char> @out = [];
-        IListener l = s.ListenOnce(@out.Add);
-        l.Dispose();
-        s.Send('A');
+        IListener listener = streamSink.ListenOnce(@out.Add);
+        listener.Dispose();
+        streamSink.Send('A');
         await Assert.That(@out).IsEmpty();
     }
 
     [Test]
     public async Task TestListenOnceAsync()
     {
-        StreamSink<char> s = Stream.CreateSink<char>();
+        StreamSink<char> streamSink = Stream.CreateSink<char>();
 
         new Thread(() =>
         {
             Thread.Sleep(250);
-            s.Send('A');
-            s.Send('B');
-            s.Send('C');
+            streamSink.Send('A');
+            streamSink.Send('B');
+            streamSink.Send('C');
         }).Start();
 
-        char r = await s.ListenOnceAsync();
+        char r = await streamSink.ListenOnceAsync();
         await Assert.That(r).IsEqualTo('A');
     }
 
     [Test]
     public async Task TestListenOnceAsyncWithCleanup()
     {
-        StreamSink<char> s = Stream.CreateSink<char>();
+        StreamSink<char> streamSink = Stream.CreateSink<char>();
 
         new Thread(() =>
         {
             Thread.Sleep(250);
-            s.Send('A');
-            s.Send('B');
-            s.Send('C');
+            streamSink.Send('A');
+            streamSink.Send('B');
+            streamSink.Send('C');
         }).Start();
 
-        Task<char> t = s.ListenOnceAsync();
+        Task<char> t = streamSink.ListenOnceAsync();
         Collect();
         char r = await t;
         await Assert.That(r).IsEqualTo('A');
@@ -2318,11 +2319,11 @@ public sealed class StreamTests
     [Test]
     public async Task TestListenOnceAsyncSameThread()
     {
-        StreamSink<char> s = Stream.CreateSink<char>();
-        Task<char> t = s.ListenOnceAsync();
-        s.Send('A');
-        s.Send('B');
-        s.Send('C');
+        StreamSink<char> streamSink = Stream.CreateSink<char>();
+        Task<char> t = streamSink.ListenOnceAsync();
+        streamSink.Send('A');
+        streamSink.Send('B');
+        streamSink.Send('C');
         char r = await t;
         await Assert.That(r).IsEqualTo('A');
     }
@@ -2330,12 +2331,12 @@ public sealed class StreamTests
     [Test]
     public async Task TestListenOnceAsyncSameThreadWithCleanup()
     {
-        StreamSink<char> s = Stream.CreateSink<char>();
-        Task<char> t = s.ListenOnceAsync();
+        StreamSink<char> streamSink = Stream.CreateSink<char>();
+        Task<char> t = streamSink.ListenOnceAsync();
         Collect();
-        s.Send('A');
-        s.Send('B');
-        s.Send('C');
+        streamSink.Send('A');
+        streamSink.Send('B');
+        streamSink.Send('C');
         char r = await t;
         await Assert.That(r).IsEqualTo('A');
     }
@@ -2343,14 +2344,14 @@ public sealed class StreamTests
     [Test]
     public async Task TestListenOnceAsyncCancelledBeforeTheFirstFiring()
     {
-        StreamSink<char> s = Stream.CreateSink<char>();
+        StreamSink<char> streamSink = Stream.CreateSink<char>();
         using CancellationTokenSource cts = new();
-        Task<char> t = s.ListenOnceAsync(cts.Token);
+        Task<char> t = streamSink.ListenOnceAsync(cts.Token);
 
         // ReSharper disable once MethodHasAsyncOverload - CancelAsync arrived in .NET 8,
         // and this compiles for net472 as well.
         cts.Cancel();
-        s.Send('A');
+        streamSink.Send('A');
         await Assert.That(t.IsCanceled).IsTrue();
     }
 
@@ -2361,15 +2362,15 @@ public sealed class StreamTests
     [Test]
     public async Task ListenOnceAsync_WhenAListenerAfterItThrows_FailsTheTaskWithTheExceptionOfTheTransaction()
     {
-        StreamSink<int> s = Stream.CreateSink<int>();
+        StreamSink<int> streamSink = Stream.CreateSink<int>();
         InvalidOperationException fromListener = new("The test fails this transaction.");
-        Task<int> task = s.ListenOnceAsync();
+        Task<int> task = streamSink.ListenOnceAsync();
 
         // The two maps put this listener after the listener of the task.
-        using IListener thrower =
-            s.Map(static x => x).Map(static x => x).Listen(_ => throw fromListener);
+        using IListener throwerListener =
+            streamSink.Map(static x => x).Map(static x => x).Listen(_ => throw fromListener);
 
-        await Assert.That(() => s.Send(1)).ThrowsExactly<InvalidOperationException>();
+        await Assert.That(() => streamSink.Send(1)).ThrowsExactly<InvalidOperationException>();
 
         await Assert.That(task.IsFaulted).IsTrue();
         await Assert.That(task.Exception?.InnerException).IsSameReferenceAs(fromListener);
@@ -2381,16 +2382,16 @@ public sealed class StreamTests
     [Test]
     public async Task ListenOnceAsync_WhenTheFirstValueOfANewCellThrows_FailsTheTaskWithThatException()
     {
-        StreamSink<int> s = Stream.CreateSink<int>();
-        CellSink<int> c = Cell.CreateSink(0);
+        StreamSink<int> streamSink = Stream.CreateSink<int>();
+        CellSink<int> cellSink = Cell.CreateSink(0);
         InvalidOperationException fromCell = new("The first value of the cell throws.");
-        Task<int> task = s.ListenOnceAsync();
+        Task<int> task = streamSink.ListenOnceAsync();
 
         await Assert.That(() =>
                 Transaction.RunVoid(() =>
                 {
-                    s.Send(1);
-                    _ = c.Map<int, int>(_ => throw fromCell);
+                    streamSink.Send(1);
+                    _ = cellSink.Map<int, int>(_ => throw fromCell);
                 }))
             .ThrowsExactly<InvalidOperationException>();
 
@@ -2403,16 +2404,16 @@ public sealed class StreamTests
     [Test]
     public async Task ListenOnceAsync_CompletesItsTaskWhenTheTransactionCommitsAndNotBefore()
     {
-        StreamSink<int> s = Stream.CreateSink<int>();
-        Task<int> task = s.ListenOnceAsync();
+        StreamSink<int> streamSink = Stream.CreateSink<int>();
+        Task<int> task = streamSink.ListenOnceAsync();
         bool completedInTheTransaction = true;
 
-        using IListener after =
-            s.Map(static x => x)
+        using IListener afterListener =
+            streamSink.Map(static x => x)
                 .Map(static x => x)
                 .Listen(_ => completedInTheTransaction = task.IsCompleted);
 
-        s.Send(1);
+        streamSink.Send(1);
 
         await Assert.That(completedInTheTransaction).IsFalse();
         await Assert.That(await task).IsEqualTo(1);
@@ -2424,13 +2425,13 @@ public sealed class StreamTests
     [Test]
     public async Task ListenOnceAsync_WhenAnOperatorThrowsAfterTheStreamFired_FailsTheTaskWithThatException()
     {
-        StreamSink<int> s = Stream.CreateSink<int>();
+        StreamSink<int> streamSink = Stream.CreateSink<int>();
         InvalidOperationException fromOperator = new("An operator throws.");
-        Task<int> task = s.ListenOnceAsync();
+        Task<int> task = streamSink.ListenOnceAsync();
 
-        using IListener other = s.Map<int, int>(_ => throw fromOperator).Listen(static _ => { });
+        using IListener otherListener = streamSink.Map<int, int>(_ => throw fromOperator).Listen(static _ => { });
 
-        await Assert.That(() => s.Send(1)).ThrowsExactly<InvalidOperationException>();
+        await Assert.That(() => streamSink.Send(1)).ThrowsExactly<InvalidOperationException>();
 
         await Assert.That(task.IsFaulted).IsTrue();
         await Assert.That(task.Exception?.InnerException).IsSameReferenceAs(fromOperator);
@@ -2441,14 +2442,14 @@ public sealed class StreamTests
     [Test]
     public async Task ListenOnceAsync_WhenAListenerBeforeItThrows_FailsTheTaskWithThatException()
     {
-        StreamSink<int> s = Stream.CreateSink<int>();
+        StreamSink<int> streamSink = Stream.CreateSink<int>();
         InvalidOperationException fromListener = new("The test fails this transaction.");
 
-        using IListener first = s.Listen(_ => throw fromListener);
+        using IListener firstListener = streamSink.Listen(_ => throw fromListener);
 
-        Task<int> task = s.ListenOnceAsync();
+        Task<int> task = streamSink.ListenOnceAsync();
 
-        await Assert.That(() => s.Send(1)).ThrowsExactly<InvalidOperationException>();
+        await Assert.That(() => streamSink.Send(1)).ThrowsExactly<InvalidOperationException>();
 
         await Assert.That(task.IsFaulted).IsTrue();
         await Assert.That(task.Exception?.InnerException).IsSameReferenceAs(fromListener);
@@ -2459,21 +2460,21 @@ public sealed class StreamTests
     [Test]
     public async Task ListenOnceAsync_WhenItComesAfterTheFiringInATransactionThatFails_FailsTheTask()
     {
-        StreamSink<int> s = Stream.CreateSink<int>();
+        StreamSink<int> streamSink = Stream.CreateSink<int>();
         InvalidOperationException fromOperator = new("An operator throws.");
         Task<int>? task = null;
 
-        using IListener other =
-            s.Map(x =>
+        using IListener otherListener =
+            streamSink.Map(x =>
                 {
-                    task ??= s.ListenOnceAsync();
+                    task ??= streamSink.ListenOnceAsync();
 
                     return x;
                 })
                 .Map<int, int>(_ => throw fromOperator)
                 .Listen(static _ => { });
 
-        await Assert.That(() => s.Send(1)).ThrowsExactly<InvalidOperationException>();
+        await Assert.That(() => streamSink.Send(1)).ThrowsExactly<InvalidOperationException>();
 
         Task<int> started = task ?? throw new InvalidOperationException("The map did not run.");
 
@@ -2485,19 +2486,19 @@ public sealed class StreamTests
     [Test]
     public async Task ListenOnceAsync_WhenItComesAfterTheFiringInATransactionThatCommits_GivesThatValue()
     {
-        StreamSink<int> s = Stream.CreateSink<int>();
+        StreamSink<int> streamSink = Stream.CreateSink<int>();
         Task<int>? task = null;
 
-        using IListener other =
-            s.Map(x =>
+        using IListener otherListener =
+            streamSink.Map(x =>
                 {
-                    task ??= s.ListenOnceAsync();
+                    task ??= streamSink.ListenOnceAsync();
 
                     return x;
                 })
                 .Listen(static _ => { });
 
-        s.Send(1);
+        streamSink.Send(1);
 
         Task<int> started = task ?? throw new InvalidOperationException("The map did not run.");
 
@@ -2510,20 +2511,20 @@ public sealed class StreamTests
     [Test]
     public async Task ListenOnceAsync_WhenTheTransactionFailsBeforeTheStreamFires_WaitsForTheNextFiring()
     {
-        StreamSink<int> source = Stream.CreateSink<int>();
+        StreamSink<int> sourceStreamSink = Stream.CreateSink<int>();
         bool operatorThrows = false;
 
         // ReSharper disable once AccessToModifiedClosure - The map must read the flag at each firing, and the test
         // changes it between two sends.
-        Stream<int> s =
-            source.Map(x => operatorThrows ? throw new InvalidOperationException("An operator throws.") : x);
+        Stream<int> stream =
+            sourceStreamSink.Map(x => operatorThrows ? throw new InvalidOperationException("An operator throws.") : x);
 
-        Task<int> task = s.ListenOnceAsync();
+        Task<int> task = stream.ListenOnceAsync();
 
         await Assert.That(() =>
                 Transaction.RunVoid(() =>
                 {
-                    source.Send(1);
+                    sourceStreamSink.Send(1);
 
                     throw new InvalidOperationException("The body of the transaction throws.");
                 }))
@@ -2533,12 +2534,12 @@ public sealed class StreamTests
 
         operatorThrows = true;
 
-        await Assert.That(() => source.Send(2)).ThrowsExactly<InvalidOperationException>();
+        await Assert.That(() => sourceStreamSink.Send(2)).ThrowsExactly<InvalidOperationException>();
 
         await Assert.That(task.IsCompleted).IsFalse().Because("the operator above the stream threw");
 
         operatorThrows = false;
-        source.Send(3);
+        sourceStreamSink.Send(3);
 
         await Assert.That(await task).IsEqualTo(3);
     }
@@ -2548,14 +2549,14 @@ public sealed class StreamTests
     [Test]
     public async Task ListenOnceAsync_WhenTheFiringIsInAPostedActionWhoseTransactionFails_FailsTheTask()
     {
-        StreamSink<int> s = Stream.CreateSink<int>();
+        StreamSink<int> streamSink = Stream.CreateSink<int>();
         InvalidOperationException fromListener = new("The test fails this transaction.");
-        Task<int> task = s.ListenOnceAsync();
+        Task<int> task = streamSink.ListenOnceAsync();
 
-        using IListener thrower =
-            s.Map(static x => x).Map(static x => x).Listen(_ => throw fromListener);
+        using IListener throwerListener =
+            streamSink.Map(static x => x).Map(static x => x).Listen(_ => throw fromListener);
 
-        await Assert.That(() => Transaction.RunVoid(() => Transaction.Post(() => s.Send(1))))
+        await Assert.That(() => Transaction.RunVoid(() => Transaction.Post(() => streamSink.Send(1))))
             .ThrowsExactly<InvalidOperationException>();
 
         await Assert.That(task.IsFaulted).IsTrue();
@@ -2568,13 +2569,13 @@ public sealed class StreamTests
     [Test]
     public async Task ListenOnceAsync_WhenAPostedActionThrowsAfterTheCommit_GivesTheValue()
     {
-        StreamSink<int> s = Stream.CreateSink<int>();
-        Task<int> task = s.ListenOnceAsync();
+        StreamSink<int> streamSink = Stream.CreateSink<int>();
+        Task<int> task = streamSink.ListenOnceAsync();
 
         await Assert.That(() =>
                 Transaction.RunVoid(() =>
                 {
-                    s.Send(1);
+                    streamSink.Send(1);
                     Transaction.Post(static () => throw new InvalidOperationException("The posted action throws."));
                 }))
             .ThrowsExactly<InvalidOperationException>();
@@ -2587,15 +2588,15 @@ public sealed class StreamTests
     [Test]
     public async Task ListenOnceAsync_CanceledInTheTransactionOfTheFiring_IsCanceled()
     {
-        StreamSink<int> s = Stream.CreateSink<int>();
+        StreamSink<int> streamSink = Stream.CreateSink<int>();
         using CancellationTokenSource cts = new();
-        Task<int> task = s.ListenOnceAsync(cts.Token);
+        Task<int> task = streamSink.ListenOnceAsync(cts.Token);
 
         // ReSharper disable once AccessToDisposedClosure - The listener runs in the send below, before the disposal.
         // ReSharper disable once MethodHasAsyncOverload - CancelAsync arrived in .NET 8, and this compiles for net472.
-        using IListener after = s.Map(static x => x).Map(static x => x).Listen(_ => cts.Cancel());
+        using IListener afterListener = streamSink.Map(static x => x).Map(static x => x).Listen(_ => cts.Cancel());
 
-        s.Send(1);
+        streamSink.Send(1);
 
         await Assert.That(task.IsCanceled).IsTrue();
     }
@@ -2605,49 +2606,49 @@ public sealed class StreamTests
     [Test]
     public async Task TestListenAsync()
     {
-        CellSink<int> a = Cell.CreateSink(1);
-        Cell<int> a1 = a.Map(static x => x + 1);
-        Cell<int> a2 = a.Map(static x => x * 2);
+        CellSink<int> cellSink = Cell.CreateSink(1);
+        Cell<int> firstCell = cellSink.Map(static x => x + 1);
+        Cell<int> secondCell = cellSink.Map(static x => x * 2);
         List<int> results = [];
         List<Task> decrements = [];
 
-        (Cell<int> called, IListener l) =
+        (Cell<int> calledCell, IListener listener) =
             Transaction.Run(() =>
             {
-                Cell<int> result = a1.Lift(cell2: a2, f: static (x, y) => x + y);
-                Stream<Unit> incrementStream = result.Values().MapTo(Unit.Value);
-                StreamSink<Unit> decrementStream = Stream.CreateSink<Unit>();
+                Cell<int> resultCell = firstCell.Lift(cell2: secondCell, f: static (x, y) => x + y);
+                Stream<Unit> incrementStream = resultCell.Values().MapTo(Unit.Value);
+                StreamSink<Unit> decrementStreamSink = Stream.CreateSink<Unit>();
 
-                Cell<int> calledLocal =
+                Cell<int> calledLocalCell =
                     Cell.Loop<int>()
                         .WithoutCaptures(calledLoop =>
                             incrementStream.MapTo(1)
-                                .Merge(stream2: decrementStream.MapTo(-1), f: static (x, y) => x + y)
+                                .Merge(stream2: decrementStreamSink.MapTo(-1), f: static (x, y) => x + y)
                                 .Snapshot(cell: calledLoop, f: static (u, c) => c + u)
                                 .Hold(0));
 
-                IListener lLocal =
-                    result.Listen(v =>
+                IListener lLocalListener =
+                    resultCell.Listen(v =>
                     {
                         results.Add(v);
-                        decrements.Add(Task.Run(() => decrementStream.Send(Unit.Value)));
+                        decrements.Add(Task.Run(() => decrementStreamSink.Send(Unit.Value)));
                     });
 
-                return (calledLocal, lLocal);
+                return (calledLocalCell, lLocalListener);
             });
 
         await Task.WhenAll(decrements);
 
         List<int> calledResults = [];
-        IListener l2 = called.Listen(calledResults.Add);
+        IListener secondListener = calledCell.Listen(calledResults.Add);
 
-        a.Send(2);
+        cellSink.Send(2);
         await Task.WhenAll(decrements);
-        a.Send(3);
+        cellSink.Send(3);
         await Task.WhenAll(decrements);
 
-        l2.Dispose();
-        l.Dispose();
+        secondListener.Dispose();
+        listener.Dispose();
 
         await Assert.That(results).IsEquivalentTo(expected: [4, 7, 10], ordering: CollectionOrdering.Matching);
 
@@ -2660,21 +2661,21 @@ public sealed class StreamTests
     {
         StreamSink<int> streamSink = Stream.CreateSink<int>();
 
-        Stream<int> s =
+        Stream<int> stream =
             Stream.Loop<int>()
                 .WithoutCaptures(sl =>
                 {
-                    Cell<int> c = sl.Map(static v => v + 2).Hold(0);
-                    return streamSink.Snapshot(cell: c, f: static (x, y) => x + y);
+                    Cell<int> cell = sl.Map(static v => v + 2).Hold(0);
+                    return streamSink.Snapshot(cell: cell, f: static (x, y) => x + y);
                 });
 
         List<int> @out = [];
-        IListener l = s.Listen(@out.Add);
+        IListener listener = stream.Listen(@out.Add);
         streamSink.Send(3);
         streamSink.Send(4);
         streamSink.Send(7);
         streamSink.Send(8);
-        l.Dispose();
+        listener.Dispose();
 
         await Assert.That(@out).IsEquivalentTo(expected: [3, 9, 18, 28], ordering: CollectionOrdering.Matching);
     }
@@ -2690,9 +2691,9 @@ public sealed class StreamTests
                     Operational.Defer(streamSink.OrElse(streamLoop).Filter(static v => v < 5).Map(static v => v + 1)));
 
         List<int> @out = [];
-        IListener l = stream.Listen(@out.Add);
+        IListener listener = stream.Listen(@out.Add);
         streamSink.Send(2);
-        l.Dispose();
+        listener.Dispose();
 
         await Assert.That(@out).IsEquivalentTo(expected: [3, 4, 5], ordering: CollectionOrdering.Matching);
     }
@@ -2707,8 +2708,8 @@ public sealed class StreamTests
     {
         foreach (int depth in new[] { 999, 1000, 1001, 2000, 5000 })
         {
-            StreamSink<int> s = Stream.CreateSink<int>();
-            Stream<int> stream = s;
+            StreamSink<int> streamSink = Stream.CreateSink<int>();
+            Stream<int> stream = streamSink;
 
             for (int i = 0; i < depth; i++)
             {
@@ -2716,19 +2717,19 @@ public sealed class StreamTests
             }
 
             List<int> @out = [];
-            IListener l = stream.Listen(@out.Add);
-            s.Send(0);
-            l.Dispose();
+            IListener listener = stream.Listen(@out.Add);
+            streamSink.Send(0);
+            listener.Dispose();
 
             await Assert.That(@out)
                 .IsEquivalentTo(expected: [depth], ordering: CollectionOrdering.Matching)
                 .Because($"chain of depth {depth}");
         }
 
-        StreamSink<int> shallowSink = Stream.CreateSink<int>();
+        StreamSink<int> shallowStreamSink = Stream.CreateSink<int>();
         List<int> shallowOut = [];
-        IListener shallowListener = shallowSink.Map(static v => v + 1).Listen(shallowOut.Add);
-        shallowSink.Send(1);
+        IListener shallowListener = shallowStreamSink.Map(static v => v + 1).Listen(shallowOut.Add);
+        shallowStreamSink.Send(1);
         shallowListener.Dispose();
 
         await Assert.That(shallowOut).IsEquivalentTo(expected: [2], ordering: CollectionOrdering.Matching);

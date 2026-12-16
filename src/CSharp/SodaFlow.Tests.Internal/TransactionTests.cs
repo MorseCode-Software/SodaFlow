@@ -85,9 +85,9 @@ public sealed class TransactionTests
     {
         const int last = TransactionInternal.DeferredChainLimit - 1;
 
-        Cell<int> count = CountThroughADeferTo(last);
+        Cell<int> countCell = CountThroughADeferTo(last);
 
-        await Assert.That(count.Sample()).IsEqualTo(last);
+        await Assert.That(countCell.Sample()).IsEqualTo(last);
     }
 
     // The same chain with one more step makes one more round than the limit.
@@ -127,18 +127,18 @@ public sealed class TransactionTests
     public async Task AChainOfPostsInEachStepOfAChainOfDefersIsNotTheProduct()
     {
         int depth = (int)Math.Sqrt(TransactionInternal.DeferredChainLimit) + 1;
-        StreamSink<int> start = Stream.CreateSink<int>();
+        StreamSink<int> startStreamSink = Stream.CreateSink<int>();
         int ran = 0;
 
         // Each value above zero comes back one less, in a transaction of its own.
-        Stream<int> all =
+        Stream<int> allStream =
             Stream.Loop<int>()
                 .WithoutCaptures(back =>
-                    Operational.Defer(start.OrElse(back).Filter(static v => v > 0).Map(static v => v - 1)));
+                    Operational.Defer(startStreamSink.OrElse(back).Filter(static v => v > 0).Map(static v => v - 1)));
 
-        using IListener l = all.Listen(_ => PostAChain(actions: depth, onRun: () => ran++));
+        using IListener listener = allStream.Listen(_ => PostAChain(actions: depth, onRun: () => ran++));
 
-        start.Send(depth);
+        startStreamSink.Send(depth);
 
         await Assert.That(depth * (depth + 1)).IsGreaterThan(TransactionInternal.DeferredChainLimit);
         await Assert.That(ran).IsEqualTo(depth * depth);
@@ -150,12 +150,12 @@ public sealed class TransactionTests
     public async Task ASplitOfMoreItemsThanTheLimitIsOneRound()
     {
         const int count = TransactionInternal.DeferredChainLimit + 1;
-        StreamSink<int[]> sink = Stream.CreateSink<int[]>();
+        StreamSink<int[]> streamSink = Stream.CreateSink<int[]>();
         int seen = 0;
 
-        using IListener l = Operational.Split<int, int[]>(sink).Listen(_ => seen++);
+        using IListener listener = Operational.Split<int, int[]>(streamSink).Listen(_ => seen++);
 
-        sink.Send(new int[count]);
+        streamSink.Send(new int[count]);
 
         await Assert.That(seen).IsEqualTo(count);
     }
@@ -166,19 +166,19 @@ public sealed class TransactionTests
     public async Task TheLimitIsForTheDeferredWorkOfOneTransaction()
     {
         const int steps = TransactionInternal.DeferredChainLimit * 3 / 5;
-        StreamSink<int> start = Stream.CreateSink<int>();
+        StreamSink<int> startStreamSink = Stream.CreateSink<int>();
         int seen = 0;
 
         // Each value above zero comes back one less, in a transaction of its own.
-        Stream<int> all =
+        Stream<int> allStream =
             Stream.Loop<int>()
                 .WithoutCaptures(back =>
-                    Operational.Defer(start.OrElse(back).Filter(static v => v > 0).Map(static v => v - 1)));
+                    Operational.Defer(startStreamSink.OrElse(back).Filter(static v => v > 0).Map(static v => v - 1)));
 
-        using IListener l = all.Listen(_ => seen++);
+        using IListener listener = allStream.Listen(_ => seen++);
 
-        start.Send(steps);
-        start.Send(steps);
+        startStreamSink.Send(steps);
+        startStreamSink.Send(steps);
 
         await Assert.That(seen).IsEqualTo(2 * steps);
     }
@@ -188,20 +188,20 @@ public sealed class TransactionTests
     [Test]
     public async Task TheValueOfTheLastRoundBeforeTheLimitStays()
     {
-        StreamSink<int> start = Stream.CreateSink<int>();
+        StreamSink<int> startStreamSink = Stream.CreateSink<int>();
 
-        (_, Cell<int> steps) =
+        (_, Cell<int> stepsCell) =
             Stream.Loop<int>()
                 .WithCaptures(back =>
                 {
-                    Stream<int> all = start.OrElse(back);
+                    Stream<int> allStream = startStreamSink.OrElse(back);
 
-                    return (Stream: Operational.Defer(all.Map(static v => v + 1)), Captures: all.Hold(0));
+                    return (Stream: Operational.Defer(allStream.Map(static v => v + 1)), Captures: allStream.Hold(0));
                 });
 
-        await Assert.That(() => start.Send(0)).ThrowsExactly<DeferredChainLimitException>();
+        await Assert.That(() => startStreamSink.Send(0)).ThrowsExactly<DeferredChainLimitException>();
 
-        await Assert.That(steps.Sample()).IsEqualTo(TransactionInternal.DeferredChainLimit);
+        await Assert.That(stepsCell.Sample()).IsEqualTo(TransactionInternal.DeferredChainLimit);
     }
 
     // The exception has the three constructors that an exception of the platform has.

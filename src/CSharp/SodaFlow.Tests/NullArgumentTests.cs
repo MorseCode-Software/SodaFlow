@@ -26,10 +26,10 @@ public sealed class NullArgumentTests
     [Test]
     public async Task MapWithANullFunctionThrowsAtTheCall()
     {
-        CellSink<int> cell = Cell.CreateSink(1);
+        CellSink<int> cellSink = Cell.CreateSink(1);
 
         // ReSharper disable once NullableWarningSuppressionIsUsed - Testing for exception on null.
-        ArgumentNullException? e = await Assert.That(() => cell.Map<int, int>(null!)).ThrowsExactly<ArgumentNullException>();
+        ArgumentNullException? e = await Assert.That(() => cellSink.Map<int, int>(null!)).ThrowsExactly<ArgumentNullException>();
 
         await Assert.That(e?.ParamName).IsEqualTo("f");
     }

@@ -19,17 +19,17 @@ public sealed class LazySampleTests
     [Test]
     public async Task SampleLazyOfABehaviorGivesTheValueAtTheEndOfTheTransaction()
     {
-        BehaviorSink<int> behavior = Behavior.CreateSink(1);
-        CellSink<int> cell = Cell.CreateSink(1);
+        BehaviorSink<int> behaviorSink = Behavior.CreateSink(1);
+        CellSink<int> cellSink = Cell.CreateSink(1);
 
         (LazySample<int> FromBehavior, LazySample<int> FromCell) samples =
             Transaction.Run(() =>
             {
                 (LazySample<int> FromBehavior, LazySample<int> FromCell) taken =
-                    (FromBehavior: behavior.SampleLazy(), FromCell: cell.SampleLazy());
+                    (FromBehavior: behaviorSink.SampleLazy(), FromCell: cellSink.SampleLazy());
 
-                behavior.Send(2);
-                cell.Send(2);
+                behaviorSink.Send(2);
+                cellSink.Send(2);
                 return taken;
             });
 
@@ -44,9 +44,9 @@ public sealed class LazySampleTests
     [Test]
     public async Task MapTransformsTheValue()
     {
-        CellSink<int> cell = Cell.CreateSink(2);
+        CellSink<int> cellSink = Cell.CreateSink(2);
 
-        await Assert.That(Read(cell.SampleLazy().Map(static v => v * 10))).IsEqualTo(20);
+        await Assert.That(Read(cellSink.SampleLazy().Map(static v => v * 10))).IsEqualTo(20);
     }
 
     [Test]

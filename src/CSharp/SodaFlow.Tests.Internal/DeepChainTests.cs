@@ -32,24 +32,24 @@ public sealed class DeepChainTests
     [Test]
     public async Task AFiringUnlinksALongChainOfMappedStreams()
     {
-        (StreamSink<long> sink, DemandStreamNode<long> last) =
+        (StreamSink<long> firstStreamSink, DemandStreamNode<long> last) =
             RunOnASmallStack(static () =>
             {
-                StreamSink<long> s = Stream.CreateSink<long>();
-                Stream<long> chain = s;
+                StreamSink<long> secondStreamSink = Stream.CreateSink<long>();
+                Stream<long> chainStream = secondStreamSink;
 
                 for (int i = 0; i < Length; i++)
                 {
-                    chain = chain.Map(static v => v + 1);
+                    chainStream = chainStream.Map(static v => v + 1);
                 }
 
-                s.Send(1);
+                secondStreamSink.Send(1);
 
-                return (s, (DemandStreamNode<long>)chain.Node);
+                return (secondStreamSink, (DemandStreamNode<long>)chainStream.Node);
             });
 
         await Assert.That(last.IsUnlinked).IsTrue();
-        await Assert.That(sink.Node.GetListenersCopy().Count).IsEqualTo(0);
+        await Assert.That(firstStreamSink.Node.GetListenersCopy().Count).IsEqualTo(0);
     }
 
     // A listener on a chain that unlinked links each node of it again.
@@ -59,21 +59,21 @@ public sealed class DeepChainTests
         List<long> received =
             RunOnASmallStack(static () =>
             {
-                StreamSink<long> s = Stream.CreateSink<long>();
-                Stream<long> chain = s;
+                StreamSink<long> streamSink = Stream.CreateSink<long>();
+                Stream<long> chainStream = streamSink;
 
                 for (int i = 0; i < Length; i++)
                 {
-                    chain = chain.Map(static v => v + 1);
+                    chainStream = chainStream.Map(static v => v + 1);
                 }
 
-                s.Send(1);
+                streamSink.Send(1);
 
                 List<long> values = [];
 
-                using (chain.Listen(values.Add))
+                using (chainStream.Listen(values.Add))
                 {
-                    s.Send(2);
+                    streamSink.Send(2);
                 }
 
                 return values;
@@ -89,17 +89,17 @@ public sealed class DeepChainTests
         long sampled =
             RunOnASmallStack(static () =>
             {
-                CellSink<long> s = Cell.CreateSink(0L);
-                Cell<long> chain = s;
+                CellSink<long> cellSink = Cell.CreateSink(0L);
+                Cell<long> chainCell = cellSink;
 
                 for (int i = 0; i < Length; i++)
                 {
-                    chain = chain.Map(static v => v + 1);
+                    chainCell = chainCell.Map(static v => v + 1);
                 }
 
-                s.Send(1);
+                cellSink.Send(1);
 
-                return chain.Sample();
+                return chainCell.Sample();
             });
 
         await Assert.That(sampled).IsEqualTo(1L + Length);
@@ -112,22 +112,22 @@ public sealed class DeepChainTests
         List<long> received =
             RunOnASmallStack(static () =>
             {
-                CellSink<long> s = Cell.CreateSink(0L);
-                CellSink<long> step = Cell.CreateSink(1L);
-                Cell<long> chain = s;
+                CellSink<long> cellSink = Cell.CreateSink(0L);
+                CellSink<long> stepCellSink = Cell.CreateSink(1L);
+                Cell<long> chainCell = cellSink;
 
                 for (int i = 0; i < Length; i++)
                 {
-                    chain = chain.Lift(cell2: step, f: static (t, a) => t + a);
+                    chainCell = chainCell.Lift(cell2: stepCellSink, f: static (t, a) => t + a);
                 }
 
-                s.Send(1);
+                cellSink.Send(1);
 
                 List<long> values = [];
 
-                using (chain.Updates().Listen(values.Add))
+                using (chainCell.Updates().Listen(values.Add))
                 {
-                    s.Send(2);
+                    cellSink.Send(2);
                 }
 
                 return values;
@@ -144,12 +144,12 @@ public sealed class DeepChainTests
         long sampled =
             RunOnASmallStack(static () =>
             {
-                CellSink<long> s = Cell.CreateSink(0L);
-                Cell<long> chain = MappedChain(s);
+                CellSink<long> cellSink = Cell.CreateSink(0L);
+                Cell<long> chainCell = MappedChain(cellSink);
 
-                s.Send(1);
+                cellSink.Send(1);
 
-                return Cell.ConstantLazy(chain.SampleLazy()).Sample();
+                return Cell.ConstantLazy(chainCell.SampleLazy()).Sample();
             });
 
         await Assert.That(sampled).IsEqualTo(1L + Length);
@@ -163,19 +163,19 @@ public sealed class DeepChainTests
         long sampled =
             RunOnASmallStack(static () =>
             {
-                CellSink<long> s = Cell.CreateSink(0L);
-                Cell<long> chain = MappedChain(s);
+                CellSink<long> cellSink = Cell.CreateSink(0L);
+                Cell<long> chainCell = MappedChain(cellSink);
 
-                s.Send(1);
+                cellSink.Send(1);
 
-                Cell<long> held = Transaction.Run(() =>
+                Cell<long> heldCell = Transaction.Run(() =>
                 {
-                    s.Send(5);
+                    cellSink.Send(5);
 
-                    return Cell.ConstantLazy(chain.SampleLazy());
+                    return Cell.ConstantLazy(chainCell.SampleLazy());
                 });
 
-                return held.Sample();
+                return heldCell.Sample();
             });
 
         await Assert.That(sampled).IsEqualTo(5L + Length);
@@ -188,26 +188,26 @@ public sealed class DeepChainTests
         long sampled =
             RunOnASmallStack(static () =>
             {
-                CellSink<long> s = Cell.CreateSink(0L);
-                CellSink<long> step = Cell.CreateSink(1L);
-                Cell<long> chain = s;
+                CellSink<long> cellSink = Cell.CreateSink(0L);
+                CellSink<long> stepCellSink = Cell.CreateSink(1L);
+                Cell<long> chainCell = cellSink;
 
                 for (int i = 0; i < Length; i++)
                 {
-                    chain = chain.Lift(cell2: step, f: static (t, a) => t + a);
+                    chainCell = chainCell.Lift(cell2: stepCellSink, f: static (t, a) => t + a);
                 }
 
-                s.Send(1);
+                cellSink.Send(1);
 
-                Cell<long> held = Transaction.Run(() =>
+                Cell<long> heldCell = Transaction.Run(() =>
                 {
-                    s.Send(5);
-                    step.Send(2);
+                    cellSink.Send(5);
+                    stepCellSink.Send(2);
 
-                    return Cell.ConstantLazy(chain.SampleLazy());
+                    return Cell.ConstantLazy(chainCell.SampleLazy());
                 });
 
-                return held.Sample();
+                return heldCell.Sample();
             });
 
         await Assert.That(sampled).IsEqualTo(5L + 2L * Length);
@@ -233,15 +233,15 @@ public sealed class DeepChainTests
             RunOnASmallStack(static () =>
                 Transaction.Run(static () =>
                 {
-                    CellSink<long> step = Cell.CreateSink(1L);
-                    Cell<long> chain = Cell.CreateSink(1L);
+                    CellSink<long> stepCellSink = Cell.CreateSink(1L);
+                    Cell<long> chainCell = Cell.CreateSink(1L);
 
                     for (int i = 0; i < Length; i++)
                     {
-                        chain = chain.Lift(cell2: step, f: static (t, a) => t + a);
+                        chainCell = chainCell.Lift(cell2: stepCellSink, f: static (t, a) => t + a);
                     }
 
-                    return chain.Sample();
+                    return chainCell.Sample();
                 }));
 
         await Assert.That(sampled).IsEqualTo(1L + Length);
@@ -255,16 +255,16 @@ public sealed class DeepChainTests
         List<long> received =
             RunOnASmallStack(static () =>
             {
-                CellSink<long> s = Cell.CreateSink(0L);
-                Cell<long> chain = SwitchedChain(s);
+                CellSink<long> cellSink = Cell.CreateSink(0L);
+                Cell<long> chainCell = SwitchedChain(cellSink);
 
-                s.Send(1);
+                cellSink.Send(1);
 
                 List<long> values = [];
 
-                using (chain.Updates().Listen(values.Add))
+                using (chainCell.Updates().Listen(values.Add))
                 {
-                    s.Send(2);
+                    cellSink.Send(2);
                 }
 
                 return values;
@@ -280,12 +280,12 @@ public sealed class DeepChainTests
         long sampled =
             RunOnASmallStack(static () =>
             {
-                CellSink<long> s = Cell.CreateSink(0L);
-                Cell<long> chain = SwitchedChain(s);
+                CellSink<long> cellSink = Cell.CreateSink(0L);
+                Cell<long> chainCell = SwitchedChain(cellSink);
 
-                s.Send(1);
+                cellSink.Send(1);
 
-                return chain.Sample();
+                return chainCell.Sample();
             });
 
         await Assert.That(sampled).IsEqualTo(1L);
@@ -299,19 +299,19 @@ public sealed class DeepChainTests
         long sampled =
             RunOnASmallStack(static () =>
             {
-                CellSink<long> s = Cell.CreateSink(0L);
-                Cell<long> chain = SwitchedChain(s);
+                CellSink<long> cellSink = Cell.CreateSink(0L);
+                Cell<long> chainCell = SwitchedChain(cellSink);
 
-                s.Send(1);
+                cellSink.Send(1);
 
-                Cell<long> held = Transaction.Run(() =>
+                Cell<long> heldCell = Transaction.Run(() =>
                 {
-                    s.Send(5);
+                    cellSink.Send(5);
 
-                    return Cell.ConstantLazy(chain.SampleLazy());
+                    return Cell.ConstantLazy(chainCell.SampleLazy());
                 });
 
-                return held.Sample();
+                return heldCell.Sample();
             });
 
         await Assert.That(sampled).IsEqualTo(5L);
@@ -326,14 +326,14 @@ public sealed class DeepChainTests
         CellSink<int> sourceCellSink = Cell.CreateSink(0);
         StrongBox<bool> fails = new(false);
         List<Cell<int>> chain = [];
-        Cell<int> last = sourceCellSink;
+        Cell<int> lastCell = sourceCellSink;
 
         for (int i = 0; i < 6; i++)
         {
             bool throws = i == 3;
 
-            last = last.Map(v => throws && fails.Value ? throw new InvalidOperationException("map") : v + 1);
-            chain.Add(last);
+            lastCell = lastCell.Map(v => throws && fails.Value ? throw new InvalidOperationException("map") : v + 1);
+            chain.Add(lastCell);
         }
 
         sourceCellSink.Send(1);
@@ -345,7 +345,7 @@ public sealed class DeepChainTests
         fails.Value = true;
         sourceCellSink.Send(2);
 
-        await Assert.That(() => last.Updates().Listen(static _ => { })).ThrowsExactly<InvalidOperationException>();
+        await Assert.That(() => lastCell.Updates().Listen(static _ => { })).ThrowsExactly<InvalidOperationException>();
 
         bool[] unlinkedAfterTheThrow = [.. chain.Select(IsUnlinked)];
 
@@ -367,27 +367,27 @@ public sealed class DeepChainTests
     // A chain of maps that each add one, on the cell.
     private static Cell<long> MappedChain(Cell<long> cell)
     {
-        Cell<long> chain = cell;
+        Cell<long> chainCell = cell;
 
         for (int i = 0; i < Length; i++)
         {
-            chain = chain.Map(static v => v + 1);
+            chainCell = chainCell.Map(static v => v + 1);
         }
 
-        return chain;
+        return chainCell;
     }
 
     // A chain of switches, each of a constant that holds the cell before it.
     private static Cell<long> SwitchedChain(Cell<long> cell)
     {
-        Cell<long> chain = cell;
+        Cell<long> chainCell = cell;
 
         for (int i = 0; i < Length; i++)
         {
-            chain = Cell.Constant(chain).SwitchC();
+            chainCell = Cell.Constant(chainCell).SwitchC();
         }
 
-        return chain;
+        return chainCell;
     }
 
     // Runs the code on a new thread with a small stack, and gives its result or its throw.

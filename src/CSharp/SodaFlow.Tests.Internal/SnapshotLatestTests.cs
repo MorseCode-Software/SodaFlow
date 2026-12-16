@@ -18,35 +18,35 @@ public sealed class SnapshotLatestTests
     [Test]
     public async Task AnUpdateOfABehaviorAloneDoesNotReadTheOtherBehaviors()
     {
-        Stream<int> s = new();
-        Stream<int> updates = new();
-        Behavior<int> b1 = updates.HoldInternal(10);
-        CountingBehavior b2 = new(20);
+        Stream<int> stream = new();
+        Stream<int> updatesStream = new();
+        Behavior<int> firstBehavior = updatesStream.HoldInternal(10);
+        CountingBehavior secondBehavior = new(20);
         List<int> @out = [];
 
-        IListener l =
-            s.SnapshotLatestImpl(firstBehavior: b1, secondBehavior: b2, f: static (a, v1, v2) => a + v1 + v2).Listen(@out.Add);
+        IListener listener =
+            stream.SnapshotLatestImpl(firstBehavior: firstBehavior, secondBehavior: secondBehavior, f: static (a, v1, v2) => a + v1 + v2).Listen(@out.Add);
 
-        b2.Reads = 0;
+        secondBehavior.Reads = 0;
 
-        Send(s: updates, a: 11);
-        int readsAfterTheUpdate = b2.Reads;
-        Send(s: s, a: 1);
-        l.Dispose();
+        Send(stream: updatesStream, a: 11);
+        int readsAfterTheUpdate = secondBehavior.Reads;
+        Send(stream: stream, a: 1);
+        listener.Dispose();
 
         await Assert.That(readsAfterTheUpdate).IsEqualTo(0);
-        await Assert.That(b2.Reads).IsEqualTo(1);
+        await Assert.That(secondBehavior.Reads).IsEqualTo(1);
         await Assert.That(@out).IsEquivalentTo(expected: [32], ordering: CollectionOrdering.Matching);
     }
 
-    private static void Send(Stream<int> s, int a) =>
+    private static void Send(Stream<int> stream, int a) =>
         TransactionInternal.Apply(
             code: static (transaction, _, state) =>
             {
                 state.S.Send(transaction: transaction, a: state.A);
                 return UnitInternal.Value;
             },
-            state: (S: s, A: a));
+            state: (S: stream, A: a));
 
     private sealed class CountingBehavior(in int value) : Behavior<int>(value)
     {

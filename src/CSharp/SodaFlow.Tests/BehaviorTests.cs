@@ -15,9 +15,9 @@ public sealed class BehaviorTests
     [Test]
     public async Task AsBehaviorOnAPlainBehaviorIsThatBehavior()
     {
-        Behavior<int> b = Behavior.Constant(1);
+        Behavior<int> behavior = Behavior.Constant(1);
 
-        await Assert.That(b.AsBehavior()).IsSameReferenceAs(b);
+        await Assert.That(behavior.AsBehavior()).IsSameReferenceAs(behavior);
     }
 
     // The switch follows the behavior that the cell selects, and a send to a behavior that is not
@@ -25,51 +25,51 @@ public sealed class BehaviorTests
     [Test]
     public async Task SwitchBOnACellOfBehaviorsFollowsTheSelectedBehavior()
     {
-        BehaviorSink<int> first = Behavior.CreateSink(1);
-        BehaviorSink<int> second = Behavior.CreateSink(10);
-        CellSink<Behavior<int>> selected = Cell.CreateSink<Behavior<int>>(first);
-        Behavior<int> switched = Transaction.Run(selected.SwitchB);
+        BehaviorSink<int> firstBehaviorSink = Behavior.CreateSink(1);
+        BehaviorSink<int> secondBehaviorSink = Behavior.CreateSink(10);
+        CellSink<Behavior<int>> selectedCellSink = Cell.CreateSink<Behavior<int>>(firstBehaviorSink);
+        Behavior<int> switchedBehavior = Transaction.Run(selectedCellSink.SwitchB);
         List<int> seen = [Read()];
 
-        first.Send(2);
+        firstBehaviorSink.Send(2);
         seen.Add(Read());
-        selected.Send(second);
+        selectedCellSink.Send(secondBehaviorSink);
         seen.Add(Read());
-        first.Send(3);
+        firstBehaviorSink.Send(3);
         seen.Add(Read());
-        second.Send(11);
+        secondBehaviorSink.Send(11);
         seen.Add(Read());
 
         await Assert.That(seen).IsEquivalentTo(expected: [1, 2, 10, 10, 11], ordering: CollectionOrdering.Matching);
 
         return;
 
-        int Read() => Transaction.Run(switched.Sample);
+        int Read() => Transaction.Run(switchedBehavior.Sample);
     }
 
     [Test]
     public async Task TestHold()
     {
-        StreamSink<int> s = Stream.CreateSink<int>();
-        Cell<int> c = s.Hold(0);
+        StreamSink<int> streamSink = Stream.CreateSink<int>();
+        Cell<int> cell = streamSink.Hold(0);
         List<int> @out = [];
-        IListener l = c.Listen(@out.Add);
-        s.Send(2);
-        s.Send(9);
-        l.Dispose();
+        IListener listener = cell.Listen(@out.Add);
+        streamSink.Send(2);
+        streamSink.Send(9);
+        listener.Dispose();
         await Assert.That(@out).IsEquivalentTo(expected: [0, 2, 9], ordering: CollectionOrdering.Matching);
     }
 
     [Test]
     public async Task TestSendNull()
     {
-        CellSink<string?> c = Cell.CreateSink<string?>(string.Empty);
+        CellSink<string?> cellSink = Cell.CreateSink<string?>(string.Empty);
         List<string?> @out = [];
-        IListener l = c.Listen(@out.Add);
-        c.Send("0");
-        c.Send(null);
-        c.Send("1");
-        l.Dispose();
+        IListener listener = cellSink.Listen(@out.Add);
+        cellSink.Send("0");
+        cellSink.Send(null);
+        cellSink.Send("1");
+        listener.Dispose();
 
         await Assert.That(@out)
             .IsEquivalentTo(expected: [string.Empty, "0", null, "1"], ordering: CollectionOrdering.Matching);
@@ -78,30 +78,30 @@ public sealed class BehaviorTests
     [Test]
     public async Task TestHoldUpdates()
     {
-        StreamSink<int> s = Stream.CreateSink<int>();
-        Cell<int> c = s.Hold(0);
+        StreamSink<int> streamSink = Stream.CreateSink<int>();
+        Cell<int> cell = streamSink.Hold(0);
         List<int> @out = [];
-        IListener l = c.Updates().Listen(@out.Add);
-        s.Send(2);
-        s.Send(9);
-        l.Dispose();
+        IListener listener = cell.Updates().Listen(@out.Add);
+        streamSink.Send(2);
+        streamSink.Send(9);
+        listener.Dispose();
         await Assert.That(@out).IsEquivalentTo(expected: [2, 9], ordering: CollectionOrdering.Matching);
     }
 
     [Test]
     public async Task TestSnapshot()
     {
-        BehaviorSink<int> b = Behavior.CreateSink(0);
-        StreamSink<long> trigger = Stream.CreateSink<long>();
+        BehaviorSink<int> behaviorSink = Behavior.CreateSink(0);
+        StreamSink<long> triggerStreamSink = Stream.CreateSink<long>();
         List<string> @out = [];
-        IListener l = trigger.Snapshot(behavior: b, f: static (x, y) => x + " " + y).Listen(@out.Add);
-        trigger.Send(100L);
-        b.Send(2);
-        trigger.Send(200L);
-        b.Send(9);
-        b.Send(1);
-        trigger.Send(300L);
-        l.Dispose();
+        IListener listener = triggerStreamSink.Snapshot(behavior: behaviorSink, f: static (x, y) => x + " " + y).Listen(@out.Add);
+        triggerStreamSink.Send(100L);
+        behaviorSink.Send(2);
+        triggerStreamSink.Send(200L);
+        behaviorSink.Send(9);
+        behaviorSink.Send(1);
+        triggerStreamSink.Send(300L);
+        listener.Dispose();
 
         await Assert.That(@out)
             .IsEquivalentTo(expected: ["100 0", "200 2", "300 1"], ordering: CollectionOrdering.Matching);
@@ -110,96 +110,96 @@ public sealed class BehaviorTests
     [Test]
     public async Task TestListen()
     {
-        CellSink<int> c = Cell.CreateSink(9);
+        CellSink<int> cellSink = Cell.CreateSink(9);
         List<int> @out = [];
-        IListener l = c.Listen(@out.Add);
-        c.Send(2);
-        c.Send(7);
-        l.Dispose();
+        IListener listener = cellSink.Listen(@out.Add);
+        cellSink.Send(2);
+        cellSink.Send(7);
+        listener.Dispose();
         await Assert.That(@out).IsEquivalentTo(expected: [9, 2, 7], ordering: CollectionOrdering.Matching);
     }
 
     [Test]
     public async Task TestListenOnce()
     {
-        CellSink<int> c = Cell.CreateSink(9);
+        CellSink<int> cellSink = Cell.CreateSink(9);
         List<int> @out = [];
-        IListener l = Transaction.Run(() => c.Values().ListenOnce(@out.Add));
-        c.Send(2);
-        c.Send(7);
-        l.Dispose();
+        IListener listener = Transaction.Run(() => cellSink.Values().ListenOnce(@out.Add));
+        cellSink.Send(2);
+        cellSink.Send(7);
+        listener.Dispose();
         await Assert.That(@out).IsEquivalentTo(expected: [9], ordering: CollectionOrdering.Matching);
     }
 
     [Test]
     public async Task TestListenOnceUpdates()
     {
-        CellSink<int> c = Cell.CreateSink(9);
+        CellSink<int> cellSink = Cell.CreateSink(9);
         List<int> @out = [];
-        IListener l = Transaction.Run(() => c.Updates().ListenOnce(@out.Add));
-        c.Send(2);
-        c.Send(7);
-        l.Dispose();
+        IListener listener = Transaction.Run(() => cellSink.Updates().ListenOnce(@out.Add));
+        cellSink.Send(2);
+        cellSink.Send(7);
+        listener.Dispose();
         await Assert.That(@out).IsEquivalentTo(expected: [2], ordering: CollectionOrdering.Matching);
     }
 
     [Test]
     public async Task TestListenOnceAsync()
     {
-        CellSink<int> c = Cell.CreateSink(9);
-        int result = await Transaction.Run(() => c.Values().ListenOnceAsync());
-        c.Send(2);
-        c.Send(7);
+        CellSink<int> cellSink = Cell.CreateSink(9);
+        int result = await Transaction.Run(() => cellSink.Values().ListenOnceAsync());
+        cellSink.Send(2);
+        cellSink.Send(7);
         await Assert.That(result).IsEqualTo(9);
     }
 
     [Test]
     public async Task TestUpdates()
     {
-        CellSink<int> c = Cell.CreateSink(9);
+        CellSink<int> cellSink = Cell.CreateSink(9);
         List<int> @out = [];
-        IListener l = c.Updates().Listen(@out.Add);
-        c.Send(2);
-        c.Send(7);
-        l.Dispose();
+        IListener listener = cellSink.Updates().Listen(@out.Add);
+        cellSink.Send(2);
+        cellSink.Send(7);
+        listener.Dispose();
         await Assert.That(@out).IsEquivalentTo(expected: [2, 7], ordering: CollectionOrdering.Matching);
     }
 
     [Test]
     public async Task TestValues()
     {
-        CellSink<int> c = Cell.CreateSink(9);
+        CellSink<int> cellSink = Cell.CreateSink(9);
         List<int> @out = [];
-        IListener l = Transaction.Run(() => c.Values().Listen(@out.Add));
-        c.Send(2);
-        c.Send(7);
-        l.Dispose();
+        IListener listener = Transaction.Run(() => cellSink.Values().Listen(@out.Add));
+        cellSink.Send(2);
+        cellSink.Send(7);
+        listener.Dispose();
         await Assert.That(@out).IsEquivalentTo(expected: [9, 2, 7], ordering: CollectionOrdering.Matching);
     }
 
     [Test]
     public async Task TestValuesAttachedLate()
     {
-        CellSink<int> c = Cell.CreateSink(9);
+        CellSink<int> cellSink = Cell.CreateSink(9);
         List<int> @out = [];
 
-        IListener? l2 = null;
+        IListener? secondListener = null;
 
-        IListener l =
+        IListener listener =
             Transaction.Run(() =>
             {
-                c.Send(5);
+                cellSink.Send(5);
 
-                return c.Values()
+                return cellSink.Values()
                     // ReSharper disable once AccessToDisposedClosure - l stops before l2, thus this handler does not
                     // run after the disposal of l2.
-                    .Listen(_ => l2 ??= c.Values().Listen(@out.Add));
+                    .Listen(_ => secondListener ??= cellSink.Values().Listen(@out.Add));
             });
 
-        c.Send(2);
-        c.Send(7);
-        l.Dispose();
-        l2?.Dispose();
+        cellSink.Send(2);
+        cellSink.Send(7);
+        listener.Dispose();
+        secondListener?.Dispose();
         await Assert.That(@out).IsEquivalentTo(expected: [5, 2, 7], ordering: CollectionOrdering.Matching);
     }
 
@@ -242,7 +242,7 @@ public sealed class BehaviorTests
     [Test]
     public async Task TestCellLoopComplex()
     {
-        StreamSink<int> s = Stream.CreateSink<int>();
+        StreamSink<int> streamSink = Stream.CreateSink<int>();
         StreamSink<(int Number1, int Number2)> addItemStreamSink = Stream.CreateSink<(int Number1, int Number2)>();
 
         StreamSink<IReadOnlyList<TestObject>>
@@ -251,7 +251,7 @@ public sealed class BehaviorTests
         Cell<IReadOnlyList<TestObject>> listCell =
             Cell.Loop<IReadOnlyList<TestObject>>()
                 .WithoutCaptures(listCellLoop =>
-                    addItemStreamSink.OrElse(s.Map(static v => (Number1: v, Number2: v)))
+                    addItemStreamSink.OrElse(streamSink.Map(static v => (Number1: v, Number2: v)))
                         .Map(static o =>
                             (Func<IReadOnlyList<TestObject>, IReadOnlyList<TestObject>>)(c =>
                             [
@@ -264,7 +264,7 @@ public sealed class BehaviorTests
                         .Snapshot(cell: listCellLoop, f: static (f, c) => f(c))
                         .Hold([]));
 
-        IListener l2 =
+        IListener secondListener =
             Transaction.Run(() =>
             {
                 return listCell.Values()
@@ -284,7 +284,7 @@ public sealed class BehaviorTests
                         }));
             });
 
-        IListener l3 =
+        IListener thirdListener =
             Transaction.Run(() =>
                 listCell
                     .Map(static c =>
@@ -292,7 +292,7 @@ public sealed class BehaviorTests
                     .SwitchS()
                     .Listen(o => Transaction.Post(() => removeItemsStreamSink.Send(o))));
 
-        IListener l4 =
+        IListener fourthListener =
             Transaction.Run(() =>
                 listCell
                     .Map(static c =>
@@ -310,7 +310,7 @@ public sealed class BehaviorTests
         List<IReadOnlyList<(int Number1, int Number2)>>
             @out = [];
 
-        IListener l =
+        IListener listener =
             listCell.Map(static c =>
                     c.Select(static o =>
                             o.Number1Cell.Lift(
@@ -326,21 +326,21 @@ public sealed class BehaviorTests
         addItemStreamSink.Send((Number1: 2, Number2: 9));
         listCell.Sample()[1].ChangeNumber1(9);
         addItemStreamSink.Send((Number1: 9, Number2: 9));
-        s.Send(5);
-        s.Send(9);
+        streamSink.Send(5);
+        streamSink.Send(9);
 
         Transaction.RunVoid(() =>
         {
             addItemStreamSink.Send((Number1: 5, Number2: 5));
-            s.Send(5);
+            streamSink.Send(5);
         });
 
         listCell.Sample()[8].ChangeNumber2(9);
         listCell.Sample()[8].ChangeNumber1(9);
-        l.Dispose();
-        l2.Dispose();
-        l3.Dispose();
-        l4.Dispose();
+        listener.Dispose();
+        secondListener.Dispose();
+        thirdListener.Dispose();
+        fourthListener.Dispose();
 
         (int Number1, int Number2)[][] expected =
         [
@@ -454,18 +454,18 @@ public sealed class BehaviorTests
     [Test]
     public async Task TestCellLoop()
     {
-        StreamSink<int> s = Stream.CreateSink<int>();
+        StreamSink<int> streamSink = Stream.CreateSink<int>();
 
         Cell<int> cell =
-            Cell.Loop<int>().WithoutCaptures(cellLoop => s.Snapshot(cell: cellLoop, f: static (x, y) => x + y).Hold(1));
+            Cell.Loop<int>().WithoutCaptures(cellLoop => streamSink.Snapshot(cell: cellLoop, f: static (x, y) => x + y).Hold(1));
 
         List<int> @out = [];
-        IListener l = cell.Listen(@out.Add);
-        s.Send(3);
-        s.Send(4);
-        s.Send(7);
-        s.Send(8);
-        l.Dispose();
+        IListener listener = cell.Listen(@out.Add);
+        streamSink.Send(3);
+        streamSink.Send(4);
+        streamSink.Send(7);
+        streamSink.Send(8);
+        listener.Dispose();
 
         await Assert.That(@out).IsEquivalentTo(expected: [1, 4, 8, 15, 23], ordering: CollectionOrdering.Matching);
     }
@@ -481,7 +481,7 @@ public sealed class BehaviorTests
 
         try
         {
-            StreamSink<int> s = Stream.CreateSink<int>();
+            StreamSink<int> streamSink = Stream.CreateSink<int>();
 
 #pragma warning disable SF1002 // The cycle is the subject of this test.
             Cell<int> cell =
@@ -490,17 +490,17 @@ public sealed class BehaviorTests
                         cellLoop.Updates()
                             .Filter(static v => v % 2 == 0)
                             .Map(static v => v + 1)
-                            .Merge(stream2: s, f: static (_, r) => r)
+                            .Merge(stream2: streamSink, f: static (_, r) => r)
                             .Hold(1));
 #pragma warning restore SF1002 // The cycle is the subject of this test.
 
             List<int> @out = [];
-            IListener l = cell.Listen(@out.Add);
-            s.Send(3);
-            s.Send(4);
-            s.Send(7);
-            s.Send(8);
-            l.Dispose();
+            IListener listener = cell.Listen(@out.Add);
+            streamSink.Send(3);
+            streamSink.Send(4);
+            streamSink.Send(7);
+            streamSink.Send(8);
+            listener.Dispose();
         }
         catch (AggregateException e)
         {
@@ -521,31 +521,31 @@ public sealed class BehaviorTests
     [Test]
     public async Task ASwitchWhoseSelectorHoldsItsOwnOutputBuilds()
     {
-        StreamSink<int> evens = Stream.CreateSink<int>();
-        StreamSink<int> odds = Stream.CreateSink<int>();
+        StreamSink<int> evensStreamSink = Stream.CreateSink<int>();
+        StreamSink<int> oddsStreamSink = Stream.CreateSink<int>();
 
         // An even value from the switch selects the odd sink for the next value, and an odd value
         // selects the even sink.
-        (Cell<Stream<int>> _, Stream<int> @out) =
+        (Cell<Stream<int>> _, Stream<int> outStream) =
             Transaction.Run(() =>
                 Cell.Loop<Stream<int>>()
                     .WithCaptures(loop =>
                     {
-                        Stream<int> switched = loop.SwitchS();
+                        Stream<int> switchedStream = loop.SwitchS();
 
-                        Cell<Stream<int>> selector =
-                            switched.Map(v => v % 2 == 0 ? (Stream<int>)odds : evens).Hold(evens);
+                        Cell<Stream<int>> selectorCell =
+                            switchedStream.Map(v => v % 2 == 0 ? (Stream<int>)oddsStreamSink : evensStreamSink).Hold(evensStreamSink);
 
-                        return (selector, switched);
+                        return (selectorCell, switchedStream);
                     }));
 
         List<int> values = [];
-        IListener l = @out.Listen(values.Add);
-        evens.Send(2);
-        evens.Send(4);
-        odds.Send(3);
-        evens.Send(6);
-        l.Dispose();
+        IListener listener = outStream.Listen(values.Add);
+        evensStreamSink.Send(2);
+        evensStreamSink.Send(4);
+        oddsStreamSink.Send(3);
+        evensStreamSink.Send(6);
+        listener.Dispose();
 
         await Assert.That(values).IsEquivalentTo(expected: [2, 3, 6], ordering: CollectionOrdering.Matching);
     }
@@ -585,7 +585,7 @@ public sealed class BehaviorTests
                         .Hold([]));
 
         List<int> @out = [];
-        IListener l = cell.Listen(c => @out.Add(c.Count));
+        IListener listener = cell.Listen(c => @out.Add(c.Count));
         TestObject t1 = new(n1: 1, n2: 1);
         addStreamSink.Send(t1);
         TestObject t2 = new(n1: 2, n2: 2);
@@ -603,7 +603,7 @@ public sealed class BehaviorTests
 
         TestObject t5 = new(n1: 5, n2: 5);
         addStreamSink.Send(t5);
-        l.Dispose();
+        listener.Dispose();
 
         await Assert.That(@out).IsEquivalentTo(expected: [0, 1, 2, 3, 2, 2, 3], ordering: CollectionOrdering.Matching);
     }
@@ -611,244 +611,244 @@ public sealed class BehaviorTests
     [Test]
     public async Task TestCellValues()
     {
-        CellSink<int> c = Cell.CreateSink(9);
+        CellSink<int> cellSink = Cell.CreateSink(9);
         List<int> @out = [];
-        IListener l = Transaction.Run(() => c.Values().Listen(@out.Add));
-        c.Send(2);
-        c.Send(7);
-        l.Dispose();
+        IListener listener = Transaction.Run(() => cellSink.Values().Listen(@out.Add));
+        cellSink.Send(2);
+        cellSink.Send(7);
+        listener.Dispose();
         await Assert.That(@out).IsEquivalentTo(expected: [9, 2, 7], ordering: CollectionOrdering.Matching);
     }
 
     [Test]
     public async Task TestCellValuesNoTransaction()
     {
-        CellSink<int> c = Cell.CreateSink(9);
+        CellSink<int> cellSink = Cell.CreateSink(9);
         List<int> @out = [];
-        IListener l = c.Values().Listen(@out.Add);
-        c.Send(2);
-        c.Send(7);
-        l.Dispose();
+        IListener listener = cellSink.Values().Listen(@out.Add);
+        cellSink.Send(2);
+        cellSink.Send(7);
+        listener.Dispose();
         await Assert.That(@out).IsEquivalentTo(expected: [2, 7], ordering: CollectionOrdering.Matching);
     }
 
     [Test]
     public async Task TestValueThenMap()
     {
-        BehaviorSink<int> b = Behavior.CreateSink(9);
+        BehaviorSink<int> behaviorSink = Behavior.CreateSink(9);
         List<int> @out = [];
-        IListener l = Transaction.Run(() => Operational.Value(b).Map(static x => x + 100).Listen(@out.Add));
-        b.Send(2);
-        b.Send(7);
-        l.Dispose();
+        IListener listener = Transaction.Run(() => Operational.Value(behaviorSink).Map(static x => x + 100).Listen(@out.Add));
+        behaviorSink.Send(2);
+        behaviorSink.Send(7);
+        listener.Dispose();
         await Assert.That(@out).IsEquivalentTo(expected: [109, 102, 107], ordering: CollectionOrdering.Matching);
     }
 
     [Test]
     public async Task TestCellValuesThenMap()
     {
-        CellSink<int> c = Cell.CreateSink(9);
+        CellSink<int> cellSink = Cell.CreateSink(9);
         List<int> @out = [];
-        IListener l = Transaction.Run(() => c.Values().Map(static x => x + 100).Listen(@out.Add));
-        c.Send(2);
-        c.Send(7);
-        l.Dispose();
+        IListener listener = Transaction.Run(() => cellSink.Values().Map(static x => x + 100).Listen(@out.Add));
+        cellSink.Send(2);
+        cellSink.Send(7);
+        listener.Dispose();
         await Assert.That(@out).IsEquivalentTo(expected: [109, 102, 107], ordering: CollectionOrdering.Matching);
     }
 
     [Test]
     public async Task TestValueThenMerge()
     {
-        BehaviorSink<int> b1 = Behavior.CreateSink(9);
-        BehaviorSink<int> b2 = Behavior.CreateSink(2);
+        BehaviorSink<int> firstBehaviorSink = Behavior.CreateSink(9);
+        BehaviorSink<int> secondBehaviorSink = Behavior.CreateSink(2);
         List<int> @out = [];
 
-        IListener l =
+        IListener listener =
             Transaction.Run(() =>
-                Operational.Value(b1)
-                    .Merge(stream2: Operational.Value(b2), f: static (x, y) => x + y)
+                Operational.Value(firstBehaviorSink)
+                    .Merge(stream2: Operational.Value(secondBehaviorSink), f: static (x, y) => x + y)
                     .Listen(@out.Add));
 
-        b1.Send(1);
-        b2.Send(4);
+        firstBehaviorSink.Send(1);
+        secondBehaviorSink.Send(4);
 
         Transaction.RunVoid(() =>
         {
-            b1.Send(7);
-            b2.Send(5);
+            firstBehaviorSink.Send(7);
+            secondBehaviorSink.Send(5);
         });
 
-        l.Dispose();
+        listener.Dispose();
         await Assert.That(@out).IsEquivalentTo(expected: [11, 1, 4, 12], ordering: CollectionOrdering.Matching);
     }
 
     [Test]
     public async Task TestCellValuesThenMerge()
     {
-        CellSink<int> c1 = Cell.CreateSink(9);
-        CellSink<int> c2 = Cell.CreateSink(2);
+        CellSink<int> firstCellSink = Cell.CreateSink(9);
+        CellSink<int> secondCellSink = Cell.CreateSink(2);
         List<int> @out = [];
 
-        IListener l =
-            Transaction.Run(() => c1.Values().Merge(stream2: c2.Values(), f: static (x, y) => x + y).Listen(@out.Add));
+        IListener listener =
+            Transaction.Run(() => firstCellSink.Values().Merge(stream2: secondCellSink.Values(), f: static (x, y) => x + y).Listen(@out.Add));
 
-        c1.Send(1);
-        c2.Send(4);
+        firstCellSink.Send(1);
+        secondCellSink.Send(4);
 
         Transaction.RunVoid(() =>
         {
-            c1.Send(7);
-            c2.Send(5);
+            firstCellSink.Send(7);
+            secondCellSink.Send(5);
         });
 
-        l.Dispose();
+        listener.Dispose();
         await Assert.That(@out).IsEquivalentTo(expected: [11, 1, 4, 12], ordering: CollectionOrdering.Matching);
     }
 
     [Test]
     public async Task TestValueThenFilter()
     {
-        BehaviorSink<int> b = Behavior.CreateSink(9);
+        BehaviorSink<int> behaviorSink = Behavior.CreateSink(9);
         List<int> @out = [];
-        IListener l = Transaction.Run(() => Operational.Value(b).Filter(static x => x % 2 != 0).Listen(@out.Add));
-        b.Send(2);
-        b.Send(7);
-        l.Dispose();
+        IListener listener = Transaction.Run(() => Operational.Value(behaviorSink).Filter(static x => x % 2 != 0).Listen(@out.Add));
+        behaviorSink.Send(2);
+        behaviorSink.Send(7);
+        listener.Dispose();
         await Assert.That(@out).IsEquivalentTo(expected: [9, 7], ordering: CollectionOrdering.Matching);
     }
 
     [Test]
     public async Task TestCellValuesThenFilter()
     {
-        CellSink<int> c = Cell.CreateSink(9);
+        CellSink<int> cellSink = Cell.CreateSink(9);
         List<int> @out = [];
-        IListener l = Transaction.Run(() => c.Values().Filter(static x => x % 2 != 0).Listen(@out.Add));
-        c.Send(2);
-        c.Send(7);
-        l.Dispose();
+        IListener listener = Transaction.Run(() => cellSink.Values().Filter(static x => x % 2 != 0).Listen(@out.Add));
+        cellSink.Send(2);
+        cellSink.Send(7);
+        listener.Dispose();
         await Assert.That(@out).IsEquivalentTo(expected: [9, 7], ordering: CollectionOrdering.Matching);
     }
 
     [Test]
     public async Task TestValueThenOnce()
     {
-        BehaviorSink<int> b = Behavior.CreateSink(9);
+        BehaviorSink<int> behaviorSink = Behavior.CreateSink(9);
         List<int> @out = [];
-        IListener l = Transaction.Run(() => Operational.Value(b).Once().Listen(@out.Add));
-        b.Send(2);
-        b.Send(7);
-        l.Dispose();
+        IListener listener = Transaction.Run(() => Operational.Value(behaviorSink).Once().Listen(@out.Add));
+        behaviorSink.Send(2);
+        behaviorSink.Send(7);
+        listener.Dispose();
         await Assert.That(@out).IsEquivalentTo(expected: [9], ordering: CollectionOrdering.Matching);
     }
 
     [Test]
     public async Task TestCellValuesThenOnce()
     {
-        CellSink<int> c = Cell.CreateSink(9);
+        CellSink<int> cellSink = Cell.CreateSink(9);
         List<int> @out = [];
-        IListener l = Transaction.Run(() => c.Values().Once().Listen(@out.Add));
-        c.Send(2);
-        c.Send(7);
-        l.Dispose();
+        IListener listener = Transaction.Run(() => cellSink.Values().Once().Listen(@out.Add));
+        cellSink.Send(2);
+        cellSink.Send(7);
+        listener.Dispose();
         await Assert.That(@out).IsEquivalentTo(expected: [9], ordering: CollectionOrdering.Matching);
     }
 
     [Test]
     public async Task TestValueThenLateListen()
     {
-        BehaviorSink<int> b = Behavior.CreateSink(9);
+        BehaviorSink<int> behaviorSink = Behavior.CreateSink(9);
         List<int> @out = [];
-        Stream<int> value = Operational.Value(b);
-        b.Send(8);
-        IListener l = value.Listen(@out.Add);
-        b.Send(2);
-        b.Send(7);
-        l.Dispose();
+        Stream<int> valueStream = Operational.Value(behaviorSink);
+        behaviorSink.Send(8);
+        IListener listener = valueStream.Listen(@out.Add);
+        behaviorSink.Send(2);
+        behaviorSink.Send(7);
+        listener.Dispose();
         await Assert.That(@out).IsEquivalentTo(expected: [2, 7], ordering: CollectionOrdering.Matching);
     }
 
     [Test]
     public async Task TestCellValuesThenLateListen()
     {
-        CellSink<int> c = Cell.CreateSink(9);
+        CellSink<int> cellSink = Cell.CreateSink(9);
         List<int> @out = [];
-        Stream<int> value = c.Values();
-        c.Send(8);
-        IListener l = value.Listen(@out.Add);
-        c.Send(2);
-        c.Send(7);
-        l.Dispose();
+        Stream<int> valueStream = cellSink.Values();
+        cellSink.Send(8);
+        IListener listener = valueStream.Listen(@out.Add);
+        cellSink.Send(2);
+        cellSink.Send(7);
+        listener.Dispose();
         await Assert.That(@out).IsEquivalentTo(expected: [2, 7], ordering: CollectionOrdering.Matching);
     }
 
     [Test]
     public async Task TestMap()
     {
-        CellSink<int> c = Cell.CreateSink(6);
+        CellSink<int> cellSink = Cell.CreateSink(6);
         List<string> @out = [];
-        IListener l = c.Map(static x => x.ToString()).Listen(@out.Add);
-        c.Send(8);
-        l.Dispose();
+        IListener listener = cellSink.Map(static x => x.ToString()).Listen(@out.Add);
+        cellSink.Send(8);
+        listener.Dispose();
         await Assert.That(@out).IsEquivalentTo(expected: ["6", "8"], ordering: CollectionOrdering.Matching);
     }
 
     [Test]
     public async Task TestMapLateListen()
     {
-        CellSink<int> c = Cell.CreateSink(6);
+        CellSink<int> cellSink = Cell.CreateSink(6);
         List<string> @out = [];
-        Cell<string> cm = c.Map(static x => x.ToString());
-        c.Send(2);
-        IListener l = cm.Listen(@out.Add);
-        c.Send(8);
-        l.Dispose();
+        Cell<string> cell = cellSink.Map(static x => x.ToString());
+        cellSink.Send(2);
+        IListener listener = cell.Listen(@out.Add);
+        cellSink.Send(8);
+        listener.Dispose();
         await Assert.That(@out).IsEquivalentTo(expected: ["2", "8"], ordering: CollectionOrdering.Matching);
     }
 
     [Test]
     public async Task TestCalm()
     {
-        CellSink<int> c = Cell.CreateSink(2);
+        CellSink<int> cellSink = Cell.CreateSink(2);
         List<int> @out = [];
-        IListener l = Transaction.Run(() => c.Calm().Listen(@out.Add));
-        c.Send(2);
-        c.Send(2);
-        c.Send(4);
-        c.Send(2);
-        c.Send(4);
-        c.Send(4);
-        c.Send(2);
-        c.Send(2);
-        l.Dispose();
+        IListener listener = Transaction.Run(() => cellSink.Calm().Listen(@out.Add));
+        cellSink.Send(2);
+        cellSink.Send(2);
+        cellSink.Send(4);
+        cellSink.Send(2);
+        cellSink.Send(4);
+        cellSink.Send(4);
+        cellSink.Send(2);
+        cellSink.Send(2);
+        listener.Dispose();
         await Assert.That(@out).IsEquivalentTo(expected: [2, 4, 2, 4, 2], ordering: CollectionOrdering.Matching);
     }
 
     [Test]
     public async Task TestCalm2()
     {
-        CellSink<int> c = Cell.CreateSink(2);
+        CellSink<int> cellSink = Cell.CreateSink(2);
         List<int> @out = [];
-        IListener l = Transaction.Run(() => c.Calm().Listen(@out.Add));
-        c.Send(4);
-        c.Send(2);
-        c.Send(4);
-        c.Send(4);
-        c.Send(2);
-        c.Send(2);
-        l.Dispose();
+        IListener listener = Transaction.Run(() => cellSink.Calm().Listen(@out.Add));
+        cellSink.Send(4);
+        cellSink.Send(2);
+        cellSink.Send(4);
+        cellSink.Send(4);
+        cellSink.Send(2);
+        cellSink.Send(2);
+        listener.Dispose();
         await Assert.That(@out).IsEquivalentTo(expected: [2, 4, 2, 4, 2], ordering: CollectionOrdering.Matching);
     }
 
     [Test]
     public async Task TestApply()
     {
-        CellSink<Func<long, string>> cf = Cell.CreateSink<Func<long, string>>(static x => "1 " + x);
-        CellSink<long> ca = Cell.CreateSink(5L);
+        CellSink<Func<long, string>> functionCellSink = Cell.CreateSink<Func<long, string>>(static x => "1 " + x);
+        CellSink<long> argumentCellSink = Cell.CreateSink(5L);
         List<string> @out = [];
-        IListener l = ca.Apply(cf).Listen(@out.Add);
-        cf.Send(static x => "12 " + x);
-        ca.Send(6L);
-        l.Dispose();
+        IListener listener = argumentCellSink.Apply(functionCellSink).Listen(@out.Add);
+        functionCellSink.Send(static x => "12 " + x);
+        argumentCellSink.Send(6L);
+        listener.Dispose();
 
         await Assert.That(@out)
             .IsEquivalentTo(expected: ["1 5", "12 5", "12 6"], ordering: CollectionOrdering.Matching);
@@ -857,13 +857,13 @@ public sealed class BehaviorTests
     [Test]
     public async Task TestLift()
     {
-        CellSink<int> c1 = Cell.CreateSink(1);
-        CellSink<long> c2 = Cell.CreateSink(5L);
+        CellSink<int> firstCellSink = Cell.CreateSink(1);
+        CellSink<long> secondCellSink = Cell.CreateSink(5L);
         List<string> @out = [];
-        IListener l = c1.Lift(cell2: c2, f: static (x, y) => x + " " + y).Listen(@out.Add);
-        c1.Send(12);
-        c2.Send(6L);
-        l.Dispose();
+        IListener listener = firstCellSink.Lift(cell2: secondCellSink, f: static (x, y) => x + " " + y).Listen(@out.Add);
+        firstCellSink.Send(12);
+        secondCellSink.Send(6L);
+        listener.Dispose();
 
         await Assert.That(@out)
             .IsEquivalentTo(expected: ["1 5", "12 5", "12 6"], ordering: CollectionOrdering.Matching);
@@ -872,46 +872,46 @@ public sealed class BehaviorTests
     [Test]
     public async Task TestLiftGlitch()
     {
-        CellSink<int> c1 = Cell.CreateSink(1);
-        Cell<int> c3 = c1.Map(static x => x * 3);
-        Cell<int> c5 = c1.Map(static x => x * 5);
-        Cell<string> c = c3.Lift(cell2: c5, f: static (x, y) => x + " " + y);
+        CellSink<int> firstCellSink = Cell.CreateSink(1);
+        Cell<int> thirdCell = firstCellSink.Map(static x => x * 3);
+        Cell<int> fifthCell = firstCellSink.Map(static x => x * 5);
+        Cell<string> cell = thirdCell.Lift(cell2: fifthCell, f: static (x, y) => x + " " + y);
         List<string> @out = [];
-        IListener l = c.Listen(@out.Add);
-        c1.Send(2);
-        l.Dispose();
+        IListener listener = cell.Listen(@out.Add);
+        firstCellSink.Send(2);
+        listener.Dispose();
         await Assert.That(@out).IsEquivalentTo(expected: ["3 5", "6 10"], ordering: CollectionOrdering.Matching);
     }
 
     [Test]
     public async Task TestLiftFromSimultaneous()
     {
-        (CellSink<int> c1, CellSink<int> c2) =
+        (CellSink<int> firstCellSink, CellSink<int> secondCellSink) =
             Transaction.Run(static () =>
             {
-                CellSink<int> localC1 = Cell.CreateSink(3);
-                CellSink<int> localC2 = Cell.CreateSink(5);
-                localC2.Send(7);
-                return (localC1, localC2);
+                CellSink<int> firstLocalCCellSink = Cell.CreateSink(3);
+                CellSink<int> secondLocalCCellSink = Cell.CreateSink(5);
+                secondLocalCCellSink.Send(7);
+                return (firstLocalCCellSink, secondLocalCCellSink);
             });
 
         List<int> @out = [];
-        IListener l = c1.Lift(cell2: c2, f: static (x, y) => x + y).Listen(@out.Add);
-        l.Dispose();
+        IListener listener = firstCellSink.Lift(cell2: secondCellSink, f: static (x, y) => x + y).Listen(@out.Add);
+        listener.Dispose();
         await Assert.That(@out).IsEquivalentTo(expected: [10], ordering: CollectionOrdering.Matching);
     }
 
     [Test]
     public async Task TestHoldIsDelayed()
     {
-        StreamSink<int> s = Stream.CreateSink<int>();
-        Cell<int> h = s.Hold(0);
-        Stream<string> pair = s.Snapshot(cell: h, f: static (a, b) => a + " " + b);
+        StreamSink<int> streamSink = Stream.CreateSink<int>();
+        Cell<int> cell = streamSink.Hold(0);
+        Stream<string> pairStream = streamSink.Snapshot(cell: cell, f: static (a, b) => a + " " + b);
         List<string> @out = [];
-        IListener l = pair.Listen(@out.Add);
-        s.Send(2);
-        s.Send(3);
-        l.Dispose();
+        IListener listener = pairStream.Listen(@out.Add);
+        streamSink.Send(2);
+        streamSink.Send(3);
+        listener.Dispose();
         await Assert.That(@out).IsEquivalentTo(expected: ["2 0", "3 2"], ordering: CollectionOrdering.Matching);
     }
 
@@ -925,26 +925,26 @@ public sealed class BehaviorTests
     [Test]
     public async Task TestSwitchC()
     {
-        StreamSink<Sc> ssc = Stream.CreateSink<Sc>();
+        StreamSink<Sc> sscStreamSink = Stream.CreateSink<Sc>();
         // Split each field out of SB so we can update multiple behaviors in a
         // single transaction.
-        Cell<char> ca = ssc.Map(static s => s.A).FilterSome().Hold('A');
-        Cell<char> cb = ssc.Map(static s => s.B).FilterSome().Hold('a');
-        Cell<Cell<char>> csw = ssc.Map(static s => s.Sw).FilterSome().Hold(ca);
-        Cell<char> co = csw.SwitchC();
+        Cell<char> firstCell = sscStreamSink.Map(static s => s.A).FilterSome().Hold('A');
+        Cell<char> secondCell = sscStreamSink.Map(static s => s.B).FilterSome().Hold('a');
+        Cell<Cell<char>> cswCell = sscStreamSink.Map(static s => s.Sw).FilterSome().Hold(firstCell);
+        Cell<char> outCell = cswCell.SwitchC();
         List<char> @out = [];
-        IListener l = co.Listen(@out.Add);
-        ssc.Send(new Sc(a: Maybe.Some('B'), b: Maybe.Some('b'), sw: Maybe.None));
-        ssc.Send(new Sc(a: Maybe.Some('C'), b: Maybe.Some('c'), sw: Maybe.Some(cb)));
-        ssc.Send(new Sc(a: Maybe.Some('D'), b: Maybe.Some('d'), sw: Maybe.None));
-        ssc.Send(new Sc(a: Maybe.Some('E'), b: Maybe.Some('e'), sw: Maybe.Some(ca)));
-        ssc.Send(new Sc(a: Maybe.Some('F'), b: Maybe.Some('f'), sw: Maybe.None));
-        ssc.Send(new Sc(a: Maybe.None, b: Maybe.None, sw: Maybe.Some(cb)));
-        ssc.Send(new Sc(a: Maybe.None, b: Maybe.None, sw: Maybe.Some(ca)));
-        ssc.Send(new Sc(a: Maybe.Some('G'), b: Maybe.Some('g'), sw: Maybe.Some(cb)));
-        ssc.Send(new Sc(a: Maybe.Some('H'), b: Maybe.Some('h'), sw: Maybe.Some(ca)));
-        ssc.Send(new Sc(a: Maybe.Some('I'), b: Maybe.Some('i'), sw: Maybe.Some(ca)));
-        l.Dispose();
+        IListener listener = outCell.Listen(@out.Add);
+        sscStreamSink.Send(new Sc(a: Maybe.Some('B'), b: Maybe.Some('b'), sw: Maybe.None));
+        sscStreamSink.Send(new Sc(a: Maybe.Some('C'), b: Maybe.Some('c'), sw: Maybe.Some(secondCell)));
+        sscStreamSink.Send(new Sc(a: Maybe.Some('D'), b: Maybe.Some('d'), sw: Maybe.None));
+        sscStreamSink.Send(new Sc(a: Maybe.Some('E'), b: Maybe.Some('e'), sw: Maybe.Some(firstCell)));
+        sscStreamSink.Send(new Sc(a: Maybe.Some('F'), b: Maybe.Some('f'), sw: Maybe.None));
+        sscStreamSink.Send(new Sc(a: Maybe.None, b: Maybe.None, sw: Maybe.Some(secondCell)));
+        sscStreamSink.Send(new Sc(a: Maybe.None, b: Maybe.None, sw: Maybe.Some(firstCell)));
+        sscStreamSink.Send(new Sc(a: Maybe.Some('G'), b: Maybe.Some('g'), sw: Maybe.Some(secondCell)));
+        sscStreamSink.Send(new Sc(a: Maybe.Some('H'), b: Maybe.Some('h'), sw: Maybe.Some(firstCell)));
+        sscStreamSink.Send(new Sc(a: Maybe.Some('I'), b: Maybe.Some('i'), sw: Maybe.Some(firstCell)));
+        listener.Dispose();
 
         await Assert.That(@out)
             .IsEquivalentTo(
@@ -959,31 +959,31 @@ public sealed class BehaviorTests
     [Test]
     public async Task TheUpdatesOfASwitchDoNotFireInTheTransactionThatBuildsIt()
     {
-        CellSink<int> inner = Cell.CreateSink(1);
-        BehaviorSink<int> innerBehavior = Behavior.CreateSink(1);
+        CellSink<int> innerCellSink = Cell.CreateSink(1);
+        BehaviorSink<int> innerBehaviorSink = Behavior.CreateSink(1);
 
-        await Assert.That(UpdatesInTheTransactionThatBuilds(() => Cell.Constant<Cell<int>>(inner).SwitchC().Updates()))
+        await Assert.That(UpdatesInTheTransactionThatBuilds(() => Cell.Constant<Cell<int>>(innerCellSink).SwitchC().Updates()))
             .IsEmpty();
 
-        await Assert.That(UpdatesInTheTransactionThatBuilds(() => Cell.CreateSink<Cell<int>>(inner).SwitchC().Updates()))
-            .IsEmpty();
-
-        await Assert.That(
-                UpdatesInTheTransactionThatBuilds(() => Behavior.Constant<Cell<int>>(inner).SwitchC().Updates()))
+        await Assert.That(UpdatesInTheTransactionThatBuilds(() => Cell.CreateSink<Cell<int>>(innerCellSink).SwitchC().Updates()))
             .IsEmpty();
 
         await Assert.That(
-                UpdatesInTheTransactionThatBuilds(() =>
-                    Operational.Updates(Cell.Constant<Behavior<int>>(innerBehavior).SwitchB())))
+                UpdatesInTheTransactionThatBuilds(() => Behavior.Constant<Cell<int>>(innerCellSink).SwitchC().Updates()))
             .IsEmpty();
 
         await Assert.That(
                 UpdatesInTheTransactionThatBuilds(() =>
-                    Operational.Updates(Behavior.Constant<Behavior<int>>(innerBehavior).SwitchB())))
+                    Operational.Updates(Cell.Constant<Behavior<int>>(innerBehaviorSink).SwitchB())))
+            .IsEmpty();
+
+        await Assert.That(
+                UpdatesInTheTransactionThatBuilds(() =>
+                    Operational.Updates(Behavior.Constant<Behavior<int>>(innerBehaviorSink).SwitchB())))
             .IsEmpty();
 
         // The case that the switch must match.
-        await Assert.That(UpdatesInTheTransactionThatBuilds(() => inner.Map(static x => x + 1).Updates()))
+        await Assert.That(UpdatesInTheTransactionThatBuilds(() => innerCellSink.Map(static x => x + 1).Updates()))
             .IsEmpty();
     }
 
@@ -992,15 +992,15 @@ public sealed class BehaviorTests
     [Test]
     public async Task TheValuesOfASwitchGiveItsInitialValueOneTime()
     {
-        CellSink<int> inner = Cell.CreateSink(1);
-        BehaviorSink<int> innerBehavior = Behavior.CreateSink(1);
+        CellSink<int> innerCellSink = Cell.CreateSink(1);
+        BehaviorSink<int> innerBehaviorSink = Behavior.CreateSink(1);
 
-        await Assert.That(UpdatesInTheTransactionThatBuilds(() => Cell.Constant<Cell<int>>(inner).SwitchC().Values()))
+        await Assert.That(UpdatesInTheTransactionThatBuilds(() => Cell.Constant<Cell<int>>(innerCellSink).SwitchC().Values()))
             .IsEquivalentTo(expected: [1], ordering: CollectionOrdering.Matching);
 
         await Assert.That(
                 UpdatesInTheTransactionThatBuilds(() =>
-                    Operational.Value(Cell.Constant<Behavior<int>>(innerBehavior).SwitchB())))
+                    Operational.Value(Cell.Constant<Behavior<int>>(innerBehaviorSink).SwitchB())))
             .IsEquivalentTo(expected: [1], ordering: CollectionOrdering.Matching);
     }
 
@@ -1009,19 +1009,19 @@ public sealed class BehaviorTests
     [Test]
     public async Task AnUpdateInTheTransactionThatBuildsASwitchFires()
     {
-        CellSink<int> inner = Cell.CreateSink(1);
-        CellSink<int> other = Cell.CreateSink(7);
-        CellSink<Cell<int>> outer = Cell.CreateSink<Cell<int>>(inner);
+        CellSink<int> innerCellSink = Cell.CreateSink(1);
+        CellSink<int> otherCellSink = Cell.CreateSink(7);
+        CellSink<Cell<int>> outerCellSink = Cell.CreateSink<Cell<int>>(innerCellSink);
 
         List<int> fromTheInner = [];
 
         using IListener innerListener =
             Transaction.Run(() =>
             {
-                IListener l = Cell.Constant<Cell<int>>(inner).SwitchC().Updates().Listen(fromTheInner.Add);
-                inner.Send(5);
+                IListener listener = Cell.Constant<Cell<int>>(innerCellSink).SwitchC().Updates().Listen(fromTheInner.Add);
+                innerCellSink.Send(5);
 
-                return l;
+                return listener;
             });
 
         await Assert.That(fromTheInner).IsEquivalentTo(expected: [5], ordering: CollectionOrdering.Matching);
@@ -1031,10 +1031,10 @@ public sealed class BehaviorTests
         using IListener outerListener =
             Transaction.Run(() =>
             {
-                IListener l = outer.SwitchC().Updates().Listen(fromTheOuter.Add);
-                outer.Send(other);
+                IListener listener = outerCellSink.SwitchC().Updates().Listen(fromTheOuter.Add);
+                outerCellSink.Send(otherCellSink);
 
-                return l;
+                return listener;
             });
 
         await Assert.That(fromTheOuter).IsEquivalentTo(expected: [7], ordering: CollectionOrdering.Matching);
@@ -1045,7 +1045,7 @@ public sealed class BehaviorTests
     {
         List<int> seen = [];
 
-        using IListener l = Transaction.Run(() => build().Listen(seen.Add));
+        using IListener listener = Transaction.Run(() => build().Listen(seen.Add));
 
         return seen;
     }
@@ -1059,32 +1059,32 @@ public sealed class BehaviorTests
     public async Task TestSwitchCSimultaneous()
     {
         Sc2 sc1 = new(0);
-        CellSink<Sc2> csc = Cell.CreateSink(sc1);
-        Cell<int> co = csc.Map(static b => b.C.AsCell()).SwitchC();
+        CellSink<Sc2> cscCellSink = Cell.CreateSink(sc1);
+        Cell<int> outCell = cscCellSink.Map(static b => b.C.AsCell()).SwitchC();
         List<int> @out = [];
-        IListener l = co.Listen(@out.Add);
+        IListener listener = outCell.Listen(@out.Add);
         Sc2 sc2 = new(3);
         Sc2 sc3 = new(4);
         Sc2 sc4 = new(7);
         sc1.C.Send(1);
         sc1.C.Send(2);
-        csc.Send(sc2);
+        cscCellSink.Send(sc2);
         sc1.C.Send(3);
         sc2.C.Send(4);
         sc3.C.Send(5);
-        csc.Send(sc3);
+        cscCellSink.Send(sc3);
         sc3.C.Send(6);
         sc3.C.Send(7);
 
         Transaction.RunVoid(() =>
         {
             sc3.C.Send(2);
-            csc.Send(sc4);
+            cscCellSink.Send(sc4);
             sc4.C.Send(8);
         });
 
         sc4.C.Send(9);
-        l.Dispose();
+        listener.Dispose();
 
         await Assert.That(@out)
             .IsEquivalentTo(expected: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9], ordering: CollectionOrdering.Matching);
@@ -1095,29 +1095,29 @@ public sealed class BehaviorTests
     [Test]
     public async Task TestSwitchCToACellOfHigherRankRunsAMapOfItOnce()
     {
-        CellSink<int> a = Cell.CreateSink(1);
-        Cell<int> deep = Cell.CreateSink(100);
+        CellSink<int> cellSink = Cell.CreateSink(1);
+        Cell<int> deepCell = Cell.CreateSink(100);
 
         for (int i = 0; i < 10; i++)
         {
-            deep = deep.Map(static x => x + 1);
+            deepCell = deepCell.Map(static x => x + 1);
         }
 
-        CellSink<Cell<int>> selector = Cell.CreateSink<Cell<int>>(a);
+        CellSink<Cell<int>> selectorCellSink = Cell.CreateSink<Cell<int>>(cellSink);
         List<int> calls = [];
 
-        Cell<int> mapped =
-            selector.SwitchC()
+        Cell<int> mappedCell =
+            selectorCellSink.SwitchC()
                 .Map(x =>
                 {
                     calls.Add(x);
                     return x;
                 });
 
-        IListener l = mapped.Listen(static _ => { });
+        IListener listener = mappedCell.Listen(static _ => { });
         calls.Clear();
-        selector.Send(deep);
-        l.Dispose();
+        selectorCellSink.Send(deepCell);
+        listener.Dispose();
 
         await Assert.That(calls).IsEquivalentTo(expected: [110], ordering: CollectionOrdering.Matching);
     }
@@ -1134,17 +1134,17 @@ public sealed class BehaviorTests
     [Test]
     public async Task AStreamSwitchedAwayFromDoesNotReachTheOutput()
     {
-        StreamSink<int> first = Stream.CreateSink<int>();
-        StreamSink<int> second = Stream.CreateSink<int>();
-        CellSink<Stream<int>> selected = Cell.CreateSink(first.AsStream());
+        StreamSink<int> firstStreamSink = Stream.CreateSink<int>();
+        StreamSink<int> secondStreamSink = Stream.CreateSink<int>();
+        CellSink<Stream<int>> selectedCellSink = Cell.CreateSink(firstStreamSink.AsStream());
         List<int> @out = [];
-        IListener l = selected.SwitchS().Listen(@out.Add);
+        IListener listener = selectedCellSink.SwitchS().Listen(@out.Add);
 
-        first.Send(1);
-        selected.Send(second);
-        first.Send(2);
-        second.Send(3);
-        l.Dispose();
+        firstStreamSink.Send(1);
+        selectedCellSink.Send(secondStreamSink);
+        firstStreamSink.Send(2);
+        secondStreamSink.Send(3);
+        listener.Dispose();
 
         await Assert.That(@out).IsEquivalentTo(expected: [1, 3], ordering: CollectionOrdering.Matching);
     }
@@ -1154,16 +1154,16 @@ public sealed class BehaviorTests
     [Test]
     public async Task ACellSwitchedAwayFromDoesNotReachTheOutput()
     {
-        CellSink<int> first = Cell.CreateSink(1);
-        CellSink<int> second = Cell.CreateSink(10);
-        CellSink<Cell<int>> selected = Cell.CreateSink(first.AsCell());
+        CellSink<int> firstCellSink = Cell.CreateSink(1);
+        CellSink<int> secondCellSink = Cell.CreateSink(10);
+        CellSink<Cell<int>> selectedCellSink = Cell.CreateSink(firstCellSink.AsCell());
         List<int> @out = [];
-        IListener l = selected.SwitchC().Listen(@out.Add);
+        IListener listener = selectedCellSink.SwitchC().Listen(@out.Add);
 
-        selected.Send(second);
-        first.Send(2);
-        second.Send(11);
-        l.Dispose();
+        selectedCellSink.Send(secondCellSink);
+        firstCellSink.Send(2);
+        secondCellSink.Send(11);
+        listener.Dispose();
 
         await Assert.That(@out).IsEquivalentTo(expected: [1, 10, 11], ordering: CollectionOrdering.Matching);
     }
@@ -1171,25 +1171,25 @@ public sealed class BehaviorTests
     [Test]
     public async Task TestSwitchS()
     {
-        StreamSink<Ss> sss = Stream.CreateSink<Ss>();
+        StreamSink<Ss> sssStreamSink = Stream.CreateSink<Ss>();
         // Split each field out of SB so we can update multiple behaviors in a
         // single transaction.
-        Stream<char> sa = sss.Map(static s => s.A);
-        Stream<char> sb = sss.Map(static s => s.B);
-        Cell<Stream<char>> csw = sss.Map(static s => s.Sw).FilterSome().Hold(sa);
-        Stream<char> so = csw.SwitchS();
+        Stream<char> firstStream = sssStreamSink.Map(static s => s.A);
+        Stream<char> secondStream = sssStreamSink.Map(static s => s.B);
+        Cell<Stream<char>> cswCell = sssStreamSink.Map(static s => s.Sw).FilterSome().Hold(firstStream);
+        Stream<char> outStream = cswCell.SwitchS();
         List<char> @out = [];
-        IListener l = so.Listen(@out.Add);
-        sss.Send(new Ss(a: 'A', b: 'a', sw: Maybe.None));
-        sss.Send(new Ss(a: 'B', b: 'b', sw: Maybe.None));
-        sss.Send(new Ss(a: 'C', b: 'c', sw: Maybe.Some(sb)));
-        sss.Send(new Ss(a: 'D', b: 'd', sw: Maybe.None));
-        sss.Send(new Ss(a: 'E', b: 'e', sw: Maybe.Some(sa)));
-        sss.Send(new Ss(a: 'F', b: 'f', sw: Maybe.None));
-        sss.Send(new Ss(a: 'G', b: 'g', sw: Maybe.Some(sb)));
-        sss.Send(new Ss(a: 'H', b: 'h', sw: Maybe.Some(sa)));
-        sss.Send(new Ss(a: 'I', b: 'i', sw: Maybe.Some(sa)));
-        l.Dispose();
+        IListener listener = outStream.Listen(@out.Add);
+        sssStreamSink.Send(new Ss(a: 'A', b: 'a', sw: Maybe.None));
+        sssStreamSink.Send(new Ss(a: 'B', b: 'b', sw: Maybe.None));
+        sssStreamSink.Send(new Ss(a: 'C', b: 'c', sw: Maybe.Some(secondStream)));
+        sssStreamSink.Send(new Ss(a: 'D', b: 'd', sw: Maybe.None));
+        sssStreamSink.Send(new Ss(a: 'E', b: 'e', sw: Maybe.Some(firstStream)));
+        sssStreamSink.Send(new Ss(a: 'F', b: 'f', sw: Maybe.None));
+        sssStreamSink.Send(new Ss(a: 'G', b: 'g', sw: Maybe.Some(secondStream)));
+        sssStreamSink.Send(new Ss(a: 'H', b: 'h', sw: Maybe.Some(firstStream)));
+        sssStreamSink.Send(new Ss(a: 'I', b: 'i', sw: Maybe.Some(firstStream)));
+        listener.Dispose();
 
         await Assert.That(@out)
             .IsEquivalentTo(
@@ -1206,22 +1206,22 @@ public sealed class BehaviorTests
     public async Task TestSwitchSSimultaneous()
     {
         Ss2 ss1 = new();
-        BehaviorSink<Ss2> bss = Behavior.CreateSink(ss1);
-        Stream<int> so = bss.Map(static b => b.S.AsStream()).SwitchS();
+        BehaviorSink<Ss2> bssBehaviorSink = Behavior.CreateSink(ss1);
+        Stream<int> outStream = bssBehaviorSink.Map(static b => b.S.AsStream()).SwitchS();
         List<int> @out = [];
-        IListener l = so.Listen(@out.Add);
+        IListener listener = outStream.Listen(@out.Add);
         Ss2 ss2 = new();
         Ss2 ss3 = new();
         Ss2 ss4 = new();
         ss1.S.Send(0);
         ss1.S.Send(1);
         ss1.S.Send(2);
-        bss.Send(ss2);
+        bssBehaviorSink.Send(ss2);
         ss1.S.Send(7);
         ss2.S.Send(3);
         ss2.S.Send(4);
         ss3.S.Send(2);
-        bss.Send(ss3);
+        bssBehaviorSink.Send(ss3);
         ss3.S.Send(5);
         ss3.S.Send(6);
         ss3.S.Send(7);
@@ -1229,12 +1229,12 @@ public sealed class BehaviorTests
         Transaction.RunVoid(() =>
         {
             ss3.S.Send(8);
-            bss.Send(ss4);
+            bssBehaviorSink.Send(ss4);
             ss4.S.Send(2);
         });
 
         ss4.S.Send(9);
-        l.Dispose();
+        listener.Dispose();
 
         await Assert.That(@out)
             .IsEquivalentTo(expected: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9], ordering: CollectionOrdering.Matching);
@@ -1248,9 +1248,9 @@ public sealed class BehaviorTests
             .. Enumerable.Range(start: 0, count: 50).Select(static _ => Cell.CreateSink(1))
         ];
 
-        Cell<int> sum = cellSinks.Lift().Map(static v => v.Sum());
+        Cell<int> sumCell = cellSinks.Lift().Map(static v => v.Sum());
         List<int> @out = [];
-        IListener l = sum.Listen(@out.Add);
+        IListener listener = sumCell.Listen(@out.Add);
         cellSinks[4].Send(5);
         cellSinks[5].Send(5);
 
@@ -1262,7 +1262,7 @@ public sealed class BehaviorTests
             cellSinks[48].Send(5);
         });
 
-        l.Dispose();
+        listener.Dispose();
         await Assert.That(@out).IsEquivalentTo(expected: [50, 54, 58, 74], ordering: CollectionOrdering.Matching);
     }
 
@@ -1273,34 +1273,34 @@ public sealed class BehaviorTests
     [Test]
     public async Task TestLiftSimultaneousUpdatesFireOnceWithAllNewValues()
     {
-        CellSink<int> a = Cell.CreateSink(1);
-        CellSink<int> b = Cell.CreateSink(10);
-        CellSink<int> c = Cell.CreateSink(100);
+        CellSink<int> firstCellSink = Cell.CreateSink(1);
+        CellSink<int> secondCellSink = Cell.CreateSink(10);
+        CellSink<int> thirdCellSink = Cell.CreateSink(100);
 
-        Cell<string> lifted = a.Lift(cell2: b, cell3: c, f: static (x, y, z) => x + "/" + y + "/" + z);
+        Cell<string> liftedCell = firstCellSink.Lift(cell2: secondCellSink, cell3: thirdCellSink, f: static (x, y, z) => x + "/" + y + "/" + z);
 
         List<string> @out = [];
-        IListener l = lifted.Listen(@out.Add);
+        IListener listener = liftedCell.Listen(@out.Add);
 
         // All three at the same time: one firing, all new.
         Transaction.RunVoid(() =>
         {
-            a.Send(2);
-            b.Send(20);
-            c.Send(200);
+            firstCellSink.Send(2);
+            secondCellSink.Send(20);
+            thirdCellSink.Send(200);
         });
 
         // A subset: one firing, mixing new values with the untouched one.
         Transaction.RunVoid(() =>
         {
-            a.Send(3);
-            c.Send(300);
+            firstCellSink.Send(3);
+            thirdCellSink.Send(300);
         });
 
         // A single input on its own.
-        b.Send(30);
+        secondCellSink.Send(30);
 
-        l.Dispose();
+        listener.Dispose();
 
         await Assert.That(@out)
             .IsEquivalentTo(
@@ -1313,20 +1313,20 @@ public sealed class BehaviorTests
     [Test]
     public async Task TestLiftInterleavedSingleInputUpdates()
     {
-        CellSink<int> a = Cell.CreateSink(1);
-        CellSink<int> b = Cell.CreateSink(10);
+        CellSink<int> firstCellSink = Cell.CreateSink(1);
+        CellSink<int> secondCellSink = Cell.CreateSink(10);
 
-        Cell<string> lifted = a.Lift(cell2: b, f: static (x, y) => x + "/" + y);
+        Cell<string> liftedCell = firstCellSink.Lift(cell2: secondCellSink, f: static (x, y) => x + "/" + y);
 
         List<string> @out = [];
-        IListener l = lifted.Listen(@out.Add);
+        IListener listener = liftedCell.Listen(@out.Add);
 
-        a.Send(2);
-        b.Send(20);
-        a.Send(3);
-        b.Send(30);
+        firstCellSink.Send(2);
+        secondCellSink.Send(20);
+        firstCellSink.Send(3);
+        secondCellSink.Send(30);
 
-        l.Dispose();
+        listener.Dispose();
 
         await Assert.That(@out)
             .IsEquivalentTo(expected: ["1/10", "2/10", "2/20", "3/20", "3/30"], ordering: CollectionOrdering.Matching);
@@ -1346,9 +1346,9 @@ public sealed class BehaviorTests
             .. Enumerable.Range(start: 0, count: count).Select(static _ => Cell.CreateSink(0))
         ];
 
-        Cell<int> sum = cellSinks.Lift().Map(static v => v.Sum());
+        Cell<int> sumCell = cellSinks.Lift().Map(static v => v.Sum());
         List<int> @out = [];
-        IListener l = sum.Listen(@out.Add);
+        IListener listener = sumCell.Listen(@out.Add);
 
         // Each cell at the same time.
         Transaction.RunVoid(() =>
@@ -1371,7 +1371,7 @@ public sealed class BehaviorTests
         // A single cell, back down to one entry.
         cellSinks[count - 1].Send(5);
 
-        l.Dispose();
+        listener.Dispose();
 
         // ReSharper disable once InlineTemporaryVariable - Done for test readability.
         const int afterAll = count;
@@ -1384,7 +1384,7 @@ public sealed class BehaviorTests
     [Test]
     public async Task TestLiftLoopList()
     {
-        (Cell<int> c, IReadOnlyList<CellSink<int>> s) =
+        (Cell<int> cell, IReadOnlyList<CellSink<int>> s) =
             Transaction.Run(static () =>
             {
                 IReadOnlyList<CellSink<int>> cellSinks =
@@ -1396,7 +1396,7 @@ public sealed class BehaviorTests
             });
 
         List<int> @out = [];
-        IListener l = c.Listen(@out.Add);
+        IListener listener = cell.Listen(@out.Add);
         s[4].Send(5);
         s[5].Send(5);
 
@@ -1408,7 +1408,7 @@ public sealed class BehaviorTests
             s[48].Send(5);
         });
 
-        l.Dispose();
+        listener.Dispose();
         await Assert.That(@out).IsEquivalentTo(expected: [50, 54, 58, 74], ordering: CollectionOrdering.Matching);
     }
 
@@ -1432,9 +1432,9 @@ public sealed class BehaviorTests
             .. Enumerable.Range(start: 0, count: 500).Select(static _ => Cell.CreateSink(1))
         ];
 
-        Cell<int> sum = cellSinks.Lift().Map(static v => v.Sum());
+        Cell<int> sumCell = cellSinks.Lift().Map(static v => v.Sum());
         List<int> @out = [];
-        IListener l = sum.Listen(@out.Add);
+        IListener listener = sumCell.Listen(@out.Add);
         cellSinks[4].Send(5);
         cellSinks[5].Send(5);
 
@@ -1446,7 +1446,7 @@ public sealed class BehaviorTests
             cellSinks[48].Send(5);
         });
 
-        l.Dispose();
+        listener.Dispose();
         await Assert.That(@out).IsEquivalentTo(expected: [500, 504, 508, 524], ordering: CollectionOrdering.Matching);
     }
 
@@ -1458,9 +1458,9 @@ public sealed class BehaviorTests
             .. Enumerable.Range(start: 0, count: 500).Select(static _ => Cell.CreateSink(1))
         ];
 
-        Cell<int> sum = cellSinks.Lift().Map(static v => v.Sum());
+        Cell<int> sumCell = cellSinks.Lift().Map(static v => v.Sum());
         List<int> @out = [];
-        IListener l = sum.Listen(@out.Add);
+        IListener listener = sumCell.Listen(@out.Add);
 
         for (int i = 0; i < 100; i++)
         {
@@ -1476,7 +1476,7 @@ public sealed class BehaviorTests
             });
         }
 
-        l.Dispose();
+        listener.Dispose();
 
         IReadOnlyList<int> expected =
         [
@@ -1496,16 +1496,16 @@ public sealed class BehaviorTests
             .. Enumerable.Range(start: 0, count: 50).Select(static _ => Cell.CreateSink(1))
         ];
 
-        Cell<int> sum = cellSinks.Lift().Map(static v => v.Sum());
+        Cell<int> sumCell = cellSinks.Lift().Map(static v => v.Sum());
         List<int> @out = [];
 
-        IListener l =
+        IListener listener =
             Transaction.Run(() =>
             {
                 cellSinks[4].Send(5);
-                IListener lLocal = sum.Listen(@out.Add);
+                IListener lLocalListener = sumCell.Listen(@out.Add);
                 cellSinks[5].Send(5);
-                return lLocal;
+                return lLocalListener;
             });
 
         cellSinks[9].Send(5);
@@ -1517,42 +1517,42 @@ public sealed class BehaviorTests
             cellSinks[48].Send(5);
         });
 
-        l.Dispose();
+        listener.Dispose();
         await Assert.That(@out).IsEquivalentTo(expected: [58, 62, 74], ordering: CollectionOrdering.Matching);
     }
 
     [Test]
     public async Task SwitchCOnCellLoop()
     {
-        (Cell<int> c, CellSink<int> c1, CellSink<int> c2, CellSink<Cell<int>> s) =
+        (Cell<int> cell, CellSink<int> firstCellSink, CellSink<int> secondCellSink, CellSink<Cell<int>> cellSink) =
             Cell.Loop<Cell<int>>()
                 .WithCaptures(static loop =>
                 {
-                    CellSink<int> c1Local = Cell.CreateSink(1);
-                    CellSink<int> c2Local = Cell.CreateSink(11);
-                    Cell<int> cLocal = loop.SwitchC();
-                    CellSink<Cell<int>> sLocal = Cell.CreateSink(c1Local.AsCell());
-                    return (Cell: sLocal.AsCell(), Captures: (cLocal, c1Local, c2Local, sLocal));
+                    CellSink<int> c1LocalCellSink = Cell.CreateSink(1);
+                    CellSink<int> c2LocalCellSink = Cell.CreateSink(11);
+                    Cell<int> cLocalCell = loop.SwitchC();
+                    CellSink<Cell<int>> sLocalCellSink = Cell.CreateSink(c1LocalCellSink.AsCell());
+                    return (Cell: sLocalCellSink.AsCell(), Captures: (cLocalCell, c1LocalCellSink, c2LocalCellSink, sLocalCellSink));
                 })
                 .Captures;
 
         List<int> output = [];
-        IListener l = c.Listen(output.Add);
+        IListener listener = cell.Listen(output.Add);
 
-        c1.Send(2);
-        c2.Send(12);
+        firstCellSink.Send(2);
+        secondCellSink.Send(12);
 
         Transaction.RunVoid(() =>
         {
-            c1.Send(3);
-            c2.Send(13);
-            s.Send(c2);
+            firstCellSink.Send(3);
+            secondCellSink.Send(13);
+            cellSink.Send(secondCellSink);
         });
 
-        c1.Send(4);
-        c2.Send(14);
+        firstCellSink.Send(4);
+        secondCellSink.Send(14);
 
-        l.Dispose();
+        listener.Dispose();
 
         await Assert.That(output).IsEquivalentTo(expected: [1, 2, 13, 14], ordering: CollectionOrdering.Matching);
     }
@@ -1560,35 +1560,35 @@ public sealed class BehaviorTests
     [Test]
     public async Task SwitchSOnBehaviorLoop()
     {
-        (Stream<int> b, StreamSink<int> b1, StreamSink<int> b2, BehaviorSink<Stream<int>> s) =
+        (Stream<int> stream, StreamSink<int> firstStreamSink, StreamSink<int> secondStreamSink, BehaviorSink<Stream<int>> behaviorSink) =
             Behavior.Loop<Stream<int>>()
                 .WithCaptures(static loop =>
                 {
-                    StreamSink<int> b1Local = Stream.CreateSink<int>();
-                    StreamSink<int> b2Local = Stream.CreateSink<int>();
-                    Stream<int> bLocal = loop.SwitchS();
-                    BehaviorSink<Stream<int>> sLocal = Behavior.CreateSink(b1Local.AsStream());
-                    return (Behavior: sLocal.AsBehavior(), Captures: (bLocal, b1Local, b2Local, sLocal));
+                    StreamSink<int> b1LocalStreamSink = Stream.CreateSink<int>();
+                    StreamSink<int> b2LocalStreamSink = Stream.CreateSink<int>();
+                    Stream<int> bLocalStream = loop.SwitchS();
+                    BehaviorSink<Stream<int>> sLocalBehaviorSink = Behavior.CreateSink(b1LocalStreamSink.AsStream());
+                    return (Behavior: sLocalBehaviorSink.AsBehavior(), Captures: (bLocalStream, b1LocalStreamSink, b2LocalStreamSink, sLocalBehaviorSink));
                 })
                 .Captures;
 
         List<int> output = [];
-        IListener l = b.Listen(output.Add);
+        IListener listener = stream.Listen(output.Add);
 
-        b1.Send(2);
-        b2.Send(12);
+        firstStreamSink.Send(2);
+        secondStreamSink.Send(12);
 
         Transaction.RunVoid(() =>
         {
-            b1.Send(3);
-            b2.Send(13);
-            s.Send(b2);
+            firstStreamSink.Send(3);
+            secondStreamSink.Send(13);
+            behaviorSink.Send(secondStreamSink);
         });
 
-        b1.Send(4);
-        b2.Send(14);
+        firstStreamSink.Send(4);
+        secondStreamSink.Send(14);
 
-        l.Dispose();
+        listener.Dispose();
 
         await Assert.That(output).IsEquivalentTo(expected: [2, 3, 14], ordering: CollectionOrdering.Matching);
     }
@@ -1598,37 +1598,37 @@ public sealed class BehaviorTests
     {
         List<int> output = [];
 
-        (CellSink<int> c1, CellSink<int> c2, CellSink<Cell<int>> s, IListener l) =
+        (CellSink<int> firstCellSink, CellSink<int> secondCellSink, CellSink<Cell<int>> cellSink, IListener listener) =
             Transaction.Run(() =>
             {
-                CellSink<int> c1Local = Cell.CreateSink(1);
-                CellSink<int> c2Local = Cell.CreateSink(11);
-                CellSink<Cell<int>> sLocal = Cell.CreateSink(c1Local.AsCell());
-                Cell<int> cLocal = sLocal.SwitchC();
+                CellSink<int> c1LocalCellSink = Cell.CreateSink(1);
+                CellSink<int> c2LocalCellSink = Cell.CreateSink(11);
+                CellSink<Cell<int>> sLocalCellSink = Cell.CreateSink(c1LocalCellSink.AsCell());
+                Cell<int> cLocalCell = sLocalCellSink.SwitchC();
 
-                c1Local.Send(2);
-                c2Local.Send(12);
-                sLocal.Send(c2Local);
+                c1LocalCellSink.Send(2);
+                c2LocalCellSink.Send(12);
+                sLocalCellSink.Send(c2LocalCellSink);
 
-                IListener lLocal = cLocal.Listen(output.Add);
+                IListener lLocalListener = cLocalCell.Listen(output.Add);
 
-                return (c1Local, c2Local, sLocal, lLocal);
+                return (c1LocalCellSink, c2LocalCellSink, sLocalCellSink, lLocalListener);
             });
 
-        c1.Send(3);
-        c2.Send(13);
+        firstCellSink.Send(3);
+        secondCellSink.Send(13);
 
         Transaction.RunVoid(() =>
         {
-            c1.Send(4);
-            c2.Send(14);
-            s.Send(c1);
+            firstCellSink.Send(4);
+            secondCellSink.Send(14);
+            cellSink.Send(firstCellSink);
         });
 
-        c1.Send(5);
-        c2.Send(15);
+        firstCellSink.Send(5);
+        secondCellSink.Send(15);
 
-        l.Dispose();
+        listener.Dispose();
 
         await Assert.That(output).IsEquivalentTo(expected: [12, 13, 4, 5], ordering: CollectionOrdering.Matching);
     }
@@ -1638,37 +1638,37 @@ public sealed class BehaviorTests
     {
         List<int> output = [];
 
-        (StreamSink<int> c1, StreamSink<int> c2, BehaviorSink<Stream<int>> s, IListener l) =
+        (StreamSink<int> firstStreamSink, StreamSink<int> secondStreamSink, BehaviorSink<Stream<int>> behaviorSink, IListener listener) =
             Transaction.Run(() =>
             {
-                StreamSink<int> c1Local = Stream.CreateSink<int>();
-                StreamSink<int> c2Local = Stream.CreateSink<int>();
-                BehaviorSink<Stream<int>> sLocal = Behavior.CreateSink(c1Local.AsStream());
-                Stream<int> cLocal = sLocal.SwitchS();
+                StreamSink<int> c1LocalStreamSink = Stream.CreateSink<int>();
+                StreamSink<int> c2LocalStreamSink = Stream.CreateSink<int>();
+                BehaviorSink<Stream<int>> sLocalBehaviorSink = Behavior.CreateSink(c1LocalStreamSink.AsStream());
+                Stream<int> cLocalStream = sLocalBehaviorSink.SwitchS();
 
-                c1Local.Send(2);
-                c2Local.Send(12);
-                sLocal.Send(c2Local);
+                c1LocalStreamSink.Send(2);
+                c2LocalStreamSink.Send(12);
+                sLocalBehaviorSink.Send(c2LocalStreamSink);
 
-                IListener lLocal = cLocal.Listen(output.Add);
+                IListener lLocalListener = cLocalStream.Listen(output.Add);
 
-                return (c1Local, c2Local, sLocal, lLocal);
+                return (c1LocalStreamSink, c2LocalStreamSink, sLocalBehaviorSink, lLocalListener);
             });
 
-        c1.Send(3);
-        c2.Send(13);
+        firstStreamSink.Send(3);
+        secondStreamSink.Send(13);
 
         Transaction.RunVoid(() =>
         {
-            c1.Send(4);
-            c2.Send(14);
-            s.Send(c1);
+            firstStreamSink.Send(4);
+            secondStreamSink.Send(14);
+            behaviorSink.Send(firstStreamSink);
         });
 
-        c1.Send(5);
-        c2.Send(15);
+        firstStreamSink.Send(5);
+        secondStreamSink.Send(15);
 
-        l.Dispose();
+        listener.Dispose();
 
         await Assert.That(output).IsEquivalentTo(expected: [2, 13, 14, 5], ordering: CollectionOrdering.Matching);
     }
@@ -1678,38 +1678,38 @@ public sealed class BehaviorTests
     {
         List<int> output = [];
 
-        (StreamSink<int> c1, StreamSink<int> c2, BehaviorSink<Stream<int>> s, IListener l) =
+        (StreamSink<int> firstStreamSink, StreamSink<int> secondStreamSink, BehaviorSink<Stream<int>> behaviorSink, IListener listener) =
             Transaction.Run(() =>
             {
-                StreamSink<int> c1Local = Stream.CreateSink<int>();
-                StreamSink<int> c2Local = Stream.CreateSink<int>();
-                BehaviorSink<Stream<int>> sLocal = Behavior.CreateSink(c1Local.AsStream());
+                StreamSink<int> c1LocalStreamSink = Stream.CreateSink<int>();
+                StreamSink<int> c2LocalStreamSink = Stream.CreateSink<int>();
+                BehaviorSink<Stream<int>> sLocalBehaviorSink = Behavior.CreateSink(c1LocalStreamSink.AsStream());
 
-                c1Local.Send(2);
-                c2Local.Send(12);
-                sLocal.Send(c2Local);
+                c1LocalStreamSink.Send(2);
+                c2LocalStreamSink.Send(12);
+                sLocalBehaviorSink.Send(c2LocalStreamSink);
 
-                Stream<int> cLocal = sLocal.SwitchS();
+                Stream<int> cLocalStream = sLocalBehaviorSink.SwitchS();
 
-                IListener lLocal = cLocal.Listen(output.Add);
+                IListener lLocalListener = cLocalStream.Listen(output.Add);
 
-                return (c1Local, c2Local, sLocal, lLocal);
+                return (c1LocalStreamSink, c2LocalStreamSink, sLocalBehaviorSink, lLocalListener);
             });
 
-        c1.Send(3);
-        c2.Send(13);
+        firstStreamSink.Send(3);
+        secondStreamSink.Send(13);
 
         Transaction.RunVoid(() =>
         {
-            c1.Send(4);
-            c2.Send(14);
-            s.Send(c1);
+            firstStreamSink.Send(4);
+            secondStreamSink.Send(14);
+            behaviorSink.Send(firstStreamSink);
         });
 
-        c1.Send(5);
-        c2.Send(15);
+        firstStreamSink.Send(5);
+        secondStreamSink.Send(15);
 
-        l.Dispose();
+        listener.Dispose();
 
         await Assert.That(output).IsEquivalentTo(expected: [2, 13, 14, 5], ordering: CollectionOrdering.Matching);
     }
@@ -1720,15 +1720,15 @@ public sealed class BehaviorTests
         IReadOnlyList<Test> list1 = [new(0), new(1), new(2), new(3), new(4)];
         IReadOnlyList<Test> list2 = [new(5), new(6), new(7), new(8), new(9)];
 
-        BehaviorSink<IReadOnlyList<Test>> v = Behavior.CreateSink(list1);
+        BehaviorSink<IReadOnlyList<Test>> behaviorSink = Behavior.CreateSink(list1);
 
-        Behavior<IReadOnlyList<int>> c = v.Map(static oo => oo.Select(static o => o.Value).Lift()).SwitchB();
+        Behavior<IReadOnlyList<int>> behavior = behaviorSink.Map(static oo => oo.Select(static o => o.Value).Lift()).SwitchB();
 
         List<IReadOnlyList<int>> streamOutput = [];
-        IListener l = Operational.Updates(c).Listen(streamOutput.Add);
+        IListener listener = Operational.Updates(behavior).Listen(streamOutput.Add);
 
         List<IReadOnlyList<int>> behaviorOutput = [];
-        IListener l2 = Transaction.Run(() => Operational.Value(c).Listen(behaviorOutput.Add));
+        IListener secondListener = Transaction.Run(() => Operational.Value(behavior).Listen(behaviorOutput.Add));
 
         list1[2].Value.Send(12);
         list2[1].Value.Send(16);
@@ -1738,14 +1738,14 @@ public sealed class BehaviorTests
         {
             list2[2].Value.Send(17);
             list1[0].Value.Send(10);
-            v.Send(list2);
+            behaviorSink.Send(list2);
         });
 
         list1[3].Value.Send(13);
         list2[3].Value.Send(18);
 
-        l2.Dispose();
-        l.Dispose();
+        secondListener.Dispose();
+        listener.Dispose();
 
         await Assert.That(streamOutput.Count).IsEqualTo(4);
         await Assert.That(behaviorOutput.Count).IsEqualTo(5);
@@ -1784,16 +1784,16 @@ public sealed class BehaviorTests
         IReadOnlyList<Test> list1 = [new(0), new(1), new(2), new(3), new(4)];
         IReadOnlyList<Test> list2 = [new(5), new(6), new(7), new(8), new(9)];
 
-        BehaviorSink<IReadOnlyList<Test>> v = Behavior.CreateSink(list1);
+        BehaviorSink<IReadOnlyList<Test>> behaviorSink = Behavior.CreateSink(list1);
 
-        Behavior<IReadOnlyList<int>> c =
-            v.Map(static oo => oo.Select(static o => o.Value).Lift()).Map(static o => o).SwitchB();
+        Behavior<IReadOnlyList<int>> behavior =
+            behaviorSink.Map(static oo => oo.Select(static o => o.Value).Lift()).Map(static behaviorLambdaParameter => behaviorLambdaParameter).SwitchB();
 
         List<IReadOnlyList<int>> streamOutput = [];
-        IListener l = Operational.Updates(c).Listen(streamOutput.Add);
+        IListener listener = Operational.Updates(behavior).Listen(streamOutput.Add);
 
         List<IReadOnlyList<int>> behaviorOutput = [];
-        IListener l2 = Transaction.Run(() => Operational.Value(c).Listen(behaviorOutput.Add));
+        IListener secondListener = Transaction.Run(() => Operational.Value(behavior).Listen(behaviorOutput.Add));
 
         list1[2].Value.Send(12);
         list2[1].Value.Send(16);
@@ -1803,14 +1803,14 @@ public sealed class BehaviorTests
         {
             list2[2].Value.Send(17);
             list1[0].Value.Send(10);
-            v.Send(list2);
+            behaviorSink.Send(list2);
         });
 
         list1[3].Value.Send(13);
         list2[3].Value.Send(18);
 
-        l2.Dispose();
-        l.Dispose();
+        secondListener.Dispose();
+        listener.Dispose();
 
         await Assert.That(streamOutput.Count).IsEqualTo(4);
         await Assert.That(behaviorOutput.Count).IsEqualTo(5);
