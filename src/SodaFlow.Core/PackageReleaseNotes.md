@@ -62,6 +62,13 @@ stream of its outer behavior. A SwitchS selection whose link threw also kept the
 its inputs, so that stream ran its functions with nothing listening. Now that stream disconnects as any stream with no
 listener does.
 
+Fixed: an action that the internal TransactionInternal.AfterLast queued, and that threw, failed its transaction, though
+the transaction had committed and each cell kept its new value. The outcome of the transaction then showed a failure,
+the actions after it in the queue ran only their discard, and the actions that the transaction posted did not run. The
+send of a batch by the binding scheduler of SodaFlow.Core.Bindable.ObjectModel is such an action. Now the transaction
+stays committed: each action in the queue runs, then the posted actions, and then the caller gets the exception, or an
+AggregateException when two or more threw.
+
 No change to the public API of this package from ListenOn. It holds the code behind ListenOn of SodaFlow 6.1.0 and
 listenOn of SodaFlow.FSharp 6.1.0, which require this version.
 

@@ -90,6 +90,52 @@ public sealed class MapAsyncImplTests
         l.Dispose();
     }
 
+    // An after-last action throws in the transaction that admits an item, and it comes before the
+    // start of the item in the queue. That transaction committed, thus the operation of the item
+    // starts, and the caller gets the exception. A ListenOn post cannot come before the start,
+    // because a listener runs after the admission. Thus, this test queues the action directly.
+    [Test]
+    public async Task AnItemStartsWhenAnAfterLastActionBeforeItsStartThrows()
+    {
+        StreamSink<string> source = Stream.CreateSink<string>();
+        StreamSink<string> results = Stream.CreateSink<string>();
+        StreamSink<Exception> errors = Stream.CreateSink<Exception>();
+        TaskCompletionSource<string> started = new();
+
+        AsyncMapStatus<string> status =
+            source.MapAsyncImpl(
+                results: results,
+                errors: errors,
+                handleException: TestUtil.Unexpected,
+                createDeliveryException: TestDeliveryException.Create,
+                createEndNotRecordedException: TestEndNotRecordedException.Create,
+                operation: (v, factory, _) =>
+                {
+                    started.TrySetResult(v);
+
+                    return Task.FromResult(factory.FromValue(v));
+                },
+                strategy: AsyncConcurrencyStrategyFactory.Parallel("unused"),
+                inputConverter: static v => v);
+
+        await Assert.That(() =>
+                Transaction.RunVoid(() =>
+                {
+                    TransactionInternal.CurrentTransaction().AfterLast(
+                        commit: static () => throw new InvalidOperationException("after last"),
+                        discard: static () => { });
+
+                    source.Send("hello");
+                }))
+            .ThrowsExactly<InvalidOperationException>()
+            .WithMessage("after last");
+
+        TestUtil.WaitUntil(() => started.Task.IsCompleted && !status.IsRunning.Sample());
+        status.Dispose();
+
+        await Assert.That(await started.Task).IsEqualTo("hello");
+    }
+
     [Test]
     public async Task FailedOperationPublishesToErrors()
     {

@@ -20,6 +20,11 @@ namespace SodaFlow;
 ///         commits. A listener can fire, and then a step after it can fail the
 ///         transaction. The post function then gets no value from that transaction.
 ///     </para>
+///     <para>
+///         A throw from the post function does not cause the transaction to fail,
+///         because the transaction committed. The other after-last actions and the
+///         posted actions run. Then the caller of the transaction gets the exception.
+///     </para>
 /// </remarks>
 internal static class PostedListener
 {

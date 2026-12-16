@@ -218,6 +218,80 @@ public sealed class ListenOnTests
         await Assert.That(handled).IsEquivalentTo(expected: committed, ordering: CollectionOrdering.Matching);
     }
 
+    // The post function of one listener throws. The transaction committed before SodaFlow called
+    // that function. Thus, the caller gets the exception, the cell keeps the value, the other
+    // posted listener gets the value, and the posted action runs.
+    [Test]
+    public async Task APostFunctionThatThrowsDoesNotUndoTheTransactionThatCommitted()
+    {
+        Queue<Action> queue = new();
+        StreamSink<int> sink = Stream.CreateSink<int>();
+        Cell<int> held = sink.Hold(0);
+        List<int> handled = [];
+        bool posted = false;
+        using IListener failing = sink.ListenOn(post: ThrowWith("post"), handler: static _ => { });
+        using IListener working = sink.ListenOn(post: queue.Enqueue, handler: handled.Add);
+
+        await Assert.That(() =>
+                Transaction.RunVoid(() =>
+                {
+                    sink.Send(7);
+                    Transaction.Post(() => posted = true);
+                }))
+            .ThrowsExactly<InvalidOperationException>()
+            .WithMessage("post");
+
+        RunAll(queue);
+
+        await Assert.That(held.Sample()).IsEqualTo(7);
+        await Assert.That(handled).IsEquivalentTo(expected: [7], ordering: CollectionOrdering.Matching);
+        await Assert.That(posted).IsTrue();
+    }
+
+    // Two post functions throw in one transaction. The caller gets each exception, in the sequence
+    // of the firings.
+    [Test]
+    public async Task TwoPostFunctionsThatThrowGiveBothExceptions()
+    {
+        StreamSink<int> sink = Stream.CreateSink<int>();
+        Cell<int> held = sink.Hold(0);
+        using IListener first = sink.ListenOn(post: ThrowWith("first"), handler: static _ => { });
+        using IListener second = sink.ListenOn(post: ThrowWith("second"), handler: static _ => { });
+
+        AggregateException? thrown = await Assert.That(() => sink.Send(7)).ThrowsExactly<AggregateException>();
+
+        // ReSharper disable once NullableWarningSuppressionIsUsed - ThrowsExactly failed the test if nothing threw.
+        await Assert.That(thrown!.InnerExceptions.Count).IsEqualTo(2);
+        await Assert.That(thrown.InnerExceptions[0].Message).IsEqualTo("first");
+        await Assert.That(thrown.InnerExceptions[1].Message).IsEqualTo("second");
+        await Assert.That(held.Sample()).IsEqualTo(7);
+    }
+
+    // A posted action runs in a child transaction. The post function of a listener throws in that
+    // child. The child committed before that call. Thus, the caller gets the exception, the cell
+    // keeps the value of the child, and the action that the child posted runs.
+    [Test]
+    public async Task APostFunctionThatThrowsInAPostedActionDoesNotUndoThatAction()
+    {
+        StreamSink<int> sink = Stream.CreateSink<int>();
+        Cell<int> held = sink.Hold(0);
+        bool postedByTheChild = false;
+        using IListener failing = sink.ListenOn(post: ThrowWith("post"), handler: static _ => { });
+
+        await Assert.That(() =>
+                Transaction.RunVoid(() =>
+                    Transaction.Post(() =>
+                    {
+                        sink.Send(7);
+                        Transaction.Post(() => postedByTheChild = true);
+                    })))
+            .ThrowsExactly<InvalidOperationException>()
+            .WithMessage("post");
+
+        await Assert.That(held.Sample()).IsEqualTo(7);
+        await Assert.That(postedByTheChild).IsTrue();
+    }
+
     [Test]
     public async Task AStreamThatIsNullThrows() =>
         // ReSharper disable once NullableWarningSuppressionIsUsed - Testing for exception on null.
@@ -273,6 +347,9 @@ public sealed class ListenOnTests
                 throw new InvalidOperationException("rejected");
             }
         });
+
+    private static Action<Action> ThrowWith(string message) =>
+        _ => throw new InvalidOperationException(message);
 
     private static void SendRange(StreamSink<int> sink, int start)
     {
