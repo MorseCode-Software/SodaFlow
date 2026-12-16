@@ -159,33 +159,33 @@ public sealed class FailedTransactionTests
     }
 
     // The function of a merge of three streams throws at the first pair. The fold then stops, and
-    // the slots after that pair keep their values. A merge that kept the value of s2 from the
-    // failed transaction gives "a+y" and not "a".
+    // the slots after that pair keep their values. A merge that kept the value of thirdStreamSink
+    // from the failed transaction gives "a+y" and not "a".
     [Test]
     public async Task AMergeOfThreeStreamsWhoseFunctionThrowsFiresOnlyTheValuesOfTheNextTransaction()
     {
-        StreamSink<string> s0 = Stream.CreateSink<string>();
-        StreamSink<string> s1 = Stream.CreateSink<string>();
-        StreamSink<string> s2 = Stream.CreateSink<string>();
-        Stream<string>[] inputs = [s0, s1, s2];
+        StreamSink<string> firstStreamSink = Stream.CreateSink<string>();
+        StreamSink<string> secondStreamSink = Stream.CreateSink<string>();
+        StreamSink<string> thirdStreamSink = Stream.CreateSink<string>();
+        Stream<string>[] inputStreams = [firstStreamSink, secondStreamSink, thirdStreamSink];
 
-        Stream<string> merged =
-            inputs.Merge(f: static (x, y) => x == "boom" ? throw new FormatException("boom") : x + "+" + y);
+        Stream<string> mergedStream =
+            inputStreams.Merge(f: static (x, y) => x == "boom" ? throw new FormatException("boom") : x + "+" + y);
 
         List<string> @out = [];
-        IListener l = merged.Listen(@out.Add);
+        IListener l = mergedStream.Listen(@out.Add);
 
         await Assert.That(() =>
                 Transaction.RunVoid(() =>
                 {
-                    s0.Send("boom");
-                    s1.Send("x");
-                    s2.Send("y");
+                    firstStreamSink.Send("boom");
+                    secondStreamSink.Send("x");
+                    thirdStreamSink.Send("y");
                 }))
             .ThrowsExactly<FormatException>();
 
-        s0.Send("a");
-        s1.Send("b");
+        firstStreamSink.Send("a");
+        secondStreamSink.Send("b");
         l.Dispose();
 
         await Assert.That(@out).IsEquivalentTo(expected: ["a", "b"], ordering: CollectionOrdering.Matching);
