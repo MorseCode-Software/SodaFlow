@@ -158,6 +158,39 @@ public sealed class FailedTransactionTests
         }
     }
 
+    // The function of a merge of three streams throws at the first pair. The fold then stops, and
+    // the slots after that pair keep their values. A merge that kept the value of s2 from the
+    // failed transaction gives "a+y" and not "a".
+    [Test]
+    public async Task AMergeOfThreeStreamsWhoseFunctionThrowsFiresOnlyTheValuesOfTheNextTransaction()
+    {
+        StreamSink<string> s0 = Stream.CreateSink<string>();
+        StreamSink<string> s1 = Stream.CreateSink<string>();
+        StreamSink<string> s2 = Stream.CreateSink<string>();
+        Stream<string>[] inputs = [s0, s1, s2];
+
+        Stream<string> merged =
+            inputs.Merge(f: static (x, y) => x == "boom" ? throw new FormatException("boom") : x + "+" + y);
+
+        List<string> @out = [];
+        IListener l = merged.Listen(@out.Add);
+
+        await Assert.That(() =>
+                Transaction.RunVoid(() =>
+                {
+                    s0.Send("boom");
+                    s1.Send("x");
+                    s2.Send("y");
+                }))
+            .ThrowsExactly<FormatException>();
+
+        s0.Send("a");
+        s1.Send("b");
+        l.Dispose();
+
+        await Assert.That(@out).IsEquivalentTo(expected: ["a", "b"], ordering: CollectionOrdering.Matching);
+    }
+
     // The throw comes after the lift. The update of b comes first. Thus, a lift that kept the value
     // of a from the transaction that failed gives 22 and not 21.
     [Test]

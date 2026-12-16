@@ -157,20 +157,31 @@ internal static class StreamExtensionMethodsInternal
         {
             MaybeInternal<T> folded = MaybeInternal<T>.None;
 
-            // ReSharper disable once ForCanBeConvertedToForeach - An index, thus the slot can be cleared in place.
-            for (int index = 0; index < this.slots.Length; index++)
+            // The function can throw before the loop gets to each slot. Thus, the catch clears the
+            // slots that the loop did not get to. Otherwise, the next transaction folds their values.
+            try
             {
-                if (!this.slots[index].TryGetValue(out T held))
+                // ReSharper disable once ForCanBeConvertedToForeach - An index, thus the slot can be cleared in place.
+                for (int index = 0; index < this.slots.Length; index++)
                 {
-                    continue;
+                    if (!this.slots[index].TryGetValue(out T held))
+                    {
+                        continue;
+                    }
+
+                    this.slots[index] = MaybeInternal<T>.None;
+
+                    folded =
+                        folded.TryGetValue(out T left)
+                            ? MaybeInternal.Some(this.f(arg1: left, arg2: held))
+                            : MaybeInternal.Some(held);
                 }
+            }
+            catch
+            {
+                this.Discard();
 
-                this.slots[index] = MaybeInternal<T>.None;
-
-                folded =
-                    folded.TryGetValue(out T left)
-                        ? MaybeInternal.Some(this.f(arg1: left, arg2: held))
-                        : MaybeInternal.Some(held);
+                throw;
             }
 
             if (folded.TryGetValue(out T value))
