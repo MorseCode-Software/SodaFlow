@@ -53,9 +53,9 @@ public sealed class LazySampleTests
                 LazySample<int> lazy = sourceCellSink.SampleLazy();
                 Cell<int> firstCell = Stream.Never<int>().HoldLazy(lazy);
                 Cell<int> secondCell = Stream.Never<int>().HoldLazy(lazy);
-                IListener l = firstCell.Listen(seen.Add);
+                IListener listener = firstCell.Listen(seen.Add);
                 sourceCellSink.Send(2);
-                return (FirstCell: firstCell, SecondCell: secondCell, Listener: l);
+                return (FirstCell: firstCell, SecondCell: secondCell, Listener: listener);
             });
 
         made.Listener.Dispose();
