@@ -203,21 +203,21 @@ public sealed class MapAsyncFailedEndTests
     // each other edit of the queue commits.
     private sealed class Pipeline : IDisposable
     {
-        private readonly IListener errorsListener;
-        private readonly IListener itemsListener;
-        private readonly IListener resultsListener;
+        private readonly IListener recordsErrors;
+        private readonly IListener thrower;
+        private readonly IListener recordsResults;
         private volatile bool failing;
         private volatile bool failOneTime;
 
         public Pipeline(AsyncConcurrencyStrategyBase<int> strategy, bool cancelOnDispose = true)
         {
-            StreamSink<int> resultsStreamSink = Stream.CreateSink<int>();
-            StreamSink<Exception> errorsStreamSink = Stream.CreateSink<Exception>();
+            StreamSink<int> results = Stream.CreateSink<int>();
+            StreamSink<Exception> errors = Stream.CreateSink<Exception>();
 
             this.Status =
                 this.SourceStreamSink.MapAsyncImpl(
-                    results: resultsStreamSink,
-                    errors: errorsStreamSink,
+                    results: results,
+                    errors: errors,
                     handleException: this.Unhandled.Enqueue,
                     createDeliveryException: TestDeliveryException.Create,
                     createEndNotRecordedException: TestEndNotRecordedException.Create,
@@ -227,10 +227,10 @@ public sealed class MapAsyncFailedEndTests
                     cancelAll: this.CancelAllStreamSink,
                     cancelOnDispose: cancelOnDispose);
 
-            this.resultsListener = resultsStreamSink.Listen(this.Results.Enqueue);
-            this.errorsListener = errorsStreamSink.Listen(this.Reported.Enqueue);
+            this.recordsResults = results.Listen(this.Results.Enqueue);
+            this.recordsErrors = errors.Listen(this.Reported.Enqueue);
 
-            this.itemsListener =
+            this.thrower =
                 this.Status.Items.Updates()
                     // ReSharper disable once ParameterOnlyUsedForPreconditionCheck.Local - The throw is the test.
                     .Listen(items =>
@@ -290,9 +290,9 @@ public sealed class MapAsyncFailedEndTests
         public void Dispose()
         {
             this.Status.Dispose();
-            this.itemsListener.Dispose();
-            this.errorsListener.Dispose();
-            this.resultsListener.Dispose();
+            this.thrower.Dispose();
+            this.recordsErrors.Dispose();
+            this.recordsResults.Dispose();
         }
     }
 }

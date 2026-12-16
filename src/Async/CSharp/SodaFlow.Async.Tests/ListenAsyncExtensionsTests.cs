@@ -187,7 +187,7 @@ public sealed class ListenAsyncExtensionsTests
                 handler: (_, _) => gate.Task,
                 strategy: AsyncConcurrencyStrategy.Queue());
 
-        using IListener itemsListener =
+        using IListener thrower =
             status.Items.Updates()
                 .Listen(items =>
                 {

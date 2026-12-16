@@ -370,7 +370,7 @@ public sealed class MapAsyncCancellationTests
         StreamSink<Exception> errors = Stream.CreateSink<Exception>();
         ConcurrentQueue<int> started = new();
         ConcurrentQueue<int> received = new();
-        using IListener resultsListener = results.Listen(received.Enqueue);
+        using IListener recordsResults = results.Listen(received.Enqueue);
 
         AsyncMapStatus<int> status =
             source.MapAsyncImpl(

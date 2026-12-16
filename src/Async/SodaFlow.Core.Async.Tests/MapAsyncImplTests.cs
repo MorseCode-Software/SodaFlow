@@ -1107,8 +1107,8 @@ public sealed class MapAsyncImplTests
 
         int itemsUpdates = 0;
         int isRunningUpdates = 0;
-        IListener itemsListener = status.Items.Updates().Listen(_ => itemsUpdates++);
-        IListener isRunningListener = status.IsRunning.Updates().Listen(_ => isRunningUpdates++);
+        IListener items = status.Items.Updates().Listen(_ => itemsUpdates++);
+        IListener isRunning = status.IsRunning.Updates().Listen(_ => isRunningUpdates++);
 
         Transaction.RunVoid(() =>
         {
@@ -1120,8 +1120,8 @@ public sealed class MapAsyncImplTests
         await Assert.That(isRunningUpdates).IsEqualTo(0);
         await Assert.That(op.HasStarted("after-dispose")).IsFalse();
 
-        isRunningListener.Dispose();
-        itemsListener.Dispose();
+        isRunning.Dispose();
+        items.Dispose();
     }
 
     // Execute does not use the source, thus the switch does not stop it. The pipeline cancels the
@@ -1143,7 +1143,7 @@ public sealed class MapAsyncImplTests
                 inputConverter: static v => v);
 
         int itemsUpdates = 0;
-        IListener itemsListener = status.Items.Updates().Listen(_ => itemsUpdates++);
+        IListener items = status.Items.Updates().Listen(_ => itemsUpdates++);
 
         status.Dispose();
         Task<string> task = status.Execute("after-dispose");
@@ -1152,7 +1152,7 @@ public sealed class MapAsyncImplTests
         await Assert.That(task.IsCanceled).IsTrue();
         await Assert.That(itemsUpdates).IsEqualTo(0);
 
-        itemsListener.Dispose();
+        items.Dispose();
     }
 
 #if NET
@@ -1177,7 +1177,7 @@ public sealed class MapAsyncImplTests
                 strategy: AsyncConcurrencyStrategyFactory.Parallel("unused"),
                 inputConverter: static v => v);
 
-        IListener itemsListener = status.Items.Updates().Listen(static _ => { });
+        IListener items = status.Items.Updates().Listen(static _ => { });
 
         status.Dispose();
 
@@ -1186,7 +1186,7 @@ public sealed class MapAsyncImplTests
 
         await Assert.That(disposedBytes).IsLessThanOrEqualTo(aloneBytes);
 
-        itemsListener.Dispose();
+        items.Dispose();
         GC.KeepAlive(status);
 
         return;
@@ -2392,7 +2392,7 @@ public sealed class MapAsyncImplTests
         StreamSink<Exception> errors = Stream.CreateSink<Exception>();
         ControlledOperation<int, int> op = new();
         List<int> received = [];
-        using IListener resultsListener = results.Listen(received.Add);
+        using IListener recordsResults = results.Listen(received.Add);
 
         AsyncMapStatus<int> status =
             source.MapAsyncImpl(
@@ -2445,8 +2445,8 @@ public sealed class MapAsyncImplTests
         StrategyTokenStrategy strategy = new(strategySource.Token);
         List<int> received = [];
         List<Exception> failed = [];
-        using IListener resultsListener = results.Listen(received.Add);
-        using IListener errorsListener = errors.Listen(failed.Add);
+        using IListener recordsResults = results.Listen(received.Add);
+        using IListener recordsErrors = errors.Listen(failed.Add);
 
         AsyncMapStatus<int> status =
             source.MapAsyncImpl(

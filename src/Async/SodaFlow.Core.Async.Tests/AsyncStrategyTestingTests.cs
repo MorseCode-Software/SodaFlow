@@ -93,8 +93,8 @@ public sealed class AsyncStrategyTestingTests
         ControlledOperation<int, int> operation = new();
         List<int> received = [];
         List<Exception> failed = [];
-        using IListener resultsListener = results.Listen(v => { lock (received) { received.Add(v); } });
-        using IListener errorsListener = errors.Listen(e => { lock (failed) { failed.Add(e); } });
+        using IListener recordsResults = results.Listen(v => { lock (received) { received.Add(v); } });
+        using IListener recordsErrors = errors.Listen(e => { lock (failed) { failed.Add(e); } });
         Recorder recorder = new(operation: operation, values: [1, 2, 3]);
 
         AsyncMapStatus<int> status =
@@ -184,7 +184,7 @@ public sealed class AsyncStrategyTestingTests
         StreamSink<int> results = Stream.CreateSink<int>();
         ControlledOperation<int, int> operation = new();
         List<int> received = [];
-        using IListener resultsListener = results.Listen(v => { lock (received) { received.Add(v); } });
+        using IListener recordsResults = results.Listen(v => { lock (received) { received.Add(v); } });
         Recorder recorder = new(operation: operation, values: [1, 2]);
 
         AsyncMapStatus<int> status =

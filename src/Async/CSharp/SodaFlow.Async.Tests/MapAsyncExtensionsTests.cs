@@ -77,25 +77,25 @@ public sealed class MapAsyncExtensionsTests
     [Test]
     public async Task Execute_BothTransactionsOfTheEndFail_FailsWithAMapAsyncEndNotRecordedException()
     {
-        StreamSink<int> sourceStreamSink = Stream.CreateSink<int>();
-        StreamSink<int> resultsStreamSink = Stream.CreateSink<int>();
-        StreamSink<Exception> errorsStreamSink = Stream.CreateSink<Exception>();
+        StreamSink<int> source = Stream.CreateSink<int>();
+        StreamSink<int> results = Stream.CreateSink<int>();
+        StreamSink<Exception> errors = Stream.CreateSink<Exception>();
         ControlledOperation<int, int> operation = new();
         ConcurrentQueue<Exception> reported = new();
         ConcurrentQueue<Exception> unhandled = new();
         StrongBox<bool> failing = new(false);
 
         AsyncMapStatus<int, int> status =
-            sourceStreamSink.MapAsync(
-                results: resultsStreamSink,
-                errors: errorsStreamSink,
+            source.MapAsync(
+                results: results,
+                errors: errors,
                 handleException: unhandled.Enqueue,
                 operation: operation.Operation,
                 strategy: AsyncConcurrencyStrategy.Queue());
 
-        using IListener errorsListener = errorsStreamSink.Listen(reported.Enqueue);
+        using IListener recordsErrors = errors.Listen(reported.Enqueue);
 
-        using IListener itemsListener =
+        using IListener thrower =
             status.Items.Updates()
                 .Listen(items =>
                 {
@@ -643,7 +643,7 @@ public sealed class MapAsyncExtensionsTests
         List<string> received = [];
         List<Exception> reported = [];
         IListener l = results.Listen(received.Add);
-        IListener errorListener = errors.Listen(reported.Add);
+        IListener error = errors.Listen(reported.Add);
 
         AsyncMapStatus<string> status =
             source.MapAsync(
@@ -668,7 +668,7 @@ public sealed class MapAsyncExtensionsTests
         await Assert.That(reported).IsEmpty();
 
         status.Dispose();
-        errorListener.Dispose();
+        error.Dispose();
         l.Dispose();
     }
 
@@ -2618,7 +2618,7 @@ public sealed class MapAsyncExtensionsTests
         ConcurrentQueue<string> started = new();
         List<string> published = [];
         List<IReadOnlyList<AsyncItem<string>>> itemUpdates = [];
-        IListener publishedListener = results.Listen(published.Add);
+        IListener recordsPublished = results.Listen(published.Add);
 
         AsyncMapStatus<string, string> status =
             source.MapAsync(
@@ -2633,7 +2633,7 @@ public sealed class MapAsyncExtensionsTests
                 },
                 strategy: AsyncConcurrencyStrategy.Parallel());
 
-        IListener itemsListener = status.Items.Updates().Listen(itemUpdates.Add);
+        IListener items = status.Items.Updates().Listen(itemUpdates.Add);
 
         Task<Maybe<string>> task = status.Execute(input);
 
@@ -2653,8 +2653,8 @@ public sealed class MapAsyncExtensionsTests
         await Assert.That(published).IsEmpty();
 
         status.Dispose();
-        itemsListener.Dispose();
-        publishedListener.Dispose();
+        items.Dispose();
+        recordsPublished.Dispose();
     }
 
     [Test]

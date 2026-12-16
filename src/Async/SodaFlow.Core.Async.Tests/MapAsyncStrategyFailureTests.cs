@@ -224,15 +224,15 @@ public sealed class MapAsyncStrategyFailureTests
 
     private sealed class Pipeline : IDisposable
     {
-        private readonly IListener errorsListener;
-        private readonly IListener resultsListener;
+        private readonly IListener recordsErrors;
+        private readonly IListener recordsResults;
 
         public Pipeline(DefectStrategy strategy)
         {
             StreamSink<Exception> errors = Stream.CreateSink<Exception>();
 
-            this.errorsListener = errors.Listen(this.Errors.Enqueue);
-            this.resultsListener = this.Results.Listen(this.Received.Enqueue);
+            this.recordsErrors = errors.Listen(this.Errors.Enqueue);
+            this.recordsResults = this.Results.Listen(this.Received.Enqueue);
 
             this.Status =
                 this.Source.MapAsyncImpl(
@@ -266,8 +266,8 @@ public sealed class MapAsyncStrategyFailureTests
         public void Dispose()
         {
             this.Status.Dispose();
-            this.resultsListener.Dispose();
-            this.errorsListener.Dispose();
+            this.recordsResults.Dispose();
+            this.recordsErrors.Dispose();
         }
     }
 
