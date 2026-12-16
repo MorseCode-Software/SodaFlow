@@ -71,6 +71,11 @@ fire, when two of its timers came due at one time. This occurred when the cell g
 timer of that deadline fired on its thread. The exception went to the handler of the timer system. Now the At stream
 fires one time for that deadline.
 
+Fixed: when the implementation threw from the cancel of a timer, at the commit of a new deadline for an At stream, the
+exception left that commit. The At stream then kept a timer that did not commit, and did not follow its cell after
+that. A later failed transaction left its timer, and the alarm fired at a deadline that did not commit. Now the commit
+completes, and the exception goes to the handler of the timer system.
+
 No change to the public API of this package from ListenOn. It holds the code behind ListenOn of SodaFlow 6.1.0 and
 listenOn of SodaFlow.FSharp 6.1.0, which require this version.
 

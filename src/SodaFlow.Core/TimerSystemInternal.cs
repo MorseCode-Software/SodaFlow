@@ -61,8 +61,8 @@ internal sealed class TimerSystemInternal<T, TTimer> : IDisposable
     /// <param name="implementation">The clock and the wait.</param>
     /// <param name="comparer">Puts two times in order.</param>
     /// <param name="handleException">
-    ///     Called with each exception from a wait for a timer, and from a timer that
-    ///     fires.
+    ///     Called with each exception from a wait for a timer, from a timer that
+    ///     fires, and from a cancel at a new deadline.
     /// </param>
     internal TimerSystemInternal(
         ITimerSystemImplementationInternal<T, TTimer> implementation,
@@ -335,20 +335,35 @@ internal sealed class TimerSystemInternal<T, TTimer> : IDisposable
             }
         }
 
+        // The commit sets each field before the cancel. The cancel calls the implementation, which can
+        // throw. The exception goes to the handler, thus the commit does not throw. Before, the cancel
+        // came first. A throw then left the timer with a pending timer that did not commit, and the
+        // timer did not register for a commit again.
         void ILastAction.Commit(TransactionInternal transaction)
         {
-            // A cancel and not a revoke. The timer that the commit replaces was correct until this
-            // transaction, thus an event that it queued before the cancel is a true alarm.
-            if (this.current.TryGetValue(out AlarmTimer replaced))
-            {
-                replaced.Cancel();
-            }
+            MaybeInternal<AlarmTimer> replaced = this.current;
 
             this.current = this.pending;
             this.pending = MaybeInternal<AlarmTimer>.None;
             this.isChanged = false;
             this.isCommitted = true;
             this.refused = MaybeInternal<T>.None;
+
+            if (!replaced.TryGetValue(out AlarmTimer replacedTimer))
+            {
+                return;
+            }
+
+            // A cancel and not a revoke. The timer that the commit replaces was correct until this
+            // transaction, thus an event that it queued before the cancel is a true alarm.
+            try
+            {
+                replacedTimer.Cancel();
+            }
+            catch (Exception e)
+            {
+                this.system.handleException(e);
+            }
         }
 
         void ILastAction.Discard(TransactionInternal transaction)

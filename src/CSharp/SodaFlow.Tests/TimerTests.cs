@@ -492,6 +492,56 @@ public sealed class TimerTests
         await Assert.That(alarms).IsEquivalentTo(expected: [10], ordering: CollectionOrdering.Matching);
     }
 
+    // The second cancel of the clock throws, at the commit of the move to 30. The commit gives the
+    // exception to the handler, and does not throw. The At then follows each move after it, and a
+    // failed move leaves no timer. Before, the send threw, and the At did not register for a commit
+    // or a discard again. Thus, the failed move left its timer, and the alarm fired at 45.
+    [Test]
+    public async Task ACancelThatThrowsAtACommitGoesToTheHandler()
+    {
+        ScriptedClock clock = new() { ThrowingCancel = 2 };
+        List<Exception> handled = [];
+        TimerSystem<int> timers = this.Keep(clock.CreateTimerSystem(handleException: handled.Add));
+        CellSink<Maybe<int>> deadline = Cell.CreateSink(Maybe.Some(10));
+        List<int> alarms = [];
+        List<Exception> thrown = [];
+
+        using IListener listener = timers.At(deadline).Listen(alarms.Add);
+
+        foreach (int time in (int[]) [20, 30, 40])
+        {
+            try
+            {
+                deadline.Send(Maybe.Some(time));
+            }
+            catch (Exception e)
+            {
+                thrown.Add(e);
+            }
+        }
+
+        // A listener fails the move to 45 after the At reads it. The failure discards the timer of 45.
+        using (deadline.Updates()
+                   .Filter(static value => value.Equals(Maybe.Some(45)))
+                   .Listen(static _ => throw new FormatException("listener")))
+        {
+            await Assert.That(() => deadline.Send(Maybe.Some(45)))
+                .ThrowsExactly<FormatException>()
+                .WithMessage("listener");
+        }
+
+        clock.AdvanceTo(50);
+
+        await Assert.That(thrown).IsEmpty().Because("each move commits");
+
+        await Assert.That(handled.Select(static e => e.Message))
+            .IsEquivalentTo(expected: ["cancel 2"], ordering: CollectionOrdering.Matching);
+
+        await Assert.That(alarms)
+            .IsEquivalentTo(expected: [40], ordering: CollectionOrdering.Matching)
+            .Because("40 is the last deadline that committed");
+    }
+
     // RunTimersTo fires a due timer on the calling thread, and it fires nothing after a cancel of
     // the timer. The flag that lets it skip the lock in a transaction with no timer set has to
     // follow the set through the two.
@@ -1145,6 +1195,14 @@ public sealed class TimerTests
         /// <summary>Gets a value that is true after Stop.</summary>
         internal bool Stopped { get; private set; }
 
+        /// <summary>
+        ///     Gets the number of the cancel that throws after it cancels its timer, or 0
+        ///     where no cancel throws.
+        /// </summary>
+        internal int ThrowingCancel { get; init; }
+
+        private int cancels;
+
         public void Start(Action<Exception> handleException)
         {
         }
@@ -1153,7 +1211,7 @@ public sealed class TimerTests
 
         public ITimerHandle SetTimer(int time, Action callback)
         {
-            ScriptedTimer timer = new(time: time, callback: callback);
+            ScriptedTimer timer = new(clock: this, time: time, callback: callback);
             this.timers.Add(timer);
             return timer;
         }
@@ -1212,17 +1270,34 @@ public sealed class TimerTests
             timer.Fire();
         }
 
-        private sealed class ScriptedTimer(int time, Action callback) : ITimerHandle
+        private void CountCancel()
+        {
+            this.cancels++;
+
+            if (this.cancels == this.ThrowingCancel)
+            {
+                throw new InvalidOperationException($"cancel {this.cancels}");
+            }
+        }
+
+        private sealed class ScriptedTimer(ScriptedClock clock, int time, Action callback) : ITimerHandle
         {
             // ReSharper disable once ReplaceWithPrimaryConstructorParameter - This field is needed
             // so callback is not captured into a mutable variable.
             private readonly Action callback = callback;
 
+            // ReSharper disable once ReplaceWithPrimaryConstructorParameter - The same, for clock.
+            private readonly ScriptedClock clock = clock;
+
             public int Time { get; } = time;
 
             public bool Canceled { get; private set; }
 
-            public void Cancel() => this.Canceled = true;
+            public void Cancel()
+            {
+                this.Canceled = true;
+                this.clock.CountCancel();
+            }
 
             public void Dispose() => this.Canceled = true;
 
