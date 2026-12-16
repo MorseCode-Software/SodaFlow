@@ -542,6 +542,34 @@ public sealed class TimerTests
             .Because("40 is the last deadline that committed");
     }
 
+    // The first cancel of the clock throws before it cancels the timer. Thus, the clock fires the
+    // timer of 10 after the move to 20 commits. The timer system drops that arrival, and the alarm
+    // fires only at 20. Before, the alarm fired at 10 too.
+    [Test]
+    public async Task ATimerThatACommitReplacedSendsNoAlarmWhenItsCancelThrows()
+    {
+        ScriptedClock clock = new() { ThrowingCancel = 1, ThrowBeforeCancel = true };
+        List<Exception> handled = [];
+        TimerSystem<int> timers = this.Keep(clock.CreateTimerSystem(handleException: handled.Add));
+        CellSink<Maybe<int>> deadline = Cell.CreateSink(Maybe.Some(10));
+        List<int> alarms = [];
+
+        using IListener listener = timers.At(deadline).Listen(alarms.Add);
+
+        deadline.Send(Maybe.Some(20));
+
+        await Assert.That(handled.Select(static e => e.Message))
+            .IsEquivalentTo(expected: ["cancel 1"], ordering: CollectionOrdering.Matching);
+
+        clock.AdvanceTo(15);
+
+        await Assert.That(alarms).IsEmpty().Because("the move to 20 replaced the deadline of 10");
+
+        clock.AdvanceTo(20);
+
+        await Assert.That(alarms).IsEquivalentTo(expected: [20], ordering: CollectionOrdering.Matching);
+    }
+
     // RunTimersTo fires a due timer on the calling thread, and it fires nothing after a cancel of
     // the timer. The flag that lets it skip the lock in a transaction with no timer set has to
     // follow the set through the two.
@@ -1201,6 +1229,12 @@ public sealed class TimerTests
         /// </summary>
         internal int ThrowingCancel { get; init; }
 
+        /// <summary>
+        ///     Gets a value that is true when the cancel that throws does not cancel its
+        ///     timer.
+        /// </summary>
+        internal bool ThrowBeforeCancel { get; init; }
+
         private int cancels;
 
         public void Start(Action<Exception> handleException)
@@ -1270,14 +1304,12 @@ public sealed class TimerTests
             timer.Fire();
         }
 
-        private void CountCancel()
+        // The exception of this cancel, or null where it does not throw.
+        private InvalidOperationException? CountCancel()
         {
             this.cancels++;
 
-            if (this.cancels == this.ThrowingCancel)
-            {
-                throw new InvalidOperationException($"cancel {this.cancels}");
-            }
+            return this.cancels == this.ThrowingCancel ? new InvalidOperationException($"cancel {this.cancels}") : null;
         }
 
         private sealed class ScriptedTimer(ScriptedClock clock, int time, Action callback) : ITimerHandle
@@ -1295,8 +1327,19 @@ public sealed class TimerTests
 
             public void Cancel()
             {
+                InvalidOperationException? failure = this.clock.CountCancel();
+
+                if (failure != null && this.clock.ThrowBeforeCancel)
+                {
+                    throw failure;
+                }
+
                 this.Canceled = true;
-                this.clock.CountCancel();
+
+                if (failure != null)
+                {
+                    throw failure;
+                }
             }
 
             public void Dispose() => this.Canceled = true;

@@ -423,6 +423,10 @@ internal sealed class TimerSystemInternal<T, TTimer> : IDisposable
     // revoked timer sends no alarm. A cancel is not sufficient for that. The implementation can
     // fire the timer on its own thread while the transaction is open. The event is then in the
     // queue before the transaction fails.
+    //
+    // A cancel and a revoke set one flag, and an arrival after the flag sends no alarm. Thus, a
+    // deadline that a commit replaced does not fire, also where the implementation fires after
+    // its cancel.
     private sealed class AlarmTimer
     {
         private readonly StreamSink<T> alarm;
@@ -432,9 +436,12 @@ internal sealed class TimerSystemInternal<T, TTimer> : IDisposable
         // The handle from the implementation. Only code in a transaction uses this.
         private MaybeInternal<TTimer> handle;
 
-        // Code that holds the lock on eventQueue uses the two fields below.
-        private bool isRevoked;
+        // True after a cancel or a revoke. Arrive reads it with the lock on eventQueue. A cancel
+        // writes it with no lock, thus an arrival at the time of a cancel can come before or
+        // after the write. The two results agree with the commit.
+        private volatile bool isCanceled;
 
+        // Code that holds the lock on eventQueue uses this.
         private MaybeInternal<Event> queued;
 
         private AlarmTimer(TimerSystemInternal<T, TTimer> system, T time, StreamSink<T> alarm)
@@ -454,20 +461,27 @@ internal sealed class TimerSystemInternal<T, TTimer> : IDisposable
             return timer;
         }
 
+        // The flag comes before the call to the implementation. Thus, a cancel that throws, or
+        // that does not stop the timer, also stops its alarm. An event that the timer queued
+        // before the cancel stays in the queue, because it is a true alarm.
         internal void Cancel()
         {
+            this.isCanceled = true;
+
             if (this.handle.TryGetValue(out TTimer timer))
             {
                 this.system.implementation.Cancel(timer);
             }
         }
 
-        // The cancel is out of the lock, because it calls the code of the implementation.
+        // The flag and the removal of the queued event are in one lock, thus no arrival comes
+        // between them. The cancel is out of the lock, because it calls the code of the
+        // implementation.
         internal void Revoke()
         {
             lock (this.system.eventQueue)
             {
-                this.isRevoked = true;
+                this.isCanceled = true;
 
                 if (this.queued.TryGetValue(out Event ev))
                 {
@@ -482,7 +496,7 @@ internal sealed class TimerSystemInternal<T, TTimer> : IDisposable
         {
             lock (this.system.eventQueue)
             {
-                if (this.isRevoked)
+                if (this.isCanceled)
                 {
                     return;
                 }
