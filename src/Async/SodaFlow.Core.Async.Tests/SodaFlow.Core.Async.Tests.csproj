@@ -65,6 +65,7 @@
         <Compile Include="MapAsyncFailedEndTests.cs"/>
         <Compile Include="MapAsyncImplTests.cs"/>
         <Compile Include="NullArgumentTests.cs"/>
+        <Compile Include="SequenceTreeTests.cs"/>
         <Compile Include="MapAsyncStrategyFailureTests.cs"/>
         <Compile Include="TestDeliveryException.cs"/>
         <Compile Include="TestEndNotRecordedException.cs"/>
