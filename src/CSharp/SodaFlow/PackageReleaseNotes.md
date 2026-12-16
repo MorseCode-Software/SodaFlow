@@ -92,6 +92,12 @@ the .NET SDK still gives the analyzer to the compiler. To silence a rule, add it
 .editorconfig. To remove the analyzer, for example from a project on a compiler that gives warning CS9057, use the
 target that https://morsecode-software.github.io/SodaFlow/docs/loops.html#the-loop-analyzer gives.
 
+Fixed: the loop analyzer no longer stops the build with "Stack overflow", and no longer takes seconds or minutes for
+one method, on a loop in a loop block that builds a chain of objects. In such a chain, each new object holds the object
+before it, as in head = new Node { C = l, Next = head }. Each read of the loop made the chain one level deeper, so the
+analyzer did not find an end. The analyzer now keeps eight levels of objects in objects, and one summary of the levels
+below them. A read of a looped cell in a deeper level still gets its report.
+
 6.0.0
 
 Requires SodaFlow.Core 6.x and SodaFlow.Functional 4.x, which ship in the same release.
