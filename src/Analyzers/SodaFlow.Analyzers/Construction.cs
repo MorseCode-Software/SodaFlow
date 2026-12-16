@@ -89,8 +89,8 @@ internal sealed class Construction(
     public bool HasState => this.members.Values.Any(static state => !state.IsNone);
 
     /// <summary>
-    ///     The number of levels of objects: 1 for an object whose members have no
-    ///     members, and 1 more for each level of objects in a member.
+    ///     The number of levels of objects. An object whose members have no
+    ///     members has 1 level. Each level of objects in a member adds 1.
     /// </summary>
     public int Depth { get; } = 1 + members.Values.Aggregate(seed: 0, func: static (most, state) => Math.Max(val1: most, val2: state.Depth));
 

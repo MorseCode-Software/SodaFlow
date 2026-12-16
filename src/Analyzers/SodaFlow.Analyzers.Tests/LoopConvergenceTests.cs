@@ -12,9 +12,10 @@ using TUnit.Core;
 namespace SodaFlow.Analyzers.Tests;
 
 /// <summary>
-///     Checks that the walk of a loop stops soon when each turn puts the object
-///     of the turn before into a new object, as a linked list does. The shape of
-///     such a state does not repeat, because each read adds a level.
+///     Checks that the walk of a loop stops soon for a chain of objects. Each
+///     turn puts the object of the turn before into a new object, as a linked
+///     list does. The shape of such a state does not repeat, because each read
+///     adds a level.
 /// </summary>
 /// <remarks>
 ///     Before the state had a limit of levels, the walk of these blocks took
