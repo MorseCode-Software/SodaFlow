@@ -107,59 +107,58 @@ internal sealed class AsyncMapPool
         }
     }
 
-    // Each call above adds one unit before it posts one work item. Thus, a queue has a unit for each
-    // work item that runs. A work item that finds no admission in its transaction thus finds an end
-    // when it tries again.
+    private static InvalidOperationException NoUnit(Exception? failure) =>
+        new(
+            message: "A work item of the MapAsync pool found no unit to run. Each call adds one unit and then posts one work item, thus this is a defect in SodaFlow.",
+            innerException: failure);
+
+    // Each call above adds one unit and then posts one work item, and each work item takes one unit.
+    // An end that comes after the test of the ends below posts a work item of its own. That work item
+    // takes an end first. Thus, a work item that finds no end always finds an admission.
     private void RunOne()
     {
-        while (true)
+        if (this.ends.TryDequeue(out WorkUnit end))
         {
-            if (this.ends.TryDequeue(out WorkUnit end))
-            {
-                RunAlone(end);
+            RunAlone(end);
 
-                return;
-            }
+            return;
+        }
 
-            bool took = false;
-            WorkUnit taken = default;
+        bool took = false;
+        WorkUnit taken = default;
 
-            try
-            {
-                TransactionInternal.Apply(
-                    code: (_, _) =>
+        try
+        {
+            TransactionInternal.Apply(
+                code: (_, _) =>
+                {
+                    took = this.others.TryDequeue(out taken);
+
+                    if (took)
                     {
-                        took = this.others.TryDequeue(out taken);
+                        taken.Work();
+                    }
 
-                        if (took)
-                        {
-                            taken.Work();
-                        }
-
-                        return UnitInternal.Value;
-                    });
-            }
-            catch (Exception failure)
+                    return UnitInternal.Value;
+                });
+        }
+        catch (Exception failure)
+        {
+            // A start hook can fail the transaction before it takes the unit. That transaction is
+            // then the transaction of the oldest admission, which thus fails.
+            if (!took && !this.others.TryDequeue(out taken))
             {
-                // A start hook can fail the transaction before it takes a unit. That transaction is
-                // then the transaction of the oldest admission, which thus fails.
-                if (took || this.others.TryDequeue(out taken))
-                {
-                    taken.OnFailure(failure);
-                }
-                else if (this.ends.TryDequeue(out end))
-                {
-                    end.OnFailure(failure);
-                    RunAlone(end);
-                }
-
-                return;
+                throw NoUnit(failure);
             }
 
-            if (took)
-            {
-                return;
-            }
+            taken.OnFailure(failure);
+
+            return;
+        }
+
+        if (!took)
+        {
+            throw NoUnit(failure: null);
         }
     }
 

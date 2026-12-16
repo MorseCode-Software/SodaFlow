@@ -199,37 +199,41 @@ public sealed class AsyncMapPoolTests
         await Assert.That(failed).IsEquivalentTo(expected: new Exception[] { failure });
     }
 
+    // A work item that finds no unit is a defect, because each call adds one unit for its work item.
+    // The test makes that state: it runs the work item of the admission again, after its unit is gone.
     [Test]
-    public async Task AStartHookThatThrowsWithNoAdmissionGivesTheFailureToTheEndAndRunsIt()
+    public async Task AWorkItemThatFindsNoUnitThrows()
     {
         List<Action> posted = [];
         List<string> ran = [];
-        List<Exception> failed = [];
         AsyncMapPool pool = new(post: posted.Add);
-        InvalidOperationException failure = new("The test fails the start of this transaction.");
-        bool fail = true;
 
         pool.Run(work: () => ran.Add("admission"), onFailure: TestUtil.Unexpected);
         posted[0]();
 
-        // The test runs the work item of the admission again, after its unit is gone. That is the
-        // state of a work item whose unit a different work item removed from the queue. The end
-        // comes while the transaction of this work item starts, before it removes a unit.
-        using (Transaction.OnStart(() =>
-               {
-                   if (fail)
-                   {
-                       fail = false;
-                       pool.RunEnd(work: () => ran.Add("end"), onFailure: failed.Add);
+        await Assert.That(() => posted[0]()).ThrowsExactly<InvalidOperationException>();
+        await Assert.That(ran).IsEquivalentTo(expected: ["admission"], ordering: CollectionOrdering.Matching);
+    }
 
-                       throw failure;
-                   }
-               }))
+    // The same state, with a start hook that fails the transaction. The exception keeps the failure of
+    // the hook as its inner exception.
+    [Test]
+    public async Task AWorkItemThatFindsNoUnitAfterAFailedStartThrowsWithTheFailure()
+    {
+        List<Action> posted = [];
+        AsyncMapPool pool = new(post: posted.Add);
+        InvalidOperationException failure = new("The test fails the start of this transaction.");
+
+        pool.Run(work: static () => { }, onFailure: TestUtil.Unexpected);
+        posted[0]();
+
+        Exception? thrown;
+
+        using (Transaction.OnStart(() => throw failure))
         {
-            posted[0]();
+            thrown = await Assert.That(() => posted[0]()).ThrowsExactly<InvalidOperationException>();
         }
 
-        await Assert.That(failed).IsEquivalentTo(expected: new Exception[] { failure });
-        await Assert.That(ran).IsEquivalentTo(expected: ["admission", "end"], ordering: CollectionOrdering.Matching);
+        await Assert.That(thrown?.InnerException).IsSameReferenceAs(failure);
     }
 }
