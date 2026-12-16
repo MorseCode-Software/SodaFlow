@@ -616,7 +616,7 @@ public sealed class BindableFactoryTests
         List<int> fired = [];
 
         using IBindableAction<int> withoutCell = CreateInGenericMethod(sink);
-        using IBindableAction<int> withCell = CreateInGenericMethod(firingsStreamSink: sink, isEnabledCell: enabled);
+        using IBindableAction<int> withCell = CreateInGenericMethod(firings: sink, isEnabled: enabled);
         using IListener listener = sink.Listen(fired.Add);
 
         enabled.Send(false);
@@ -664,15 +664,15 @@ public sealed class BindableFactoryTests
     private static IBindableFactory Factory() => new BindableFactory(BindingScheduler.Immediate);
 #pragma warning restore CA1859 // The tests select among the members of the interface on purpose.
 
-    private static IBindableAction<T> CreateInGenericMethod<T>(StreamSink<T> firingsStreamSink)
+    private static IBindableAction<T> CreateInGenericMethod<T>(StreamSink<T> firings)
         where T : notnull =>
-        Factory().CreateBindableAction(firingsStreamSink);
+        Factory().CreateBindableAction(firings);
 
     private static IBindableAction<T> CreateInGenericMethod<T>(
-        StreamSink<T> firingsStreamSink,
-        Cell<bool> isEnabledCell)
+        StreamSink<T> firings,
+        Cell<bool> isEnabled)
         where T : notnull =>
-        Factory().CreateBindableAction(firingsStreamSink: firingsStreamSink, isEnabledCell: isEnabledCell);
+        Factory().CreateBindableAction(firingsStreamSink: firings, isEnabledCell: isEnabled);
 
     /// <summary>
     ///     Calls the command and makes the cell false in one transaction. The send
