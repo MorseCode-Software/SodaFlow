@@ -347,8 +347,8 @@ public sealed class OrElseStreamsTests
 
         List<string> merged = [];
         List<string> switched = [];
-        using IListener mergeListener = merge(rows).Listen(merged.Add);
-        using IListener switchListener = idiom(rows).Listen(switched.Add);
+        using IListener recordsMerged = merge(rows).Listen(merged.Add);
+        using IListener recordsSwitched = idiom(rows).Listen(switched.Add);
 
         for (int step = 0; step < 400; step++)
         {
@@ -532,7 +532,7 @@ public sealed class OrElseStreamsTests
         }
 
         // A listener keeps the deep stream linked. Thus, it fires in the drain, after the list.
-        using IListener deepListener = deep.Listen(static _ => { });
+        using IListener keepDeep = deep.Listen(static _ => { });
         Stream<string> mapped = deep.Map(static value => value);
 
         mapped.Listen(static _ => { }).Dispose();

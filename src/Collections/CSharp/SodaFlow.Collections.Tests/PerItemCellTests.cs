@@ -33,15 +33,15 @@ public sealed class PerItemCellTests
 
         // This code builds the cell before the key is in the collection, and that is the purpose.
         // A bound view can continue after its item, and code can make one before the item.
-        Cell<Maybe<ItemState>> stateCell = collection.StateCell(7);
+        Cell<Maybe<ItemState>> stateOf7 = collection.StateCell(7);
 
         List<string> seen = [];
 
         IListener l =
-            stateCell.Updates()
+            stateOf7.Updates()
                 .Listen(state => seen.Add(state.Match(onSome: static s => s.Name, onNone: static () => "gone")));
 
-        await Assert.That(stateCell.Sample().Match(onSome: static _ => "some", onNone: static () => "none"))
+        await Assert.That(stateOf7.Sample().Match(onSome: static _ => "some", onNone: static () => "none"))
             .IsEqualTo("none");
 
         edits.Send(TestUtil.Add(TestUtil.Item(number: 7, name: "seven", score: 70)));
@@ -105,19 +105,19 @@ public sealed class PerItemCellTests
 
         ReactiveCollection<int, ItemIdentity, ItemState> collection = Create(edits);
 
-        Cell<Maybe<Item<ItemIdentity, ItemState>>> itemCell = collection.ItemCell(7);
+        Cell<Maybe<Item<ItemIdentity, ItemState>>> itemOf7 = collection.ItemCell(7);
 
         List<string> seen = [];
 
         IListener l =
-            itemCell.Updates()
+            itemOf7.Updates()
                 .Listen(item =>
                     seen.Add(
                         item.Match(
                             onSome: static value => value.Identity.Code + ":" + value.State.Name,
                             onNone: static () => "gone")));
 
-        await Assert.That(itemCell.Sample().Match(onSome: static _ => "some", onNone: static () => "none"))
+        await Assert.That(itemOf7.Sample().Match(onSome: static _ => "some", onNone: static () => "none"))
             .IsEqualTo("none");
 
         edits.Send(TestUtil.Add(TestUtil.Item(number: 7, name: "seven", score: 70)));
@@ -183,15 +183,15 @@ public sealed class PerItemCellTests
 
         ReactiveCollection<int, ItemIdentity, ItemState> collection = Create(edits);
 
-        Cell<Maybe<Item<ItemIdentity, ItemState>>> itemCell = collection.ItemCell(3);
-        Cell<Maybe<ItemIdentity>> identityCell = collection.IdentityCell(3);
-        Cell<Maybe<ItemState>> stateCell = collection.StateCell(3);
+        Cell<Maybe<Item<ItemIdentity, ItemState>>> itemOf3 = collection.ItemCell(3);
+        Cell<Maybe<ItemIdentity>> identityOf3 = collection.IdentityCell(3);
+        Cell<Maybe<ItemState>> stateOf3 = collection.StateCell(3);
 
         List<string> fromItem = [];
         List<string> fromPair = [];
 
         IListener a =
-            itemCell.Values()
+            itemOf3.Values()
                 .Listen(item =>
                     fromItem.Add(
                         item.Match(
@@ -201,9 +201,9 @@ public sealed class PerItemCellTests
         // The shape a caller writes today: two optional values, and two of their four
         // combinations that the store cannot give.
         IListener b =
-            identityCell
+            identityOf3
                 .Lift(
-                    cell2: stateCell,
+                    cell2: stateOf3,
                     f: static (identity, state) =>
                         identity.Match(
                             onSome: i =>
@@ -463,13 +463,13 @@ public sealed class PerItemCellTests
         List<int> itemScores = [];
         List<int> stateScores = [];
 
-        IListener itemListener =
+        IListener recordsItemScores =
             collection.ItemCell(1)
                 .Calm()
                 .Updates()
                 .Listen(item => itemScores.Add(item.Match(onSome: static i => i.State.Score, onNone: static () => -1)));
 
-        IListener stateListener =
+        IListener recordsStateScores =
             collection.StateCell(1)
                 .Calm()
                 .Updates()
@@ -479,8 +479,8 @@ public sealed class PerItemCellTests
         edits.Send(TestUtil.Rename(key: 1, name: "one"));
         edits.Send(TestUtil.Score(key: 1, score: 11));
 
-        itemListener.Dispose();
-        stateListener.Dispose();
+        recordsItemScores.Dispose();
+        recordsStateScores.Dispose();
 
         await Assert.That(stateScores).IsEquivalentTo(expected: [11], ordering: CollectionOrdering.Matching);
         await Assert.That(itemScores).IsEquivalentTo(expected: [11], ordering: CollectionOrdering.Matching);

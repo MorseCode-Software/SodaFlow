@@ -82,15 +82,15 @@ public sealed class ReactiveCollectionTests
 
         List<int> shapes = [];
         List<int> snapshots = [];
-        IListener shapeListener = collection.ShapeCell.Updates().Listen(s => shapes.Add(s.Count));
-        IListener snapshotListener = collection.SnapshotCell.Updates().Listen(s => snapshots.Add(s.Count));
+        IListener shape = collection.ShapeCell.Updates().Listen(s => shapes.Add(s.Count));
+        IListener snapshot = collection.SnapshotCell.Updates().Listen(s => snapshots.Add(s.Count));
 
         edits.Send(TestUtil.Add(TestUtil.Item(number: 2, name: "two", score: 20)));
         edits.Send(TestUtil.Score(key: 1, score: 11));
         edits.Send(TestUtil.Remove(2));
 
-        shapeListener.Dispose();
-        snapshotListener.Dispose();
+        shape.Dispose();
+        snapshot.Dispose();
 
         // The update is not structural, thus only the two structural edits come to the shape cell,
         // and the three edits come to the snapshot.

@@ -1955,10 +1955,10 @@ public sealed class CollectionViewTests
         int pageUpdates = 0;
         List<string> pageOperations = [];
 
-        IListener collectionListener = collection.KeysCell.Updates().Listen(_ => collectionUpdates++);
-        IListener pageListener = page.KeysCell.Updates().Listen(_ => pageUpdates++);
+        IListener countsCollection = collection.KeysCell.Updates().Listen(_ => collectionUpdates++);
+        IListener countsPage = page.KeysCell.Updates().Listen(_ => pageUpdates++);
 
-        IListener operationsListener =
+        IListener recordsOperations =
             page.KeyChangesStream.Listen(change => pageOperations.AddRange(change.Operations.Select(Describe)));
 
         IReadOnlyList<string> before = rows.Items.Sample();
@@ -1998,9 +1998,9 @@ public sealed class CollectionViewTests
         await Assert.That(pageUpdates).IsEqualTo(3);
         await Assert.That(KeysOf(page)).IsEquivalentTo(expected: [5, 3, 2], ordering: CollectionOrdering.Matching);
 
-        collectionListener.Dispose();
-        pageListener.Dispose();
-        operationsListener.Dispose();
+        countsCollection.Dispose();
+        countsPage.Dispose();
+        recordsOperations.Dispose();
     }
 
     [Test]
@@ -2699,15 +2699,15 @@ public sealed class CollectionViewTests
         ReactiveCollection<int, ItemIdentity, ItemState> sorted =
             highScores.SortByDescending(static (_, state) => state.Score);
 
-        (List<bool> filterResets, _, IListener filterListener) = Record(highScores);
-        (List<bool> sortResets, _, IListener sortListener) = Record(sorted);
+        (List<bool> filterResets, _, IListener filter) = Record(highScores);
+        (List<bool> sortResets, _, IListener sort) = Record(sorted);
 
         // These are three thousand of the items that the filter does not show, and each one stays
         // below its limit.
         edits.Send(Rescore(keys: Enumerable.Range(start: 1, count: 3_000), score: static key => key + 1));
 
-        filterListener.Dispose();
-        sortListener.Dispose();
+        filter.Dispose();
+        sort.Dispose();
 
         await Assert.That(filterResets).IsEmpty();
         await Assert.That(sortResets).IsEmpty();
@@ -2734,13 +2734,13 @@ public sealed class CollectionViewTests
         ReactiveCollection<int, ItemIdentity, ItemState> odd =
             collection.FilterByIdentity(static identity => identity.Number % 2 == 1);
 
-        (List<bool> positiveResets, List<string> positiveKinds, IListener positiveListener) = Record(positive);
-        (List<bool> oddResets, List<string> oddKinds, IListener oddListener) = Record(odd);
+        (List<bool> positiveResets, List<string> positiveKinds, IListener recordsPositive) = Record(positive);
+        (List<bool> oddResets, List<string> oddKinds, IListener recordsOdd) = Record(odd);
 
         edits.Send(Rescore(keys: Enumerable.Range(start: 1, count: 3_000), score: static key => key + 1));
 
-        positiveListener.Dispose();
-        oddListener.Dispose();
+        recordsPositive.Dispose();
+        recordsOdd.Dispose();
 
         await Assert.That(positiveResets).IsEquivalentTo(expected: [false], ordering: CollectionOrdering.Matching);
         await Assert.That(positiveKinds.Count).IsEqualTo(3_000);

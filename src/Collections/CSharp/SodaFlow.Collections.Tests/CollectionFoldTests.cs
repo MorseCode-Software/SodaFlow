@@ -514,31 +514,31 @@ public sealed class CollectionFoldTests
                     TestUtil.Item(number: 3, name: "c", score: 30)
                 ]);
 
-        CellSink<int> limitCellSink = Cell.CreateSink(5);
+        CellSink<int> limit = Cell.CreateSink(5);
 
         ReactiveCollection<int, ItemIdentity, ItemState> sorted = Transaction.Run(collection.SortByKey);
 
         ReactiveCollection<int, ItemIdentity, ItemState> window =
-            Transaction.Run(() => sorted.Take(limitCellSink.AsCell()));
+            Transaction.Run(() => sorted.Take(limit.AsCell()));
 
-        Cell<int> addedAndRemovedOnlyCell =
+        Cell<int> addedAndRemovedOnly =
             Transaction.Run(() => HandWrittenWeightByIdentity(view: window, readEachKeyOfAReset: false));
 
-        Cell<int> eachKeyOfAResetCell =
+        Cell<int> eachKeyOfAReset =
             Transaction.Run(() => HandWrittenWeightByIdentity(view: window, readEachKeyOfAReset: true));
 
-        Cell<int> windowByLibraryCell = Transaction.Run(() => WeightedByIdentity(window));
+        Cell<int> windowByLibrary = Transaction.Run(() => WeightedByIdentity(window));
 
-        Cell<int> sortedByHandCell =
+        Cell<int> sortedByHand =
             Transaction.Run(() => HandWrittenWeightByIdentity(view: sorted, readEachKeyOfAReset: true));
 
-        Cell<int> sortedByLibraryCell = Transaction.Run(() => WeightedByIdentity(sorted));
+        Cell<int> sortedByLibrary = Transaction.Run(() => WeightedByIdentity(sorted));
 
-        await Assert.That(Transaction.Run(addedAndRemovedOnlyCell.Sample)).IsEqualTo(600);
-        await Assert.That(Transaction.Run(eachKeyOfAResetCell.Sample)).IsEqualTo(600);
-        await Assert.That(Transaction.Run(windowByLibraryCell.Sample)).IsEqualTo(600);
-        await Assert.That(Transaction.Run(sortedByHandCell.Sample)).IsEqualTo(600);
-        await Assert.That(Transaction.Run(sortedByLibraryCell.Sample)).IsEqualTo(600);
+        await Assert.That(Transaction.Run(addedAndRemovedOnly.Sample)).IsEqualTo(600);
+        await Assert.That(Transaction.Run(eachKeyOfAReset.Sample)).IsEqualTo(600);
+        await Assert.That(Transaction.Run(windowByLibrary.Sample)).IsEqualTo(600);
+        await Assert.That(Transaction.Run(sortedByHand.Sample)).IsEqualTo(600);
+        await Assert.That(Transaction.Run(sortedByLibrary.Sample)).IsEqualTo(600);
 
         // The change of the limit builds the window again, and the window keeps the same keys. Key 2
         // gets a new identity in the same transaction. The sorted view names key 2 in Added and in
@@ -553,35 +553,35 @@ public sealed class CollectionFoldTests
                                 identity: new ItemIdentity(Number: 2, Code: "R2"),
                                 state: new ItemState(Name: "r", Score: 20)))));
 
-            limitCellSink.Send(4);
+            limit.Send(4);
         });
 
-        await Assert.That(Transaction.Run(addedAndRemovedOnlyCell.Sample))
+        await Assert.That(Transaction.Run(addedAndRemovedOnly.Sample))
             .IsEqualTo(600)
             .Because("the reset names the replacement of key 2 in NewStates only");
 
-        await Assert.That(Transaction.Run(eachKeyOfAResetCell.Sample))
+        await Assert.That(Transaction.Run(eachKeyOfAReset.Sample))
             .IsEqualTo(1600)
             .Because("the fold reads each key of the reset, and thus the new identity of key 2");
 
-        await Assert.That(Transaction.Run(windowByLibraryCell.Sample)).IsEqualTo(1600);
+        await Assert.That(Transaction.Run(windowByLibrary.Sample)).IsEqualTo(1600);
 
-        await Assert.That(Transaction.Run(sortedByHandCell.Sample))
+        await Assert.That(Transaction.Run(sortedByHand.Sample))
             .IsEqualTo(1600)
             .Because("the fold does not subtract the old identity of key 2 two times");
 
-        await Assert.That(Transaction.Run(sortedByLibraryCell.Sample)).IsEqualTo(1600);
+        await Assert.That(Transaction.Run(sortedByLibrary.Sample)).IsEqualTo(1600);
 
         // A plain removal. The window names key 3 in Added and in Removed.
         edits.Send(TestUtil.Remove(2));
 
-        await Assert.That(Transaction.Run(eachKeyOfAResetCell.Sample))
+        await Assert.That(Transaction.Run(eachKeyOfAReset.Sample))
             .IsEqualTo(400)
             .Because("the fold does not subtract key 3 for its move in the window");
 
-        await Assert.That(Transaction.Run(windowByLibraryCell.Sample)).IsEqualTo(400);
-        await Assert.That(Transaction.Run(sortedByHandCell.Sample)).IsEqualTo(400);
-        await Assert.That(Transaction.Run(sortedByLibraryCell.Sample)).IsEqualTo(400);
+        await Assert.That(Transaction.Run(windowByLibrary.Sample)).IsEqualTo(400);
+        await Assert.That(Transaction.Run(sortedByHand.Sample)).IsEqualTo(400);
+        await Assert.That(Transaction.Run(sortedByLibrary.Sample)).IsEqualTo(400);
     }
 
     [Test]
