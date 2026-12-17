@@ -400,6 +400,19 @@ internal sealed class TimerSystemInternal<T, TTimer> : IDisposable
         // same time adds nothing to it, thus the timer does not set that time again.
         void IAfterFailure.AfterFailure(TransactionInternal transaction)
         {
+            // Only a timer that did not commit comes here. Discard queues the timer only while
+            // isCommitted is false. RunAfterFailure runs it in the same lock, before a different
+            // commit, and a firing of the deadline cell waits for Close. Thus, a committed timer here
+            // is a bug in SodaFlow. The step throws, and does not return with no sign. A committed
+            // timer that set a new timer can give a second alarm, where the previous timer fired
+            // before its cancel. The throw sets no timer, and RunAfterFailure gives the exception to
+            // the caller after the cause.
+            if (this.isCommitted)
+            {
+                throw new InvalidOperationException(
+                    "A deadline timer that committed is in the after-failure queue. This is a bug in SodaFlow.");
+            }
+
             MaybeInternal<T> refusedTime = this.refused;
             this.refused = MaybeInternal<T>.None;
 
