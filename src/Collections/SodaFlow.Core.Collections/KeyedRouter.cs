@@ -105,7 +105,10 @@ internal abstract class KeyedRouter<TKey, TChange> : StreamAction<TChange>
             return;
         }
 
-        this.generation++;
+        // A route or a bucket compares generations only for equality, thus a wrap does no harm
+        // before 2^64 changes. The increment checks for an overflow, as for each other count of
+        // the library, because no router gets to long.MaxValue.
+        this.generation = checked(this.generation + 1);
 
         if (this.NamedKeyCount(value) <= this.buckets.Count)
         {
