@@ -78,6 +78,18 @@ cancel threw before it stopped the timer, or the implementation fired the timer 
 the deadline that the commit replaced. Now the commit completes, the exception goes to the handler of the timer system,
 and a timer that a commit replaced sends no alarm after its cancel.
 
+Fixed: an action that the internal TransactionInternal.AfterLast queued, and that threw, failed its transaction, though
+the transaction had committed and each cell kept its new value. The outcome of the transaction then showed a failure,
+the actions after it in the queue ran only their discard, and the actions that the transaction posted did not run. The
+send of a batch by the binding scheduler of SodaFlow.Core.Bindable.ObjectModel is such an action. Now the transaction
+stays committed: each action in the queue runs, then the posted actions, and then the caller gets the exception, or an
+AggregateException when two or more threw.
+
+Fixed: a Once whose first firing was in a transaction that failed never fired again. Once stopped its link at that
+firing, and the failed transaction did not start it again, so a Hold or a Listen of the output of Once got no value. Now
+Once stops its link only when the transaction of its first firing commits. After a transaction that fails, the next
+firing of the input goes through Once.
+
 No change to the public API of this package from ListenOn. It holds the code behind ListenOn of SodaFlow 6.1.0 and
 listenOn of SodaFlow.FSharp 6.1.0, which require this version.
 
