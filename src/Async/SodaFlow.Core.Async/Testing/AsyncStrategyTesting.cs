@@ -46,6 +46,8 @@ public static class AsyncStrategyTesting
     public static AsyncQueuedItem<TInput> CreateItem<TInput>(TInput value) =>
         new(
             id: Guid.NewGuid(),
+            sequence: 0,
+            indexKey: null,
             value: value,
             cancellation: new AsyncItemCancellationSource(),
             reportCancelFailure: static failure => ExceptionDispatchInfo.Capture(failure).Throw(),

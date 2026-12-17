@@ -64,6 +64,16 @@ its values admitted in a different sequence from its calls. There, each admissio
 threads of the pool could get the transaction lock in the opposite sequence, so a Queue pipeline could start the values
 out of sequence. Now the values are admitted in the sequence of the calls.
 
+Fixed: a pipeline with many items in its queue got slower with each item that it took in. Each admission, end, and
+start copied the full queue, so the cost of each grew with the length of the queue, and filling or draining a queue cost
+time that grew with the square of its length. With Queue and QueuePerGroup, the choice of the next item to start also
+read the queue from its start. Now each of these costs about the same at each length of the queue. QueuePerGroup can
+call the getGroup function fewer times than before, and can use the group that getGroup gave for an item when the
+pipeline took the item in. As before, getGroup must give the same group each time for the same value. QueuePerGroup can
+also call GetHashCode of the group comparer, which it did before only when a cancellation ended items of more than eight
+groups. A strategy still gets every tracked item, in the order in which they arrived, and the behavior of each strategy
+is unchanged.
+
 6.0.0
 
 Requires SodaFlow.Core 6.x, which ships in the same release.
