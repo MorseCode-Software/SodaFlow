@@ -1,6 +1,8 @@
-# Whitespace hygiene only. Formatting - indentation, brace placement, member ordering - stays
-# where it already lives, in the .DotSettings files beside each solution, so that this file and
-# ReSharper cannot disagree about the same thing.
+# Whitespace hygiene, and the formatting of F#. The formatting of C# - indentation, brace
+# placement, member ordering - stays where it already lives, in the .DotSettings files beside each
+# solution, so that this file and ReSharper cannot disagree about the same thing. ReSharper does not
+# format F#. Fantomas does, and Fantomas reads its settings only from this file: see the F# section
+# below.
 #
 # Both rules below were true of most of the repository already and false of the rest, which is
 # the state that produces diffs full of lines nobody meant to change. Stating them here is what
@@ -29,6 +31,17 @@ trim_trailing_whitespace = false
 # reverts every time it is touched teaches people to ignore the rule rather than the file.
 [.config/dotnet-tools.json]
 insert_final_newline = false
+
+# F#, formatted by Fantomas, the local tool that .config/dotnet-tools.json pins. Format with
+# `dotnet cake --target=Format-FSharp`; Build fails on a file that Fantomas would change (see
+# Verify-FSharp-Format in build.cake). The settings are the ones that changed the least of the code
+# when Fantomas was adopted: its defaults, with a line of 120 as in the C#, and multi-line lists and
+# records in the cramped style that the code already used. Without end_of_line, Fantomas writes the
+# line ending of the machine it runs on.
+[*.{fs,fsi,fsx}]
+max_line_length = 120
+end_of_line = lf
+fsharp_multiline_bracket_style = cramped
 
 # Legal text, left byte-for-byte as adopted.
 [{LICENSE,NOTICE}]
