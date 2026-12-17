@@ -15,6 +15,11 @@ internal sealed class LoopState
 {
     private static readonly ImmutableArray<MadeObject> NoObjects = ImmutableArray<MadeObject>.Empty;
 
+    // The most levels of objects in objects that a state keeps. A loop can put the object of a
+    // turn in the object of the next turn, as a linked list does. Without a limit, each read of the
+    // loop adds a level, the shape does not repeat, and the walk does not stop.
+    private const int MaxObjectDepth = 8;
+
     private static readonly ImmutableArray<(ITypeSymbol? Type, LoopState State)> NoFaults =
         ImmutableArray<(ITypeSymbol? Type, LoopState State)>.Empty;
 
@@ -104,6 +109,12 @@ internal sealed class LoopState
         ImmutableArray<ComputedValue> computed = default,
         ImmutableArray<(ITypeSymbol? Type, LoopState State)> faults = default)
     {
+        // The levels below the limit become one summary. Thus, the next read gives the same state.
+        if (members is { Depth: > MaxObjectDepth })
+        {
+            members = members.Select(static state => state.Within(MaxObjectDepth - 1));
+        }
+
         this.faults = faults.IsDefault ? NoFaults : faults;
         this.Objects = objects;
         this.Held = held;
@@ -124,6 +135,12 @@ internal sealed class LoopState
     ///     value. A read of it before the close throws.
     /// </summary>
     public bool Pending { get; }
+
+    /// <summary>
+    ///     The number of levels of objects in this value: 0 for a value with no
+    ///     members, and 1 for an object whose members have none.
+    /// </summary>
+    public int Depth => this.Members?.Depth ?? 0;
 
     /// <summary>
     ///     The graph node of the expression is reachable from the placeholder
@@ -762,6 +779,27 @@ internal sealed class LoopState
             readBack: this.readBack,
             computed: this.computed,
             faults: this.faults);
+
+    // The same state with no more than the given number of levels of objects. The last level is a
+    // summary of the levels below it.
+    private LoopState Within(int levels) =>
+        this.Depth <= levels
+            ? this
+            : levels == 0
+                ? this.Summary
+                : this.WithMembers(this.Members?.Select(state => state.Within(levels - 1)));
+
+    /// <summary>
+    ///     The state of a value with no members, which has what each of its
+    ///     members has. A read of a member of a value with no members gives the
+    ///     state of the value. Thus, the read of a member of the summary has what
+    ///     the member had, and also what the other members had.
+    /// </summary>
+    private LoopState Summary =>
+        (this.Members?.Members ?? [])
+        .Aggregate(
+            seed: this.WithMembers(null),
+            func: static (all, member) => all.Join(member.Value.Summary));
 
     public LoopState WithMembers(Construction? members) =>
         new(

@@ -11,17 +11,17 @@ Release is required: BenchmarkDotNet refuses to measure a debug build. `Program`
 while:
 
 ```bash
-dotnet run -c Release --project src/CSharp/SodaFlow.Benchmarks -- --filter '*'
+dotnet run -c Release -f net10.0 --project src/CSharp/SodaFlow.Benchmarks -- --filter '*'
 ```
 
 One class:
 
 ```bash
-dotnet run -c Release --project src/CSharp/SodaFlow.Benchmarks -- --filter '*BindableValue*'
+dotnet run -c Release -f net10.0 --project src/CSharp/SodaFlow.Benchmarks -- --filter '*BindableValue*'
 ```
 
-The project targets `net472` and `net10.0`, and each benchmark class declares a job on each runtime, so one run reports
-both.
+The project targets `net472` and `net10.0`, so `dotnet run` needs `-f net10.0` to choose the framework of the host.
+Each benchmark class declares a job on each runtime, so one run from that host still reports both.
 
 ## Reactive collections, OrElseStreams, and MergeStreams
 
@@ -47,7 +47,7 @@ pages give only the advice that follows from them, and the reasons behind that a
 Run them all with:
 
 ```bash
-dotnet run -c Release --project src/CSharp/SodaFlow.Benchmarks -- --filter '*KeyedCollection*'
+dotnet run -c Release -f net10.0 --project src/CSharp/SodaFlow.Benchmarks -- --filter '*KeyedCollection*'
 ```
 
 ### Edits and builds

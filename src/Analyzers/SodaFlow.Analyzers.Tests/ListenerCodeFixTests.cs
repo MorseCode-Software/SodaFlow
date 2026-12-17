@@ -464,36 +464,22 @@ internal sealed class ListenerCodeFixTests
                 """);
     }
 
+    // A lambda can run more than once, and each run writes the same field. A field fix there keeps
+    // only the last listener.
     [Test]
-    public async Task AnExpressionLambdaGetsAFieldOnly()
-    {
-        const string source =
-            """
-            using System;
-            using SodaFlow;
+    public async Task AnExpressionLambdaGetsNoFix() =>
+        await Assert.That(
+                await Offered(
+                    """
+                    using System;
+                    using SodaFlow;
 
-            public sealed class Sample
-            {
-                public Action Start(StreamSink<int> clicks) => () => clicks.Listen(static _ => { });
-            }
-            """;
-
-        await Assert.That(await Offered(source)).IsEquivalentTo([DroppedListenerCodeFixProvider.FieldKey]);
-
-        await Assert.That(await Fixed(source: source, key: DroppedListenerCodeFixProvider.FieldKey))
-            .IsEqualTo(
-                """
-                using System;
-                using SodaFlow;
-
-                public sealed class Sample
-                {
-                    private IListener? clicksListener;
-
-                    public Action Start(StreamSink<int> clicks) => () => clicksListener = clicks.Listen(static _ => { });
-                }
-                """);
-    }
+                    public sealed class Sample
+                    {
+                        public Action Start(StreamSink<int> clicks) => () => clicks.Listen(static _ => { });
+                    }
+                    """))
+            .IsEmpty();
 
     [Test]
     public async Task AConditionalAccessGetsAField()
@@ -688,6 +674,100 @@ internal sealed class ListenerCodeFixTests
                     }
                     """))
             .IsEquivalentTo([DroppedListenerCodeFixProvider.UsingKey]);
+
+    // Each turn of a loop writes the same field, which keeps only the last listener. The using fix
+    // holds each listener to the end of its turn, as a using declaration does.
+    [Test]
+    public async Task ACallInTheBodyOfALoopGetsNoField()
+    {
+        const string source =
+            """
+            using System.Collections.Generic;
+            using SodaFlow;
+
+            public sealed class Sample
+            {
+                public void Start(IReadOnlyList<StreamSink<int>> streams)
+                {
+                    foreach (StreamSink<int> s in streams)
+                    {
+                        s.Listen(static _ => { });
+                    }
+
+                    for (int i = 0; i < streams.Count; i++)
+                    {
+                        streams[i].Listen(static _ => { });
+                    }
+
+                    int j = 0;
+
+                    while (j < streams.Count)
+                    {
+                        streams[j++].Listen(static _ => { });
+                    }
+
+                    do
+                    {
+                        streams[0].Listen(static _ => { });
+                    }
+                    while (j-- > 0);
+
+                    foreach (StreamSink<int> s in streams)
+                        s.Listen(static _ => { });
+
+                    streams[0].Listen(static _ => { });
+                }
+            }
+            """;
+
+        await Assert.That(await Offered(source: source, at: 0)).IsEquivalentTo([DroppedListenerCodeFixProvider.UsingKey]);
+        await Assert.That(await Offered(source: source, at: 1)).IsEquivalentTo([DroppedListenerCodeFixProvider.UsingKey]);
+        await Assert.That(await Offered(source: source, at: 2)).IsEquivalentTo([DroppedListenerCodeFixProvider.UsingKey]);
+        await Assert.That(await Offered(source: source, at: 3)).IsEquivalentTo([DroppedListenerCodeFixProvider.UsingKey]);
+        await Assert.That(await Offered(source: source, at: 4)).IsEmpty();
+
+        // A call after the loops runs once, and gets each fix.
+        await Assert.That(await Offered(source: source, at: 5))
+            .IsEquivalentTo([DroppedListenerCodeFixProvider.FieldKey, DroppedListenerCodeFixProvider.UsingKey]);
+    }
+
+    // A lambda, an anonymous method, and a local function can run more than once.
+    [Test]
+    public async Task ACallInAFunctionInTheMemberGetsNoField()
+    {
+        const string source =
+            """
+            using System;
+            using SodaFlow;
+
+            public sealed class Sample
+            {
+                public Action Start(StreamSink<int> clicks)
+                {
+                    Action first = () =>
+                    {
+                        clicks.Listen(static _ => { });
+                    };
+
+                    Action second = delegate
+                    {
+                        clicks.Listen(static _ => { });
+                    };
+
+                    void Third()
+                    {
+                        clicks.Listen(static _ => { });
+                    }
+
+                    return first + second + Third;
+                }
+            }
+            """;
+
+        await Assert.That(await Offered(source: source, at: 0)).IsEquivalentTo([DroppedListenerCodeFixProvider.UsingKey]);
+        await Assert.That(await Offered(source: source, at: 1)).IsEquivalentTo([DroppedListenerCodeFixProvider.UsingKey]);
+        await Assert.That(await Offered(source: source, at: 2)).IsEquivalentTo([DroppedListenerCodeFixProvider.UsingKey]);
+    }
 
     [Test]
     public async Task AStructGetsNoField() =>

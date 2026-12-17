@@ -27,6 +27,10 @@ NullReferenceException from inside SodaFlow, and now gets ArgumentException at t
 mergeAllS, and orElseAllS, do the same. The exception names the argument and the index of the null. A list that is a
 sequence and not a collection is still read once.
 
+Fixed: a Stream.listenOnceAsync that never runs no longer leaves a faulted task that no code observes when the stream
+fires in a transaction that fails. Such a task raised TaskScheduler.UnobservedTaskException when the garbage collector
+finalized it. An async that runs and awaits that firing still gets the exception of the transaction.
+
 6.0.0
 
 Requires SodaFlow.Core 6.x, which ships in the same release.
