@@ -74,6 +74,10 @@ also call GetHashCode of the group comparer, which it did before only when a can
 groups. A strategy still gets every tracked item, in the order in which they arrived, and the behavior of each strategy
 is unchanged.
 
+Changed: a pipeline built with cancelOnDispose false no longer sets up the listener that cancels its items at Dispose,
+which such a pipeline never uses. Building one allocates about 8,550 bytes, where it allocated about 9,250, measured on
+.NET 10. A pipeline built with cancelOnDispose true is unchanged, and Dispose behaves as before for both values.
+
 6.0.0
 
 Requires SodaFlow.Core 6.x, which ships in the same release.
