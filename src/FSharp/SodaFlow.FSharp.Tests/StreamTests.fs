@@ -104,11 +104,7 @@ let private bytesForEachSend (build: Stream<'TIn> -> Stream<'TOut>) (value: 'TIn
 // The map counts each value that gets to it. A listener that stays on the sink keeps the map alive,
 // thus a send after a collection shows that listener as a count.
 [<MethodImpl(MethodImplOptions.NoInlining)>]
-let private listenOnceAsyncOnACountedMap
-    (s: StreamSink<int>)
-    (count: int ref)
-    (start: Stream<int> -> Task<int>)
-    =
+let private listenOnceAsyncOnACountedMap (s: StreamSink<int>) (count: int ref) (start: Stream<int> -> Task<int>) =
     let mapped =
         s
         |> mapS (fun x ->
@@ -172,7 +168,11 @@ type ``Stream Tests``() =
 
             do!
                 actual
-                |> assertExceptionExists (fun e -> Expect.Equal("Send may not be called inside a callback, such as a listener or the function of Map. To send from there, call Transaction.Post (Transaction.post in F#), which sends after this transaction, or compute the value in the graph.", e.Message))
+                |> assertExceptionExists (fun e ->
+                    Expect.Equal(
+                        "Send may not be called inside a callback, such as a listener or the function of Map. To send from there, call Transaction.Post (Transaction.post in F#), which sends after this transaction, or compute the value in the graph.",
+                        e.Message
+                    ))
         }
 
     [<Test>]
@@ -192,7 +192,11 @@ type ``Stream Tests``() =
 
             do!
                 actual
-                |> assertExceptionExists (fun e -> Expect.Equal("Send may not be called inside a callback, such as a listener or the function of Map. To send from there, call Transaction.Post (Transaction.post in F#), which sends after this transaction, or compute the value in the graph.", e.Message))
+                |> assertExceptionExists (fun e ->
+                    Expect.Equal(
+                        "Send may not be called inside a callback, such as a listener or the function of Map. To send from there, call Transaction.Post (Transaction.post in F#), which sends after this transaction, or compute the value in the graph.",
+                        e.Message
+                    ))
         }
 
     [<Test>]
@@ -210,7 +214,11 @@ type ``Stream Tests``() =
 
             do!
                 actual
-                |> assertExceptionExists (fun e -> Expect.Equal("Send may not be called inside a callback, such as a listener or the function of Map. To send from there, call Transaction.Post (Transaction.post in F#), which sends after this transaction, or compute the value in the graph.", e.Message))
+                |> assertExceptionExists (fun e ->
+                    Expect.Equal(
+                        "Send may not be called inside a callback, such as a listener or the function of Map. To send from there, call Transaction.Post (Transaction.post in F#), which sends after this transaction, or compute the value in the graph.",
+                        e.Message
+                    ))
         }
 
     [<Test>]
@@ -229,7 +237,11 @@ type ``Stream Tests``() =
 
             do!
                 actual
-                |> assertExceptionExists (fun e -> Expect.Equal("Send may not be called inside a callback, such as a listener or the function of Map. To send from there, call Transaction.Post (Transaction.post in F#), which sends after this transaction, or compute the value in the graph.", e.Message))
+                |> assertExceptionExists (fun e ->
+                    Expect.Equal(
+                        "Send may not be called inside a callback, such as a listener or the function of Map. To send from there, call Transaction.Post (Transaction.post in F#), which sends after this transaction, or compute the value in the graph.",
+                        e.Message
+                    ))
         }
 
     [<Test>]
@@ -248,7 +260,11 @@ type ``Stream Tests``() =
 
             do!
                 actual
-                |> assertExceptionExists (fun e -> Expect.Equal("Send may not be called inside a callback, such as a listener or the function of Map. To send from there, call Transaction.Post (Transaction.post in F#), which sends after this transaction, or compute the value in the graph.", e.Message))
+                |> assertExceptionExists (fun e ->
+                    Expect.Equal(
+                        "Send may not be called inside a callback, such as a listener or the function of Map. To send from there, call Transaction.Post (Transaction.post in F#), which sends after this transaction, or compute the value in the graph.",
+                        e.Message
+                    ))
         }
 
     [<Test>]
@@ -376,7 +392,11 @@ type ``Stream Tests``() =
             let b = sinkS ()
             let c = sinkS ()
             let out = List<_>()
-            let l = [ a; b; c ] |> mergeAllS (fun left right -> left + "," + right) |> listenS out.Add
+
+            let l =
+                [ a; b; c ]
+                |> mergeAllS (fun left right -> left + "," + right)
+                |> listenS out.Add
 
             runT (fun () ->
                 c |> sendS "c"
@@ -507,11 +527,7 @@ type ``Stream Tests``() =
     [<Test>]
     member _.``FilterSome And Choose Allocate What A Filter And A Map Allocate``() =
         task {
-            do!
-                Expect.Equal(
-                    bytesForEachSend (filterS Option.isSome) (Some 1),
-                    bytesForEachSend filterSomeS (Some 1)
-                )
+            do! Expect.Equal(bytesForEachSend (filterS Option.isSome) (Some 1), bytesForEachSend filterSomeS (Some 1))
 
             do!
                 Expect.Equal(
@@ -780,10 +796,7 @@ type ``Stream Tests``() =
             let latest = List<_>()
 
             let l1 =
-                c1
-                |> updatesC
-                |> snapshotC c2 (fun a b -> $"{a},{b}")
-                |> listenS snapshot.Add
+                c1 |> updatesC |> snapshotC c2 (fun a b -> $"{a},{b}") |> listenS snapshot.Add
 
             let l2 =
                 c1
@@ -1321,7 +1334,7 @@ type ``Stream Tests``() =
     [<Test>]
     member _.``listenOnceAsync raises the exception of a transaction that fails after its listener ran``() =
         task {
-            let s = sinkS<int> ()
+            let s = sinkS<int>()
             let fromListener = InvalidOperationException "The test fails this transaction."
             let t = Async.StartImmediateAsTask(s |> listenOnceAsyncS)
 
@@ -1342,7 +1355,7 @@ type ``Stream Tests``() =
     [<Test>]
     member _.``listenOnceAsync raises the exception of a transaction that fails after the stream fired``() =
         task {
-            let s = sinkS<int> ()
+            let s = sinkS<int>()
             let fromOperator = InvalidOperationException "An operator throws."
             let t = Async.StartImmediateAsTask(s |> listenOnceAsyncS)
 
@@ -1362,10 +1375,12 @@ type ``Stream Tests``() =
     [<Test>]
     member _.``listenOnceAsync that never runs leaves no unobserved exception after a transaction that fails``() =
         task {
-            let s = sinkS<int> ()
+            let s = sinkS<int>()
 
             use _thrower =
-                s |> mapS id |> listenS (fun (_: int) -> raise (InvalidOperationException "The listener throws."))
+                s
+                |> mapS id
+                |> listenS (fun (_: int) -> raise (InvalidOperationException "The listener throws."))
 
             do! Expect.True(failATransactionForAnAsyncThatNeverRuns s None)
         }
@@ -1373,14 +1388,18 @@ type ``Stream Tests``() =
     /// The same, with the async started with a canceled token. The async does not run. The
     /// listener stays on the stream while code holds the async.
     [<Test>]
-    member _.``listenOnceAsync started with a canceled token leaves no unobserved exception after a transaction that fails``() =
+    member _.``listenOnceAsync started with a canceled token leaves no unobserved exception after a transaction that fails``
+        ()
+        =
         task {
-            let s = sinkS<int> ()
+            let s = sinkS<int>()
             use cts = new CancellationTokenSource()
             cts.Cancel()
 
             use _thrower =
-                s |> mapS id |> listenS (fun (_: int) -> raise (InvalidOperationException "The listener throws."))
+                s
+                |> mapS id
+                |> listenS (fun (_: int) -> raise (InvalidOperationException "The listener throws."))
 
             do! Expect.True(failATransactionForAnAsyncThatNeverRuns s (Some cts.Token))
         }
@@ -1391,7 +1410,7 @@ type ``Stream Tests``() =
     [<Test>]
     member _.``listenOnceAsync waits for the next firing after a transaction whose body throws``() =
         task {
-            let s = sinkS<int> ()
+            let s = sinkS<int>()
             let t = Async.StartImmediateAsTask(s |> listenOnceAsyncS)
 
             do!
@@ -1606,7 +1625,7 @@ type ``Stream Tests``() =
     [<Test>]
     member _.``mergeAll and orElseAll of a list with a null throw at the call``() =
         task {
-            let stream = neverS<int> ()
+            let stream = neverS<int>()
             let withNullAt1: Stream<int>[] = [| stream; null |]
             let onlyNull: Stream<int>[] = [| null |]
 
@@ -1618,7 +1637,8 @@ type ``Stream Tests``() =
                     e
 
             for streams, index in [ withNullAt1, 1; onlyNull, 0 ] do
-                let calls = [ (fun () -> streams |> mergeAllS (+)); (fun () -> streams |> orElseAllS) ]
+                let calls =
+                    [ (fun () -> streams |> mergeAllS (+)); (fun () -> streams |> orElseAllS) ]
 
                 for call in calls do
                     do! Expect.Throws<ArgumentException>(fun () -> call () |> ignore)

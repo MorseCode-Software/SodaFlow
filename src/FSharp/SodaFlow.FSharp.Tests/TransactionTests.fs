@@ -33,7 +33,7 @@ type ``Transaction Tests``() =
             let mutable ran = false
             let mutable cause: exn option = None
 
-            let sink = sinkS<int> ()
+            let sink = sinkS<int>()
 
             let listener =
                 sink |> listenS (fun _ -> raise (InvalidOperationException "listener"))

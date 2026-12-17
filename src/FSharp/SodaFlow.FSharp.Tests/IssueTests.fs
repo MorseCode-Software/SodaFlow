@@ -156,8 +156,7 @@ module Issue138 =
                         None
                     with
                     | :? AggregateException as e ->
-                        e.InnerExceptions
-                        |> Seq.tryFind (fun e -> e :? DependencyCycleException)
+                        e.InnerExceptions |> Seq.tryFind (fun e -> e :? DependencyCycleException)
                     | e -> Some e
 
                 do!

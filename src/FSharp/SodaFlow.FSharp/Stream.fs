@@ -212,6 +212,7 @@ let listenOnceAsync (stream: Stream<_>) =
             ct.Register(fun () ->
                 Listener.unlisten listener
                 tcs.TrySetCanceled() |> ignore)
+
         return! awaitValueOrCancellation ct tcs.Task
     }
 

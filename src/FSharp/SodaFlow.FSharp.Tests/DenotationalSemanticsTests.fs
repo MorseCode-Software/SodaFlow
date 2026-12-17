@@ -110,7 +110,7 @@ type ``Denotational Semantics Tests``() =
     [<Test>]
     member _.``Never: Test Case``() =
         task {
-            let out = runSimulationWithNoFirings (flip listenS (neverS<int> ()))
+            let out = runSimulationWithNoFirings (flip listenS (neverS<int>()))
             do! Expect.Sequence([], out)
         }
 
@@ -182,8 +182,7 @@ type ``Denotational Semantics Tests``() =
             let s, sf = mkStream ([ (1, 'b'); (3, 'c') ] |> Map.ofList)
             let c = s |> holdS 'a'
 
-            let out =
-                runSimulation (fun h -> runT (fun () -> c |> valuesC |> listenS h)) [ sf ]
+            let out = runSimulation (fun h -> runT (fun () -> c |> valuesC |> listenS h)) [ sf ]
 
             do! Expect.Sequence([ 'a'; 'b'; 'c' ], out)
         }
@@ -194,8 +193,7 @@ type ``Denotational Semantics Tests``() =
             let s, sf = mkStream ([ (0, 'b'); (1, 'c'); (3, 'd') ] |> Map.ofList)
             let c = s |> holdS 'a'
 
-            let out =
-                runSimulation (fun h -> runT (fun () -> c |> valuesC |> listenS h)) [ sf ]
+            let out = runSimulation (fun h -> runT (fun () -> c |> valuesC |> listenS h)) [ sf ]
 
             do! Expect.Sequence([ 'b'; 'c'; 'd' ], out)
         }

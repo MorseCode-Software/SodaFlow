@@ -318,7 +318,7 @@ type ``Timer Tests``() =
             let implementation = ManualImplementation()
             use timerSystem = new TimerSystem<int>(implementation, (fun _ -> ()))
             let timers = timerSystem :> ITimerSystem<int>
-            let keys = StreamSink.create<string> ()
+            let keys = StreamSink.create<string>()
             let seen = List<string>()
 
             let advanceTo value =
@@ -327,10 +327,7 @@ type ``Timer Tests``() =
                 Transaction.run (fun () -> ())
 
             let l =
-                Transaction.run (fun () ->
-                    keys
-                    |> Time.debounce timers (fun now -> now + 10)
-                    |> Stream.listen seen.Add)
+                Transaction.run (fun () -> keys |> Time.debounce timers (fun now -> now + 10) |> Stream.listen seen.Add)
 
             keys |> StreamSink.send "a"
             advanceTo 3

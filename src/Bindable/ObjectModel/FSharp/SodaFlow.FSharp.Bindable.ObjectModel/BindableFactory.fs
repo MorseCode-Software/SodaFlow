@@ -25,9 +25,9 @@ module private ActionOfASink =
 
         if parameterType = typeof<unit> then
             let command =
-                new Bindable.BindableAction(unbox<StreamSink<unit>> (box sink), isEnabledCell, scheduler)
+                new Bindable.BindableAction(unbox<StreamSink<unit>>(box sink), isEnabledCell, scheduler)
 
-            unbox<IBindableAction<'T>> (box command)
+            unbox<IBindableAction<'T>>(box command)
         elif
             parameterType.IsGenericType
             && parameterType.GetGenericTypeDefinition() = typedefof<option<_>>
@@ -42,7 +42,11 @@ module private ActionOfASink =
 
             unbox<IBindableAction<'T>> command
         else
-            BindableCoreExtensionMethods.ToBindableActionImpl(sink, scheduler, isEnabledCell |> Option.defaultValue null)
+            BindableCoreExtensionMethods.ToBindableActionImpl(
+                sink,
+                scheduler,
+                isEnabledCell |> Option.defaultValue null
+            )
 
 /// <summary>
 ///     The functions that give you a bindable. A caller supplies an <c>IBindingScheduler</c> through
@@ -149,7 +153,8 @@ module BindableFactory =
     /// </summary>
     /// <param name="scheduler">The scheduler that each bindable posts its changes to.</param>
     /// <returns>The factory, as an <c>IBindableFactory</c>.</returns>
-    let create (scheduler: IBindingScheduler) : IBindableFactory = BindableFactory(scheduler) :> IBindableFactory
+    let create (scheduler: IBindingScheduler) : IBindableFactory =
+        BindableFactory(scheduler) :> IBindableFactory
 
     /// <summary>
     ///     Makes a factory that gives <paramref name="scheduler" /> to each bindable that it creates,

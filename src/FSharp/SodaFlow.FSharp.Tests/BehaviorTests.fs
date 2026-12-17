@@ -333,8 +333,7 @@ type ``Behavior Tests``() =
                     None
                 with
                 | :? AggregateException as e ->
-                    e.InnerExceptions
-                    |> Seq.tryFind (fun e -> e :? DependencyCycleException)
+                    e.InnerExceptions |> Seq.tryFind (fun e -> e :? DependencyCycleException)
                 | e -> Some e
 
             do!
@@ -437,8 +436,7 @@ type ``Behavior Tests``() =
             let b = sinkB 9
             let out = List<_>()
 
-            let l =
-                runT (fun () -> b |> Operational.value |> mapS ((+) 100) |> listenS out.Add)
+            let l = runT (fun () -> b |> Operational.value |> mapS ((+) 100) |> listenS out.Add)
 
             b |> sendB 2
             b |> sendB 7
@@ -663,10 +661,7 @@ type ``Behavior Tests``() =
             let c2 = sinkC 5L
             let out = List<_>()
 
-            let l =
-                (c1, c2)
-                |> lift2C (fun x y -> string x + " " + string y)
-                |> listenC out.Add
+            let l = (c1, c2) |> lift2C (fun x y -> string x + " " + string y) |> listenC out.Add
 
             c1 |> sendC 12
             c2 |> sendC 6L
@@ -721,7 +716,7 @@ type ``Behavior Tests``() =
     [<Test>]
     member _.``Test SwitchC``() =
         task {
-            let ssc = sinkS<Sc> ()
+            let ssc = sinkS<Sc>()
             let ca = ssc |> mapS (fun s -> s.a) |> filterSomeS |> holdS 'A'
             let cb = ssc |> mapS (fun s -> s.b) |> filterSomeS |> holdS 'a'
             let csw = ssc |> mapS (fun s -> s.sw) |> filterSomeS |> holdS ca
@@ -1126,8 +1121,8 @@ type ``Behavior Tests``() =
         task {
             let struct (_, (b, b1, b2, s)) =
                 loopB (fun bl ->
-                    let b1 = sinkS<int> ()
-                    let b2 = sinkS<int> ()
+                    let b1 = sinkS<int>()
+                    let b2 = sinkS<int>()
                     let b = bl |> switchSB
                     let s = sinkB (b1 :> Stream<_>)
                     struct (s, (b, b1, b2, s)))
@@ -1186,8 +1181,8 @@ type ``Behavior Tests``() =
 
             let c1, c2, s, l =
                 runT (fun () ->
-                    let c1 = sinkS<int> ()
-                    let c2 = sinkS<int> ()
+                    let c1 = sinkS<int>()
+                    let c2 = sinkS<int>()
                     let s = sinkB (c1 :> Stream<_>)
                     let c = s |> switchSB
                     c1 |> sendS 2
@@ -1217,8 +1212,8 @@ type ``Behavior Tests``() =
 
             let c1, c2, s, l =
                 runT (fun () ->
-                    let c1 = sinkS<int> ()
-                    let c2 = sinkS<int> ()
+                    let c1 = sinkS<int>()
+                    let c2 = sinkS<int>()
                     let s = sinkB (c1 :> Stream<_>)
                     c1 |> sendS 2
                     c2 |> sendS 12

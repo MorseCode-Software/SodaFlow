@@ -21,7 +21,8 @@ type private CountingStrategy() =
     override _.OnCompleted(state, _item, _completion, _tracked) =
         AsyncStrategyResult(state, true, AsyncToStart<unit>.None)
 
-    override _.OnCanceled(state, canceled, _tracked) = AsyncStrategyStep(state - canceled.Count, AsyncToStart<unit>.None)
+    override _.OnCanceled(state, canceled, _tracked) =
+        AsyncStrategyStep(state - canceled.Count, AsyncToStart<unit>.None)
 
 type ``Async Strategy Testing Tests``() =
 
@@ -88,7 +89,8 @@ type ``Async Strategy Testing Tests``() =
             do! Expect.Equal(7, result.State)
             do! Expect.True(result.Publish)
 
-            let canceledStep = AsyncStrategyTesting.onCanceled strategy result.State [ second ] []
+            let canceledStep =
+                AsyncStrategyTesting.onCanceled strategy result.State [ second ] []
 
             do! Expect.Equal(6, canceledStep.State)
             do! Expect.Equal(0, canceledStep.Start.Count)
@@ -101,13 +103,20 @@ type ``Async Strategy Testing Tests``() =
         task {
             // The module.
             let strategy = queueStrategy () :?> AsyncConcurrencyStrategy<unit, obj>
-            let items = [ "a", AsyncStrategyTesting.createItem (); "b", AsyncStrategyTesting.createItem (); "c", AsyncStrategyTesting.createItem () ]
-            let item name = items |> List.find (fun (n, _) -> n = name) |> snd
+
+            let items =
+                [ "a", AsyncStrategyTesting.createItem ()
+                  "b", AsyncStrategyTesting.createItem ()
+                  "c", AsyncStrategyTesting.createItem () ]
+
+            let item name =
+                items |> List.find (fun (n, _) -> n = name) |> snd
 
             let names (start: IReadOnlyList<AsyncToStart<unit>>) =
                 [ for s in start -> items |> List.find (fun (_, i) -> obj.ReferenceEquals(i, s.Item)) |> fst ]
 
-            let afterA = AsyncStrategyTesting.admit strategy (AsyncStrategyTesting.createState strategy) (item "a") []
+            let afterA =
+                AsyncStrategyTesting.admit strategy (AsyncStrategyTesting.createState strategy) (item "a") []
 
             let afterB =
                 AsyncStrategyTesting.admit strategy afterA.State (item "b") [ AsyncStrategyTesting.running (item "a") ]
@@ -117,7 +126,8 @@ type ``Async Strategy Testing Tests``() =
                     strategy
                     afterB.State
                     (item "c")
-                    [ AsyncStrategyTesting.running (item "a"); AsyncStrategyTesting.queued (item "b") ]
+                    [ AsyncStrategyTesting.running (item "a")
+                      AsyncStrategyTesting.queued (item "b") ]
 
             let afterEnd =
                 AsyncStrategyTesting.onCompleted
@@ -125,14 +135,19 @@ type ``Async Strategy Testing Tests``() =
                     afterC.State
                     (item "a")
                     (AsyncCompletion.Succeeded())
-                    [ AsyncStrategyTesting.queued (item "b"); AsyncStrategyTesting.queued (item "c") ]
+                    [ AsyncStrategyTesting.queued (item "b")
+                      AsyncStrategyTesting.queued (item "c") ]
 
-            let moduleStarts = [ names afterA.Start; names afterB.Start; names afterC.Start; names afterEnd.Next ]
+            let moduleStarts =
+                [ names afterA.Start
+                  names afterB.Start
+                  names afterC.Start
+                  names afterEnd.Next ]
 
             // The pipeline.
-            let source = sinkS<string> ()
-            let results = sinkS<string> ()
-            let errors = sinkS<exn> ()
+            let source = sinkS<string>()
+            let results = sinkS<string>()
+            let errors = sinkS<exn>()
             let op = ControlledOperation<string, string>()
             let seen = HashSet<string>()
 

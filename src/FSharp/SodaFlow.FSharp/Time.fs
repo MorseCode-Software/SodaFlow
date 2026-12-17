@@ -131,9 +131,15 @@ type ITimerSystemImplementation<'T> =
 type private ImplementationAdapter<'T>(implementation: 'T ITimerSystemImplementation) =
     interface ITimerSystemImplementationInternal<'T, ITimerHandle> with
         member _.Now = implementation.Now
-        member _.Start(handleException: Action<exn>) = implementation.Start handleException.Invoke
+
+        member _.Start(handleException: Action<exn>) =
+            implementation.Start handleException.Invoke
+
         member _.Stop() = implementation.Stop()
-        member _.SetTimer(time, callback: Action) = implementation.SetTimer time callback.Invoke
+
+        member _.SetTimer(time, callback: Action) =
+            implementation.SetTimer time callback.Invoke
+
         member _.Cancel(timer: ITimerHandle) = timer.Cancel()
         member _.RunTimersTo time = implementation.RunTimersTo time
 
@@ -175,7 +181,7 @@ type TimerSystem<'T when 'T: comparison>(implementation: 'T ITimerSystemImplemen
         member _.At t =
             timerSystem.At(
                 t,
-                Func<'T option, MaybeInternal<'T>>(function
+                Func<'T option, MaybeInternal<'T>> (function
                     | Some time -> MaybeInternal.Some time
                     | None -> MaybeInternal<'T>.None)
             )
@@ -241,7 +247,8 @@ type TimerSystemImplementationBase<'T when 'T: comparison>() as this =
     abstract member Now: 'T
 
     interface 'T ITimerSystemImplementation with
-        member _.Start handleException = scheduler.Start(Action<exn> handleException)
+        member _.Start handleException =
+            scheduler.Start(Action<exn> handleException)
 
         member _.Stop() = scheduler.Stop()
 

@@ -34,7 +34,7 @@ type ``Cell Tests``() =
             let struct (_, (c, s)) =
                 loopC (fun cl ->
                     let c = cl |> mapC ((*) 5)
-                    let s = sinkCS<int> ()
+                    let s = sinkCS<int>()
                     struct (s |> holdS 3, (c, s)))
 
             let output1 = List<_>()
@@ -290,8 +290,8 @@ type ``Cell Tests``() =
     [<Test>]
     member _.``orElseStreams gives the first firing of the earliest item for each type of list``() =
         task {
-            let a = sinkS<string> ()
-            let b = sinkS<string> ()
+            let a = sinkS<string>()
+            let b = sinkS<string>()
             let ofList = sinkC [ a; b ]
             let ofResizeArray = sinkC (ResizeArray [ b; a ])
             let ofImmutableArray = sinkC (Collections.Immutable.ImmutableArray.Create(a, b))
@@ -301,7 +301,11 @@ type ``Cell Tests``() =
             let selector (s: StreamSink<string>) : Stream<string> = s
             use _ = ofList |> Cell.orElseStreams selector |> listenS fromList.Add
             use _ = ofResizeArray |> Cell.orElseStreams selector |> listenS fromResizeArray.Add
-            use _ = ofImmutableArray |> Cell.orElseStreams selector |> listenS fromImmutableArray.Add
+
+            use _ =
+                ofImmutableArray
+                |> Cell.orElseStreams selector
+                |> listenS fromImmutableArray.Add
 
             runT (fun () ->
                 b |> sendS "b"
@@ -320,13 +324,17 @@ type ``Cell Tests``() =
     [<Test>]
     member _.``mergeStreams gives each firing of a transaction for each type of collection``() =
         task {
-            let a = sinkS<string> ()
-            let b = sinkS<string> ()
+            let a = sinkS<string>()
+            let b = sinkS<string>()
             let ofList = sinkC [ a; b; a ]
             let ofSet = sinkC (Set.ofList [ "a"; "b" ])
             let fromList = ResizeArray<string list>()
             let fromSet = ResizeArray<string list>()
-            use _ = ofList |> Cell.mergeStreams (fun s -> s :> Stream<string>) |> listenS (List.ofSeq >> fromList.Add)
+
+            use _ =
+                ofList
+                |> Cell.mergeStreams (fun s -> s :> Stream<string>)
+                |> listenS (List.ofSeq >> fromList.Add)
 
             use _ =
                 ofSet

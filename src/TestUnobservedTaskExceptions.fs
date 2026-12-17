@@ -38,8 +38,5 @@ type UnobservedTaskExceptions private () =
 
         if found.Count > 0 then
             raise (
-                AggregateException(
-                    $"{context.Metadata.DisplayName} left a faulted task that no code observed.",
-                    found
-                )
+                AggregateException($"{context.Metadata.DisplayName} left a faulted task that no code observed.", found)
             )

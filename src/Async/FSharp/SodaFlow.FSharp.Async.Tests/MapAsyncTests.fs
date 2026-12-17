@@ -72,11 +72,7 @@ type private AlwaysStartStrategy<'TStrategyInput>() =
 
         lock completions (fun () -> completions.Add(how))
 
-        AsyncStrategyResult<'TStrategyInput, EmptyState>(
-            state,
-            true,
-            AsyncToStart<'TStrategyInput>.None
-        )
+        AsyncStrategyResult<'TStrategyInput, EmptyState>(state, true, AsyncToStart<'TStrategyInput>.None)
 
     override _.OnCanceled
         (
@@ -87,10 +83,7 @@ type private AlwaysStartStrategy<'TStrategyInput>() =
         for _ in canceled do
             lock completions (fun () -> completions.Add("canceled"))
 
-        AsyncStrategyStep<'TStrategyInput, EmptyState>(
-            state,
-            AsyncToStart<'TStrategyInput>.None
-        )
+        AsyncStrategyStep<'TStrategyInput, EmptyState>(state, AsyncToStart<'TStrategyInput>.None)
 
 /// A small custom strategy that uses EmptyState directly. The input type and the result type are
 /// `unit`, through the short AsyncConcurrencyStrategy of the F# module, which is not generic. Each
@@ -106,11 +99,8 @@ type private CountingStrategy() =
     override _.CreateState() = EmptyState
 
     override _.Admit
-        (
-            state: EmptyState,
-            incoming: AsyncQueuedItem<unit>,
-            _tracked: IReadOnlyList<AsyncTrackedItem<unit>>
-        ) =
+        (state: EmptyState, incoming: AsyncQueuedItem<unit>, _tracked: IReadOnlyList<AsyncTrackedItem<unit>>)
+        =
         count <- count + 1
         let toStart = AsyncToStart<unit>(incoming)
         AsyncStrategyStep<unit, EmptyState>(state, ([| toStart |] :> IReadOnlyList<_>))
@@ -144,12 +134,7 @@ type private StateCountingStrategy() =
 
     override _.CreateState() = 0
 
-    override _.Admit
-        (
-            state: int,
-            incoming: AsyncQueuedItem<unit>,
-            _tracked: IReadOnlyList<AsyncTrackedItem<unit>>
-        ) =
+    override _.Admit(state: int, incoming: AsyncQueuedItem<unit>, _tracked: IReadOnlyList<AsyncTrackedItem<unit>>) =
         lock calls (fun () -> calls.Add(sprintf "admit:%d" state))
         let toStart = AsyncToStart<unit>(incoming)
         AsyncStrategyStep<unit, int>(state + 1, ([| toStart |] :> IReadOnlyList<_>))
@@ -165,11 +150,8 @@ type private StateCountingStrategy() =
         AsyncStrategyResult<unit, int>(state + 10, true, AsyncToStart<unit>.None)
 
     override _.OnCanceled
-        (
-            state: int,
-            _canceled: IReadOnlyList<AsyncQueuedItem<unit>>,
-            _tracked: IReadOnlyList<AsyncTrackedItem<unit>>
-        ) =
+        (state: int, _canceled: IReadOnlyList<AsyncQueuedItem<unit>>, _tracked: IReadOnlyList<AsyncTrackedItem<unit>>)
+        =
         lock calls (fun () -> calls.Add(sprintf "canceled:%d" state))
         AsyncStrategyStep<unit, int>(state + 100, AsyncToStart<unit>.None)
 
@@ -186,14 +168,12 @@ type private LatestWaitingState =
 type private LatestWaitingStrategy() =
     inherit AsyncConcurrencyStrategy<LatestWaitingState>()
 
-    override _.CreateState() = { Running = false; Waiting = ValueNone }
+    override _.CreateState() =
+        { Running = false; Waiting = ValueNone }
 
     override _.Admit
-        (
-            state: LatestWaitingState,
-            incoming: AsyncQueuedItem<unit>,
-            _tracked: IReadOnlyList<AsyncTrackedItem<unit>>
-        ) =
+        (state: LatestWaitingState, incoming: AsyncQueuedItem<unit>, _tracked: IReadOnlyList<AsyncTrackedItem<unit>>)
+        =
         if not state.Running then
             AsyncStrategyStep<unit, LatestWaitingState>(
                 { state with Running = true },
@@ -203,7 +183,8 @@ type private LatestWaitingStrategy() =
             state.Waiting |> ValueOption.iter (fun waiting -> waiting.Cancel())
 
             AsyncStrategyStep<unit, LatestWaitingState>(
-                { state with Waiting = ValueSome incoming },
+                { state with
+                    Waiting = ValueSome incoming },
                 AsyncToStart<unit>.None
             )
 
@@ -222,11 +203,7 @@ type private LatestWaitingStrategy() =
                 [| AsyncToStart<unit>(waiting) |]
             )
         | ValueNone ->
-            AsyncStrategyResult<unit, LatestWaitingState>(
-                { state with Running = false },
-                true,
-                AsyncToStart<unit>.None
-            )
+            AsyncStrategyResult<unit, LatestWaitingState>({ state with Running = false }, true, AsyncToStart<unit>.None)
 
     // An item that waits and that a new value canceled is no longer in the state. Thus, a
     // cancellation changes nothing here.
@@ -243,9 +220,9 @@ type ``MapAsync Tests``() =
     [<Test>]
     member _.``parallelStrategy starts both immediately and publishes in completion order``() =
         task {
-            let source = sinkS<string> ()
-            let results = sinkS<string> ()
-            let errors = sinkS<exn> ()
+            let source = sinkS<string>()
+            let results = sinkS<string>()
+            let errors = sinkS<exn>()
             let op = ControlledOperation<string, string>()
             let received = List<string>()
             let l = results |> listenS received.Add
@@ -273,9 +250,9 @@ type ``MapAsync Tests``() =
     [<Test>]
     member _.``a custom strategy that keeps an item in its state starts it later``() =
         task {
-            let source = sinkS<string> ()
-            let results = sinkS<string> ()
-            let errors = sinkS<exn> ()
+            let source = sinkS<string>()
+            let results = sinkS<string>()
+            let errors = sinkS<exn>()
             let op = ControlledOperation<string, string>()
             let received = List<string>()
             let l = results |> listenS received.Add
@@ -306,15 +283,16 @@ type ``MapAsync Tests``() =
     [<Test>]
     member _.``queueStrategy runs one at a time in FIFO order``() =
         task {
-            let source = sinkS<string> ()
-            let results = sinkS<string> ()
-            let errors = sinkS<exn> ()
+            let source = sinkS<string>()
+            let results = sinkS<string>()
+            let errors = sinkS<exn>()
             let op = ControlledOperation<string, string>()
             let received = List<string>()
             let l = results |> listenS received.Add
 
             let status =
-                source |> mapAsync results errors unexpected op.Operation (queueStrategy ()) None None true
+                source
+                |> mapAsync results errors unexpected op.Operation (queueStrategy ()) None None true
 
             source |> sendS "a"
             source |> sendS "b"
@@ -340,9 +318,9 @@ type ``MapAsync Tests``() =
     member _.``queueStrategy delivers 10,000 synchronous results in order without a stack overflow``() =
         task {
             let count = 10_000
-            let source = sinkS<int> ()
-            let results = sinkS<int> ()
-            let errors = sinkS<exn> ()
+            let source = sinkS<int>()
+            let results = sinkS<int>()
+            let errors = sinkS<exn>()
             let gate = TaskCompletionSource<bool>()
             let received = List<int>()
             let l = results |> listenS received.Add
@@ -357,7 +335,8 @@ type ``MapAsync Tests``() =
                     Task.FromResult(factory.FromValue v)
 
             let status =
-                source |> mapAsync results errors unexpected operation (queueStrategy ()) None None true
+                source
+                |> mapAsync results errors unexpected operation (queueStrategy ()) None None true
 
             for i in 0..count do
                 source |> sendS i
@@ -378,9 +357,9 @@ type ``MapAsync Tests``() =
     [<Test>]
     member _.``switchLatestStrategy never publishes a superseded run``() =
         task {
-            let source = sinkS<string> ()
-            let results = sinkS<string> ()
-            let errors = sinkS<exn> ()
+            let source = sinkS<string>()
+            let results = sinkS<string>()
+            let errors = sinkS<exn>()
             let op = ControlledOperation<string, string>()
             let received = List<string>()
             let l = results |> listenS received.Add
@@ -411,9 +390,9 @@ type ``MapAsync Tests``() =
     [<Test>]
     member _.``a send that fails keeps the run in flight of switchLatestStrategy and its result``() =
         task {
-            let source = sinkS<string> ()
-            let results = sinkS<string> ()
-            let errors = sinkS<exn> ()
+            let source = sinkS<string>()
+            let results = sinkS<string>()
+            let errors = sinkS<exn>()
             let op = ControlledOperation<string, string>()
             let received = List<string>()
             let l = results |> listenS received.Add
@@ -429,8 +408,7 @@ type ``MapAsync Tests``() =
                 source
                 |> Stream.map id
                 |> Stream.map id
-                |> listenS (fun (_: string) ->
-                    raise (InvalidOperationException "The test fails this transaction."))
+                |> listenS (fun (_: string) -> raise (InvalidOperationException "The test fails this transaction."))
 
             do! Expect.Throws<InvalidOperationException>(fun () -> source |> sendS "b")
 
@@ -452,13 +430,15 @@ type ``MapAsync Tests``() =
     [<Test>]
     member _.``a custom strategy gets its state back after an admission that fails``() =
         task {
-            let source = sinkS<string> ()
-            let results = sinkS<string> ()
-            let errors = sinkS<exn> ()
+            let source = sinkS<string>()
+            let results = sinkS<string>()
+            let errors = sinkS<exn>()
             let op = ControlledOperation<string, string>()
             let strategy = StateCountingStrategy()
 
-            let status = source |> mapAsync results errors unexpected op.Operation strategy None None true
+            let status =
+                source
+                |> mapAsync results errors unexpected op.Operation strategy None None true
 
             source |> sendS "a"
             waitUntil (fun () -> op.HasStarted "a")
@@ -467,8 +447,7 @@ type ``MapAsync Tests``() =
                 source
                 |> Stream.map id
                 |> Stream.map id
-                |> listenS (fun (_: string) ->
-                    raise (InvalidOperationException "The test fails this transaction."))
+                |> listenS (fun (_: string) -> raise (InvalidOperationException "The test fails this transaction."))
 
             do! Expect.Throws<InvalidOperationException>(fun () -> source |> sendS "b")
 
@@ -485,9 +464,9 @@ type ``MapAsync Tests``() =
     [<Test>]
     member _.``queuePerGroupStrategy lets different groups run concurrently but serializes within a group``() =
         task {
-            let source = sinkS<string> ()
-            let results = sinkS<string> ()
-            let errors = sinkS<exn> ()
+            let source = sinkS<string>()
+            let results = sinkS<string>()
+            let errors = sinkS<exn>()
             let op = ControlledOperation<string, string>()
             let received = List<string>()
             let l = results |> listenS received.Add
@@ -522,9 +501,9 @@ type ``MapAsync Tests``() =
     [<Test>]
     member _.``queuePerGroupStrategyWithComparer uses the supplied comparer for group keys``() =
         task {
-            let source = sinkS<string> ()
-            let results = sinkS<string> ()
-            let errors = sinkS<exn> ()
+            let source = sinkS<string>()
+            let results = sinkS<string>()
+            let errors = sinkS<exn>()
             let op = ControlledOperation<string, string>()
             let received = List<string>()
             let l = results |> listenS received.Add
@@ -560,9 +539,9 @@ type ``MapAsync Tests``() =
     [<Test>]
     member _.``a custom strategy using EmptyState works``() =
         task {
-            let source = sinkS<string> ()
-            let results = sinkS<unit> ()
-            let errors = sinkS<exn> ()
+            let source = sinkS<string>()
+            let results = sinkS<unit>()
+            let errors = sinkS<exn>()
             let received = List<unit>()
             let l = results |> listenS received.Add
             let strategy = CountingStrategy()
@@ -570,7 +549,8 @@ type ``MapAsync Tests``() =
             let operation (_: string) (resultFactory: ResultFactory<unit>) (_: CancellationToken) =
                 Task.FromResult(resultFactory.FromValue(()))
 
-            let status = source |> mapAsync results errors unexpected operation strategy None None true
+            let status =
+                source |> mapAsync results errors unexpected operation strategy None None true
 
             source |> sendS "a"
             source |> sendS "b"
@@ -585,10 +565,10 @@ type ``MapAsync Tests``() =
     [<Test>]
     member _.``cancelAll cancels every tracked operation``() =
         task {
-            let source = sinkS<string> ()
-            let results = sinkS<string> ()
-            let errors = sinkS<exn> ()
-            let cancelAll = sinkS<unit> ()
+            let source = sinkS<string>()
+            let results = sinkS<string>()
+            let errors = sinkS<exn>()
+            let cancelAll = sinkS<unit>()
             let op = ControlledOperation<string, string>()
             let received = List<string>()
             let l = results |> listenS received.Add
@@ -616,10 +596,10 @@ type ``MapAsync Tests``() =
     [<Test>]
     member _.``cancelAll in a transaction that fails cancels no operation``() =
         task {
-            let source = sinkS<string> ()
-            let results = sinkS<string> ()
-            let errors = sinkS<exn> ()
-            let cancelAll = sinkS<unit> ()
+            let source = sinkS<string>()
+            let results = sinkS<string>()
+            let errors = sinkS<exn>()
+            let cancelAll = sinkS<unit>()
             let op = ControlledOperation<string, string>()
             let received = List<string>()
             let l = results |> listenS received.Add
@@ -655,10 +635,10 @@ type ``MapAsync Tests``() =
     [<Test>]
     member _.``a cancelAll that commits before the flush of an operation that returned publishes nothing``() =
         task {
-            let source = sinkS<string> ()
-            let results = sinkS<string> ()
-            let errors = sinkS<exn> ()
-            let cancelAll = sinkS<unit> ()
+            let source = sinkS<string>()
+            let results = sinkS<string>()
+            let errors = sinkS<exn>()
+            let cancelAll = sinkS<unit>()
             let gate = TaskCompletionSource<string>()
             let received = ConcurrentQueue<string>()
             let l = results |> listenS received.Enqueue
@@ -691,10 +671,10 @@ type ``MapAsync Tests``() =
     [<Test>]
     member _.``cancelMatching cancels only tracked operations for matching input values``() =
         task {
-            let source = sinkS<string> ()
-            let results = sinkS<string> ()
-            let errors = sinkS<exn> ()
-            let cancelMatching = sinkS<IReadOnlyCollection<string>> ()
+            let source = sinkS<string>()
+            let results = sinkS<string>()
+            let errors = sinkS<exn>()
+            let cancelMatching = sinkS<IReadOnlyCollection<string>>()
             let op = ControlledOperation<string, string>()
             let received = List<string>()
             let l = results |> listenS received.Add
@@ -723,10 +703,10 @@ type ``MapAsync Tests``() =
     [<Test>]
     member _.``cancelMatching with a comparer cancels the inputs that the comparer finds equal``() =
         task {
-            let source = sinkS<string> ()
-            let results = sinkS<string> ()
-            let errors = sinkS<exn> ()
-            let cancelMatching = sinkS<IReadOnlyCollection<string>> ()
+            let source = sinkS<string>()
+            let results = sinkS<string>()
+            let errors = sinkS<exn>()
+            let cancelMatching = sinkS<IReadOnlyCollection<string>>()
             let op = ControlledOperation<string, string>()
             let received = List<string>()
             let l = results |> listenS received.Add
@@ -763,9 +743,9 @@ type ``MapAsync Tests``() =
     [<Test>]
     member _.``cancelOnDispose true cancels an in-flight item``() =
         task {
-            let source = sinkS<string> ()
-            let results = sinkS<string> ()
-            let errors = sinkS<exn> ()
+            let source = sinkS<string>()
+            let results = sinkS<string>()
+            let errors = sinkS<exn>()
             let op = ControlledOperation<string, string>()
             let received = List<string>()
             let l = results |> listenS received.Add
@@ -788,9 +768,9 @@ type ``MapAsync Tests``() =
     [<Test>]
     member _.``cancelOnDispose false lets an in-flight item finish and publish``() =
         task {
-            let source = sinkS<string> ()
-            let results = sinkS<string> ()
-            let errors = sinkS<exn> ()
+            let source = sinkS<string>()
+            let results = sinkS<string>()
+            let errors = sinkS<exn>()
             let op = ControlledOperation<string, string>()
             let received = List<string>()
             let l = results |> listenS received.Add
@@ -814,9 +794,9 @@ type ``MapAsync Tests``() =
     [<Test>]
     member _.``a failed operation publishes to errors``() =
         task {
-            let source = sinkS<string> ()
-            let results = sinkS<string> ()
-            let errors = sinkS<exn> ()
+            let source = sinkS<string>()
+            let results = sinkS<string>()
+            let errors = sinkS<exn>()
             let thrown = InvalidOperationException("boom")
             let received = List<exn>()
             let l = errors |> listenS received.Add
@@ -825,7 +805,8 @@ type ``MapAsync Tests``() =
                 Task.FromException<MapAsyncResult<string>>(thrown)
 
             let status =
-                source |> mapAsync results errors unexpected operation (parallelStrategy ()) None None true
+                source
+                |> mapAsync results errors unexpected operation (parallelStrategy ()) None None true
 
             source |> sendS "hello"
             waitUntil (fun () -> received.Count = 1)
@@ -838,13 +819,14 @@ type ``MapAsync Tests``() =
     [<Test>]
     member _.``Items and IsRunning reflect queued and running status``() =
         task {
-            let source = sinkS<string> ()
-            let results = sinkS<string> ()
-            let errors = sinkS<exn> ()
+            let source = sinkS<string>()
+            let results = sinkS<string>()
+            let errors = sinkS<exn>()
             let op = ControlledOperation<string, string>()
 
             let status =
-                source |> mapAsync results errors unexpected op.Operation (queueStrategy ()) None None true
+                source
+                |> mapAsync results errors unexpected op.Operation (queueStrategy ()) None None true
 
             do! Expect.False(status.IsRunning |> sampleC)
             do! Expect.Equal(0, (status.Items |> sampleC).Count)
@@ -870,13 +852,14 @@ type ``MapAsync Tests``() =
     [<Test>]
     member _.``Execute gives the result of one value and obeys the strategy``() =
         task {
-            let source = sinkS<string> ()
-            let results = sinkS<string> ()
-            let errors = sinkS<exn> ()
+            let source = sinkS<string>()
+            let results = sinkS<string>()
+            let errors = sinkS<exn>()
             let op = ControlledOperation<string, string>()
 
             let status =
-                source |> mapAsync results errors unexpected op.Operation (queueStrategy ()) None None true
+                source
+                |> mapAsync results errors unexpected op.Operation (queueStrategy ()) None None true
 
             let first = status.Execute "a"
             waitUntil (fun () -> op.HasStarted "a")
@@ -903,10 +886,10 @@ type ``MapAsync Tests``() =
     [<Test>]
     member _.``Execute cancels its task when a cancellation stops the value``() =
         task {
-            let source = sinkS<string> ()
-            let results = sinkS<string> ()
-            let errors = sinkS<exn> ()
-            let cancelAll = sinkS<unit> ()
+            let source = sinkS<string>()
+            let results = sinkS<string>()
+            let errors = sinkS<exn>()
+            let cancelAll = sinkS<unit>()
             let op = ControlledOperation<string, string>()
 
             let status =
@@ -927,9 +910,9 @@ type ``MapAsync Tests``() =
     [<Test>]
     member _.``Execute reads a cell in the transaction of the send``() =
         task {
-            let source = sinkS<string> ()
-            let results = sinkS<string> ()
-            let errors = sinkS<exn> ()
+            let source = sinkS<string>()
+            let results = sinkS<string>()
+            let errors = sinkS<exn>()
             let input = sinkC "a"
             let op = ControlledOperation<string, string>()
 
@@ -957,9 +940,9 @@ type ``MapAsync Tests``() =
     [<Test>]
     member _.``Execute with an option cell gives Some with the result where the cell holds Some``() =
         task {
-            let source = sinkS<string> ()
-            let results = sinkS<string> ()
-            let errors = sinkS<exn> ()
+            let source = sinkS<string>()
+            let results = sinkS<string>()
+            let errors = sinkS<exn>()
             let input = sinkC (Some "a")
             let op = ControlledOperation<string, string>()
 
@@ -981,9 +964,9 @@ type ``MapAsync Tests``() =
     [<Test>]
     member _.``Execute with an option cell gives None and admits nothing where the cell holds None``() =
         task {
-            let source = sinkS<string> ()
-            let results = sinkS<string> ()
-            let errors = sinkS<exn> ()
+            let source = sinkS<string>()
+            let results = sinkS<string>()
+            let errors = sinkS<exn>()
             let input = sinkC (None: string option)
             let started = ConcurrentQueue<string>()
 
@@ -992,7 +975,8 @@ type ``MapAsync Tests``() =
                 Task.FromResult(factory.FromValue(v.ToUpperInvariant()))
 
             let status =
-                source |> mapAsync results errors unexpected operation (parallelStrategy ()) None None true
+                source
+                |> mapAsync results errors unexpected operation (parallelStrategy ()) None None true
 
             let task = status.Execute input
             waitUntil (fun () -> task.IsCompleted)
@@ -1008,9 +992,9 @@ type ``MapAsync Tests``() =
     [<Test>]
     member _.``Execute with an option cell reads the cell in the transaction of the send``() =
         task {
-            let source = sinkS<string> ()
-            let results = sinkS<string> ()
-            let errors = sinkS<exn> ()
+            let source = sinkS<string>()
+            let results = sinkS<string>()
+            let errors = sinkS<exn>()
             let input = sinkC (None: string option)
             let op = ControlledOperation<string, string>()
 
@@ -1037,9 +1021,9 @@ type ``MapAsync Tests``() =
     [<Test>]
     member _.``Execute with an option cell tests for None in the transaction of the send``() =
         task {
-            let source = sinkS<string> ()
-            let results = sinkS<string> ()
-            let errors = sinkS<exn> ()
+            let source = sinkS<string>()
+            let results = sinkS<string>()
+            let errors = sinkS<exn>()
             let input = sinkC (Some "a")
             let op = ControlledOperation<string, string>()
 
@@ -1068,10 +1052,10 @@ type ``MapAsync Tests``() =
     [<Test>]
     member _.``Execute with an option cell is canceled and does not give None by a cancellation``() =
         task {
-            let source = sinkS<string> ()
-            let results = sinkS<string> ()
-            let errors = sinkS<exn> ()
-            let cancelAll = sinkS<unit> ()
+            let source = sinkS<string>()
+            let results = sinkS<string>()
+            let errors = sinkS<exn>()
+            let cancelAll = sinkS<unit>()
             let input = sinkC (Some "a")
             let op = ControlledOperation<string, string>()
 
@@ -1093,9 +1077,9 @@ type ``MapAsync Tests``() =
     [<Test>]
     member _.``Execute with an option cell carries the exception of the operation``() =
         task {
-            let source = sinkS<string> ()
-            let results = sinkS<string> ()
-            let errors = sinkS<exn> ()
+            let source = sinkS<string>()
+            let results = sinkS<string>()
+            let errors = sinkS<exn>()
             let input = sinkC (Some "a")
             let op = ControlledOperation<string, string>()
             let thrown = InvalidOperationException "boom"
@@ -1122,9 +1106,9 @@ type ``MapAsync Tests``() =
     [<Test>]
     member _.``Execute with an option cell throws for a null cell``() =
         task {
-            let source = sinkS<string> ()
-            let results = sinkS<string> ()
-            let errors = sinkS<exn> ()
+            let source = sinkS<string>()
+            let results = sinkS<string>()
+            let errors = sinkS<exn>()
             let op = ControlledOperation<string, string>()
 
             let status =
@@ -1143,15 +1127,16 @@ type ``MapAsync Tests``() =
     [<Test>]
     member _.``Execute where the input type is an option takes a nested option cell``() =
         task {
-            let source = sinkS<string option> ()
-            let results = sinkS<string> ()
-            let errors = sinkS<exn> ()
+            let source = sinkS<string option>()
+            let results = sinkS<string>()
+            let errors = sinkS<exn>()
 
             let operation (v: string option) (factory: ResultFactory<string>) (_: CancellationToken) =
                 Task.FromResult(factory.FromValue(defaultArg v "none"))
 
             let status =
-                source |> mapAsync results errors unexpected operation (parallelStrategy ()) None None true
+                source
+                |> mapAsync results errors unexpected operation (parallelStrategy ()) None None true
 
             // A Cell<'TInput> goes to the intrinsic overload, which admits None as a value.
             let plain = status.Execute(sinkC (None: string option))
@@ -1173,9 +1158,9 @@ type ``MapAsync Tests``() =
     [<Test>]
     member _.``a listener that stops a result gives a MapAsyncDeliveryException with no undelivered error``() =
         task {
-            let source = sinkS<int> ()
-            let results = sinkS<int> ()
-            let errors = sinkS<exn> ()
+            let source = sinkS<int>()
+            let results = sinkS<int>()
+            let errors = sinkS<exn>()
             let listenerError = InvalidOperationException("results listener")
             let failures = List<exn>()
             let r = results |> listenS (fun (_: int) -> raise listenerError)
@@ -1185,7 +1170,8 @@ type ``MapAsync Tests``() =
                 Task.FromResult(factory.FromValue v)
 
             let status =
-                source |> mapAsync results errors unexpected operation (parallelStrategy ()) None None true
+                source
+                |> mapAsync results errors unexpected operation (parallelStrategy ()) None None true
 
             source |> sendS 1
             waitUntil (fun () -> failures.Count = 1)
@@ -1206,9 +1192,9 @@ type ``MapAsync Tests``() =
     [<Test>]
     member _.``Execute fails with a MapAsyncEndNotRecordedException when both transactions of the end fail``() =
         task {
-            let sourceStreamSink = sinkS<int> ()
-            let resultsStreamSink = sinkS<int> ()
-            let errorsStreamSink = sinkS<exn> ()
+            let sourceStreamSink = sinkS<int>()
+            let resultsStreamSink = sinkS<int>()
+            let errorsStreamSink = sinkS<exn>()
             let op = ControlledOperation<int, int>()
             let reported = ConcurrentQueue<exn>()
             let unhandled = ConcurrentQueue<exn>()
@@ -1216,7 +1202,15 @@ type ``MapAsync Tests``() =
 
             let status =
                 sourceStreamSink
-                |> mapAsync resultsStreamSink errorsStreamSink unhandled.Enqueue op.Operation (queueStrategy ()) None None true
+                |> mapAsync
+                    resultsStreamSink
+                    errorsStreamSink
+                    unhandled.Enqueue
+                    op.Operation
+                    (queueStrategy ())
+                    None
+                    None
+                    true
 
             let e = errorsStreamSink |> listenS reported.Enqueue
 
@@ -1253,9 +1247,9 @@ type ``MapAsync Tests``() =
     [<Test>]
     member _.``a listener that stops an error gives that error as Some in the report``() =
         task {
-            let source = sinkS<int> ()
-            let results = sinkS<int> ()
-            let errors = sinkS<exn> ()
+            let source = sinkS<int>()
+            let results = sinkS<int>()
+            let errors = sinkS<exn>()
             let operationError = InvalidOperationException("operation")
             let listenerError = InvalidOperationException("errors listener")
             let reported = List<exn>()
@@ -1272,7 +1266,8 @@ type ``MapAsync Tests``() =
                 Task.FromException<MapAsyncResult<int>>(operationError)
 
             let status =
-                source |> mapAsync results errors unexpected operation (parallelStrategy ()) None None true
+                source
+                |> mapAsync results errors unexpected operation (parallelStrategy ()) None None true
 
             source |> sendS 1
             waitUntil (fun () -> reported.Count = 1)

@@ -148,10 +148,14 @@ type MapAsyncEndNotRecordedException =
     /// <param name="report">The report that the errors get.</param>
     /// <exception cref="T:System.ArgumentNullException"><paramref name="report" /> is null.</exception>
     new(report: MapAsyncDeliveryException) =
-        { inherit MapAsyncEndNotRecordedExceptionBase(
-              MapAsyncEndNotRecordedExceptionBase.DefaultMessage,
-              (if isNull (box report) then nullArg (nameof report) else report)
-          )
+        { inherit
+            MapAsyncEndNotRecordedExceptionBase(
+                MapAsyncEndNotRecordedExceptionBase.DefaultMessage,
+                (if isNull (box report) then
+                     nullArg (nameof report)
+                 else
+                     report)
+            )
           report = report }
 
     /// <summary>Makes an exception with a message.</summary>
@@ -159,10 +163,14 @@ type MapAsyncEndNotRecordedException =
     /// <param name="report">The report that the errors get.</param>
     /// <exception cref="T:System.ArgumentNullException"><paramref name="report" /> is null.</exception>
     new(message: string, report: MapAsyncDeliveryException) =
-        { inherit MapAsyncEndNotRecordedExceptionBase(
-              message,
-              (if isNull (box report) then nullArg (nameof report) else report)
-          )
+        { inherit
+            MapAsyncEndNotRecordedExceptionBase(
+                message,
+                (if isNull (box report) then
+                     nullArg (nameof report)
+                 else
+                     report)
+            )
           report = report }
 
     /// <summary>
@@ -179,19 +187,14 @@ type MapAsyncEndNotRecordedException =
 // The factory that this package gives to MapAsyncImpl.
 let private deliveryExceptionFactory =
     MapAsyncDeliveryExceptionFactory(fun message innerException undeliveredError ->
-        MapAsyncDeliveryException(
-            message,
-            innerException,
-            undeliveredError.Match((fun e -> Some e), (fun () -> None))
-        )
+        MapAsyncDeliveryException(message, innerException, undeliveredError.Match((fun e -> Some e), (fun () -> None)))
         :> MapAsyncDeliveryExceptionBase)
 
 // The factory that this package gives to MapAsyncImpl. The pipeline makes the report with
 // deliveryExceptionFactory, thus the report always has the type of this package.
 let private endNotRecordedExceptionFactory =
     MapAsyncEndNotRecordedExceptionFactory(fun report ->
-        MapAsyncEndNotRecordedException(report :?> MapAsyncDeliveryException)
-        :> MapAsyncEndNotRecordedExceptionBase)
+        MapAsyncEndNotRecordedException(report :?> MapAsyncDeliveryException) :> MapAsyncEndNotRecordedExceptionBase)
 
 let private parallelInstance = AsyncConcurrencyStrategyFactory.Parallel()
 let private queueInstance = AsyncConcurrencyStrategyFactory.Queue<unit>()

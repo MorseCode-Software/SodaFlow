@@ -12,4 +12,3 @@ type ``Wrapper Inlining Tests``() =
     [<Test>]
     member _.``Each Function Has NoInlining If And Only If It Reaches A Member That A Caller Cannot See``() =
         WrapperInlining.EachMethodHasNoInliningIfAndOnlyIfItReachesAHiddenMember typeof<BindableFactory>.Assembly
-

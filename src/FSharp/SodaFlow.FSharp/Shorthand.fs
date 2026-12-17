@@ -108,7 +108,7 @@ let inline lazySample f = LazySample.defer f
 ///
 /// The identity for <c>orElse</c>, and what to return from a branch which has nothing to fire.
 /// </remarks>
-let inline neverS<'a> () = Stream.never<'a> ()
+let inline neverS<'a> () = Stream.never<'a>()
 
 /// <summary>
 /// Creates a stream sink. A second <c>send</c> in one transaction throws an exception.
@@ -122,7 +122,7 @@ let inline neverS<'a> () = Stream.never<'a> ()
 /// reports this, and does not resolve it without a message. Use <c>createWithCoalesce</c> where
 /// the second send is correct.
 /// </remarks>
-let inline sinkS<'a> () = StreamSink.create<'a> ()
+let inline sinkS<'a> () = StreamSink.create<'a>()
 
 /// <summary>
 /// Creates a stream sink that combines the values of more than one <c>send</c> in one transaction.
@@ -148,7 +148,7 @@ let inline sinkWithCoalesceS coalesce = StreamSink.createWithCoalesce coalesce
 /// <remarks>
 /// Shorthand for <c>CellStreamSink.create</c>. See it for the full contract.
 /// </remarks>
-let inline sinkCS<'a> () = CellStreamSink.create<'a> ()
+let inline sinkCS<'a> () = CellStreamSink.create<'a>()
 
 /// <summary>
 /// Creates a cell stream sink that combines the values of more than one

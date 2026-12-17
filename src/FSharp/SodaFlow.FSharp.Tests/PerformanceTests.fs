@@ -61,7 +61,7 @@ type ``Performance Tests``() =
     [<Test>]
     member _.``Test Merge``() =
         task {
-            let s = sinkS<unit> ()
+            let s = sinkS<unit>()
 
             let struct (_, obj) =
                 loopS (fun loop ->
@@ -139,10 +139,7 @@ type ``Performance Tests``() =
 
             let _ =
                 (use _l =
-                    runT (fun () ->
-                        objectsAndIsSelected
-                        |> mapC (Seq.where snd >> Seq.length)
-                        |> listenC out.Add)
+                    runT (fun () -> objectsAndIsSelected |> mapC (Seq.where snd >> Seq.length) |> listenC out.Add)
 
                  runT (fun () ->
                      objects

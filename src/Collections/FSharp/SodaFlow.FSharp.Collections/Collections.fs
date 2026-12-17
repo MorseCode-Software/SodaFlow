@@ -55,8 +55,7 @@ let create
     (initialItems: seq<Item<'TIdentity, 'TState>>)
     (editStreams: seq<Stream<CollectionEdit<'TKey, 'TIdentity, 'TState>>>)
     =
-    ReactiveCollection<'TKey, 'TIdentity, 'TState>
-        .Create(Func<_, _> keySelector, initialItems, Array.ofSeq editStreams)
+    ReactiveCollection<'TKey, 'TIdentity, 'TState>.Create(Func<_, _> keySelector, initialItems, Array.ofSeq editStreams)
 
 /// <summary>
 ///     Defines a collection as <c>create</c> does, with an equality comparer for the keys.
@@ -101,11 +100,7 @@ let createByIdentityWith
     (initialItems: seq<Item<'TIdentity, 'TState>>)
     (editStreams: seq<Stream<CollectionEdit<'TKey, 'TIdentity, 'TState>>>)
     =
-    ReactiveCollection.Create<'TKey, 'TIdentity, 'TState>(
-        keyEqualityComparer,
-        initialItems,
-        Array.ofSeq editStreams
-    )
+    ReactiveCollection.Create<'TKey, 'TIdentity, 'TState>(keyEqualityComparer, initialItems, Array.ofSeq editStreams)
 
 /// <summary>
 ///     Defines a collection as <c>create</c> does, with the initial contents from a cell. The
@@ -120,8 +115,7 @@ let createC
     (initialItems: Cell<seq<Item<'TIdentity, 'TState>>>)
     (editStreams: seq<Stream<CollectionEdit<'TKey, 'TIdentity, 'TState>>>)
     =
-    ReactiveCollection<'TKey, 'TIdentity, 'TState>
-        .Create(Func<_, _> keySelector, initialItems, Array.ofSeq editStreams)
+    ReactiveCollection<'TKey, 'TIdentity, 'TState>.Create(Func<_, _> keySelector, initialItems, Array.ofSeq editStreams)
 
 /// <summary>
 ///     Defines a collection as <c>createWith</c> does, with the initial contents from a cell.
@@ -166,11 +160,7 @@ let createByIdentityWithC
     (initialItems: Cell<seq<Item<'TIdentity, 'TState>>>)
     (editStreams: seq<Stream<CollectionEdit<'TKey, 'TIdentity, 'TState>>>)
     =
-    ReactiveCollection.Create<'TKey, 'TIdentity, 'TState>(
-        keyEqualityComparer,
-        initialItems,
-        Array.ofSeq editStreams
-    )
+    ReactiveCollection.Create<'TKey, 'TIdentity, 'TState>(keyEqualityComparer, initialItems, Array.ofSeq editStreams)
 
 /// <summary>An item, from its immutable part and its mutable part.</summary>
 /// <param name="identity">The immutable part, which gives the key.</param>
@@ -825,8 +815,7 @@ let sortByOrderC
 ///     the keys needs no order.
 /// </remarks>
 let orderBy (selector: 'TIdentity -> 'TState -> 'TSortKey) : KeyOrder<'TKey, 'TIdentity, 'TState> =
-    KeyOrder<'TKey, 'TIdentity, 'TState>
-        .By(Func<_, _, _> selector)
+    KeyOrder<'TKey, 'TIdentity, 'TState>.By(Func<_, _, _> selector)
 
 /// <summary>An order, descending, by a value projected from each item.</summary>
 /// <param name="selector">Projects the sort value from an item.</param>
@@ -838,8 +827,7 @@ let orderBy (selector: 'TIdentity -> 'TState -> 'TSortKey) : KeyOrder<'TKey, 'TI
 ///     the keys needs no order.
 /// </remarks>
 let orderByDescending (selector: 'TIdentity -> 'TState -> 'TSortKey) : KeyOrder<'TKey, 'TIdentity, 'TState> =
-    KeyOrder<'TKey, 'TIdentity, 'TState>
-        .ByDescending(Func<_, _, _> selector)
+    KeyOrder<'TKey, 'TIdentity, 'TState>.ByDescending(Func<_, _, _> selector)
 
 /// <summary>An order by a value from each item, with explicit comparers.</summary>
 /// <param name="selector">Projects the sort value from an item.</param>
@@ -895,8 +883,7 @@ let orderByIdentity (selector: 'TIdentity -> 'TSortKey) : KeyOrder<'TKey, 'TIden
     // when it hears only that the key changed, and the construction of a stage never reads the
     // state map. The selector does not receive the state, thus it cannot read the state that it
     // says it does not read.
-    KeyOrder<'TKey, 'TIdentity, 'TState>
-        .ByIdentity(Func<_, _> selector)
+    KeyOrder<'TKey, 'TIdentity, 'TState>.ByIdentity(Func<_, _> selector)
 
 /// <summary>
 ///     An order, descending, by a value from the immutable part of each item only.
@@ -910,8 +897,7 @@ let orderByIdentity (selector: 'TIdentity -> 'TSortKey) : KeyOrder<'TKey, 'TIden
 ///     the keys needs no order.
 /// </remarks>
 let orderByIdentityDescending (selector: 'TIdentity -> 'TSortKey) : KeyOrder<'TKey, 'TIdentity, 'TState> =
-    KeyOrder<'TKey, 'TIdentity, 'TState>
-        .ByIdentityDescending(Func<_, _> selector)
+    KeyOrder<'TKey, 'TIdentity, 'TState>.ByIdentityDescending(Func<_, _> selector)
 
 /// <summary>
 ///     An order by a value from the immutable part of each item only, with explicit
