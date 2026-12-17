@@ -180,6 +180,10 @@ internal sealed class TransactionInternal
     // This is a field and not a local of Close. Thus, the catches of Close read no local, and Close
     // compiles as it did before it kept these throws.
     private List<Exception>? deferredFailures;
+    // True while Close commits the last queue. A last action that throws then does not fail the
+    // transaction. The catch of Close adds the throw to the deferred failures, and starts the try
+    // again at the drain. See Close.
+    private bool committingLast;
     private bool isElevated;
     private SpillQueue<LastEntry>? lastQueue;
     private bool obtainedLock;
@@ -992,8 +996,17 @@ internal sealed class TransactionInternal
 
     private void Close()
     {
+    // The catch goes back to this point after a last action throws. The try then goes to the
+    // drain of the last queue. The phases before the drain ran already. A second run executes the
+    // work that a last action queued, where the check below must fail the transaction.
+    Start:
         try
         {
+            if (this.committingLast)
+            {
+                goto CommitLast;
+            }
+
             EnsureElevated(this);
 
             if (this.targetsToActivate != null)
@@ -1066,20 +1079,40 @@ internal sealed class TransactionInternal
             // An empty transaction has no last queue, and this test skips the loop and the overflow
             // with one compare. Without it, the JIT tested the field for null two times, and an
             // empty transaction measured about 1 ns slower on .NET 10.
-            if (this.lastQueue != null)
+            if (this.lastQueue == null)
             {
-                // A link action can throw. Thus, the link actions run first, before a last action
-                // commits a state. The failure path does not reset such a state.
-                if (LinkActions.Count > 0)
-                {
-                    this.RunLinkActions();
-                }
-
-                // The link actions ran, thus the transaction commits from here. A last action that
-                // throws does not fail the transaction, and the last actions after it commit. See
-                // CommitEach. Close holds no try for these actions.
-                this.CommitEach(this.lastQueue);
+                goto Committed;
             }
+
+            // A link action can throw. Thus, the link actions run first, before a last action
+            // commits a state. The failure path does not reset such a state.
+            if (LinkActions.Count > 0)
+            {
+                this.RunLinkActions();
+            }
+
+            // The link actions ran, thus the transaction commits from here. A last action that
+            // throws does not fail the transaction, and the last actions after it commit. The flag
+            // tells the catch below that a last action threw. Close holds no second try and no
+            // second catch for these actions. On .NET 10, each of them made Close slower.
+            this.committingLast = true;
+
+        // After a throw, the drain starts again here. The entry that threw left the queue before
+        // its commit, thus the drain does not commit it again.
+        CommitLast:
+            while (this.lastQueue?.Count > 0)
+            {
+                this.lastQueue.Dequeue().Commit(this);
+            }
+
+            if (this.lastQueue?.More != null)
+            {
+                this.CommitOverflow(this.lastQueue);
+            }
+
+            this.committingLast = false;
+
+        Committed:
 
             // The last actions ran, thus the outcome is known from here. The after-last actions,
             // and the work that they give to other threads, can read it. The test below covers
@@ -1340,6 +1373,16 @@ internal sealed class TransactionInternal
         }
         catch (Exception transactionException)
         {
+            // A last action threw. The transaction committed, thus the throw goes to the deferred
+            // failures, and the drain continues at the next entry. A second catch with a filter
+            // made the frame of Close larger.
+            if (this.committingLast)
+            {
+                (this.deferredFailures ??= []).Add(transactionException);
+
+                goto Start;
+            }
+
             this.Discard(transactionException);
             this.ThrowCauseThenDeferred(transactionException);
 
@@ -1355,8 +1398,8 @@ internal sealed class TransactionInternal
     }
 
     // A last action or an after-last action can throw, and then a check after it can fail the
-    // transaction. The caller then gets the cause first, and then each throw before it. With no such throw, this
-    // returns, and the catch throws the cause.
+    // transaction. The caller then gets the cause first, and then each throw before it. With no
+    // such throw, this returns, and the catch throws the cause.
     [MethodImpl(MethodImplOptions.NoInlining)]
     private void ThrowCauseThenDeferred(Exception cause)
     {
@@ -1440,10 +1483,6 @@ internal sealed class TransactionInternal
 
     // Commits each entry of the queue and of its overflow. A throw goes to the deferred failures,
     // and the entries after it commit.
-    //
-    // The overflow commits after the queue is empty. A commit can add an entry. While the overflow
-    // holds entries, the add goes to it. Thus, the entries keep their sequence, and the queue stays
-    // empty. When the overflow is empty, this removes it, and the next add goes to the queue again.
     private void CommitEach(SpillQueue<LastEntry> queue)
     {
         while (queue.Count > 0)
@@ -1779,6 +1818,25 @@ internal sealed class TransactionInternal
         {
             s.Run(this);
         }
+    }
+
+    // Commits the entries of an overflow, after a drain emptied its queue. A commit can add an
+    // entry. While the overflow holds entries, the add goes to it. Thus, the entries keep their
+    // sequence, and the queue stays empty. When the overflow is empty, this removes it, and the
+    // next add goes to the queue again.
+    private void CommitOverflow(SpillQueue<LastEntry> queue)
+    {
+        if (queue.More is not { } overflow)
+        {
+            return;
+        }
+
+        while (overflow.Count > 0)
+        {
+            overflow.Take().Commit(this);
+        }
+
+        queue.EndOverflow();
     }
 
     // Counts one more step of a chain of deferred work, and gives false at the limit. There, the
