@@ -1648,17 +1648,31 @@ public class Stream<T> : ILastAction, IStream<T>
         }
     }
 
-    // The first firing sends and stops the link. A stopped link gets none of the firings that
-    // are in the queue or in the loop of Listen, thus no second value comes.
-    private sealed class OnceAction(in Stream<T> @out) : StreamAction<T>
+    // The first firing sends and sets the fired flag. The action ignores each firing while the flag
+    // is set, thus no second value comes. The link stops only when the transaction commits. A
+    // transaction that fails clears the flag, thus the next firing goes through.
+    private sealed class OnceAction(in Stream<T> @out) : StreamAction<T>, ILastAction
     {
         private readonly Stream<T> @out = @out;
 
+        private bool fired;
+
         public override void Fire(TransactionInternal transaction, T value)
         {
+            if (this.fired)
+            {
+                return;
+            }
+
+            // Before the send. Thus, a send that throws also clears the flag.
+            this.fired = true;
+            transaction.Last(this);
             this.@out.Send(transaction: transaction, a: value);
-            this.Dispose();
         }
+
+        void ILastAction.Commit(TransactionInternal transaction) => this.Dispose();
+
+        void ILastAction.Discard(TransactionInternal transaction) => this.fired = false;
     }
 
     private sealed class SendEntry(Stream<T> stream, Node<T>.Target target, T value)

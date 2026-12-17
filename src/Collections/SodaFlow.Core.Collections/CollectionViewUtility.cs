@@ -122,6 +122,7 @@ internal static class CollectionViewUtility
         return new ViewStage<TKey, TIdentity, TState>(
             source: collection,
             keysCell: PublishedKeys(resultsStream: resultsStream, stateKeysCell: keysCell),
+            currentKeysCell: keysCell,
             // The order of the root holds each key, thus a scope on it puts the store in a
             // filter that accepts each key.
             snapshotCell: () => collection.SnapshotCell,
@@ -519,7 +520,7 @@ internal static class CollectionViewUtility
                         inputStream.SnapshotImpl(
                             b1: stateLoopCell,
                             b2: criteriaCell,
-                            b3: upstream.KeysCell,
+                            b3: upstream.CurrentKeysCell,
                             b4: storeSnapshotCell,
                             f: (input, state, criteriaBefore, upstreamKeysBefore, snapshotBefore) =>
                             {
@@ -643,7 +644,7 @@ internal static class CollectionViewUtility
                             .HoldLazyImpl(
                                 LazySampleInternal.LiftImpl(
                                     sample1: criteriaCell.SampleLazyImpl(),
-                                    sample2: upstream.KeysCell.SampleLazyImpl(),
+                                    sample2: upstream.CurrentKeysCell.SampleLazyImpl(),
                                     sample3: storeSnapshotCell.SampleLazyImpl(),
                                     f: (criteria, upstreamKeys, snapshot) =>
                                         rebuild(criteria: criteria, upstreamKeys: upstreamKeys, snapshot: snapshot)));
@@ -654,6 +655,7 @@ internal static class CollectionViewUtility
         return new ViewStage<TKey, TIdentity, TState>(
             source: upstream,
             keysCell: PublishedKeys(resultsStream: resultsStream, stateKeysCell: keysCell),
+            currentKeysCell: keysCell,
             // The cell above it is behind the keys of this stage, and this code builds it
             // only when other code reads it.
             snapshotCell: () =>
