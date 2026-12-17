@@ -124,6 +124,7 @@ internal sealed class AsyncMapPool
             return;
         }
 
+        bool tried = false;
         bool took = false;
         WorkUnit taken = default;
 
@@ -132,6 +133,7 @@ internal sealed class AsyncMapPool
             TransactionInternal.Apply(
                 code: (_, _) =>
                 {
+                    tried = true;
                     took = this.others.TryDequeue(out taken);
 
                     if (took)
@@ -144,9 +146,12 @@ internal sealed class AsyncMapPool
         }
         catch (Exception failure)
         {
-            // A start hook can fail the transaction before it takes the unit. That transaction is
-            // then the transaction of the oldest admission, which thus fails.
-            if (!took && !this.others.TryDequeue(out taken))
+            // A start hook can fail the transaction before the body runs. The units leave in
+            // sequence, thus that transaction is the transaction of the oldest admission, which
+            // fails. Its unit must leave the queue, because no other work item takes it. A body that
+            // found no unit does not try again. A unit that comes after the body is for a different
+            // work item.
+            if (!took && (tried || !this.others.TryDequeue(out taken)))
             {
                 throw NoUnit(failure);
             }

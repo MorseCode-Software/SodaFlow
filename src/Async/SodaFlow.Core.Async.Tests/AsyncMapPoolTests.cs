@@ -236,4 +236,48 @@ public sealed class AsyncMapPoolTests
 
         await Assert.That(thrown?.InnerException).IsSameReferenceAs(failure);
     }
+
+    // The same state, but the transaction fails after the body. The start hook adds an action that
+    // runs after the lock is free, as a write to a bindable value in a hook does. That action adds a
+    // unit, and then throws. The work item does not take that unit, because its body found no unit.
+    // The unit is for the work item that the call posted.
+    [Test]
+    public async Task AWorkItemThatFindsNoUnitDoesNotTakeAUnitAfterItsBody()
+    {
+        List<Action> posted = [];
+        List<string> ran = [];
+        AsyncMapPool pool = new(post: posted.Add);
+        InvalidOperationException failure = new("The test fails this transaction after its body.");
+        bool add = true;
+
+        pool.Run(work: () => ran.Add("admission 1"), onFailure: TestUtil.Unexpected);
+        posted[0]();
+
+        Exception? thrown;
+
+        using (Transaction.OnStart(() =>
+               {
+                   if (add)
+                   {
+                       add = false;
+
+                       TransactionInternal.AfterReleaseImpl(() =>
+                       {
+                           pool.Run(work: () => ran.Add("admission 2"), onFailure: TestUtil.Unexpected);
+
+                           throw failure;
+                       });
+                   }
+               }))
+        {
+            thrown = await Assert.That(() => posted[0]()).ThrowsExactly<InvalidOperationException>();
+        }
+
+        posted[1]();
+
+        await Assert.That(thrown?.InnerException).IsSameReferenceAs(failure);
+
+        await Assert.That(ran)
+            .IsEquivalentTo(expected: ["admission 1", "admission 2"], ordering: CollectionOrdering.Matching);
+    }
 }
