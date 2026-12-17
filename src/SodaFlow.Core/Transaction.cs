@@ -1142,8 +1142,8 @@ internal sealed class TransactionInternal
             {
                 // Runs one posted action, or the splits of one position, in a child transaction.
                 // A caller gives the action, or the list with the range of the splits.
-                // A child that committed keeps the throws of its after-last actions. TakeQueuesOf
-                // adds them to the deferred failures of this transaction.
+                // A child that committed throws a ChildCommittedFailures, with the throws of its
+                // after-last actions. This method does not catch it. See DeferFailure.
                 void ExecuteInNewTransaction(
                     Action<TransactionInternal>? action,
                     // ReSharper disable once SuggestBaseTypeForParameter - The one caller gives the list, and the
@@ -1201,7 +1201,10 @@ internal sealed class TransactionInternal
 
                         transaction.Close();
                     }
-                    catch (Exception childFailure)
+                    // A child that committed is not a failure, thus this catch does not remove its
+                    // work. Its exception goes to the drain, and DeferFailure takes its queues. A
+                    // catch of its own here changed the path with no throw. See DeferFailure.
+                    catch (Exception childFailure) when (childFailure is not ChildCommittedFailures)
                     {
                         this.TakeQueuesOf(transaction);
                         this.DropChildWork(firstPost: firstPost, firstSplit: firstSplit, cause: childFailure);
@@ -1274,11 +1277,10 @@ internal sealed class TransactionInternal
                         }
                         catch (Exception e)
                         {
-                            (this.deferredFailures ??= []).Add(e);
-
-                            // This entry kept no promise, thus its own release runs, after the lock
-                            // is free. A throw from the release comes after the throws of the drain.
-                            if (entry.OnFailure != null)
+                            // A child that failed kept no promise, thus the release of its entry
+                            // runs, after the lock is free. A throw from the release comes after
+                            // the throws of the drain.
+                            if (this.DeferFailure(e) && entry.OnFailure != null)
                             {
                                 ReleaseAfterTheLock(onFailure: entry.OnFailure, cause: e);
                             }
@@ -1325,7 +1327,7 @@ internal sealed class TransactionInternal
                         }
                         catch (Exception e)
                         {
-                            (this.deferredFailures ??= []).Add(e);
+                            this.DeferFailure(e);
                         }
 
                         groupStart = groupEnd;
@@ -1360,24 +1362,42 @@ internal sealed class TransactionInternal
     [MethodImpl(MethodImplOptions.NoInlining)]
     private void ThrowCauseThenDeferred(Exception cause)
     {
-        if (this.deferredFailures is { } failures)
+        if (this.deferredFailures != null)
         {
-            // The exception holds the throws. Thus, TakeQueuesOf in the parent of a child does not
-            // add them again.
-            this.deferredFailures = null;
-
-            throw CauseThen(cause: cause, failures: failures);
+            throw CauseThen(cause: cause, failures: this.deferredFailures);
         }
     }
 
+    // Adds the throw of a posted or a split child to the deferred failures, and gives true where
+    // the child failed. A child that committed throws a ChildCommittedFailures. Its posts and its
+    // splits stay, and this takes its queues, as the child method does where no throw occurs.
+    //
+    // Before, the child method caught this exception itself. That catch gave the try of the child
+    // a second exit, and the JIT then made the path with no throw longer.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private bool DeferFailure(Exception failure)
+    {
+        if (failure is ChildCommittedFailures childFailures)
+        {
+            this.TakeQueuesOf(childFailures.Child);
+            (this.deferredFailures ??= []).AddRange(childFailures.Failures);
+
+            return false;
+        }
+
+        (this.deferredFailures ??= []).Add(failure);
+
+        return true;
+    }
+
     // A transaction that committed gives the throws that came after its commit in one exception.
-    // One throw stays as it is. A child keeps them, and its parent takes them in TakeQueuesOf.
+    // One throw stays as it is. A child gives them to its parent in a ChildCommittedFailures. Thus,
+    // the parent keeps the posts and the splits of the child.
     //
     // Before, the child gave the list back from a second method, and the parent kept it in a local
-    // and a ref parameter. A posted action was then about 3% slower on .NET 10 on Windows. Then
-    // the child threw an exception with the list, and the child method let it go to the drain
-    // with a filter. That filter made the frame of the child method larger. Now the child method
-    // is the same as before Close kept these throws, and only a child with a throw pays more.
+    // and a ref parameter. A posted action was then about 3% slower on .NET 10 on Windows. Now the
+    // child throws, and only a child with a failure pays for that. Close also keeps no list in a
+    // local, and its catch reads no local.
     [MethodImpl(MethodImplOptions.NoInlining)]
     private void ThrowDeferred()
     {
@@ -1386,7 +1406,7 @@ internal sealed class TransactionInternal
 
         if (this.hasParentTransaction)
         {
-            return;
+            throw new ChildCommittedFailures(failures: failures, child: this);
         }
 
         if (failures.Count == 1)
@@ -1818,19 +1838,7 @@ internal sealed class TransactionInternal
     {
         this.postQueue ??= child.postQueue;
         this.splitQueue ??= child.splitQueue;
-
-        if (child.deferredFailures != null)
-        {
-            this.TakeFailuresOf(child);
-        }
     }
-
-    // A child that committed kept the throws of its after-last actions. They come after the throws
-    // that this transaction has, thus the caller gets each throw in the sequence of the drain.
-    [MethodImpl(MethodImplOptions.NoInlining)]
-    private void TakeFailuresOf(TransactionInternal child) =>
-        // ReSharper disable once NullableWarningSuppressionIsUsed - TakeQueuesOf calls this only with a list.
-        (this.deferredFailures ??= []).AddRange(child.deferredFailures!);
 
     // Removes from the two queues each entry after the counts at the start of a child, because
     // the child failed. Each post that goes kept no promise, thus its release runs, with the
@@ -1915,6 +1923,16 @@ internal sealed class TransactionInternal
         // Null where the caller of Post gave no release. Most posted actions keep no promise to
         // code that waits, thus most entries have none.
         public Action<Exception>? OnFailure { get; } = onFailure;
+    }
+
+    // The throws of a posted child that committed, and that child. The child throws this from its
+    // Close, and its parent adds the throws to the deferred failures. No code outside this class
+    // catches it.
+    private sealed class ChildCommittedFailures(in List<Exception> failures, in TransactionInternal child) : Exception
+    {
+        public TransactionInternal Child { get; } = child;
+
+        public List<Exception> Failures { get; } = failures;
     }
 
     // The handle that OnStartImpl gives. A disposal removes the hook from the next transaction
