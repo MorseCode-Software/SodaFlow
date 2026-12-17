@@ -103,7 +103,10 @@ let listen handler (stream: Stream<_>) : IListener =
 ///     wait there causes a deadlock with each transaction that the other thread opens.
 ///
 ///     SodaFlow calls <c>post</c> in the transaction. Thus, the queue gets the values in the sequence of
-///     the transactions, also from different threads. Where the queue runs the action with no
+///     the transactions, also from different threads. SodaFlow calls <c>post</c> only when the
+///     transaction commits. Thus, a value of a transaction that fails does not get to the queue. A throw from <c>post</c> does not
+///     cause the transaction to fail, because the transaction committed. The other listeners and the posted actions of
+///     the transaction run. Then the code that ended the transaction gets the exception. Where the queue runs the action with no
 ///     transaction open, the handler can send to a sink. After a disposal returns on the thread
 ///     that runs the queue, the handler does not run again.
 /// </remarks>
@@ -185,10 +188,16 @@ let listenOnceAsync (stream: Stream<_>) =
 
     // The listener gives the outcome of the transaction of the firing: the value after a commit,
     // and the exception of a transaction that fails. See OnceWithOutcomeAction.
+    //
+    // An async that never runs never awaits the task. A faulted task that no code observes raises
+    // UnobservedTaskException at its finalization. Thus, the read of Exception marks it as
+    // observed. An await of the task still raises the exception.
     let listener =
         stream.ListenOnceWithOutcomeRootableImpl(
             Action<_>(fun a -> tcs.TrySetResult(a) |> ignore),
-            Action<exn>(fun e -> tcs.TrySetException(e) |> ignore)
+            Action<exn>(fun e ->
+                if tcs.TrySetException(e) then
+                    tcs.Task.Exception |> ignore)
         )
 
     async {

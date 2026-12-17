@@ -238,7 +238,10 @@ Where each kind of callback runs:
 - A `ListenOn` handler runs outside the lock. `ListenOn` takes a post function as well as the
   handler. It calls the post function inside the transaction with each value, and the handler runs
   wherever that queue runs it: on the UI thread, for the `Post` of a dispatcher or a
-  `SynchronizationContext`.
+  `SynchronizationContext`. It calls the post function only when the transaction commits, so a
+  value from a transaction that fails never reaches the queue. A post function that throws does
+  not undo the transaction, which has committed: the other listeners and the posted actions still
+  run, and then the exception reaches the code that ended the transaction.
 - The functions given to `MapAsync` start after the lock is released. See
   [Asynchronous work](async.md).
 

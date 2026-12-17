@@ -26,6 +26,14 @@ namespace SodaFlow.Async;
 ///         for each unit does.
 ///     </para>
 ///     <para>
+///         An admission or a disposal runs in a transaction that the work item
+///         opens. The work item takes the unit from the queue in that
+///         transaction, thus while it holds the transaction lock. Thus, these
+///         units commit in the sequence of the calls, also when several threads
+///         of the pool run them. An end runs with no transaction open, because
+///         the end opens the transactions that it needs.
+///     </para>
+///     <para>
 ///         <see cref="Shared" /> is one instance for the process, as the thread
 ///         pool is. Pipelines of different types can call Execute on each other.
 ///         Thus, an end of one pipeline also goes before the admissions of a
@@ -41,8 +49,8 @@ internal sealed class AsyncMapPool
         new(post: static run =>
             ThreadPool.QueueUserWorkItem(callBack: static state => (state as Action)?.Invoke(), state: run));
 
-    private readonly ConcurrentQueue<Action> ends = new();
-    private readonly ConcurrentQueue<Action> others = new();
+    private readonly ConcurrentQueue<WorkUnit> ends = new();
+    private readonly ConcurrentQueue<WorkUnit> others = new();
     private readonly Action<Action> post;
     private readonly Action runOne;
 
@@ -61,32 +69,108 @@ internal sealed class AsyncMapPool
     }
 
     /// <summary>
-    ///     Runs the end of an item before each other unit that waits.
+    ///     Runs the end of an item before each other unit that waits, with no
+    ///     transaction open.
     /// </summary>
-    /// <param name="work">The work. It must not throw.</param>
-    internal void RunEnd(Action work)
+    /// <param name="work">The work.</param>
+    /// <param name="onFailure">Gets a throw from <paramref name="work" />. It must not throw.</param>
+    internal void RunEnd(Action work, Action<Exception> onFailure)
     {
-        this.ends.Enqueue(work);
+        this.ends.Enqueue(new WorkUnit(work: work, onFailure: onFailure));
         this.post(this.runOne);
     }
 
     /// <summary>
-    ///     Runs an admission or a disposal after each end that waits.
+    ///     Runs an admission or a disposal after each end that waits, in a
+    ///     transaction of its own.
     /// </summary>
-    /// <param name="work">The work. It must not throw.</param>
-    internal void Run(Action work)
+    /// <param name="work">The work, which runs in the transaction.</param>
+    /// <param name="onFailure">
+    ///     Gets the exception where the transaction fails, after the transaction
+    ///     lock is free. It must not throw.
+    /// </param>
+    internal void Run(Action work, Action<Exception> onFailure)
     {
-        this.others.Enqueue(work);
+        this.others.Enqueue(new WorkUnit(work: work, onFailure: onFailure));
         this.post(this.runOne);
     }
 
-    // Each call above adds one unit before it posts one work item. Thus, a queue has a unit for each
-    // work item that runs.
+    private static void RunAlone(WorkUnit unit)
+    {
+        try
+        {
+            unit.Work();
+        }
+        catch (Exception failure)
+        {
+            unit.OnFailure(failure);
+        }
+    }
+
+    private static InvalidOperationException NoUnit(Exception? failure) =>
+        new(
+            message: "A work item of the MapAsync pool found no unit to run. Each call adds one unit and then posts one work item, thus this is a defect in SodaFlow.",
+            innerException: failure);
+
+    // Each call above adds one unit and then posts one work item, and each work item takes one unit.
+    // An end that comes after the test of the ends below posts a work item of its own. That work item
+    // takes an end first. Thus, a work item that finds no end always finds an admission.
     private void RunOne()
     {
-        if (this.ends.TryDequeue(out Action? work) || this.others.TryDequeue(out work))
+        if (this.ends.TryDequeue(out WorkUnit end))
         {
-            work();
+            RunAlone(end);
+
+            return;
         }
+
+        bool tried = false;
+        bool took = false;
+        WorkUnit taken = default;
+
+        try
+        {
+            TransactionInternal.Apply(
+                code: (_, _) =>
+                {
+                    tried = true;
+                    took = this.others.TryDequeue(out taken);
+
+                    if (took)
+                    {
+                        taken.Work();
+                    }
+
+                    return UnitInternal.Value;
+                });
+        }
+        catch (Exception failure)
+        {
+            // A start hook can fail the transaction before the body runs. The units leave in
+            // sequence, thus that transaction is the transaction of the oldest admission, which
+            // fails. Its unit must leave the queue, because no other work item takes it. A body that
+            // found no unit does not try again. A unit that comes after the body is for a different
+            // work item.
+            if (!took && (tried || !this.others.TryDequeue(out taken)))
+            {
+                throw NoUnit(failure);
+            }
+
+            taken.OnFailure(failure);
+
+            return;
+        }
+
+        if (!took)
+        {
+            throw NoUnit(failure: null);
+        }
+    }
+
+    private readonly struct WorkUnit(in Action work, in Action<Exception> onFailure)
+    {
+        public Action Work { get; } = work;
+
+        public Action<Exception> OnFailure { get; } = onFailure;
     }
 }
