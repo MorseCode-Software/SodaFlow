@@ -4455,7 +4455,8 @@ internal sealed partial class LoopStateEvaluator
         bool chained = false,
         IReadOnlyList<Binding>? bound = null)
     {
-        IMethodSymbol definition = constructor.OriginalDefinition;
+        // A partial constructor has its body in its second part.
+        IMethodSymbol definition = ImplementationPartOf(constructor.OriginalDefinition);
         SyntaxNode? declaration = definition.DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax();
 
         // A primary constructor declares on its type. An explicit one declares in it. A type with

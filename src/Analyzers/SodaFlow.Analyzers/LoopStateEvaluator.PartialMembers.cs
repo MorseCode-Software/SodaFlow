@@ -6,11 +6,12 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace SodaFlow.Analyzers;
 
-// The part of the evaluator for a partial method and a partial property. The symbol of a use is
-// the part with no code, and the walk reads the code of the second part.
+// The part of the evaluator for a partial method, a partial constructor, and a partial property.
+// The symbol of a use is the part with no code, and the walk reads the code of the second part.
 internal sealed partial class LoopStateEvaluator
 {
-    // The part with the body, for a partial method that has one. Each other method is itself.
+    // The part with the body, for a partial method or constructor that has one. Each other method
+    // is itself.
     private static IMethodSymbol ImplementationPartOf(IMethodSymbol method) =>
         method.PartialImplementationPart ?? method;
 

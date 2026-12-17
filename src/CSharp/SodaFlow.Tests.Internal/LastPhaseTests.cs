@@ -291,10 +291,10 @@ public sealed class LastPhaseTests
     }
 
     // An after-last action queues a last action, and the next after-last action throws. The
-    // transaction fails, thus the last action that the first one queued discards, and does not
-    // commit.
+    // transaction committed before the throw, thus the last action that the first one queued
+    // commits, and does not discard. The caller gets the exception.
     [Test]
-    public async Task ALastActionThatAnAfterLastActionQueuesDiscardsWhenALaterOneThrows()
+    public async Task ALastActionThatAnAfterLastActionQueuesCommitsWhenALaterOneThrows()
     {
         int commits = 0;
         int discards = 0;
@@ -315,18 +315,18 @@ public sealed class LastPhaseTests
             .ThrowsExactly<InvalidOperationException>()
             .WithMessage("abort");
 
-        await Assert.That(commits).IsEqualTo(0);
-        await Assert.That(discards).IsEqualTo(1);
+        await Assert.That(commits).IsEqualTo(1);
+        await Assert.That(discards).IsEqualTo(0);
     }
 
-    // A last action that an after-last action queues throws from its commit. That fails the
-    // transaction, as a throw from an after-last action does. The outcome becomes failed. The
-    // discards of the entries that remain run: a second late last action, and an after-last
-    // action that the throwing one queued. The release of a post that did not run runs. A value
-    // that the usual last phase committed stays in its cell. The discard of the throwing entry
-    // does not run, as in the usual last phase.
+    // A last action that an after-last action queues throws from its commit. The transaction
+    // committed before the throw, thus the outcome stays committed. The entries that remain
+    // commit: a second late last action, and an after-last action that the throwing one queued.
+    // The post runs, and its release does not run. A value that the usual last phase committed
+    // stays in its cell. The discard of the throwing entry does not run. The caller gets the
+    // exception after the post.
     [Test]
-    public async Task ALateLastActionThatThrowsFailsTheTransaction()
+    public async Task ALateLastActionThatThrowsDoesNotFailTheTransaction()
     {
         CellSink<int> cell = Cell.CreateSink(0);
         TransactionOutcome? outcome = null;
@@ -365,14 +365,14 @@ public sealed class LastPhaseTests
             .ThrowsExactly<InvalidOperationException>()
             .WithMessage("late");
 
-        await Assert.That(outcome?.Failed).IsTrue();
-        await Assert.That(outcome?.Committed).IsFalse();
-        await Assert.That(posted).IsFalse();
+        await Assert.That(outcome?.Failed).IsFalse();
+        await Assert.That(outcome?.Committed).IsTrue();
+        await Assert.That(posted).IsTrue();
 
         await Assert.That(seen)
             .IsEquivalentTo(
-                expected: ["release", "second late last discard", "queued after-last discard"],
-                ordering: CollectionOrdering.Any);
+                expected: ["second late last commit", "queued after-last commit"],
+                ordering: CollectionOrdering.Matching);
 
         await Assert.That(cell.Sample()).IsEqualTo(1);
     }

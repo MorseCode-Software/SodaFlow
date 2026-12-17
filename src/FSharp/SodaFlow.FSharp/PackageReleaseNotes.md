@@ -14,9 +14,11 @@ New: Stream.listenOn and Cell.listenOn, with the shorthands listenOnS and listen
 transaction lock. They take a post function, such as the Post of a dispatcher or of an IBindingScheduler, and call it
 inside the transaction with each value; the handler runs wherever that queue runs it. Use them for a handler that has to
 wait for another thread, such as one that must run on the UI thread: a listen handler runs inside the transaction, which
-holds a lock for the whole process, so that wait deadlocks with any transaction the other thread opens. The queue gets
-the values in transaction order, even from several threads, and a value still queued when the listener is disposed does
-not reach the handler.
+holds a lock for the whole process, so that wait deadlocks with any transaction the other thread opens. They call the
+post function only when the transaction commits, so a value from a transaction that fails never reaches the queue. A
+post function that throws does not undo the transaction, which has committed: the other listeners and the posted actions
+still run, and then the exception reaches the code that ended the transaction. The queue gets the values in transaction
+order, even from several threads, and a value still queued when the listener is disposed does not reach the handler.
 
 Changed: code that gives a list whose only element is null to Stream.mergeAll or Stream.orElseAll ran on 6.0.0, and
 now gets ArgumentException at the call. On 6.0.0, the result was null. Code that gives a list with a null element to
@@ -24,6 +26,10 @@ Cell.liftAll or Behavior.liftAll, or a longer such list to Stream.mergeAll or St
 NullReferenceException from inside SodaFlow, and now gets ArgumentException at the call. The aliases, such as liftAllC,
 mergeAllS, and orElseAllS, do the same. The exception names the argument and the index of the null. A list that is a
 sequence and not a collection is still read once.
+
+Fixed: a Stream.listenOnceAsync that never runs no longer leaves a faulted task that no code observes when the stream
+fires in a transaction that fails. Such a task raised TaskScheduler.UnobservedTaskException when the garbage collector
+finalized it. An async that runs and awaits that firing still gets the exception of the transaction.
 
 6.0.0
 
