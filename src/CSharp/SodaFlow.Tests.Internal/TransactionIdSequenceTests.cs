@@ -44,12 +44,10 @@ public sealed class TransactionIdSequenceTests
         long last = long.MaxValue;
 
         await Assert.That(() => TransactionIdSequence.Next(ref last))
-            .ThrowsExactly<InvalidOperationException>()
-            .WithMessage(TransactionIdSequence.ExhaustedMessage);
+            .ThrowsExactly<OverflowException>();
 
         await Assert.That(() => TransactionIdSequence.Next(ref last))
-            .ThrowsExactly<InvalidOperationException>()
-            .WithMessage(TransactionIdSequence.ExhaustedMessage);
+            .ThrowsExactly<OverflowException>();
 
         await Assert.That(last).IsEqualTo(long.MaxValue);
     }

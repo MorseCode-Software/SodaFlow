@@ -90,6 +90,11 @@ firing, and the failed transaction did not start it again, so a Hold or a Listen
 Once stops its link only when the transaction of its first firing commits. After a transaction that fails, the next
 firing of the input goes through Once.
 
+Changed: each count that this package keeps throws OverflowException when it passes the largest value of a long,
+where some went back to the smallest value. After that wrap, a timer or an event at the same time as an older one came
+first. The count of transaction ids already stopped there, and it now throws OverflowException where it threw
+InvalidOperationException. No process gets near these limits.
+
 Fixed: a cell that starts from a lazy sample could hold a value other than the one that a read of it gave in the
 transaction that made the sample. A read of such a cell in that transaction, from the body or from a listener, gave the
 value of the sample at that time. At the end of the transaction, SodaFlow read the sample again, so a send after the

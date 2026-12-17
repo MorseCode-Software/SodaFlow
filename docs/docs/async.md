@@ -233,6 +233,8 @@ AsyncMapStatus<SaveRequest> status = saves.MapAsync(
         .Create(static request => request.DocumentId));
 ```
 
+The function must return the same group every time it is given the same input.
+
 By default, the group key is compared with `EqualityComparer<TGroup>.Default`, so any type that
 equates sensibly will do. For a key that needs a different equality, such as a string compared
 without regard to case, pass it as `groupComparer`: `.Create(getGroup, groupComparer)` in C#, or

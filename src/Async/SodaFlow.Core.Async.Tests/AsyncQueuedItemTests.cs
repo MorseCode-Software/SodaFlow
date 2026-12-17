@@ -292,6 +292,8 @@ public sealed class AsyncQueuedItemTests
         Action<Exception> report) =>
         new(
             id: Guid.NewGuid(),
+            sequence: 0,
+            indexKey: null,
             value: 1,
             cancellation: cancellation,
             reportCancelFailure: report,
