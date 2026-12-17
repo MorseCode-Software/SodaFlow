@@ -180,6 +180,7 @@ internal sealed class TransactionInternal
     // This is a field and not a local of Close. Thus, the catches of Close read no local, and Close
     // compiles as it did before it kept these throws.
     private List<Exception>? deferredFailures;
+
     // True while Close commits the last queue. A last action that throws then does not fail the
     // transaction. The catch of Close adds the throw to the deferred failures, and starts the try
     // again at the drain. See Close.
@@ -1000,6 +1001,7 @@ internal sealed class TransactionInternal
     // drain of the last queue. The phases before the drain ran already. A second run executes the
     // work that a last action queued, where the check below must fail the transaction.
     Start:
+
         try
         {
             if (this.committingLast)
@@ -1100,6 +1102,7 @@ internal sealed class TransactionInternal
         // After a throw, the drain starts again here. The entry that threw left the queue before
         // its commit, thus the drain does not commit it again.
         CommitLast:
+
             while (this.lastQueue?.Count > 0)
             {
                 this.lastQueue.Dequeue().Commit(this);

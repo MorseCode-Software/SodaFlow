@@ -512,14 +512,13 @@ public sealed class LastPhaseTests
     [Test]
     public async Task AnAfterLastActionRunsAfterALastActionThatThrows()
     {
-        TransactionOutcome? outcome = null;
         bool? committedInAfterLast = null;
         List<string> seen = [];
 
         await Assert.That(() =>
                 TransactionInternal.Apply<UnitInternal>((transaction, _) =>
                 {
-                    outcome = transaction.Outcome;
+                    TransactionOutcome outcome = transaction.Outcome;
 
                     transaction.Last(
                         commit: static () => throw new InvalidOperationException("last"),
@@ -528,7 +527,7 @@ public sealed class LastPhaseTests
                     transaction.AfterLast(
                         commit: () =>
                         {
-                            committedInAfterLast = outcome?.Committed;
+                            committedInAfterLast = outcome.Committed;
                             seen.Add("after");
                             transaction.Last(() => seen.Add("queued last"));
                         },
@@ -622,7 +621,6 @@ public sealed class LastPhaseTests
                                 throw new InvalidOperationException("last");
                             },
                             discard: () => seen.Add("last discard"));
-
 
                         transaction.Last(
                             commit: () => seen.Add("third commit"),
