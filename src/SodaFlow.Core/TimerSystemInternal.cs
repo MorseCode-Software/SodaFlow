@@ -525,7 +525,9 @@ internal sealed class TimerSystemInternal<T, TTimer> : IDisposable
                     return;
                 }
 
-                Event ev = new(time: this.time, seq: this.system.nextEventSeq++, alarm: this.alarm);
+                // The number breaks a tie between two events of one time. A wrap puts a new event before
+                // each older event, thus the increment checks for an overflow.
+                Event ev = new(time: this.time, seq: checked(this.system.nextEventSeq++), alarm: this.alarm);
                 this.queued = MaybeInternal.Some(ev);
                 this.system.eventQueue.Add(ev);
             }

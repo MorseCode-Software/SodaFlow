@@ -380,7 +380,15 @@ internal static partial class BindableCoreExtensionMethods
 
             // This counts before the post and not in it. Thus, a setter that runs between the
             // two sees that the refresh is in the queue.
-            Interlocked.Increment(ref this.refreshPosts);
+            //
+            // The setter compares the count only for equality, thus a wrap does no harm before
+            // 2^64 posts. No process gets to long.MaxValue, thus the count fails as each other
+            // count of the library. Interlocked.Increment has no checked form. The count starts at
+            // zero and only increases, thus a negative result shows that this call wrapped it.
+            if (Interlocked.Increment(ref this.refreshPosts) < 0)
+            {
+                throw new OverflowException();
+            }
 
             // See OneWayBindableValue.PostRefresh: a transaction that fails can drop the post, and
             // its discard clears the flag.

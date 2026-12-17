@@ -90,6 +90,11 @@ firing, and the failed transaction did not start it again, so a Hold or a Listen
 Once stops its link only when the transaction of its first firing commits. After a transaction that fails, the next
 firing of the input goes through Once.
 
+Changed: each count that this package keeps throws OverflowException when it passes the largest value of a long,
+where some went back to the smallest value. After that wrap, a timer or an event at the same time as an older one came
+first. The count of transaction ids already stopped there, and it now throws OverflowException where it threw
+InvalidOperationException. No process gets near these limits.
+
 Fixed: a last action whose commit threw failed its transaction, though part of the transaction had committed. The last
 actions before it kept their new state, the one that threw stayed as the throw left it, and the ones after it ran their
 discard, so the state after the failure depended on the order of the queue. The outcome showed a failure, and the
