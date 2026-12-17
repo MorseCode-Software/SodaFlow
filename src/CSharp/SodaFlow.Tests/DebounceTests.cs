@@ -93,6 +93,35 @@ public sealed class DebounceTests
         l.Dispose();
     }
 
+    // A failure discards the sends of a transaction, and not the graph that it made. Thus, the
+    // debounce and its listener stay, and a firing after the failure arms the alarm.
+    [Test]
+    public async Task ADebounceThatAFailedTransactionMadeArmsItsAlarm()
+    {
+        ManualClock clock = this.clock;
+        StreamSink<string> keys = Stream.CreateSink<string>();
+        List<string> seen = [];
+        List<IListener> made = [];
+
+        await Assert.That(() =>
+                Transaction.RunVoid(() =>
+                {
+                    made.Add(Debounced(keys: keys, clock: clock).Listen(seen.Add));
+                    throw new FormatException("body");
+                }))
+            .ThrowsExactly<FormatException>()
+            .WithMessage("body");
+
+        keys.Send("a");
+        clock.AdvanceTo(10);
+
+        await Assert.That(seen)
+            .IsEquivalentTo(expected: ["a"], ordering: CollectionOrdering.Matching)
+            .Because("the debounce that the failed transaction made stays in the graph");
+
+        made[0].Dispose();
+    }
+
     [Test]
     public async Task ASpaceBelowTheQuietTimeGivesOneValueAndNotTwo()
     {

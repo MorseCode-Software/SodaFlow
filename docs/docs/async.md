@@ -712,7 +712,9 @@ A failing transaction is handled rather than excluded. If the caller's transacti
 is not admitted, and the task ends as canceled. It makes no difference how it fails: a throw from
 the transaction's body and a throw while it propagates end the same way. The same holds one level
 down: if you call `Execute` from a posted action and that action's own transaction fails, the
-value is not admitted and the task is canceled.
+value is not admitted and the task is canceled. When no transaction is open, `Execute` opens one to
+admit the value. If that transaction fails, for example because a listener on `Items` throws, the
+task is canceled and `handleException` gets the exception; `Execute` itself does not throw.
 
 There is a second overload taking a `Cell<TInput>`, for when the value to run is whatever the cell
 holds at that moment — again, from inside an operation:

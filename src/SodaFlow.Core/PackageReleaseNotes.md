@@ -62,6 +62,22 @@ stream of its outer behavior. A SwitchS selection whose link threw also kept the
 its inputs, so that stream ran its functions with nothing listening. Now that stream disconnects as any stream with no
 listener does.
 
+Fixed: an At stream that a failed transaction built never fired. The failure discarded the first deadline of its cell,
+and the cell did not change after that, so no timer was set. The At stream and its listeners stay in the graph after
+such a failure. Now the At stream reads the deadline of its cell after the failure, and fires at that deadline.
+
+Fixed: an At stream threw InvalidOperationException, "A stream sink takes one send in each transaction", and did not
+fire, when two of its timers came due at one time. This occurred when the cell got the same deadline again while the
+timer of that deadline fired on its thread. The exception went to the handler of the timer system. Now the At stream
+fires one time for that deadline.
+
+Fixed: when the implementation threw from the cancel of a timer, at the commit of a new deadline for an At stream, the
+exception left that commit. The At stream then kept a timer that did not commit, and did not follow its cell after
+that. A later failed transaction left its timer, and the alarm fired at a deadline that did not commit. Also, where the
+cancel threw before it stopped the timer, or the implementation fired the timer after its cancel, the alarm fired at
+the deadline that the commit replaced. Now the commit completes, the exception goes to the handler of the timer system,
+and a timer that a commit replaced sends no alarm after its cancel.
+
 No change to the public API of this package from ListenOn. It holds the code behind ListenOn of SodaFlow 6.1.0 and
 listenOn of SodaFlow.FSharp 6.1.0, which require this version.
 
