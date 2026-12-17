@@ -37,6 +37,9 @@ dotnet cake --target=Format-FSharp
 `dotnet cake --target=Verify-FSharp-Format` runs the check alone. The C# has its formatting in the rule set,
 `src/SodaFlow.sln.DotSettings`, and not in `.editorconfig`; ReSharper does not format F#, so the two do not overlap.
 
+A commit that only formats goes in `.git-blame-ignore-revs`. GitHub reads that file on its own. For `git blame`, run
+`git config blame.ignoreRevsFile .git-blame-ignore-revs` once in the clone.
+
 A pull request that changes the loop analyzer is also timed against the analyzer on its base branch, on several runners
 at once, and fails if the analyzer got slower by the median of those runners; see
 `.github/workflows/analyzer-timing.yml`. To run the comparison on one machine locally, use

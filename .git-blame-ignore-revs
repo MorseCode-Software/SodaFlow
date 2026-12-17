@@ -1,0 +1,5 @@
+# Commits that changed only the format of code. GitHub reads this file on its own; for git blame,
+# run git config blame.ignoreRevsFile .git-blame-ignore-revs once in the clone.
+
+# The first format of every F# file with Fantomas.
+610c64ab33894595daa3ea988821d7db89718471
