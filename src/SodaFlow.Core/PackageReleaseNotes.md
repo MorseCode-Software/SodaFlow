@@ -69,6 +69,15 @@ send of a batch by the binding scheduler of SodaFlow.Core.Bindable.ObjectModel i
 stays committed: each action in the queue runs, then the posted actions, and then the caller gets the exception, or an
 AggregateException when two or more threw.
 
+Fixed: a last action whose commit threw failed its transaction, though part of the transaction had committed. The last
+actions before it kept their new state, the one that threw stayed as the throw left it, and the ones after it ran their
+discard, so the state after the failure depended on the order of the queue. The outcome showed a failure, and the
+after-last actions and the posted actions of the transaction did not run. Now each last action commits and the
+transaction stays committed: the after-last actions and the posted actions run, and then the caller gets the exception,
+or an AggregateException when two or more threw. A commit must not throw, and one that does must not leave its own state
+half done. The link actions still run first, and a link action that throws still fails the transaction with nothing
+committed.
+
 No change to the public API of this package from ListenOn. It holds the code behind ListenOn of SodaFlow 6.1.0 and
 listenOn of SodaFlow.FSharp 6.1.0, which require this version.
 
