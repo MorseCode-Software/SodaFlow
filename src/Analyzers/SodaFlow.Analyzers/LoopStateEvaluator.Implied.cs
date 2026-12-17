@@ -1643,14 +1643,28 @@ internal sealed partial class LoopStateEvaluator
                 arguments: [.. indexes.Arguments.Select(index => (index.Expression, this.Eval(index.Expression)))]));
     }
 
-    private Followed? FollowOperator(SyntaxNode call, ISymbol? operation, IEnumerable<ExpressionSyntax> operands) =>
-        operation is IMethodSymbol { MethodKind: MethodKind.UserDefinedOperator or MethodKind.Conversion } method
-            ? this.FollowImplied(
-                call: call,
-                member: this.OperatorThroughATypeArgument(method) ?? method,
-                owner: null,
-                arguments: [.. operands.Select(operand => (operand, this.Eval(operand)))])
-            : null;
+    // A compound assignment, an increment, and a decrement of C# 14 can call an instance operator.
+    // Its first operand is the object, and the operator gets only the other operands.
+    private Followed? FollowOperator(
+        SyntaxNode call,
+        ISymbol? operation,
+        IReadOnlyList<ExpressionSyntax> operands) =>
+        operation switch
+        {
+            IMethodSymbol { MethodKind: MethodKind.UserDefinedOperator, IsStatic: false } method =>
+                this.FollowImplied(
+                    call: call,
+                    member: method,
+                    owner: this.Self(operands[0]),
+                    arguments: [.. operands.Skip(1).Select(operand => (operand, this.Eval(operand)))]),
+            IMethodSymbol { MethodKind: MethodKind.UserDefinedOperator or MethodKind.Conversion } method =>
+                this.FollowImplied(
+                    call: call,
+                    member: this.OperatorThroughATypeArgument(method) ?? method,
+                    owner: null,
+                    arguments: [.. operands.Select(operand => (operand, this.Eval(operand)))]),
+            _ => null
+        };
 
     /// <summary>
     ///     The operator of the type argument that implements a static operator of

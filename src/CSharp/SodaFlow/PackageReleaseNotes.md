@@ -95,6 +95,27 @@ the .NET SDK still gives the analyzer to the compiler. To silence a rule, add it
 .editorconfig. To remove the analyzer, for example from a project on a compiler that gives warning CS9057, use the
 target that https://morsecode-software.github.io/SodaFlow/docs/loops.html#the-loop-analyzer gives.
 
+Fixed: rule SF1004 now reports a partial constructor of C# 14 whose body samples a looped cell that the constructor
+gets. The analyzer read the part of the constructor that has no body, so it reported nothing, and the sample threw at
+run time. A partial constructor that does not sample gets no report.
+
+Fixed: rule SF1004 now reports an instance compound assignment operator of C# 14, such as void operator +=(Cell<int> c),
+that samples a looped cell that it gets. Rule SF1005 now reports an instance ++ or -- operator of C# 14 that samples a
+member built from a looped value. The analyzer gave the left operand to the operator as its argument and lost the right
+operand, so it reported nothing, and the sample threw at run time.
+
+Fixed: the code fix "Keep the listener in a field" for rule SF2001 is no longer offered for a call in the body of a
+loop, or in a lambda, an anonymous method, or a local function. That code can run more than once, and each run wrote the
+same field. The field kept only the last listener, so the earlier ones were still dropped, and the warning went away.
+The fix "Hold the listener to the end of the block with 'using'" is still offered there, and the same applies to the
+status of MapAsync and ListenAsync.
+
+Fixed: the loop analyzer no longer stops the build with "Stack overflow", and no longer takes seconds or minutes for
+one method, on a loop in a loop block that builds a chain of objects. In such a chain, each new object holds the object
+before it, as in head = new Node { C = l, Next = head }. Each read of the loop made the chain one level deeper, so the
+analyzer did not find an end. The analyzer now keeps eight levels of objects in objects, and one summary of the levels
+below them. A read of a looped cell in a deeper level still gets its report.
+
 6.0.0
 
 Requires SodaFlow.Core 6.x and SodaFlow.Functional 4.x, which ship in the same release.

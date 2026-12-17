@@ -188,10 +188,16 @@ let listenOnceAsync (stream: Stream<_>) =
 
     // The listener gives the outcome of the transaction of the firing: the value after a commit,
     // and the exception of a transaction that fails. See OnceWithOutcomeAction.
+    //
+    // An async that never runs never awaits the task. A faulted task that no code observes raises
+    // UnobservedTaskException at its finalization. Thus, the read of Exception marks it as
+    // observed. An await of the task still raises the exception.
     let listener =
         stream.ListenOnceWithOutcomeRootableImpl(
             Action<_>(fun a -> tcs.TrySetResult(a) |> ignore),
-            Action<exn>(fun e -> tcs.TrySetException(e) |> ignore)
+            Action<exn>(fun e ->
+                if tcs.TrySetException(e) then
+                    tcs.Task.Exception |> ignore)
         )
 
     async {
