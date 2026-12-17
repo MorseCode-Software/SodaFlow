@@ -27,6 +27,16 @@ The full CI build — restore, build, test, test again with coverage, pack, insp
 locally with `dotnet tool restore && dotnet cake`. GitHub Actions runs the same targets; see
 `.github/workflows/build.yml`.
 
+Fantomas formats the F#, at the version that `.config/dotnet-tools.json` pins and with the settings in the F# section of
+`.editorconfig`. The build fails on a tracked F# file that Fantomas would change, so format the F# before a commit:
+
+```bash
+dotnet cake --target=Format-FSharp
+```
+
+`dotnet cake --target=Verify-FSharp-Format` runs the check alone. The C# has its formatting in the rule set,
+`src/SodaFlow.sln.DotSettings`, and not in `.editorconfig`; ReSharper does not format F#, so the two do not overlap.
+
 A pull request that changes the loop analyzer is also timed against the analyzer on its base branch, on several runners
 at once, and fails if the analyzer got slower by the median of those runners; see
 `.github/workflows/analyzer-timing.yml`. To run the comparison on one machine locally, use
