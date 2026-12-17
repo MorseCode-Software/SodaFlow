@@ -1998,10 +1998,46 @@ internal sealed class RangeKeys<TKey, TIdentity, TState> : OrderedKeys<TKey, TId
 
     public override bool Contains(TKey key) => this.IndexOfInternal(key) >= 0;
 
-    internal override int IndexOfInternal(TKey key)
-    {
-        int index = this.source.IndexOfInternal(key);
+    internal override int IndexOfInternal(TKey key) => this.Shift(this.source.IndexOfInternal(key));
 
+    /// <summary>
+    ///     Whether each of two ranges holds a key. Two ranges of one source share one
+    ///     search of that source for the key.
+    /// </summary>
+    /// <returns>
+    ///     <see langword="false" /> when the two ranges read different sources. Then the
+    ///     two outputs are <see langword="false" />, and the caller tests each range.
+    /// </returns>
+    /// <remarks>
+    ///     A new page and a scroll each keep the source and change the bounds. The
+    ///     search of the source is the cost of each test, thus this halves the cost of
+    ///     a reset of a page.
+    /// </remarks>
+    internal static bool TryContains(
+        RangeKeys<TKey, TIdentity, TState> first,
+        RangeKeys<TKey, TIdentity, TState> second,
+        TKey key,
+        out bool inFirst,
+        out bool inSecond)
+    {
+        if (!ReferenceEquals(objA: first.source, objB: second.source))
+        {
+            inFirst = false;
+            inSecond = false;
+
+            return false;
+        }
+
+        int index = first.source.IndexOfInternal(key);
+        inFirst = first.Shift(index) >= 0;
+        inSecond = second.Shift(index) >= 0;
+
+        return true;
+    }
+
+    /// <summary>The position in this range for a position in the source, or -1.</summary>
+    private int Shift(int index)
+    {
         if (index < this.offset)
         {
             return -1;

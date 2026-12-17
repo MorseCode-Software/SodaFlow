@@ -343,31 +343,69 @@ public sealed class CollectionViewChange<TKey, TIdentity, TState>
     ///     it, or a part that the caller reads is not equal on the two sides.
     /// </summary>
     /// <remarks>
-    ///     A reset names no key, thus each key on its two sides comes here. A new
-    ///     order or a new page leaves most keys with equal parts, and those keys have
-    ///     no change. The default equality comparer of each part decides. Thus, a
-    ///     record or a value type compares by value, and a class with no override of
-    ///     Equals compares by reference.
+    ///     <para>
+    ///         A reset names no key, thus each key on its two sides comes here. A new
+    ///         order or a new page leaves most keys with equal parts, and those keys
+    ///         have no change. The default equality comparer of each part decides.
+    ///         Thus, a record or a value type compares by value, and a class with no
+    ///         override of Equals compares by reference.
+    ///     </para>
+    ///     <para>
+    ///         The test of each scope is first, and it is the largest cost for a page.
+    ///         Thus, a key that leaves a page or enters it costs one search of the
+    ///         order and one lookup. A key on the two sides costs no lookup when the
+    ///         two sides share their maps. That is the usual reset, because a new page
+    ///         or a new order changes no item.
+    ///     </para>
     /// </remarks>
     private bool ResetChanges(TKey key, bool identity, bool state)
     {
-        bool before =
-            this.Before.TryGetHalves(key: key, identity: out TIdentity? identityBefore, state: out TState? stateBefore);
+        CollectionSnapshot<TKey, TIdentity, TState>.Admit(
+            first: this.Before,
+            second: this.After,
+            key: key,
+            inFirst: out bool admittedBefore,
+            inSecond: out bool admittedAfter);
 
-        bool after =
-            this.After.TryGetHalves(key: key, identity: out TIdentity? identityAfter, state: out TState? stateAfter);
+        if (!admittedBefore)
+        {
+            // The key enters, or it is on neither side.
+            return admittedAfter && this.After.IdentitiesImpl.ContainsKey(key);
+        }
 
-        if (before != after)
+        if (!admittedAfter)
+        {
+            // The key leaves, or it is on neither side.
+            return this.Before.IdentitiesImpl.ContainsKey(key);
+        }
+
+        // The two scopes admit the key. When the two sides share a map, that map gives equal
+        // answers on the two sides.
+        if (ReferenceEquals(objA: this.Before.IdentitiesImpl, objB: this.After.IdentitiesImpl)
+            && (!state || ReferenceEquals(objA: this.Before.StatesImpl, objB: this.After.StatesImpl)))
+        {
+            return false;
+        }
+
+        if (!this.Before.IdentitiesImpl.TryGet(key: key, value: out TIdentity? identityBefore))
+        {
+            return this.After.IdentitiesImpl.ContainsKey(key);
+        }
+
+        if (!this.After.IdentitiesImpl.TryGet(key: key, value: out TIdentity? identityAfter))
         {
             return true;
         }
 
-        // ReSharper disable NullableWarningSuppressionIsUsed - The default comparer takes null, but .NET Framework
-        // 4.7.2 and .NET Standard 2.0 do not mark its parameters as nullable.
-        return before
-            && ((identity && !EqualityComparer<TIdentity>.Default.Equals(x: identityBefore!, y: identityAfter!))
-                || (state && !EqualityComparer<TState>.Default.Equals(x: stateBefore!, y: stateAfter!)));
-        // ReSharper restore NullableWarningSuppressionIsUsed
+        if (identity && !EqualityComparer<TIdentity>.Default.Equals(x: identityBefore, y: identityAfter))
+        {
+            return true;
+        }
+
+        return state
+            && (!this.Before.StatesImpl.TryGetState(key: key, state: out TState? stateBefore)
+                || !this.After.StatesImpl.TryGetState(key: key, state: out TState? stateAfter)
+                || !EqualityComparer<TState>.Default.Equals(x: stateBefore, y: stateAfter));
     }
 
     /// <summary>The key's two parts as this change left them, or their absence.</summary>
