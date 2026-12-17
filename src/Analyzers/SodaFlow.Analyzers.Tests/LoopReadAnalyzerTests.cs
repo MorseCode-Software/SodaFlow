@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
@@ -363,10 +364,14 @@ internal sealed partial class LoopReadAnalyzerTests
 
         List<string> mismatches = [];
         int count = 0;
+        HashSet<string> extensionMembers = ExtensionMembersOf(shapes);
 
         foreach (MethodInfo shape in shapes
                      .GetMethods(BindingFlags.Public | BindingFlags.Static | BindingFlags.DeclaredOnly)
-                     .Where(static method => !method.IsSpecialName && !NotRun.Contains(method.Name)))
+                     .Where(method =>
+                         !method.IsSpecialName
+                         && !extensionMembers.Contains(method.Name)
+                         && !NotRun.Contains(method.Name)))
         {
             string reportedIn =
                 BlockMethods.TryGetValue(key: shape.Name, value: out string? blockMethod) ? blockMethod : shape.Name;
@@ -1955,6 +1960,23 @@ internal sealed partial class LoopReadAnalyzerTests
 
     private static bool Says(Exception exception, string text) =>
         exception.Message.Contains(value: text, comparisonType: StringComparison.Ordinal);
+
+    // C# 14 compiles each member of an extension block to a static method of the class, which is not
+    // a shape. A nested type of the compiler declares the member again, and that type has the
+    // Extension attribute.
+    private static HashSet<string> ExtensionMembersOf(Type type) =>
+    [
+        .. type.GetNestedTypes(BindingFlags.Public | BindingFlags.NonPublic)
+            .Where(static nested => nested.IsDefined(typeof(ExtensionAttribute)))
+            .SelectMany(static nested =>
+                nested.GetMethods(
+                    BindingFlags.Public
+                    | BindingFlags.NonPublic
+                    | BindingFlags.Static
+                    | BindingFlags.Instance
+                    | BindingFlags.DeclaredOnly))
+            .Select(static method => method.Name)
+    ];
 
     // A shape with a parameter takes a value that the analyzer cannot see into. The run gives it a
     // value that does nothing with a looped value.
