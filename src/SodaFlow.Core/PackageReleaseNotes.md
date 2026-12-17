@@ -90,6 +90,11 @@ firing, and the failed transaction did not start it again, so a Hold or a Listen
 Once stops its link only when the transaction of its first firing commits. After a transaction that fails, the next
 firing of the input goes through Once.
 
+Changed: each count that this package keeps throws OverflowException when it passes the largest value of a long,
+where some went back to the smallest value. After that wrap, a timer or an event at the same time as an older one came
+first. The count of transaction ids already stopped there, and it now throws OverflowException where it threw
+InvalidOperationException. No process gets near these limits.
+
 No change to the public API of this package from ListenOn. It holds the code behind ListenOn of SodaFlow 6.1.0 and
 listenOn of SodaFlow.FSharp 6.1.0, which require this version.
 
