@@ -3163,7 +3163,8 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
     // The sequence number of the last admission. Only an admission reads it and writes it, in its
     // transaction. Thus, it uses the guarantee of one transaction at a time, as stateManager does.
     // A transaction that fails keeps its increment, and no item gets the number that it gave.
-    // The keys of the queue must increase. It is not necessary that they increase by one. See
+    // The keys of the queue must increase. It is not necessary that they increase by one. A wrap
+    // gives a key that is smaller than each key before it, thus the increment checks for an overflow. See
     // AsyncQueuedItem.Sequence.
     private long lastSequence;
 
@@ -3404,7 +3405,7 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
                                 new(
                                     value: converted,
                                     id: newEntryId,
-                                    sequence: ++this.lastSequence,
+                                    sequence: checked(++this.lastSequence),
                                     indexKey: tracked.KeyOf(converted),
                                     cancellation: cancellation,
                                     reportCancelFailure: this.reportCancelFailure,
