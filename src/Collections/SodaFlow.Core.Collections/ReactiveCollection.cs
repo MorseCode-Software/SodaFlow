@@ -90,6 +90,19 @@ public abstract class ReactiveCollection<TKey, TIdentity, TState>
     public abstract Cell<OrderedKeys<TKey, TIdentity, TState>> KeysCell { get; }
 
     /// <summary>
+    ///     The keys of each result of this collection, also of a result that only
+    ///     updates.
+    /// </summary>
+    /// <remarks>
+    ///     <see cref="KeysCell" /> omits a result that only updates. But a sort keeps
+    ///     the sort value of each key in its keys. Thus, an update that moves no key
+    ///     gives new sort values, and <see cref="KeysCell" /> keeps the old ones. A
+    ///     stage below builds from these keys. Thus, an insert there finds its position
+    ///     from the current sort values.
+    /// </remarks>
+    internal abstract Cell<OrderedKeys<TKey, TIdentity, TState>> CurrentKeysCell { get; }
+
+    /// <summary>
     ///     The change to those keys: the keys that entered, the keys that left, the
     ///     keys that moved, and their new positions. They are operations to apply in
     ///     sequence.

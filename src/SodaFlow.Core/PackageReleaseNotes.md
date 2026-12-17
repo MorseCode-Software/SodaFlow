@@ -85,6 +85,11 @@ send of a batch by the binding scheduler of SodaFlow.Core.Bindable.ObjectModel i
 stays committed: each action in the queue runs, then the posted actions, and then the caller gets the exception, or an
 AggregateException when two or more threw.
 
+Fixed: a Once whose first firing was in a transaction that failed never fired again. Once stopped its link at that
+firing, and the failed transaction did not start it again, so a Hold or a Listen of the output of Once got no value. Now
+Once stops its link only when the transaction of its first firing commits. After a transaction that fails, the next
+firing of the input goes through Once.
+
 Fixed: a last action whose commit threw failed its transaction, though part of the transaction had committed. The last
 actions before it kept their new state, the one that threw stayed as the throw left it, and the ones after it ran their
 discard, so the state after the failure depended on the order of the queue. The outcome showed a failure, and the

@@ -463,6 +463,9 @@ public sealed class AsyncMapStatus<TInput, TResult> : AsyncMapStatus<TInput>
     ///         the body of the transaction and a throw while it propagates give the
     ///         same result. A posted action that calls
     ///         this method, and whose own transaction fails, gives that result also.
+    ///         Where no transaction is open, this method opens one. If that
+    ///         transaction fails, this method cancels the Task, and handleException
+    ///         gets the exception. This method does not throw it.
     ///     </para>
     ///     <para>
     ///         A call with a transaction open is legal. This method defers the value
@@ -3469,47 +3472,56 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
     // that cancels `completion`, which PostImpl runs where the send does not. TrySetCanceled does
     // nothing where the send ran, thus the two paths cannot disagree.
     //
+    // Where no transaction is open, the release covers only a throw from `send`. A throw while the
+    // transaction propagates goes to the caller, and the release does not run. Thus,
+    // PostAdmission catches each throw, cancels `completion`, and gives the throw to
+    // handleException. Execute then gives a canceled Task, as when a transaction of the caller
+    // fails, and does not throw.
+    //
     // An operation starts in an action after the release of a transaction. Thus, an operation that
     // calls Execute before its first await opens a transaction one level deeper, and the next
     // operation starts one more level deeper. At the depth limit of the core, a new transaction
     // throws. Thus, there, the admission goes to the thread pool, and the operation gets its Task
-    // as at each other depth.
+    // as at each other depth. The pool sends the value in a transaction of its own, in the sequence
+    // of the calls. It gives a failure of that transaction to FailAdmission. See AsyncMapPool.
     private void SendAdmission(Action send, ExecuteCompletion<TResult> completion)
     {
         if (!TransactionInternal.HasCurrentTransaction() && TransactionInternal.IsAtTheAfterReleaseDepthLimit())
         {
-            this.RunOnThePool(() => PostAdmission(send: send, completion: completion));
+            AsyncMapPool.Shared.Run(
+                work: send,
+                onFailure: failure => this.FailAdmission(completion: completion, failure: failure));
 
             return;
         }
 
-        PostAdmission(send: send, completion: completion);
+        this.PostAdmission(send: send, completion: completion);
     }
 
-    private static void PostAdmission(Action send, ExecuteCompletion<TResult> completion) =>
-        TransactionInternal.PostImpl(
-            action: send,
-            onFailure: _ => completion.TrySetCanceled());
-
-    // Runs the work on a thread of the pool, where no action after a release is on the stack. Thus,
-    // the work can open a transaction there. A throw from the work has no caller, thus it goes to
-    // handleException. An end goes before an admission or a disposal that waits. See AsyncMapPool.
-    private void RunOnThePool(Action work) => AsyncMapPool.Shared.Run(this.ReportFailure(work));
-
-    private void RunEndOnThePool(Action work) => AsyncMapPool.Shared.RunEnd(this.ReportFailure(work));
-
-    private Action ReportFailure(Action work) =>
-        () =>
+    private void PostAdmission(Action send, ExecuteCompletion<TResult> completion)
+    {
+        try
         {
-            try
-            {
-                work();
-            }
-            catch (Exception failure)
-            {
-                this.Report(failure);
-            }
-        };
+            TransactionInternal.PostImpl(
+                action: send,
+                onFailure: _ => completion.TrySetCanceled());
+        }
+        catch (Exception failure)
+        {
+            this.FailAdmission(completion: completion, failure: failure);
+        }
+    }
+
+    private void FailAdmission(ExecuteCompletion<TResult> completion, Exception failure)
+    {
+        completion.TrySetCanceled();
+        this.Report(failure);
+    }
+
+    // Runs an end on a thread of the pool, where no action after a release is on the stack. Thus,
+    // the end can open a transaction there. A throw from the end has no caller, thus it goes to
+    // handleException. An end goes before an admission or a disposal that waits. See AsyncMapPool.
+    private void RunEndOnThePool(Action work) => AsyncMapPool.Shared.RunEnd(work: work, onFailure: this.Report);
 
     private void SendExecuteRequest(TInput value, ExecuteCompletion<TResult> completion) =>
         this.executeRequests.SendImpl(new Admission(value: value, completion: completion));
@@ -3536,7 +3548,7 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
         // SendAdmission.
         if (!TransactionInternal.HasCurrentTransaction() && TransactionInternal.IsAtTheAfterReleaseDepthLimit())
         {
-            this.RunOnThePool(this.DisposeInATransaction);
+            AsyncMapPool.Shared.Run(work: this.DisposeInATransaction, onFailure: this.Report);
 
             return;
         }
