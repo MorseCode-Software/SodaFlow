@@ -107,6 +107,12 @@ same field. The field kept only the last listener, so the earlier ones were stil
 The fix "Hold the listener to the end of the block with 'using'" is still offered there, and the same applies to the
 status of MapAsync and ListenAsync.
 
+Fixed: the loop analyzer no longer stops the build with "Stack overflow", and no longer takes seconds or minutes for
+one method, on a loop in a loop block that builds a chain of objects. In such a chain, each new object holds the object
+before it, as in head = new Node { C = l, Next = head }. Each read of the loop made the chain one level deeper, so the
+analyzer did not find an end. The analyzer now keeps eight levels of objects in objects, and one summary of the levels
+below them. A read of a looped cell in a deeper level still gets its report.
+
 6.0.0
 
 Requires SodaFlow.Core 6.x and SodaFlow.Functional 4.x, which ship in the same release.
