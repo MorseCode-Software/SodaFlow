@@ -99,7 +99,10 @@ public abstract class AsyncConcurrencyStrategy
         ///     subsequent send goes behind the sends before it, as <see cref="Queue" />
         ///     does. Two different groups do not wait for each other.
         /// </summary>
-        /// <param name="getGroup">Calculates the group key of an input value.</param>
+        /// <param name="getGroup">
+        ///     Calculates the group key of an input value. It must give the same key
+        ///     each time for the same input value.
+        /// </param>
         /// <param name="groupComparer">
         ///     An optional equality comparer for the group keys. The default is
         ///     <see cref="EqualityComparer{TGroup}.Default" />.

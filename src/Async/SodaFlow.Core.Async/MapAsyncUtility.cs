@@ -463,6 +463,9 @@ public sealed class AsyncMapStatus<TInput, TResult> : AsyncMapStatus<TInput>
     ///         the body of the transaction and a throw while it propagates give the
     ///         same result. A posted action that calls
     ///         this method, and whose own transaction fails, gives that result also.
+    ///         Where no transaction is open, this method opens one. If that
+    ///         transaction fails, this method cancels the Task, and handleException
+    ///         gets the exception. This method does not throw it.
     ///     </para>
     ///     <para>
     ///         A call with a transaction open is legal. This method defers the value
@@ -876,6 +879,12 @@ internal readonly struct AsyncCompletionDecision<TInput>(
 internal interface IStateManager<TInput>
 {
     /// <summary>
+    ///     Makes the empty index of the queue for the strategy, or gives null where
+    ///     the strategy makes none. See <see cref="AsyncTrackedIndex{TInput}" />.
+    /// </summary>
+    AsyncTrackedIndex<TInput>? CreateIndex();
+
+    /// <summary>
     ///     Sends the call to
     ///     <see cref="AsyncConcurrencyStrategy{TInput,TState}.Admit" /> with the
     ///     current state, and keeps the state that the call returns.
@@ -945,6 +954,8 @@ file sealed class StateManager<TInput, TState>(
     private bool isRegistered;
 
     private TState state = state;
+
+    public AsyncTrackedIndex<TInput>? CreateIndex() => this.strategy.CreateIndex();
 
     public IReadOnlyList<AsyncToStart<TInput>> Admit(
         AsyncQueuedItem<TInput> incoming,
@@ -1047,12 +1058,16 @@ public sealed class AsyncQueuedItem<TInput>
 
     internal AsyncQueuedItem(
         Guid id,
+        long sequence,
+        object? indexKey,
         TInput value,
         AsyncItemCancellationSource cancellation,
         Action<Exception> reportCancelFailure,
         Action<AsyncQueuedItem<TInput>> endIfQueued)
     {
         this.Id = id;
+        this.Sequence = sequence;
+        this.IndexKey = indexKey;
         this.Value = value;
         this.Cancellation = cancellation;
         this.reportCancelFailure = reportCancelFailure;
@@ -1067,6 +1082,16 @@ public sealed class AsyncQueuedItem<TInput>
 
     /// <summary>The value of this item at its admission.</summary>
     public TInput Value { get; }
+
+    // The position of this item in the sequence of the admissions of its pipeline, and its key in
+    // the queue of the pipeline. The pipeline gives each admission a higher number than the
+    // admission before it. An item that a test makes has zero.
+    internal long Sequence { get; }
+
+    // The key that the index of the strategy calculated for this item at its admission, or null.
+    // The pipeline calculates no key where the strategy makes no index, or where the queue is short.
+    // See AsyncTrackedIndex.
+    internal object? IndexKey { get; }
 
     /// <summary>
     ///     The source of the cancellation of this item, with the record of a cancel
@@ -1781,6 +1806,10 @@ public abstract class AsyncConcurrencyStrategy<TInput, TState>
     // call it.
     internal TState CreateFirstState() => this.CreateState();
 
+    // The index of the queue that a strategy of the library keeps, for each MapAsync call. A
+    // custom strategy cannot override this, thus it gets null. See AsyncTrackedIndex.
+    internal virtual AsyncTrackedIndex<TInput>? CreateIndex() => null;
+
     /// <summary>
     ///     Makes the first scheduling state of one MapAsync call. The engine calls this
     ///     one time for each call. Thus, two pipelines with the same strategy instance never read the state of
@@ -2025,10 +2054,9 @@ internal static class AsyncConcurrencyStrategyFactory
     /// <typeparam name="TInput">The input type of <paramref name="getGroup" />.</typeparam>
     /// <typeparam name="TGroup">The type of the group key.</typeparam>
     /// <param name="getGroup">
-    ///     Calculates the group key of an input value. It must be deterministic,
-    ///     because the strategy calls it at the admission of the value and again at
-    ///     its end. The two calls must agree, or the strategy cannot find the queue of
-    ///     the item.
+    ///     Calculates the group key of an input value. It must give the same key
+    ///     each time for the same input value. The strategy can call it more than
+    ///     once for a value, or use the key from an earlier call.
     /// </param>
     /// <param name="groupComparer">
     ///     An optional equality comparer for the group keys. The default is
@@ -2132,9 +2160,15 @@ internal static class AsyncConcurrencyStrategyFactory
 
         private static bool IsBusy(IReadOnlyList<AsyncTrackedItem<TUnit>> tracked)
         {
-            // An indexed loop, and not Any: this runs for each admission, and the item with the
-            // Running status is the oldest one that the pipeline holds, thus it is at the start
-            // of the list.
+            // The queue of the pipeline counts its Running items. A list from a test has no count,
+            // thus the loop below reads it.
+            if (tracked is IAsyncTrackedQueue<TUnit> queue)
+            {
+                return queue.HasRunning;
+            }
+
+            // An indexed loop, and not Any: the Running item is the oldest item of the pipeline, thus
+            // it is at the start of the list.
             // ReSharper disable once LoopCanBeConvertedToQuery - Done for performance reasons.
             // ReSharper disable once ForCanBeConvertedToForeach - Done for performance reasons.
             for (int i = 0; i < tracked.Count; i++)
@@ -2150,6 +2184,11 @@ internal static class AsyncConcurrencyStrategyFactory
 
         private static AsyncTrackedItem<TUnit>? FirstQueued(IReadOnlyList<AsyncTrackedItem<TUnit>> tracked)
         {
+            if (tracked is IAsyncTrackedQueue<TUnit> queue)
+            {
+                return queue.FirstQueued;
+            }
+
             // ReSharper disable once LoopCanBeConvertedToQuery - Done for performance reasons.
             // ReSharper disable once ForCanBeConvertedToForeach - Done for performance reasons.
             for (int i = 0; i < tracked.Count; i++)
@@ -2181,16 +2220,23 @@ internal static class AsyncConcurrencyStrategyFactory
 
         protected override State CreateState() => new(this.groupComparer);
 
+        // The pipeline keeps this index with its queue. Thus, a decision reads the Running count
+        // and the first Queued item of one group, and does not walk the queue. A list from a test
+        // has no index, and the walks below read it.
+        internal override AsyncTrackedIndex<TInput> CreateIndex() =>
+            new GroupIndex(owner: this, comparer: this.groupComparer ?? EqualityComparer<TGroup>.Default);
+
         protected internal override AsyncStrategyStep<TInput, State> Admit(
             State state,
             AsyncQueuedItem<TInput> incoming,
             IReadOnlyList<AsyncTrackedItem<TInput>> tracked)
         {
-            TGroup group = this.getGroup(incoming.Value);
+            GroupIndex? index = this.IndexOf(tracked);
+            TGroup group = this.GroupOf(incoming);
 
             return new AsyncStrategyStep<TInput, State>(
                 state: state,
-                start: this.IsBusy(tracked: tracked, state: state, group: group)
+                start: index?.IsBusy(group) ?? this.IsBusy(tracked: tracked, state: state, group: group)
 
                     // The item keeps the Queued status, and a cancellation can remove it during
                     // the wait. The pipeline holds it, thus this strategy does not.
@@ -2204,9 +2250,10 @@ internal static class AsyncConcurrencyStrategyFactory
             AsyncCompletion completion,
             IReadOnlyList<AsyncTrackedItem<TInput>> tracked)
         {
-            TGroup group = this.getGroup(item.Value);
+            GroupIndex? index = this.IndexOf(tracked);
+            TGroup group = this.GroupOf(item);
 
-            if (this.IsBusy(tracked: tracked, state: state, group: group))
+            if (index?.IsBusy(group) ?? this.IsBusy(tracked: tracked, state: state, group: group))
             {
                 return new AsyncStrategyResult<TInput, State>(
                     state: state,
@@ -2217,15 +2264,17 @@ internal static class AsyncConcurrencyStrategyFactory
             // `tracked` holds no item that ended, thus this takes the first Queued item of the
             // group. The sequence of `tracked` is the sequence of the admissions, and a different
             // group between two items of this group does not change that sequence.
-            AsyncTrackedItem<TInput>? first =
-                this.FirstQueued(tracked: tracked, state: state, group: group);
+            AsyncQueuedItem<TInput>? first =
+                index != null
+                    ? index.FirstQueued(group)
+                    : this.FirstQueued(tracked: tracked, state: state, group: group)?.Item;
 
             return new AsyncStrategyResult<TInput, State>(
                 state: state,
                 publish: true,
                 next: first is null
                     ? AsyncToStart<TInput>.None
-                    : [new AsyncToStart<TInput>(first.Item)]);
+                    : [new AsyncToStart<TInput>(first)]);
         }
 
         protected internal override AsyncStrategyStep<TInput, State> OnCanceled(
@@ -2240,6 +2289,16 @@ internal static class AsyncConcurrencyStrategyFactory
                 return new AsyncStrategyStep<TInput, State>(state: state, start: AsyncToStart<TInput>.None);
             }
 
+            if (this.IndexOf(tracked) is { } groupIndex)
+            {
+                return new AsyncStrategyStep<TInput, State>(
+                    state: state,
+                    start: this.StartTheFreeGroups(
+                        canceled: canceled,
+                        index: groupIndex,
+                        comparer: state.GroupComparer));
+            }
+
             // Each group of the canceled items, one time each, in the sequence of the canceled
             // items. The starts keep that sequence.
             GroupScans scans = new(capacity: canceled.Count, comparer: state.GroupComparer);
@@ -2247,7 +2306,7 @@ internal static class AsyncConcurrencyStrategyFactory
             // ReSharper disable once ForCanBeConvertedToForeach - Done for performance reasons.
             for (int i = 0; i < canceled.Count; i++)
             {
-                scans.Add(this.getGroup(canceled[i].Value));
+                scans.Add(this.GroupOf(canceled[i]));
             }
 
             // One walk of the queue finds, for each of these groups, a running item and the first
@@ -2268,7 +2327,7 @@ internal static class AsyncConcurrencyStrategyFactory
                     continue;
                 }
 
-                int index = scans.IndexOf(this.getGroup(item.Item.Value));
+                int index = scans.IndexOf(this.GroupOf(item.Item));
 
                 if (index < 0)
                 {
@@ -2310,6 +2369,49 @@ internal static class AsyncConcurrencyStrategyFactory
             return new AsyncStrategyStep<TInput, State>(state: state, start: next ?? AsyncToStart<TInput>.None);
         }
 
+        // The index of the pipeline, where `tracked` is the queue of a pipeline of this strategy.
+        private GroupIndex? IndexOf(IEnumerable<AsyncTrackedItem<TInput>> tracked) =>
+            tracked is IAsyncTrackedQueue<TInput> { Index: GroupIndex index }
+            && ReferenceEquals(objA: index.Owner, objB: this)
+                ? index
+                : null;
+
+        // The group of an item. An item that a long queue admitted has its group as its key, thus
+        // this does not call getGroup again. Other items have no key.
+        private TGroup GroupOf(AsyncQueuedItem<TInput> item) =>
+            item.IndexKey is TGroup key ? key : this.getGroup(item.Value);
+
+        // Each group of the canceled items, one time each, in the sequence of the canceled items.
+        // A group with no Running item starts its first Queued item. The starts keep that sequence.
+        private IReadOnlyList<AsyncToStart<TInput>> StartTheFreeGroups(
+            IReadOnlyList<AsyncQueuedItem<TInput>> canceled,
+            GroupIndex index,
+            IEqualityComparer<TGroup> comparer)
+        {
+            GroupScans seen = new(capacity: canceled.Count, comparer: comparer);
+            List<AsyncToStart<TInput>>? next = null;
+
+            // ReSharper disable once ForCanBeConvertedToForeach - Done for performance reasons.
+            for (int i = 0; i < canceled.Count; i++)
+            {
+                TGroup group = this.GroupOf(canceled[i]);
+
+                if (seen.IndexOf(group) >= 0)
+                {
+                    continue;
+                }
+
+                seen.Add(group);
+
+                if (!index.IsBusy(group) && index.FirstQueued(group) is { } first)
+                {
+                    (next ??= []).Add(new AsyncToStart<TInput>(first));
+                }
+            }
+
+            return next ?? AsyncToStart<TInput>.None;
+        }
+
         private bool IsBusy(IReadOnlyList<AsyncTrackedItem<TInput>> tracked, State state, TGroup group)
         {
             // ReSharper disable once LoopCanBeConvertedToQuery - Done for performance reasons.
@@ -2317,7 +2419,7 @@ internal static class AsyncConcurrencyStrategyFactory
             for (int i = 0; i < tracked.Count; i++)
             {
                 if (tracked[i].Status == AsyncItemStatus.Running
-                    && state.GroupComparer.Equals(x: this.getGroup(tracked[i].Item.Value), y: group))
+                    && state.GroupComparer.Equals(x: this.GroupOf(tracked[i].Item), y: group))
                 {
                     return true;
                 }
@@ -2336,7 +2438,7 @@ internal static class AsyncConcurrencyStrategyFactory
             for (int i = 0; i < tracked.Count; i++)
             {
                 if (tracked[i].Status == AsyncItemStatus.Queued
-                    && state.GroupComparer.Equals(x: this.getGroup(tracked[i].Item.Value), y: group))
+                    && state.GroupComparer.Equals(x: this.GroupOf(tracked[i].Item), y: group))
                 {
                     return tracked[i];
                 }
@@ -2411,6 +2513,164 @@ internal static class AsyncConcurrencyStrategyFactory
 
                 return -1;
             }
+        }
+
+        // The Running count and the Queued items of each group of the queue of a pipeline. The
+        // groups are in a tree with the hash code of the group as the key. Groups with the same
+        // hash code share one array. A group with no item leaves the tree, thus the tree holds only
+        // the groups that the queue holds.
+        private sealed class GroupIndex : AsyncTrackedIndex<TInput>
+        {
+            private readonly IEqualityComparer<TGroup> comparer;
+            private readonly SequenceTree<GroupRecord[], NoSequenceMark<GroupRecord[]>> groups;
+
+            public GroupIndex(QueuePerGroupStrategy<TUnit, TInput, TGroup> owner, IEqualityComparer<TGroup> comparer)
+                : this(owner: owner, comparer: comparer, groups: default)
+            {
+            }
+
+            private GroupIndex(
+                QueuePerGroupStrategy<TUnit, TInput, TGroup> owner,
+                IEqualityComparer<TGroup> comparer,
+                SequenceTree<GroupRecord[], NoSequenceMark<GroupRecord[]>> groups)
+            {
+                this.Owner = owner;
+                this.comparer = comparer;
+                this.groups = groups;
+            }
+
+            // The strategy that made this index. Its getGroup and its comparer made the keys.
+            public QueuePerGroupStrategy<TUnit, TInput, TGroup> Owner { get; }
+
+            public bool IsBusy(TGroup group) => this.Find(group) is { Running: > 0 };
+
+            public AsyncQueuedItem<TInput>? FirstQueued(TGroup group) =>
+                this.Find(group)?.Queued.FindFirst()?.Value;
+
+            internal override object KeyOf(TInput value) => this.Owner.getGroup(value);
+
+            internal override AsyncTrackedIndex<TInput> Add(AsyncQueuedItem<TInput> item)
+            {
+                TGroup group = this.Owner.GroupOf(item);
+                GroupRecord? record = this.Find(group);
+
+                return this.With(
+                    group: group,
+                    running: record?.Running ?? 0,
+                    queued: (record?.Queued ?? default).Add(key: item.Sequence, value: item));
+            }
+
+            internal override AsyncTrackedIndex<TInput> Promote(AsyncQueuedItem<TInput> item)
+            {
+                TGroup group = this.Owner.GroupOf(item);
+
+                return this.Find(group) is { } record
+                    ? this.With(group: group, running: record.Running + 1, queued: record.Queued.Remove(item.Sequence))
+                    : this;
+            }
+
+            internal override AsyncTrackedIndex<TInput> Remove(AsyncQueuedItem<TInput> item, AsyncItemStatus status)
+            {
+                TGroup group = this.Owner.GroupOf(item);
+
+                if (this.Find(group) is not { } record)
+                {
+                    return this;
+                }
+
+                return status == AsyncItemStatus.Running
+                    ? this.With(group: group, running: record.Running - 1, queued: record.Queued)
+                    : this.With(group: group, running: record.Running, queued: record.Queued.Remove(item.Sequence));
+            }
+
+            private GroupRecord? Find(TGroup group)
+            {
+                if (this.groups.Find(this.comparer.GetHashCode(group)) is not { Value: var bucket })
+                {
+                    return null;
+                }
+
+                // ReSharper disable once LoopCanBeConvertedToQuery - Done for performance reasons.
+                foreach (GroupRecord record in bucket)
+                {
+                    if (this.comparer.Equals(x: record.Group, y: group))
+                    {
+                        return record;
+                    }
+                }
+
+                return null;
+            }
+
+            // Gives the index with this record for `group`. A record with no item leaves the index.
+            private GroupIndex With(
+                TGroup group,
+                int running,
+                SequenceTree<AsyncQueuedItem<TInput>, NoSequenceMark<AsyncQueuedItem<TInput>>> queued)
+            {
+                long hash = this.comparer.GetHashCode(group);
+                bool empty = running == 0 && queued.Count == 0;
+                // The index removes a bucket with no record, thus an empty bucket is one that the
+                // index does not hold.
+                GroupRecord[] bucket = this.groups.Find(hash)?.Value ?? [];
+                int position = -1;
+
+                for (int i = 0; i < bucket.Length; i++)
+                {
+                    if (this.comparer.Equals(x: bucket[i].Group, y: group))
+                    {
+                        position = i;
+
+                        break;
+                    }
+                }
+
+                GroupRecord record = new(group: group, running: running, queued: queued);
+                GroupRecord[] next;
+
+                if (position < 0)
+                {
+                    if (empty)
+                    {
+                        return this;
+                    }
+
+                    next = [.. bucket, record];
+                }
+                else if (empty)
+                {
+                    next = [.. bucket.Take(position), .. bucket.Skip(position + 1)];
+                }
+                else
+                {
+                    next = [.. bucket];
+                    next[position] = record;
+                }
+
+                SequenceTree<GroupRecord[], NoSequenceMark<GroupRecord[]>> groupsAfter =
+                    next.Length == 0
+                        ? this.groups.Remove(hash)
+                        : bucket.Length > 0
+                            ? this.groups.SetValue(key: hash, value: next)
+                            : this.groups.Add(key: hash, value: next);
+
+                return new GroupIndex(owner: this.Owner, comparer: this.comparer, groups: groupsAfter);
+            }
+        }
+
+        // One group of the index: the count of its Running items, and its Queued items in the
+        // sequence of the admissions.
+        private sealed class GroupRecord(
+            in TGroup group,
+            in int running,
+            in SequenceTree<AsyncQueuedItem<TInput>, NoSequenceMark<AsyncQueuedItem<TInput>>> queued)
+        {
+            public TGroup Group { get; } = group;
+
+            public int Running { get; } = running;
+
+            public SequenceTree<AsyncQueuedItem<TInput>, NoSequenceMark<AsyncQueuedItem<TInput>>> Queued { get; } =
+                queued;
         }
 
         /// <summary>
@@ -2777,8 +3037,8 @@ internal static class AsyncMapTrampoline
 // ReSharper disable once InheritdocConsiderUsage
 internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
 {
-    // The number of ids up to which EntryIndex and IdSet search an array and make no dictionary or
-    // set.
+    // The number of items up to which ReadTheStartList searches its array for an item that the list
+    // names two times, and makes no set.
     private const int LinearSearchLimit = 8;
 
     // The number of failures of one kept end that go to handleException. These are the failure of
@@ -2846,8 +3106,8 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
     //
     // Flush is not in a SodaFlow callback. A continuation on a background thread opens its own
     // transaction, and the deferred path opens one for each action. Thus Send is legal.
-    private readonly StreamSink<Entry[]> queueUpdates =
-        StreamInternal.CreateSinkImpl<Entry[]>(static (_, last) => last);
+    private readonly StreamSink<TrackedQueue> queueUpdates =
+        StreamInternal.CreateSinkImpl<TrackedQueue>(static (_, last) => last);
 
     // Report, as one delegate for the life of this manager. Each item holds it for a cancel that
     // waits for a commit. See AsyncQueuedItem.Cancel. FireAndForget gives it to its continuation.
@@ -2898,7 +3158,15 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
     // transaction. The publish of Flush sends a result, and the graph can send that result back to
     // `source`. An Admit in a different transaction finds a different owner, and the cell holds the
     // value by then.
-    private (Entry[] Queue, TransactionInternal Owner)? completedQueueAndOwner;
+    private (TrackedQueue Queue, TransactionInternal Owner)? completedQueueAndOwner;
+
+    // The sequence number of the last admission. Only an admission reads it and writes it, in its
+    // transaction. Thus, it uses the guarantee of one transaction at a time, as stateManager does.
+    // A transaction that fails keeps its increment, and no item gets the number that it gave.
+    // The keys of the queue must increase. It is not necessary that they increase by one. A wrap
+    // gives a key that is smaller than each key before it, thus the increment checks for an overflow. See
+    // AsyncQueuedItem.Sequence.
+    private long lastSequence;
 
     private IListener? disposeCancelListener;
 
@@ -2952,7 +3220,7 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
 
     internal AsyncMapStatus<TInput, TResult> Attach(Stream<TInput> source)
     {
-        Cell<Entry[]> trackedCell =
+        Cell<TrackedQueue> trackedCell =
             TransactionInternal.Apply(
                 code: static (transaction, _, state) =>
                     state.Self.BuildTrackedCell(transaction: transaction, source: state.Source),
@@ -2987,8 +3255,9 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
         {
             this.cancelAllListener =
                 this.cancelAll
-                    .SnapshotImpl(b: trackedCell, f: static (_, entries) => entries)
-                    .ListenImpl(entries => this.CancelAfterCommit(entries: entries, trackedCell: trackedCell));
+                    .SnapshotImpl(b: trackedCell, f: static (_, queue) => queue)
+                    .ListenImpl(queue =>
+                        this.CancelAfterCommit(entries: queue.ToEntryArray(), trackedCell: trackedCell));
         }
 
         if (this.cancelMatching != null)
@@ -2997,7 +3266,7 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
                 this.cancelMatching
                     .SnapshotImpl(
                         b: trackedCell,
-                        f: static (toCancel, entries) => (ToCancel: toCancel, Entries: entries))
+                        f: static (toCancel, queue) => (ToCancel: toCancel, Queue: queue))
                     .ListenImpl(pair =>
                     {
                         if (pair.ToCancel.Count == 0)
@@ -3016,7 +3285,7 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
                         HashSet<TInput> targets = new(collection: pair.ToCancel, comparer: this.cancelMatchingComparer);
 
                         this.CancelAfterCommit(
-                            entries: Array.FindAll(array: pair.Entries, match: e => targets.Contains(e.Value)),
+                            entries: pair.Queue.FindAll(e => targets.Contains(e.Value)),
                             trackedCell: trackedCell);
                     });
         }
@@ -3032,21 +3301,19 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
         // not in this callback. See RecordTheCancel.
         this.disposeCancelListener =
             this.disposeCancelTrigger
-                .SnapshotImpl(b: trackedCell, f: static (_, entries) => entries)
-                .ListenImpl(entries =>
+                .SnapshotImpl(b: trackedCell, f: static (_, queue) => queue)
+                .ListenImpl(queue =>
                 {
                     this.RemoveListeners();
-                    this.RecordTheCancel(entries: entries, trackedCell: trackedCell);
+                    this.RecordTheCancel(entries: queue.ToEntryArray(), trackedCell: trackedCell);
                 });
 
-        Cell<bool> isRunning =
-            trackedCell.MapImpl(static entries =>
-                Array.Exists(array: entries, match: static e => e.Status == AsyncItemStatus.Running));
+        Cell<bool> isRunning = trackedCell.MapImpl(static queue => queue.HasRunning);
 
-        // A view of the entry array, and not a copy. Each update of the queue made a new array of
+        // A view of the queue, and not a copy. Each update of the queue made a new array of
         // AsyncItem here, also when no code read Items. See ItemsView.
         Cell<AsyncItemsSnapshot<TInput>> items =
-            trackedCell.MapImpl<AsyncItemsSnapshot<TInput>>(static entries => new ItemsView(entries));
+            trackedCell.MapImpl<AsyncItemsSnapshot<TInput>>(static queue => new ItemsView(queue));
 
         return new AsyncMapStatus<TInput, TResult>(
             isRunning: isRunning,
@@ -3063,8 +3330,8 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
     // CurrentQueue reads this cell at the first edit of each transaction. The loop is necessary
     // because the transform below is upstream of the cell and reads it. The block gets the source
     // as its state and captures only this.
-    private Cell<Entry[]> BuildTrackedCell(TransactionInternal transaction, Stream<TInput> source) =>
-        LoopedCell<Entry[]>.WithoutCapturesImpl(
+    private Cell<TrackedQueue> BuildTrackedCell(TransactionInternal transaction, Stream<TInput> source) =>
+        LoopedCell<TrackedQueue>.WithoutCapturesImpl(
             transaction: transaction,
             state: source,
             f: (trackedCellLoop, source) =>
@@ -3091,7 +3358,7 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
                 Stream<TInput> admittedSource =
                     this.sourceSwitch.HoldImpl(source).SwitchSImpl<TInput, Stream<TInput>>();
 
-                Stream<Entry[]> starts =
+                Stream<TrackedQueue> starts =
                     admittedSource.MapImpl(static o => new Admission(value: o, completion: null))
                         .OrElseImpl(this.executeRequests)
                         .ChooseInternal(admission =>
@@ -3113,21 +3380,33 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
                                     CancelAtTheCommit(transaction: transaction, completion: admission.Completion);
                                 }
 
-                                return MaybeInternal<Entry[]>.None;
+                                return MaybeInternal<TrackedQueue>.None;
                             }
 
                             AsyncItemCancellationSource cancellation = new();
 
                             Guid newEntryId = Guid.NewGuid();
 
+                            // The queue that the strategy reads holds each item that this pipeline
+                            // tracks now. That is the value after each edit of this transaction. It
+                            // does not hold `incoming`, because the edit below is what adds that one.
+                            TrackedQueue tracked =
+                                this.CurrentQueue(transaction: transaction, trackedCell: trackedCellLoop);
+
                             // Here inputConverter changes TInput into TStrategyInput. This is the input
                             // edge, and the class remarks give more. The newEntry below keeps the
                             // initial TInput, because the result of inputConverter usually has no
                             // inverse.
+                            TStrategyInput converted = this.inputConverter(o);
+
+                            // The index calculates its key here, before Admit, thus a throw from it
+                            // fails this admission as a throw from Admit does.
                             AsyncQueuedItem<TStrategyInput> incoming =
                                 new(
-                                    value: this.inputConverter(o),
+                                    value: converted,
                                     id: newEntryId,
+                                    sequence: checked(++this.lastSequence),
+                                    indexKey: tracked.KeyOf(converted),
                                     cancellation: cancellation,
                                     reportCancelFailure: this.reportCancelFailure,
                                     endIfQueued: endIfQueued);
@@ -3140,22 +3419,14 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
                                     value: o,
                                     completion: admission.Completion);
 
-                            // The queue that the strategy reads holds each item that this pipeline
-                            // tracks now. That is the value after each edit of this transaction. It
-                            // does not hold `incoming`, because the edit below is what adds that one.
-                            Entry[] tracked = this.CurrentQueue(transaction: transaction, trackedCell: trackedCellLoop);
-
                             IReadOnlyList<AsyncToStart<TStrategyInput>> toStart =
-                                this.stateManager.Admit(
-                                    incoming: incoming,
-                                    tracked: new TrackedItems(tracked));
+                                this.stateManager.Admit(incoming: incoming, tracked: tracked);
 
                             // The start list applies to the queue with `incoming` in it, thus the tests
                             // of the list read that queue.
-                            Entry[] admitted = Concat(a: tracked, b: [newEntry]);
+                            TrackedQueue admitted = tracked.Add(newEntry);
 
-                            (Guid[] promote, TInput[] values) =
-                                ReadTheStartList(toStart: toStart, queue: admitted);
+                            Entry[] promote = ReadTheStartList(toStart: toStart, queue: admitted);
 
                             // A strategy refuses a value where it cancels `incoming` and does not
                             // promote it. That cancel asks for the end of the entry, which comes after
@@ -3167,20 +3438,14 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
                                 this.PromoteAndLaunch(
                                     transaction: transaction,
                                     toStart: toStart[i],
-                                    value: values[i],
+                                    value: promote[i].Value,
                                     trackedCell: trackedCellLoop);
                             }
 
                             // One edit: the add of `incoming`, and the promotion of each item that
                             // starts. The promotion applies to `admitted`, thus the promotion of
                             // `incoming` finds the entry that the add put there.
-                            return MaybeInternal.Some(
-                                Apply(
-                                    list: admitted,
-                                    mutation: new Mutation(
-                                        remove: [],
-                                        promote: promote,
-                                        add: [])));
+                            return MaybeInternal.Some(admitted.Promote(promote));
                         });
 
                 // Hold and not Accum. This class makes the queue itself, with Apply, and
@@ -3199,8 +3464,8 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
                 // sends in its own body. The publish operation that admits the next value goes to
                 // `source` when this transaction sends the values it holds, which is after that
                 // body. OrElse takes the value on the left, thus `starts` is on the left.
-                Cell<Entry[]> trackedCell =
-                    starts.OrElseImpl(this.queueUpdates).HoldImpl([]);
+                Cell<TrackedQueue> trackedCell =
+                    starts.OrElseImpl(this.queueUpdates).HoldImpl(TrackedQueue.Empty(this.stateManager.CreateIndex()));
 
                 return trackedCell;
             });
@@ -3252,7 +3517,7 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
     // the correct answer.
     //
     // Each caller gives the transaction that it runs in.
-    private Entry[] CurrentQueue(TransactionInternal transaction, Behavior<Entry[]> trackedCell)
+    private TrackedQueue CurrentQueue(TransactionInternal transaction, Behavior<TrackedQueue> trackedCell)
     {
         if (this.completedQueueAndOwner != null)
         {
@@ -3272,13 +3537,16 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
     // that a list named two times, or a Running item, started again. An item that a cancellation
     // holds with the Queued status is correct to name, because its start ends it. An item that ended
     // is not in the queue.
-    private static (Guid[] Promote, TInput[] Values) ReadTheStartList(
+    private static Entry[] ReadTheStartList(
         IReadOnlyList<AsyncToStart<TStrategyInput>> toStart,
-        Entry[] queue)
+        TrackedQueue queue)
     {
-        Guid[] promote = new Guid[toStart.Count];
-        TInput[] values = new TInput[toStart.Count];
-        EntryIndex queueIndex = new(entries: queue, lookups: toStart.Count);
+        if (toStart.Count == 0)
+        {
+            return [];
+        }
+
+        Entry[] promote = new Entry[toStart.Count];
         HashSet<Guid>? named = toStart.Count > LinearSearchLimit ? [] : null;
 
         for (int i = 0; i < toStart.Count; i++)
@@ -3290,116 +3558,41 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
                 throw new InvalidOperationException("Could not start item, because the start list holds null.");
             }
 
-            Guid id = start.Item.Id;
-            int position = queueIndex.IndexOf(id);
-
-            if (position < 0)
+            if (queue.Find(start.Item) is not { } entry)
             {
                 throw new InvalidOperationException("Could not find item to start.");
             }
 
             // A HashSet.Add gives false for an id that is in the set.
-            if (!named?.Add(id) ?? Array.IndexOf(array: promote, value: id, startIndex: 0, count: i) >= 0)
+            if (!named?.Add(entry.Id) ?? IsNamedBefore(promote: promote, count: i, id: entry.Id))
             {
                 throw new InvalidOperationException(
                     "Could not start item, because the start list names it more than one time.");
             }
 
-            if (queue[position].Status == AsyncItemStatus.Running)
+            if (entry.Status == AsyncItemStatus.Running)
             {
                 throw new InvalidOperationException("Could not start item, because it is already running.");
             }
 
-            promote[i] = id;
-            values[i] = queue[position].Value;
+            promote[i] = entry;
         }
 
-        return (Promote: promote, Values: values);
+        return promote;
     }
 
-    private static Entry[] Apply(Entry[] list, Mutation mutation)
+    // True when one of the first `count` entries of `promote` has this id.
+    private static bool IsNamedBefore(IReadOnlyList<Entry> promote, int count, Guid id)
     {
-        if (mutation.Remove.Length > 0)
+        for (int i = 0; i < count; i++)
         {
-            Entry[] kept = new Entry[list.Length];
-            int count = 0;
-            IdSet remove = new(mutation.Remove);
-
-            // ReSharper disable once LoopCanBePartlyConvertedToQuery - Done for performance reasons.
-            foreach (Entry e in list)
+            if (promote[i].Id == id)
             {
-                if (!remove.Contains(e.Id))
-                {
-                    kept[count++] = e;
-                }
-            }
-
-            if (count != list.Length)
-            {
-                Array.Resize(array: ref kept, newSize: count);
-                list = kept;
+                return true;
             }
         }
 
-        if (mutation.Add.Length > 0)
-        {
-            list = Concat(a: list, b: mutation.Add);
-        }
-
-        if (mutation.Promote.Length > 0)
-        {
-            Entry[]? updated = null;
-            EntryIndex index = new(entries: list, lookups: mutation.Promote.Length);
-
-            // ReSharper disable once LoopCanBePartlyConvertedToQuery - Done for performance reasons.
-            foreach (Guid idToPromote in mutation.Promote)
-            {
-                int idx = index.IndexOf(idToPromote);
-
-                if (idx >= 0 && list[idx].Status != AsyncItemStatus.Running)
-                {
-                    if (updated == null)
-                    {
-                        updated = new Entry[list.Length];
-                        Array.Copy(sourceArray: list, destinationArray: updated, length: list.Length);
-                    }
-
-                    updated[idx] = updated[idx].WithStatus(AsyncItemStatus.Running);
-                }
-            }
-
-            if (updated != null)
-            {
-                list = updated;
-            }
-        }
-
-        return list;
-    }
-
-    private static T[] Concat<T>(T[] a, T[] b)
-    {
-        if (a.Length == 0)
-        {
-            return b;
-        }
-
-        if (b.Length == 0)
-        {
-            return a;
-        }
-
-        T[] result = new T[a.Length + b.Length];
-        Array.Copy(sourceArray: a, destinationArray: result, length: a.Length);
-
-        Array.Copy(
-            sourceArray: b,
-            sourceIndex: 0,
-            destinationArray: result,
-            destinationIndex: a.Length,
-            length: b.Length);
-
-        return result;
+        return false;
     }
 
     // The three Execute methods of AsyncMapStatus<TInput, TResult> call these three. The remarks of
@@ -3469,47 +3662,56 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
     // that cancels `completion`, which PostImpl runs where the send does not. TrySetCanceled does
     // nothing where the send ran, thus the two paths cannot disagree.
     //
+    // Where no transaction is open, the release covers only a throw from `send`. A throw while the
+    // transaction propagates goes to the caller, and the release does not run. Thus,
+    // PostAdmission catches each throw, cancels `completion`, and gives the throw to
+    // handleException. Execute then gives a canceled Task, as when a transaction of the caller
+    // fails, and does not throw.
+    //
     // An operation starts in an action after the release of a transaction. Thus, an operation that
     // calls Execute before its first await opens a transaction one level deeper, and the next
     // operation starts one more level deeper. At the depth limit of the core, a new transaction
     // throws. Thus, there, the admission goes to the thread pool, and the operation gets its Task
-    // as at each other depth.
+    // as at each other depth. The pool sends the value in a transaction of its own, in the sequence
+    // of the calls. It gives a failure of that transaction to FailAdmission. See AsyncMapPool.
     private void SendAdmission(Action send, ExecuteCompletion<TResult> completion)
     {
         if (!TransactionInternal.HasCurrentTransaction() && TransactionInternal.IsAtTheAfterReleaseDepthLimit())
         {
-            this.RunOnThePool(() => PostAdmission(send: send, completion: completion));
+            AsyncMapPool.Shared.Run(
+                work: send,
+                onFailure: failure => this.FailAdmission(completion: completion, failure: failure));
 
             return;
         }
 
-        PostAdmission(send: send, completion: completion);
+        this.PostAdmission(send: send, completion: completion);
     }
 
-    private static void PostAdmission(Action send, ExecuteCompletion<TResult> completion) =>
-        TransactionInternal.PostImpl(
-            action: send,
-            onFailure: _ => completion.TrySetCanceled());
-
-    // Runs the work on a thread of the pool, where no action after a release is on the stack. Thus,
-    // the work can open a transaction there. A throw from the work has no caller, thus it goes to
-    // handleException. An end goes before an admission or a disposal that waits. See AsyncMapPool.
-    private void RunOnThePool(Action work) => AsyncMapPool.Shared.Run(this.ReportFailure(work));
-
-    private void RunEndOnThePool(Action work) => AsyncMapPool.Shared.RunEnd(this.ReportFailure(work));
-
-    private Action ReportFailure(Action work) =>
-        () =>
+    private void PostAdmission(Action send, ExecuteCompletion<TResult> completion)
+    {
+        try
         {
-            try
-            {
-                work();
-            }
-            catch (Exception failure)
-            {
-                this.Report(failure);
-            }
-        };
+            TransactionInternal.PostImpl(
+                action: send,
+                onFailure: _ => completion.TrySetCanceled());
+        }
+        catch (Exception failure)
+        {
+            this.FailAdmission(completion: completion, failure: failure);
+        }
+    }
+
+    private void FailAdmission(ExecuteCompletion<TResult> completion, Exception failure)
+    {
+        completion.TrySetCanceled();
+        this.Report(failure);
+    }
+
+    // Runs an end on a thread of the pool, where no action after a release is on the stack. Thus,
+    // the end can open a transaction there. A throw from the end has no caller, thus it goes to
+    // handleException. An end goes before an admission or a disposal that waits. See AsyncMapPool.
+    private void RunEndOnThePool(Action work) => AsyncMapPool.Shared.RunEnd(work: work, onFailure: this.Report);
 
     private void SendExecuteRequest(TInput value, ExecuteCompletion<TResult> completion) =>
         this.executeRequests.SendImpl(new Admission(value: value, completion: completion));
@@ -3536,7 +3738,7 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
         // SendAdmission.
         if (!TransactionInternal.HasCurrentTransaction() && TransactionInternal.IsAtTheAfterReleaseDepthLimit())
         {
-            this.RunOnThePool(this.DisposeInATransaction);
+            AsyncMapPool.Shared.Run(work: this.DisposeInATransaction, onFailure: this.Report);
 
             return;
         }
@@ -3629,7 +3831,7 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
         TransactionInternal transaction,
         AsyncToStart<TStrategyInput> toStart,
         TInput value,
-        Cell<Entry[]> trackedCell)
+        Cell<TrackedQueue> trackedCell)
     {
         if (toStart.Item.Cancellation.IsCancelCommitted)
         {
@@ -3689,7 +3891,7 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
     private async Task StartOperation(
         AsyncToStart<TStrategyInput> toStart,
         TInput value,
-        Cell<Entry[]> trackedCell)
+        Cell<TrackedQueue> trackedCell)
     {
         // Each exception goes to Report, thus the Task of this method cannot fault. See
         // FireAndForget.
@@ -3790,7 +3992,7 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
     // action runs after the transaction commits, and a transaction that fails discards it. It
     // runs in a transaction of its own. Thus, EndItem collects the ends of the Queued entries for
     // one Flush, as before.
-    private void CancelAfterCommit(Entry[] entries, Cell<Entry[]> trackedCell)
+    private void CancelAfterCommit(Entry[] entries, Cell<TrackedQueue> trackedCell)
     {
         if (entries.Length == 0)
         {
@@ -3831,7 +4033,7 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
     // registered listener callback, where a send is not legal. A canceled end sends nothing. Thus,
     // a cancellation of more than one Queued item gives the strategy one call, and not one call for
     // each item. That call reads the queue that holds no item of those ends.
-    private void RecordTheCancel(IReadOnlyCollection<Entry> entries, Cell<Entry[]> trackedCell)
+    private void RecordTheCancel(IReadOnlyCollection<Entry> entries, Cell<TrackedQueue> trackedCell)
     {
         if (entries.Count == 0)
         {
@@ -3909,7 +4111,7 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
     // commit of its cancel are not known there. Thus, the flush reads them, in its own transaction
     // after that one. See PendingEnd.OnlyIfQueued. EndItem collects the ends of one transaction,
     // thus the items that one call of the strategy cancels go to one OnCanceled call.
-    private void EndIfQueued(AsyncQueuedItem<TStrategyInput> item, Cell<Entry[]> trackedCell) =>
+    private void EndIfQueued(AsyncQueuedItem<TStrategyInput> item, Cell<TrackedQueue> trackedCell) =>
         this.EndItem(
             item: item,
             pending: AsyncOutcome<MapAsyncResult<TResult>>.Canceled(),
@@ -3935,7 +4137,7 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
     private void EndItem(
         AsyncQueuedItem<TStrategyInput> item,
         AsyncOutcome<MapAsyncResult<TResult>> pending,
-        Cell<Entry[]> trackedCell,
+        Cell<TrackedQueue> trackedCell,
         CancellationToken? tokenToCheck,
         bool onlyIfQueued)
     {
@@ -4009,7 +4211,7 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
     // Flushes now, or after the step that this thread runs now. A throw goes to the caller when the
     // flush runs now, as before. When the flush waits, its caller returned, and the throw goes to
     // Report. See AsyncMapTrampoline.
-    private void FlushOnTheTrampoline(IReadOnlyList<PendingEnd> ends, bool sends, Cell<Entry[]> trackedCell) =>
+    private void FlushOnTheTrampoline(IReadOnlyList<PendingEnd> ends, bool sends, Cell<TrackedQueue> trackedCell) =>
         AsyncMapTrampoline.Run(
             step: static state =>
                 state.Self.Flush(ends: state.Ends, sends: state.Sends, trackedCell: state.TrackedCell),
@@ -4104,7 +4306,7 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
     ///         See <see cref="EndItem" />.
     ///     </para>
     /// </remarks>
-    private void Flush(IReadOnlyList<PendingEnd> ends, bool sends, Cell<Entry[]> trackedCell)
+    private void Flush(IReadOnlyList<PendingEnd> ends, bool sends, Cell<TrackedQueue> trackedCell)
     {
         // At the depth limit of the core, the transaction of the end cannot open on this thread.
         // Thus, the end goes to the thread pool, and the item does not stay Running. See
@@ -4132,7 +4334,7 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
     // The strategy reads the second end also. Its decision from the first end went with the first
     // transaction, and its state keeps each change of that call. See the remarks of
     // AsyncConcurrencyStrategy.OnCompleted.
-    private void Recover(IReadOnlyList<PendingEnd> ends, bool sends, Cell<Entry[]> trackedCell, Exception failure)
+    private void Recover(IReadOnlyList<PendingEnd> ends, bool sends, Cell<TrackedQueue> trackedCell, Exception failure)
     {
         // The error that the first transaction sent, where it sent one. A listener after the throw
         // did not get it. It stays only in the report and in the Task of Execute.
@@ -4218,7 +4420,7 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
     private void Keep(
         IReadOnlyList<PendingEnd> ends,
         bool sends,
-        Cell<Entry[]> trackedCell,
+        Cell<TrackedQueue> trackedCell,
         MapAsyncDeliveryExceptionBase report)
     {
         MapAsyncEndNotRecordedExceptionBase? notRecorded = null;
@@ -4336,7 +4538,7 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
     private void FlushOnce(
         IReadOnlyList<PendingEnd> ends,
         bool sends,
-        Cell<Entry[]> trackedCell,
+        Cell<TrackedQueue> trackedCell,
         MapAsyncDeliveryExceptionBase? report) =>
         TransactionInternal.ApplyInNewTransaction(
             code: static (transaction, state) =>
@@ -4374,25 +4576,22 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
         TransactionInternal transaction,
         IReadOnlyList<PendingEnd> ends,
         bool sends,
-        Cell<Entry[]> trackedCell,
+        Cell<TrackedQueue> trackedCell,
         MapAsyncDeliveryExceptionBase? report)
     {
-        Entry[] queue = this.CurrentQueue(transaction: transaction, trackedCell: trackedCell);
+        TrackedQueue queue = this.CurrentQueue(transaction: transaction, trackedCell: trackedCell);
 
         // An item ends one time. A cancellation ends a Queued item, and a promotion of that
         // same item ends it also, thus two paths can come to one item. An end for an item that
         // the queue no longer holds is the second path, and it stops here. Without this test,
         // the strategy gets a second end for an item that ended, and starts an item for it.
         List<PendingEnd> live = [];
-
-        EntryIndex queueIndex = new(entries: queue, lookups: ends.Count);
+        List<Entry> removals = [];
 
         // ReSharper disable once ForCanBeConvertedToForeach - Done for performance reasons.
         for (int i = 0; i < ends.Count; i++)
         {
-            int position = queueIndex.IndexOf(ends[i].Item.Id);
-
-            if (position < 0)
+            if (queue.Find(ends[i].Item) is not { } entry)
             {
                 continue;
             }
@@ -4401,15 +4600,16 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
             // ends, and a promotion in the transaction of the cancel makes the item Running. A
             // transaction that failed committed no cancel, and its item stays in the queue.
             if (ends[i].OnlyIfQueued
-                && (queue[position].Status != AsyncItemStatus.Queued || !ends[i].Item.Cancellation.IsCancelCommitted))
+                && (entry.Status != AsyncItemStatus.Queued || !ends[i].Item.Cancellation.IsCancelCommitted))
             {
                 continue;
             }
 
             // EndItem gets an item and not an entry, thus this reads the ExecuteCompletion off the
             // entry in the queue.
-            ends[i].Completion = queue[position].Completion;
+            ends[i].Completion = entry.Completion;
             live.Add(ends[i]);
+            removals.Add(entry);
         }
 
         if (live.Count == 0)
@@ -4417,24 +4617,11 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
             return;
         }
 
-        Guid[] removals = new Guid[live.Count];
-
-        for (int i = 0; i < live.Count; i++)
-        {
-            removals[i] = live[i].Item.Id;
-        }
-
         // The removals come first. Thus, the queue that the strategy reads, and the queue that
         // an Admit of this same transaction reads, hold no item that ends here. A loop from
         // the result stream to the input stream makes one transaction of the two calls. The
         // two must agree about what this pipeline holds.
-        Entry[] tracked =
-            Apply(
-                list: queue,
-                mutation: new Mutation(
-                    remove: removals,
-                    promote: [],
-                    add: []));
+        TrackedQueue tracked = queue.Remove(removals);
 
         IReadOnlyList<AsyncToStart<TStrategyInput>> next;
         bool publish;
@@ -4468,7 +4655,7 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
                                 // is unreachable. AsyncCompletion has no Canceled value to give here.
                                 onCanceled: static () =>
                                     throw new InvalidOperationException("A canceled end cannot come to OnCompleted.")),
-                        tracked: new TrackedItems(tracked));
+                        tracked: tracked);
             }
             catch (Exception)
             {
@@ -4498,7 +4685,7 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
                 next =
                     this.stateManager.OnCanceled(
                         canceled: canceled,
-                        tracked: new TrackedItems(tracked));
+                        tracked: tracked);
             }
             catch (Exception)
             {
@@ -4570,12 +4757,11 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
             }
         }
 
-        Guid[] promote;
-        TInput[] values;
+        Entry[] promote;
 
         try
         {
-            (promote, values) = ReadTheStartList(toStart: next, queue: tracked);
+            promote = ReadTheStartList(toStart: next, queue: tracked);
         }
         catch (Exception)
         {
@@ -4584,13 +4770,7 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
             throw;
         }
 
-        tracked =
-            Apply(
-                list: tracked,
-                mutation: new Mutation(
-                    remove: [],
-                    promote: promote,
-                    add: []));
+        tracked = tracked.Promote(promote);
 
         this.completedQueueAndOwner = (Queue: tracked, Owner: transaction);
 
@@ -4606,7 +4786,7 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
             this.PromoteAndLaunch(
                 transaction: transaction,
                 toStart: next[i],
-                value: values[i],
+                value: promote[i].Value,
                 trackedCell: trackedCell);
         }
     }
@@ -4672,14 +4852,14 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
     private sealed class FailedEnd(
         in IReadOnlyList<PendingEnd> ends,
         in bool sends,
-        in Cell<Entry[]> trackedCell,
+        in Cell<TrackedQueue> trackedCell,
         in MapAsyncDeliveryExceptionBase report)
     {
         public IReadOnlyList<PendingEnd> Ends { get; } = ends;
 
         public bool Sends { get; } = sends;
 
-        public Cell<Entry[]> TrackedCell { get; } = trackedCell;
+        public Cell<TrackedQueue> TrackedCell { get; } = trackedCell;
 
         public MapAsyncDeliveryExceptionBase Report { get; } = report;
 
@@ -4757,6 +4937,9 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
 
         public Guid Id => this.Tracked.Item.Id;
 
+        // The key of this entry in the queue. See AsyncQueuedItem.Sequence.
+        public long Sequence => this.Tracked.Item.Sequence;
+
         public AsyncItemCancellationSource Cancellation => this.Tracked.Item.Cancellation;
 
         public AsyncItemStatus Status => this.Tracked.Status;
@@ -4768,128 +4951,553 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
                 completion: this.Completion);
     }
 
-    /// <summary>
-    ///     The queue of the pipeline, as a strategy reads it. It holds the array that
-    ///     the tracked cell has now and takes the item of each entry, thus a call of
-    ///     Admit or OnCompleted copies no list. The array is immutable after the
-    ///     transaction that made it, which is what makes this safe to give away.
-    /// </summary>
-    // ReSharper disable once InheritdocConsiderUsage
-    private sealed class TrackedItems(in Entry[] entries) : IReadOnlyList<AsyncTrackedItem<TStrategyInput>>
+    // Marks an entry with the Running status. The tree of the queue counts these entries.
+    private readonly struct RunningEntry : ISequenceMark<Entry>
     {
-        private readonly Entry[] entries = entries;
-
-        public int Count => this.entries.Length;
-
-        public AsyncTrackedItem<TStrategyInput> this[int index] => this.entries[index].Tracked;
-
-        public IEnumerator<AsyncTrackedItem<TStrategyInput>> GetEnumerator() =>
-            this.entries.Select(static entry => entry.Tracked).GetEnumerator();
-
-        IEnumerator IEnumerable.GetEnumerator() => this.GetEnumerator();
+        public bool IsMarked(Entry value) => value.Status == AsyncItemStatus.Running;
     }
 
     /// <summary>
-    ///     The queue of the pipeline, as a caller reads it through Items. It holds the
-    ///     entry array that the tracked cell has now, until the first build of the items.
-    ///     Then it releases the entry array. Thus, a snapshot that a caller keeps after a
-    ///     read holds only its items, and not the entries, with their cancellation
-    ///     sources and completions. See <see cref="AsyncItemsSnapshot{TInput}" />.
+    ///     The queue of the pipeline: each entry that it tracks, in the sequence of
+    ///     the admissions, with the index of the strategy. A strategy reads it with
+    ///     no copy. It is immutable. Each edit gives a new queue, and the queue
+    ///     before the edit stays as it was. Thus, a transaction that fails keeps the
+    ///     queue from before it, as for each other value of a cell. A strategy, a
+    ///     snapshot, and a cancellation can keep a queue that they got.
     /// </summary>
     /// <remarks>
-    ///     The entry array is immutable after the transaction that made it, as for
-    ///     <see cref="TrackedItems" />. Thus, a snapshot that a caller got earlier keeps
-    ///     its contents after a subsequent update.
+    ///     A short queue is an array, and each edit copies it. A long queue is a tree
+    ///     with the sequence number of the admission as the key. Thus, an admission,
+    ///     an end, and a promotion copy one path of the tree, and not the full queue.
+    ///     The queue counts the Running entries, thus <see cref="HasRunning" /> does
+    ///     not walk the queue. The index of the strategy exists only for a long
+    ///     queue. A strategy walks a short queue.
     /// </remarks>
     // ReSharper disable once InheritdocConsiderUsage
-    private sealed class ItemsView(in Entry[] entries) : AsyncItemsSnapshot<TInput>
+    private sealed class TrackedQueue : IAsyncTrackedQueue<TStrategyInput>
     {
-        // The entry array, until the first build. The build sets the items first and then
-        // releases this. A reader that finds null here must then find the items. Thus, each read
-        // of this field must come before the read of the items after it. The field is volatile
-        // because each access needs that order. A plain access with no Volatile.Read does not
-        // keep it. The items of the base class have plain reads on the fast path, thus they stay
-        // a plain field.
-        private volatile Entry[]? entries = entries;
+        // A copy of a short array costs less than an edit of a tree, and a walk of a short queue
+        // costs less than an edit of an index. Thus, the queue changes to a tree only above
+        // TreeAbove entries, and back to an array only below ArrayBelow entries. The space
+        // between the two limits stops a change between the array and the tree at each edit of a
+        // queue near one limit. A change of these values needs a measurement at each length.
+        private const int TreeAbove = 128;
+        private const int ArrayBelow = 64;
 
-        private protected override int? CountOfTheSource() => this.entries?.Length;
+        // The entries of a short queue, in the sequence of their keys, or null for a long queue.
+        private readonly Entry[]? array;
 
-        private protected override AsyncItem<TInput>[]? MakeItems() =>
-            this.entries is { } source
-                ? Array.ConvertAll(
-                    array: source,
-                    converter: static entry => new AsyncItem<TInput>(value: entry.Value, status: entry.Status))
-                : null;
+        // The entries of a long queue. A short queue has the empty tree.
+        private readonly SequenceTree<Entry, RunningEntry> tree;
 
-        private protected override void ReleaseTheSource() => this.entries = null;
-    }
+        // The empty index that the strategy made, or null. It calculates the key of each admitted
+        // value, and it is the start of the index of a queue that becomes long.
+        private readonly AsyncTrackedIndex<TStrategyInput>? emptyIndex;
 
-    private sealed class Mutation(in Guid[] remove, in Guid[] promote, in Entry[] add)
-    {
-        public Guid[] Remove { get; } = remove;
+        // The count of the Running entries.
+        private readonly int running;
 
-        public Guid[] Promote { get; } = promote;
+        // The items of a long queue in an array, from the first read through the index. A custom
+        // strategy that reads the list by its index then reads the array, and does not search the
+        // tree for each position. The library strategies do not use the index, and an edit makes a
+        // queue with no array. Two threads can make an array at the same time. CompareExchange
+        // keeps the first.
+        private AsyncTrackedItem<TStrategyInput>[]? items;
 
-        public Entry[] Add { get; } = add;
-    }
-
-    // Finds the position of an entry by its id. A search of the array for each id costs the product
-    // of the number of ids and the length of the queue. The cancellation of a full queue searches for
-    // each item, and that cost was quadratic. Thus, for more than a few ids this makes a dictionary
-    // of the queue one time, and each search after it costs a constant. For a few ids, the search
-    // of the array costs less than the dictionary, and it allocates nothing.
-    private readonly struct EntryIndex
-    {
-        private readonly Entry[] entries;
-        private readonly Dictionary<Guid, int>? positions;
-
-        public EntryIndex(Entry[] entries, int lookups)
+        private TrackedQueue(
+            Entry[]? array,
+            SequenceTree<Entry, RunningEntry> tree,
+            int running,
+            AsyncTrackedIndex<TStrategyInput>? emptyIndex,
+            AsyncTrackedIndex<TStrategyInput>? index)
         {
-            this.entries = entries;
+            this.array = array;
+            this.tree = tree;
+            this.running = running;
+            this.emptyIndex = emptyIndex;
+            this.Index = index;
+        }
 
-            if (lookups <= LinearSearchLimit || entries.Length <= LinearSearchLimit)
+        public AsyncTrackedIndex<TStrategyInput>? Index { get; }
+
+        public int Count => this.array?.Length ?? this.tree.Count;
+
+        public bool HasRunning => this.running > 0;
+
+        public AsyncTrackedItem<TStrategyInput>? FirstQueued
+        {
+            get
             {
-                return;
-            }
+                if (this.array == null)
+                {
+                    return this.tree.FindFirstUnmarked()?.Value.Tracked;
+                }
 
-            this.positions = new Dictionary<Guid, int>(entries.Length);
+                // ReSharper disable once LoopCanBeConvertedToQuery - Done for performance reasons.
+                foreach (Entry entry in this.array)
+                {
+                    if (entry.Status != AsyncItemStatus.Running)
+                    {
+                        return entry.Tracked;
+                    }
+                }
 
-            for (int i = 0; i < entries.Length; i++)
-            {
-                this.positions[entries[i].Id] = i;
+                return null;
             }
         }
 
-        // The position of the entry with this id, or -1.
-        public int IndexOf(Guid id)
+        public AsyncTrackedItem<TStrategyInput> this[int index] =>
+            this.array is { } entries
+                ? entries[index].Tracked
+                : (Volatile.Read(ref this.items) ?? this.BuildItems())[index];
+
+        public static TrackedQueue Empty(AsyncTrackedIndex<TStrategyInput>? index) =>
+            new(array: [], tree: default, running: 0, emptyIndex: index, index: null);
+
+        public IEnumerator<AsyncTrackedItem<TStrategyInput>> GetEnumerator()
         {
-            if (this.positions != null)
+            if (this.array != null)
             {
-                // ReSharper disable once CanSimplifyDictionaryTryGetValueWithGetValueOrDefault - GetValueOrDefault
-                // does not exist on net472 and netstandard2.0, and this compiles for them as well.
-                return this.positions.TryGetValue(key: id, value: out int position) ? position : -1;
+                foreach (Entry entry in this.array)
+                {
+                    yield return entry.Tracked;
+                }
+
+                yield break;
             }
 
-            for (int i = 0; i < this.entries.Length; i++)
+            foreach (Entry entry in this.tree)
             {
-                if (this.entries[i].Id == id)
+                yield return entry.Tracked;
+            }
+        }
+
+        IEnumerator IEnumerable.GetEnumerator() => this.GetEnumerator();
+
+        // The key of an admitted value, or null while the queue is short. See
+        // AsyncQueuedItem.IndexKey. A short queue has no index, and the strategy calculates the key
+        // of an item with no key again where it needs it. Thus, a short queue does not pay for a key.
+        public object? KeyOf(TStrategyInput value) =>
+            this.array is { Length: < TreeAbove } ? null : this.emptyIndex?.KeyOf(value);
+
+        // Finds the entry of `item`. The key finds the entry, and the id shows that the entry is of
+        // that item. An item of a different pipeline can have the same key.
+        public Entry? Find(AsyncQueuedItem<TStrategyInput> item)
+        {
+            Entry? found =
+                this.array is { } entries
+                    ? PositionOf(entries: entries, sequence: item.Sequence) is var position and >= 0
+                        ? entries[position]
+                        : null
+                    : this.tree.Find(item.Sequence)?.Value;
+
+            return found != null && found.Id == item.Id ? found : null;
+        }
+
+        // Gives the queue with `entry` at its end. The admission gives each entry a higher key than
+        // each key in the queue.
+        public TrackedQueue Add(Entry entry)
+        {
+            int runningAfter = this.running + (entry.Status == AsyncItemStatus.Running ? 1 : 0);
+
+            if (this.array == null)
+            {
+                return new TrackedQueue(
+                    array: null,
+                    tree: this.tree.Add(key: entry.Sequence, value: entry),
+                    running: runningAfter,
+                    emptyIndex: this.emptyIndex,
+                    index: this.Index?.Add(entry.Tracked.Item));
+            }
+
+            if (this.array.Length < TreeAbove)
+            {
+                return new TrackedQueue(
+                    array: [.. this.array, entry],
+                    tree: default,
+                    running: runningAfter,
+                    emptyIndex: this.emptyIndex,
+                    index: null);
+            }
+
+            SequenceTree<Entry, RunningEntry> grown =
+                this.array
+                    .Aggregate(
+                        seed: default(SequenceTree<Entry, RunningEntry>),
+                        func: static (tree, each) => tree.Add(key: each.Sequence, value: each))
+                    .Add(key: entry.Sequence, value: entry);
+
+            return new TrackedQueue(
+                array: null,
+                tree: grown,
+                running: runningAfter,
+                emptyIndex: this.emptyIndex,
+                index: this.IndexOf(grown));
+        }
+
+        // Gives the queue without each entry in `removed`. An entry that the queue does not hold, or
+        // that the list names two times, changes nothing.
+        public TrackedQueue Remove(IReadOnlyList<Entry> removed) =>
+            this.array != null
+                ? this.RemoveFromArray(entries: this.array, removed: removed)
+                : this.RemoveFromTree(removed);
+
+        // Gives the queue with each entry in `promoted` Running. An entry that the queue does not
+        // hold, or that is Running, changes nothing. ReadTheStartList refuses each of these.
+        public TrackedQueue Promote(IReadOnlyList<Entry> promoted)
+        {
+            if (promoted.Count == 0)
+            {
+                return this;
+            }
+
+            if (this.array != null)
+            {
+                return this.PromoteInArray(entries: this.array, promoted: promoted);
+            }
+
+            SequenceTree<Entry, RunningEntry> updated = this.tree;
+            AsyncTrackedIndex<TStrategyInput>? index = this.Index;
+            int runningAfter = this.running;
+
+            // ReSharper disable once ForCanBeConvertedToForeach - Done for performance reasons.
+            for (int i = 0; i < promoted.Count; i++)
+            {
+                Entry entry = promoted[i];
+
+                if (updated.Find(entry.Sequence)?.Value is not { } current
+                    || current.Id != entry.Id
+                    || current.Status == AsyncItemStatus.Running)
                 {
-                    return i;
+                    continue;
+                }
+
+                updated = updated.SetValue(key: entry.Sequence, value: current.WithStatus(AsyncItemStatus.Running));
+                index = index?.Promote(current.Tracked.Item);
+                runningAfter++;
+            }
+
+            return new TrackedQueue(
+                array: null,
+                tree: updated,
+                running: runningAfter,
+                emptyIndex: this.emptyIndex,
+                index: index);
+        }
+
+        // Each entry, in the sequence of the admissions. A cancellation reads this. The array of a
+        // short queue does not change, thus this gives it with no copy.
+        public Entry[] ToEntryArray() => this.array ?? this.tree.ToArray();
+
+        // Each entry that `match` accepts, in the sequence of the admissions.
+        public Entry[] FindAll(Predicate<Entry> match)
+        {
+            if (this.array != null)
+            {
+                return Array.FindAll(array: this.array, match: match);
+            }
+
+            List<Entry> found = [];
+
+            foreach (Entry entry in this.tree)
+            {
+                if (match(entry))
+                {
+                    found.Add(entry);
+                }
+            }
+
+            return [.. found];
+        }
+
+        // The items of Items, in the sequence of the admissions.
+        public AsyncItem<TInput>[] ToItems()
+        {
+            if (this.array != null)
+            {
+                return Array.ConvertAll(
+                    array: this.array,
+                    converter: static e => new AsyncItem<TInput>(value: e.Value, status: e.Status));
+            }
+
+            AsyncItem<TInput>[] built = new AsyncItem<TInput>[this.tree.Count];
+            int i = 0;
+
+            foreach (Entry entry in this.tree)
+            {
+                built[i++] = new AsyncItem<TInput>(value: entry.Value, status: entry.Status);
+            }
+
+            return built;
+        }
+
+        // The position of the entry with this key in an array in the sequence of the keys, or -1.
+        // ReSharper disable once SuggestBaseTypeForParameter - Done for performance reasons.
+        private static int PositionOf(Entry[] entries, long sequence)
+        {
+            int low = 0;
+            int high = entries.Length - 1;
+
+            while (low <= high)
+            {
+                int middle = low + ((high - low) >> 1);
+                long key = entries[middle].Sequence;
+
+                if (key == sequence)
+                {
+                    return middle;
+                }
+
+                if (key < sequence)
+                {
+                    low = middle + 1;
+                }
+                else
+                {
+                    high = middle - 1;
                 }
             }
 
             return -1;
         }
+
+        private TrackedQueue RemoveFromArray(Entry[] entries, IReadOnlyList<Entry> removed)
+        {
+            // Most ends remove one entry. That case needs no list of positions and no sort.
+            if (removed.Count == 1)
+            {
+                int only = PositionOf(entries: entries, sequence: removed[0].Sequence);
+
+                if (only < 0 || entries[only].Id != removed[0].Id)
+                {
+                    return this;
+                }
+
+                Entry[] rest = new Entry[entries.Length - 1];
+                Array.Copy(sourceArray: entries, destinationArray: rest, length: only);
+
+                Array.Copy(
+                    sourceArray: entries,
+                    sourceIndex: only + 1,
+                    destinationArray: rest,
+                    destinationIndex: only,
+                    length: rest.Length - only);
+
+                return new TrackedQueue(
+                    array: rest,
+                    tree: default,
+                    running: this.running - (entries[only].Status == AsyncItemStatus.Running ? 1 : 0),
+                    emptyIndex: this.emptyIndex,
+                    index: null);
+            }
+
+            int[] positions = new int[removed.Count];
+            int count = 0;
+            int runningAfter = this.running;
+
+            // ReSharper disable once ForCanBeConvertedToForeach - Done for performance reasons.
+            for (int i = 0; i < removed.Count; i++)
+            {
+                int position = PositionOf(entries: entries, sequence: removed[i].Sequence);
+
+                if (position < 0
+                    || entries[position].Id != removed[i].Id
+                    || Array.IndexOf(array: positions, value: position, startIndex: 0, count: count) >= 0)
+                {
+                    continue;
+                }
+
+                positions[count++] = position;
+
+                if (entries[position].Status == AsyncItemStatus.Running)
+                {
+                    runningAfter--;
+                }
+            }
+
+            if (count == 0)
+            {
+                return this;
+            }
+
+            Array.Sort(array: positions, index: 0, length: count);
+
+            Entry[] kept = new Entry[entries.Length - count];
+            int from = 0;
+            int to = 0;
+
+            for (int i = 0; i < count; i++)
+            {
+                int length = positions[i] - from;
+
+                Array.Copy(
+                    sourceArray: entries,
+                    sourceIndex: from,
+                    destinationArray: kept,
+                    destinationIndex: to,
+                    length: length);
+
+                to += length;
+                from = positions[i] + 1;
+            }
+
+            Array.Copy(
+                sourceArray: entries,
+                sourceIndex: from,
+                destinationArray: kept,
+                destinationIndex: to,
+                length: entries.Length - from);
+
+            return new TrackedQueue(
+                array: kept,
+                tree: default,
+                running: runningAfter,
+                emptyIndex: this.emptyIndex,
+                index: null);
+        }
+
+        private TrackedQueue RemoveFromTree(IReadOnlyList<Entry> removed)
+        {
+            SequenceTree<Entry, RunningEntry> kept = this.tree;
+            AsyncTrackedIndex<TStrategyInput>? index = this.Index;
+            int runningAfter = this.running;
+
+            // ReSharper disable once ForCanBeConvertedToForeach - Done for performance reasons.
+            for (int i = 0; i < removed.Count; i++)
+            {
+                Entry entry = removed[i];
+
+                if (kept.Find(entry.Sequence)?.Value is not { } current || current.Id != entry.Id)
+                {
+                    continue;
+                }
+
+                kept = kept.Remove(entry.Sequence);
+                index = index?.Remove(item: current.Tracked.Item, status: current.Status);
+
+                if (current.Status == AsyncItemStatus.Running)
+                {
+                    runningAfter--;
+                }
+            }
+
+            return kept.Count < ArrayBelow
+                ? new TrackedQueue(
+                    array: kept.ToArray(),
+                    tree: default,
+                    running: runningAfter,
+                    emptyIndex: this.emptyIndex,
+                    index: null)
+                : new TrackedQueue(
+                    array: null,
+                    tree: kept,
+                    running: runningAfter,
+                    emptyIndex: this.emptyIndex,
+                    index: index);
+        }
+
+        private TrackedQueue PromoteInArray(Entry[] entries, IReadOnlyList<Entry> promoted)
+        {
+            Entry[]? updated = null;
+            int runningAfter = this.running;
+
+            // ReSharper disable once ForCanBeConvertedToForeach - Done for performance reasons.
+            for (int i = 0; i < promoted.Count; i++)
+            {
+                int position = PositionOf(entries: entries, sequence: promoted[i].Sequence);
+
+                if (position < 0)
+                {
+                    continue;
+                }
+
+                Entry current = (updated ?? entries)[position];
+
+                if (current.Id != promoted[i].Id || current.Status == AsyncItemStatus.Running)
+                {
+                    continue;
+                }
+
+                updated ??= [.. entries];
+                updated[position] = current.WithStatus(AsyncItemStatus.Running);
+                runningAfter++;
+            }
+
+            return updated == null
+                ? this
+                : new TrackedQueue(
+                    array: updated,
+                    tree: default,
+                    running: runningAfter,
+                    emptyIndex: this.emptyIndex,
+                    index: null);
+        }
+
+        // The index of a queue that becomes long: each item, and each promotion, of the tree.
+        private AsyncTrackedIndex<TStrategyInput>? IndexOf(SequenceTree<Entry, RunningEntry> entries)
+        {
+            AsyncTrackedIndex<TStrategyInput>? index = this.emptyIndex;
+
+            if (index == null)
+            {
+                return null;
+            }
+
+            foreach (Entry entry in entries)
+            {
+                index = index.Add(entry.Tracked.Item);
+
+                if (entry.Status == AsyncItemStatus.Running)
+                {
+                    index = index.Promote(entry.Tracked.Item);
+                }
+            }
+
+            return index;
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private AsyncTrackedItem<TStrategyInput>[] BuildItems()
+        {
+            AsyncTrackedItem<TStrategyInput>[] built = new AsyncTrackedItem<TStrategyInput>[this.tree.Count];
+            int i = 0;
+
+            foreach (Entry entry in this.tree)
+            {
+                built[i++] = entry.Tracked;
+            }
+
+            return Interlocked.CompareExchange(location1: ref this.items, value: built, comparand: null) ?? built;
+        }
     }
 
-    // Tells if an id is one of a set of ids. For more than a few ids it uses a HashSet, as EntryIndex
-    // uses a dictionary.
-    private readonly struct IdSet(in Guid[] ids)
+    /// <summary>
+    ///     The queue of the pipeline, as a caller reads it through Items. It holds the
+    ///     queue that the tracked cell has now, until the first build of the items.
+    ///     Then it releases the queue. Thus, a snapshot that a caller keeps after a
+    ///     read holds only its items, and not the entries, with their cancellation
+    ///     sources and completions. See <see cref="AsyncItemsSnapshot{TInput}" />.
+    /// </summary>
+    /// <remarks>
+    ///     The queue is immutable, as <see cref="TrackedQueue" /> gives. Thus, a
+    ///     snapshot that a caller got earlier keeps its contents after a subsequent
+    ///     update.
+    /// </remarks>
+    // ReSharper disable once InheritdocConsiderUsage
+    private sealed class ItemsView(in TrackedQueue queue) : AsyncItemsSnapshot<TInput>
     {
-        private readonly Guid[] ids = ids;
-        private readonly HashSet<Guid>? set = ids.Length > LinearSearchLimit ? [.. ids] : null;
+        // The queue, until the first build. The build sets the items first and then releases
+        // this. A reader that finds null here must then find the items. Thus, each read of this
+        // field must come before the read of the items after it. The field is volatile because
+        // each access needs that order. A plain access with no Volatile.Read does not keep it.
+        // The items of the base class have plain reads on the fast path, thus they stay a plain
+        // field.
+        private volatile TrackedQueue? queue = queue;
 
-        public bool Contains(Guid id) =>
-            this.set?.Contains(id) ?? Array.IndexOf(array: this.ids, value: id) >= 0;
+        private protected override int? CountOfTheSource() => this.queue?.Count;
+
+        private protected override AsyncItem<TInput>[]? MakeItems() => this.queue?.ToItems();
+
+        private protected override void ReleaseTheSource() => this.queue = null;
     }
 }

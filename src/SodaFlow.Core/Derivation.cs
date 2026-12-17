@@ -422,5 +422,8 @@ internal static class BehaviorVersions
     internal static long Stamp { get; private set; } = 1;
 
     /// <summary>The version of a behavior changed.</summary>
-    internal static void Changed() => Stamp++;
+    // A derived behavior compares stamps only for equality, thus a wrap does no harm before 2^64
+    // changes. The increment checks for an overflow, as for each other count of the library,
+    // because no process gets to long.MaxValue.
+    internal static void Changed() => Stamp = checked(Stamp + 1);
 }

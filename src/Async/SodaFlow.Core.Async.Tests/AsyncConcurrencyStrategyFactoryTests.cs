@@ -276,6 +276,8 @@ public sealed class AsyncConcurrencyStrategyFactoryTests
         QueuedItem NewItem(int group) =>
             new(
                 id: Guid.NewGuid(),
+                sequence: 0,
+                indexKey: null,
                 value: group * 1000 + serial++,
                 cancellation: cancellation,
                 reportCancelFailure: static e => throw e,

@@ -302,7 +302,9 @@ public sealed class CollectionSnapshot<TKey, TIdentity, TState>
 
         foreach (TKey key in added)
         {
-            builder[key] = next++;
+            // An order by arrival compares these numbers. A wrap puts a new key before each older
+            // key, thus the increment checks for an overflow.
+            builder[key] = checked(next++);
         }
 
         return (Arrivals: builder.ToImmutable(), NextArrival: next);
