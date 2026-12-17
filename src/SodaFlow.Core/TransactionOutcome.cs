@@ -12,8 +12,10 @@ namespace SodaFlow;
 ///         each last action or started its failure path. A transaction sets
 ///         <see cref="Committed" /> after its last actions ran, before it runs an
 ///         after-last action. It sets <see cref="Failed" /> at the start of its
-///         failure path, before it runs a release or a discard action. A failure
-///         after the last actions ran replaces <see cref="Committed" /> with
+///         failure path, before it runs a release or a discard action. A throw from
+///         an after-last action does not change <see cref="Committed" />. After the
+///         after-last actions, a check fails the transaction where a last action
+///         queued work. That failure replaces <see cref="Committed" /> with
 ///         <see cref="Failed" />.
 ///     </para>
 ///     <para>

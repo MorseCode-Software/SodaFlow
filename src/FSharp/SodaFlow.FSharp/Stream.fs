@@ -103,7 +103,10 @@ let listen handler (stream: Stream<_>) : IListener =
 ///     wait there causes a deadlock with each transaction that the other thread opens.
 ///
 ///     SodaFlow calls <c>post</c> in the transaction. Thus, the queue gets the values in the sequence of
-///     the transactions, also from different threads. Where the queue runs the action with no
+///     the transactions, also from different threads. SodaFlow calls <c>post</c> only when the
+///     transaction commits. Thus, a value of a transaction that fails does not get to the queue. A throw from <c>post</c> does not
+///     cause the transaction to fail, because the transaction committed. The other listeners and the posted actions of
+///     the transaction run. Then the code that ended the transaction gets the exception. Where the queue runs the action with no
 ///     transaction open, the handler can send to a sink. After a disposal returns on the thread
 ///     that runs the queue, the handler does not run again.
 /// </remarks>
