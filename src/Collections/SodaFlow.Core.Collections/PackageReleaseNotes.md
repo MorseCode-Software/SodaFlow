@@ -36,6 +36,11 @@ of the .NET SDK, and not from the System.ValueTuple package. Most applications d
 app.config of the application has a binding redirect for System.ValueTuple that was written by hand, remove the
 redirect, or add a reference to version 4.6.2 of the System.ValueTuple package to the application.
 
+Fixed: a Filter or another view below a SortBy could put a key in the wrong position. When an edit changed the sort
+value of a key and did not move it, a view that was then built below the sort, or that built again for a new criteria,
+used the sort value from before the edit. A key that arrived after that took its position from the old value. Now such
+a view takes the current sort values of the view above it.
+
 Fixed: when a view built again, the IdentityCell, StateCell, and ItemCell of each key in the view fired, also for a key
 that the view kept with the same identity and state. A new order, a new page of a Slice, or an edit that moves many keys
 builds a view again. Now those cells fire only for a key that enters the view, leaves it, or has an identity or a state
