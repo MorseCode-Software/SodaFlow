@@ -101,6 +101,12 @@ that samples a looped cell that it gets. Rule SF1005 now reports an instance ++ 
 member built from a looped value. The analyzer gave the left operand to the operator as its argument and lost the right
 operand, so it reported nothing, and the sample threw at run time.
 
+Fixed: the code fix "Keep the listener in a field" for rule SF2001 is no longer offered for a call in the body of a
+loop, or in a lambda, an anonymous method, or a local function. That code can run more than once, and each run wrote the
+same field. The field kept only the last listener, so the earlier ones were still dropped, and the warning went away.
+The fix "Hold the listener to the end of the block with 'using'" is still offered there, and the same applies to the
+status of MapAsync and ListenAsync.
+
 6.0.0
 
 Requires SodaFlow.Core 6.x and SodaFlow.Functional 4.x, which ship in the same release.
