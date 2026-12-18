@@ -145,24 +145,30 @@ public sealed class LastPhaseTests
         await Assert.That(ran).IsFalse();
     }
 
+    // The send throws at the call, thus it does not run. A throw from a last action does not stop
+    // the transaction. The post runs, and then the caller gets the exception.
     [Test]
-    public async Task ALastActionThatSendsFailsTheTransaction()
+    public async Task ALastActionThatSendsThrows()
     {
         bool ran = false;
+        bool posted = false;
 
         await Assert.That(() =>
                 TransactionInternal.Apply<UnitInternal>((transaction, _) =>
                 {
+                    TransactionInternal.PostImpl(action: () => posted = true);
                     transaction.Last(() => transaction.Send(new FlagEntry(() => ran = true)));
                     return UnitInternal.Value;
                 }))
-            .Throws<InvalidOperationException>();
+            .ThrowsExactly<InvalidOperationException>()
+            .WithMessage(TransactionInternal.LastPhaseReadsNoValue);
 
         await Assert.That(ran).IsFalse();
+        await Assert.That(posted).IsTrue();
     }
 
     [Test]
-    public async Task ALastActionThatSamplesFailsTheTransaction()
+    public async Task ALastActionThatSamplesThrows()
     {
         bool ran = false;
 
@@ -172,9 +178,86 @@ public sealed class LastPhaseTests
                     transaction.Last(() => transaction.Sample(() => ran = true));
                     return UnitInternal.Value;
                 }))
-            .Throws<InvalidOperationException>();
+            .ThrowsExactly<InvalidOperationException>()
+            .WithMessage(TransactionInternal.LastPhaseReadsNoValue);
 
         await Assert.That(ran).IsFalse();
+    }
+
+    // The last phase reads no value. A derived cell queues a sample action for its first value, thus
+    // a last action that builds one throws at the build. The build queued work before the throw, thus
+    // the check of the queued work fails the transaction. The caller gets the failure of the check
+    // first, and then the throw of the build. The last actions committed before the check, thus the
+    // send stays in its cell.
+    [Test]
+    public async Task ALastActionThatBuildsADerivedCellFailsTheTransaction()
+    {
+        CellSink<int> sourceCellSink = Cell.CreateSink(1);
+
+        AggregateException? thrown =
+            await Assert.That(() =>
+                    TransactionInternal.Apply<UnitInternal>((transaction, created) =>
+                    {
+                        sourceCellSink.Send(2);
+                        transaction.Last(() => _ = sourceCellSink.Map(static value => value * 10));
+                        return UnitInternal.Value;
+                    }))
+                .ThrowsExactly<AggregateException>();
+
+        // ReSharper disable once NullableWarningSuppressionIsUsed - ThrowsExactly failed the test if nothing threw.
+        await Assert.That(thrown!.InnerExceptions.Count).IsEqualTo(2);
+
+        await Assert.That(thrown.InnerExceptions[0].Message)
+            .StartsWith("A last action or an after-last action queued work");
+
+        await Assert.That(thrown.InnerExceptions[1].Message).IsEqualTo(TransactionInternal.LastPhaseReadsNoValue);
+        await Assert.That(sourceCellSink.Sample()).IsEqualTo(2);
+    }
+
+    // The force of a first value reads the inputs of a cell, thus it throws in the last phase. A
+    // throw from a last action does not stop the transaction, thus the send commits. The cell then
+    // gives the value that the send computed.
+    [Test]
+    public async Task ALastActionThatForcesAFirstValueThrows()
+    {
+        CellSink<int> sourceCellSink = Cell.CreateSink(1);
+        Cell<int> mappedCell = sourceCellSink.Map(static value => value * 10);
+
+        await Assert.That(() =>
+                TransactionInternal.Apply<UnitInternal>((transaction, _) =>
+                {
+                    sourceCellSink.Send(2);
+                    transaction.Last(mappedCell.ForceValue);
+                    return UnitInternal.Value;
+                }))
+            .ThrowsExactly<InvalidOperationException>()
+            .WithMessage(TransactionInternal.LastPhaseReadsNoValue);
+
+        await Assert.That(mappedCell.Sample()).IsEqualTo(20);
+    }
+
+    // A throw in the last phase does not keep the transaction in that phase. Thus, the next
+    // transaction sends and samples.
+    [Test]
+    public async Task ATransactionAfterAThrowInTheLastPhaseCanSendAndSample()
+    {
+        CellSink<int> sourceCellSink = Cell.CreateSink(1);
+        Cell<int> mappedCell = sourceCellSink.Map(static value => value * 10);
+
+        await Assert.That(static () =>
+                TransactionInternal.Apply<UnitInternal>(static (transaction, _) =>
+                {
+                    transaction.Last(() => transaction.Sample(static () => { }));
+                    return UnitInternal.Value;
+                }))
+            .ThrowsExactly<InvalidOperationException>()
+            .WithMessage(TransactionInternal.LastPhaseReadsNoValue);
+
+        sourceCellSink.Send(2);
+        LazySample<int> lazySample = mappedCell.SampleLazy();
+
+        await Assert.That(mappedCell.Sample()).IsEqualTo(20);
+        await Assert.That(lazySample.Force()).IsEqualTo(20);
     }
 
     // A last action can queue a last action and a post. The last queue drains until it is empty,
@@ -575,13 +658,12 @@ public sealed class LastPhaseTests
             .IsEquivalentTo(expected: ["after", "queued last"], ordering: CollectionOrdering.Matching);
     }
 
-    // A last action throws, and a different last action sends. The after-last action runs, and
-    // then the check of the queued work fails the transaction. The send does not run. The caller
-    // gets the failure of the check first, and then the throw of the last action.
+    // A last action throws, and a different last action sends. The send throws at the call, thus it
+    // does not run, and it queues no work. A throw from a last action does not stop the transaction,
+    // thus the after-last action and the post run. The caller gets the two throws in their sequence.
     [Test]
-    public async Task ALastActionThatSendsFailsTheTransactionAfterALastActionThatThrows()
+    public async Task ALastActionThatSendsThrowsAfterALastActionThatThrows()
     {
-        TransactionOutcome? outcome = null;
         bool ran = false;
         List<string> seen = [];
 
@@ -589,8 +671,6 @@ public sealed class LastPhaseTests
             await Assert.That(() =>
                     TransactionInternal.Apply<UnitInternal>((transaction, _) =>
                     {
-                        outcome = transaction.Outcome;
-
                         TransactionInternal.PostImpl(
                             action: () => seen.Add("post"),
                             onFailure: _ => seen.Add("release"));
@@ -611,24 +691,18 @@ public sealed class LastPhaseTests
 
         // ReSharper disable once NullableWarningSuppressionIsUsed - ThrowsExactly failed the test if nothing threw.
         await Assert.That(thrown!.InnerExceptions.Count).IsEqualTo(2);
-
-        await Assert.That(thrown.InnerExceptions[0].Message)
-            .StartsWith("A last action or an after-last action queued work");
-
-        await Assert.That(thrown.InnerExceptions[1].Message).IsEqualTo("last");
+        await Assert.That(thrown.InnerExceptions[0].Message).IsEqualTo("last");
+        await Assert.That(thrown.InnerExceptions[1].Message).IsEqualTo(TransactionInternal.LastPhaseReadsNoValue);
         await Assert.That(ran).IsFalse();
-        await Assert.That(outcome?.Failed).IsTrue();
-        await Assert.That(seen).IsEquivalentTo(expected: ["after", "release"], ordering: CollectionOrdering.Matching);
+        await Assert.That(seen).IsEquivalentTo(expected: ["after", "post"], ordering: CollectionOrdering.Matching);
     }
 
-    // A last action sends, and the next last action throws. The drain starts again at the entry
-    // after the throw, and the phases before the drain do not run again. Thus, the send does not
-    // run, and the check of the queued work fails the transaction. The caller gets the failure of
-    // the check first, and then the throw of the last action.
+    // A last action sends, and the next last action throws. The send throws at the call, thus it
+    // does not run. The drain starts again at the entry after each throw, thus the third last
+    // action commits. The post runs. The caller gets the two throws in their sequence.
     [Test]
     public async Task ALastActionThatThrowsAfterALastActionThatSendsDoesNotRunTheSend()
     {
-        TransactionOutcome? outcome = null;
         bool ran = false;
         List<string> seen = [];
 
@@ -636,8 +710,6 @@ public sealed class LastPhaseTests
             await Assert.That(() =>
                     TransactionInternal.Apply<UnitInternal>((transaction, _) =>
                     {
-                        outcome = transaction.Outcome;
-
                         TransactionInternal.PostImpl(
                             action: () => seen.Add("post"),
                             onFailure: _ => seen.Add("release"));
@@ -663,17 +735,13 @@ public sealed class LastPhaseTests
 
         // ReSharper disable once NullableWarningSuppressionIsUsed - ThrowsExactly failed the test if nothing threw.
         await Assert.That(thrown!.InnerExceptions.Count).IsEqualTo(2);
-
-        await Assert.That(thrown.InnerExceptions[0].Message)
-            .StartsWith("A last action or an after-last action queued work");
-
+        await Assert.That(thrown.InnerExceptions[0].Message).IsEqualTo(TransactionInternal.LastPhaseReadsNoValue);
         await Assert.That(thrown.InnerExceptions[1].Message).IsEqualTo("last");
         await Assert.That(ran).IsFalse();
-        await Assert.That(outcome?.Failed).IsTrue();
 
         await Assert.That(seen)
             .IsEquivalentTo(
-                expected: ["throwing commit", "third commit", "release"],
+                expected: ["throwing commit", "third commit", "post"],
                 ordering: CollectionOrdering.Matching);
     }
 

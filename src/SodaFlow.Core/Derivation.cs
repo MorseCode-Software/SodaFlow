@@ -56,9 +56,6 @@ internal interface IDerivation<T>
     /// </summary>
     long SourceVersion { get; }
 
-    /// <summary>True when an input has an update in this transaction.</summary>
-    bool SourcesHavePending { get; }
-
     /// <summary>The count of the inputs that <see cref="InputAt" /> gives.</summary>
     int InputCount { get; }
 
@@ -78,21 +75,15 @@ internal interface IDerivation<T>
     IDerivedInput InputAt(int index);
 
     /// <summary>
-    ///     The count of the inputs that <see cref="SourcesHavePending" /> reads, or
-    ///     with <paramref name="values" /> that <see cref="Pull" /> of the pending
-    ///     value and <see cref="Initial" /> read. See <see cref="PendingReads" />.
-    /// </summary>
-    int PendingInputCount(bool values);
-
-    /// <summary>An input that <see cref="PendingInputCount" /> counts.</summary>
-    IDerivedInput PendingInputAt(int index);
-
-    /// <summary>
-    ///     The value from the inputs. The committed value comes from a cache while
+    ///     The committed value from the inputs. It comes from a cache while
     ///     <see cref="SourceVersion" /> does not change.
     /// </summary>
-    /// <param name="pending">True for the value at the end of this transaction.</param>
-    T Pull(bool pending);
+    /// <remarks>
+    ///     An unlinked derivation has no value at the end of this transaction. The
+    ///     last phase reads no value, and the drain reads only a linked behavior.
+    ///     See <see cref="Behavior{T}.PendingOrCurrent" />.
+    /// </remarks>
+    T Pull();
 }
 
 /// <summary>
@@ -324,8 +315,11 @@ internal sealed class MapDerivation<TSource, T>
     /// <inheritdoc />
     public void Bind(Behavior<T> behavior) => this.core.Bind(behavior);
 
+    // The function over the committed value of the source, as a lift reads its inputs. An update
+    // of the source in this transaction comes after this, through the listener of the map. That
+    // listener replays the firings that came before it.
     /// <inheritdoc />
-    public T Initial() => this.f(this.source.PendingOrCurrent());
+    public T Initial() => this.f(this.source.SampleNoTransaction());
 
     /// <inheritdoc />
     public Stream<T> CreateUpdates(TransactionInternal transaction) =>
@@ -337,9 +331,6 @@ internal sealed class MapDerivation<TSource, T>
     /// <inheritdoc />
     public long SourceVersion =>
         this.core.TryGetSourceVersion(out long version) ? version : this.core.KeepSourceVersion(this.source.Version);
-
-    /// <inheritdoc />
-    public bool SourcesHavePending => this.source.HasPendingUpdate;
 
     /// <inheritdoc />
     public int InputCount => 1;
@@ -354,19 +345,8 @@ internal sealed class MapDerivation<TSource, T>
     public IDerivedInput InputAt(int index) => this.source;
 
     /// <inheritdoc />
-    public int PendingInputCount(bool values) => 1;
-
-    /// <inheritdoc />
-    public IDerivedInput PendingInputAt(int index) => this.source;
-
-    /// <inheritdoc />
-    public T Pull(bool pending)
+    public T Pull()
     {
-        if (pending && this.source.HasPendingUpdate)
-        {
-            return this.f(this.source.PendingOrCurrent());
-        }
-
         long version = this.source.Version;
 
         if (this.core.Cached(version).TryGetValue(out T cached))

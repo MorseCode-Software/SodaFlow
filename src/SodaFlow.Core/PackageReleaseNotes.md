@@ -114,6 +114,22 @@ of each discard, in an AggregateException. The binding scheduler of SodaFlow.Cor
 in a discard, and a SynchronizationContext whose Post throws, as a WinForms control does after its handle is gone, made
 such a discard throw.
 
+Fixed: a cell that starts from a lazy sample could hold a value other than the one that a read of it gave in the
+transaction that made the sample. A read of such a cell in that transaction, from the body or from a listener, gave the
+value of the sample at that time. At the end of the transaction, SodaFlow read the sample again, so a send after the
+first read changed the value that the cells kept. Now SodaFlow reads the sample one time in that transaction, and each
+read and each cell that starts from it gets that value.
+
+Changed: SampleLazy of a cell or a behavior gives its committed value, which is the value that Sample gives. Thus,
+HoldLazy works as Hold does with Sample, and it also works with a loop that is open. Before, a lazy sample gave the
+value at its read, which held the sends of the transaction up to that time. A hold from SampleLazy, built in the
+transaction of a send, now starts from the value before the send, as a hold from Sample does. The send reaches the hold
+only when the stream of the hold fires.
+
+Changed: a Map or a switch built in a transaction starts from the committed values of its inputs, and the
+updates of that transaction then reach it as they reach one built before. Before, a Snapshot of such a map in the
+transaction of a send could read the value after the send, where a Snapshot of its input read the value before.
+
 No change to the public API of this package from ListenOn. It holds the code behind ListenOn of SodaFlow 6.1.0 and
 listenOn of SodaFlow.FSharp 6.1.0, which require this version.
 

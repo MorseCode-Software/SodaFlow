@@ -13,6 +13,13 @@ Added:
   with its key and its positions. A match on the four cases is complete, where a match on the types needs a case for
   other types.
 
+Changed:
+
+- createC, createWithC, createByIdentityC, and createByIdentityWithC start from the committed value of the cell, as
+  hold from Cell.sample does. Before, the transaction that built the collection read the cell at its end, so the items of
+  a send to the cell in that transaction were in the collection. Now those items reach the collection only through an
+  edit stream, such as one made from Cell.updates of the cell.
+
 3.0.0
 
 Requires SodaFlow.Collections.Core 3.x and SodaFlow.FSharp 6.x, which ship in the same release.

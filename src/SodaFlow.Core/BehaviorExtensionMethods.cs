@@ -424,23 +424,6 @@ internal static partial class BehaviorExtensionMethodsInternal
             }
         }
 
-        private protected override bool SourcesHavePending
-        {
-            get
-            {
-                // ReSharper disable once LoopCanBeConvertedToQuery - Each read of an unlinked lift comes here, and on .NET Framework the query allocates an enumerator.
-                foreach (T2 input in this.inputs)
-                {
-                    if (input.HasPendingUpdate)
-                    {
-                        return true;
-                    }
-                }
-
-                return false;
-            }
-        }
-
         private protected override TResult Recombine(TransactionInternal transaction)
         {
             T[] values = new T[this.inputs.Length];
@@ -456,9 +439,6 @@ internal static partial class BehaviorExtensionMethodsInternal
 
         private protected override TResult Initial() =>
             this.f([.. this.inputs.Select(static behavior => behavior.SampleNoTransaction())]);
-
-        private protected override TResult PendingValue() =>
-            this.f([.. this.inputs.Select(static behavior => behavior.PendingOrCurrent())]);
     }
 
     // The action of one input of the list lift: it fills the slot at its index and calls the

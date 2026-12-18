@@ -744,12 +744,11 @@ public sealed class CollectionFoldTests
         }
     }
 
-    // A collection that a cell seeds samples that cell at the close of the transaction that builds
-    // it. A fold that the same transaction builds must not read the store before that close. A read
-    // before that close gives the value of the cell from before the transaction, and the collection
-    // then keeps that value as its content.
+    // A collection that a cell seeds starts from the committed value of that cell, as a hold of a
+    // sample does. Thus, a send to the cell in the transaction that builds the collection does not
+    // change its first content. A fold that the same transaction builds starts from that content.
     [Test]
-    public async Task AFoldBuiltWithACollectionFromACellStartsFromTheValueOfTheCellAtTheClose()
+    public async Task AFoldBuiltWithACollectionFromACellStartsFromTheCommittedValueOfTheCell()
     {
         CellSink<IEnumerable<Item<ItemIdentity, ItemState>>> seed = OneItemSeed();
 
@@ -761,12 +760,12 @@ public sealed class CollectionFoldTests
                 return (c, Total(c));
             });
 
-        await Assert.That(KeysOf(collection)).IsEquivalentTo(expected: [1, 2], ordering: CollectionOrdering.Matching);
-        await Assert.That(Transaction.Run(total.Sample)).IsEqualTo(30);
+        await Assert.That(KeysOf(collection)).IsEquivalentTo(expected: [1], ordering: CollectionOrdering.Matching);
+        await Assert.That(Transaction.Run(total.Sample)).IsEqualTo(10);
     }
 
     [Test]
-    public async Task AFoldByIdentityBuiltWithACollectionFromACellStartsFromTheValueOfTheCellAtTheClose()
+    public async Task AFoldByIdentityBuiltWithACollectionFromACellStartsFromTheCommittedValueOfTheCell()
     {
         CellSink<IEnumerable<Item<ItemIdentity, ItemState>>> seed = OneItemSeed();
 
@@ -778,12 +777,12 @@ public sealed class CollectionFoldTests
                 return (c, CountByIdentity(c));
             });
 
-        await Assert.That(KeysOf(collection)).IsEquivalentTo(expected: [1, 2], ordering: CollectionOrdering.Matching);
-        await Assert.That(Transaction.Run(count.Sample)).IsEqualTo(2);
+        await Assert.That(KeysOf(collection)).IsEquivalentTo(expected: [1], ordering: CollectionOrdering.Matching);
+        await Assert.That(Transaction.Run(count.Sample)).IsEqualTo(1);
     }
 
     [Test]
-    public async Task AFoldOfAViewBuiltWithACollectionFromACellStartsFromTheValueOfTheCellAtTheClose()
+    public async Task AFoldOfAViewBuiltWithACollectionFromACellStartsFromTheCommittedValueOfTheCell()
     {
         CellSink<IEnumerable<Item<ItemIdentity, ItemState>>> seed = OneItemSeed();
 
@@ -795,8 +794,66 @@ public sealed class CollectionFoldTests
                 return (c, Total(c.Filter(static (_, state) => state.Score >= 5)));
             });
 
+        await Assert.That(KeysOf(collection)).IsEquivalentTo(expected: [1], ordering: CollectionOrdering.Matching);
+        await Assert.That(Transaction.Run(total.Sample)).IsEqualTo(10);
+    }
+
+    // Code that wants the value of the seed after a send in the building transaction derives edits
+    // from the updates of the seed. Here, each update adds the items whose keys are new. Thus, the
+    // collection holds the two items after the first transaction, with the send before the build or
+    // after it. After that, the collection follows the seed.
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task EditsFromTheUpdatesOfTheSeedAddTheItemsOfASendInTheBuildingTransaction(bool sendFirst)
+    {
+        CellSink<IEnumerable<Item<ItemIdentity, ItemState>>> seedCellSink = OneItemSeed();
+
+        ReactiveCollection<int, ItemIdentity, ItemState> collection =
+            Transaction.Run(() =>
+            {
+                if (sendFirst)
+                {
+                    seedCellSink.Send(TwoItems());
+                }
+
+                Stream<CollectionEdit<int, ItemIdentity, ItemState>> addsStream =
+                    seedCellSink.Updates()
+                        .Snapshot(
+                            cell: seedCellSink,
+                            f: static (items, previous) =>
+                                CollectionEdit<int, ItemIdentity, ItemState>.Add(
+                                [
+                                    .. items.Where(item =>
+                                        previous.All(old =>
+                                            TestUtil.KeyOf(old.Identity) != TestUtil.KeyOf(item.Identity)))
+                                ]));
+
+                ReactiveCollection<int, ItemIdentity, ItemState> built =
+                    ReactiveCollection<int, ItemIdentity, ItemState>.Create(
+                        keySelector: TestUtil.KeyOf,
+                        initialItems: seedCellSink,
+                        addsStream);
+
+                if (!sendFirst)
+                {
+                    seedCellSink.Send(TwoItems());
+                }
+
+                return built;
+            });
+
         await Assert.That(KeysOf(collection)).IsEquivalentTo(expected: [1, 2], ordering: CollectionOrdering.Matching);
-        await Assert.That(Transaction.Run(total.Sample)).IsEqualTo(30);
+
+        seedCellSink.Send(
+        [
+            TestUtil.Item(number: 1, name: "a", score: 10),
+            TestUtil.Item(number: 2, name: "b", score: 20),
+            TestUtil.Item(number: 3, name: "c", score: 30)
+        ]);
+
+        await Assert.That(KeysOf(collection))
+            .IsEquivalentTo(expected: [1, 2, 3], ordering: CollectionOrdering.Matching);
     }
 
     // A loop can seed a collection, as each other reader of the snapshot allows. The cell of the
@@ -821,10 +878,9 @@ public sealed class CollectionFoldTests
         await Assert.That(Transaction.Run(count.Sample)).IsEqualTo(2);
     }
 
-    // The first value of the fold comes from the store at the close of the transaction. A change
-    // in that transaction is in the store then, and the fold also reads it from the changes. These
-    // tests hold that the fold counts such a change one time, with the edit after the build and
-    // before it.
+    // The first value of the fold comes from the committed store, as a sample reads it. The fold
+    // then reads a change of the same transaction from the changes. These tests hold that the fold
+    // counts such a change one time, with the edit after the build and before it.
     [Test]
     public async Task AFoldBuiltBeforeAnEditInTheSameTransactionCountsTheEditOneTime()
     {

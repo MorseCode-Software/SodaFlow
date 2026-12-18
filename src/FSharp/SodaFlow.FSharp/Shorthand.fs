@@ -1677,7 +1677,7 @@ let inline sampleB behavior = Behavior.sample behavior
 /// Gets the current value of a behavior, and does not force it.
 /// </summary>
 /// <param name="behavior">The behavior to sample.</param>
-/// <returns>A lazy value which yields what the behavior held at the moment of this call.</returns>
+/// <returns>A lazy sample of the behavior. SodaFlow reads it one time in a transaction.</returns>
 /// <remarks>
 /// Shorthand for <c>Behavior.sampleLazy</c>. See it for the full contract.
 ///
@@ -2072,7 +2072,7 @@ let inline sampleC cell = Cell.sample cell
 /// Gets the current value of a cell, and does not force it.
 /// </summary>
 /// <param name="cell">The cell to sample.</param>
-/// <returns>A lazy value which yields what the cell held at the moment of this call.</returns>
+/// <returns>A lazy sample of the cell. SodaFlow reads it one time in a transaction.</returns>
 /// <remarks>
 /// Shorthand for <c>Cell.sampleLazy</c>. See it for the full contract.
 ///

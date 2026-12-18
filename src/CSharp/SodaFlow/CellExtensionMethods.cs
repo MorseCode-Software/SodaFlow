@@ -70,8 +70,9 @@ public static class CellExtensionMethods
     /// <typeparam name="T">The type of the cell.</typeparam>
     /// <param name="cell">The cell.</param>
     /// <returns>
-    ///     A lazy sample of the current value of the cell. Only SodaFlow reads it,
-    ///     at the end of the transaction, and a transaction that fails forgets it.
+    ///     A lazy sample of the committed value of the cell, which is the value
+    ///     that <see cref="Sample{T}" /> gives. Only SodaFlow reads it, one time in
+    ///     the transaction. A transaction that fails forgets it.
     /// </returns>
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="cell" /> is null.
