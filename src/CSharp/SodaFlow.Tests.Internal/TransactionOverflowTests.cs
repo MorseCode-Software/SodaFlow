@@ -78,7 +78,8 @@ public sealed class TransactionOverflowTests
 
     // The commits of two last actions throw: the first entry, and an entry in the overflow. The
     // transaction committed, thus each last action commits in the sequence of the adds. The caller
-    // gets the two exceptions in the sequence of the last actions.
+    // gets the two exceptions in the sequence of the last actions. The outcome is Failed, because a
+    // throw can leave a cell without its new value.
     [Test]
     public async Task LastActionsThatThrowInTheQueueAndInTheOverflowDoNotStopTheOthers()
     {
@@ -115,7 +116,7 @@ public sealed class TransactionOverflowTests
         await Assert.That(thrown!.InnerExceptions.Count).IsEqualTo(2);
         await Assert.That(thrown.InnerExceptions[0].Message).IsEqualTo("last 0");
         await Assert.That(thrown.InnerExceptions[1].Message).IsEqualTo($"last {throwInOverflow}");
-        await Assert.That(outcome?.Committed).IsTrue();
+        await Assert.That(outcome?.Failed).IsTrue();
 
         await Assert.That(order)
             .IsEquivalentTo(

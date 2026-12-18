@@ -1133,7 +1133,11 @@ internal sealed class TransactionInternal
             // The last actions ran, thus the outcome is known from here. The after-last actions,
             // and the work that they give to other threads, can read it. The test below covers
             // these actions too.
-            this.outcome?.MarkCommitted();
+            //
+            // A last action that threw can leave its cell without the value that the transaction
+            // computed. Thus, the outcome is then Failed, and code that carried a value reads the
+            // cell. Before this point, only a last action adds to the deferred failures.
+            this.outcome?.MarkLastActionsRan(lastActionThrew: this.deferredFailures != null);
 
             // An after-last action can queue a last action, and that last action can queue an
             // after-last action. This loop runs each of them, until the two queues are empty. The
@@ -1148,22 +1152,22 @@ internal sealed class TransactionInternal
             {
                 while (this.afterLastQueue?.Count > 0)
                 {
-                    this.CommitNext(this.afterLastQueue);
+                    this.CommitNext(queue: this.afterLastQueue, isLastQueue: false);
                 }
 
                 if (this.afterLastQueue?.More != null)
                 {
-                    this.CommitEach(this.afterLastQueue);
+                    this.CommitEach(queue: this.afterLastQueue, isLastQueue: false);
                 }
 
                 while (this.lastQueue?.Count > 0)
                 {
-                    this.CommitNext(this.lastQueue);
+                    this.CommitNext(queue: this.lastQueue, isLastQueue: true);
                 }
 
                 if (this.lastQueue?.More != null)
                 {
-                    this.CommitEach(this.lastQueue);
+                    this.CommitEach(queue: this.lastQueue, isLastQueue: true);
                 }
             }
 
@@ -1482,8 +1486,14 @@ internal sealed class TransactionInternal
     // actions that were in the queue, on a transaction that committed. Thus, an after-last action
     // after the throw did not run. Examples are the start of a MapAsync item and the post of a
     // different ListenOn.
+    //
+    // isLastQueue is true where the queue holds last actions. An after-last action queued them, thus
+    // they commit after the outcome became Committed. A throw from one can leave its cell without
+    // the value that the transaction computed. Thus, the outcome then becomes Failed. A reader that
+    // read Committed before the throw uses the carried value. Today, only the scheduler of a binding
+    // queues such a last action.
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private void CommitNext(SpillQueue<LastEntry> queue)
+    private void CommitNext(SpillQueue<LastEntry> queue, bool isLastQueue)
     {
         // The entry leaves the queue before its commit, as in the other drains.
         LastEntry entry = queue.Dequeue();
@@ -1495,12 +1505,17 @@ internal sealed class TransactionInternal
         catch (Exception e)
         {
             (this.deferredFailures ??= []).Add(e);
+
+            if (isLastQueue)
+            {
+                this.outcome?.MarkFailed();
+            }
         }
     }
 
     // Commits each entry of the queue and of its overflow. A throw goes to the deferred failures,
-    // and the entries after it commit.
-    private void CommitEach(SpillQueue<LastEntry> queue)
+    // and the entries after it commit. See CommitNext for isLastQueue.
+    private void CommitEach(SpillQueue<LastEntry> queue, bool isLastQueue)
     {
         while (queue.Count > 0)
         {
@@ -1513,6 +1528,11 @@ internal sealed class TransactionInternal
             catch (Exception e)
             {
                 (this.deferredFailures ??= []).Add(e);
+
+                if (isLastQueue)
+                {
+                    this.outcome?.MarkFailed();
+                }
             }
         }
 
@@ -1532,6 +1552,11 @@ internal sealed class TransactionInternal
             catch (Exception e)
             {
                 (this.deferredFailures ??= []).Add(e);
+
+                if (isLastQueue)
+                {
+                    this.outcome?.MarkFailed();
+                }
             }
         }
 

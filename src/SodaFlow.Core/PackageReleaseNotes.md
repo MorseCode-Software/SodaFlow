@@ -102,7 +102,8 @@ after-last actions and the posted actions of the transaction did not run. Now ea
 transaction stays committed: the after-last actions and the posted actions run, and then the caller gets the exception,
 or an AggregateException when two or more threw. A commit must not throw, and one that does must not leave its own state
 half done. The link actions still run first, and a link action that throws still fails the transaction with nothing
-committed.
+committed. A bindable value that updates from such a transaction reads its cell again, because the value that it carried
+out of the transaction can be out of date where a commit threw.
 
 Fixed: when a transaction failed and one of its discard actions threw, the discards after it did not run. A discard
 resets the state that queued its action, so a hold whose discard did not run kept its old value for good, and a
