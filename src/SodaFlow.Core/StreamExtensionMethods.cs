@@ -179,6 +179,8 @@ internal static class StreamExtensionMethodsInternal
             }
             catch
             {
+                // Discard does not throw, thus the caller gets the exception of the function. See
+                // Discard.
                 this.Discard();
 
                 throw;
@@ -190,6 +192,9 @@ internal static class StreamExtensionMethodsInternal
             }
         }
 
+        // The catch in Run calls this before it throws the exception of the function again. A throw
+        // here replaces that exception. Thus, this must not throw. It only clears an array of its own.
+        // Put code that can throw in a try of its own.
         private protected override void Discard() =>
             Array.Clear(array: this.slots, index: 0, length: this.slots.Length);
     }
