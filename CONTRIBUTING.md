@@ -139,6 +139,16 @@ after-failure work, and cells commit their values as last actions.
 - A `Run` inside an open transaction joins it, so none of these steps repeat. `Post` with no transaction open opens one
   and runs the action as its body, so a throw there discards that transaction through `Apply`.
 
+**The last phase reads no value.** From the end of the drain through the loop of after-last actions, the transaction
+only commits and publishes the values that the drain computed. A read there would depend on the order of the commits,
+and a first read can queue work that nothing runs. User code does not run in this phase, so the rule binds this
+library's own last and after-last actions. A send, a sample action, and the force of a cell's first value throw an
+`InvalidOperationException` at the call, with the rule in its message. That throw is a throw of the action that made
+the call, so the work does not run, the other actions still commit, and the caller gets the exception after the posts.
+A prioritized entry is not checked at the call, because that check would sit on the path of every firing; the check for
+late work at the end of `Close` fails the transaction instead, and `Discard` removes the entry. A bindable value reads
+its first value in the drain and only publishes it in its last action.
+
 **Where `Discard` is called.** There are three callers. `Apply` calls it when the body throws, and `Close` does not run.
 The catch of `Close` calls it when anything in `Close` throws and is not caught: a listener or an operator during
 propagation, a link action, or the check for late work. `ExecuteInNewTransaction` calls it on a nested transaction when
@@ -1063,10 +1073,14 @@ that asks for it. Only this listener asks.
 `TransactionInternal.AfterLast` takes an action that runs after every last action, with an alternative for a transaction
 that fails that runs after every discard. `TransactionInternal.Outcome` is a small object a transaction allocates on
 first request, with three states: unknown until the transaction has run its last actions or started its failure path,
-committed once the last actions have run, and failed from the start of the failure path, before any release or discard
-runs. Together they let an action that a transaction hands to another thread learn, when it runs there, whether the
-transaction committed, and read the cell when it cannot yet know. `SodaFlow.Bindable.ObjectModel.Core` uses them so that
-a one-way bindable value never shows a value from a transaction that failed.
+committed once the last actions have run with no throw, and failed from the start of the failure path, before any
+release or discard runs. A last action that throws can leave its cell without the value that the transaction computed,
+so a committed transaction whose last action threw is failed too, including a last action that an after-last action
+queued, which can change the outcome after it was read. A throw from an after-last action or a post leaves it committed,
+because neither commits a value. Together they let an action that a transaction hands to another thread learn, when it
+runs there, whether the transaction committed, and read the cell when it cannot yet know.
+`SodaFlow.Bindable.ObjectModel.Core` uses them so that a one-way bindable value never shows a value from a transaction
+that failed.
 
 `ListenOnceImpl`, which the language packages give as `ListenOnce`, and the one-shot listener under `ListenOnceAsync`
 get their handle inside the transaction that attaches them, so no firing on another thread can come between the two. The
@@ -1094,10 +1108,12 @@ firing.
 stops nothing.
 
 A last action runs after the transaction has drained its queues, so a prioritized step that it queued would have nothing
-left to run it. A transaction whose last action queues such a step, sends, or samples fails with an
-`InvalidOperationException` that says so, and the failure discards the step, so the next transaction starts clean.
-Nothing in this library's own last actions does this; the check is there to make the mistake loud rather than silent. A
-last action can queue a last action, which runs in the same drain, and a post, which runs after it.
+left to run it. A send or a sample from a last action or an after-last action throws at the call, as the rule of the
+last phase above says. A transaction whose last action or after-last action queues a prioritized step fails with an
+`InvalidOperationException` that says so, and the failure discards the step, so the next transaction starts clean. The
+same check also tests the queues of sends and samples, as a second check behind the throw at the call. Nothing in this
+library's own last actions does this; the checks are there to make the mistake loud rather than silent. A last action
+can queue a last action, which runs in the same loop, and a post, which runs after it.
 
 The invariant checks of the internal priority queue, which no caller can reach, throw `InvalidOperationException`.
 Nothing in the library throws a bare `Exception`.
