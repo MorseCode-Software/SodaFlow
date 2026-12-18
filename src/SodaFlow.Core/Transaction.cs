@@ -171,14 +171,20 @@ internal sealed class TransactionInternal
     // to send its posts after the outcome of the transaction is known.
     private SpillQueue<LastEntry>? afterLastQueue;
 
-    // The throws that came after the commit. An after-last action runs after the transaction sets
-    // the Committed outcome. A posted and a split action each run in a transaction of their own,
-    // after this transaction committed. Thus, a throw from one of them does not stop the others and
-    // does not fail this transaction. The throws come out together after the drain.
+    // The throws that came after the commit. The commit starts after the link actions ran. A last
+    // action and an after-last action run after that point. A posted and a split action each run in
+    // a transaction of their own, after this transaction committed. Thus, a throw from one of them
+    // does not stop the others and does not fail this transaction. The throws come out together
+    // after the drain.
     //
     // This is a field and not a local of Close. Thus, the catches of Close read no local, and Close
     // compiles as it did before it kept these throws.
     private List<Exception>? deferredFailures;
+
+    // True while Close commits the last queue. A last action that throws then does not fail the
+    // transaction. The catch of Close adds the throw to the deferred failures, and starts the try
+    // again at the drain. See Close.
+    private bool committingLast;
     private bool isElevated;
     private SpillQueue<LastEntry>? lastQueue;
     private bool obtainedLock;
@@ -991,8 +997,18 @@ internal sealed class TransactionInternal
 
     private void Close()
     {
+    // The catch goes back to this point after a last action throws. The try then goes to the
+    // drain of the last queue. The phases before the drain ran already. A second run executes the
+    // work that a last action queued, where the check below must fail the transaction.
+    Start:
+
         try
         {
+            if (this.committingLast)
+            {
+                goto CommitLast;
+            }
+
             EnsureElevated(this);
 
             if (this.targetsToActivate != null)
@@ -1065,25 +1081,41 @@ internal sealed class TransactionInternal
             // An empty transaction has no last queue, and this test skips the loop and the overflow
             // with one compare. Without it, the JIT tested the field for null two times, and an
             // empty transaction measured about 1 ns slower on .NET 10.
-            if (this.lastQueue != null)
+            if (this.lastQueue == null)
             {
-                // A link action can throw. Thus, the link actions run first, before a last action
-                // commits a state. The failure path does not reset such a state.
-                if (LinkActions.Count > 0)
-                {
-                    this.RunLinkActions();
-                }
-
-                while (this.lastQueue?.Count > 0)
-                {
-                    this.lastQueue.Dequeue().Commit(this);
-                }
-
-                if (this.lastQueue?.More != null)
-                {
-                    this.CommitOverflow(this.lastQueue);
-                }
+                goto Committed;
             }
+
+            // A link action can throw. Thus, the link actions run first, before a last action
+            // commits a state. The failure path does not reset such a state.
+            if (LinkActions.Count > 0)
+            {
+                this.RunLinkActions();
+            }
+
+            // The link actions ran, thus the transaction commits from here. A last action that
+            // throws does not fail the transaction, and the last actions after it commit. The flag
+            // tells the catch below that a last action threw. Close holds no second try and no
+            // second catch for these actions. On .NET 10, each of them made Close slower.
+            this.committingLast = true;
+
+        // After a throw, the drain starts again here. The entry that threw left the queue before
+        // its commit, thus the drain does not commit it again.
+        CommitLast:
+
+            while (this.lastQueue?.Count > 0)
+            {
+                this.lastQueue.Dequeue().Commit(this);
+            }
+
+            if (this.lastQueue?.More != null)
+            {
+                this.CommitOverflow(this.lastQueue);
+            }
+
+            this.committingLast = false;
+
+        Committed:
 
             // The last actions ran, thus the outcome is known from here. The after-last actions,
             // and the work that they give to other threads, can read it. The test below covers
@@ -1122,15 +1154,17 @@ internal sealed class TransactionInternal
                 }
             }
 
-            // A last action runs after the drain, thus work that it queues on this transaction has
-            // no drain to run in. A prioritized entry stayed in the static queue and ran in the
-            // next transaction. That is a different instant, and it can be on a different
-            // thread. A send or a sample did not run. This fails the transaction, and the catch
-            // below discards the entry.
+            // A last action and an after-last action run after the drain, thus work that they queue
+            // on this transaction has no drain to run in. A prioritized entry stayed in the static
+            // queue and ran in the next transaction. That is a different instant, and it can be on
+            // a different thread. A send or a sample did not run. This fails the transaction, and
+            // the catch below discards the entry. Only the failure path removes the entry from the
+            // static queue. Thus, this check fails the transaction also where the last actions
+            // committed.
             if (!PrioritizedQueue.IsEmpty() || this.sendQueue?.Count > 0 || this.sampleQueue?.Count > 0)
             {
                 throw new InvalidOperationException(
-                    "A last action queued work on its transaction. A last action runs after the drain, thus it must not send, sample, or queue a prioritized action.");
+                    "A last action or an after-last action queued work on its transaction. These actions run after the drain, thus they must not send, sample, or queue a prioritized action.");
             }
 
             // The sends and the last actions of this transaction ran. Thus, no code of this
@@ -1342,6 +1376,16 @@ internal sealed class TransactionInternal
         }
         catch (Exception transactionException)
         {
+            // A last action threw. The transaction committed, thus the throw goes to the deferred
+            // failures, and the drain continues at the next entry. A second catch with a filter
+            // made the frame of Close larger.
+            if (this.committingLast)
+            {
+                (this.deferredFailures ??= []).Add(transactionException);
+
+                goto Start;
+            }
+
             this.Discard(transactionException);
             this.ThrowCauseThenDeferred(transactionException);
 
@@ -1356,9 +1400,9 @@ internal sealed class TransactionInternal
         }
     }
 
-    // An after-last action can throw, and then a check after it can fail the transaction. The
-    // caller then gets the cause first, and then each throw before it. With no such throw, this
-    // returns, and the catch throws the cause.
+    // A last action or an after-last action can throw, and then a check after it can fail the
+    // transaction. The caller then gets the cause first, and then each throw before it. With no
+    // such throw, this returns, and the catch throws the cause.
     [MethodImpl(MethodImplOptions.NoInlining)]
     private void ThrowCauseThenDeferred(Exception cause)
     {
@@ -2334,6 +2378,13 @@ internal readonly struct LinkEntry(in ILinkAction action, in object? undo)
 internal interface ILastAction
 {
     /// <summary>Applies the state that the transaction gave this object.</summary>
+    /// <remarks>
+    ///     A commit must not throw. A commit that throws does not stop the
+    ///     other commits, and the transaction stays committed. No discard runs,
+    ///     also for the object that threw. Thus, this object must not stay half
+    ///     done after a throw. The caller of the transaction gets the exception
+    ///     after the posted actions.
+    /// </remarks>
     void Commit(TransactionInternal transaction);
 
     /// <summary>Forgets the state that the failed transaction gave this object.</summary>

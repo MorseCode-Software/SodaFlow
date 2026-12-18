@@ -143,6 +143,35 @@ public sealed class CollectionSnapshot<TKey, TIdentity, TState>
     /// <summary>Whether a key is one this snapshot admits.</summary>
     private bool IsVisible(TKey key) => this.visible is null || this.visible.Contains(key);
 
+    /// <summary>Whether each of two snapshots admits a key.</summary>
+    /// <remarks>
+    ///     The test of the scope of a page is a search of the order of the page. Two
+    ///     pages of one order thus share one search, and two snapshots with one scope
+    ///     share one test.
+    /// </remarks>
+    internal static void Admit(
+        CollectionSnapshot<TKey, TIdentity, TState> first,
+        CollectionSnapshot<TKey, TIdentity, TState> second,
+        TKey key,
+        out bool inFirst,
+        out bool inSecond)
+    {
+        if (first.visible is RangeKeys<TKey, TIdentity, TState> firstRange
+            && second.visible is RangeKeys<TKey, TIdentity, TState> secondRange
+            && RangeKeys<TKey, TIdentity, TState>.TryContains(
+                first: firstRange,
+                second: secondRange,
+                key: key,
+                inFirst: out inFirst,
+                inSecond: out inSecond))
+        {
+            return;
+        }
+
+        inFirst = first.IsVisible(key);
+        inSecond = ReferenceEquals(objA: first.visible, objB: second.visible) ? inFirst : second.IsVisible(key);
+    }
+
     /// <summary>True when this snapshot has a key.</summary>
     /// <param name="key">The key to look for.</param>
     /// <returns><see langword="true" /> when the key is available.</returns>
