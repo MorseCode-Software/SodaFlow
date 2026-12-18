@@ -102,7 +102,8 @@ after-last actions and the posted actions of the transaction did not run. Now ea
 transaction stays committed: the after-last actions and the posted actions run, and then the caller gets the exception,
 or an AggregateException when two or more threw. A commit must not throw, and one that does must not leave its own state
 half done. The link actions still run first, and a link action that throws still fails the transaction with nothing
-committed.
+committed. A bindable value that updates from such a transaction reads its cell again, because the value that it carried
+out of the transaction can be out of date where a commit threw.
 
 Fixed: when a transaction failed and one of its discard actions threw, the discards after it did not run. A discard
 resets the state that queued its action, so a hold whose discard did not run kept its old value for good, and a
@@ -112,6 +113,22 @@ discard runs, also after one throws. The caller gets the exception that failed t
 of each discard, in an AggregateException. The binding scheduler of SodaFlow.Core.Bindable.ObjectModel sends its batch
 in a discard, and a SynchronizationContext whose Post throws, as a WinForms control does after its handle is gone, made
 such a discard throw.
+
+Fixed: a cell that starts from a lazy sample could hold a value other than the one that a read of it gave in the
+transaction that made the sample. A read of such a cell in that transaction, from the body or from a listener, gave the
+value of the sample at that time. At the end of the transaction, SodaFlow read the sample again, so a send after the
+first read changed the value that the cells kept. Now SodaFlow reads the sample one time in that transaction, and each
+read and each cell that starts from it gets that value.
+
+Changed: SampleLazy of a cell or a behavior gives its committed value, which is the value that Sample gives. Thus,
+HoldLazy works as Hold does with Sample, and it also works with a loop that is open. Before, a lazy sample gave the
+value at its read, which held the sends of the transaction up to that time. A hold from SampleLazy, built in the
+transaction of a send, now starts from the value before the send, as a hold from Sample does. The send reaches the hold
+only when the stream of the hold fires.
+
+Changed: a Map or a switch built in a transaction starts from the committed values of its inputs, and the
+updates of that transaction then reach it as they reach one built before. Before, a Snapshot of such a map in the
+transaction of a send could read the value after the send, where a Snapshot of its input read the value before.
 
 Fixed: a Merge of a list of streams whose function threw could fold values of the failed transaction into the next one.
 The merge folds the values of its streams in sequence, and clears each slot as it reads it. A throw from the function

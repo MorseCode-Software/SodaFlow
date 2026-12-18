@@ -88,8 +88,8 @@ public sealed class KeyEqualityComparerTests
 
     /// <summary>
     ///     The identity form with a comparer also takes its initial contents from a
-    ///     cell, which the transaction that builds the collection samples at its
-    ///     close.
+    ///     cell. The collection starts from the committed value of the cell, and
+    ///     matches its keys with the comparer.
     /// </summary>
     [Test]
     public async Task TheIdentityFormWithAComparerReadsItsInitialEntriesFromACell()
@@ -98,23 +98,18 @@ public sealed class KeyEqualityComparerTests
             Stream.CreateSink<CollectionEdit<string, SelfNamedIdentity, NamedState>>();
 
         CellSink<IEnumerable<Item<SelfNamedIdentity, NamedState>>> initialItems =
-            Cell.CreateSink<IEnumerable<Item<SelfNamedIdentity, NamedState>>>([]);
+            Cell.CreateSink<IEnumerable<Item<SelfNamedIdentity, NamedState>>>(
+            [
+                new Item<SelfNamedIdentity, NamedState>(
+                    identity: new SelfNamedIdentity("ABC"),
+                    state: new NamedState(1))
+            ]);
 
         ReactiveCollection<string, SelfNamedIdentity, NamedState> collection =
-            Transaction.Run(() =>
-            {
-                ReactiveCollection<string, SelfNamedIdentity, NamedState> built =
-                    ReactiveCollection.Create(
-                        keyEqualityComparer: StringComparer.OrdinalIgnoreCase,
-                        initialItems: initialItems,
-                        edits);
-
-                initialItems.Send([new Item<SelfNamedIdentity, NamedState>(
-                    identity: new SelfNamedIdentity("ABC"),
-                    state: new NamedState(1))]);
-
-                return built;
-            });
+            ReactiveCollection.Create(
+                keyEqualityComparer: StringComparer.OrdinalIgnoreCase,
+                initialItems: initialItems,
+                edits);
 
         await Assert.That(collection.SnapshotCell.Sample().ContainsKey("abc")).IsTrue();
 

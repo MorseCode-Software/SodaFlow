@@ -381,11 +381,11 @@ type ``Collections Tests``() =
             do! Expect.Equal(Some 2, scoreOf "ABC")
         }
 
-    // Each variant with the C suffix takes its initial contents from a cell. The transaction that
-    // builds the collection samples the cell at its close. Thus, a send to the cell in that
-    // transaction is in the initial contents, and a send after it is not.
+    // Each variant with the C suffix takes its initial contents from a cell. The collection starts
+    // from the committed value of the cell, as a hold of a sample does. Thus, a send to the cell in
+    // the building transaction is not in the initial contents, and a send after it is not either.
     [<Test>]
-    member _.``createC reads its initial items from a cell at the close of the transaction``() =
+    member _.``createC reads its initial items from the committed value of a cell``() =
         task {
             let edits = sinkS<CollectionEdit<int, ItemIdentity, ItemState>> ()
             let initialEntries = sinkC (Seq.ofList [ item 1 "one" 10 ])
@@ -396,33 +396,28 @@ type ``Collections Tests``() =
                     initialEntries |> sendC (Seq.ofList [ item 1 "one" 10; item 2 "two" 20 ])
                     built)
 
-            do! Expect.Sequence([ 1; 2 ], keysOf collection)
+            do! Expect.Sequence([ 1 ], keysOf collection)
 
             initialEntries |> sendC (Seq.ofList [ item 9 "nine" 90 ])
             edits |> sendS (addEdit [ item 3 "three" 30 ])
 
-            do! Expect.Sequence([ 1; 2; 3 ], keysOf collection)
+            do! Expect.Sequence([ 1; 3 ], keysOf collection)
         }
 
     [<Test>]
     member _.``createWithC reads its initial items from a cell and matches keys with the comparer``() =
         task {
             let edits = sinkS<CollectionEdit<string, LabeledIdentity, ItemState>> ()
-            let initialEntries = sinkC (Seq.ofList [])
+
+            let initialEntries =
+                sinkC (Seq.ofList [ ofHalves { Label = "ABC" } { Name = "one"; Score = 1 } ])
 
             let collection =
-                runT (fun () ->
-                    let built =
-                        createWithC
-                            StringComparer.OrdinalIgnoreCase
-                            (fun (identity: LabeledIdentity) -> identity.Label)
-                            initialEntries
-                            [ edits ]
-
+                createWithC
+                    StringComparer.OrdinalIgnoreCase
+                    (fun (identity: LabeledIdentity) -> identity.Label)
                     initialEntries
-                    |> sendC (Seq.ofList [ ofHalves { Label = "ABC" } { Name = "one"; Score = 1 } ])
-
-                    built)
+                    [ edits ]
 
             let scoreOf key =
                 collection |> stateCell key |> sampleC |> Option.map (fun state -> state.Score)
@@ -449,28 +444,23 @@ type ``Collections Tests``() =
 
                     built)
 
-            do! Expect.Sequence([ 1; 2 ], keysOf collection)
+            do! Expect.Sequence([ 1 ], keysOf collection)
 
             edits |> sendS (addEdit [ selfKeyedItem 3 "three" 30 ])
 
-            do! Expect.Sequence([ 1; 2; 3 ], keysOf collection)
+            do! Expect.Sequence([ 1; 3 ], keysOf collection)
         }
 
     [<Test>]
     member _.``createByIdentityWithC reads its initial items from a cell and matches keys with the comparer``() =
         task {
             let edits = sinkS<CollectionEdit<string, LabeledIdentity, ItemState>> ()
-            let initialEntries = sinkC (Seq.ofList [])
+
+            let initialEntries =
+                sinkC (Seq.ofList [ ofHalves { Label = "ABC" } { Name = "one"; Score = 1 } ])
 
             let collection =
-                runT (fun () ->
-                    let built =
-                        createByIdentityWithC StringComparer.OrdinalIgnoreCase initialEntries [ edits ]
-
-                    initialEntries
-                    |> sendC (Seq.ofList [ ofHalves { Label = "ABC" } { Name = "one"; Score = 1 } ])
-
-                    built)
+                createByIdentityWithC StringComparer.OrdinalIgnoreCase initialEntries [ edits ]
 
             let scoreOf key =
                 collection |> stateCell key |> sampleC |> Option.map (fun state -> state.Score)

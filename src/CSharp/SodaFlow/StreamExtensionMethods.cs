@@ -409,6 +409,13 @@ public static class StreamExtensionMethods
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="stream" /> or <paramref name="initialValue" /> is null.
     /// </exception>
+    /// <remarks>
+    ///     This works as <see cref="Hold{T}" /> does, and it also works with a
+    ///     <see cref="LoopedCell{T}" /> before its loop closes. A hold that starts
+    ///     from <see cref="CellExtensionMethods.SampleLazy{T}" /> of a cell starts
+    ///     from the value that a hold from <see cref="CellExtensionMethods.Sample{T}" />
+    ///     of that cell starts from.
+    /// </remarks>
     public static Cell<T> HoldLazy<T>(this Stream<T> stream, LazySample<T> initialValue)
     {
         ThrowHelper.ThrowIfNull(argument: stream, paramName: nameof(stream));

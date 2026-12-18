@@ -88,9 +88,6 @@ internal abstract class LiftOutput<TResult> : OnceGate, IDerivation<TResult>, ID
     /// <inheritdoc />
     long IDerivation<TResult>.SourceVersion => this.KnownSourceVersion;
 
-    /// <inheritdoc />
-    bool IDerivation<TResult>.SourcesHavePending => this.SourcesHavePending;
-
     private protected abstract long SourceVersion { get; }
 
     private protected abstract int InputCount { get; }
@@ -108,16 +105,9 @@ internal abstract class LiftOutput<TResult> : OnceGate, IDerivation<TResult>, ID
     private long KnownSourceVersion =>
         this.core.TryGetSourceVersion(out long version) ? version : this.core.KeepSourceVersion(this.SourceVersion);
 
-    private protected abstract bool SourcesHavePending { get; }
-
     /// <inheritdoc />
-    public TResult Pull(bool pending)
+    public TResult Pull()
     {
-        if (pending && this.SourcesHavePending)
-        {
-            return this.PendingValue();
-        }
-
         long version = this.KnownSourceVersion;
 
         if (this.core.Cached(version).TryGetValue(out TResult cached))
@@ -134,12 +124,6 @@ internal abstract class LiftOutput<TResult> : OnceGate, IDerivation<TResult>, ID
     /// <inheritdoc />
     IDerivedInput IDerivation<TResult>.InputAt(int index) => this.InputAt(index);
 
-    /// <inheritdoc />
-    int IDerivation<TResult>.PendingInputCount(bool values) => this.InputCount;
-
-    /// <inheritdoc />
-    IDerivedInput IDerivation<TResult>.PendingInputAt(int index) => this.InputAt(index);
-
     void IDemandOwner.Relinking(TransactionInternal transaction) => this.core.Relinking();
 
     void IDemandOwner.Unlinked(TransactionInternal transaction) => this.core.Unlinked(transaction);
@@ -149,9 +133,6 @@ internal abstract class LiftOutput<TResult> : OnceGate, IDerivation<TResult>, ID
     private protected abstract IDerivedInput InputAt(int index);
 
     private protected abstract TResult Initial();
-
-    // The function over the value of each input at the end of this transaction.
-    private protected abstract TResult PendingValue();
 
     private protected override void Run(TransactionInternal transaction) =>
         this.core.Arrive(transaction: transaction, value: this.Recombine(transaction));
@@ -206,14 +187,6 @@ internal sealed class LiftOutput<T1, T2, TResult>(
 
     private protected override long SourceVersion =>
         Math.Max(val1: this.b1.Version, val2: this.b2.Version);
-
-    private protected override bool SourcesHavePending =>
-        this.b1.HasPendingUpdate || this.b2.HasPendingUpdate;
-
-    private protected override TResult PendingValue() =>
-        this.f(
-            arg1: this.b1.PendingOrCurrent(),
-            arg2: this.b2.PendingOrCurrent());
 }
 
 /// <inheritdoc />
@@ -276,15 +249,6 @@ internal sealed class LiftOutput<T1, T2, T3, TResult>(
 
     private protected override long SourceVersion =>
         Math.Max(val1: Math.Max(val1: this.b1.Version, val2: this.b2.Version), val2: this.b3.Version);
-
-    private protected override bool SourcesHavePending =>
-        this.b1.HasPendingUpdate || this.b2.HasPendingUpdate || this.b3.HasPendingUpdate;
-
-    private protected override TResult PendingValue() =>
-        this.f(
-            arg1: this.b1.PendingOrCurrent(),
-            arg2: this.b2.PendingOrCurrent(),
-            arg3: this.b3.PendingOrCurrent());
 }
 
 /// <inheritdoc />
@@ -356,16 +320,6 @@ internal sealed class LiftOutput<T1, T2, T3, T4, TResult>(
 
     private protected override long SourceVersion =>
         Math.Max(val1: Math.Max(val1: Math.Max(val1: this.b1.Version, val2: this.b2.Version), val2: this.b3.Version), val2: this.b4.Version);
-
-    private protected override bool SourcesHavePending =>
-        this.b1.HasPendingUpdate || this.b2.HasPendingUpdate || this.b3.HasPendingUpdate || this.b4.HasPendingUpdate;
-
-    private protected override TResult PendingValue() =>
-        this.f(
-            arg1: this.b1.PendingOrCurrent(),
-            arg2: this.b2.PendingOrCurrent(),
-            arg3: this.b3.PendingOrCurrent(),
-            arg4: this.b4.PendingOrCurrent());
 }
 
 /// <inheritdoc />
@@ -446,17 +400,6 @@ internal sealed class LiftOutput<T1, T2, T3, T4, T5, TResult>(
 
     private protected override long SourceVersion =>
         Math.Max(val1: Math.Max(val1: Math.Max(val1: Math.Max(val1: this.b1.Version, val2: this.b2.Version), val2: this.b3.Version), val2: this.b4.Version), val2: this.b5.Version);
-
-    private protected override bool SourcesHavePending =>
-        this.b1.HasPendingUpdate || this.b2.HasPendingUpdate || this.b3.HasPendingUpdate || this.b4.HasPendingUpdate || this.b5.HasPendingUpdate;
-
-    private protected override TResult PendingValue() =>
-        this.f(
-            arg1: this.b1.PendingOrCurrent(),
-            arg2: this.b2.PendingOrCurrent(),
-            arg3: this.b3.PendingOrCurrent(),
-            arg4: this.b4.PendingOrCurrent(),
-            arg5: this.b5.PendingOrCurrent());
 }
 
 /// <inheritdoc />
@@ -546,18 +489,6 @@ internal sealed class LiftOutput<T1, T2, T3, T4, T5, T6, TResult>(
 
     private protected override long SourceVersion =>
         Math.Max(val1: Math.Max(val1: Math.Max(val1: Math.Max(val1: Math.Max(val1: this.b1.Version, val2: this.b2.Version), val2: this.b3.Version), val2: this.b4.Version), val2: this.b5.Version), val2: this.b6.Version);
-
-    private protected override bool SourcesHavePending =>
-        this.b1.HasPendingUpdate || this.b2.HasPendingUpdate || this.b3.HasPendingUpdate || this.b4.HasPendingUpdate || this.b5.HasPendingUpdate || this.b6.HasPendingUpdate;
-
-    private protected override TResult PendingValue() =>
-        this.f(
-            arg1: this.b1.PendingOrCurrent(),
-            arg2: this.b2.PendingOrCurrent(),
-            arg3: this.b3.PendingOrCurrent(),
-            arg4: this.b4.PendingOrCurrent(),
-            arg5: this.b5.PendingOrCurrent(),
-            arg6: this.b6.PendingOrCurrent());
 }
 
 /// <inheritdoc />
@@ -657,19 +588,6 @@ internal sealed class LiftOutput<T1, T2, T3, T4, T5, T6, T7, TResult>(
 
     private protected override long SourceVersion =>
         Math.Max(val1: Math.Max(val1: Math.Max(val1: Math.Max(val1: Math.Max(val1: Math.Max(val1: this.b1.Version, val2: this.b2.Version), val2: this.b3.Version), val2: this.b4.Version), val2: this.b5.Version), val2: this.b6.Version), val2: this.b7.Version);
-
-    private protected override bool SourcesHavePending =>
-        this.b1.HasPendingUpdate || this.b2.HasPendingUpdate || this.b3.HasPendingUpdate || this.b4.HasPendingUpdate || this.b5.HasPendingUpdate || this.b6.HasPendingUpdate || this.b7.HasPendingUpdate;
-
-    private protected override TResult PendingValue() =>
-        this.f(
-            arg1: this.b1.PendingOrCurrent(),
-            arg2: this.b2.PendingOrCurrent(),
-            arg3: this.b3.PendingOrCurrent(),
-            arg4: this.b4.PendingOrCurrent(),
-            arg5: this.b5.PendingOrCurrent(),
-            arg6: this.b6.PendingOrCurrent(),
-            arg7: this.b7.PendingOrCurrent());
 }
 
 /// <inheritdoc />
@@ -778,18 +696,4 @@ internal sealed class LiftOutput<T1, T2, T3, T4, T5, T6, T7, T8, TResult>(
 
     private protected override long SourceVersion =>
         Math.Max(val1: Math.Max(val1: Math.Max(val1: Math.Max(val1: Math.Max(val1: Math.Max(val1: Math.Max(val1: this.b1.Version, val2: this.b2.Version), val2: this.b3.Version), val2: this.b4.Version), val2: this.b5.Version), val2: this.b6.Version), val2: this.b7.Version), val2: this.b8.Version);
-
-    private protected override bool SourcesHavePending =>
-        this.b1.HasPendingUpdate || this.b2.HasPendingUpdate || this.b3.HasPendingUpdate || this.b4.HasPendingUpdate || this.b5.HasPendingUpdate || this.b6.HasPendingUpdate || this.b7.HasPendingUpdate || this.b8.HasPendingUpdate;
-
-    private protected override TResult PendingValue() =>
-        this.f(
-            arg1: this.b1.PendingOrCurrent(),
-            arg2: this.b2.PendingOrCurrent(),
-            arg3: this.b3.PendingOrCurrent(),
-            arg4: this.b4.PendingOrCurrent(),
-            arg5: this.b5.PendingOrCurrent(),
-            arg6: this.b6.PendingOrCurrent(),
-            arg7: this.b7.PendingOrCurrent(),
-            arg8: this.b8.PendingOrCurrent());
 }

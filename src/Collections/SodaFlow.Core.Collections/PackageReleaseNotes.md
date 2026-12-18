@@ -52,6 +52,11 @@ that is not equal to the one before. The default equality comparer of each type 
 its own key equality comparer. Thus, a record or a value type compares by value, and a class that does not override
 Equals compares by reference.
 
+Changed: ReactiveCollection.Create with a cell of initial items starts from the committed value of the cell, as a Hold
+from Sample does. Before, the transaction that built the collection read the cell at its end, so the items of a send to
+the cell in that transaction were in the collection. Now those items reach the collection only through an edit stream,
+such as one made from the Updates of the cell.
+
 3.0.0
 
 Requires SodaFlow.Core 6.x, which ships in the same release.

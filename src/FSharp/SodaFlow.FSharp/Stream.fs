@@ -266,7 +266,9 @@ let hold initialValue (stream: Stream<_>) = stream.HoldImpl initialValue
 /// <remarks>
 ///     This is the version that closes a loop. In <c>Cell.loop</c> the initial value comes from the
 ///     same cell, thus no code can force it now. <c>Cell.sampleLazy</c> gives what this takes, and so
-///     does <c>LazySample.defer</c>.
+///     does <c>LazySample.defer</c>. Apart from the loop, this works as <c>hold</c> does. A hold that
+///     starts from <c>Cell.sampleLazy</c> of a cell starts from the value that a hold from
+///     <c>Cell.sample</c> of that cell starts from.
 /// </remarks>
 [<MethodImpl(MethodImplOptions.NoInlining)>]
 let holdLazy initialValue (stream: Stream<_>) = stream.HoldLazyImpl initialValue

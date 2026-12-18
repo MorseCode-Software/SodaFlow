@@ -1352,12 +1352,12 @@ public sealed class DemandLinkingTests
         await Assert.That(calls).IsEqualTo(callsAfterUnlink);
     }
 
-    // A lazy sample reads the value at the end of its transaction. An unlinked cell calculates this
-    // value from its inputs. Each type of derived cell must give the value of a copy with a listener.
+    // A lazy sample reads the committed value of its cell. An unlinked cell calculates this value
+    // from its inputs. Each type of derived cell must give the value of a copy with a listener.
     // The test sends into each input alone, because an input that the check of updates does not read
     // gives the previous value.
     [Test]
-    public async Task ALazySampleOfAnUnlinkedCellGivesTheValueAtTheEndOfItsTransaction()
+    public async Task ALazySampleOfAnUnlinkedCellGivesTheValueOfACopyWithAListener()
     {
         CellSink<int>[] s = [.. Enumerable.Range(start: 1, count: 8).Select(static i => Cell.CreateSink(i))];
         Cell<int>[] inputs = [.. s];
@@ -1675,6 +1675,74 @@ public sealed class DemandLinkingTests
 
         await Assert.That(transactionOpen).IsFalse();
         await Assert.That(got).IsEmpty();
+    }
+
+    // An unlinked derived cell has no value at the end of a transaction. The drain reads only a
+    // linked cell, and the last phase reads no value. Thus, there is no such path, and a read
+    // throws. Each type of derived cell has its own pull.
+    [Test]
+    public async Task AReadOfTheValueAtTheEndOfATransactionOfAnUnlinkedCellThrows()
+    {
+        CellSink<int> firstCellSink = Cell.CreateSink(1);
+        CellSink<int> secondCellSink = Cell.CreateSink(2);
+        CellSink<Cell<int>> outerCellSink = Cell.CreateSink<Cell<int>>(firstCellSink);
+
+        Cell<int>[] unlinkedCells =
+        [
+            firstCellSink.Map(static a => a * 3),
+            firstCellSink.Lift(cell2: secondCellSink, f: static (a, b) => a + 2 * b),
+            new Cell<int>[] { firstCellSink, secondCellSink }.Lift(static values => values.Sum()),
+            outerCellSink.SwitchC()
+        ];
+
+        foreach (Cell<int> unlinkedCell in unlinkedCells)
+        {
+            unlinkedCell.Listen(static _ => { }).Dispose();
+        }
+
+        firstCellSink.Send(11);
+        secondCellSink.Send(12);
+
+        foreach (Cell<int> unlinkedCell in unlinkedCells)
+        {
+            await Assert.That(IsUnlinked(unlinkedCell.Updates())).IsTrue();
+
+            await Assert.That(() =>
+                    TransactionInternal.Apply((_, _) => unlinkedCell.PendingOrCurrent()))
+                .ThrowsExactly<InvalidOperationException>()
+                .WithMessage(BehaviorInternal.NoPendingPathForAnUnlinkedDerivation);
+        }
+    }
+
+    // B110: a last action read an unlinked switch whose selection builds a cell. The pull selected
+    // in the last phase, and the cell queued work there. Now the read throws before it selects. The
+    // outer cell changes while the switch is unlinked. A throw from a last action does not stop the
+    // transaction, thus its send commits. The switch then gives the value from that send.
+    [Test]
+    public async Task ALastActionThatReadsAnUnlinkedSwitchThrows()
+    {
+        CellSink<int> innerCellSink = Cell.CreateSink(5);
+        CellSink<int> outerCellSink = Cell.CreateSink(0);
+        Cell<int> switchCell = outerCellSink.Map(o => innerCellSink.Map(a => a + o)).SwitchC();
+
+        switchCell.Listen(static _ => { }).Dispose();
+        innerCellSink.Send(6);
+        outerCellSink.Send(10);
+        bool unlinked = IsUnlinked(switchCell.Updates());
+
+        await Assert.That(() =>
+                TransactionInternal.Apply<UnitInternal>((transaction, created) =>
+                {
+                    innerCellSink.Send(7);
+                    transaction.Last(() => _ = switchCell.PendingOrCurrent());
+                    return UnitInternal.Value;
+                }))
+            .ThrowsExactly<InvalidOperationException>()
+            .WithMessage(BehaviorInternal.NoPendingPathForAnUnlinkedDerivation);
+
+        await Assert.That(unlinked).IsTrue();
+        await Assert.That(innerCellSink.Sample()).IsEqualTo(7);
+        await Assert.That(switchCell.Sample()).IsEqualTo(17);
     }
 
     private static bool IsUnlinked<T>(Stream<T> s) => ((DemandStreamNode<T>)s.Node).IsUnlinked;
