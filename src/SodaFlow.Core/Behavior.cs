@@ -8,7 +8,7 @@ internal static class BehaviorInternal
 {
     // The message of the throw of Behavior.PendingOrCurrent for an unlinked derived behavior.
     internal const string NoPendingPathForAnUnlinkedDerivation =
-        "An unlinked derived behavior has no value at the end of this transaction. That path does not exist. Only "
+        "An unlinked derived behavior has no value at the end of this transaction. There is no such path. Only "
         + "the drain reads that value, and it reads only a linked behavior.";
 
     internal static Behavior<T> ConstantImpl<T>(T value) => new(value);
@@ -247,7 +247,7 @@ public class Behavior<T> : ISampleSource<T>, ILastAction, IStreamAction<T>, ISam
     /// <remarks>
     ///     The drain reads this, because the last phase reads no value. An unlinked
     ///     derived behavior gets no update, and SodaFlow does not read it here. Thus,
-    ///     that path does not exist, and a read of it throws.
+    ///     there is no such path, and a read of it throws.
     /// </remarks>
     /// <exception cref="InvalidOperationException">
     ///     The behavior is an unlinked derived behavior.

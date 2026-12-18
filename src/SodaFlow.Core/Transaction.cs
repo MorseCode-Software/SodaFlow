@@ -163,14 +163,13 @@ internal sealed class TransactionInternal
 
     private static readonly EntryPriorityQueue PrioritizedQueue = new();
 
-    // The message of the throw in the last phase. See inLastPhase.
+    // The message of the throw in the last phase. See Phase.LastPhase.
     internal const string LastPhaseReadsNoValue =
         "The last phase of a transaction reads no value. It only commits and publishes the values that the drain "
         + "computed. Thus, a last action or an after-last action must not send, queue a sample, or force the first "
         + "value of a cell.";
 
     private readonly bool hasParentTransaction;
-    internal bool ActivatedTargets;
     internal int InCallback;
 
     // The actions that run after the last actions. Only the scheduler of a binding uses this today,
@@ -187,20 +186,15 @@ internal sealed class TransactionInternal
     private List<Exception>? deferredFailures;
     private bool isElevated;
 
-    // True in the last phase: from the end of the drain through the after-last loop. The last
-    // phase reads no value. It only commits and publishes the values that the drain computed.
-    // User code does not run in it, thus this rule applies to the code of SodaFlow. A send, a
-    // sample action, and the force of a first value throw in it. See ThrowIfInLastPhase. A
-    // prioritized action is not guarded here, because it is on the path of each firing. The
-    // late-work check at the end of Close fails a transaction that queues one in this phase.
-    private bool inLastPhase;
-
     private SpillQueue<LastEntry>? lastQueue;
     private bool obtainedLock;
 
     // SodaFlow allocates this at the first read of Outcome. A transaction that no code asks about
     // allocates nothing for it.
     private TransactionOutcome? outcome;
+
+    // The phase of this transaction. See Phase.
+    private Phase phase;
 
     // The posted actions that this transaction runs when it closes, and the splits below with
     // them. A posted action and a split item each run in a child of the transaction that closes.
@@ -749,6 +743,12 @@ internal sealed class TransactionInternal
     }
 
     /// <summary>
+    ///     True after Close or Discard activated the links that the body made. A
+    ///     new link is then active immediately.
+    /// </summary>
+    internal bool TargetsAreActivated => this.phase != Phase.Body;
+
+    /// <summary>
     ///     Throws when this transaction is in its last phase. A send, a sample action,
     ///     and the force of a first value call this.
     /// </summary>
@@ -757,7 +757,7 @@ internal sealed class TransactionInternal
     /// </exception>
     internal void ThrowIfInLastPhase()
     {
-        if (this.inLastPhase)
+        if (this.phase == Phase.LastPhase)
         {
             ThrowInLastPhase();
         }
@@ -1050,7 +1050,7 @@ internal sealed class TransactionInternal
                 }
             }
 
-            this.ActivatedTargets = true;
+            this.phase = Phase.TargetsActivated;
 
             if (this.sendQueue != null)
             {
@@ -1104,8 +1104,8 @@ internal sealed class TransactionInternal
                 }
             }
 
-            // The last phase starts here. See inLastPhase.
-            this.inLastPhase = true;
+            // The last phase starts here. See Phase.LastPhase.
+            this.phase = Phase.LastPhase;
 
             // An empty transaction has no last queue, and this test skips the loop and the overflow
             // with one compare. Without it, the JIT tested the field for null two times, and an
@@ -1167,7 +1167,8 @@ internal sealed class TransactionInternal
                 }
             }
 
-            this.inLastPhase = false;
+            // The last phase stops here.
+            this.phase = Phase.TargetsActivated;
 
             // A last action runs after the drain, thus work that it queues on this transaction has
             // no drain to run in. A prioritized entry stayed in the static queue and ran in the
@@ -1543,9 +1544,6 @@ internal sealed class TransactionInternal
     /// </remarks>
     private void Discard(Exception transactionException)
     {
-        // A throw in the last phase comes here. The discard is not part of that phase.
-        this.inLastPhase = false;
-
         // Before each release and each discard. Thus, an action that one of those gives to a
         // different thread reads the correct answer.
         this.outcome?.MarkFailed();
@@ -1570,7 +1568,10 @@ internal sealed class TransactionInternal
             this.targetsToActivate = null;
         }
 
-        this.ActivatedTargets = true;
+        // This also stops the last phase, because the discard is not part of that phase. A throw in
+        // the last phase comes here. The code above in Discard does not read the phase. It only
+        // writes the outcome and the IsActivated field of each link. Thus, one write here is enough.
+        this.phase = Phase.TargetsActivated;
 
         // The releases come first. Each entry that remains here kept no promise, because this
         // transaction stops before it runs, and the queues below hold that deferred work. An
@@ -1974,6 +1975,26 @@ internal sealed class TransactionInternal
         // Null where the caller of Post gave no release. Most posted actions keep no promise to
         // code that waits, thus most entries have none.
         public Action<Exception>? OnFailure { get; } = onFailure;
+    }
+
+    // The phases of a transaction, in their sequence. One field of one byte holds the phase. Before,
+    // two flags made each transaction 8 bytes larger, and each send makes a transaction.
+    private enum Phase : byte
+    {
+        // The body runs. A link that the body makes is inactive until Close or Discard activates it.
+        Body,
+
+        // The links that the body made are active, and a new link is active immediately. Close sets
+        // this before the drain, and again at the end of the last phase. Discard also sets it.
+        TargetsActivated,
+
+        // From the end of the drain through the after-last loop. The last phase reads no value. It
+        // only commits and publishes the values that the drain computed. User code does not run in
+        // it, thus this rule applies to the code of SodaFlow. A send, a sample action, and the force
+        // of a first value throw in it. See ThrowIfInLastPhase. A prioritized action is not guarded
+        // here, because it is on the path of each firing. The late-work check at the end of Close
+        // fails a transaction that queues one in this phase.
+        LastPhase
     }
 
     // The throws of a posted child that committed, and that child. The child throws this from its

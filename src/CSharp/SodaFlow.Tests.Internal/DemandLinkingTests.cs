@@ -1678,7 +1678,7 @@ public sealed class DemandLinkingTests
     }
 
     // An unlinked derived cell has no value at the end of a transaction. The drain reads only a
-    // linked cell, and the last phase reads no value. Thus, that path does not exist, and a read
+    // linked cell, and the last phase reads no value. Thus, there is no such path, and a read
     // throws. Each type of derived cell has its own pull.
     [Test]
     public async Task AReadOfTheValueAtTheEndOfATransactionOfAnUnlinkedCellThrows()
