@@ -154,7 +154,8 @@ public sealed class LastPhaseTests
                     transaction.Last(() => transaction.Send(new FlagEntry(() => ran = true)));
                     return UnitInternal.Value;
                 }))
-            .Throws<InvalidOperationException>();
+            .ThrowsExactly<InvalidOperationException>()
+            .WithMessage(TransactionInternal.LastPhaseReadsNoValue);
 
         await Assert.That(ran).IsFalse();
     }
@@ -170,9 +171,73 @@ public sealed class LastPhaseTests
                     transaction.Last(() => transaction.Sample(() => ran = true));
                     return UnitInternal.Value;
                 }))
-            .Throws<InvalidOperationException>();
+            .ThrowsExactly<InvalidOperationException>()
+            .WithMessage(TransactionInternal.LastPhaseReadsNoValue);
 
         await Assert.That(ran).IsFalse();
+    }
+
+    // The last phase reads no value. A derived cell queues a sample action for its first value, thus
+    // a last action that builds one throws at the build. The send of the transaction does not commit.
+    [Test]
+    public async Task ALastActionThatBuildsADerivedCellFailsTheTransaction()
+    {
+        CellSink<int> sourceCellSink = Cell.CreateSink(1);
+
+        await Assert.That(() =>
+                TransactionInternal.Apply<UnitInternal>((transaction, created) =>
+                {
+                    sourceCellSink.Send(2);
+                    transaction.Last(() => _ = sourceCellSink.Map(static value => value * 10));
+                    return UnitInternal.Value;
+                }))
+            .ThrowsExactly<InvalidOperationException>()
+            .WithMessage(TransactionInternal.LastPhaseReadsNoValue);
+
+        await Assert.That(sourceCellSink.Sample()).IsEqualTo(1);
+    }
+
+    // The force of a first value reads the inputs of a cell, thus it throws in the last phase.
+    [Test]
+    public async Task ALastActionThatForcesAFirstValueFailsTheTransaction()
+    {
+        CellSink<int> sourceCellSink = Cell.CreateSink(1);
+        Cell<int> mappedCell = sourceCellSink.Map(static value => value * 10);
+
+        await Assert.That(() =>
+                TransactionInternal.Apply<UnitInternal>((transaction, _) =>
+                {
+                    sourceCellSink.Send(2);
+                    transaction.Last(mappedCell.ForceValue);
+                    return UnitInternal.Value;
+                }))
+            .ThrowsExactly<InvalidOperationException>()
+            .WithMessage(TransactionInternal.LastPhaseReadsNoValue);
+
+        await Assert.That(mappedCell.Sample()).IsEqualTo(10);
+    }
+
+    // A failure in the last phase ends that phase. Thus, the next transaction sends and samples.
+    [Test]
+    public async Task ATransactionAfterAFailureInTheLastPhaseCanSendAndSample()
+    {
+        CellSink<int> sourceCellSink = Cell.CreateSink(1);
+        Cell<int> mappedCell = sourceCellSink.Map(static value => value * 10);
+
+        await Assert.That(static () =>
+                TransactionInternal.Apply<UnitInternal>(static (transaction, _) =>
+                {
+                    transaction.Last(() => transaction.Sample(static () => { }));
+                    return UnitInternal.Value;
+                }))
+            .ThrowsExactly<InvalidOperationException>()
+            .WithMessage(TransactionInternal.LastPhaseReadsNoValue);
+
+        sourceCellSink.Send(2);
+        LazySample<int> lazySample = mappedCell.SampleLazy();
+
+        await Assert.That(mappedCell.Sample()).IsEqualTo(20);
+        await Assert.That(lazySample.Force()).IsEqualTo(20);
     }
 
     // A last action can queue a last action and a post. The last queue drains until it is empty,
