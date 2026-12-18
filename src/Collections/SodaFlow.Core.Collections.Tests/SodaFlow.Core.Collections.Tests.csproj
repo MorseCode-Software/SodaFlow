@@ -71,6 +71,7 @@
         <Compile Include="StateMapAndOrderedKeysTests.cs"/>
         <Compile Include="ViewChangeIndexTests.cs"/>
         <Compile Include="ViewOperationInvariantTests.cs"/>
+        <Compile Include="ViewResetRoutingTests.cs"/>
         <Compile Include="TestUtil.cs"/>
     </ItemGroup>
 

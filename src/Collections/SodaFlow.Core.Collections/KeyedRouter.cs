@@ -410,9 +410,16 @@ internal sealed class ViewChangeRouter<TKey, TIdentity, TState>(
     where TIdentity : notnull
 {
     // The projections of CollectionViewChange give a value for a key that an operation names. After a
-    // reset, they give a value for each key before or after it. Thus, a reset names each key.
+    // reset, they can give a value for each key before or after it. Thus, a reset names each key.
+    //
+    // A reset that only changes the order is the exception. Its two sides hold the same keys over the
+    // same store, thus no projection gives a value for it, and it names no key. A reset has no
+    // operations, thus RouteNamedKeys then routes nothing. A visit of each key gives the same result
+    // at a cost in proportion to the cells.
     private protected override int NamedKeyCount(CollectionViewChange<TKey, TIdentity, TState> change) =>
-        change.IsReset ? int.MaxValue : change.Operations.Count;
+        !change.IsReset ? change.Operations.Count
+        : change.ReordersOnly ? 0
+        : int.MaxValue;
 
     private protected override void RouteNamedKeys(
         TransactionInternal transaction,
