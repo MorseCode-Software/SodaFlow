@@ -3056,11 +3056,6 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
     // Interlocked operation.
     private readonly bool cancelOnDispose;
 
-    // Dispose always sends this in a transaction. It uses the Snapshot(tracked) and Cancel()
-    // pattern of a cancelAll stream from the caller. Attach always connects it, and a cancelAll
-    // stream from the caller does not change that.
-    private readonly StreamSink<UnitInternal> disposeCancelTrigger = StreamInternal.CreateSinkImpl<UnitInternal>();
-
     private readonly StreamSink<Exception> errors;
 
     // The disposal sends a stream that never fires into this sink. The admissions read the source
@@ -3218,6 +3213,12 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
         this.reportCancelFailure = this.Report;
     }
 
+    // A disposal with cancelOnDispose true sends this in a transaction. It uses the
+    // Snapshot(tracked) and Cancel() pattern of a cancelAll stream from the caller. Attach connects
+    // it only where cancelOnDispose is true, and a cancelAll stream from the caller does not change
+    // that. It is internal because a test reads its listeners.
+    internal StreamSink<UnitInternal> DisposeCancelTrigger { get; } = StreamInternal.CreateSinkImpl<UnitInternal>();
+
     internal AsyncMapStatus<TInput, TResult> Attach(Stream<TInput> source)
     {
         Cell<TrackedQueue> trackedCell =
@@ -3290,23 +3291,28 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
                     });
         }
 
-        // This code always connects this, and a cancelAll stream from the caller does not change
-        // that. A Dispose() with cancelOnDispose true sends into it. disposeCancelTrigger is a
-        // field of this class, thus this pair is always in the reference graph of this execution
-        // manager. The .NET GC collects a cycle that no code can get to.
+        // Only a Dispose() with cancelOnDispose true sends into the trigger. Thus, this code
+        // connects it only for that value, and a cancelAll stream from the caller does not change
+        // that. With false, the listener never runs, and the pipeline keeps no node for it.
+        // DisposeCancelTrigger is a property of this class, thus this pair is always in the
+        // reference graph of this execution manager. The .NET GC collects a cycle that no code can
+        // get to.
         //
         // This listener removes the listeners, itself also. Dispose cannot remove them after its
         // send. In an open transaction, the send waits for the close, and a listener that is gone
         // then cancels nothing. The callbacks of the tokens run after the release of the lock, and
         // not in this callback. See RecordTheCancel.
-        this.disposeCancelListener =
-            this.disposeCancelTrigger
-                .SnapshotImpl(b: trackedCell, f: static (_, queue) => queue)
-                .ListenImpl(queue =>
-                {
-                    this.RemoveListeners();
-                    this.RecordTheCancel(entries: queue.ToEntryArray(), trackedCell: trackedCell);
-                });
+        if (this.cancelOnDispose)
+        {
+            this.disposeCancelListener =
+                this.DisposeCancelTrigger
+                    .SnapshotImpl(b: trackedCell, f: static (_, queue) => queue)
+                    .ListenImpl(queue =>
+                    {
+                        this.RemoveListeners();
+                        this.RecordTheCancel(entries: queue.ToEntryArray(), trackedCell: trackedCell);
+                    });
+        }
 
         Cell<bool> isRunning = trackedCell.MapImpl(static queue => queue.HasRunning);
 
@@ -3806,7 +3812,7 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
 
         if (this.cancelOnDispose)
         {
-            this.disposeCancelTrigger.SendImpl(UnitInternal.Value);
+            this.DisposeCancelTrigger.SendImpl(UnitInternal.Value);
         }
     }
 
