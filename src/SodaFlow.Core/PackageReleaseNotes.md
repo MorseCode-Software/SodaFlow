@@ -130,6 +130,11 @@ Changed: a Map or a switch built in a transaction starts from the committed valu
 updates of that transaction then reach it as they reach one built before. Before, a Snapshot of such a map in the
 transaction of a send could read the value after the send, where a Snapshot of its input read the value before.
 
+Fixed: a Merge of a list of streams whose function threw could fold values of the failed transaction into the next one.
+The merge folds the values of its streams in sequence, and clears each slot as it reads it. A throw from the function
+stopped the fold, so the slots after that point kept their values. The next transaction that fired the merge then folded
+them in. Now a throw from the function clears each slot.
+
 No change to the public API of this package from ListenOn. It holds the code behind ListenOn of SodaFlow 6.1.0 and
 listenOn of SodaFlow.FSharp 6.1.0, which require this version.
 
