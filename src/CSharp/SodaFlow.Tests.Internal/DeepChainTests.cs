@@ -247,6 +247,31 @@ public sealed class DeepChainTests
         await Assert.That(sampled).IsEqualTo(1L + Length);
     }
 
+    // The chain that a transaction builds is on a switch that selects an unlinked cell. That cell keeps
+    // no value, and the switch did not link it. Thus, the walk of the first values reads the committed
+    // value of that cell.
+    [Test]
+    public async Task ASampleInTheTransactionThatBuildsALongChainOnASwitchReadsTheCommittedValueOfAnUnlinkedSelection()
+    {
+        long sampled =
+            RunOnASmallStack(static () =>
+            {
+                CellSink<long> sourceCellSink = Cell.CreateSink(1L);
+                Cell<long> unlinkedCell = sourceCellSink.Map(static v => v * 2);
+
+                sourceCellSink.Send(3);
+
+                return Transaction.Run(() =>
+                {
+                    sourceCellSink.Send(5);
+
+                    return MappedChain(Cell.Constant(unlinkedCell).SwitchC()).Sample();
+                });
+            });
+
+        await Assert.That(sampled).IsEqualTo(6L + Length);
+    }
+
     // A listener on a chain of switches that unlinked links each switch again. Each switch selects the
     // switch before it, thus the selection is the input that links first.
     [Test]
