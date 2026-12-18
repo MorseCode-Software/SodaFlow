@@ -1716,10 +1716,10 @@ public sealed class DemandLinkingTests
 
     // B110: a last action read an unlinked switch whose selection builds a cell. The pull selected
     // in the last phase, and the cell queued work there. Now the read throws before it selects. The
-    // outer cell changes while the switch is unlinked. The transaction fails, thus its send does
-    // not commit.
+    // outer cell changes while the switch is unlinked. A throw from a last action does not stop the
+    // transaction, thus its send commits. The switch then gives the value from that send.
     [Test]
-    public async Task ALastActionThatReadsAnUnlinkedSwitchFailsTheTransaction()
+    public async Task ALastActionThatReadsAnUnlinkedSwitchThrows()
     {
         CellSink<int> innerCellSink = Cell.CreateSink(5);
         CellSink<int> outerCellSink = Cell.CreateSink(0);
@@ -1741,8 +1741,8 @@ public sealed class DemandLinkingTests
             .WithMessage(BehaviorInternal.NoPendingPathForAnUnlinkedDerivation);
 
         await Assert.That(unlinked).IsTrue();
-        await Assert.That(innerCellSink.Sample()).IsEqualTo(6);
-        await Assert.That(switchCell.Sample()).IsEqualTo(16);
+        await Assert.That(innerCellSink.Sample()).IsEqualTo(7);
+        await Assert.That(switchCell.Sample()).IsEqualTo(17);
     }
 
     private static bool IsUnlinked<T>(Stream<T> s) => ((DemandStreamNode<T>)s.Node).IsUnlinked;
