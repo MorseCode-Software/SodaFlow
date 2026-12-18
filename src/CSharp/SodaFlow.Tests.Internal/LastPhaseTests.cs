@@ -54,9 +54,11 @@ public sealed class LastPhaseTests
                             failedWhenTheAfterLastDiscardRan = outcome.Failed;
                         });
 
-                    // The throw comes first in the queue. A last action that ran before the throw
-                    // has committed, and no discard runs for it.
-                    transaction.Last(static () => throw new InvalidOperationException("abort"));
+                    // A prioritized action throws in the drain. Thus, no last action commits, and
+                    // each one discards.
+                    transaction.Prioritized(
+                        node: new Node<int>(),
+                        action: static _ => throw new InvalidOperationException("abort"));
 
                     transaction.Last(
                         commit: static () => { },
@@ -377,6 +379,273 @@ public sealed class LastPhaseTests
         await Assert.That(cell.Sample()).IsEqualTo(1);
     }
 
+    // The commit of the second of three last actions throws. The transaction committed, thus the
+    // other two commit, and no last action discards. The outcome stays Committed, and a post of the
+    // transaction runs. Then the caller gets the exception.
+    [Test]
+    public async Task ALastActionThatThrowsDoesNotStopTheOtherLastActions()
+    {
+        TransactionOutcome? outcome = null;
+        List<string> seen = [];
+
+        await Assert.That(() =>
+                TransactionInternal.Apply<UnitInternal>((transaction, _) =>
+                {
+                    outcome = transaction.Outcome;
+                    TransactionInternal.PostImpl(action: () => seen.Add("post"), onFailure: _ => seen.Add("release"));
+                    transaction.Last(commit: () => seen.Add("first commit"), discard: () => seen.Add("first discard"));
+
+                    transaction.Last(
+                        commit: () =>
+                        {
+                            seen.Add("second commit");
+
+                            throw new InvalidOperationException("second");
+                        },
+                        discard: () => seen.Add("second discard"));
+
+                    transaction.Last(commit: () => seen.Add("third commit"), discard: () => seen.Add("third discard"));
+                    return UnitInternal.Value;
+                }))
+            .ThrowsExactly<InvalidOperationException>()
+            .WithMessage("second");
+
+        await Assert.That(outcome?.Committed).IsTrue();
+        await Assert.That(outcome?.Failed).IsFalse();
+
+        await Assert.That(seen)
+            .IsEquivalentTo(
+                expected: ["first commit", "second commit", "third commit", "post"],
+                ordering: CollectionOrdering.Matching);
+    }
+
+    // The commits of two of three last actions throw. Each last action commits, and the caller gets
+    // the two exceptions in the sequence of the last actions.
+    [Test]
+    public async Task TwoLastActionsThatThrowGiveBothExceptions()
+    {
+        TransactionOutcome? outcome = null;
+        List<string> seen = [];
+
+        AggregateException? thrown =
+            await Assert.That(() =>
+                    TransactionInternal.Apply<UnitInternal>((transaction, _) =>
+                    {
+                        outcome = transaction.Outcome;
+
+                        TransactionInternal.PostImpl(
+                            action: () => seen.Add("post"),
+                            onFailure: _ => seen.Add("release"));
+
+                        transaction.Last(
+                            commit: () =>
+                            {
+                                seen.Add("first commit");
+
+                                throw new InvalidOperationException("first");
+                            },
+                            discard: () => seen.Add("first discard"));
+
+                        transaction.Last(
+                            commit: () => seen.Add("second commit"),
+                            discard: () => seen.Add("second discard"));
+
+                        transaction.Last(
+                            commit: () =>
+                            {
+                                seen.Add("third commit");
+
+                                throw new InvalidOperationException("third");
+                            },
+                            discard: () => seen.Add("third discard"));
+
+                        return UnitInternal.Value;
+                    }))
+                .ThrowsExactly<AggregateException>();
+
+        // ReSharper disable once NullableWarningSuppressionIsUsed - ThrowsExactly failed the test if nothing threw.
+        await Assert.That(thrown!.InnerExceptions.Count).IsEqualTo(2);
+        await Assert.That(thrown.InnerExceptions[0].Message).IsEqualTo("first");
+        await Assert.That(thrown.InnerExceptions[1].Message).IsEqualTo("third");
+        await Assert.That(outcome?.Committed).IsTrue();
+
+        await Assert.That(seen)
+            .IsEquivalentTo(
+                expected: ["first commit", "second commit", "third commit", "post"],
+                ordering: CollectionOrdering.Matching);
+    }
+
+    // A posted action runs in a child transaction, and a last action of that child throws. The
+    // child committed, thus its own post runs, and the release of that post does not run. Then the
+    // caller gets the exception.
+    [Test]
+    public async Task ALastActionThatThrowsInAPostedActionDoesNotUndoThatAction()
+    {
+        List<string> seen = [];
+
+        await Assert.That(() =>
+                TransactionInternal.Apply<UnitInternal>((_, _) =>
+                {
+                    TransactionInternal.PostImpl(
+                        action: () =>
+                        {
+                            TransactionInternal.CurrentTransaction().Last(
+                                commit: static () => throw new InvalidOperationException("child"),
+                                discard: () => seen.Add("child discard"));
+
+                            TransactionInternal.PostImpl(
+                                action: () => seen.Add("post of the child"),
+                                onFailure: _ => seen.Add("release of the child"));
+                        },
+                        onFailure: _ => seen.Add("release"));
+
+                    return UnitInternal.Value;
+                }))
+            .ThrowsExactly<InvalidOperationException>()
+            .WithMessage("child");
+
+        await Assert.That(seen).IsEquivalentTo(expected: ["post of the child"], ordering: CollectionOrdering.Matching);
+    }
+
+    // A last action throws, and then an after-last action runs. The outcome is Committed when it
+    // runs, and a last action that it queues commits. Then the caller gets the exception.
+    [Test]
+    public async Task AnAfterLastActionRunsAfterALastActionThatThrows()
+    {
+        bool? committedInAfterLast = null;
+        List<string> seen = [];
+
+        await Assert.That(() =>
+                TransactionInternal.Apply<UnitInternal>((transaction, _) =>
+                {
+                    TransactionOutcome outcome = transaction.Outcome;
+
+                    transaction.Last(
+                        commit: static () => throw new InvalidOperationException("last"),
+                        discard: () => seen.Add("last discard"));
+
+                    transaction.AfterLast(
+                        commit: () =>
+                        {
+                            committedInAfterLast = outcome.Committed;
+                            seen.Add("after");
+                            transaction.Last(() => seen.Add("queued last"));
+                        },
+                        discard: () => seen.Add("after discard"));
+
+                    return UnitInternal.Value;
+                }))
+            .ThrowsExactly<InvalidOperationException>()
+            .WithMessage("last");
+
+        await Assert.That(committedInAfterLast).IsTrue();
+
+        await Assert.That(seen)
+            .IsEquivalentTo(expected: ["after", "queued last"], ordering: CollectionOrdering.Matching);
+    }
+
+    // A last action throws, and a different last action sends. The after-last action runs, and
+    // then the check of the queued work fails the transaction. The send does not run. The caller
+    // gets the failure of the check first, and then the throw of the last action.
+    [Test]
+    public async Task ALastActionThatSendsFailsTheTransactionAfterALastActionThatThrows()
+    {
+        TransactionOutcome? outcome = null;
+        bool ran = false;
+        List<string> seen = [];
+
+        AggregateException? thrown =
+            await Assert.That(() =>
+                    TransactionInternal.Apply<UnitInternal>((transaction, _) =>
+                    {
+                        outcome = transaction.Outcome;
+
+                        TransactionInternal.PostImpl(
+                            action: () => seen.Add("post"),
+                            onFailure: _ => seen.Add("release"));
+
+                        transaction.Last(
+                            commit: static () => throw new InvalidOperationException("last"),
+                            discard: () => seen.Add("last discard"));
+
+                        transaction.Last(() => transaction.Send(new FlagEntry(() => ran = true)));
+
+                        transaction.AfterLast(
+                            commit: () => seen.Add("after"),
+                            discard: () => seen.Add("after discard"));
+
+                        return UnitInternal.Value;
+                    }))
+                .ThrowsExactly<AggregateException>();
+
+        // ReSharper disable once NullableWarningSuppressionIsUsed - ThrowsExactly failed the test if nothing threw.
+        await Assert.That(thrown!.InnerExceptions.Count).IsEqualTo(2);
+
+        await Assert.That(thrown.InnerExceptions[0].Message)
+            .StartsWith("A last action or an after-last action queued work");
+
+        await Assert.That(thrown.InnerExceptions[1].Message).IsEqualTo("last");
+        await Assert.That(ran).IsFalse();
+        await Assert.That(outcome?.Failed).IsTrue();
+        await Assert.That(seen).IsEquivalentTo(expected: ["after", "release"], ordering: CollectionOrdering.Matching);
+    }
+
+    // A last action sends, and the next last action throws. The drain starts again at the entry
+    // after the throw, and the phases before the drain do not run again. Thus, the send does not
+    // run, and the check of the queued work fails the transaction. The caller gets the failure of
+    // the check first, and then the throw of the last action.
+    [Test]
+    public async Task ALastActionThatThrowsAfterALastActionThatSendsDoesNotRunTheSend()
+    {
+        TransactionOutcome? outcome = null;
+        bool ran = false;
+        List<string> seen = [];
+
+        AggregateException? thrown =
+            await Assert.That(() =>
+                    TransactionInternal.Apply<UnitInternal>((transaction, _) =>
+                    {
+                        outcome = transaction.Outcome;
+
+                        TransactionInternal.PostImpl(
+                            action: () => seen.Add("post"),
+                            onFailure: _ => seen.Add("release"));
+
+                        transaction.Last(() => transaction.Send(new FlagEntry(() => ran = true)));
+
+                        transaction.Last(
+                            commit: () =>
+                            {
+                                seen.Add("throwing commit");
+
+                                throw new InvalidOperationException("last");
+                            },
+                            discard: () => seen.Add("last discard"));
+
+                        transaction.Last(
+                            commit: () => seen.Add("third commit"),
+                            discard: () => seen.Add("third discard"));
+
+                        return UnitInternal.Value;
+                    }))
+                .ThrowsExactly<AggregateException>();
+
+        // ReSharper disable once NullableWarningSuppressionIsUsed - ThrowsExactly failed the test if nothing threw.
+        await Assert.That(thrown!.InnerExceptions.Count).IsEqualTo(2);
+
+        await Assert.That(thrown.InnerExceptions[0].Message)
+            .StartsWith("A last action or an after-last action queued work");
+
+        await Assert.That(thrown.InnerExceptions[1].Message).IsEqualTo("last");
+        await Assert.That(ran).IsFalse();
+        await Assert.That(outcome?.Failed).IsTrue();
+
+        await Assert.That(seen)
+            .IsEquivalentTo(
+                expected: ["throwing commit", "third commit", "release"],
+                ordering: CollectionOrdering.Matching);
+    }
+
     // A queued send that runs an action, for the test of a send from a last action.
     private sealed class FlagEntry(in Action action) : TransactionInternal.SendEntry
     {
@@ -385,9 +654,9 @@ public sealed class LastPhaseTests
         internal override void Run(TransactionInternal transaction) => this.action();
     }
 
-    // A last action that throws fails the transaction. The clear of the firings is the last action
-    // after it, thus this covers a failure in the last phase. Before, an explicit loop that was not
-    // looped made the throw. The block forms always close a loop.
+    // A link action that throws fails the transaction in the last phase. The link actions run
+    // before the other last actions, thus the clear of the firings discards. Before, an explicit
+    // loop that did not iterate made the throw. The block forms always close a loop.
     [Test]
     public async Task AStreamDoesNotKeepItsFiringsWhenALastActionFails()
     {
@@ -396,7 +665,7 @@ public sealed class LastPhaseTests
         await Assert.That(() =>
                 TransactionInternal.Apply<UnitInternal>((transaction, _) =>
                 {
-                    transaction.Last(static () => throw new InvalidOperationException("abort"));
+                    transaction.LastLink(new ThrowingLink());
                     s.Send(1);
                     return UnitInternal.Value;
                 }))
@@ -409,5 +678,19 @@ public sealed class LastPhaseTests
         l.Dispose();
 
         await Assert.That(@out).IsEquivalentTo(expected: [2], ordering: CollectionOrdering.Matching);
+    }
+
+    // A link action whose link throws.
+    private sealed class ThrowingLink : ILinkAction
+    {
+        public object Link(TransactionInternal transaction) => throw new InvalidOperationException("abort");
+
+        public void Unlink(TransactionInternal transaction, object undo)
+        {
+        }
+
+        public void Discard()
+        {
+        }
     }
 }
