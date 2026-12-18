@@ -25,6 +25,11 @@ redirect, or add a reference to version 4.6.2 of the System.ValueTuple package t
 Changed: the count of refresh posts of a two-way bindable value throws OverflowException when it passes the largest
 value of a long, where it went back to the smallest value. No process gets near this limit.
 
+Fixed: with SynchronizationContextBindingScheduler, a transaction that failed while the Post of its context threw, as a
+WinForms control does after its handle is gone, gave the caller only the exception of that Post. A second scheduler in
+the same transaction then did not send its batch. Now the caller gets the exception that failed the transaction first,
+and then the exception of the Post, and each other scheduler sends its batch. The fix is in SodaFlow.Core 6.1.0.
+
 5.0.0
 
 Requires SodaFlow.Core 6.x, which ships in the same release.

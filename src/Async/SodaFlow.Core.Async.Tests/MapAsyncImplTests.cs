@@ -1009,6 +1009,37 @@ public sealed class MapAsyncImplTests
             .Because("A disposed pipeline must not stay linked to its source.");
     }
 
+    // Only a disposal with cancelOnDispose true sends the trigger. Thus, a pipeline with false
+    // keeps no listener on it.
+    [Test]
+    [Arguments(true)]
+    [Arguments(false)]
+    public async Task Attach_ConnectsTheDisposeCancelTriggerOnlyWhereADisposalCancels(bool cancelOnDispose)
+    {
+        AsyncMapExecutionManager<string, string, string> manager =
+            new(
+                strategy: AsyncConcurrencyStrategyFactory.Parallel("unused"),
+                inputConverter: static v => v,
+                results: Stream.CreateSink<string>(),
+                errors: Stream.CreateSink<Exception>(),
+                handleException: TestUtil.Unexpected,
+                createDeliveryException: TestDeliveryException.Create,
+                createEndNotRecordedException: TestEndNotRecordedException.Create,
+                operation: static (v, factory, _) => Task.FromResult(factory.FromValue(v)),
+                cancelAll: null,
+                cancelMatching: null,
+                cancelOnDispose: cancelOnDispose,
+                cancelMatchingComparer: EqualityComparer<string>.Default);
+
+        AsyncMapStatus<string> status = manager.Attach(Stream.CreateSink<string>());
+
+        await Assert.That(manager.DisposeCancelTrigger.Node.GetListenersCopy().Count)
+            .IsEqualTo(cancelOnDispose ? 1 : 0)
+            .Because("Only a disposal that cancels sends the trigger, thus only that pipeline listens to it.");
+
+        status.Dispose();
+    }
+
     // A transaction that fails discards the switch, but the pipeline stays disposed. Thus, the
     // disposal sends the switch again after that transaction.
     [Test]
