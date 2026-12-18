@@ -102,7 +102,8 @@ after-last actions and the posted actions of the transaction did not run. Now ea
 transaction stays committed: the after-last actions and the posted actions run, and then the caller gets the exception,
 or an AggregateException when two or more threw. A commit must not throw, and one that does must not leave its own state
 half done. The link actions still run first, and a link action that throws still fails the transaction with nothing
-committed.
+committed. A bindable value that updates from such a transaction reads its cell again, because the value that it carried
+out of the transaction can be out of date where a commit threw.
 
 No change to the public API of this package from ListenOn. It holds the code behind ListenOn of SodaFlow 6.1.0 and
 listenOn of SodaFlow.FSharp 6.1.0, which require this version.

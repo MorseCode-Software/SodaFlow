@@ -1120,7 +1120,11 @@ internal sealed class TransactionInternal
             // The last actions ran, thus the outcome is known from here. The after-last actions,
             // and the work that they give to other threads, can read it. The test below covers
             // these actions too.
-            this.outcome?.MarkCommitted();
+            //
+            // A last action that threw can leave its cell without the value that the transaction
+            // computed. Thus, the outcome is then Failed, and code that carried a value reads the
+            // cell. Before this point, only a last action adds to the deferred failures.
+            this.outcome?.MarkLastActionsRan(lastActionThrew: this.deferredFailures != null);
 
             // An after-last action can queue a last action, and that last action can queue an
             // after-last action. This loop runs each of them, until the two queues are empty. The
@@ -1481,6 +1485,7 @@ internal sealed class TransactionInternal
         catch (Exception e)
         {
             (this.deferredFailures ??= []).Add(e);
+            this.MarkFailedIfLast(queue);
         }
     }
 
@@ -1499,6 +1504,7 @@ internal sealed class TransactionInternal
             catch (Exception e)
             {
                 (this.deferredFailures ??= []).Add(e);
+                this.MarkFailedIfLast(queue);
             }
         }
 
@@ -1518,10 +1524,23 @@ internal sealed class TransactionInternal
             catch (Exception e)
             {
                 (this.deferredFailures ??= []).Add(e);
+                this.MarkFailedIfLast(queue);
             }
         }
 
         queue.EndOverflow();
+    }
+
+    // An after-last action can queue a last action. That last action commits after the outcome
+    // became Committed. A throw from it can leave its cell without the value that the transaction
+    // computed. Thus, the outcome becomes Failed. A reader that read Committed before this point
+    // uses the carried value. Today, only the scheduler of a binding queues such a last action.
+    private void MarkFailedIfLast(SpillQueue<LastEntry> queue)
+    {
+        if (queue == this.lastQueue)
+        {
+            this.outcome?.MarkFailed();
+        }
     }
 
     /// <summary>

@@ -321,14 +321,43 @@ public sealed class LastPhaseTests
         await Assert.That(discards).IsEqualTo(0);
     }
 
-    // A last action that an after-last action queues throws from its commit. The transaction
-    // committed before the throw, thus the outcome stays committed. The entries that remain
-    // commit: a second late last action, and an after-last action that the throwing one queued.
-    // The post runs, and its release does not run. A value that the usual last phase committed
-    // stays in its cell. The discard of the throwing entry does not run. The caller gets the
-    // exception after the post.
+    // An after-last action commits no value, thus its throw keeps the outcome Committed. A value
+    // carried from the transaction is the value of its cell. The post runs, and then the caller gets
+    // the exception.
     [Test]
-    public async Task ALateLastActionThatThrowsDoesNotFailTheTransaction()
+    public async Task AnAfterLastActionThatThrowsKeepsTheOutcomeCommitted()
+    {
+        TransactionOutcome? outcome = null;
+        bool posted = false;
+
+        await Assert.That(() =>
+                TransactionInternal.Apply<UnitInternal>((transaction, _) =>
+                {
+                    outcome = transaction.Outcome;
+                    TransactionInternal.PostImpl(action: () => posted = true);
+
+                    transaction.AfterLast(
+                        commit: static () => throw new InvalidOperationException("after"),
+                        discard: static () => { });
+
+                    return UnitInternal.Value;
+                }))
+            .ThrowsExactly<InvalidOperationException>()
+            .WithMessage("after");
+
+        await Assert.That(outcome?.Committed).IsTrue();
+        await Assert.That(outcome?.Failed).IsFalse();
+        await Assert.That(posted).IsTrue();
+    }
+
+    // A last action that an after-last action queues throws from its commit. The transaction
+    // committed before the throw, but the throw can leave a cell without its new value. Thus, the
+    // outcome changes from Committed to Failed. The entries that remain commit: a second late last
+    // action, and an after-last action that the throwing one queued. The post runs, and its release
+    // does not run. A value that the usual last phase committed stays in its cell. The discard of
+    // the throwing entry does not run. The caller gets the exception after the post.
+    [Test]
+    public async Task ALateLastActionThatThrowsDoesNotStopTheTransaction()
     {
         CellSink<int> cell = Cell.CreateSink(0);
         TransactionOutcome? outcome = null;
@@ -367,8 +396,8 @@ public sealed class LastPhaseTests
             .ThrowsExactly<InvalidOperationException>()
             .WithMessage("late");
 
-        await Assert.That(outcome?.Failed).IsFalse();
-        await Assert.That(outcome?.Committed).IsTrue();
+        await Assert.That(outcome?.Failed).IsTrue();
+        await Assert.That(outcome?.Committed).IsFalse();
         await Assert.That(posted).IsTrue();
 
         await Assert.That(seen)
@@ -380,8 +409,9 @@ public sealed class LastPhaseTests
     }
 
     // The commit of the second of three last actions throws. The transaction committed, thus the
-    // other two commit, and no last action discards. The outcome stays Committed, and a post of the
-    // transaction runs. Then the caller gets the exception.
+    // other two commit, and no last action discards. A post of the transaction runs. Then the caller
+    // gets the exception. The throw can leave a cell without its new value, thus the outcome is
+    // Failed. A value carried from the transaction is then read again from its cell.
     [Test]
     public async Task ALastActionThatThrowsDoesNotStopTheOtherLastActions()
     {
@@ -410,8 +440,8 @@ public sealed class LastPhaseTests
             .ThrowsExactly<InvalidOperationException>()
             .WithMessage("second");
 
-        await Assert.That(outcome?.Committed).IsTrue();
-        await Assert.That(outcome?.Failed).IsFalse();
+        await Assert.That(outcome?.Committed).IsFalse();
+        await Assert.That(outcome?.Failed).IsTrue();
 
         await Assert.That(seen)
             .IsEquivalentTo(
@@ -420,7 +450,7 @@ public sealed class LastPhaseTests
     }
 
     // The commits of two of three last actions throw. Each last action commits, and the caller gets
-    // the two exceptions in the sequence of the last actions.
+    // the two exceptions in the sequence of the last actions. The outcome is Failed.
     [Test]
     public async Task TwoLastActionsThatThrowGiveBothExceptions()
     {
@@ -467,7 +497,7 @@ public sealed class LastPhaseTests
         await Assert.That(thrown!.InnerExceptions.Count).IsEqualTo(2);
         await Assert.That(thrown.InnerExceptions[0].Message).IsEqualTo("first");
         await Assert.That(thrown.InnerExceptions[1].Message).IsEqualTo("third");
-        await Assert.That(outcome?.Committed).IsTrue();
+        await Assert.That(outcome?.Failed).IsTrue();
 
         await Assert.That(seen)
             .IsEquivalentTo(
@@ -507,12 +537,13 @@ public sealed class LastPhaseTests
         await Assert.That(seen).IsEquivalentTo(expected: ["post of the child"], ordering: CollectionOrdering.Matching);
     }
 
-    // A last action throws, and then an after-last action runs. The outcome is Committed when it
-    // runs, and a last action that it queues commits. Then the caller gets the exception.
+    // A last action throws, and then an after-last action runs. The outcome is Failed when it runs,
+    // because the throw can leave a cell without its new value. A last action that the after-last
+    // action queues commits. Then the caller gets the exception.
     [Test]
     public async Task AnAfterLastActionRunsAfterALastActionThatThrows()
     {
-        bool? committedInAfterLast = null;
+        bool? failedInAfterLast = null;
         List<string> seen = [];
 
         await Assert.That(() =>
@@ -527,7 +558,7 @@ public sealed class LastPhaseTests
                     transaction.AfterLast(
                         commit: () =>
                         {
-                            committedInAfterLast = outcome.Committed;
+                            failedInAfterLast = outcome.Failed;
                             seen.Add("after");
                             transaction.Last(() => seen.Add("queued last"));
                         },
@@ -538,7 +569,7 @@ public sealed class LastPhaseTests
             .ThrowsExactly<InvalidOperationException>()
             .WithMessage("last");
 
-        await Assert.That(committedInAfterLast).IsTrue();
+        await Assert.That(failedInAfterLast).IsTrue();
 
         await Assert.That(seen)
             .IsEquivalentTo(expected: ["after", "queued last"], ordering: CollectionOrdering.Matching);
