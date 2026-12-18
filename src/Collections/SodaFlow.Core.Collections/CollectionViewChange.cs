@@ -200,7 +200,7 @@ public sealed class CollectionViewChange<TKey, TIdentity, TState>
     {
         if (this.IsReset)
         {
-            return this.Before.ContainsKey(key) || this.After.ContainsKey(key)
+            return this.ResetChanges(key: key, identity: false, state: true)
                 ? this.Project(key: key, onPresent: onPresent, onAbsent: onAbsent)
                 : MaybeInternal<TProjected>.None;
         }
@@ -228,7 +228,7 @@ public sealed class CollectionViewChange<TKey, TIdentity, TState>
     {
         if (this.IsReset)
         {
-            return this.Before.ContainsKey(key) || this.After.ContainsKey(key)
+            return this.ResetChanges(key: key, identity: true, state: false)
                 ? this.ProjectIdentity(key: key, onPresent: onPresent, onAbsent: onAbsent)
                 : MaybeInternal<TProjected>.None;
         }
@@ -255,7 +255,7 @@ public sealed class CollectionViewChange<TKey, TIdentity, TState>
     {
         if (this.IsReset)
         {
-            return this.Before.ContainsKey(key) || this.After.ContainsKey(key)
+            return this.ResetChanges(key: key, identity: true, state: true)
                 ? this.ProjectItem(key: key, onPresent: onPresent, onAbsent: onAbsent)
                 : MaybeInternal<TProjected>.None;
         }
@@ -336,6 +336,79 @@ public sealed class CollectionViewChange<TKey, TIdentity, TState>
         }
 
         return index;
+    }
+
+    /// <summary>
+    ///     True when this reset changes the key. The key enters the view or leaves
+    ///     it, or a part that the caller reads is not equal on the two sides.
+    /// </summary>
+    /// <remarks>
+    ///     <para>
+    ///         A reset names no key, thus each key on its two sides comes here. A new
+    ///         order or a new page leaves most keys with equal parts, and those keys
+    ///         have no change. The default equality comparer of each part decides.
+    ///         Thus, a record or a value type compares by value, and a class with no
+    ///         override of Equals compares by reference.
+    ///     </para>
+    ///     <para>
+    ///         The test of each scope is first, and it is the largest cost for a page.
+    ///         Thus, a key that leaves a page or enters it costs one search of the
+    ///         order and no lookup. A key on the two sides costs no lookup when the
+    ///         two sides share their maps. That is the usual reset, because a new page
+    ///         or a new order changes no item.
+    ///     </para>
+    /// </remarks>
+    private bool ResetChanges(TKey key, bool identity, bool state)
+    {
+        CollectionSnapshot<TKey, TIdentity, TState>.Admit(
+            first: this.Before,
+            second: this.After,
+            key: key,
+            inFirst: out bool admittedBefore,
+            inSecond: out bool admittedAfter);
+
+        // A reset of the root has no scope, thus its two sides admit each key. A reset of a stage gives a
+        // scope to its two sides. Each scope admits only keys that the snapshot of its side holds. Thus,
+        // when one side does not admit the key, the other side gives the answer with no lookup.
+        if (!admittedBefore)
+        {
+            // The key enters, or it is on neither side.
+            return admittedAfter;
+        }
+
+        if (!admittedAfter)
+        {
+            // The key leaves.
+            return true;
+        }
+
+        // The two scopes admit the key. When the two sides share a map, that map gives equal
+        // answers on the two sides.
+        if (ReferenceEquals(objA: this.Before.IdentitiesImpl, objB: this.After.IdentitiesImpl)
+            && (!state || ReferenceEquals(objA: this.Before.StatesImpl, objB: this.After.StatesImpl)))
+        {
+            return false;
+        }
+
+        if (!this.Before.IdentitiesImpl.TryGet(key: key, value: out TIdentity? identityBefore))
+        {
+            return this.After.IdentitiesImpl.ContainsKey(key);
+        }
+
+        if (!this.After.IdentitiesImpl.TryGet(key: key, value: out TIdentity? identityAfter))
+        {
+            return true;
+        }
+
+        if (identity && !EqualityComparer<TIdentity>.Default.Equals(x: identityBefore, y: identityAfter))
+        {
+            return true;
+        }
+
+        return state
+            && (!this.Before.StatesImpl.TryGetState(key: key, state: out TState? stateBefore)
+                || !this.After.StatesImpl.TryGetState(key: key, state: out TState? stateAfter)
+                || !EqualityComparer<TState>.Default.Equals(x: stateBefore, y: stateAfter));
     }
 
     /// <summary>The key's two parts as this change left them, or their absence.</summary>

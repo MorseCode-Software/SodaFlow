@@ -45,6 +45,13 @@ Changed: each count that this package keeps throws OverflowException when it pas
 where it went back to the smallest value. After that wrap, an order by arrival put each new key first. No process gets
 near this limit.
 
+Fixed: when a view built again, the IdentityCell, StateCell, and ItemCell of each key in the view fired, also for a key
+that the view kept with the same identity and state. A new order, a new page of a Slice, or an edit that moves many keys
+builds a view again. Now those cells fire only for a key that enters the view, leaves it, or has an identity or a state
+that is not equal to the one before. The default equality comparer of each type decides, also in a collection that has
+its own key equality comparer. Thus, a record or a value type compares by value, and a class that does not override
+Equals compares by reference.
+
 Changed: ReactiveCollection.Create with a cell of initial items starts from the committed value of the cell, as a Hold
 from Sample does. Before, the transaction that built the collection read the cell at its end, so the items of a send to
 the cell in that transaction were in the collection. Now those items reach the collection only through an edit stream,
