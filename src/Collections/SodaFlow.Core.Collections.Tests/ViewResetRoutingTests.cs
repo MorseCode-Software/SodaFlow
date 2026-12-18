@@ -78,19 +78,21 @@ public sealed class ViewResetRoutingTests
     [Test]
     public async Task APageChangeVisitsNoKeyOutOfTheTwoPages()
     {
-        CellSink<int> twoPagesOffset = Cell.CreateSink(0);
+        CellSink<int> fewerOffset = Cell.CreateSink(0);
         CellSink<int> allOffset = Cell.CreateSink(0);
 
-        // The first page holds keys 0 and 1, and the second page holds keys 2 and 3.
-        using Shape twoPages = Shape.Build(
-            view: root => Page(root: root, offset: twoPagesOffset),
-            cellKeys: Enumerable.Range(start: 0, count: 2 * PageSize));
+        // The first page holds keys 0 and 1, and the second page holds keys 2 and 3. The router walks
+        // the two sides only when they hold at most half the keys with a cell. Thus, eight cells is
+        // the smallest number for which it walks the four keys of the two sides.
+        using Shape fewer = Shape.Build(
+            view: root => Page(root: root, offset: fewerOffset),
+            cellKeys: Enumerable.Range(start: 0, count: 4 * PageSize));
 
         using Shape all = Shape.Build(
             view: root => Page(root: root, offset: allOffset),
             cellKeys: Enumerable.Range(start: 0, count: ItemCount));
 
-        int twoPagesCalls = twoPages.CountCalls(() => twoPagesOffset.Send(PageSize));
+        int fewerCalls = fewer.CountCalls(() => fewerOffset.Send(PageSize));
         int allCalls = all.CountCalls(() => allOffset.Send(PageSize));
 
         // The change must be a reset that changes the members, or this test proves nothing.
@@ -98,7 +100,7 @@ public sealed class ViewResetRoutingTests
         await Assert.That(all.LastChange.ReordersOnly).IsFalse();
         await Assert.That(all.LastChange.Keys.ToList()).IsEquivalentTo([2, 3]);
 
-        await Assert.That(allCalls).IsEqualTo(twoPagesCalls);
+        await Assert.That(allCalls).IsEqualTo(fewerCalls);
 
         foreach (KeyValuePair<int, Cell<int>> pair in all.Cells)
         {
