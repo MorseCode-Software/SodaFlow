@@ -10,7 +10,7 @@ namespace SodaFlow.Collections.Tests;
 
 /// <summary>
 ///     The router of a view visits only the keys that a reset can change. A cell on
-///     another key adds no work to the reset.
+///     a different key adds no work to the reset.
 /// </summary>
 /// <remarks>
 ///     A visit of a key that has no change sends no value. Thus, a test of values
@@ -22,6 +22,8 @@ namespace SodaFlow.Collections.Tests;
 public sealed class ViewResetRoutingTests
 {
     private const int ItemCount = 10;
+
+    private const int PageSize = 2;
 
     /// <summary>
     ///     One selector for the two directions, because the stage reverses only when
@@ -59,7 +61,7 @@ public sealed class ViewResetRoutingTests
         // The change must be a reset that only changes the order, or this test proves nothing.
         await Assert.That(all.LastChange.IsReset).IsTrue();
         await Assert.That(all.LastChange.ReordersOnly).IsTrue();
-        await Assert.That(all.LastChange.Keys.First()).IsEqualTo(ItemCount - 1);
+        await Assert.That(all.LastChange.Keys[0]).IsEqualTo(ItemCount - 1);
 
         await Assert.That(allCalls).IsEqualTo(fewCalls);
 
@@ -70,9 +72,53 @@ public sealed class ViewResetRoutingTests
     }
 
     /// <summary>
+    ///     A change of page visits only the keys of the two pages, when the router has
+    ///     more keys than that. A cell on a key out of the two pages costs nothing.
+    /// </summary>
+    [Test]
+    public async Task APageChangeVisitsNoKeyOutOfTheTwoPages()
+    {
+        CellSink<int> twoPagesOffset = Cell.CreateSink(0);
+        CellSink<int> allOffset = Cell.CreateSink(0);
+
+        // The first page holds keys 0 and 1, and the second page holds keys 2 and 3.
+        using Shape twoPages = Shape.Build(
+            view: root => Page(root: root, offset: twoPagesOffset),
+            cellKeys: Enumerable.Range(start: 0, count: 2 * PageSize));
+
+        using Shape all = Shape.Build(
+            view: root => Page(root: root, offset: allOffset),
+            cellKeys: Enumerable.Range(start: 0, count: ItemCount));
+
+        int twoPagesCalls = twoPages.CountCalls(() => twoPagesOffset.Send(PageSize));
+        int allCalls = all.CountCalls(() => allOffset.Send(PageSize));
+
+        // The change must be a reset that changes the members, or this test proves nothing.
+        await Assert.That(all.LastChange.IsReset).IsTrue();
+        await Assert.That(all.LastChange.ReordersOnly).IsFalse();
+        await Assert.That(all.LastChange.Keys.ToList()).IsEquivalentTo([2, 3]);
+
+        await Assert.That(allCalls).IsEqualTo(twoPagesCalls);
+
+        foreach (KeyValuePair<int, Cell<int>> pair in all.Cells)
+        {
+            await Assert.That(pair.Value.Sample()).IsEqualTo(pair.Key is 2 or 3 ? pair.Key : -1);
+        }
+    }
+
+    private static ReactiveCollection<int, ItemIdentity, ItemState> Page(
+        ReactiveCollection<int, ItemIdentity, ItemState> root,
+        Cell<int> offset) =>
+        CollectionViewUtility.SliceImpl(
+            upstream: CollectionViewUtility.SortByImpl(upstream: root, orderCell: Cell.Constant(Ascending)),
+            offsetCell: offset,
+            limitCell: Cell.Constant(PageSize));
+
+    /// <summary>
     ///     A view with a cell on each of some keys, and a count of the calls of its key
     ///     comparer.
     /// </summary>
+    // ReSharper disable once InheritdocConsiderUsage - The summary says what the shape holds, which IDisposable does not.
     private sealed class Shape : IDisposable
     {
         private readonly List<CollectionViewChange<int, ItemIdentity, ItemState>> changes;
@@ -93,6 +139,7 @@ public sealed class ViewResetRoutingTests
 
         internal IReadOnlyDictionary<int, Cell<int>> Cells { get; }
 
+        // ReSharper disable once UseIndexFromEndExpression - net472 has no System.Index.
         internal CollectionViewChange<int, ItemIdentity, ItemState> LastChange => this.changes[this.changes.Count - 1];
 
         public void Dispose() => this.listener.Dispose();

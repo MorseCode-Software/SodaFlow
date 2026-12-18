@@ -116,8 +116,8 @@ internal abstract class KeyedRouter<TKey, TChange> : StreamAction<TChange>
         }
         else
         {
-            // A change that names more keys than have buckets, such as a reset, visits each bucket. The
-            // projection of each stream then tests its own key, as the filter did.
+            // A change that names more keys than have buckets, such as a reset of a large view, visits each
+            // bucket. The projection of each stream then tests its own key, as the filter did.
             foreach (KeyValuePair<TKey, object> pair in this.buckets)
             {
                 this.RouteEntry(transaction: transaction, change: value, key: pair.Key, entry: pair.Value);
@@ -410,27 +410,53 @@ internal sealed class ViewChangeRouter<TKey, TIdentity, TState>(
     where TIdentity : notnull
 {
     // The projections of CollectionViewChange give a value for a key that an operation names. After a
-    // reset, they can give a value for each key before or after it. Thus, a reset names each key.
+    // reset, they can give a value for a key that one of the two sides holds, and for no other key.
+    // Thus, a reset names the keys of its two sides. The router walks them when they are fewer than the
+    // keys with a cell. Otherwise, it visits each key with a cell. A key on the two sides gets one visit,
+    // through the generation check of the router.
     //
     // A reset that only changes the order is the exception. Its two sides hold the same keys over the
-    // same store, thus no projection gives a value for it, and it names no key. A reset has no
-    // operations, thus RouteNamedKeys then routes nothing. A visit of each key gives the same result
-    // at a cost in proportion to the cells.
+    // same store, thus no projection gives a value for it, and it names no key. A visit of each key
+    // gives the same result at a cost in proportion to the cells.
     private protected override int NamedKeyCount(CollectionViewChange<TKey, TIdentity, TState> change) =>
         !change.IsReset ? change.Operations.Count
         : change.ReordersOnly ? 0
+        : change.Before.Visible is { } before ? before.Count + change.Keys.Count
         : int.MaxValue;
 
     private protected override void RouteNamedKeys(
         TransactionInternal transaction,
         CollectionViewChange<TKey, TIdentity, TState> change)
     {
+        if (change.IsReset)
+        {
+            // A stage gives a scope to each side of its reset, thus Before always has one here.
+            if (change is { ReordersOnly: false, Before.Visible: { } before })
+            {
+                this.RouteEach(transaction: transaction, change: change, keys: before);
+                this.RouteEach(transaction: transaction, change: change, keys: change.Keys);
+            }
+
+            return;
+        }
+
         IReadOnlyList<ViewOperation<TKey>> operations = change.Operations;
 
         // ReSharper disable once ForCanBeConvertedToForeach - An index does not box an enumerator of the interface.
         for (int index = 0; index < operations.Count; index++)
         {
             this.RouteKey(transaction: transaction, change: change, key: operations[index].Key);
+        }
+    }
+
+    private void RouteEach(
+        TransactionInternal transaction,
+        CollectionViewChange<TKey, TIdentity, TState> change,
+        OrderedKeys<TKey, TIdentity, TState> keys)
+    {
+        foreach (TKey key in keys)
+        {
+            this.RouteKey(transaction: transaction, change: change, key: key);
         }
     }
 }

@@ -36,7 +36,7 @@ public sealed class CollectionSnapshot<TKey, TIdentity, TState>
     ///     The keys that this snapshot accepts, or <see langword="null" /> for
     ///     the full store.
     /// </summary>
-    private readonly OrderedKeys<TKey, TIdentity, TState>? visible;
+    internal OrderedKeys<TKey, TIdentity, TState>? Visible { get; }
 
     internal CollectionSnapshot(
         ImmutableDictionary<TKey, TIdentity> identities,
@@ -58,7 +58,7 @@ public sealed class CollectionSnapshot<TKey, TIdentity, TState>
         this.StatesImpl = states;
         this.ArrivalsImpl = arrivals;
         this.NextArrival = nextArrival;
-        this.visible = visible;
+        this.Visible = visible;
     }
 
     /// <summary>
@@ -80,17 +80,17 @@ public sealed class CollectionSnapshot<TKey, TIdentity, TState>
     ///     change of the shape.
     /// </summary>
     public IReadOnlyDictionary<TKey, TIdentity> Identities =>
-        this.visible is null
+        this.Visible is null
             ? this.IdentitiesImpl
             : field ??=
-                new ScopedIdentityMap<TKey, TIdentity, TState>(inner: this.IdentitiesImpl, visible: this.visible);
+                new ScopedIdentityMap<TKey, TIdentity, TState>(inner: this.IdentitiesImpl, visible: this.Visible);
 
     /// <summary>The mutable part of each item.</summary>
     public StateMap<TKey, TState> States =>
-        this.visible is null
+        this.Visible is null
             ? this.StatesImpl
             : field ??=
-                new ScopedStateMap<TKey, TIdentity, TState>(inner: this.StatesImpl, visible: this.visible);
+                new ScopedStateMap<TKey, TIdentity, TState>(inner: this.StatesImpl, visible: this.Visible);
 
     /// <summary>
     ///     The identity map as its concrete type. Thus, this code builds the next
@@ -124,7 +124,7 @@ public sealed class CollectionSnapshot<TKey, TIdentity, TState>
     internal long NextArrival { get; }
 
     /// <summary>The number of items.</summary>
-    public int Count => this.visible?.Count ?? this.IdentitiesImpl.Count;
+    public int Count => this.Visible?.Count ?? this.IdentitiesImpl.Count;
 
     /// <summary>The same two maps, admitting only <paramref name="keys" />.</summary>
     /// <remarks>
@@ -141,7 +141,7 @@ public sealed class CollectionSnapshot<TKey, TIdentity, TState>
             visible: keys);
 
     /// <summary>Whether a key is one this snapshot admits.</summary>
-    private bool IsVisible(TKey key) => this.visible is null || this.visible.Contains(key);
+    private bool IsVisible(TKey key) => this.Visible is null || this.Visible.Contains(key);
 
     /// <summary>Whether each of two snapshots admits a key.</summary>
     /// <remarks>
@@ -156,8 +156,8 @@ public sealed class CollectionSnapshot<TKey, TIdentity, TState>
         out bool inFirst,
         out bool inSecond)
     {
-        if (first.visible is RangeKeys<TKey, TIdentity, TState> firstRange
-            && second.visible is RangeKeys<TKey, TIdentity, TState> secondRange
+        if (first.Visible is RangeKeys<TKey, TIdentity, TState> firstRange
+            && second.Visible is RangeKeys<TKey, TIdentity, TState> secondRange
             && RangeKeys<TKey, TIdentity, TState>.TryContains(
                 first: firstRange,
                 second: secondRange,
@@ -169,7 +169,7 @@ public sealed class CollectionSnapshot<TKey, TIdentity, TState>
         }
 
         inFirst = first.IsVisible(key);
-        inSecond = ReferenceEquals(objA: first.visible, objB: second.visible) ? inFirst : second.IsVisible(key);
+        inSecond = ReferenceEquals(objA: first.Visible, objB: second.Visible) ? inFirst : second.IsVisible(key);
     }
 
     /// <summary>True when this snapshot has a key.</summary>
