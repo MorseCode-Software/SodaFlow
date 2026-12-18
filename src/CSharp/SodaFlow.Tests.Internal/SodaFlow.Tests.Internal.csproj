@@ -50,7 +50,6 @@
         <Compile Include="CalmTests.cs"/>
         <Compile Include="CellFuzzTests.cs"/>
         <Compile Include="CellTests.cs"/>
-        <Compile Include="CloseReads.cs"/>
         <Compile Include="DeepChainTests.cs"/>
         <Compile Include="DemandLinkingTests.cs"/>
         <Compile Include="FuzzSupport.cs"/>

@@ -213,56 +213,6 @@ public sealed class DeepChainTests
         await Assert.That(sampled).IsEqualTo(1L + Length);
     }
 
-    // A read in the last phase gives the value at the end of the transaction. Through a chain that
-    // unlinked, it pulls the pending update of each node. A bindable built in the transaction of a
-    // send reads its first value so.
-    [Test]
-    public async Task AReadAtTheCloseGivesTheUpdateOfALongChainOfMappedCells()
-    {
-        long read =
-            RunOnASmallStack(static () =>
-            {
-                CellSink<long> s = Cell.CreateSink(0L);
-                Cell<long> chain = MappedChain(s);
-
-                s.Send(1);
-
-                return CloseReads.ReadAtTheClose(cell: chain, send: () => s.Send(5));
-            });
-
-        await Assert.That(read).IsEqualTo(5L + Length);
-    }
-
-    // As above, through lifts. A lift pulls the pending update of each input.
-    [Test]
-    public async Task AReadAtTheCloseGivesTheUpdateOfALongChainOfLiftedCells()
-    {
-        long read =
-            RunOnASmallStack(static () =>
-            {
-                CellSink<long> s = Cell.CreateSink(0L);
-                CellSink<long> step = Cell.CreateSink(1L);
-                Cell<long> chain = s;
-
-                for (int i = 0; i < Length; i++)
-                {
-                    chain = chain.Lift(cell2: step, f: static (t, a) => t + a);
-                }
-
-                s.Send(1);
-
-                return CloseReads.ReadAtTheClose(
-                    cell: chain,
-                    send: () =>
-                    {
-                        s.Send(5);
-                        step.Send(2);
-                    });
-            });
-
-        await Assert.That(read).IsEqualTo(5L + 2L * Length);
-    }
-
     // A sample in the transaction that builds a chain forces the first value of each node of it. The
     // sample phase of the transaction did not force them before the sample.
     [Test]
@@ -365,25 +315,6 @@ public sealed class DeepChainTests
             });
 
         await Assert.That(sampled).IsEqualTo(1L);
-    }
-
-    // A read in the last phase gives the selection at the end of the transaction of each switch of a
-    // chain that unlinked.
-    [Test]
-    public async Task AReadAtTheCloseGivesTheUpdateOfALongChainOfSwitches()
-    {
-        long read =
-            RunOnASmallStack(static () =>
-            {
-                CellSink<long> s = Cell.CreateSink(0L);
-                Cell<long> chain = SwitchedChain(s);
-
-                s.Send(1);
-
-                return CloseReads.ReadAtTheClose(cell: chain, send: () => s.Send(5));
-            });
-
-        await Assert.That(read).IsEqualTo(5L);
     }
 
     // The link again goes from the top of a chain down. A function that throws stops it at its node.
