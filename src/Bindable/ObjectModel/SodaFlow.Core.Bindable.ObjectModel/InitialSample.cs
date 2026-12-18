@@ -11,14 +11,14 @@ internal static partial class BindableCoreExtensionMethods
     ///     <para>
     ///         A bindable cannot sample its cell in its constructor. The caller can
     ///         build the bindable in a loop, and there the cell has no value until the
-    ///         loop closes. This type gets the value in the sample phase of the
+    ///         loop closes. This type gets the value in the last phase of the
     ///         building transaction. That phase occurs after the loop closes.
     ///     </para>
     ///     <para>
     ///         A <see cref="Read" /> before that phase samples the cell. That occurs
     ///         only when code reads the bindable before the building transaction
     ///         closes. On a different thread, that sample waits for the transaction
-    ///         lock. Then the read gives the value from the sample phase. On the
+    ///         lock. Then the read gives the value from the last phase. On the
     ///         building thread, it gets the value of the cell at that time. In the
     ///         loop block, it throws, as a sample of the looped cell throws there.
     ///         This type keeps no exception, thus a read after the loop closes gets
@@ -45,24 +45,24 @@ internal static partial class BindableCoreExtensionMethods
         ///     <paramref name="transaction" /> closes.
         /// </summary>
         /// <remarks>
-        ///     The value comes from <c>SampleLazy</c>, which gives the value that the cell
-        ///     takes in this transaction and not the previous value. Thus, an update in
-        ///     the building transaction needs no correction, and causes no notification.
+        ///     The last action reads the value that the cell takes in this transaction,
+        ///     and not the previous value. Thus, an update in the building transaction
+        ///     needs no correction, and causes no notification. A lazy sample gives the
+        ///     committed value, thus this type does not use one.
         /// </remarks>
         internal static InitialSample<T> Take(TransactionInternal transaction, Cell<T> cell)
         {
             InitialSample<T> sample = new(cell);
-            LazySample<T> atClose = cell.SampleLazyImpl();
 
             // A transaction that fails does not run its last actions. Thus, the first value never
-            // comes from a sample that the failure forgets, and Read samples the cell instead.
-            transaction.Last(() => sample.Set(atClose.Force(transaction)));
+            // comes from a transaction that failed, and Read samples the cell instead.
+            transaction.Last(() => sample.Set(cell.PendingOrCurrent()));
 
             return sample;
         }
 
         /// <summary>
-        ///     Gives the value from the sample phase, or samples the cell before that
+        ///     Gives the value from the last phase, or samples the cell before that
         ///     phase.
         /// </summary>
         /// <remarks>

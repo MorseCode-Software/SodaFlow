@@ -324,8 +324,11 @@ internal sealed class MapDerivation<TSource, T>
     /// <inheritdoc />
     public void Bind(Behavior<T> behavior) => this.core.Bind(behavior);
 
+    // The function over the committed value of the source, as a lift reads its inputs. An update
+    // of the source in this transaction comes after this, through the listener of the map. That
+    // listener replays the firings that came before it.
     /// <inheritdoc />
-    public T Initial() => this.f(this.source.PendingOrCurrent());
+    public T Initial() => this.f(this.source.SampleNoTransaction());
 
     /// <inheritdoc />
     public Stream<T> CreateUpdates(TransactionInternal transaction) =>

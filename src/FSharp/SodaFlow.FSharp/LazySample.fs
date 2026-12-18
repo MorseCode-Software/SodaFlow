@@ -4,9 +4,9 @@
 ///     <c>Cell.constantLazy</c> take one.
 /// </summary>
 /// <remarks>
-///     Only SodaFlow reads a lazy sample, one time in the transaction that asked for it. It reads
-///     the sample at the first read of a cell that starts from it, or else at the end of the
-///     transaction. Each cell that starts from the sample gets that value. A transaction that fails
+///     Only SodaFlow reads a lazy sample, one time in the transaction that asked for it. Each cell
+///     that starts from the sample gets that value. A sample of a cell or a behavior gives its
+///     committed value, which is the value that <c>sample</c> gives. A transaction that fails
 ///     can forget the value that the sample took. A cell that starts from the sample then reads the
 ///     committed value. A function given to <c>defer</c>, <c>map</c>, or one of the <c>lift</c>
 ///     functions can run more than one time. Thus, it must be pure, and it must not send into the

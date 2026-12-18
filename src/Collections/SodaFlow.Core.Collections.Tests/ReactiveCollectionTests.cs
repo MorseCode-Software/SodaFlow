@@ -509,12 +509,12 @@ public sealed class ReactiveCollectionTests
 
     /// <summary>
     ///     The identity form also takes its initial contents from a cell. The
-    ///     transaction that builds the collection samples the cell at its close.
-    ///     Thus, a send to the cell in that transaction is in the initial contents,
-    ///     and a send after it is not.
+    ///     collection starts from the committed value of the cell, as a hold of a
+    ///     sample does. Thus, a send to the cell in the building transaction is
+    ///     not in the initial contents, and a send after it is not either.
     /// </summary>
     [Test]
-    public async Task TheIdentityFormReadsItsInitialEntriesFromACellAtTheCloseOfTheTransaction()
+    public async Task TheIdentityFormReadsItsInitialEntriesFromTheCommittedValueOfACell()
     {
         StreamSink<CollectionEdit<int, SelfKeyedItemIdentity, ItemState>> edits =
             Stream.CreateSink<CollectionEdit<int, SelfKeyedItemIdentity, ItemState>>();
@@ -539,7 +539,7 @@ public sealed class ReactiveCollectionTests
             });
 
         await Assert.That(TestUtil.Keys(collection.KeysCell.Sample()))
-            .IsEquivalentTo(expected: [1, 2], ordering: CollectionOrdering.Matching);
+            .IsEquivalentTo(expected: [1], ordering: CollectionOrdering.Matching);
 
         initialItems.Send([TestUtil.SelfKeyedItem(number: 9, name: "nine", score: 90)]);
 
@@ -548,7 +548,7 @@ public sealed class ReactiveCollectionTests
                 TestUtil.SelfKeyedItem(number: 3, name: "three", score: 30)));
 
         await Assert.That(TestUtil.Keys(collection.KeysCell.Sample()))
-            .IsEquivalentTo(expected: [1, 2, 3], ordering: CollectionOrdering.Matching);
+            .IsEquivalentTo(expected: [1, 3], ordering: CollectionOrdering.Matching);
     }
 
     [Test]

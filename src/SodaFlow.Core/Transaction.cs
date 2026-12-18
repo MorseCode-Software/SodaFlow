@@ -2346,6 +2346,6 @@ internal interface ILastAction
 /// </summary>
 internal interface ISampleAction
 {
-    /// <summary>Reads the value at the end of the transaction.</summary>
+    /// <summary>Reads the value in the sample phase of the transaction.</summary>
     void Sample(TransactionInternal transaction);
 }

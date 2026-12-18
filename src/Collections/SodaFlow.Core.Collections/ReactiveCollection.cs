@@ -229,7 +229,9 @@ public abstract class ReactiveCollection<TKey, TIdentity, TState>
     ///     that can change the collection.
     /// </summary>
     /// <param name="keySelector">Makes the key of an item from its immutable part.</param>
-    /// <param name="initialItems">The collection's initial contents, sampled lazily.</param>
+    /// <param name="initialItems">
+    ///     The cell of initial contents. The collection starts from its committed value.
+    /// </param>
     /// <param name="editStreams">Each stream that edits the collection.</param>
     /// <returns>The collection.</returns>
     /// <exception cref="ArgumentNullException">
@@ -265,7 +267,9 @@ public abstract class ReactiveCollection<TKey, TIdentity, TState>
     /// </summary>
     /// <param name="keySelector">Makes the key of an item from its immutable part.</param>
     /// <param name="keyEqualityComparer">The equality comparer for keys.</param>
-    /// <param name="initialItems">The collection's initial contents, sampled lazily.</param>
+    /// <param name="initialItems">
+    ///     The cell of initial contents. The collection starts from its committed value.
+    /// </param>
     /// <param name="editStreams">Each stream that edits the collection.</param>
     /// <returns>The collection.</returns>
     /// <exception cref="ArgumentNullException">
@@ -648,7 +652,9 @@ public static class ReactiveCollection
     /// <typeparam name="TKey">The type of the keys.</typeparam>
     /// <typeparam name="TIdentity">The type of the immutable part of an item.</typeparam>
     /// <typeparam name="TState">The type of the mutable part of an item.</typeparam>
-    /// <param name="initialItems">The collection's initial contents, sampled lazily.</param>
+    /// <param name="initialItems">
+    ///     The cell of initial contents. The collection starts from its committed value.
+    /// </param>
     /// <param name="editStreams">Each stream that edits the collection.</param>
     /// <returns>The collection.</returns>
     /// <exception cref="ArgumentNullException">
@@ -678,7 +684,9 @@ public static class ReactiveCollection
     /// <typeparam name="TIdentity">The type of the immutable part of an item.</typeparam>
     /// <typeparam name="TState">The type of the mutable part of an item.</typeparam>
     /// <param name="keyEqualityComparer">The equality comparer for keys.</param>
-    /// <param name="initialItems">The collection's initial contents, sampled lazily.</param>
+    /// <param name="initialItems">
+    ///     The cell of initial contents. The collection starts from its committed value.
+    /// </param>
     /// <param name="editStreams">Each stream that edits the collection.</param>
     /// <returns>The collection.</returns>
     /// <exception cref="ArgumentNullException">

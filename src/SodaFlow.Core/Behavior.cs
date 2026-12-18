@@ -223,9 +223,9 @@ public class Behavior<T> : ISampleSource<T>, ILastAction, IStreamAction<T>, ISam
         }
     }
 
-    // The value at the end of this transaction: the pending update when the behavior got one,
-    // and the current value when it did not. A lazy sample reads this in the sample phase.
-    T ISampleSource<T>.Read() => this.PendingOrCurrent();
+    // The committed value, as Sample gives it. A lazy sample reads this in the sample phase. Thus, a
+    // hold that starts from SampleLazy starts from the value that a hold from Sample starts from.
+    T ISampleSource<T>.Read() => this.SampleNoTransaction();
 
     // The committed value, where the behavior has one. A derivation that unlinks keeps it for the
     // first read. Thus, that read gives the same value, and the function does not run again.
@@ -368,10 +368,9 @@ public class Behavior<T> : ISampleSource<T>, ILastAction, IStreamAction<T>, ISam
     {
         LazySample<T> s = new(source: this);
 
-        // The sample phase runs after each send and each prioritized action. Thus, the pending
-        // update, when this behavior got one, is the value at the end of the transaction. A
-        // transaction that fails discards that update, and the capture goes with it. The sample
-        // reads for itself, thus this allocates no closure.
+        // The sample phase reads the committed value. Thus, a send in this transaction does not
+        // change the value that the sample gets. A transaction that fails forgets the capture. The
+        // sample reads for itself, thus this allocates no closure.
         transaction.Sample(s);
 
         return s;

@@ -45,6 +45,11 @@ Changed: each count that this package keeps throws OverflowException when it pas
 where it went back to the smallest value. After that wrap, an order by arrival put each new key first. No process gets
 near this limit.
 
+Changed: ReactiveCollection.Create with a cell of initial items starts from the committed value of the cell, as a Hold
+from Sample does. Before, the transaction that built the collection read the cell at its end, so the items of a send to
+the cell in that transaction were in the collection. Now those items reach the collection only through an edit stream,
+such as one made from the Updates of the cell.
+
 3.0.0
 
 Requires SodaFlow.Core 6.x, which ships in the same release.

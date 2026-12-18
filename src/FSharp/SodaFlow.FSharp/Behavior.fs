@@ -94,9 +94,9 @@ let sample (behavior: Behavior<_>) = behavior.SampleImpl()
 /// </summary>
 /// <param name="behavior">The behavior to sample.</param>
 /// <returns>
-///     A lazy sample of the value of the behavior. Only SodaFlow reads it, one time in the
-///     transaction. It reads it at the first read of a cell that starts from it, or else at
-///     the end of the transaction. A transaction that fails forgets it.
+///     A lazy sample of the committed value of the behavior, which is the value that
+///     <c>sample</c> gives. Only SodaFlow reads it, one time in the transaction. A transaction
+///     that fails forgets it.
 /// </returns>
 /// <remarks>
 ///     This code sets the value now and calculates it after this. This is necessary for

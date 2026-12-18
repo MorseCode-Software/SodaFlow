@@ -114,10 +114,10 @@ internal static partial class BehaviorExtensionMethodsInternal
         /// <inheritdoc />
         public void Bind(Behavior<T> behavior) => this.core.Bind(behavior);
 
-        // The value of the selection at the end of this transaction, as the lazy sample of the hold
-        // read it before.
+        // The committed value of the selection from the committed outer value. An update in this
+        // transaction comes after this, through the listeners of the switch.
         /// <inheritdoc />
-        public T Initial() => this.select(this.Source.PendingOrCurrent()).SampleNoTransaction();
+        public T Initial() => this.select(this.Source.SampleNoTransaction()).SampleNoTransaction();
 
         /// <inheritdoc />
         // The stream holds the switch, and the switch holds the selection.

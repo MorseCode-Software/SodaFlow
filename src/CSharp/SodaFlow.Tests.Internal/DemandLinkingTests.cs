@@ -1352,12 +1352,12 @@ public sealed class DemandLinkingTests
         await Assert.That(calls).IsEqualTo(callsAfterUnlink);
     }
 
-    // A lazy sample reads the value at the end of its transaction. An unlinked cell calculates this
-    // value from its inputs. Each type of derived cell must give the value of a copy with a listener.
+    // A lazy sample reads the committed value of its cell. An unlinked cell calculates this value
+    // from its inputs. Each type of derived cell must give the value of a copy with a listener.
     // The test sends into each input alone, because an input that the check of updates does not read
     // gives the previous value.
     [Test]
-    public async Task ALazySampleOfAnUnlinkedCellGivesTheValueAtTheEndOfItsTransaction()
+    public async Task ALazySampleOfAnUnlinkedCellGivesTheValueOfACopyWithAListener()
     {
         CellSink<int>[] s = [.. Enumerable.Range(start: 1, count: 8).Select(static i => Cell.CreateSink(i))];
         Cell<int>[] inputs = [.. s];

@@ -93,7 +93,7 @@ is already the new one.
 | C# | F# alias | Meaning |
 | --- | --- | --- |
 | `c.Sample()` | `sampleC c` | Read the current value *now*. An imperative escape hatch. |
-| `c.SampleLazy()` | `sampleLazyC c` | A `LazySample<T>` of the value, read by the library once in the transaction: when that transaction first reads a cell that starts from it, or else at its end; for `HoldLazy` and loops. |
+| `c.SampleLazy()` | `sampleLazyC c` | A `LazySample<T>` of the committed value, which is the value that `Sample` gives, read by the library once in the transaction; for `HoldLazy` and loops. |
 | `sample.Map(f)` | `LazySample.map f sample` | A `LazySample<T>` of the transformed value. |
 | `a.Lift(b, f)` | `LazySample.lift2 f (a, b)` | A `LazySample<T>` combining two to eight samples, which F# takes as one tuple, as `lift2C` takes its cells. |
 | `LazySample.Defer(f)` | `lazySample f` | A `LazySample<T>` from a function, for a starting value that is not a sample of the graph. |

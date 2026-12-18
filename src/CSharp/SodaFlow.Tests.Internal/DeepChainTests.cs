@@ -155,10 +155,10 @@ public sealed class DeepChainTests
         await Assert.That(sampled).IsEqualTo(1L + Length);
     }
 
-    // The sample phase forces a lazy sample after the send of its transaction. Thus, it reads the
-    // value at the end of the transaction through each node of a chain that unlinked.
+    // A lazy sample reads the committed value, as Sample does. Thus, a send in its transaction does
+    // not change the value. The read goes through each node of a chain that unlinked.
     [Test]
-    public async Task ALazySampleReadsTheUpdateOfALongChainOfMappedCells()
+    public async Task ALazySampleReadsTheCommittedValueOfALongChainOfMappedCells()
     {
         long sampled =
             RunOnASmallStack(static () =>
@@ -178,12 +178,12 @@ public sealed class DeepChainTests
                 return held.Sample();
             });
 
-        await Assert.That(sampled).IsEqualTo(5L + Length);
+        await Assert.That(sampled).IsEqualTo(1L + Length);
     }
 
-    // As above, through lifts. A lift reads the pending update of each input.
+    // As above, through lifts. A lift reads the committed value of each input.
     [Test]
-    public async Task ALazySampleReadsTheUpdateOfALongChainOfLiftedCells()
+    public async Task ALazySampleReadsTheCommittedValueOfALongChainOfLiftedCells()
     {
         long sampled =
             RunOnASmallStack(static () =>
@@ -210,7 +210,7 @@ public sealed class DeepChainTests
                 return held.Sample();
             });
 
-        await Assert.That(sampled).IsEqualTo(5L + 2L * Length);
+        await Assert.That(sampled).IsEqualTo(1L + Length);
     }
 
     // A sample in the transaction that builds a chain forces the first value of each node of it. The
@@ -291,10 +291,10 @@ public sealed class DeepChainTests
         await Assert.That(sampled).IsEqualTo(1L);
     }
 
-    // A lazy sample of a chain of switches that unlinked reads the selection at the end of the
-    // transaction of each switch.
+    // A lazy sample of a chain of switches that unlinked reads the committed selection of each
+    // switch.
     [Test]
-    public async Task ALazySampleReadsTheUpdateOfALongChainOfSwitches()
+    public async Task ALazySampleReadsTheCommittedValueOfALongChainOfSwitches()
     {
         long sampled =
             RunOnASmallStack(static () =>
@@ -314,7 +314,7 @@ public sealed class DeepChainTests
                 return held.Sample();
             });
 
-        await Assert.That(sampled).IsEqualTo(5L);
+        await Assert.That(sampled).IsEqualTo(1L);
     }
 
     // The link again goes from the top of a chain down. A function that throws stops it at its node.

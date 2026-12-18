@@ -15,11 +15,10 @@ public sealed class LazySampleTests
 {
     private static T Read<T>(LazySample<T> sample) => Cell.ConstantLazy(sample).Sample();
 
-    // A lazy sample that nothing reads in its transaction gives the value at the end of that
-    // transaction. Thus, a send after the sample in the same transaction changes the value, for a
-    // behavior as for a cell.
+    // A lazy sample gives the committed value, as Sample does. Thus, a send after the sample in the
+    // same transaction does not change the value, for a behavior as for a cell.
     [Test]
-    public async Task SampleLazyOfABehaviorGivesTheValueAtTheEndOfTheTransaction()
+    public async Task SampleLazyOfABehaviorGivesTheCommittedValue()
     {
         BehaviorSink<int> behavior = Behavior.CreateSink(1);
         CellSink<int> cell = Cell.CreateSink(1);
@@ -35,8 +34,86 @@ public sealed class LazySampleTests
                 return taken;
             });
 
-        await Assert.That(Read(samples.FromBehavior)).IsEqualTo(2);
-        await Assert.That(Read(samples.FromCell)).IsEqualTo(2);
+        await Assert.That(Read(samples.FromBehavior)).IsEqualTo(1);
+        await Assert.That(Read(samples.FromCell)).IsEqualTo(1);
+    }
+
+    // HoldLazy starts from the value that Hold starts from with Sample, before and after a send in
+    // the transaction. A listener of each cell gets the same values.
+    [Test]
+    public async Task AHoldLazyStartsFromTheValueOfAHoldOfSample()
+    {
+        CellSink<int> sourceCellSink = Cell.CreateSink(1);
+        List<string> seen = [];
+
+        (Cell<int> LazyBeforeCell, Cell<int> PlainBeforeCell, Cell<int> LazyAfterCell, Cell<int> PlainAfterCell,
+            IListener Listener) made =
+                Transaction.Run(() =>
+                {
+                    Stream<int> updatesStream = sourceCellSink.Updates();
+                    Cell<int> lazyBeforeCell = updatesStream.HoldLazy(sourceCellSink.SampleLazy());
+                    Cell<int> plainBeforeCell = updatesStream.Hold(sourceCellSink.Sample());
+
+                    IListener listener =
+                        Listener.Append(
+                            listener1: lazyBeforeCell.Listen(v => seen.Add($"lazy before {v}")),
+                            listener2: plainBeforeCell.Listen(v => seen.Add($"plain before {v}")));
+
+                    sourceCellSink.Send(2);
+
+                    Cell<int> lazyAfterCell = Stream.Never<int>().HoldLazy(sourceCellSink.SampleLazy());
+                    Cell<int> plainAfterCell = Stream.Never<int>().Hold(sourceCellSink.Sample());
+
+                    return (LazyBeforeCell: lazyBeforeCell, PlainBeforeCell: plainBeforeCell,
+                        LazyAfterCell: lazyAfterCell, PlainAfterCell: plainAfterCell, Listener: listener);
+                });
+
+        made.Listener.Dispose();
+
+        await Assert.That(made.LazyBeforeCell.Sample()).IsEqualTo(made.PlainBeforeCell.Sample());
+        await Assert.That(made.LazyAfterCell.Sample()).IsEqualTo(made.PlainAfterCell.Sample());
+        await Assert.That(made.LazyAfterCell.Sample()).IsEqualTo(1);
+
+        await Assert.That(seen).IsEquivalentTo(expected: ["lazy before 2", "plain before 2"]);
+    }
+
+    // A map built in the transaction of a send to its cell starts from the function of the committed
+    // value. A hold of the map of the updates starts from the same value. A snapshot in that
+    // transaction reads that value. The send then comes as an update, and each cell holds the new
+    // value.
+    [Test]
+    public async Task AMapBuiltInTheTransactionOfASendStartsAsAHold()
+    {
+        CellSink<int> sourceCellSink = Cell.CreateSink(1);
+        StreamSink<int> triggerStreamSink = Stream.CreateSink<int>();
+        List<string> seen = [];
+
+        (Cell<int> MappedCell, Cell<int> HeldCell, IListener Listener) made =
+            Transaction.Run(() =>
+            {
+                sourceCellSink.Send(2);
+                triggerStreamSink.Send(0);
+
+                Cell<int> mappedCell = sourceCellSink.Map(static v => v * 10);
+
+                Cell<int> heldCell =
+                    sourceCellSink.Updates().Map(static v => v * 10).Hold(sourceCellSink.Sample() * 10);
+
+                IListener listener =
+                    Listener.Append(
+                        listener1: triggerStreamSink.Snapshot(mappedCell)
+                            .Listen(v => seen.Add($"map {v}")),
+                        listener2: triggerStreamSink.Snapshot(heldCell)
+                            .Listen(v => seen.Add($"hold {v}")));
+
+                return (MappedCell: mappedCell, HeldCell: heldCell, Listener: listener);
+            });
+
+        made.Listener.Dispose();
+
+        await Assert.That(seen).IsEquivalentTo(expected: ["map 10", "hold 10"]);
+        await Assert.That(made.MappedCell.Sample()).IsEqualTo(20);
+        await Assert.That(made.HeldCell.Sample()).IsEqualTo(20);
     }
 
     // The listener reads the first cell, and that read fixes the value of the sample. The send after

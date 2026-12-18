@@ -101,6 +101,16 @@ value of the sample at that time. At the end of the transaction, SodaFlow read t
 first read changed the value that the cells kept. Now SodaFlow reads the sample one time in that transaction, and each
 read and each cell that starts from it gets that value.
 
+Changed: SampleLazy of a cell or a behavior gives its committed value, which is the value that Sample gives. Thus,
+HoldLazy works as Hold does with Sample, and it also works with a loop that is open. Before, a lazy sample gave the
+value at its read, which held the sends of the transaction up to that time. A hold from SampleLazy, built in the
+transaction of a send, now starts from the value before the send, as a hold from Sample does. The send reaches the hold
+only when the stream of the hold fires.
+
+Changed: a Map or a switch built in a transaction starts from the committed values of its inputs, and the
+updates of that transaction then reach it as they reach one built before. Before, a Snapshot of such a map in the
+transaction of a send could read the value after the send, where a Snapshot of its input read the value before.
+
 No change to the public API of this package from ListenOn. It holds the code behind ListenOn of SodaFlow 6.1.0 and
 listenOn of SodaFlow.FSharp 6.1.0, which require this version.
 
