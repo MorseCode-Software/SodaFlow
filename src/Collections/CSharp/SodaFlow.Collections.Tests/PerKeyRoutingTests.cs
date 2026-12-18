@@ -298,6 +298,14 @@ public sealed class PerKeyRoutingTests
 
             CollectionSnapshot<int, ItemIdentity, ItemState> root = collection.SnapshotCell.Sample();
 
+            // A reset of a view reads its scope and not its maps for a key on one side only. That is correct
+            // only when each key of each view is a key of the store.
+            mismatches.AddRange(
+                views.SelectMany((view, index) =>
+                    view.KeysCell.Sample()
+                        .Where(key => !root.ContainsKey(key))
+                        .Select(key => $"step {step.Value} view {index} key {key}: not in the store")));
+
             foreach ((ReactiveCollection<int, ItemIdentity, ItemState> view, int key, Cell<Maybe<ItemState>> state, Cell<Maybe<ItemIdentity>> identity, Cell<Maybe<Item<ItemIdentity, ItemState>>> item) in cells)
             {
                 Item<ItemIdentity, ItemState>? expected =
