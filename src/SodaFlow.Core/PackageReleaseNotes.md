@@ -104,6 +104,15 @@ or an AggregateException when two or more threw. A commit must not throw, and on
 half done. The link actions still run first, and a link action that throws still fails the transaction with nothing
 committed.
 
+Fixed: when a transaction failed and one of its discard actions threw, the discards after it did not run. A discard
+resets the state that queued its action, so a hold whose discard did not run kept its old value for good, and a
+prioritized action that was not discarded ran in the next transaction. When a listener or a posted action failed the
+transaction, the caller also got only the exception of the discard, and lost the exception that failed it. Now each
+discard runs, also after one throws. The caller gets the exception that failed the transaction first, then the exception
+of each discard, in an AggregateException. The binding scheduler of SodaFlow.Core.Bindable.ObjectModel sends its batch
+in a discard, and a SynchronizationContext whose Post throws, as a WinForms control does after its handle is gone, made
+such a discard throw.
+
 Fixed: a cell that starts from a lazy sample could hold a value other than the one that a read of it gave in the
 transaction that made the sample. A read of such a cell in that transaction, from the body or from a listener, gave the
 value of the sample at that time. At the end of the transaction, SodaFlow read the sample again, so a send after the

@@ -52,6 +52,7 @@
         <Compile Include="CellTests.cs"/>
         <Compile Include="DeepChainTests.cs"/>
         <Compile Include="DemandLinkingTests.cs"/>
+        <Compile Include="DiscardThrowsTests.cs"/>
         <Compile Include="FuzzSupport.cs"/>
         <Compile Include="GenerationalRegistryTests.cs"/>
         <Compile Include="KeepListenersAliveCombineTests.cs"/>

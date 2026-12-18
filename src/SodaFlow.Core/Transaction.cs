@@ -402,6 +402,10 @@ internal sealed class TransactionInternal
                         // runs, and the discards run as they do when a listener throws. See
                         // Discard.
                         newTransaction.Discard(exception);
+
+                        // The throws of the discards come after the cause, and before the throws of
+                        // the work after the failure.
+                        laterFailures = newTransaction.deferredFailures;
                     }
                 }
                 catch (Exception e)
@@ -854,9 +858,18 @@ internal sealed class TransactionInternal
                     }
                 }
 
+                // A discard that throws must not replace the throw of the link, or skip the
+                // discards after it. See Discard.
                 for (int k = i; k < LinkActions.Count; k++)
                 {
-                    LinkActions[k].Action.Discard();
+                    try
+                    {
+                        LinkActions[k].Action.Discard();
+                    }
+                    catch (Exception failure)
+                    {
+                        this.DeferDiscardFailure(failure);
+                    }
                 }
             }
             finally
@@ -1278,6 +1291,7 @@ internal sealed class TransactionInternal
                         catch (Exception actionException)
                         {
                             transaction.Discard(actionException);
+                            transaction.ThrowCauseThenDeferred(actionException);
 
                             throw;
                         }
@@ -1575,10 +1589,11 @@ internal sealed class TransactionInternal
 
     /// <summary>
     ///     The failure path. Gives the releases to the after-release queue, runs the
-    ///     discards, and forgets the work of this transaction. The caller throws the
-    ///     cause. A throw from a release comes after the cause, in an
-    ///     <see cref="AggregateException" />, when the releases run after the lock
-    ///     is free.
+    ///     discards, and forgets the work of this transaction. A discard that throws
+    ///     does not stop this method. Each such throw goes to the deferred failures,
+    ///     and the caller throws the cause first and then those throws. A throw from
+    ///     a release comes after them, in an <see cref="AggregateException" />, when
+    ///     the releases run after the lock is free.
     /// </summary>
     /// <remarks>
     ///     Close comes here when a step of the transaction throws, and Apply comes
@@ -1643,12 +1658,26 @@ internal sealed class TransactionInternal
         // as a spare. See GiveBackQueues.
         this.sendQueue = null;
 
+        // Each discard below has a try of its own. A throw must not leave work of this transaction
+        // in the static queues, where the next transaction runs it. It must also not skip the
+        // discards after it, because each discard resets the state that queued its action. The
+        // caller gives the cause first and each throw of a discard after it. See
+        // ThrowCauseThenDeferred.
         while (!PrioritizedQueue.IsEmpty())
         {
             // ReSharper disable once NullableWarningSuppressionIsUsed - PrioritizedQueue.Dequeue() will not
             // return null if PrioritizedQueue.IsEmpty() is false.
             Entry e = PrioritizedQueue.Dequeue()!;
-            e.Discard(transactionException);
+
+            try
+            {
+                e.Discard(transactionException);
+            }
+            catch (Exception failure)
+            {
+                this.DeferDiscardFailure(failure);
+            }
+
             e.Dispose();
         }
 
@@ -1659,7 +1688,14 @@ internal sealed class TransactionInternal
         {
             foreach (LinkEntry link in LinkActions)
             {
-                link.Action.Discard();
+                try
+                {
+                    link.Action.Discard();
+                }
+                catch (Exception failure)
+                {
+                    this.DeferDiscardFailure(failure);
+                }
             }
 
             ClearLinkActions();
@@ -1669,7 +1705,7 @@ internal sealed class TransactionInternal
         // that the commit resets, thus the next transaction starts as if this one did not occur.
         while (this.lastQueue?.Count > 0)
         {
-            this.lastQueue.Dequeue().Discard(this);
+            this.DiscardOne(this.lastQueue.Dequeue());
         }
 
         if (this.lastQueue?.More is { } moreLast)
@@ -1681,7 +1717,7 @@ internal sealed class TransactionInternal
 
         while (this.afterLastQueue?.Count > 0)
         {
-            this.afterLastQueue.Dequeue().Discard(this);
+            this.DiscardOne(this.afterLastQueue.Dequeue());
         }
 
         if (this.afterLastQueue?.More is { } moreAfterLast)
@@ -1757,9 +1793,26 @@ internal sealed class TransactionInternal
     {
         while (overflow.Count > 0)
         {
-            overflow.Take().Discard(transaction);
+            transaction.DiscardOne(overflow.Take());
         }
     }
+
+    // Discards one last entry or after-last entry, and keeps its throw. See Discard.
+    private void DiscardOne(in LastEntry entry)
+    {
+        try
+        {
+            entry.Discard(this);
+        }
+        catch (Exception failure)
+        {
+            this.DeferDiscardFailure(failure);
+        }
+    }
+
+    // Keeps the throw of a discard. The caller of the transaction gets it after the cause. See
+    // Discard.
+    private void DeferDiscardFailure(Exception failure) => (this.deferredFailures ??= []).Add(failure);
 
     private static List<T> TakeSpare<T>(ref List<T>? spare)
     {
