@@ -159,6 +159,11 @@ samples, and gives the posts their `onFailure`. Link actions are all or nothing:
 those already linked in reverse order, discards the rest, and throws again. They run before any last action, so a link
 that throws cannot leave a last action committed.
 
+Each discard runs in a `try` of its own, so a discard that throws does not stop the others, and every queue is still
+emptied. That matters most for the prioritized queue and the list of link actions, which are static and shared by every
+transaction: an entry left there would run in the next transaction. The exception of a discard is kept, and the caller
+gets the original cause first, then each discard's exception after it.
+
 **After-failure work.** `RunAfterFailure` runs every repair item that a failure left in one new transaction, then closes
 it once, so the repairs commit together. Each item runs in its own `try`, and the others still run when one throws.
 `Close` runs also when items threw, so what an item sent before it threw commits. Only a failure of that `Close` before
