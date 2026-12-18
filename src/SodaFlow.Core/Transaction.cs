@@ -163,6 +163,12 @@ internal sealed class TransactionInternal
 
     private static readonly EntryPriorityQueue PrioritizedQueue = new();
 
+    // The message of the throw in the last phase. See inLastPhase.
+    internal const string LastPhaseReadsNoValue =
+        "The last phase of a transaction reads no value. It only commits and publishes the values that the drain "
+        + "computed. Thus, a last action or an after-last action must not send, queue a sample, or force the first "
+        + "value of a cell.";
+
     private readonly bool hasParentTransaction;
     internal bool ActivatedTargets;
     internal int InCallback;
@@ -180,6 +186,15 @@ internal sealed class TransactionInternal
     // compiles as it did before it kept these throws.
     private List<Exception>? deferredFailures;
     private bool isElevated;
+
+    // True in the last phase: from the end of the drain through the after-last loop. The last
+    // phase reads no value. It only commits and publishes the values that the drain computed.
+    // User code does not run in it, thus this rule applies to the code of SodaFlow. A send, a
+    // sample action, and the force of a first value throw in it. See ThrowIfInLastPhase. A
+    // prioritized action is not guarded here, because it is on the path of each firing. The
+    // late-work check at the end of Close fails a transaction that queues one in this phase.
+    private bool inLastPhase;
+
     private SpillQueue<LastEntry>? lastQueue;
     private bool obtainedLock;
 
@@ -647,7 +662,11 @@ internal sealed class TransactionInternal
         }
     }
 
-    internal void Send(SendEntry entry) => (this.sendQueue ??= TakeSpare(ref spareSendQueue)).Add(entry);
+    internal void Send(SendEntry entry)
+    {
+        this.ThrowIfInLastPhase();
+        (this.sendQueue ??= TakeSpare(ref spareSendQueue)).Add(entry);
+    }
 
     internal void AddTargetToActivate(Node.Target target)
     {
@@ -695,6 +714,8 @@ internal sealed class TransactionInternal
 
     internal void Sample(Action action)
     {
+        this.ThrowIfInLastPhase();
+
         SpillList<SampleEntry> samples = this.sampleQueue ??= TakeSpare(ref spareSampleQueue);
 
         if (samples.Count < LargestQueue)
@@ -713,6 +734,8 @@ internal sealed class TransactionInternal
     /// </summary>
     internal void Sample(ISampleAction sampler)
     {
+        this.ThrowIfInLastPhase();
+
         SpillList<SampleEntry> samples = this.sampleQueue ??= TakeSpare(ref spareSampleQueue);
 
         if (samples.Count < LargestQueue)
@@ -724,6 +747,25 @@ internal sealed class TransactionInternal
             Spill(samples: samples, action: null, sampler: sampler);
         }
     }
+
+    /// <summary>
+    ///     Throws when this transaction is in its last phase. A send, a sample action,
+    ///     and the force of a first value call this.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">
+    ///     The transaction is in its last phase.
+    /// </exception>
+    internal void ThrowIfInLastPhase()
+    {
+        if (this.inLastPhase)
+        {
+            ThrowInLastPhase();
+        }
+    }
+
+    // Not inlined, thus the test in each caller stays small.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void ThrowInLastPhase() => throw new InvalidOperationException(LastPhaseReadsNoValue);
 
     /// <summary>
     ///     Adds an action that runs after all prioritized actions.
@@ -1062,6 +1104,9 @@ internal sealed class TransactionInternal
                 }
             }
 
+            // The last phase starts here. See inLastPhase.
+            this.inLastPhase = true;
+
             // An empty transaction has no last queue, and this test skips the loop and the overflow
             // with one compare. Without it, the JIT tested the field for null two times, and an
             // empty transaction measured about 1 ns slower on .NET 10.
@@ -1122,11 +1167,14 @@ internal sealed class TransactionInternal
                 }
             }
 
+            this.inLastPhase = false;
+
             // A last action runs after the drain, thus work that it queues on this transaction has
             // no drain to run in. A prioritized entry stayed in the static queue and ran in the
             // next transaction. That is a different instant, and it can be on a different
-            // thread. A send or a sample did not run. This fails the transaction, and the catch
-            // below discards the entry.
+            // thread. This fails the transaction, and the catch below discards the entry. A send
+            // and a sample action throw earlier, at the call. See ThrowIfInLastPhase. The test of
+            // their queues stays as a second check.
             if (!PrioritizedQueue.IsEmpty() || this.sendQueue?.Count > 0 || this.sampleQueue?.Count > 0)
             {
                 throw new InvalidOperationException(
@@ -1495,6 +1543,9 @@ internal sealed class TransactionInternal
     /// </remarks>
     private void Discard(Exception transactionException)
     {
+        // A throw in the last phase comes here. The discard is not part of that phase.
+        this.inLastPhase = false;
+
         // Before each release and each discard. Thus, an action that one of those gives to a
         // different thread reads the correct answer.
         this.outcome?.MarkFailed();

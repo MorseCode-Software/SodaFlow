@@ -451,6 +451,9 @@ public class Behavior<T> : ISampleSource<T>, ILastAction, IStreamAction<T>, ISam
 
         // Each caller runs in a transaction: the sample phase, or a read through SampleImpl.
         TransactionInternal transaction = TransactionInternal.CurrentTransaction();
+
+        // The force reads a value, and the last phase reads no value.
+        transaction.ThrowIfInLastPhase();
         this.forcedVersion = transaction.Id;
 
         // A transaction must not change the internal parts of SodaFlow.

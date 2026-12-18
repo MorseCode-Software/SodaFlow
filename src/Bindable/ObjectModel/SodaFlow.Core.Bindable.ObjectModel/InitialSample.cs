@@ -11,14 +11,15 @@ internal static partial class BindableCoreExtensionMethods
     ///     <para>
     ///         A bindable cannot sample its cell in its constructor. The caller can
     ///         build the bindable in a loop, and there the cell has no value until the
-    ///         loop closes. This type gets the value in the last phase of the
-    ///         building transaction. That phase occurs after the loop closes.
+    ///         loop closes. This type reads the value in the sample phase of the
+    ///         building transaction. That phase occurs after the loop closes. The last
+    ///         phase only publishes that value, because the last phase reads no value.
     ///     </para>
     ///     <para>
-    ///         A <see cref="Read" /> before that phase samples the cell. That occurs
+    ///         A <see cref="Read" /> before the last phase samples the cell. That occurs
     ///         only when code reads the bindable before the building transaction
     ///         closes. On a different thread, that sample waits for the transaction
-    ///         lock. Then the read gives the value from the last phase. On the
+    ///         lock. Then the read gives the published value. On the
     ///         building thread, it gets the value of the cell at that time. In the
     ///         loop block, it throws, as a sample of the looped cell throws there.
     ///         This type keeps no exception, thus a read after the loop closes gets
@@ -27,7 +28,7 @@ internal static partial class BindableCoreExtensionMethods
     ///     </para>
     /// </remarks>
     // ReSharper disable once InheritdocConsiderUsage
-    private sealed class InitialSample<T>(in Cell<T> cell)
+    private sealed class InitialSample<T>(in Cell<T> cell) : ISampleAction, ILastAction
     {
         private readonly Cell<T> cell = cell;
 
@@ -37,7 +38,7 @@ internal static partial class BindableCoreExtensionMethods
         /// </summary>
         private volatile bool sampled;
 
-        // ReSharper disable once NullableWarningSuppressionIsUsed - Never read while sampled is false, and Set writes it before it sets sampled.
+        // ReSharper disable once NullableWarningSuppressionIsUsed - Never read while sampled is false, and the sample phase writes it before the last phase sets sampled.
         private T value = default!;
 
         /// <summary>
@@ -45,7 +46,7 @@ internal static partial class BindableCoreExtensionMethods
         ///     <paramref name="transaction" /> closes.
         /// </summary>
         /// <remarks>
-        ///     The last action reads the value that the cell takes in this transaction,
+        ///     The sample action reads the value that the cell takes in this transaction,
         ///     and not the previous value. Thus, an update in the building transaction
         ///     needs no correction, and causes no notification. A lazy sample gives the
         ///     committed value, thus this type does not use one.
@@ -53,20 +54,21 @@ internal static partial class BindableCoreExtensionMethods
         internal static InitialSample<T> Take(TransactionInternal transaction, Cell<T> cell)
         {
             InitialSample<T> sample = new(cell);
+            transaction.Sample(sample);
 
-            // A transaction that fails does not run its last actions. Thus, the first value never
-            // comes from a transaction that failed, and Read samples the cell instead.
-            transaction.Last(() => sample.Set(cell.PendingOrCurrent()));
+            // A transaction that fails does not commit its last actions. Thus, the first value
+            // never comes from a transaction that failed, and Read samples the cell instead.
+            transaction.Last(sample);
 
             return sample;
         }
 
         /// <summary>
-        ///     Gives the value from the last phase, or samples the cell before that
-        ///     phase.
+        ///     Gives the value that the last phase published, or samples the cell before
+        ///     that phase.
         /// </summary>
         /// <remarks>
-        ///     A sample from <see cref="Read" /> does not call <see cref="Set" />. On the
+        ///     A sample from <see cref="Read" /> does not set <see cref="sampled" />. On the
         ///     building thread, it gets a value from before the close, and
         ///     <see cref="sampled" /> means the value at the close. Each bindable also
         ///     uses a successful read one time only.
@@ -81,17 +83,24 @@ internal static partial class BindableCoreExtensionMethods
             T current = this.cell.SampleImpl();
 
             // A read on a different thread waits in SampleImpl for the close, and the last
-            // phase runs before the close. Thus, the value from that phase can be there now. Use
+            // phase runs before the close. Thus, the published value can be there now. Use
             // it and not the sample. A different transaction can run after the close and before
             // this read gets the lock. Then the sample is newer than the deliveries in the
             // queue, and those deliveries move the value back to an earlier value.
             return this.sampled ? this.value : current;
         }
 
-        private void Set(T sampledValue)
+        // Reads the value that the cell takes in the transaction. The drain runs this, thus the
+        // last phase reads no value.
+        void ISampleAction.Sample(TransactionInternal transaction) =>
+            this.value = this.cell.PendingOrCurrent();
+
+        // Publishes the value that the sample phase read.
+        void ILastAction.Commit(TransactionInternal transaction) => this.sampled = true;
+
+        // Does nothing. The flag stays false, thus no reader gets the value of the failed transaction.
+        void ILastAction.Discard(TransactionInternal transaction)
         {
-            this.value = sampledValue;
-            this.sampled = true;
         }
     }
 }
