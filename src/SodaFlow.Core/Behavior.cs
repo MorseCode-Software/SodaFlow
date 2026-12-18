@@ -1,10 +1,16 @@
 ﻿using System;
+using System.Runtime.CompilerServices;
 using JetBrains.Annotations;
 
 namespace SodaFlow;
 
 internal static class BehaviorInternal
 {
+    // The message of the throw of Behavior.PendingOrCurrent for an unlinked derived behavior.
+    internal const string NoPendingPathForAnUnlinkedDerivation =
+        "An unlinked derived behavior has no value at the end of this transaction. That path does not exist. Only "
+        + "the drain reads that value, and it reads only a linked behavior.";
+
     internal static Behavior<T> ConstantImpl<T>(T value) => new(value);
 
     internal static Behavior<T> ConstantLazyImpl<T>(LazySample<T> value) =>
@@ -234,24 +240,32 @@ public class Behavior<T> : ISampleSource<T>, ILastAction, IStreamAction<T>, ISam
             ? MaybeInternal<T>.None
             : MaybeInternal.Some(this.valueProperty);
 
-    internal T PendingOrCurrent() =>
-        this.derivation is { IsUnlinked: true } ? PendingReads.PendingOrCurrent(this)
-        : this.valueUpdate.TryGetValue(out T v) ? v
-        : this.SampleNoTransaction();
-
     /// <summary>
-    ///     The value of an unlinked derived behavior at the end of this transaction,
-    ///     from its inputs. <see cref="PendingReads" /> calls this.
+    ///     The value of a linked behavior at the end of this transaction: the update
+    ///     in this transaction, or the committed value.
     /// </summary>
-    // ReSharper disable once NullableWarningSuppressionIsUsed - Only an unlinked derived behavior comes here.
-    internal T PullPending() => this.PullDerived(derivation: this.derivation!, pending: true);
+    /// <remarks>
+    ///     The drain reads this, because the last phase reads no value. An unlinked
+    ///     derived behavior gets no update, and SodaFlow does not read it here. Thus,
+    ///     that path does not exist, and a read of it throws.
+    /// </remarks>
+    /// <exception cref="InvalidOperationException">
+    ///     The behavior is an unlinked derived behavior.
+    /// </exception>
+    internal T PendingOrCurrent()
+    {
+        if (this.derivation is { IsUnlinked: true })
+        {
+            ThrowNoPendingPathForAnUnlinkedDerivation();
+        }
 
-    /// <summary>
-    ///     True when an input of an unlinked derived behavior has an update in this
-    ///     transaction. <see cref="PendingReads" /> calls this.
-    /// </summary>
-    // ReSharper disable once NullableWarningSuppressionIsUsed - Only an unlinked derived behavior comes here.
-    internal bool SourcesHavePending => this.derivation!.SourcesHavePending;
+        return this.valueUpdate.TryGetValue(out T v) ? v : this.SampleNoTransaction();
+    }
+
+    // Not inlined, thus PendingOrCurrent stays small.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void ThrowNoPendingPathForAnUnlinkedDerivation() =>
+        throw new InvalidOperationException(BehaviorInternal.NoPendingPathForAnUnlinkedDerivation);
 
     /// <summary>
     ///     A number that changes when the committed value changes. For a derived
@@ -288,43 +302,24 @@ public class Behavior<T> : ISampleSource<T>, ILastAction, IStreamAction<T>, ISam
 
     void IDerivedInput.KeepValue() => _ = this.SampleNoTransaction();
 
-    int IDerivedInput.PendingInputCount(bool values) => this.derivation?.PendingInputCount(values) ?? 0;
-
-    // ReSharper disable once NullableWarningSuppressionIsUsed - Only a derived behavior has an input.
-    IDerivedInput IDerivedInput.PendingInputAt(int index) => this.derivation!.PendingInputAt(index);
-
-    // A behavior that is not derived reads no input for these reads. A linked one reads its inputs
-    // only for its first value.
-    bool IDerivedInput.PendingIsAnswered(bool values) =>
+    // A behavior that is not derived reads no input. A linked one reads its inputs only for its first
+    // value. A first value reads the committed value of an unlinked input, and the derivation keeps
+    // that value.
+    bool IDerivedInput.FirstValueIsAnswered =>
         this.derivation is null
-        || (this.derivation.IsUnlinked
-            ? PendingReads.IsAnswered(behavior: this, values: values)
-            : !values || !this.FirstValueIsPending);
+        || (this.derivation.IsUnlinked ? this.derivation.HasKeptValue : !this.FirstValueIsPending);
 
-    void IDerivedInput.AnswerPending(bool values)
+    void IDerivedInput.AnswerFirstValue()
     {
-        if (this.derivation is not { IsUnlinked: true })
+        if (this.derivation is { IsUnlinked: true })
         {
-            if (values)
-            {
-                this.EnsureValueIsCreated();
-            }
-
-            return;
+            _ = this.SampleNoTransaction();
         }
-
-        // The pull of the value reads the pending update of each input first.
-        _ = this.HasPendingUpdate;
-
-        if (values)
+        else
         {
-            _ = this.PendingOrCurrent();
+            this.EnsureValueIsCreated();
         }
     }
-
-    /// <summary>True when this behavior has an update in this transaction.</summary>
-    internal bool HasPendingUpdate =>
-        this.derivation is { IsUnlinked: true } ? PendingReads.HasPendingUpdate(this) : this.valueUpdate.HasValue();
 
     /// <summary>
     ///     The derivation links again. The stored value is stale, thus it comes
@@ -333,20 +328,20 @@ public class Behavior<T> : ISampleSource<T>, ILastAction, IStreamAction<T>, ISam
     internal void EnterLinked()
     {
         // ReSharper disable once NullableWarningSuppressionIsUsed - Only a derivation links again, and it binds this behavior.
-        this.ValueProperty = this.PullDerived(derivation: this.derivation!, pending: false);
+        this.ValueProperty = this.PullDerived(this.derivation!);
         this.valueUpdate = MaybeInternal<T>.None;
         this.derivedInitialValuePending = false;
     }
 
     // The function of a derivation runs in a callback, as it does when it forces the initial value.
-    private T PullDerived(IDerivation<T> derivation, bool pending)
+    private T PullDerived(IDerivation<T> derivation)
     {
         TransactionInternal transaction = TransactionInternal.CurrentTransaction();
         transaction.InCallback++;
 
         try
         {
-            return derivation.Pull(pending);
+            return derivation.Pull();
         }
         finally
         {
@@ -400,7 +395,7 @@ public class Behavior<T> : ISampleSource<T>, ILastAction, IStreamAction<T>, ISam
                 DerivedReads.KeepTheValuesOfTheInputs(this);
             }
 
-            return this.PullDerived(derivation: this.derivation, pending: false);
+            return this.PullDerived(this.derivation);
         }
 
         this.EnsureValueIsCreated();

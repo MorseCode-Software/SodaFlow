@@ -3,27 +3,28 @@ using System.Collections.Generic;
 namespace SodaFlow;
 
 /// <summary>
-///     The reads of a chain of derived behaviors that are not committed reads.
-///     These are the pending update of an unlinked behavior, its value at the end
-///     of this transaction, and the first value of a derived behavior.
+///     The reads of the first value of a chain of derived behaviors. A derived
+///     behavior that nothing forced has its first value pending.
 /// </summary>
 /// <remarks>
 ///     <para>
-///         Each of these reads reads the same read of each input, and a derived
-///         input reads its own inputs. Each such read is a call. Thus, a read at the
-///         end of a long chain uses some stack frames for each behavior, and
-///         overflows the stack.
+///         A first value reads the committed value of each input, and a derived
+///         input with its first value pending forces it first. Each such force is
+///         a call. Thus, a force at the end of a long chain uses some stack frames
+///         for each behavior, and overflows the stack.
 ///     </para>
 ///     <para>
-///         A read that is not deep is a call, as before, and allocates nothing.
-///         After the depth limit, a read reads the inputs first, each after its own
-///         inputs, with a stack of its own. It keeps each answer, thus each of those
-///         reads finds the answers of its inputs.
+///         A force that is not deep is a call, as before, and allocates nothing.
+///         After the depth limit, a force reads the inputs first, each after its
+///         own inputs, with a stack of its own. A linked input keeps its first
+///         value, and an unlinked input keeps its committed value. Thus, each of
+///         those reads finds the values of its inputs.
 ///     </para>
 ///     <para>
-///         The answers are correct until the outermost read ends. Each read runs
-///         in a callback, thus no send can change a pending update in that time.
-///         At the end of the outermost read, the answers go.
+///         An unlinked derived behavior has no value at the end of this
+///         transaction. Before, this type also read that value and kept each
+///         answer. Only the last phase read it, and the last phase reads no value.
+///         See <see cref="Behavior{T}.PendingOrCurrent" />.
 ///     </para>
 ///     <para>
 ///         This is static state of the full process, as
@@ -35,92 +36,17 @@ namespace SodaFlow;
 /// </remarks>
 internal static class PendingReads
 {
-    // The depth of the reads in the calls. After this depth, a walk reads the inputs.
+    // The depth of the forces in the calls. After this depth, a walk reads the inputs.
     private const int MaxDepth = 64;
 
     private static int depth;
 
-    // The answers of the reads after the depth limit, until the outermost read ends.
-    private static Dictionary<IDerivedInput, Answer>? answers;
-
-    /// <summary>
-    ///     True when an input of the unlinked derived behavior has an update in
-    ///     this transaction.
-    /// </summary>
-    internal static bool HasPendingUpdate<T>(Behavior<T> behavior)
-    {
-        if (answers != null
-            && answers.TryGetValue(key: behavior, value: out Answer? known)
-            && known.HasPending.TryGetValue(out bool knownHasPending))
-        {
-            return knownHasPending;
-        }
-
-        if (depth >= MaxDepth && HasAnInputToRead(behavior: behavior, values: false))
-        {
-            ReadTheInputs(start: behavior, values: false);
-        }
-
-        depth++;
-
-        try
-        {
-            bool hasPending = behavior.SourcesHavePending;
-
-            if (answers != null)
-            {
-                AnswerOf(behavior).SetHasPending(hasPending);
-            }
-
-            return hasPending;
-        }
-        finally
-        {
-            Leave();
-        }
-    }
-
-    /// <summary>The value of the unlinked derived behavior at the end of this transaction.</summary>
-    internal static T PendingOrCurrent<T>(Behavior<T> behavior)
-    {
-        if (answers != null
-            && answers.TryGetValue(key: behavior, value: out Answer? known)
-            && known.Value.TryGetValue(out object? knownValue))
-        {
-            // ReSharper disable once NullableWarningSuppressionIsUsed - The known value is a T, thus it is null only when T can be null.
-            return (T)knownValue!;
-        }
-
-        if (depth >= MaxDepth && HasAnInputToRead(behavior: behavior, values: true))
-        {
-            ReadTheInputs(start: behavior, values: true);
-        }
-
-        depth++;
-
-        try
-        {
-            T value = behavior.PullPending();
-
-            if (answers != null)
-            {
-                AnswerOf(behavior).SetValue(value);
-            }
-
-            return value;
-        }
-        finally
-        {
-            Leave();
-        }
-    }
-
     /// <summary>Gives the derived behavior its first value.</summary>
     internal static void ForceFirstValue<T>(Behavior<T> behavior)
     {
-        if (depth >= MaxDepth && HasAnInputToRead(behavior: behavior, values: true))
+        if (depth >= MaxDepth && HasAnInputToRead(behavior))
         {
-            ReadTheInputs(start: behavior, values: true);
+            ReadTheInputs(behavior);
         }
 
         depth++;
@@ -131,50 +57,17 @@ internal static class PendingReads
         }
         finally
         {
-            Leave();
+            depth--;
         }
     }
 
-    /// <summary>
-    ///     True when a read of the unlinked derived behavior finds its answer. See
-    ///     <see cref="IDerivedInput.PendingIsAnswered" />.
-    /// </summary>
-    internal static bool IsAnswered(IDerivedInput behavior, bool values) =>
-        answers != null
-        && answers.TryGetValue(key: behavior, value: out Answer? known)
-        && (values ? known.Value.HasValue() : known.HasPending.HasValue());
-
-    private static void Leave()
-    {
-        depth--;
-
-        if (depth == 0)
-        {
-            answers = null;
-        }
-    }
-
-    private static Answer AnswerOf(IDerivedInput behavior)
-    {
-        // ReSharper disable once NullableWarningSuppressionIsUsed - Each caller tests the answers first.
-        Dictionary<IDerivedInput, Answer> known = answers!;
-
-        if (!known.TryGetValue(key: behavior, value: out Answer? answer))
-        {
-            answer = new Answer();
-            known.Add(key: behavior, value: answer);
-        }
-
-        return answer;
-    }
-
-    // True when an input of the behavior does not have its answer. Each read in a walk finds each of
+    // True when an input of the behavior does not have its value. Each read in a walk finds each of
     // its inputs answered, thus it starts no walk of its own.
-    private static bool HasAnInputToRead(IDerivedInput behavior, bool values)
+    private static bool HasAnInputToRead(IDerivedInput behavior)
     {
-        for (int index = 0; index < behavior.PendingInputCount(values); index++)
+        for (int index = 0; index < behavior.InputCount; index++)
         {
-            if (!behavior.PendingInputAt(index).PendingIsAnswered(values))
+            if (!behavior.InputAt(index).FirstValueIsAnswered)
             {
                 return true;
             }
@@ -183,14 +76,12 @@ internal static class PendingReads
         return false;
     }
 
-    // Reads each input of the start that does not have its answer, and each such input of those, each
+    // Reads each input of the start that does not have its value, and each such input of those, each
     // after its own inputs. The walk is a depth-first walk with a stack of its own. It reads a behavior
     // when it leaves it. Thus, a behavior can read an input from an earlier input, as a switch reads
     // its selection from its outer behavior. A behavior that two paths get to is read one time.
-    private static void ReadTheInputs(IDerivedInput start, bool values)
+    private static void ReadTheInputs(IDerivedInput start)
     {
-        answers ??= [];
-
         HashSet<IDerivedInput> seen = [start];
         Stack<(IDerivedInput Behavior, int Next)> walk = new();
         walk.Push((start, 0));
@@ -199,11 +90,11 @@ internal static class PendingReads
         {
             (IDerivedInput behavior, int next) = walk.Pop();
 
-            if (next == behavior.PendingInputCount(values))
+            if (next == behavior.InputCount)
             {
                 if (behavior != start)
                 {
-                    behavior.AnswerPending(values);
+                    behavior.AnswerFirstValue();
                 }
 
                 continue;
@@ -211,25 +102,12 @@ internal static class PendingReads
 
             walk.Push((behavior, next + 1));
 
-            IDerivedInput input = behavior.PendingInputAt(next);
+            IDerivedInput input = behavior.InputAt(next);
 
-            if (!input.PendingIsAnswered(values) && seen.Add(input))
+            if (!input.FirstValueIsAnswered && seen.Add(input))
             {
                 walk.Push((input, 0));
             }
         }
-    }
-
-    // The answers of one unlinked derived behavior. The value is an object, because the behaviors of
-    // a chain have different types. Only a deep read keeps an answer.
-    private sealed class Answer
-    {
-        internal MaybeInternal<bool> HasPending { get; private set; } = MaybeInternal<bool>.None;
-
-        internal MaybeInternal<object?> Value { get; private set; } = MaybeInternal<object?>.None;
-
-        internal void SetHasPending(bool hasPending) => this.HasPending = MaybeInternal.Some(hasPending);
-
-        internal void SetValue(object? value) => this.Value = MaybeInternal.Some(value);
     }
 }

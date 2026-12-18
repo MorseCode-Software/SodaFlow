@@ -69,25 +69,6 @@ internal static partial class BehaviorExtensionMethodsInternal
         public IDerivedInput InputAt(int index) =>
             index == 0 ? this.Source : this.select(this.Source.SampleNoTransaction());
 
-        /// <inheritdoc />
-        // The pending update reads the outer behavior and the committed selection. The pending value
-        // reads also the selection from the outer behavior at the end of this transaction, which reads
-        // the outer behavior first.
-        public int PendingInputCount(bool values) => values ? 3 : 2;
-
-        /// <inheritdoc />
-        public IDerivedInput PendingInputAt(int index) =>
-            index switch
-            {
-                0 => this.Source,
-                1 => this.select(this.Source.SampleNoTransaction()),
-                _ => this.select(this.Source.PendingOrCurrent())
-            };
-
-        /// <inheritdoc />
-        public bool SourcesHavePending =>
-            this.Source.HasPendingUpdate || this.select(this.Source.SampleNoTransaction()).HasPendingUpdate;
-
         // SwitchB holds the switch in a behavior, and SwitchC holds it in a cell.
         internal static BehaviorSwitch<T, T2> Create(
             TransactionInternal transaction,
@@ -125,13 +106,8 @@ internal static partial class BehaviorExtensionMethodsInternal
             this.core.CreateUpdates(transaction: transaction, retained: this);
 
         /// <inheritdoc />
-        public T Pull(bool pending)
+        public T Pull()
         {
-            if (pending && this.SourcesHavePending)
-            {
-                return this.select(this.Source.PendingOrCurrent()).PendingOrCurrent();
-            }
-
             long version = this.SourceVersion;
 
             if (this.core.Cached(version).TryGetValue(out T cached))
