@@ -8,8 +8,10 @@ using TUnit.Assertions;
 using TUnit.Assertions.Enums;
 using TUnit.Assertions.Extensions;
 using TUnit.Core;
+using Entry = SodaFlow.Async.AsyncMapExecutionManager<int, int, int>.Entry;
 using QueuedItem = SodaFlow.Async.AsyncQueuedItem<int>;
 using TrackedItem = SodaFlow.Async.AsyncTrackedItem<int>;
+using TrackedQueue = SodaFlow.Async.AsyncMapExecutionManager<int, int, int>.TrackedQueue;
 
 namespace SodaFlow.Async.Tests;
 
@@ -379,6 +381,282 @@ public sealed class AsyncTrackedQueueTests
         await Assert.That(counts).IsEqualTo(0);
     }
 
+    // A removal in one pass gives the same queue as a removal of each entry. The two have the same
+    // entries in the same sequence, the same counts, and the same index, and each agrees with a model.
+    // The lengths are on each side of the array limit and of the tree limit. The removals include
+    // none, all, one, the first, the last, each other entry, and each Running entry. They also include
+    // counts on each side of the fraction that selects the one-pass path, and counts that make the
+    // queue an array again. Some lists are out of sequence, hold an entry two times, or hold entries
+    // that the queue does not hold. Subsequent edits of the two queues also agree. A group count of
+    // zero is Queue, which makes no index.
+    [Test]
+    [Arguments(0, false)]
+    [Arguments(1, false)]
+    [Arguments(3, false)]
+    [Arguments(20, false)]
+    [Arguments(20, true)]
+    public async Task ARemovalInOnePassGivesTheQueueOfARemovalOfEachEntry(int groupCount, bool sharedHashCodes)
+    {
+        Random random = new(Seed: groupCount + (sharedHashCodes ? 100 : 0));
+        using AsyncItemCancellationSource cancellation = new();
+        long sequence = 0;
+        int differences = 0;
+        int comparisons = 0;
+
+        IStateManager<int> manager =
+            (groupCount == 0
+                ? AsyncConcurrencyStrategyFactory.Queue<int>()
+                : AsyncConcurrencyStrategyFactory.QueuePerGroup<object, int, int>(
+                    getGroup: v => v % groupCount,
+                    groupComparer: sharedHashCodes ? new SharedHashCodes() : EqualityComparer<int>.Default))
+            .CreateStateManager();
+
+        foreach (int length in new[] { 64, 65, 80, 127, 128, 129, 130, 200, 1000, 3000 })
+        {
+            TrackedQueue queue = TrackedQueue.Empty(manager.CreateIndex());
+
+            for (int i = Math.Max(val1: length, val2: 129); i > 0; i--)
+            {
+                queue = queue.Add(NewEntry(queue));
+            }
+
+            queue = queue.Promote([.. queue.ToEntryArray().Where(_ => random.Next(5) == 0)]);
+            queue = queue.RemoveEachFromTree([.. queue.ToEntryArray().Take(queue.Count - length)]);
+
+            Entry[] entries = queue.ToEntryArray();
+            int fraction = length / 4;
+
+            List<Entry[]> removals =
+            [
+                [],
+                entries,
+                [entries[random.Next(length)]],
+                [entries[0]],
+                [entries[length - 1]],
+                [.. entries.Where(static (_, i) => i % 2 == 0)],
+                [.. entries.Where(static e => e.Status == AsyncItemStatus.Running)],
+                Pick(fraction - 1),
+                Pick(fraction),
+                Pick(fraction + 1),
+                Pick(length - 65),
+                Pick(length - 64),
+                Pick(length - 63),
+                [.. entries.Where(_ => random.Next(2) == 0)],
+                [.. entries.Where(static (_, i) => i % 2 == 1).Reverse()],
+                [.. entries.Where(static (_, i) => i % 3 == 0).SelectMany(static e => new[] { e, e })],
+                [.. entries.Where(static (_, i) => i % 2 == 0), .. Strangers()]
+            ];
+
+            foreach (Entry[] removed in removals)
+            {
+                Entry[] expected = [.. entries.Where(e => !removed.Any(r => r.Sequence == e.Sequence && r.Id == e.Id))];
+                TrackedQueue each = queue.RemoveEachFromTree(removed);
+                TrackedQueue onePass = queue.RemoveInOnePass(removed);
+
+                Compare(each: each, onePass: onePass, expected: expected);
+
+                // Subsequent edits: three admissions, a promotion, and an end.
+                for (int i = 0; i < 3; i++)
+                {
+                    Entry added = NewEntry(each);
+                    each = each.Add(added);
+                    onePass = onePass.Add(added);
+                }
+
+                Entry[] current = each.ToEntryArray();
+                Entry[] promoted = [.. current.Where(static e => e.Status == AsyncItemStatus.Queued).Take(1)];
+                each = each.Promote(promoted);
+                onePass = onePass.Promote(promoted);
+
+                Entry[] ended = [each.ToEntryArray()[random.Next(each.Count)]];
+                each = each.Remove(ended);
+                onePass = onePass.Remove(ended);
+
+                Compare(each: each, onePass: onePass, expected: each.ToEntryArray());
+            }
+
+            // A removal gives a new queue and leaves this one as it was.
+            if (!queue.ToEntryArray().SequenceEqual(entries))
+            {
+                differences++;
+            }
+
+            continue;
+
+            Entry[] Pick(int count) =>
+                count <= 0 ? [] : [.. entries.OrderBy(_ => random.Next()).Take(count).OrderBy(static e => e.Sequence)];
+
+            // Two entries that the queue does not hold. The first has the key of an entry of the queue,
+            // with a different id.
+            Entry[] Strangers()
+            {
+                Entry other = NewEntry(queue);
+
+                Entry sameKey = new(
+                    value: other.Value,
+                    tracked: new TrackedItem(
+                        item: new QueuedItem(
+                            id: Guid.NewGuid(),
+                            sequence: entries[1].Sequence,
+                            indexKey: other.Tracked.Item.IndexKey,
+                            value: other.Value,
+                            cancellation: cancellation,
+                            reportCancelFailure: static e => throw e,
+                            endIfQueued: static _ => { }),
+                        status: AsyncItemStatus.Queued),
+                    completion: null);
+
+                return [sameKey, other];
+            }
+        }
+
+        await Assert.That(differences).IsEqualTo(0);
+        await Assert.That(comparisons).IsEqualTo(340);
+
+        return;
+
+        void Compare(TrackedQueue each, TrackedQueue onePass, IReadOnlyCollection<Entry> expected)
+        {
+            comparisons++;
+
+            // The form of a queue, and thus whether it has an index, depends on its history as well
+            // as on its length. Thus, the model gives the index only where the queue has one.
+            string? modelIndex =
+                each.Index is null ? null : ModelIndex(index: manager.CreateIndex(), entries: expected);
+
+            // A promotion makes a new entry in each queue, thus the test compares the items and
+            // their status, and not the entries.
+            (QueuedItem, AsyncItemStatus)[] expectedItems =
+                [.. expected.Select(static e => (e.Tracked.Item, e.Status))];
+
+            bool agrees =
+                each.Select(static t => (t.Item, t.Status)).SequenceEqual(expectedItems)
+                && onePass.Select(static t => (t.Item, t.Status)).SequenceEqual(expectedItems)
+                && onePass.ToEntryArray().Select(static e => (e.Tracked.Item, e.Status)).SequenceEqual(expectedItems)
+                && Enumerable.Range(start: 0, count: onePass.Count)
+                    .All(i => (onePass[i].Item, onePass[i].Status) == expectedItems[i])
+                && each.Count == expected.Count
+                && onePass.Count == expected.Count
+                && each.HasRunning == expected.Any(static e => e.Status == AsyncItemStatus.Running)
+                && onePass.HasRunning == each.HasRunning
+                && each.FirstQueued?.Item
+                == expected.FirstOrDefault(static e => e.Status == AsyncItemStatus.Queued)?.Tracked.Item
+                && onePass.FirstQueued?.Item == each.FirstQueued?.Item
+                && each.Index?.ToString() == modelIndex
+                && onePass.Index?.ToString() == modelIndex;
+
+            if (!agrees)
+            {
+                differences++;
+            }
+        }
+
+        Entry NewEntry(TrackedQueue into)
+        {
+            int value = random.Next(1000);
+
+            return new Entry(
+                value: value,
+                tracked: new TrackedItem(
+                    item: new QueuedItem(
+                        id: Guid.NewGuid(),
+                        sequence: ++sequence,
+                        indexKey: into.KeyOf(value),
+                        value: value,
+                        cancellation: cancellation,
+                        reportCancelFailure: static e => throw e,
+                        endIfQueued: static _ => { }),
+                    status: AsyncItemStatus.Queued),
+                completion: null);
+        }
+    }
+
+#if NET
+    // The reference assemblies of net472 do not have the read of the bytes that a thread allocated.
+    // Thus, this test is for the newer targets only. The queue is the same code on each target.
+    //
+    // A removal of many entries from a long queue walks the queue one time. Before, it removed each
+    // entry from the tree and from the index, and each removal copied one path of each. The removal
+    // of each entry of a queue of 10,000 then allocated megabytes.
+    [Test]
+    [Arguments(0)]
+    [Arguments(8)]
+    public async Task ARemovalOfManyEntriesFromALongQueueAllocatesLinearly(int groupCount)
+    {
+        using AsyncItemCancellationSource cancellation = new();
+
+        IStateManager<int> manager =
+            (groupCount == 0
+                ? AsyncConcurrencyStrategyFactory.Queue<int>()
+                : AsyncConcurrencyStrategyFactory.QueuePerGroup<object, int, int>(getGroup: v => v % groupCount))
+            .CreateStateManager();
+
+        TrackedQueue queue = TrackedQueue.Empty(manager.CreateIndex());
+
+        for (int i = 1; i <= 10_000; i++)
+        {
+            queue = queue.Add(
+                new Entry(
+                    value: i,
+                    tracked: new TrackedItem(
+                        item: new QueuedItem(
+                            id: Guid.NewGuid(),
+                            sequence: i,
+                            indexKey: queue.KeyOf(i),
+                            value: i,
+                            cancellation: cancellation,
+                            reportCancelFailure: static e => throw e,
+                            endIfQueued: static _ => { }),
+                        status: AsyncItemStatus.Queued),
+                    completion: null));
+        }
+
+        Entry[] all = queue.ToEntryArray();
+        Entry[] half = [.. all.Where(static (_, i) => i % 2 == 0)];
+
+        // A first removal of each kind, so that the code is ready before the measurement.
+        _ = queue.Remove(all);
+        _ = queue.Remove(half);
+
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        TrackedQueue empty = queue.Remove(all);
+        long allBytes = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        before = GC.GetAllocatedBytesForCurrentThread();
+        TrackedQueue halfLeft = queue.Remove(half);
+        long halfBytes = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        await Assert.That(empty.Count).IsEqualTo(0);
+        await Assert.That(halfLeft.Count).IsEqualTo(5_000);
+        await Assert.That(allBytes).IsLessThan(4_096).Because("no entry stays, thus the removal builds nothing");
+
+        await Assert.That(halfBytes)
+            .IsLessThan(5_000L * 200)
+            .Because("the removal builds one node for each entry that stays, and the index of those entries");
+    }
+#endif
+
+    // Gives the text of the index of `entries`, built with one call for each edit.
+    private static string? ModelIndex(AsyncTrackedIndex<int>? index, IEnumerable<Entry> entries)
+    {
+        if (index is null)
+        {
+            return null;
+        }
+
+        foreach (Entry entry in entries)
+        {
+            index = index.Add(entry.Tracked.Item);
+
+            if (entry.Status == AsyncItemStatus.Running)
+            {
+                index = index.Promote(entry.Tracked.Item);
+            }
+        }
+
+        return index.ToString();
+    }
+
     private static IReadOnlyList<AsyncToStart<int>> Completed(
         IStateManager<int> manager,
         QueuedItem item,
@@ -476,6 +754,14 @@ public sealed class AsyncTrackedQueueTests
             IReadOnlyList<QueuedItem> canceled,
             IReadOnlyList<TrackedItem> tracked) =>
             new(state: state, start: AsyncToStart<int>.None);
+    }
+
+    // Gives one hash code to each third group, thus several groups share a bucket of the index.
+    private sealed class SharedHashCodes : IEqualityComparer<int>
+    {
+        public bool Equals(int x, int y) => x == y;
+
+        public int GetHashCode(int obj) => obj % 3;
     }
 
     private sealed class TestPipeline : IDisposable
