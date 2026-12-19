@@ -90,6 +90,52 @@ public sealed class MapAsyncImplTests
         listener.Dispose();
     }
 
+    // An after-last action throws in the transaction that admits an item, and it comes before the
+    // start of the item in the queue. That transaction committed, thus the operation of the item
+    // starts, and the caller gets the exception. A ListenOn post cannot come before the start,
+    // because a listener runs after the admission. Thus, this test queues the action directly.
+    [Test]
+    public async Task AnItemStartsWhenAnAfterLastActionBeforeItsStartThrows()
+    {
+        StreamSink<string> sourceStreamSink = Stream.CreateSink<string>();
+        StreamSink<string> resultsStreamSink = Stream.CreateSink<string>();
+        StreamSink<Exception> errorsStreamSink = Stream.CreateSink<Exception>();
+        TaskCompletionSource<string> started = new();
+
+        AsyncMapStatus<string> status =
+            sourceStreamSink.MapAsyncImpl(
+                results: resultsStreamSink,
+                errors: errorsStreamSink,
+                handleException: TestUtil.Unexpected,
+                createDeliveryException: TestDeliveryException.Create,
+                createEndNotRecordedException: TestEndNotRecordedException.Create,
+                operation: (v, factory, _) =>
+                {
+                    started.TrySetResult(v);
+
+                    return Task.FromResult(factory.FromValue(v));
+                },
+                strategy: AsyncConcurrencyStrategyFactory.Parallel("unused"),
+                inputConverter: static v => v);
+
+        await Assert.That(() =>
+                Transaction.RunVoid(() =>
+                {
+                    TransactionInternal.CurrentTransaction().AfterLast(
+                        commit: static () => throw new InvalidOperationException("after last"),
+                        discard: static () => { });
+
+                    sourceStreamSink.Send("hello");
+                }))
+            .ThrowsExactly<InvalidOperationException>()
+            .WithMessage("after last");
+
+        TestUtil.WaitUntil(() => started.Task.IsCompleted && !status.IsRunning.Sample());
+        status.Dispose();
+
+        await Assert.That(await started.Task).IsEqualTo("hello");
+    }
+
     [Test]
     public async Task FailedOperationPublishesToErrors()
     {
@@ -973,6 +1019,37 @@ public sealed class MapAsyncImplTests
         await Assert.That(sourceStreamSink.Node.GetListenersCopy().Count)
             .IsEqualTo(0)
             .Because("A disposed pipeline must not stay linked to its source.");
+    }
+
+    // Only a disposal with cancelOnDispose true sends the trigger. Thus, a pipeline with false
+    // keeps no listener on it.
+    [Test]
+    [Arguments(true)]
+    [Arguments(false)]
+    public async Task Attach_ConnectsTheDisposeCancelTriggerOnlyWhereADisposalCancels(bool cancelOnDispose)
+    {
+        AsyncMapExecutionManager<string, string, string> manager =
+            new(
+                strategy: AsyncConcurrencyStrategyFactory.Parallel("unused"),
+                inputConverter: static v => v,
+                results: Stream.CreateSink<string>(),
+                errors: Stream.CreateSink<Exception>(),
+                handleException: TestUtil.Unexpected,
+                createDeliveryException: TestDeliveryException.Create,
+                createEndNotRecordedException: TestEndNotRecordedException.Create,
+                operation: static (v, factory, _) => Task.FromResult(factory.FromValue(v)),
+                cancelAll: null,
+                cancelMatching: null,
+                cancelOnDispose: cancelOnDispose,
+                cancelMatchingComparer: EqualityComparer<string>.Default);
+
+        AsyncMapStatus<string> status = manager.Attach(Stream.CreateSink<string>());
+
+        await Assert.That(manager.DisposeCancelTrigger.Node.GetListenersCopy().Count)
+            .IsEqualTo(cancelOnDispose ? 1 : 0)
+            .Because("Only a disposal that cancels sends the trigger, thus only that pipeline listens to it.");
+
+        status.Dispose();
     }
 
     // A transaction that fails discards the switch, but the pipeline stays disposed. Thus, the

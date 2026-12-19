@@ -84,6 +84,10 @@ internal sealed class RootCollection<TKey, TIdentity, TState>
     public override Cell<OrderedKeys<TKey, TIdentity, TState>> KeysCell => this.OrderedByArrival.KeysCell;
 
     /// <inheritdoc />
+    internal override Cell<OrderedKeys<TKey, TIdentity, TState>> CurrentKeysCell =>
+        this.OrderedByArrival.CurrentKeysCell;
+
+    /// <inheritdoc />
     public override Stream<CollectionViewChange<TKey, TIdentity, TState>> KeyChangesStream =>
         this.OrderedByArrival.KeyChangesStream;
 

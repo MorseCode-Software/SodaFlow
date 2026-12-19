@@ -290,6 +290,59 @@ public sealed class SynchronizationContextBindingSchedulerTests
         await Assert.That(ran).IsTrue().Because("a post that a failed transaction made still reaches the context");
     }
 
+    // A context can throw from Post, as a WinForms control does after its handle is gone. A
+    // transaction that fails then sends each other batch, and the caller gets the cause first.
+    [Test]
+    public async Task AContextThatThrowsFromPostDoesNotStopTheBatchOfADifferentScheduler()
+    {
+        SynchronizationContextBindingScheduler first = new(new ThrowingContext());
+        QueueingContext context = new();
+        SynchronizationContextBindingScheduler second = new(context);
+        CellSink<int> source = Cell.CreateSink(0);
+
+        IListener posts =
+            source.Updates()
+                .Listen(_ =>
+                {
+                    first.Post(static () => { });
+                    second.Post(static () => { });
+                });
+
+        // Each map ranks the node one step lower. Thus, the posts above run first, and then this
+        // listener stops the transaction.
+        IListener throws =
+            source.Updates()
+                .Map(static value => value)
+                .Map(static value => value)
+                .Listen(static _ => throw new InvalidOperationException("from the graph"));
+
+        Exception? thrown = null;
+
+        try
+        {
+            source.Send(1);
+        }
+        catch (Exception e)
+        {
+            thrown = e;
+        }
+        finally
+        {
+            posts.Dispose();
+            throws.Dispose();
+        }
+
+        List<string> messages =
+            thrown is AggregateException aggregate
+                ? [.. aggregate.InnerExceptions.Select(static e => e.Message)]
+                : [thrown?.Message ?? "none"];
+
+        await Assert.That(messages)
+            .IsEquivalentTo(expected: ["from the graph", "post"], ordering: CollectionOrdering.Matching);
+
+        await Assert.That(context.Count).IsEqualTo(1);
+    }
+
     // The scheduler must not open a transaction of its own for a transaction that posts. Each
     // transaction runs the start hooks, and a timer system reads its clock and sends its time in one.
     [Test]
@@ -436,5 +489,21 @@ public sealed class SynchronizationContextBindingSchedulerTests
                 this.RunNext();
             }
         }
+    }
+
+    /// <summary>
+    ///     A synchronization context that throws from Post, as a WinForms control does
+    ///     after its handle is gone.
+    /// </summary>
+    // ReSharper disable once InheritdocConsiderUsage
+    private sealed class ThrowingContext : SynchronizationContext
+    {
+        /// <inheritdoc />
+        public override void Post(SendOrPostCallback d, object? state) =>
+            throw new InvalidOperationException("post");
+
+        /// <inheritdoc />
+        public override void Send(SendOrPostCallback d, object? state) =>
+            throw new NotSupportedException("The scheduler must post and never send.");
     }
 }

@@ -85,6 +85,30 @@ public sealed class FailedTransactionTests
         await Assert.That(@out).IsEquivalentTo(expected: [3], ordering: CollectionOrdering.Matching);
     }
 
+    // Once fires, and then a listener with a higher rank fails the transaction. Once must stay
+    // ready, because the transaction did not occur. Thus, the next firing goes through Once. A
+    // listener runs when its stream fires. Thus, the listener also gets the value of the failed
+    // transaction. The hold keeps only the value of the transaction that commits.
+    [Test]
+    public async Task OnceFiresInTheTransactionAfterATransactionThatFailedAfterItFired()
+    {
+        StreamSink<int> clicksStreamSink = Stream.CreateSink<int>();
+        Cell<int> firstClickCell = clicksStreamSink.Once().Hold(0);
+        List<int> seen = [];
+        IListener listener = clicksStreamSink.Once().Listen(seen.Add);
+
+        Fail(
+            s: clicksStreamSink.Map(static x => x).Map(static x => x).Map(static x => x).Map(static x => x),
+            send: () => clicksStreamSink.Send(1));
+
+        clicksStreamSink.Send(2);
+        clicksStreamSink.Send(3);
+        listener.Dispose();
+
+        await Assert.That(seen).IsEquivalentTo(expected: [1, 2], ordering: CollectionOrdering.Matching);
+        await Assert.That(firstClickCell.Sample()).IsEqualTo(2);
+    }
+
     // The merge combines a value only when a throw stops the transaction after the merge and before
     // its output. The rank of the throw sets that, thus this test tries each depth of a chain. A
     // merge that kept the value from the failed transaction fires nothing at that depth.
@@ -156,6 +180,39 @@ public sealed class FailedTransactionTests
                 .IsEquivalentTo(expected: [5, 6], ordering: CollectionOrdering.Matching)
                 .Because($"the throw is at depth {depth}");
         }
+    }
+
+    // The function of a merge of three streams throws at the first pair. The fold then stops, and
+    // the slots after that pair keep their values. A merge that kept the value of thirdStreamSink
+    // from the failed transaction gives "a+y" and not "a".
+    [Test]
+    public async Task AMergeOfThreeStreamsWhoseFunctionThrowsFiresOnlyTheValuesOfTheNextTransaction()
+    {
+        StreamSink<string> firstStreamSink = Stream.CreateSink<string>();
+        StreamSink<string> secondStreamSink = Stream.CreateSink<string>();
+        StreamSink<string> thirdStreamSink = Stream.CreateSink<string>();
+        Stream<string>[] inputStreams = [firstStreamSink, secondStreamSink, thirdStreamSink];
+
+        Stream<string> mergedStream =
+            inputStreams.Merge(f: static (x, y) => x == "boom" ? throw new FormatException("boom") : x + "+" + y);
+
+        List<string> @out = [];
+        IListener listener = mergedStream.Listen(@out.Add);
+
+        await Assert.That(() =>
+                Transaction.RunVoid(() =>
+                {
+                    firstStreamSink.Send("boom");
+                    secondStreamSink.Send("x");
+                    thirdStreamSink.Send("y");
+                }))
+            .ThrowsExactly<FormatException>();
+
+        firstStreamSink.Send("a");
+        secondStreamSink.Send("b");
+        listener.Dispose();
+
+        await Assert.That(@out).IsEquivalentTo(expected: ["a", "b"], ordering: CollectionOrdering.Matching);
     }
 
     // The throw comes after the lift. The update of b comes first. Thus, a lift that kept the value

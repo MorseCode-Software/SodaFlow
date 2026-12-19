@@ -56,6 +56,7 @@
         <Compile Include="..\..\TestUnobservedTaskExceptions.cs" Link="TestUnobservedTaskExceptions.cs"/>
         <Compile Include="..\..\TestNullArguments.cs" Link="TestNullArguments.cs"/>
         <Compile Include="..\..\TestWrapperMethods.cs" Link="TestWrapperMethods.cs"/>
+        <Compile Include="ArrivalNumberTests.cs"/>
         <Compile Include="CellProjectionCacheTests.cs"/>
         <Compile Include="FirstReadLockOrderTests.cs"/>
         <Compile Include="ItemTests.cs"/>
@@ -70,6 +71,7 @@
         <Compile Include="StateMapAndOrderedKeysTests.cs"/>
         <Compile Include="ViewChangeIndexTests.cs"/>
         <Compile Include="ViewOperationInvariantTests.cs"/>
+        <Compile Include="ViewResetRoutingTests.cs"/>
         <Compile Include="TestUtil.cs"/>
     </ItemGroup>
 

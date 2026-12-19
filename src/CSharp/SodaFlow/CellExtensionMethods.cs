@@ -70,8 +70,9 @@ public static class CellExtensionMethods
     /// <typeparam name="T">The type of the cell.</typeparam>
     /// <param name="cell">The cell.</param>
     /// <returns>
-    ///     A lazy sample of the current value of the cell. Only SodaFlow reads it,
-    ///     at the end of the transaction, and a transaction that fails forgets it.
+    ///     A lazy sample of the committed value of the cell, which is the value
+    ///     that <see cref="Sample{T}" /> gives. Only SodaFlow reads it, one time in
+    ///     the transaction. A transaction that fails forgets it.
     /// </returns>
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="cell" /> is null.
@@ -255,6 +256,17 @@ public static class CellExtensionMethods
     ///         queue gets the values in the sequence of the transactions, also from
     ///         different threads. Where the queue runs the action with no transaction
     ///         open, the handler can send to a sink.
+    ///     </para>
+    ///     <para>
+    ///         SodaFlow calls <paramref name="post" /> only when the transaction
+    ///         commits. Thus, a value of a transaction that fails does not get to
+    ///         the queue.
+    ///     </para>
+    ///     <para>
+    ///         A throw from <paramref name="post" /> does not cause the transaction
+    ///         to fail, because the transaction committed. The other listeners and
+    ///         the posted actions of the transaction run. Then the code that ended
+    ///         the transaction gets the exception.
     ///     </para>
     ///     <para>
     ///         The current value goes to the post function in the transaction of

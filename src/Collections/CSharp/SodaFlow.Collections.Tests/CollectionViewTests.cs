@@ -3672,6 +3672,86 @@ public sealed class CollectionViewTests
 
     // A negative count or offset is an error in the arithmetic of the caller. The constant
     // overloads throw at the call, where the clamp hid it.
+    /// <summary>
+    ///     A filter that a transaction builds after an edit of a sort value above it
+    ///     starts from the sort values that the sort holds. An edit that moves no key
+    ///     changes no published keys of the sort, but it gives them new sort values.
+    /// </summary>
+    [Test]
+    public async Task AFilterBuiltBelowASortAfterAnEditThatMovesNoKeyTakesTheNewSortValues()
+    {
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+            Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
+
+        ReactiveCollection<int, ItemIdentity, ItemState> collection =
+            Create(
+                edits: edits,
+                TestUtil.Item(number: 1, name: "one", score: 0),
+                TestUtil.Item(number: 2, name: "two", score: 5));
+
+        ReactiveCollection<int, ItemIdentity, ItemState> sorted =
+            collection.SortBy(static (_, state) => state.Score);
+
+        // Key 2 stays after key 1, thus the edit moves no key.
+        edits.Send(TestUtil.Score(key: 2, score: 6));
+
+        ReactiveCollection<int, ItemIdentity, ItemState> filtered = sorted.Filter(static (_, _) => true);
+
+        // A score of 5 goes before the 6 of key 2, and not after the 5 that key 2 had.
+        edits.Send(TestUtil.Add(TestUtil.Item(number: 3, name: "three", score: 5)));
+
+        await Assert.That(KeysOf(sorted)).IsEquivalentTo(expected: [1, 3, 2], ordering: CollectionOrdering.Matching);
+        await Assert.That(KeysOf(filtered)).IsEquivalentTo(expected: [1, 3, 2], ordering: CollectionOrdering.Matching);
+    }
+
+    /// <summary>
+    ///     A filter that builds again from a new criteria takes the sort values that
+    ///     the sort above it holds. Here the filter exists before an edit that moves
+    ///     no key, and builds again after it.
+    /// </summary>
+    [Test]
+    public async Task AFilterBelowASortBuildsAgainWithTheNewSortValues()
+    {
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+            Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
+
+        ReactiveCollection<int, ItemIdentity, ItemState> collection =
+            Create(
+                edits: edits,
+                initial:
+                [
+                    .. Enumerable.Range(start: 1, count: 2000)
+                        .Select(static n => TestUtil.Item(number: n, name: "n", score: 10 * n))
+                ]);
+
+        CellSink<bool> showAll = Cell.CreateSink(true);
+
+        ReactiveCollection<int, ItemIdentity, ItemState> sorted =
+            collection.SortBy(static (_, state) => state.Score);
+
+        ReactiveCollection<int, ItemIdentity, ItemState> filtered =
+            sorted.Filter(criteriaCell: showAll, predicate: static (all, identity, _) => all || identity.Number > 1990);
+
+        using IListener listener =
+            filtered.KeyChangesStream.Listen(static _ =>
+            {
+            });
+
+        // Key 1 stays before key 2, thus the edit moves no key.
+        edits.Send(TestUtil.Score(key: 1, score: 14));
+        showAll.Send(false);
+        showAll.Send(true);
+
+        // A score of 12 goes before the 14 of key 1, and not after the 10 that key 1 had.
+        edits.Send(TestUtil.Add(TestUtil.Item(number: 2001, name: "n", score: 12)));
+
+        await Assert.That(KeysOf(sorted).Take(3))
+            .IsEquivalentTo(expected: [2001, 1, 2], ordering: CollectionOrdering.Matching);
+
+        await Assert.That(KeysOf(filtered).Take(3))
+            .IsEquivalentTo(expected: [2001, 1, 2], ordering: CollectionOrdering.Matching);
+    }
+
     [Test]
     public async Task ANegativeConstantCountOrOffsetThrows()
     {

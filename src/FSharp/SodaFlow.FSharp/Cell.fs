@@ -94,8 +94,9 @@ let sample (cell: Cell<_>) = cell.SampleImpl()
 /// </summary>
 /// <param name="cell">The cell to sample.</param>
 /// <returns>
-///     A lazy sample of what the cell held at the moment of this call. Only SodaFlow reads
-///     it, and a transaction that fails forgets it.
+///     A lazy sample of the committed value of the cell, which is the value that
+///     <c>sample</c> gives. Only SodaFlow reads it, one time in the transaction. A transaction
+///     that fails forgets it.
 /// </returns>
 /// <remarks>
 ///     This code sets the value now and calculates it after this. This is necessary for the loop
@@ -182,7 +183,10 @@ let listen handler (cell: Cell<_>) : IListener =
 ///     wait there causes a deadlock with each transaction that the other thread opens.
 ///
 ///     SodaFlow calls <c>post</c> in the transaction. Thus, the queue gets the values in the sequence of
-///     the transactions, also from different threads. Where the queue runs the action with no
+///     the transactions, also from different threads. SodaFlow calls <c>post</c> only when the
+///     transaction commits. Thus, a value of a transaction that fails does not get to the queue. A throw from <c>post</c> does not
+///     cause the transaction to fail, because the transaction committed. The other listeners and the posted actions of
+///     the transaction run. Then the code that ended the transaction gets the exception. Where the queue runs the action with no
 ///     transaction open, the handler can send to a sink. The handler gets the current value first, and then each update. After a disposal returns on the thread
 ///     that runs the queue, the handler does not run again.
 /// </remarks>

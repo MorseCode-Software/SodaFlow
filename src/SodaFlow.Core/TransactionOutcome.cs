@@ -12,8 +12,16 @@ namespace SodaFlow;
 ///         each last action or started its failure path. A transaction sets
 ///         <see cref="Committed" /> after its last actions ran, before it runs an
 ///         after-last action. It sets <see cref="Failed" /> at the start of its
-///         failure path, before it runs a release or a discard action. A failure
-///         after the last actions ran replaces <see cref="Committed" /> with
+///         failure path, before it runs a release or a discard action. A throw from
+///         a last action or an after-last action does not fail the transaction.
+///         The after-last actions and the posted actions run, and then the caller
+///         gets the throw. However, a last action that threw can leave its cell
+///         without the value that the transaction computed. Thus, the outcome is
+///         then <see cref="Failed" />, also where the transaction committed. A throw
+///         from an after-last action keeps <see cref="Committed" />, because an
+///         after-last action commits no value. After the after-last actions, a
+///         check fails the transaction where a last action or an after-last action
+///         queued work. That failure replaces <see cref="Committed" /> with
 ///         <see cref="Failed" />.
 ///     </para>
 ///     <para>
@@ -25,6 +33,14 @@ namespace SodaFlow;
 ///         propagation ran no last action, thus each cell holds its old value. A
 ///         transaction that failed after the last actions ran does not change them.
 ///         Thus, each cell holds its new value, and the read gives the carried value.
+///         Where a last action threw, the read gives the value that its cell holds.
+///     </para>
+///     <para>
+///         An after-last action can queue a last action, and that last action
+///         commits after the outcome became <see cref="Committed" />. A throw from it
+///         changes the outcome to <see cref="Failed" />. A reader that read
+///         <see cref="Committed" /> before the throw uses the carried value. Today,
+///         only the scheduler of a binding queues such a last action.
 ///     </para>
 ///     <para>
 ///         The unknown state is important where a scheduler gives an action to the
@@ -47,18 +63,25 @@ internal sealed class TransactionOutcome
     internal bool Known => Volatile.Read(ref this.state) != UnknownState;
 
     /// <summary>
-    ///     Whether the transaction ran each last action and did not fail. A value
-    ///     carried from the transaction is then the value of its cell.
+    ///     Whether the transaction ran each last action, no last action threw, and the
+    ///     transaction did not fail. A value carried from the transaction is then the
+    ///     value of its cell.
     /// </summary>
     internal bool Committed => Volatile.Read(ref this.state) == CommittedState;
 
     /// <summary>
-    ///     Whether the transaction failed, thus a value carried from it can be
-    ///     stale.
+    ///     Whether the transaction failed or a last action threw. A value carried
+    ///     from the transaction can then be stale.
     /// </summary>
     internal bool Failed => Volatile.Read(ref this.state) == FailedState;
 
-    internal void MarkCommitted() => Volatile.Write(location: ref this.state, value: CommittedState);
+    /// <summary>
+    ///     Sets the outcome after the last actions ran. The outcome is
+    ///     <see cref="Failed" /> where a last action threw, and else
+    ///     <see cref="Committed" />.
+    /// </summary>
+    internal void MarkLastActionsRan(bool lastActionThrew) =>
+        Volatile.Write(location: ref this.state, value: lastActionThrew ? FailedState : CommittedState);
 
     internal void MarkFailed() => Volatile.Write(location: ref this.state, value: FailedState);
 }

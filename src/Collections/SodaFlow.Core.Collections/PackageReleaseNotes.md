@@ -28,6 +28,13 @@ the others, as a short list or as one bit for each key, and gives an empty view 
 Accounts sample, a drain of 25,335 accounts out of 100,000 allocated 15.3 MB, against 12.1 MB on 2.0.0. It now
 allocates 12.2 MB, 1.3 percent more than 2.0.0.
 
+Changed: a reset of a view costs less where many per-key cells are on the view. A reset that only changes the order,
+such as a new direction of a sort, changes the value of no cell, and it no longer visits each key with a cell. A reset
+that changes the members, such as a page turn or a new filter criteria, visits only the keys that the view held before
+and after it, where those are at most half the keys with a cell. On .NET 10, a new direction of a sort of 10,000 items
+with 1,000 state cells takes 1.3 µs where it took 153 µs, and a page turn of fifty with 500 state cells takes 62 µs
+where it took 111 µs. What a cell fires is unchanged.
+
 Changed: the package does not depend on System.ValueTuple. The ValueTuple types are part of every framework
 that this package targets, and on each of them the System.ValueTuple package gives only an empty marker.
 
@@ -35,6 +42,27 @@ An application on .NET Framework 4.6.2 to 4.7 now gets System.ValueTuple.dll fro
 of the .NET SDK, and not from the System.ValueTuple package. Most applications do nothing about this. If the
 app.config of the application has a binding redirect for System.ValueTuple that was written by hand, remove the
 redirect, or add a reference to version 4.6.2 of the System.ValueTuple package to the application.
+
+Fixed: a Filter or another view below a SortBy could put a key in the wrong position. When an edit changed the sort
+value of a key and did not move it, a view that was then built below the sort, or that built again for a new criteria,
+used the sort value from before the edit. A key that arrived after that took its position from the old value. Now such
+a view takes the current sort values of the view above it.
+
+Changed: each count that this package keeps throws OverflowException when it passes the largest value of a long,
+where it went back to the smallest value. After that wrap, an order by arrival put each new key first. No process gets
+near this limit.
+
+Fixed: when a view built again, the IdentityCell, StateCell, and ItemCell of each key in the view fired, also for a key
+that the view kept with the same identity and state. A new order, a new page of a Slice, or an edit that moves many keys
+builds a view again. Now those cells fire only for a key that enters the view, leaves it, or has an identity or a state
+that is not equal to the one before. The default equality comparer of each type decides, also in a collection that has
+its own key equality comparer. Thus, a record or a value type compares by value, and a class that does not override
+Equals compares by reference.
+
+Changed: ReactiveCollection.Create with a cell of initial items starts from the committed value of the cell, as a Hold
+from Sample does. Before, the transaction that built the collection read the cell at its end, so the items of a send to
+the cell in that transaction were in the collection. Now those items reach the collection only through an edit stream,
+such as one made from the Updates of the cell.
 
 3.0.0
 

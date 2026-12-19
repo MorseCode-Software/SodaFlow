@@ -2235,6 +2235,57 @@ public sealed class MapAsyncExtensionsTests
         }
     }
 
+    // With no transaction open, Execute opens the transaction of the admission. A listener can fail
+    // that transaction while it propagates. Before, the throw went to the caller of Execute, and the
+    // Task never ended. Each overload must give a canceled Task, and handleException must get the
+    // throw.
+    [Test]
+    [Arguments(false, 0)]
+    [Arguments(false, 1)]
+    [Arguments(false, 2)]
+    [Arguments(true, 0)]
+    [Arguments(true, 1)]
+    [Arguments(true, 2)]
+    public async Task Execute_WithNoTransactionOpen_WhereTheTransactionOfTheAdmissionFails_CancelsTheTaskAndReports(
+        bool refuses,
+        int overload)
+    {
+        StreamSink<string> source = Stream.CreateSink<string>();
+        ControlledOperation<string, string> op = new();
+        ConcurrentQueue<Exception> handled = [];
+
+        AsyncMapStatus<string, string> status =
+            source.MapAsync(
+                results: Stream.CreateSink<string>(),
+                errors: Stream.CreateSink<Exception>(),
+                handleException: handled.Enqueue,
+                operation: op.Operation,
+                strategy: refuses ? new RefuseEverythingStrategy() : AsyncConcurrencyStrategy.Parallel());
+
+        Cell<AsyncItemsSnapshot<string>> tracked = status.Items;
+        InvalidOperationException failure = new("The test fails this transaction.");
+
+        IListener thrower = Transaction.Run(() => tracked.Updates().Listen(_ => throw failure));
+
+        Task task =
+            overload switch
+            {
+                0 => status.Execute("a"),
+                1 => status.Execute(Cell.Constant("a")),
+                _ => status.Execute(Cell.Constant(Maybe.Some("a")))
+            };
+
+        TestUtil.WaitUntil(() => task.IsCompleted);
+
+        await Assert.That(task.IsCanceled).IsTrue();
+        await Assert.That(handled).IsEquivalentTo(expected: new Exception[] { failure });
+        await Assert.That(op.HasStarted("a")).IsFalse();
+        await Assert.That(Transaction.Run(tracked.Sample)).IsEmpty();
+
+        thrower.Dispose();
+        status.Dispose();
+    }
+
     [Test]
     public async Task Execute_IsCanceledAfterADisposal()
     {

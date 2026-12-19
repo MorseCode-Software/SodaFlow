@@ -32,8 +32,11 @@ the Post of a dispatcher, and calls it inside the transaction with each value; t
 it. Use it for a handler that has to wait for another thread, such as one that must run on the UI thread: a Listen
 handler runs inside the transaction, which holds a lock for the whole process, so that wait deadlocks with any
 transaction the other thread opens. Because the post function is called inside the transaction, the queue gets the
-values in transaction order, even from several threads. A value still queued when the listener is disposed does not
-reach the handler. The analyzer's rule SF2001 reports a ListenOn whose listener nothing holds, as it does for Listen.
+values in transaction order, even from several threads. It is called only when the transaction commits, so a value from
+a transaction that fails never reaches the queue. A post function that throws does not undo the transaction, which has
+committed: the other listeners and the posted actions still run, and then the exception reaches the code that ended the
+transaction. A value still queued when the listener is disposed does not reach the handler. The analyzer's rule SF2001
+reports a ListenOn whose listener nothing holds, as it does for Listen.
 
 New: the loop analyzer reads the Dispose of a DisposableGroup, from SodaFlow.Bindable.ObjectModel.Core 5.1.0, as a
 Dispose of each object that Add gave the group. Thus, a bindable action in the group whose enablement reads the
@@ -100,6 +103,18 @@ Fixed: rule SF1004 now reports an instance compound assignment operator of C# 14
 that samples a looped cell that it gets. Rule SF1005 now reports an instance ++ or -- operator of C# 14 that samples a
 member built from a looped value. The analyzer gave the left operand to the operator as its argument and lost the right
 operand, so it reported nothing, and the sample threw at run time.
+
+Fixed: the code fix "Keep the listener in a field" for rule SF2001 is no longer offered for a call in the body of a
+loop, or in a lambda, an anonymous method, or a local function. That code can run more than once, and each run wrote the
+same field. The field kept only the last listener, so the earlier ones were still dropped, and the warning went away.
+The fix "Hold the listener to the end of the block with 'using'" is still offered there, and the same applies to the
+status of MapAsync and ListenAsync.
+
+Fixed: the loop analyzer no longer stops the build with "Stack overflow", and no longer takes seconds or minutes for
+one method, on a loop in a loop block that builds a chain of objects. In such a chain, each new object holds the object
+before it, as in head = new Node { C = l, Next = head }. Each read of the loop made the chain one level deeper, so the
+analyzer did not find an end. The analyzer now keeps eight levels of objects in objects, and one summary of the levels
+below them. A read of a looped cell in a deeper level still gets its report.
 
 6.0.0
 

@@ -27,24 +27,18 @@ internal interface IDerivedInput
     void KeepValue();
 
     /// <summary>
-    ///     The count of the inputs that a read of the pending update reads. With
-    ///     <paramref name="values" />, the count for a read of the value at the end
-    ///     of this transaction or of the first value. See
-    ///     <see cref="PendingReads" />.
+    ///     True when a read of the value of the behavior reads no input. This
+    ///     occurs when the behavior is not derived, has its first value, or keeps
+    ///     its committed value. See <see cref="PendingReads" />.
     /// </summary>
-    int PendingInputCount(bool values);
-
-    /// <summary>One input of a read that <see cref="PendingInputCount" /> counts.</summary>
-    IDerivedInput PendingInputAt(int index);
+    bool FirstValueIsAnswered { get; }
 
     /// <summary>
-    ///     True when that read of the behavior reads no input without an answer.
-    ///     This occurs when the behavior has its answer or is not derived.
+    ///     Reads the value of the behavior, which keeps it. A linked behavior
+    ///     forces its first value, and an unlinked behavior keeps its committed
+    ///     value.
     /// </summary>
-    bool PendingIsAnswered(bool values);
-
-    /// <summary>Does that read, which keeps its answer.</summary>
-    void AnswerPending(bool values);
+    void AnswerFirstValue();
 }
 
 /// <summary>

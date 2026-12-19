@@ -88,6 +88,12 @@ internal sealed class Construction(
     /// <summary>True when the evaluator knows a state for one member or more.</summary>
     public bool HasState => this.members.Values.Any(static state => !state.IsNone);
 
+    /// <summary>
+    ///     The number of levels of objects. An object whose members have no
+    ///     members has 1 level. Each level of objects in a member adds 1.
+    /// </summary>
+    public int Depth { get; } = 1 + members.Values.Aggregate(seed: 0, func: static (most, state) => Math.Max(val1: most, val2: state.Depth));
+
     /// <summary>A number for what the members say, as <see cref="LoopState.Shape" /> is for a state.</summary>
     public int Shape =>
         this.members.Aggregate(

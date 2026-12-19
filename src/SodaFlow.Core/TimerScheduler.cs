@@ -68,7 +68,9 @@ internal sealed class TimerScheduler<T>
     {
         lock (this.lockObject)
         {
-            return this.nextSeq++;
+            // The number breaks a tie between two timers of one time. A wrap puts a new timer before
+            // each older timer, thus the increment checks for an overflow.
+            return checked(this.nextSeq++);
         }
     }
 

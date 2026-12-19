@@ -105,6 +105,115 @@ state the resolution is the point rather than an inconvenience: it surfaces a de
 implicitly anyway. The `coalesce` argument of `Stream.CreateSink` has the same reason. Without it, a second send in one
 transaction is an error rather than a silent last write that wins.
 
+### The lifecycle of a transaction
+
+![The steps of a root transaction: the start hooks and the body under the lock, then Close or Discard, the nested
+transactions of posts, splits, and after-failure work, and the after-release actions once the lock is
+released.](contributing/transaction-lifecycle.svg)
+
+The diagram follows a root transaction through `src/SodaFlow.Core/Transaction.cs`. Teal marks a step where application
+code runs, and purple an internal step. The shaded block is the time that the thread holds the transaction lock. A
+darker block inside it is a nested transaction under the same lock, and a stacked block with a loop arrow repeats.
+Dashed arrows are the failure path. A change to the steps of `Apply`, `Close`, `Discard`, or `RunAfterFailure` updates
+the diagram in the same pull request.
+
+**Where application code runs.** In `Transaction.Run` and `RunVoid`, the `Transaction.OnStart` hooks, the body,
+`Listen` handlers, the functions given to operators, `Defer` and `Split`, and `Transaction.Post` actions and their
+`onFailure` callbacks. An operator's function runs when its input fires, inside propagation. A derived cell's function
+also runs the first time something reads the cell, and that can be the body. The internal steps are reached through
+public operators: bindings and `MapAsync` queue after-last actions, switches, list merges, and timers queue
+after-failure work, and cells commit their values as last actions.
+
+**How the steps nest.**
+
+- Each post runs in a nested transaction of its own, in order, inside the root's `Close` and under the root's lock. A
+  post can post again, and the new post joins the end of the loop. Then the split values run, one transaction for each
+  split position. Work that those queue starts the loop again, until no post and no split is left. A posted child runs
+  the start hooks; a split does not.
+- A child that fails runs its own `Discard` and its own after-failure transaction before the next post. Its own posts
+  and splits are dropped, and their `onFailure` callbacks run after the root releases the lock. The loop catches the
+  exception and goes on, so the root stays committed, and the exception goes to the caller after the loop.
+- The caller gets the value only when nothing threw. A transaction that committed still throws when a last action, an
+  after-last action, a post, a split, or an after-release action threw, and its values stay in the graph. A failed
+  transaction throws its cause first, then each later exception, joined with `CauseThen`.
+- A `Run` inside an open transaction joins it, so none of these steps repeat. `Post` with no transaction open opens one
+  and runs the action as its body, so a throw there discards that transaction through `Apply`.
+
+**The last phase reads no value.** From the end of the drain through the loop of after-last actions, the transaction
+only commits and publishes the values that the drain computed. A read there would depend on the order of the commits,
+and a first read can queue work that nothing runs. User code does not run in this phase, so the rule binds this
+library's own last and after-last actions. A send, a sample action, and the force of a cell's first value throw an
+`InvalidOperationException` at the call, with the rule in its message. That throw is a throw of the action that made
+the call, so the work does not run, the other actions still commit, and the caller gets the exception after the posts.
+A prioritized entry is not checked at the call, because that check would sit on the path of every firing; the check for
+late work at the end of `Close` fails the transaction instead, and `Discard` removes the entry. A bindable value reads
+its first value in the drain and only publishes it in its last action.
+
+**Where `Discard` is called.** There are three callers. `Apply` calls it when the body throws, and `Close` does not run.
+The catch of `Close` calls it when anything in `Close` throws and is not caught: a listener or an operator during
+propagation, a link action, or the check for late work. `ExecuteInNewTransaction` calls it on a nested transaction when
+a posted action or a split throws. A last action or an after-last action that throws does not reach `Discard`: the
+others still run, and the exceptions go to the caller after the commit.
+
+The catch covers all of `Close`, although correct code cannot reach it after the link actions, for two reasons. The
+check for late work fails only when a last action or an after-last action queued a send, a sample, or a prioritized
+entry, which is a library bug; `Discard` then removes that late work, so that it does not run in the next transaction,
+and gives the posts that did not run their `onFailure`. The catch is also the safety net for the loop of posts and
+splits: that loop catches every throw from a child, and only an internal bug or an out-of-memory error gets past it. A
+`try` costs nothing on the path with no throw, so a narrower one would not make `Close` faster.
+
+**What `Discard` reaches.** Only the entries that are still in a queue. An entry leaves its queue before its `Commit`
+is called, so an entry whose `Commit` throws gets no `Discard`; the other entries still commit. After a throw before the
+last actions, `Discard` discards every last and after-last action, the prioritized entries that did not run, and the
+samples, and gives the posts their `onFailure`. Link actions are all or nothing: if one throws, `RunLinkActions` unlinks
+those already linked in reverse order, discards the rest, and throws again. They run before any last action, so a link
+that throws cannot leave a last action committed.
+
+Each discard runs in a `try` of its own, so a discard that throws does not stop the others, and every queue is still
+emptied. That matters most for the prioritized queue and the list of link actions, which are static and shared by every
+transaction: an entry left there would run in the next transaction. The exception of a discard is kept, and the caller
+gets the original cause first, then each discard's exception after it.
+
+**After-failure work.** `RunAfterFailure` runs every repair item that a failure left in one new transaction, then closes
+it once, so the repairs commit together. Each item runs in its own `try`, and the others still run when one throws.
+`Close` runs also when items threw, so what an item sent before it threw commits. Only a failure of that `Close` before
+its last actions discards the repair transaction. Its exceptions follow the original cause. A failed repair is not
+repaired: the `finally` of `RunAfterFailure` clears the after-failure work that the repair transaction's own failure
+queued, so each failure opens one transaction at most. A repair that throws every time would otherwise loop without
+end.
+
+**After-release actions** run on the root's thread once the lock is released, with no transaction open, whether the
+transaction committed or failed. They run there for three reasons:
+
+- Some of the work waits for another thread that needs the lock. Disposing a timer system waits for the timer thread to
+  end, and an alarm on that thread opens a transaction. Under the lock, the two threads would wait on each other.
+- Code that is not the library's does not run under the global lock, which serializes every transaction in the
+  process. This covers the cancellation callbacks of `MapAsync`, the disposal of items that `MappedItems` and the
+  collection views evict, and the binding refreshes, which hand work to a binding thread that may be waiting for the
+  lock.
+- The work gets a transaction of its own, so its sends arrive. An `onFailure` callback often sends or posts again, for
+  example to retry. Inside a transaction that already drained its sends, or that failed, the send would go nowhere.
+
+An after-release action that opens a transaction runs that transaction's after-release work before the inner `Run`
+returns, one level deeper on the stack. That keeps the promise in the documentation of `Transaction.Post`: `onFailure`
+runs before the call that opened the transaction returns, and its exception comes out of that call. A trampoline that
+handed the inner work to the outermost run would keep the stack flat but break that promise, and would need a note in
+the upgrade guide. The depth is capped instead; see [Limits on deferred work](#limits-on-deferred-work). A retry is the
+usual way that application code nests:
+
+```csharp
+void Attempt() =>
+    Transaction.Post(
+        action: DoWork,
+        onFailure: _ => Attempt());
+```
+
+Each failed retry runs one level deeper, and at the limit the next `Post` throws `DeferredChainLimitException` before it
+starts. A disposal or a cancellation callback that opens a transaction nests the same way. Listeners, the body, and
+posted actions do not: they run under the lock, so what they cause waits for the end of their transaction. Binding
+refreshes do not either, because the depth is counted for each thread, and neither does a retry after a delay, which
+starts again from a timer thread.
+
 ### Limits on deferred work
 
 A chain of deferred work, from `Operational.Defer`, from `Operational.Split`, or from a posted action that posts again,
@@ -964,10 +1073,14 @@ that asks for it. Only this listener asks.
 `TransactionInternal.AfterLast` takes an action that runs after every last action, with an alternative for a transaction
 that fails that runs after every discard. `TransactionInternal.Outcome` is a small object a transaction allocates on
 first request, with three states: unknown until the transaction has run its last actions or started its failure path,
-committed once the last actions have run, and failed from the start of the failure path, before any release or discard
-runs. Together they let an action that a transaction hands to another thread learn, when it runs there, whether the
-transaction committed, and read the cell when it cannot yet know. `SodaFlow.Bindable.ObjectModel.Core` uses them so that
-a one-way bindable value never shows a value from a transaction that failed.
+committed once the last actions have run with no throw, and failed from the start of the failure path, before any
+release or discard runs. A last action that throws can leave its cell without the value that the transaction computed,
+so a committed transaction whose last action threw is failed too, including a last action that an after-last action
+queued, which can change the outcome after it was read. A throw from an after-last action or a post leaves it committed,
+because neither commits a value. Together they let an action that a transaction hands to another thread learn, when it
+runs there, whether the transaction committed, and read the cell when it cannot yet know.
+`SodaFlow.Bindable.ObjectModel.Core` uses them so that a one-way bindable value never shows a value from a transaction
+that failed.
 
 `ListenOnceImpl`, which the language packages give as `ListenOnce`, and the one-shot listener under `ListenOnceAsync`
 get their handle inside the transaction that attaches them, so no firing on another thread can come between the two. The
@@ -995,10 +1108,12 @@ firing.
 stops nothing.
 
 A last action runs after the transaction has drained its queues, so a prioritized step that it queued would have nothing
-left to run it. A transaction whose last action queues such a step, sends, or samples fails with an
-`InvalidOperationException` that says so, and the failure discards the step, so the next transaction starts clean.
-Nothing in this library's own last actions does this; the check is there to make the mistake loud rather than silent. A
-last action can queue a last action, which runs in the same drain, and a post, which runs after it.
+left to run it. A send or a sample from a last action or an after-last action throws at the call, as the rule of the
+last phase above says. A transaction whose last action or after-last action queues a prioritized step fails with an
+`InvalidOperationException` that says so, and the failure discards the step, so the next transaction starts clean. The
+same check also tests the queues of sends and samples, as a second check behind the throw at the call. Nothing in this
+library's own last actions does this; the checks are there to make the mistake loud rather than silent. A last action
+can queue a last action, which runs in the same loop, and a post, which runs after it.
 
 The invariant checks of the internal priority queue, which no caller can reach, throw `InvalidOperationException`.
 Nothing in the library throws a bare `Exception`.

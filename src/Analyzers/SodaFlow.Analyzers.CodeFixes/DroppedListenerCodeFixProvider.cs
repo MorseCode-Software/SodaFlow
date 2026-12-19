@@ -29,6 +29,13 @@ namespace SodaFlow.Analyzers.CodeFixes;
 ///         Thus, the provider does not offer the fix there.
 ///     </para>
 ///     <para>
+///         The provider also does not offer the field fix in the body of a loop.
+///         It does not offer it in a lambda, an anonymous method, or a local
+///         function. That code can run more than once, and each run writes the
+///         same field. The field keeps only the last result, thus the fix drops
+///         the others.
+///     </para>
+///     <para>
 ///         The <c>using</c> fix makes a <c>using</c> declaration of the result,
 ///         so that it lives to the end of its block and then stops. The provider
 ///         offers it for a statement in a block, where C# allows that declaration.
@@ -89,7 +96,7 @@ public sealed class DroppedListenerCodeFixProvider : CodeFixProvider
                 continue;
             }
 
-            if (FieldOwner(dropped) is { } owner && CanWriteAField(dropped))
+            if (FieldOwner(dropped) is { } owner && CanWriteAField(dropped) && RunsOnce(dropped))
             {
                 context.RegisterCodeFix(
                     action: CodeAction.Create(
@@ -155,6 +162,43 @@ public sealed class DroppedListenerCodeFixProvider : CodeFixProvider
                || (dropped.Statement is LocalDeclarationStatementSyntax { Declaration.Variables.Count: 1 }
                    && ReferencesOf(dropped: dropped, local: dropped.Local).Count == 0);
     }
+
+    // True when the call runs at most once in each run of its member. A call in the body of a loop,
+    // or in a function in the member, can run more than once. Each run then writes the same field,
+    // and the field holds only the last result. Thus, nothing keeps the earlier results, and the
+    // warning stops.
+    private static bool RunsOnce(DroppedListener dropped)
+    {
+        SyntaxNode inner = dropped.Call;
+
+        foreach (SyntaxNode node in dropped.Call.Ancestors())
+        {
+            if (node is AnonymousFunctionExpressionSyntax or LocalFunctionStatementSyntax || LoopBodyOf(node) == inner)
+            {
+                return false;
+            }
+
+            if (node is MemberDeclarationSyntax)
+            {
+                return true;
+            }
+
+            inner = node;
+        }
+
+        return true;
+    }
+
+    // The statement that a loop runs at each turn. Null for a node that is not a loop.
+    private static StatementSyntax? LoopBodyOf(SyntaxNode node) =>
+        node switch
+        {
+            ForStatementSyntax loop => loop.Statement,
+            CommonForEachStatementSyntax loop => loop.Statement,
+            WhileStatementSyntax loop => loop.Statement,
+            DoStatementSyntax loop => loop.Statement,
+            _ => null
+        };
 
     // True when C# allows a using declaration in the place of the statement: a statement of a block,
     // in C# 8 or later. Each listener and each status is an IDisposable, but a declaration can give its local another

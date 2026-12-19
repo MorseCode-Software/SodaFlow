@@ -44,6 +44,7 @@
         <Compile Include="LibraryAssembliesTests.cs"/>
         <Compile Include="ListenerAnalyzerTests.cs"/>
         <Compile Include="ListenerCodeFixTests.cs"/>
+        <Compile Include="LoopConvergenceTests.cs"/>
         <Compile Include="LoopReadAnalyzerTests.cs"/>
         <Compile Include="LoopReadAnalyzerTests.Expected.cs"/>
         <Compile Include="LoopStateTests.cs"/>

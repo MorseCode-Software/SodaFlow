@@ -164,20 +164,33 @@ internal static class StreamExtensionMethodsInternal
         {
             MaybeInternal<T> folded = MaybeInternal<T>.None;
 
-            // ReSharper disable once ForCanBeConvertedToForeach - An index, thus the slot can be cleared in place.
-            for (int index = 0; index < this.slots.Length; index++)
+            // The function can throw before the loop gets to each slot. Thus, the catch clears the
+            // slots that the loop did not get to. Otherwise, the next transaction folds their values.
+            try
             {
-                if (!this.slots[index].TryGetValue(out T held))
+                // ReSharper disable once ForCanBeConvertedToForeach - An index, thus the slot can be cleared in place.
+                for (int index = 0; index < this.slots.Length; index++)
                 {
-                    continue;
+                    if (!this.slots[index].TryGetValue(out T held))
+                    {
+                        continue;
+                    }
+
+                    this.slots[index] = MaybeInternal<T>.None;
+
+                    folded =
+                        folded.TryGetValue(out T left)
+                            ? MaybeInternal.Some(this.f(arg1: left, arg2: held))
+                            : MaybeInternal.Some(held);
                 }
+            }
+            catch
+            {
+                // Discard does not throw, thus the caller gets the exception of the function. See
+                // Discard.
+                this.Discard();
 
-                this.slots[index] = MaybeInternal<T>.None;
-
-                folded =
-                    folded.TryGetValue(out T left)
-                        ? MaybeInternal.Some(this.f(arg1: left, arg2: held))
-                        : MaybeInternal.Some(held);
+                throw;
             }
 
             if (folded.TryGetValue(out T value))
@@ -186,6 +199,9 @@ internal static class StreamExtensionMethodsInternal
             }
         }
 
+        // The catch in Run calls this before it throws the exception of the function again. A throw
+        // here replaces that exception. Thus, this must not throw. It only clears an array of its own.
+        // Put code that can throw in a try of its own.
         private protected override void Discard() =>
             Array.Clear(array: this.slots, index: 0, length: this.slots.Length);
     }

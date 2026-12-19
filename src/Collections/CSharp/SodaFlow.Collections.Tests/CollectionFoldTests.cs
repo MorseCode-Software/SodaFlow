@@ -19,24 +19,24 @@ public sealed class CollectionFoldTests
     [Test]
     public async Task FoldOfNoItemsIsZero()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
-        ReactiveCollection<int, ItemIdentity, ItemState> collection = Create(editsStreamSink);
-        Cell<int> totalCell = Transaction.Run(() => Total(collection));
+        ReactiveCollection<int, ItemIdentity, ItemState> collection = Create(edits);
+        Cell<int> total = Transaction.Run(() => Total(collection));
 
-        await Assert.That(Transaction.Run(totalCell.Sample)).IsEqualTo(0);
+        await Assert.That(Transaction.Run(total.Sample)).IsEqualTo(0);
     }
 
     [Test]
     public async Task FoldStartsFromTheItemsThatTheCollectionHolds()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
         ReactiveCollection<int, ItemIdentity, ItemState> collection =
             Create(
-                editsStream: editsStreamSink,
+                edits: edits,
                 initial:
                 [
                     TestUtil.Item(number: 1, name: "a", score: 10), TestUtil.Item(number: 2, name: "b", score: 5)
@@ -44,44 +44,44 @@ public sealed class CollectionFoldTests
 
         // The fold is built after the collection, thus it reads the store and does not wait for an
         // edit. Without that read, this value is 0 until something changes.
-        Cell<int> totalCell = Transaction.Run(() => Total(collection));
+        Cell<int> total = Transaction.Run(() => Total(collection));
 
-        await Assert.That(Transaction.Run(totalCell.Sample)).IsEqualTo(15);
+        await Assert.That(Transaction.Run(total.Sample)).IsEqualTo(15);
     }
 
     [Test]
     public async Task AnAddAnUpdateAndARemovalEachMoveTheFold()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
         ReactiveCollection<int, ItemIdentity, ItemState> collection =
-            Create(editsStream: editsStreamSink, initial: [TestUtil.Item(number: 1, name: "a", score: 10)]);
+            Create(edits: edits, initial: [TestUtil.Item(number: 1, name: "a", score: 10)]);
 
-        Cell<int> totalCell = Transaction.Run(() => Total(collection));
+        Cell<int> total = Transaction.Run(() => Total(collection));
 
-        editsStreamSink.Send(TestUtil.Add(TestUtil.Item(number: 2, name: "b", score: 5)));
+        edits.Send(TestUtil.Add(TestUtil.Item(number: 2, name: "b", score: 5)));
 
-        await Assert.That(Transaction.Run(totalCell.Sample))
+        await Assert.That(Transaction.Run(total.Sample))
             .IsEqualTo(15)
             .Because("an add adds its own value");
 
         // An update must remove the previous value of the key. Without that, this value is 15 + 7.
-        editsStreamSink.Send(TestUtil.Score(key: 2, score: 7));
+        edits.Send(TestUtil.Score(key: 2, score: 7));
 
-        await Assert.That(Transaction.Run(totalCell.Sample))
+        await Assert.That(Transaction.Run(total.Sample))
             .IsEqualTo(17)
             .Because("an update replaces the value of its key");
 
-        editsStreamSink.Send(TestUtil.Remove(1));
+        edits.Send(TestUtil.Remove(1));
 
-        await Assert.That(Transaction.Run(totalCell.Sample))
+        await Assert.That(Transaction.Run(total.Sample))
             .IsEqualTo(7)
             .Because("a removal removes the value of its key");
 
-        editsStreamSink.Send(TestUtil.Remove(2));
+        edits.Send(TestUtil.Remove(2));
 
-        await Assert.That(Transaction.Run(totalCell.Sample))
+        await Assert.That(Transaction.Run(total.Sample))
             .IsEqualTo(0)
             .Because("an empty collection folds to zero");
     }
@@ -90,22 +90,22 @@ public sealed class CollectionFoldTests
     [Test]
     public async Task TheEditsOfFromAddsAndFromRemovesMoveTheFold()
     {
-        StreamSink<Item<ItemIdentity, ItemState>> addsStreamSink = Stream.CreateSink<Item<ItemIdentity, ItemState>>();
-        StreamSink<int> removesStreamSink = Stream.CreateSink<int>();
+        StreamSink<Item<ItemIdentity, ItemState>> adds = Stream.CreateSink<Item<ItemIdentity, ItemState>>();
+        StreamSink<int> removes = Stream.CreateSink<int>();
 
         ReactiveCollection<int, ItemIdentity, ItemState> collection =
             Create(
-                editsStream: CollectionEdit<int, ItemIdentity, ItemState>
-                    .FromAdds(addsStreamSink)
-                    .OrElse(CollectionEdit<int, ItemIdentity, ItemState>.FromRemoves(removesStreamSink)),
+                edits: CollectionEdit<int, ItemIdentity, ItemState>
+                    .FromAdds(adds)
+                    .OrElse(CollectionEdit<int, ItemIdentity, ItemState>.FromRemoves(removes)),
                 initial: [TestUtil.Item(number: 1, name: "a", score: 10)]);
 
-        Cell<int> totalCell = Transaction.Run(() => Total(collection));
+        Cell<int> total = Transaction.Run(() => Total(collection));
 
-        addsStreamSink.Send(TestUtil.Item(number: 2, name: "b", score: 5));
-        int afterTheAdd = Transaction.Run(totalCell.Sample);
-        removesStreamSink.Send(1);
-        int afterTheRemoval = Transaction.Run(totalCell.Sample);
+        adds.Send(TestUtil.Item(number: 2, name: "b", score: 5));
+        int afterTheAdd = Transaction.Run(total.Sample);
+        removes.Send(1);
+        int afterTheRemoval = Transaction.Run(total.Sample);
 
         await Assert.That(afterTheAdd).IsEqualTo(15);
         await Assert.That(afterTheRemoval).IsEqualTo(5);
@@ -114,45 +114,45 @@ public sealed class CollectionFoldTests
     [Test]
     public async Task AnEditOfSeveralKeysInOneTransactionMovesTheFoldOneTime()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
         ReactiveCollection<int, ItemIdentity, ItemState> collection =
             Create(
-                editsStream: editsStreamSink,
+                edits: edits,
                 initial:
                 [
                     TestUtil.Item(number: 1, name: "a", score: 10), TestUtil.Item(number: 2, name: "b", score: 5)
                 ]);
 
-        Cell<int> totalCell = Transaction.Run(() => Total(collection));
+        Cell<int> total = Transaction.Run(() => Total(collection));
         List<int> seen = [];
-        IListener listener = Transaction.Run(() => totalCell.Updates().Listen(seen.Add));
+        IListener l = Transaction.Run(() => total.Updates().Listen(seen.Add));
 
         // One edit that adds a key, updates a key, and removes a key.
-        editsStreamSink.Send(
+        edits.Send(
             TestUtil.Add(TestUtil.Item(number: 3, name: "c", score: 100))
                 .CombineWith(TestUtil.Score(key: 1, score: 1))
                 .CombineWith(TestUtil.Remove(2)));
 
-        await Assert.That(Transaction.Run(totalCell.Sample)).IsEqualTo(101);
+        await Assert.That(Transaction.Run(total.Sample)).IsEqualTo(101);
 
         await Assert.That(seen)
             .IsEquivalentTo([101])
             .Because("one change of the collection gives one value, and not one for each key in it");
 
-        listener.Dispose();
+        l.Dispose();
     }
 
     [Test]
     public async Task AFoldOfAViewFollowsThatViewAndNotTheStore()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
         ReactiveCollection<int, ItemIdentity, ItemState> collection =
             Create(
-                editsStream: editsStreamSink,
+                edits: edits,
                 initial:
                 [
                     TestUtil.Item(number: 1, name: "a", score: 10), TestUtil.Item(number: 2, name: "b", score: 1)
@@ -162,37 +162,37 @@ public sealed class CollectionFoldTests
         ReactiveCollection<int, ItemIdentity, ItemState> high =
             Transaction.Run(() => collection.Filter(static (_, state) => state.Score >= 5));
 
-        Cell<int> totalCell = Transaction.Run(() => Total(high));
-        Cell<int> storeTotalCell = Transaction.Run(() => Total(collection));
+        Cell<int> total = Transaction.Run(() => Total(high));
+        Cell<int> storeTotal = Transaction.Run(() => Total(collection));
 
-        await Assert.That(Transaction.Run(totalCell.Sample))
+        await Assert.That(Transaction.Run(total.Sample))
             .IsEqualTo(10)
             .Because("the view holds one item at the start");
 
         // An update of an item that the filter refuses, and that the filter refuses again. The fold
         // of the view must not move. A fold that reads each new state, with no test for the items
         // of the view, adds a value that the view does not hold.
-        editsStreamSink.Send(TestUtil.Score(key: 2, score: 2));
+        edits.Send(TestUtil.Score(key: 2, score: 2));
 
-        await Assert.That(Transaction.Run(totalCell.Sample))
+        await Assert.That(Transaction.Run(total.Sample))
             .IsEqualTo(10)
             .Because("an item outside the view adds nothing");
 
-        await Assert.That(Transaction.Run(storeTotalCell.Sample))
+        await Assert.That(Transaction.Run(storeTotal.Sample))
             .IsEqualTo(12)
             .Because("the store holds it");
 
         // The same item enters the view.
-        editsStreamSink.Send(TestUtil.Score(key: 2, score: 6));
+        edits.Send(TestUtil.Score(key: 2, score: 6));
 
-        await Assert.That(Transaction.Run(totalCell.Sample))
+        await Assert.That(Transaction.Run(total.Sample))
             .IsEqualTo(16)
             .Because("an item that enters the view adds its value");
 
         // And leaves it again.
-        editsStreamSink.Send(TestUtil.Score(key: 2, score: 0));
+        edits.Send(TestUtil.Score(key: 2, score: 0));
 
-        await Assert.That(Transaction.Run(totalCell.Sample))
+        await Assert.That(Transaction.Run(total.Sample))
             .IsEqualTo(10)
             .Because("an item that leaves the view removes its value");
     }
@@ -200,12 +200,12 @@ public sealed class CollectionFoldTests
     [Test]
     public async Task AFoldSurvivesAResetOfItsView()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
         ReactiveCollection<int, ItemIdentity, ItemState> collection =
             Create(
-                editsStream: editsStreamSink,
+                edits: edits,
                 initial:
                 [
                     TestUtil.Item(number: 1, name: "a", score: 10),
@@ -213,49 +213,49 @@ public sealed class CollectionFoldTests
                     TestUtil.Item(number: 3, name: "c", score: 30)
                 ]);
 
-        CellSink<int> limitCellSink = Cell.CreateSink(1);
+        CellSink<int> limit = Cell.CreateSink(1);
 
         // A change of a limit builds the stage again and reports a reset, which carries no
         // operations. A fold that reads the operations of a change sees nothing here.
         ReactiveCollection<int, ItemIdentity, ItemState> window =
-            Transaction.Run(() => collection.SortByKey().Take(limitCellSink.AsCell()));
+            Transaction.Run(() => collection.SortByKey().Take(limit.AsCell()));
 
-        Cell<int> totalCell = Transaction.Run(() => Total(window));
+        Cell<int> total = Transaction.Run(() => Total(window));
 
-        await Assert.That(Transaction.Run(totalCell.Sample))
+        await Assert.That(Transaction.Run(total.Sample))
             .IsEqualTo(10)
             .Because("the window holds the first item");
 
-        limitCellSink.Send(2);
+        limit.Send(2);
 
-        await Assert.That(Transaction.Run(totalCell.Sample))
+        await Assert.That(Transaction.Run(total.Sample))
             .IsEqualTo(30)
             .Because("a reset adds the item that entered");
 
-        limitCellSink.Send(3);
-        await Assert.That(Transaction.Run(totalCell.Sample)).IsEqualTo(60);
+        limit.Send(3);
+        await Assert.That(Transaction.Run(total.Sample)).IsEqualTo(60);
 
-        limitCellSink.Send(1);
+        limit.Send(1);
 
-        await Assert.That(Transaction.Run(totalCell.Sample))
+        await Assert.That(Transaction.Run(total.Sample))
             .IsEqualTo(10)
             .Because("a reset removes the items that left");
 
         // An edit after a reset moves the fold by its own keys.
-        editsStreamSink.Send(TestUtil.Score(key: 1, score: 11));
-        await Assert.That(Transaction.Run(totalCell.Sample)).IsEqualTo(11);
+        edits.Send(TestUtil.Score(key: 1, score: 11));
+        await Assert.That(Transaction.Run(total.Sample)).IsEqualTo(11);
     }
 
     [Test]
     public async Task AFoldCanCountTheItems()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
         ReactiveCollection<int, ItemIdentity, ItemState> collection =
-            Create(editsStream: editsStreamSink, initial: [TestUtil.Item(number: 1, name: "a", score: 10)]);
+            Create(edits: edits, initial: [TestUtil.Item(number: 1, name: "a", score: 10)]);
 
-        Cell<int> countCell =
+        Cell<int> count =
             Transaction.Run(() =>
                 collection.Fold(
                     select: static (_, _) => 1,
@@ -263,29 +263,29 @@ public sealed class CollectionFoldTests
                     add: static (a, b) => a + b,
                     subtract: static (a, b) => a - b));
 
-        editsStreamSink.Send(TestUtil.Add(TestUtil.Item(number: 2, name: "b", score: 5)));
-        await Assert.That(Transaction.Run(countCell.Sample)).IsEqualTo(2);
+        edits.Send(TestUtil.Add(TestUtil.Item(number: 2, name: "b", score: 5)));
+        await Assert.That(Transaction.Run(count.Sample)).IsEqualTo(2);
 
         // An update names a key that the collection holds, thus the count does not change.
-        editsStreamSink.Send(TestUtil.Score(key: 2, score: 7));
+        edits.Send(TestUtil.Score(key: 2, score: 7));
 
-        await Assert.That(Transaction.Run(countCell.Sample))
+        await Assert.That(Transaction.Run(count.Sample))
             .IsEqualTo(2)
             .Because("an update adds no item");
 
-        editsStreamSink.Send(TestUtil.Remove(1));
-        await Assert.That(Transaction.Run(countCell.Sample)).IsEqualTo(1);
+        edits.Send(TestUtil.Remove(1));
+        await Assert.That(Transaction.Run(count.Sample)).IsEqualTo(1);
     }
 
     [Test]
     public async Task AFoldOfAViewRemovesTheValueOfAReplacedItemOneTime()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
         ReactiveCollection<int, ItemIdentity, ItemState> collection =
             Create(
-                editsStream: editsStreamSink,
+                edits: edits,
                 initial:
                 [
                     TestUtil.Item(number: 1, name: "a", score: 10), TestUtil.Item(number: 2, name: "b", score: 20)
@@ -294,25 +294,24 @@ public sealed class CollectionFoldTests
         ReactiveCollection<int, ItemIdentity, ItemState> high =
             Transaction.Run(() => collection.Filter(static (_, state) => state.Score >= 5));
 
-        Cell<int> totalCell = Transaction.Run(() => Total(high));
+        Cell<int> total = Transaction.Run(() => Total(high));
 
         // One edit removes key 2 and adds it again. The view names key 2 as a removal and as an
         // add. A fold that removes the previous value for each of the two gives 10 - 20 + 7.
-        editsStreamSink.Send(
-            TestUtil.Remove(2).CombineWith(TestUtil.Add(TestUtil.Item(number: 2, name: "c", score: 7))));
+        edits.Send(TestUtil.Remove(2).CombineWith(TestUtil.Add(TestUtil.Item(number: 2, name: "c", score: 7))));
 
-        await Assert.That(Transaction.Run(totalCell.Sample)).IsEqualTo(17);
+        await Assert.That(Transaction.Run(total.Sample)).IsEqualTo(17);
     }
 
     [Test]
     public async Task AFoldOfAWindowFollowsTheKeysThatAnAddMovesInTheWindow()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
         ReactiveCollection<int, ItemIdentity, ItemState> collection =
             Create(
-                editsStream: editsStreamSink,
+                edits: edits,
                 initial:
                 [
                     TestUtil.Item(number: 1, name: "a", score: 10),
@@ -323,15 +322,15 @@ public sealed class CollectionFoldTests
         ReactiveCollection<int, ItemIdentity, ItemState> lowest =
             Transaction.Run(() => collection.SortBy(static (_, state) => state.Score).Take(2));
 
-        Cell<int> totalCell = Transaction.Run(() => Total(lowest));
+        Cell<int> total = Transaction.Run(() => Total(lowest));
 
-        await Assert.That(Transaction.Run(totalCell.Sample)).IsEqualTo(30);
+        await Assert.That(Transaction.Run(total.Sample)).IsEqualTo(30);
 
         // The new item goes to the first position. The window removes each key after the common
         // part and inserts the keys again. Thus, key 1 is a removal and an add of one change.
-        editsStreamSink.Send(TestUtil.Add(TestUtil.Item(number: 4, name: "d", score: 1)));
+        edits.Send(TestUtil.Add(TestUtil.Item(number: 4, name: "d", score: 1)));
 
-        await Assert.That(Transaction.Run(totalCell.Sample))
+        await Assert.That(Transaction.Run(total.Sample))
             .IsEqualTo(11)
             .Because("the window holds the scores 1 and 10");
     }
@@ -339,23 +338,23 @@ public sealed class CollectionFoldTests
     [Test]
     public async Task TheSelectOfAFoldReadsTheIdentityAndTheState()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
         ReactiveCollection<int, ItemIdentity, ItemState> collection =
-            Create(editsStream: editsStreamSink, initial: [TestUtil.Item(number: 1, name: "a", score: 10)]);
+            Create(edits: edits, initial: [TestUtil.Item(number: 1, name: "a", score: 10)]);
 
-        Cell<int> weightedCell = Transaction.Run(() => Weighted(collection));
+        Cell<int> weighted = Transaction.Run(() => Weighted(collection));
 
-        await Assert.That(Transaction.Run(weightedCell.Sample)).IsEqualTo(110);
+        await Assert.That(Transaction.Run(weighted.Sample)).IsEqualTo(110);
 
-        editsStreamSink.Send(TestUtil.Score(key: 1, score: 20));
-        await Assert.That(Transaction.Run(weightedCell.Sample)).IsEqualTo(120);
+        edits.Send(TestUtil.Score(key: 1, score: 20));
+        await Assert.That(Transaction.Run(weighted.Sample)).IsEqualTo(120);
 
         // The replacement changes the identity of key 1. The fold must remove the value of the
         // previous identity. A fold that reads the identity after the change for the two values
         // removes 1120 in place of 120. It gives 120 - 1120 + 1130 = 130.
-        editsStreamSink.Send(
+        edits.Send(
             TestUtil.Remove(1)
                 .CombineWith(
                     TestUtil.Add(
@@ -363,24 +362,24 @@ public sealed class CollectionFoldTests
                             identity: new ItemIdentity(Number: 1, Code: "R1"),
                             state: new ItemState(Name: "r", Score: 30)))));
 
-        await Assert.That(Transaction.Run(weightedCell.Sample)).IsEqualTo(1130);
+        await Assert.That(Transaction.Run(weighted.Sample)).IsEqualTo(1130);
     }
 
     [Test]
     public async Task AFoldByIdentitySendsNoValueAtAnEditOfAState()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
         ReactiveCollection<int, ItemIdentity, ItemState> collection =
             Create(
-                editsStream: editsStreamSink,
+                edits: edits,
                 initial:
                 [
                     TestUtil.Item(number: 1, name: "a", score: 10), TestUtil.Item(number: 2, name: "b", score: 5)
                 ]);
 
-        Cell<int> countCell =
+        Cell<int> count =
             Transaction.Run(() =>
                 collection.FoldByIdentity(
                     select: static _ => 1,
@@ -389,45 +388,45 @@ public sealed class CollectionFoldTests
                     subtract: static (a, b) => a - b));
 
         List<int> seen = [];
-        IListener listener = Transaction.Run(() => countCell.Updates().Listen(seen.Add));
+        IListener l = Transaction.Run(() => count.Updates().Listen(seen.Add));
 
-        await Assert.That(Transaction.Run(countCell.Sample)).IsEqualTo(2);
+        await Assert.That(Transaction.Run(count.Sample)).IsEqualTo(2);
 
         // An edit of the states of the two keys. A fold that reads each change sends 2 again here.
-        editsStreamSink.Send(TestUtil.Score(key: 1, score: 11).CombineWith(TestUtil.Score(key: 2, score: 6)));
+        edits.Send(TestUtil.Score(key: 1, score: 11).CombineWith(TestUtil.Score(key: 2, score: 6)));
 
         await Assert.That(seen)
             .IsEmpty()
             .Because("an edit of a state cannot change an identity");
 
-        editsStreamSink.Send(TestUtil.Add(TestUtil.Item(number: 3, name: "c", score: 1)));
-        editsStreamSink.Send(TestUtil.Remove(1));
+        edits.Send(TestUtil.Add(TestUtil.Item(number: 3, name: "c", score: 1)));
+        edits.Send(TestUtil.Remove(1));
 
         await Assert.That(seen).IsEquivalentTo(expected: [3, 2], ordering: CollectionOrdering.Matching);
 
-        listener.Dispose();
+        l.Dispose();
     }
 
     [Test]
     public async Task AFoldByIdentityFollowsAReplacedIdentity()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
         ReactiveCollection<int, ItemIdentity, ItemState> collection =
-            Create(editsStream: editsStreamSink, initial: [TestUtil.Item(number: 1, name: "a", score: 10)]);
+            Create(edits: edits, initial: [TestUtil.Item(number: 1, name: "a", score: 10)]);
 
         ReactiveCollection<int, ItemIdentity, ItemState> high =
             Transaction.Run(() => collection.Filter(static (_, state) => state.Score >= 5));
 
-        Cell<int> rootCell = Transaction.Run(() => WeightedByIdentity(collection));
-        Cell<int> viewCell = Transaction.Run(() => WeightedByIdentity(high));
+        Cell<int> root = Transaction.Run(() => WeightedByIdentity(collection));
+        Cell<int> view = Transaction.Run(() => WeightedByIdentity(high));
 
-        await Assert.That(Transaction.Run(rootCell.Sample)).IsEqualTo(100);
+        await Assert.That(Transaction.Run(root.Sample)).IsEqualTo(100);
 
         // The root names key 1 as an add, and the view names it as a removal and an add. Each
         // one must remove the previous identity one time and add the new one.
-        editsStreamSink.Send(
+        edits.Send(
             TestUtil.Remove(1)
                 .CombineWith(
                     TestUtil.Add(
@@ -435,19 +434,19 @@ public sealed class CollectionFoldTests
                             identity: new ItemIdentity(Number: 1, Code: "R1"),
                             state: new ItemState(Name: "r", Score: 30)))));
 
-        await Assert.That(Transaction.Run(rootCell.Sample)).IsEqualTo(1100);
-        await Assert.That(Transaction.Run(viewCell.Sample)).IsEqualTo(1100);
+        await Assert.That(Transaction.Run(root.Sample)).IsEqualTo(1100);
+        await Assert.That(Transaction.Run(view.Sample)).IsEqualTo(1100);
     }
 
     [Test]
     public async Task AFoldByIdentityReadsAReplacementThatAResetOfItsViewHides()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
         ReactiveCollection<int, ItemIdentity, ItemState> collection =
             Create(
-                editsStream: editsStreamSink,
+                edits: edits,
                 initial:
                 [
                     TestUtil.Item(number: 1, name: "a", score: 10),
@@ -455,21 +454,21 @@ public sealed class CollectionFoldTests
                     TestUtil.Item(number: 3, name: "c", score: 30)
                 ]);
 
-        CellSink<int> limitCellSink = Cell.CreateSink(5);
+        CellSink<int> limit = Cell.CreateSink(5);
 
         ReactiveCollection<int, ItemIdentity, ItemState> window =
-            Transaction.Run(() => collection.SortByKey().Take(limitCellSink.AsCell()));
+            Transaction.Run(() => collection.SortByKey().Take(limit.AsCell()));
 
-        Cell<int> totalCell = Transaction.Run(() => WeightedByIdentity(window));
+        Cell<int> total = Transaction.Run(() => WeightedByIdentity(window));
 
-        await Assert.That(Transaction.Run(totalCell.Sample)).IsEqualTo(600);
+        await Assert.That(Transaction.Run(total.Sample)).IsEqualTo(600);
 
         // The change of the limit builds the window again, and the window keeps the same keys.
         // The reset puts no key in Added or Removed, thus it does not name the replacement of
         // key 2 there.
         Transaction.RunVoid(() =>
         {
-            editsStreamSink.Send(
+            edits.Send(
                 TestUtil.Remove(2)
                     .CombineWith(
                         TestUtil.Add(
@@ -477,13 +476,13 @@ public sealed class CollectionFoldTests
                                 identity: new ItemIdentity(Number: 2, Code: "R2"),
                                 state: new ItemState(Name: "r", Score: 20)))));
 
-            limitCellSink.Send(4);
+            limit.Send(4);
         });
 
         await Assert.That(KeysOfWindow(window))
             .IsEquivalentTo(expected: [1, 2, 3], ordering: CollectionOrdering.Matching);
 
-        await Assert.That(Transaction.Run(totalCell.Sample))
+        await Assert.That(Transaction.Run(total.Sample))
             .IsEqualTo(1600)
             .Because("the fold must read the new identity of key 2");
     }
@@ -502,12 +501,12 @@ public sealed class CollectionFoldTests
     [Test]
     public async Task AHandWrittenFoldByIdentityReadsEachKeyOfAReset()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
         ReactiveCollection<int, ItemIdentity, ItemState> collection =
             Create(
-                editsStream: editsStreamSink,
+                edits: edits,
                 initial:
                 [
                     TestUtil.Item(number: 1, name: "a", score: 10),
@@ -546,7 +545,7 @@ public sealed class CollectionFoldTests
         // Removed.
         Transaction.RunVoid(() =>
         {
-            editsStreamSink.Send(
+            edits.Send(
                 TestUtil.Remove(2)
                     .CombineWith(
                         TestUtil.Add(
@@ -574,7 +573,7 @@ public sealed class CollectionFoldTests
         await Assert.That(Transaction.Run(sortedByLibraryCell.Sample)).IsEqualTo(1600);
 
         // A plain removal. The window names key 3 in Added and in Removed.
-        editsStreamSink.Send(TestUtil.Remove(2));
+        edits.Send(TestUtil.Remove(2));
 
         await Assert.That(Transaction.Run(eachKeyOfAResetCell.Sample))
             .IsEqualTo(400)
@@ -588,12 +587,12 @@ public sealed class CollectionFoldTests
     [Test]
     public async Task AFoldByIdentityOfAWindowKeepsItsValueWhenAnEditOfAStateReordersTheWindow()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
         ReactiveCollection<int, ItemIdentity, ItemState> collection =
             Create(
-                editsStream: editsStreamSink,
+                edits: edits,
                 initial:
                 [
                     TestUtil.Item(number: 1, name: "a", score: 10),
@@ -605,18 +604,18 @@ public sealed class CollectionFoldTests
         ReactiveCollection<int, ItemIdentity, ItemState> lowest =
             Transaction.Run(() => collection.SortBy(static (_, state) => state.Score).Take(3));
 
-        Cell<int> totalCell = Transaction.Run(() => WeightedByIdentity(lowest));
+        Cell<int> total = Transaction.Run(() => WeightedByIdentity(lowest));
 
-        await Assert.That(Transaction.Run(totalCell.Sample)).IsEqualTo(600);
+        await Assert.That(Transaction.Run(total.Sample)).IsEqualTo(600);
 
         // Key 1 moves behind key 2 and stays in the window. The window removes and inserts keys
         // 1 and 2 again, thus the fold reads a change that holds the same identities.
-        editsStreamSink.Send(TestUtil.Score(key: 1, score: 25));
+        edits.Send(TestUtil.Score(key: 1, score: 25));
 
         await Assert.That(KeysOfWindow(lowest))
             .IsEquivalentTo(expected: [2, 1, 3], ordering: CollectionOrdering.Matching);
 
-        await Assert.That(Transaction.Run(totalCell.Sample)).IsEqualTo(600);
+        await Assert.That(Transaction.Run(total.Sample)).IsEqualTo(600);
     }
 
     [Test]
@@ -625,11 +624,11 @@ public sealed class CollectionFoldTests
         // The seed is fixed, thus a failure occurs again at each run.
         Random random = new(20260928);
 
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
-        CellSink<int> limitCellSink = Cell.CreateSink(3);
-        ReactiveCollection<int, ItemIdentity, ItemState> collection = Create(editsStreamSink);
+        CellSink<int> limit = Cell.CreateSink(3);
+        ReactiveCollection<int, ItemIdentity, ItemState> collection = Create(edits);
 
         // Each view gives its changes from a different stage. The stages are the root, a filter on
         // the state, a filter on the identity, and a sort. The others are windows that an edit
@@ -649,7 +648,7 @@ public sealed class CollectionFoldTests
                         collection.SortBy(static (_, state) => state.Score)
                             .Take(5)
                             .Filter(static (_, state) => state.Score >= 30)),
-                    ("take a limit", collection.SortByKey().Take(limitCellSink.AsCell()))
+                    ("take a limit", collection.SortByKey().Take(limit.AsCell()))
                 });
 
         Cell<int>[] totals = Transaction.Run(() => views.Select(static view => Total(view.View)).ToArray());
@@ -708,10 +707,10 @@ public sealed class CollectionFoldTests
             {
                 if (parts.Count > 0)
                 {
-                    editsStreamSink.Send(parts.Aggregate(static (left, right) => left.CombineWith(right)));
+                    edits.Send(parts.Aggregate(static (left, right) => left.CombineWith(right)));
                 }
 
-                limitCellSink.Send(nextLimit);
+                limit.Send(nextLimit);
             });
 
             for (int index = 0; index < views.Length; index++)
@@ -745,59 +744,116 @@ public sealed class CollectionFoldTests
         }
     }
 
-    // A collection that a cell seeds samples that cell at the close of the transaction that builds
-    // it. A fold that the same transaction builds must not read the store before that close. A read
-    // before that close gives the value of the cell from before the transaction, and the collection
-    // then keeps that value as its content.
+    // A collection that a cell seeds starts from the committed value of that cell, as a hold of a
+    // sample does. Thus, a send to the cell in the transaction that builds the collection does not
+    // change its first content. A fold that the same transaction builds starts from that content.
     [Test]
-    public async Task AFoldBuiltWithACollectionFromACellStartsFromTheValueOfTheCellAtTheClose()
+    public async Task AFoldBuiltWithACollectionFromACellStartsFromTheCommittedValueOfTheCell()
     {
-        CellSink<IEnumerable<Item<ItemIdentity, ItemState>>> seedCellSink = OneItemSeed();
+        CellSink<IEnumerable<Item<ItemIdentity, ItemState>>> seed = OneItemSeed();
 
-        (ReactiveCollection<int, ItemIdentity, ItemState> collection, Cell<int> totalCell) =
+        (ReactiveCollection<int, ItemIdentity, ItemState> collection, Cell<int> total) =
             Transaction.Run(() =>
             {
-                seedCellSink.Send(TwoItems());
-                ReactiveCollection<int, ItemIdentity, ItemState> c = CreateFrom(seedCellSink);
+                seed.Send(TwoItems());
+                ReactiveCollection<int, ItemIdentity, ItemState> c = CreateFrom(seed);
                 return (c, Total(c));
             });
 
-        await Assert.That(KeysOf(collection)).IsEquivalentTo(expected: [1, 2], ordering: CollectionOrdering.Matching);
-        await Assert.That(Transaction.Run(totalCell.Sample)).IsEqualTo(30);
+        await Assert.That(KeysOf(collection)).IsEquivalentTo(expected: [1], ordering: CollectionOrdering.Matching);
+        await Assert.That(Transaction.Run(total.Sample)).IsEqualTo(10);
     }
 
     [Test]
-    public async Task AFoldByIdentityBuiltWithACollectionFromACellStartsFromTheValueOfTheCellAtTheClose()
+    public async Task AFoldByIdentityBuiltWithACollectionFromACellStartsFromTheCommittedValueOfTheCell()
     {
-        CellSink<IEnumerable<Item<ItemIdentity, ItemState>>> seedCellSink = OneItemSeed();
+        CellSink<IEnumerable<Item<ItemIdentity, ItemState>>> seed = OneItemSeed();
 
-        (ReactiveCollection<int, ItemIdentity, ItemState> collection, Cell<int> countCell) =
+        (ReactiveCollection<int, ItemIdentity, ItemState> collection, Cell<int> count) =
             Transaction.Run(() =>
             {
-                seedCellSink.Send(TwoItems());
-                ReactiveCollection<int, ItemIdentity, ItemState> c = CreateFrom(seedCellSink);
+                seed.Send(TwoItems());
+                ReactiveCollection<int, ItemIdentity, ItemState> c = CreateFrom(seed);
                 return (c, CountByIdentity(c));
             });
 
-        await Assert.That(KeysOf(collection)).IsEquivalentTo(expected: [1, 2], ordering: CollectionOrdering.Matching);
-        await Assert.That(Transaction.Run(countCell.Sample)).IsEqualTo(2);
+        await Assert.That(KeysOf(collection)).IsEquivalentTo(expected: [1], ordering: CollectionOrdering.Matching);
+        await Assert.That(Transaction.Run(count.Sample)).IsEqualTo(1);
     }
 
     [Test]
-    public async Task AFoldOfAViewBuiltWithACollectionFromACellStartsFromTheValueOfTheCellAtTheClose()
+    public async Task AFoldOfAViewBuiltWithACollectionFromACellStartsFromTheCommittedValueOfTheCell()
     {
-        CellSink<IEnumerable<Item<ItemIdentity, ItemState>>> seedCellSink = OneItemSeed();
+        CellSink<IEnumerable<Item<ItemIdentity, ItemState>>> seed = OneItemSeed();
 
-        (ReactiveCollection<int, ItemIdentity, ItemState> collection, Cell<int> totalCell) =
+        (ReactiveCollection<int, ItemIdentity, ItemState> collection, Cell<int> total) =
             Transaction.Run(() =>
             {
-                seedCellSink.Send(TwoItems());
-                ReactiveCollection<int, ItemIdentity, ItemState> c = CreateFrom(seedCellSink);
+                seed.Send(TwoItems());
+                ReactiveCollection<int, ItemIdentity, ItemState> c = CreateFrom(seed);
                 return (c, Total(c.Filter(static (_, state) => state.Score >= 5)));
             });
 
+        await Assert.That(KeysOf(collection)).IsEquivalentTo(expected: [1], ordering: CollectionOrdering.Matching);
+        await Assert.That(Transaction.Run(total.Sample)).IsEqualTo(10);
+    }
+
+    // Code that wants the value of the seed after a send in the building transaction derives edits
+    // from the updates of the seed. Here, each update adds the items whose keys are new. Thus, the
+    // collection holds the two items after the first transaction, with the send before the build or
+    // after it. After that, the collection follows the seed.
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task EditsFromTheUpdatesOfTheSeedAddTheItemsOfASendInTheBuildingTransaction(bool sendFirst)
+    {
+        CellSink<IEnumerable<Item<ItemIdentity, ItemState>>> seedCellSink = OneItemSeed();
+
+        ReactiveCollection<int, ItemIdentity, ItemState> collection =
+            Transaction.Run(() =>
+            {
+                if (sendFirst)
+                {
+                    seedCellSink.Send(TwoItems());
+                }
+
+                Stream<CollectionEdit<int, ItemIdentity, ItemState>> addsStream =
+                    seedCellSink.Updates()
+                        .Snapshot(
+                            cell: seedCellSink,
+                            f: static (items, previous) =>
+                                CollectionEdit<int, ItemIdentity, ItemState>.Add(
+                                [
+                                    .. items.Where(item =>
+                                        previous.All(old =>
+                                            TestUtil.KeyOf(old.Identity) != TestUtil.KeyOf(item.Identity)))
+                                ]));
+
+                ReactiveCollection<int, ItemIdentity, ItemState> built =
+                    ReactiveCollection<int, ItemIdentity, ItemState>.Create(
+                        keySelector: TestUtil.KeyOf,
+                        initialItems: seedCellSink,
+                        addsStream);
+
+                if (!sendFirst)
+                {
+                    seedCellSink.Send(TwoItems());
+                }
+
+                return built;
+            });
+
         await Assert.That(KeysOf(collection)).IsEquivalentTo(expected: [1, 2], ordering: CollectionOrdering.Matching);
-        await Assert.That(Transaction.Run(totalCell.Sample)).IsEqualTo(30);
+
+        seedCellSink.Send(
+        [
+            TestUtil.Item(number: 1, name: "a", score: 10),
+            TestUtil.Item(number: 2, name: "b", score: 20),
+            TestUtil.Item(number: 3, name: "c", score: 30)
+        ]);
+
+        await Assert.That(KeysOf(collection))
+            .IsEquivalentTo(expected: [1, 2, 3], ordering: CollectionOrdering.Matching);
     }
 
     // A loop can seed a collection, as each other reader of the snapshot allows. The cell of the
@@ -805,84 +861,83 @@ public sealed class CollectionFoldTests
     [Test]
     public async Task AFoldBuiltInTheLoopThatSeedsTheCollectionStartsFromTheItemsOfTheLoop()
     {
-        (_, Cell<int> totalCell) =
+        (_, Cell<int> total) =
             Cell.Loop<IEnumerable<Item<ItemIdentity, ItemState>>>()
                 .WithCaptures(static l => (Cell: Cell.Constant(TwoItems()), Captures: Total(CreateFrom(l))));
 
-        await Assert.That(Transaction.Run(totalCell.Sample)).IsEqualTo(30);
+        await Assert.That(Transaction.Run(total.Sample)).IsEqualTo(30);
     }
 
     [Test]
     public async Task AFoldByIdentityBuiltInTheLoopThatSeedsTheCollectionStartsFromTheItemsOfTheLoop()
     {
-        (_, Cell<int> countCell) =
+        (_, Cell<int> count) =
             Cell.Loop<IEnumerable<Item<ItemIdentity, ItemState>>>()
                 .WithCaptures(static l => (Cell: Cell.Constant(TwoItems()), Captures: CountByIdentity(CreateFrom(l))));
 
-        await Assert.That(Transaction.Run(countCell.Sample)).IsEqualTo(2);
+        await Assert.That(Transaction.Run(count.Sample)).IsEqualTo(2);
     }
 
-    // The first value of the fold comes from the store at the close of the transaction. A change
-    // in that transaction is in the store then, and the fold also reads it from the changes. These
-    // tests hold that the fold counts such a change one time, with the edit after the build and
-    // before it.
+    // The first value of the fold comes from the committed store, as a sample reads it. The fold
+    // then reads a change of the same transaction from the changes. These tests hold that the fold
+    // counts such a change one time, with the edit after the build and before it.
     [Test]
     public async Task AFoldBuiltBeforeAnEditInTheSameTransactionCountsTheEditOneTime()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
         ReactiveCollection<int, ItemIdentity, ItemState> collection =
-            Create(editsStream: editsStreamSink, initial: [TestUtil.Item(number: 1, name: "a", score: 10)]);
+            Create(edits: edits, initial: [TestUtil.Item(number: 1, name: "a", score: 10)]);
 
-        Cell<int> totalCell =
+        Cell<int> total =
             Transaction.Run(() =>
             {
-                Cell<int> cell = Total(collection);
-                editsStreamSink.Send(TestUtil.Add(TestUtil.Item(number: 2, name: "b", score: 20)));
-                return cell;
+                Cell<int> t = Total(collection);
+                edits.Send(TestUtil.Add(TestUtil.Item(number: 2, name: "b", score: 20)));
+                return t;
             });
 
-        await Assert.That(Transaction.Run(totalCell.Sample)).IsEqualTo(30);
+        await Assert.That(Transaction.Run(total.Sample)).IsEqualTo(30);
     }
 
     [Test]
     public async Task AFoldBuiltAfterAnEditInTheSameTransactionCountsTheEditOneTime()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
         ReactiveCollection<int, ItemIdentity, ItemState> collection =
-            Create(editsStream: editsStreamSink, initial: [TestUtil.Item(number: 1, name: "a", score: 10)]);
+            Create(edits: edits, initial: [TestUtil.Item(number: 1, name: "a", score: 10)]);
 
-        Cell<int> totalCell =
+        Cell<int> total =
             Transaction.Run(() =>
             {
-                editsStreamSink.Send(TestUtil.Add(TestUtil.Item(number: 2, name: "b", score: 20)));
+                edits.Send(TestUtil.Add(TestUtil.Item(number: 2, name: "b", score: 20)));
                 return Total(collection);
             });
 
-        await Assert.That(Transaction.Run(totalCell.Sample)).IsEqualTo(30);
+        await Assert.That(Transaction.Run(total.Sample)).IsEqualTo(30);
     }
 
     [Test]
     public async Task AFoldByIdentityBuiltBeforeAnAddInTheSameTransactionCountsTheAddOneTime()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
         ReactiveCollection<int, ItemIdentity, ItemState> collection =
-            Create(editsStream: editsStreamSink, initial: [TestUtil.Item(number: 1, name: "a", score: 10)]);
+            Create(edits: edits, initial: [TestUtil.Item(number: 1, name: "a", score: 10)]);
 
-        Cell<int> countCell =
+        Cell<int> count =
             Transaction.Run(() =>
             {
-                Cell<int> cell = CountByIdentity(collection);
-                editsStreamSink.Send(TestUtil.Add(TestUtil.Item(number: 2, name: "b", score: 20)));
-                return cell;
+                Cell<int> c = CountByIdentity(collection);
+                edits.Send(TestUtil.Add(TestUtil.Item(number: 2, name: "b", score: 20)));
+                return c;
             });
 
-        await Assert.That(Transaction.Run(countCell.Sample)).IsEqualTo(2);
+        await Assert.That(Transaction.Run(count.Sample)).IsEqualTo(2);
     }
 
     private static CellSink<IEnumerable<Item<ItemIdentity, ItemState>>> OneItemSeed() =>
@@ -892,10 +947,10 @@ public sealed class CollectionFoldTests
         [TestUtil.Item(number: 1, name: "a", score: 10), TestUtil.Item(number: 2, name: "b", score: 20)];
 
     private static ReactiveCollection<int, ItemIdentity, ItemState> CreateFrom(
-        Cell<IEnumerable<Item<ItemIdentity, ItemState>>> seedCell) =>
+        Cell<IEnumerable<Item<ItemIdentity, ItemState>>> seed) =>
         ReactiveCollection<int, ItemIdentity, ItemState>.Create(
             keySelector: TestUtil.KeyOf,
-            initialItems: seedCell,
+            initialItems: seed,
             Stream.Never<CollectionEdit<int, ItemIdentity, ItemState>>());
 
     private static Cell<int> CountByIdentity(ReactiveCollection<int, ItemIdentity, ItemState> collection) =>
@@ -911,12 +966,12 @@ public sealed class CollectionFoldTests
     ];
 
     private static ReactiveCollection<int, ItemIdentity, ItemState> Create(
-        Stream<CollectionEdit<int, ItemIdentity, ItemState>> editsStream,
+        Stream<CollectionEdit<int, ItemIdentity, ItemState>> edits,
         params Item<ItemIdentity, ItemState>[] initial) =>
         ReactiveCollection<int, ItemIdentity, ItemState>.Create(
             keySelector: TestUtil.KeyOf,
             initialItems: initial,
-            editsStream);
+            edits);
 
     private static Cell<int> Total(ReactiveCollection<int, ItemIdentity, ItemState> collection) =>
         collection.Fold(
