@@ -30,9 +30,9 @@ open SodaFlow.FSharp.Bindable.ObjectModel
 let create (bindableFactory: IBindableFactory) : ICounterViewModel =
     // There is one transaction for the full graph, as in the C# Counter, for the same cause.
     runT (fun () ->
-        let increment = sinkS<unit> ()
-        let decrement = sinkS<unit> ()
-        let reset = sinkS<unit> ()
+        let increment = sinkS<unit>()
+        let decrement = sinkS<unit>()
+        let reset = sinkS<unit>()
 
         // Each button gives a function of the current count and not a number. Thus, Reset uses the
         // same stream as the other two buttons.

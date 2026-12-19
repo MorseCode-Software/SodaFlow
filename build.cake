@@ -134,6 +134,7 @@ Task("Build")
     .Description("Builds the solution.")
     .IsDependentOn("Verify-Inspection-Settings")
     .IsDependentOn("Verify-Compile-Items")
+    .IsDependentOn("Verify-FSharp-Format")
     .IsDependentOn("Restore")
     .Does(() =>
 {
@@ -734,6 +735,83 @@ Task("Verify-Compile-Items")
     }
 
     Information("An item names each of the {0} tracked source files under src and samples.", sources.Count);
+});
+
+// Fantomas formats the F#. It uses the settings in the F# section of .editorconfig, at the version
+// that .config/dotnet-tools.json pins. Both targets read the files that git tracks, as
+// Verify-Compile-Items does. Thus, a scratch file that is not added does not stop a local build, and
+// nothing under bin or obj is read.
+//
+// Build depends on this check and on the two checks above it. Thus, the build job of CI fails on F#
+// that is not in the format of Fantomas. Format-FSharp is the fix: run it and commit what it changes.
+List<string> TrackedFSharpFiles() =>
+    GitLines(
+            new ProcessArgumentBuilder()
+                .Append("-c")
+                .Append("core.quotepath=off")
+                .Append("ls-files")
+                .Append("--")
+                .AppendQuoted("*.fs")
+                .AppendQuoted("*.fsi")
+                .AppendQuoted("*.fsx"),
+            exitCodes: new[] { 0 })
+        .Where(path => path.Length > 0)
+        .ToList();
+
+// Fantomas ends with 0 when it has nothing to change. With --check, it ends with 99 when it finds a
+// file to change. It ends with 1 when it cannot read a file.
+int RunFantomas(IReadOnlyList<string> files, bool check)
+{
+    var arguments = new ProcessArgumentBuilder().Append("fantomas");
+
+    if (check)
+    {
+        arguments.Append("--check");
+    }
+
+    foreach (var file in files)
+    {
+        arguments.AppendQuoted(file);
+    }
+
+    return StartProcess("dotnet", new ProcessSettings { Arguments = arguments });
+}
+
+Task("Format-FSharp")
+    .Description("Formats each tracked F# file with Fantomas.")
+    .Does(() =>
+{
+    var files = TrackedFSharpFiles();
+    var exitCode = RunFantomas(files, check: false);
+
+    if (exitCode != 0)
+    {
+        throw new Exception($"Fantomas failed (exit {exitCode}).");
+    }
+
+    Information("Fantomas formatted the {0} tracked F# files.", files.Count);
+});
+
+Task("Verify-FSharp-Format")
+    .Description("Checks that Fantomas would change no tracked F# file.")
+    .Does(() =>
+{
+    var files = TrackedFSharpFiles();
+    var exitCode = RunFantomas(files, check: true);
+
+    if (exitCode == 99)
+    {
+        throw new Exception(
+            "Fantomas would change the F# file(s) listed above. "
+            + "Run dotnet cake --target=Format-FSharp and commit what it changes.");
+    }
+
+    if (exitCode != 0)
+    {
+        throw new Exception($"Fantomas failed (exit {exitCode}).");
+    }
+
+    Information("Fantomas would change none of the {0} tracked F# files.", files.Count);
 });
 
 // The whole of an inspection run, shared by the solution under src and by each sample. Extracted

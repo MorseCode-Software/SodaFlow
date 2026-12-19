@@ -24,7 +24,8 @@ open SodaFlow
 /// <param name="f">Gives the value.</param>
 /// <returns>The lazy sample.</returns>
 [<MethodImpl(MethodImplOptions.NoInlining)>]
-let defer (f: unit -> 'T) = LazySampleInternal.DeferImpl(Func<'T> f)
+let defer (f: unit -> 'T) =
+    LazySampleInternal.DeferImpl(Func<'T> f)
 
 /// <summary>
 ///     Transforms the value of a lazy sample.
@@ -96,8 +97,7 @@ let lift5
         sample3: LazySample<'T3>,
         sample4: LazySample<'T4>,
         sample5: LazySample<'T5>
-    )
-    =
+    ) =
     LazySampleInternal.LiftImpl(sample, sample2, sample3, sample4, sample5, Func<_, _, _, _, _, _> f)
 
 /// <summary>
@@ -121,8 +121,7 @@ let lift6
         sample4: LazySample<'T4>,
         sample5: LazySample<'T5>,
         sample6: LazySample<'T6>
-    )
-    =
+    ) =
     LazySampleInternal.LiftImpl(sample, sample2, sample3, sample4, sample5, sample6, Func<_, _, _, _, _, _, _> f)
 
 /// <summary>
@@ -148,8 +147,7 @@ let lift7
         sample5: LazySample<'T5>,
         sample6: LazySample<'T6>,
         sample7: LazySample<'T7>
-    )
-    =
+    ) =
     LazySampleInternal.LiftImpl(
         sample,
         sample2,
@@ -186,8 +184,7 @@ let lift8
         sample6: LazySample<'T6>,
         sample7: LazySample<'T7>,
         sample8: LazySample<'T8>
-    )
-    =
+    ) =
     LazySampleInternal.LiftImpl(
         sample,
         sample2,

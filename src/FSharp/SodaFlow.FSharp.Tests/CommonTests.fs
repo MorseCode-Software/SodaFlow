@@ -108,7 +108,11 @@ type ``Common Tests``() =
         task {
             let firstStreamSink = sinkS ()
             let secondStreamSink = sinkS ()
-            let stream = (firstStreamSink |> Operational.defer, secondStreamSink |> Operational.defer) |> orElseS
+
+            let stream =
+                (firstStreamSink |> Operational.defer, secondStreamSink |> Operational.defer)
+                |> orElseS
+
             let out = List<_>()
             let listener = stream |> listenS out.Add
             firstStreamSink |> sendS "A"

@@ -71,7 +71,7 @@ type ``Object Model Tests``() =
     [<Test>]
     member _.``a parameterless action fires unit and ignores its parameter``() =
         task {
-            let streamSink = sinkS<unit> ()
+            let streamSink = sinkS<unit>()
             let fired = List<unit>()
             use a = immediate.CreateBindableAction streamSink
             use _ = a.FiringsStream |> listenS fired.Add
@@ -82,7 +82,7 @@ type ``Object Model Tests``() =
     [<Test>]
     member _.``an action with a value carries its parameter``() =
         task {
-            let streamSink = sinkS<int> ()
+            let streamSink = sinkS<int>()
             let fired = List<int>()
 
             use a = immediate.CreateBindableAction streamSink
@@ -98,7 +98,7 @@ type ``Object Model Tests``() =
             let scheduler = RecordingScheduler()
             let enabledCellSink = sinkC false
             let factory = BindableFactory(scheduler) :> IBindableFactory
-            use a = factory.CreateBindableAction(sinkS<int> (), enabledCellSink)
+            use a = factory.CreateBindableAction(sinkS<int>(), enabledCellSink)
             enabledCellSink |> sendC true
             do! Expect.True(a.CanExecute null)
             do! Expect.Equal(1, scheduler.Posts)
@@ -119,7 +119,7 @@ type ``Object Model Tests``() =
     [<Test>]
     member _.``an option action takes a value, an option, or null``() =
         task {
-            let streamSink = sinkS<int option> ()
+            let streamSink = sinkS<int option>()
             let fired = List<int option>()
             use a = immediate.CreateBindableOptionAction streamSink
             use _ = a.FiringsStream |> listenS fired.Add
@@ -132,7 +132,7 @@ type ``Object Model Tests``() =
     [<Test>]
     member _.``an option action names the type of an incorrect parameter``() =
         task {
-            use a = immediate.CreateBindableOptionAction(sinkS<int option> ())
+            use a = immediate.CreateBindableOptionAction(sinkS<int option>())
 
             let message =
                 try
@@ -161,7 +161,7 @@ type ``Object Model Tests``() =
         task {
             let enabledCellSink = sinkC true
             let fired = List<unit>()
-            use a = immediate.CreateBindableAction(sinkS<unit> (), enabledCellSink)
+            use a = immediate.CreateBindableAction(sinkS<unit>(), enabledCellSink)
             use _ = a.FiringsStream |> listenS fired.Add
             executeThenDisable a null enabledCellSink
             enableThenExecute a null enabledCellSink
@@ -173,7 +173,7 @@ type ``Object Model Tests``() =
         task {
             let enabledCellSink = sinkC true
             let fired = List<int>()
-            use a = immediate.CreateBindableAction(sinkS<int> (), enabledCellSink)
+            use a = immediate.CreateBindableAction(sinkS<int>(), enabledCellSink)
             use _ = a.FiringsStream |> listenS fired.Add
             executeThenDisable a 1 enabledCellSink
             enableThenExecute a 2 enabledCellSink
@@ -185,7 +185,7 @@ type ``Object Model Tests``() =
         task {
             let enabledCellSink = sinkC true
             let fired = List<int option>()
-            use a = immediate.CreateBindableOptionAction(sinkS<int option> (), enabledCellSink)
+            use a = immediate.CreateBindableOptionAction(sinkS<int option>(), enabledCellSink)
             use _ = a.FiringsStream |> listenS fired.Add
             executeThenDisable a null enabledCellSink
             enableThenExecute a 2 enabledCellSink
@@ -198,7 +198,7 @@ type ``Object Model Tests``() =
     [<Test>]
     member _.``the general action on an option sink is the option command``() =
         task {
-            let streamSink = sinkS<int option> ()
+            let streamSink = sinkS<int option>()
             let fired = List<int option>()
             use a = immediate.CreateBindableAction streamSink
             use _ = a.FiringsStream |> listenS fired.Add
@@ -214,7 +214,7 @@ type ``Object Model Tests``() =
     [<Test>]
     member _.``a generic function gets the option command for an option sink``() =
         task {
-            let streamSink = sinkS<int option> ()
+            let streamSink = sinkS<int option>()
             let fired = List<int option>()
             use a = fromAGenericFunction streamSink
             use _ = a.FiringsStream |> listenS fired.Add
@@ -227,7 +227,7 @@ type ``Object Model Tests``() =
     [<Test>]
     member _.``a generic function gets a command that ignores its parameter for a unit sink``() =
         task {
-            let streamSink = sinkS<unit> ()
+            let streamSink = sinkS<unit>()
             let fired = List<unit>()
             use a = fromAGenericFunction streamSink
             use _ = a.FiringsStream |> listenS fired.Add
@@ -239,7 +239,7 @@ type ``Object Model Tests``() =
     [<Test>]
     member _.``a generic function gets a command that carries its parameter for each other sink``() =
         task {
-            let streamSink = sinkS<int> ()
+            let streamSink = sinkS<int>()
             let fired = List<int>()
             use a = fromAGenericFunction streamSink
             use _ = a.FiringsStream |> listenS fired.Add
@@ -256,7 +256,7 @@ type ``Object Model Tests``() =
             let factory =
                 BindableFactory(BindingScheduler.Immediate, failures.Add) :> IBindableFactory
 
-            let editsStreamSink = sinkS<int> ()
+            let editsStreamSink = sinkS<int>()
 
             let acceptedCell =
                 editsStreamSink |> mapS (fun v -> if v < 0 then raise defect else v) |> holdS 0
@@ -265,7 +265,9 @@ type ``Object Model Tests``() =
             let cellSink = sinkC 0
 
             // The listener keeps the map linked, thus a send into the sink runs it.
-            use _ = cellSink |> mapC (fun v -> if v < 0 then raise defect else v) |> listenC ignore
+            use _ =
+                cellSink |> mapC (fun v -> if v < 0 then raise defect else v) |> listenC ignore
+
             use fromSink = factory.CreateTwoWay cellSink
             fromEdits.Value <- -1
             fromSink.Value <- -2
@@ -320,10 +322,15 @@ type ``Object Model Tests``() =
         task {
             let defect = System.InvalidOperationException("The graph refused the value.")
             let failures = List<BindableWriteFailure>()
+
             let factory =
                 BindableFactory.createWithWriteFailureHandler BindingScheduler.Immediate failures.Add
+
             let cellSink = sinkC 0
-            use _ = cellSink |> mapC (fun v -> if v < 0 then raise defect else v) |> listenC ignore
+
+            use _ =
+                cellSink |> mapC (fun v -> if v < 0 then raise defect else v) |> listenC ignore
+
             use b = factory.CreateTwoWay cellSink
             b.Value <- -1
             do! Expect.Sequence([ box -1 ], failures |> Seq.map (fun failure -> failure.Value))

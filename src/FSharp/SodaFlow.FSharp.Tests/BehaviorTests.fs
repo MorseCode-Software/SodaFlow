@@ -299,7 +299,10 @@ type ``Behavior Tests``() =
     member _.``Test CellLoop``() =
         task {
             let streamSink = sinkS ()
-            let cell = loopWithNoCapturesC (fun cell -> streamSink |> snapshotC cell (+) |> holdS 1)
+
+            let cell =
+                loopWithNoCapturesC (fun cell -> streamSink |> snapshotC cell (+) |> holdS 1)
+
             let out = List<_>()
             let listener = cell |> listenC out.Add
             streamSink |> sendS 3
@@ -333,8 +336,7 @@ type ``Behavior Tests``() =
                     None
                 with
                 | :? AggregateException as e ->
-                    e.InnerExceptions
-                    |> Seq.tryFind (fun e -> e :? DependencyCycleException)
+                    e.InnerExceptions |> Seq.tryFind (fun e -> e :? DependencyCycleException)
                 | e -> Some e
 
             do!
@@ -451,7 +453,10 @@ type ``Behavior Tests``() =
         task {
             let cellSink = sinkC 9
             let out = List<_>()
-            let listener = runT (fun () -> cellSink |> valuesC |> mapS ((+) 100) |> listenS out.Add)
+
+            let listener =
+                runT (fun () -> cellSink |> valuesC |> mapS ((+) 100) |> listenS out.Add)
+
             cellSink |> sendC 2
             cellSink |> sendC 7
             listener |> unlistenL
@@ -490,7 +495,10 @@ type ``Behavior Tests``() =
             let out = List<_>()
 
             let listener =
-                runT (fun () -> (firstCellSink |> valuesC, secondCellSink |> valuesC) |> mergeS (+) |> listenS out.Add)
+                runT (fun () ->
+                    (firstCellSink |> valuesC, secondCellSink |> valuesC)
+                    |> mergeS (+)
+                    |> listenS out.Add)
 
             firstCellSink |> sendC 1
             secondCellSink |> sendC 4
@@ -510,7 +518,11 @@ type ``Behavior Tests``() =
             let out = List<_>()
 
             let listener =
-                runT (fun () -> behaviorSink |> Operational.value |> filterS (fun x -> x % 2 <> 0) |> listenS out.Add)
+                runT (fun () ->
+                    behaviorSink
+                    |> Operational.value
+                    |> filterS (fun x -> x % 2 <> 0)
+                    |> listenS out.Add)
 
             behaviorSink |> sendB 2
             behaviorSink |> sendB 7
@@ -538,7 +550,10 @@ type ``Behavior Tests``() =
         task {
             let behaviorSink = sinkB 9
             let out = List<_>()
-            let listener = runT (fun () -> behaviorSink |> Operational.value |> onceS |> listenS out.Add)
+
+            let listener =
+                runT (fun () -> behaviorSink |> Operational.value |> onceS |> listenS out.Add)
+
             behaviorSink |> sendB 2
             behaviorSink |> sendB 7
             listener |> unlistenL
@@ -721,10 +736,13 @@ type ``Behavior Tests``() =
     [<Test>]
     member _.``Test SwitchC``() =
         task {
-            let sscStreamSink = sinkS<Sc> ()
+            let sscStreamSink = sinkS<Sc>()
             let firstCell = sscStreamSink |> mapS (fun s -> s.a) |> filterSomeS |> holdS 'A'
             let secondCell = sscStreamSink |> mapS (fun s -> s.b) |> filterSomeS |> holdS 'a'
-            let cswCell = sscStreamSink |> mapS (fun s -> s.sw) |> filterSomeS |> holdS firstCell
+
+            let cswCell =
+                sscStreamSink |> mapS (fun s -> s.sw) |> filterSomeS |> holdS firstCell
+
             let outCell = cswCell |> switchC
             let out = List<_>()
             let listener = outCell |> listenC out.Add
@@ -869,7 +887,10 @@ type ``Behavior Tests``() =
             let sssStreamSink = sinkS ()
             let firstStream = sssStreamSink |> mapS (fun s -> s.a)
             let secondStream = sssStreamSink |> mapS (fun s -> s.b)
-            let cswCell = sssStreamSink |> mapS (fun s -> s.sw) |> filterSomeS |> holdS firstStream
+
+            let cswCell =
+                sssStreamSink |> mapS (fun s -> s.sw) |> filterSomeS |> holdS firstStream
+
             let outStream = cswCell |> switchS
             let out = List<_>()
             let listener = outStream |> listenS out.Add
@@ -1126,8 +1147,8 @@ type ``Behavior Tests``() =
         task {
             let struct (_, (stream, firstStreamSink, secondStreamSink, behaviorSink)) =
                 loopB (fun bl ->
-                    let firstStreamSink = sinkS<int> ()
-                    let secondStreamSink = sinkS<int> ()
+                    let firstStreamSink = sinkS<int>()
+                    let secondStreamSink = sinkS<int>()
                     let stream = bl |> switchSB
                     let behaviorSink = sinkB (firstStreamSink :> Stream<_>)
                     struct (behaviorSink, (stream, firstStreamSink, secondStreamSink, behaviorSink)))
@@ -1186,8 +1207,8 @@ type ``Behavior Tests``() =
 
             let firstStreamSink, secondStreamSink, behaviorSink, listener =
                 runT (fun () ->
-                    let firstStreamSink = sinkS<int> ()
-                    let secondStreamSink = sinkS<int> ()
+                    let firstStreamSink = sinkS<int>()
+                    let secondStreamSink = sinkS<int>()
                     let behaviorSink = sinkB (firstStreamSink :> Stream<_>)
                     let stream = behaviorSink |> switchSB
                     firstStreamSink |> sendS 2
@@ -1217,8 +1238,8 @@ type ``Behavior Tests``() =
 
             let firstStreamSink, secondStreamSink, behaviorSink, listener =
                 runT (fun () ->
-                    let firstStreamSink = sinkS<int> ()
-                    let secondStreamSink = sinkS<int> ()
+                    let firstStreamSink = sinkS<int>()
+                    let secondStreamSink = sinkS<int>()
                     let behaviorSink = sinkB (firstStreamSink :> Stream<_>)
                     firstStreamSink |> sendS 2
                     secondStreamSink |> sendS 12
@@ -1247,11 +1268,17 @@ type ``Behavior Tests``() =
             let list1 = [| Test(0); Test(1); Test(2); Test(3); Test(4) |]
             let list2 = [| Test(5); Test(6); Test(7); Test(8); Test(9) |]
             let behaviorSink = sinkB list1
-            let behavior = behaviorSink |> mapB ((Seq.map (fun o -> o.Value)) >> liftAllB id) |> switchBB
+
+            let behavior =
+                behaviorSink |> mapB ((Seq.map (fun o -> o.Value)) >> liftAllB id) |> switchBB
+
             let streamOutput = List<_>()
             let listener = behavior |> Operational.updates |> listenS streamOutput.Add
             let cellOutput = List<_>()
-            let secondListener = runT (fun () -> behavior |> Operational.value |> listenS cellOutput.Add)
+
+            let secondListener =
+                runT (fun () -> behavior |> Operational.value |> listenS cellOutput.Add)
+
             list1[2].Value |> sendB 12
             list2[1].Value |> sendB 16
             list1[4].Value |> sendB 14
@@ -1286,12 +1313,18 @@ type ``Behavior Tests``() =
             let behaviorSink = sinkB list1
 
             let behavior =
-                behaviorSink |> mapB ((Seq.map (fun o -> o.Value)) >> liftAllB id) |> mapB id |> switchBB
+                behaviorSink
+                |> mapB ((Seq.map (fun o -> o.Value)) >> liftAllB id)
+                |> mapB id
+                |> switchBB
 
             let streamOutput = List<_>()
             let listener = behavior |> Operational.updates |> listenS streamOutput.Add
             let cellOutput = List<_>()
-            let secondListener = runT (fun () -> behavior |> Operational.value |> listenS cellOutput.Add)
+
+            let secondListener =
+                runT (fun () -> behavior |> Operational.value |> listenS cellOutput.Add)
+
             list1[2].Value |> sendB 12
             list2[1].Value |> sendB 16
             list1[4].Value |> sendB 14

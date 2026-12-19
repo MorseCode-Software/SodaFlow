@@ -23,22 +23,27 @@ type ``Lazy Sample Tests``() =
             let six = constantC 6 |> sampleLazyC
             let seven = lazySample (fun () -> 7)
             let eight = constantC 8 |> sampleLazyC
-            let digits values = values |> List.fold (fun total value -> total * 10 + value) 0
+
+            let digits values =
+                values |> List.fold (fun total value -> total * 10 + value) 0
 
             do! Expect.Equal(12, read (LazySample.lift2 (fun a b -> digits [ a; b ]) (one, two)))
             do! Expect.Equal(123, read (LazySample.lift3 (fun a b c -> digits [ a; b; c ]) (one, two, three)))
 
-            do! Expect.Equal(
+            do!
+                Expect.Equal(
                     1234,
                     read (LazySample.lift4 (fun a b c d -> digits [ a; b; c; d ]) (one, two, three, four))
                 )
 
-            do! Expect.Equal(
+            do!
+                Expect.Equal(
                     12345,
                     read (LazySample.lift5 (fun a b c d e -> digits [ a; b; c; d; e ]) (one, two, three, four, five))
                 )
 
-            do! Expect.Equal(
+            do!
+                Expect.Equal(
                     123456,
                     read (
                         LazySample.lift6
@@ -47,7 +52,8 @@ type ``Lazy Sample Tests``() =
                     )
                 )
 
-            do! Expect.Equal(
+            do!
+                Expect.Equal(
                     1234567,
                     read (
                         LazySample.lift7
@@ -56,7 +62,8 @@ type ``Lazy Sample Tests``() =
                     )
                 )
 
-            do! Expect.Equal(
+            do!
+                Expect.Equal(
                     12345678,
                     read (
                         LazySample.lift8

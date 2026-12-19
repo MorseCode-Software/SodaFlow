@@ -287,7 +287,10 @@ type ``Timer Tests``() =
                     let firstAlarmStream = ts.At(Cell.constant (Some(now.AddMilliseconds(99.0))))
                     let secondAlarmStream = ts.At(Cell.constant (Some(now.AddMilliseconds(100.0))))
                     let thirdAlarmStream = ts.At(Cell.constant (Some(now.AddMilliseconds(100.0))))
-                    let stream = Stream.orElseAll [ firstAlarmStream; secondAlarmStream; thirdAlarmStream ]
+
+                    let stream =
+                        Stream.orElseAll [ firstAlarmStream; secondAlarmStream; thirdAlarmStream ]
+
                     stream |> Stream.listen (fun v -> lock l (fun () -> l.Add v)))
 
             // This waits for the alarms, and does not use a constant window. The alarms are 99ms and 100ms
@@ -318,7 +321,7 @@ type ``Timer Tests``() =
             let implementation = ManualImplementation()
             use timerSystem = new TimerSystem<int>(implementation, (fun _ -> ()))
             let timers = timerSystem :> ITimerSystem<int>
-            let keysStreamSink = StreamSink.create<string> ()
+            let keysStreamSink = StreamSink.create<string>()
             let seen = List<string>()
 
             let advanceTo value =

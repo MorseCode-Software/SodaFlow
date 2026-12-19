@@ -110,7 +110,7 @@ type ``Denotational Semantics Tests``() =
     [<Test>]
     member _.``Never: Test Case``() =
         task {
-            let out = runSimulationWithNoFirings (flip listenS (neverS<int> ()))
+            let out = runSimulationWithNoFirings (flip listenS (neverS<int>()))
             do! Expect.Sequence([], out)
         }
 
@@ -128,7 +128,10 @@ type ``Denotational Semantics Tests``() =
             let firstStream, s1f = mkStream ([ (0, 'a'); (3, 'b'); (5, 'c') ] |> Map.ofList)
             let secondStream, s2f = mkStream ([ (1, 4); (5, 7) ] |> Map.ofList)
             let cell = secondStream |> holdS 3
-            let out = runSimulation (flip listenS (firstStream |> snapshotAndTakeC cell)) [ s1f; s2f ]
+
+            let out =
+                runSimulation (flip listenS (firstStream |> snapshotAndTakeC cell)) [ s1f; s2f ]
+
             do! Expect.Sequence([ 3; 4; 4 ], out)
         }
 
@@ -137,7 +140,10 @@ type ``Denotational Semantics Tests``() =
         task {
             let firstStream, s1f = mkStream ([ (0, 0); (2, 2) ] |> Map.ofList)
             let secondStream, s2f = mkStream ([ (1, 10); (2, 20); (3, 30) ] |> Map.ofList)
-            let out = runSimulation (flip listenS ((firstStream, secondStream) |> mergeS (+))) [ s1f; s2f ]
+
+            let out =
+                runSimulation (flip listenS ((firstStream, secondStream) |> mergeS (+))) [ s1f; s2f ]
+
             do! Expect.Sequence([ 0; 10; 22; 30 ], out)
         }
 
@@ -158,8 +164,12 @@ type ``Denotational Semantics Tests``() =
             do!
                 runPermutations
                     (fun () ->
-                        let firstStream, s1f = mkStream ([ (0, 'a'); (1, 'b'); (2, 'c'); (3, 'd') ] |> Map.ofList)
-                        let secondStream, s2f = mkStream ([ (0, 'W'); (1, 'X'); (2, 'Y'); (3, 'Z') ] |> Map.ofList)
+                        let firstStream, s1f =
+                            mkStream ([ (0, 'a'); (1, 'b'); (2, 'c'); (3, 'd') ] |> Map.ofList)
+
+                        let secondStream, s2f =
+                            mkStream ([ (0, 'W'); (1, 'X'); (2, 'Y'); (3, 'Z') ] |> Map.ofList)
+
                         let switcherStream, switcherF = mkStream ([ 1, secondStream ] |> Map.ofList)
                         let cell = switcherStream |> holdS firstStream
                         let firings = [ ("s1", s1f); ("s2", s2f); ("switcher", switcherF) ]
@@ -271,7 +281,10 @@ type ``Denotational Semantics Tests``() =
             let argumentCell = firstStream |> holdS 100
             let secondStream, s2f = mkStream ([ (1, (+) 5); (3, (+) 6) ] |> Map.ofList)
             let functionCell = secondStream |> holdS ((+) 0)
-            let out = runSimulation (flip listenC (argumentCell |> applyC functionCell)) [ s1f; s2f ]
+
+            let out =
+                runSimulation (flip listenC (argumentCell |> applyC functionCell)) [ s1f; s2f ]
+
             do! Expect.Sequence([ 100; 205; 305; 306; 406 ], out)
         }
 
@@ -281,9 +294,14 @@ type ``Denotational Semantics Tests``() =
             do!
                 runPermutations
                     (fun () ->
-                        let firstStream, s1f = mkStream ([ (0, 'b'); (1, 'c'); (2, 'd'); (3, 'e') ] |> Map.ofList)
+                        let firstStream, s1f =
+                            mkStream ([ (0, 'b'); (1, 'c'); (2, 'd'); (3, 'e') ] |> Map.ofList)
+
                         let firstCell = firstStream |> holdS 'a'
-                        let secondStream, s2f = mkStream ([ (0, 'W'); (1, 'X'); (2, 'Y'); (3, 'Z') ] |> Map.ofList)
+
+                        let secondStream, s2f =
+                            mkStream ([ (0, 'W'); (1, 'X'); (2, 'Y'); (3, 'Z') ] |> Map.ofList)
+
                         let secondCell = secondStream |> holdS 'V'
                         let switcherStream, switcherF = mkStream ([ 1, secondCell ] |> Map.ofList)
                         let cell = switcherStream |> holdS firstCell
@@ -298,7 +316,9 @@ type ``Denotational Semantics Tests``() =
             do!
                 runPermutations
                     (fun () ->
-                        let firstStream, s1f = mkStream ([ (0, 'b'); (1, 'c'); (2, 'd'); (3, 'e') ] |> Map.ofList)
+                        let firstStream, s1f =
+                            mkStream ([ (0, 'b'); (1, 'c'); (2, 'd'); (3, 'e') ] |> Map.ofList)
+
                         let firstCell = firstStream |> holdS 'a'
                         let secondStream, s2f = mkStream ([ (1, 'X'); (2, 'Y'); (3, 'Z') ] |> Map.ofList)
                         let secondCell = secondStream |> holdS 'W'
@@ -315,7 +335,9 @@ type ``Denotational Semantics Tests``() =
             do!
                 runPermutations
                     (fun () ->
-                        let firstStream, s1f = mkStream ([ (0, 'b'); (1, 'c'); (2, 'd'); (3, 'e') ] |> Map.ofList)
+                        let firstStream, s1f =
+                            mkStream ([ (0, 'b'); (1, 'c'); (2, 'd'); (3, 'e') ] |> Map.ofList)
+
                         let firstCell = firstStream |> holdS 'a'
                         let secondStream, s2f = mkStream ([ (2, 'Y'); (3, 'Z') ] |> Map.ofList)
                         let secondCell = secondStream |> holdS 'X'
@@ -332,13 +354,24 @@ type ``Denotational Semantics Tests``() =
             do!
                 runPermutations
                     (fun () ->
-                        let firstStream, s1f = mkStream ([ (0, 'b'); (1, 'c'); (2, 'd'); (3, 'e') ] |> Map.ofList)
+                        let firstStream, s1f =
+                            mkStream ([ (0, 'b'); (1, 'c'); (2, 'd'); (3, 'e') ] |> Map.ofList)
+
                         let firstCell = firstStream |> holdS 'a'
-                        let secondStream, s2f = mkStream ([ (0, 'W'); (1, 'X'); (2, 'Y'); (3, 'Z') ] |> Map.ofList)
+
+                        let secondStream, s2f =
+                            mkStream ([ (0, 'W'); (1, 'X'); (2, 'Y'); (3, 'Z') ] |> Map.ofList)
+
                         let secondCell = secondStream |> holdS 'V'
-                        let thirdStream, s3f = mkStream ([ (0, '2'); (1, '3'); (2, '4'); (3, '5') ] |> Map.ofList)
+
+                        let thirdStream, s3f =
+                            mkStream ([ (0, '2'); (1, '3'); (2, '4'); (3, '5') ] |> Map.ofList)
+
                         let thirdCell = thirdStream |> holdS '1'
-                        let switcherStream, switcherF = mkStream ([ (1, secondCell); (3, thirdCell) ] |> Map.ofList)
+
+                        let switcherStream, switcherF =
+                            mkStream ([ (1, secondCell); (3, thirdCell) ] |> Map.ofList)
+
                         let cell = switcherStream |> holdS firstCell
                         let firings = [ ("s1", s1f); ("s2", s2f); ("s3", s3f); ("switcher", switcherF) ]
                         (firings, flip listenC (cell |> switchC)))
