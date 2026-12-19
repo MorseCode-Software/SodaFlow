@@ -604,6 +604,104 @@ public sealed class TimerTests
         await Assert.That(alarms).IsEquivalentTo(expected: [20], ordering: CollectionOrdering.Matching);
     }
 
+    // The timer of 10 fires while a transaction that started at 0 moves the deadline to 20. That
+    // transaction comes before 10, thus the alarm of 10 does not fire, also with its event in the
+    // queue. Before, the commit kept that event, and the alarm fired at 10 while the cell held 20.
+    [Test]
+    public async Task ATimerThatFiresInTheTransactionThatReplacesItsDeadlineSendsNoAlarm()
+    {
+        ScriptedClock clock = new();
+        TimerSystem<int> timers = this.Keep(clock.CreateTimerSystem());
+        CellSink<Maybe<int>> deadlineCellSink = Cell.CreateSink(Maybe.Some(10));
+        List<string> alarms = [];
+
+        using IListener listener =
+            timers.At(deadlineCellSink)
+                .Snapshot(cell: deadlineCellSink, f: static (time, deadline) => $"{time} at {deadline}")
+                .Listen(alarms.Add);
+
+        Transaction.RunVoid(() =>
+        {
+            deadlineCellSink.Send(Maybe.Some(20));
+            clock.MoveTo(10);
+            clock.RunTimersTo(10);
+        });
+
+        clock.AdvanceTo(10);
+
+        await Assert.That(alarms).IsEmpty().Because("the move to 20 came before 10");
+
+        clock.AdvanceTo(20);
+
+        await Assert.That(alarms)
+            .IsEquivalentTo(expected: [$"20 at {Maybe.Some(20)}"], ordering: CollectionOrdering.Matching);
+    }
+
+    // The same, where the transaction clears the deadline.
+    [Test]
+    public async Task ATimerThatFiresInTheTransactionThatClearsItsDeadlineSendsNoAlarm()
+    {
+        ScriptedClock clock = new();
+        TimerSystem<int> timers = this.Keep(clock.CreateTimerSystem());
+        CellSink<Maybe<int>> deadlineCellSink = Cell.CreateSink(Maybe.Some(10));
+        List<int> alarms = [];
+
+        using IListener listener = timers.At(deadlineCellSink).Listen(alarms.Add);
+
+        Transaction.RunVoid(() =>
+        {
+            deadlineCellSink.Send(Maybe<int>.None);
+            clock.MoveTo(10);
+            clock.RunTimersTo(10);
+        });
+
+        clock.AdvanceTo(11);
+
+        await Assert.That(alarms).IsEmpty();
+    }
+
+    // The clock keeps the timer of 10 back, as an implementation does between the removal of a
+    // timer and its callback. A transaction at 12 then moves or clears the deadline, and the callback
+    // runs before or after its commit. The deadline of 10 came before that transaction. Thus, its
+    // alarm fires in each of the four cases. Before, a callback after the commit sent no alarm.
+    [Test]
+    [Arguments(true, true)]
+    [Arguments(true, false)]
+    [Arguments(false, true)]
+    [Arguments(false, false)]
+    public async Task ADeadlineThatCameBeforeTheTransactionThatReplacesItFires(bool callbackBeforeCommit, bool move)
+    {
+        ScriptedClock clock = new() { HoldBack = Maybe.Some(10) };
+        TimerSystem<int> timers = this.Keep(clock.CreateTimerSystem());
+        CellSink<Maybe<int>> deadlineCellSink = Cell.CreateSink(Maybe.Some(10));
+        List<int> alarms = [];
+
+        using IListener listener = timers.At(deadlineCellSink).Listen(alarms.Add);
+
+        clock.MoveTo(12);
+
+        Transaction.RunVoid(() =>
+        {
+            deadlineCellSink.Send(move ? Maybe.Some(20) : Maybe<int>.None);
+
+            if (callbackBeforeCommit)
+            {
+                clock.FireHeldBackTimer();
+            }
+        });
+
+        if (!callbackBeforeCommit)
+        {
+            clock.FireHeldBackTimer();
+        }
+
+        clock.AdvanceTo(25);
+
+        int[] expected = move ? [10, 20] : [10];
+
+        await Assert.That(alarms).IsEquivalentTo(expected: expected, ordering: CollectionOrdering.Matching);
+    }
+
     // The first cancel of the clock throws, in the discard of a move to 20 that a listener fails. The
     // caller gets the two exceptions. The At then follows each move after it. The move to 30 replaces
     // the deadline of 10, and a failed move to 45 sets no timer. Before, the throw left the At marked

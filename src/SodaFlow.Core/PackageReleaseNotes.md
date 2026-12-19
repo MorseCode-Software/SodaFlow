@@ -85,6 +85,14 @@ transaction. The next move that committed did not cancel the timer of the deadli
 at that deadline too, and a later move that failed left its timer, so the alarm fired at a deadline that did not commit.
 Now the At stream follows its cell after such a failure, and the caller still gets both exceptions.
 
+Fixed: an At stream fired at a deadline that a committed transaction had already moved or cleared. This occurred when
+the timer of that deadline came due on the timer thread while the transaction was open, so that transaction started
+before the deadline. Debounce, which is built on At, then gave its value before the quiet time ended, and sometimes
+gave it two times. Now the time of the transaction, which is the value of Time in it, decides, and not which thread is
+first. A transaction that moves or clears a deadline after its own time stops that alarm, also when the timer already
+fired. A deadline at or before the time of the transaction was due before the change, and its alarm fires with its own
+time, whichever thread is first.
+
 Fixed: an action that the internal TransactionInternal.AfterLast queued, and that threw, failed its transaction, though
 the transaction had committed and each cell kept its new value. The outcome of the transaction then showed a failure,
 the actions after it in the queue ran only their discard, and the actions that the transaction posted did not run. The

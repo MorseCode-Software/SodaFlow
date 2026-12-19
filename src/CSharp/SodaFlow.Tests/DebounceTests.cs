@@ -160,6 +160,45 @@ public sealed class DebounceTests
         listener.Dispose();
     }
 
+    // The same, where the timer of 10 fires while the transaction of the firing at 9 is open. The
+    // thread of a clock can do this. That firing moved the alarm to 19 before 10. Before, the alarm
+    // of 10 fired, and the debounce gave its value at 10.
+    [Test]
+    public async Task ATimerThatFiresInTheTransactionOfAFiringGivesNoValueBeforeTheQuietTime()
+    {
+        ManualClock clock = this.clock;
+        StreamSink<string> keysStreamSink = Stream.CreateSink<string>();
+        List<string> seen = [];
+
+        IListener listener =
+            Transaction.Run(() =>
+                Debounced(keysStream: keysStreamSink, clock: clock)
+                    .Snapshot(behavior: clock.Timers.Time, f: static (value, time) => $"{value}@{time}")
+                    .Listen(seen.Add));
+
+        keysStreamSink.Send("a");
+        clock.MoveTo(9);
+
+        Transaction.RunVoid(() =>
+        {
+            keysStreamSink.Send("b");
+            clock.MoveTo(10);
+            clock.RunTimersTo(10);
+        });
+
+        clock.AdvanceTo(10);
+
+        await Assert.That(seen).IsEmpty().Because("the firing at 9 moved the alarm from 10 to 19");
+
+        clock.AdvanceTo(19);
+
+        await Assert.That(seen)
+            .IsEquivalentTo(expected: ["b@19"], ordering: CollectionOrdering.Matching)
+            .Because("the value of the last firing fires one time, after the quiet");
+
+        listener.Dispose();
+    }
+
     [Test]
     public async Task TheResultIsNotInTheTransactionOfAFiring()
     {
@@ -273,6 +312,15 @@ public sealed class DebounceTests
             {
             });
         }
+
+        /// <summary>Moves the clock, and opens no transaction.</summary>
+        internal void MoveTo(int now) => this.implementation.AdvanceTo(now);
+
+        /// <summary>
+        ///     Fires the due timers on the calling thread, as the thread of a clock
+        ///     does.
+        /// </summary>
+        internal void RunTimersTo(int now) => this.implementation.RunTimersTo(now);
 
         private sealed class Implementation : ITimerSystemImplementation<int>
         {
