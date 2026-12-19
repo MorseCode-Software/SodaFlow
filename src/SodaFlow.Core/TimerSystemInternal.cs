@@ -380,9 +380,13 @@ internal sealed class TimerSystemInternal<T, TTimer> : IDisposable
             }
         }
 
+        // The discard sets each field before the revoke, as the commit does. The revoke calls the
+        // implementation, which can throw. That exception goes to the caller after the cause.
         void ILastAction.Discard(TransactionInternal transaction)
         {
-            this.RevokePending();
+            MaybeInternal<AlarmTimer> revoked = this.pending;
+
+            this.pending = MaybeInternal<AlarmTimer>.None;
             this.isChanged = false;
 
             if (this.isCommitted)
@@ -392,6 +396,11 @@ internal sealed class TimerSystemInternal<T, TTimer> : IDisposable
             else
             {
                 TransactionInternal.AfterFailureImpl(this);
+            }
+
+            if (revoked.TryGetValue(out AlarmTimer revokedTimer))
+            {
+                revokedTimer.Revoke();
             }
         }
 

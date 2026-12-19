@@ -78,6 +78,13 @@ cancel threw before it stopped the timer, or the implementation fired the timer 
 the deadline that the commit replaced. Now the commit completes, the exception goes to the handler of the timer system,
 and a timer that a commit replaced sends no alarm after its cancel.
 
+Fixed: when the implementation threw from the cancel of a timer in a transaction that failed, an At stream stopped
+following its cell. The failed transaction had moved the deadline, and its discard took back the timer of that move. The
+caller got both exceptions, as it must, but the At stream did not take part in the commit or the discard of any later
+transaction. The next move that committed did not cancel the timer of the deadline that it replaced, so the alarm fired
+at that deadline too, and a later move that failed left its timer, so the alarm fired at a deadline that did not commit.
+Now the At stream follows its cell after such a failure, and the caller still gets both exceptions.
+
 Fixed: an action that the internal TransactionInternal.AfterLast queued, and that threw, failed its transaction, though
 the transaction had committed and each cell kept its new value. The outcome of the transaction then showed a failure,
 the actions after it in the queue ran only their discard, and the actions that the transaction posted did not run. The

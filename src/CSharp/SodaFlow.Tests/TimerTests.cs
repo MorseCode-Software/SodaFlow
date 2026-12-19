@@ -604,6 +604,55 @@ public sealed class TimerTests
         await Assert.That(alarms).IsEquivalentTo(expected: [20], ordering: CollectionOrdering.Matching);
     }
 
+    // The first cancel of the clock throws, in the discard of a move to 20 that a listener fails. The
+    // caller gets the two exceptions. The At then follows each move after it. The move to 30 replaces
+    // the deadline of 10, and a failed move to 45 sets no timer. Before, the throw left the At marked
+    // as changed, and the At did not register for a commit or a discard again. Thus, the alarm fired
+    // at 10, at 30, and at 45.
+    [Test]
+    public async Task ACancelThatThrowsAtADiscardLeavesTheAtFollowingItsCell()
+    {
+        ScriptedClock clock = new() { ThrowingCancel = 1 };
+        List<Exception> handled = [];
+        TimerSystem<int> timers = this.Keep(clock.CreateTimerSystem(handleException: handled.Add));
+        CellSink<Maybe<int>> deadlineCellSink = Cell.CreateSink(Maybe.Some(10));
+        List<int> alarms = [];
+
+        using IListener listener = timers.At(deadlineCellSink).Listen(alarms.Add);
+
+        AggregateException? thrown;
+
+        using (ThrowAfterAt(deadlineCell: deadlineCellSink, refused: 20))
+        {
+            thrown = await Assert.That(() => deadlineCellSink.Send(Maybe.Some(20))).ThrowsExactly<AggregateException>();
+        }
+
+        await Assert.That(thrown?.InnerExceptions.Select(static e => e.Message))
+            .IsEquivalentTo(
+                expected: ["The test fails this transaction.", "cancel 1"],
+                ordering: CollectionOrdering.Matching);
+
+        deadlineCellSink.Send(Maybe.Some(30));
+        clock.AdvanceTo(25);
+
+        await Assert.That(alarms).IsEmpty().Because("the move to 30 replaced the deadline of 10");
+
+        clock.AdvanceTo(30);
+
+        using (ThrowAfterAt(deadlineCell: deadlineCellSink, refused: 45))
+        {
+            await Assert.That(() => deadlineCellSink.Send(Maybe.Some(45))).ThrowsExactly<InvalidOperationException>();
+        }
+
+        clock.AdvanceTo(50);
+
+        await Assert.That(handled).IsEmpty();
+
+        await Assert.That(alarms)
+            .IsEquivalentTo(expected: [30], ordering: CollectionOrdering.Matching)
+            .Because("30 is the last deadline that committed");
+    }
+
     // RunTimersTo fires a due timer on the calling thread, and it fires nothing after a cancel of
     // the timer. The flag that lets it skip the lock in a transaction with no timer set has to
     // follow the set through the two.
