@@ -23,18 +23,18 @@ internal static partial class BehaviorExtensionMethodsInternal
     private sealed class BehaviorSwitch<T, T2>
         : ValueListener<T2>, IDerivation<T>, IDemandOwner, IDemandOwnerWithSelection, IAfterFailure
     {
-        private readonly MutableListener current = new();
+        private readonly MutableListener currentListener = new();
         private readonly SwitchKeepListenersAlive keepListenersAlive;
         private readonly Func<T2, Behavior<T>> select;
         private DerivedCore<T> core;
 
         private BehaviorSwitch(
             TransactionInternal transaction,
-            Behavior<T2> outer,
+            Behavior<T2> outerBehavior,
             Func<T2, Behavior<T>> select,
             SwitchKeepListenersAlive keepListenersAlive,
             DemandStreamNode<T> node)
-            : base(transaction: transaction, source: outer, target: node, giveInitial: true)
+            : base(transaction: transaction, sourceBehavior: outerBehavior, target: node, giveInitial: true)
         {
             this.keepListenersAlive = keepListenersAlive;
             this.select = select;
@@ -72,22 +72,22 @@ internal static partial class BehaviorExtensionMethodsInternal
         // SwitchB holds the switch in a behavior, and SwitchC holds it in a cell.
         internal static BehaviorSwitch<T, T2> Create(
             TransactionInternal transaction,
-            Behavior<T2> outer,
+            Behavior<T2> outerBehavior,
             Func<T2, Behavior<T>> select)
         {
             DemandStreamNode<T> node = new();
 
             BehaviorSwitch<T, T2> @switch = new(
                 transaction: transaction,
-                outer: outer,
+                outerBehavior: outerBehavior,
                 select: select,
-                keepListenersAlive: new SwitchKeepListenersAlive(outer.KeepListenersAlive),
+                keepListenersAlive: new SwitchKeepListenersAlive(outerBehavior.KeepListenersAlive),
                 node: node);
 
             // The outer link is first, thus the node finds the switch as its owner. The registry stops
             // the two links when no behavior and no stream holds the switch.
             node.Attach(stream: @switch, listener: @switch.GetListenerWithWeakReference());
-            node.Attach(stream: @switch, listener: @switch.current.GetListenerWithWeakReference());
+            node.Attach(stream: @switch, listener: @switch.currentListener.GetListenerWithWeakReference());
 
             return @switch;
         }
@@ -103,7 +103,7 @@ internal static partial class BehaviorExtensionMethodsInternal
         /// <inheritdoc />
         // The stream holds the switch, and the switch holds the selection.
         public Stream<T> CreateUpdates(TransactionInternal transaction) =>
-            this.core.CreateUpdates(transaction: transaction, retained: this);
+            this.core.CreateUpdates(transaction: transaction, retainedListener: this);
 
         /// <inheritdoc />
         public T Pull()
@@ -133,7 +133,7 @@ internal static partial class BehaviorExtensionMethodsInternal
             Selection selection = new(
                 transaction: transaction,
                 @switch: this,
-                source: this.select(this.Source.SampleNoTransaction()),
+                sourceBehavior: this.select(this.Source.SampleNoTransaction()),
                 giveInitial: false,
                 initial: false);
 
@@ -158,7 +158,7 @@ internal static partial class BehaviorExtensionMethodsInternal
         // SwitchFailure.SampleOuter.
         void IAfterFailure.AfterFailure(TransactionInternal transaction)
         {
-            if (this.current.HasListener || this.core.IsUnlinked)
+            if (this.currentListener.HasListener || this.core.IsUnlinked)
             {
                 return;
             }
@@ -169,7 +169,7 @@ internal static partial class BehaviorExtensionMethodsInternal
                     new Selection(
                         transaction: transaction,
                         @switch: this,
-                        source: this.select(outer),
+                        sourceBehavior: this.select(outer),
                         giveInitial: false,
                         initial: false));
             }
@@ -177,7 +177,7 @@ internal static partial class BehaviorExtensionMethodsInternal
 
         private void SelectAfterTheFailure()
         {
-            if (!this.current.HasListener)
+            if (!this.currentListener.HasListener)
             {
                 TransactionInternal.AfterFailureImpl(this);
             }
@@ -203,7 +203,7 @@ internal static partial class BehaviorExtensionMethodsInternal
                 new Selection(
                     transaction: transaction,
                     @switch: this,
-                    source: this.select(value),
+                    sourceBehavior: this.select(value),
                     giveInitial: true,
                     initial: onlyTheInitialValue));
 
@@ -211,7 +211,7 @@ internal static partial class BehaviorExtensionMethodsInternal
         // moves its listeners to the root of the new behavior at the same time.
         private void Use(Selection selection)
         {
-            this.current.SetListener(selection);
+            this.currentListener.SetListener(selection);
             this.keepListenersAlive.SetInner(selection.Selected.KeepListenersAlive);
         }
 
@@ -227,12 +227,12 @@ internal static partial class BehaviorExtensionMethodsInternal
         private sealed class Selection(
             in TransactionInternal transaction,
             in BehaviorSwitch<T, T2> @switch,
-            in Behavior<T> source,
+            in Behavior<T> sourceBehavior,
             in bool giveInitial,
             in bool initial)
             : ValueListener<T>(
                     transaction: transaction,
-                    source: source,
+                    sourceBehavior: sourceBehavior,
                     target: @switch.core.Node,
                     giveInitial: giveInitial),
                 ILastAction

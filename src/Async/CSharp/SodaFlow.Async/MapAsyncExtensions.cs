@@ -123,8 +123,8 @@ public static partial class AsyncStreamExtensions
             operation: operation,
             strategy: strategy,
             inputConverter: static _ => Unit.Value,
-            cancelAll: ToUnitInternalStream(cancelAll),
-            cancelMatching: cancelMatching,
+            cancelAllStream: ToUnitInternalStream(cancelAll),
+            cancelMatchingStream: cancelMatching,
             cancelOnDispose: cancelOnDispose,
             cancelMatchingComparer: cancelMatchingComparer);
     }
@@ -229,8 +229,8 @@ public static partial class AsyncStreamExtensions
             operation: operation,
             strategy: strategy,
             inputConverter: static v => v,
-            cancelAll: ToUnitInternalStream(cancelAll),
-            cancelMatching: cancelMatching,
+            cancelAllStream: ToUnitInternalStream(cancelAll),
+            cancelMatchingStream: cancelMatching,
             cancelOnDispose: cancelOnDispose,
             cancelMatchingComparer: cancelMatchingComparer);
     }
@@ -398,18 +398,18 @@ public static partial class AsyncStreamExtensions
             operation: operation,
             strategy: strategy,
             inputConverter: inputConverter,
-            cancelAll: ToUnitInternalStream(cancelAll),
-            cancelMatching: cancelMatching,
+            cancelAllStream: ToUnitInternalStream(cancelAll),
+            cancelMatchingStream: cancelMatching,
             cancelOnDispose: cancelOnDispose,
             cancelMatchingComparer: cancelMatchingComparer);
     }
 
-    // SodaFlow.Core.Async takes its cancelAll as a Stream<UnitInternal>, because Core has no
+    // SodaFlow.Core.Async takes its cancelAllStream as a Stream<UnitInternal>, because Core has no
     // public type of its own for a value that a caller does not use. This code maps and does not
     // cast, and that keeps UnitInternal out of each signature above. UnitInternal is internal to
     // SodaFlow.Core, and code that consumes this library cannot name it. Thus,
     // SodaFlow.Functional.Unit is the only unit type that a C# caller sees. The F# wrapper does
     // the same for its own unit. See toUnitInternalStream there.
-    private static Stream<UnitInternal>? ToUnitInternalStream(Stream<Unit>? cancelAll) =>
-        cancelAll?.MapImpl(static _ => UnitInternal.Value);
+    private static Stream<UnitInternal>? ToUnitInternalStream(Stream<Unit>? cancelAllStream) =>
+        cancelAllStream?.MapImpl(static _ => UnitInternal.Value);
 }

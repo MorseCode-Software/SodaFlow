@@ -47,14 +47,14 @@ public sealed class ThreadFuzzTests
     {
         private readonly int seed;
         private readonly ICollection<string> log;
-        private readonly CellSink<int> a = Cell.CreateSink(0);
-        private readonly CellSink<int> b = Cell.CreateSink(0);
-        private readonly CellSink<int> selector = Cell.CreateSink(0);
-        private readonly StreamSink<int> counter = Stream.CreateSink<int>(static (x, y) => x + y);
+        private readonly CellSink<int> firstCellSink = Cell.CreateSink(0);
+        private readonly CellSink<int> secondCellSink = Cell.CreateSink(0);
+        private readonly CellSink<int> selectorCellSink = Cell.CreateSink(0);
+        private readonly StreamSink<int> counterStreamSink = Stream.CreateSink<int>(static (x, y) => x + y);
         private readonly ConcurrentQueue<string> violations = new();
-        private readonly Cell<(int, int)> pair;
-        private readonly Cell<int> total;
-        private readonly Cell<int> switched;
+        private readonly Cell<(int, int)> pairCell;
+        private readonly Cell<int> totalCell;
+        private readonly Cell<int> switchedCell;
         private int nextPairValue;
         private long sent;
 
@@ -62,9 +62,12 @@ public sealed class ThreadFuzzTests
         {
             this.seed = seed;
             this.log = log;
-            this.pair = this.a.Lift(cell2: this.b, f: static (x, y) => (x, y));
-            this.total = this.counter.Accum(initialState: 0, f: static (v, s) => s + v);
-            this.switched = this.selector.Map(i => i % 2 == 0 ? (Cell<int>)this.a : this.b).SwitchC();
+            this.pairCell = this.firstCellSink.Lift(cell2: this.secondCellSink, f: static (x, y) => (x, y));
+            this.totalCell = this.counterStreamSink.Accum(initialState: 0, f: static (v, s) => s + v);
+
+            this.switchedCell =
+                this.selectorCellSink.Map(i => i % 2 == 0 ? (Cell<int>)this.firstCellSink : this.secondCellSink)
+                    .SwitchC();
         }
 
         internal void Run()
@@ -103,8 +106,8 @@ public sealed class ThreadFuzzTests
 
         private void CheckEnd(IEnumerable<Worker> workers)
         {
-            int finalTotal = this.total.Sample();
-            (int x, int y) finalPair = this.pair.Sample();
+            int finalTotal = this.totalCell.Sample();
+            (int x, int y) finalPair = this.pairCell.Sample();
 
             if (finalTotal != Interlocked.Read(ref this.sent))
             {
@@ -119,7 +122,7 @@ public sealed class ThreadFuzzTests
                     {
                         Target.Pair => finalPair.x,
                         Target.Total => finalTotal,
-                        Target.Switched => this.switched.Sample(),
+                        Target.Switched => this.switchedCell.Sample(),
                         _ => throw new InvalidOperationException($"The target {listener.Target} is not known.")
                     };
 
@@ -246,7 +249,7 @@ public sealed class ThreadFuzzTests
                         break;
 
                     case < 57:
-                        this.fuzz.selector.Send(this.random.Next(10));
+                        this.fuzz.selectorCellSink.Send(this.random.Next(10));
 
                         break;
 
@@ -278,15 +281,15 @@ public sealed class ThreadFuzzTests
 
                 Transaction.RunVoid(() =>
                 {
-                    this.fuzz.a.Send(value);
-                    this.fuzz.b.Send(value);
+                    this.fuzz.firstCellSink.Send(value);
+                    this.fuzz.secondCellSink.Send(value);
                 });
             }
 
             private void SendToTheCounter()
             {
                 int value = this.random.Next(minValue: 1, maxValue: 4);
-                this.fuzz.counter.Send(value);
+                this.fuzz.counterStreamSink.Send(value);
                 Interlocked.Add(location1: ref this.fuzz.sent, value: value);
             }
 
@@ -295,8 +298,8 @@ public sealed class ThreadFuzzTests
             {
                 Transaction.RunVoid(() =>
                 {
-                    this.fuzz.counter.Send(1);
-                    this.fuzz.counter.Send(2);
+                    this.fuzz.counterStreamSink.Send(1);
+                    this.fuzz.counterStreamSink.Send(2);
                 });
 
                 Interlocked.Add(location1: ref this.fuzz.sent, value: 3);
@@ -309,9 +312,9 @@ public sealed class ThreadFuzzTests
 
                 listener.Listener = target switch
                 {
-                    Target.Pair => this.fuzz.pair.Listen(listener.OnPair),
-                    Target.Total => this.fuzz.total.Listen(listener.OnTotal),
-                    Target.Switched => this.fuzz.switched.Listen(listener.OnSwitched),
+                    Target.Pair => this.fuzz.pairCell.Listen(listener.OnPair),
+                    Target.Total => this.fuzz.totalCell.Listen(listener.OnTotal),
+                    Target.Switched => this.fuzz.switchedCell.Listen(listener.OnSwitched),
                     _ => throw new InvalidOperationException($"The target {target} is not known.")
                 };
 
@@ -332,14 +335,14 @@ public sealed class ThreadFuzzTests
 
             private void Sample()
             {
-                (int x, int y) = this.fuzz.pair.Sample();
+                (int x, int y) = this.fuzz.pairCell.Sample();
 
                 if (x != y)
                 {
                     this.fuzz.Violation($"A sample of the lift gave ({x}, {y}).");
                 }
 
-                int sampledTotal = this.fuzz.total.Sample();
+                int sampledTotal = this.fuzz.totalCell.Sample();
 
                 if (sampledTotal < this.lastSampledTotal)
                 {
@@ -350,7 +353,8 @@ public sealed class ThreadFuzzTests
 
                 // The two sinks always hold the same value, thus the switch has it too. The two
                 // samples are in one transaction, thus no other thread can send between them.
-                (int switched, int a) = Transaction.Run(() => (this.fuzz.switched.Sample(), this.fuzz.a.Sample()));
+                (int switched, int a) =
+                    Transaction.Run(() => (this.fuzz.switchedCell.Sample(), this.fuzz.firstCellSink.Sample()));
 
                 if (switched != a)
                 {

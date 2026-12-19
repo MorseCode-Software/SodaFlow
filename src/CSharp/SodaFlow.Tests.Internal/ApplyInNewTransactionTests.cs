@@ -40,15 +40,15 @@ public sealed class ApplyInNewTransactionTests
     [Test]
     public async Task AnOpenTransactionThrowsAndKeepsWhatItDid()
     {
-        StreamSink<int> sink = Stream.CreateSink<int>();
+        StreamSink<int> streamSink = Stream.CreateSink<int>();
         List<int> received = [];
-        IListener listener = sink.Listen(received.Add);
+        IListener listener = streamSink.Listen(received.Add);
         bool ran = false;
         Exception? thrown = null;
 
         TransactionInternal.Apply((_, _) =>
         {
-            sink.Send(1);
+            streamSink.Send(1);
 
             try
             {

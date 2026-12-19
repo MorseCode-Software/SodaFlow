@@ -16,12 +16,12 @@ public sealed class ListenOnExtensionMethodsTests
     [Test]
     public async Task AStreamValueGoesToTheHandlerThroughTheScheduler()
     {
-        StreamSink<int> sink = Stream.CreateSink<int>();
+        StreamSink<int> streamSink = Stream.CreateSink<int>();
         List<int> seen = [];
-        using IListener l = sink.ListenOn(scheduler: BindingScheduler.Immediate, handler: seen.Add);
+        using IListener listener = streamSink.ListenOn(scheduler: BindingScheduler.Immediate, handler: seen.Add);
 
-        sink.Send(1);
-        sink.Send(2);
+        streamSink.Send(1);
+        streamSink.Send(2);
 
         await Assert.That(seen).IsEquivalentTo(expected: [1, 2], ordering: CollectionOrdering.Matching);
     }
@@ -29,11 +29,11 @@ public sealed class ListenOnExtensionMethodsTests
     [Test]
     public async Task ACellGivesItsCurrentValueAndThenEachUpdate()
     {
-        CellSink<int> sink = Cell.CreateSink(5);
+        CellSink<int> cellSink = Cell.CreateSink(5);
         List<int> seen = [];
-        using IListener l = sink.ListenOn(scheduler: BindingScheduler.Immediate, handler: seen.Add);
+        using IListener listener = cellSink.ListenOn(scheduler: BindingScheduler.Immediate, handler: seen.Add);
 
-        sink.Send(6);
+        cellSink.Send(6);
 
         await Assert.That(seen).IsEquivalentTo(expected: [5, 6], ordering: CollectionOrdering.Matching);
     }
@@ -43,14 +43,18 @@ public sealed class ListenOnExtensionMethodsTests
     [Test]
     public async Task TheHandlerCanSendToASink()
     {
-        StreamSink<int> source = Stream.CreateSink<int>();
-        StreamSink<int> target = Stream.CreateSink<int>();
+        StreamSink<int> sourceStreamSink = Stream.CreateSink<int>();
+        StreamSink<int> targetStreamSink = Stream.CreateSink<int>();
         List<int> seen = [];
-        using IListener t = target.Listen(seen.Add);
-        using IListener l = source.ListenOn(scheduler: BindingScheduler.Immediate, handler: v => target.Send(v * 10));
+        using IListener targetListener = targetStreamSink.Listen(seen.Add);
 
-        source.Send(1);
-        source.Send(2);
+        using IListener sourceListener =
+            sourceStreamSink.ListenOn(
+                scheduler: BindingScheduler.Immediate,
+                handler: v => targetStreamSink.Send(v * 10));
+
+        sourceStreamSink.Send(1);
+        sourceStreamSink.Send(2);
 
         await Assert.That(seen).IsEquivalentTo(expected: [10, 20], ordering: CollectionOrdering.Matching);
     }
@@ -60,15 +64,15 @@ public sealed class ListenOnExtensionMethodsTests
     [Test]
     public async Task TheHandlerCanWaitForATransactionOnADifferentThread()
     {
-        StreamSink<int> sink = Stream.CreateSink<int>();
+        StreamSink<int> streamSink = Stream.CreateSink<int>();
         List<bool> completed = [];
 
-        using IListener l = sink.ListenOn(
+        using IListener listener = streamSink.ListenOn(
             scheduler: BindingScheduler.Immediate,
             handler: _ => completed.Add(
                 Task.Run(static () => Transaction.RunVoid(static () => { })).Wait(TimeSpan.FromSeconds(10))));
 
-        sink.Send(1);
+        streamSink.Send(1);
 
         await Assert.That(completed).IsEquivalentTo(expected: [true], ordering: CollectionOrdering.Matching);
     }
@@ -76,15 +80,15 @@ public sealed class ListenOnExtensionMethodsTests
     [Test]
     public async Task AThrowFromTheHandlerComesOutOfTheActionOfTheScheduler()
     {
-        StreamSink<int> sink = Stream.CreateSink<int>();
+        StreamSink<int> streamSink = Stream.CreateSink<int>();
         List<int> seen = [];
-        using IListener committed = sink.Listen(seen.Add);
+        using IListener committedListener = streamSink.Listen(seen.Add);
 
-        using IListener l = sink.ListenOn(
+        using IListener listener = streamSink.ListenOn(
             scheduler: BindingScheduler.Immediate,
             handler: static _ => throw new InvalidOperationException("from the handler"));
 
-        await Assert.That(() => sink.Send(1)).ThrowsExactly<InvalidOperationException>();
+        await Assert.That(() => streamSink.Send(1)).ThrowsExactly<InvalidOperationException>();
 
         await Assert.That(seen).IsEquivalentTo(expected: [1], ordering: CollectionOrdering.Matching)
             .Because("the throw comes after the transaction committed");

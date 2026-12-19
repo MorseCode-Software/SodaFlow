@@ -516,8 +516,11 @@ public class Behavior<T> : ISampleSource<T>, ILastAction, IStreamAction<T>, ISam
     {
         // A demand node. Without it, the link from the updates stays after the last listener of this
         // stream goes, until a sweep. Then a derived behavior never unlinks.
-        Stream<T> @out = new(keepListenersAlive: this.Updates().KeepListenersAlive, node: new DemandStreamNode<T>());
-        return @out.UnsafeAttachListener(new ValueStream(transaction: transaction1, source: this, @out: @out));
+        Stream<T> outStream =
+            new(keepListenersAlive: this.Updates().KeepListenersAlive, node: new DemandStreamNode<T>());
+
+        return outStream.UnsafeAttachListener(
+            new ValueStream(transaction: transaction1, sourceBehavior: this, outStream: outStream));
     }
 
     internal Behavior<TResult> MapImpl<TResult>(Func<T, TResult> f) =>
@@ -533,7 +536,7 @@ public class Behavior<T> : ISampleSource<T>, ILastAction, IStreamAction<T>, ISam
     private Behavior<TResult> Map<TResult>(TransactionInternal transaction, Func<T, TResult> f) =>
         new(
             transaction: transaction,
-            derivation: MapDerivation<T, TResult>.Create(transaction: transaction, source: this, f: f));
+            derivation: MapDerivation<T, TResult>.Create(transaction: transaction, sourceBehavior: this, f: f));
 
     // Lift no longer uses Apply. One call to ApplyImpl for each additional input made each
     // input pay for a Value(), which is a spark stream, a snapshot, a merge, and a coalesce
@@ -552,200 +555,229 @@ public class Behavior<T> : ISampleSource<T>, ILastAction, IStreamAction<T>, ISam
     // safe, because each input links into the output node. Thus, the output node ranks above
     // all of them, and SodaFlow fills each slot before the action of the gate can run.
 
-    internal Behavior<TResult> LiftImpl<T2, TResult>(Behavior<T2> b2, Func<T, T2, TResult> f) =>
+    internal Behavior<TResult> LiftImpl<T2, TResult>(Behavior<T2> secondBehavior, Func<T, T2, TResult> f) =>
         TransactionInternal.Apply(
-            code: static (transaction, _, state) => state.Self.Lift(transaction: transaction, b2: state.B2, f: state.F),
-            state: (Self: this, B2: b2, F: f));
+            code: static (transaction, _, state) =>
+                state.Self.Lift(transaction: transaction, secondBehavior: state.B2, f: state.F),
+            state: (Self: this, B2: secondBehavior, F: f));
 
     private Behavior<TResult> Lift<T2, TResult>(
         TransactionInternal transaction,
-        Behavior<T2> b2,
+        Behavior<T2> secondBehavior,
         Func<T, T2, TResult> f) =>
-        LiftOutput<T, T2, TResult>.Create(transaction: transaction, b1: this, b2: b2, f: f).Hold(transaction);
+        LiftOutput<T, T2, TResult>.Create(
+                transaction: transaction,
+                firstBehavior: this,
+                secondBehavior: secondBehavior,
+                f: f)
+            .Hold(transaction);
 
     internal Behavior<TResult> LiftImpl<T2, T3, TResult>(
-        Behavior<T2> b2,
-        Behavior<T3> b3,
+        Behavior<T2> secondBehavior,
+        Behavior<T3> thirdBehavior,
         Func<T, T2, T3, TResult> f) =>
         TransactionInternal.Apply(
             code: static (transaction, _, state) =>
-                state.Self.Lift(transaction: transaction, b2: state.B2, b3: state.B3, f: state.F),
-            state: (Self: this, B2: b2, B3: b3, F: f));
+                state.Self.Lift(
+                    transaction: transaction,
+                    secondBehavior: state.B2,
+                    thirdBehavior: state.B3,
+                    f: state.F),
+            state: (Self: this, B2: secondBehavior, B3: thirdBehavior, F: f));
 
     private Behavior<TResult> Lift<T2, T3, TResult>(
         TransactionInternal transaction,
-        Behavior<T2> b2,
-        Behavior<T3> b3,
+        Behavior<T2> secondBehavior,
+        Behavior<T3> thirdBehavior,
         Func<T, T2, T3, TResult> f) =>
-        LiftOutput<T, T2, T3, TResult>.Create(transaction: transaction, b1: this, b2: b2, b3: b3, f: f)
+        LiftOutput<T, T2, T3, TResult>.Create(
+                transaction: transaction,
+                firstBehavior: this,
+                secondBehavior: secondBehavior,
+                thirdBehavior: thirdBehavior,
+                f: f)
             .Hold(transaction);
 
     internal Behavior<TResult> LiftImpl<T2, T3, T4, TResult>(
-        Behavior<T2> b2,
-        Behavior<T3> b3,
-        Behavior<T4> b4,
+        Behavior<T2> secondBehavior,
+        Behavior<T3> thirdBehavior,
+        Behavior<T4> fourthBehavior,
         Func<T, T2, T3, T4, TResult> f) =>
         TransactionInternal.Apply(
             code: static (transaction, _, state) =>
-                state.Self.Lift(transaction: transaction, b2: state.B2, b3: state.B3, b4: state.B4, f: state.F),
-            state: (Self: this, B2: b2, B3: b3, B4: b4, F: f));
+                state.Self.Lift(
+                    transaction: transaction,
+                    secondBehavior: state.B2,
+                    thirdBehavior: state.B3,
+                    fourthBehavior: state.B4,
+                    f: state.F),
+            state: (Self: this, B2: secondBehavior, B3: thirdBehavior, B4: fourthBehavior, F: f));
 
     private Behavior<TResult> Lift<T2, T3, T4, TResult>(
         TransactionInternal transaction,
-        Behavior<T2> b2,
-        Behavior<T3> b3,
-        Behavior<T4> b4,
+        Behavior<T2> secondBehavior,
+        Behavior<T3> thirdBehavior,
+        Behavior<T4> fourthBehavior,
         Func<T, T2, T3, T4, TResult> f) =>
-        LiftOutput<T, T2, T3, T4, TResult>.Create(transaction: transaction, b1: this, b2: b2, b3: b3, b4: b4, f: f)
+        LiftOutput<T, T2, T3, T4, TResult>.Create(
+                transaction: transaction,
+                firstBehavior: this,
+                secondBehavior: secondBehavior,
+                thirdBehavior: thirdBehavior,
+                fourthBehavior: fourthBehavior,
+                f: f)
             .Hold(transaction);
 
     internal Behavior<TResult> LiftImpl<T2, T3, T4, T5, TResult>(
-        Behavior<T2> b2,
-        Behavior<T3> b3,
-        Behavior<T4> b4,
-        Behavior<T5> b5,
+        Behavior<T2> secondBehavior,
+        Behavior<T3> thirdBehavior,
+        Behavior<T4> fourthBehavior,
+        Behavior<T5> fifthBehavior,
         Func<T, T2, T3, T4, T5, TResult> f) =>
         TransactionInternal.Apply(
             code: static (transaction, _, state) =>
                 state.Self.Lift(
                     transaction: transaction,
-                    b2: state.B2,
-                    b3: state.B3,
-                    b4: state.B4,
-                    b5: state.B5,
+                    secondBehavior: state.B2,
+                    thirdBehavior: state.B3,
+                    fourthBehavior: state.B4,
+                    fifthBehavior: state.B5,
                     f: state.F),
-            state: (Self: this, B2: b2, B3: b3, B4: b4, B5: b5, F: f));
+            state: (Self: this, B2: secondBehavior, B3: thirdBehavior, B4: fourthBehavior, B5: fifthBehavior, F: f));
 
     private Behavior<TResult> Lift<T2, T3, T4, T5, TResult>(
         TransactionInternal transaction,
-        Behavior<T2> b2,
-        Behavior<T3> b3,
-        Behavior<T4> b4,
-        Behavior<T5> b5,
+        Behavior<T2> secondBehavior,
+        Behavior<T3> thirdBehavior,
+        Behavior<T4> fourthBehavior,
+        Behavior<T5> fifthBehavior,
         Func<T, T2, T3, T4, T5, TResult> f) =>
-        LiftOutput<T, T2, T3, T4, T5, TResult>.Create(transaction: transaction, b1: this, b2: b2, b3: b3, b4: b4, b5: b5, f: f).Hold(transaction);
+        LiftOutput<T, T2, T3, T4, T5, TResult>.Create(transaction: transaction, firstBehavior: this, secondBehavior: secondBehavior, thirdBehavior: thirdBehavior, fourthBehavior: fourthBehavior, fifthBehavior: fifthBehavior, f: f).Hold(transaction);
 
     internal Behavior<TResult> LiftImpl<T2, T3, T4, T5, T6, TResult>(
-        Behavior<T2> b2,
-        Behavior<T3> b3,
-        Behavior<T4> b4,
-        Behavior<T5> b5,
-        Behavior<T6> b6,
+        Behavior<T2> secondBehavior,
+        Behavior<T3> thirdBehavior,
+        Behavior<T4> fourthBehavior,
+        Behavior<T5> fifthBehavior,
+        Behavior<T6> sixthBehavior,
         Func<T, T2, T3, T4, T5, T6, TResult> f) =>
         TransactionInternal.Apply(
             code: static (transaction, _, state) =>
                 state.Self.Lift(
                     transaction: transaction,
-                    b2: state.B2,
-                    b3: state.B3,
-                    b4: state.B4,
-                    b5: state.B5,
-                    b6: state.B6,
+                    secondBehavior: state.B2,
+                    thirdBehavior: state.B3,
+                    fourthBehavior: state.B4,
+                    fifthBehavior: state.B5,
+                    sixthBehavior: state.B6,
                     f: state.F),
-            state: (Self: this, B2: b2, B3: b3, B4: b4, B5: b5, B6: b6, F: f));
+            state: (Self: this, B2: secondBehavior, B3: thirdBehavior, B4: fourthBehavior, B5: fifthBehavior,
+                B6: sixthBehavior, F: f));
 
     private Behavior<TResult> Lift<T2, T3, T4, T5, T6, TResult>(
         TransactionInternal transaction,
-        Behavior<T2> b2,
-        Behavior<T3> b3,
-        Behavior<T4> b4,
-        Behavior<T5> b5,
-        Behavior<T6> b6,
+        Behavior<T2> secondBehavior,
+        Behavior<T3> thirdBehavior,
+        Behavior<T4> fourthBehavior,
+        Behavior<T5> fifthBehavior,
+        Behavior<T6> sixthBehavior,
         Func<T, T2, T3, T4, T5, T6, TResult> f) =>
         LiftOutput<T, T2, T3, T4, T5, T6, TResult>.Create(
             transaction: transaction,
-            b1: this,
-            b2: b2,
-            b3: b3,
-            b4: b4,
-            b5: b5,
-            b6: b6,
+            firstBehavior: this,
+            secondBehavior: secondBehavior,
+            thirdBehavior: thirdBehavior,
+            fourthBehavior: fourthBehavior,
+            fifthBehavior: fifthBehavior,
+            sixthBehavior: sixthBehavior,
             f: f).Hold(transaction);
 
     internal Behavior<TResult> LiftImpl<T2, T3, T4, T5, T6, T7, TResult>(
-        Behavior<T2> b2,
-        Behavior<T3> b3,
-        Behavior<T4> b4,
-        Behavior<T5> b5,
-        Behavior<T6> b6,
-        Behavior<T7> b7,
+        Behavior<T2> secondBehavior,
+        Behavior<T3> thirdBehavior,
+        Behavior<T4> fourthBehavior,
+        Behavior<T5> fifthBehavior,
+        Behavior<T6> sixthBehavior,
+        Behavior<T7> seventhBehavior,
         Func<T, T2, T3, T4, T5, T6, T7, TResult> f) =>
         TransactionInternal.Apply(
             code: static (transaction, _, state) =>
                 state.Self.Lift(
                     transaction: transaction,
-                    b2: state.B2,
-                    b3: state.B3,
-                    b4: state.B4,
-                    b5: state.B5,
-                    b6: state.B6,
-                    b7: state.B7,
+                    secondBehavior: state.B2,
+                    thirdBehavior: state.B3,
+                    fourthBehavior: state.B4,
+                    fifthBehavior: state.B5,
+                    sixthBehavior: state.B6,
+                    seventhBehavior: state.B7,
                     f: state.F),
-            state: (Self: this, B2: b2, B3: b3, B4: b4, B5: b5, B6: b6, B7: b7, F: f));
+            state: (Self: this, B2: secondBehavior, B3: thirdBehavior, B4: fourthBehavior, B5: fifthBehavior,
+                B6: sixthBehavior, B7: seventhBehavior, F: f));
 
     private Behavior<TResult> Lift<T2, T3, T4, T5, T6, T7, TResult>(
         TransactionInternal transaction,
-        Behavior<T2> b2,
-        Behavior<T3> b3,
-        Behavior<T4> b4,
-        Behavior<T5> b5,
-        Behavior<T6> b6,
-        Behavior<T7> b7,
+        Behavior<T2> secondBehavior,
+        Behavior<T3> thirdBehavior,
+        Behavior<T4> fourthBehavior,
+        Behavior<T5> fifthBehavior,
+        Behavior<T6> sixthBehavior,
+        Behavior<T7> seventhBehavior,
         Func<T, T2, T3, T4, T5, T6, T7, TResult> f) =>
         LiftOutput<T, T2, T3, T4, T5, T6, T7, TResult>.Create(
             transaction: transaction,
-            b1: this,
-            b2: b2,
-            b3: b3,
-            b4: b4,
-            b5: b5,
-            b6: b6,
-            b7: b7,
+            firstBehavior: this,
+            secondBehavior: secondBehavior,
+            thirdBehavior: thirdBehavior,
+            fourthBehavior: fourthBehavior,
+            fifthBehavior: fifthBehavior,
+            sixthBehavior: sixthBehavior,
+            seventhBehavior: seventhBehavior,
             f: f).Hold(transaction);
 
     internal Behavior<TResult> LiftImpl<T2, T3, T4, T5, T6, T7, T8, TResult>(
-        Behavior<T2> b2,
-        Behavior<T3> b3,
-        Behavior<T4> b4,
-        Behavior<T5> b5,
-        Behavior<T6> b6,
-        Behavior<T7> b7,
-        Behavior<T8> b8,
+        Behavior<T2> secondBehavior,
+        Behavior<T3> thirdBehavior,
+        Behavior<T4> fourthBehavior,
+        Behavior<T5> fifthBehavior,
+        Behavior<T6> sixthBehavior,
+        Behavior<T7> seventhBehavior,
+        Behavior<T8> eighthBehavior,
         Func<T, T2, T3, T4, T5, T6, T7, T8, TResult> f) =>
         TransactionInternal.Apply(
             code: static (transaction, _, state) =>
                 state.Self.Lift(
                     transaction: transaction,
-                    b2: state.B2,
-                    b3: state.B3,
-                    b4: state.B4,
-                    b5: state.B5,
-                    b6: state.B6,
-                    b7: state.B7,
-                    b8: state.B8,
+                    secondBehavior: state.B2,
+                    thirdBehavior: state.B3,
+                    fourthBehavior: state.B4,
+                    fifthBehavior: state.B5,
+                    sixthBehavior: state.B6,
+                    seventhBehavior: state.B7,
+                    eighthBehavior: state.B8,
                     f: state.F),
-            state: (Self: this, B2: b2, B3: b3, B4: b4, B5: b5, B6: b6, B7: b7, B8: b8, F: f));
+            state: (Self: this, B2: secondBehavior, B3: thirdBehavior, B4: fourthBehavior, B5: fifthBehavior,
+                B6: sixthBehavior, B7: seventhBehavior, B8: eighthBehavior, F: f));
 
     private Behavior<TResult> Lift<T2, T3, T4, T5, T6, T7, T8, TResult>(
         TransactionInternal transaction,
-        Behavior<T2> b2,
-        Behavior<T3> b3,
-        Behavior<T4> b4,
-        Behavior<T5> b5,
-        Behavior<T6> b6,
-        Behavior<T7> b7,
-        Behavior<T8> b8,
+        Behavior<T2> secondBehavior,
+        Behavior<T3> thirdBehavior,
+        Behavior<T4> fourthBehavior,
+        Behavior<T5> fifthBehavior,
+        Behavior<T6> sixthBehavior,
+        Behavior<T7> seventhBehavior,
+        Behavior<T8> eighthBehavior,
         Func<T, T2, T3, T4, T5, T6, T7, T8, TResult> f) =>
         LiftOutput<T, T2, T3, T4, T5, T6, T7, T8, TResult>.Create(
             transaction: transaction,
-            b1: this,
-            b2: b2,
-            b3: b3,
-            b4: b4,
-            b5: b5,
-            b6: b6,
-            b7: b7,
-            b8: b8,
+            firstBehavior: this,
+            secondBehavior: secondBehavior,
+            thirdBehavior: thirdBehavior,
+            fourthBehavior: fourthBehavior,
+            fifthBehavior: fifthBehavior,
+            sixthBehavior: sixthBehavior,
+            seventhBehavior: seventhBehavior,
+            eighthBehavior: eighthBehavior,
             f: f).Hold(transaction);
 
     /// <summary>
@@ -763,15 +795,15 @@ public class Behavior<T> : ISampleSource<T>, ILastAction, IStreamAction<T>, ISam
     /// </remarks>
     internal static TInput Take<TInput>(
         ref CaptureSlot<TInput> pending,
-        Behavior<TInput> input,
+        Behavior<TInput> inputBehavior,
         TransactionInternal transaction) =>
-        pending.Take(transaction).TryGetValue(out TInput captured) ? captured : input.SampleNoTransaction();
+        pending.Take(transaction).TryGetValue(out TInput captured) ? captured : inputBehavior.SampleNoTransaction();
 
     // A lift of the function and the argument. Before, each input came in through Value, which
     // is an output stream and a coalesce operation, and the output had a coalesce operation of
     // its own: six nodes where the lift has one.
-    internal Behavior<TResult> ApplyImpl<TResult>(Behavior<Func<T, TResult>> bf) =>
-        bf.LiftImpl(b2: this, f: static (function, value) => function(value));
+    internal Behavior<TResult> ApplyImpl<TResult>(Behavior<Func<T, TResult>> functionBehavior) =>
+        functionBehavior.LiftImpl(secondBehavior: this, f: static (function, value) => function(value));
 
     // The update of a derived behavior on the null rank. See QueueUpdate.
     private sealed class UpdateEntry(in Behavior<T> behavior, in T value) : TransactionInternal.Entry(Node<T>.Null)
@@ -783,13 +815,20 @@ public class Behavior<T> : ISampleSource<T>, ILastAction, IStreamAction<T>, ISam
             this.behavior.OnFiring(transaction2: transaction, a: this.value);
     }
 
-    private sealed class ValueStream(in TransactionInternal transaction, in Behavior<T> source, in Stream<T> @out)
-        : ValueListener<T>(transaction: transaction, source: source, target: @out.Node, giveInitial: true)
+    private sealed class ValueStream(
+        in TransactionInternal transaction,
+        in Behavior<T> sourceBehavior,
+        in Stream<T> outStream)
+        : ValueListener<T>(
+            transaction: transaction,
+            sourceBehavior: sourceBehavior,
+            target: outStream.Node,
+            giveInitial: true)
     {
-        private readonly Stream<T> @out = @out;
+        private readonly Stream<T> outStream = outStream;
 
         // Values gives the initial value too, thus this sends each value.
         protected override void Consume(TransactionInternal transaction, T value, bool onlyTheInitialValue) =>
-            this.@out.Send(transaction: transaction, a: value);
+            this.outStream.Send(transaction: transaction, a: value);
     }
 }

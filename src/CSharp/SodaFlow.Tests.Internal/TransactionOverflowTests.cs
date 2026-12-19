@@ -247,15 +247,15 @@ public sealed class TransactionOverflowTests
     [Test]
     public async Task EachOfManyListenersThatOneTransactionMadeFires()
     {
-        StreamSink<int> sink = Stream.CreateSink<int>();
+        StreamSink<int> streamSink = Stream.CreateSink<int>();
         int fired = 0;
 
         List<IListener> listeners = Transaction.Run(() =>
             Enumerable.Range(start: 0, count: ManyEntries)
-                .Select(i => sink.Map(x => x + i).Listen(_ => fired++))
+                .Select(i => streamSink.Map(x => x + i).Listen(_ => fired++))
                 .ToList());
 
-        sink.Send(1);
+        streamSink.Send(1);
 
         await Assert.That(fired).IsEqualTo(ManyEntries);
 
@@ -268,7 +268,7 @@ public sealed class TransactionOverflowTests
     [Test]
     public async Task EachOfManyListenersThatAFailedTransactionMadeFires()
     {
-        StreamSink<int> sink = Stream.CreateSink<int>();
+        StreamSink<int> streamSink = Stream.CreateSink<int>();
         int fired = 0;
         List<IListener> listeners = [];
 
@@ -278,14 +278,14 @@ public sealed class TransactionOverflowTests
                     for (int i = 0; i < ManyEntries; i++)
                     {
                         int k = i;
-                        listeners.Add(sink.Map(x => x + k).Listen(_ => fired++));
+                        listeners.Add(streamSink.Map(x => x + k).Listen(_ => fired++));
                     }
 
                     throw new InvalidOperationException("abort");
                 }))
             .Throws<InvalidOperationException>();
 
-        sink.Send(1);
+        streamSink.Send(1);
 
         await Assert.That(fired).IsEqualTo(ManyEntries);
 

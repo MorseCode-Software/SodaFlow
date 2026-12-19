@@ -52,7 +52,7 @@ internal interface IFailedFiringAction
 internal abstract class StreamAction<T> : IStreamAction<T>, IListenerInternal, IRelinkable
 {
     // ReSharper disable once NotAccessedField.Local - Holds the source stream, see the remarks.
-    private Stream<T>? source;
+    private Stream<T>? sourceStream;
 
     private Node<T>.Target? target;
 
@@ -60,9 +60,9 @@ internal abstract class StreamAction<T> : IStreamAction<T>, IListenerInternal, I
     ///     Records the link that <c>Listen</c> made: the source stream, and the
     ///     target in its node.
     /// </summary>
-    internal void Linked(Stream<T> source, Node<T>.Target target)
+    internal void Linked(Stream<T> sourceStream, Node<T>.Target target)
     {
-        this.source = source;
+        this.sourceStream = sourceStream;
         this.target = target;
     }
 
@@ -81,12 +81,12 @@ internal abstract class StreamAction<T> : IStreamAction<T>, IListenerInternal, I
     {
         // A stream attaches only an action that it linked, and a demand node links again only its attached
         // actions.
-        if (this.source is not { } source || this.target is not { } target)
+        if (this.sourceStream is not { } sourceStream || this.target is not { } target)
         {
             throw new System.InvalidOperationException("An action that was never linked cannot link again.");
         }
 
-        source.RelinkAndReplay(transaction: transaction, link: target, action: this);
+        sourceStream.RelinkAndReplay(transaction: transaction, link: target, action: this);
 
         return target;
     }
@@ -104,13 +104,13 @@ internal interface IRelinkable
 ///     one.
 /// </summary>
 // ReSharper disable once InheritdocConsiderUsage - The type documents itself.
-internal sealed class SendInto<T>(in Stream<T> @out) : StreamAction<T>
+internal sealed class SendInto<T>(in Stream<T> outStream) : StreamAction<T>
 {
-    private readonly Stream<T> @out = @out;
+    private readonly Stream<T> outStream = outStream;
 
     /// <inheritdoc />
     public override void Fire(TransactionInternal transaction, T value) =>
-        this.@out.Send(transaction: transaction, a: value);
+        this.outStream.Send(transaction: transaction, a: value);
 }
 
 /// <summary>
@@ -161,10 +161,10 @@ internal sealed class OnceWithOutcomeAction<T>(
 
     // The listener that a caller holds, which this action stops at the first firing. It is null
     // after that. Only a thread that holds the transaction lock reads it or writes it.
-    private IListener? owner;
+    private IListener? ownerListener;
 
     /// <summary>Gives this action the listener to stop at the first firing.</summary>
-    internal void Own(IListener listener) => this.owner = listener;
+    internal void Own(IListener listener) => this.ownerListener = listener;
 
     /// <inheritdoc />
     public override void Fire(TransactionInternal transaction, T value)
@@ -192,14 +192,14 @@ internal sealed class OnceWithOutcomeAction<T>(
     // Stops the listener, and tells the caller if this call is the first.
     private bool End()
     {
-        IListener? listener = this.owner;
+        IListener? listener = this.ownerListener;
 
         if (listener == null)
         {
             return false;
         }
 
-        this.owner = null;
+        this.ownerListener = null;
         listener.Dispose();
 
         return true;

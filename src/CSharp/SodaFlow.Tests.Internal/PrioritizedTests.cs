@@ -134,21 +134,21 @@ public sealed class PrioritizedTests
     [Test]
     public async Task SwitchCToACellOfHigherRankFiresItsStreamOnce()
     {
-        CellSink<int> a = Cell.CreateSink(1);
-        Cell<int> deep = Cell.CreateSink(100);
+        CellSink<int> cellSink = Cell.CreateSink(1);
+        Cell<int> deepCell = Cell.CreateSink(100);
 
         for (int i = 0; i < 10; i++)
         {
-            deep = deep.Map(static x => x + 1);
+            deepCell = deepCell.Map(static x => x + 1);
         }
 
-        CellSink<Cell<int>> selector = Cell.CreateSink<Cell<int>>(a);
-        Cell<int> switched = selector.SwitchC();
+        CellSink<Cell<int>> selectorCellSink = Cell.CreateSink<Cell<int>>(cellSink);
+        Cell<int> switchedCell = selectorCellSink.SwitchC();
         List<int> updates = [];
 
-        using IListener l = switched.Updates().ListenImpl(updates.Add);
+        using IListener listener = switchedCell.Updates().ListenImpl(updates.Add);
 
-        selector.Send(deep);
+        selectorCellSink.Send(deepCell);
 
         await Assert.That(updates).IsEquivalentTo(expected: [110], ordering: CollectionOrdering.Matching);
     }
@@ -237,36 +237,37 @@ public sealed class PrioritizedTests
     [Test]
     public async Task AMergeBelowASwitchToADeeperCellFiresOneTimeWithTheTwoValues()
     {
-        StreamSink<int> s = Stream.CreateSink<int>();
-        CellSink<int> shallow = Cell.CreateSink(1);
-        CellSink<int> deepSink = Cell.CreateSink(100);
-        Cell<int> deep = deepSink;
+        StreamSink<int> streamSink = Stream.CreateSink<int>();
+        CellSink<int> shallowCellSink = Cell.CreateSink(1);
+        CellSink<int> deepCellSink = Cell.CreateSink(100);
+        Cell<int> deepCell = deepCellSink;
 
         for (int i = 0; i < 20; i++)
         {
-            deep = deep.Map(static x => x + 1);
+            deepCell = deepCell.Map(static x => x + 1);
         }
 
-        CellSink<Cell<int>> selector = Cell.CreateSink<Cell<int>>(shallow);
+        CellSink<Cell<int>> selectorCellSink = Cell.CreateSink<Cell<int>>(shallowCellSink);
         List<int> seen = [];
 
         // The listen is in a later transaction than the switch. The updates of a switch also give its
         // initial value in the transaction that makes the switch, and this test is not about that.
-        Stream<int> merged =
-            Transaction.Run(() => s.Merge(stream2: selector.SwitchC().Updates(), f: static (a, b) => a * 1000 + b));
+        Stream<int> mergedStream =
+            Transaction.Run(() =>
+                streamSink.Merge(stream2: selectorCellSink.SwitchC().Updates(), f: static (a, b) => a * 1000 + b));
 
-        using IListener l = merged.Listen(seen.Add);
+        using IListener listener = mergedStream.Listen(seen.Add);
 
         Transaction.RunVoid(() =>
         {
-            s.Send(7);
-            selector.Send(deep);
+            streamSink.Send(7);
+            selectorCellSink.Send(deepCell);
         });
 
         Transaction.RunVoid(() =>
         {
-            s.Send(8);
-            deepSink.Send(200);
+            streamSink.Send(8);
+            deepCellSink.Send(200);
         });
 
         await Assert.That(seen).IsEquivalentTo(expected: [7120, 8220], ordering: CollectionOrdering.Matching);

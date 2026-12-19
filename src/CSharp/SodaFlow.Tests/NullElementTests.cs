@@ -100,19 +100,19 @@ public sealed class NullElementTests
     [Test]
     public async Task CreateCompositeDoesNotStopAListenerAddedAfterTheCall()
     {
-        StreamSink<int> sink = Stream.CreateSink<int>();
+        StreamSink<int> streamSink = Stream.CreateSink<int>();
         List<int> first = [];
         List<int> added = [];
-        List<IListener> listeners = [sink.Listen(first.Add)];
-        IListener composite = Listener.CreateComposite(listeners);
-        IListener extra = sink.Listen(added.Add);
+        List<IListener> listeners = [streamSink.Listen(first.Add)];
+        IListener compositeListener = Listener.CreateComposite(listeners);
+        IListener extraListener = streamSink.Listen(added.Add);
 
-        listeners.Add(extra);
+        listeners.Add(extraListener);
         // ReSharper disable once NullableWarningSuppressionIsUsed - Testing a null that enters after the check.
         listeners.Add(null!);
-        composite.Dispose();
-        sink.Send(1);
-        extra.Dispose();
+        compositeListener.Dispose();
+        streamSink.Send(1);
+        extraListener.Dispose();
 
         await Assert.That(first).IsEmpty();
         await Assert.That(added).IsEquivalentTo([1]);
@@ -123,15 +123,15 @@ public sealed class NullElementTests
     [Test]
     public async Task CreateCompositeStopsAListenerReplacedByNullAfterTheCall()
     {
-        StreamSink<int> sink = Stream.CreateSink<int>();
+        StreamSink<int> streamSink = Stream.CreateSink<int>();
         List<int> first = [];
-        List<IListener> listeners = [sink.Listen(first.Add)];
-        IListener composite = Listener.CreateComposite(listeners);
+        List<IListener> listeners = [streamSink.Listen(first.Add)];
+        IListener compositeListener = Listener.CreateComposite(listeners);
 
         // ReSharper disable once NullableWarningSuppressionIsUsed - Testing a null that enters after the check.
         listeners[0] = null!;
-        composite.Dispose();
-        sink.Send(1);
+        compositeListener.Dispose();
+        streamSink.Send(1);
 
         await Assert.That(first).IsEmpty();
     }
@@ -145,11 +145,11 @@ public sealed class NullElementTests
         int liftReads = 0;
         int[] expected = [1, 1];
 
-        Stream<int> merged = Counted(items: [PlainStream, PlainStream], onRead: () => orElseReads++).OrElse();
-        Cell<IReadOnlyList<int>> lifted = Counted(items: [PlainCell, PlainCell], onRead: () => liftReads++).Lift();
+        Stream<int> mergedStream = Counted(items: [PlainStream, PlainStream], onRead: () => orElseReads++).OrElse();
+        Cell<IReadOnlyList<int>> liftedCell = Counted(items: [PlainCell, PlainCell], onRead: () => liftReads++).Lift();
 
-        await Assert.That(merged).IsNotNull();
-        await Assert.That(lifted.Sample()).IsEquivalentTo(expected);
+        await Assert.That(mergedStream).IsNotNull();
+        await Assert.That(liftedCell.Sample()).IsEquivalentTo(expected);
         await Assert.That(orElseReads).IsEqualTo(1);
         await Assert.That(liftReads).IsEqualTo(1);
     }

@@ -275,7 +275,7 @@ let queuePerGroupStrategy (getGroup: 'TInput -> 'TGroup) =
 [<MethodImpl(MethodImplOptions.NoInlining)>]
 let private toUnitInternalStream (cancelAll: Stream<unit> option) : Stream<UnitInternal> =
     match cancelAll with
-    | Some s -> s.MapImpl(Func<_, _>(fun (_: unit) -> UnitInternal.Value))
+    | Some stream -> stream.MapImpl(Func<_, _>(fun (_: unit) -> UnitInternal.Value))
     | None -> null
 
 // The mapAsync functions below are different only in the path from the 'TInput of the call to the

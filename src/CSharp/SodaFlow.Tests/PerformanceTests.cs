@@ -14,25 +14,30 @@ public sealed class PerformanceTests
     [Test]
     public async Task TestMerge()
     {
-        StreamSink<Unit> s = Stream.CreateSink<Unit>();
+        StreamSink<Unit> streamSink = Stream.CreateSink<Unit>();
 
         TestObject[] obj =
             Stream.Loop<bool>()
                 .WithCaptures(loop =>
                 {
-                    CellStreamSink<int> s1 = Cell.CreateStreamSink<int>();
-                    CellStreamSink<int> s2 = Cell.CreateStreamSink<int>();
+                    CellStreamSink<int> firstCellStreamSink = Cell.CreateStreamSink<int>();
+                    CellStreamSink<int> secondCellStreamSink = Cell.CreateStreamSink<int>();
 
                     TestObject[] l =
                     [
                         .. Enumerable.Range(start: 0, count: 5000)
-                            .Select(_ => new TestObject(s: loop, s1: s1, s2: s2))
+                            .Select(_ =>
+                                new TestObject(
+                                    stream: loop,
+                                    firstStream: firstCellStreamSink,
+                                    secondStream: secondCellStreamSink))
                     ];
 
-                    Stream<bool> allZero =
-                        s.Snapshot(l.Select(static o => o.Cell).Lift()).Map(static o => o.All(static v => v == 0));
+                    Stream<bool> allZeroStream =
+                        streamSink.Snapshot(l.Select(static o => o.Cell).Lift())
+                            .Map(static o => o.All(static v => v == 0));
 
-                    return (Stream: allZero, Captures: l);
+                    return (Stream: allZeroStream, Captures: l);
                 })
                 .Captures;
 
@@ -47,7 +52,7 @@ public sealed class PerformanceTests
     [Test]
     public async Task TestRunConstruct()
     {
-        CellSink<IReadOnlyList<TestObject2>> objects =
+        CellSink<IReadOnlyList<TestObject2>> objectsCellSink =
             Transaction.Run(static () =>
             {
                 IReadOnlyList<TestObject2> o2 =
@@ -59,14 +64,14 @@ public sealed class PerformanceTests
                                 selectAllStream: Stream.Never<bool>()))
                 ];
 
-                CellSink<IReadOnlyList<TestObject2>> objectsLocal = Cell.CreateSink(o2);
+                CellSink<IReadOnlyList<TestObject2>> objectsLocalCellSink = Cell.CreateSink(o2);
 
-                return objectsLocal;
+                return objectsLocalCellSink;
             });
 
         Transaction.Run(() =>
         {
-            objects.Send(
+            objectsCellSink.Send(
             [
                 .. Enumerable.Range(start: 0, count: 20000)
                     .Select(static n =>
@@ -76,7 +81,7 @@ public sealed class PerformanceTests
             return Unit.Value;
         });
 
-        IReadOnlyList<TestObject2> sent = objects.Sample();
+        IReadOnlyList<TestObject2> sent = objectsCellSink.Sample();
 
         await Assert.That(sent.Count).IsEqualTo(20000);
         await Assert.That(sent.Count(static o => o.IsSelected.Sample())).IsEqualTo(500);
@@ -85,14 +90,15 @@ public sealed class PerformanceTests
     [Test]
     public async Task TestRunConstruct2()
     {
-        (var objectsAndIsSelected, Stream<bool> selectAllStream, CellSink<IReadOnlyList<TestObject2>> objects) =
+        (var objectsAndIsSelectedCell, Stream<bool> selectAllStream,
+                CellSink<IReadOnlyList<TestObject2>> objectsCellSink) =
             Cell.Loop<bool?>()
                 .WithCaptures(static allSelectedCellLoop =>
                 {
-                    StreamSink<Unit> toggleAllSelectedStreamLocal = Stream.CreateSink<Unit>();
+                    StreamSink<Unit> toggleAllSelectedStreamLocalStreamSink = Stream.CreateSink<Unit>();
 
-                    Stream<bool> selectAllStreamLocal =
-                        toggleAllSelectedStreamLocal.Snapshot(allSelectedCellLoop).Map(static a => a != true);
+                    Stream<bool> selectAllStreamLocalStream =
+                        toggleAllSelectedStreamLocalStreamSink.Snapshot(allSelectedCellLoop).Map(static a => a != true);
 
                     IReadOnlyList<TestObject2> o2 =
                     [
@@ -100,21 +106,21 @@ public sealed class PerformanceTests
                             .Select(n =>
                                 new TestObject2(
                                     initialIsSelected: n < 1500,
-                                    selectAllStream: selectAllStreamLocal))
+                                    selectAllStream: selectAllStreamLocalStream))
                     ];
 
-                    CellSink<IReadOnlyList<TestObject2>> objectsLocal = Cell.CreateSink(o2);
+                    CellSink<IReadOnlyList<TestObject2>> objectsLocalCellSink = Cell.CreateSink(o2);
 
-                    var objectsAndIsSelectedLocal =
-                        objectsLocal
+                    var objectsAndIsSelectedLocalCell =
+                        objectsLocalCellSink
                             .Map(static oo =>
                                 oo.Select(static o => o.IsSelected.Map(s => new { Object = o, IsSelected = s })).Lift())
                             .SwitchC();
 
                     bool defaultValue = o2.Count < 1;
 
-                    Cell<bool?> allSelected =
-                        objectsAndIsSelectedLocal.Map(oo =>
+                    Cell<bool?> allSelectedCell =
+                        objectsAndIsSelectedLocalCell.Map(oo =>
                             !oo.Any()
                                 ? defaultValue
                                 : oo.All(static o => o.IsSelected)
@@ -124,21 +130,21 @@ public sealed class PerformanceTests
                                         : null);
 
                     return (
-                        Cell: allSelected,
-                        Captures: (objectsAndIsSelectedLocal, selectAllStreamLocal, objectsLocal));
+                        Cell: allSelectedCell,
+                        Captures: (objectsAndIsSelectedLocalCell, selectAllStreamLocalStream, objectsLocalCellSink));
                 })
                 .Captures;
 
         List<int> @out = [];
 
         using (Transaction.Run(() =>
-                   objectsAndIsSelected.Map(static oo => oo.Count(static o => o.IsSelected))
+                   objectsAndIsSelectedCell.Map(static oo => oo.Count(static o => o.IsSelected))
                        .Values()
                        .Listen(@out.Add)))
         {
             Transaction.Run(() =>
             {
-                objects.Send(
+                objectsCellSink.Send(
                 [
                     .. Enumerable.Range(start: 0, count: 20000)
                         .Select(n =>
@@ -155,104 +161,121 @@ public sealed class PerformanceTests
     private sealed class TestObject
     {
         // ReSharper disable once NotAccessedField.Local
-        private readonly IListener l;
-        private Cell<int> currentValue = SodaFlow.Cell.Constant(0);
+        private readonly IListener listener;
+        private Cell<int> currentValueCell = SodaFlow.Cell.Constant(0);
 
-        public TestObject(Stream<bool> s, Stream<int> s1, Stream<int> s2)
+        public TestObject(Stream<bool> stream, Stream<int> firstStream, Stream<int> secondStream)
         {
-            (Cell<int> cell, IListener l) =
+            (Cell<int> cell, IListener listener) =
                 Transaction.Run(() =>
                 {
-                    Cell<int> cellLocal = s.Map(static v => v ? 1 : 0).OrElse(s1).OrElse(s2).Hold(0);
+                    Cell<int> cellLocalCell =
+                        stream.Map(static v => v ? 1 : 0).OrElse(firstStream).OrElse(secondStream).Hold(0);
 
                     // ReSharper disable once UnusedVariable - Keeps Cell in scope.
-                    Cell<int> cell2 =
-                        s1.Snapshot(cell: cellLocal, f: static (left, right) => left + right)
+                    Cell<int> secondCell =
+                        firstStream.Snapshot(cell: cellLocalCell, f: static (left, right) => left + right)
                             .Filter(static v => v > 5)
                             .OrElse(
-                                s.Snapshot(s1.Hold(0).Lift(cell2: s2.Hold(1), f: static (left, right) => left + right))
+                                stream.Snapshot(
+                                        firstStream.Hold(0)
+                                            .Lift(cell2: secondStream.Hold(1), f: static (left, right) => left + right))
                                     .Map(static v => v + 1))
                             .Hold(3);
 
                     // ReSharper disable once UnusedVariable - Keeps Cell in scope.
-                    Cell<int> cell3 =
-                        s1.Snapshot(cell: cellLocal, f: static (left, right) => left + right)
+                    Cell<int> thirdCell =
+                        firstStream.Snapshot(cell: cellLocalCell, f: static (left, right) => left + right)
                             .Filter(static v => v > 5)
                             .OrElse(
-                                s.Snapshot(s1.Hold(0).Lift(cell2: s2.Hold(1), f: static (left, right) => left + right))
+                                stream.Snapshot(
+                                        firstStream.Hold(0)
+                                            .Lift(cell2: secondStream.Hold(1), f: static (left, right) => left + right))
                                     .Map(static v => v + 1))
                             .Hold(3);
 
                     // ReSharper disable once UnusedVariable - Keeps Cell in scope.
-                    Cell<int> cell4 =
-                        s1.Snapshot(cell: cellLocal, f: static (left, right) => left + right)
+                    Cell<int> fourthCell =
+                        firstStream.Snapshot(cell: cellLocalCell, f: static (left, right) => left + right)
                             .Filter(static v => v > 5)
                             .OrElse(
-                                s.Snapshot(s1.Hold(0).Lift(cell2: s2.Hold(1), f: static (left, right) => left + right))
+                                stream.Snapshot(
+                                        firstStream.Hold(0)
+                                            .Lift(cell2: secondStream.Hold(1), f: static (left, right) => left + right))
                                     .Map(static v => v + 1))
                             .Hold(3);
 
                     // ReSharper disable once UnusedVariable - Keeps Cell in scope.
-                    Cell<int> cell5 =
-                        s1.Snapshot(cell: cellLocal, f: static (left, right) => left + right)
+                    Cell<int> fifthCell =
+                        firstStream.Snapshot(cell: cellLocalCell, f: static (left, right) => left + right)
                             .Filter(static v => v > 5)
                             .OrElse(
-                                s.Snapshot(s1.Hold(0).Lift(cell2: s2.Hold(1), f: static (left, right) => left + right))
+                                stream.Snapshot(
+                                        firstStream.Hold(0)
+                                            .Lift(cell2: secondStream.Hold(1), f: static (left, right) => left + right))
                                     .Map(static v => v + 1))
                             .Hold(3);
 
                     // ReSharper disable once UnusedVariable - Keeps Cell in scope.
-                    Cell<int> cell6 =
-                        s1.Snapshot(cell: cellLocal, f: static (left, right) => left + right)
+                    Cell<int> sixthCell =
+                        firstStream.Snapshot(cell: cellLocalCell, f: static (left, right) => left + right)
                             .Filter(static v => v > 5)
                             .OrElse(
-                                s.Snapshot(s1.Hold(0).Lift(cell2: s2.Hold(1), f: static (left, right) => left + right))
+                                stream.Snapshot(
+                                        firstStream.Hold(0)
+                                            .Lift(cell2: secondStream.Hold(1), f: static (left, right) => left + right))
                                     .Map(static v => v + 1))
                             .Hold(3);
 
                     // ReSharper disable once UnusedVariable - Keeps Cell in scope.
-                    Cell<int> cell7 =
-                        s1.Snapshot(cell: cellLocal, f: static (left, right) => left + right)
+                    Cell<int> seventhCell =
+                        firstStream.Snapshot(cell: cellLocalCell, f: static (left, right) => left + right)
                             .Filter(static v => v > 5)
                             .OrElse(
-                                s.Snapshot(s1.Hold(0).Lift(cell2: s2.Hold(1), f: static (left, right) => left + right))
+                                stream.Snapshot(
+                                        firstStream.Hold(0)
+                                            .Lift(cell2: secondStream.Hold(1), f: static (left, right) => left + right))
                                     .Map(static v => v + 1))
                             .Hold(3);
 
                     // ReSharper disable once UnusedVariable - Keeps Cell in scope.
-                    Cell<int> cell8 =
-                        s1.Snapshot(cell: cellLocal, f: static (left, right) => left + right)
+                    Cell<int> eighthCell =
+                        firstStream.Snapshot(cell: cellLocalCell, f: static (left, right) => left + right)
                             .Filter(static v => v > 5)
                             .OrElse(
-                                s.Snapshot(s1.Hold(0).Lift(cell2: s2.Hold(1), f: static (left, right) => left + right))
+                                stream.Snapshot(
+                                        firstStream.Hold(0)
+                                            .Lift(cell2: secondStream.Hold(1), f: static (left, right) => left + right))
                                     .Map(static v => v + 1))
                             .Hold(3);
 
                     // ReSharper disable once UnusedVariable - Keeps Cell in scope.
-                    Cell<int> cell9 =
-                        s1.Snapshot(cell: cellLocal, f: static (left, right) => left + right)
+                    Cell<int> ninthCell =
+                        firstStream.Snapshot(cell: cellLocalCell, f: static (left, right) => left + right)
                             .Filter(static v => v > 5)
                             .OrElse(
-                                s.Snapshot(s1.Hold(0).Lift(cell2: s2.Hold(1), f: static (left, right) => left + right))
+                                stream.Snapshot(
+                                        firstStream.Hold(0)
+                                            .Lift(cell2: secondStream.Hold(1), f: static (left, right) => left + right))
                                     .Map(static v => v + 1))
                             .Hold(3);
 
-                    this.currentValue = SodaFlow.Cell.ConstantLazy(cellLocal.SampleLazy());
-                    IListener lLocal = cellLocal.Updates().Listen(v => this.CurrentValue = v);
+                    this.currentValueCell = SodaFlow.Cell.ConstantLazy(cellLocalCell.SampleLazy());
+                    IListener lLocalListener = cellLocalCell.Updates().Listen(v => this.CurrentValue = v);
 
-                    return (cellLocal, lLocal);
+                    return (cellLocalCell, lLocalListener);
                 });
 
             this.Cell = cell;
-            this.l = l;
+            this.listener = listener;
         }
 
         public Cell<int> Cell { get; }
 
         public int CurrentValue
         {
-            get => this.currentValue.Sample();
-            private set => this.currentValue = SodaFlow.Cell.Constant(value);
+            get => this.currentValueCell.Sample();
+            private set => this.currentValueCell = SodaFlow.Cell.Constant(value);
         }
     }
 

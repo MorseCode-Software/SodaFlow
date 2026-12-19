@@ -200,7 +200,7 @@ public static class BehaviorExtensionMethods
         ThrowHelper.ThrowIfNull(argument: behavior2, paramName: nameof(behavior2));
         ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
 
-        return behavior.LiftImpl(b2: behavior2, f: f);
+        return behavior.LiftImpl(secondBehavior: behavior2, f: f);
     }
 
     /// <summary>
@@ -240,7 +240,7 @@ public static class BehaviorExtensionMethods
         ThrowHelper.ThrowIfNull(argument: behavior3, paramName: nameof(behavior3));
         ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
 
-        return behavior.LiftImpl(b2: behavior2, b3: behavior3, f: f);
+        return behavior.LiftImpl(secondBehavior: behavior2, thirdBehavior: behavior3, f: f);
     }
 
     /// <summary>
@@ -285,7 +285,7 @@ public static class BehaviorExtensionMethods
         ThrowHelper.ThrowIfNull(argument: behavior4, paramName: nameof(behavior4));
         ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
 
-        return behavior.LiftImpl(b2: behavior2, b3: behavior3, b4: behavior4, f: f);
+        return behavior.LiftImpl(secondBehavior: behavior2, thirdBehavior: behavior3, fourthBehavior: behavior4, f: f);
     }
 
     /// <summary>
@@ -334,7 +334,12 @@ public static class BehaviorExtensionMethods
         ThrowHelper.ThrowIfNull(argument: behavior5, paramName: nameof(behavior5));
         ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
 
-        return behavior.LiftImpl(b2: behavior2, b3: behavior3, b4: behavior4, b5: behavior5, f: f);
+        return behavior.LiftImpl(
+            secondBehavior: behavior2,
+            thirdBehavior: behavior3,
+            fourthBehavior: behavior4,
+            fifthBehavior: behavior5,
+            f: f);
     }
 
     /// <summary>
@@ -388,7 +393,13 @@ public static class BehaviorExtensionMethods
         ThrowHelper.ThrowIfNull(argument: behavior6, paramName: nameof(behavior6));
         ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
 
-        return behavior.LiftImpl(b2: behavior2, b3: behavior3, b4: behavior4, b5: behavior5, b6: behavior6, f: f);
+        return behavior.LiftImpl(
+            secondBehavior: behavior2,
+            thirdBehavior: behavior3,
+            fourthBehavior: behavior4,
+            fifthBehavior: behavior5,
+            sixthBehavior: behavior6,
+            f: f);
     }
 
     /// <summary>
@@ -450,7 +461,7 @@ public static class BehaviorExtensionMethods
         ThrowHelper.ThrowIfNull(argument: behavior7, paramName: nameof(behavior7));
         ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
 
-        return behavior.LiftImpl(b2: behavior2, b3: behavior3, b4: behavior4, b5: behavior5, b6: behavior6, b7: behavior7, f: f);
+        return behavior.LiftImpl(secondBehavior: behavior2, thirdBehavior: behavior3, fourthBehavior: behavior4, fifthBehavior: behavior5, sixthBehavior: behavior6, seventhBehavior: behavior7, f: f);
     }
 
     /// <summary>
@@ -517,7 +528,7 @@ public static class BehaviorExtensionMethods
         ThrowHelper.ThrowIfNull(argument: behavior8, paramName: nameof(behavior8));
         ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
 
-        return behavior.LiftImpl(b2: behavior2, b3: behavior3, b4: behavior4, b5: behavior5, b6: behavior6, b7: behavior7, b8: behavior8, f: f);
+        return behavior.LiftImpl(secondBehavior: behavior2, thirdBehavior: behavior3, fourthBehavior: behavior4, fifthBehavior: behavior5, sixthBehavior: behavior6, seventhBehavior: behavior7, eighthBehavior: behavior8, f: f);
     }
 
     /// <summary>

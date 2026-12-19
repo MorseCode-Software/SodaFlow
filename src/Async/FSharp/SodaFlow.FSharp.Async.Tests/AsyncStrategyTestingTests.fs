@@ -130,9 +130,9 @@ type ``Async Strategy Testing Tests``() =
             let moduleStarts = [ names afterA.Start; names afterB.Start; names afterC.Start; names afterEnd.Next ]
 
             // The pipeline.
-            let source = sinkS<string> ()
-            let results = sinkS<string> ()
-            let errors = sinkS<exn> ()
+            let sourceStreamSink = sinkS<string> ()
+            let resultsStreamSink = sinkS<string> ()
+            let errorsStreamSink = sinkS<exn> ()
             let op = ControlledOperation<string, string>()
             let seen = HashSet<string>()
 
@@ -142,14 +142,14 @@ type ``Async Strategy Testing Tests``() =
                           yield name ]
 
             let status =
-                source
-                |> mapAsync results errors unexpected op.Operation (queueStrategy ()) None None true
+                sourceStreamSink
+                |> mapAsync resultsStreamSink errorsStreamSink unexpected op.Operation (queueStrategy ()) None None true
 
-            source |> sendS "a"
+            sourceStreamSink |> sendS "a"
             let startsOfA = step ()
-            source |> sendS "b"
+            sourceStreamSink |> sendS "b"
             let startsOfB = step ()
-            source |> sendS "c"
+            sourceStreamSink |> sendS "c"
             let startsOfC = step ()
             op.Release("a", "A")
             waitUntil (fun () -> op.HasStarted "b")

@@ -19,11 +19,11 @@ type ``Listen On Tests``() =
     member _.``a stream value goes to the post function and then to the handler``() =
         task {
             let queue = Queue<Action>()
-            let sink = sinkS<int> ()
+            let streamSink = sinkS<int> ()
             let seen = List<int>()
-            use _ = sink |> Stream.listenOn queue.Enqueue seen.Add
-            sink |> sendS 1
-            sink |> sendS 2
+            use _ = streamSink |> Stream.listenOn queue.Enqueue seen.Add
+            streamSink |> sendS 1
+            streamSink |> sendS 2
             do! Expect.Equal(0, seen.Count)
             runAll queue
             do! Expect.Sequence([ 1; 2 ], seen)
@@ -33,10 +33,10 @@ type ``Listen On Tests``() =
     member _.``a cell gives its current value and then each update``() =
         task {
             let queue = Queue<Action>()
-            let sink = sinkC 5
+            let cellSink = sinkC 5
             let seen = List<int>()
-            use _ = sink |> Cell.listenOn queue.Enqueue seen.Add
-            sink |> sendC 6
+            use _ = cellSink |> Cell.listenOn queue.Enqueue seen.Add
+            cellSink |> sendC 6
             runAll queue
             do! Expect.Sequence([ 5; 6 ], seen)
         }

@@ -18,49 +18,49 @@ public sealed class MapAsyncExtensionsTests
     [Test]
     public async Task MapAsync_UnitErasedStrategy_Overload()
     {
-        StreamSink<string> source = Stream.CreateSink<string>();
-        StreamSink<string> results = Stream.CreateSink<string>();
-        StreamSink<Exception> errors = Stream.CreateSink<Exception>();
+        StreamSink<string> sourceStreamSink = Stream.CreateSink<string>();
+        StreamSink<string> resultsStreamSink = Stream.CreateSink<string>();
+        StreamSink<Exception> errorsStreamSink = Stream.CreateSink<Exception>();
         List<string> received = [];
-        IListener l = results.Listen(received.Add);
+        IListener listener = resultsStreamSink.Listen(received.Add);
 
         AsyncMapStatus<string> status =
-            source.MapAsync(
-                results: results,
-                errors: errors,
+            sourceStreamSink.MapAsync(
+                results: resultsStreamSink,
+                errors: errorsStreamSink,
                 handleException: TestUtil.Unexpected,
                 operation: static (v, factory, _) => Task.FromResult(factory.FromValue(v.ToUpperInvariant())),
                 strategy: AsyncConcurrencyStrategy.Parallel());
 
-        source.Send("hello");
+        sourceStreamSink.Send("hello");
         TestUtil.WaitUntil(() => received.Count == 1);
         await Assert.That(received[0]).IsEqualTo("HELLO");
 
         status.Dispose();
-        l.Dispose();
+        listener.Dispose();
     }
 
     [Test]
     public async Task MapAsync_ListenerStopsAResult_SendsADeliveryExceptionWithNoUndeliveredError()
     {
-        StreamSink<int> source = Stream.CreateSink<int>();
-        StreamSink<int> results = Stream.CreateSink<int>();
-        StreamSink<Exception> errors = Stream.CreateSink<Exception>();
+        StreamSink<int> sourceStreamSink = Stream.CreateSink<int>();
+        StreamSink<int> resultsStreamSink = Stream.CreateSink<int>();
+        StreamSink<Exception> errorsStreamSink = Stream.CreateSink<Exception>();
         InvalidOperationException listenerError = new("results listener");
         List<Exception> failures = [];
 
-        using IListener r = results.Listen(_ => throw listenerError);
-        using IListener e = errors.Listen(failures.Add);
+        using IListener resultsListener = resultsStreamSink.Listen(_ => throw listenerError);
+        using IListener errorsListener = errorsStreamSink.Listen(failures.Add);
 
         AsyncMapStatus<int> status =
-            source.MapAsync(
-                results: results,
-                errors: errors,
+            sourceStreamSink.MapAsync(
+                results: resultsStreamSink,
+                errors: errorsStreamSink,
                 handleException: TestUtil.Unexpected,
                 operation: static (v, factory, _) => Task.FromResult(factory.FromValue(v)),
                 strategy: AsyncConcurrencyStrategy.Parallel());
 
-        source.Send(1);
+        sourceStreamSink.Send(1);
 
         TestUtil.WaitUntil(() => failures.Count == 1);
 
@@ -131,14 +131,14 @@ public sealed class MapAsyncExtensionsTests
     [Test]
     public async Task MapAsync_ListenerStopsAnError_SendsThatErrorAsSomeInTheReport()
     {
-        StreamSink<int> source = Stream.CreateSink<int>();
-        StreamSink<int> results = Stream.CreateSink<int>();
-        StreamSink<Exception> errors = Stream.CreateSink<Exception>();
+        StreamSink<int> sourceStreamSink = Stream.CreateSink<int>();
+        StreamSink<int> resultsStreamSink = Stream.CreateSink<int>();
+        StreamSink<Exception> errorsStreamSink = Stream.CreateSink<Exception>();
         InvalidOperationException operationError = new("operation");
         InvalidOperationException listenerError = new("errors listener");
         List<Exception> reported = [];
 
-        using IListener e = errors.Listen(error =>
+        using IListener listener = errorsStreamSink.Listen(error =>
         {
             if (ReferenceEquals(objA: error, objB: operationError))
             {
@@ -149,14 +149,14 @@ public sealed class MapAsyncExtensionsTests
         });
 
         AsyncMapStatus<int> status =
-            source.MapAsync(
-                results: results,
-                errors: errors,
+            sourceStreamSink.MapAsync(
+                results: resultsStreamSink,
+                errors: errorsStreamSink,
                 handleException: TestUtil.Unexpected,
                 operation: (_, _, _) => Task.FromException<MapAsyncResult<int>>(operationError),
                 strategy: AsyncConcurrencyStrategy.Parallel());
 
-        source.Send(1);
+        sourceStreamSink.Send(1);
 
         TestUtil.WaitUntil(() => reported.Count == 1);
 
@@ -171,120 +171,123 @@ public sealed class MapAsyncExtensionsTests
     [Test]
     public async Task MapAsync_TStrategyInputWithoutConverter_AcceptsTInputAsSubtypeOfTStrategyInput()
     {
-        StreamSink<Dog> source = Stream.CreateSink<Dog>();
-        StreamSink<string> results = Stream.CreateSink<string>();
-        StreamSink<Exception> errors = Stream.CreateSink<Exception>();
+        StreamSink<Dog> sourceStreamSink = Stream.CreateSink<Dog>();
+        StreamSink<string> resultsStreamSink = Stream.CreateSink<string>();
+        StreamSink<Exception> errorsStreamSink = Stream.CreateSink<Exception>();
         List<string> received = [];
-        IListener l = results.Listen(received.Add);
+        IListener listener = resultsStreamSink.Listen(received.Add);
         Dog dog = new();
         AlwaysStartStrategy<Animal> strategy = new();
 
         AsyncMapStatus<Dog> status =
-            source.MapAsync(
-                results: results,
-                errors: errors,
+            sourceStreamSink.MapAsync(
+                results: resultsStreamSink,
+                errors: errorsStreamSink,
                 handleException: TestUtil.Unexpected,
                 operation: static (_, factory, _) => Task.FromResult(factory.FromValue("done")),
                 strategy: strategy);
 
-        source.Send(dog);
+        sourceStreamSink.Send(dog);
         TestUtil.WaitUntil(() => received.Count == 1);
 
         await Assert.That(strategy.AdmittedValues[0]).IsSameReferenceAs(dog);
         await Assert.That(received[0]).IsEqualTo("done");
 
         status.Dispose();
-        l.Dispose();
+        listener.Dispose();
     }
 
     [Test]
     public async Task MapAsync_TStrategyInputWithConverter_AppliesInputConverter()
     {
-        StreamSink<string> source = Stream.CreateSink<string>();
-        StreamSink<string> results = Stream.CreateSink<string>();
-        StreamSink<Exception> errors = Stream.CreateSink<Exception>();
+        StreamSink<string> sourceStreamSink = Stream.CreateSink<string>();
+        StreamSink<string> resultsStreamSink = Stream.CreateSink<string>();
+        StreamSink<Exception> errorsStreamSink = Stream.CreateSink<Exception>();
         List<string> received = [];
-        IListener l = results.Listen(received.Add);
+        IListener listener = resultsStreamSink.Listen(received.Add);
         AlwaysStartStrategy<int> strategy = new();
 
         AsyncMapStatus<string> status =
-            source.MapAsync(
-                results: results,
-                errors: errors,
+            sourceStreamSink.MapAsync(
+                results: resultsStreamSink,
+                errors: errorsStreamSink,
                 handleException: TestUtil.Unexpected,
                 operation: static (v, factory, _) => Task.FromResult(factory.FromValue(v.ToUpperInvariant())),
                 strategy: strategy,
                 inputConverter: static v => v.Length);
 
-        source.Send("hello");
+        sourceStreamSink.Send("hello");
         TestUtil.WaitUntil(() => received.Count == 1);
 
         await Assert.That(strategy.AdmittedValues).IsEquivalentTo(expected: [5], ordering: CollectionOrdering.Matching);
         await Assert.That(received[0]).IsEqualTo("HELLO");
 
         status.Dispose();
-        l.Dispose();
+        listener.Dispose();
     }
 
     [Test]
     public async Task CancelAll_CancelsEveryTrackedOperation()
     {
-        StreamSink<string> source = Stream.CreateSink<string>();
-        StreamSink<string> results = Stream.CreateSink<string>();
-        StreamSink<Exception> errors = Stream.CreateSink<Exception>();
-        StreamSink<Unit> cancelAll = Stream.CreateSink<Unit>();
+        StreamSink<string> sourceStreamSink = Stream.CreateSink<string>();
+        StreamSink<string> resultsStreamSink = Stream.CreateSink<string>();
+        StreamSink<Exception> errorsStreamSink = Stream.CreateSink<Exception>();
+        StreamSink<Unit> cancelAllStreamSink = Stream.CreateSink<Unit>();
         ControlledOperation<string, string> op = new();
         List<string> received = [];
-        IListener l = results.Listen(received.Add);
+        IListener listener = resultsStreamSink.Listen(received.Add);
 
         AsyncMapStatus<string> status =
-            source.MapAsync(
-                results: results,
-                errors: errors,
+            sourceStreamSink.MapAsync(
+                results: resultsStreamSink,
+                errors: errorsStreamSink,
                 handleException: TestUtil.Unexpected,
                 operation: op.Operation,
                 strategy: AsyncConcurrencyStrategy.Parallel(),
-                cancelAll: cancelAll);
+                cancelAll: cancelAllStreamSink);
 
-        source.Send("a");
-        source.Send("b");
+        sourceStreamSink.Send("a");
+        sourceStreamSink.Send("b");
         TestUtil.WaitUntil(() => op.HasStarted("a") && op.HasStarted("b"));
 
-        cancelAll.Send(Unit.Value);
+        cancelAllStreamSink.Send(Unit.Value);
 
         Thread.Sleep(200);
 
         await Assert.That(received.Count).IsEqualTo(0).Because("A canceled outcome must never be published.");
 
         status.Dispose();
-        l.Dispose();
+        listener.Dispose();
     }
 
     [Test]
     public async Task CancelMatching_CancelsOnlyTrackedOperationsForMatchingInputValues()
     {
-        StreamSink<string> source = Stream.CreateSink<string>();
-        StreamSink<string> results = Stream.CreateSink<string>();
-        StreamSink<Exception> errors = Stream.CreateSink<Exception>();
-        StreamSink<IReadOnlyCollection<string>> cancelMatching = Stream.CreateSink<IReadOnlyCollection<string>>();
+        StreamSink<string> sourceStreamSink = Stream.CreateSink<string>();
+        StreamSink<string> resultsStreamSink = Stream.CreateSink<string>();
+        StreamSink<Exception> errorsStreamSink = Stream.CreateSink<Exception>();
+
+        StreamSink<IReadOnlyCollection<string>> cancelMatchingStreamSink =
+            Stream.CreateSink<IReadOnlyCollection<string>>();
+
         ControlledOperation<string, string> op = new();
         List<string> received = [];
-        IListener l = results.Listen(received.Add);
+        IListener listener = resultsStreamSink.Listen(received.Add);
 
         AsyncMapStatus<string> status =
-            source.MapAsync(
-                results: results,
-                errors: errors,
+            sourceStreamSink.MapAsync(
+                results: resultsStreamSink,
+                errors: errorsStreamSink,
                 handleException: TestUtil.Unexpected,
                 operation: op.Operation,
                 strategy: AsyncConcurrencyStrategy.Parallel(),
-                cancelMatching: cancelMatching);
+                cancelMatching: cancelMatchingStreamSink);
 
-        source.Send("a");
-        source.Send("b");
+        sourceStreamSink.Send("a");
+        sourceStreamSink.Send("b");
         TestUtil.WaitUntil(() => op.HasStarted("a") && op.HasStarted("b"));
 
-        cancelMatching.Send(["a"]);
+        cancelMatchingStreamSink.Send(["a"]);
 
         op.Release(input: "b", result: "B");
         TestUtil.WaitUntil(() => received.Count == 1);
@@ -293,36 +296,39 @@ public sealed class MapAsyncExtensionsTests
         await Assert.That(received).IsEquivalentTo(expected: ["B"], ordering: CollectionOrdering.Matching);
 
         status.Dispose();
-        l.Dispose();
+        listener.Dispose();
     }
 
     // A comparer that ignores case finds "b" equal to the input "B", and the send cancels that item.
     [Test]
     public async Task CancelMatching_WithAComparer_CancelsTheInputsThatTheComparerFindsEqual()
     {
-        StreamSink<string> source = Stream.CreateSink<string>();
-        StreamSink<string> results = Stream.CreateSink<string>();
-        StreamSink<Exception> errors = Stream.CreateSink<Exception>();
-        StreamSink<IReadOnlyCollection<string>> cancelMatching = Stream.CreateSink<IReadOnlyCollection<string>>();
+        StreamSink<string> sourceStreamSink = Stream.CreateSink<string>();
+        StreamSink<string> resultsStreamSink = Stream.CreateSink<string>();
+        StreamSink<Exception> errorsStreamSink = Stream.CreateSink<Exception>();
+
+        StreamSink<IReadOnlyCollection<string>> cancelMatchingStreamSink =
+            Stream.CreateSink<IReadOnlyCollection<string>>();
+
         ControlledOperation<string, string> op = new();
         List<string> received = [];
-        IListener l = results.Listen(received.Add);
+        IListener listener = resultsStreamSink.Listen(received.Add);
 
         AsyncMapStatus<string> status =
-            source.MapAsync(
-                results: results,
-                errors: errors,
+            sourceStreamSink.MapAsync(
+                results: resultsStreamSink,
+                errors: errorsStreamSink,
                 handleException: TestUtil.Unexpected,
                 operation: op.Operation,
                 strategy: AsyncConcurrencyStrategy.Parallel(),
-                cancelMatching: cancelMatching,
+                cancelMatching: cancelMatchingStreamSink,
                 cancelMatchingComparer: StringComparer.OrdinalIgnoreCase);
 
-        source.Send("a");
-        source.Send("B");
+        sourceStreamSink.Send("a");
+        sourceStreamSink.Send("B");
         TestUtil.WaitUntil(() => op.HasStarted("a") && op.HasStarted("B"));
 
-        cancelMatching.Send(["b"]);
+        cancelMatchingStreamSink.Send(["b"]);
         TestUtil.WaitUntil(() => !Transaction.Run(status.Items.Sample).Any(static item => item.Value == "B"));
 
         op.Release(input: "a", result: "A");
@@ -332,7 +338,7 @@ public sealed class MapAsyncExtensionsTests
         await Assert.That(received).IsEquivalentTo(expected: ["A"], ordering: CollectionOrdering.Matching);
 
         status.Dispose();
-        l.Dispose();
+        listener.Dispose();
     }
 
     // With no comparer, the default comparer of string finds "b" and "B" different, and the send
@@ -340,28 +346,31 @@ public sealed class MapAsyncExtensionsTests
     [Test]
     public async Task CancelMatching_WithNoComparer_UsesTheDefaultComparer()
     {
-        StreamSink<string> source = Stream.CreateSink<string>();
-        StreamSink<string> results = Stream.CreateSink<string>();
-        StreamSink<Exception> errors = Stream.CreateSink<Exception>();
-        StreamSink<IReadOnlyCollection<string>> cancelMatching = Stream.CreateSink<IReadOnlyCollection<string>>();
+        StreamSink<string> sourceStreamSink = Stream.CreateSink<string>();
+        StreamSink<string> resultsStreamSink = Stream.CreateSink<string>();
+        StreamSink<Exception> errorsStreamSink = Stream.CreateSink<Exception>();
+
+        StreamSink<IReadOnlyCollection<string>> cancelMatchingStreamSink =
+            Stream.CreateSink<IReadOnlyCollection<string>>();
+
         ControlledOperation<string, string> op = new();
         List<string> received = [];
-        IListener l = results.Listen(received.Add);
+        IListener listener = resultsStreamSink.Listen(received.Add);
 
         AsyncMapStatus<string> status =
-            source.MapAsync(
-                results: results,
-                errors: errors,
+            sourceStreamSink.MapAsync(
+                results: resultsStreamSink,
+                errors: errorsStreamSink,
                 handleException: TestUtil.Unexpected,
                 operation: op.Operation,
                 strategy: AsyncConcurrencyStrategy.Parallel(),
-                cancelMatching: cancelMatching);
+                cancelMatching: cancelMatchingStreamSink);
 
-        source.Send("a");
-        source.Send("B");
+        sourceStreamSink.Send("a");
+        sourceStreamSink.Send("B");
         TestUtil.WaitUntil(() => op.HasStarted("a") && op.HasStarted("B"));
 
-        cancelMatching.Send(["b"]);
+        cancelMatchingStreamSink.Send(["b"]);
 
         op.Release(input: "a", result: "A");
         TestUtil.WaitUntil(() => received.Count == 1);
@@ -371,30 +380,30 @@ public sealed class MapAsyncExtensionsTests
         await Assert.That(received).IsEquivalentTo(expected: ["A", "B"], ordering: CollectionOrdering.Matching);
 
         status.Dispose();
-        l.Dispose();
+        listener.Dispose();
     }
 
     [Test]
     public async Task CancelAll_EndsARunningItemAndStopsTrackingIt()
     {
-        StreamSink<string> source = Stream.CreateSink<string>();
-        StreamSink<string> results = Stream.CreateSink<string>();
-        StreamSink<Exception> errors = Stream.CreateSink<Exception>();
-        StreamSink<Unit> cancelAll = Stream.CreateSink<Unit>();
+        StreamSink<string> sourceStreamSink = Stream.CreateSink<string>();
+        StreamSink<string> resultsStreamSink = Stream.CreateSink<string>();
+        StreamSink<Exception> errorsStreamSink = Stream.CreateSink<Exception>();
+        StreamSink<Unit> cancelAllStreamSink = Stream.CreateSink<Unit>();
         ControlledOperation<string, string> op = new();
 
         AsyncMapStatus<string> status =
-            source.MapAsync(
-                results: results,
-                errors: errors,
+            sourceStreamSink.MapAsync(
+                results: resultsStreamSink,
+                errors: errorsStreamSink,
                 handleException: TestUtil.Unexpected,
                 operation: op.Operation,
                 strategy: AsyncConcurrencyStrategy.Parallel(),
-                cancelAll: cancelAll);
+                cancelAll: cancelAllStreamSink);
 
-        Cell<AsyncItemsSnapshot<string>> tracked = status.Items;
+        Cell<AsyncItemsSnapshot<string>> trackedCell = status.Items;
 
-        source.Send("a");
+        sourceStreamSink.Send("a");
         TestUtil.WaitUntil(() => op.HasStarted("a"));
 
         // Cancel() runs the registrations of the token on this thread, one of those ends the
@@ -402,11 +411,11 @@ public sealed class MapAsyncExtensionsTests
         // listener for this stream. Flush sends, and a send in a callback throws. The throw
         // went into the machinery of Cancel() and no code reported it, thus the item kept the
         // Running status with no operation behind it.
-        cancelAll.Send(Unit.Value);
+        cancelAllStreamSink.Send(Unit.Value);
 
-        TestUtil.WaitUntil(() => Transaction.Run(tracked.Sample).Count == 0);
+        TestUtil.WaitUntil(() => Transaction.Run(trackedCell.Sample).Count == 0);
 
-        await Assert.That(Transaction.Run(tracked.Sample))
+        await Assert.That(Transaction.Run(trackedCell.Sample))
             .IsEmpty()
             .Because("a cancellation of a running item should end it and stop the tracking");
 
@@ -416,45 +425,48 @@ public sealed class MapAsyncExtensionsTests
     [Test]
     public async Task CancelMatching_EndsAQueuedItemWithNoOtherCompletion()
     {
-        StreamSink<string> source = Stream.CreateSink<string>();
-        StreamSink<string> results = Stream.CreateSink<string>();
-        StreamSink<Exception> errors = Stream.CreateSink<Exception>();
-        StreamSink<IReadOnlyCollection<string>> cancelMatching = Stream.CreateSink<IReadOnlyCollection<string>>();
+        StreamSink<string> sourceStreamSink = Stream.CreateSink<string>();
+        StreamSink<string> resultsStreamSink = Stream.CreateSink<string>();
+        StreamSink<Exception> errorsStreamSink = Stream.CreateSink<Exception>();
+
+        StreamSink<IReadOnlyCollection<string>> cancelMatchingStreamSink =
+            Stream.CreateSink<IReadOnlyCollection<string>>();
+
         ControlledOperation<string, string> op = new();
 
         AsyncMapStatus<string> status =
-            source.MapAsync(
-                results: results,
-                errors: errors,
+            sourceStreamSink.MapAsync(
+                results: resultsStreamSink,
+                errors: errorsStreamSink,
                 handleException: TestUtil.Unexpected,
                 operation: op.Operation,
                 strategy: AsyncConcurrencyStrategy.Queue(),
-                cancelMatching: cancelMatching);
+                cancelMatching: cancelMatchingStreamSink);
 
-        Cell<AsyncItemsSnapshot<string>> tracked = status.Items;
+        Cell<AsyncItemsSnapshot<string>> trackedCell = status.Items;
 
-        source.Send("a");
+        sourceStreamSink.Send("a");
         TestUtil.WaitUntil(() => op.HasStarted("a"));
 
         // "b" waits behind "a" and runs no operation, thus nothing observes its token.
-        source.Send("b");
-        TestUtil.WaitUntil(() => Transaction.Run(tracked.Sample).Count == 2);
+        sourceStreamSink.Send("b");
+        TestUtil.WaitUntil(() => Transaction.Run(trackedCell.Sample).Count == 2);
 
-        cancelMatching.Send(["b"]);
+        cancelMatchingStreamSink.Send(["b"]);
 
         // Nothing else completes here. Before this, the end of "b" waited for a promotion, and a
         // promotion comes from the end of "a". Thus "b" stayed in the queue with the Queued
         // status.
-        TestUtil.WaitUntil(() => Transaction.Run(tracked.Sample).Count == 1);
+        TestUtil.WaitUntil(() => Transaction.Run(trackedCell.Sample).Count == 1);
 
-        await Assert.That(Transaction.Run(tracked.Sample).Select(static item => item.Value + ":" + item.Status))
+        await Assert.That(Transaction.Run(trackedCell.Sample).Select(static item => item.Value + ":" + item.Status))
             .IsEquivalentTo(expected: ["a:Running"], ordering: CollectionOrdering.Matching)
             .Because("a cancellation should end a queued item and not wait for another completion");
 
         await Assert.That(op.HasStarted("b")).IsFalse().Because("a canceled queued item should not run");
 
         op.Release(input: "a", result: "A");
-        TestUtil.WaitUntil(() => Transaction.Run(tracked.Sample).Count == 0);
+        TestUtil.WaitUntil(() => Transaction.Run(trackedCell.Sample).Count == 0);
 
         status.Dispose();
     }
@@ -464,29 +476,29 @@ public sealed class MapAsyncExtensionsTests
     [Test]
     public async Task CancelAll_InATransactionThatFails_CancelsNoOperation()
     {
-        StreamSink<string> source = Stream.CreateSink<string>();
-        StreamSink<string> results = Stream.CreateSink<string>();
-        StreamSink<Exception> errors = Stream.CreateSink<Exception>();
-        StreamSink<Unit> cancelAll = Stream.CreateSink<Unit>();
+        StreamSink<string> sourceStreamSink = Stream.CreateSink<string>();
+        StreamSink<string> resultsStreamSink = Stream.CreateSink<string>();
+        StreamSink<Exception> errorsStreamSink = Stream.CreateSink<Exception>();
+        StreamSink<Unit> cancelAllStreamSink = Stream.CreateSink<Unit>();
         ControlledOperation<string, string> op = new();
         List<string> received = [];
-        IListener l = results.Listen(received.Add);
+        IListener listener = resultsStreamSink.Listen(received.Add);
 
         AsyncMapStatus<string> status =
-            source.MapAsync(
-                results: results,
-                errors: errors,
+            sourceStreamSink.MapAsync(
+                results: resultsStreamSink,
+                errors: errorsStreamSink,
                 handleException: TestUtil.Unexpected,
                 operation: op.Operation,
                 strategy: AsyncConcurrencyStrategy.Parallel(),
-                cancelAll: cancelAll);
+                cancelAll: cancelAllStreamSink);
 
-        IListener thrower = TestUtil.ThrowAfterThePipeline(cancelAll);
+        IListener throwerListener = TestUtil.ThrowAfterThePipeline(cancelAllStreamSink);
 
-        source.Send("a");
+        sourceStreamSink.Send("a");
         TestUtil.WaitUntil(() => op.HasStarted("a"));
 
-        await Assert.That(() => cancelAll.Send(Unit.Value)).ThrowsExactly<InvalidOperationException>();
+        await Assert.That(() => cancelAllStreamSink.Send(Unit.Value)).ThrowsExactly<InvalidOperationException>();
 
         await Assert.That(op.IsCanceled("a")).IsFalse().Because("the transaction that asked for the cancel failed");
 
@@ -496,36 +508,39 @@ public sealed class MapAsyncExtensionsTests
         await Assert.That(received).IsEquivalentTo(expected: ["A"], ordering: CollectionOrdering.Matching);
 
         status.Dispose();
-        thrower.Dispose();
-        l.Dispose();
+        throwerListener.Dispose();
+        listener.Dispose();
     }
 
     [Test]
     public async Task CancelMatching_InATransactionThatFails_CancelsNoOperation()
     {
-        StreamSink<string> source = Stream.CreateSink<string>();
-        StreamSink<string> results = Stream.CreateSink<string>();
-        StreamSink<Exception> errors = Stream.CreateSink<Exception>();
-        StreamSink<IReadOnlyCollection<string>> cancelMatching = Stream.CreateSink<IReadOnlyCollection<string>>();
+        StreamSink<string> sourceStreamSink = Stream.CreateSink<string>();
+        StreamSink<string> resultsStreamSink = Stream.CreateSink<string>();
+        StreamSink<Exception> errorsStreamSink = Stream.CreateSink<Exception>();
+
+        StreamSink<IReadOnlyCollection<string>> cancelMatchingStreamSink =
+            Stream.CreateSink<IReadOnlyCollection<string>>();
+
         ControlledOperation<string, string> op = new();
         List<string> received = [];
-        IListener l = results.Listen(received.Add);
+        IListener listener = resultsStreamSink.Listen(received.Add);
 
         AsyncMapStatus<string> status =
-            source.MapAsync(
-                results: results,
-                errors: errors,
+            sourceStreamSink.MapAsync(
+                results: resultsStreamSink,
+                errors: errorsStreamSink,
                 handleException: TestUtil.Unexpected,
                 operation: op.Operation,
                 strategy: AsyncConcurrencyStrategy.Parallel(),
-                cancelMatching: cancelMatching);
+                cancelMatching: cancelMatchingStreamSink);
 
-        IListener thrower = TestUtil.ThrowAfterThePipeline(cancelMatching);
+        IListener throwerListener = TestUtil.ThrowAfterThePipeline(cancelMatchingStreamSink);
 
-        source.Send("a");
+        sourceStreamSink.Send("a");
         TestUtil.WaitUntil(() => op.HasStarted("a"));
 
-        await Assert.That(() => cancelMatching.Send(["a"])).ThrowsExactly<InvalidOperationException>();
+        await Assert.That(() => cancelMatchingStreamSink.Send(["a"])).ThrowsExactly<InvalidOperationException>();
 
         await Assert.That(op.IsCanceled("a")).IsFalse().Because("the transaction that asked for the cancel failed");
 
@@ -535,8 +550,8 @@ public sealed class MapAsyncExtensionsTests
         await Assert.That(received).IsEquivalentTo(expected: ["A"], ordering: CollectionOrdering.Matching);
 
         status.Dispose();
-        thrower.Dispose();
-        l.Dispose();
+        throwerListener.Dispose();
+        listener.Dispose();
     }
 
     // A posted action runs in a transaction of its own. The cancellation here is in a posted
@@ -545,29 +560,29 @@ public sealed class MapAsyncExtensionsTests
     [Test]
     public async Task CancelAll_InAPostedActionWhoseTransactionFails_CancelsNoOperation()
     {
-        StreamSink<string> source = Stream.CreateSink<string>();
-        StreamSink<string> results = Stream.CreateSink<string>();
-        StreamSink<Exception> errors = Stream.CreateSink<Exception>();
-        StreamSink<Unit> cancelAll = Stream.CreateSink<Unit>();
+        StreamSink<string> sourceStreamSink = Stream.CreateSink<string>();
+        StreamSink<string> resultsStreamSink = Stream.CreateSink<string>();
+        StreamSink<Exception> errorsStreamSink = Stream.CreateSink<Exception>();
+        StreamSink<Unit> cancelAllStreamSink = Stream.CreateSink<Unit>();
         ControlledOperation<string, string> op = new();
         List<string> received = [];
-        IListener l = results.Listen(received.Add);
+        IListener listener = resultsStreamSink.Listen(received.Add);
 
         AsyncMapStatus<string> status =
-            source.MapAsync(
-                results: results,
-                errors: errors,
+            sourceStreamSink.MapAsync(
+                results: resultsStreamSink,
+                errors: errorsStreamSink,
                 handleException: TestUtil.Unexpected,
                 operation: op.Operation,
                 strategy: AsyncConcurrencyStrategy.Parallel(),
-                cancelAll: cancelAll);
+                cancelAll: cancelAllStreamSink);
 
-        IListener thrower = TestUtil.ThrowAfterThePipeline(cancelAll);
+        IListener throwerListener = TestUtil.ThrowAfterThePipeline(cancelAllStreamSink);
 
-        source.Send("a");
+        sourceStreamSink.Send("a");
         TestUtil.WaitUntil(() => op.HasStarted("a"));
 
-        await Assert.That(() => Transaction.RunVoid(() => Transaction.Post(() => cancelAll.Send(Unit.Value))))
+        await Assert.That(() => Transaction.RunVoid(() => Transaction.Post(() => cancelAllStreamSink.Send(Unit.Value))))
             .ThrowsExactly<InvalidOperationException>();
 
         await Assert.That(op.IsCanceled("a")).IsFalse().Because("the transaction that asked for the cancel failed");
@@ -578,8 +593,8 @@ public sealed class MapAsyncExtensionsTests
         await Assert.That(received).IsEquivalentTo(expected: ["A"], ordering: CollectionOrdering.Matching);
 
         status.Dispose();
-        thrower.Dispose();
-        l.Dispose();
+        throwerListener.Dispose();
+        listener.Dispose();
     }
 
     // A queued item runs no operation, thus the cancellation itself ends it. That end must also
@@ -587,34 +602,37 @@ public sealed class MapAsyncExtensionsTests
     [Test]
     public async Task CancelMatching_InATransactionThatFails_LeavesAQueuedItemInTheQueue()
     {
-        StreamSink<string> source = Stream.CreateSink<string>();
-        StreamSink<string> results = Stream.CreateSink<string>();
-        StreamSink<Exception> errors = Stream.CreateSink<Exception>();
-        StreamSink<IReadOnlyCollection<string>> cancelMatching = Stream.CreateSink<IReadOnlyCollection<string>>();
+        StreamSink<string> sourceStreamSink = Stream.CreateSink<string>();
+        StreamSink<string> resultsStreamSink = Stream.CreateSink<string>();
+        StreamSink<Exception> errorsStreamSink = Stream.CreateSink<Exception>();
+
+        StreamSink<IReadOnlyCollection<string>> cancelMatchingStreamSink =
+            Stream.CreateSink<IReadOnlyCollection<string>>();
+
         ControlledOperation<string, string> op = new();
         List<string> received = [];
-        IListener l = results.Listen(received.Add);
+        IListener listener = resultsStreamSink.Listen(received.Add);
 
         AsyncMapStatus<string> status =
-            source.MapAsync(
-                results: results,
-                errors: errors,
+            sourceStreamSink.MapAsync(
+                results: resultsStreamSink,
+                errors: errorsStreamSink,
                 handleException: TestUtil.Unexpected,
                 operation: op.Operation,
                 strategy: AsyncConcurrencyStrategy.Queue(),
-                cancelMatching: cancelMatching);
+                cancelMatching: cancelMatchingStreamSink);
 
-        Cell<AsyncItemsSnapshot<string>> tracked = status.Items;
-        IListener thrower = TestUtil.ThrowAfterThePipeline(cancelMatching);
+        Cell<AsyncItemsSnapshot<string>> trackedCell = status.Items;
+        IListener throwerListener = TestUtil.ThrowAfterThePipeline(cancelMatchingStreamSink);
 
-        source.Send("a");
+        sourceStreamSink.Send("a");
         TestUtil.WaitUntil(() => op.HasStarted("a"));
-        source.Send("b");
-        TestUtil.WaitUntil(() => Transaction.Run(tracked.Sample).Count == 2);
+        sourceStreamSink.Send("b");
+        TestUtil.WaitUntil(() => Transaction.Run(trackedCell.Sample).Count == 2);
 
-        await Assert.That(() => cancelMatching.Send(["b"])).ThrowsExactly<InvalidOperationException>();
+        await Assert.That(() => cancelMatchingStreamSink.Send(["b"])).ThrowsExactly<InvalidOperationException>();
 
-        await Assert.That(Transaction.Run(tracked.Sample).Select(static item => item.Value + ":" + item.Status))
+        await Assert.That(Transaction.Run(trackedCell.Sample).Select(static item => item.Value + ":" + item.Status))
             .IsEquivalentTo(expected: ["a:Running", "b:Queued"], ordering: CollectionOrdering.Matching)
             .Because("the transaction that asked for the cancel failed");
 
@@ -626,8 +644,8 @@ public sealed class MapAsyncExtensionsTests
         await Assert.That(received).IsEquivalentTo(expected: ["A", "B"], ordering: CollectionOrdering.Matching);
 
         status.Dispose();
-        thrower.Dispose();
-        l.Dispose();
+        throwerListener.Dispose();
+        listener.Dispose();
     }
 
     // The cancellation comes from the result of "a", thus it is in the transaction that ends "a".
@@ -636,32 +654,32 @@ public sealed class MapAsyncExtensionsTests
     [Test]
     public async Task CancelAll_FromTheResultThatEndsAnItem_CancelsTheOtherItemsAndReportsNothing()
     {
-        StreamSink<string> source = Stream.CreateSink<string>();
-        StreamSink<string> results = Stream.CreateSink<string>();
-        StreamSink<Exception> errors = Stream.CreateSink<Exception>();
+        StreamSink<string> sourceStreamSink = Stream.CreateSink<string>();
+        StreamSink<string> resultsStreamSink = Stream.CreateSink<string>();
+        StreamSink<Exception> errorsStreamSink = Stream.CreateSink<Exception>();
         ControlledOperation<string, string> op = new();
         List<string> received = [];
         List<Exception> reported = [];
-        IListener l = results.Listen(received.Add);
-        IListener errorListener = errors.Listen(reported.Add);
+        IListener listener = resultsStreamSink.Listen(received.Add);
+        IListener errorListener = errorsStreamSink.Listen(reported.Add);
 
         AsyncMapStatus<string> status =
-            source.MapAsync(
-                results: results,
-                errors: errors,
+            sourceStreamSink.MapAsync(
+                results: resultsStreamSink,
+                errors: errorsStreamSink,
                 handleException: TestUtil.Unexpected,
                 operation: op.Operation,
                 strategy: AsyncConcurrencyStrategy.Parallel(),
-                cancelAll: results.Map(static _ => Unit.Value));
+                cancelAll: resultsStreamSink.Map(static _ => Unit.Value));
 
-        Cell<AsyncItemsSnapshot<string>> tracked = status.Items;
+        Cell<AsyncItemsSnapshot<string>> trackedCell = status.Items;
 
-        source.Send("a");
-        source.Send("b");
+        sourceStreamSink.Send("a");
+        sourceStreamSink.Send("b");
         TestUtil.WaitUntil(() => op.HasStarted("a") && op.HasStarted("b"));
 
         op.Release(input: "a", result: "A");
-        TestUtil.WaitUntil(() => Transaction.Run(tracked.Sample).Count == 0);
+        TestUtil.WaitUntil(() => Transaction.Run(trackedCell.Sample).Count == 0);
 
         await Assert.That(op.IsCanceled("b")).IsTrue();
         await Assert.That(received).IsEquivalentTo(expected: ["A"], ordering: CollectionOrdering.Matching);
@@ -669,7 +687,7 @@ public sealed class MapAsyncExtensionsTests
 
         status.Dispose();
         errorListener.Dispose();
-        l.Dispose();
+        listener.Dispose();
     }
 
     // A callback on the token of an operation can throw, and Cancel gives that throw to its
@@ -679,18 +697,18 @@ public sealed class MapAsyncExtensionsTests
     [Test]
     public async Task CancelAll_WhenACallbackOfATokenThrows_CancelsEachItemAndGivesTheThrowToHandleException()
     {
-        StreamSink<string> source = Stream.CreateSink<string>();
-        StreamSink<string> results = Stream.CreateSink<string>();
-        StreamSink<Exception> errors = Stream.CreateSink<Exception>();
-        StreamSink<Unit> cancelAll = Stream.CreateSink<Unit>();
+        StreamSink<string> sourceStreamSink = Stream.CreateSink<string>();
+        StreamSink<string> resultsStreamSink = Stream.CreateSink<string>();
+        StreamSink<Exception> errorsStreamSink = Stream.CreateSink<Exception>();
+        StreamSink<Unit> cancelAllStreamSink = Stream.CreateSink<Unit>();
         ControlledOperation<string, string> op = new();
         ConcurrentQueue<Exception> handled = new();
         InvalidOperationException fromCallback = new("The callback of the token throws.");
 
         AsyncMapStatus<string> status =
-            source.MapAsync(
-                results: results,
-                errors: errors,
+            sourceStreamSink.MapAsync(
+                results: resultsStreamSink,
+                errors: errorsStreamSink,
                 handleException: handled.Enqueue,
                 operation: (input, resultFactory, token) =>
                 {
@@ -703,17 +721,17 @@ public sealed class MapAsyncExtensionsTests
                     return op.Operation(input: input, resultFactory: resultFactory, token: token);
                 },
                 strategy: AsyncConcurrencyStrategy.Parallel(),
-                cancelAll: cancelAll);
+                cancelAll: cancelAllStreamSink);
 
-        Cell<AsyncItemsSnapshot<string>> tracked = status.Items;
+        Cell<AsyncItemsSnapshot<string>> trackedCell = status.Items;
 
-        source.Send("a");
-        source.Send("b");
+        sourceStreamSink.Send("a");
+        sourceStreamSink.Send("b");
         TestUtil.WaitUntil(() => op.HasStarted("a") && op.HasStarted("b"));
 
-        cancelAll.Send(Unit.Value);
+        cancelAllStreamSink.Send(Unit.Value);
 
-        TestUtil.WaitUntil(() => Transaction.Run(tracked.Sample).Count == 0);
+        TestUtil.WaitUntil(() => Transaction.Run(trackedCell.Sample).Count == 0);
 
         await Assert.That(op.IsCanceled("a")).IsTrue();
         await Assert.That(op.IsCanceled("b")).IsTrue();
@@ -737,10 +755,10 @@ public sealed class MapAsyncExtensionsTests
     [Test]
     public async Task CancelAll_WhenTheCallbacksOfTwoTokensThrow_GivesHandleExceptionOneExceptionWithEachThrow()
     {
-        StreamSink<string> source = Stream.CreateSink<string>();
-        StreamSink<string> results = Stream.CreateSink<string>();
-        StreamSink<Exception> errors = Stream.CreateSink<Exception>();
-        StreamSink<Unit> cancelAll = Stream.CreateSink<Unit>();
+        StreamSink<string> sourceStreamSink = Stream.CreateSink<string>();
+        StreamSink<string> resultsStreamSink = Stream.CreateSink<string>();
+        StreamSink<Exception> errorsStreamSink = Stream.CreateSink<Exception>();
+        StreamSink<Unit> cancelAllStreamSink = Stream.CreateSink<Unit>();
         ControlledOperation<string, string> op = new();
         ConcurrentQueue<Exception> handled = new();
 
@@ -752,9 +770,9 @@ public sealed class MapAsyncExtensionsTests
             };
 
         AsyncMapStatus<string> status =
-            source.MapAsync(
-                results: results,
-                errors: errors,
+            sourceStreamSink.MapAsync(
+                results: resultsStreamSink,
+                errors: errorsStreamSink,
                 handleException: handled.Enqueue,
                 operation: (input, resultFactory, token) =>
                 {
@@ -764,17 +782,17 @@ public sealed class MapAsyncExtensionsTests
                     return op.Operation(input: input, resultFactory: resultFactory, token: token);
                 },
                 strategy: AsyncConcurrencyStrategy.Parallel(),
-                cancelAll: cancelAll);
+                cancelAll: cancelAllStreamSink);
 
-        Cell<AsyncItemsSnapshot<string>> tracked = status.Items;
+        Cell<AsyncItemsSnapshot<string>> trackedCell = status.Items;
 
-        source.Send("a");
-        source.Send("b");
+        sourceStreamSink.Send("a");
+        sourceStreamSink.Send("b");
         TestUtil.WaitUntil(() => op.HasStarted("a") && op.HasStarted("b"));
 
-        cancelAll.Send(Unit.Value);
+        cancelAllStreamSink.Send(Unit.Value);
 
-        TestUtil.WaitUntil(() => Transaction.Run(tracked.Sample).Count == 0);
+        TestUtil.WaitUntil(() => Transaction.Run(trackedCell.Sample).Count == 0);
 
         await Assert.That(handled.Count).IsEqualTo(1).Because("one report holds the throws of the two items");
 
@@ -792,74 +810,77 @@ public sealed class MapAsyncExtensionsTests
     [Test]
     public async Task CancelAll_FromTheResultThatPromotesTheNextItem_RunsNoOperationForThatItem()
     {
-        StreamSink<string> source = Stream.CreateSink<string>();
-        StreamSink<string> results = Stream.CreateSink<string>();
-        StreamSink<Exception> errors = Stream.CreateSink<Exception>();
+        StreamSink<string> sourceStreamSink = Stream.CreateSink<string>();
+        StreamSink<string> resultsStreamSink = Stream.CreateSink<string>();
+        StreamSink<Exception> errorsStreamSink = Stream.CreateSink<Exception>();
         ControlledOperation<string, string> op = new();
         List<string> received = [];
-        IListener l = results.Listen(received.Add);
+        IListener listener = resultsStreamSink.Listen(received.Add);
 
         AsyncMapStatus<string> status =
-            source.MapAsync(
-                results: results,
-                errors: errors,
+            sourceStreamSink.MapAsync(
+                results: resultsStreamSink,
+                errors: errorsStreamSink,
                 handleException: TestUtil.Unexpected,
                 operation: op.Operation,
                 strategy: AsyncConcurrencyStrategy.Queue(),
-                cancelAll: results.Map(static _ => Unit.Value));
+                cancelAll: resultsStreamSink.Map(static _ => Unit.Value));
 
-        Cell<AsyncItemsSnapshot<string>> tracked = status.Items;
+        Cell<AsyncItemsSnapshot<string>> trackedCell = status.Items;
 
-        source.Send("a");
-        source.Send("b");
+        sourceStreamSink.Send("a");
+        sourceStreamSink.Send("b");
         TestUtil.WaitUntil(() => op.HasStarted("a"));
 
         op.Release(input: "a", result: "A");
-        TestUtil.WaitUntil(() => Transaction.Run(tracked.Sample).Count == 0);
+        TestUtil.WaitUntil(() => Transaction.Run(trackedCell.Sample).Count == 0);
 
         await Assert.That(op.HasStarted("b")).IsFalse().Because("a canceled item runs no operation");
         await Assert.That(received).IsEquivalentTo(expected: ["A"], ordering: CollectionOrdering.Matching);
 
         status.Dispose();
-        l.Dispose();
+        listener.Dispose();
     }
 
     [Test]
     public async Task CancelMatching_EndsSeveralQueuedItemsInOneStep()
     {
-        StreamSink<string> source = Stream.CreateSink<string>();
-        StreamSink<string> results = Stream.CreateSink<string>();
-        StreamSink<Exception> errors = Stream.CreateSink<Exception>();
-        StreamSink<IReadOnlyCollection<string>> cancelMatching = Stream.CreateSink<IReadOnlyCollection<string>>();
+        StreamSink<string> sourceStreamSink = Stream.CreateSink<string>();
+        StreamSink<string> resultsStreamSink = Stream.CreateSink<string>();
+        StreamSink<Exception> errorsStreamSink = Stream.CreateSink<Exception>();
+
+        StreamSink<IReadOnlyCollection<string>> cancelMatchingStreamSink =
+            Stream.CreateSink<IReadOnlyCollection<string>>();
+
         ControlledOperation<string, string> op = new();
 
         AsyncMapStatus<string> status =
-            source.MapAsync(
-                results: results,
-                errors: errors,
+            sourceStreamSink.MapAsync(
+                results: resultsStreamSink,
+                errors: errorsStreamSink,
                 handleException: TestUtil.Unexpected,
                 operation: op.Operation,
                 strategy: AsyncConcurrencyStrategy.Queue(),
-                cancelMatching: cancelMatching);
+                cancelMatching: cancelMatchingStreamSink);
 
-        Cell<AsyncItemsSnapshot<string>> tracked = status.Items;
+        Cell<AsyncItemsSnapshot<string>> trackedCell = status.Items;
 
-        source.Send("a");
+        sourceStreamSink.Send("a");
         TestUtil.WaitUntil(() => op.HasStarted("a"));
 
-        source.Send("b");
-        source.Send("c");
-        source.Send("d");
-        TestUtil.WaitUntil(() => Transaction.Run(tracked.Sample).Count == 4);
+        sourceStreamSink.Send("b");
+        sourceStreamSink.Send("c");
+        sourceStreamSink.Send("d");
+        TestUtil.WaitUntil(() => Transaction.Run(trackedCell.Sample).Count == 4);
 
         List<int> counts = [];
-        IListener l = tracked.Updates().Listen(items => counts.Add(items.Count));
+        IListener listener = trackedCell.Updates().Listen(items => counts.Add(items.Count));
 
         // One transaction ends "b", "c", and "d". One end for each of those gives the strategy
         // three decisions, and the queue takes three edits that an observer can see.
-        cancelMatching.Send(["b", "c", "d"]);
+        cancelMatchingStreamSink.Send(["b", "c", "d"]);
 
-        TestUtil.WaitUntil(() => Transaction.Run(tracked.Sample).Count == 1);
+        TestUtil.WaitUntil(() => Transaction.Run(trackedCell.Sample).Count == 1);
 
         Thread.Sleep(100);
 
@@ -872,34 +893,37 @@ public sealed class MapAsyncExtensionsTests
             .Because("no canceled item should start");
 
         op.Release(input: "a", result: "A");
-        TestUtil.WaitUntil(() => Transaction.Run(tracked.Sample).Count == 0);
+        TestUtil.WaitUntil(() => Transaction.Run(trackedCell.Sample).Count == 0);
 
-        l.Dispose();
+        listener.Dispose();
         status.Dispose();
     }
 
     [Test]
     public async Task OnCanceled_StartsTheNextQueuedItem()
     {
-        StreamSink<string> source = Stream.CreateSink<string>();
-        StreamSink<string> results = Stream.CreateSink<string>();
-        StreamSink<Exception> errors = Stream.CreateSink<Exception>();
-        StreamSink<IReadOnlyCollection<string>> cancelMatching = Stream.CreateSink<IReadOnlyCollection<string>>();
+        StreamSink<string> sourceStreamSink = Stream.CreateSink<string>();
+        StreamSink<string> resultsStreamSink = Stream.CreateSink<string>();
+        StreamSink<Exception> errorsStreamSink = Stream.CreateSink<Exception>();
+
+        StreamSink<IReadOnlyCollection<string>> cancelMatchingStreamSink =
+            Stream.CreateSink<IReadOnlyCollection<string>>();
+
         ControlledOperation<string, string> op = new();
 
         AsyncMapStatus<string> status =
-            source.MapAsync(
-                results: results,
-                errors: errors,
+            sourceStreamSink.MapAsync(
+                results: resultsStreamSink,
+                errors: errorsStreamSink,
                 handleException: TestUtil.Unexpected,
                 operation: op.Operation,
                 strategy: AsyncConcurrencyStrategy.Queue(),
-                cancelMatching: cancelMatching);
+                cancelMatching: cancelMatchingStreamSink);
 
-        source.Send("a");
+        sourceStreamSink.Send("a");
         TestUtil.WaitUntil(() => op.HasStarted("a"));
 
-        source.Send("b");
+        sourceStreamSink.Send("b");
         TestUtil.WaitUntil(() => Transaction.Run(status.Items.Sample).Count == 2);
 
         await Assert.That(op.HasStarted("b"))
@@ -908,7 +932,7 @@ public sealed class MapAsyncExtensionsTests
 
         // No operation ends here, thus OnCanceled is the one method that can start "b". A strategy
         // that starts nothing there holds a queue that waits for an item which no longer exists.
-        cancelMatching.Send(["a"]);
+        cancelMatchingStreamSink.Send(["a"]);
         TestUtil.WaitUntil(() => op.HasStarted("b"));
 
         op.Release(input: "b", result: "B");
@@ -920,26 +944,29 @@ public sealed class MapAsyncExtensionsTests
     [Test]
     public async Task OnCanceled_GetsACancellationOfOneItemAlone()
     {
-        StreamSink<string> source = Stream.CreateSink<string>();
-        StreamSink<string> results = Stream.CreateSink<string>();
-        StreamSink<Exception> errors = Stream.CreateSink<Exception>();
-        StreamSink<IReadOnlyCollection<string>> cancelMatching = Stream.CreateSink<IReadOnlyCollection<string>>();
+        StreamSink<string> sourceStreamSink = Stream.CreateSink<string>();
+        StreamSink<string> resultsStreamSink = Stream.CreateSink<string>();
+        StreamSink<Exception> errorsStreamSink = Stream.CreateSink<Exception>();
+
+        StreamSink<IReadOnlyCollection<string>> cancelMatchingStreamSink =
+            Stream.CreateSink<IReadOnlyCollection<string>>();
+
         ControlledOperation<string, string> op = new();
         QueueFromTrackedStrategy strategy = new();
 
         AsyncMapStatus<string> status =
-            source.MapAsync(
-                results: results,
-                errors: errors,
+            sourceStreamSink.MapAsync(
+                results: resultsStreamSink,
+                errors: errorsStreamSink,
                 handleException: TestUtil.Unexpected,
                 operation: op.Operation,
                 strategy: strategy,
-                cancelMatching: cancelMatching);
+                cancelMatching: cancelMatchingStreamSink);
 
-        source.Send("a");
+        sourceStreamSink.Send("a");
         TestUtil.WaitUntil(() => op.HasStarted("a"));
 
-        cancelMatching.Send(["a"]);
+        cancelMatchingStreamSink.Send(["a"]);
         TestUtil.WaitUntil(() => Transaction.Run(status.Items.Sample).Count == 0);
         Thread.Sleep(100);
 
@@ -962,35 +989,38 @@ public sealed class MapAsyncExtensionsTests
     [Test]
     public async Task CancelMatching_GivesTheStrategyOneDecisionForTheWholeTransaction()
     {
-        StreamSink<string> source = Stream.CreateSink<string>();
-        StreamSink<string> results = Stream.CreateSink<string>();
-        StreamSink<Exception> errors = Stream.CreateSink<Exception>();
-        StreamSink<IReadOnlyCollection<string>> cancelMatching = Stream.CreateSink<IReadOnlyCollection<string>>();
+        StreamSink<string> sourceStreamSink = Stream.CreateSink<string>();
+        StreamSink<string> resultsStreamSink = Stream.CreateSink<string>();
+        StreamSink<Exception> errorsStreamSink = Stream.CreateSink<Exception>();
+
+        StreamSink<IReadOnlyCollection<string>> cancelMatchingStreamSink =
+            Stream.CreateSink<IReadOnlyCollection<string>>();
+
         ControlledOperation<string, string> op = new();
         QueueFromTrackedStrategy strategy = new();
 
         AsyncMapStatus<string> status =
-            source.MapAsync(
-                results: results,
-                errors: errors,
+            sourceStreamSink.MapAsync(
+                results: resultsStreamSink,
+                errors: errorsStreamSink,
                 handleException: TestUtil.Unexpected,
                 operation: op.Operation,
                 strategy: strategy,
-                cancelMatching: cancelMatching);
+                cancelMatching: cancelMatchingStreamSink);
 
-        Cell<AsyncItemsSnapshot<string>> tracked = status.Items;
+        Cell<AsyncItemsSnapshot<string>> trackedCell = status.Items;
 
-        source.Send("a");
+        sourceStreamSink.Send("a");
         TestUtil.WaitUntil(() => op.HasStarted("a"));
 
-        source.Send("b");
-        source.Send("c");
-        source.Send("d");
-        TestUtil.WaitUntil(() => Transaction.Run(tracked.Sample).Count == 4);
+        sourceStreamSink.Send("b");
+        sourceStreamSink.Send("c");
+        sourceStreamSink.Send("d");
+        TestUtil.WaitUntil(() => Transaction.Run(trackedCell.Sample).Count == 4);
 
-        cancelMatching.Send(["b", "c", "d"]);
+        cancelMatchingStreamSink.Send(["b", "c", "d"]);
 
-        TestUtil.WaitUntil(() => Transaction.Run(tracked.Sample).Count == 1);
+        TestUtil.WaitUntil(() => Transaction.Run(trackedCell.Sample).Count == 1);
 
         Thread.Sleep(100);
 
@@ -1016,7 +1046,7 @@ public sealed class MapAsyncExtensionsTests
             .Because("the queue of that decision should hold no item that ends in it");
 
         op.Release(input: "a", result: "A");
-        TestUtil.WaitUntil(() => Transaction.Run(tracked.Sample).Count == 0);
+        TestUtil.WaitUntil(() => Transaction.Run(trackedCell.Sample).Count == 0);
 
         status.Dispose();
     }
@@ -1024,23 +1054,23 @@ public sealed class MapAsyncExtensionsTests
     [Test]
     public async Task CancelOnDisposeTrue_CancelsInFlightItem()
     {
-        StreamSink<string> source = Stream.CreateSink<string>();
-        StreamSink<string> results = Stream.CreateSink<string>();
-        StreamSink<Exception> errors = Stream.CreateSink<Exception>();
+        StreamSink<string> sourceStreamSink = Stream.CreateSink<string>();
+        StreamSink<string> resultsStreamSink = Stream.CreateSink<string>();
+        StreamSink<Exception> errorsStreamSink = Stream.CreateSink<Exception>();
         ControlledOperation<string, string> op = new();
         List<string> received = [];
-        IListener l = results.Listen(received.Add);
+        IListener listener = resultsStreamSink.Listen(received.Add);
 
         AsyncMapStatus<string> status =
-            source.MapAsync(
-                results: results,
-                errors: errors,
+            sourceStreamSink.MapAsync(
+                results: resultsStreamSink,
+                errors: errorsStreamSink,
                 handleException: TestUtil.Unexpected,
                 operation: op.Operation,
                 strategy: AsyncConcurrencyStrategy.Parallel(),
                 cancelOnDispose: true);
 
-        source.Send("a");
+        sourceStreamSink.Send("a");
         TestUtil.WaitUntil(() => op.HasStarted("a"));
 
         status.Dispose();
@@ -1048,29 +1078,29 @@ public sealed class MapAsyncExtensionsTests
         Thread.Sleep(200);
         await Assert.That(received.Count).IsEqualTo(0);
 
-        l.Dispose();
+        listener.Dispose();
     }
 
     [Test]
     public async Task CancelOnDisposeFalse_LetsInFlightItemFinishAndPublish()
     {
-        StreamSink<string> source = Stream.CreateSink<string>();
-        StreamSink<string> results = Stream.CreateSink<string>();
-        StreamSink<Exception> errors = Stream.CreateSink<Exception>();
+        StreamSink<string> sourceStreamSink = Stream.CreateSink<string>();
+        StreamSink<string> resultsStreamSink = Stream.CreateSink<string>();
+        StreamSink<Exception> errorsStreamSink = Stream.CreateSink<Exception>();
         ControlledOperation<string, string> op = new();
         List<string> received = [];
-        IListener l = results.Listen(received.Add);
+        IListener listener = resultsStreamSink.Listen(received.Add);
 
         AsyncMapStatus<string> status =
-            source.MapAsync(
-                results: results,
-                errors: errors,
+            sourceStreamSink.MapAsync(
+                results: resultsStreamSink,
+                errors: errorsStreamSink,
                 handleException: TestUtil.Unexpected,
                 operation: op.Operation,
                 strategy: AsyncConcurrencyStrategy.Parallel(),
                 cancelOnDispose: false);
 
-        source.Send("a");
+        sourceStreamSink.Send("a");
         TestUtil.WaitUntil(() => op.HasStarted("a"));
 
         status.Dispose();
@@ -1079,7 +1109,7 @@ public sealed class MapAsyncExtensionsTests
         TestUtil.WaitUntil(() => received.Count == 1);
         await Assert.That(received).IsEquivalentTo(expected: ["A"], ordering: CollectionOrdering.Matching);
 
-        l.Dispose();
+        listener.Dispose();
     }
 
     // A disposal in a transaction that is open. The send of the trigger waits for the close of that
@@ -1088,36 +1118,36 @@ public sealed class MapAsyncExtensionsTests
     [Test]
     public async Task Dispose_InsideATransaction_CancelsARunningItemAndEndsAQueuedOne()
     {
-        StreamSink<string> source = Stream.CreateSink<string>();
-        StreamSink<string> results = Stream.CreateSink<string>();
-        StreamSink<Exception> errors = Stream.CreateSink<Exception>();
+        StreamSink<string> sourceStreamSink = Stream.CreateSink<string>();
+        StreamSink<string> resultsStreamSink = Stream.CreateSink<string>();
+        StreamSink<Exception> errorsStreamSink = Stream.CreateSink<Exception>();
         ControlledOperation<string, string> op = new();
         List<string> received = [];
-        IListener l = results.Listen(received.Add);
+        IListener listener = resultsStreamSink.Listen(received.Add);
 
         AsyncMapStatus<string> status =
-            source.MapAsync(
-                results: results,
-                errors: errors,
+            sourceStreamSink.MapAsync(
+                results: resultsStreamSink,
+                errors: errorsStreamSink,
                 handleException: TestUtil.Unexpected,
                 operation: op.Operation,
                 strategy: AsyncConcurrencyStrategy.Queue(),
                 cancelOnDispose: true);
 
-        Cell<AsyncItemsSnapshot<string>> tracked = status.Items;
+        Cell<AsyncItemsSnapshot<string>> trackedCell = status.Items;
 
-        source.Send("a");
-        source.Send("b");
+        sourceStreamSink.Send("a");
+        sourceStreamSink.Send("b");
         TestUtil.WaitUntil(() => op.HasStarted("a"));
 
         Transaction.RunVoid(status.Dispose);
 
         await Assert.That(op.IsCanceled("a")).IsTrue();
-        TestUtil.WaitUntil(() => Transaction.Run(tracked.Sample).Count == 0);
+        TestUtil.WaitUntil(() => Transaction.Run(trackedCell.Sample).Count == 0);
         await Assert.That(op.HasStarted("b")).IsFalse();
         await Assert.That(received.Count).IsEqualTo(0);
 
-        l.Dispose();
+        listener.Dispose();
     }
 
     // A disposal in a transaction whose body then throws. That transaction sends nothing, thus the
@@ -1126,24 +1156,24 @@ public sealed class MapAsyncExtensionsTests
     [Test]
     public async Task Dispose_InsideATransactionWhoseBodyThrows_StillCancelsAndStaysDisposed()
     {
-        StreamSink<string> source = Stream.CreateSink<string>();
-        StreamSink<string> results = Stream.CreateSink<string>();
-        StreamSink<Exception> errors = Stream.CreateSink<Exception>();
+        StreamSink<string> sourceStreamSink = Stream.CreateSink<string>();
+        StreamSink<string> resultsStreamSink = Stream.CreateSink<string>();
+        StreamSink<Exception> errorsStreamSink = Stream.CreateSink<Exception>();
         ControlledOperation<string, string> op = new();
 
         AsyncMapStatus<string> status =
-            source.MapAsync(
-                results: results,
-                errors: errors,
+            sourceStreamSink.MapAsync(
+                results: resultsStreamSink,
+                errors: errorsStreamSink,
                 handleException: TestUtil.Unexpected,
                 operation: op.Operation,
                 strategy: AsyncConcurrencyStrategy.Queue(),
                 cancelOnDispose: true);
 
-        Cell<AsyncItemsSnapshot<string>> tracked = status.Items;
+        Cell<AsyncItemsSnapshot<string>> trackedCell = status.Items;
 
-        source.Send("a");
-        source.Send("b");
+        sourceStreamSink.Send("a");
+        sourceStreamSink.Send("b");
         TestUtil.WaitUntil(() => op.HasStarted("a"));
 
         await Assert.That(() => Transaction.RunVoid(() =>
@@ -1155,12 +1185,14 @@ public sealed class MapAsyncExtensionsTests
             .ThrowsExactly<InvalidOperationException>();
 
         await Assert.That(op.IsCanceled("a")).IsTrue();
-        TestUtil.WaitUntil(() => Transaction.Run(tracked.Sample).Count == 0);
+        TestUtil.WaitUntil(() => Transaction.Run(trackedCell.Sample).Count == 0);
         await Assert.That(op.HasStarted("b")).IsFalse();
 
-        source.Send("c");
+        sourceStreamSink.Send("c");
 
-        await Assert.That(Transaction.Run(tracked.Sample).Count).IsEqualTo(0).Because("the pipeline stays disposed");
+        await Assert.That(Transaction.Run(trackedCell.Sample).Count)
+            .IsEqualTo(0)
+            .Because("the pipeline stays disposed");
     }
 
     // A disposal in a transaction that a listener fails. The first listener throws before the
@@ -1176,17 +1208,17 @@ public sealed class MapAsyncExtensionsTests
     [Arguments(false)]
     public async Task Dispose_InsideATransactionThatAListenerFails_StillCancels(bool throwAfterTheTrigger)
     {
-        StreamSink<string> source = Stream.CreateSink<string>();
-        StreamSink<string> results = Stream.CreateSink<string>();
-        StreamSink<Exception> errors = Stream.CreateSink<Exception>();
-        StreamSink<int> other = Stream.CreateSink<int>();
+        StreamSink<string> sourceStreamSink = Stream.CreateSink<string>();
+        StreamSink<string> resultsStreamSink = Stream.CreateSink<string>();
+        StreamSink<Exception> errorsStreamSink = Stream.CreateSink<Exception>();
+        StreamSink<int> otherStreamSink = Stream.CreateSink<int>();
         ControlledOperation<string, string> op = new();
         List<bool> canceledAtTheThrow = [];
 
         AsyncMapStatus<string> status =
-            source.MapAsync(
-                results: results,
-                errors: errors,
+            sourceStreamSink.MapAsync(
+                results: resultsStreamSink,
+                errors: errorsStreamSink,
                 handleException: TestUtil.Unexpected,
                 operation: op.Operation,
                 strategy: AsyncConcurrencyStrategy.Parallel(),
@@ -1195,23 +1227,24 @@ public sealed class MapAsyncExtensionsTests
         // A listener on the sink gets its firing when the transaction sends, which is before each
         // listener below a node. Two maps put a listener after the listener of the trigger, which
         // is one node below its sink.
-        Stream<int> throwsHere = throwAfterTheTrigger ? other.Map(static v => v).Map(static v => v) : other;
+        Stream<int> throwsHereStream =
+            throwAfterTheTrigger ? otherStreamSink.Map(static v => v).Map(static v => v) : otherStreamSink;
 
-        using IListener throws =
-            throwsHere.Listen(_ =>
+        using IListener throwsListener =
+            throwsHereStream.Listen(_ =>
             {
                 canceledAtTheThrow.Add(op.IsCanceled("a"));
 
                 throw new InvalidOperationException("The test fails this transaction.");
             });
 
-        source.Send("a");
+        sourceStreamSink.Send("a");
         TestUtil.WaitUntil(() => op.HasStarted("a"));
 
         await Assert.That(() => Transaction.RunVoid(() =>
             {
                 status.Dispose();
-                other.Send(1);
+                otherStreamSink.Send(1);
             }))
             .ThrowsExactly<InvalidOperationException>();
 
@@ -1231,35 +1264,35 @@ public sealed class MapAsyncExtensionsTests
     [Arguments(false)]
     public async Task Dispose_InsideATransaction_RemovesTheListenersOfTheCancellationStreams(bool cancelOnDispose)
     {
-        StreamSink<ThrowingKey> source = Stream.CreateSink<ThrowingKey>();
-        StreamSink<string> results = Stream.CreateSink<string>();
-        StreamSink<Exception> errors = Stream.CreateSink<Exception>();
+        StreamSink<ThrowingKey> sourceStreamSink = Stream.CreateSink<ThrowingKey>();
+        StreamSink<string> resultsStreamSink = Stream.CreateSink<string>();
+        StreamSink<Exception> errorsStreamSink = Stream.CreateSink<Exception>();
 
-        StreamSink<IReadOnlyCollection<ThrowingKey>> cancelMatching =
+        StreamSink<IReadOnlyCollection<ThrowingKey>> cancelMatchingStreamSink =
             Stream.CreateSink<IReadOnlyCollection<ThrowingKey>>();
 
         TaskCompletionSource<string> gate = new();
 
         AsyncMapStatus<ThrowingKey> status =
-            source.MapAsync(
-                results: results,
-                errors: errors,
+            sourceStreamSink.MapAsync(
+                results: resultsStreamSink,
+                errors: errorsStreamSink,
                 handleException: TestUtil.Unexpected,
                 operation: async (_, factory, _) => factory.FromValue(await gate.Task.ConfigureAwait(false)),
                 strategy: AsyncConcurrencyStrategy.Parallel(),
-                cancelMatching: cancelMatching,
+                cancelMatching: cancelMatchingStreamSink,
                 cancelOnDispose: cancelOnDispose);
 
         ThrowingKey key = new();
-        source.Send(key);
+        sourceStreamSink.Send(key);
 
-        await Assert.That(() => cancelMatching.Send([key]))
+        await Assert.That(() => cancelMatchingStreamSink.Send([key]))
             .ThrowsExactly<InvalidOperationException>()
             .Because("before the disposal, the listener reads the hash code of the key");
 
         Transaction.RunVoid(status.Dispose);
 
-        await Assert.That(() => cancelMatching.Send([key])).ThrowsNothing();
+        await Assert.That(() => cancelMatchingStreamSink.Send([key])).ThrowsNothing();
 
         gate.TrySetResult("done");
     }
@@ -1270,31 +1303,31 @@ public sealed class MapAsyncExtensionsTests
     [Arguments(false)]
     public async Task Dispose_RemovesTheListenersOfTheCancellationStreams(bool cancelOnDispose)
     {
-        StreamSink<ThrowingKey> source = Stream.CreateSink<ThrowingKey>();
-        StreamSink<string> results = Stream.CreateSink<string>();
-        StreamSink<Exception> errors = Stream.CreateSink<Exception>();
+        StreamSink<ThrowingKey> sourceStreamSink = Stream.CreateSink<ThrowingKey>();
+        StreamSink<string> resultsStreamSink = Stream.CreateSink<string>();
+        StreamSink<Exception> errorsStreamSink = Stream.CreateSink<Exception>();
 
-        StreamSink<IReadOnlyCollection<ThrowingKey>> cancelMatching =
+        StreamSink<IReadOnlyCollection<ThrowingKey>> cancelMatchingStreamSink =
             Stream.CreateSink<IReadOnlyCollection<ThrowingKey>>();
 
         TaskCompletionSource<string> gate = new();
 
         AsyncMapStatus<ThrowingKey> status =
-            source.MapAsync(
-                results: results,
-                errors: errors,
+            sourceStreamSink.MapAsync(
+                results: resultsStreamSink,
+                errors: errorsStreamSink,
                 handleException: TestUtil.Unexpected,
                 operation: async (_, factory, _) => factory.FromValue(await gate.Task.ConfigureAwait(false)),
                 strategy: AsyncConcurrencyStrategy.Parallel(),
-                cancelMatching: cancelMatching,
+                cancelMatching: cancelMatchingStreamSink,
                 cancelOnDispose: cancelOnDispose);
 
         ThrowingKey key = new();
-        source.Send(key);
+        sourceStreamSink.Send(key);
 
         status.Dispose();
 
-        await Assert.That(() => cancelMatching.Send([key])).ThrowsNothing();
+        await Assert.That(() => cancelMatchingStreamSink.Send([key])).ThrowsNothing();
 
         gate.TrySetResult("done");
     }
@@ -1305,43 +1338,45 @@ public sealed class MapAsyncExtensionsTests
     [Test]
     public async Task Dispose_InACallback_WithCancelOnDisposeTrue_DoesNotThrowAndCancelsAfterTheTransaction()
     {
-        StreamSink<string> source = Stream.CreateSink<string>();
-        StreamSink<string> results = Stream.CreateSink<string>();
-        StreamSink<Exception> errors = Stream.CreateSink<Exception>();
-        StreamSink<int> other = Stream.CreateSink<int>();
+        StreamSink<string> sourceStreamSink = Stream.CreateSink<string>();
+        StreamSink<string> resultsStreamSink = Stream.CreateSink<string>();
+        StreamSink<Exception> errorsStreamSink = Stream.CreateSink<Exception>();
+        StreamSink<int> otherStreamSink = Stream.CreateSink<int>();
         ControlledOperation<string, string> op = new();
         List<string> received = [];
-        IListener l = results.Listen(received.Add);
+        IListener listener = resultsStreamSink.Listen(received.Add);
 
         AsyncMapStatus<string> status =
-            source.MapAsync(
-                results: results,
-                errors: errors,
+            sourceStreamSink.MapAsync(
+                results: resultsStreamSink,
+                errors: errorsStreamSink,
                 handleException: TestUtil.Unexpected,
                 operation: op.Operation,
                 strategy: AsyncConcurrencyStrategy.Queue(),
                 cancelOnDispose: true);
 
-        Cell<AsyncItemsSnapshot<string>> tracked = status.Items;
+        Cell<AsyncItemsSnapshot<string>> trackedCell = status.Items;
 
-        using IListener disposes = other.Listen(_ => status.Dispose());
+        using IListener disposesListener = otherStreamSink.Listen(_ => status.Dispose());
 
-        source.Send("a");
-        source.Send("b");
+        sourceStreamSink.Send("a");
+        sourceStreamSink.Send("b");
         TestUtil.WaitUntil(() => op.HasStarted("a"));
 
-        await Assert.That(() => other.Send(1)).ThrowsNothing();
+        await Assert.That(() => otherStreamSink.Send(1)).ThrowsNothing();
 
         await Assert.That(op.IsCanceled("a")).IsTrue();
-        TestUtil.WaitUntil(() => Transaction.Run(tracked.Sample).Count == 0);
+        TestUtil.WaitUntil(() => Transaction.Run(trackedCell.Sample).Count == 0);
         await Assert.That(op.HasStarted("b")).IsFalse();
         await Assert.That(received.Count).IsEqualTo(0);
 
-        source.Send("c");
+        sourceStreamSink.Send("c");
 
-        await Assert.That(Transaction.Run(tracked.Sample).Count).IsEqualTo(0).Because("the pipeline stays disposed");
+        await Assert.That(Transaction.Run(trackedCell.Sample).Count)
+            .IsEqualTo(0)
+            .Because("the pipeline stays disposed");
 
-        l.Dispose();
+        listener.Dispose();
     }
 
     // The same disposal in a transaction that a listener after it fails. The trigger goes after the
@@ -1349,16 +1384,16 @@ public sealed class MapAsyncExtensionsTests
     [Test]
     public async Task Dispose_InACallbackOfATransactionThatFails_StillCancels()
     {
-        StreamSink<string> source = Stream.CreateSink<string>();
-        StreamSink<string> results = Stream.CreateSink<string>();
-        StreamSink<Exception> errors = Stream.CreateSink<Exception>();
-        StreamSink<int> other = Stream.CreateSink<int>();
+        StreamSink<string> sourceStreamSink = Stream.CreateSink<string>();
+        StreamSink<string> resultsStreamSink = Stream.CreateSink<string>();
+        StreamSink<Exception> errorsStreamSink = Stream.CreateSink<Exception>();
+        StreamSink<int> otherStreamSink = Stream.CreateSink<int>();
         ControlledOperation<string, string> op = new();
 
         AsyncMapStatus<string> status =
-            source.MapAsync(
-                results: results,
-                errors: errors,
+            sourceStreamSink.MapAsync(
+                results: resultsStreamSink,
+                errors: errorsStreamSink,
                 handleException: TestUtil.Unexpected,
                 operation: op.Operation,
                 strategy: AsyncConcurrencyStrategy.Parallel(),
@@ -1366,17 +1401,17 @@ public sealed class MapAsyncExtensionsTests
 
         // The listener on the sink runs before the listener below the two maps. See
         // Dispose_InsideATransactionThatAListenerFails_StillCancels.
-        using IListener disposes = other.Listen(_ => status.Dispose());
+        using IListener disposesListener = otherStreamSink.Listen(_ => status.Dispose());
 
-        using IListener throws =
-            other.Map(static v => v)
+        using IListener throwsListener =
+            otherStreamSink.Map(static v => v)
                 .Map(static v => v)
                 .Listen(static _ => throw new InvalidOperationException("The test fails this transaction."));
 
-        source.Send("a");
+        sourceStreamSink.Send("a");
         TestUtil.WaitUntil(() => op.HasStarted("a"));
 
-        await Assert.That(() => other.Send(1))
+        await Assert.That(() => otherStreamSink.Send(1))
             .ThrowsExactly<InvalidOperationException>()
             .WithMessage("The test fails this transaction.");
 
@@ -1388,29 +1423,29 @@ public sealed class MapAsyncExtensionsTests
     [Test]
     public async Task Dispose_InACallback_WithCancelOnDisposeFalse_DoesNotThrowAndCancelsNothing()
     {
-        StreamSink<string> source = Stream.CreateSink<string>();
-        StreamSink<string> results = Stream.CreateSink<string>();
-        StreamSink<Exception> errors = Stream.CreateSink<Exception>();
-        StreamSink<int> other = Stream.CreateSink<int>();
+        StreamSink<string> sourceStreamSink = Stream.CreateSink<string>();
+        StreamSink<string> resultsStreamSink = Stream.CreateSink<string>();
+        StreamSink<Exception> errorsStreamSink = Stream.CreateSink<Exception>();
+        StreamSink<int> otherStreamSink = Stream.CreateSink<int>();
         ControlledOperation<string, string> op = new();
         List<string> received = [];
-        IListener l = results.Listen(received.Add);
+        IListener listener = resultsStreamSink.Listen(received.Add);
 
         AsyncMapStatus<string> status =
-            source.MapAsync(
-                results: results,
-                errors: errors,
+            sourceStreamSink.MapAsync(
+                results: resultsStreamSink,
+                errors: errorsStreamSink,
                 handleException: TestUtil.Unexpected,
                 operation: op.Operation,
                 strategy: AsyncConcurrencyStrategy.Parallel(),
                 cancelOnDispose: false);
 
-        using IListener disposes = other.Listen(_ => status.Dispose());
+        using IListener disposesListener = otherStreamSink.Listen(_ => status.Dispose());
 
-        source.Send("a");
+        sourceStreamSink.Send("a");
         TestUtil.WaitUntil(() => op.HasStarted("a"));
 
-        await Assert.That(() => other.Send(1)).ThrowsNothing();
+        await Assert.That(() => otherStreamSink.Send(1)).ThrowsNothing();
         await Assert.That(op.IsCanceled("a")).IsFalse();
 
         op.Release(input: "a", result: "A");
@@ -1418,47 +1453,47 @@ public sealed class MapAsyncExtensionsTests
         TestUtil.WaitUntil(() => received.Count == 1);
         await Assert.That(received).IsEquivalentTo(expected: ["A"], ordering: CollectionOrdering.Matching);
 
-        l.Dispose();
+        listener.Dispose();
     }
 
     [Test]
     public async Task FailedOperationPublishesToErrors()
     {
-        StreamSink<string> source = Stream.CreateSink<string>();
-        StreamSink<string> results = Stream.CreateSink<string>();
-        StreamSink<Exception> errors = Stream.CreateSink<Exception>();
+        StreamSink<string> sourceStreamSink = Stream.CreateSink<string>();
+        StreamSink<string> resultsStreamSink = Stream.CreateSink<string>();
+        StreamSink<Exception> errorsStreamSink = Stream.CreateSink<Exception>();
         InvalidOperationException thrown = new("boom");
         List<Exception> received = [];
-        IListener l = errors.Listen(received.Add);
+        IListener listener = errorsStreamSink.Listen(received.Add);
 
         AsyncMapStatus<string> status =
-            source.MapAsync(
-                results: results,
-                errors: errors,
+            sourceStreamSink.MapAsync(
+                results: resultsStreamSink,
+                errors: errorsStreamSink,
                 handleException: TestUtil.Unexpected,
                 operation: (_, _, _) => Task.FromException<MapAsyncResult<string>>(thrown),
                 strategy: AsyncConcurrencyStrategy.Parallel());
 
-        source.Send("hello");
+        sourceStreamSink.Send("hello");
         TestUtil.WaitUntil(() => received.Count == 1);
         await Assert.That(received[0]).IsSameReferenceAs(thrown);
 
         status.Dispose();
-        l.Dispose();
+        listener.Dispose();
     }
 
     [Test]
     public async Task ItemsAndIsRunning_ReflectQueuedAndRunningStatus()
     {
-        StreamSink<string> source = Stream.CreateSink<string>();
-        StreamSink<string> results = Stream.CreateSink<string>();
-        StreamSink<Exception> errors = Stream.CreateSink<Exception>();
+        StreamSink<string> sourceStreamSink = Stream.CreateSink<string>();
+        StreamSink<string> resultsStreamSink = Stream.CreateSink<string>();
+        StreamSink<Exception> errorsStreamSink = Stream.CreateSink<Exception>();
         ControlledOperation<string, string> op = new();
 
         AsyncMapStatus<string> status =
-            source.MapAsync(
-                results: results,
-                errors: errors,
+            sourceStreamSink.MapAsync(
+                results: resultsStreamSink,
+                errors: errorsStreamSink,
                 handleException: TestUtil.Unexpected,
                 operation: op.Operation,
                 strategy: AsyncConcurrencyStrategy.Queue());
@@ -1466,8 +1501,8 @@ public sealed class MapAsyncExtensionsTests
         await Assert.That(status.IsRunning.Sample()).IsFalse();
         await Assert.That(status.Items.Sample().Count).IsEqualTo(0);
 
-        source.Send("a");
-        source.Send("b");
+        sourceStreamSink.Send("a");
+        sourceStreamSink.Send("b");
         TestUtil.WaitUntil(() => op.HasStarted("a"));
         TestUtil.WaitUntil(() => status.IsRunning.Sample());
 
@@ -1487,24 +1522,24 @@ public sealed class MapAsyncExtensionsTests
     [Test]
     public async Task NonGenericStatus_GivesIsRunningAndDisposalWithoutTheInputType()
     {
-        StreamSink<string> source = Stream.CreateSink<string>();
-        StreamSink<string> results = Stream.CreateSink<string>();
-        StreamSink<Exception> errors = Stream.CreateSink<Exception>();
+        StreamSink<string> sourceStreamSink = Stream.CreateSink<string>();
+        StreamSink<string> resultsStreamSink = Stream.CreateSink<string>();
+        StreamSink<Exception> errorsStreamSink = Stream.CreateSink<Exception>();
         ControlledOperation<string, string> op = new();
 
         // The type on the left is the point of this test: a caller that reads IsRunning and
         // disposes the pipeline does not name the input type.
         AsyncMapStatus status =
-            source.MapAsync(
-                results: results,
-                errors: errors,
+            sourceStreamSink.MapAsync(
+                results: resultsStreamSink,
+                errors: errorsStreamSink,
                 handleException: TestUtil.Unexpected,
                 operation: op.Operation,
                 strategy: AsyncConcurrencyStrategy.Queue());
 
         await Assert.That(status.IsRunning.Sample()).IsFalse();
 
-        source.Send("a");
+        sourceStreamSink.Send("a");
         TestUtil.WaitUntil(() => op.HasStarted("a"));
         TestUtil.WaitUntil(() => status.IsRunning.Sample());
 
@@ -1521,17 +1556,17 @@ public sealed class MapAsyncExtensionsTests
     [Test]
     public async Task Construct_RunsInTheTransactionThatSendsTheResult()
     {
-        StreamSink<string> source = Stream.CreateSink<string>();
-        StreamSink<string> results = Stream.CreateSink<string>();
-        StreamSink<Exception> errors = Stream.CreateSink<Exception>();
+        StreamSink<string> sourceStreamSink = Stream.CreateSink<string>();
+        StreamSink<string> resultsStreamSink = Stream.CreateSink<string>();
+        StreamSink<Exception> errorsStreamSink = Stream.CreateSink<Exception>();
         List<string> received = [];
-        IListener l = results.Listen(received.Add);
+        IListener listener = resultsStreamSink.Listen(received.Add);
         bool? inTransaction = null;
 
         AsyncMapStatus status =
-            source.MapAsync(
-                results: results,
-                errors: errors,
+            sourceStreamSink.MapAsync(
+                results: resultsStreamSink,
+                errors: errorsStreamSink,
                 handleException: TestUtil.Unexpected,
                 operation: (v, factory, _) =>
                     Task.FromResult(
@@ -1543,7 +1578,7 @@ public sealed class MapAsyncExtensionsTests
                         })),
                 strategy: AsyncConcurrencyStrategy.Parallel());
 
-        source.Send("hello");
+        sourceStreamSink.Send("hello");
         TestUtil.WaitUntil(() => received.Count == 1);
 
         // A result that holds a cell or a stream needs this, and it is the cause for a
@@ -1552,24 +1587,24 @@ public sealed class MapAsyncExtensionsTests
         await Assert.That(received[0]).IsEqualTo("HELLO");
 
         status.Dispose();
-        l.Dispose();
+        listener.Dispose();
     }
 
     [Test]
     public async Task Construct_DoesNotRunWhenTheStrategyDoesNotPublish()
     {
-        StreamSink<string> source = Stream.CreateSink<string>();
-        StreamSink<string> results = Stream.CreateSink<string>();
-        StreamSink<Exception> errors = Stream.CreateSink<Exception>();
+        StreamSink<string> sourceStreamSink = Stream.CreateSink<string>();
+        StreamSink<string> resultsStreamSink = Stream.CreateSink<string>();
+        StreamSink<Exception> errorsStreamSink = Stream.CreateSink<Exception>();
         List<string> received = [];
-        IListener l = results.Listen(received.Add);
+        IListener listener = resultsStreamSink.Listen(received.Add);
         DropEverythingStrategy strategy = new();
         List<string> constructions = [];
 
         AsyncMapStatus status =
-            source.MapAsync(
-                results: results,
-                errors: errors,
+            sourceStreamSink.MapAsync(
+                results: resultsStreamSink,
+                errors: errorsStreamSink,
                 handleException: TestUtil.Unexpected,
                 operation: (v, factory, _) =>
                     Task.FromResult(
@@ -1584,27 +1619,27 @@ public sealed class MapAsyncExtensionsTests
                         })),
                 strategy: strategy);
 
-        source.Send("hello");
+        sourceStreamSink.Send("hello");
         TestUtil.WaitUntil(() => strategy.Completions.Count == 1);
 
         await Assert.That(received.Count).IsEqualTo(0);
         await Assert.That(constructions.Count).IsEqualTo(0);
 
         status.Dispose();
-        l.Dispose();
+        listener.Dispose();
     }
 
     [Test]
     public async Task Construct_DoesNotRunForAnItemThatACancellationStopped()
     {
-        StreamSink<string> source = Stream.CreateSink<string>();
-        StreamSink<string> results = Stream.CreateSink<string>();
-        StreamSink<Exception> errors = Stream.CreateSink<Exception>();
-        StreamSink<Unit> cancelAll = Stream.CreateSink<Unit>();
+        StreamSink<string> sourceStreamSink = Stream.CreateSink<string>();
+        StreamSink<string> resultsStreamSink = Stream.CreateSink<string>();
+        StreamSink<Exception> errorsStreamSink = Stream.CreateSink<Exception>();
+        StreamSink<Unit> cancelAllStreamSink = Stream.CreateSink<Unit>();
         List<string> received = [];
         List<Exception> failures = [];
-        IListener lr = results.Listen(received.Add);
-        IListener le = errors.Listen(failures.Add);
+        IListener resultsListener = resultsStreamSink.Listen(received.Add);
+        IListener errorsListener = errorsStreamSink.Listen(failures.Add);
         AlwaysStartStrategy<Unit> strategy = new();
         ManualResetEventSlim release = new(false);
         List<string> constructions = [];
@@ -1612,9 +1647,9 @@ public sealed class MapAsyncExtensionsTests
         // The operation ignores its token and returns a constructor, thus the cancellation and
         // not the operation is what stops the result here.
         AsyncMapStatus status =
-            source.MapAsync(
-                results: results,
-                errors: errors,
+            sourceStreamSink.MapAsync(
+                results: resultsStreamSink,
+                errors: errorsStreamSink,
                 handleException: TestUtil.Unexpected,
                 operation: (v, factory, _) =>
                     Task.Run(
@@ -1634,12 +1669,12 @@ public sealed class MapAsyncExtensionsTests
                         },
                         cancellationToken: CancellationToken.None),
                 strategy: strategy,
-                cancelAll: cancelAll);
+                cancelAll: cancelAllStreamSink);
 
-        source.Send("a");
+        sourceStreamSink.Send("a");
         TestUtil.WaitUntil(() => status.IsRunning.Sample());
 
-        cancelAll.Send(Unit.Value);
+        cancelAllStreamSink.Send(Unit.Value);
         release.Set();
         TestUtil.WaitUntil(() => strategy.Completions.Count == 1);
 
@@ -1649,53 +1684,53 @@ public sealed class MapAsyncExtensionsTests
         await Assert.That(constructions.Count).IsEqualTo(0);
 
         status.Dispose();
-        lr.Dispose();
-        le.Dispose();
+        resultsListener.Dispose();
+        errorsListener.Dispose();
     }
 
     [Test]
     public async Task Construct_AThrowPublishesToErrorsAndNoResult()
     {
-        StreamSink<string> source = Stream.CreateSink<string>();
-        StreamSink<string> results = Stream.CreateSink<string>();
-        StreamSink<Exception> errors = Stream.CreateSink<Exception>();
+        StreamSink<string> sourceStreamSink = Stream.CreateSink<string>();
+        StreamSink<string> resultsStreamSink = Stream.CreateSink<string>();
+        StreamSink<Exception> errorsStreamSink = Stream.CreateSink<Exception>();
         InvalidOperationException thrown = new("boom");
         List<string> received = [];
         List<Exception> failures = [];
-        IListener lr = results.Listen(received.Add);
-        IListener le = errors.Listen(failures.Add);
+        IListener resultsListener = resultsStreamSink.Listen(received.Add);
+        IListener errorsListener = errorsStreamSink.Listen(failures.Add);
 
         AsyncMapStatus status =
-            source.MapAsync(
-                results: results,
-                errors: errors,
+            sourceStreamSink.MapAsync(
+                results: resultsStreamSink,
+                errors: errorsStreamSink,
                 handleException: TestUtil.Unexpected,
                 operation: (_, factory, _) => Task.FromResult(factory.Construct(() => throw thrown)),
                 strategy: AsyncConcurrencyStrategy.Parallel());
 
-        source.Send("hello");
+        sourceStreamSink.Send("hello");
         TestUtil.WaitUntil(() => failures.Count == 1);
 
         await Assert.That(failures[0]).IsSameReferenceAs(thrown);
         await Assert.That(received.Count).IsEqualTo(0);
 
         status.Dispose();
-        lr.Dispose();
-        le.Dispose();
+        resultsListener.Dispose();
+        errorsListener.Dispose();
     }
 
     [Test]
     public async Task OnCompleted_SeesHowTheOperationEnded()
     {
-        StreamSink<string> source = Stream.CreateSink<string>();
-        StreamSink<string> results = Stream.CreateSink<string>();
-        StreamSink<Exception> errors = Stream.CreateSink<Exception>();
+        StreamSink<string> sourceStreamSink = Stream.CreateSink<string>();
+        StreamSink<string> resultsStreamSink = Stream.CreateSink<string>();
+        StreamSink<Exception> errorsStreamSink = Stream.CreateSink<Exception>();
         AlwaysStartStrategy<Unit> strategy = new();
 
         AsyncMapStatus status =
-            source.MapAsync(
-                results: results,
-                errors: errors,
+            sourceStreamSink.MapAsync(
+                results: resultsStreamSink,
+                errors: errorsStreamSink,
                 handleException: TestUtil.Unexpected,
                 operation: static (v, factory, _) =>
                     v == "fail"
@@ -1703,10 +1738,10 @@ public sealed class MapAsyncExtensionsTests
                         : Task.FromResult(factory.FromValue(v)),
                 strategy: strategy);
 
-        source.Send("ok");
+        sourceStreamSink.Send("ok");
         TestUtil.WaitUntil(() => strategy.Completions.Count == 1);
 
-        source.Send("fail");
+        sourceStreamSink.Send("fail");
         TestUtil.WaitUntil(() => strategy.Completions.Count == 2);
 
         // The strategy reads how the operation ended and never a result.
@@ -1719,27 +1754,27 @@ public sealed class MapAsyncExtensionsTests
     [Test]
     public async Task Admit_SeesTheQueueWithoutTheIncomingItem()
     {
-        StreamSink<string> source = Stream.CreateSink<string>();
-        StreamSink<string> results = Stream.CreateSink<string>();
-        StreamSink<Exception> errors = Stream.CreateSink<Exception>();
+        StreamSink<string> sourceStreamSink = Stream.CreateSink<string>();
+        StreamSink<string> resultsStreamSink = Stream.CreateSink<string>();
+        StreamSink<Exception> errorsStreamSink = Stream.CreateSink<Exception>();
         ControlledOperation<string, string> op = new();
         QueueFromTrackedStrategy strategy = new();
 
         AsyncMapStatus status =
-            source.MapAsync(
-                results: results,
-                errors: errors,
+            sourceStreamSink.MapAsync(
+                results: resultsStreamSink,
+                errors: errorsStreamSink,
                 handleException: TestUtil.Unexpected,
                 operation: op.Operation,
                 strategy: strategy);
 
-        source.Send("a");
+        sourceStreamSink.Send("a");
         TestUtil.WaitUntil(() => op.HasStarted("a"));
 
-        source.Send("b");
+        sourceStreamSink.Send("b");
         TestUtil.WaitUntil(() => strategy.AdmitSaw.Count == 2);
 
-        source.Send("c");
+        sourceStreamSink.Send("c");
         TestUtil.WaitUntil(() => strategy.AdmitSaw.Count == 3);
 
         // The first admission sees an empty pipeline. The second sees the first item Running,
@@ -1755,25 +1790,25 @@ public sealed class MapAsyncExtensionsTests
     [Test]
     public async Task OnCompleted_SeesTheQueueWithoutTheItemThatEnds()
     {
-        StreamSink<string> source = Stream.CreateSink<string>();
-        StreamSink<string> results = Stream.CreateSink<string>();
-        StreamSink<Exception> errors = Stream.CreateSink<Exception>();
+        StreamSink<string> sourceStreamSink = Stream.CreateSink<string>();
+        StreamSink<string> resultsStreamSink = Stream.CreateSink<string>();
+        StreamSink<Exception> errorsStreamSink = Stream.CreateSink<Exception>();
         ControlledOperation<string, string> op = new();
         QueueFromTrackedStrategy strategy = new();
         List<string> received = [];
-        IListener l = results.Listen(received.Add);
+        IListener listener = resultsStreamSink.Listen(received.Add);
 
         AsyncMapStatus status =
-            source.MapAsync(
-                results: results,
-                errors: errors,
+            sourceStreamSink.MapAsync(
+                results: resultsStreamSink,
+                errors: errorsStreamSink,
                 handleException: TestUtil.Unexpected,
                 operation: op.Operation,
                 strategy: strategy);
 
-        source.Send("a");
+        sourceStreamSink.Send("a");
         TestUtil.WaitUntil(() => op.HasStarted("a"));
-        source.Send("b");
+        sourceStreamSink.Send("b");
         TestUtil.WaitUntil(() => strategy.AdmitSaw.Count == 2);
 
         // This strategy keeps no queue of its own. It takes the next item out of the list that
@@ -1793,21 +1828,21 @@ public sealed class MapAsyncExtensionsTests
             .IsEquivalentTo(expected: ["A", "B"], ordering: CollectionOrdering.Matching);
 
         status.Dispose();
-        l.Dispose();
+        listener.Dispose();
     }
 
     [Test]
     public async Task AResultAndTheQueueEditForItAreOneTransaction()
     {
-        StreamSink<string> source = Stream.CreateSink<string>();
-        StreamSink<string> results = Stream.CreateSink<string>();
-        StreamSink<Exception> errors = Stream.CreateSink<Exception>();
+        StreamSink<string> sourceStreamSink = Stream.CreateSink<string>();
+        StreamSink<string> resultsStreamSink = Stream.CreateSink<string>();
+        StreamSink<Exception> errorsStreamSink = Stream.CreateSink<Exception>();
         ControlledOperation<string, string> op = new();
 
         AsyncMapStatus<string, string> status =
-            source.MapAsync(
-                results: results,
-                errors: errors,
+            sourceStreamSink.MapAsync(
+                results: resultsStreamSink,
+                errors: errorsStreamSink,
                 handleException: TestUtil.Unexpected,
                 operation: op.Operation,
                 strategy: AsyncConcurrencyStrategy.Parallel());
@@ -1821,17 +1856,17 @@ public sealed class MapAsyncExtensionsTests
 
         // The closure below reads this cell and not `status`. A closure over `status` reads it
         // after the disposal at the end of this method.
-        Cell<AsyncItemsSnapshot<string>> tracked = status.Items;
+        Cell<AsyncItemsSnapshot<string>> trackedCell = status.Items;
 
-        IListener probe =
+        IListener probeListener =
             Transaction.Run(() =>
-                results
+                resultsStreamSink
                     .Snapshot(
-                        cell: tracked,
+                        cell: trackedCell,
                         f: static (r, items) => r + " with queue of " + items.Count)
                     .Listen(seen.Add));
 
-        source.Send("a");
+        sourceStreamSink.Send("a");
         TestUtil.WaitUntil(() => op.HasStarted("a"));
 
         op.Release(input: "a", result: "A");
@@ -1841,46 +1876,46 @@ public sealed class MapAsyncExtensionsTests
             .IsEquivalentTo(expected: ["A with queue of 1"], ordering: CollectionOrdering.Matching)
             .Because("the edit of the queue for an end is in the transaction that sends its result");
 
-        probe.Dispose();
+        probeListener.Dispose();
         status.Dispose();
     }
 
     [Test]
     public async Task TwoOperationsThatEndInOneTransaction_GiveOneDecisionForEach()
     {
-        StreamSink<string> source = Stream.CreateSink<string>();
-        StreamSink<string> results = Stream.CreateSink<string>();
-        StreamSink<Exception> errors = Stream.CreateSink<Exception>();
+        StreamSink<string> sourceStreamSink = Stream.CreateSink<string>();
+        StreamSink<string> resultsStreamSink = Stream.CreateSink<string>();
+        StreamSink<Exception> errorsStreamSink = Stream.CreateSink<Exception>();
         ControlledOperation<string, string> op = new();
         AlwaysStartStrategy<string> strategy = new();
         List<string> published = [];
-        IListener l = results.Listen(published.Add);
+        IListener listener = resultsStreamSink.Listen(published.Add);
 
         // One send releases the gate of each operation. A TaskCompletionSource runs its
         // continuations on the thread that completes it. Thus, the two operations end in the
         // transaction of this send, and no end here is a cancellation.
-        StreamSink<Unit> batchAnswered = Stream.CreateSink<Unit>();
+        StreamSink<Unit> batchAnsweredStreamSink = Stream.CreateSink<Unit>();
 
-        IListener batch =
-            batchAnswered.Listen(_ =>
+        IListener batchListener =
+            batchAnsweredStreamSink.Listen(_ =>
             {
                 op.Release(input: "a", result: "A");
                 op.Release(input: "b", result: "B");
             });
 
         AsyncMapStatus<string, string> status =
-            source.MapAsync(
-                results: results,
-                errors: errors,
+            sourceStreamSink.MapAsync(
+                results: resultsStreamSink,
+                errors: errorsStreamSink,
                 handleException: TestUtil.Unexpected,
                 operation: op.Operation,
                 strategy: strategy);
 
-        source.Send("a");
-        source.Send("b");
+        sourceStreamSink.Send("a");
+        sourceStreamSink.Send("b");
         TestUtil.WaitUntil(() => op.HasStarted("a") && op.HasStarted("b"));
 
-        batchAnswered.Send(Unit.Value);
+        batchAnsweredStreamSink.Send(Unit.Value);
 
         TestUtil.WaitUntil(() => Transaction.Run(status.Items.Sample).Count == 0);
         TestUtil.WaitUntil(() => published.Count == 2);
@@ -1908,24 +1943,24 @@ public sealed class MapAsyncExtensionsTests
             .Because("each result reaches the stream, in the sequence of the admissions");
 
         status.Dispose();
-        batch.Dispose();
-        l.Dispose();
+        batchListener.Dispose();
+        listener.Dispose();
     }
 
     [Test]
     public async Task Execute_GivesTheResultAndPublishesTheSameValue()
     {
-        StreamSink<string> source = Stream.CreateSink<string>();
-        StreamSink<string> results = Stream.CreateSink<string>();
-        StreamSink<Exception> errors = Stream.CreateSink<Exception>();
+        StreamSink<string> sourceStreamSink = Stream.CreateSink<string>();
+        StreamSink<string> resultsStreamSink = Stream.CreateSink<string>();
+        StreamSink<Exception> errorsStreamSink = Stream.CreateSink<Exception>();
         ControlledOperation<string, string> op = new();
         List<string> published = [];
-        IListener l = results.Listen(published.Add);
+        IListener listener = resultsStreamSink.Listen(published.Add);
 
         AsyncMapStatus<string, string> status =
-            source.MapAsync(
-                results: results,
-                errors: errors,
+            sourceStreamSink.MapAsync(
+                results: resultsStreamSink,
+                errors: errorsStreamSink,
                 handleException: TestUtil.Unexpected,
                 operation: op.Operation,
                 strategy: AsyncConcurrencyStrategy.Parallel());
@@ -1944,24 +1979,24 @@ public sealed class MapAsyncExtensionsTests
             .Because("the value of the Task is the value that the results stream gets");
 
         status.Dispose();
-        l.Dispose();
+        listener.Dispose();
     }
 
     [Test]
     public async Task Execute_CarriesTheExceptionOfTheOperation()
     {
-        StreamSink<string> source = Stream.CreateSink<string>();
-        StreamSink<string> results = Stream.CreateSink<string>();
-        StreamSink<Exception> errors = Stream.CreateSink<Exception>();
+        StreamSink<string> sourceStreamSink = Stream.CreateSink<string>();
+        StreamSink<string> resultsStreamSink = Stream.CreateSink<string>();
+        StreamSink<Exception> errorsStreamSink = Stream.CreateSink<Exception>();
         ControlledOperation<string, string> op = new();
         InvalidOperationException thrown = new("boom");
         List<Exception> reported = [];
-        IListener l = errors.Listen(reported.Add);
+        IListener listener = errorsStreamSink.Listen(reported.Add);
 
         AsyncMapStatus<string, string> status =
-            source.MapAsync(
-                results: results,
-                errors: errors,
+            sourceStreamSink.MapAsync(
+                results: resultsStreamSink,
+                errors: errorsStreamSink,
                 handleException: TestUtil.Unexpected,
                 operation: op.Operation,
                 strategy: AsyncConcurrencyStrategy.Parallel());
@@ -1982,31 +2017,31 @@ public sealed class MapAsyncExtensionsTests
             .Because("the errors stream gets the same exception that the Task carries");
 
         status.Dispose();
-        l.Dispose();
+        listener.Dispose();
     }
 
     [Test]
     public async Task Execute_IsCanceledByACancellation()
     {
-        StreamSink<string> source = Stream.CreateSink<string>();
-        StreamSink<string> results = Stream.CreateSink<string>();
-        StreamSink<Exception> errors = Stream.CreateSink<Exception>();
-        StreamSink<Unit> cancelAll = Stream.CreateSink<Unit>();
+        StreamSink<string> sourceStreamSink = Stream.CreateSink<string>();
+        StreamSink<string> resultsStreamSink = Stream.CreateSink<string>();
+        StreamSink<Exception> errorsStreamSink = Stream.CreateSink<Exception>();
+        StreamSink<Unit> cancelAllStreamSink = Stream.CreateSink<Unit>();
         ControlledOperation<string, string> op = new();
 
         AsyncMapStatus<string, string> status =
-            source.MapAsync(
-                results: results,
-                errors: errors,
+            sourceStreamSink.MapAsync(
+                results: resultsStreamSink,
+                errors: errorsStreamSink,
                 handleException: TestUtil.Unexpected,
                 operation: op.Operation,
                 strategy: AsyncConcurrencyStrategy.Parallel(),
-                cancelAll: cancelAll);
+                cancelAll: cancelAllStreamSink);
 
         Task<string> task = status.Execute("a");
 
         TestUtil.WaitUntil(() => op.HasStarted("a"));
-        cancelAll.Send(Unit.Value);
+        cancelAllStreamSink.Send(Unit.Value);
         TestUtil.WaitUntil(() => task.IsCompleted);
 
         await Assert.That(task.IsCanceled)
@@ -2019,15 +2054,15 @@ public sealed class MapAsyncExtensionsTests
     [Test]
     public async Task Execute_IsCanceledWhereTheStrategyDoesNotPublish()
     {
-        StreamSink<string> source = Stream.CreateSink<string>();
-        StreamSink<string> results = Stream.CreateSink<string>();
-        StreamSink<Exception> errors = Stream.CreateSink<Exception>();
+        StreamSink<string> sourceStreamSink = Stream.CreateSink<string>();
+        StreamSink<string> resultsStreamSink = Stream.CreateSink<string>();
+        StreamSink<Exception> errorsStreamSink = Stream.CreateSink<Exception>();
         ControlledOperation<string, string> op = new();
 
         AsyncMapStatus<string, string> status =
-            source.MapAsync(
-                results: results,
-                errors: errors,
+            sourceStreamSink.MapAsync(
+                results: resultsStreamSink,
+                errors: errorsStreamSink,
                 handleException: TestUtil.Unexpected,
                 operation: op.Operation,
                 strategy: new DropEverythingStrategy());
@@ -2048,15 +2083,15 @@ public sealed class MapAsyncExtensionsTests
     [Test]
     public async Task Execute_IsCanceledWhereTheStrategyRefusesTheValue()
     {
-        StreamSink<string> source = Stream.CreateSink<string>();
-        StreamSink<string> results = Stream.CreateSink<string>();
-        StreamSink<Exception> errors = Stream.CreateSink<Exception>();
+        StreamSink<string> sourceStreamSink = Stream.CreateSink<string>();
+        StreamSink<string> resultsStreamSink = Stream.CreateSink<string>();
+        StreamSink<Exception> errorsStreamSink = Stream.CreateSink<Exception>();
         ControlledOperation<string, string> op = new();
 
         AsyncMapStatus<string, string> status =
-            source.MapAsync(
-                results: results,
-                errors: errors,
+            sourceStreamSink.MapAsync(
+                results: resultsStreamSink,
+                errors: errorsStreamSink,
                 handleException: TestUtil.Unexpected,
                 operation: op.Operation,
                 strategy: new RefuseEverythingStrategy());
@@ -2079,21 +2114,21 @@ public sealed class MapAsyncExtensionsTests
     [Test]
     public async Task ARefusedValue_LeavesTheItems()
     {
-        StreamSink<string> source = Stream.CreateSink<string>();
-        StreamSink<string> results = Stream.CreateSink<string>();
-        StreamSink<Exception> errors = Stream.CreateSink<Exception>();
+        StreamSink<string> sourceStreamSink = Stream.CreateSink<string>();
+        StreamSink<string> resultsStreamSink = Stream.CreateSink<string>();
+        StreamSink<Exception> errorsStreamSink = Stream.CreateSink<Exception>();
         ControlledOperation<string, string> op = new();
 
         AsyncMapStatus<string, string> status =
-            source.MapAsync(
-                results: results,
-                errors: errors,
+            sourceStreamSink.MapAsync(
+                results: resultsStreamSink,
+                errors: errorsStreamSink,
                 handleException: TestUtil.Unexpected,
                 operation: op.Operation,
                 strategy: new RefuseEverythingStrategy());
 
-        source.Send("a");
-        source.Send("b");
+        sourceStreamSink.Send("a");
+        sourceStreamSink.Send("b");
         Task<string> c = status.Execute("c");
         TestUtil.WaitUntil(() => c.IsCompleted);
 
@@ -2110,20 +2145,20 @@ public sealed class MapAsyncExtensionsTests
     [Test]
     public async Task Execute_WhereTheStrategyRefusesTheValue_CancelsTheTaskAtTheCommitAndNotBefore()
     {
-        StreamSink<string> source = Stream.CreateSink<string>();
-        StreamSink<string> results = Stream.CreateSink<string>();
-        StreamSink<Exception> errors = Stream.CreateSink<Exception>();
+        StreamSink<string> sourceStreamSink = Stream.CreateSink<string>();
+        StreamSink<string> resultsStreamSink = Stream.CreateSink<string>();
+        StreamSink<Exception> errorsStreamSink = Stream.CreateSink<Exception>();
         ControlledOperation<string, string> op = new();
 
         AsyncMapStatus<string, string> status =
-            source.MapAsync(
-                results: results,
-                errors: errors,
+            sourceStreamSink.MapAsync(
+                results: resultsStreamSink,
+                errors: errorsStreamSink,
                 handleException: TestUtil.Unexpected,
                 operation: op.Operation,
                 strategy: new RefuseEverythingStrategy());
 
-        Cell<AsyncItemsSnapshot<string>> tracked = status.Items;
+        Cell<AsyncItemsSnapshot<string>> trackedCell = status.Items;
         Func<string, Task<string>> execute = status.Execute;
         Task<string>? task = null;
         List<bool> completedInTheAdmission = [];
@@ -2131,9 +2166,9 @@ public sealed class MapAsyncExtensionsTests
         // The refused value enters the queue with the Queued status, thus Items updates in the
         // transaction of the admission, and this listener runs in it. It runs a second time in the
         // transaction that ends the value.
-        IListener probe =
+        IListener probeListener =
             Transaction.Run(() =>
-                tracked.Updates().Listen(_ => completedInTheAdmission.Add(task is { IsCompleted: true })));
+                trackedCell.Updates().Listen(_ => completedInTheAdmission.Add(task is { IsCompleted: true })));
 
         // Execute in a transaction, thus the Task exists before its admission runs.
         Transaction.RunVoid(() => task = execute("a"));
@@ -2148,7 +2183,7 @@ public sealed class MapAsyncExtensionsTests
 
         await Assert.That(started.IsCanceled).IsTrue();
 
-        probe.Dispose();
+        probeListener.Dispose();
         status.Dispose();
     }
 
@@ -2161,26 +2196,26 @@ public sealed class MapAsyncExtensionsTests
     {
         foreach (bool refuses in new[] { true, false })
         {
-            StreamSink<string> source = Stream.CreateSink<string>();
-            StreamSink<string> results = Stream.CreateSink<string>();
-            StreamSink<Exception> errors = Stream.CreateSink<Exception>();
+            StreamSink<string> sourceStreamSink = Stream.CreateSink<string>();
+            StreamSink<string> resultsStreamSink = Stream.CreateSink<string>();
+            StreamSink<Exception> errorsStreamSink = Stream.CreateSink<Exception>();
             ControlledOperation<string, string> op = new();
 
             AsyncMapStatus<string, string> status =
-                source.MapAsync(
-                    results: results,
-                    errors: errors,
+                sourceStreamSink.MapAsync(
+                    results: resultsStreamSink,
+                    errors: errorsStreamSink,
                     handleException: TestUtil.Unexpected,
                     operation: op.Operation,
                     strategy: refuses ? new RefuseEverythingStrategy() : AsyncConcurrencyStrategy.Parallel());
 
-            Cell<AsyncItemsSnapshot<string>> tracked = status.Items;
+            Cell<AsyncItemsSnapshot<string>> trackedCell = status.Items;
             Func<string, Task<string>> execute = status.Execute;
             Task<string>? task = null;
 
-            IListener thrower =
+            IListener throwerListener =
                 Transaction.Run(() =>
-                    tracked.Updates()
+                    trackedCell.Updates()
                         .Listen(static _ =>
                             throw new InvalidOperationException("The test fails this transaction.")));
 
@@ -2193,9 +2228,9 @@ public sealed class MapAsyncExtensionsTests
 
             await Assert.That(started.IsCanceled).IsTrue();
             await Assert.That(op.HasStarted("a")).IsFalse();
-            await Assert.That(Transaction.Run(tracked.Sample)).IsEmpty();
+            await Assert.That(Transaction.Run(trackedCell.Sample)).IsEmpty();
 
-            thrower.Dispose();
+            throwerListener.Dispose();
             status.Dispose();
         }
     }
@@ -2215,22 +2250,22 @@ public sealed class MapAsyncExtensionsTests
         bool refuses,
         int overload)
     {
-        StreamSink<string> source = Stream.CreateSink<string>();
+        StreamSink<string> sourceStreamSink = Stream.CreateSink<string>();
         ControlledOperation<string, string> op = new();
         ConcurrentQueue<Exception> handled = [];
 
         AsyncMapStatus<string, string> status =
-            source.MapAsync(
+            sourceStreamSink.MapAsync(
                 results: Stream.CreateSink<string>(),
                 errors: Stream.CreateSink<Exception>(),
                 handleException: handled.Enqueue,
                 operation: op.Operation,
                 strategy: refuses ? new RefuseEverythingStrategy() : AsyncConcurrencyStrategy.Parallel());
 
-        Cell<AsyncItemsSnapshot<string>> tracked = status.Items;
+        Cell<AsyncItemsSnapshot<string>> trackedCell = status.Items;
         InvalidOperationException failure = new("The test fails this transaction.");
 
-        IListener thrower = Transaction.Run(() => tracked.Updates().Listen(_ => throw failure));
+        IListener throwerListener = Transaction.Run(() => trackedCell.Updates().Listen(_ => throw failure));
 
         Task task =
             overload switch
@@ -2245,24 +2280,24 @@ public sealed class MapAsyncExtensionsTests
         await Assert.That(task.IsCanceled).IsTrue();
         await Assert.That(handled).IsEquivalentTo(expected: new Exception[] { failure });
         await Assert.That(op.HasStarted("a")).IsFalse();
-        await Assert.That(Transaction.Run(tracked.Sample)).IsEmpty();
+        await Assert.That(Transaction.Run(trackedCell.Sample)).IsEmpty();
 
-        thrower.Dispose();
+        throwerListener.Dispose();
         status.Dispose();
     }
 
     [Test]
     public async Task Execute_IsCanceledAfterADisposal()
     {
-        StreamSink<string> source = Stream.CreateSink<string>();
-        StreamSink<string> results = Stream.CreateSink<string>();
-        StreamSink<Exception> errors = Stream.CreateSink<Exception>();
+        StreamSink<string> sourceStreamSink = Stream.CreateSink<string>();
+        StreamSink<string> resultsStreamSink = Stream.CreateSink<string>();
+        StreamSink<Exception> errorsStreamSink = Stream.CreateSink<Exception>();
         ControlledOperation<string, string> op = new();
 
         AsyncMapStatus<string, string> status =
-            source.MapAsync(
-                results: results,
-                errors: errors,
+            sourceStreamSink.MapAsync(
+                results: resultsStreamSink,
+                errors: errorsStreamSink,
                 handleException: TestUtil.Unexpected,
                 operation: op.Operation,
                 strategy: AsyncConcurrencyStrategy.Parallel());
@@ -2286,30 +2321,30 @@ public sealed class MapAsyncExtensionsTests
     [Test]
     public async Task ASourceValue_InAPostedActionWhoseTransactionFails_StartsNoOperation()
     {
-        StreamSink<string> source = Stream.CreateSink<string>();
-        StreamSink<string> results = Stream.CreateSink<string>();
-        StreamSink<Exception> errors = Stream.CreateSink<Exception>();
+        StreamSink<string> sourceStreamSink = Stream.CreateSink<string>();
+        StreamSink<string> resultsStreamSink = Stream.CreateSink<string>();
+        StreamSink<Exception> errorsStreamSink = Stream.CreateSink<Exception>();
         ControlledOperation<string, string> op = new();
 
         AsyncMapStatus<string> status =
-            source.MapAsync(
-                results: results,
-                errors: errors,
+            sourceStreamSink.MapAsync(
+                results: resultsStreamSink,
+                errors: errorsStreamSink,
                 handleException: TestUtil.Unexpected,
                 operation: op.Operation,
                 strategy: AsyncConcurrencyStrategy.Parallel());
 
-        Cell<AsyncItemsSnapshot<string>> tracked = status.Items;
-        IListener thrower = TestUtil.ThrowAfterThePipeline(source);
+        Cell<AsyncItemsSnapshot<string>> trackedCell = status.Items;
+        IListener throwerListener = TestUtil.ThrowAfterThePipeline(sourceStreamSink);
 
-        await Assert.That(() => Transaction.RunVoid(() => Transaction.Post(() => source.Send("a"))))
+        await Assert.That(() => Transaction.RunVoid(() => Transaction.Post(() => sourceStreamSink.Send("a"))))
             .ThrowsExactly<InvalidOperationException>();
 
-        await Assert.That(Transaction.Run(tracked.Sample)).IsEmpty();
+        await Assert.That(Transaction.Run(trackedCell.Sample)).IsEmpty();
         await Assert.That(op.HasStarted("a")).IsFalse();
 
         status.Dispose();
-        thrower.Dispose();
+        throwerListener.Dispose();
     }
 
     // Execute posts the admission of its value, with a release that cancels its Task. A posted
@@ -2318,20 +2353,20 @@ public sealed class MapAsyncExtensionsTests
     [Test]
     public async Task Execute_InAPostedActionThatThrows_AdmitsNothingAndCancelsItsTask()
     {
-        StreamSink<string> source = Stream.CreateSink<string>();
-        StreamSink<string> results = Stream.CreateSink<string>();
-        StreamSink<Exception> errors = Stream.CreateSink<Exception>();
+        StreamSink<string> sourceStreamSink = Stream.CreateSink<string>();
+        StreamSink<string> resultsStreamSink = Stream.CreateSink<string>();
+        StreamSink<Exception> errorsStreamSink = Stream.CreateSink<Exception>();
         ControlledOperation<string, string> op = new();
 
         AsyncMapStatus<string, string> status =
-            source.MapAsync(
-                results: results,
-                errors: errors,
+            sourceStreamSink.MapAsync(
+                results: resultsStreamSink,
+                errors: errorsStreamSink,
                 handleException: TestUtil.Unexpected,
                 operation: op.Operation,
                 strategy: AsyncConcurrencyStrategy.Parallel());
 
-        Cell<AsyncItemsSnapshot<string>> tracked = status.Items;
+        Cell<AsyncItemsSnapshot<string>> trackedCell = status.Items;
         List<Task<string>> tasks = [];
 
         await Assert.That(() =>
@@ -2347,7 +2382,7 @@ public sealed class MapAsyncExtensionsTests
             .ThrowsExactly<InvalidOperationException>();
 
         await Assert.That(tasks.Single().IsCanceled).IsTrue();
-        await Assert.That(Transaction.Run(tracked.Sample)).IsEmpty();
+        await Assert.That(Transaction.Run(trackedCell.Sample)).IsEmpty();
         await Assert.That(op.HasStarted("a")).IsFalse();
 
         status.Dispose();
@@ -2356,15 +2391,15 @@ public sealed class MapAsyncExtensionsTests
     [Test]
     public async Task Execute_ObeysTheStrategy()
     {
-        StreamSink<string> source = Stream.CreateSink<string>();
-        StreamSink<string> results = Stream.CreateSink<string>();
-        StreamSink<Exception> errors = Stream.CreateSink<Exception>();
+        StreamSink<string> sourceStreamSink = Stream.CreateSink<string>();
+        StreamSink<string> resultsStreamSink = Stream.CreateSink<string>();
+        StreamSink<Exception> errorsStreamSink = Stream.CreateSink<Exception>();
         ControlledOperation<string, string> op = new();
 
         AsyncMapStatus<string, string> status =
-            source.MapAsync(
-                results: results,
-                errors: errors,
+            sourceStreamSink.MapAsync(
+                results: resultsStreamSink,
+                errors: errorsStreamSink,
                 handleException: TestUtil.Unexpected,
                 operation: op.Operation,
                 strategy: AsyncConcurrencyStrategy.Queue());
@@ -2396,38 +2431,38 @@ public sealed class MapAsyncExtensionsTests
     [Test]
     public async Task Execute_AndTheSourceStreamShareOneQueue()
     {
-        StreamSink<string> source = Stream.CreateSink<string>();
-        StreamSink<string> results = Stream.CreateSink<string>();
-        StreamSink<Exception> errors = Stream.CreateSink<Exception>();
+        StreamSink<string> sourceStreamSink = Stream.CreateSink<string>();
+        StreamSink<string> resultsStreamSink = Stream.CreateSink<string>();
+        StreamSink<Exception> errorsStreamSink = Stream.CreateSink<Exception>();
         ControlledOperation<string, string> op = new();
         List<string> published = [];
-        IListener l = results.Listen(published.Add);
+        IListener listener = resultsStreamSink.Listen(published.Add);
 
         AsyncMapStatus<string, string> status =
-            source.MapAsync(
-                results: results,
-                errors: errors,
+            sourceStreamSink.MapAsync(
+                results: resultsStreamSink,
+                errors: errorsStreamSink,
                 handleException: TestUtil.Unexpected,
                 operation: op.Operation,
                 strategy: AsyncConcurrencyStrategy.Queue());
 
-        Cell<AsyncItemsSnapshot<string>> tracked = status.Items;
+        Cell<AsyncItemsSnapshot<string>> trackedCell = status.Items;
 
         // A value from the source stream starts, and an Execute value is second in the queue. The
         // two use one stream, thus this shows that the merge of the two keeps each value.
-        source.Send("a");
+        sourceStreamSink.Send("a");
         TestUtil.WaitUntil(() => op.HasStarted("a"));
 
         Task<string> second = status.Execute("b");
-        TestUtil.WaitUntil(() => Transaction.Run(tracked.Sample).Count == 2);
+        TestUtil.WaitUntil(() => Transaction.Run(trackedCell.Sample).Count == 2);
 
         await Assert.That(op.HasStarted("b"))
             .IsFalse()
             .Because("the Execute value obeys the same queue as a value from the source stream");
 
         // A third value from the source stream, behind the Execute value.
-        source.Send("c");
-        TestUtil.WaitUntil(() => Transaction.Run(tracked.Sample).Count == 3);
+        sourceStreamSink.Send("c");
+        TestUtil.WaitUntil(() => Transaction.Run(trackedCell.Sample).Count == 3);
 
         op.Release(input: "a", result: "A");
         TestUtil.WaitUntil(() => op.HasStarted("b"));
@@ -2436,7 +2471,7 @@ public sealed class MapAsyncExtensionsTests
         TestUtil.WaitUntil(() => op.HasStarted("c"));
 
         op.Release(input: "c", result: "C");
-        TestUtil.WaitUntil(() => Transaction.Run(tracked.Sample).Count == 0);
+        TestUtil.WaitUntil(() => Transaction.Run(trackedCell.Sample).Count == 0);
 
         await Assert.That(await second)
             .IsEqualTo("B")
@@ -2449,33 +2484,33 @@ public sealed class MapAsyncExtensionsTests
             .Because("each value reaches the results stream, in the sequence of the admissions");
 
         status.Dispose();
-        l.Dispose();
+        listener.Dispose();
     }
 
     [Test]
     public async Task ExecuteWithACell_ReadsTheValueThatTheCellHasAtTheSend()
     {
-        StreamSink<string> source = Stream.CreateSink<string>();
-        StreamSink<string> results = Stream.CreateSink<string>();
-        StreamSink<Exception> errors = Stream.CreateSink<Exception>();
-        CellSink<string> input = Cell.CreateSink("a");
+        StreamSink<string> sourceStreamSink = Stream.CreateSink<string>();
+        StreamSink<string> resultsStreamSink = Stream.CreateSink<string>();
+        StreamSink<Exception> errorsStreamSink = Stream.CreateSink<Exception>();
+        CellSink<string> inputCellSink = Cell.CreateSink("a");
         ControlledOperation<string, string> op = new();
 
         AsyncMapStatus<string, string> status =
-            source.MapAsync(
-                results: results,
-                errors: errors,
+            sourceStreamSink.MapAsync(
+                results: resultsStreamSink,
+                errors: errorsStreamSink,
                 handleException: TestUtil.Unexpected,
                 operation: op.Operation,
                 strategy: AsyncConcurrencyStrategy.Parallel());
 
-        Task<string> task = status.Execute(input);
+        Task<string> task = status.Execute(inputCellSink);
 
         TestUtil.WaitUntil(() => op.HasStarted("a"));
 
         // The value is in the pipeline now. A new value of the cell does not go to that item,
         // because the read was in the transaction of the send.
-        input.Send("b");
+        inputCellSink.Send("b");
         Thread.Sleep(100);
 
         await Assert.That(op.HasStarted("b"))
@@ -2495,26 +2530,26 @@ public sealed class MapAsyncExtensionsTests
     [Test]
     public async Task ExecuteWithACell_ReadsTheCellAgainForEachCall()
     {
-        StreamSink<string> source = Stream.CreateSink<string>();
-        StreamSink<string> results = Stream.CreateSink<string>();
-        StreamSink<Exception> errors = Stream.CreateSink<Exception>();
-        CellSink<string> input = Cell.CreateSink("a");
+        StreamSink<string> sourceStreamSink = Stream.CreateSink<string>();
+        StreamSink<string> resultsStreamSink = Stream.CreateSink<string>();
+        StreamSink<Exception> errorsStreamSink = Stream.CreateSink<Exception>();
+        CellSink<string> inputCellSink = Cell.CreateSink("a");
         ControlledOperation<string, string> op = new();
 
         AsyncMapStatus<string, string> status =
-            source.MapAsync(
-                results: results,
-                errors: errors,
+            sourceStreamSink.MapAsync(
+                results: resultsStreamSink,
+                errors: errorsStreamSink,
                 handleException: TestUtil.Unexpected,
                 operation: op.Operation,
                 strategy: AsyncConcurrencyStrategy.Parallel());
 
-        Task<string> first = status.Execute(input);
+        Task<string> first = status.Execute(inputCellSink);
         TestUtil.WaitUntil(() => op.HasStarted("a"));
 
-        input.Send("b");
+        inputCellSink.Send("b");
 
-        Task<string> second = status.Execute(input);
+        Task<string> second = status.Execute(inputCellSink);
         TestUtil.WaitUntil(() => op.HasStarted("b"));
 
         op.Release(input: "a", result: "A");
@@ -2533,16 +2568,16 @@ public sealed class MapAsyncExtensionsTests
     [Test]
     public async Task ExecuteWithACell_ReadsTheCellInTheTransactionOfTheSend()
     {
-        StreamSink<string> source = Stream.CreateSink<string>();
-        StreamSink<string> results = Stream.CreateSink<string>();
-        StreamSink<Exception> errors = Stream.CreateSink<Exception>();
-        CellSink<string> input = Cell.CreateSink("a");
+        StreamSink<string> sourceStreamSink = Stream.CreateSink<string>();
+        StreamSink<string> resultsStreamSink = Stream.CreateSink<string>();
+        StreamSink<Exception> errorsStreamSink = Stream.CreateSink<Exception>();
+        CellSink<string> inputCellSink = Cell.CreateSink("a");
         ControlledOperation<string, string> op = new();
 
         AsyncMapStatus<string, string> status =
-            source.MapAsync(
-                results: results,
-                errors: errors,
+            sourceStreamSink.MapAsync(
+                results: resultsStreamSink,
+                errors: errorsStreamSink,
                 handleException: TestUtil.Unexpected,
                 operation: op.Operation,
                 strategy: AsyncConcurrencyStrategy.Parallel());
@@ -2578,9 +2613,9 @@ public sealed class MapAsyncExtensionsTests
 
             Transaction.RunVoid(() =>
             {
-                input.Send("b");
+                inputCellSink.Send("b");
 
-                answer = execute(input);
+                answer = execute(inputCellSink);
             });
 
             return answer ?? throw new InvalidOperationException("Execute gave no Task.");
@@ -2590,15 +2625,15 @@ public sealed class MapAsyncExtensionsTests
     [Test]
     public async Task ExecuteWithACell_WithNoCell_Throws()
     {
-        StreamSink<string> source = Stream.CreateSink<string>();
-        StreamSink<string> results = Stream.CreateSink<string>();
-        StreamSink<Exception> errors = Stream.CreateSink<Exception>();
+        StreamSink<string> sourceStreamSink = Stream.CreateSink<string>();
+        StreamSink<string> resultsStreamSink = Stream.CreateSink<string>();
+        StreamSink<Exception> errorsStreamSink = Stream.CreateSink<Exception>();
         ControlledOperation<string, string> op = new();
 
         AsyncMapStatus<string, string> status =
-            source.MapAsync(
-                results: results,
-                errors: errors,
+            sourceStreamSink.MapAsync(
+                results: resultsStreamSink,
+                errors: errorsStreamSink,
                 handleException: TestUtil.Unexpected,
                 operation: op.Operation,
                 strategy: AsyncConcurrencyStrategy.Parallel());
@@ -2627,23 +2662,23 @@ public sealed class MapAsyncExtensionsTests
     [Test]
     public async Task ExecuteWithAMaybeCell_WithSome_GivesSomeAndPublishesTheSameValue()
     {
-        StreamSink<string> source = Stream.CreateSink<string>();
-        StreamSink<string> results = Stream.CreateSink<string>();
-        StreamSink<Exception> errors = Stream.CreateSink<Exception>();
-        CellSink<Maybe<string>> input = Cell.CreateSink(Maybe.Some("a"));
+        StreamSink<string> sourceStreamSink = Stream.CreateSink<string>();
+        StreamSink<string> resultsStreamSink = Stream.CreateSink<string>();
+        StreamSink<Exception> errorsStreamSink = Stream.CreateSink<Exception>();
+        CellSink<Maybe<string>> inputCellSink = Cell.CreateSink(Maybe.Some("a"));
         ControlledOperation<string, string> op = new();
         List<string> published = [];
-        IListener l = results.Listen(published.Add);
+        IListener listener = resultsStreamSink.Listen(published.Add);
 
         AsyncMapStatus<string, string> status =
-            source.MapAsync(
-                results: results,
-                errors: errors,
+            sourceStreamSink.MapAsync(
+                results: resultsStreamSink,
+                errors: errorsStreamSink,
                 handleException: TestUtil.Unexpected,
                 operation: op.Operation,
                 strategy: AsyncConcurrencyStrategy.Parallel());
 
-        Task<Maybe<string>> task = status.Execute(input);
+        Task<Maybe<string>> task = status.Execute(inputCellSink);
 
         TestUtil.WaitUntil(() => op.HasStarted("a"));
         op.Release(input: "a", result: "A");
@@ -2656,25 +2691,25 @@ public sealed class MapAsyncExtensionsTests
             .Because("the value in the Task is the value that the results stream gets");
 
         status.Dispose();
-        l.Dispose();
+        listener.Dispose();
     }
 
     [Test]
     public async Task ExecuteWithAMaybeCell_WithNone_GivesNoneAndAdmitsNothing()
     {
-        StreamSink<string> source = Stream.CreateSink<string>();
-        StreamSink<string> results = Stream.CreateSink<string>();
-        StreamSink<Exception> errors = Stream.CreateSink<Exception>();
-        CellSink<Maybe<string>> input = Cell.CreateSink(Maybe<string>.None);
+        StreamSink<string> sourceStreamSink = Stream.CreateSink<string>();
+        StreamSink<string> resultsStreamSink = Stream.CreateSink<string>();
+        StreamSink<Exception> errorsStreamSink = Stream.CreateSink<Exception>();
+        CellSink<Maybe<string>> inputCellSink = Cell.CreateSink(Maybe<string>.None);
         ConcurrentQueue<string> started = new();
         List<string> published = [];
         List<IReadOnlyList<AsyncItem<string>>> itemUpdates = [];
-        IListener publishedListener = results.Listen(published.Add);
+        IListener publishedListener = resultsStreamSink.Listen(published.Add);
 
         AsyncMapStatus<string, string> status =
-            source.MapAsync(
-                results: results,
-                errors: errors,
+            sourceStreamSink.MapAsync(
+                results: resultsStreamSink,
+                errors: errorsStreamSink,
                 handleException: TestUtil.Unexpected,
                 operation: (v, factory, _) =>
                 {
@@ -2686,7 +2721,7 @@ public sealed class MapAsyncExtensionsTests
 
         IListener itemsListener = status.Items.Updates().Listen(itemUpdates.Add);
 
-        Task<Maybe<string>> task = status.Execute(input);
+        Task<Maybe<string>> task = status.Execute(inputCellSink);
 
         TestUtil.WaitUntil(() => task.IsCompleted);
 
@@ -2711,16 +2746,16 @@ public sealed class MapAsyncExtensionsTests
     [Test]
     public async Task ExecuteWithAMaybeCell_ReadsTheCellInTheTransactionOfTheSend()
     {
-        StreamSink<string> source = Stream.CreateSink<string>();
-        StreamSink<string> results = Stream.CreateSink<string>();
-        StreamSink<Exception> errors = Stream.CreateSink<Exception>();
-        CellSink<Maybe<string>> input = Cell.CreateSink(Maybe<string>.None);
+        StreamSink<string> sourceStreamSink = Stream.CreateSink<string>();
+        StreamSink<string> resultsStreamSink = Stream.CreateSink<string>();
+        StreamSink<Exception> errorsStreamSink = Stream.CreateSink<Exception>();
+        CellSink<Maybe<string>> inputCellSink = Cell.CreateSink(Maybe<string>.None);
         ControlledOperation<string, string> op = new();
 
         AsyncMapStatus<string, string> status =
-            source.MapAsync(
-                results: results,
-                errors: errors,
+            sourceStreamSink.MapAsync(
+                results: resultsStreamSink,
+                errors: errorsStreamSink,
                 handleException: TestUtil.Unexpected,
                 operation: op.Operation,
                 strategy: AsyncConcurrencyStrategy.Parallel());
@@ -2751,9 +2786,9 @@ public sealed class MapAsyncExtensionsTests
 
             Transaction.RunVoid(() =>
             {
-                input.Send(Maybe.Some("b"));
+                inputCellSink.Send(Maybe.Some("b"));
 
-                answer = execute(input);
+                answer = execute(inputCellSink);
             });
 
             return answer ?? throw new InvalidOperationException("Execute gave no Task.");
@@ -2763,16 +2798,16 @@ public sealed class MapAsyncExtensionsTests
     [Test]
     public async Task ExecuteWithAMaybeCell_TestsForNoneInTheTransactionOfTheSend()
     {
-        StreamSink<string> source = Stream.CreateSink<string>();
-        StreamSink<string> results = Stream.CreateSink<string>();
-        StreamSink<Exception> errors = Stream.CreateSink<Exception>();
-        CellSink<Maybe<string>> input = Cell.CreateSink(Maybe.Some("a"));
+        StreamSink<string> sourceStreamSink = Stream.CreateSink<string>();
+        StreamSink<string> resultsStreamSink = Stream.CreateSink<string>();
+        StreamSink<Exception> errorsStreamSink = Stream.CreateSink<Exception>();
+        CellSink<Maybe<string>> inputCellSink = Cell.CreateSink(Maybe.Some("a"));
         ControlledOperation<string, string> op = new();
 
         AsyncMapStatus<string, string> status =
-            source.MapAsync(
-                results: results,
-                errors: errors,
+            sourceStreamSink.MapAsync(
+                results: resultsStreamSink,
+                errors: errorsStreamSink,
                 handleException: TestUtil.Unexpected,
                 operation: op.Operation,
                 strategy: AsyncConcurrencyStrategy.Parallel());
@@ -2804,9 +2839,9 @@ public sealed class MapAsyncExtensionsTests
 
             Transaction.RunVoid(() =>
             {
-                input.Send(Maybe<string>.None);
+                inputCellSink.Send(Maybe<string>.None);
 
-                answer = execute(input);
+                answer = execute(inputCellSink);
             });
 
             return answer ?? throw new InvalidOperationException("Execute gave no Task.");
@@ -2816,26 +2851,26 @@ public sealed class MapAsyncExtensionsTests
     [Test]
     public async Task ExecuteWithAMaybeCell_IsCanceledAndDoesNotGiveNoneByACancellation()
     {
-        StreamSink<string> source = Stream.CreateSink<string>();
-        StreamSink<string> results = Stream.CreateSink<string>();
-        StreamSink<Exception> errors = Stream.CreateSink<Exception>();
-        StreamSink<Unit> cancelAll = Stream.CreateSink<Unit>();
-        CellSink<Maybe<string>> input = Cell.CreateSink(Maybe.Some("a"));
+        StreamSink<string> sourceStreamSink = Stream.CreateSink<string>();
+        StreamSink<string> resultsStreamSink = Stream.CreateSink<string>();
+        StreamSink<Exception> errorsStreamSink = Stream.CreateSink<Exception>();
+        StreamSink<Unit> cancelAllStreamSink = Stream.CreateSink<Unit>();
+        CellSink<Maybe<string>> inputCellSink = Cell.CreateSink(Maybe.Some("a"));
         ControlledOperation<string, string> op = new();
 
         AsyncMapStatus<string, string> status =
-            source.MapAsync(
-                results: results,
-                errors: errors,
+            sourceStreamSink.MapAsync(
+                results: resultsStreamSink,
+                errors: errorsStreamSink,
                 handleException: TestUtil.Unexpected,
                 operation: op.Operation,
                 strategy: AsyncConcurrencyStrategy.Parallel(),
-                cancelAll: cancelAll);
+                cancelAll: cancelAllStreamSink);
 
-        Task<Maybe<string>> task = status.Execute(input);
+        Task<Maybe<string>> task = status.Execute(inputCellSink);
 
         TestUtil.WaitUntil(() => op.HasStarted("a"));
-        cancelAll.Send(Unit.Value);
+        cancelAllStreamSink.Send(Unit.Value);
         TestUtil.WaitUntil(() => task.IsCompleted);
 
         await Assert.That(task.IsCanceled)
@@ -2848,22 +2883,22 @@ public sealed class MapAsyncExtensionsTests
     [Test]
     public async Task ExecuteWithAMaybeCell_CarriesTheExceptionOfTheOperation()
     {
-        StreamSink<string> source = Stream.CreateSink<string>();
-        StreamSink<string> results = Stream.CreateSink<string>();
-        StreamSink<Exception> errors = Stream.CreateSink<Exception>();
-        CellSink<Maybe<string>> input = Cell.CreateSink(Maybe.Some("a"));
+        StreamSink<string> sourceStreamSink = Stream.CreateSink<string>();
+        StreamSink<string> resultsStreamSink = Stream.CreateSink<string>();
+        StreamSink<Exception> errorsStreamSink = Stream.CreateSink<Exception>();
+        CellSink<Maybe<string>> inputCellSink = Cell.CreateSink(Maybe.Some("a"));
         ControlledOperation<string, string> op = new();
         InvalidOperationException thrown = new("boom");
 
         AsyncMapStatus<string, string> status =
-            source.MapAsync(
-                results: results,
-                errors: errors,
+            sourceStreamSink.MapAsync(
+                results: resultsStreamSink,
+                errors: errorsStreamSink,
                 handleException: TestUtil.Unexpected,
                 operation: op.Operation,
                 strategy: AsyncConcurrencyStrategy.Parallel());
 
-        Task<Maybe<string>> task = status.Execute(input);
+        Task<Maybe<string>> task = status.Execute(inputCellSink);
 
         TestUtil.WaitUntil(() => op.HasStarted("a"));
         op.Fail(input: "a", error: thrown);
@@ -2878,15 +2913,15 @@ public sealed class MapAsyncExtensionsTests
     [Test]
     public async Task ExecuteWithAMaybeCell_WithNoCell_Throws()
     {
-        StreamSink<string> source = Stream.CreateSink<string>();
-        StreamSink<string> results = Stream.CreateSink<string>();
-        StreamSink<Exception> errors = Stream.CreateSink<Exception>();
+        StreamSink<string> sourceStreamSink = Stream.CreateSink<string>();
+        StreamSink<string> resultsStreamSink = Stream.CreateSink<string>();
+        StreamSink<Exception> errorsStreamSink = Stream.CreateSink<Exception>();
         ControlledOperation<string, string> op = new();
 
         AsyncMapStatus<string, string> status =
-            source.MapAsync(
-                results: results,
-                errors: errors,
+            sourceStreamSink.MapAsync(
+                results: resultsStreamSink,
+                errors: errorsStreamSink,
                 handleException: TestUtil.Unexpected,
                 operation: op.Operation,
                 strategy: AsyncConcurrencyStrategy.Parallel());
@@ -2915,14 +2950,14 @@ public sealed class MapAsyncExtensionsTests
     [Test]
     public async Task ExecuteWithAMaybeCell_WithNoStatus_Throws()
     {
-        CellSink<Maybe<string>> input = Cell.CreateSink(Maybe.Some("a"));
+        CellSink<Maybe<string>> inputCellSink = Cell.CreateSink(Maybe.Some("a"));
 
         bool threw = false;
 
         try
         {
             // ReSharper disable once NullableWarningSuppressionIsUsed - Testing for exception on null.
-            _ = AsyncMapStatusExtensions.Execute<string, string>(status: null!, value: input);
+            _ = AsyncMapStatusExtensions.Execute<string, string>(status: null!, value: inputCellSink);
         }
         catch (ArgumentNullException)
         {
@@ -2935,15 +2970,15 @@ public sealed class MapAsyncExtensionsTests
     [Test]
     public async Task ExecuteWithAMaybeCell_WhereTheInputTypeIsMaybe_AdmitsNoneAsAValue()
     {
-        StreamSink<Maybe<string>> source = Stream.CreateSink<Maybe<string>>();
-        StreamSink<string> results = Stream.CreateSink<string>();
-        StreamSink<Exception> errors = Stream.CreateSink<Exception>();
-        CellSink<Maybe<string>> input = Cell.CreateSink(Maybe<string>.None);
+        StreamSink<Maybe<string>> sourceStreamSink = Stream.CreateSink<Maybe<string>>();
+        StreamSink<string> resultsStreamSink = Stream.CreateSink<string>();
+        StreamSink<Exception> errorsStreamSink = Stream.CreateSink<Exception>();
+        CellSink<Maybe<string>> inputCellSink = Cell.CreateSink(Maybe<string>.None);
 
         AsyncMapStatus<Maybe<string>, string> status =
-            source.MapAsync(
-                results: results,
-                errors: errors,
+            sourceStreamSink.MapAsync(
+                results: resultsStreamSink,
+                errors: errorsStreamSink,
                 handleException: TestUtil.Unexpected,
                 operation: static (v, factory, _) =>
                     Task.FromResult(factory.FromValue(v.Match(onSome: static s => s, onNone: static () => "none"))),
@@ -2951,7 +2986,7 @@ public sealed class MapAsyncExtensionsTests
 
         // Here the cell has the TInput of the pipeline, thus the instance overload takes the call.
         // That overload admits None as a value, and the Task gives TResult and not Maybe<TResult>.
-        Task<string> task = status.Execute(input);
+        Task<string> task = status.Execute(inputCellSink);
 
         TestUtil.WaitUntil(() => task.IsCompleted);
 
@@ -2965,24 +3000,24 @@ public sealed class MapAsyncExtensionsTests
     [Test]
     public async Task ExecuteWithAMaybeCell_WhereTheInputTypeIsMaybe_TakesANestedMaybe()
     {
-        StreamSink<Maybe<string>> source = Stream.CreateSink<Maybe<string>>();
-        StreamSink<string> results = Stream.CreateSink<string>();
-        StreamSink<Exception> errors = Stream.CreateSink<Exception>();
-        CellSink<Maybe<Maybe<string>>> someNone = Cell.CreateSink(Maybe.Some(Maybe<string>.None));
-        CellSink<Maybe<Maybe<string>>> none = Cell.CreateSink(Maybe<Maybe<string>>.None);
+        StreamSink<Maybe<string>> sourceStreamSink = Stream.CreateSink<Maybe<string>>();
+        StreamSink<string> resultsStreamSink = Stream.CreateSink<string>();
+        StreamSink<Exception> errorsStreamSink = Stream.CreateSink<Exception>();
+        CellSink<Maybe<Maybe<string>>> someNoneCellSink = Cell.CreateSink(Maybe.Some(Maybe<string>.None));
+        CellSink<Maybe<Maybe<string>>> noneCellSink = Cell.CreateSink(Maybe<Maybe<string>>.None);
 
         AsyncMapStatus<Maybe<string>, string> status =
-            source.MapAsync(
-                results: results,
-                errors: errors,
+            sourceStreamSink.MapAsync(
+                results: resultsStreamSink,
+                errors: errorsStreamSink,
                 handleException: TestUtil.Unexpected,
                 operation: static (v, factory, _) =>
                     Task.FromResult(factory.FromValue(v.Match(onSome: static s => s, onNone: static () => "none"))),
                 strategy: AsyncConcurrencyStrategy.Parallel());
 
         // Here the cell holds a Maybe of the TInput, thus the overload for a Maybe takes the call.
-        Task<Maybe<string>> admitted = status.Execute(someNone);
-        Task<Maybe<string>> skipped = status.Execute(none);
+        Task<Maybe<string>> admitted = status.Execute(someNoneCellSink);
+        Task<Maybe<string>> skipped = status.Execute(noneCellSink);
 
         TestUtil.WaitUntil(() => admitted.IsCompleted && skipped.IsCompleted);
 
@@ -3000,21 +3035,21 @@ public sealed class MapAsyncExtensionsTests
     [Test]
     public async Task Execute_RunsOneMapAsyncFromTheOperationOfAnother()
     {
-        StreamSink<string> outerSource = Stream.CreateSink<string>();
-        StreamSink<string> outerResults = Stream.CreateSink<string>();
-        StreamSink<Exception> outerErrors = Stream.CreateSink<Exception>();
-        StreamSink<string> innerSource = Stream.CreateSink<string>();
-        StreamSink<string> innerResults = Stream.CreateSink<string>();
-        StreamSink<Exception> innerErrors = Stream.CreateSink<Exception>();
+        StreamSink<string> outerSourceStreamSink = Stream.CreateSink<string>();
+        StreamSink<string> outerResultsStreamSink = Stream.CreateSink<string>();
+        StreamSink<Exception> outerErrorsStreamSink = Stream.CreateSink<Exception>();
+        StreamSink<string> innerSourceStreamSink = Stream.CreateSink<string>();
+        StreamSink<string> innerResultsStreamSink = Stream.CreateSink<string>();
+        StreamSink<Exception> innerErrorsStreamSink = Stream.CreateSink<Exception>();
         ControlledOperation<string, string> innerOp = new();
         List<string> outerPublished = [];
-        IListener l = outerResults.Listen(outerPublished.Add);
+        IListener listener = outerResultsStreamSink.Listen(outerPublished.Add);
 
         // The inner pipeline runs one item at a time.
         AsyncMapStatus<string, string> inner =
-            innerSource.MapAsync(
-                results: innerResults,
-                errors: innerErrors,
+            innerSourceStreamSink.MapAsync(
+                results: innerResultsStreamSink,
+                errors: innerErrorsStreamSink,
                 handleException: TestUtil.Unexpected,
                 operation: innerOp.Operation,
                 strategy: AsyncConcurrencyStrategy.Queue());
@@ -3026,9 +3061,9 @@ public sealed class MapAsyncExtensionsTests
         // The operation of the outer pipeline drives the inner one and waits for each value. This
         // is the one position that Execute is for.
         AsyncMapStatus<string, string> outer =
-            outerSource.MapAsync(
-                results: outerResults,
-                errors: outerErrors,
+            outerSourceStreamSink.MapAsync(
+                results: outerResultsStreamSink,
+                errors: outerErrorsStreamSink,
                 handleException: TestUtil.Unexpected,
                 operation: async (value, factory, _) =>
                 {
@@ -3039,7 +3074,7 @@ public sealed class MapAsyncExtensionsTests
                 },
                 strategy: AsyncConcurrencyStrategy.Parallel());
 
-        outerSource.Send("x");
+        outerSourceStreamSink.Send("x");
 
         // The inner strategy holds the second value while the first one runs. Thus, the operation
         // of the outer pipeline waits for the queue of the inner one.
@@ -3061,21 +3096,21 @@ public sealed class MapAsyncExtensionsTests
 
         outer.Dispose();
         inner.Dispose();
-        l.Dispose();
+        listener.Dispose();
     }
 
     [Test]
     public async Task Execute_WhereTheTransactionPropagationThrows_CancelsTheTask()
     {
-        StreamSink<string> source = Stream.CreateSink<string>();
-        StreamSink<string> results = Stream.CreateSink<string>();
-        StreamSink<Exception> errors = Stream.CreateSink<Exception>();
+        StreamSink<string> sourceStreamSink = Stream.CreateSink<string>();
+        StreamSink<string> resultsStreamSink = Stream.CreateSink<string>();
+        StreamSink<Exception> errorsStreamSink = Stream.CreateSink<Exception>();
         ControlledOperation<string, string> op = new();
 
         AsyncMapStatus<string, string> status =
-            source.MapAsync(
-                results: results,
-                errors: errors,
+            sourceStreamSink.MapAsync(
+                results: resultsStreamSink,
+                errors: errorsStreamSink,
                 handleException: TestUtil.Unexpected,
                 operation: op.Operation,
                 strategy: AsyncConcurrencyStrategy.Parallel());
@@ -3111,8 +3146,8 @@ public sealed class MapAsyncExtensionsTests
 
             // A listener that throws while this transaction propagates. That throw reaches the
             // catch in Close, which is the path that discards the post queue.
-            StreamSink<int> other = Stream.CreateSink<int>();
-            IListener bad = other.Listen(static _ => throw new InvalidOperationException("listener"));
+            StreamSink<int> otherStreamSink = Stream.CreateSink<int>();
+            IListener badListener = otherStreamSink.Listen(static _ => throw new InvalidOperationException("listener"));
 
             try
             {
@@ -3120,7 +3155,7 @@ public sealed class MapAsyncExtensionsTests
                 {
                     answer = execute("a");
 
-                    other.Send(1);
+                    otherStreamSink.Send(1);
                 });
             }
             catch (Exception e)
@@ -3130,7 +3165,7 @@ public sealed class MapAsyncExtensionsTests
                 _ = e;
             }
 
-            bad.Dispose();
+            badListener.Dispose();
 
             return answer ?? throw new InvalidOperationException("Execute gave no Task.");
         }
@@ -3142,20 +3177,20 @@ public sealed class MapAsyncExtensionsTests
     [Test]
     public async Task Execute_InATransactionWhoseBodyThrows_AdmitsNothingAndCancelsItsTask()
     {
-        StreamSink<string> source = Stream.CreateSink<string>();
-        StreamSink<string> results = Stream.CreateSink<string>();
-        StreamSink<Exception> errors = Stream.CreateSink<Exception>();
+        StreamSink<string> sourceStreamSink = Stream.CreateSink<string>();
+        StreamSink<string> resultsStreamSink = Stream.CreateSink<string>();
+        StreamSink<Exception> errorsStreamSink = Stream.CreateSink<Exception>();
         ControlledOperation<string, string> op = new();
 
         AsyncMapStatus<string, string> status =
-            source.MapAsync(
-                results: results,
-                errors: errors,
+            sourceStreamSink.MapAsync(
+                results: resultsStreamSink,
+                errors: errorsStreamSink,
                 handleException: TestUtil.Unexpected,
                 operation: op.Operation,
                 strategy: AsyncConcurrencyStrategy.Parallel());
 
-        Cell<AsyncItemsSnapshot<string>> tracked = status.Items;
+        Cell<AsyncItemsSnapshot<string>> trackedCell = status.Items;
         List<Task<string>> tasks = [];
 
         await Assert.That(() =>
@@ -3170,7 +3205,7 @@ public sealed class MapAsyncExtensionsTests
             .ThrowsExactly<InvalidOperationException>();
 
         await Assert.That(tasks.Single().IsCanceled).IsTrue();
-        await Assert.That(Transaction.Run(tracked.Sample)).IsEmpty();
+        await Assert.That(Transaction.Run(trackedCell.Sample)).IsEmpty();
         await Assert.That(op.HasStarted("a")).IsFalse();
 
         status.Dispose();
@@ -3179,15 +3214,15 @@ public sealed class MapAsyncExtensionsTests
     [Test]
     public async Task Execute_InsideATransaction_DefersTheAdmission()
     {
-        StreamSink<string> source = Stream.CreateSink<string>();
-        StreamSink<string> results = Stream.CreateSink<string>();
-        StreamSink<Exception> errors = Stream.CreateSink<Exception>();
+        StreamSink<string> sourceStreamSink = Stream.CreateSink<string>();
+        StreamSink<string> resultsStreamSink = Stream.CreateSink<string>();
+        StreamSink<Exception> errorsStreamSink = Stream.CreateSink<Exception>();
         ControlledOperation<string, string> op = new();
 
         AsyncMapStatus<string, string> status =
-            source.MapAsync(
-                results: results,
-                errors: errors,
+            sourceStreamSink.MapAsync(
+                results: resultsStreamSink,
+                errors: errorsStreamSink,
                 handleException: TestUtil.Unexpected,
                 operation: op.Operation,
                 strategy: AsyncConcurrencyStrategy.Parallel());
@@ -3227,15 +3262,15 @@ public sealed class MapAsyncExtensionsTests
     [Test]
     public async Task Execute_TheContinuationDoesNotRunInATransaction()
     {
-        StreamSink<string> source = Stream.CreateSink<string>();
-        StreamSink<string> results = Stream.CreateSink<string>();
-        StreamSink<Exception> errors = Stream.CreateSink<Exception>();
+        StreamSink<string> sourceStreamSink = Stream.CreateSink<string>();
+        StreamSink<string> resultsStreamSink = Stream.CreateSink<string>();
+        StreamSink<Exception> errorsStreamSink = Stream.CreateSink<Exception>();
         ControlledOperation<string, string> op = new();
 
         AsyncMapStatus<string, string> status =
-            source.MapAsync(
-                results: results,
-                errors: errors,
+            sourceStreamSink.MapAsync(
+                results: resultsStreamSink,
+                errors: errorsStreamSink,
                 handleException: TestUtil.Unexpected,
                 operation: op.Operation,
                 strategy: AsyncConcurrencyStrategy.Parallel());
@@ -3278,29 +3313,30 @@ public sealed class MapAsyncExtensionsTests
     [Test]
     public async Task ResultThatFeedsTheInputStartsTheNextItemInTheSameTransaction()
     {
-        StreamSink<string> trigger = Stream.CreateSink<string>();
-        StreamSink<string> results = Stream.CreateSink<string>();
-        StreamSink<Exception> errors = Stream.CreateSink<Exception>();
+        StreamSink<string> triggerStreamSink = Stream.CreateSink<string>();
+        StreamSink<string> resultsStreamSink = Stream.CreateSink<string>();
+        StreamSink<Exception> errorsStreamSink = Stream.CreateSink<Exception>();
         ControlledOperation<string, string> op = new();
         List<string> received = [];
-        IListener l = results.Listen(received.Add);
+        IListener listener = resultsStreamSink.Listen(received.Add);
 
         // The input depends on the result. Thus Flush publishes, the input fires, and Admit
         // runs in the transaction that Flush opened. The two read the queue, and the two must
         // see that the item which ends here does not count as an item that runs.
-        Stream<string> input = trigger.OrElse(results.Filter(static r => r.Length < 2).Map(static r => r + "x"));
+        Stream<string> inputStream =
+            triggerStreamSink.OrElse(resultsStreamSink.Filter(static r => r.Length < 2).Map(static r => r + "x"));
 
         AsyncMapStatus<string> status =
-            input.MapAsync(
-                results: results,
-                errors: errors,
+            inputStream.MapAsync(
+                results: resultsStreamSink,
+                errors: errorsStreamSink,
                 handleException: TestUtil.Unexpected,
                 operation: op.Operation,
                 strategy: AsyncConcurrencyStrategy.Queue());
 
-        Cell<AsyncItemsSnapshot<string>> tracked = status.Items;
+        Cell<AsyncItemsSnapshot<string>> trackedCell = status.Items;
 
-        trigger.Send("a");
+        triggerStreamSink.Send("a");
         TestUtil.WaitUntil(() => op.HasStarted("a"));
 
         // This is the assertion of the test. The result admits "ax" in the transaction that ends
@@ -3314,7 +3350,7 @@ public sealed class MapAsyncExtensionsTests
         // sent one, and the transform that admitted "ax" returned one. The cell must keep the edit
         // that this pipeline made last, which is the admission. A cell that keeps the other one
         // holds an empty queue, and this assertion fails.
-        await Assert.That(Transaction.Run(tracked.Sample).Select(static item => item.Value + ":" + item.Status))
+        await Assert.That(Transaction.Run(trackedCell.Sample).Select(static item => item.Value + ":" + item.Status))
             .IsEquivalentTo(expected: ["ax:Running"], ordering: CollectionOrdering.Matching)
             .Because("the queue should hold the item that the result admitted");
 
@@ -3324,35 +3360,35 @@ public sealed class MapAsyncExtensionsTests
         await Assert.That(received)
             .IsEquivalentTo(expected: ["a", "ax"], ordering: CollectionOrdering.Matching);
 
-        await Assert.That(Transaction.Run(tracked.Sample))
+        await Assert.That(Transaction.Run(trackedCell.Sample))
             .IsEmpty()
             .Because("the pipeline should hold nothing once the chain ends");
 
         status.Dispose();
-        l.Dispose();
+        listener.Dispose();
     }
 
     [Test]
     public async Task TheQueueAfterACompletionHoldsOnlyTheItemThatStarts()
     {
-        StreamSink<string> source = Stream.CreateSink<string>();
-        StreamSink<string> results = Stream.CreateSink<string>();
-        StreamSink<Exception> errors = Stream.CreateSink<Exception>();
+        StreamSink<string> sourceStreamSink = Stream.CreateSink<string>();
+        StreamSink<string> resultsStreamSink = Stream.CreateSink<string>();
+        StreamSink<Exception> errorsStreamSink = Stream.CreateSink<Exception>();
         ControlledOperation<string, string> op = new();
 
         AsyncMapStatus<string> status =
-            source.MapAsync(
-                results: results,
-                errors: errors,
+            sourceStreamSink.MapAsync(
+                results: resultsStreamSink,
+                errors: errorsStreamSink,
                 handleException: TestUtil.Unexpected,
                 operation: op.Operation,
                 strategy: AsyncConcurrencyStrategy.Queue());
 
-        Cell<AsyncItemsSnapshot<string>> tracked = status.Items;
+        Cell<AsyncItemsSnapshot<string>> trackedCell = status.Items;
 
-        source.Send("a");
+        sourceStreamSink.Send("a");
         TestUtil.WaitUntil(() => op.HasStarted("a"));
-        source.Send("b");
+        sourceStreamSink.Send("b");
 
         // One transaction removes "a" and promotes "b". The cell takes the value that this
         // pipeline made, thus the two edits get to it in the sequence that made them. A cell that
@@ -3360,14 +3396,14 @@ public sealed class MapAsyncExtensionsTests
         op.Release(input: "a", result: "A");
         TestUtil.WaitUntil(() => op.HasStarted("b"));
 
-        IReadOnlyList<AsyncItem<string>> items = Transaction.Run(tracked.Sample);
+        IReadOnlyList<AsyncItem<string>> items = Transaction.Run(trackedCell.Sample);
 
         await Assert.That(items.Select(static item => item.Value + ":" + item.Status))
             .IsEquivalentTo(expected: ["b:Running"], ordering: CollectionOrdering.Matching)
             .Because("the item that ended should be gone and the item that started should run");
 
         op.Release(input: "b", result: "B");
-        TestUtil.WaitUntil(() => Transaction.Run(tracked.Sample).Count == 0);
+        TestUtil.WaitUntil(() => Transaction.Run(trackedCell.Sample).Count == 0);
 
         status.Dispose();
     }

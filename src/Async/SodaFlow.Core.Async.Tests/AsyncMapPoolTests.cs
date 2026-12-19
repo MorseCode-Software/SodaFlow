@@ -131,12 +131,12 @@ public sealed class AsyncMapPoolTests
         List<Exception> failures = [];
         bool noTransactionOpen = false;
         AsyncMapPool pool = new(post: posted.Add);
-        StreamSink<int> sink = Stream.CreateSink<int>();
+        StreamSink<int> streamSink = Stream.CreateSink<int>();
         InvalidOperationException failure = new("The test fails this transaction.");
-        IListener thrower = sink.Listen(_ => throw failure);
+        IListener throwerListener = streamSink.Listen(_ => throw failure);
 
         pool.Run(
-            work: () => sink.Send(1),
+            work: () => streamSink.Send(1),
             onFailure: e =>
             {
                 noTransactionOpen = !Transaction.IsActive();
@@ -148,7 +148,7 @@ public sealed class AsyncMapPoolTests
         await Assert.That(failures).IsEquivalentTo(expected: new Exception[] { failure });
         await Assert.That(noTransactionOpen).IsTrue();
 
-        thrower.Dispose();
+        throwerListener.Dispose();
     }
 
     // A start hook that throws fails the transaction of the work item before it takes a unit. That

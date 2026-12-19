@@ -32,19 +32,19 @@ type private RecordingScheduler() =
 
 /// Calls the command and makes the cell false in one transaction. The send runs after that
 /// transaction closes, thus it finds the cell false.
-let private executeThenDisable (command: ICommand) (parameter: obj) (enabled: CellSink<bool>) =
+let private executeThenDisable (command: ICommand) (parameter: obj) (enabledCellSink: CellSink<bool>) =
     Transaction.run (fun () ->
         command.Execute parameter
-        enabled |> sendC false)
+        enabledCellSink |> sendC false)
 
 /// Calls CreateBindableAction from a function that is generic in 'T, as a helper of an application
 /// does. The compiler selects the general overload here for each 'T.
-let private fromAGenericFunction<'T> (sink: StreamSink<'T>) : IBindableAction<'T> =
-    immediate.CreateBindableAction sink
+let private fromAGenericFunction<'T> (streamSink: StreamSink<'T>) : IBindableAction<'T> =
+    immediate.CreateBindableAction streamSink
 
 /// Makes the cell true, and then calls the command.
-let private enableThenExecute (command: ICommand) (parameter: obj) (enabled: CellSink<bool>) =
-    enabled |> sendC true
+let private enableThenExecute (command: ICommand) (parameter: obj) (enabledCellSink: CellSink<bool>) =
+    enabledCellSink |> sendC true
     command.Execute parameter
 
 type ``Object Model Tests``() =
@@ -52,28 +52,28 @@ type ``Object Model Tests``() =
     [<Test>]
     member _.``one way follows its cell``() =
         task {
-            let c = sinkC 0
-            use b = immediate.CreateOneWay c
-            c |> sendC 7
+            let cellSink = sinkC 0
+            use b = immediate.CreateOneWay cellSink
+            cellSink |> sendC 7
             do! Expect.Equal(7, b.Value)
         }
 
     [<Test>]
     member _.``two way pushes writes into the graph``() =
         task {
-            let c = sinkC 0
-            use b = immediate.CreateTwoWay c
+            let cellSink = sinkC 0
+            use b = immediate.CreateTwoWay cellSink
             b.Value <- 5
-            do! Expect.Equal(5, c |> sampleC)
+            do! Expect.Equal(5, cellSink |> sampleC)
             do! Expect.Equal(5, b.Value)
         }
 
     [<Test>]
     member _.``a parameterless action fires unit and ignores its parameter``() =
         task {
-            let sink = sinkS<unit> ()
+            let streamSink = sinkS<unit> ()
             let fired = List<unit>()
-            use a = immediate.CreateBindableAction sink
+            use a = immediate.CreateBindableAction streamSink
             use _ = a.FiringsStream |> listenS fired.Add
             a.Execute "whatever the XAML author bound"
             do! Expect.Equal(1, fired.Count)
@@ -82,10 +82,10 @@ type ``Object Model Tests``() =
     [<Test>]
     member _.``an action with a value carries its parameter``() =
         task {
-            let sink = sinkS<int> ()
+            let streamSink = sinkS<int> ()
             let fired = List<int>()
 
-            use a = immediate.CreateBindableAction sink
+            use a = immediate.CreateBindableAction streamSink
 
             use _ = a.FiringsStream |> listenS fired.Add
             a.Execute 42
@@ -96,10 +96,10 @@ type ``Object Model Tests``() =
     member _.``the factory carries its scheduler into a command``() =
         task {
             let scheduler = RecordingScheduler()
-            let enabled = sinkC false
+            let enabledCellSink = sinkC false
             let factory = BindableFactory(scheduler) :> IBindableFactory
-            use a = factory.CreateBindableAction(sinkS<int> (), enabled)
-            enabled |> sendC true
+            use a = factory.CreateBindableAction(sinkS<int> (), enabledCellSink)
+            enabledCellSink |> sendC true
             do! Expect.True(a.CanExecute null)
             do! Expect.Equal(1, scheduler.Posts)
         }
@@ -108,10 +108,10 @@ type ``Object Model Tests``() =
     member _.``the factory carries its scheduler into a value``() =
         task {
             let scheduler = RecordingScheduler()
-            let c = sinkC 0
+            let cellSink = sinkC 0
             let factory = BindableFactory(scheduler) :> IBindableFactory
-            use b = factory.CreateOneWay c
-            c |> sendC 1
+            use b = factory.CreateOneWay cellSink
+            cellSink |> sendC 1
             do! Expect.Equal(1, b.Value)
             do! Expect.Equal(1, scheduler.Posts)
         }
@@ -119,9 +119,9 @@ type ``Object Model Tests``() =
     [<Test>]
     member _.``an option action takes a value, an option, or null``() =
         task {
-            let sink = sinkS<int option> ()
+            let streamSink = sinkS<int option> ()
             let fired = List<int option>()
-            use a = immediate.CreateBindableOptionAction sink
+            use a = immediate.CreateBindableOptionAction streamSink
             use _ = a.FiringsStream |> listenS fired.Add
             a.Execute 1
             a.Execute(Some 2)
@@ -159,36 +159,36 @@ type ``Object Model Tests``() =
     [<Test>]
     member _.``a parameterless action sends nothing when its cell is false at the send``() =
         task {
-            let enabled = sinkC true
+            let enabledCellSink = sinkC true
             let fired = List<unit>()
-            use a = immediate.CreateBindableAction(sinkS<unit> (), enabled)
+            use a = immediate.CreateBindableAction(sinkS<unit> (), enabledCellSink)
             use _ = a.FiringsStream |> listenS fired.Add
-            executeThenDisable a null enabled
-            enableThenExecute a null enabled
+            executeThenDisable a null enabledCellSink
+            enableThenExecute a null enabledCellSink
             do! Expect.Equal(1, fired.Count)
         }
 
     [<Test>]
     member _.``an action with a value sends nothing when its cell is false at the send``() =
         task {
-            let enabled = sinkC true
+            let enabledCellSink = sinkC true
             let fired = List<int>()
-            use a = immediate.CreateBindableAction(sinkS<int> (), enabled)
+            use a = immediate.CreateBindableAction(sinkS<int> (), enabledCellSink)
             use _ = a.FiringsStream |> listenS fired.Add
-            executeThenDisable a 1 enabled
-            enableThenExecute a 2 enabled
+            executeThenDisable a 1 enabledCellSink
+            enableThenExecute a 2 enabledCellSink
             do! Expect.Sequence([ 2 ], fired)
         }
 
     [<Test>]
     member _.``an option action sends nothing when its cell is false at the send``() =
         task {
-            let enabled = sinkC true
+            let enabledCellSink = sinkC true
             let fired = List<int option>()
-            use a = immediate.CreateBindableOptionAction(sinkS<int option> (), enabled)
+            use a = immediate.CreateBindableOptionAction(sinkS<int option> (), enabledCellSink)
             use _ = a.FiringsStream |> listenS fired.Add
-            executeThenDisable a null enabled
-            enableThenExecute a 2 enabled
+            executeThenDisable a null enabledCellSink
+            enableThenExecute a 2 enabledCellSink
             do! Expect.Sequence([ Some 2 ], fired)
         }
 
@@ -198,9 +198,9 @@ type ``Object Model Tests``() =
     [<Test>]
     member _.``the general action on an option sink is the option command``() =
         task {
-            let sink = sinkS<int option> ()
+            let streamSink = sinkS<int option> ()
             let fired = List<int option>()
-            use a = immediate.CreateBindableAction sink
+            use a = immediate.CreateBindableAction streamSink
             use _ = a.FiringsStream |> listenS fired.Add
             a.Execute 1
             a.Execute(Some 2)
@@ -214,9 +214,9 @@ type ``Object Model Tests``() =
     [<Test>]
     member _.``a generic function gets the option command for an option sink``() =
         task {
-            let sink = sinkS<int option> ()
+            let streamSink = sinkS<int option> ()
             let fired = List<int option>()
-            use a = fromAGenericFunction sink
+            use a = fromAGenericFunction streamSink
             use _ = a.FiringsStream |> listenS fired.Add
             a.Execute 1
             a.Execute(Some 2)
@@ -227,9 +227,9 @@ type ``Object Model Tests``() =
     [<Test>]
     member _.``a generic function gets a command that ignores its parameter for a unit sink``() =
         task {
-            let sink = sinkS<unit> ()
+            let streamSink = sinkS<unit> ()
             let fired = List<unit>()
-            use a = fromAGenericFunction sink
+            use a = fromAGenericFunction streamSink
             use _ = a.FiringsStream |> listenS fired.Add
             a.Execute null
             a.Execute 5
@@ -239,9 +239,9 @@ type ``Object Model Tests``() =
     [<Test>]
     member _.``a generic function gets a command that carries its parameter for each other sink``() =
         task {
-            let sink = sinkS<int> ()
+            let streamSink = sinkS<int> ()
             let fired = List<int>()
-            use a = fromAGenericFunction sink
+            use a = fromAGenericFunction streamSink
             use _ = a.FiringsStream |> listenS fired.Add
             a.Execute 1
             do! Expect.Sequence([ 1 ], fired)
@@ -256,17 +256,17 @@ type ``Object Model Tests``() =
             let factory =
                 BindableFactory(BindingScheduler.Immediate, failures.Add) :> IBindableFactory
 
-            let edits = sinkS<int> ()
+            let editsStreamSink = sinkS<int> ()
 
-            let accepted =
-                edits |> mapS (fun v -> if v < 0 then raise defect else v) |> holdS 0
+            let acceptedCell =
+                editsStreamSink |> mapS (fun v -> if v < 0 then raise defect else v) |> holdS 0
 
-            use fromEdits = factory.CreateTwoWay(accepted, edits)
-            let sink = sinkC 0
+            use fromEdits = factory.CreateTwoWay(acceptedCell, editsStreamSink)
+            let cellSink = sinkC 0
 
             // The listener keeps the map linked, thus a send into the sink runs it.
-            use _ = sink |> mapC (fun v -> if v < 0 then raise defect else v) |> listenC ignore
-            use fromSink = factory.CreateTwoWay sink
+            use _ = cellSink |> mapC (fun v -> if v < 0 then raise defect else v) |> listenC ignore
+            use fromSink = factory.CreateTwoWay cellSink
             fromEdits.Value <- -1
             fromSink.Value <- -2
             do! Expect.Sequence([ box -1; box -2 ], failures |> Seq.map (fun failure -> failure.Value))
@@ -298,9 +298,9 @@ type ``Object Model Tests``() =
         task {
             let scheduler = RecordingScheduler()
             let factory = BindableFactory.create scheduler
-            let c = sinkC 0
-            use b = factory.CreateOneWay c
-            c |> sendC 3
+            let cellSink = sinkC 0
+            use b = factory.CreateOneWay cellSink
+            cellSink |> sendC 3
             do! Expect.Equal(3, b.Value)
             do! Expect.Equal(1, scheduler.Posts)
         }
@@ -322,9 +322,9 @@ type ``Object Model Tests``() =
             let failures = List<BindableWriteFailure>()
             let factory =
                 BindableFactory.createWithWriteFailureHandler BindingScheduler.Immediate failures.Add
-            let sink = sinkC 0
-            use _ = sink |> mapC (fun v -> if v < 0 then raise defect else v) |> listenC ignore
-            use b = factory.CreateTwoWay sink
+            let cellSink = sinkC 0
+            use _ = cellSink |> mapC (fun v -> if v < 0 then raise defect else v) |> listenC ignore
+            use b = factory.CreateTwoWay cellSink
             b.Value <- -1
             do! Expect.Sequence([ box -1 ], failures |> Seq.map (fun failure -> failure.Value))
             do! Expect.Same(defect, failures[0].Exception)

@@ -36,14 +36,14 @@ public sealed class PerKeyCellLockOrderTests
     {
         for (int round = 0; round < Rounds; round++)
         {
-            StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+            StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
                 Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
             ReactiveCollection<int, ItemIdentity, ItemState> collection =
                 ReactiveCollection<int, ItemIdentity, ItemState>.Create(
                     keySelector: TestUtil.KeyOf,
                     initialItems: [TestUtil.Item(number: 1, name: "one", score: 0)],
-                    edits);
+                    editsStreamSink);
 
             List<Cell<int>> madeOutside = [];
             List<Cell<int>> madeInside = [];
@@ -71,7 +71,7 @@ public sealed class PerKeyCellLockOrderTests
                 for (int i = 0; i < RequestsPerRound; i++)
                 {
                     sent = i;
-                    edits.Send(TestUtil.Score(key: 1, score: i));
+                    editsStreamSink.Send(TestUtil.Score(key: 1, score: i));
                 }
             }) { IsBackground = true };
 

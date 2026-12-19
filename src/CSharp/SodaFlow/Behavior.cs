@@ -110,7 +110,7 @@ public readonly struct BehaviorLooper<T>
     {
         LoopedBehavior<T> loop = new();
         (Behavior<T> Behavior, TCaptures Captures) result = f(loop);
-        loop.Loop(transaction: transaction, b: result.Behavior);
+        loop.Loop(transaction: transaction, behavior: result.Behavior);
         return result;
     }
 

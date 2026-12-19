@@ -17,7 +17,7 @@ namespace SodaFlow.Collections.Tests;
 public sealed class MapEvictionTests
 {
     private static ReactiveCollection<int, ItemIdentity, ItemState> Create(
-        Stream<CollectionEdit<int, ItemIdentity, ItemState>> edits,
+        Stream<CollectionEdit<int, ItemIdentity, ItemState>> editsStream,
         int count) =>
         ReactiveCollection<int, ItemIdentity, ItemState>.Create(
             keySelector: TestUtil.KeyOf,
@@ -26,7 +26,7 @@ public sealed class MapEvictionTests
                 .. Enumerable.Range(start: 1, count: count)
                     .Select(static number => TestUtil.Item(number: number, name: "item " + number, score: 10 * number))
             ],
-            edits);
+            editsStream);
 
     // A listener of the items throws while it is on. It runs after the projection, in the drain, thus
     // it fails a transaction after its projection ran.
@@ -46,25 +46,25 @@ public sealed class MapEvictionTests
     [Test]
     public async Task ATransactionThatFailsEvictsNoRowThatTheItemsHold()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
-        ReactiveCollection<int, ItemIdentity, ItemState> collection = Create(edits: edits, count: 3);
+        ReactiveCollection<int, ItemIdentity, ItemState> collection = Create(editsStream: editsStreamSink, count: 3);
         List<string> evicted = [];
         StrongBox<bool> fail = new(true);
 
         using MappedItems<string> mapped =
             collection.Map(project: static key => "row " + key, retainedBeyondTheView: 0, onEvicted: evicted.Add);
 
-        using IListener failure = FailWhile(mapped: mapped, on: () => fail.Value);
+        using IListener failureListener = FailWhile(mapped: mapped, on: () => fail.Value);
         IReadOnlyList<string> before = mapped.Items.Sample();
 
-        await Assert.That(() => edits.Send(TestUtil.Remove(2))).ThrowsExactly<InvalidOperationException>();
+        await Assert.That(() => editsStreamSink.Send(TestUtil.Remove(2))).ThrowsExactly<InvalidOperationException>();
 
         List<string> evictedByTheFailure = [.. evicted];
         IReadOnlyList<string> afterTheFailure = mapped.Items.Sample();
         fail.Value = false;
-        edits.Send(TestUtil.Remove(2));
+        editsStreamSink.Send(TestUtil.Remove(2));
 
         await Assert.That(evictedByTheFailure).IsEmpty();
         await Assert.That(ReferenceEquals(objA: afterTheFailure, objB: before)).IsTrue();
@@ -79,25 +79,25 @@ public sealed class MapEvictionTests
     [Test]
     public async Task APageTurnThatFailsEvictsNoRowOfThePageThatStays()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
-        CellSink<int> offset = Cell.CreateSink(0);
+        CellSink<int> offsetCellSink = Cell.CreateSink(0);
         List<string> evicted = [];
         StrongBox<bool> fail = new(false);
 
         using MappedItems<string> mapped =
-            Create(edits: edits, count: 8)
-                .Slice(offsetCell: offset, limitCell: Cell.Constant(3))
+            Create(editsStream: editsStreamSink, count: 8)
+                .Slice(offsetCell: offsetCellSink, limitCell: Cell.Constant(3))
                 .Map(project: static key => "row " + key, retainedBeyondTheView: 2, onEvicted: evicted.Add);
 
-        using IListener failure = FailWhile(mapped: mapped, on: () => fail.Value);
+        using IListener failureListener = FailWhile(mapped: mapped, on: () => fail.Value);
 
-        offset.Send(3);
+        offsetCellSink.Send(3);
         List<string> evictedByTheSecondPage = [.. evicted];
         fail.Value = true;
 
-        await Assert.That(() => offset.Send(6)).ThrowsExactly<InvalidOperationException>();
+        await Assert.That(() => offsetCellSink.Send(6)).ThrowsExactly<InvalidOperationException>();
 
         await Assert.That(evictedByTheSecondPage)
             .IsEquivalentTo(expected: ["row 1"], ordering: CollectionOrdering.Matching);
@@ -119,7 +119,7 @@ public sealed class MapEvictionTests
     [Arguments(4)]
     public async Task ARowThatAFailedTransactionBuiltIsUsedAgainOrReleased(int retainedBeyondTheView)
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
         List<object> built = [];
@@ -127,7 +127,7 @@ public sealed class MapEvictionTests
         StrongBox<bool> fail = new(true);
 
         using MappedItems<object> mapped =
-            Create(edits: edits, count: 2)
+            Create(editsStream: editsStreamSink, count: 2)
                 .Map(
                     project: _ =>
                     {
@@ -139,7 +139,7 @@ public sealed class MapEvictionTests
                     retainedBeyondTheView: retainedBeyondTheView,
                     onEvicted: evicted.Add);
 
-        using IListener failure =
+        using IListener failureListener =
             mapped.Items.Updates()
                 .Listen(_ =>
                 {
@@ -153,12 +153,12 @@ public sealed class MapEvictionTests
 
         Item<ItemIdentity, ItemState> third = TestUtil.Item(number: 3, name: "three", score: 30);
 
-        await Assert.That(() => edits.Send(TestUtil.Add(third))).ThrowsExactly<InvalidOperationException>();
+        await Assert.That(() => editsStreamSink.Send(TestUtil.Add(third))).ThrowsExactly<InvalidOperationException>();
 
         object builtByTheFailure = built.Last();
         int evictedByTheFailure = evicted.Count;
         fail.Value = false;
-        edits.Send(TestUtil.Add(third));
+        editsStreamSink.Send(TestUtil.Add(third));
 
         bool keeps = retainedBeyondTheView > 0;
 
@@ -174,19 +174,22 @@ public sealed class MapEvictionTests
     [Test]
     public async Task AnEvictionCallbackCanSend()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
-        StreamSink<string> released = Stream.CreateSink<string>();
+        StreamSink<string> releasedStreamSink = Stream.CreateSink<string>();
         List<string> received = [];
-        using IListener listener = released.Listen(received.Add);
-        ReactiveCollection<int, ItemIdentity, ItemState> collection = Create(edits: edits, count: 3);
+        using IListener listener = releasedStreamSink.Listen(received.Add);
+        ReactiveCollection<int, ItemIdentity, ItemState> collection = Create(editsStream: editsStreamSink, count: 3);
 
         using MappedItems<string> mapped =
-            collection.Map(project: static key => "row " + key, retainedBeyondTheView: 0, onEvicted: released.Send);
+            collection.Map(
+                project: static key => "row " + key,
+                retainedBeyondTheView: 0,
+                onEvicted: releasedStreamSink.Send);
 
         _ = mapped.Items.Sample();
-        edits.Send(TestUtil.Remove(2, 3));
+        editsStreamSink.Send(TestUtil.Remove(2, 3));
 
         await Assert.That(received.OrderBy(static row => row))
             .IsEquivalentTo(expected: ["row 2", "row 3"], ordering: CollectionOrdering.Matching);
@@ -199,11 +202,11 @@ public sealed class MapEvictionTests
     [Test]
     public async Task AnEvictionCallbackThatThrowsDoesNotFailTheEdit()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
         List<string> released = [];
-        ReactiveCollection<int, ItemIdentity, ItemState> collection = Create(edits: edits, count: 3);
+        ReactiveCollection<int, ItemIdentity, ItemState> collection = Create(editsStream: editsStreamSink, count: 3);
 
         using MappedItems<string> mapped =
             collection.Map(
@@ -221,7 +224,7 @@ public sealed class MapEvictionTests
 
         _ = mapped.Items.Sample();
 
-        await Assert.That(() => edits.Send(TestUtil.Remove(2, 3))).ThrowsExactly<InvalidOperationException>();
+        await Assert.That(() => editsStreamSink.Send(TestUtil.Remove(2, 3))).ThrowsExactly<InvalidOperationException>();
 
         await Assert.That(TestUtil.Keys(collection.KeysCell.Sample()))
             .IsEquivalentTo(expected: [1], ordering: CollectionOrdering.Matching);
@@ -239,14 +242,14 @@ public sealed class MapEvictionTests
     [Test]
     public async Task ADisposalReleasesEachRowOneTimeWhenACallbackThrows()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
         List<string> released = [];
         int projections = 0;
 
         MappedItems<string> mapped =
-            Create(edits: edits, count: 4)
+            Create(editsStream: editsStreamSink, count: 4)
                 .Map(
                     project: key =>
                     {
@@ -270,7 +273,7 @@ public sealed class MapEvictionTests
 
         List<string> releasedByTheFirst = [.. released];
         IReadOnlyList<string> itemsAfterTheFirst = mapped.Items.Sample();
-        edits.Send(TestUtil.Add(TestUtil.Item(number: 9, name: "nine", score: 90)));
+        editsStreamSink.Send(TestUtil.Add(TestUtil.Item(number: 9, name: "nine", score: 90)));
         mapped.Dispose();
 
         await Assert.That(releasedByTheFirst.OrderBy(static row => row))
@@ -288,20 +291,21 @@ public sealed class MapEvictionTests
     [Test]
     public async Task ADisposalInAListenerRunsCallbacksThatCanSend()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
-        StreamSink<int> trigger = Stream.CreateSink<int>();
-        StreamSink<string> released = Stream.CreateSink<string>();
+        StreamSink<int> triggerStreamSink = Stream.CreateSink<int>();
+        StreamSink<string> releasedStreamSink = Stream.CreateSink<string>();
         List<string> received = [];
-        using IListener listener = released.Listen(received.Add);
+        using IListener listener = releasedStreamSink.Listen(received.Add);
 
         MappedItems<string> mapped =
-            Create(edits: edits, count: 2).Map(project: static key => "row " + key, onEvicted: released.Send);
+            Create(editsStream: editsStreamSink, count: 2)
+                .Map(project: static key => "row " + key, onEvicted: releasedStreamSink.Send);
 
         _ = mapped.Items.Sample();
-        using IListener disposer = trigger.Listen(_ => mapped.Dispose());
-        trigger.Send(1);
+        using IListener disposerListener = triggerStreamSink.Listen(_ => mapped.Dispose());
+        triggerStreamSink.Send(1);
 
         await Assert.That(received.OrderBy(static row => row))
             .IsEquivalentTo(expected: ["row 1", "row 2"], ordering: CollectionOrdering.Matching);

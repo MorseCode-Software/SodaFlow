@@ -14,13 +14,13 @@ type ``Sink Coalesce Tests``() =
     [<Test>]
     member _.``StreamSink.createWithCoalesce takes an F# function``() =
         task {
-            let sink = StreamSink.createWithCoalesce (fun a b -> a + b)
+            let streamSink = StreamSink.createWithCoalesce (fun a b -> a + b)
             let out = List<int>()
-            use _ = sink |> Stream.listen out.Add
+            use _ = streamSink |> Stream.listen out.Add
 
             Transaction.run (fun () ->
-                sink |> StreamSink.send 1
-                sink |> StreamSink.send 2)
+                streamSink |> StreamSink.send 1
+                streamSink |> StreamSink.send 2)
 
             do! Expect.Sequence([ 3 ], out)
         }
@@ -28,13 +28,13 @@ type ``Sink Coalesce Tests``() =
     [<Test>]
     member _.``sinkWithCoalesceS takes an F# function``() =
         task {
-            let sink = sinkWithCoalesceS (fun a b -> a + b)
+            let streamSink = sinkWithCoalesceS (fun a b -> a + b)
             let out = List<int>()
-            use _ = sink |> listenS out.Add
+            use _ = streamSink |> listenS out.Add
 
             runT (fun () ->
-                sink |> sendS 1
-                sink |> sendS 2)
+                streamSink |> sendS 1
+                streamSink |> sendS 2)
 
             do! Expect.Sequence([ 3 ], out)
         }
@@ -42,12 +42,12 @@ type ``Sink Coalesce Tests``() =
     [<Test>]
     member _.``CellStreamSink.createWithCoalesce takes an F# function``() =
         task {
-            let sink = CellStreamSink.createWithCoalesce (fun a b -> a + b)
-            let cell = sink |> Stream.hold 0
+            let cellStreamSink = CellStreamSink.createWithCoalesce (fun a b -> a + b)
+            let cell = cellStreamSink |> Stream.hold 0
 
             Transaction.run (fun () ->
-                sink |> StreamSink.send 1
-                sink |> StreamSink.send 2)
+                cellStreamSink |> StreamSink.send 1
+                cellStreamSink |> StreamSink.send 2)
 
             do! Expect.Equal(3, cell |> Cell.sample)
         }
@@ -55,12 +55,12 @@ type ``Sink Coalesce Tests``() =
     [<Test>]
     member _.``sinkWithCoalesceCS takes an F# function``() =
         task {
-            let sink = sinkWithCoalesceCS (fun a b -> a + b)
-            let cell = sink |> holdS 0
+            let cellStreamSink = sinkWithCoalesceCS (fun a b -> a + b)
+            let cell = cellStreamSink |> holdS 0
 
             runT (fun () ->
-                sink |> sendS 1
-                sink |> sendS 2)
+                cellStreamSink |> sendS 1
+                cellStreamSink |> sendS 2)
 
             do! Expect.Equal(3, cell |> sampleC)
         }
@@ -68,47 +68,47 @@ type ``Sink Coalesce Tests``() =
     [<Test>]
     member _.``CellSink.createWithCoalesce takes an F# function``() =
         task {
-            let sink = CellSink.createWithCoalesce 0 (fun a b -> a + b)
+            let cellSink = CellSink.createWithCoalesce 0 (fun a b -> a + b)
 
             Transaction.run (fun () ->
-                sink |> CellSink.send 1
-                sink |> CellSink.send 2)
+                cellSink |> CellSink.send 1
+                cellSink |> CellSink.send 2)
 
-            do! Expect.Equal(3, sink |> Cell.sample)
+            do! Expect.Equal(3, cellSink |> Cell.sample)
         }
 
     [<Test>]
     member _.``sinkWithCoalesceC takes an F# function``() =
         task {
-            let sink = sinkWithCoalesceC 0 (fun a b -> a + b)
+            let cellSink = sinkWithCoalesceC 0 (fun a b -> a + b)
 
             runT (fun () ->
-                sink |> sendC 1
-                sink |> sendC 2)
+                cellSink |> sendC 1
+                cellSink |> sendC 2)
 
-            do! Expect.Equal(3, sink |> sampleC)
+            do! Expect.Equal(3, cellSink |> sampleC)
         }
 
     [<Test>]
     member _.``BehaviorSink.createWithCoalesce takes an F# function``() =
         task {
-            let sink = BehaviorSink.createWithCoalesce 0 (fun a b -> a + b)
+            let behaviorSink = BehaviorSink.createWithCoalesce 0 (fun a b -> a + b)
 
             Transaction.run (fun () ->
-                sink |> BehaviorSink.send 1
-                sink |> BehaviorSink.send 2)
+                behaviorSink |> BehaviorSink.send 1
+                behaviorSink |> BehaviorSink.send 2)
 
-            do! Expect.Equal(3, sink |> Behavior.sample)
+            do! Expect.Equal(3, behaviorSink |> Behavior.sample)
         }
 
     [<Test>]
     member _.``sinkWithCoalesceB takes an F# function``() =
         task {
-            let sink = sinkWithCoalesceB 0 (fun a b -> a + b)
+            let behaviorSink = sinkWithCoalesceB 0 (fun a b -> a + b)
 
             runT (fun () ->
-                sink |> sendB 1
-                sink |> sendB 2)
+                behaviorSink |> sendB 1
+                behaviorSink |> sendB 2)
 
-            do! Expect.Equal(3, sink |> sampleB)
+            do! Expect.Equal(3, behaviorSink |> sampleB)
         }

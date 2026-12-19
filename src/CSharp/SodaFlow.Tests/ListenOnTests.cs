@@ -18,12 +18,12 @@ public sealed class ListenOnTests
     public async Task AStreamValueGoesToThePostFunctionAndNotToTheHandler()
     {
         Queue<Action> queue = new();
-        StreamSink<int> sink = Stream.CreateSink<int>();
+        StreamSink<int> streamSink = Stream.CreateSink<int>();
         List<int> seen = [];
-        using IListener l = sink.ListenOn(post: queue.Enqueue, handler: seen.Add);
+        using IListener listener = streamSink.ListenOn(post: queue.Enqueue, handler: seen.Add);
 
-        sink.Send(1);
-        sink.Send(2);
+        streamSink.Send(1);
+        streamSink.Send(2);
 
         await Assert.That(seen).IsEmpty();
         await Assert.That(queue.Count).IsEqualTo(2);
@@ -37,11 +37,11 @@ public sealed class ListenOnTests
     public async Task ACellGivesItsCurrentValueAndThenEachUpdate()
     {
         Queue<Action> queue = new();
-        CellSink<int> sink = Cell.CreateSink(5);
+        CellSink<int> cellSink = Cell.CreateSink(5);
         List<int> seen = [];
-        using IListener l = sink.ListenOn(post: queue.Enqueue, handler: seen.Add);
+        using IListener listener = cellSink.ListenOn(post: queue.Enqueue, handler: seen.Add);
 
-        sink.Send(6);
+        cellSink.Send(6);
         RunAll(queue);
 
         await Assert.That(seen).IsEquivalentTo(expected: [5, 6], ordering: CollectionOrdering.Matching);
@@ -51,13 +51,13 @@ public sealed class ListenOnTests
     public async Task AValueInTheQueueAtDisposeDoesNotGetToTheHandler()
     {
         Queue<Action> queue = new();
-        StreamSink<int> sink = Stream.CreateSink<int>();
+        StreamSink<int> streamSink = Stream.CreateSink<int>();
         List<int> seen = [];
-        IListener l = sink.ListenOn(post: queue.Enqueue, handler: seen.Add);
+        IListener listener = streamSink.ListenOn(post: queue.Enqueue, handler: seen.Add);
 
-        sink.Send(1);
-        l.Dispose();
-        sink.Send(2);
+        streamSink.Send(1);
+        listener.Dispose();
+        streamSink.Send(2);
 
         await Assert.That(queue.Count).IsEqualTo(1).Because("the value of the send before Dispose is in the queue");
 
@@ -72,14 +72,16 @@ public sealed class ListenOnTests
     public async Task TheHandlerCanSendWhenTheQueueRunsOutOfTheTransaction()
     {
         Queue<Action> queue = new();
-        StreamSink<int> source = Stream.CreateSink<int>();
-        StreamSink<int> target = Stream.CreateSink<int>();
+        StreamSink<int> sourceStreamSink = Stream.CreateSink<int>();
+        StreamSink<int> targetStreamSink = Stream.CreateSink<int>();
         List<int> seen = [];
-        using IListener t = target.Listen(seen.Add);
-        using IListener l = source.ListenOn(post: queue.Enqueue, handler: v => target.Send(v * 10));
+        using IListener targetListener = targetStreamSink.Listen(seen.Add);
 
-        source.Send(1);
-        source.Send(2);
+        using IListener sourceListener =
+            sourceStreamSink.ListenOn(post: queue.Enqueue, handler: v => targetStreamSink.Send(v * 10));
+
+        sourceStreamSink.Send(1);
+        sourceStreamSink.Send(2);
         RunAll(queue);
 
         await Assert.That(seen).IsEquivalentTo(expected: [10, 20], ordering: CollectionOrdering.Matching);
@@ -91,7 +93,7 @@ public sealed class ListenOnTests
     [Test]
     public async Task TheQueueGetsTheValuesInTheSequenceOfTheTransactionsFromTwoThreads()
     {
-        StreamSink<int> sink = Stream.CreateSink<int>();
+        StreamSink<int> streamSink = Stream.CreateSink<int>();
         List<int> committed = [];
         List<int> posted = [];
         List<int> seen = [];
@@ -99,9 +101,9 @@ public sealed class ListenOnTests
 
         // The two lists and the queue change only in a transaction, which holds the lock of the full
         // process. Thus, a lock of their own is not necessary.
-        using IListener c = sink.Listen(committed.Add);
+        using IListener firstListener = streamSink.Listen(committed.Add);
 
-        using IListener l = sink.ListenOn(
+        using IListener secondListener = streamSink.ListenOn(
             post: a =>
             {
                 posted.Add(posted.Count);
@@ -110,8 +112,8 @@ public sealed class ListenOnTests
             handler: seen.Add);
 
         await Task.WhenAll(
-            Task.Run(() => SendRange(sink: sink, start: 0)),
-            Task.Run(() => SendRange(sink: sink, start: 1000)));
+            Task.Run(() => SendRange(streamSink: streamSink, start: 0)),
+            Task.Run(() => SendRange(streamSink: streamSink, start: 1000)));
 
         RunAll(queue);
 
@@ -388,11 +390,11 @@ public sealed class ListenOnTests
     private static Action<Action> ThrowWith(string message) =>
         _ => throw new InvalidOperationException(message);
 
-    private static void SendRange(StreamSink<int> sink, int start)
+    private static void SendRange(StreamSink<int> streamSink, int start)
     {
         for (int i = start; i < start + 500; i++)
         {
-            sink.Send(i);
+            streamSink.Send(i);
         }
     }
 

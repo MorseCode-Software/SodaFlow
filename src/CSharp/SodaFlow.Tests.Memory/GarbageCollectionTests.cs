@@ -40,10 +40,10 @@ public sealed class GarbageCollectionTests
     [Test]
     public async Task MappedStreamIsCollectedOnceDroppedAndUnlistened()
     {
-        StreamSink<int> s = Stream.CreateSink<int>();
+        StreamSink<int> streamSink = Stream.CreateSink<int>();
         List<string> @out = [];
 
-        WeakReference mapped = CreateMappedStreamAndUnlisten(s: s, @out: @out);
+        WeakReference mapped = CreateMappedStreamAndUnlisten(streamSink: streamSink, @out: @out);
 
         await Assert.That(@out)
             .IsEquivalentTo(expected: ["3"], ordering: CollectionOrdering.Matching)
@@ -59,12 +59,14 @@ public sealed class GarbageCollectionTests
     [Test]
     public async Task SourceNodeIsDisconnectedAfterDownstreamIsCollected()
     {
-        StreamSink<int> s = Stream.CreateSink<int>();
+        StreamSink<int> streamSink = Stream.CreateSink<int>();
         List<string> @out = [];
 
-        await Assert.That(s.Node.GetListenersCopy().Count).IsEqualTo(0).Because("a fresh sink has no listeners");
+        await Assert.That(streamSink.Node.GetListenersCopy().Count)
+            .IsEqualTo(0)
+            .Because("a fresh sink has no listeners");
 
-        WeakReference mapped = CreateMappedStreamAndUnlisten(s: s, @out: @out);
+        WeakReference mapped = CreateMappedStreamAndUnlisten(streamSink: streamSink, @out: @out);
 
         Collect();
 
@@ -72,9 +74,9 @@ public sealed class GarbageCollectionTests
 
         // Sending is what makes this deterministic. The cleanup thread unhooked
         // the node, or this send removes the target whose weak reference died.
-        s.Send(2);
+        streamSink.Send(2);
 
-        await Assert.That(s.Node.GetListenersCopy().Count)
+        await Assert.That(streamSink.Node.GetListenersCopy().Count)
             .IsEqualTo(0)
             .Because("the source node should no longer be linked to a collected downstream stream");
     }
@@ -84,8 +86,8 @@ public sealed class GarbageCollectionTests
     {
         const int depth = 10;
 
-        StreamSink<int> s = Stream.CreateSink<int>();
-        WeakReference[] chain = CreateChainAndUnlisten(s: s, depth: depth);
+        StreamSink<int> streamSink = Stream.CreateSink<int>();
+        WeakReference[] chain = CreateChainAndUnlisten(stream: streamSink, depth: depth);
 
         Collect();
 
@@ -94,9 +96,9 @@ public sealed class GarbageCollectionTests
             await Assert.That(chain[i].IsAlive).IsFalse().Because($"stream at depth {i} should have been collected");
         }
 
-        s.Send(1);
+        streamSink.Send(1);
 
-        await Assert.That(s.Node.GetListenersCopy().Count)
+        await Assert.That(streamSink.Node.GetListenersCopy().Count)
             .IsEqualTo(0)
             .Because("the source node should be disconnected once the whole chain is gone");
     }
@@ -104,10 +106,10 @@ public sealed class GarbageCollectionTests
     [Test]
     public async Task ListenIsCollectedOnceDropped()
     {
-        StreamSink<int> s = Stream.CreateSink<int>();
+        StreamSink<int> streamSink = Stream.CreateSink<int>();
         List<int> @out = [];
 
-        WeakReference listener = CreateListenerAndDropTheReference(s: s, @out: @out);
+        WeakReference listener = CreateListenerAndDropTheReference(stream: streamSink, @out: @out);
 
         Collect();
 
@@ -117,7 +119,7 @@ public sealed class GarbageCollectionTests
             .IsFalse()
             .Because("a listener should be collected once the caller drops it");
 
-        s.Send(5);
+        streamSink.Send(5);
 
         await Assert.That(@out).IsEmpty().Because("a collected listener should not fire");
     }
@@ -125,14 +127,14 @@ public sealed class GarbageCollectionTests
     [Test]
     public async Task ListenOnceAsyncWaitsOnAStreamThatOnlyTheWaitHolds()
     {
-        StreamSink<int> s = Stream.CreateSink<int>();
+        StreamSink<int> streamSink = Stream.CreateSink<int>();
 
         // The task holds no listener, and nothing holds the map. Only the root set of the sink
         // keeps the wait.
-        Task<int> next = CreateListenOnceAsyncOnAMap(s);
+        Task<int> next = CreateListenOnceAsyncOnAMap(streamSink);
 
         Collect();
-        s.Send(5);
+        streamSink.Send(5);
 
         await Assert.That(next.IsCompleted)
             .IsTrue()
@@ -144,24 +146,24 @@ public sealed class GarbageCollectionTests
     [Test]
     public async Task ACanceledListenOnceAsyncLeavesTheRoot()
     {
-        StreamSink<int> s = Stream.CreateSink<int>();
+        StreamSink<int> streamSink = Stream.CreateSink<int>();
 
-        WeakReference mapped = CreateListenOnceAsyncOnAMapAndCancel(s);
+        WeakReference mapped = CreateListenOnceAsyncOnAMapAndCancel(streamSink);
 
         await Assert.That(await IsCollectedSoon(mapped))
             .IsTrue()
             .Because("a cancellation should take the wait out of the root set of the sink, which lives");
 
-        GC.KeepAlive(s);
+        GC.KeepAlive(streamSink);
     }
 
     [Test]
     public async Task UnlistenReleasesTheListener()
     {
-        StreamSink<int> s = Stream.CreateSink<int>();
+        StreamSink<int> streamSink = Stream.CreateSink<int>();
         List<int> @out = [];
 
-        WeakReference listener = CreateListenerAndUnlisten(s: s, @out: @out);
+        WeakReference listener = CreateListenerAndUnlisten(stream: streamSink, @out: @out);
 
         Collect();
 
@@ -169,7 +171,7 @@ public sealed class GarbageCollectionTests
             .IsFalse()
             .Because("Unlisten should stop the listener being rooted by the stream");
 
-        s.Send(5);
+        streamSink.Send(5);
 
         await Assert.That(@out).IsEmpty().Because("an unlistened listener should not fire");
     }
@@ -204,11 +206,11 @@ public sealed class GarbageCollectionTests
     [Test]
     public async Task AliveOperatorStreamsSurviveTheSweep()
     {
-        StreamSink<int> a = Stream.CreateSink<int>();
-        StreamSink<int> b = Stream.CreateSink<int>();
-        CellSink<int> c = Cell.CreateSink(10);
-        CellSink<Stream<int>> selector = Cell.CreateSink<Stream<int>>(a);
-        CellSink<Cell<int>> cellSelector = Cell.CreateSink<Cell<int>>(c);
+        StreamSink<int> firstStreamSink = Stream.CreateSink<int>();
+        StreamSink<int> secondStreamSink = Stream.CreateSink<int>();
+        CellSink<int> cellSink = Cell.CreateSink(10);
+        CellSink<Stream<int>> selectorCellSink = Cell.CreateSink<Stream<int>>(firstStreamSink);
+        CellSink<Cell<int>> cellSelectorCellSink = Cell.CreateSink<Cell<int>>(cellSink);
         List<string> seen = [];
 
         string[] tags =
@@ -222,33 +224,37 @@ public sealed class GarbageCollectionTests
             Transaction.Run(() =>
                 new List<IListener>
                 {
-                    a.Map(static v => v + 1).Map(static v => v * 2).Listen(Mark<int>(seen: seen, tag: "map")),
-                    a.Filter(static v => v > 0).Listen(Mark<int>(seen: seen, tag: "filter")),
-                    a.Choose(Maybe.Some).Listen(Mark<int>(seen: seen, tag: "choose")),
-                    a.Snapshot(cell: c, f: static (v, w) => v + w).Listen(Mark<int>(seen: seen, tag: "snapshot")),
-                    a.SnapshotLatest(cell: c, f: static (v, w) => v + w)
+                    firstStreamSink.Map(static v => v + 1)
+                        .Map(static v => v * 2)
+                        .Listen(Mark<int>(seen: seen, tag: "map")),
+                    firstStreamSink.Filter(static v => v > 0).Listen(Mark<int>(seen: seen, tag: "filter")),
+                    firstStreamSink.Choose(Maybe.Some).Listen(Mark<int>(seen: seen, tag: "choose")),
+                    firstStreamSink.Snapshot(cell: cellSink, f: static (v, w) => v + w)
+                        .Listen(Mark<int>(seen: seen, tag: "snapshot")),
+                    firstStreamSink.SnapshotLatest(cell: cellSink, f: static (v, w) => v + w)
                         .Listen(Mark<int>(seen: seen, tag: "snapshot latest")),
-                    a.OrElse(b).Listen(Mark<int>(seen: seen, tag: "or else")),
-                    a.Merge(b).Listen(Mark<(Maybe<int>, Maybe<int>)>(seen: seen, tag: "merge of two types")),
-                    new[] { a, b, Stream.Never<int>() }.OrElse()
+                    firstStreamSink.OrElse(secondStreamSink).Listen(Mark<int>(seen: seen, tag: "or else")),
+                    firstStreamSink.Merge(secondStreamSink)
+                        .Listen(Mark<(Maybe<int>, Maybe<int>)>(seen: seen, tag: "merge of two types")),
+                    new[] { firstStreamSink, secondStreamSink, Stream.Never<int>() }.OrElse()
                         .Listen(Mark<int>(seen: seen, tag: "or else of three")),
-                    a.Accum(initialState: 0, f: static (v, total) => total + v)
+                    firstStreamSink.Accum(initialState: 0, f: static (v, total) => total + v)
                         .Listen(Mark<int>(seen: seen, tag: "accum")),
-                    a.Calm().Listen(Mark<int>(seen: seen, tag: "calm")),
-                    a.Collect(initialState: 0, f: static (v, state) => (v, state + 1))
+                    firstStreamSink.Calm().Listen(Mark<int>(seen: seen, tag: "calm")),
+                    firstStreamSink.Collect(initialState: 0, f: static (v, state) => (v, state + 1))
                         .Listen(Mark<int>(seen: seen, tag: "collect")),
-                    c.Map(static v => v + 1).Lift(cell2: c, f: static (x, y) => x + y)
+                    cellSink.Map(static v => v + 1).Lift(cell2: cellSink, f: static (x, y) => x + y)
                         .Listen(Mark<int>(seen: seen, tag: "lift")),
-                    new[] { c, c.Map(static v => v) }.Lift()
+                    new[] { cellSink, cellSink.Map(static v => v) }.Lift()
                         .Listen(Mark<IReadOnlyList<int>>(seen: seen, tag: "lift of a list")),
-                    selector.SwitchS().Listen(Mark<int>(seen: seen, tag: "switch s")),
-                    cellSelector.SwitchC().Listen(Mark<int>(seen: seen, tag: "switch c")),
-                    Stream.Loop<int>().WithoutCaptures(_ => a.Map(static v => v * 3))
+                    selectorCellSink.SwitchS().Listen(Mark<int>(seen: seen, tag: "switch s")),
+                    cellSelectorCellSink.SwitchC().Listen(Mark<int>(seen: seen, tag: "switch c")),
+                    Stream.Loop<int>().WithoutCaptures(_ => firstStreamSink.Map(static v => v * 3))
                         .Listen(Mark<int>(seen: seen, tag: "loop")),
-                    Operational.Split<int, int[]>(a.Map(static v => new[] { v }))
+                    Operational.Split<int, int[]>(firstStreamSink.Map(static v => new[] { v }))
                         .Listen(Mark<int>(seen: seen, tag: "split")),
-                    c.Map(static v => v + 1).Listen(Mark<int>(seen: seen, tag: "map of a cell")),
-                    c.Lift(cell2: Cell.Constant(1), f: static (x, y) => x + y)
+                    cellSink.Map(static v => v + 1).Listen(Mark<int>(seen: seen, tag: "map of a cell")),
+                    cellSink.Lift(cell2: Cell.Constant(1), f: static (x, y) => x + y)
                         .Listen(Mark<int>(seen: seen, tag: "lift of two sinks"))
                 });
 
@@ -260,11 +266,11 @@ public sealed class GarbageCollectionTests
 
         Transaction.RunVoid(() =>
         {
-            a.Send(1);
-            b.Send(2);
+            firstStreamSink.Send(1);
+            secondStreamSink.Send(2);
         });
 
-        c.Send(20);
+        cellSink.Send(20);
 
         foreach (IListener listener in listeners)
         {
@@ -285,11 +291,12 @@ public sealed class GarbageCollectionTests
     [Arguments(true)]
     public async Task ADerivedCellReleasesItsLinksOnceDropped(bool readTheUpdates)
     {
-        CellSink<int> c = Cell.CreateSink(1);
-        Node<int> source = c.Updates().Node;
+        CellSink<int> cellSink = Cell.CreateSink(1);
+        Node<int> source = cellSink.Updates().Node;
         int before = source.GetListenersCopy().Count;
 
-        (WeakReference map, WeakReference lift) = CreateDerivedCells(source: c, readTheUpdates: readTheUpdates);
+        (WeakReference map, WeakReference lift) =
+            CreateDerivedCells(sourceCell: cellSink, readTheUpdates: readTheUpdates);
 
         await Assert.That(source.GetListenersCopy().Count).IsEqualTo(before + 2).Because("the map and the lift link in");
 
@@ -343,14 +350,14 @@ public sealed class GarbageCollectionTests
     [Test]
     public async Task AListenerOnTheUpdatesOfADerivedCellOutlivesTheCell()
     {
-        CellSink<int> c = Cell.CreateSink(1);
+        CellSink<int> cellSink = Cell.CreateSink(1);
         List<int> @out = [];
 
-        (WeakReference cell, IListener listener) = CreateMapAndListenToItsUpdates(source: c, @out: @out);
+        (WeakReference cell, IListener listener) = CreateMapAndListenToItsUpdates(sourceCell: cellSink, @out: @out);
 
         Collect();
         StreamListenerManager.Sweep();
-        c.Send(5);
+        cellSink.Send(5);
         listener.Dispose();
 
         await Assert.That(cell.IsAlive).IsFalse().Because("only the stream of the updates is held");
@@ -381,24 +388,24 @@ public sealed class GarbageCollectionTests
 
         for (int round = 0; round < 300; round++)
         {
-            StreamSink<int> s = Stream.CreateSink<int>();
+            StreamSink<int> streamSink = Stream.CreateSink<int>();
 
-            Stream<int> tail =
+            Stream<int> tailStream =
                 Transaction.Run(() =>
                 {
-                    Stream<int> chain = s;
+                    Stream<int> chainStream = streamSink;
 
                     for (int i = 0; i < 100; i++)
                     {
-                        chain = chain.Map(static v => v + 1);
+                        chainStream = chainStream.Map(static v => v + 1);
                     }
 
-                    return chain;
+                    return chainStream;
                 });
 
-            using (tail.Listen(seen.Add))
+            using (tailStream.Listen(seen.Add))
             {
-                s.Send(round);
+                streamSink.Send(round);
             }
         }
 
@@ -413,10 +420,10 @@ public sealed class GarbageCollectionTests
     [Test]
     public async Task ListenOnceIsCollectedOnceDropped()
     {
-        StreamSink<int> s = Stream.CreateSink<int>();
+        StreamSink<int> streamSink = Stream.CreateSink<int>();
         List<int> @out = [];
 
-        WeakReference listener = CreateListenOnceAndDropTheReference(s: s, @out: @out);
+        WeakReference listener = CreateListenOnceAndDropTheReference(stream: streamSink, @out: @out);
 
         Collect();
 
@@ -426,7 +433,7 @@ public sealed class GarbageCollectionTests
             .IsFalse()
             .Because("a one-shot listener should be collected once the caller drops it");
 
-        s.Send(5);
+        streamSink.Send(5);
 
         await Assert.That(@out).IsEmpty().Because("a collected one-shot listener should not fire");
     }
@@ -434,10 +441,10 @@ public sealed class GarbageCollectionTests
     [Test]
     public async Task RootableListenerIsCollectedOnceDroppedBeforeRoot()
     {
-        StreamSink<int> s = Stream.CreateSink<int>();
+        StreamSink<int> streamSink = Stream.CreateSink<int>();
         List<int> @out = [];
 
-        WeakReference listener = CreateRootableListener(s: s, @out: @out, root: false);
+        WeakReference listener = CreateRootableListener(stream: streamSink, @out: @out, root: false);
 
         Collect();
 
@@ -445,7 +452,7 @@ public sealed class GarbageCollectionTests
             .IsFalse()
             .Because("a rootable listener should root nothing until Root");
 
-        s.Send(5);
+        streamSink.Send(5);
 
         await Assert.That(@out).IsEmpty().Because("a collected rootable listener should not fire");
     }
@@ -453,10 +460,10 @@ public sealed class GarbageCollectionTests
     [Test]
     public async Task RootableListenerKeepsFiringOnceDroppedAfterRoot()
     {
-        StreamSink<int> s = Stream.CreateSink<int>();
+        StreamSink<int> streamSink = Stream.CreateSink<int>();
         List<int> @out = [];
 
-        WeakReference listener = CreateRootableListener(s: s, @out: @out, root: true);
+        WeakReference listener = CreateRootableListener(stream: streamSink, @out: @out, root: true);
 
         Collect();
 
@@ -464,8 +471,8 @@ public sealed class GarbageCollectionTests
             .IsTrue()
             .Because("a rooted listener should stay rooted until its first firing");
 
-        s.Send(5);
-        s.Send(6);
+        streamSink.Send(5);
+        streamSink.Send(6);
 
         await Assert.That(@out)
             .IsEquivalentTo(expected: [5], ordering: CollectionOrdering.Matching)
@@ -475,10 +482,10 @@ public sealed class GarbageCollectionTests
     [Test]
     public async Task RootableListenerReleasesItsRootAfterTheFirstFiring()
     {
-        StreamSink<int> s = Stream.CreateSink<int>();
+        StreamSink<int> streamSink = Stream.CreateSink<int>();
         List<int> @out = [];
 
-        WeakReference listener = CreateRootableListenerAndFire(s: s, @out: @out);
+        WeakReference listener = CreateRootableListenerAndFire(streamSink: streamSink, @out: @out);
 
         Collect();
 
@@ -494,12 +501,12 @@ public sealed class GarbageCollectionTests
     [Test]
     public async Task RootableListenerIgnoresRootAfterUnlisten()
     {
-        StreamSink<int> s = Stream.CreateSink<int>();
+        StreamSink<int> streamSink = Stream.CreateSink<int>();
         List<int> @out = [];
 
         // A cancellation can stop the listener before the async roots it. A Root after that
         // must not put the listener that stopped in the set, because nothing removes it again.
-        WeakReference listener = CreateRootableListenerUnlistenAndRoot(s: s, @out: @out);
+        WeakReference listener = CreateRootableListenerUnlistenAndRoot(stream: streamSink, @out: @out);
 
         Collect();
 
@@ -531,12 +538,12 @@ public sealed class GarbageCollectionTests
     [Test]
     public async Task AWaitOnALiftOutlivesTheFirstRoot()
     {
-        CellSink<int> kept = Cell.CreateSink(2);
+        CellSink<int> keptCellSink = Cell.CreateSink(2);
 
-        Task<int> next = CreateLiftWithADroppedFirstRoot(kept);
+        Task<int> next = CreateLiftWithADroppedFirstRoot(keptCellSink);
 
         Collect();
-        kept.Send(10);
+        keptCellSink.Send(10);
 
         await Assert.That(next.IsCompleted)
             .IsTrue()
@@ -548,12 +555,12 @@ public sealed class GarbageCollectionTests
     [Test]
     public async Task AWaitOnAMergeOutlivesTheLeftRoot()
     {
-        StreamSink<int> kept = Stream.CreateSink<int>();
+        StreamSink<int> keptStreamSink = Stream.CreateSink<int>();
 
-        Task<int> next = CreateMergeWithADroppedLeftRoot(kept);
+        Task<int> next = CreateMergeWithADroppedLeftRoot(keptStreamSink);
 
         Collect();
-        kept.Send(10);
+        keptStreamSink.Send(10);
 
         await Assert.That(next.IsCompleted)
             .IsTrue()
@@ -570,12 +577,12 @@ public sealed class GarbageCollectionTests
     [Arguments(MergesInALongChain - 1)]
     public async Task AWaitOnALongChainOfMergesOutlivesEachRootButOne(int keptIndex)
     {
-        StreamSink<int> kept = Stream.CreateSink<int>();
+        StreamSink<int> keptStreamSink = Stream.CreateSink<int>();
 
-        Task<int> next = CreateALongChainOfMergesWithOneKeptRoot(kept: kept, keptIndex: keptIndex);
+        Task<int> next = CreateALongChainOfMergesWithOneKeptRoot(keptStream: keptStreamSink, keptIndex: keptIndex);
 
         Collect();
-        kept.Send(10);
+        keptStreamSink.Send(10);
 
         await Assert.That(next.IsCompleted)
             .IsTrue()
@@ -601,12 +608,12 @@ public sealed class GarbageCollectionTests
     [Test]
     public async Task AWaitOnASwitchOutlivesTheOuterRoot()
     {
-        StreamSink<int> kept = Stream.CreateSink<int>();
+        StreamSink<int> keptStreamSink = Stream.CreateSink<int>();
 
-        Task<int> next = CreateSwitchOfAConstantCell(kept);
+        Task<int> next = CreateSwitchOfAConstantCell(keptStreamSink);
 
         Collect();
-        kept.Send(10);
+        keptStreamSink.Send(10);
 
         await Assert.That(next.IsCompleted)
             .IsTrue()
@@ -618,9 +625,9 @@ public sealed class GarbageCollectionTests
     [Test]
     public async Task AWaitOnASwitchLeavesTheInnerTheSwitchLeft()
     {
-        StreamSink<int> first = Stream.CreateSink<int>();
+        StreamSink<int> firstStreamSink = Stream.CreateSink<int>();
 
-        WeakReference switched = CreateSwitchThenSelectADroppedInner(first);
+        WeakReference switched = CreateSwitchThenSelectADroppedInner(firstStreamSink);
 
         Collect();
 
@@ -628,34 +635,34 @@ public sealed class GarbageCollectionTests
             .IsFalse()
             .Because("an inner stream the switch left should no longer hold the wait");
 
-        GC.KeepAlive(first);
+        GC.KeepAlive(firstStreamSink);
     }
 
     [Test]
     public async Task ACanceledWaitOnALiftLeavesEveryRoot()
     {
-        CellSink<int> first = Cell.CreateSink(1);
-        CellSink<int> second = Cell.CreateSink(2);
+        CellSink<int> firstCellSink = Cell.CreateSink(1);
+        CellSink<int> secondCellSink = Cell.CreateSink(2);
 
-        WeakReference updates = CreateWaitOnALiftAndCancel(first: first, second: second);
+        WeakReference updates = CreateWaitOnALiftAndCancel(firstCell: firstCellSink, secondCell: secondCellSink);
 
         await Assert.That(await IsCollectedSoon(updates))
             .IsTrue()
             .Because("no root should hold a wait after a cancellation, however many roots the lift has");
 
-        GC.KeepAlive(first);
-        GC.KeepAlive(second);
+        GC.KeepAlive(firstCellSink);
+        GC.KeepAlive(secondCellSink);
     }
 
     [Test]
     public async Task AWaitInALoopThroughASwitchOutlivesTheLoop()
     {
-        StreamSink<int> kept = Stream.CreateSink<int>();
+        StreamSink<int> keptStreamSink = Stream.CreateSink<int>();
 
-        Task<int> next = CreateWaitInALoopThroughASwitch(kept);
+        Task<int> next = CreateWaitInALoopThroughASwitch(keptStreamSink);
 
         Collect();
-        kept.Send(1);
+        keptStreamSink.Send(1);
 
         await Assert.That(next.IsCompleted)
             .IsTrue()
@@ -672,12 +679,12 @@ public sealed class GarbageCollectionTests
     [Test]
     public async Task AWaitOnALoopStreamOutlivesTheLoop()
     {
-        StreamSink<int> kept = Stream.CreateSink<int>();
+        StreamSink<int> keptStreamSink = Stream.CreateSink<int>();
 
-        Task<int> next = CreateWaitOnALoopStream(kept);
+        Task<int> next = CreateWaitOnALoopStream(keptStreamSink);
 
         Collect();
-        kept.Send(1);
+        keptStreamSink.Send(1);
 
         await Assert.That(next.IsCompleted)
             .IsTrue()
@@ -689,12 +696,12 @@ public sealed class GarbageCollectionTests
     [Test]
     public async Task AWaitOnALoopedCellOutlivesTheLoop()
     {
-        StreamSink<int> kept = Stream.CreateSink<int>();
+        StreamSink<int> keptStreamSink = Stream.CreateSink<int>();
 
-        Task<int> next = CreateWaitOnALoopedCell(kept);
+        Task<int> next = CreateWaitOnALoopedCell(keptStreamSink);
 
         Collect();
-        kept.Send(1);
+        keptStreamSink.Send(1);
 
         await Assert.That(next.IsCompleted)
             .IsTrue()
@@ -706,12 +713,12 @@ public sealed class GarbageCollectionTests
     [Test]
     public async Task AWaitOnALoopThatASwitchClosesFollowsTheSwitch()
     {
-        StreamSink<int> second = Stream.CreateSink<int>();
+        StreamSink<int> secondStreamSink = Stream.CreateSink<int>();
 
-        Task<int> next = CreateWaitOnALoopThatASwitchClosesThenSelect(second);
+        Task<int> next = CreateWaitOnALoopThatASwitchClosesThenSelect(secondStreamSink);
 
         Collect();
-        second.Send(1);
+        secondStreamSink.Send(1);
 
         await Assert.That(next.IsCompleted)
             .IsTrue()
@@ -723,9 +730,9 @@ public sealed class GarbageCollectionTests
     [Test]
     public async Task AWaitOnALoopThatASwitchClosesLeavesTheInnerTheSwitchLeft()
     {
-        StreamSink<int> first = Stream.CreateSink<int>();
+        StreamSink<int> firstStreamSink = Stream.CreateSink<int>();
 
-        WeakReference fromLoop = CreateWaitOnALoopThatASwitchClosesThenSelectADroppedInner(first);
+        WeakReference fromLoop = CreateWaitOnALoopThatASwitchClosesThenSelectADroppedInner(firstStreamSink);
 
         Collect();
 
@@ -733,7 +740,7 @@ public sealed class GarbageCollectionTests
             .IsFalse()
             .Because("an inner stream the switch left should no longer hold the set of the loop");
 
-        GC.KeepAlive(first);
+        GC.KeepAlive(firstStreamSink);
     }
 
     // The set of a loop goes to the roots of the stream that closes the loop. It goes when it gets
@@ -746,12 +753,12 @@ public sealed class GarbageCollectionTests
     [Test]
     public async Task AWaitOnALoopStreamBeforeItsCloseOutlivesTheLoop()
     {
-        StreamSink<int> kept = Stream.CreateSink<int>();
+        StreamSink<int> keptStreamSink = Stream.CreateSink<int>();
 
-        Task<int> next = CreateWaitOnALoopStreamBeforeItsClose(kept);
+        Task<int> next = CreateWaitOnALoopStreamBeforeItsClose(keptStreamSink);
 
         Collect();
-        kept.Send(1);
+        keptStreamSink.Send(1);
 
         await Assert.That(next.IsCompleted)
             .IsTrue()
@@ -763,12 +770,12 @@ public sealed class GarbageCollectionTests
     [Test]
     public async Task AWaitOnAMergeOfALoopStreamOutlivesTheLoop()
     {
-        StreamSink<int> kept = Stream.CreateSink<int>();
+        StreamSink<int> keptStreamSink = Stream.CreateSink<int>();
 
-        Task<int> next = CreateWaitOnAMergeOfALoopStream(kept);
+        Task<int> next = CreateWaitOnAMergeOfALoopStream(keptStreamSink);
 
         Collect();
-        kept.Send(1);
+        keptStreamSink.Send(1);
 
         await Assert.That(next.IsCompleted)
             .IsTrue()
@@ -780,12 +787,12 @@ public sealed class GarbageCollectionTests
     [Test]
     public async Task AWaitOnASwitchThatSelectsALoopStreamOutlivesTheLoop()
     {
-        StreamSink<int> kept = Stream.CreateSink<int>();
+        StreamSink<int> keptStreamSink = Stream.CreateSink<int>();
 
-        Task<int> next = CreateWaitOnASwitchThatSelectsALoopStream(kept);
+        Task<int> next = CreateWaitOnASwitchThatSelectsALoopStream(keptStreamSink);
 
         Collect();
-        kept.Send(1);
+        keptStreamSink.Send(1);
 
         await Assert.That(next.IsCompleted)
             .IsTrue()
@@ -797,12 +804,12 @@ public sealed class GarbageCollectionTests
     [Test]
     public async Task AWaitOnALoopThatASecondLoopFeedsOutlivesTheLoops()
     {
-        StreamSink<int> kept = Stream.CreateSink<int>();
+        StreamSink<int> keptStreamSink = Stream.CreateSink<int>();
 
-        Task<int> next = CreateWaitOnALoopThatASecondLoopFeeds(kept);
+        Task<int> next = CreateWaitOnALoopThatASecondLoopFeeds(keptStreamSink);
 
         Collect();
-        kept.Send(1);
+        keptStreamSink.Send(1);
 
         await Assert.That(next.IsCompleted)
             .IsTrue()
@@ -814,12 +821,12 @@ public sealed class GarbageCollectionTests
     [Test]
     public async Task AWaitThatASwitchMovesToALoopOutlivesTheLoop()
     {
-        StreamSink<int> kept = Stream.CreateSink<int>();
+        StreamSink<int> keptStreamSink = Stream.CreateSink<int>();
 
-        Task<int> next = CreateWaitThatASwitchMovesToALoop(kept);
+        Task<int> next = CreateWaitThatASwitchMovesToALoop(keptStreamSink);
 
         Collect();
-        kept.Send(1);
+        keptStreamSink.Send(1);
 
         await Assert.That(next.IsCompleted)
             .IsTrue()
@@ -831,12 +838,12 @@ public sealed class GarbageCollectionTests
     [Test]
     public async Task TwoWaitsThatASwitchMovesToALoopOutliveTheLoop()
     {
-        StreamSink<int> kept = Stream.CreateSink<int>();
+        StreamSink<int> keptStreamSink = Stream.CreateSink<int>();
 
-        (Task<int> first, Task<int> second) = CreateTwoWaitsThatASwitchMovesToALoop(kept);
+        (Task<int> first, Task<int> second) = CreateTwoWaitsThatASwitchMovesToALoop(keptStreamSink);
 
         Collect();
-        kept.Send(1);
+        keptStreamSink.Send(1);
 
         await Assert.That(first.IsCompleted && second.IsCompleted)
             .IsTrue()
@@ -848,12 +855,12 @@ public sealed class GarbageCollectionTests
     [Test]
     public async Task AWaitOnALongChainOfLoopsOutlivesTheLoops()
     {
-        StreamSink<int> kept = Stream.CreateSink<int>();
+        StreamSink<int> keptStreamSink = Stream.CreateSink<int>();
 
-        Task<int> next = CreateWaitOnAChainOfLoops(source: kept, length: 20_000);
+        Task<int> next = CreateWaitOnAChainOfLoops(sourceStream: keptStreamSink, length: 20_000);
 
         Collect();
-        kept.Send(1);
+        keptStreamSink.Send(1);
 
         await Assert.That(next.IsCompleted)
             .IsTrue()
@@ -865,12 +872,12 @@ public sealed class GarbageCollectionTests
     [Test]
     public async Task ASecondWaitOnALoopStreamOutlivesTheLoop()
     {
-        StreamSink<int> kept = Stream.CreateSink<int>();
+        StreamSink<int> keptStreamSink = Stream.CreateSink<int>();
 
-        (Task<int> first, Task<int> second) = CreateTwoWaitsOnALoopStreamInTurn(kept);
+        (Task<int> first, Task<int> second) = CreateTwoWaitsOnALoopStreamInTurn(keptStreamSink);
 
         Collect();
-        kept.Send(2);
+        keptStreamSink.Send(2);
 
         await Assert.That(await first).IsEqualTo(10);
 
@@ -884,9 +891,9 @@ public sealed class GarbageCollectionTests
     [Test]
     public async Task ASetOfALoopInTheRootsDoesNotHoldTheOtherRootsOfTheLoop()
     {
-        StreamSink<int> kept = Stream.CreateSink<int>();
+        StreamSink<int> keptStreamSink = Stream.CreateSink<int>();
 
-        (Task<int> fired, WeakReference fromOther) = CreateWaitOnTheSecondRootOfALoopThatHadAWait(kept);
+        (Task<int> fired, WeakReference fromOther) = CreateWaitOnTheSecondRootOfALoopThatHadAWait(keptStreamSink);
 
         await Assert.That(await fired).IsEqualTo(10);
 
@@ -894,7 +901,7 @@ public sealed class GarbageCollectionTests
             .IsTrue()
             .Because("a set that is in the roots should not hold the way to them, which holds each wait of each root");
 
-        GC.KeepAlive(kept);
+        GC.KeepAlive(keptStreamSink);
     }
 
     // A set that gets its first target stays in a queue until the call that gave the target is done
@@ -905,31 +912,35 @@ public sealed class GarbageCollectionTests
 
     [Test]
     public async Task NothingHoldsAWaitOnALoopStreamAfterItsSourceIsDropped() =>
-        await AssertThatNothingHoldsTheSource(static source => CreateWaitOnALoopStream(source));
+        await AssertThatNothingHoldsTheSource(static sourceStream => CreateWaitOnALoopStream(sourceStream));
 
     [Test]
     public async Task NothingHoldsAWaitFromBeforeTheCloseOfALoopAfterItsSourceIsDropped() =>
-        await AssertThatNothingHoldsTheSource(static source => CreateWaitOnALoopStreamBeforeItsClose(source));
+        await AssertThatNothingHoldsTheSource(static
+            sourceStream => CreateWaitOnALoopStreamBeforeItsClose(sourceStream));
 
     [Test]
     public async Task NothingHoldsAWaitOnAMergeOfALoopStreamAfterItsSourceIsDropped() =>
-        await AssertThatNothingHoldsTheSource(static source => CreateWaitOnAMergeOfALoopStream(source));
+        await AssertThatNothingHoldsTheSource(static sourceStream => CreateWaitOnAMergeOfALoopStream(sourceStream));
 
     [Test]
     public async Task NothingHoldsAWaitOnASwitchThatSelectsALoopStreamAfterItsSourceIsDropped() =>
-        await AssertThatNothingHoldsTheSource(static source => CreateWaitOnASwitchThatSelectsALoopStream(source));
+        await AssertThatNothingHoldsTheSource(static sourceStream =>
+            CreateWaitOnASwitchThatSelectsALoopStream(sourceStream));
 
     [Test]
     public async Task NothingHoldsAWaitThatASwitchMovesToALoopAfterItsSourceIsDropped() =>
-        await AssertThatNothingHoldsTheSource(static source => CreateWaitThatASwitchMovesToALoop(source));
+        await AssertThatNothingHoldsTheSource(static sourceStream => CreateWaitThatASwitchMovesToALoop(sourceStream));
 
     [Test]
     public async Task NothingHoldsTwoWaitsThatASwitchMovesToALoopAfterTheirSourceIsDropped() =>
-        await AssertThatNothingHoldsTheSource(static source => CreateTwoWaitsThatASwitchMovesToALoop(source));
+        await AssertThatNothingHoldsTheSource(static
+            sourceStream => CreateTwoWaitsThatASwitchMovesToALoop(sourceStream));
 
     [Test]
     public async Task NothingHoldsAWaitOnAChainOfLoopsAfterItsSourceIsDropped() =>
-        await AssertThatNothingHoldsTheSource(static source => CreateWaitOnAChainOfLoops(source: source, length: 3));
+        await AssertThatNothingHoldsTheSource(static sourceStream =>
+            CreateWaitOnAChainOfLoops(sourceStream: sourceStream, length: 3));
 
     private static async Task AssertThatNothingHoldsTheSource(Func<Stream<int>, object> startWait)
     {
@@ -945,93 +956,101 @@ public sealed class GarbageCollectionTests
     [Test]
     public async Task ALoopWithNoWaitLeavesNothingInTheRootOfTheStreamThatClosesIt()
     {
-        StreamSink<int> kept = Stream.CreateSink<int>();
+        StreamSink<int> keptStreamSink = Stream.CreateSink<int>();
 
-        WeakReference set = CreateSetOfALoopWithNoWait(kept);
+        WeakReference set = CreateSetOfALoopWithNoWait(keptStreamSink);
 
         await Assert.That(await IsCollectedSoon(set))
             .IsTrue()
             .Because("a set with no target keeps nothing alive, thus the root should not hold it");
 
-        GC.KeepAlive(kept);
+        GC.KeepAlive(keptStreamSink);
     }
 
     [Test]
     public async Task ALoopWithNoWaitThatASwitchClosesLeavesNothingInTheSwitch()
     {
-        StreamSink<int> first = Stream.CreateSink<int>();
-        CellSink<Stream<int>> selected = Cell.CreateSink<Stream<int>>(first);
-        Stream<int> switched = selected.SwitchS();
+        StreamSink<int> firstStreamSink = Stream.CreateSink<int>();
+        CellSink<Stream<int>> selectedCellSink = Cell.CreateSink<Stream<int>>(firstStreamSink);
+        Stream<int> switchedStream = selectedCellSink.SwitchS();
 
-        WeakReference set = CreateSetOfALoopWithNoWait(switched);
+        WeakReference set = CreateSetOfALoopWithNoWait(switchedStream);
 
         await Assert.That(await IsCollectedSoon(set))
             .IsTrue()
             .Because("a set with no target needs no registration, thus the switch should hold nothing of the loop");
 
-        GC.KeepAlive(first);
-        GC.KeepAlive(selected);
-        GC.KeepAlive(switched);
+        GC.KeepAlive(firstStreamSink);
+        GC.KeepAlive(selectedCellSink);
+        GC.KeepAlive(switchedStream);
     }
 
     [Test]
     public async Task ACanceledWaitInALoopThroughASwitchLeavesTheRoot()
     {
-        StreamSink<int> kept = Stream.CreateSink<int>();
+        StreamSink<int> keptStreamSink = Stream.CreateSink<int>();
 
-        WeakReference updates = CreateWaitInALoopThroughASwitchAndCancel(kept);
+        WeakReference updates = CreateWaitInALoopThroughASwitchAndCancel(keptStreamSink);
 
         await Assert.That(await IsCollectedSoon(updates))
             .IsTrue()
             .Because("no root should hold a wait after a cancellation, when the keep-alive set of a switch reaches itself");
 
-        GC.KeepAlive(kept);
+        GC.KeepAlive(keptStreamSink);
     }
 
     [Test]
     public async Task ACanceledWaitLeavesEachRootAfterASwitchInTheLoopMovesOutOfIt()
     {
-        StreamSink<int> kept = Stream.CreateSink<int>();
-        StreamSink<int> other = Stream.CreateSink<int>();
-        CellSink<bool> inLoop = Cell.CreateSink(true);
+        StreamSink<int> keptStreamSink = Stream.CreateSink<int>();
+        StreamSink<int> otherStreamSink = Stream.CreateSink<int>();
+        CellSink<bool> inLoopCellSink = Cell.CreateSink(true);
 
-        WeakReference first = CreateThreeSwitchLoopMoveAndCancel(kept: kept, other: other, inLoop: inLoop);
+        WeakReference first =
+            CreateThreeSwitchLoopMoveAndCancel(
+                keptStream: keptStreamSink,
+                otherStream: otherStreamSink,
+                inLoopCellSink: inLoopCellSink);
 
         await Assert.That(await IsCollectedSoon(first))
             .IsTrue()
             .Because("no root should hold a wait after a cancellation, when a switch in its loop moved out of the loop before");
 
-        GC.KeepAlive(kept);
-        GC.KeepAlive(other);
-        GC.KeepAlive(inLoop);
+        GC.KeepAlive(keptStreamSink);
+        GC.KeepAlive(otherStreamSink);
+        GC.KeepAlive(inLoopCellSink);
     }
 
     [Test]
     public async Task AListenerIsCollectedOnceDroppedWhileASwitchInTheLoopMoves()
     {
-        StreamSink<int> kept = Stream.CreateSink<int>();
-        StreamSink<int> other = Stream.CreateSink<int>();
-        CellSink<bool> inLoop = Cell.CreateSink(true);
+        StreamSink<int> keptStreamSink = Stream.CreateSink<int>();
+        StreamSink<int> otherStreamSink = Stream.CreateSink<int>();
+        CellSink<bool> inLoopCellSink = Cell.CreateSink(true);
         List<string> seen = [];
 
         // The wait stays until the last send of the test, because its filter passes only that
         // value. Thus, its registration passes the switches in the loop, and each move of the
         // second switch walks it again.
         (Task<int> wait, WeakReference[] dropped) =
-            CreateThreeSwitchLoopWithAWaitAndListeners(kept: kept, other: other, inLoop: inLoop, seen: seen);
+            CreateThreeSwitchLoopWithAWaitAndListeners(
+                keptStreamSink: keptStreamSink,
+                otherStreamSink: otherStreamSink,
+                inLoopCellSink: inLoopCellSink,
+                seen: seen);
 
-        inLoop.Send(false);
-        inLoop.Send(true);
+        inLoopCellSink.Send(false);
+        inLoopCellSink.Send(true);
         Collect();
         seen.Clear();
-        kept.Send(1);
-        inLoop.Send(false);
-        other.Send(2);
+        keptStreamSink.Send(1);
+        inLoopCellSink.Send(false);
+        otherStreamSink.Send(2);
         bool anyAlive = dropped.Any(static w => w.IsAlive);
 
         bool completedEarly = wait.IsCompleted;
-        inLoop.Send(true);
-        kept.Send(LastValue);
+        inLoopCellSink.Send(true);
+        keptStreamSink.Send(LastValue);
 
         await Assert.That(anyAlive)
             .IsFalse()
@@ -1056,11 +1075,11 @@ public sealed class GarbageCollectionTests
     {
         for (int i = 0; i < count; i++)
         {
-            StreamSink<int> s = Stream.CreateSink<int>();
-            Stream<int> mapped = s.Map(static v => v + 1);
+            StreamSink<int> streamSink = Stream.CreateSink<int>();
+            Stream<int> mappedStream = streamSink.Map(static v => v + 1);
 
             IListener listener =
-                mapped.Listen(static _ =>
+                mappedStream.Listen(static _ =>
                 {
                 });
 
@@ -1069,29 +1088,29 @@ public sealed class GarbageCollectionTests
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static WeakReference CreateMappedStreamAndUnlisten(StreamSink<int> s, ICollection<string> @out)
+    private static WeakReference CreateMappedStreamAndUnlisten(StreamSink<int> streamSink, ICollection<string> @out)
     {
-        Stream<string> mapped = s.Map(static x => (x + 2).ToString());
-        IListener listener = mapped.Listen(@out.Add);
-        s.Send(1);
+        Stream<string> mappedStream = streamSink.Map(static x => (x + 2).ToString());
+        IListener listener = mappedStream.Listen(@out.Add);
+        streamSink.Send(1);
         listener.Dispose();
-        return new WeakReference(mapped);
+        return new WeakReference(mappedStream);
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static WeakReference[] CreateChainAndUnlisten(Stream<int> s, int depth)
+    private static WeakReference[] CreateChainAndUnlisten(Stream<int> stream, int depth)
     {
         List<WeakReference> chain = [];
-        Stream<int> current = s;
+        Stream<int> currentStream = stream;
 
         for (int i = 0; i < depth; i++)
         {
-            current = current.Map(static v => v + 1);
-            chain.Add(new WeakReference(current));
+            currentStream = currentStream.Map(static v => v + 1);
+            chain.Add(new WeakReference(currentStream));
         }
 
         IListener listener =
-            current.Listen(static _ =>
+            currentStream.Listen(static _ =>
             {
             });
 
@@ -1100,23 +1119,23 @@ public sealed class GarbageCollectionTests
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static WeakReference CreateListenerAndDropTheReference(Stream<int> s, ICollection<int> @out)
+    private static WeakReference CreateListenerAndDropTheReference(Stream<int> stream, ICollection<int> @out)
     {
-        IListener listener = s.Listen(@out.Add);
+        IListener listener = stream.Listen(@out.Add);
         return new WeakReference(listener);
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static WeakReference CreateListenOnceAndDropTheReference(Stream<int> s, ICollection<int> @out)
+    private static WeakReference CreateListenOnceAndDropTheReference(Stream<int> stream, ICollection<int> @out)
     {
-        IListener listener = s.ListenOnce(@out.Add);
+        IListener listener = stream.ListenOnce(@out.Add);
         return new WeakReference(listener);
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static WeakReference CreateRootableListener(Stream<int> s, ICollection<int> @out, bool root)
+    private static WeakReference CreateRootableListener(Stream<int> stream, ICollection<int> @out, bool root)
     {
-        IRootableListener listener = s.ListenOnceRootableImpl(@out.Add);
+        IRootableListener listener = stream.ListenOnceRootableImpl(@out.Add);
 
         if (root)
         {
@@ -1127,18 +1146,18 @@ public sealed class GarbageCollectionTests
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static WeakReference CreateRootableListenerAndFire(StreamSink<int> s, ICollection<int> @out)
+    private static WeakReference CreateRootableListenerAndFire(StreamSink<int> streamSink, ICollection<int> @out)
     {
-        IRootableListener listener = s.ListenOnceRootableImpl(@out.Add);
+        IRootableListener listener = streamSink.ListenOnceRootableImpl(@out.Add);
         listener.Root();
-        s.Send(1);
+        streamSink.Send(1);
         return new WeakReference(listener);
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static WeakReference CreateRootableListenerUnlistenAndRoot(Stream<int> s, ICollection<int> @out)
+    private static WeakReference CreateRootableListenerUnlistenAndRoot(Stream<int> stream, ICollection<int> @out)
     {
-        IRootableListener listener = s.ListenOnceRootableImpl(@out.Add);
+        IRootableListener listener = stream.ListenOnceRootableImpl(@out.Add);
         listener.Dispose();
         listener.Root();
         return new WeakReference(listener);
@@ -1147,65 +1166,65 @@ public sealed class GarbageCollectionTests
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static (WeakReference Stream, Task<int> Task) CreateListenOnceAsyncAndFire(CancellationToken token)
     {
-        StreamSink<int> s = Stream.CreateSink<int>();
-        Task<int> task = s.ListenOnceAsync(token);
-        s.Send(1);
-        return (new WeakReference(s), task);
+        StreamSink<int> streamSink = Stream.CreateSink<int>();
+        Task<int> task = streamSink.ListenOnceAsync(token);
+        streamSink.Send(1);
+        return (new WeakReference(streamSink), task);
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static WeakReference CreateListenerAndUnlisten(Stream<int> s, ICollection<int> @out)
+    private static WeakReference CreateListenerAndUnlisten(Stream<int> stream, ICollection<int> @out)
     {
-        IListener listener = s.Listen(@out.Add);
+        IListener listener = stream.Listen(@out.Add);
         listener.Dispose();
         return new WeakReference(listener);
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static Task<int> CreateListenOnceAsyncOnAMap(Stream<int> s) =>
-        s.Map(static v => v + 1).ListenOnceAsync();
+    private static Task<int> CreateListenOnceAsyncOnAMap(Stream<int> stream) =>
+        stream.Map(static v => v + 1).ListenOnceAsync();
 
     // The sink lives, and its root set holds the wait until the cancellation.
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static WeakReference CreateListenOnceAsyncOnAMapAndCancel(Stream<int> s)
+    private static WeakReference CreateListenOnceAsyncOnAMapAndCancel(Stream<int> stream)
     {
         using CancellationTokenSource cts = new();
-        Stream<int> mapped = s.Map(static v => v + 1);
-        _ = mapped.ListenOnceAsync(cts.Token);
+        Stream<int> mappedStream = stream.Map(static v => v + 1);
+        _ = mappedStream.ListenOnceAsync(cts.Token);
         cts.Cancel();
-        return new WeakReference(mapped);
+        return new WeakReference(mappedStream);
     }
 
     // The wait is on the updates. The value stream of a cell fires in the transaction that listens,
     // and that firing completes a wait immediately.
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static Task<int> CreateLiftWithADroppedFirstRoot(Cell<int> kept)
+    private static Task<int> CreateLiftWithADroppedFirstRoot(Cell<int> keptCell)
     {
-        CellSink<int> dropped = Cell.CreateSink(1);
-        return dropped.Lift(cell2: kept, f: static (x, y) => x + y).Updates().ListenOnceAsync();
+        CellSink<int> droppedCellSink = Cell.CreateSink(1);
+        return droppedCellSink.Lift(cell2: keptCell, f: static (x, y) => x + y).Updates().ListenOnceAsync();
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static Task<int> CreateMergeWithADroppedLeftRoot(Stream<int> kept)
+    private static Task<int> CreateMergeWithADroppedLeftRoot(Stream<int> keptStream)
     {
-        StreamSink<int> dropped = Stream.CreateSink<int>();
-        return dropped.OrElse(kept).ListenOnceAsync();
+        StreamSink<int> droppedStreamSink = Stream.CreateSink<int>();
+        return droppedStreamSink.OrElse(keptStream).ListenOnceAsync();
     }
 
     // More roots than three sets at the limit hold, thus the sets of the chain nest three deep.
     private const int MergesInALongChain = 100;
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static Task<int> CreateALongChainOfMergesWithOneKeptRoot(Stream<int> kept, int keptIndex)
+    private static Task<int> CreateALongChainOfMergesWithOneKeptRoot(Stream<int> keptStream, int keptIndex)
     {
-        Stream<int> merged = keptIndex == 0 ? kept : Stream.CreateSink<int>();
+        Stream<int> mergedStream = keptIndex == 0 ? keptStream : Stream.CreateSink<int>();
 
         for (int index = 1; index < MergesInALongChain; index++)
         {
-            merged = merged.OrElse(index == keptIndex ? kept : Stream.CreateSink<int>());
+            mergedStream = mergedStream.OrElse(index == keptIndex ? keptStream : Stream.CreateSink<int>());
         }
 
-        return merged.ListenOnceAsync();
+        return mergedStream.ListenOnceAsync();
     }
 
     // ReSharper disable once SuggestBaseTypeForParameter - CA1859 asks for the array, which the one caller gives.
@@ -1213,78 +1232,83 @@ public sealed class GarbageCollectionTests
     private static WeakReference CreateWaitOnALongChainOfMergesAndCancel(StreamSink<int>[] roots)
     {
         using CancellationTokenSource cts = new();
-        Stream<int> merged = roots[0];
+        Stream<int> mergedStream = roots[0];
 
         for (int index = 1; index < roots.Length; index++)
         {
-            merged = merged.OrElse(roots[index]);
+            mergedStream = mergedStream.OrElse(roots[index]);
         }
 
-        _ = merged.ListenOnceAsync(cts.Token);
+        _ = mergedStream.ListenOnceAsync(cts.Token);
         cts.Cancel();
-        return new WeakReference(merged);
+        return new WeakReference(mergedStream);
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static Task<int> CreateSwitchOfAConstantCell(Stream<int> kept) =>
-        Cell.Constant(kept).SwitchS().ListenOnceAsync();
+    private static Task<int> CreateSwitchOfAConstantCell(Stream<int> keptStream) =>
+        Cell.Constant(keptStream).SwitchS().ListenOnceAsync();
 
     // The first inner lives, and the switch leaves it for an inner that nothing holds. After that,
     // only a root set of the first inner can hold the wait and the switch.
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static WeakReference CreateSwitchThenSelectADroppedInner(Stream<int> first)
+    private static WeakReference CreateSwitchThenSelectADroppedInner(Stream<int> firstStream)
     {
-        StreamSink<int> second = Stream.CreateSink<int>();
-        CellSink<Stream<int>> selected = Cell.CreateSink(first);
-        Stream<int> switched = selected.SwitchS();
-        _ = switched.ListenOnceAsync();
-        selected.Send(second);
-        return new WeakReference(switched);
+        StreamSink<int> secondStreamSink = Stream.CreateSink<int>();
+        CellSink<Stream<int>> selectedCellSink = Cell.CreateSink(firstStream);
+        Stream<int> switchedStream = selectedCellSink.SwitchS();
+        _ = switchedStream.ListenOnceAsync();
+        selectedCellSink.Send(secondStreamSink);
+        return new WeakReference(switchedStream);
     }
 
     // An object that switches onto a stream from its own output, and a second switch whose outer
     // depends on that loop. The keep-alive set of each switch reaches itself through the loop.
-    private static Cell<int> LoopThroughASwitch(Stream<int> kept) =>
+    private static Cell<int> LoopThroughASwitch(Stream<int> keptStream) =>
         Transaction.Run(() =>
-            ForwardReference<Looped>.WithoutCaptures(reference =>
-            {
-                Stream<int> fromLoop = reference.Map(static l => l.Output).SwitchS();
-                Cell<int> total = fromLoop.OrElse(kept).Accum(initialState: 0, f: static (x, sum) => sum + x);
-                Stream<int> output = total.Map(_ => kept).SwitchS();
-                return new Looped(output: output.Filter(static x => x < 0), total: total);
-            })).Total;
+                ForwardReference<Looped>.WithoutCaptures(reference =>
+                {
+                    Stream<int> fromLoopStream = reference.Map(static l => l.Output).SwitchS();
+
+                    Cell<int> totalCell =
+                        fromLoopStream.OrElse(keptStream).Accum(initialState: 0, f: static (x, sum) => sum + x);
+
+                    Stream<int> outputStream = totalCell.Map(_ => keptStream).SwitchS();
+                    return new Looped(outputStream: outputStream.Filter(static x => x < 0), totalCell: totalCell);
+                }))
+            .Total;
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static Task<int> CreateWaitInALoopThroughASwitch(Stream<int> kept) =>
-        LoopThroughASwitch(kept).Updates().ListenOnceAsync();
+    private static Task<int> CreateWaitInALoopThroughASwitch(Stream<int> keptStream) =>
+        LoopThroughASwitch(keptStream).Updates().ListenOnceAsync();
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static WeakReference CreateWaitInALoopThroughASwitchAndCancel(Stream<int> kept)
+    private static WeakReference CreateWaitInALoopThroughASwitchAndCancel(Stream<int> keptStream)
     {
         using CancellationTokenSource cts = new();
-        Stream<int> updates = LoopThroughASwitch(kept).Updates();
-        _ = updates.ListenOnceAsync(cts.Token);
+        Stream<int> updatesStream = LoopThroughASwitch(keptStream).Updates();
+        _ = updatesStream.ListenOnceAsync(cts.Token);
         cts.Cancel();
-        return new WeakReference(updates);
+        return new WeakReference(updatesStream);
     }
 
     // A running total in a loop that the given stream feeds. The result is a map of the loop stream.
-    private static Stream<int> MapOfALoopStream(Stream<int> source) =>
+    private static Stream<int> MapOfALoopStream(Stream<int> sourceStream) =>
         Stream.Loop<int>()
             .WithCaptures(l =>
-                (Stream: source.Snapshot(cell: l.Hold(0), f: static (n, o) => n + o),
+                (Stream: sourceStream.Snapshot(cell: l.Hold(0), f: static (n, o) => n + o),
                     Captures: l.Map(static v => v * 10)))
             .Captures;
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static Task<int> CreateWaitOnALoopStream(Stream<int> kept) => MapOfALoopStream(kept).ListenOnceAsync();
+    private static Task<int> CreateWaitOnALoopStream(Stream<int> keptStream) =>
+        MapOfALoopStream(keptStream).ListenOnceAsync();
 
     // The same total in a cell loop. The wait is on a map of the updates of the looped cell.
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static Task<int> CreateWaitOnALoopedCell(Stream<int> kept) =>
+    private static Task<int> CreateWaitOnALoopedCell(Stream<int> keptStream) =>
         Cell.Loop<int>()
             .WithCaptures(l =>
-                (Cell: kept.Snapshot(cell: l, f: static (n, o) => n + o).Hold(0),
+                (Cell: keptStream.Snapshot(cell: l, f: static (n, o) => n + o).Hold(0),
                     Captures: l.Updates().Map(static v => v * 10)))
             .Captures
             .ListenOnceAsync();
@@ -1293,78 +1317,81 @@ public sealed class GarbageCollectionTests
     // now. The switch moves to the inner that the caller keeps, and nothing holds the first inner
     // or the outer cell after that.
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static Task<int> CreateWaitOnALoopThatASwitchClosesThenSelect(Stream<int> second)
+    private static Task<int> CreateWaitOnALoopThatASwitchClosesThenSelect(Stream<int> secondStream)
     {
-        StreamSink<int> first = Stream.CreateSink<int>();
-        CellSink<Stream<int>> selected = Cell.CreateSink<Stream<int>>(first);
-        Task<int> next = MapOfALoopStream(selected.SwitchS()).ListenOnceAsync();
-        selected.Send(second);
+        StreamSink<int> firstStreamSink = Stream.CreateSink<int>();
+        CellSink<Stream<int>> selectedCellSink = Cell.CreateSink<Stream<int>>(firstStreamSink);
+        Task<int> next = MapOfALoopStream(selectedCellSink.SwitchS()).ListenOnceAsync();
+        selectedCellSink.Send(secondStream);
         return next;
     }
 
     // The switch leaves the inner that the caller keeps for an inner that nothing holds. After that,
     // only a root set of the first inner can hold the set of the loop, and with it the wait.
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static WeakReference CreateWaitOnALoopThatASwitchClosesThenSelectADroppedInner(Stream<int> first)
+    private static WeakReference CreateWaitOnALoopThatASwitchClosesThenSelectADroppedInner(Stream<int> firstStream)
     {
-        StreamSink<int> second = Stream.CreateSink<int>();
-        CellSink<Stream<int>> selected = Cell.CreateSink(first);
-        Stream<int> fromLoop = MapOfALoopStream(selected.SwitchS());
-        _ = fromLoop.ListenOnceAsync();
-        selected.Send(second);
-        return new WeakReference(fromLoop);
+        StreamSink<int> secondStreamSink = Stream.CreateSink<int>();
+        CellSink<Stream<int>> selectedCellSink = Cell.CreateSink(firstStream);
+        Stream<int> fromLoopStream = MapOfALoopStream(selectedCellSink.SwitchS());
+        _ = fromLoopStream.ListenOnceAsync();
+        selectedCellSink.Send(secondStreamSink);
+        return new WeakReference(fromLoopStream);
     }
 
     // The wait starts in the block of the loop, thus the set of the loop has a target before the
     // loop closes.
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static Task<int> CreateWaitOnALoopStreamBeforeItsClose(Stream<int> kept) =>
+    private static Task<int> CreateWaitOnALoopStreamBeforeItsClose(Stream<int> keptStream) =>
         Stream.Loop<int>()
             .WithCaptures(l =>
-                (Stream: kept.Snapshot(cell: l.Hold(0), f: static (n, o) => n + o),
+                (Stream: keptStream.Snapshot(cell: l.Hold(0), f: static (n, o) => n + o),
                     Captures: l.Map(static v => v * 10).ListenOnceAsync()))
             .Captures;
 
     // The wait is on a merge of a map of the loop stream and a sink that nothing holds. The set of
     // the merge is a fan-out, thus a walk gives the wait to the set of the loop.
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static Task<int> CreateWaitOnAMergeOfALoopStream(Stream<int> kept) =>
-        MapOfALoopStream(kept).OrElse(Stream.CreateSink<int>()).ListenOnceAsync();
+    private static Task<int> CreateWaitOnAMergeOfALoopStream(Stream<int> keptStream) =>
+        MapOfALoopStream(keptStream).OrElse(Stream.CreateSink<int>()).ListenOnceAsync();
 
     // The wait is on a switch that selects a map of the loop stream. Thus, a registration gives the
     // wait to the set of the loop. Nothing holds the outer cell after the call.
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static Task<int> CreateWaitOnASwitchThatSelectsALoopStream(Stream<int> kept) =>
-        Cell.CreateSink(MapOfALoopStream(kept)).SwitchS().ListenOnceAsync();
+    private static Task<int> CreateWaitOnASwitchThatSelectsALoopStream(Stream<int> keptStream) =>
+        Cell.CreateSink(MapOfALoopStream(keptStream)).SwitchS().ListenOnceAsync();
 
     // Two running totals. A map of the stream of the inner loop feeds the outer loop. Thus, the
     // stream that closes the outer loop uses the set of the inner loop. The wait is on the outer
     // loop.
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static Task<int> CreateWaitOnALoopThatASecondLoopFeeds(Stream<int> kept) =>
-        MapOfALoopStream(MapOfALoopStream(kept)).ListenOnceAsync();
+    private static Task<int> CreateWaitOnALoopThatASecondLoopFeeds(Stream<int> keptStream) =>
+        MapOfALoopStream(MapOfALoopStream(keptStream)).ListenOnceAsync();
 
     // The wait is on a switch, and its registration passes the switch. The switch then selects a
     // map of a loop stream. No wait is on that loop, thus the move gives the set of the loop its
     // first target. Nothing holds the outer cell or the first inner after that.
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static Task<int> CreateWaitThatASwitchMovesToALoop(Stream<int> kept)
+    private static Task<int> CreateWaitThatASwitchMovesToALoop(Stream<int> keptStream)
     {
-        CellSink<Stream<int>> selected = Cell.CreateSink<Stream<int>>(Stream.CreateSink<int>());
-        Task<int> next = selected.SwitchS().ListenOnceAsync();
-        selected.Send(MapOfALoopStream(kept));
+        CellSink<Stream<int>> selectedCellSink = Cell.CreateSink<Stream<int>>(Stream.CreateSink<int>());
+        Task<int> next = selectedCellSink.SwitchS().ListenOnceAsync();
+        selectedCellSink.Send(MapOfALoopStream(keptStream));
         return next;
     }
 
     // Two waits on one switch, thus two registrations pass it. The switch then selects a map of a
     // loop stream with no wait on it.
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static (Task<int> First, Task<int> Second) CreateTwoWaitsThatASwitchMovesToALoop(Stream<int> kept)
+    private static (Task<int> First, Task<int> Second) CreateTwoWaitsThatASwitchMovesToALoop(Stream<int> keptStream)
     {
-        CellSink<Stream<int>> selected = Cell.CreateSink<Stream<int>>(Stream.CreateSink<int>());
-        Stream<int> switched = selected.SwitchS();
-        (Task<int> First, Task<int> Second) waits = (switched.ListenOnceAsync(), switched.ListenOnceAsync());
-        selected.Send(MapOfALoopStream(kept));
+        CellSink<Stream<int>> selectedCellSink = Cell.CreateSink<Stream<int>>(Stream.CreateSink<int>());
+        Stream<int> switchedStream = selectedCellSink.SwitchS();
+
+        (Task<int> First, Task<int> Second)
+            waits = (switchedStream.ListenOnceAsync(), switchedStream.ListenOnceAsync());
+
+        selectedCellSink.Send(MapOfALoopStream(keptStream));
         return waits;
     }
 
@@ -1372,22 +1399,23 @@ public sealed class GarbageCollectionTests
     // what it gets. The wait is on the last loop. Thus, each set in turn is the first target of
     // the set before it.
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static Task<int> CreateWaitOnAChainOfLoops(Stream<int> source, int length)
+    private static Task<int> CreateWaitOnAChainOfLoops(Stream<int> sourceStream, int length)
     {
-        Stream<int> last = source;
+        Stream<int> lastStream = sourceStream;
 
         for (int index = 0; index < length; index++)
         {
-            Stream<int> feed = last;
+            Stream<int> feedStream = lastStream;
 
-            last =
+            lastStream =
                 Stream.Loop<int>()
                     .WithCaptures(l =>
-                        (Stream: feed.Snapshot(cell: l.Hold(0), f: static (n, _) => n), Captures: l.Map(static v => v)))
+                        (Stream: feedStream.Snapshot(cell: l.Hold(0), f: static (n, _) => n),
+                            Captures: l.Map(static v => v)))
                     .Captures;
         }
 
-        return last.ListenOnceAsync();
+        return lastStream.ListenOnceAsync();
     }
 
     // The stream that closes the loop is made from two sinks, thus the set of the loop goes to the
@@ -1395,25 +1423,25 @@ public sealed class GarbageCollectionTests
     // second sink, and nothing holds that sink or that map.
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static (Task<int> Fired, WeakReference FromOther) CreateWaitOnTheSecondRootOfALoopThatHadAWait(
-        StreamSink<int> kept)
+        StreamSink<int> keptStreamSink)
     {
-        StreamSink<int> other = Stream.CreateSink<int>();
-        Task<int> fired = MapOfALoopStream(kept.OrElse(other)).ListenOnceAsync();
-        kept.Send(1);
+        StreamSink<int> otherStreamSink = Stream.CreateSink<int>();
+        Task<int> fired = MapOfALoopStream(keptStreamSink.OrElse(otherStreamSink)).ListenOnceAsync();
+        keptStreamSink.Send(1);
 
-        Stream<int> fromOther = other.Map(static v => v);
-        _ = fromOther.ListenOnceAsync();
-        return (fired, new WeakReference(fromOther));
+        Stream<int> fromOtherStream = otherStreamSink.Map(static v => v);
+        _ = fromOtherStream.ListenOnceAsync();
+        return (fired, new WeakReference(fromOtherStream));
     }
 
     // The first wait fires and leaves the set of the loop. The second wait starts after that.
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static (Task<int> First, Task<int> Second) CreateTwoWaitsOnALoopStreamInTurn(StreamSink<int> kept)
+    private static (Task<int> First, Task<int> Second) CreateTwoWaitsOnALoopStreamInTurn(StreamSink<int> keptStreamSink)
     {
-        Stream<int> fromLoop = MapOfALoopStream(kept);
-        Task<int> first = fromLoop.ListenOnceAsync();
-        kept.Send(1);
-        return (first, fromLoop.ListenOnceAsync());
+        Stream<int> fromLoopStream = MapOfALoopStream(keptStreamSink);
+        Task<int> first = fromLoopStream.ListenOnceAsync();
+        keptStreamSink.Send(1);
+        return (first, fromLoopStream.ListenOnceAsync());
     }
 
     // A sink, and a wait that the given function starts from it. The wait holds its stream, and
@@ -1421,43 +1449,46 @@ public sealed class GarbageCollectionTests
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static WeakReference CreateSourceOfAWait(Func<Stream<int>, object> startWait)
     {
-        StreamSink<int> source = Stream.CreateSink<int>();
-        _ = startWait(source);
-        return new WeakReference(source);
+        StreamSink<int> sourceStreamSink = Stream.CreateSink<int>();
+        _ = startWait(sourceStreamSink);
+        return new WeakReference(sourceStreamSink);
     }
 
     // The set of a loop that the given stream feeds. Nothing holds the loop after the call.
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static WeakReference CreateSetOfALoopWithNoWait(Stream<int> source) =>
-        new(MapOfALoopStream(source).KeepListenersAlive);
+    private static WeakReference CreateSetOfALoopWithNoWait(Stream<int> sourceStream) =>
+        new(MapOfALoopStream(sourceStream).KeepListenersAlive);
 
     // Three switches in one loop. The first selects the output of the object, which is the second.
-    // The second selects the third while inLoop is true. The outer of the third is a cell made from
-    // the first, thus the inner of the second reaches the first. When inLoop is false, the second
-    // selects other, which is outside the loop.
-    private static SwitchLoop ThreeSwitchLoop(Stream<int> kept, Stream<int> other, Cell<bool> inLoop) =>
+    // The second selects the third while inLoopCell is true. The outer of the third is a cell made
+    // from the first, thus the inner of the second reaches the first. When inLoopCell is false, the
+    // second selects other, which is outside the loop.
+    private static SwitchLoop ThreeSwitchLoop(Stream<int> keptStream, Stream<int> otherStream, Cell<bool> inLoopCell) =>
         Transaction.Run(() =>
             ForwardReference<SwitchLoop>.WithoutCaptures(reference =>
             {
-                Stream<int> first = reference.Map(static l => l.Output).SwitchS();
-                Cell<int> total = first.OrElse(kept).Accum(initialState: 0, f: static (x, sum) => sum + x);
-                Stream<int> third = total.Map(_ => kept).SwitchS();
-                Stream<int> second = inLoop.Map(on => on ? third : other).SwitchS();
-                return new SwitchLoop(output: second, first: first);
+                Stream<int> firstStream = reference.Map(static l => l.Output).SwitchS();
+
+                Cell<int> totalCell =
+                    firstStream.OrElse(keptStream).Accum(initialState: 0, f: static (x, sum) => sum + x);
+
+                Stream<int> thirdStream = totalCell.Map(_ => keptStream).SwitchS();
+                Stream<int> secondStream = inLoopCell.Map(on => on ? thirdStream : otherStream).SwitchS();
+                return new SwitchLoop(outputStream: secondStream, firstStream: firstStream);
             }));
 
     // The second switch moves out of the loop, then the wait stops. Nothing fires the first switch
     // in between, thus the wait is there when the switch moves.
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static WeakReference CreateThreeSwitchLoopMoveAndCancel(
-        Stream<int> kept,
-        Stream<int> other,
-        CellSink<bool> inLoop)
+        Stream<int> keptStream,
+        Stream<int> otherStream,
+        CellSink<bool> inLoopCellSink)
     {
         using CancellationTokenSource cts = new();
-        SwitchLoop loop = ThreeSwitchLoop(kept: kept, other: other, inLoop: inLoop);
+        SwitchLoop loop = ThreeSwitchLoop(keptStream: keptStream, otherStream: otherStream, inLoopCell: inLoopCellSink);
         _ = loop.First.ListenOnceAsync(cts.Token);
-        inLoop.Send(false);
+        inLoopCellSink.Send(false);
         cts.Cancel();
         return new WeakReference(loop.First);
     }
@@ -1468,19 +1499,21 @@ public sealed class GarbageCollectionTests
     // task of the wait and a weak reference to each listener, each handler, and the map.
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static (Task<int> Wait, WeakReference[] Dropped) CreateThreeSwitchLoopWithAWaitAndListeners(
-        StreamSink<int> kept,
-        StreamSink<int> other,
-        CellSink<bool> inLoop,
+        StreamSink<int> keptStreamSink,
+        StreamSink<int> otherStreamSink,
+        CellSink<bool> inLoopCellSink,
         List<string> seen)
     {
-        SwitchLoop loop = ThreeSwitchLoop(kept: kept, other: other, inLoop: inLoop);
+        SwitchLoop loop =
+            ThreeSwitchLoop(keptStream: keptStreamSink, otherStream: otherStreamSink, inLoopCell: inLoopCellSink);
+
         Task<int> wait = loop.First.Filter(static v => v == LastValue).ListenOnceAsync();
 
-        Stream<int> map = loop.Output.Map(static v => v + 1);
-        List<WeakReference> weak = [new(map)];
+        Stream<int> mapStream = loop.Output.Map(static v => v + 1);
+        List<WeakReference> weak = [new(mapStream)];
         List<IListener> listeners = [];
 
-        foreach ((Stream<int> stream, string tag) in new[] { (loop.First, "first"), (loop.Output, "second"), (map, "map") })
+        foreach ((Stream<int> stream, string tag) in new[] { (loop.First, "first"), (loop.Output, "second"), (mapStream, "map") })
         {
             Action<int> handler = Mark<int>(seen: seen, tag: tag);
             IListener listener = stream.Listen(handler);
@@ -1489,38 +1522,38 @@ public sealed class GarbageCollectionTests
             listeners.Add(listener);
         }
 
-        kept.Send(1);
-        inLoop.Send(false);
-        other.Send(2);
-        inLoop.Send(true);
+        keptStreamSink.Send(1);
+        inLoopCellSink.Send(false);
+        otherStreamSink.Send(2);
+        inLoopCellSink.Send(true);
         GC.KeepAlive(listeners);
         return (Wait: wait, Dropped: [.. weak]);
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static WeakReference CreateWaitOnALiftAndCancel(Cell<int> first, Cell<int> second)
+    private static WeakReference CreateWaitOnALiftAndCancel(Cell<int> firstCell, Cell<int> secondCell)
     {
         using CancellationTokenSource cts = new();
-        Stream<int> updates = first.Lift(cell2: second, f: static (x, y) => x + y).Updates();
-        _ = updates.ListenOnceAsync(cts.Token);
+        Stream<int> updatesStream = firstCell.Lift(cell2: secondCell, f: static (x, y) => x + y).Updates();
+        _ = updatesStream.ListenOnceAsync(cts.Token);
         cts.Cancel();
-        return new WeakReference(updates);
+        return new WeakReference(updatesStream);
     }
 
     // ReSharper disable once SuggestBaseTypeForParameter - CA1859 asks for the list, which the one caller gives.
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static (WeakReference Map, WeakReference Lift) CreateDerivedCells(Cell<int> source, bool readTheUpdates)
+    private static (WeakReference Map, WeakReference Lift) CreateDerivedCells(Cell<int> sourceCell, bool readTheUpdates)
     {
-        Cell<int> map = source.Map(static v => v + 1);
-        Cell<int> lift = source.Lift(cell2: Cell.Constant(1), f: static (x, y) => x + y);
+        Cell<int> mapCell = sourceCell.Map(static v => v + 1);
+        Cell<int> liftCell = sourceCell.Lift(cell2: Cell.Constant(1), f: static (x, y) => x + y);
 
         if (readTheUpdates)
         {
-            _ = Operational.Updates(map);
-            _ = Operational.Updates(lift);
+            _ = Operational.Updates(mapCell);
+            _ = Operational.Updates(liftCell);
         }
 
-        return (Map: new WeakReference(map), Lift: new WeakReference(lift));
+        return (Map: new WeakReference(mapCell), Lift: new WeakReference(liftCell));
     }
 
     // The map links the sink in a transaction of its own, which gives its list of links back at
@@ -1528,19 +1561,19 @@ public sealed class GarbageCollectionTests
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static WeakReference CreateASinkAndAMapOfIt()
     {
-        StreamSink<int> s = Stream.CreateSink<int>();
-        _ = s.Map(static v => v + 1);
+        StreamSink<int> streamSink = Stream.CreateSink<int>();
+        _ = streamSink.Map(static v => v + 1);
 
-        return new WeakReference(s.Node);
+        return new WeakReference(streamSink.Node);
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static (WeakReference Cell, IListener Listener) CreateMapAndListenToItsUpdates(
-        Cell<int> source,
+        Cell<int> sourceCell,
         ICollection<int> @out)
     {
-        Cell<int> map = source.Map(static v => v * 2);
-        return (Cell: new WeakReference(map), Listener: map.Updates().Listen(@out.Add));
+        Cell<int> mapCell = sourceCell.Map(static v => v * 2);
+        return (Cell: new WeakReference(mapCell), Listener: mapCell.Updates().Listen(@out.Add));
     }
 
     // ReSharper disable once SuggestBaseTypeForParameter - CA1859 asks for the list, which every caller passes, and a call on a List<T> costs less than a call through the interface.
@@ -1572,10 +1605,10 @@ public sealed class GarbageCollectionTests
     [Test]
     public async Task TheSweepReleasesTheLinksOfAMergeThatLinkedAgain()
     {
-        StreamSink<int> a = Stream.CreateSink<int>();
-        StreamSink<int> b = Stream.CreateSink<int>();
+        StreamSink<int> firstStreamSink = Stream.CreateSink<int>();
+        StreamSink<int> secondStreamSink = Stream.CreateSink<int>();
 
-        RelinkAndDrop(a: a, b: b);
+        RelinkAndDrop(firstStream: firstStreamSink, secondStream: secondStreamSink);
         Collect();
         StreamListenerManager.Sweep();
 
@@ -1584,25 +1617,27 @@ public sealed class GarbageCollectionTests
         // the check waits for that release, up to a limit. A link that leaks stays, and the check then
         // fails.
         SpinWait.SpinUntil(
-            condition: () => a.Node.GetListenersCopy().Count == 0 && b.Node.GetListenersCopy().Count == 0,
+            condition: () =>
+                firstStreamSink.Node.GetListenersCopy().Count == 0
+                && secondStreamSink.Node.GetListenersCopy().Count == 0,
             timeout: TimeSpan.FromSeconds(10));
 
-        await Assert.That(a.Node.GetListenersCopy().Count).IsEqualTo(0);
-        await Assert.That(b.Node.GetListenersCopy().Count).IsEqualTo(0);
+        await Assert.That(firstStreamSink.Node.GetListenersCopy().Count).IsEqualTo(0);
+        await Assert.That(secondStreamSink.Node.GetListenersCopy().Count).IsEqualTo(0);
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static void RelinkAndDrop(Stream<int> a, Stream<int> b)
+    private static void RelinkAndDrop(Stream<int> firstStream, Stream<int> secondStream)
     {
-        Stream<int> merged = a.OrElse(b);
-        merged.Listen(static _ => { }).Dispose();
+        Stream<int> mergedStream = firstStream.OrElse(secondStream);
+        mergedStream.Listen(static _ => { }).Dispose();
 
         // The unlink waits for the next transaction. The listen below then links the merge again.
         Transaction.RunVoid(static () => { });
 
         // The handle holds the merge, thus the two go to the collector together after this method.
-        IListener held = merged.Listen(static _ => { });
-        GC.KeepAlive(held);
+        IListener heldListener = mergedStream.Listen(static _ => { });
+        GC.KeepAlive(heldListener);
     }
 
     // The link of an input holds its action only through a weak reference. Thus, the lift of a list
@@ -1611,25 +1646,36 @@ public sealed class GarbageCollectionTests
     [Test]
     public async Task AListLiftGetsTheUpdatesOfEachInputAfterACollection()
     {
-        CellSink<int> a = Cell.CreateSink(1);
-        CellSink<int> b = Cell.CreateSink(2);
-        CellSink<int> c = Cell.CreateSink(3);
+        CellSink<int> firstCellSink = Cell.CreateSink(1);
+        CellSink<int> secondCellSink = Cell.CreateSink(2);
+        CellSink<int> thirdCellSink = Cell.CreateSink(3);
         List<int> received = [];
 
-        using IListener listener = ListenToAListLift(a: a, b: b, c: c, received: received);
+        using IListener listener =
+            ListenToAListLift(
+                firstCell: firstCellSink,
+                secondCell: secondCellSink,
+                thirdCell: thirdCellSink,
+                received: received);
+
         Collect();
-        b.Send(20);
-        c.Send(30);
+        secondCellSink.Send(20);
+        thirdCellSink.Send(30);
 
         await Assert.That(received).IsEquivalentTo(expected: [24, 51], ordering: CollectionOrdering.Matching);
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static IListener ListenToAListLift(Cell<int> a, Cell<int> b, Cell<int> c, ICollection<int> received)
+    private static IListener ListenToAListLift(
+        Cell<int> firstCell,
+        Cell<int> secondCell,
+        Cell<int> thirdCell,
+        ICollection<int> received)
     {
-        Cell<int> sum = new[] { a, b, c }.Lift(static values => values[0] + values[1] + values[2]);
+        Cell<int> sumCell =
+            new[] { firstCell, secondCell, thirdCell }.Lift(static values => values[0] + values[1] + values[2]);
 
-        return sum.Updates().Listen(received.Add);
+        return sumCell.Updates().Listen(received.Add);
     }
 
     // Release keeps the stopped links in the fields of the node, and each link holds its source
@@ -1693,43 +1739,43 @@ public sealed class GarbageCollectionTests
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static (List<object> Kept, WeakReference[] Graph) CreateAStreamBelowAMergeOrALift(string shape)
     {
-        Stream<int> first;
-        Stream<int> second;
-        Stream<int> between;
+        Stream<int> firstStream;
+        Stream<int> secondStream;
+        Stream<int> betweenStream;
         List<object> kept = [];
 
         if (shape == "merge")
         {
-            StreamSink<int> a = Stream.CreateSink<int>();
-            StreamSink<int> b = Stream.CreateSink<int>();
-            first = a;
-            second = b;
-            between = a.OrElse(b);
-            kept.AddRange([a, b]);
+            StreamSink<int> firstStreamSink = Stream.CreateSink<int>();
+            StreamSink<int> secondStreamSink = Stream.CreateSink<int>();
+            firstStream = firstStreamSink;
+            secondStream = secondStreamSink;
+            betweenStream = firstStreamSink.OrElse(secondStreamSink);
+            kept.AddRange([firstStreamSink, secondStreamSink]);
         }
         else
         {
-            CellSink<int> a = Cell.CreateSink(1);
-            CellSink<int> b = Cell.CreateSink(2);
-            first = a.Updates();
-            second = b.Updates();
-            between = a.Lift(cell2: b, f: static (x, y) => x + y).Updates();
-            kept.AddRange([a, b]);
+            CellSink<int> firstCellSink = Cell.CreateSink(1);
+            CellSink<int> secondCellSink = Cell.CreateSink(2);
+            firstStream = firstCellSink.Updates();
+            secondStream = secondCellSink.Updates();
+            betweenStream = firstCellSink.Lift(cell2: secondCellSink, f: static (x, y) => x + y).Updates();
+            kept.AddRange([firstCellSink, secondCellSink]);
         }
 
-        Stream<int> below = between.Map(static v => v + 1);
+        Stream<int> belowStream = betweenStream.Map(static v => v + 1);
 
-        kept.Insert(index: 0, item: below);
+        kept.Insert(index: 0, item: belowStream);
 
         return (kept,
         [
-            new WeakReference(between),
-            new WeakReference(between.Node),
-            new WeakReference(below.Node),
-            new WeakReference(first),
-            new WeakReference(first.Node),
-            new WeakReference(second),
-            new WeakReference(second.Node)
+            new WeakReference(betweenStream),
+            new WeakReference(betweenStream.Node),
+            new WeakReference(belowStream.Node),
+            new WeakReference(firstStream),
+            new WeakReference(firstStream.Node),
+            new WeakReference(secondStream),
+            new WeakReference(secondStream.Node)
         ]);
     }
 
@@ -1749,17 +1795,17 @@ public sealed class GarbageCollectionTests
         GC.Collect();
     }
 
-    private sealed class SwitchLoop(Stream<int> output, Stream<int> first)
+    private sealed class SwitchLoop(Stream<int> outputStream, Stream<int> firstStream)
     {
-        public Stream<int> Output { get; } = output;
+        public Stream<int> Output { get; } = outputStream;
 
-        public Stream<int> First { get; } = first;
+        public Stream<int> First { get; } = firstStream;
     }
 
-    private sealed class Looped(Stream<int> output, Cell<int> total)
+    private sealed class Looped(Stream<int> outputStream, Cell<int> totalCell)
     {
-        public Stream<int> Output { get; } = output;
+        public Stream<int> Output { get; } = outputStream;
 
-        public Cell<int> Total { get; } = total;
+        public Cell<int> Total { get; } = totalCell;
     }
 }

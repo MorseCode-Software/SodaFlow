@@ -35,11 +35,11 @@ internal sealed class InputCapture<T> : StreamAction<T>, IDemandOwner
 
     /// <summary>
     ///     Gives the value that <paramref name="transaction" /> captured, or the current
-    ///     value of <paramref name="input" />, and clears the slot. See
+    ///     value of <paramref name="inputBehavior" />, and clears the slot. See
     ///     <see cref="Behavior{T}.Take{TInput}" />.
     /// </summary>
-    internal T Take(Behavior<T> input, TransactionInternal transaction) =>
-        Behavior<T>.Take(pending: ref this.slot, input: input, transaction: transaction);
+    internal T Take(Behavior<T> inputBehavior, TransactionInternal transaction) =>
+        Behavior<T>.Take(pending: ref this.slot, inputBehavior: inputBehavior, transaction: transaction);
 
     /// <summary>
     ///     Gives the value that <paramref name="transaction" /> captured, when the input

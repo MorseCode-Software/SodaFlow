@@ -93,7 +93,7 @@ public class TimerSystem<T> : ITimerSystem<T>
         ThrowHelper.ThrowIfNull(argument: deadline, paramName: nameof(deadline));
 
         return this.timerSystem.At(
-            deadline: deadline,
+            deadlineCell: deadline,
             read: static m => m.Match(onSome: MaybeInternal.Some, onNone: static () => MaybeInternal<T>.None));
     }
 

@@ -23,22 +23,22 @@ public sealed class KeyedRouterTests
     [Test]
     public async Task AChangeRemovesTheKeyOfACellThatNothingHolds()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
         ReactiveCollection<int, ItemIdentity, ItemState> collection =
-            Create(edits: edits, count: 10);
+            Create(editsStream: editsStreamSink, count: 10);
 
-        Cell<int> held = collection.StateCellImpl(key: 1, projection: Score);
+        Cell<int> heldCell = collection.StateCellImpl(key: 1, projection: Score);
         MakeCells(collection: collection, from: 5, count: 1);
 
         await Assert.That(collection.RoutedKeyCount).IsEqualTo(2);
 
         Collect();
-        edits.Send(TestUtil.Score(key: 5, score: 55));
+        editsStreamSink.Send(TestUtil.Score(key: 5, score: 55));
 
         await Assert.That(collection.RoutedKeyCount).IsEqualTo(1);
-        await Assert.That(held.Sample()).IsEqualTo(1);
+        await Assert.That(heldCell.Sample()).IsEqualTo(1);
     }
 
     /// <summary>
@@ -50,9 +50,9 @@ public sealed class KeyedRouterTests
     public async Task ARegistrationPrunesTheKeysOfCellsThatNothingHolds()
     {
         ReactiveCollection<int, ItemIdentity, ItemState> collection =
-            Create(edits: Stream.Never<CollectionEdit<int, ItemIdentity, ItemState>>(), count: 300);
+            Create(editsStream: Stream.Never<CollectionEdit<int, ItemIdentity, ItemState>>(), count: 300);
 
-        Cell<int> held = collection.StateCellImpl(key: 0, projection: Score);
+        Cell<int> heldCell = collection.StateCellImpl(key: 0, projection: Score);
         // A young collection during this loop can let a prune at 64 keys remove some of these keys. Thus,
         // this test reads the count only after the full collection below.
         MakeCells(collection: collection, from: 100, count: 100);
@@ -61,7 +61,7 @@ public sealed class KeyedRouterTests
         List<Cell<int>> alive = [.. Enumerable.Range(start: 200, count: 30).Select(key => collection.StateCellImpl(key: key, projection: Score))];
 
         await Assert.That(collection.RoutedKeyCount).IsEqualTo(31);
-        await Assert.That(held.Sample()).IsEqualTo(0);
+        await Assert.That(heldCell.Sample()).IsEqualTo(0);
         GC.KeepAlive(alive);
     }
 
@@ -69,33 +69,33 @@ public sealed class KeyedRouterTests
     [Test]
     public async Task AChangeRemovesTheKeyOfADeadCellOfAView()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
         ReactiveCollection<int, ItemIdentity, ItemState> view =
             CollectionViewUtility.FilterImpl(
-                upstream: Create(edits: edits, count: 10),
+                upstream: Create(editsStream: editsStreamSink, count: 10),
                 predicateCell: Cell.Constant<Func<ItemIdentity, ItemState, bool>>(static (_, state) => state.Score >= 0));
 
-        Cell<int> held = view.StateCellImpl(key: 1, projection: Score);
+        Cell<int> heldCell = view.StateCellImpl(key: 1, projection: Score);
         MakeCells(collection: view, from: 5, count: 1);
 
         await Assert.That(view.RoutedKeyCount).IsEqualTo(2);
 
         Collect();
-        edits.Send(TestUtil.Score(key: 5, score: 55));
+        editsStreamSink.Send(TestUtil.Score(key: 5, score: 55));
 
         await Assert.That(view.RoutedKeyCount).IsEqualTo(1);
-        await Assert.That(held.Sample()).IsEqualTo(1);
+        await Assert.That(heldCell.Sample()).IsEqualTo(1);
     }
 
     private static ReactiveCollection<int, ItemIdentity, ItemState> Create(
-        Stream<CollectionEdit<int, ItemIdentity, ItemState>> edits,
+        Stream<CollectionEdit<int, ItemIdentity, ItemState>> editsStream,
         int count) =>
         ReactiveCollection<int, ItemIdentity, ItemState>.Create(
             keySelector: TestUtil.KeyOf,
             initialItems: [.. Enumerable.Range(start: 0, count: count).Select(static n => TestUtil.Item(number: n, name: "n" + n, score: n))],
-            edits);
+            editsStream);
 
     // Not inline, thus the JIT holds no reference to a cell after the return.
     [MethodImpl(MethodImplOptions.NoInlining)]

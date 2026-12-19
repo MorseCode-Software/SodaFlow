@@ -16,14 +16,14 @@ public sealed class MutableListenerTests
     [Test]
     public async Task SetListenerStopsTheListenerItReplaces()
     {
-        StreamSink<int> s = Stream.CreateSink<int>();
+        StreamSink<int> streamSink = Stream.CreateSink<int>();
         List<string> seen = [];
-        MutableListener m = new();
+        MutableListener listener = new();
 
-        m.SetListener(s.ListenImpl(v => seen.Add("first:" + v)));
-        m.SetListener(s.ListenImpl(v => seen.Add("second:" + v)));
-        s.Send(1);
-        m.Dispose();
+        listener.SetListener(streamSink.ListenImpl(v => seen.Add("first:" + v)));
+        listener.SetListener(streamSink.ListenImpl(v => seen.Add("second:" + v)));
+        streamSink.Send(1);
+        listener.Dispose();
 
         await Assert.That(seen).IsEquivalentTo(expected: ["second:1"], ordering: CollectionOrdering.Matching);
     }
@@ -33,15 +33,15 @@ public sealed class MutableListenerTests
     [Test]
     public async Task SetListenerWithTheSameListenerKeepsIt()
     {
-        StreamSink<int> s = Stream.CreateSink<int>();
+        StreamSink<int> streamSink = Stream.CreateSink<int>();
         List<int> seen = [];
-        MutableListener m = new();
-        IListenerInternal l = s.ListenImpl(seen.Add);
+        MutableListener firstListener = new();
+        IListenerInternal secondListener = streamSink.ListenImpl(seen.Add);
 
-        m.SetListener(l);
-        m.SetListener(l);
-        s.Send(1);
-        m.Dispose();
+        firstListener.SetListener(secondListener);
+        firstListener.SetListener(secondListener);
+        streamSink.Send(1);
+        firstListener.Dispose();
 
         await Assert.That(seen).IsEquivalentTo(expected: [1], ordering: CollectionOrdering.Matching);
     }

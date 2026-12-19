@@ -82,10 +82,10 @@ public sealed class MapAsyncDepthTests
 
         ConcurrentQueue<Exception> unhandled = [];
         TaskCompletionSource<bool> otherCanceled = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        StreamSink<int> otherSource = Stream.CreateSink<int>();
+        StreamSink<int> otherSourceStreamSink = Stream.CreateSink<int>();
 
         AsyncMapStatus<int, int> other =
-            otherSource.MapAsync(
+            otherSourceStreamSink.MapAsync(
                 results: Stream.CreateSink<int>(),
                 errors: Stream.CreateSink<Exception>(),
                 handleException: unhandled.Enqueue,
@@ -110,7 +110,7 @@ public sealed class MapAsyncDepthTests
                 },
                 strategy: AsyncConcurrencyStrategy.Parallel());
 
-        otherSource.Send(1);
+        otherSourceStreamSink.Send(1);
 
         AsyncMapStatus<int, int>[] self = new AsyncMapStatus<int, int>[1];
 
@@ -189,7 +189,7 @@ public sealed class MapAsyncDepthTests
 
             self[0] = status;
 
-            IListener thrower =
+            IListener throwerListener =
                 Transaction.Run(() =>
                     status.Items.Updates()
                         .Filter(items => items.Any(item => item.Value == failing))
@@ -216,7 +216,7 @@ public sealed class MapAsyncDepthTests
             await Assert.That(unhandled).IsEquivalentTo(expected: new Exception[] { failure });
             await Assert.That(Transaction.Run(status.Items.Sample).Count).IsEqualTo(0);
 
-            thrower.Dispose();
+            throwerListener.Dispose();
             status.Dispose();
         }
     }

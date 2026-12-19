@@ -442,7 +442,7 @@ public sealed class LastPhaseTests
     [Test]
     public async Task ALateLastActionThatThrowsDoesNotStopTheTransaction()
     {
-        CellSink<int> cell = Cell.CreateSink(0);
+        CellSink<int> cellSink = Cell.CreateSink(0);
         TransactionOutcome? outcome = null;
         List<string> seen = [];
         bool posted = false;
@@ -451,7 +451,7 @@ public sealed class LastPhaseTests
                 TransactionInternal.Apply<UnitInternal>((transaction, _) =>
                 {
                     outcome = transaction.Outcome;
-                    cell.Send(1);
+                    cellSink.Send(1);
                     TransactionInternal.PostImpl(action: () => posted = true, onFailure: _ => seen.Add("release"));
 
                     transaction.AfterLast(
@@ -488,7 +488,7 @@ public sealed class LastPhaseTests
                 expected: ["second late last commit", "queued after-last commit"],
                 ordering: CollectionOrdering.Matching);
 
-        await Assert.That(cell.Sample()).IsEqualTo(1);
+        await Assert.That(cellSink.Sample()).IsEqualTo(1);
     }
 
     // The commit of the second of three last actions throws. The transaction committed, thus the
@@ -759,22 +759,22 @@ public sealed class LastPhaseTests
     [Test]
     public async Task AStreamDoesNotKeepItsFiringsWhenALastActionFails()
     {
-        StreamSink<int> s = Stream.CreateSink<int>();
+        StreamSink<int> streamSink = Stream.CreateSink<int>();
 
         await Assert.That(() =>
                 TransactionInternal.Apply<UnitInternal>((transaction, _) =>
                 {
                     transaction.LastLink(new ThrowingLink());
-                    s.Send(1);
+                    streamSink.Send(1);
                     return UnitInternal.Value;
                 }))
             .ThrowsExactly<InvalidOperationException>()
             .WithMessage("abort");
 
         List<int> @out = [];
-        IListener l = s.Listen(@out.Add);
-        s.Send(2);
-        l.Dispose();
+        IListener listener = streamSink.Listen(@out.Add);
+        streamSink.Send(2);
+        listener.Dispose();
 
         await Assert.That(@out).IsEquivalentTo(expected: [2], ordering: CollectionOrdering.Matching);
     }

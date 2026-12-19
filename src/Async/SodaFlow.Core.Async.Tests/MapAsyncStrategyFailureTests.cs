@@ -22,9 +22,9 @@ public sealed class MapAsyncStrategyFailureTests
     public async Task AnAdmitWithANullEntryInItsStartListThrowsAndStartsNothing()
     {
         using Pipeline pipeline = new(new DefectStrategy(DefectStrategy.Defect.NullInTheAdmitList));
-        StreamSink<int> source = pipeline.Source;
+        StreamSink<int> sourceStreamSink = pipeline.Source;
 
-        await Assert.That(() => source.Send(DefectStrategy.Defective))
+        await Assert.That(() => sourceStreamSink.Send(DefectStrategy.Defective))
             .ThrowsExactly<InvalidOperationException>()
             .WithMessage("Could not start item, because the start list holds null.");
 
@@ -229,22 +229,22 @@ public sealed class MapAsyncStrategyFailureTests
 
         public Pipeline(DefectStrategy strategy)
         {
-            StreamSink<Exception> errors = Stream.CreateSink<Exception>();
+            StreamSink<Exception> errorsStreamSink = Stream.CreateSink<Exception>();
 
-            this.errorsListener = errors.Listen(this.Errors.Enqueue);
+            this.errorsListener = errorsStreamSink.Listen(this.Errors.Enqueue);
             this.resultsListener = this.Results.Listen(this.Received.Enqueue);
 
             this.Status =
                 this.Source.MapAsyncImpl(
                     results: this.Results,
-                    errors: errors,
+                    errors: errorsStreamSink,
                     handleException: this.Unhandled.Enqueue,
                     createDeliveryException: TestDeliveryException.Create,
                     createEndNotRecordedException: TestEndNotRecordedException.Create,
                     operation: this.Operation.Operation,
                     strategy: strategy,
                     inputConverter: static v => v,
-                    cancelAll: this.CancelAll);
+                    cancelAllStream: this.CancelAll);
         }
 
         public StreamSink<int> Source { get; } = Stream.CreateSink<int>();

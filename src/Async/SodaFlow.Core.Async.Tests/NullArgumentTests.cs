@@ -113,8 +113,8 @@ public sealed class NullArgumentTests
                 handler: static (_, _) => Task.CompletedTask,
                 strategy: AsyncConcurrencyStrategyFactory.Queue<TInput>(),
                 inputConverter: static v => v,
-                cancelAll: null,
-                cancelMatching: null,
+                cancelAllStream: null,
+                cancelMatchingStream: null,
                 cancelOnDispose: true,
                 cancelMatchingComparer: null);
 

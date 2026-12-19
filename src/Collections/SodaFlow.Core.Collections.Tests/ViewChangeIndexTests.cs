@@ -37,10 +37,10 @@ public sealed class ViewChangeIndexTests
     [Test]
     public async Task AWideChangeWakesTheCellsThatTheScanWould()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
-        ReactiveCollection<int, ItemIdentity, ItemState> view = View(edits);
+        ReactiveCollection<int, ItemIdentity, ItemState> view = View(editsStreamSink);
 
         List<CollectionViewChange<int, ItemIdentity, ItemState>> changes = [];
         HashSet<int> stateWoke = [];
@@ -66,7 +66,7 @@ public sealed class ViewChangeIndexTests
                     .Listen(_ => identityWoke.Add(cellKey)));
         }
 
-        SendWideEdit(edits);
+        SendWideEdit(editsStreamSink);
 
         foreach (IListener listener in listeners)
         {
@@ -111,10 +111,10 @@ public sealed class ViewChangeIndexTests
     [Test]
     public async Task ANarrowChangeNeverBuildsTheIndex()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
-        ReactiveCollection<int, ItemIdentity, ItemState> view = View(edits);
+        ReactiveCollection<int, ItemIdentity, ItemState> view = View(editsStreamSink);
 
         List<CollectionViewChange<int, ItemIdentity, ItemState>> changes = [];
         HashSet<int> woke = [];
@@ -128,7 +128,7 @@ public sealed class ViewChangeIndexTests
                 view.StateCellImpl(key: key, projection: Score).Updates().Listen(_ => woke.Add(cellKey)));
         }
 
-        edits.Send(TestUtil.Score(key: 3, score: 1000));
+        editsStreamSink.Send(TestUtil.Score(key: 3, score: 1000));
 
         foreach (IListener listener in listeners)
         {
@@ -148,10 +148,10 @@ public sealed class ViewChangeIndexTests
     /// </summary>
     private static bool IsIndexedWith(int cellCount)
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
-        ReactiveCollection<int, ItemIdentity, ItemState> view = View(edits);
+        ReactiveCollection<int, ItemIdentity, ItemState> view = View(editsStreamSink);
 
         List<CollectionViewChange<int, ItemIdentity, ItemState>> changes = [];
         List<IListener> listeners = [view.KeyChangesStream.Listen(changes.Add)];
@@ -166,7 +166,7 @@ public sealed class ViewChangeIndexTests
                     }));
         }
 
-        SendWideEdit(edits);
+        SendWideEdit(editsStreamSink);
 
         foreach (IListener listener in listeners)
         {
@@ -181,7 +181,7 @@ public sealed class ViewChangeIndexTests
     ///     items with their numbers as scores.
     /// </summary>
     private static ReactiveCollection<int, ItemIdentity, ItemState> View(
-        Stream<CollectionEdit<int, ItemIdentity, ItemState>> edits)
+        Stream<CollectionEdit<int, ItemIdentity, ItemState>> editsStream)
     {
         ReactiveCollection<int, ItemIdentity, ItemState> collection =
             ReactiveCollection<int, ItemIdentity, ItemState>.Create(
@@ -191,7 +191,7 @@ public sealed class ViewChangeIndexTests
                     .. Enumerable.Range(start: 0, count: ItemCount)
                         .Select(static number => TestUtil.Item(number: number, name: $"item {number}", score: number))
                 ],
-                edits);
+                editsStream);
 
         return CollectionViewUtility.FilterImpl(
             upstream: collection,
@@ -204,7 +204,7 @@ public sealed class ViewChangeIndexTests
     ///     removal and an add of one key in one edit. The view reports it as a
     ///     removal and then an insert.
     /// </summary>
-    private static void SendWideEdit(StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits)
+    private static void SendWideEdit(StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink)
     {
         Dictionary<int, Func<ItemState, ItemState>> updates = new();
 
@@ -213,7 +213,7 @@ public sealed class ViewChangeIndexTests
             updates.Add(key: key, value: static state => state with { Score = state.Score + 1000 });
         }
 
-        edits.Send(
+        editsStreamSink.Send(
             new CollectionEdit<int, ItemIdentity, ItemState>(
                 updates: updates,
                 adds:

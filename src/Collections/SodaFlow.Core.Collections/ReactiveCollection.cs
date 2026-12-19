@@ -296,7 +296,7 @@ public abstract class ReactiveCollection<TKey, TIdentity, TState>
         return RootCollection<TKey, TIdentity, TState>.CreateImpl(
             keySelector: keySelector,
             keyEqualityComparer: keyEqualityComparer,
-            initialItems: initialItems,
+            initialItemsCell: initialItems,
             editStreams: editStreams);
     }
 
@@ -473,11 +473,11 @@ public abstract class ReactiveCollection<TKey, TIdentity, TState>
     {
         lock (this.cacheGate)
         {
-            Cell<TProjected>? cached = this.CacheFor(projection: projection, caches: caches).Get(key);
+            Cell<TProjected>? cachedCell = this.CacheFor(projection: projection, caches: caches).Get(key);
 
-            if (cached is not null)
+            if (cachedCell is not null)
             {
-                return cached;
+                return cachedCell;
             }
         }
 
@@ -504,19 +504,19 @@ public abstract class ReactiveCollection<TKey, TIdentity, TState>
         lock (this.cacheGate)
         {
             ProjectedCellCache<TKey, TProjected> cache = this.CacheFor(projection: projection, caches: caches);
-            Cell<TProjected>? cached = cache.Get(key);
+            Cell<TProjected>? cachedCell = cache.Get(key);
 
-            if (cached is not null)
+            if (cachedCell is not null)
             {
-                return cached;
+                return cachedCell;
             }
 
-            Cell<TProjected> created =
+            Cell<TProjected> createdCell =
                 create(transaction: transaction, collection: this, key: key, projection: projection);
 
-            cache.Set(key: key, cell: created);
+            cache.Set(key: key, cell: createdCell);
 
-            return created;
+            return createdCell;
         }
     }
 

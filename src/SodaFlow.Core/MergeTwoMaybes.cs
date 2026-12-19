@@ -33,7 +33,7 @@ namespace SodaFlow;
 internal sealed class MergeTwoMaybes<T1, T2, TResult> : OnceGate
 {
     private readonly Func<MaybeInternal<T1>, MaybeInternal<T2>, TResult> f;
-    private readonly Stream<TResult> @out;
+    private readonly Stream<TResult> outStream;
     private CaptureSlot<T1> left;
     private CaptureSlot<T2> right;
 
@@ -42,43 +42,45 @@ internal sealed class MergeTwoMaybes<T1, T2, TResult> : OnceGate
         Func<MaybeInternal<T1>, MaybeInternal<T2>, TResult> f)
     {
         this.f = f;
-        this.@out = new Stream<TResult>(keepListenersAlive: keepListenersAlive, node: new DemandStreamNode<TResult>());
+
+        this.outStream =
+            new Stream<TResult>(keepListenersAlive: keepListenersAlive, node: new DemandStreamNode<TResult>());
     }
 
-    internal override Node Node => this.@out.Node;
+    internal override Node Node => this.outStream.Node;
 
     /// <summary>
-    ///     Links <paramref name="first" /> and <paramref name="second" /> into a new
+    ///     Links <paramref name="firstStream" /> and <paramref name="secondStream" /> into a new
     ///     output stream and gives that stream.
     /// </summary>
     internal static Stream<TResult> Create(
         TransactionInternal transaction,
-        Stream<T1> first,
-        Stream<T2> second,
+        Stream<T1> firstStream,
+        Stream<T2> secondStream,
         Func<MaybeInternal<T1>, MaybeInternal<T2>, TResult> f)
     {
         MergeTwoMaybes<T1, T2, TResult> merge =
             new(
                 keepListenersAlive: KeepListenersAliveInternal.Combine(
-                    first: first.KeepListenersAlive,
-                    second: second.KeepListenersAlive),
+                    first: firstStream.KeepListenersAlive,
+                    second: secondStream.KeepListenersAlive),
                 f: f);
 
-        IListenerInternal l1 =
-            first.Listen(
+        IListenerInternal firstListener =
+            firstStream.Listen(
                 target: merge.Node,
                 transaction: transaction,
                 action: new Left(merge),
                 suppressEarlierFirings: false);
 
-        IListenerInternal l2 =
-            second.Listen(
+        IListenerInternal secondListener =
+            secondStream.Listen(
                 target: merge.Node,
                 transaction: transaction,
                 action: new Right(merge),
                 suppressEarlierFirings: false);
 
-        return merge.@out.UnsafeAttachListener(l1).UnsafeAttachListener(l2);
+        return merge.outStream.UnsafeAttachListener(firstListener).UnsafeAttachListener(secondListener);
     }
 
     // The actions of the two inputs. See MergeTwo.Input.
@@ -111,7 +113,7 @@ internal sealed class MergeTwoMaybes<T1, T2, TResult> : OnceGate
     }
 
     private protected override void Run(TransactionInternal transaction) =>
-        this.@out.Send(
+        this.outStream.Send(
             transaction: transaction,
             a: this.f(arg1: this.left.Take(transaction), arg2: this.right.Take(transaction)));
 }

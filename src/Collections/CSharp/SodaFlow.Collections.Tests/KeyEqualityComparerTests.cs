@@ -35,13 +35,13 @@ file sealed record SelfNamedIdentity(string Name) : IIdentity<string>
 public sealed class KeyEqualityComparerTests
 {
     private static ReactiveCollection<string, NamedIdentity, NamedState> Create(
-        Stream<CollectionEdit<string, NamedIdentity, NamedState>> edits,
+        Stream<CollectionEdit<string, NamedIdentity, NamedState>> editsStream,
         params Item<NamedIdentity, NamedState>[] initial) =>
         ReactiveCollection<string, NamedIdentity, NamedState>.Create(
             keySelector: static identity => identity.Name,
             keyEqualityComparer: StringComparer.OrdinalIgnoreCase,
             initialItems: initial,
-            edits);
+            editsStream);
 
     private static Item<NamedIdentity, NamedState> Item(string name, int score) =>
         new(identity: new NamedIdentity(name), state: new NamedState(score));
@@ -59,7 +59,7 @@ public sealed class KeyEqualityComparerTests
     [Test]
     public async Task TheIdentityFormMatchesKeysWithTheGivenComparer()
     {
-        StreamSink<CollectionEdit<string, SelfNamedIdentity, NamedState>> edits =
+        StreamSink<CollectionEdit<string, SelfNamedIdentity, NamedState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<string, SelfNamedIdentity, NamedState>>();
 
         Item<SelfNamedIdentity, NamedState> initial =
@@ -69,11 +69,11 @@ public sealed class KeyEqualityComparerTests
             ReactiveCollection.Create(
                 keyEqualityComparer: StringComparer.OrdinalIgnoreCase,
                 initialItems: [initial],
-                edits);
+                editsStreamSink);
 
         await Assert.That(collection.SnapshotCell.Sample().ContainsKey("abc")).IsTrue();
 
-        edits.Send(
+        editsStreamSink.Send(
             CollectionEdit<string, SelfNamedIdentity, NamedState>.Update(
                 key: "abc",
                 // ReSharper disable once WithExpressionModifiesAllMembers
@@ -94,10 +94,10 @@ public sealed class KeyEqualityComparerTests
     [Test]
     public async Task TheIdentityFormWithAComparerReadsItsInitialEntriesFromACell()
     {
-        StreamSink<CollectionEdit<string, SelfNamedIdentity, NamedState>> edits =
+        StreamSink<CollectionEdit<string, SelfNamedIdentity, NamedState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<string, SelfNamedIdentity, NamedState>>();
 
-        CellSink<IEnumerable<Item<SelfNamedIdentity, NamedState>>> initialItems =
+        CellSink<IEnumerable<Item<SelfNamedIdentity, NamedState>>> initialItemsCellSink =
             Cell.CreateSink<IEnumerable<Item<SelfNamedIdentity, NamedState>>>(
             [
                 new Item<SelfNamedIdentity, NamedState>(
@@ -108,12 +108,12 @@ public sealed class KeyEqualityComparerTests
         ReactiveCollection<string, SelfNamedIdentity, NamedState> collection =
             ReactiveCollection.Create(
                 keyEqualityComparer: StringComparer.OrdinalIgnoreCase,
-                initialItems: initialItems,
-                edits);
+                initialItems: initialItemsCellSink,
+                editsStreamSink);
 
         await Assert.That(collection.SnapshotCell.Sample().ContainsKey("abc")).IsTrue();
 
-        edits.Send(
+        editsStreamSink.Send(
             CollectionEdit<string, SelfNamedIdentity, NamedState>.Update(
                 key: "abc",
                 // ReSharper disable once WithExpressionModifiesAllMembers
@@ -133,11 +133,11 @@ public sealed class KeyEqualityComparerTests
     [Test]
     public async Task PerKeyCellsAreSharedAcrossSpellingsOfOneKey()
     {
-        StreamSink<CollectionEdit<string, NamedIdentity, NamedState>> edits =
+        StreamSink<CollectionEdit<string, NamedIdentity, NamedState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<string, NamedIdentity, NamedState>>();
 
         ReactiveCollection<string, NamedIdentity, NamedState> collection =
-            Create(edits: edits, Item(name: "ABC", score: 1));
+            Create(editsStream: editsStreamSink, Item(name: "ABC", score: 1));
 
         ReactiveCollection<string, NamedIdentity, NamedState> view =
             collection.SortBy(static (_, state) => state.Score);
@@ -152,15 +152,15 @@ public sealed class KeyEqualityComparerTests
     [Test]
     public async Task TheStoreMatchesKeysWithTheGivenComparer()
     {
-        StreamSink<CollectionEdit<string, NamedIdentity, NamedState>> edits =
+        StreamSink<CollectionEdit<string, NamedIdentity, NamedState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<string, NamedIdentity, NamedState>>();
 
         ReactiveCollection<string, NamedIdentity, NamedState> collection =
-            Create(edits: edits, Item(name: "ABC", score: 1));
+            Create(editsStream: editsStreamSink, Item(name: "ABC", score: 1));
 
         await Assert.That(collection.SnapshotCell.Sample().ContainsKey("abc")).IsTrue();
 
-        edits.Send(Score(key: "abc", score: 2));
+        editsStreamSink.Send(Score(key: "abc", score: 2));
 
         await Assert.That(
                 collection.SnapshotCell.Sample().States.TryGetState(key: "ABC", state: out NamedState? state)
@@ -180,26 +180,26 @@ public sealed class KeyEqualityComparerTests
     [Test]
     public async Task ItemChangesMatchKeysWithTheGivenComparer()
     {
-        StreamSink<CollectionEdit<string, NamedIdentity, NamedState>> edits =
+        StreamSink<CollectionEdit<string, NamedIdentity, NamedState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<string, NamedIdentity, NamedState>>();
 
         ReactiveCollection<string, NamedIdentity, NamedState> collection =
-            Create(edits: edits, Item(name: "ABC", score: 1));
+            Create(editsStream: editsStreamSink, Item(name: "ABC", score: 1));
 
         List<bool> newStatesHasCanonicalKey = [];
         List<bool> removedHasCanonicalKey = [];
 
-        IListener l =
+        IListener listener =
             collection.ItemChangesStream.Listen(change =>
             {
                 newStatesHasCanonicalKey.Add(change.NewStates.ContainsKey("ABC"));
                 removedHasCanonicalKey.Add(change.Removed.Contains("ABC"));
             });
 
-        edits.Send(Score(key: "abc", score: 2));
-        edits.Send(CollectionEdit<string, NamedIdentity, NamedState>.Remove("aBc"));
+        editsStreamSink.Send(Score(key: "abc", score: 2));
+        editsStreamSink.Send(CollectionEdit<string, NamedIdentity, NamedState>.Remove("aBc"));
 
-        l.Dispose();
+        listener.Dispose();
 
         await Assert.That(newStatesHasCanonicalKey)
             .IsEquivalentTo(expected: [true, false], ordering: CollectionOrdering.Matching);
@@ -221,11 +221,11 @@ public sealed class KeyEqualityComparerTests
     [Test]
     public async Task AnUpdateInAnotherSpellingKeepsTheSpellingOfTheStore()
     {
-        StreamSink<CollectionEdit<string, NamedIdentity, NamedState>> edits =
+        StreamSink<CollectionEdit<string, NamedIdentity, NamedState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<string, NamedIdentity, NamedState>>();
 
         ReactiveCollection<string, NamedIdentity, NamedState> collection =
-            Create(edits: edits, Item(name: "ABC", score: 1), Item(name: "DEF", score: 2));
+            Create(editsStream: editsStreamSink, Item(name: "ABC", score: 1), Item(name: "DEF", score: 2));
 
         ReactiveCollection<string, NamedIdentity, NamedState> view =
             collection.SortBy(static (_, state) => state.Score);
@@ -233,17 +233,18 @@ public sealed class KeyEqualityComparerTests
         List<string> changedKeys = [];
         List<string> operationKeys = [];
 
-        IListener changes = collection.ItemChangesStream.Listen(change => changedKeys.AddRange(change.ChangedKeys));
+        IListener changesListener =
+            collection.ItemChangesStream.Listen(change => changedKeys.AddRange(change.ChangedKeys));
 
-        IListener operations =
+        IListener operationsListener =
             view.KeyChangesStream.Listen(change =>
                 operationKeys.AddRange(change.Operations.Select(static operation => operation.Key)));
 
         // The new score moves the item to the end of the view.
-        edits.Send(Score(key: "abc", score: 3));
+        editsStreamSink.Send(Score(key: "abc", score: 3));
 
-        changes.Dispose();
-        operations.Dispose();
+        changesListener.Dispose();
+        operationsListener.Dispose();
 
         CollectionSnapshot<string, NamedIdentity, NamedState> snapshot = collection.SnapshotCell.Sample();
 
@@ -268,25 +269,25 @@ public sealed class KeyEqualityComparerTests
     [Test]
     public async Task ARemovalInAnotherSpellingReportsTheSpellingOfTheStore()
     {
-        StreamSink<CollectionEdit<string, NamedIdentity, NamedState>> edits =
+        StreamSink<CollectionEdit<string, NamedIdentity, NamedState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<string, NamedIdentity, NamedState>>();
 
         ReactiveCollection<string, NamedIdentity, NamedState> collection =
-            Create(edits: edits, Item(name: "ABC", score: 1), Item(name: "DEF", score: 2));
+            Create(editsStream: editsStreamSink, Item(name: "ABC", score: 1), Item(name: "DEF", score: 2));
 
         List<string> removedKeys = [];
         List<string> operationKeys = [];
 
-        IListener changes = collection.ItemChangesStream.Listen(change => removedKeys.AddRange(change.Removed));
+        IListener changesListener = collection.ItemChangesStream.Listen(change => removedKeys.AddRange(change.Removed));
 
-        IListener operations =
+        IListener operationsListener =
             collection.KeyChangesStream.Listen(change =>
                 operationKeys.AddRange(change.Operations.Select(static operation => operation.Key)));
 
-        edits.Send(CollectionEdit<string, NamedIdentity, NamedState>.Remove("aBc"));
+        editsStreamSink.Send(CollectionEdit<string, NamedIdentity, NamedState>.Remove("aBc"));
 
-        changes.Dispose();
-        operations.Dispose();
+        changesListener.Dispose();
+        operationsListener.Dispose();
 
         await Assert.That(removedKeys)
             .IsEquivalentTo(expected: ["ABC"], comparer: StringComparer.Ordinal, ordering: CollectionOrdering.Matching);
@@ -303,26 +304,27 @@ public sealed class KeyEqualityComparerTests
     [Test]
     public async Task AnUpdateOfAKeyThatTheEditAddsKeepsTheSpellingOfTheAdd()
     {
-        StreamSink<CollectionEdit<string, NamedIdentity, NamedState>> edits =
+        StreamSink<CollectionEdit<string, NamedIdentity, NamedState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<string, NamedIdentity, NamedState>>();
 
         ReactiveCollection<string, NamedIdentity, NamedState> collection =
-            Create(edits: edits, Item(name: "ABC", score: 1));
+            Create(editsStream: editsStreamSink, Item(name: "ABC", score: 1));
 
         List<string> changedKeys = [];
 
-        IListener changes = collection.ItemChangesStream.Listen(change => changedKeys.AddRange(change.ChangedKeys));
+        IListener changesListener =
+            collection.ItemChangesStream.Listen(change => changedKeys.AddRange(change.ChangedKeys));
 
-        edits.Send(
+        editsStreamSink.Send(
             CollectionEdit<string, NamedIdentity, NamedState>.Add(Item(name: "GHI", score: 4))
                 .CombineWith(Score(key: "ghi", score: 5)));
 
-        edits.Send(
+        editsStreamSink.Send(
             CollectionEdit<string, NamedIdentity, NamedState>.Remove("ABC")
                 .CombineWith(CollectionEdit<string, NamedIdentity, NamedState>.Add(Item(name: "abc", score: 6)))
                 .CombineWith(Score(key: "Abc", score: 7)));
 
-        changes.Dispose();
+        changesListener.Dispose();
 
         CollectionSnapshot<string, NamedIdentity, NamedState> snapshot = collection.SnapshotCell.Sample();
 
@@ -350,12 +352,12 @@ public sealed class KeyEqualityComparerTests
     [Test]
     public async Task AReplacementInAnotherSpellingRemovesTheSpellingOfThePreviousItem()
     {
-        StreamSink<CollectionEdit<string, NamedIdentity, NamedState>> edits =
+        StreamSink<CollectionEdit<string, NamedIdentity, NamedState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<string, NamedIdentity, NamedState>>();
 
         ReactiveCollection<string, NamedIdentity, NamedState> collection =
             Create(
-                edits: edits,
+                editsStream: editsStreamSink,
                 Item(name: "ABC", score: 1),
                 Item(name: "DEF", score: 2),
                 Item(name: "GHI", score: 3));
@@ -390,7 +392,7 @@ public sealed class KeyEqualityComparerTests
             listeners.Add(collections[index].ItemChangesStream.Listen(change => keys.AddRange(change.Removed)));
         }
 
-        edits.Send(
+        editsStreamSink.Send(
             CollectionEdit<string, NamedIdentity, NamedState>.Remove("ABC")
                 .CombineWith(CollectionEdit<string, NamedIdentity, NamedState>.Add(Item(name: "abc", score: 1))));
 
@@ -436,24 +438,24 @@ public sealed class KeyEqualityComparerTests
     [Test]
     public async Task AViewsItemChangesMatchKeysWithTheGivenComparer()
     {
-        StreamSink<CollectionEdit<string, NamedIdentity, NamedState>> edits =
+        StreamSink<CollectionEdit<string, NamedIdentity, NamedState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<string, NamedIdentity, NamedState>>();
 
         ReactiveCollection<string, NamedIdentity, NamedState> collection =
-            Create(edits: edits, Item(name: "ABC", score: 1));
+            Create(editsStream: editsStreamSink, Item(name: "ABC", score: 1));
 
         ReactiveCollection<string, NamedIdentity, NamedState> view =
             collection.SortBy(static (_, state) => state.Score);
 
         List<bool> newStatesHasCanonicalKey = [];
 
-        IListener l =
+        IListener listener =
             view.ItemChangesStream.Listen(change =>
                 newStatesHasCanonicalKey.Add(change.NewStates.ContainsKey("ABC")));
 
-        edits.Send(Score(key: "abc", score: 2));
+        editsStreamSink.Send(Score(key: "abc", score: 2));
 
-        l.Dispose();
+        listener.Dispose();
 
         await Assert.That(newStatesHasCanonicalKey)
             .IsEquivalentTo(expected: [true], ordering: CollectionOrdering.Matching);
@@ -470,11 +472,11 @@ public sealed class KeyEqualityComparerTests
     [Test]
     public async Task AProjectionKeepsOneObjectPerKeyUnderTheGivenComparer()
     {
-        StreamSink<CollectionEdit<string, NamedIdentity, NamedState>> edits =
+        StreamSink<CollectionEdit<string, NamedIdentity, NamedState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<string, NamedIdentity, NamedState>>();
 
         ReactiveCollection<string, NamedIdentity, NamedState> collection =
-            Create(edits: edits, Item(name: "ABC", score: 1));
+            Create(editsStream: editsStreamSink, Item(name: "ABC", score: 1));
 
         List<string> projected = [];
 
@@ -490,7 +492,7 @@ public sealed class KeyEqualityComparerTests
 
         // This is a structural edit, thus the view changes and the projection runs again for each
         // key.
-        edits.Send(CollectionEdit<string, NamedIdentity, NamedState>.Add(Item(name: "DEF", score: 3)));
+        editsStreamSink.Send(CollectionEdit<string, NamedIdentity, NamedState>.Add(Item(name: "DEF", score: 3)));
 
         await Assert.That(rows.Items.Sample().Count).IsEqualTo(2);
 
@@ -507,21 +509,21 @@ public sealed class KeyEqualityComparerTests
     [Test]
     public async Task APerItemCellIsSharedAcrossSpellingsOfOneKey()
     {
-        StreamSink<CollectionEdit<string, NamedIdentity, NamedState>> edits =
+        StreamSink<CollectionEdit<string, NamedIdentity, NamedState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<string, NamedIdentity, NamedState>>();
 
         ReactiveCollection<string, NamedIdentity, NamedState> collection =
-            Create(edits: edits, Item(name: "ABC", score: 1));
+            Create(editsStream: editsStreamSink, Item(name: "ABC", score: 1));
 
         List<int> scores = [];
 
-        IListener l =
+        IListener listener =
             collection.StateCell("abc")
                 .Listen(state => scores.Add(state.Match(onSome: static s => s.Score, onNone: static () => -1)));
 
-        edits.Send(Score(key: "AbC", score: 2));
+        editsStreamSink.Send(Score(key: "AbC", score: 2));
 
-        l.Dispose();
+        listener.Dispose();
 
         await Assert.That(scores).IsEquivalentTo(expected: [1, 2], ordering: CollectionOrdering.Matching);
     }
@@ -534,7 +536,7 @@ public sealed class KeyEqualityComparerTests
     [Test]
     public async Task AResetFiresTheIdentityOfAKeyWhoseIdentityChangesOnlyInCase()
     {
-        StreamSink<CollectionEdit<string, SelfNamedIdentity, NamedState>> edits =
+        StreamSink<CollectionEdit<string, SelfNamedIdentity, NamedState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<string, SelfNamedIdentity, NamedState>>();
 
         ReactiveCollection<string, SelfNamedIdentity, NamedState> collection =
@@ -549,25 +551,25 @@ public sealed class KeyEqualityComparerTests
                         identity: new SelfNamedIdentity("DEF"),
                         state: new NamedState(2))
                 ],
-                edits);
+                editsStreamSink);
 
-        CellSink<KeyOrder<string, SelfNamedIdentity, NamedState>> order =
+        CellSink<KeyOrder<string, SelfNamedIdentity, NamedState>> orderCellSink =
             Cell.CreateSink(KeyOrder<string, SelfNamedIdentity, NamedState>.By(static (_, state) => state.Score));
 
         ReactiveCollection<string, SelfNamedIdentity, NamedState> page =
-            collection.SortBy(order).Slice(offsetCell: Cell.Constant(0), limitCell: Cell.Constant(2));
+            collection.SortBy(orderCellSink).Slice(offsetCell: Cell.Constant(0), limitCell: Cell.Constant(2));
 
         List<string> fired = [];
 
-        using IListener identity = page.IdentityCell("abc").Updates().Listen(_ => fired.Add("identity"));
-        using IListener state = page.StateCell("abc").Updates().Listen(_ => fired.Add("state"));
-        using IListener item = page.ItemCell("abc").Updates().Listen(_ => fired.Add("item"));
+        using IListener identityListener = page.IdentityCell("abc").Updates().Listen(_ => fired.Add("identity"));
+        using IListener stateListener = page.StateCell("abc").Updates().Listen(_ => fired.Add("state"));
+        using IListener itemListener = page.ItemCell("abc").Updates().Listen(_ => fired.Add("item"));
 
         Transaction.RunVoid(() =>
         {
-            order.Send(KeyOrder<string, SelfNamedIdentity, NamedState>.ByDescending(static (_, s) => s.Score));
+            orderCellSink.Send(KeyOrder<string, SelfNamedIdentity, NamedState>.ByDescending(static (_, s) => s.Score));
 
-            edits.Send(
+            editsStreamSink.Send(
                 CollectionEdit<string, SelfNamedIdentity, NamedState>.Remove("ABC")
                     .CombineWith(
                         CollectionEdit<string, SelfNamedIdentity, NamedState>.Add(

@@ -51,10 +51,10 @@ public sealed class KeyedRouterVisitTests
     [Arguments(2)]
     public async Task AnAddWithAnEditSendsOneTimeToEachRouteOfTheKey(int routeCount)
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
-        ReactiveCollection<int, ItemIdentity, ItemState> collection = Create(edits);
+        ReactiveCollection<int, ItemIdentity, ItemState> collection = Create(editsStreamSink);
 
         List<ItemChange<int, ItemIdentity, ItemState>> changes = [];
         using IListener listener = collection.ItemChangesStream.Listen(changes.Add);
@@ -71,7 +71,7 @@ public sealed class KeyedRouterVisitTests
 
         counter.Calls = 0;
 
-        edits.Send(
+        editsStreamSink.Send(
             new CollectionEdit<int, ItemIdentity, ItemState>(
                 updates: new Dictionary<int, Func<ItemState, ItemState>>
                 {
@@ -100,10 +100,10 @@ public sealed class KeyedRouterVisitTests
     [Arguments(2)]
     public async Task AReplacementInAPageSendsOneTimeToEachRouteOfTheKey(int routeCount)
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
-        ReactiveCollection<int, ItemIdentity, ItemState> page = Page(edits);
+        ReactiveCollection<int, ItemIdentity, ItemState> page = Page(editsStreamSink);
 
         List<CollectionViewChange<int, ItemIdentity, ItemState>> changes = [];
         using IListener listener = page.KeyChangesStream.Listen(changes.Add);
@@ -121,7 +121,7 @@ public sealed class KeyedRouterVisitTests
         counter.Calls = 0;
 
         // A replacement is a removal and an add of one key in one edit.
-        edits.Send(
+        editsStreamSink.Send(
             new CollectionEdit<int, ItemIdentity, ItemState>(
                 updates: new Dictionary<int, Func<ItemState, ItemState>>(),
                 adds: [TestUtil.Item(number: ReplacedKey, name: "replaced", score: ReplacedKey)],
@@ -146,7 +146,7 @@ public sealed class KeyedRouterVisitTests
     }
 
     private static ReactiveCollection<int, ItemIdentity, ItemState> Create(
-        Stream<CollectionEdit<int, ItemIdentity, ItemState>> edits) =>
+        Stream<CollectionEdit<int, ItemIdentity, ItemState>> editsStream) =>
         ReactiveCollection<int, ItemIdentity, ItemState>.Create(
             keySelector: TestUtil.KeyOf,
             initialItems:
@@ -154,17 +154,17 @@ public sealed class KeyedRouterVisitTests
                 .. Enumerable.Range(start: 0, count: ItemCount)
                     .Select(static number => TestUtil.Item(number: number, name: "n" + number, score: number))
             ],
-            edits);
+            editsStream);
 
     /// <summary>
     ///     The second page of four rows, in the order of the score. A replaced key
     ///     keeps its score, thus it stays at its position in the page.
     /// </summary>
     private static ReactiveCollection<int, ItemIdentity, ItemState> Page(
-        Stream<CollectionEdit<int, ItemIdentity, ItemState>> edits) =>
+        Stream<CollectionEdit<int, ItemIdentity, ItemState>> editsStream) =>
         CollectionViewUtility.SliceImpl(
             upstream: CollectionViewUtility.SortByImpl(
-                upstream: Create(edits),
+                upstream: Create(editsStream),
                 selector: static (_, state) => state.Score,
                 sortComparer: Comparer<int>.Default,
                 keyComparer: Comparer<int>.Default,

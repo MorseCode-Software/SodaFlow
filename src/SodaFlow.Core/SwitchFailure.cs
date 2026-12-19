@@ -20,11 +20,11 @@ internal static class SwitchFailure
     // stays with no selection. Each other throw goes to the caller, after the exception that failed
     // the transaction. The test is on the instance that a loop threw. Thus, an
     // InvalidOperationException from different code goes to the caller.
-    internal static MaybeInternal<T> SampleOuter<T>(Behavior<T> outer)
+    internal static MaybeInternal<T> SampleOuter<T>(Behavior<T> outerBehavior)
     {
         try
         {
-            return MaybeInternal<T>.Some(outer.SampleNoTransaction());
+            return MaybeInternal<T>.Some(outerBehavior.SampleNoTransaction());
         }
         catch (InvalidOperationException e) when (LoopsNotDefined.TryGetValue(key: e, value: out _))
         {

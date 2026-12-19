@@ -29,14 +29,14 @@ namespace SodaFlow;
 // node in the rank graph. Calm exists to prevent that cost. A bool in a tuple that is already a
 // struct costs one branch, and the processor predicts that branch.
 internal sealed class CarriedState<T, TState, TReturn>(
-    in Stream<TReturn> @out,
+    in Stream<TReturn> outStream,
     in LazySample<TState> initialState,
     in Func<T, TState, (bool Emit, TReturn ReturnValue, TState State)> f)
     : StreamAction<T>, ISampleAction, ILastAction
 {
     private readonly Func<T, TState, (bool Emit, TReturn ReturnValue, TState State)> f = f;
     private readonly LazySample<TState> initialState = initialState;
-    private readonly Stream<TReturn> @out = @out;
+    private readonly Stream<TReturn> outStream = outStream;
 
     // The state until the first commit is the initial sample, read at each firing. The sample
     // keeps its value after the transaction that forced it commits, and forgets it when that
@@ -64,7 +64,7 @@ internal sealed class CarriedState<T, TState, TReturn>(
 
         if (emit)
         {
-            this.@out.Send(transaction: transaction, a: returnValue);
+            this.outStream.Send(transaction: transaction, a: returnValue);
         }
     }
 

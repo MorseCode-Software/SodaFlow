@@ -30,7 +30,7 @@ public sealed class ReactiveCollectionTests
     [Test]
     public async Task InitialEntriesAreInTheSnapshot()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
         ReactiveCollection<int, ItemIdentity, ItemState> collection =
@@ -40,7 +40,7 @@ public sealed class ReactiveCollectionTests
                 [
                     TestUtil.Item(number: 1, name: "one", score: 10), TestUtil.Item(number: 2, name: "two", score: 20)
                 ],
-                edits);
+                editsStreamSink);
 
         CollectionSnapshot<int, ItemIdentity, ItemState> snapshot = collection.SnapshotCell.Sample();
 
@@ -53,7 +53,7 @@ public sealed class ReactiveCollectionTests
     [Test]
     public async Task DuplicateKeyInTheInitialEntriesThrows()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
         await Assert.That(() =>
@@ -64,30 +64,30 @@ public sealed class ReactiveCollectionTests
                         TestUtil.Item(number: 1, name: "one", score: 10),
                         TestUtil.Item(number: 1, name: "again", score: 20)
                     ],
-                    edits))
+                    editsStreamSink))
             .Throws<ArgumentException>();
     }
 
     [Test]
     public async Task AddAndRemoveMoveTheShapeCellAndAnUpdateDoesNot()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
         ReactiveCollection<int, ItemIdentity, ItemState> collection =
             ReactiveCollection<int, ItemIdentity, ItemState>.Create(
                 keySelector: TestUtil.KeyOf,
                 initialItems: [TestUtil.Item(number: 1, name: "one", score: 10)],
-                edits);
+                editsStreamSink);
 
         List<int> shapes = [];
         List<int> snapshots = [];
         IListener shapeListener = collection.ShapeCell.Updates().Listen(s => shapes.Add(s.Count));
         IListener snapshotListener = collection.SnapshotCell.Updates().Listen(s => snapshots.Add(s.Count));
 
-        edits.Send(TestUtil.Add(TestUtil.Item(number: 2, name: "two", score: 20)));
-        edits.Send(TestUtil.Score(key: 1, score: 11));
-        edits.Send(TestUtil.Remove(2));
+        editsStreamSink.Send(TestUtil.Add(TestUtil.Item(number: 2, name: "two", score: 20)));
+        editsStreamSink.Send(TestUtil.Score(key: 1, score: 11));
+        editsStreamSink.Send(TestUtil.Remove(2));
 
         shapeListener.Dispose();
         snapshotListener.Dispose();
@@ -101,22 +101,22 @@ public sealed class ReactiveCollectionTests
     [Test]
     public async Task AnEditTouchingNothingFiresNothing()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
         ReactiveCollection<int, ItemIdentity, ItemState> collection =
             ReactiveCollection<int, ItemIdentity, ItemState>.Create(
                 keySelector: TestUtil.KeyOf,
                 initialItems: [TestUtil.Item(number: 1, name: "one", score: 10)],
-                edits);
+                editsStreamSink);
 
         List<int> fired = [];
-        IListener l = collection.SnapshotCell.Updates().Listen(s => fired.Add(s.Count));
+        IListener listener = collection.SnapshotCell.Updates().Listen(s => fired.Add(s.Count));
 
         // A removal of a key that the collection does not have resolves to no change.
-        edits.Send(TestUtil.Remove(99));
+        editsStreamSink.Send(TestUtil.Remove(99));
 
-        l.Dispose();
+        listener.Dispose();
 
         await Assert.That(fired).IsEmpty();
     }
@@ -124,16 +124,16 @@ public sealed class ReactiveCollectionTests
     [Test]
     public async Task AddingAnExistingKeyThrows()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
         ReactiveCollection<int, ItemIdentity, ItemState> collection =
             ReactiveCollection<int, ItemIdentity, ItemState>.Create(
                 keySelector: TestUtil.KeyOf,
                 initialItems: [TestUtil.Item(number: 1, name: "one", score: 10)],
-                edits);
+                editsStreamSink);
 
-        await Assert.That(() => edits.Send(TestUtil.Add(TestUtil.Item(number: 1, name: "again", score: 20))))
+        await Assert.That(() => editsStreamSink.Send(TestUtil.Add(TestUtil.Item(number: 1, name: "again", score: 20))))
             .Throws<InvalidOperationException>();
 
         // Only this test holds the collection, and the collection holds the graph that refuses the send.
@@ -143,16 +143,16 @@ public sealed class ReactiveCollectionTests
     [Test]
     public async Task UpdatingAnAbsentKeyThrows()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
         ReactiveCollection<int, ItemIdentity, ItemState> collection =
             ReactiveCollection<int, ItemIdentity, ItemState>.Create(
                 keySelector: TestUtil.KeyOf,
                 initialItems: [TestUtil.Item(number: 1, name: "one", score: 10)],
-                edits);
+                editsStreamSink);
 
-        await Assert.That(() => edits.Send(TestUtil.Score(key: 99, score: 1))).Throws<KeyNotFoundException>();
+        await Assert.That(() => editsStreamSink.Send(TestUtil.Score(key: 99, score: 1))).Throws<KeyNotFoundException>();
 
         // Only this test holds the collection, and the collection holds the graph that refuses the send.
         GC.KeepAlive(collection);
@@ -161,16 +161,16 @@ public sealed class ReactiveCollectionTests
     [Test]
     public async Task RemovingAndReAddingAKeyInOneTransactionIsARekey()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
         ReactiveCollection<int, ItemIdentity, ItemState> collection =
             ReactiveCollection<int, ItemIdentity, ItemState>.Create(
                 keySelector: TestUtil.KeyOf,
                 initialItems: [TestUtil.Item(number: 1, name: "one", score: 10)],
-                edits);
+                editsStreamSink);
 
-        edits.Send(
+        editsStreamSink.Send(
             TestUtil.Remove(1).CombineWith(TestUtil.Add(TestUtil.Item(number: 1, name: "replacement", score: 99))));
 
         CollectionSnapshot<int, ItemIdentity, ItemState> snapshot = collection.SnapshotCell.Sample();
@@ -182,29 +182,29 @@ public sealed class ReactiveCollectionTests
     [Test]
     public async Task EditsFromSeparateStreamsInOneTransactionCombineIntoOneChange()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> adds =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> addsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> updates =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> updatesStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
         ReactiveCollection<int, ItemIdentity, ItemState> collection =
             ReactiveCollection<int, ItemIdentity, ItemState>.Create(
                 keySelector: TestUtil.KeyOf,
                 initialItems: [TestUtil.Item(number: 1, name: "one", score: 10)],
-                adds,
-                updates);
+                addsStreamSink,
+                updatesStreamSink);
 
         List<ItemChange<int, ItemIdentity, ItemState>> changes = [];
-        IListener l = collection.ItemChangesStream.Listen(changes.Add);
+        IListener listener = collection.ItemChangesStream.Listen(changes.Add);
 
         Transaction.RunVoid(() =>
         {
-            adds.Send(TestUtil.Add(TestUtil.Item(number: 2, name: "two", score: 20)));
-            updates.Send(TestUtil.Score(key: 1, score: 11));
+            addsStreamSink.Send(TestUtil.Add(TestUtil.Item(number: 2, name: "two", score: 20)));
+            updatesStreamSink.Send(TestUtil.Score(key: 1, score: 11));
         });
 
-        l.Dispose();
+        listener.Dispose();
 
         await Assert.That(changes.Count).IsEqualTo(1);
         await Assert.That(changes[0].After.Count).IsEqualTo(2);
@@ -215,26 +215,26 @@ public sealed class ReactiveCollectionTests
     [Test]
     public async Task TwoTransformsForOneKeyInOneTransactionThrow()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> first =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> firstStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> second =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> secondStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
         ReactiveCollection<int, ItemIdentity, ItemState> collection =
             ReactiveCollection<int, ItemIdentity, ItemState>.Create(
                 keySelector: TestUtil.KeyOf,
                 initialItems: [TestUtil.Item(number: 1, name: "one", score: 10)],
-                first,
-                second);
+                firstStreamSink,
+                secondStreamSink);
 
         // SodaFlow does not give the sequence of a merge, thus a composition of the two has no
         // result and this code refuses it and does not resolve it.
         await Assert.That(() =>
                 Transaction.RunVoid(() =>
                 {
-                    first.Send(TestUtil.Score(key: 1, score: 11));
-                    second.Send(TestUtil.Score(key: 1, score: 12));
+                    firstStreamSink.Send(TestUtil.Score(key: 1, score: 11));
+                    secondStreamSink.Send(TestUtil.Score(key: 1, score: 12));
                 }))
             .Throws<InvalidOperationException>();
 
@@ -245,17 +245,17 @@ public sealed class ReactiveCollectionTests
     [Test]
     public async Task TwoAddsOfOneNewKeyInOneEditThrow()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
         ReactiveCollection<int, ItemIdentity, ItemState> collection =
             ReactiveCollection<int, ItemIdentity, ItemState>.Create(
                 keySelector: TestUtil.KeyOf,
                 initialItems: [TestUtil.Item(number: 1, name: "one", score: 10)],
-                edits);
+                editsStreamSink);
 
         await Assert.That(() =>
-                edits.Send(
+                editsStreamSink.Send(
                     TestUtil.Add(
                         TestUtil.Item(number: 2, name: "first", score: 20),
                         TestUtil.Item(number: 2, name: "second", score: 30))))
@@ -269,24 +269,24 @@ public sealed class ReactiveCollectionTests
     [Test]
     public async Task TwoAddsOfOneNewKeyFromTwoStreamsInOneTransactionThrow()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> first =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> firstStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> second =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> secondStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
         ReactiveCollection<int, ItemIdentity, ItemState> collection =
             ReactiveCollection<int, ItemIdentity, ItemState>.Create(
                 keySelector: TestUtil.KeyOf,
                 initialItems: [TestUtil.Item(number: 1, name: "one", score: 10)],
-                first,
-                second);
+                firstStreamSink,
+                secondStreamSink);
 
         await Assert.That(() =>
                 Transaction.RunVoid(() =>
                 {
-                    first.Send(TestUtil.Add(TestUtil.Item(number: 2, name: "first", score: 20)));
-                    second.Send(TestUtil.Add(TestUtil.Item(number: 2, name: "second", score: 30)));
+                    firstStreamSink.Send(TestUtil.Add(TestUtil.Item(number: 2, name: "first", score: 20)));
+                    secondStreamSink.Send(TestUtil.Add(TestUtil.Item(number: 2, name: "second", score: 30)));
                 }))
             .Throws<InvalidOperationException>();
 
@@ -299,17 +299,17 @@ public sealed class ReactiveCollectionTests
     [Test]
     public async Task ARemovalAndTwoAddsOfOneKeyThrowForTheSecondAdd()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
         ReactiveCollection<int, ItemIdentity, ItemState> collection =
             ReactiveCollection<int, ItemIdentity, ItemState>.Create(
                 keySelector: TestUtil.KeyOf,
                 initialItems: [TestUtil.Item(number: 1, name: "one", score: 10)],
-                edits);
+                editsStreamSink);
 
         await Assert.That(() =>
-                edits.Send(
+                editsStreamSink.Send(
                     TestUtil.Remove(1)
                         .CombineWith(
                             TestUtil.Add(
@@ -328,10 +328,10 @@ public sealed class ReactiveCollectionTests
     [Test]
     public async Task TwoUpdatesOfOneKeyInTwoSpellingsThrowUnderTheComparerOfTheCollection()
     {
-        StreamSink<CollectionEdit<string, ItemIdentity, ItemState>> first =
+        StreamSink<CollectionEdit<string, ItemIdentity, ItemState>> firstStreamSink =
             Stream.CreateSink<CollectionEdit<string, ItemIdentity, ItemState>>();
 
-        StreamSink<CollectionEdit<string, ItemIdentity, ItemState>> second =
+        StreamSink<CollectionEdit<string, ItemIdentity, ItemState>> secondStreamSink =
             Stream.CreateSink<CollectionEdit<string, ItemIdentity, ItemState>>();
 
         ReactiveCollection<string, ItemIdentity, ItemState> collection =
@@ -339,18 +339,18 @@ public sealed class ReactiveCollectionTests
                 keySelector: static identity => identity.Code,
                 keyEqualityComparer: StringComparer.OrdinalIgnoreCase,
                 initialItems: [TestUtil.Item(number: 1, name: "one", score: 1)],
-                first,
-                second);
+                firstStreamSink,
+                secondStreamSink);
 
         await Assert.That(() =>
                 Transaction.RunVoid(() =>
                 {
-                    first.Send(
+                    firstStreamSink.Send(
                         CollectionEdit<string, ItemIdentity, ItemState>.Update(
                             key: "c1",
                             transform: static state => state with { Score = state.Score + 10 }));
 
-                    second.Send(
+                    secondStreamSink.Send(
                         CollectionEdit<string, ItemIdentity, ItemState>.Update(
                             key: "C1",
                             transform: static state => state with { Score = state.Score * 100 }));
@@ -370,10 +370,10 @@ public sealed class ReactiveCollectionTests
     [Test]
     public async Task TwoUpdatesOfAKeyThatTheTransactionAddsThrowUnderTheComparerOfTheCollection()
     {
-        StreamSink<CollectionEdit<string, ItemIdentity, ItemState>> first =
+        StreamSink<CollectionEdit<string, ItemIdentity, ItemState>> firstStreamSink =
             Stream.CreateSink<CollectionEdit<string, ItemIdentity, ItemState>>();
 
-        StreamSink<CollectionEdit<string, ItemIdentity, ItemState>> second =
+        StreamSink<CollectionEdit<string, ItemIdentity, ItemState>> secondStreamSink =
             Stream.CreateSink<CollectionEdit<string, ItemIdentity, ItemState>>();
 
         ReactiveCollection<string, ItemIdentity, ItemState> collection =
@@ -381,13 +381,13 @@ public sealed class ReactiveCollectionTests
                 keySelector: static identity => identity.Code,
                 keyEqualityComparer: StringComparer.OrdinalIgnoreCase,
                 initialItems: [TestUtil.Item(number: 1, name: "one", score: 1)],
-                first,
-                second);
+                firstStreamSink,
+                secondStreamSink);
 
         await Assert.That(() =>
                 Transaction.RunVoid(() =>
                 {
-                    first.Send(
+                    firstStreamSink.Send(
                         CollectionEdit<string, ItemIdentity, ItemState>
                             .Add(TestUtil.Item(number: 2, name: "two", score: 2))
                             .CombineWith(
@@ -395,7 +395,7 @@ public sealed class ReactiveCollectionTests
                                     key: "c2",
                                     transform: static state => state with { Score = state.Score + 10 })));
 
-                    second.Send(
+                    secondStreamSink.Send(
                         CollectionEdit<string, ItemIdentity, ItemState>.Update(
                             key: "C2",
                             transform: static state => state with { Score = state.Score * 100 }));
@@ -408,7 +408,7 @@ public sealed class ReactiveCollectionTests
         await Assert.That(collection.SnapshotCell.Sample().Count).IsEqualTo(1);
 
         // One update of a key that the same edit adds is not two updates.
-        first.Send(
+        firstStreamSink.Send(
             CollectionEdit<string, ItemIdentity, ItemState>
                 .Add(TestUtil.Item(number: 2, name: "two", score: 2))
                 .CombineWith(
@@ -427,16 +427,16 @@ public sealed class ReactiveCollectionTests
     [Test]
     public async Task UpdatingAndRemovingOneKeyInOneTransactionThrows()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
         ReactiveCollection<int, ItemIdentity, ItemState> collection =
             ReactiveCollection<int, ItemIdentity, ItemState>.Create(
                 keySelector: TestUtil.KeyOf,
                 initialItems: [TestUtil.Item(number: 1, name: "one", score: 10)],
-                edits);
+                editsStreamSink);
 
-        await Assert.That(() => edits.Send(TestUtil.Score(key: 1, score: 11).CombineWith(TestUtil.Remove(1))))
+        await Assert.That(() => editsStreamSink.Send(TestUtil.Score(key: 1, score: 11).CombineWith(TestUtil.Remove(1))))
             .Throws<InvalidOperationException>();
 
         // Only this test holds the collection, and the collection holds the graph that refuses the send.
@@ -446,7 +446,7 @@ public sealed class ReactiveCollectionTests
     [Test]
     public async Task AChangeSeparatesMovedFromStillPresent()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
         ReactiveCollection<int, ItemIdentity, ItemState> collection =
@@ -456,14 +456,14 @@ public sealed class ReactiveCollectionTests
                 [
                     TestUtil.Item(number: 1, name: "one", score: 10), TestUtil.Item(number: 2, name: "two", score: 20)
                 ],
-                edits);
+                editsStreamSink);
 
         List<ItemChange<int, ItemIdentity, ItemState>> changes = [];
-        IListener l = collection.ItemChangesStream.Listen(changes.Add);
+        IListener listener = collection.ItemChangesStream.Listen(changes.Add);
 
-        edits.Send(TestUtil.Remove(1));
+        editsStreamSink.Send(TestUtil.Remove(1));
 
-        l.Dispose();
+        listener.Dispose();
 
         ItemChange<int, ItemIdentity, ItemState> change = changes[0];
 
@@ -480,7 +480,7 @@ public sealed class ReactiveCollectionTests
     [Test]
     public async Task CreateTakesTheKeyFromASelfKeyedIdentity()
     {
-        StreamSink<CollectionEdit<int, SelfKeyedItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, SelfKeyedItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, SelfKeyedItemIdentity, ItemState>>();
 
         // There is no key selector, because the identity is an IIdentity<int>. The compiler infers
@@ -493,13 +493,13 @@ public sealed class ReactiveCollectionTests
                     TestUtil.SelfKeyedItem(number: 1, name: "one", score: 10),
                     TestUtil.SelfKeyedItem(number: 2, name: "two", score: 20)
                 ],
-                edits);
+                editsStreamSink);
 
         await Assert.That(TestUtil.Keys(collection.KeysCell.Sample()))
             .IsEquivalentTo(expected: [1, 2], ordering: CollectionOrdering.Matching);
 
         // A subsequent add also uses the derived selector, and not only the initial contents.
-        edits.Send(
+        editsStreamSink.Send(
             CollectionEdit<int, SelfKeyedItemIdentity, ItemState>.Add(
                 TestUtil.SelfKeyedItem(number: 3, name: "three", score: 30)));
 
@@ -516,10 +516,10 @@ public sealed class ReactiveCollectionTests
     [Test]
     public async Task TheIdentityFormReadsItsInitialEntriesFromTheCommittedValueOfACell()
     {
-        StreamSink<CollectionEdit<int, SelfKeyedItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, SelfKeyedItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, SelfKeyedItemIdentity, ItemState>>();
 
-        CellSink<IEnumerable<Item<SelfKeyedItemIdentity, ItemState>>> initialItems =
+        CellSink<IEnumerable<Item<SelfKeyedItemIdentity, ItemState>>> initialItemsCellSink =
             Cell.CreateSink<IEnumerable<Item<SelfKeyedItemIdentity, ItemState>>>(
                 [TestUtil.SelfKeyedItem(number: 1, name: "one", score: 10)]);
 
@@ -527,9 +527,9 @@ public sealed class ReactiveCollectionTests
             Transaction.Run(() =>
             {
                 ReactiveCollection<int, SelfKeyedItemIdentity, ItemState> built =
-                    ReactiveCollection.Create(initialItems: initialItems, edits);
+                    ReactiveCollection.Create(initialItems: initialItemsCellSink, editsStreamSink);
 
-                initialItems.Send(
+                initialItemsCellSink.Send(
                 [
                     TestUtil.SelfKeyedItem(number: 1, name: "one", score: 10),
                     TestUtil.SelfKeyedItem(number: 2, name: "two", score: 20)
@@ -541,9 +541,9 @@ public sealed class ReactiveCollectionTests
         await Assert.That(TestUtil.Keys(collection.KeysCell.Sample()))
             .IsEquivalentTo(expected: [1], ordering: CollectionOrdering.Matching);
 
-        initialItems.Send([TestUtil.SelfKeyedItem(number: 9, name: "nine", score: 90)]);
+        initialItemsCellSink.Send([TestUtil.SelfKeyedItem(number: 9, name: "nine", score: 90)]);
 
-        edits.Send(
+        editsStreamSink.Send(
             CollectionEdit<int, SelfKeyedItemIdentity, ItemState>.Add(
                 TestUtil.SelfKeyedItem(number: 3, name: "three", score: 30)));
 
@@ -554,21 +554,21 @@ public sealed class ReactiveCollectionTests
     [Test]
     public async Task AChangeCarriesTheStoreOnBothSidesOfIt()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
         ReactiveCollection<int, ItemIdentity, ItemState> collection =
             ReactiveCollection<int, ItemIdentity, ItemState>.Create(
                 keySelector: TestUtil.KeyOf,
                 initialItems: [TestUtil.Item(number: 1, name: "one", score: 10)],
-                edits);
+                editsStreamSink);
 
         List<ItemChange<int, ItemIdentity, ItemState>> changes = [];
-        IListener l = collection.ItemChangesStream.Listen(changes.Add);
+        IListener listener = collection.ItemChangesStream.Listen(changes.Add);
 
-        edits.Send(TestUtil.Score(key: 1, score: 99));
+        editsStreamSink.Send(TestUtil.Score(key: 1, score: 99));
 
-        l.Dispose();
+        listener.Dispose();
 
         ItemChange<int, ItemIdentity, ItemState> change = changes[0];
 
@@ -589,22 +589,22 @@ public sealed class ReactiveCollectionTests
     [Test]
     public async Task OneChangeStartsWhereTheLastOneEnded()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
         ReactiveCollection<int, ItemIdentity, ItemState> collection =
             ReactiveCollection<int, ItemIdentity, ItemState>.Create(
                 keySelector: TestUtil.KeyOf,
                 initialItems: [TestUtil.Item(number: 1, name: "one", score: 10)],
-                edits);
+                editsStreamSink);
 
         List<ItemChange<int, ItemIdentity, ItemState>> changes = [];
-        IListener l = collection.ItemChangesStream.Listen(changes.Add);
+        IListener listener = collection.ItemChangesStream.Listen(changes.Add);
 
-        edits.Send(TestUtil.Score(key: 1, score: 20));
-        edits.Send(TestUtil.Score(key: 1, score: 30));
+        editsStreamSink.Send(TestUtil.Score(key: 1, score: 20));
+        editsStreamSink.Send(TestUtil.Score(key: 1, score: 30));
 
-        l.Dispose();
+        listener.Dispose();
 
         await Assert.That(changes.Count).IsEqualTo(2);
 

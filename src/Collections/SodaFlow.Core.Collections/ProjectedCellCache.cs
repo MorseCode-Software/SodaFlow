@@ -76,8 +76,8 @@ internal sealed class ProjectedCellCache<TKey, TProjected>
     /// </remarks>
     internal Cell<TProjected>? Get(TKey key) =>
         this.cells.TryGetValue(key: key, value: out WeakReference<Cell<TProjected>>? reference)
-        && reference.TryGetTarget(out Cell<TProjected>? cached)
-            ? cached
+        && reference.TryGetTarget(out Cell<TProjected>? cachedCell)
+            ? cachedCell
             : null;
 
     /// <summary>

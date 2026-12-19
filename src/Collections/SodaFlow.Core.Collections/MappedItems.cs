@@ -50,9 +50,9 @@ public sealed class MappedItems<TResult> : IDisposable
 {
     private readonly Action dispose;
 
-    internal MappedItems(Cell<IReadOnlyList<TResult>> items, Action dispose)
+    internal MappedItems(Cell<IReadOnlyList<TResult>> itemsCell, Action dispose)
     {
-        this.Items = items;
+        this.Items = itemsCell;
         this.dispose = dispose;
     }
 

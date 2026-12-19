@@ -64,7 +64,11 @@ internal static class StreamExtensionMethodsInternal
             case 1:
                 return inputs[0];
             case 2:
-                return MergeTwo<T>.Create(transaction: transaction, first: inputs[0], second: inputs[1], f: f);
+                return MergeTwo<T>.Create(
+                    transaction: transaction,
+                    firstStream: inputs[0],
+                    secondStream: inputs[1],
+                    f: f);
         }
 
         IKeepListenersAlive[] roots = new IKeepListenersAlive[inputs.Length];
@@ -76,18 +80,18 @@ internal static class StreamExtensionMethodsInternal
 
         ListMerge<T> merge =
             new(
-                @out: new Stream<T>(
+                outStream: new Stream<T>(
                     keepListenersAlive: KeepListenersAliveInternal.Combine(roots),
                     node: new DemandStreamNode<T>()),
                 count: inputs.Length,
                 f: f);
 
-        Stream<T> result = merge.Out;
+        Stream<T> resultStream = merge.Out;
 
         for (int i = 0; i < inputs.Length; i++)
         {
-            result =
-                result.UnsafeAttachListener(
+            resultStream =
+                resultStream.UnsafeAttachListener(
                     inputs[i]
                         .Listen(
                             target: merge.Node,
@@ -96,19 +100,19 @@ internal static class StreamExtensionMethodsInternal
                             suppressEarlierFirings: false));
         }
 
-        return result;
+        return resultStream;
     }
 
     // MaybeInternal is the optional type of this assembly, and TryGetValue reads it with no closure.
-    internal static Stream<T> FilterSomeInternal<T>(this Stream<MaybeInternal<T>> s)
+    internal static Stream<T> FilterSomeInternal<T>(this Stream<MaybeInternal<T>> stream)
     {
-        Stream<T> @out = new(keepListenersAlive: s.KeepListenersAlive, node: new DemandStreamNode<T>());
+        Stream<T> outStream = new(keepListenersAlive: stream.KeepListenersAlive, node: new DemandStreamNode<T>());
 
-        return s.LinkAndAttach(@out: @out, action: new FilterSomeInternalAction<T>(@out));
+        return stream.LinkAndAttach(outStream: outStream, action: new FilterSomeInternalAction<T>(outStream));
     }
 
     /// <summary>
-    ///     Maps and filters in one node. This is <c>s.MapImpl(f).FilterSomeInternal()</c>
+    ///     Maps and filters in one node. This is <c>stream.MapImpl(f).FilterSomeInternal()</c>
     ///     with one stream, one node, and one listener, and not two of each. It allocates
     ///     nothing for a firing that gives no value.
     /// </summary>
@@ -126,18 +130,21 @@ internal static class StreamExtensionMethodsInternal
     ///         its place gets a closure and a delegate at each firing.
     ///     </para>
     /// </remarks>
-    internal static Stream<TResult> ChooseInternal<T, TResult>(this Stream<T> s, Func<T, MaybeInternal<TResult>> f)
+    internal static Stream<TResult> ChooseInternal<T, TResult>(this Stream<T> stream, Func<T, MaybeInternal<TResult>> f)
     {
-        Stream<TResult> @out = new(keepListenersAlive: s.KeepListenersAlive, node: new DemandStreamNode<TResult>());
+        Stream<TResult> outStream =
+            new(keepListenersAlive: stream.KeepListenersAlive, node: new DemandStreamNode<TResult>());
 
-        return s.LinkAndAttach(@out: @out, action: new ChooseInternalAction<T, TResult>(@out: @out, f: f));
+        return stream.LinkAndAttach(
+            outStream: outStream,
+            action: new ChooseInternalAction<T, TResult>(outStream: outStream, f: f));
     }
 
     // The output of the list merge, its slots, and the gate. Before, the slots, the fold, and the
     // clear of the slots were a closure and two delegates beside the gate.
-    private sealed class ListMerge<T>(in Stream<T> @out, in int count, in Func<T, T, T> f) : OnceGate
+    private sealed class ListMerge<T>(in Stream<T> outStream, in int count, in Func<T, T, T> f) : OnceGate
     {
-        internal readonly Stream<T> Out = @out;
+        internal readonly Stream<T> Out = outStream;
         private readonly Func<T, T, T> f = f;
         private readonly MaybeInternal<T>[] slots = new MaybeInternal<T>[count];
 
@@ -210,30 +217,32 @@ internal static class StreamExtensionMethodsInternal
             this.merge.Fold(transaction: transaction, index: this.index, value: value);
     }
 
-    private sealed class FilterSomeInternalAction<T>(in Stream<T> @out) : StreamAction<MaybeInternal<T>>
+    private sealed class FilterSomeInternalAction<T>(in Stream<T> outStream) : StreamAction<MaybeInternal<T>>
     {
-        private readonly Stream<T> @out = @out;
+        private readonly Stream<T> outStream = outStream;
 
         public override void Fire(TransactionInternal transaction, MaybeInternal<T> value)
         {
             if (value.TryGetValue(out T v))
             {
-                this.@out.Send(transaction: transaction, a: v);
+                this.outStream.Send(transaction: transaction, a: v);
             }
         }
     }
 
-    private sealed class ChooseInternalAction<T, TResult>(in Stream<TResult> @out, in Func<T, MaybeInternal<TResult>> f)
+    private sealed class ChooseInternalAction<T, TResult>(
+        in Stream<TResult> outStream,
+        in Func<T, MaybeInternal<TResult>> f)
         : StreamAction<T>
     {
         private readonly Func<T, MaybeInternal<TResult>> f = f;
-        private readonly Stream<TResult> @out = @out;
+        private readonly Stream<TResult> outStream = outStream;
 
         public override void Fire(TransactionInternal transaction, T value)
         {
             if (this.f(value).TryGetValue(out TResult v))
             {
-                this.@out.Send(transaction: transaction, a: v);
+                this.outStream.Send(transaction: transaction, a: v);
             }
         }
     }
@@ -274,15 +283,15 @@ internal static class StreamExtensionMethodsInternal
     ///     The type that the timer system reads, which can
     ///     hold no time.
     /// </typeparam>
-    /// <param name="s">The stream to debounce.</param>
-    /// <param name="time">The clock.</param>
+    /// <param name="stream">The stream to debounce.</param>
+    /// <param name="timeBehavior">The clock.</param>
     /// <param name="at">Makes a stream that fires at the time in a cell.</param>
     /// <param name="arm">Makes the deadline for a firing at a time.</param>
     /// <param name="disarmed">The deadline with no time in it.</param>
     /// <returns>A stream that fires the last value after a time with no other value.</returns>
     internal static Stream<T> DebounceImpl<T, TTime, TDeadline>(
-        this Stream<T> s,
-        Behavior<TTime> time,
+        this Stream<T> stream,
+        Behavior<TTime> timeBehavior,
         Func<Cell<TDeadline>, Stream<TTime>> at,
         Func<TTime, TDeadline> arm,
         TDeadline disarmed) =>
@@ -290,48 +299,51 @@ internal static class StreamExtensionMethodsInternal
             code: static (transaction, _, state) =>
                 Debounce(
                     transaction: transaction,
-                    s: state.S,
-                    time: state.Time,
+                    stream: state.S,
+                    timeBehavior: state.Time,
                     at: state.At,
                     arm: state.Arm,
                     disarmed: state.Disarmed),
-            state: (S: s, Time: time, At: at, Arm: arm, Disarmed: disarmed));
+            state: (S: stream, Time: timeBehavior, At: at, Arm: arm, Disarmed: disarmed));
 
     private static Stream<T> Debounce<T, TTime, TDeadline>(
         TransactionInternal transaction,
-        Stream<T> s,
-        Behavior<TTime> time,
+        Stream<T> stream,
+        Behavior<TTime> timeBehavior,
         Func<Cell<TDeadline>, Stream<TTime>> at,
         Func<TTime, TDeadline> arm,
         TDeadline disarmed)
     {
-        (Stream<TTime> alarm, Cell<MaybeInternal<T>> latest) =
+        (Stream<TTime> alarmStream, Cell<MaybeInternal<T>> latestCell) =
             LoopedCell<TDeadline>.WithCapturesImpl(
                     transaction: transaction,
-                    state: (S: s, Time: time, At: at, Arm: arm, Disarmed: disarmed),
+                    state: (S: stream, Time: timeBehavior, At: at, Arm: arm, Disarmed: disarmed),
                     f: static (deadline, state) =>
                     {
-                        (Stream<T> s, Behavior<TTime> time, Func<Cell<TDeadline>, Stream<TTime>> at,
+                        (Stream<T> stream, Behavior<TTime> timeBehavior, Func<Cell<TDeadline>, Stream<TTime>> at,
                             Func<TTime, TDeadline> arm, TDeadline disarmed) = state;
 
 #pragma warning disable SF1003 // The function is the timer's At, which fires in a new transaction.
-                        Stream<TTime> alarm = at(deadline);
+                        Stream<TTime> alarmStream = at(deadline);
 #pragma warning restore SF1003 // The function is the timer's At, which fires in a new transaction.
 
                         // The value of each firing, for the alarm to read. This holds MaybeInternal and not
                         // the optional type of a caller. The alarm comes after a firing, thus the first value of
                         // this cell never reaches the result.
-                        Cell<MaybeInternal<T>> latest = s.MapImpl(MaybeInternal.Some).HoldImpl(MaybeInternal<T>.None);
+                        Cell<MaybeInternal<T>> latestCell =
+                            stream.MapImpl(MaybeInternal.Some).HoldImpl(MaybeInternal<T>.None);
 
-                        Stream<TDeadline> armed = s.SnapshotImpl(b: time, f: (_, now) => arm(now));
-                        Stream<TDeadline> cleared = alarm.MapToImpl(disarmed);
+                        Stream<TDeadline> armedStream =
+                            stream.SnapshotImpl(behavior: timeBehavior, f: (_, now) => arm(now));
+
+                        Stream<TDeadline> clearedStream = alarmStream.MapToImpl(disarmed);
 
                         return (
-                            Cell: armed.OrElseImpl(cleared).HoldImpl(disarmed),
-                            Captures: (Alarm: alarm, Latest: latest));
+                            Cell: armedStream.OrElseImpl(clearedStream).HoldImpl(disarmed),
+                            Captures: (Alarm: alarmStream, Latest: latestCell));
                     })
                 .Captures;
 
-        return alarm.SnapshotImpl(latest).FilterSomeInternal();
+        return alarmStream.SnapshotImpl(latestCell).FilterSomeInternal();
     }
 }

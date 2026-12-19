@@ -26,12 +26,12 @@ public sealed class CollectionViewTests
     }
 
     private static ReactiveCollection<int, ItemIdentity, ItemState> Create(
-        Stream<CollectionEdit<int, ItemIdentity, ItemState>> edits,
+        Stream<CollectionEdit<int, ItemIdentity, ItemState>> editsStream,
         params Item<ItemIdentity, ItemState>[] initial) =>
         ReactiveCollection<int, ItemIdentity, ItemState>.Create(
             keySelector: TestUtil.KeyOf,
             initialItems: initial,
-            edits);
+            editsStream);
 
     private static List<int> KeysOf(ReactiveCollection<int, ItemIdentity, ItemState> view) =>
         TestUtil.Keys(view.KeysCell.Sample());
@@ -43,12 +43,12 @@ public sealed class CollectionViewTests
     [Test]
     public async Task TheRootKeepsTheOrderItemsArrivedIn()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
         ReactiveCollection<int, ItemIdentity, ItemState> collection =
             Create(
-                edits: edits,
+                editsStream: editsStreamSink,
                 TestUtil.Item(number: 3, name: "three", score: 30),
                 TestUtil.Item(number: 1, name: "one", score: 10),
                 TestUtil.Item(number: 2, name: "two", score: 20));
@@ -59,7 +59,7 @@ public sealed class CollectionViewTests
             .IsEquivalentTo(expected: [3, 1, 2], ordering: CollectionOrdering.Matching);
 
         // The collection adds them at the end, in the sequence of the edit.
-        edits.Send(
+        editsStreamSink.Send(
             TestUtil.Add(
                 TestUtil.Item(number: 5, name: "five", score: 50),
                 TestUtil.Item(number: 0, name: "zero", score: 0)));
@@ -68,18 +68,18 @@ public sealed class CollectionViewTests
             .IsEquivalentTo(expected: [3, 1, 2, 5, 0], ordering: CollectionOrdering.Matching);
 
         // An update is not an arrival.
-        edits.Send(TestUtil.Score(key: 3, score: 99));
+        editsStreamSink.Send(TestUtil.Score(key: 3, score: 99));
 
         await Assert.That(KeysOf(collection))
             .IsEquivalentTo(expected: [3, 1, 2, 5, 0], ordering: CollectionOrdering.Matching);
 
         // A key that an edit removes, and that a subsequent edit adds, is a new arrival.
-        edits.Send(TestUtil.Remove(1));
+        editsStreamSink.Send(TestUtil.Remove(1));
 
         await Assert.That(KeysOf(collection))
             .IsEquivalentTo(expected: [3, 2, 5, 0], ordering: CollectionOrdering.Matching);
 
-        edits.Send(TestUtil.Add(TestUtil.Item(number: 1, name: "one again", score: 10)));
+        editsStreamSink.Send(TestUtil.Add(TestUtil.Item(number: 1, name: "one again", score: 10)));
 
         await Assert.That(KeysOf(collection))
             .IsEquivalentTo(expected: [3, 2, 5, 0, 1], ordering: CollectionOrdering.Matching);
@@ -88,10 +88,10 @@ public sealed class CollectionViewTests
     [Test]
     public async Task AnItemReplacedInOneEditMovesToTheEndAndIsReportedOnce()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> removals =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> removalsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> additions =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> additionsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
         ReactiveCollection<int, ItemIdentity, ItemState> collection =
@@ -103,23 +103,23 @@ public sealed class CollectionViewTests
                     TestUtil.Item(number: 2, name: "two", score: 20),
                     TestUtil.Item(number: 3, name: "three", score: 30)
                 ],
-                removals,
-                additions);
+                removalsStreamSink,
+                additionsStreamSink);
 
         List<string> operations = [];
 
-        IListener l =
+        IListener listener =
             collection.KeyChangesStream.Listen(change => operations.AddRange(change.Operations.Select(Describe)));
 
         // A removal and an add of one key in one transaction replaces an item, and the new item is
         // a new arrival.
         Transaction.RunVoid(() =>
         {
-            removals.Send(TestUtil.Remove(1));
-            additions.Send(TestUtil.Add(TestUtil.Item(number: 1, name: "one, replaced", score: 11)));
+            removalsStreamSink.Send(TestUtil.Remove(1));
+            additionsStreamSink.Send(TestUtil.Add(TestUtil.Item(number: 1, name: "one, replaced", score: 11)));
         });
 
-        l.Dispose();
+        listener.Dispose();
 
         await Assert.That(KeysOf(collection))
             .IsEquivalentTo(expected: [2, 3, 1], ordering: CollectionOrdering.Matching);
@@ -133,32 +133,32 @@ public sealed class CollectionViewTests
     [Test]
     public async Task AddsInOneTransactionFollowTheOrderTheStreamsWereGiven()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> first =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> firstStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> second =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> secondStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
         ReactiveCollection<int, ItemIdentity, ItemState> collection =
             ReactiveCollection<int, ItemIdentity, ItemState>.Create(
                 keySelector: TestUtil.KeyOf,
                 initialItems: [],
-                first,
-                second);
+                firstStreamSink,
+                secondStreamSink);
 
         // The sends are in the opposite sequence to the streams, in the two conditions. The
         // sequence of the streams at the Create call selects, and the sequence of the sends does
         // not.
         Transaction.RunVoid(() =>
         {
-            second.Send(TestUtil.Add(TestUtil.Item(number: 2, name: "two", score: 20)));
-            first.Send(TestUtil.Add(TestUtil.Item(number: 1, name: "one", score: 10)));
+            secondStreamSink.Send(TestUtil.Add(TestUtil.Item(number: 2, name: "two", score: 20)));
+            firstStreamSink.Send(TestUtil.Add(TestUtil.Item(number: 1, name: "one", score: 10)));
         });
 
         Transaction.RunVoid(() =>
         {
-            first.Send(TestUtil.Add(TestUtil.Item(number: 3, name: "three", score: 30)));
-            second.Send(TestUtil.Add(TestUtil.Item(number: 4, name: "four", score: 40)));
+            firstStreamSink.Send(TestUtil.Add(TestUtil.Item(number: 3, name: "three", score: 30)));
+            secondStreamSink.Send(TestUtil.Add(TestUtil.Item(number: 4, name: "four", score: 40)));
         });
 
         await Assert.That(KeysOf(collection))
@@ -168,7 +168,7 @@ public sealed class CollectionViewTests
     [Test]
     public async Task AKeyWithNoOrderOfItsOwnCanStillBeListed()
     {
-        StreamSink<CollectionEdit<Handle, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<Handle, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<Handle, ItemIdentity, ItemState>>();
 
         // Handle has no order, thus a default compare operation on two of them throws an
@@ -180,9 +180,9 @@ public sealed class CollectionViewTests
                 [
                     TestUtil.Item(number: 2, name: "two", score: 20), TestUtil.Item(number: 1, name: "one", score: 10)
                 ],
-                edits);
+                editsStreamSink);
 
-        edits.Send(
+        editsStreamSink.Send(
             CollectionEdit<Handle, ItemIdentity, ItemState>.Add(TestUtil.Item(number: 3, name: "three", score: 30)));
 
         await Assert.That(collection.KeysCell.Sample().Select(static handle => handle.Number).ToList())
@@ -192,25 +192,25 @@ public sealed class CollectionViewTests
     [Test]
     public async Task ByArrivalTakesASortBackToTheOrderItemsArrivedIn()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
         ReactiveCollection<int, ItemIdentity, ItemState> collection =
             Create(
-                edits: edits,
+                editsStream: editsStreamSink,
                 TestUtil.Item(number: 3, name: "three", score: 30),
                 TestUtil.Item(number: 1, name: "one", score: 10),
                 TestUtil.Item(number: 2, name: "two", score: 20));
 
-        CellSink<KeyOrder<int, ItemIdentity, ItemState>> order =
+        CellSink<KeyOrder<int, ItemIdentity, ItemState>> orderCellSink =
             Cell.CreateSink(KeyOrder<int, ItemIdentity, ItemState>.By(static (_, state) => state.Score));
 
-        ReactiveCollection<int, ItemIdentity, ItemState> sorted = collection.SortBy(order);
+        ReactiveCollection<int, ItemIdentity, ItemState> sorted = collection.SortBy(orderCellSink);
 
         await Assert.That(KeysOf(sorted)).IsEquivalentTo(expected: [1, 2, 3], ordering: CollectionOrdering.Matching);
 
         // The third state of a column header: off.
-        order.Send(KeyOrder<int, ItemIdentity, ItemState>.ByArrival());
+        orderCellSink.Send(KeyOrder<int, ItemIdentity, ItemState>.ByArrival());
 
         await Assert.That(KeysOf(sorted)).IsEquivalentTo(expected: [3, 1, 2], ordering: CollectionOrdering.Matching);
 
@@ -226,12 +226,12 @@ public sealed class CollectionViewTests
     [Test]
     public async Task SortByOrdersByTheProjectedValueAndReFilesOnUpdate()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
         ReactiveCollection<int, ItemIdentity, ItemState> collection =
             Create(
-                edits: edits,
+                editsStream: editsStreamSink,
                 TestUtil.Item(number: 1, name: "one", score: 30),
                 TestUtil.Item(number: 2, name: "two", score: 10),
                 TestUtil.Item(number: 3, name: "three", score: 20));
@@ -243,7 +243,7 @@ public sealed class CollectionViewTests
 
         // A move of item 1 to the end of the range sorts it again and does not build the stage
         // again.
-        edits.Send(TestUtil.Score(key: 1, score: 5));
+        editsStreamSink.Send(TestUtil.Score(key: 1, score: 5));
 
         await Assert.That(KeysOf(byScore)).IsEquivalentTo(expected: [1, 2, 3], ordering: CollectionOrdering.Matching);
     }
@@ -251,12 +251,12 @@ public sealed class CollectionViewTests
     [Test]
     public async Task SortByDescendingReversesTheOrder()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
         ReactiveCollection<int, ItemIdentity, ItemState> collection =
             Create(
-                edits: edits,
+                editsStream: editsStreamSink,
                 TestUtil.Item(number: 1, name: "one", score: 30),
                 TestUtil.Item(number: 2, name: "two", score: 10),
                 TestUtil.Item(number: 3, name: "three", score: 20));
@@ -270,12 +270,12 @@ public sealed class CollectionViewTests
     [Test]
     public async Task SortByKeyOrdersByKeyInEitherDirection()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
         ReactiveCollection<int, ItemIdentity, ItemState> collection =
             Create(
-                edits: edits,
+                editsStream: editsStreamSink,
                 TestUtil.Item(number: 2, name: "two", score: 10),
                 TestUtil.Item(number: 3, name: "three", score: 30),
                 TestUtil.Item(number: 1, name: "one", score: 20));
@@ -294,7 +294,7 @@ public sealed class CollectionViewTests
         await Assert.That(KeysOf(explicitDescending))
             .IsEquivalentTo(expected: [3, 2, 1], ordering: CollectionOrdering.Matching);
 
-        edits.Send(TestUtil.Add(TestUtil.Item(number: 4, name: "four", score: 0)));
+        editsStreamSink.Send(TestUtil.Add(TestUtil.Item(number: 4, name: "four", score: 0)));
 
         await Assert.That(KeysOf(ascending))
             .IsEquivalentTo(expected: [1, 2, 3, 4], ordering: CollectionOrdering.Matching);
@@ -306,12 +306,12 @@ public sealed class CollectionViewTests
     [Test]
     public async Task AReFilingUpdateReportsAMove()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
         ReactiveCollection<int, ItemIdentity, ItemState> collection =
             Create(
-                edits: edits,
+                editsStream: editsStreamSink,
                 TestUtil.Item(number: 1, name: "one", score: 10),
                 TestUtil.Item(number: 2, name: "two", score: 20),
                 TestUtil.Item(number: 3, name: "three", score: 30));
@@ -321,12 +321,12 @@ public sealed class CollectionViewTests
 
         List<string> operations = [];
 
-        IListener l =
+        IListener listener =
             byScore.KeyChangesStream.Listen(change => operations.AddRange(change.Operations.Select(Describe)));
 
-        edits.Send(TestUtil.Score(key: 1, score: 99));
+        editsStreamSink.Send(TestUtil.Score(key: 1, score: 99));
 
-        l.Dispose();
+        listener.Dispose();
 
         await Assert.That(operations)
             .IsEquivalentTo(expected: ["ViewMove:1"], ordering: CollectionOrdering.Matching);
@@ -337,12 +337,12 @@ public sealed class CollectionViewTests
     [Test]
     public async Task AReFilingUpdateFiresStateCell()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
         ReactiveCollection<int, ItemIdentity, ItemState> collection =
             Create(
-                edits: edits,
+                editsStream: editsStreamSink,
                 TestUtil.Item(number: 1, name: "one", score: 10),
                 TestUtil.Item(number: 2, name: "two", score: 20),
                 TestUtil.Item(number: 3, name: "three", score: 30));
@@ -352,12 +352,12 @@ public sealed class CollectionViewTests
 
         List<int> scores = [];
 
-        IListener l =
+        IListener listener =
             byScore.StateCell(1).Listen(state => state.MatchSome(state => scores.Add(state.Score)));
 
-        edits.Send(TestUtil.Score(key: 1, score: 99));
+        editsStreamSink.Send(TestUtil.Score(key: 1, score: 99));
 
-        l.Dispose();
+        listener.Dispose();
 
         await Assert.That(scores)
             .IsEquivalentTo(expected: [10, 99], ordering: CollectionOrdering.Matching);
@@ -368,25 +368,25 @@ public sealed class CollectionViewTests
     [Test]
     public async Task AnUpdateThatDoesNotMoveAnythingIsStillReported()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
         ReactiveCollection<int, ItemIdentity, ItemState> collection =
             Create(
-                edits: edits,
+                editsStream: editsStreamSink,
                 TestUtil.Item(number: 1, name: "one", score: 10),
                 TestUtil.Item(number: 2, name: "two", score: 20));
 
         List<string> operations = [];
 
-        IListener l =
+        IListener listener =
             collection.KeyChangesStream.Listen(change => operations.AddRange(change.Operations.Select(Describe)));
 
         // The root uses the order of arrival, thus this moves no key. A stage below can sort on
         // the state that changed, thus this code must send the change to it.
-        edits.Send(TestUtil.Score(key: 1, score: 99));
+        editsStreamSink.Send(TestUtil.Score(key: 1, score: 99));
 
-        l.Dispose();
+        listener.Dispose();
 
         await Assert.That(operations).IsEquivalentTo(expected: ["ViewUpdate:1"], ordering: CollectionOrdering.Matching);
     }
@@ -394,12 +394,12 @@ public sealed class CollectionViewTests
     [Test]
     public async Task AnUpdateUnderAKeyOrderedStageReportsAnUpdateAndMovesNothing()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
         ReactiveCollection<int, ItemIdentity, ItemState> collection =
             Create(
-                edits: edits,
+                editsStream: editsStreamSink,
                 TestUtil.Item(number: 1, name: "one", score: 10),
                 TestUtil.Item(number: 2, name: "two", score: 20),
                 TestUtil.Item(number: 3, name: "three", score: 30));
@@ -413,12 +413,12 @@ public sealed class CollectionViewTests
 
         List<string> operations = [];
 
-        IListener l =
+        IListener listener =
             passing.KeyChangesStream.Listen(change => operations.AddRange(change.Operations.Select(Describe)));
 
-        edits.Send(TestUtil.Score(key: 2, score: 99));
+        editsStreamSink.Send(TestUtil.Score(key: 2, score: 99));
 
-        l.Dispose();
+        listener.Dispose();
 
         // There is one update, no move, and no change to the order.
         await Assert.That(operations).IsEquivalentTo(expected: ["ViewUpdate:2"], ordering: CollectionOrdering.Matching);
@@ -428,12 +428,12 @@ public sealed class CollectionViewTests
     [Test]
     public async Task FilterNarrowsAndPreservesTheUpstreamOrder()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
         ReactiveCollection<int, ItemIdentity, ItemState> collection =
             Create(
-                edits: edits,
+                editsStream: editsStreamSink,
                 TestUtil.Item(number: 1, name: "one", score: 30),
                 TestUtil.Item(number: 2, name: "two", score: 10),
                 TestUtil.Item(number: 3, name: "three", score: 20),
@@ -450,12 +450,12 @@ public sealed class CollectionViewTests
     [Test]
     public async Task AnUpdateCanMoveAnItemIntoAndOutOfAFilter()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
         ReactiveCollection<int, ItemIdentity, ItemState> collection =
             Create(
-                edits: edits,
+                editsStream: editsStreamSink,
                 TestUtil.Item(number: 1, name: "one", score: 10),
                 TestUtil.Item(number: 2, name: "two", score: 30));
 
@@ -464,41 +464,41 @@ public sealed class CollectionViewTests
 
         await Assert.That(KeysOf(passing)).IsEquivalentTo(expected: [2], ordering: CollectionOrdering.Matching);
 
-        edits.Send(TestUtil.Score(key: 1, score: 25));
+        editsStreamSink.Send(TestUtil.Score(key: 1, score: 25));
         await Assert.That(KeysOf(passing)).IsEquivalentTo(expected: [1, 2], ordering: CollectionOrdering.Matching);
 
-        edits.Send(TestUtil.Score(key: 2, score: 5));
+        editsStreamSink.Send(TestUtil.Score(key: 2, score: 5));
         await Assert.That(KeysOf(passing)).IsEquivalentTo(expected: [1], ordering: CollectionOrdering.Matching);
     }
 
     [Test]
     public async Task ChangingThePredicateRebuildsTheStageAndDoesNotReportAReset()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
-        CellSink<int> threshold = Cell.CreateSink(20);
+        CellSink<int> thresholdCellSink = Cell.CreateSink(20);
 
         ReactiveCollection<int, ItemIdentity, ItemState> collection =
             Create(
-                edits: edits,
+                editsStream: editsStreamSink,
                 TestUtil.Item(number: 1, name: "one", score: 10),
                 TestUtil.Item(number: 2, name: "two", score: 20),
                 TestUtil.Item(number: 3, name: "three", score: 30));
 
         ReactiveCollection<int, ItemIdentity, ItemState> passing =
             collection.Filter(
-                criteriaCell: threshold,
+                criteriaCell: thresholdCellSink,
                 predicate: static (limit, _, state) => state.Score >= limit);
 
         await Assert.That(KeysOf(passing)).IsEquivalentTo(expected: [2, 3], ordering: CollectionOrdering.Matching);
 
         List<bool> resets = [];
-        IListener l = passing.KeyChangesStream.Listen(change => resets.Add(change.IsReset));
+        IListener listener = passing.KeyChangesStream.Listen(change => resets.Add(change.IsReset));
 
-        threshold.Send(5);
+        thresholdCellSink.Send(5);
 
-        l.Dispose();
+        listener.Dispose();
 
         await Assert.That(resets).IsEquivalentTo(expected: [false], ordering: CollectionOrdering.Matching);
         await Assert.That(KeysOf(passing)).IsEquivalentTo(expected: [1, 2, 3], ordering: CollectionOrdering.Matching);
@@ -507,12 +507,12 @@ public sealed class CollectionViewTests
     [Test]
     public async Task FilterByIdentityNarrowsAndDoesNotReTestOnAStateEdit()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
         ReactiveCollection<int, ItemIdentity, ItemState> collection =
             Create(
-                edits: edits,
+                editsStream: editsStreamSink,
                 TestUtil.Item(number: 1, name: "one", score: 10),
                 TestUtil.Item(number: 2, name: "two", score: 20),
                 TestUtil.Item(number: 3, name: "three", score: 30),
@@ -525,18 +525,18 @@ public sealed class CollectionViewTests
 
         List<string> operations = [];
 
-        IListener l =
+        IListener listener =
             evens.KeyChangesStream.Listen(change => operations.AddRange(change.Operations.Select(Describe)));
 
         // The key is in the view. A change of score cannot move it out, thus this reports the
         // update and nothing more. The membership cannot change here.
-        edits.Send(TestUtil.Score(key: 2, score: -1));
+        editsStreamSink.Send(TestUtil.Score(key: 2, score: -1));
 
         // The key is not in the view. An update for a key that this filter does not hold reports
         // nothing.
-        edits.Send(TestUtil.Score(key: 1, score: -1));
+        editsStreamSink.Send(TestUtil.Score(key: 1, score: -1));
 
-        l.Dispose();
+        listener.Dispose();
 
         await Assert.That(operations).IsEquivalentTo(expected: ["ViewUpdate:2"], ordering: CollectionOrdering.Matching);
         await Assert.That(KeysOf(evens)).IsEquivalentTo(expected: [2, 4], ordering: CollectionOrdering.Matching);
@@ -550,35 +550,36 @@ public sealed class CollectionViewTests
     [Test]
     public async Task FilterByIdentityFollowsAChangingPredicate()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
-        CellSink<Func<ItemIdentity, bool>> predicate =
+        CellSink<Func<ItemIdentity, bool>> predicateCellSink =
             Cell.CreateSink<Func<ItemIdentity, bool>>(static identity => identity.Number % 2 == 0);
 
         ReactiveCollection<int, ItemIdentity, ItemState> collection =
             Create(
-                edits: edits,
+                editsStream: editsStreamSink,
                 TestUtil.Item(number: 1, name: "one", score: 10),
                 TestUtil.Item(number: 2, name: "two", score: 20),
                 TestUtil.Item(number: 3, name: "three", score: 30),
                 TestUtil.Item(number: 4, name: "four", score: 40));
 
-        ReactiveCollection<int, ItemIdentity, ItemState> view = collection.FilterByIdentity(predicateCell: predicate);
+        ReactiveCollection<int, ItemIdentity, ItemState> view =
+            collection.FilterByIdentity(predicateCell: predicateCellSink);
 
         await Assert.That(KeysOf(view)).IsEquivalentTo(expected: [2, 4], ordering: CollectionOrdering.Matching);
 
         List<string> operations = [];
         List<bool> resets = [];
 
-        IListener l =
+        IListener listener =
             view.KeyChangesStream.Listen(change =>
             {
                 resets.Add(change.IsReset);
                 operations.AddRange(change.Operations.Select(Describe));
             });
 
-        predicate.Send(static identity => identity.Number % 2 == 1);
+        predicateCellSink.Send(static identity => identity.Number % 2 == 1);
 
         await Assert.That(resets).IsEquivalentTo(expected: [false], ordering: CollectionOrdering.Matching);
 
@@ -591,10 +592,10 @@ public sealed class CollectionViewTests
 
         operations.Clear();
 
-        edits.Send(TestUtil.Score(key: 3, score: -1));
-        edits.Send(TestUtil.Score(key: 2, score: -1));
+        editsStreamSink.Send(TestUtil.Score(key: 3, score: -1));
+        editsStreamSink.Send(TestUtil.Score(key: 2, score: -1));
 
-        l.Dispose();
+        listener.Dispose();
 
         await Assert.That(operations).IsEquivalentTo(expected: ["ViewUpdate:3"], ordering: CollectionOrdering.Matching);
         await Assert.That(KeysOf(view)).IsEquivalentTo(expected: [1, 3], ordering: CollectionOrdering.Matching);
@@ -607,14 +608,14 @@ public sealed class CollectionViewTests
     [Test]
     public async Task FilterByIdentityFollowsChangingCriteria()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
-        CellSink<int> minimum = Cell.CreateSink(3);
+        CellSink<int> minimumCellSink = Cell.CreateSink(3);
 
         ReactiveCollection<int, ItemIdentity, ItemState> collection =
             Create(
-                edits: edits,
+                editsStream: editsStreamSink,
                 TestUtil.Item(number: 1, name: "one", score: 10),
                 TestUtil.Item(number: 2, name: "two", score: 20),
                 TestUtil.Item(number: 3, name: "three", score: 30),
@@ -622,26 +623,26 @@ public sealed class CollectionViewTests
 
         ReactiveCollection<int, ItemIdentity, ItemState> view =
             collection.FilterByIdentity(
-                criteriaCell: minimum,
+                criteriaCell: minimumCellSink,
                 predicate: static (limit, identity) => identity.Number >= limit);
 
         await Assert.That(KeysOf(view)).IsEquivalentTo(expected: [3, 4], ordering: CollectionOrdering.Matching);
 
         List<string> operations = [];
 
-        IListener l =
+        IListener listener =
             view.KeyChangesStream.Listen(change => operations.AddRange(change.Operations.Select(Describe)));
 
-        minimum.Send(2);
+        minimumCellSink.Send(2);
 
         await Assert.That(operations).IsEquivalentTo(expected: ["ViewInsert:2"], ordering: CollectionOrdering.Matching);
         await Assert.That(KeysOf(view)).IsEquivalentTo(expected: [2, 3, 4], ordering: CollectionOrdering.Matching);
 
         // A state edit to a key that the criteria keep out cannot bring it in.
         operations.Clear();
-        edits.Send(TestUtil.Score(key: 1, score: 99));
+        editsStreamSink.Send(TestUtil.Score(key: 1, score: 99));
 
-        l.Dispose();
+        listener.Dispose();
 
         await Assert.That(operations).IsEmpty();
         await Assert.That(KeysOf(view)).IsEquivalentTo(expected: [2, 3, 4], ordering: CollectionOrdering.Matching);
@@ -650,11 +651,11 @@ public sealed class CollectionViewTests
     [Test]
     public async Task FilterByIdentityStillFollowsStructuralChange()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
         ReactiveCollection<int, ItemIdentity, ItemState> collection =
-            Create(edits: edits, TestUtil.Item(number: 2, name: "two", score: 20));
+            Create(editsStream: editsStreamSink, TestUtil.Item(number: 2, name: "two", score: 20));
 
         ReactiveCollection<int, ItemIdentity, ItemState> evens =
             collection.FilterByIdentity(static identity => identity.Number % 2 == 0);
@@ -663,13 +664,13 @@ public sealed class CollectionViewTests
 
         // The arrival of an identity is the one event that can change these members, and this code
         // tests it.
-        edits.Send(TestUtil.Add(TestUtil.Item(number: 4, name: "four", score: 40)));
+        editsStreamSink.Send(TestUtil.Add(TestUtil.Item(number: 4, name: "four", score: 40)));
         await Assert.That(KeysOf(evens)).IsEquivalentTo(expected: [2, 4], ordering: CollectionOrdering.Matching);
 
-        edits.Send(TestUtil.Add(TestUtil.Item(number: 5, name: "five", score: 50)));
+        editsStreamSink.Send(TestUtil.Add(TestUtil.Item(number: 5, name: "five", score: 50)));
         await Assert.That(KeysOf(evens)).IsEquivalentTo(expected: [2, 4], ordering: CollectionOrdering.Matching);
 
-        edits.Send(TestUtil.Remove(2));
+        editsStreamSink.Send(TestUtil.Remove(2));
         await Assert.That(KeysOf(evens)).IsEquivalentTo(expected: [4], ordering: CollectionOrdering.Matching);
     }
 
@@ -683,12 +684,12 @@ public sealed class CollectionViewTests
     [Test]
     public async Task FilterByIdentityFollowsAMoveInAStateOrderAboveIt()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
         ReactiveCollection<int, ItemIdentity, ItemState> collection =
             Create(
-                edits: edits,
+                editsStream: editsStreamSink,
                 TestUtil.Item(number: 1, name: "one", score: 10),
                 TestUtil.Item(number: 2, name: "two", score: 20),
                 TestUtil.Item(number: 3, name: "three", score: 30),
@@ -703,7 +704,7 @@ public sealed class CollectionViewTests
 
         List<string> operations = [];
 
-        IListener l =
+        IListener listener =
             odds.KeyChangesStream.Listen(change =>
                 operations.AddRange(
                     change.Operations.Select(static operation =>
@@ -713,9 +714,9 @@ public sealed class CollectionViewTests
 
         // A change from 10 to 35 moves key 1 from the front of the sort to the third position,
         // which is [2, 3, 1, 4], and thus from the front of this filter to the end.
-        edits.Send(TestUtil.Score(key: 1, score: 35));
+        editsStreamSink.Send(TestUtil.Score(key: 1, score: 35));
 
-        l.Dispose();
+        listener.Dispose();
 
         await Assert.That(KeysOf(byScore))
             .IsEquivalentTo(expected: [2, 3, 1, 4], ordering: CollectionOrdering.Matching);
@@ -731,12 +732,12 @@ public sealed class CollectionViewTests
     [Test]
     public async Task FilterByIdentityFollowsAMoveInASortCriteriaChangeAboveItThatDoesNotDependOnState()
     {
-        StreamSink<KeyOrder<int, ItemIdentity, ItemState>> sorts =
+        StreamSink<KeyOrder<int, ItemIdentity, ItemState>> sortsStreamSink =
             Stream.CreateSink<KeyOrder<int, ItemIdentity, ItemState>>();
 
         ReactiveCollection<int, ItemIdentity, ItemState> collection =
             Create(
-                edits: Stream.Never<CollectionEdit<int, ItemIdentity, ItemState>>(),
+                editsStream: Stream.Never<CollectionEdit<int, ItemIdentity, ItemState>>(),
                 TestUtil.Item(number: 1, name: "one", score: 10),
                 TestUtil.Item(number: 2, name: "two", score: 20),
                 TestUtil.Item(number: 3, name: "three", score: 30),
@@ -744,7 +745,8 @@ public sealed class CollectionViewTests
 
         ReactiveCollection<int, ItemIdentity, ItemState> sorted =
             collection.SortBy(
-                sorts.Hold(KeyOrder<int, ItemIdentity, ItemState>.ByIdentity(static identity => identity.Code)));
+                sortsStreamSink.Hold(
+                    KeyOrder<int, ItemIdentity, ItemState>.ByIdentity(static identity => identity.Code)));
 
         ReactiveCollection<int, ItemIdentity, ItemState> filtered =
             sorted.FilterByIdentity(static identity => identity.Number % 2 == 1);
@@ -752,7 +754,8 @@ public sealed class CollectionViewTests
         await Assert.That(KeysOf(sorted)).IsEquivalentTo(expected: [1, 2, 3, 4], ordering: CollectionOrdering.Matching);
         await Assert.That(KeysOf(filtered)).IsEquivalentTo(expected: [1, 3], ordering: CollectionOrdering.Matching);
 
-        sorts.Send(KeyOrder<int, ItemIdentity, ItemState>.ByIdentityDescending(static identity => identity.Code));
+        sortsStreamSink.Send(
+            KeyOrder<int, ItemIdentity, ItemState>.ByIdentityDescending(static identity => identity.Code));
 
         await Assert.That(KeysOf(sorted)).IsEquivalentTo(expected: [4, 3, 2, 1], ordering: CollectionOrdering.Matching);
         await Assert.That(KeysOf(filtered)).IsEquivalentTo(expected: [3, 1], ordering: CollectionOrdering.Matching);
@@ -761,12 +764,12 @@ public sealed class CollectionViewTests
     [Test]
     public async Task FilterFollowsAMoveInASortCriteriaChangeAboveItThatDoesNotDependOnState()
     {
-        StreamSink<KeyOrder<int, ItemIdentity, ItemState>> sorts =
+        StreamSink<KeyOrder<int, ItemIdentity, ItemState>> sortsStreamSink =
             Stream.CreateSink<KeyOrder<int, ItemIdentity, ItemState>>();
 
         ReactiveCollection<int, ItemIdentity, ItemState> collection =
             Create(
-                edits: Stream.Never<CollectionEdit<int, ItemIdentity, ItemState>>(),
+                editsStream: Stream.Never<CollectionEdit<int, ItemIdentity, ItemState>>(),
                 TestUtil.Item(number: 1, name: "one", score: 10),
                 TestUtil.Item(number: 2, name: "two", score: 20),
                 TestUtil.Item(number: 3, name: "three", score: 30),
@@ -774,7 +777,8 @@ public sealed class CollectionViewTests
 
         ReactiveCollection<int, ItemIdentity, ItemState> sorted =
             collection.SortBy(
-                sorts.Hold(KeyOrder<int, ItemIdentity, ItemState>.ByIdentity(static identity => identity.Code)));
+                sortsStreamSink.Hold(
+                    KeyOrder<int, ItemIdentity, ItemState>.ByIdentity(static identity => identity.Code)));
 
         ReactiveCollection<int, ItemIdentity, ItemState> filtered =
             sorted.Filter(static (_, state) => state.Score / 10 % 2 == 1);
@@ -782,7 +786,8 @@ public sealed class CollectionViewTests
         await Assert.That(KeysOf(sorted)).IsEquivalentTo(expected: [1, 2, 3, 4], ordering: CollectionOrdering.Matching);
         await Assert.That(KeysOf(filtered)).IsEquivalentTo(expected: [1, 3], ordering: CollectionOrdering.Matching);
 
-        sorts.Send(KeyOrder<int, ItemIdentity, ItemState>.ByIdentityDescending(static identity => identity.Code));
+        sortsStreamSink.Send(
+            KeyOrder<int, ItemIdentity, ItemState>.ByIdentityDescending(static identity => identity.Code));
 
         await Assert.That(KeysOf(sorted)).IsEquivalentTo(expected: [4, 3, 2, 1], ordering: CollectionOrdering.Matching);
         await Assert.That(KeysOf(filtered)).IsEquivalentTo(expected: [3, 1], ordering: CollectionOrdering.Matching);
@@ -796,12 +801,12 @@ public sealed class CollectionViewTests
     [Test]
     public async Task FilterByIdentityFilesTheNextArrivalAgainstAnUpdatedSortValue()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
         ReactiveCollection<int, ItemIdentity, ItemState> collection =
             Create(
-                edits: edits,
+                editsStream: editsStreamSink,
                 TestUtil.Item(number: 1, name: "one", score: 10),
                 TestUtil.Item(number: 2, name: "two", score: 20),
                 TestUtil.Item(number: 3, name: "three", score: 30));
@@ -813,12 +818,12 @@ public sealed class CollectionViewTests
 
         // A change from 20 to 25 keeps key 2 between 1 and 3, thus the sort reports an update and
         // no move.
-        edits.Send(TestUtil.Score(key: 2, score: 25));
+        editsStreamSink.Send(TestUtil.Score(key: 2, score: 25));
 
         await Assert.That(KeysOf(all)).IsEquivalentTo(expected: [1, 2, 3], ordering: CollectionOrdering.Matching);
 
         // A value of 22 goes before 25. Against the previous value of 20, it goes after key 2.
-        edits.Send(TestUtil.Add(TestUtil.Item(number: 4, name: "four", score: 22)));
+        editsStreamSink.Send(TestUtil.Add(TestUtil.Item(number: 4, name: "four", score: 22)));
 
         await Assert.That(KeysOf(byScore))
             .IsEquivalentTo(expected: [1, 4, 2, 3], ordering: CollectionOrdering.Matching);
@@ -829,12 +834,12 @@ public sealed class CollectionViewTests
     [Test]
     public async Task FilterByIdentityComposesWithSortByIdentity()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
         ReactiveCollection<int, ItemIdentity, ItemState> collection =
             Create(
-                edits: edits,
+                editsStream: editsStreamSink,
                 TestUtil.Item(number: 1, name: "one", score: 10),
                 TestUtil.Item(number: 2, name: "two", score: 20),
                 TestUtil.Item(number: 3, name: "three", score: 30),
@@ -848,7 +853,7 @@ public sealed class CollectionViewTests
 
         await Assert.That(KeysOf(view)).IsEquivalentTo(expected: [4, 2], ordering: CollectionOrdering.Matching);
 
-        edits.Send(TestUtil.Score(key: 4, score: -1000));
+        editsStreamSink.Send(TestUtil.Score(key: 4, score: -1000));
 
         await Assert.That(KeysOf(view)).IsEquivalentTo(expected: [4, 2], ordering: CollectionOrdering.Matching);
     }
@@ -856,12 +861,12 @@ public sealed class CollectionViewTests
     [Test]
     public async Task SortByIdentityOrdersByTheIdentityAndDoesNotReFileOnAStateEdit()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
         ReactiveCollection<int, ItemIdentity, ItemState> collection =
             Create(
-                edits: edits,
+                editsStream: editsStreamSink,
                 TestUtil.Item(number: 1, name: "one", score: 10),
                 TestUtil.Item(number: 2, name: "two", score: 20),
                 TestUtil.Item(number: 3, name: "three", score: 30));
@@ -875,14 +880,14 @@ public sealed class CollectionViewTests
 
         List<string> operations = [];
 
-        IListener l =
+        IListener listener =
             byCode.KeyChangesStream.Listen(change => operations.AddRange(change.Operations.Select(Describe)));
 
         // A change of score cannot change a code, thus this reports the update and moves no key.
         // The selector on the identity only gives that permission.
-        edits.Send(TestUtil.Score(key: 3, score: -99));
+        editsStreamSink.Send(TestUtil.Score(key: 3, score: -99));
 
-        l.Dispose();
+        listener.Dispose();
 
         await Assert.That(operations).IsEquivalentTo(expected: ["ViewUpdate:3"], ordering: CollectionOrdering.Matching);
         await Assert.That(KeysOf(byCode)).IsEquivalentTo(expected: [3, 2, 1], ordering: CollectionOrdering.Matching);
@@ -891,12 +896,12 @@ public sealed class CollectionViewTests
     [Test]
     public async Task SortByIdentityStillFollowsStructuralChange()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
         ReactiveCollection<int, ItemIdentity, ItemState> collection =
             Create(
-                edits: edits,
+                editsStream: editsStreamSink,
                 TestUtil.Item(number: 1, name: "one", score: 10),
                 TestUtil.Item(number: 3, name: "three", score: 30));
 
@@ -906,22 +911,22 @@ public sealed class CollectionViewTests
         await Assert.That(KeysOf(byCode)).IsEquivalentTo(expected: [1, 3], ordering: CollectionOrdering.Matching);
 
         // This order follows the arrival of an identity and the departure of one.
-        edits.Send(TestUtil.Add(TestUtil.Item(number: 2, name: "two", score: 20)));
+        editsStreamSink.Send(TestUtil.Add(TestUtil.Item(number: 2, name: "two", score: 20)));
         await Assert.That(KeysOf(byCode)).IsEquivalentTo(expected: [1, 2, 3], ordering: CollectionOrdering.Matching);
 
-        edits.Send(TestUtil.Remove(1));
+        editsStreamSink.Send(TestUtil.Remove(1));
         await Assert.That(KeysOf(byCode)).IsEquivalentTo(expected: [2, 3], ordering: CollectionOrdering.Matching);
     }
 
     [Test]
     public async Task TakeWindowsTheUpstream()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
         ReactiveCollection<int, ItemIdentity, ItemState> collection =
             Create(
-                edits: edits,
+                editsStream: editsStreamSink,
                 TestUtil.Item(number: 1, name: "one", score: 10),
                 TestUtil.Item(number: 2, name: "two", score: 20),
                 TestUtil.Item(number: 3, name: "three", score: 30),
@@ -935,7 +940,7 @@ public sealed class CollectionViewTests
         await Assert.That(KeysOf(topTwo)).IsEquivalentTo(expected: [4, 3], ordering: CollectionOrdering.Matching);
 
         // A new item at the front moves the last item out of the window.
-        edits.Send(TestUtil.Add(TestUtil.Item(number: 5, name: "five", score: 50)));
+        editsStreamSink.Send(TestUtil.Add(TestUtil.Item(number: 5, name: "five", score: 50)));
 
         await Assert.That(KeysOf(topTwo)).IsEquivalentTo(expected: [5, 4], ordering: CollectionOrdering.Matching);
     }
@@ -943,12 +948,12 @@ public sealed class CollectionViewTests
     [Test]
     public async Task TakeReportsAReplacedItemThatKeepsItsPosition()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
         ReactiveCollection<int, ItemIdentity, ItemState> collection =
             Create(
-                edits: edits,
+                editsStream: editsStreamSink,
                 TestUtil.Item(number: 1, name: "one", score: 10),
                 TestUtil.Item(number: 2, name: "two", score: 20),
                 TestUtil.Item(number: 3, name: "three", score: 30));
@@ -958,13 +963,13 @@ public sealed class CollectionViewTests
                 .SortBy(static (_, state) => state.Score)
                 .Take(2);
 
-        Cell<Maybe<ItemState>> state = lowestTwo.StateCell(1);
-        Cell<Maybe<ItemIdentity>> identity = lowestTwo.IdentityCell(1);
+        Cell<Maybe<ItemState>> stateCell = lowestTwo.StateCell(1);
+        Cell<Maybe<ItemIdentity>> identityCell = lowestTwo.IdentityCell(1);
 
         // One edit replaces the item of key 1, and the new score keeps the key first. The window
         // holds the same keys in the same sequence, thus a comparison of the two windows finds no
         // difference. The sort above names key 1 as a removal and an insert, and not as an update.
-        edits.Send(
+        editsStreamSink.Send(
             TestUtil.Remove(1)
                 .CombineWith(
                     TestUtil.Add(
@@ -974,11 +979,11 @@ public sealed class CollectionViewTests
 
         await Assert.That(KeysOf(lowestTwo)).IsEquivalentTo(expected: [1, 2], ordering: CollectionOrdering.Matching);
 
-        await Assert.That(state.Sample().Match(onSome: static s => s.Score, onNone: static () => -1))
+        await Assert.That(stateCell.Sample().Match(onSome: static s => s.Score, onNone: static () => -1))
             .IsEqualTo(15)
             .Because("the window must report the new state of a key that keeps its position");
 
-        await Assert.That(identity.Sample().Match(onSome: static i => i.Code, onNone: static () => "gone"))
+        await Assert.That(identityCell.Sample().Match(onSome: static i => i.Code, onNone: static () => "gone"))
             .IsEqualTo("R1")
             .Because("the replacement can change the identity");
     }
@@ -986,12 +991,12 @@ public sealed class CollectionViewTests
     [Test]
     public async Task TakeReportsAMovedItemThatKeepsItsPosition()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
         ReactiveCollection<int, ItemIdentity, ItemState> collection =
             Create(
-                edits: edits,
+                editsStream: editsStreamSink,
                 TestUtil.Item(number: 1, name: "one", score: 10),
                 TestUtil.Item(number: 2, name: "two", score: 20),
                 TestUtil.Item(number: 3, name: "three", score: 30),
@@ -1002,17 +1007,17 @@ public sealed class CollectionViewTests
                 .SortBy(static (_, state) => state.Score)
                 .Take(3);
 
-        Cell<Maybe<ItemState>> state = lowestThree.StateCell(3);
+        Cell<Maybe<ItemState>> stateCell = lowestThree.StateCell(3);
 
         // The sort files key 4 first, which puts it before key 3. It then files key 3 at its
         // previous position, and reports that as a move and not as an update. The window holds the
         // keys 1, 2, and 3 before the edit and after it.
-        edits.Send(TestUtil.Score(key: 4, score: 25).CombineWith(TestUtil.Score(key: 3, score: 22)));
+        editsStreamSink.Send(TestUtil.Score(key: 4, score: 25).CombineWith(TestUtil.Score(key: 3, score: 22)));
 
         await Assert.That(KeysOf(lowestThree))
             .IsEquivalentTo(expected: [1, 2, 3], ordering: CollectionOrdering.Matching);
 
-        await Assert.That(state.Sample().Match(onSome: static s => s.Score, onNone: static () => -1))
+        await Assert.That(stateCell.Sample().Match(onSome: static s => s.Score, onNone: static () => -1))
             .IsEqualTo(22)
             .Because("a move above the window carries the new state of the key");
     }
@@ -1020,23 +1025,23 @@ public sealed class CollectionViewTests
     [Test]
     public async Task TakeFollowsAChangingLimit()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
-        CellSink<int> limit = Cell.CreateSink(1);
+        CellSink<int> limitCellSink = Cell.CreateSink(1);
 
         ReactiveCollection<int, ItemIdentity, ItemState> collection =
             Create(
-                edits: edits,
+                editsStream: editsStreamSink,
                 TestUtil.Item(number: 1, name: "one", score: 10),
                 TestUtil.Item(number: 2, name: "two", score: 20),
                 TestUtil.Item(number: 3, name: "three", score: 30));
 
-        ReactiveCollection<int, ItemIdentity, ItemState> window = collection.Take(limit);
+        ReactiveCollection<int, ItemIdentity, ItemState> window = collection.Take(limitCellSink);
 
         await Assert.That(KeysOf(window)).IsEquivalentTo(expected: [1], ordering: CollectionOrdering.Matching);
 
-        limit.Send(2);
+        limitCellSink.Send(2);
 
         await Assert.That(KeysOf(window)).IsEquivalentTo(expected: [1, 2], ordering: CollectionOrdering.Matching);
     }
@@ -1044,12 +1049,12 @@ public sealed class CollectionViewTests
     [Test]
     public async Task SliceWindowsTheMiddleOfTheUpstream()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
         ReactiveCollection<int, ItemIdentity, ItemState> collection =
             Create(
-                edits: edits,
+                editsStream: editsStreamSink,
                 TestUtil.Item(number: 1, name: "one", score: 10),
                 TestUtil.Item(number: 2, name: "two", score: 20),
                 TestUtil.Item(number: 3, name: "three", score: 30),
@@ -1067,7 +1072,7 @@ public sealed class CollectionViewTests
 
         // A removal of a key before the window moves each key after it one position earlier, thus
         // the window holds different items and its limits do not change.
-        edits.Send(TestUtil.Remove(1));
+        editsStreamSink.Send(TestUtil.Remove(1));
 
         await Assert.That(KeysOf(page)).IsEquivalentTo(expected: [3, 4], ordering: CollectionOrdering.Matching);
     }
@@ -1075,14 +1080,14 @@ public sealed class CollectionViewTests
     [Test]
     public async Task SliceFollowsAChangingOffset()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
-        CellSink<int> offset = Cell.CreateSink(0);
+        CellSink<int> offsetCellSink = Cell.CreateSink(0);
 
         ReactiveCollection<int, ItemIdentity, ItemState> collection =
             Create(
-                edits: edits,
+                editsStream: editsStreamSink,
                 TestUtil.Item(number: 1, name: "one", score: 10),
                 TestUtil.Item(number: 2, name: "two", score: 20),
                 TestUtil.Item(number: 3, name: "three", score: 30),
@@ -1090,22 +1095,22 @@ public sealed class CollectionViewTests
                 TestUtil.Item(number: 5, name: "five", score: 50));
 
         ReactiveCollection<int, ItemIdentity, ItemState> page =
-            collection.Slice(offsetCell: offset, limitCell: Cell.Constant(2));
+            collection.Slice(offsetCell: offsetCellSink, limitCell: Cell.Constant(2));
 
         await Assert.That(KeysOf(page)).IsEquivalentTo(expected: [1, 2], ordering: CollectionOrdering.Matching);
 
         // A move to a different page is one send.
-        offset.Send(2);
+        offsetCellSink.Send(2);
 
         await Assert.That(KeysOf(page)).IsEquivalentTo(expected: [3, 4], ordering: CollectionOrdering.Matching);
 
         // The last page has fewer keys and no fill values, and an offset above the end gives an
         // empty page and not an error.
-        offset.Send(4);
+        offsetCellSink.Send(4);
 
         await Assert.That(KeysOf(page)).IsEquivalentTo(expected: [5], ordering: CollectionOrdering.Matching);
 
-        offset.Send(99);
+        offsetCellSink.Send(99);
 
         await Assert.That(KeysOf(page)).IsEmpty();
     }
@@ -1113,12 +1118,12 @@ public sealed class CollectionViewTests
     [Test]
     public async Task SliceComposesWithASortAbove()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
         ReactiveCollection<int, ItemIdentity, ItemState> collection =
             Create(
-                edits: edits,
+                editsStream: editsStreamSink,
                 TestUtil.Item(number: 1, name: "one", score: 10),
                 TestUtil.Item(number: 2, name: "two", score: 20),
                 TestUtil.Item(number: 3, name: "three", score: 30),
@@ -1138,12 +1143,12 @@ public sealed class CollectionViewTests
     [Test]
     public async Task TakeIsASliceFromZero()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
         ReactiveCollection<int, ItemIdentity, ItemState> collection =
             Create(
-                edits: edits,
+                editsStream: editsStreamSink,
                 TestUtil.Item(number: 1, name: "one", score: 10),
                 TestUtil.Item(number: 2, name: "two", score: 20),
                 TestUtil.Item(number: 3, name: "three", score: 30));
@@ -1154,7 +1159,7 @@ public sealed class CollectionViewTests
         await Assert.That(KeysOf(sliced))
             .IsEquivalentTo(expected: KeysOf(taken), ordering: CollectionOrdering.Matching);
 
-        edits.Send(TestUtil.Add(TestUtil.Item(number: 0, name: "zero", score: 5)));
+        editsStreamSink.Send(TestUtil.Add(TestUtil.Item(number: 0, name: "zero", score: 5)));
 
         await Assert.That(KeysOf(sliced))
             .IsEquivalentTo(expected: KeysOf(taken), ordering: CollectionOrdering.Matching);
@@ -1163,12 +1168,12 @@ public sealed class CollectionViewTests
     [Test]
     public async Task AChainRunsInTheOrderItIsWritten()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
         ReactiveCollection<int, ItemIdentity, ItemState> collection =
             Create(
-                edits: edits,
+                editsStream: editsStreamSink,
                 TestUtil.Item(number: 1, name: "one", score: 50),
                 TestUtil.Item(number: 2, name: "two", score: 40),
                 TestUtil.Item(number: 3, name: "three", score: 30),
@@ -1186,7 +1191,7 @@ public sealed class CollectionViewTests
 
         // The filter is above the window, thus an odd item with the highest score changes nothing
         // here.
-        edits.Send(TestUtil.Score(key: 1, score: 99));
+        editsStreamSink.Send(TestUtil.Score(key: 1, score: 99));
 
         await Assert.That(KeysOf(topTwoOfTheEvens))
             .IsEquivalentTo(expected: [2, 4], ordering: CollectionOrdering.Matching);
@@ -1195,12 +1200,12 @@ public sealed class CollectionViewTests
     [Test]
     public async Task AViewsStateCellAnswersForTheView()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
         ReactiveCollection<int, ItemIdentity, ItemState> collection =
             Create(
-                edits: edits,
+                editsStream: editsStreamSink,
                 TestUtil.Item(number: 1, name: "one", score: 10),
                 TestUtil.Item(number: 2, name: "two", score: 20));
 
@@ -1229,12 +1234,12 @@ public sealed class CollectionViewTests
     [Test]
     public async Task AViewsStateCellFollowsTheKeyInAndOutOfTheView()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
         ReactiveCollection<int, ItemIdentity, ItemState> collection =
             Create(
-                edits: edits,
+                editsStream: editsStreamSink,
                 TestUtil.Item(number: 1, name: "one", score: 10),
                 TestUtil.Item(number: 2, name: "two", score: 20));
 
@@ -1247,19 +1252,19 @@ public sealed class CollectionViewTests
             .IsEqualTo("none");
 
         // A score that moves the item into the view gives the cell a value.
-        edits.Send(TestUtil.Score(key: 1, score: 99));
+        editsStreamSink.Send(TestUtil.Score(key: 1, score: 99));
 
         await Assert.That(cell.Sample().Match(onSome: static s => s.Name, onNone: static () => "none"))
             .IsEqualTo("one");
 
         // A subsequent edit, while the item is in the view, comes to the cell.
-        edits.Send(TestUtil.Rename(key: 1, name: "renamed"));
+        editsStreamSink.Send(TestUtil.Rename(key: 1, name: "renamed"));
 
         await Assert.That(cell.Sample().Match(onSome: static s => s.Name, onNone: static () => "none"))
             .IsEqualTo("renamed");
 
         // A score that moves the item out of the view removes the value again.
-        edits.Send(TestUtil.Score(key: 1, score: 1));
+        editsStreamSink.Send(TestUtil.Score(key: 1, score: 1));
 
         await Assert.That(cell.Sample().Match(onSome: static s => s.Name, onNone: static () => "none"))
             .IsEqualTo("none");
@@ -1268,12 +1273,12 @@ public sealed class CollectionViewTests
     [Test]
     public async Task RemovingAnItemDropsItFromEveryStageOfTheChain()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
         ReactiveCollection<int, ItemIdentity, ItemState> collection =
             Create(
-                edits: edits,
+                editsStream: editsStreamSink,
                 TestUtil.Item(number: 1, name: "one", score: 10),
                 TestUtil.Item(number: 2, name: "two", score: 20),
                 TestUtil.Item(number: 3, name: "three", score: 30));
@@ -1289,7 +1294,7 @@ public sealed class CollectionViewTests
                 passing.IdentityCell(3).Sample().Match(onSome: static i => i.Code, onNone: static () => "gone"))
             .IsEqualTo("C3");
 
-        edits.Send(TestUtil.Remove(3));
+        editsStreamSink.Send(TestUtil.Remove(3));
 
         await Assert.That(KeysOf(passing)).IsEquivalentTo(expected: [2], ordering: CollectionOrdering.Matching);
 
@@ -1301,12 +1306,12 @@ public sealed class CollectionViewTests
     [Test]
     public async Task ThenByBreaksTheTiesTheFirstLevelLeaves()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
         ReactiveCollection<int, ItemIdentity, ItemState> collection =
             Create(
-                edits: edits,
+                editsStream: editsStreamSink,
                 TestUtil.Item(number: 1, name: "b", score: 10),
                 TestUtil.Item(number: 2, name: "a", score: 10),
                 TestUtil.Item(number: 3, name: "c", score: 5),
@@ -1327,12 +1332,12 @@ public sealed class CollectionViewTests
     [Test]
     public async Task EachLevelRunsInItsOwnDirection()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
         ReactiveCollection<int, ItemIdentity, ItemState> collection =
             Create(
-                edits: edits,
+                editsStream: editsStreamSink,
                 TestUtil.Item(number: 1, name: "b", score: 10),
                 TestUtil.Item(number: 2, name: "a", score: 10),
                 TestUtil.Item(number: 3, name: "c", score: 5),
@@ -1350,12 +1355,12 @@ public sealed class CollectionViewTests
     [Test]
     public async Task TheArrivalBreaksTheLastTieAscendingWhateverTheLevelsDo()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
         ReactiveCollection<int, ItemIdentity, ItemState> collection =
             Create(
-                edits: edits,
+                editsStream: editsStreamSink,
                 TestUtil.Item(number: 3, name: "x", score: 1),
                 TestUtil.Item(number: 1, name: "x", score: 1),
                 TestUtil.Item(number: 2, name: "x", score: 1));
@@ -1386,12 +1391,12 @@ public sealed class CollectionViewTests
     [Test]
     public async Task AThirdLevelDecidesWhatTheSecondLeavesEqual()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
         ReactiveCollection<int, ItemIdentity, ItemState> collection =
             Create(
-                edits: edits,
+                editsStream: editsStreamSink,
                 TestUtil.Item(number: 1, name: "a", score: 1),
                 TestUtil.Item(number: 2, name: "a", score: 1),
                 TestUtil.Item(number: 3, name: "b", score: 1));
@@ -1411,12 +1416,12 @@ public sealed class CollectionViewTests
     [Test]
     public async Task ALevelThatReadsTheStateRefilesUnderAnIdentityLevel()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
         ReactiveCollection<int, ItemIdentity, ItemState> collection =
             Create(
-                edits: edits,
+                editsStream: editsStreamSink,
                 TestUtil.Item(number: 1, name: "one", score: 30),
                 TestUtil.Item(number: 2, name: "two", score: 20),
                 TestUtil.Item(number: 3, name: "three", score: 5),
@@ -1433,7 +1438,7 @@ public sealed class CollectionViewTests
 
         await Assert.That(KeysOf(sorted)).IsEquivalentTo(expected: [4, 2, 3, 1], ordering: CollectionOrdering.Matching);
 
-        edits.Send(TestUtil.Score(key: 4, score: 25));
+        editsStreamSink.Send(TestUtil.Score(key: 4, score: 25));
 
         await Assert.That(KeysOf(sorted)).IsEquivalentTo(expected: [2, 4, 3, 1], ordering: CollectionOrdering.Matching);
     }
@@ -1441,12 +1446,12 @@ public sealed class CollectionViewTests
     [Test]
     public async Task DescendingHoldsForAComparerThatAnswersWithTheExtremes()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
         ReactiveCollection<int, ItemIdentity, ItemState> collection =
             Create(
-                edits: edits,
+                editsStream: editsStreamSink,
                 TestUtil.Item(number: 1, name: "one", score: 10),
                 TestUtil.Item(number: 2, name: "two", score: 30),
                 TestUtil.Item(number: 3, name: "three", score: 20));
@@ -1481,12 +1486,12 @@ public sealed class CollectionViewTests
     [Test]
     public async Task ASortFollowsWhicheverOrderTheCellHolds()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
         ReactiveCollection<int, ItemIdentity, ItemState> collection =
             Create(
-                edits: edits,
+                editsStream: editsStreamSink,
                 TestUtil.Item(number: 1, name: "one", score: 30),
                 TestUtil.Item(number: 2, name: "two", score: 10),
                 TestUtil.Item(number: 3, name: "three", score: 20));
@@ -1499,17 +1504,17 @@ public sealed class CollectionViewTests
         KeyOrder<int, ItemIdentity, ItemState> byName =
             KeyOrder<int, ItemIdentity, ItemState>.By(static (_, state) => state.Name);
 
-        CellSink<KeyOrder<int, ItemIdentity, ItemState>> order = Cell.CreateSink(byScore);
-        ReactiveCollection<int, ItemIdentity, ItemState> sorted = collection.SortBy(order);
+        CellSink<KeyOrder<int, ItemIdentity, ItemState>> orderCellSink = Cell.CreateSink(byScore);
+        ReactiveCollection<int, ItemIdentity, ItemState> sorted = collection.SortBy(orderCellSink);
 
         await Assert.That(KeysOf(sorted)).IsEquivalentTo(expected: [2, 3, 1], ordering: CollectionOrdering.Matching);
 
         List<bool> resets = [];
-        IListener l = sorted.KeyChangesStream.Listen(change => resets.Add(change.IsReset));
+        IListener listener = sorted.KeyChangesStream.Listen(change => resets.Add(change.IsReset));
 
-        order.Send(byName);
+        orderCellSink.Send(byName);
 
-        l.Dispose();
+        listener.Dispose();
 
         // A new order is a change of criteria, and a change of criteria is a reset.
         await Assert.That(resets).IsEquivalentTo(expected: [true], ordering: CollectionOrdering.Matching);
@@ -1519,30 +1524,30 @@ public sealed class CollectionViewTests
     [Test]
     public async Task AStageBelowASortRefilesWhenTheOrderChanges()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
         ReactiveCollection<int, ItemIdentity, ItemState> collection =
             Create(
-                edits: edits,
+                editsStream: editsStreamSink,
                 TestUtil.Item(number: 1, name: "one", score: 30),
                 TestUtil.Item(number: 2, name: "two", score: 10),
                 TestUtil.Item(number: 3, name: "three", score: 20),
                 TestUtil.Item(number: 4, name: "four", score: 40));
 
-        CellSink<KeyOrder<int, ItemIdentity, ItemState>> order =
+        CellSink<KeyOrder<int, ItemIdentity, ItemState>> orderCellSink =
             Cell.CreateSink(KeyOrder<int, ItemIdentity, ItemState>.By(static (_, state) => state.Score));
 
         // No code tells the filter about the order. It builds from the order of the set of its
         // upstream collection, thus a sort in the new order needs no other code.
         ReactiveCollection<int, ItemIdentity, ItemState> filtered =
             collection
-                .SortBy(order)
+                .SortBy(orderCellSink)
                 .Filter(static (_, state) => state.Score < 40);
 
         await Assert.That(KeysOf(filtered)).IsEquivalentTo(expected: [2, 3, 1], ordering: CollectionOrdering.Matching);
 
-        order.Send(KeyOrder<int, ItemIdentity, ItemState>.ByDescending(static (_, state) => state.Score));
+        orderCellSink.Send(KeyOrder<int, ItemIdentity, ItemState>.ByDescending(static (_, state) => state.Score));
 
         await Assert.That(KeysOf(filtered)).IsEquivalentTo(expected: [1, 3, 2], ordering: CollectionOrdering.Matching);
     }
@@ -1550,30 +1555,30 @@ public sealed class CollectionViewTests
     [Test]
     public async Task AnOrderOverIdentityAloneSurvivesAStateEdit()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
         ReactiveCollection<int, ItemIdentity, ItemState> collection =
             Create(
-                edits: edits,
+                editsStream: editsStreamSink,
                 TestUtil.Item(number: 1, name: "one", score: 30),
                 TestUtil.Item(number: 2, name: "two", score: 10));
 
         // A change from a full-item order to an order on the identity only changes the cost of a
         // state edit, because the stage reads DependsOnState from the order of its current set.
-        CellSink<KeyOrder<int, ItemIdentity, ItemState>> order =
+        CellSink<KeyOrder<int, ItemIdentity, ItemState>> orderCellSink =
             Cell.CreateSink(KeyOrder<int, ItemIdentity, ItemState>.By(static (_, state) => state.Score));
 
-        ReactiveCollection<int, ItemIdentity, ItemState> sorted = collection.SortBy(order);
+        ReactiveCollection<int, ItemIdentity, ItemState> sorted = collection.SortBy(orderCellSink);
 
         await Assert.That(KeysOf(sorted)).IsEquivalentTo(expected: [2, 1], ordering: CollectionOrdering.Matching);
 
-        order.Send(KeyOrder<int, ItemIdentity, ItemState>.ByIdentity(static identity => identity.Code));
+        orderCellSink.Send(KeyOrder<int, ItemIdentity, ItemState>.ByIdentity(static identity => identity.Code));
 
         await Assert.That(KeysOf(sorted)).IsEquivalentTo(expected: [1, 2], ordering: CollectionOrdering.Matching);
 
         // In an identity order a state edit cannot move a key, and it moves none.
-        edits.Send(TestUtil.Score(key: 2, score: 99));
+        editsStreamSink.Send(TestUtil.Score(key: 2, score: 99));
 
         await Assert.That(KeysOf(sorted)).IsEquivalentTo(expected: [1, 2], ordering: CollectionOrdering.Matching);
     }
@@ -1581,12 +1586,12 @@ public sealed class CollectionViewTests
     [Test]
     public async Task AViewsSnapshotHoldsOnlyWhatTheViewHolds()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
         ReactiveCollection<int, ItemIdentity, ItemState> collection =
             Create(
-                edits: edits,
+                editsStream: editsStreamSink,
                 TestUtil.Item(number: 1, name: "one", score: 10),
                 TestUtil.Item(number: 2, name: "two", score: 20),
                 TestUtil.Item(number: 3, name: "three", score: 30));
@@ -1619,12 +1624,12 @@ public sealed class CollectionViewTests
     [Test]
     public async Task AViewsSnapshotFollowsItsMembership()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
         ReactiveCollection<int, ItemIdentity, ItemState> collection =
             Create(
-                edits: edits,
+                editsStream: editsStreamSink,
                 TestUtil.Item(number: 1, name: "one", score: 10),
                 TestUtil.Item(number: 2, name: "two", score: 20));
 
@@ -1634,7 +1639,7 @@ public sealed class CollectionViewTests
         await Assert.That(passing.SnapshotCell.Sample().ContainsKey(1)).IsFalse();
 
         // A score that moves the item into the view also puts it in the snapshot of the view.
-        edits.Send(TestUtil.Score(key: 1, score: 99));
+        editsStreamSink.Send(TestUtil.Score(key: 1, score: 99));
 
         await Assert.That(passing.SnapshotCell.Sample().ContainsKey(1)).IsTrue();
         await Assert.That(passing.SnapshotCell.Sample().Count).IsEqualTo(2);
@@ -1643,12 +1648,12 @@ public sealed class CollectionViewTests
     [Test]
     public async Task AViewChangeCarriesTheViewOnBothSides()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
         ReactiveCollection<int, ItemIdentity, ItemState> collection =
             Create(
-                edits: edits,
+                editsStream: editsStreamSink,
                 TestUtil.Item(number: 1, name: "one", score: 10),
                 TestUtil.Item(number: 2, name: "two", score: 20));
 
@@ -1656,11 +1661,11 @@ public sealed class CollectionViewTests
             collection.Filter(static (_, state) => state.Score >= 20);
 
         List<CollectionViewChange<int, ItemIdentity, ItemState>> changes = [];
-        IListener l = passing.KeyChangesStream.Listen(changes.Add);
+        IListener listener = passing.KeyChangesStream.Listen(changes.Add);
 
-        edits.Send(TestUtil.Score(key: 1, score: 99));
+        editsStreamSink.Send(TestUtil.Score(key: 1, score: 99));
 
-        l.Dispose();
+        listener.Dispose();
 
         CollectionViewChange<int, ItemIdentity, ItemState> change = changes[0];
 
@@ -1675,12 +1680,12 @@ public sealed class CollectionViewTests
     [Test]
     public async Task AViewsIdentityCellAnswersForTheView()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
         ReactiveCollection<int, ItemIdentity, ItemState> collection =
             Create(
-                edits: edits,
+                editsStream: editsStreamSink,
                 TestUtil.Item(number: 1, name: "one", score: 10),
                 TestUtil.Item(number: 2, name: "two", score: 20));
 
@@ -1701,7 +1706,7 @@ public sealed class CollectionViewTests
         await Assert.That(passing.IdentityCell(1)).IsSameReferenceAs(cell);
 
         // A score that moves the item into the view gives the identity a value.
-        edits.Send(TestUtil.Score(key: 1, score: 99));
+        editsStreamSink.Send(TestUtil.Score(key: 1, score: 99));
 
         await Assert.That(cell.Sample().Match(onSome: static i => i.Code, onNone: static () => "none")).IsEqualTo("C1");
     }
@@ -1709,12 +1714,12 @@ public sealed class CollectionViewTests
     [Test]
     public async Task AViewsItemCellAnswersForTheView()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
         ReactiveCollection<int, ItemIdentity, ItemState> collection =
             Create(
-                edits: edits,
+                editsStream: editsStreamSink,
                 TestUtil.Item(number: 1, name: "one", score: 10),
                 TestUtil.Item(number: 2, name: "two", score: 20));
 
@@ -1725,7 +1730,7 @@ public sealed class CollectionViewTests
 
         List<string> seen = [];
 
-        IListener l =
+        IListener listener =
             cell.Updates()
                 .Listen(item =>
                     seen.Add(
@@ -1746,13 +1751,13 @@ public sealed class CollectionViewTests
 
         // A score that moves the item into the view gives the cell a value, and an edit to an
         // item that the view holds gives it another one.
-        edits.Send(TestUtil.Score(key: 1, score: 99));
-        edits.Send(TestUtil.Rename(key: 1, name: "renamed"));
+        editsStreamSink.Send(TestUtil.Score(key: 1, score: 99));
+        editsStreamSink.Send(TestUtil.Rename(key: 1, name: "renamed"));
 
         // And one that moves it out takes the value away again.
-        edits.Send(TestUtil.Score(key: 1, score: 1));
+        editsStreamSink.Send(TestUtil.Score(key: 1, score: 1));
 
-        l.Dispose();
+        listener.Dispose();
 
         await Assert.That(seen)
             .IsEquivalentTo(expected: ["C1:one", "C1:renamed", "gone"], ordering: CollectionOrdering.Matching);
@@ -1761,12 +1766,12 @@ public sealed class CollectionViewTests
     [Test]
     public async Task AnIdentityCellSleepsThroughAStateEdit()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
         ReactiveCollection<int, ItemIdentity, ItemState> collection =
             Create(
-                edits: edits,
+                editsStream: editsStreamSink,
                 TestUtil.Item(number: 1, name: "one", score: 10),
                 TestUtil.Item(number: 2, name: "two", score: 20));
 
@@ -1776,17 +1781,17 @@ public sealed class CollectionViewTests
         List<Maybe<ItemIdentity>> onCollection = [];
         List<Maybe<ItemIdentity>> onView = [];
 
-        IListener a = collection.IdentityCell(2).Updates().Listen(onCollection.Add);
-        IListener b = passing.IdentityCell(2).Updates().Listen(onView.Add);
+        IListener collectionListener = collection.IdentityCell(2).Updates().Listen(onCollection.Add);
+        IListener passingListener = passing.IdentityCell(2).Updates().Listen(onView.Add);
 
         // An identity cannot change while its key stays in the collection, thus no observer gets a
         // value. The new name gives none, and the change of order from the score edit gives
         // none.
-        edits.Send(TestUtil.Rename(key: 2, name: "renamed"));
-        edits.Send(TestUtil.Score(key: 1, score: 99));
+        editsStreamSink.Send(TestUtil.Rename(key: 2, name: "renamed"));
+        editsStreamSink.Send(TestUtil.Score(key: 1, score: 99));
 
-        a.Dispose();
-        b.Dispose();
+        collectionListener.Dispose();
+        passingListener.Dispose();
 
         await Assert.That(onCollection).IsEmpty();
         await Assert.That(onView).IsEmpty();
@@ -1795,12 +1800,12 @@ public sealed class CollectionViewTests
     [Test]
     public async Task AViewsItemChangesReportOnlyItsOwnItems()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
         ReactiveCollection<int, ItemIdentity, ItemState> collection =
             Create(
-                edits: edits,
+                editsStream: editsStreamSink,
                 TestUtil.Item(number: 1, name: "one", score: 10),
                 TestUtil.Item(number: 2, name: "two", score: 20));
 
@@ -1810,18 +1815,18 @@ public sealed class CollectionViewTests
         List<ItemChange<int, ItemIdentity, ItemState>> onView = [];
         List<ItemChange<int, ItemIdentity, ItemState>> onCollection = [];
 
-        IListener a = passing.ItemChangesStream.Listen(onView.Add);
-        IListener b = collection.ItemChangesStream.Listen(onCollection.Add);
+        IListener passingListener = passing.ItemChangesStream.Listen(onView.Add);
+        IListener collectionListener = collection.ItemChangesStream.Listen(onCollection.Add);
 
         // An item that the view does not hold changes. The collection gets that change and the
         // view does not.
-        edits.Send(TestUtil.Rename(key: 1, name: "renamed"));
+        editsStreamSink.Send(TestUtil.Rename(key: 1, name: "renamed"));
 
         await Assert.That(onCollection.Count).IsEqualTo(1);
         await Assert.That(onView).IsEmpty();
 
         // A score that moves the item in is an arrival for the view.
-        edits.Send(TestUtil.Score(key: 1, score: 99));
+        editsStreamSink.Send(TestUtil.Score(key: 1, score: 99));
 
         await Assert.That(onView.Count).IsEqualTo(1);
         await Assert.That(onView[0].Added).Contains(1);
@@ -1833,13 +1838,13 @@ public sealed class CollectionViewTests
 
         // A score that moves the item out is a departure for the view, and the store keeps the
         // item.
-        edits.Send(TestUtil.Score(key: 1, score: 1));
+        editsStreamSink.Send(TestUtil.Score(key: 1, score: 1));
 
         await Assert.That(onView.Count).IsEqualTo(2);
         await Assert.That(onView[1].Removed).Contains(1);
 
-        a.Dispose();
-        b.Dispose();
+        passingListener.Dispose();
+        collectionListener.Dispose();
 
         await Assert.That(collection.SnapshotCell.Sample().ContainsKey(1)).IsTrue();
     }
@@ -1847,12 +1852,12 @@ public sealed class CollectionViewTests
     [Test]
     public async Task AViewsShapeCellHoldsItsOwnKeysAndSleepsThroughAStateEdit()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
         ReactiveCollection<int, ItemIdentity, ItemState> collection =
             Create(
-                edits: edits,
+                editsStream: editsStreamSink,
                 TestUtil.Item(number: 1, name: "one", score: 10),
                 TestUtil.Item(number: 2, name: "two", score: 20),
                 TestUtil.Item(number: 3, name: "three", score: 30));
@@ -1867,33 +1872,33 @@ public sealed class CollectionViewTests
             .IsEquivalentTo(expected: [1, 2, 3], ordering: CollectionOrdering.Any);
 
         List<IReadOnlyDictionary<int, ItemIdentity>> shapes = [];
-        IListener l = passing.ShapeCell.Updates().Listen(shapes.Add);
+        IListener listener = passing.ShapeCell.Updates().Listen(shapes.Add);
 
         // A new name changes no members, thus no cell sends a value.
-        edits.Send(TestUtil.Rename(key: 2, name: "renamed"));
+        editsStreamSink.Send(TestUtil.Rename(key: 2, name: "renamed"));
 
         await Assert.That(shapes).IsEmpty();
 
         // A score that moves an item into the view does change the members.
-        edits.Send(TestUtil.Score(key: 1, score: 99));
+        editsStreamSink.Send(TestUtil.Score(key: 1, score: 99));
 
         await Assert.That(shapes.Count).IsEqualTo(1);
 
         await Assert.That(TestUtil.Keys(shapes[0].Keys))
             .IsEquivalentTo(expected: [1, 2, 3], ordering: CollectionOrdering.Any);
 
-        l.Dispose();
+        listener.Dispose();
     }
 
     [Test]
     public async Task MapKeepsAnObjectPerKeyAndReusesIt()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
         ReactiveCollection<int, ItemIdentity, ItemState> collection =
             Create(
-                edits: edits,
+                editsStream: editsStreamSink,
                 TestUtil.Item(number: 1, name: "one", score: 10),
                 TestUtil.Item(number: 2, name: "two", score: 20));
 
@@ -1915,13 +1920,13 @@ public sealed class CollectionViewTests
         // An edit that moves no key makes no new object, and gives the same objects.
         IReadOnlyList<string> before = mapped.Items.Sample();
 
-        edits.Send(TestUtil.Rename(key: 1, name: "renamed"));
+        editsStreamSink.Send(TestUtil.Rename(key: 1, name: "renamed"));
 
         await Assert.That(projections).IsEqualTo(2);
         await Assert.That(ReferenceEquals(objA: mapped.Items.Sample()[0], objB: before[0])).IsTrue();
 
         // A new key makes one object.
-        edits.Send(TestUtil.Add(TestUtil.Item(number: 3, name: "three", score: 30)));
+        editsStreamSink.Send(TestUtil.Add(TestUtil.Item(number: 3, name: "three", score: 30)));
 
         await Assert.That(projections).IsEqualTo(3);
 
@@ -1932,12 +1937,12 @@ public sealed class CollectionViewTests
     [Test]
     public async Task KeysCellMovesOnlyWhenMembershipOrOrderDoes()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
         ReactiveCollection<int, ItemIdentity, ItemState> collection =
             Create(
-                edits: edits,
+                editsStream: editsStreamSink,
                 TestUtil.Item(number: 1, name: "one", score: 10),
                 TestUtil.Item(number: 2, name: "two", score: 20),
                 TestUtil.Item(number: 3, name: "three", score: 30),
@@ -1966,8 +1971,8 @@ public sealed class CollectionViewTests
         // A new name does not change the sort value, and a new score between the two adjacent
         // scores sorts the key to its current position. The two come to the page as updates and
         // move no key, thus no keys cell sends a value and the projection gives the same list.
-        edits.Send(TestUtil.Rename(key: 2, name: "renamed"));
-        edits.Send(TestUtil.Score(key: 2, score: 25));
+        editsStreamSink.Send(TestUtil.Rename(key: 2, name: "renamed"));
+        editsStreamSink.Send(TestUtil.Score(key: 2, score: 25));
 
         await Assert.That(collectionUpdates).IsEqualTo(0);
         await Assert.That(pageUpdates).IsEqualTo(0);
@@ -1978,13 +1983,13 @@ public sealed class CollectionViewTests
 
         // The sort holds the score that it did not publish. Key 3 is at 25 and not at 20, thus it
         // goes between key 1 and key 2.
-        edits.Send(TestUtil.Score(key: 3, score: 22));
+        editsStreamSink.Send(TestUtil.Score(key: 3, score: 22));
 
         await Assert.That(pageUpdates).IsEqualTo(1);
         await Assert.That(KeysOf(page)).IsEquivalentTo(expected: [1, 3, 2], ordering: CollectionOrdering.Matching);
 
         // A departure from the filter changes the members, and key 4 enters the page behind it.
-        edits.Send(TestUtil.Score(key: 1, score: 500));
+        editsStreamSink.Send(TestUtil.Score(key: 1, score: 500));
 
         await Assert.That(pageUpdates).IsEqualTo(2);
         await Assert.That(KeysOf(page)).IsEquivalentTo(expected: [3, 2, 4], ordering: CollectionOrdering.Matching);
@@ -1992,7 +1997,7 @@ public sealed class CollectionViewTests
         // No part of that changed the arrival order of the collection. An add changes it.
         await Assert.That(collectionUpdates).IsEqualTo(0);
 
-        edits.Send(TestUtil.Add(TestUtil.Item(number: 5, name: "five", score: 5)));
+        editsStreamSink.Send(TestUtil.Add(TestUtil.Item(number: 5, name: "five", score: 5)));
 
         await Assert.That(collectionUpdates).IsEqualTo(1);
         await Assert.That(pageUpdates).IsEqualTo(3);
@@ -2006,12 +2011,12 @@ public sealed class CollectionViewTests
     [Test]
     public async Task MapKeepsWhatIsInViewHoweverSmallTheBound()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
         ReactiveCollection<int, ItemIdentity, ItemState> collection =
             Create(
-                edits: edits,
+                editsStream: editsStreamSink,
                 TestUtil.Item(number: 1, name: "one", score: 10),
                 TestUtil.Item(number: 2, name: "two", score: 20),
                 TestUtil.Item(number: 3, name: "three", score: 30));
@@ -2038,14 +2043,14 @@ public sealed class CollectionViewTests
 
         // No key left the view, thus an eviction removed no object and this code builds none
         // again.
-        edits.Send(TestUtil.Rename(key: 2, name: "renamed"));
+        editsStreamSink.Send(TestUtil.Rename(key: 2, name: "renamed"));
 
         await Assert.That(projections).IsEqualTo(3);
         await Assert.That(ReferenceEquals(objA: mapped.Items.Sample()[1], objB: first[1])).IsTrue();
 
         // A removal of one key removes its object, because the key left and the limit keeps
         // none.
-        edits.Send(TestUtil.Remove(2));
+        editsStreamSink.Send(TestUtil.Remove(2));
 
         await Assert.That(evicted).IsEquivalentTo(expected: ["row 2"], ordering: CollectionOrdering.Matching);
     }
@@ -2056,12 +2061,12 @@ public sealed class CollectionViewTests
     [Test]
     public async Task AMapWithNoReleaseRemovesTheObjectOfAKeyThatLeft()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
         ReactiveCollection<int, ItemIdentity, ItemState> collection =
             Create(
-                edits: edits,
+                editsStream: editsStreamSink,
                 TestUtil.Item(number: 1, name: "one", score: 10),
                 TestUtil.Item(number: 2, name: "two", score: 20));
 
@@ -2081,8 +2086,8 @@ public sealed class CollectionViewTests
 
         await Assert.That(projections).IsEqualTo(2);
 
-        edits.Send(TestUtil.Remove(2));
-        edits.Send(TestUtil.Add(TestUtil.Item(number: 2, name: "two", score: 20)));
+        editsStreamSink.Send(TestUtil.Remove(2));
+        editsStreamSink.Send(TestUtil.Add(TestUtil.Item(number: 2, name: "two", score: 20)));
 
         await Assert.That(projections).IsEqualTo(3);
 
@@ -2095,12 +2100,12 @@ public sealed class CollectionViewTests
     [Test]
     public async Task AMapGivesTheObjectOfAKeyThatLeftToAReleaseInItsPosition()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
         ReactiveCollection<int, ItemIdentity, ItemState> collection =
             Create(
-                edits: edits,
+                editsStream: editsStreamSink,
                 TestUtil.Item(number: 1, name: "one", score: 10),
                 TestUtil.Item(number: 2, name: "two", score: 20));
 
@@ -2112,7 +2117,7 @@ public sealed class CollectionViewTests
 
         _ = mapped.Items.Sample();
 
-        edits.Send(TestUtil.Remove(2));
+        editsStreamSink.Send(TestUtil.Remove(2));
 
         await Assert.That(evicted).IsEquivalentTo(expected: ["row 2"], ordering: CollectionOrdering.Matching);
     }
@@ -2120,12 +2125,12 @@ public sealed class CollectionViewTests
     [Test]
     public async Task DisposingAMapReleasesWhatItStillHolds()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
         ReactiveCollection<int, ItemIdentity, ItemState> collection =
             Create(
-                edits: edits,
+                editsStream: editsStreamSink,
                 TestUtil.Item(number: 1, name: "one", score: 10),
                 TestUtil.Item(number: 2, name: "two", score: 20));
 
@@ -2157,12 +2162,12 @@ public sealed class CollectionViewTests
     [Test]
     public async Task ADisposedMapBuildsNoRowAtALaterChangeAndItsItemsAreEmpty()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
         ReactiveCollection<int, ItemIdentity, ItemState> collection =
             Create(
-                edits: edits,
+                editsStream: editsStreamSink,
                 TestUtil.Item(number: 1, name: "one", score: 10),
                 TestUtil.Item(number: 2, name: "two", score: 20));
 
@@ -2191,8 +2196,8 @@ public sealed class CollectionViewTests
         await Assert.That(updates.Count).IsEqualTo(1);
         await Assert.That(updates[0]).IsEmpty();
 
-        edits.Send(TestUtil.Add(TestUtil.Item(number: 3, name: "three", score: 30)));
-        edits.Send(TestUtil.Remove(1));
+        editsStreamSink.Send(TestUtil.Add(TestUtil.Item(number: 3, name: "three", score: 30)));
+        editsStreamSink.Send(TestUtil.Remove(1));
 
         await Assert.That(built).IsEquivalentTo(expected: ["row 1", "row 2"], ordering: CollectionOrdering.Matching);
         await Assert.That(released).IsEquivalentTo(expected: ["row 1", "row 2"], ordering: CollectionOrdering.Any);
@@ -2242,12 +2247,12 @@ public sealed class CollectionViewTests
     [Arguments(DisposalPlace.InAMapOfTheKeys)]
     public async Task ADisposalInTheTransactionOfAnEditLeavesNoRowUnreleased(DisposalPlace place)
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
         ReactiveCollection<int, ItemIdentity, ItemState> collection =
             Create(
-                edits: edits,
+                editsStream: editsStreamSink,
                 TestUtil.Item(number: 1, name: "one", score: 10),
                 TestUtil.Item(number: 2, name: "two", score: 20));
 
@@ -2266,13 +2271,13 @@ public sealed class CollectionViewTests
 
         _ = mapped.Items.Sample();
 
-        Cell<(int Rows, int Keys)> both =
+        Cell<(int Rows, int Keys)> bothCell =
             mapped.Items.Lift(
                 cell2: collection.KeysCell,
                 f: static (rows, keys) => (Rows: rows.Count, Keys: keys.Count));
 
         List<(int Rows, int Keys)> updatesOfBoth = [];
-        IListener record = both.Updates().Listen(updatesOfBoth.Add);
+        IListener recordListener = bothCell.Updates().Listen(updatesOfBoth.Add);
         IListener listener = DisposeAtTheEdit(place: place, collection: collection, mapped: mapped);
 
         Transaction.RunVoid(() =>
@@ -2282,7 +2287,7 @@ public sealed class CollectionViewTests
                 mapped.Dispose();
             }
 
-            edits.Send(TestUtil.Add(TestUtil.Item(number: 3, name: "three", score: 30)));
+            editsStreamSink.Send(TestUtil.Add(TestUtil.Item(number: 3, name: "three", score: 30)));
 
             if (place == DisposalPlace.AfterTheEdit)
             {
@@ -2291,11 +2296,11 @@ public sealed class CollectionViewTests
         });
 
         listener.Dispose();
-        record.Dispose();
+        recordListener.Dispose();
 
         await Assert.That(released).IsEquivalentTo(expected: built, ordering: CollectionOrdering.Any);
         await Assert.That(mapped.Items.Sample()).IsEmpty();
-        await Assert.That(both.Sample()).IsEqualTo((Rows: 0, Keys: 3));
+        await Assert.That(bothCell.Sample()).IsEqualTo((Rows: 0, Keys: 3));
 
         await Assert.That(updatesOfBoth.Select(static update => update.Keys).Distinct())
             .IsEquivalentTo(expected: [3], ordering: CollectionOrdering.Matching);
@@ -2311,7 +2316,7 @@ public sealed class CollectionViewTests
 
         int builtBefore = built.Count;
 
-        edits.Send(TestUtil.Add(TestUtil.Item(number: 4, name: "four", score: 40)));
+        editsStreamSink.Send(TestUtil.Add(TestUtil.Item(number: 4, name: "four", score: 40)));
 
         await Assert.That(built.Count).IsEqualTo(builtBefore);
         await Assert.That(mapped.Items.Sample()).IsEmpty();
@@ -2322,17 +2327,17 @@ public sealed class CollectionViewTests
     [Test]
     public async Task ADisposalInTheEvictionCallbackOfADifferentProjectionEmptiesTheItems()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> outerEdits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> outerEditsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> innerEdits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> innerEditsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
         ReactiveCollection<int, ItemIdentity, ItemState> outer =
-            Create(edits: outerEdits, TestUtil.Item(number: 1, name: "one", score: 10));
+            Create(editsStream: outerEditsStreamSink, TestUtil.Item(number: 1, name: "one", score: 10));
 
         ReactiveCollection<int, ItemIdentity, ItemState> inner =
-            Create(edits: innerEdits, TestUtil.Item(number: 7, name: "seven", score: 70));
+            Create(editsStream: innerEditsStreamSink, TestUtil.Item(number: 7, name: "seven", score: 70));
 
         List<string> released = [];
         MappedItems<string> innerMapped = inner.Map(project: static key => "child " + key, onEvicted: released.Add);
@@ -2347,7 +2352,7 @@ public sealed class CollectionViewTests
 
         _ = outerMapped.Items.Sample();
 
-        outerEdits.Send(TestUtil.Remove(1));
+        outerEditsStreamSink.Send(TestUtil.Remove(1));
 
         await Assert.That(released).IsEquivalentTo(expected: ["child 7"], ordering: CollectionOrdering.Matching);
         await Assert.That(innerMapped.Items.Sample()).IsEmpty();
@@ -2359,11 +2364,11 @@ public sealed class CollectionViewTests
     [Test]
     public async Task AFailedTransactionOfADisposalLeavesTheItemsEmpty()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
         ReactiveCollection<int, ItemIdentity, ItemState> collection =
-            Create(edits: edits, TestUtil.Item(number: 1, name: "one", score: 10));
+            Create(editsStream: editsStreamSink, TestUtil.Item(number: 1, name: "one", score: 10));
 
         List<string> built = [];
         List<string> released = [];
@@ -2400,7 +2405,7 @@ public sealed class CollectionViewTests
         await Assert.That(released).IsEquivalentTo(expected: ["row 1"], ordering: CollectionOrdering.Matching);
         await Assert.That(mapped.Items.Sample()).IsEmpty();
 
-        edits.Send(TestUtil.Add(TestUtil.Item(number: 2, name: "two", score: 20)));
+        editsStreamSink.Send(TestUtil.Add(TestUtil.Item(number: 2, name: "two", score: 20)));
 
         await Assert.That(built).IsEquivalentTo(expected: ["row 1"], ordering: CollectionOrdering.Matching);
         await Assert.That(mapped.Items.Sample()).IsEmpty();
@@ -2418,11 +2423,11 @@ public sealed class CollectionViewTests
 
         for (int round = 0; round < rounds; round++)
         {
-            StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+            StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
                 Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
             ReactiveCollection<int, ItemIdentity, ItemState> collection =
-                Create(edits: edits, TestUtil.Item(number: 1, name: "one", score: 10));
+                Create(editsStream: editsStreamSink, TestUtil.Item(number: 1, name: "one", score: 10));
 
             MappedItems<string> mapped = collection.Map(project: static key => "row " + key);
 
@@ -2446,7 +2451,7 @@ public sealed class CollectionViewTests
                             timeout: Watchdog);
                     });
 
-            edits.Send(TestUtil.Add(TestUtil.Item(number: 2, name: "two", score: 20)));
+            editsStreamSink.Send(TestUtil.Add(TestUtil.Item(number: 2, name: "two", score: 20)));
 
             await Assert.That(reader.Join(Watchdog)).IsTrue();
 
@@ -2464,12 +2469,12 @@ public sealed class CollectionViewTests
     [Test]
     public async Task ADisposalWaitsForATransactionOnADifferentThread()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
         ReactiveCollection<int, ItemIdentity, ItemState> collection =
             Create(
-                edits: edits,
+                editsStream: editsStreamSink,
                 TestUtil.Item(number: 1, name: "one", score: 10),
                 TestUtil.Item(number: 2, name: "two", score: 20));
 
@@ -2532,14 +2537,14 @@ public sealed class CollectionViewTests
     [Test]
     public async Task OneItemEnteringAnEmptyFilterIsReportedAsAnInsert()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
         // The upstream is sufficiently large to make a new build expensive, and no key agrees with
         // the predicate.
         ReactiveCollection<int, ItemIdentity, ItemState> collection =
             Create(
-                edits: edits,
+                editsStream: editsStreamSink,
                 initial:
                 [
                     .. Enumerable.Range(start: 1, count: 5_000)
@@ -2554,16 +2559,16 @@ public sealed class CollectionViewTests
         List<bool> resets = [];
         List<string> operations = [];
 
-        IListener l =
+        IListener listener =
             highScores.KeyChangesStream.Listen(change =>
             {
                 resets.Add(change.IsReset);
                 operations.AddRange(change.Operations.Select(Describe));
             });
 
-        edits.Send(TestUtil.Score(key: 42, score: 999));
+        editsStreamSink.Send(TestUtil.Score(key: 42, score: 999));
 
-        l.Dispose();
+        listener.Dispose();
 
         await Assert.That(resets).IsEquivalentTo(expected: [false], ordering: CollectionOrdering.Matching);
 
@@ -2580,24 +2585,24 @@ public sealed class CollectionViewTests
     [Test]
     public async Task TheFirstItemAddedToAnEmptyCollectionIsReportedAsAnInsert()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
-        ReactiveCollection<int, ItemIdentity, ItemState> collection = Create(edits: edits);
+        ReactiveCollection<int, ItemIdentity, ItemState> collection = Create(editsStream: editsStreamSink);
 
         List<bool> resets = [];
         List<string> operations = [];
 
-        IListener l =
+        IListener listener =
             collection.KeyChangesStream.Listen(change =>
             {
                 resets.Add(change.IsReset);
                 operations.AddRange(change.Operations.Select(Describe));
             });
 
-        edits.Send(TestUtil.Add(TestUtil.Item(number: 1, name: "one", score: 10)));
+        editsStreamSink.Send(TestUtil.Add(TestUtil.Item(number: 1, name: "one", score: 10)));
 
-        l.Dispose();
+        listener.Dispose();
 
         await Assert.That(resets).IsEquivalentTo(expected: [false], ordering: CollectionOrdering.Matching);
         await Assert.That(operations).IsEquivalentTo(expected: ["ViewInsert:1"], ordering: CollectionOrdering.Matching);
@@ -2608,9 +2613,9 @@ public sealed class CollectionViewTests
     ///     starts from them.
     /// </summary>
     private static ReactiveCollection<int, ItemIdentity, ItemState> FiveThousand(
-        Stream<CollectionEdit<int, ItemIdentity, ItemState>> edits) =>
+        Stream<CollectionEdit<int, ItemIdentity, ItemState>> editsStream) =>
         Create(
-            edits: edits,
+            editsStream: editsStream,
             initial:
             [
                 .. Enumerable.Range(start: 1, count: 5_000)
@@ -2661,16 +2666,17 @@ public sealed class CollectionViewTests
     [Test]
     public async Task TheRootListsALargeEditThatOnlyUpdates()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
-        ReactiveCollection<int, ItemIdentity, ItemState> collection = FiveThousand(edits);
+        ReactiveCollection<int, ItemIdentity, ItemState> collection = FiveThousand(editsStreamSink);
 
-        (List<bool> resets, List<string> kinds, IListener l) = Record(collection);
+        (List<bool> resets, List<string> kinds, IListener listener) = Record(collection);
 
-        edits.Send(Rescore(keys: Enumerable.Range(start: 1, count: 3_000), score: static key => key + 10_000));
+        editsStreamSink.Send(
+            Rescore(keys: Enumerable.Range(start: 1, count: 3_000), score: static key => key + 10_000));
 
-        l.Dispose();
+        listener.Dispose();
 
         await Assert.That(resets).IsEquivalentTo(expected: [false], ordering: CollectionOrdering.Matching);
         await Assert.That(kinds.Count).IsEqualTo(3_000);
@@ -2688,10 +2694,10 @@ public sealed class CollectionViewTests
     [Test]
     public async Task ALargeUpdateToItemsAFilterDoesNotShowReachesNothingBelowIt()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
-        ReactiveCollection<int, ItemIdentity, ItemState> collection = FiveThousand(edits);
+        ReactiveCollection<int, ItemIdentity, ItemState> collection = FiveThousand(editsStreamSink);
 
         ReactiveCollection<int, ItemIdentity, ItemState> highScores =
             collection.Filter(static (_, state) => state.Score > 4_000);
@@ -2704,7 +2710,7 @@ public sealed class CollectionViewTests
 
         // These are three thousand of the items that the filter does not show, and each one stays
         // below its limit.
-        edits.Send(Rescore(keys: Enumerable.Range(start: 1, count: 3_000), score: static key => key + 1));
+        editsStreamSink.Send(Rescore(keys: Enumerable.Range(start: 1, count: 3_000), score: static key => key + 1));
 
         filterListener.Dispose();
         sortListener.Dispose();
@@ -2723,10 +2729,10 @@ public sealed class CollectionViewTests
     [Test]
     public async Task AFilterListsALargeUpdateToItemsItShowsInAnOrderThatCannotMoveThem()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
-        ReactiveCollection<int, ItemIdentity, ItemState> collection = FiveThousand(edits);
+        ReactiveCollection<int, ItemIdentity, ItemState> collection = FiveThousand(editsStreamSink);
 
         ReactiveCollection<int, ItemIdentity, ItemState> positive =
             collection.Filter(static (_, state) => state.Score > 0);
@@ -2737,7 +2743,7 @@ public sealed class CollectionViewTests
         (List<bool> positiveResets, List<string> positiveKinds, IListener positiveListener) = Record(positive);
         (List<bool> oddResets, List<string> oddKinds, IListener oddListener) = Record(odd);
 
-        edits.Send(Rescore(keys: Enumerable.Range(start: 1, count: 3_000), score: static key => key + 1));
+        editsStreamSink.Send(Rescore(keys: Enumerable.Range(start: 1, count: 3_000), score: static key => key + 1));
 
         positiveListener.Dispose();
         oddListener.Dispose();
@@ -2757,21 +2763,21 @@ public sealed class CollectionViewTests
     [Test]
     public async Task ASortByKeyListsALargeUpdateThatArrivesWithAnInsert()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
-        ReactiveCollection<int, ItemIdentity, ItemState> collection = FiveThousand(edits);
+        ReactiveCollection<int, ItemIdentity, ItemState> collection = FiveThousand(editsStreamSink);
 
         ReactiveCollection<int, ItemIdentity, ItemState> byNumber =
             collection.SortByIdentity(static identity => -identity.Number);
 
-        (List<bool> resets, List<string> kinds, IListener l) = Record(byNumber);
+        (List<bool> resets, List<string> kinds, IListener listener) = Record(byNumber);
 
-        edits.Send(
+        editsStreamSink.Send(
             Rescore(keys: Enumerable.Range(start: 1, count: 3_000), score: static key => key + 1)
                 .CombineWith(TestUtil.Add(TestUtil.Item(number: 9_999, name: "new", score: 0))));
 
-        l.Dispose();
+        listener.Dispose();
 
         await Assert.That(resets).IsEquivalentTo(expected: [false], ordering: CollectionOrdering.Matching);
         await Assert.That(kinds.Count(static kind => kind == "ViewInsert")).IsEqualTo(1);
@@ -2787,20 +2793,21 @@ public sealed class CollectionViewTests
     [Test]
     public async Task ASortByStateStillResetsOnALargeUpdateItHasToReFile()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
-        ReactiveCollection<int, ItemIdentity, ItemState> collection = FiveThousand(edits);
+        ReactiveCollection<int, ItemIdentity, ItemState> collection = FiveThousand(editsStreamSink);
 
         ReactiveCollection<int, ItemIdentity, ItemState> byScore =
             collection.SortBy(static (_, state) => state.Score);
 
-        (List<bool> resets, _, IListener l) = Record(byScore);
+        (List<bool> resets, _, IListener listener) = Record(byScore);
 
         // This moves the first 3,000 keys to the front of the order.
-        edits.Send(Rescore(keys: Enumerable.Range(start: 1, count: 3_000), score: static key => 20_000 - key));
+        editsStreamSink.Send(
+            Rescore(keys: Enumerable.Range(start: 1, count: 3_000), score: static key => 20_000 - key));
 
-        l.Dispose();
+        listener.Dispose();
 
         await Assert.That(resets).IsEquivalentTo(expected: [true], ordering: CollectionOrdering.Matching);
         await Assert.That(KeysOf(byScore)[0]).IsEqualTo(3_001);
@@ -2814,12 +2821,12 @@ public sealed class CollectionViewTests
     [Test]
     public async Task AChangeLargerThanTheBudgetIsReportedAsAReset()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
         ReactiveCollection<int, ItemIdentity, ItemState> collection =
             Create(
-                edits: edits,
+                editsStream: editsStreamSink,
                 initial:
                 [
                     .. Enumerable.Range(start: 1, count: 2_000)
@@ -2829,7 +2836,7 @@ public sealed class CollectionViewTests
         List<bool> resets = [];
         List<int> operationCounts = [];
 
-        IListener l =
+        IListener listener =
             collection.KeyChangesStream.Listen(change =>
             {
                 resets.Add(change.IsReset);
@@ -2837,9 +2844,9 @@ public sealed class CollectionViewTests
             });
 
         // This is far above max(1000, 2000 / 10).
-        edits.Send(TestUtil.Remove([.. Enumerable.Range(start: 1, count: 1_500)]));
+        editsStreamSink.Send(TestUtil.Remove([.. Enumerable.Range(start: 1, count: 1_500)]));
 
-        l.Dispose();
+        listener.Dispose();
 
         await Assert.That(resets).IsEquivalentTo(expected: [true], ordering: CollectionOrdering.Matching);
         await Assert.That(operationCounts).IsEquivalentTo(expected: [0], ordering: CollectionOrdering.Matching);
@@ -2854,32 +2861,32 @@ public sealed class CollectionViewTests
     [Test]
     public async Task ChangingThePredicateNamesWhatEnteredAndLeft()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
-        CellSink<int> threshold = Cell.CreateSink(20);
+        CellSink<int> thresholdCellSink = Cell.CreateSink(20);
 
         ReactiveCollection<int, ItemIdentity, ItemState> collection =
             Create(
-                edits: edits,
+                editsStream: editsStreamSink,
                 TestUtil.Item(number: 1, name: "one", score: 10),
                 TestUtil.Item(number: 2, name: "two", score: 20),
                 TestUtil.Item(number: 3, name: "three", score: 30));
 
         ReactiveCollection<int, ItemIdentity, ItemState> passing =
             collection.Filter(
-                criteriaCell: threshold,
+                criteriaCell: thresholdCellSink,
                 predicate: static (limit, _, state) => state.Score >= limit);
 
         await Assert.That(KeysOf(passing)).IsEquivalentTo(expected: [2, 3], ordering: CollectionOrdering.Matching);
 
         List<string> operations = [];
 
-        IListener l =
+        IListener listener =
             passing.KeyChangesStream.Listen(change => operations.AddRange(change.Operations.Select(Describe)));
 
         // One key enters at the front and no key leaves.
-        threshold.Send(5);
+        thresholdCellSink.Send(5);
 
         await Assert.That(operations).IsEquivalentTo(expected: ["ViewInsert:1"], ordering: CollectionOrdering.Matching);
         await Assert.That(KeysOf(passing)).IsEquivalentTo(expected: [1, 2, 3], ordering: CollectionOrdering.Matching);
@@ -2887,14 +2894,14 @@ public sealed class CollectionViewTests
         operations.Clear();
 
         // Two keys go out and no key enters.
-        threshold.Send(25);
+        thresholdCellSink.Send(25);
 
         await Assert.That(operations)
             .IsEquivalentTo(expected: ["ViewRemove:1", "ViewRemove:2"], ordering: CollectionOrdering.Matching);
 
         await Assert.That(KeysOf(passing)).IsEquivalentTo(expected: [3], ordering: CollectionOrdering.Matching);
 
-        l.Dispose();
+        listener.Dispose();
     }
 
     /// <summary>
@@ -2904,30 +2911,30 @@ public sealed class CollectionViewTests
     [Test]
     public async Task ChangingThePredicateToOneThatChoosesTheSameItemsReportsNothing()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
-        CellSink<int> threshold = Cell.CreateSink(20);
+        CellSink<int> thresholdCellSink = Cell.CreateSink(20);
 
         ReactiveCollection<int, ItemIdentity, ItemState> collection =
             Create(
-                edits: edits,
+                editsStream: editsStreamSink,
                 TestUtil.Item(number: 1, name: "one", score: 10),
                 TestUtil.Item(number: 2, name: "two", score: 20),
                 TestUtil.Item(number: 3, name: "three", score: 30));
 
         ReactiveCollection<int, ItemIdentity, ItemState> passing =
             collection.Filter(
-                criteriaCell: threshold,
+                criteriaCell: thresholdCellSink,
                 predicate: static (limit, _, state) => state.Score >= limit);
 
         int changes = 0;
-        IListener l = passing.KeyChangesStream.Listen(_ => changes++);
+        IListener listener = passing.KeyChangesStream.Listen(_ => changes++);
 
         // This is a different limit that accepts the same two items.
-        threshold.Send(15);
+        thresholdCellSink.Send(15);
 
-        l.Dispose();
+        listener.Dispose();
 
         await Assert.That(changes).IsEqualTo(0);
         await Assert.That(KeysOf(passing)).IsEquivalentTo(expected: [2, 3], ordering: CollectionOrdering.Matching);
@@ -2940,21 +2947,21 @@ public sealed class CollectionViewTests
     [Test]
     public async Task AStageBelowAPredicateChangeIsNotResetEither()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
-        CellSink<int> threshold = Cell.CreateSink(20);
+        CellSink<int> thresholdCellSink = Cell.CreateSink(20);
 
         ReactiveCollection<int, ItemIdentity, ItemState> collection =
             Create(
-                edits: edits,
+                editsStream: editsStreamSink,
                 TestUtil.Item(number: 1, name: "one", score: 10),
                 TestUtil.Item(number: 2, name: "two", score: 20),
                 TestUtil.Item(number: 3, name: "three", score: 30));
 
         ReactiveCollection<int, ItemIdentity, ItemState> sorted =
             collection
-                .Filter(criteriaCell: threshold, predicate: static (limit, _, state) => state.Score >= limit)
+                .Filter(criteriaCell: thresholdCellSink, predicate: static (limit, _, state) => state.Score >= limit)
                 .SortByDescending(static (_, state) => state.Score);
 
         await Assert.That(KeysOf(sorted)).IsEquivalentTo(expected: [3, 2], ordering: CollectionOrdering.Matching);
@@ -2962,16 +2969,16 @@ public sealed class CollectionViewTests
         List<bool> resets = [];
         List<string> operations = [];
 
-        IListener l =
+        IListener listener =
             sorted.KeyChangesStream.Listen(change =>
             {
                 resets.Add(change.IsReset);
                 operations.AddRange(change.Operations.Select(Describe));
             });
 
-        threshold.Send(5);
+        thresholdCellSink.Send(5);
 
-        l.Dispose();
+        listener.Dispose();
 
         await Assert.That(resets).IsEquivalentTo(expected: [false], ordering: CollectionOrdering.Matching);
         await Assert.That(operations).IsEquivalentTo(expected: ["ViewInsert:1"], ordering: CollectionOrdering.Matching);
@@ -2986,14 +2993,14 @@ public sealed class CollectionViewTests
     /// </summary>
     private static ReactiveCollection<int, ItemIdentity, ItemState> FromMinimum(
         ReactiveCollection<int, ItemIdentity, ItemState> collection,
-        Cell<int> minimum,
+        Cell<int> minimumCell,
         bool byIdentity) =>
         byIdentity
             ? collection.FilterByIdentity(
-                criteriaCell: minimum,
+                criteriaCell: minimumCell,
                 predicate: static (limit, identity) => identity.Number >= limit)
             : collection.Filter(
-                criteriaCell: minimum,
+                criteriaCell: minimumCell,
                 predicate: static (limit, _, state) => state.Score >= limit);
 
     /// <summary>
@@ -3002,14 +3009,14 @@ public sealed class CollectionViewTests
     /// </summary>
     private static ReactiveCollection<int, ItemIdentity, ItemState> TwoThousandFrom(
         ReactiveCollection<int, ItemIdentity, ItemState> collection,
-        Cell<int> first,
+        Cell<int> firstCell,
         bool byIdentity) =>
         byIdentity
             ? collection.FilterByIdentity(
-                criteriaCell: first,
+                criteriaCell: firstCell,
                 predicate: static (from, identity) => identity.Number >= from && identity.Number < from + 2_000)
             : collection.Filter(
-                criteriaCell: first,
+                criteriaCell: firstCell,
                 predicate: static (from, _, state) => state.Score >= from && state.Score < from + 2_000);
 
     /// <summary>An insert or a removal as "type:key@index".</summary>
@@ -3049,13 +3056,16 @@ public sealed class CollectionViewTests
     /// </summary>
     private static async Task ACriteriaChangeAtTheLimitNamesEachKey(bool byIdentity)
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
-        CellSink<int> minimum = Cell.CreateSink(1);
+        CellSink<int> minimumCellSink = Cell.CreateSink(1);
 
         ReactiveCollection<int, ItemIdentity, ItemState> view =
-            FromMinimum(collection: FiveThousand(edits), minimum: minimum, byIdentity: byIdentity);
+            FromMinimum(
+                collection: FiveThousand(editsStreamSink),
+                minimumCell: minimumCellSink,
+                byIdentity: byIdentity);
 
         await Assert.That(KeysOf(view).Count).IsEqualTo(5_000);
 
@@ -3063,7 +3073,7 @@ public sealed class CollectionViewTests
 
         // The limit of a filter that holds 5,000 keys is 1,000 operations. This takes the keys
         // 1 to 1,000 out, and each of them is the first key when the filter removes it.
-        minimum.Send(1_001);
+        minimumCellSink.Send(1_001);
 
         await Assert.That(resets).IsEquivalentTo(expected: [false], ordering: CollectionOrdering.Matching);
 
@@ -3082,7 +3092,7 @@ public sealed class CollectionViewTests
 
         // The filter holds 4,000 keys, and its limit is 1,000 operations still. This puts the
         // 1,000 keys back, each at the position of its arrival.
-        minimum.Send(1);
+        minimumCellSink.Send(1);
 
         listener.Dispose();
 
@@ -3115,20 +3125,23 @@ public sealed class CollectionViewTests
     /// </summary>
     private static async Task ACriteriaChangeOverTheLimitIsAReset(bool byIdentity)
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
-        CellSink<int> minimum = Cell.CreateSink(1);
+        CellSink<int> minimumCellSink = Cell.CreateSink(1);
 
         ReactiveCollection<int, ItemIdentity, ItemState> view =
-            FromMinimum(collection: FiveThousand(edits), minimum: minimum, byIdentity: byIdentity);
+            FromMinimum(
+                collection: FiveThousand(editsStreamSink),
+                minimumCell: minimumCellSink,
+                byIdentity: byIdentity);
 
         await Assert.That(KeysOf(view).Count).IsEqualTo(5_000);
 
         (List<bool> resets, List<string> operations, IListener listener) = RecordPositions(view);
 
         // This takes the keys 1 to 1,001 out, which is one key more than the limit.
-        minimum.Send(1_002);
+        minimumCellSink.Send(1_002);
 
         await Assert.That(resets).IsEquivalentTo(expected: [true], ordering: CollectionOrdering.Matching);
         await Assert.That(operations).IsEmpty();
@@ -3141,7 +3154,7 @@ public sealed class CollectionViewTests
         resets.Clear();
 
         // This puts the 1,001 keys back, which is one key more than the limit also.
-        minimum.Send(1);
+        minimumCellSink.Send(1);
 
         listener.Dispose();
 
@@ -3166,13 +3179,16 @@ public sealed class CollectionViewTests
     /// </summary>
     private static async Task ACriteriaChangeMovesKeysOutAndIn(bool byIdentity)
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
-        CellSink<int> first = Cell.CreateSink(301);
+        CellSink<int> firstCellSink = Cell.CreateSink(301);
 
         ReactiveCollection<int, ItemIdentity, ItemState> view =
-            TwoThousandFrom(collection: FiveThousand(edits), first: first, byIdentity: byIdentity);
+            TwoThousandFrom(
+                collection: FiveThousand(editsStreamSink),
+                firstCell: firstCellSink,
+                byIdentity: byIdentity);
 
         await Assert.That(KeysOf(view))
             .IsEquivalentTo(expected: [.. Enumerable.Range(start: 301, count: 2_000)], ordering: CollectionOrdering.Matching);
@@ -3181,7 +3197,7 @@ public sealed class CollectionViewTests
 
         // The keys 1 to 300 come in at the front. Then the keys 2,001 to 2,300 go out, and each
         // of them is at the position 2,000 when the filter removes it.
-        first.Send(1);
+        firstCellSink.Send(1);
 
         await Assert.That(resets).IsEquivalentTo(expected: [false], ordering: CollectionOrdering.Matching);
 
@@ -3202,7 +3218,7 @@ public sealed class CollectionViewTests
 
         // The keys 1 to 300 go out from the front. Then the keys 2,001 to 2,300 come in at the
         // end of a set that holds 1,700 keys.
-        first.Send(301);
+        firstCellSink.Send(301);
 
         listener.Dispose();
 
@@ -3235,24 +3251,24 @@ public sealed class CollectionViewTests
     /// </summary>
     private static async Task ACriteriaChangeTestsEachKeyOneTime(bool byIdentity)
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
-        CellSink<int> minimum = Cell.CreateSink(1);
-        ReactiveCollection<int, ItemIdentity, ItemState> collection = FiveThousand(edits);
+        CellSink<int> minimumCellSink = Cell.CreateSink(1);
+        ReactiveCollection<int, ItemIdentity, ItemState> collection = FiveThousand(editsStreamSink);
         int tests = 0;
 
         ReactiveCollection<int, ItemIdentity, ItemState> view =
             byIdentity
                 ? collection.FilterByIdentity(
-                    criteriaCell: minimum,
+                    criteriaCell: minimumCellSink,
                     predicate: (limit, identity) =>
                     {
                         tests++;
                         return identity.Number >= limit;
                     })
                 : collection.Filter(
-                    criteriaCell: minimum,
+                    criteriaCell: minimumCellSink,
                     predicate: (limit, _, state) =>
                     {
                         tests++;
@@ -3269,7 +3285,7 @@ public sealed class CollectionViewTests
 
         // 1,000 keys go out, which the limit permits.
         int testsAtTheStart = tests;
-        minimum.Send(1_001);
+        minimumCellSink.Send(1_001);
         int testsAtTheLimit = tests;
 
         await Assert.That(KeysOf(view).Count).IsEqualTo(4_000);
@@ -3277,7 +3293,7 @@ public sealed class CollectionViewTests
 
         // The keys 1,001 to 2,001 go out, which is one key more than the limit. The filter tests
         // the keys 1 to 2,001 before it knows that, and then the build tests the 5,000 keys.
-        minimum.Send(2_002);
+        minimumCellSink.Send(2_002);
         int testsOverTheLimit = tests;
 
         listener.Dispose();
@@ -3301,14 +3317,14 @@ public sealed class CollectionViewTests
     /// </summary>
     private static ReactiveCollection<int, ItemIdentity, ItemState> DropMultiples(
         ReactiveCollection<int, ItemIdentity, ItemState> collection,
-        Cell<int> multiple,
+        Cell<int> multipleCell,
         bool byIdentity) =>
         byIdentity
             ? collection.FilterByIdentity(
-                criteriaCell: multiple,
+                criteriaCell: multipleCell,
                 predicate: static (step, identity) => step == 0 || identity.Number % step != 0)
             : collection.Filter(
-                criteriaCell: multiple,
+                criteriaCell: multipleCell,
                 predicate: static (step, _, state) => step == 0 || state.Score % step != 0);
 
     /// <summary>The numbers from 1 to 5,000 that are not a multiple of <paramref name="step" />.</summary>
@@ -3323,12 +3339,12 @@ public sealed class CollectionViewTests
     /// </summary>
     private static async Task EachBuildOfAFilterGivesTheKeysThatPass(bool byIdentity)
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
-        CellSink<int> multiple = Cell.CreateSink(0);
-        ReactiveCollection<int, ItemIdentity, ItemState> collection = FiveThousand(edits);
-        ReactiveCollection<int, ItemIdentity, ItemState> view = DropMultiples(collection: collection, multiple: multiple, byIdentity: byIdentity);
+        CellSink<int> multipleCellSink = Cell.CreateSink(0);
+        ReactiveCollection<int, ItemIdentity, ItemState> collection = FiveThousand(editsStreamSink);
+        ReactiveCollection<int, ItemIdentity, ItemState> view = DropMultiples(collection: collection, multipleCell: multipleCellSink, byIdentity: byIdentity);
 
         await Assert.That(KeysOf(view)).IsEquivalentTo(expected: NotMultiplesOf(0), ordering: CollectionOrdering.Matching);
 
@@ -3336,7 +3352,7 @@ public sealed class CollectionViewTests
 
         // 1,250 keys go out, which is over the limit. A quarter of the keys fail, thus the filter
         // removes them from the set above.
-        multiple.Send(4);
+        multipleCellSink.Send(4);
 
         await Assert.That(resets).IsEquivalentTo(expected: [true], ordering: CollectionOrdering.Matching);
         await Assert.That(KeysOf(view)).IsEquivalentTo(expected: NotMultiplesOf(4), ordering: CollectionOrdering.Matching);
@@ -3344,21 +3360,21 @@ public sealed class CollectionViewTests
         // 1,250 more keys go out. A half of the keys fail, thus the filter builds a set of the
         // keys that pass.
         resets.Clear();
-        multiple.Send(2);
+        multipleCellSink.Send(2);
 
         await Assert.That(resets).IsEquivalentTo(expected: [true], ordering: CollectionOrdering.Matching);
         await Assert.That(KeysOf(view)).IsEquivalentTo(expected: NotMultiplesOf(2), ordering: CollectionOrdering.Matching);
 
         // Keys go out and come in. A third of the keys fail, thus the filter removes them.
         resets.Clear();
-        multiple.Send(3);
+        multipleCellSink.Send(3);
 
         await Assert.That(resets).IsEquivalentTo(expected: [true], ordering: CollectionOrdering.Matching);
         await Assert.That(KeysOf(view)).IsEquivalentTo(expected: NotMultiplesOf(3), ordering: CollectionOrdering.Matching);
 
         // Each key comes back. No key fails, thus the set of the filter is the set above.
         resets.Clear();
-        multiple.Send(0);
+        multipleCellSink.Send(0);
 
         listener.Dispose();
 
@@ -3380,16 +3396,19 @@ public sealed class CollectionViewTests
     /// </summary>
     private static async Task AFilterThatKeepsEachKeyHoldsTheSetAbove(bool byIdentity)
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
-        CellSink<int> minimum = Cell.CreateSink(1);
-        CellSink<int> multiple = Cell.CreateSink(0);
+        CellSink<int> minimumCellSink = Cell.CreateSink(1);
+        CellSink<int> multipleCellSink = Cell.CreateSink(0);
 
         ReactiveCollection<int, ItemIdentity, ItemState> above =
-            FromMinimum(collection: FiveThousand(edits), minimum: minimum, byIdentity: !byIdentity);
+            FromMinimum(
+                collection: FiveThousand(editsStreamSink),
+                minimumCell: minimumCellSink,
+                byIdentity: !byIdentity);
 
-        ReactiveCollection<int, ItemIdentity, ItemState> view = DropMultiples(collection: above, multiple: multiple, byIdentity: byIdentity);
+        ReactiveCollection<int, ItemIdentity, ItemState> view = DropMultiples(collection: above, multipleCell: multipleCellSink, byIdentity: byIdentity);
 
         await Assert.That(KeysOf(view)).IsEquivalentTo(expected: NotMultiplesOf(0), ordering: CollectionOrdering.Matching);
 
@@ -3397,7 +3416,7 @@ public sealed class CollectionViewTests
 
         // 1,499 keys go out of the stage above, which is over its limit. Thus, this filter gets a
         // reset, and it keeps each key of the new set above.
-        minimum.Send(1_500);
+        minimumCellSink.Send(1_500);
 
         await Assert.That(resets).IsEquivalentTo(expected: [true], ordering: CollectionOrdering.Matching);
 
@@ -3408,7 +3427,7 @@ public sealed class CollectionViewTests
 
         // The filter turns on, and drops each even key above, which is over its limit.
         resets.Clear();
-        multiple.Send(2);
+        multipleCellSink.Send(2);
 
         listener.Dispose();
 
@@ -3437,7 +3456,7 @@ public sealed class CollectionViewTests
     [Test]
     public async Task AFilterBelowASortBuildsInTheOrderOfTheSort()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
         Func<ItemIdentity, ItemState, int> byScore = static (_, state) => state.Score;
@@ -3456,11 +3475,14 @@ public sealed class CollectionViewTests
                 keyComparer: Comparer<int>.Default,
                 isDescending: false);
 
-        CellSink<KeyOrder<int, ItemIdentity, ItemState>> order = Cell.CreateSink(descending);
-        CellSink<int> multiple = Cell.CreateSink(0);
+        CellSink<KeyOrder<int, ItemIdentity, ItemState>> orderCellSink = Cell.CreateSink(descending);
+        CellSink<int> multipleCellSink = Cell.CreateSink(0);
 
         ReactiveCollection<int, ItemIdentity, ItemState> view =
-            DropMultiples(collection: FiveThousand(edits).SortBy(order), multiple: multiple, byIdentity: false);
+            DropMultiples(
+                collection: FiveThousand(editsStreamSink).SortBy(orderCellSink),
+                multipleCell: multipleCellSink,
+                byIdentity: false);
 
         IListener listener =
             view.KeyChangesStream.Listen(static _ =>
@@ -3468,22 +3490,22 @@ public sealed class CollectionViewTests
             });
 
         // The filter builds from the entries of the sort, and removes a quarter of them.
-        multiple.Send(4);
+        multipleCellSink.Send(4);
 
         await Assert.That(KeysOf(view))
             .IsEquivalentTo(expected: [.. NotMultiplesOf(4).AsEnumerable().Reverse()], ordering: CollectionOrdering.Matching);
 
         // The sort reads its set from the end. The filter moves its keys to that order.
-        order.Send(ascending);
+        orderCellSink.Send(ascending);
 
         await Assert.That(KeysOf(view)).IsEquivalentTo(expected: NotMultiplesOf(4), ordering: CollectionOrdering.Matching);
 
         // The filter builds from the keys of the view that the sort holds.
-        multiple.Send(2);
+        multipleCellSink.Send(2);
 
         await Assert.That(KeysOf(view)).IsEquivalentTo(expected: NotMultiplesOf(2), ordering: CollectionOrdering.Matching);
 
-        multiple.Send(0);
+        multipleCellSink.Send(0);
 
         listener.Dispose();
 
@@ -3518,10 +3540,10 @@ public sealed class CollectionViewTests
     /// </summary>
     private static async Task ASortBelowAFilterFollowsEachChangeOverTheLimit(bool sortsOnTheState)
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
-        CellSink<int> multiple = Cell.CreateSink(0);
+        CellSink<int> multipleCellSink = Cell.CreateSink(0);
 
         KeyOrder<int, ItemIdentity, ItemState> order =
             sortsOnTheState
@@ -3533,7 +3555,8 @@ public sealed class CollectionViewTests
                     isDescending: true);
 
         ReactiveCollection<int, ItemIdentity, ItemState> view =
-            DropMultiples(collection: FiveThousand(edits), multiple: multiple, byIdentity: true).SortBy(order);
+            DropMultiples(collection: FiveThousand(editsStreamSink), multipleCell: multipleCellSink, byIdentity: true)
+                .SortBy(order);
 
         await Assert.That(KeysOf(view)).IsEquivalentTo(expected: NotMultiplesOfDescending(0), ordering: CollectionOrdering.Matching);
 
@@ -3544,7 +3567,7 @@ public sealed class CollectionViewTests
         foreach ((int step, bool resets) in new[] { (4, true), (0, true), (2, true), (3, true), (0, true), (6, false), (0, false) })
         {
             reported.Clear();
-            multiple.Send(step);
+            multipleCellSink.Send(step);
 
             await Assert.That(reported).IsEquivalentTo(expected: [resets], ordering: CollectionOrdering.Matching);
 
@@ -3571,13 +3594,13 @@ public sealed class CollectionViewTests
     [Test]
     public async Task ASortBelowAFilterFilesANewScoreFromTheSameTransaction()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
-        CellSink<int> multiple = Cell.CreateSink(0);
+        CellSink<int> multipleCellSink = Cell.CreateSink(0);
 
         ReactiveCollection<int, ItemIdentity, ItemState> view =
-            DropMultiples(collection: FiveThousand(edits), multiple: multiple, byIdentity: true)
+            DropMultiples(collection: FiveThousand(editsStreamSink), multipleCell: multipleCellSink, byIdentity: true)
                 .SortBy(OnScore(isDescending: true));
 
         IListener listener =
@@ -3589,8 +3612,8 @@ public sealed class CollectionViewTests
         // 1,250 keys leave the filter, which is over its limit.
         Transaction.RunVoid(() =>
         {
-            multiple.Send(4);
-            edits.Send(TestUtil.Score(key: 1, score: 10_000));
+            multipleCellSink.Send(4);
+            editsStreamSink.Send(TestUtil.Score(key: 1, score: 10_000));
         });
 
         await Assert.That(KeysOf(view))
@@ -3601,8 +3624,8 @@ public sealed class CollectionViewTests
         // The same with keys that come back, and the key 1 back at the lowest score.
         Transaction.RunVoid(() =>
         {
-            multiple.Send(0);
-            edits.Send(TestUtil.Score(key: 1, score: 1));
+            multipleCellSink.Send(0);
+            editsStreamSink.Send(TestUtil.Score(key: 1, score: 1));
         });
 
         listener.Dispose();
@@ -3617,14 +3640,15 @@ public sealed class CollectionViewTests
     [Test]
     public async Task ASortReadFromItsEndBelowAFilterFollowsEachChangeOverTheLimit()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
-        CellSink<int> multiple = Cell.CreateSink(0);
-        CellSink<KeyOrder<int, ItemIdentity, ItemState>> order = Cell.CreateSink(OnScore(isDescending: true));
+        CellSink<int> multipleCellSink = Cell.CreateSink(0);
+        CellSink<KeyOrder<int, ItemIdentity, ItemState>> orderCellSink = Cell.CreateSink(OnScore(isDescending: true));
 
         ReactiveCollection<int, ItemIdentity, ItemState> view =
-            DropMultiples(collection: FiveThousand(edits), multiple: multiple, byIdentity: true).SortBy(order);
+            DropMultiples(collection: FiveThousand(editsStreamSink), multipleCell: multipleCellSink, byIdentity: true)
+                .SortBy(orderCellSink);
 
         IListener listener =
             view.KeyChangesStream.Listen(static _ =>
@@ -3632,13 +3656,13 @@ public sealed class CollectionViewTests
             });
 
         // The sort reads its set from the end, and does not sort a key again.
-        order.Send(OnScore(isDescending: false));
+        orderCellSink.Send(OnScore(isDescending: false));
 
         await Assert.That(KeysOf(view)).IsEquivalentTo(expected: NotMultiplesOf(0), ordering: CollectionOrdering.Matching);
 
         foreach (int step in new[] { 4, 0, 3, 0 })
         {
-            multiple.Send(step);
+            multipleCellSink.Send(step);
 
             await Assert.That(KeysOf(view)).IsEquivalentTo(expected: NotMultiplesOf(step), ordering: CollectionOrdering.Matching);
         }
@@ -3656,12 +3680,12 @@ public sealed class CollectionViewTests
     [Test]
     public async Task AFilterBuiltBelowASortAfterAnEditThatMovesNoKeyTakesTheNewSortValues()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
         ReactiveCollection<int, ItemIdentity, ItemState> collection =
             Create(
-                edits: edits,
+                editsStream: editsStreamSink,
                 TestUtil.Item(number: 1, name: "one", score: 0),
                 TestUtil.Item(number: 2, name: "two", score: 5));
 
@@ -3669,12 +3693,12 @@ public sealed class CollectionViewTests
             collection.SortBy(static (_, state) => state.Score);
 
         // Key 2 stays after key 1, thus the edit moves no key.
-        edits.Send(TestUtil.Score(key: 2, score: 6));
+        editsStreamSink.Send(TestUtil.Score(key: 2, score: 6));
 
         ReactiveCollection<int, ItemIdentity, ItemState> filtered = sorted.Filter(static (_, _) => true);
 
         // A score of 5 goes before the 6 of key 2, and not after the 5 that key 2 had.
-        edits.Send(TestUtil.Add(TestUtil.Item(number: 3, name: "three", score: 5)));
+        editsStreamSink.Send(TestUtil.Add(TestUtil.Item(number: 3, name: "three", score: 5)));
 
         await Assert.That(KeysOf(sorted)).IsEquivalentTo(expected: [1, 3, 2], ordering: CollectionOrdering.Matching);
         await Assert.That(KeysOf(filtered)).IsEquivalentTo(expected: [1, 3, 2], ordering: CollectionOrdering.Matching);
@@ -3688,25 +3712,27 @@ public sealed class CollectionViewTests
     [Test]
     public async Task AFilterBelowASortBuildsAgainWithTheNewSortValues()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
         ReactiveCollection<int, ItemIdentity, ItemState> collection =
             Create(
-                edits: edits,
+                editsStream: editsStreamSink,
                 initial:
                 [
                     .. Enumerable.Range(start: 1, count: 2000)
                         .Select(static n => TestUtil.Item(number: n, name: "n", score: 10 * n))
                 ]);
 
-        CellSink<bool> showAll = Cell.CreateSink(true);
+        CellSink<bool> showAllCellSink = Cell.CreateSink(true);
 
         ReactiveCollection<int, ItemIdentity, ItemState> sorted =
             collection.SortBy(static (_, state) => state.Score);
 
         ReactiveCollection<int, ItemIdentity, ItemState> filtered =
-            sorted.Filter(criteriaCell: showAll, predicate: static (all, identity, _) => all || identity.Number > 1990);
+            sorted.Filter(
+                criteriaCell: showAllCellSink,
+                predicate: static (all, identity, _) => all || identity.Number > 1990);
 
         using IListener listener =
             filtered.KeyChangesStream.Listen(static _ =>
@@ -3714,12 +3740,12 @@ public sealed class CollectionViewTests
             });
 
         // Key 1 stays before key 2, thus the edit moves no key.
-        edits.Send(TestUtil.Score(key: 1, score: 14));
-        showAll.Send(false);
-        showAll.Send(true);
+        editsStreamSink.Send(TestUtil.Score(key: 1, score: 14));
+        showAllCellSink.Send(false);
+        showAllCellSink.Send(true);
 
         // A score of 12 goes before the 14 of key 1, and not after the 10 that key 1 had.
-        edits.Send(TestUtil.Add(TestUtil.Item(number: 2001, name: "n", score: 12)));
+        editsStreamSink.Send(TestUtil.Add(TestUtil.Item(number: 2001, name: "n", score: 12)));
 
         await Assert.That(KeysOf(sorted).Take(3))
             .IsEquivalentTo(expected: [2001, 1, 2], ordering: CollectionOrdering.Matching);
@@ -3733,7 +3759,7 @@ public sealed class CollectionViewTests
     {
         ReactiveCollection<int, ItemIdentity, ItemState> collection =
             Create(
-                edits: Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>(),
+                editsStream: Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>(),
                 TestUtil.Item(number: 1, name: "one", score: 10),
                 TestUtil.Item(number: 2, name: "two", score: 20));
 
@@ -3757,22 +3783,22 @@ public sealed class CollectionViewTests
     {
         ReactiveCollection<int, ItemIdentity, ItemState> collection =
             Create(
-                edits: Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>(),
+                editsStream: Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>(),
                 TestUtil.Item(number: 1, name: "one", score: 10),
                 TestUtil.Item(number: 2, name: "two", score: 20));
 
-        CellSink<int> limit = Cell.CreateSink(1);
-        CellSink<int> offset = Cell.CreateSink(1);
-        ReactiveCollection<int, ItemIdentity, ItemState> window = collection.Take(limit);
+        CellSink<int> limitCellSink = Cell.CreateSink(1);
+        CellSink<int> offsetCellSink = Cell.CreateSink(1);
+        ReactiveCollection<int, ItemIdentity, ItemState> window = collection.Take(limitCellSink);
 
         ReactiveCollection<int, ItemIdentity, ItemState> page =
-            collection.Slice(offsetCell: offset, limitCell: Cell.Constant(1));
+            collection.Slice(offsetCell: offsetCellSink, limitCell: Cell.Constant(1));
 
         await Assert.That(KeysOf(window)).IsEquivalentTo(expected: [1], ordering: CollectionOrdering.Matching);
         await Assert.That(KeysOf(page)).IsEquivalentTo(expected: [2], ordering: CollectionOrdering.Matching);
 
-        limit.Send(-1);
-        offset.Send(-1);
+        limitCellSink.Send(-1);
+        offsetCellSink.Send(-1);
 
         await Assert.That(KeysOf(window)).IsEmpty();
         await Assert.That(KeysOf(page)).IsEquivalentTo(expected: [1], ordering: CollectionOrdering.Matching);

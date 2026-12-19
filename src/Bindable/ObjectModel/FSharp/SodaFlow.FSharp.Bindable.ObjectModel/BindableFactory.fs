@@ -20,12 +20,12 @@ open SodaFlow.Bindable.ObjectModel
 module private ActionOfASink =
     let private optionActionType = typedefof<Bindable.BindableOptionAction<_>>
 
-    let make<'T> (sink: StreamSink<'T>) (isEnabledCell: Cell<bool> option) (scheduler: IBindingScheduler) =
+    let make<'T> (streamSink: StreamSink<'T>) (isEnabledCell: Cell<bool> option) (scheduler: IBindingScheduler) =
         let parameterType = typeof<'T>
 
         if parameterType = typeof<unit> then
             let command =
-                new Bindable.BindableAction(unbox<StreamSink<unit>> (box sink), isEnabledCell, scheduler)
+                new Bindable.BindableAction(unbox<StreamSink<unit>> (box streamSink), isEnabledCell, scheduler)
 
             unbox<IBindableAction<'T>> (box command)
         elif
@@ -38,11 +38,11 @@ module private ActionOfASink =
                 optionActionType.MakeGenericType(parameterType.GetGenericArguments())
 
             let command =
-                Activator.CreateInstance(commandType, [| box sink; box isEnabledCell; box scheduler |])
+                Activator.CreateInstance(commandType, [| box streamSink; box isEnabledCell; box scheduler |])
 
             unbox<IBindableAction<'T>> command
         else
-            BindableCoreExtensionMethods.ToBindableActionImpl(sink, scheduler, isEnabledCell |> Option.defaultValue null)
+            BindableCoreExtensionMethods.ToBindableActionImpl(streamSink, scheduler, isEnabledCell |> Option.defaultValue null)
 
 /// <summary>
 ///     The functions that give you a bindable. A caller supplies an <c>IBindingScheduler</c> through

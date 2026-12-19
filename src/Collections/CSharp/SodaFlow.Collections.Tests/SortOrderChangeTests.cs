@@ -28,12 +28,12 @@ public sealed class SortOrderChangeTests
         KeyOrder<int, ItemIdentity, ItemState>.By(static (_, state) => state.Name);
 
     private static ReactiveCollection<int, ItemIdentity, ItemState> Create(
-        Stream<CollectionEdit<int, ItemIdentity, ItemState>> edits,
+        Stream<CollectionEdit<int, ItemIdentity, ItemState>> editsStream,
         params Item<ItemIdentity, ItemState>[] initial) =>
         ReactiveCollection<int, ItemIdentity, ItemState>.Create(
             keySelector: TestUtil.KeyOf,
             initialItems: initial,
-            edits);
+            editsStream);
 
     private static List<int> KeysOf(ReactiveCollection<int, ItemIdentity, ItemState> view) =>
         TestUtil.Keys(view.KeysCell.Sample());
@@ -48,29 +48,29 @@ public sealed class SortOrderChangeTests
     [Test]
     public async Task ReversingAnOrderReversesTheView()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
         ReactiveCollection<int, ItemIdentity, ItemState> collection =
             Create(
-                edits: edits,
+                editsStream: editsStreamSink,
                 TestUtil.Item(number: 1, name: "one", score: 10),
                 TestUtil.Item(number: 2, name: "two", score: 30),
                 TestUtil.Item(number: 3, name: "three", score: 20));
 
-        CellSink<KeyOrder<int, ItemIdentity, ItemState>> order = Cell.CreateSink(ByScore(isDescending: false));
+        CellSink<KeyOrder<int, ItemIdentity, ItemState>> orderCellSink = Cell.CreateSink(ByScore(isDescending: false));
 
-        ReactiveCollection<int, ItemIdentity, ItemState> sorted = collection.SortBy(order);
+        ReactiveCollection<int, ItemIdentity, ItemState> sorted = collection.SortBy(orderCellSink);
 
         await Assert.That(KeysOf(sorted)).IsEquivalentTo(expected: [1, 3, 2], ordering: CollectionOrdering.Matching);
 
-        order.Send(ByScore(isDescending: true));
+        orderCellSink.Send(ByScore(isDescending: true));
 
         await Assert.That(KeysOf(sorted)).IsEquivalentTo(expected: [2, 3, 1], ordering: CollectionOrdering.Matching);
 
         // This reverses the list again, thus a reversed list is also correct for a second
         // reversal.
-        order.Send(ByScore(isDescending: false));
+        orderCellSink.Send(ByScore(isDescending: false));
 
         await Assert.That(KeysOf(sorted)).IsEquivalentTo(expected: [1, 3, 2], ordering: CollectionOrdering.Matching);
     }
@@ -82,28 +82,28 @@ public sealed class SortOrderChangeTests
     [Test]
     public async Task ReversingAKeyOrderReversesTheView()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
         ReactiveCollection<int, ItemIdentity, ItemState> collection =
             Create(
-                edits: edits,
+                editsStream: editsStreamSink,
                 TestUtil.Item(number: 2, name: "two", score: 10),
                 TestUtil.Item(number: 3, name: "three", score: 30),
                 TestUtil.Item(number: 1, name: "one", score: 20));
 
-        CellSink<KeyOrder<int, ItemIdentity, ItemState>> order =
+        CellSink<KeyOrder<int, ItemIdentity, ItemState>> orderCellSink =
             Cell.CreateSink(KeyOrder<int, ItemIdentity, ItemState>.ByKey());
 
-        ReactiveCollection<int, ItemIdentity, ItemState> sorted = collection.SortBy(order);
+        ReactiveCollection<int, ItemIdentity, ItemState> sorted = collection.SortBy(orderCellSink);
 
         await Assert.That(KeysOf(sorted)).IsEquivalentTo(expected: [1, 2, 3], ordering: CollectionOrdering.Matching);
 
-        order.Send(KeyOrder<int, ItemIdentity, ItemState>.ByKeyDescending());
+        orderCellSink.Send(KeyOrder<int, ItemIdentity, ItemState>.ByKeyDescending());
 
         await Assert.That(KeysOf(sorted)).IsEquivalentTo(expected: [3, 2, 1], ordering: CollectionOrdering.Matching);
 
-        order.Send(KeyOrder<int, ItemIdentity, ItemState>.ByKey());
+        orderCellSink.Send(KeyOrder<int, ItemIdentity, ItemState>.ByKey());
 
         await Assert.That(KeysOf(sorted)).IsEquivalentTo(expected: [1, 2, 3], ordering: CollectionOrdering.Matching);
     }
@@ -117,12 +117,12 @@ public sealed class SortOrderChangeTests
     [Test]
     public async Task ReversingAnOrderKeepsTiedItemsInKeyOrder()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
         ReactiveCollection<int, ItemIdentity, ItemState> collection =
             Create(
-                edits: edits,
+                editsStream: editsStreamSink,
                 TestUtil.Item(number: 1, name: "one", score: 10),
                 TestUtil.Item(number: 2, name: "two", score: 20),
                 TestUtil.Item(number: 3, name: "three", score: 10),
@@ -130,27 +130,27 @@ public sealed class SortOrderChangeTests
                 TestUtil.Item(number: 5, name: "five", score: 30),
                 TestUtil.Item(number: 6, name: "six", score: 10));
 
-        CellSink<KeyOrder<int, ItemIdentity, ItemState>> order = Cell.CreateSink(ByScore(isDescending: false));
+        CellSink<KeyOrder<int, ItemIdentity, ItemState>> orderCellSink = Cell.CreateSink(ByScore(isDescending: false));
 
-        ReactiveCollection<int, ItemIdentity, ItemState> sorted = collection.SortBy(order);
+        ReactiveCollection<int, ItemIdentity, ItemState> sorted = collection.SortBy(orderCellSink);
 
         await Assert.That(KeysOf(sorted))
             .IsEquivalentTo(expected: [1, 3, 6, 2, 4, 5], ordering: CollectionOrdering.Matching);
 
-        order.Send(ByScore(isDescending: true));
+        orderCellSink.Send(ByScore(isDescending: true));
 
         // This is not [5, 4, 2, 6, 3, 1], which is the list in the opposite direction.
         await Assert.That(KeysOf(sorted))
             .IsEquivalentTo(expected: [5, 2, 4, 1, 3, 6], ordering: CollectionOrdering.Matching);
 
         // A key with a sort value equal to a second key goes in the order of the two keys.
-        edits.Send(TestUtil.Add(TestUtil.Item(number: 0, name: "zero", score: 20)));
+        editsStreamSink.Send(TestUtil.Add(TestUtil.Item(number: 0, name: "zero", score: 20)));
 
         await Assert.That(KeysOf(sorted))
             .IsEquivalentTo(expected: [5, 0, 2, 4, 1, 3, 6], ordering: CollectionOrdering.Matching);
 
         // This reverses the order again.
-        order.Send(ByScore(isDescending: false));
+        orderCellSink.Send(ByScore(isDescending: false));
 
         await Assert.That(KeysOf(sorted))
             .IsEquivalentTo(expected: [1, 3, 6, 0, 2, 4, 5], ordering: CollectionOrdering.Matching);
@@ -165,32 +165,32 @@ public sealed class SortOrderChangeTests
     [Test]
     public async Task AReversedStageCarriesTheNewOrderDownstream()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
         ReactiveCollection<int, ItemIdentity, ItemState> collection =
             Create(
-                edits: edits,
+                editsStream: editsStreamSink,
                 TestUtil.Item(number: 1, name: "one", score: 10),
                 TestUtil.Item(number: 2, name: "two", score: 30),
                 TestUtil.Item(number: 3, name: "three", score: 20));
 
-        CellSink<KeyOrder<int, ItemIdentity, ItemState>> order = Cell.CreateSink(ByScore(isDescending: false));
+        CellSink<KeyOrder<int, ItemIdentity, ItemState>> orderCellSink = Cell.CreateSink(ByScore(isDescending: false));
 
         // Each key agrees with the predicate, thus the filter holds the full list in the order of
         // its upstream collection.
         ReactiveCollection<int, ItemIdentity, ItemState> passing =
-            collection.SortBy(order).Filter(static (_, state) => state.Score > 0);
+            collection.SortBy(orderCellSink).Filter(static (_, state) => state.Score > 0);
 
         await Assert.That(KeysOf(passing)).IsEquivalentTo(expected: [1, 3, 2], ordering: CollectionOrdering.Matching);
 
-        order.Send(ByScore(isDescending: true));
+        orderCellSink.Send(ByScore(isDescending: true));
 
         await Assert.That(KeysOf(passing)).IsEquivalentTo(expected: [2, 3, 1], ordering: CollectionOrdering.Matching);
 
         // A subsequent edit also sorts in the new order, and not in the order of the construction
         // of the list.
-        edits.Send(TestUtil.Add(TestUtil.Item(number: 4, name: "four", score: 25)));
+        editsStreamSink.Send(TestUtil.Add(TestUtil.Item(number: 4, name: "four", score: 25)));
 
         await Assert.That(KeysOf(passing))
             .IsEquivalentTo(expected: [2, 4, 3, 1], ordering: CollectionOrdering.Matching);
@@ -209,25 +209,25 @@ public sealed class SortOrderChangeTests
     [Test]
     public async Task AnIdenticallyDirectedOrderOverADifferentValueIsNotTreatedAsTheSameOrder()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
         ReactiveCollection<int, ItemIdentity, ItemState> collection =
             Create(
-                edits: edits,
+                editsStream: editsStreamSink,
                 TestUtil.Item(number: 1, name: "one", score: 10),
                 TestUtil.Item(number: 2, name: "two", score: 30),
                 TestUtil.Item(number: 3, name: "three", score: 20));
 
-        CellSink<KeyOrder<int, ItemIdentity, ItemState>> order = Cell.CreateSink(ByScore(isDescending: false));
+        CellSink<KeyOrder<int, ItemIdentity, ItemState>> orderCellSink = Cell.CreateSink(ByScore(isDescending: false));
 
-        ReactiveCollection<int, ItemIdentity, ItemState> sorted = collection.SortBy(order);
+        ReactiveCollection<int, ItemIdentity, ItemState> sorted = collection.SortBy(orderCellSink);
 
         await Assert.That(KeysOf(sorted)).IsEquivalentTo(expected: [1, 3, 2], ordering: CollectionOrdering.Matching);
 
         // The ascending lengths are "one" at 3 and "two" at 3, with key 1 before key 2 because the
         // key is the last level, and then "three" at 5.
-        order.Send(
+        orderCellSink.Send(
             KeyOrder<int, ItemIdentity, ItemState>.By(
                 selector: static (_, state) => state.Name.Length,
                 sortComparer: ScoreComparer,
@@ -251,19 +251,19 @@ public sealed class SortOrderChangeTests
     [Test]
     public async Task AnOppositeOrderOverADifferentValueIsNotTreatedAsAReversal()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
         ReactiveCollection<int, ItemIdentity, ItemState> collection =
             Create(
-                edits: edits,
+                editsStream: editsStreamSink,
                 TestUtil.Item(number: 1, name: "one", score: 10),
                 TestUtil.Item(number: 2, name: "two", score: 30),
                 TestUtil.Item(number: 3, name: "three", score: 20));
 
-        CellSink<KeyOrder<int, ItemIdentity, ItemState>> order = Cell.CreateSink(ByScore(isDescending: false));
+        CellSink<KeyOrder<int, ItemIdentity, ItemState>> orderCellSink = Cell.CreateSink(ByScore(isDescending: false));
 
-        ReactiveCollection<int, ItemIdentity, ItemState> sorted = collection.SortBy(order);
+        ReactiveCollection<int, ItemIdentity, ItemState> sorted = collection.SortBy(orderCellSink);
 
         await Assert.That(KeysOf(sorted)).IsEquivalentTo(expected: [1, 3, 2], ordering: CollectionOrdering.Matching);
 
@@ -271,7 +271,7 @@ public sealed class SortOrderChangeTests
         // it reads the length of the name and not the score. The ascending scores are 1, 3, and 2.
         // The descending lengths are "three" at 5, "one" at 3, and "two" at 3, which is key 3, and
         // then key 1 before key 2 because the key is the last level.
-        order.Send(
+        orderCellSink.Send(
             KeyOrder<int, ItemIdentity, ItemState>.By(
                 selector: static (_, state) => state.Name.Length,
                 sortComparer: ScoreComparer,
@@ -282,9 +282,9 @@ public sealed class SortOrderChangeTests
     }
 
     private static ReactiveCollection<int, ItemIdentity, ItemState> Scores(
-        Stream<CollectionEdit<int, ItemIdentity, ItemState>> edits) =>
+        Stream<CollectionEdit<int, ItemIdentity, ItemState>> editsStream) =>
         Create(
-            edits: edits,
+            editsStream: editsStream,
             TestUtil.Item(number: 1, name: "one", score: 10),
             TestUtil.Item(number: 2, name: "two", score: 40),
             TestUtil.Item(number: 3, name: "three", score: 30),
@@ -299,16 +299,16 @@ public sealed class SortOrderChangeTests
     [Test]
     public async Task AFilterBelowANewOrderDoesNotTestItsPredicateAgain()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
-        CellSink<KeyOrder<int, ItemIdentity, ItemState>> order = Cell.CreateSink(ByScore(isDescending: false));
+        CellSink<KeyOrder<int, ItemIdentity, ItemState>> orderCellSink = Cell.CreateSink(ByScore(isDescending: false));
 
         int tests = 0;
 
         ReactiveCollection<int, ItemIdentity, ItemState> passing =
-            Scores(edits)
-                .SortBy(order)
+            Scores(editsStreamSink)
+                .SortBy(orderCellSink)
                 .Filter((_, state) =>
                 {
                     // ReSharper disable once AccessToModifiedClosure
@@ -321,24 +321,24 @@ public sealed class SortOrderChangeTests
             .IsEquivalentTo(expected: [4, 3, 2, 5], ordering: CollectionOrdering.Matching);
 
         List<bool> resets = [];
-        IListener l = passing.KeyChangesStream.Listen(change => resets.Add(change.IsReset));
+        IListener listener = passing.KeyChangesStream.Listen(change => resets.Add(change.IsReset));
 
         tests = 0;
 
         // This is the same order in the opposite direction, and the sort answers it with a
         // reversal of its list.
-        order.Send(ByScore(isDescending: true));
+        orderCellSink.Send(ByScore(isDescending: true));
 
         await Assert.That(KeysOf(passing))
             .IsEquivalentTo(expected: [5, 2, 3, 4], ordering: CollectionOrdering.Matching);
 
         // This is a different order, and the sort answers it with a new sort of each key.
-        order.Send(ByName);
+        orderCellSink.Send(ByName);
 
         await Assert.That(KeysOf(passing))
             .IsEquivalentTo(expected: [5, 4, 3, 2], ordering: CollectionOrdering.Matching);
 
-        l.Dispose();
+        listener.Dispose();
 
         await Assert.That(tests).IsEqualTo(0);
 
@@ -350,16 +350,16 @@ public sealed class SortOrderChangeTests
     [Test]
     public async Task AnIdentityFilterBelowANewOrderDoesNotTestItsPredicateAgain()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
-        CellSink<KeyOrder<int, ItemIdentity, ItemState>> order = Cell.CreateSink(ByScore(isDescending: false));
+        CellSink<KeyOrder<int, ItemIdentity, ItemState>> orderCellSink = Cell.CreateSink(ByScore(isDescending: false));
 
         int tests = 0;
 
         ReactiveCollection<int, ItemIdentity, ItemState> odds =
-            Scores(edits)
-                .SortBy(order)
+            Scores(editsStreamSink)
+                .SortBy(orderCellSink)
                 .FilterByIdentity(identity =>
                 {
                     // ReSharper disable once AccessToModifiedClosure
@@ -372,8 +372,8 @@ public sealed class SortOrderChangeTests
 
         tests = 0;
 
-        order.Send(ByScore(isDescending: true));
-        order.Send(ByName);
+        orderCellSink.Send(ByScore(isDescending: true));
+        orderCellSink.Send(ByName);
 
         await Assert.That(tests).IsEqualTo(0);
         await Assert.That(KeysOf(odds)).IsEquivalentTo(expected: [5, 1, 3], ordering: CollectionOrdering.Matching);
@@ -387,23 +387,23 @@ public sealed class SortOrderChangeTests
     [Test]
     public async Task AFilterBelowANewOrderStillTestsAnEditInTheSameTransaction()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
-        CellSink<KeyOrder<int, ItemIdentity, ItemState>> order = Cell.CreateSink(ByScore(isDescending: false));
+        CellSink<KeyOrder<int, ItemIdentity, ItemState>> orderCellSink = Cell.CreateSink(ByScore(isDescending: false));
 
         ReactiveCollection<int, ItemIdentity, ItemState> passing =
-            Scores(edits).SortBy(order).Filter(static (_, state) => state.Score >= 20);
+            Scores(editsStreamSink).SortBy(orderCellSink).Filter(static (_, state) => state.Score >= 20);
 
         await Assert.That(KeysOf(passing))
             .IsEquivalentTo(expected: [4, 3, 2, 5], ordering: CollectionOrdering.Matching);
 
         Transaction.RunVoid(() =>
         {
-            order.Send(ByScore(isDescending: true));
+            orderCellSink.Send(ByScore(isDescending: true));
 
             // A new score moves key 1 into the filter and moves key 4 out of it.
-            edits.Send(TestUtil.Score(key: 1, score: 35).CombineWith(TestUtil.Score(key: 4, score: 5)));
+            editsStreamSink.Send(TestUtil.Score(key: 1, score: 35).CombineWith(TestUtil.Score(key: 4, score: 5)));
         });
 
         await Assert.That(KeysOf(passing))
@@ -417,21 +417,21 @@ public sealed class SortOrderChangeTests
     [Test]
     public async Task AFilterBelowANewOrderAppliesItsOwnNewPredicateInTheSameTransaction()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
-        CellSink<KeyOrder<int, ItemIdentity, ItemState>> order = Cell.CreateSink(ByScore(isDescending: false));
-        CellSink<int> threshold = Cell.CreateSink(20);
+        CellSink<KeyOrder<int, ItemIdentity, ItemState>> orderCellSink = Cell.CreateSink(ByScore(isDescending: false));
+        CellSink<int> thresholdCellSink = Cell.CreateSink(20);
 
         ReactiveCollection<int, ItemIdentity, ItemState> passing =
-            Scores(edits)
-                .SortBy(order)
-                .Filter(criteriaCell: threshold, predicate: static (limit, _, state) => state.Score >= limit);
+            Scores(editsStreamSink)
+                .SortBy(orderCellSink)
+                .Filter(criteriaCell: thresholdCellSink, predicate: static (limit, _, state) => state.Score >= limit);
 
         Transaction.RunVoid(() =>
         {
-            order.Send(ByScore(isDescending: true));
-            threshold.Send(40);
+            orderCellSink.Send(ByScore(isDescending: true));
+            thresholdCellSink.Send(40);
         });
 
         await Assert.That(KeysOf(passing)).IsEquivalentTo(expected: [5, 2], ordering: CollectionOrdering.Matching);
@@ -447,15 +447,15 @@ public sealed class SortOrderChangeTests
     [Test]
     public async Task EveryStageBelowANewOrderHoldsWhatItShould()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
-        CellSink<KeyOrder<int, ItemIdentity, ItemState>> order = Cell.CreateSink(ByScore(isDescending: false));
+        CellSink<KeyOrder<int, ItemIdentity, ItemState>> orderCellSink = Cell.CreateSink(ByScore(isDescending: false));
 
         int tests = 0;
 
         ReactiveCollection<int, ItemIdentity, ItemState> first =
-            Scores(edits).SortBy(order).Filter(static (_, state) => state.Score >= 20);
+            Scores(editsStreamSink).SortBy(orderCellSink).Filter(static (_, state) => state.Score >= 20);
 
         ReactiveCollection<int, ItemIdentity, ItemState> second =
             first.Filter((identity, _) =>
@@ -482,7 +482,7 @@ public sealed class SortOrderChangeTests
 
         tests = 0;
 
-        order.Send(ByScore(isDescending: true));
+        orderCellSink.Send(ByScore(isDescending: true));
 
         await Assert.That(tests).IsEqualTo(0);
         await Assert.That(KeysOf(first)).IsEquivalentTo(expected: [5, 2, 3, 4], ordering: CollectionOrdering.Matching);
@@ -494,7 +494,7 @@ public sealed class SortOrderChangeTests
             .IsEquivalentTo(expected: [5, 2], ordering: CollectionOrdering.Matching);
 
         // After the change of order, each stage sorts an edit in the new order.
-        edits.Send(TestUtil.Score(key: 4, score: 45));
+        editsStreamSink.Send(TestUtil.Score(key: 4, score: 45));
 
         await Assert.That(KeysOf(second)).IsEquivalentTo(expected: [5, 4, 2], ordering: CollectionOrdering.Matching);
         await Assert.That(KeysOf(byNumber)).IsEquivalentTo(expected: [2, 4, 5], ordering: CollectionOrdering.Matching);

@@ -32,51 +32,56 @@ let private collect () =
     GC.Collect()
 
 [<MethodImpl(MethodImplOptions.NoInlining)>]
-let private listenAndSend (s: StreamSink<int>) (out: List<int>) (values: int list) =
-    let listener = s |> listenS out.Add
-    values |> List.iter (fun v -> s |> sendS v)
+let private listenAndSend (streamSink: StreamSink<int>) (out: List<int>) (values: int list) =
+    let listener = streamSink |> listenS out.Add
+    values |> List.iter (fun v -> streamSink |> sendS v)
     // Only this function holds the listener, and it must hold it until the sends are done.
     GC.KeepAlive listener
 
 [<MethodImpl(MethodImplOptions.NoInlining)>]
-let private listenAndSendMapped (s: StreamSink<int>) (s2: Stream<int>) (out: List<int>) (values: int list) =
-    let listener = s2 |> listenS out.Add
-    values |> List.iter (fun v -> s |> sendS v)
+let private listenAndSendMapped
+    (streamSink: StreamSink<int>)
+    (secondStream: Stream<int>)
+    (out: List<int>)
+    (values: int list)
+    =
+    let listener = secondStream |> listenS out.Add
+    values |> List.iter (fun v -> streamSink |> sendS v)
     // Only this function holds the listener, and it must hold it until the sends are done.
     GC.KeepAlive listener
 
 [<MethodImpl(MethodImplOptions.NoInlining)>]
 let private listenAndDrop () =
-    let s = sinkS ()
+    let streamSink = sinkS ()
     let out = List<_>()
 
-    listenAndSend s out [ 1; 2 ]
+    listenAndSend streamSink out [ 1; 2 ]
 
     collect ()
-    s |> sendS 3
-    s |> sendS 4
+    streamSink |> sendS 3
+    streamSink |> sendS 4
     out
 
 [<MethodImpl(MethodImplOptions.NoInlining)>]
-let private listenAndDropInner (s: StreamSink<int>) (out: List<int>) =
-    let s2 = s |> mapS ((+) 1)
+let private listenAndDropInner (streamSink: StreamSink<int>) (out: List<int>) =
+    let secondStream = streamSink |> mapS ((+) 1)
 
-    listenAndSend s out [ 1; 2 ]
+    listenAndSend streamSink out [ 1; 2 ]
 
     collect ()
 
-    listenAndSendMapped s s2 out [ 3; 4; 5 ]
+    listenAndSendMapped streamSink secondStream out [ 3; 4; 5 ]
 
 [<MethodImpl(MethodImplOptions.NoInlining)>]
 let private listenAndDropWithMap () =
-    let s = sinkS ()
+    let streamSink = sinkS ()
     let out = List<_>()
 
-    listenAndDropInner s out
+    listenAndDropInner streamSink out
 
     collect ()
-    s |> sendS 6
-    s |> sendS 7
+    streamSink |> sendS 6
+    streamSink |> sendS 7
     out
 
 #if NET
@@ -85,19 +90,19 @@ let private listenAndDropWithMap () =
 // the bytes that a thread allocated.
 let private bytesForEachSend (build: Stream<'TIn> -> Stream<'TOut>) (value: 'TIn) =
     let sends = 1000
-    let s = sinkS ()
-    let l = build s |> listenS ignore
+    let streamSink = sinkS ()
+    let listener = build streamSink |> listenS ignore
 
     for _ in 1..sends do
-        s |> sendS value
+        streamSink |> sendS value
 
     let before = GC.GetAllocatedBytesForCurrentThread()
 
     for _ in 1..sends do
-        s |> sendS value
+        streamSink |> sendS value
 
     let bytes = GC.GetAllocatedBytesForCurrentThread() - before
-    l |> unlistenL
+    listener |> unlistenL
     bytes / int64 sends
 #endif
 
@@ -105,24 +110,24 @@ let private bytesForEachSend (build: Stream<'TIn> -> Stream<'TOut>) (value: 'TIn
 // thus a send after a collection shows that listener as a count.
 [<MethodImpl(MethodImplOptions.NoInlining)>]
 let private listenOnceAsyncOnACountedMap
-    (s: StreamSink<int>)
+    (streamSink: StreamSink<int>)
     (count: int ref)
     (start: Stream<int> -> Task<int>)
     =
-    let mapped =
-        s
+    let mappedStream =
+        streamSink
         |> mapS (fun x ->
             count.Value <- count.Value + 1
             x)
 
-    start mapped
+    start mappedStream
 
 // The async that this makes never runs. The send fails the transaction after the stream fired. The
 // async is out of scope when this returns, thus a GC can finalize its task. The check of each test
 // for an unobserved task exception then finds a fault that no code observed.
 [<MethodImpl(MethodImplOptions.NoInlining)>]
-let private failATransactionForAnAsyncThatNeverRuns (s: StreamSink<int>) (token: CancellationToken option) =
-    let never = s |> listenOnceAsyncS
+let private failATransactionForAnAsyncThatNeverRuns (streamSink: StreamSink<int>) (token: CancellationToken option) =
+    let never = streamSink |> listenOnceAsyncS
 
     match token with
     | Some canceled ->
@@ -132,7 +137,7 @@ let private failATransactionForAnAsyncThatNeverRuns (s: StreamSink<int>) (token:
 
     let failed =
         try
-            s |> sendS 1
+            streamSink |> sendS 1
             false
         with :? InvalidOperationException ->
             true
@@ -145,27 +150,27 @@ type ``Stream Tests``() =
     [<Test>]
     member _.``Test Stream Send``() =
         task {
-            let s = sinkS ()
+            let streamSink = sinkS ()
             let out = List<_>()
-            let l = s |> listenS out.Add
-            s |> sendS 5
-            l |> unlistenL
+            let listener = streamSink |> listenS out.Add
+            streamSink |> sendS 5
+            listener |> unlistenL
             do! Expect.Sequence([ 5 ], out)
-            s |> sendS 6
+            streamSink |> sendS 6
             do! Expect.Sequence([ 5 ], out)
         }
 
     [<Test>]
     member _.``Test Stream Send In Callback Throws Exception``() =
         task {
-            let s = sinkS ()
-            let s2 = sinkS ()
+            let streamSink = sinkS ()
+            let secondStreamSink = sinkS ()
 
             let actual =
-                (use _let = s |> listenS (s2 |> flip sendS)
+                (use _let = streamSink |> listenS (secondStreamSink |> flip sendS)
 
                  try
-                     s |> sendS 5
+                     streamSink |> sendS 5
                      None
                  with :? InvalidOperationException as e ->
                      Some e)
@@ -178,14 +183,14 @@ type ``Stream Tests``() =
     [<Test>]
     member _.``Test Stream Send In Map Throws Exception``() =
         task {
-            let s = sinkS ()
-            let s2 = sinkS ()
+            let streamSink = sinkS ()
+            let secondStreamSink = sinkS ()
 
             let actual =
-                (use _let = s |> mapS (s2 |> flip sendS) |> listenS id
+                (use _let = streamSink |> mapS (secondStreamSink |> flip sendS) |> listenS id
 
                  try
-                     s |> sendS 5
+                     streamSink |> sendS 5
                      None
                  with :? InvalidOperationException as e ->
                      Some e)
@@ -198,12 +203,12 @@ type ``Stream Tests``() =
     [<Test>]
     member _.``Test Stream Send In Cell Map Throws Exception``() =
         task {
-            let c = constantC 5
-            let s2 = sinkS ()
+            let cell = constantC 5
+            let secondStreamSink = sinkS ()
 
             let actual =
                 (try
-                    use _let = c |> mapC (s2 |> flip sendS) |> listenC id
+                    use _let = cell |> mapC (secondStreamSink |> flip sendS) |> listenC id
                     None
                  with :? InvalidOperationException as e ->
                      Some e)
@@ -216,13 +221,13 @@ type ``Stream Tests``() =
     [<Test>]
     member _.``Test Stream Send In Cell Lift Throws Exception``() =
         task {
-            let c = constantC 5
-            let c2 = constantC 7
-            let s2 = sinkS ()
+            let cell = constantC 5
+            let secondCell = constantC 7
+            let secondStreamSink = sinkS ()
 
             let actual =
                 (try
-                    use _let = (c, c2) |> lift2C (fun _ _ -> s2 |> sendS 5) |> listenC id
+                    use _let = (cell, secondCell) |> lift2C (fun _ _ -> secondStreamSink |> sendS 5) |> listenC id
                     None
                  with :? InvalidOperationException as e ->
                      Some e)
@@ -235,13 +240,13 @@ type ``Stream Tests``() =
     [<Test>]
     member _.``Test Stream Send In Cell Apply Throws Exception``() =
         task {
-            let c = constantC 5
-            let s2 = sinkS ()
-            let c2 = constantC (fun _ -> s2 |> sendS 5)
+            let cell = constantC 5
+            let secondStreamSink = sinkS ()
+            let secondCell = constantC (fun _ -> secondStreamSink |> sendS 5)
 
             let actual =
                 (try
-                    use _let = c |> applyC c2 |> listenC id
+                    use _let = cell |> applyC secondCell |> listenC id
                     None
                  with :? InvalidOperationException as e ->
                      Some e)
@@ -254,116 +259,116 @@ type ``Stream Tests``() =
     [<Test>]
     member _.``Test Map``() =
         task {
-            let s = sinkS ()
-            let m = s |> mapS ((+) 2 >> string)
+            let streamSink = sinkS ()
+            let stream = streamSink |> mapS ((+) 2 >> string)
             let out = List<_>()
-            let l = m |> listenS out.Add
-            s |> sendS 5
-            s |> sendS 3
-            l |> unlistenL
+            let listener = stream |> listenS out.Add
+            streamSink |> sendS 5
+            streamSink |> sendS 3
+            listener |> unlistenL
             do! Expect.Sequence([ "7"; "5" ], out)
         }
 
     [<Test>]
     member _.``Test OrElse Non-Simultaneous``() =
         task {
-            let s1 = sinkS ()
-            let s2 = sinkS ()
+            let firstStreamSink = sinkS ()
+            let secondStreamSink = sinkS ()
             let out = List<_>()
-            let l = (s1, s2) |> orElseS |> listenS out.Add
-            s1 |> sendS 7
-            s1 |> sendS 9
-            s1 |> sendS 8
-            l |> unlistenL
+            let listener = (firstStreamSink, secondStreamSink) |> orElseS |> listenS out.Add
+            firstStreamSink |> sendS 7
+            firstStreamSink |> sendS 9
+            firstStreamSink |> sendS 8
+            listener |> unlistenL
             do! Expect.Sequence([ 7; 9; 8 ], out)
         }
 
     [<Test>]
     member _.``Test OrElse Simultaneous 1``() =
         task {
-            let s1 = sinkWithCoalesceS (fun _ r -> r)
-            let s2 = sinkWithCoalesceS (fun _ r -> r)
+            let firstStreamSink = sinkWithCoalesceS (fun _ r -> r)
+            let secondStreamSink = sinkWithCoalesceS (fun _ r -> r)
             let out = List<_>()
-            let l = (s2, s1) |> orElseS |> listenS out.Add
+            let listener = (secondStreamSink, firstStreamSink) |> orElseS |> listenS out.Add
 
             runT (fun () ->
-                s1 |> sendS 7
-                s2 |> sendS 60)
+                firstStreamSink |> sendS 7
+                secondStreamSink |> sendS 60)
 
-            runT (fun () -> s1 |> sendS 9)
-
-            runT (fun () ->
-                s1 |> sendS 7
-                s1 |> sendS 60
-                s2 |> sendS 8
-                s2 |> sendS 90)
+            runT (fun () -> firstStreamSink |> sendS 9)
 
             runT (fun () ->
-                s2 |> sendS 8
-                s2 |> sendS 90
-                s1 |> sendS 7
-                s1 |> sendS 60)
+                firstStreamSink |> sendS 7
+                firstStreamSink |> sendS 60
+                secondStreamSink |> sendS 8
+                secondStreamSink |> sendS 90)
 
             runT (fun () ->
-                s2 |> sendS 8
-                s1 |> sendS 7
-                s2 |> sendS 90
-                s1 |> sendS 60)
+                secondStreamSink |> sendS 8
+                secondStreamSink |> sendS 90
+                firstStreamSink |> sendS 7
+                firstStreamSink |> sendS 60)
 
-            l |> unlistenL
+            runT (fun () ->
+                secondStreamSink |> sendS 8
+                firstStreamSink |> sendS 7
+                secondStreamSink |> sendS 90
+                firstStreamSink |> sendS 60)
+
+            listener |> unlistenL
             do! Expect.Sequence([ 60; 9; 90; 90; 90 ], out)
         }
 
     [<Test>]
     member _.``Test OrElse Simultaneous 2``() =
         task {
-            let s = sinkS ()
-            let s2 = s |> mapS ((*) 2)
+            let streamSink = sinkS ()
+            let secondStream = streamSink |> mapS ((*) 2)
             let out = List<_>()
-            let l = (s, s2) |> orElseS |> listenS out.Add
-            s |> sendS 7
-            s |> sendS 9
-            l |> unlistenL
+            let listener = (streamSink, secondStream) |> orElseS |> listenS out.Add
+            streamSink |> sendS 7
+            streamSink |> sendS 9
+            listener |> unlistenL
             do! Expect.Sequence([ 7; 9 ], out)
         }
 
     [<Test>]
     member _.``Test OrElse Left Bias``() =
         task {
-            let s = sinkS ()
-            let s2 = s |> mapS ((*) 2)
+            let streamSink = sinkS ()
+            let secondStream = streamSink |> mapS ((*) 2)
             let out = List<_>()
-            let l = (s2, s) |> orElseS |> listenS out.Add
-            s |> sendS 7
-            s |> sendS 9
-            l |> unlistenL
+            let listener = (secondStream, streamSink) |> orElseS |> listenS out.Add
+            streamSink |> sendS 7
+            streamSink |> sendS 9
+            listener |> unlistenL
             do! Expect.Sequence([ 14; 18 ], out)
         }
 
     [<Test>]
     member _.``Test Merge Non-Simultaneous``() =
         task {
-            let s1 = sinkS ()
-            let s2 = sinkS ()
+            let firstStreamSink = sinkS ()
+            let secondStreamSink = sinkS ()
             let out = List<_>()
-            let l = (s1, s2) |> mergeS (+) |> listenS out.Add
-            s1 |> sendS 7
-            s1 |> sendS 9
-            s1 |> sendS 8
-            l |> unlistenL
+            let listener = (firstStreamSink, secondStreamSink) |> mergeS (+) |> listenS out.Add
+            firstStreamSink |> sendS 7
+            firstStreamSink |> sendS 9
+            firstStreamSink |> sendS 8
+            listener |> unlistenL
             do! Expect.Sequence([ 7; 9; 8 ], out)
         }
 
     [<Test>]
     member _.``Test Merge Simultaneous``() =
         task {
-            let s = sinkS ()
-            let s2 = s |> mapS ((*) 2)
+            let streamSink = sinkS ()
+            let secondStream = streamSink |> mapS ((*) 2)
             let out = List<_>()
-            let l = (s, s2) |> mergeS (+) |> listenS out.Add
-            s |> sendS 7
-            s |> sendS 9
-            l |> unlistenL
+            let listener = (streamSink, secondStream) |> mergeS (+) |> listenS out.Add
+            streamSink |> sendS 7
+            streamSink |> sendS 9
+            listener |> unlistenL
             do! Expect.Sequence([ 21; 27 ], out)
         }
 
@@ -372,119 +377,122 @@ type ``Stream Tests``() =
     [<Test>]
     member _.``Test Merge All Folds In List Order``() =
         task {
-            let a = sinkS ()
-            let b = sinkS ()
-            let c = sinkS ()
+            let firstStreamSink = sinkS ()
+            let secondStreamSink = sinkS ()
+            let thirdStreamSink = sinkS ()
             let out = List<_>()
-            let l = [ a; b; c ] |> mergeAllS (fun left right -> left + "," + right) |> listenS out.Add
+            let listener =
+                [ firstStreamSink; secondStreamSink; thirdStreamSink ]
+                |> mergeAllS (fun left right -> left + "," + right)
+                |> listenS out.Add
 
             runT (fun () ->
-                c |> sendS "c"
-                a |> sendS "a"
-                b |> sendS "b")
+                thirdStreamSink |> sendS "c"
+                firstStreamSink |> sendS "a"
+                secondStreamSink |> sendS "b")
 
             runT (fun () ->
-                c |> sendS "c"
-                a |> sendS "a")
+                thirdStreamSink |> sendS "c"
+                firstStreamSink |> sendS "a")
 
-            b |> sendS "b"
-            l |> unlistenL
+            secondStreamSink |> sendS "b"
+            listener |> unlistenL
             do! Expect.Sequence([ "a,b,c"; "a,c"; "b" ], out)
         }
 
     [<Test>]
     member _.``Test Coalesce``() =
         task {
-            let s = sinkWithCoalesceS (+)
+            let streamSink = sinkWithCoalesceS (+)
             let out = List<_>()
-            let l = s |> listenS out.Add
-            runT (fun () -> s |> sendS 2)
+            let listener = streamSink |> listenS out.Add
+            runT (fun () -> streamSink |> sendS 2)
 
             runT (fun () ->
-                s |> sendS 8
-                s |> sendS 40)
+                streamSink |> sendS 8
+                streamSink |> sendS 40)
 
-            l |> unlistenL
+            listener |> unlistenL
             do! Expect.Sequence([ 2; 48 ], out)
         }
 
     [<Test>]
     member _.``Test Coalesce 2``() =
         task {
-            let s = sinkWithCoalesceS (+)
+            let streamSink = sinkWithCoalesceS (+)
             let out = List<_>()
-            let l = s |> listenS out.Add
-            runT (fun () -> Seq.init 5 ((+) 1) |> Seq.iter (s |> flip sendS))
-            runT (fun () -> Seq.init 5 ((+) 6) |> Seq.iter (s |> flip sendS))
-            l |> unlistenL
+            let listener = streamSink |> listenS out.Add
+            runT (fun () -> Seq.init 5 ((+) 1) |> Seq.iter (streamSink |> flip sendS))
+            runT (fun () -> Seq.init 5 ((+) 6) |> Seq.iter (streamSink |> flip sendS))
+            listener |> unlistenL
             do! Expect.Sequence([ 15; 40 ], out)
         }
 
     [<Test>]
     member _.``Test Filter``() =
         task {
-            let s = sinkS ()
+            let streamSink = sinkS ()
             let out = List<_>()
-            let l = s |> filterS Char.IsUpper |> listenS out.Add
-            s |> sendS 'H'
-            s |> sendS 'o'
-            s |> sendS 'I'
-            l |> unlistenL
+            let listener = streamSink |> filterS Char.IsUpper |> listenS out.Add
+            streamSink |> sendS 'H'
+            streamSink |> sendS 'o'
+            streamSink |> sendS 'I'
+            listener |> unlistenL
             do! Expect.Sequence([ 'H'; 'I' ], out)
         }
 
     [<Test>]
     member _.``Test Filter Some``() =
         task {
-            let s = sinkS ()
+            let streamSink = sinkS ()
             let out = List<_>()
-            let l = s |> filterSomeS |> listenS out.Add
-            s |> sendS (Some "tomato")
-            s |> sendS None
-            s |> sendS (Some "peach")
-            s |> sendS None
-            s |> sendS (Some "pear")
-            l |> unlistenL
+            let listener = streamSink |> filterSomeS |> listenS out.Add
+            streamSink |> sendS (Some "tomato")
+            streamSink |> sendS None
+            streamSink |> sendS (Some "peach")
+            streamSink |> sendS None
+            streamSink |> sendS (Some "pear")
+            listener |> unlistenL
             do! Expect.Sequence([ "tomato"; "peach"; "pear" ], out)
         }
 
     [<Test>]
     member _.``Test Choose``() =
         task {
-            let s = sinkS ()
+            let streamSink = sinkS ()
             let out = List<_>()
 
-            let l =
-                s
+            let listener =
+                streamSink
                 |> chooseS (fun (v: string) -> if v.Length > 4 then Some v.Length else None)
                 |> listenS out.Add
 
-            s |> sendS "tomato"
-            s |> sendS "fig"
-            s |> sendS "peach"
-            s |> sendS "yam"
-            s |> sendS "pear"
-            l |> unlistenL
+            streamSink |> sendS "tomato"
+            streamSink |> sendS "fig"
+            streamSink |> sendS "peach"
+            streamSink |> sendS "yam"
+            streamSink |> sendS "pear"
+            listener |> unlistenL
             do! Expect.Sequence([ 6; 5 ], out)
         }
 
     [<Test>]
     member _.``Test Choose Matches Map Then Filter Some``() =
         task {
-            let s = sinkS ()
+            let streamSink = sinkS ()
             let chosen = List<_>()
             let mapped = List<_>()
 
             let f (v: string) =
                 if v.Length > 4 then Some v.Length else None
 
-            let l1 = s |> chooseS f |> listenS chosen.Add
-            let l2 = s |> mapS f |> filterSomeS |> listenS mapped.Add
-            s |> sendS "tomato"
-            s |> sendS "fig"
-            s |> sendS "peach"
-            l1 |> unlistenL
-            l2 |> unlistenL
+            let firstListener = streamSink |> chooseS f |> listenS chosen.Add
+            let secondListener = streamSink |> mapS f |> filterSomeS |> listenS mapped.Add
+            streamSink |> sendS "tomato"
+            streamSink |> sendS "fig"
+            streamSink |> sendS "peach"
+            firstListener |> unlistenL
+            secondListener |> unlistenL
             do! Expect.Sequence(mapped, chosen)
             do! Expect.Sequence([ 6; 5 ], chosen)
         }
@@ -492,12 +500,12 @@ type ``Stream Tests``() =
     [<Test>]
     member _.``Test Choose None Fires Nothing``() =
         task {
-            let s = sinkS ()
+            let streamSink = sinkS ()
             let out = List<_>()
-            let l = s |> chooseS (fun (_: string) -> Option<int>.None) |> listenS out.Add
-            s |> sendS "tomato"
-            s |> sendS "peach"
-            l |> unlistenL
+            let listener = streamSink |> chooseS (fun (_: string) -> Option<int>.None) |> listenS out.Add
+            streamSink |> sendS "tomato"
+            streamSink |> sendS "peach"
+            listener |> unlistenL
             do! Expect.Sequence(List<int>(), out)
         }
 
@@ -533,22 +541,22 @@ type ``Stream Tests``() =
     [<Test>]
     member _.``Test Loop Stream``() =
         task {
-            let sa = sinkS ()
+            let streamSink = sinkS ()
 
-            let struct (sb, sc) =
+            let struct (outStream, mergedStream) =
                 loopS (fun sb ->
-                    let sc = (sa |> mapS (flip (%) 10), sb) |> mergeS (*)
-                    let sb = sa |> mapS (flip (/) 10) |> filterS ((<>) 0)
-                    struct (sb, sc))
+                    let mergedStream = (streamSink |> mapS (flip (%) 10), sb) |> mergeS (*)
+                    let outStream = streamSink |> mapS (flip (/) 10) |> filterS ((<>) 0)
+                    struct (outStream, mergedStream))
 
             let out = List<_>()
             let out2 = List<_>()
-            let l = sb |> listenS out.Add
-            let l2 = sc |> listenS out2.Add
-            sa |> sendS 2
-            sa |> sendS 52
-            l2 |> unlistenL
-            l |> unlistenL
+            let listener = outStream |> listenS out.Add
+            let secondListener = mergedStream |> listenS out2.Add
+            streamSink |> sendS 2
+            streamSink |> sendS 52
+            secondListener |> unlistenL
+            listener |> unlistenL
             do! Expect.Sequence([ 5 ], out)
             do! Expect.Sequence([ 2; 10 ], out2)
         }
@@ -556,22 +564,22 @@ type ``Stream Tests``() =
     [<Test>]
     member _.``Test Loop Cell``() =
         task {
-            let ca = sinkC 22
+            let cellSink = sinkC 22
 
-            let struct (cb, cc) =
+            let struct (outCell, liftedCell) =
                 loopC (fun cb ->
-                    let cc = (ca |> mapC (flip (%) 10), cb) |> lift2C (*)
-                    let cb = ca |> mapC (flip (/) 10)
-                    struct (cb, cc))
+                    let liftedCell = (cellSink |> mapC (flip (%) 10), cb) |> lift2C (*)
+                    let outCell = cellSink |> mapC (flip (/) 10)
+                    struct (outCell, liftedCell))
 
             let out = List<_>()
             let out2 = List<_>()
-            let l = cb |> listenC out.Add
-            let l2 = cc |> listenC out2.Add
-            ca |> sendC 2
-            ca |> sendC 52
-            l2 |> unlistenL
-            l |> unlistenL
+            let listener = outCell |> listenC out.Add
+            let secondListener = liftedCell |> listenC out2.Add
+            cellSink |> sendC 2
+            cellSink |> sendC 52
+            secondListener |> unlistenL
+            listener |> unlistenL
             do! Expect.Sequence([ 2; 0; 5 ], out)
             do! Expect.Sequence([ 4; 0; 10 ], out2)
         }
@@ -579,236 +587,236 @@ type ``Stream Tests``() =
     [<Test>]
     member _.``Test Gate``() =
         task {
-            let sc = sinkS ()
-            let cGate = sinkB true
+            let streamSink = sinkS ()
+            let cGateBehaviorSink = sinkB true
             let out = List<_>()
-            let l = sc |> gateB cGate |> listenS out.Add
-            sc |> sendS 'H'
-            cGate |> sendB false
-            sc |> sendS 'O'
-            cGate |> sendB true
-            sc |> sendS 'I'
-            l |> unlistenL
+            let listener = streamSink |> gateB cGateBehaviorSink |> listenS out.Add
+            streamSink |> sendS 'H'
+            cGateBehaviorSink |> sendB false
+            streamSink |> sendS 'O'
+            cGateBehaviorSink |> sendB true
+            streamSink |> sendS 'I'
+            listener |> unlistenL
             do! Expect.Sequence([ 'H'; 'I' ], out)
         }
 
     [<Test>]
     member _.``Test Calm``() =
         task {
-            let s = sinkS ()
+            let streamSink = sinkS ()
             let out = List<_>()
-            let l = s |> calmS |> listenS out.Add
-            s |> sendS 2
-            s |> sendS 2
-            s |> sendS 2
-            s |> sendS 4
-            s |> sendS 2
-            s |> sendS 4
-            s |> sendS 4
-            s |> sendS 2
-            s |> sendS 2
-            s |> sendS 2
-            s |> sendS 2
-            s |> sendS 2
-            s |> sendS 4
-            s |> sendS 2
-            s |> sendS 4
-            s |> sendS 4
-            s |> sendS 2
-            s |> sendS 2
-            s |> sendS 2
-            s |> sendS 2
-            s |> sendS 2
-            s |> sendS 4
-            s |> sendS 2
-            s |> sendS 4
-            s |> sendS 4
-            s |> sendS 2
-            s |> sendS 2
-            s |> sendS 2
-            s |> sendS 2
-            s |> sendS 2
-            s |> sendS 4
-            s |> sendS 2
-            s |> sendS 4
-            s |> sendS 4
-            s |> sendS 2
-            s |> sendS 2
-            s |> sendS 2
-            s |> sendS 2
-            s |> sendS 2
-            s |> sendS 4
-            s |> sendS 2
-            s |> sendS 4
-            s |> sendS 4
-            s |> sendS 2
-            s |> sendS 2
-            l |> unlistenL
+            let listener = streamSink |> calmS |> listenS out.Add
+            streamSink |> sendS 2
+            streamSink |> sendS 2
+            streamSink |> sendS 2
+            streamSink |> sendS 4
+            streamSink |> sendS 2
+            streamSink |> sendS 4
+            streamSink |> sendS 4
+            streamSink |> sendS 2
+            streamSink |> sendS 2
+            streamSink |> sendS 2
+            streamSink |> sendS 2
+            streamSink |> sendS 2
+            streamSink |> sendS 4
+            streamSink |> sendS 2
+            streamSink |> sendS 4
+            streamSink |> sendS 4
+            streamSink |> sendS 2
+            streamSink |> sendS 2
+            streamSink |> sendS 2
+            streamSink |> sendS 2
+            streamSink |> sendS 2
+            streamSink |> sendS 4
+            streamSink |> sendS 2
+            streamSink |> sendS 4
+            streamSink |> sendS 4
+            streamSink |> sendS 2
+            streamSink |> sendS 2
+            streamSink |> sendS 2
+            streamSink |> sendS 2
+            streamSink |> sendS 2
+            streamSink |> sendS 4
+            streamSink |> sendS 2
+            streamSink |> sendS 4
+            streamSink |> sendS 4
+            streamSink |> sendS 2
+            streamSink |> sendS 2
+            streamSink |> sendS 2
+            streamSink |> sendS 2
+            streamSink |> sendS 2
+            streamSink |> sendS 4
+            streamSink |> sendS 2
+            streamSink |> sendS 4
+            streamSink |> sendS 4
+            streamSink |> sendS 2
+            streamSink |> sendS 2
+            listener |> unlistenL
             do! Expect.Sequence([ 2; 4; 2; 4; 2; 4; 2; 4; 2; 4; 2; 4; 2; 4; 2; 4; 2; 4; 2; 4; 2 ], out)
         }
 
     [<Test>]
     member _.``Test Calm 2``() =
         task {
-            let s = sinkS ()
+            let streamSink = sinkS ()
             let out = List<_>()
-            let l = s |> calmS |> listenS out.Add
-            s |> sendS 2
-            s |> sendS 4
-            s |> sendS 2
-            s |> sendS 4
-            s |> sendS 4
-            s |> sendS 2
-            s |> sendS 2
-            l |> unlistenL
+            let listener = streamSink |> calmS |> listenS out.Add
+            streamSink |> sendS 2
+            streamSink |> sendS 4
+            streamSink |> sendS 2
+            streamSink |> sendS 4
+            streamSink |> sendS 4
+            streamSink |> sendS 2
+            streamSink |> sendS 2
+            listener |> unlistenL
             do! Expect.Sequence([ 2; 4; 2; 4; 2 ], out)
         }
 
     [<Test>]
     member _.``Test Collect``() =
         task {
-            let sa = sinkS ()
+            let streamSink = sinkS ()
             let out = List<_>()
 
-            let sum =
-                sa
+            let sumStream =
+                streamSink
                 |> collectS struct (100, true) (fun a struct (value, test) ->
                     let outputValue = value + if test then a * 3 else a
                     struct (outputValue, struct (outputValue, outputValue % 2 = 0)))
 
-            let l = sum |> listenS out.Add
-            sa |> sendS 5
-            sa |> sendS 7
-            sa |> sendS 1
-            sa |> sendS 2
-            sa |> sendS 3
-            l |> unlistenL
+            let listener = sumStream |> listenS out.Add
+            streamSink |> sendS 5
+            streamSink |> sendS 7
+            streamSink |> sendS 1
+            streamSink |> sendS 2
+            streamSink |> sendS 3
+            listener |> unlistenL
             do! Expect.Sequence([ 115; 122; 125; 127; 130 ], out)
         }
 
     [<Test>]
     member _.``Test Accum``() =
         task {
-            let sa = sinkS ()
+            let streamSink = sinkS ()
             let out = List<_>()
-            let sum = sa |> accumS 100 (+)
-            let l = sum |> listenC out.Add
-            sa |> sendS 5
-            sa |> sendS 7
-            sa |> sendS 1
-            sa |> sendS 2
-            sa |> sendS 3
-            l |> unlistenL
+            let sumCell = streamSink |> accumS 100 (+)
+            let listener = sumCell |> listenC out.Add
+            streamSink |> sendS 5
+            streamSink |> sendS 7
+            streamSink |> sendS 1
+            streamSink |> sendS 2
+            streamSink |> sendS 3
+            listener |> unlistenL
             do! Expect.Sequence([ 100; 105; 112; 113; 115; 118 ], out)
         }
 
     [<Test>]
     member _.``Test Once``() =
         task {
-            let s = sinkS ()
+            let streamSink = sinkS ()
             let out = List<_>()
-            let l = s |> onceS |> listenS out.Add
-            s |> sendS 'A'
-            s |> sendS 'B'
-            s |> sendS 'C'
-            l |> unlistenL
+            let listener = streamSink |> onceS |> listenS out.Add
+            streamSink |> sendS 'A'
+            streamSink |> sendS 'B'
+            streamSink |> sendS 'C'
+            listener |> unlistenL
             do! Expect.Sequence([ 'A' ], out)
         }
 
     [<Test>]
     member _.``Test Hold``() =
         task {
-            let s = sinkS ()
-            let c = s |> holdS ' '
+            let streamSink = sinkS ()
+            let cell = streamSink |> holdS ' '
             let out = List<_>()
-            let l = c |> listenC out.Add
-            s |> sendS 'C'
-            s |> sendS 'B'
-            s |> sendS 'A'
-            l |> unlistenL
+            let listener = cell |> listenC out.Add
+            streamSink |> sendS 'C'
+            streamSink |> sendS 'B'
+            streamSink |> sendS 'A'
+            listener |> unlistenL
             do! Expect.Sequence([ ' '; 'C'; 'B'; 'A' ], out)
         }
 
     [<Test>]
     member _.``Test Hold Implicit Delay``() =
         task {
-            let s = sinkS ()
-            let c = s |> holdS ' '
+            let streamSink = sinkS ()
+            let cell = streamSink |> holdS ' '
             let out = List<_>()
-            let l = s |> snapshotAndTakeC c |> listenS out.Add
-            s |> sendS 'C'
-            s |> sendS 'B'
-            s |> sendS 'A'
-            l |> unlistenL
+            let listener = streamSink |> snapshotAndTakeC cell |> listenS out.Add
+            streamSink |> sendS 'C'
+            streamSink |> sendS 'B'
+            streamSink |> sendS 'A'
+            listener |> unlistenL
             do! Expect.Sequence([ ' '; 'C'; 'B' ], out)
         }
 
     [<Test>]
     member _.``Test Defer``() =
         task {
-            let s = sinkS ()
-            let c = s |> holdS ' '
+            let streamSink = sinkS ()
+            let cell = streamSink |> holdS ' '
             let out = List<_>()
-            let l = s |> Operational.defer |> snapshotAndTakeC c |> listenS out.Add
-            s |> sendS 'C'
-            s |> sendS 'B'
-            s |> sendS 'A'
-            l |> unlistenL
+            let listener = streamSink |> Operational.defer |> snapshotAndTakeC cell |> listenS out.Add
+            streamSink |> sendS 'C'
+            streamSink |> sendS 'B'
+            streamSink |> sendS 'A'
+            listener |> unlistenL
             do! Expect.Sequence([ 'C'; 'B'; 'A' ], out)
         }
 
     [<Test>]
     member _.``Test SnapshotLatest No Implicit Delay``() =
         task {
-            let s = sinkS ()
-            let c = s |> holdS ' '
+            let streamSink = sinkS ()
+            let cell = streamSink |> holdS ' '
             let out = List<_>()
-            let l = s |> snapshotLatestAndTakeC c |> listenS out.Add
-            s |> sendS 'C'
-            s |> sendS 'B'
-            s |> sendS 'A'
-            l |> unlistenL
+            let listener = streamSink |> snapshotLatestAndTakeC cell |> listenS out.Add
+            streamSink |> sendS 'C'
+            streamSink |> sendS 'B'
+            streamSink |> sendS 'A'
+            listener |> unlistenL
             do! Expect.Sequence([ 'C'; 'B'; 'A' ], out)
         }
 
     [<Test>]
     member _.``Test SnapshotLatest Simultaneous Update``() =
         task {
-            let c1 = sinkC 1
-            let c2 = sinkC 10
+            let firstCellSink = sinkC 1
+            let secondCellSink = sinkC 10
             let snapshot = List<_>()
             let latest = List<_>()
 
-            let l1 =
-                c1
+            let firstListener =
+                firstCellSink
                 |> updatesC
-                |> snapshotC c2 (fun a b -> $"{a},{b}")
+                |> snapshotC secondCellSink (fun a b -> $"{a},{b}")
                 |> listenS snapshot.Add
 
-            let l2 =
-                c1
+            let secondListener =
+                firstCellSink
                 |> updatesC
-                |> snapshotLatestC c2 (fun a b -> $"{a},{b}")
+                |> snapshotLatestC secondCellSink (fun a b -> $"{a},{b}")
                 |> listenS latest.Add
 
             // The cell updates after the stream fires.
             runT (fun () ->
-                c1 |> sendC 2
-                c2 |> sendC 20)
+                firstCellSink |> sendC 2
+                secondCellSink |> sendC 20)
 
             // The cell updates before the stream fires.
             runT (fun () ->
-                c2 |> sendC 30
-                c1 |> sendC 3)
+                secondCellSink |> sendC 30
+                firstCellSink |> sendC 3)
 
             // Only the cell updates. This gives no firing.
-            c2 |> sendC 40
+            secondCellSink |> sendC 40
 
             // Only the stream fires. This gives the current value of the cell.
-            c1 |> sendC 4
+            firstCellSink |> sendC 4
 
-            l1 |> unlistenL
-            l2 |> unlistenL
+            firstListener |> unlistenL
+            secondListener |> unlistenL
             do! Expect.Sequence([ "2,10"; "3,20"; "4,40" ], snapshot)
             do! Expect.Sequence([ "2,20"; "3,30"; "4,40" ], latest)
         }
@@ -816,62 +824,132 @@ type ``Stream Tests``() =
     [<Test>]
     member _.``Test SnapshotLatest Many``() =
         task {
-            let s = sinkS ()
-            let c1 = sinkC 1
-            let c2 = sinkC 2
-            let c3 = sinkC 3
-            let c4 = sinkC 4
-            let c5 = sinkC 5
-            let c6 = sinkC 6
-            let c7 = sinkC 7
-            let c8 = sinkC 8
-            let b1 = c1 |> asBehaviorC
-            let b2 = c2 |> asBehaviorC
-            let b3 = c3 |> asBehaviorC
-            let b4 = c4 |> asBehaviorC
-            let b5 = c5 |> asBehaviorC
-            let b6 = c6 |> asBehaviorC
-            let b7 = c7 |> asBehaviorC
-            let b8 = c8 |> asBehaviorC
+            let streamSink = sinkS ()
+            let firstCellSink = sinkC 1
+            let secondCellSink = sinkC 2
+            let thirdCellSink = sinkC 3
+            let fourthCellSink = sinkC 4
+            let fifthCellSink = sinkC 5
+            let sixthCellSink = sinkC 6
+            let seventhCellSink = sinkC 7
+            let eighthCellSink = sinkC 8
+            let firstBehavior = firstCellSink |> asBehaviorC
+            let secondBehavior = secondCellSink |> asBehaviorC
+            let thirdBehavior = thirdCellSink |> asBehaviorC
+            let fourthBehavior = fourthCellSink |> asBehaviorC
+            let fifthBehavior = fifthCellSink |> asBehaviorC
+            let sixthBehavior = sixthCellSink |> asBehaviorC
+            let seventhBehavior = seventhCellSink |> asBehaviorC
+            let eighthBehavior = eighthCellSink |> asBehaviorC
             let out = List<_>()
 
             let listeners =
-                [ s |> snapshotLatest2C c1 c2 (fun a v1 v2 -> [ a; v1; v2 ])
-                  s |> snapshotLatest2B b1 b2 (fun a v1 v2 -> [ a; v1; v2 ])
-                  s |> snapshotLatest3C c1 c2 c3 (fun a v1 v2 v3 -> [ a; v1; v2; v3 ])
-                  s |> snapshotLatest3B b1 b2 b3 (fun a v1 v2 v3 -> [ a; v1; v2; v3 ])
-                  s |> snapshotLatest4C c1 c2 c3 c4 (fun a v1 v2 v3 v4 -> [ a; v1; v2; v3; v4 ])
-                  s |> snapshotLatest4B b1 b2 b3 b4 (fun a v1 v2 v3 v4 -> [ a; v1; v2; v3; v4 ])
-                  s
-                  |> snapshotLatest5C c1 c2 c3 c4 c5 (fun a v1 v2 v3 v4 v5 -> [ a; v1; v2; v3; v4; v5 ])
-                  s
-                  |> snapshotLatest5B b1 b2 b3 b4 b5 (fun a v1 v2 v3 v4 v5 -> [ a; v1; v2; v3; v4; v5 ])
-                  s
-                  |> snapshotLatest6C c1 c2 c3 c4 c5 c6 (fun a v1 v2 v3 v4 v5 v6 -> [ a; v1; v2; v3; v4; v5; v6 ])
-                  s
-                  |> snapshotLatest6B b1 b2 b3 b4 b5 b6 (fun a v1 v2 v3 v4 v5 v6 -> [ a; v1; v2; v3; v4; v5; v6 ])
-                  s
-                  |> snapshotLatest7C c1 c2 c3 c4 c5 c6 c7 (fun a v1 v2 v3 v4 v5 v6 v7 ->
-                      [ a; v1; v2; v3; v4; v5; v6; v7 ])
-                  s
-                  |> snapshotLatest7B b1 b2 b3 b4 b5 b6 b7 (fun a v1 v2 v3 v4 v5 v6 v7 ->
-                      [ a; v1; v2; v3; v4; v5; v6; v7 ])
-                  s
-                  |> snapshotLatest8C c1 c2 c3 c4 c5 c6 c7 c8 (fun a v1 v2 v3 v4 v5 v6 v7 v8 ->
-                      [ a; v1; v2; v3; v4; v5; v6; v7; v8 ])
-                  s
-                  |> snapshotLatest8B b1 b2 b3 b4 b5 b6 b7 b8 (fun a v1 v2 v3 v4 v5 v6 v7 v8 ->
-                      [ a; v1; v2; v3; v4; v5; v6; v7; v8 ]) ]
+                [ streamSink |> snapshotLatest2C firstCellSink secondCellSink (fun a v1 v2 -> [ a; v1; v2 ])
+                  streamSink |> snapshotLatest2B firstBehavior secondBehavior (fun a v1 v2 -> [ a; v1; v2 ])
+                  streamSink
+                  |> snapshotLatest3C firstCellSink secondCellSink thirdCellSink (fun a v1 v2 v3 -> [ a; v1; v2; v3 ])
+                  streamSink
+                  |> snapshotLatest3B firstBehavior secondBehavior thirdBehavior (fun a v1 v2 v3 -> [ a; v1; v2; v3 ])
+                  streamSink
+                  |> snapshotLatest4C
+                      firstCellSink
+                      secondCellSink
+                      thirdCellSink
+                      fourthCellSink
+                      (fun a v1 v2 v3 v4 -> [ a; v1; v2; v3; v4 ])
+                  streamSink
+                  |> snapshotLatest4B
+                      firstBehavior
+                      secondBehavior
+                      thirdBehavior
+                      fourthBehavior
+                      (fun a v1 v2 v3 v4 -> [ a; v1; v2; v3; v4 ])
+                  streamSink
+                  |> snapshotLatest5C
+                      firstCellSink
+                      secondCellSink
+                      thirdCellSink
+                      fourthCellSink
+                      fifthCellSink
+                      (fun a v1 v2 v3 v4 v5 -> [ a; v1; v2; v3; v4; v5 ])
+                  streamSink
+                  |> snapshotLatest5B
+                      firstBehavior
+                      secondBehavior
+                      thirdBehavior
+                      fourthBehavior
+                      fifthBehavior
+                      (fun a v1 v2 v3 v4 v5 -> [ a; v1; v2; v3; v4; v5 ])
+                  streamSink
+                  |> snapshotLatest6C
+                      firstCellSink
+                      secondCellSink
+                      thirdCellSink
+                      fourthCellSink
+                      fifthCellSink
+                      sixthCellSink
+                      (fun a v1 v2 v3 v4 v5 v6 -> [ a; v1; v2; v3; v4; v5; v6 ])
+                  streamSink
+                  |> snapshotLatest6B
+                      firstBehavior
+                      secondBehavior
+                      thirdBehavior
+                      fourthBehavior
+                      fifthBehavior
+                      sixthBehavior
+                      (fun a v1 v2 v3 v4 v5 v6 -> [ a; v1; v2; v3; v4; v5; v6 ])
+                  streamSink
+                  |> snapshotLatest7C
+                      firstCellSink
+                      secondCellSink
+                      thirdCellSink
+                      fourthCellSink
+                      fifthCellSink
+                      sixthCellSink
+                      seventhCellSink
+                      (fun a v1 v2 v3 v4 v5 v6 v7 -> [ a; v1; v2; v3; v4; v5; v6; v7 ])
+                  streamSink
+                  |> snapshotLatest7B
+                      firstBehavior
+                      secondBehavior
+                      thirdBehavior
+                      fourthBehavior
+                      fifthBehavior
+                      sixthBehavior
+                      seventhBehavior
+                      (fun a v1 v2 v3 v4 v5 v6 v7 -> [ a; v1; v2; v3; v4; v5; v6; v7 ])
+                  streamSink
+                  |> snapshotLatest8C
+                      firstCellSink
+                      secondCellSink
+                      thirdCellSink
+                      fourthCellSink
+                      fifthCellSink
+                      sixthCellSink
+                      seventhCellSink
+                      eighthCellSink
+                      (fun a v1 v2 v3 v4 v5 v6 v7 v8 -> [ a; v1; v2; v3; v4; v5; v6; v7; v8 ])
+                  streamSink
+                  |> snapshotLatest8B
+                      firstBehavior
+                      secondBehavior
+                      thirdBehavior
+                      fourthBehavior
+                      fifthBehavior
+                      sixthBehavior
+                      seventhBehavior
+                      eighthBehavior
+                      (fun a v1 v2 v3 v4 v5 v6 v7 v8 -> [ a; v1; v2; v3; v4; v5; v6; v7; v8 ]) ]
                 |> List.map (listenS out.Add)
 
             // The stream fires between the updates of the cells. Each result must see the new value of
             // each cell that this transaction updates, and the current value of the others.
             runT (fun () ->
-                c1 |> sendC 10
-                c3 |> sendC 30
-                s |> sendS 0
-                c5 |> sendC 50
-                c7 |> sendC 70)
+                firstCellSink |> sendC 10
+                thirdCellSink |> sendC 30
+                streamSink |> sendS 0
+                fifthCellSink |> sendC 50
+                seventhCellSink |> sendC 70)
 
             listeners |> List.iter unlistenL
 
@@ -899,25 +977,41 @@ type ``Stream Tests``() =
     [<Test>]
     member _.``Test Wide Forms Match A Lift Of A List``() =
         task {
-            let s = sinkS ()
-            let c1 = sinkC 1
-            let c2 = sinkC 2
-            let c3 = sinkC 3
-            let c4 = sinkC 4
-            let c5 = sinkC 5
-            let c6 = sinkC 6
-            let c7 = sinkC 7
-            let c8 = sinkC 8
-            let cells = [ c1; c2; c3; c4; c5; c6; c7; c8 ]
-            let b1 = c1 |> asBehaviorC
-            let b2 = c2 |> asBehaviorC
-            let b3 = c3 |> asBehaviorC
-            let b4 = c4 |> asBehaviorC
-            let b5 = c5 |> asBehaviorC
-            let b6 = c6 |> asBehaviorC
-            let b7 = c7 |> asBehaviorC
-            let b8 = c8 |> asBehaviorC
-            let behaviors = [ b1; b2; b3; b4; b5; b6; b7; b8 ]
+            let streamSink = sinkS ()
+            let firstCellSink = sinkC 1
+            let secondCellSink = sinkC 2
+            let thirdCellSink = sinkC 3
+            let fourthCellSink = sinkC 4
+            let fifthCellSink = sinkC 5
+            let sixthCellSink = sinkC 6
+            let seventhCellSink = sinkC 7
+            let eighthCellSink = sinkC 8
+            let cells =
+                [ firstCellSink
+                  secondCellSink
+                  thirdCellSink
+                  fourthCellSink
+                  fifthCellSink
+                  sixthCellSink
+                  seventhCellSink
+                  eighthCellSink ]
+            let firstBehavior = firstCellSink |> asBehaviorC
+            let secondBehavior = secondCellSink |> asBehaviorC
+            let thirdBehavior = thirdCellSink |> asBehaviorC
+            let fourthBehavior = fourthCellSink |> asBehaviorC
+            let fifthBehavior = fifthCellSink |> asBehaviorC
+            let sixthBehavior = sixthCellSink |> asBehaviorC
+            let seventhBehavior = seventhCellSink |> asBehaviorC
+            let eighthBehavior = eighthCellSink |> asBehaviorC
+            let behaviors =
+                [ firstBehavior
+                  secondBehavior
+                  thirdBehavior
+                  fourthBehavior
+                  fifthBehavior
+                  sixthBehavior
+                  seventhBehavior
+                  eighthBehavior ]
             let join (values: seq<int>) = String.Join(",", values)
 
             let liftCells count =
@@ -934,101 +1028,189 @@ type ``Stream Tests``() =
                 listeners.Add(stream |> listenS out.Add)
                 out
 
-            let check name actual expected =
-                checks.Add((name, listenTo actual, listenTo expected))
+            let check name actualStream expectedStream =
+                checks.Add((name, listenTo actualStream, listenTo expectedStream))
 
             // Each reference is the lift of a list of the first cells or behaviors. That lift has one
             // form for each count, thus the references do not use the functions that this test
             // examines. Snapshot on s reads the initial value of a lifted cell until an input updates,
             // and each input starts with a different value.
-            let lift7 =
-                (c1, c2, c3, c4, c5, c6, c7)
+            let lift7Cell =
+                (firstCellSink,
+                 secondCellSink,
+                 thirdCellSink,
+                 fourthCellSink,
+                 fifthCellSink,
+                 sixthCellSink,
+                 seventhCellSink)
                 |> lift7C (fun v1 v2 v3 v4 v5 v6 v7 -> join [ v1; v2; v3; v4; v5; v6; v7 ])
 
-            let lift8 =
-                (c1, c2, c3, c4, c5, c6, c7, c8)
+            let lift8Cell =
+                (firstCellSink,
+                 secondCellSink,
+                 thirdCellSink,
+                 fourthCellSink,
+                 fifthCellSink,
+                 sixthCellSink,
+                 seventhCellSink,
+                 eighthCellSink)
                 |> lift8C (fun v1 v2 v3 v4 v5 v6 v7 v8 -> join [ v1; v2; v3; v4; v5; v6; v7; v8 ])
 
-            check "updates of lift7C" (lift7 |> updatesC) (liftCells 7 |> updatesC)
-            check "snapshot of lift7C" (s |> snapshotAndTakeC lift7) (s |> snapshotAndTakeC (liftCells 7))
-            check "updates of lift8C" (lift8 |> updatesC) (liftCells 8 |> updatesC)
-            check "snapshot of lift8C" (s |> snapshotAndTakeC lift8) (s |> snapshotAndTakeC (liftCells 8))
+            check "updates of lift7C" (lift7Cell |> updatesC) (liftCells 7 |> updatesC)
+            check
+                "snapshot of lift7C"
+                (streamSink |> snapshotAndTakeC lift7Cell)
+                (streamSink |> snapshotAndTakeC (liftCells 7))
+            check "updates of lift8C" (lift8Cell |> updatesC) (liftCells 8 |> updatesC)
+            check
+                "snapshot of lift8C"
+                (streamSink |> snapshotAndTakeC lift8Cell)
+                (streamSink |> snapshotAndTakeC (liftCells 8))
 
             check
                 "lift7B"
-                (s
+                (streamSink
                  |> snapshotLatestAndTakeB (
-                     (b1, b2, b3, b4, b5, b6, b7)
+                     (firstBehavior,
+                      secondBehavior,
+                      thirdBehavior,
+                      fourthBehavior,
+                      fifthBehavior,
+                      sixthBehavior,
+                      seventhBehavior)
                      |> lift7B (fun v1 v2 v3 v4 v5 v6 v7 -> join [ v1; v2; v3; v4; v5; v6; v7 ])
                  ))
-                (s |> snapshotLatestAndTakeB (liftBehaviors 7))
+                (streamSink |> snapshotLatestAndTakeB (liftBehaviors 7))
 
             check
                 "lift8B"
-                (s
+                (streamSink
                  |> snapshotLatestAndTakeB (
-                     (b1, b2, b3, b4, b5, b6, b7, b8)
+                     (firstBehavior,
+                      secondBehavior,
+                      thirdBehavior,
+                      fourthBehavior,
+                      fifthBehavior,
+                      sixthBehavior,
+                      seventhBehavior,
+                      eighthBehavior)
                      |> lift8B (fun v1 v2 v3 v4 v5 v6 v7 v8 -> join [ v1; v2; v3; v4; v5; v6; v7; v8 ])
                  ))
-                (s |> snapshotLatestAndTakeB (liftBehaviors 8))
+                (streamSink |> snapshotLatestAndTakeB (liftBehaviors 8))
 
             let expectedSnapshot count =
-                s |> snapshotC (liftCells count) (fun a v -> $"{a}:{v}")
+                streamSink |> snapshotC (liftCells count) (fun a v -> $"{a}:{v}")
 
             check
                 "snapshot5C"
-                (s
-                 |> snapshot5C c1 c2 c3 c4 c5 (fun a v1 v2 v3 v4 v5 -> $"{a}:{join [ v1; v2; v3; v4; v5 ]}"))
+                (streamSink
+                 |> snapshot5C
+                     firstCellSink
+                     secondCellSink
+                     thirdCellSink
+                     fourthCellSink
+                     fifthCellSink
+                     (fun a v1 v2 v3 v4 v5 -> $"{a}:{join [ v1; v2; v3; v4; v5 ]}"))
                 (expectedSnapshot 5)
 
             check
                 "snapshot5B"
-                (s
-                 |> snapshot5B b1 b2 b3 b4 b5 (fun a v1 v2 v3 v4 v5 -> $"{a}:{join [ v1; v2; v3; v4; v5 ]}"))
+                (streamSink
+                 |> snapshot5B
+                     firstBehavior
+                     secondBehavior
+                     thirdBehavior
+                     fourthBehavior
+                     fifthBehavior
+                     (fun a v1 v2 v3 v4 v5 -> $"{a}:{join [ v1; v2; v3; v4; v5 ]}"))
                 (expectedSnapshot 5)
 
             check
                 "snapshot6C"
-                (s
-                 |> snapshot6C c1 c2 c3 c4 c5 c6 (fun a v1 v2 v3 v4 v5 v6 -> $"{a}:{join [ v1; v2; v3; v4; v5; v6 ]}"))
+                (streamSink
+                 |> snapshot6C
+                     firstCellSink
+                     secondCellSink
+                     thirdCellSink
+                     fourthCellSink
+                     fifthCellSink
+                     sixthCellSink
+                     (fun a v1 v2 v3 v4 v5 v6 -> $"{a}:{join [ v1; v2; v3; v4; v5; v6 ]}"))
                 (expectedSnapshot 6)
 
             check
                 "snapshot6B"
-                (s
-                 |> snapshot6B b1 b2 b3 b4 b5 b6 (fun a v1 v2 v3 v4 v5 v6 -> $"{a}:{join [ v1; v2; v3; v4; v5; v6 ]}"))
+                (streamSink
+                 |> snapshot6B
+                     firstBehavior
+                     secondBehavior
+                     thirdBehavior
+                     fourthBehavior
+                     fifthBehavior
+                     sixthBehavior
+                     (fun a v1 v2 v3 v4 v5 v6 -> $"{a}:{join [ v1; v2; v3; v4; v5; v6 ]}"))
                 (expectedSnapshot 6)
 
             check
                 "snapshot7C"
-                (s
-                 |> snapshot7C c1 c2 c3 c4 c5 c6 c7 (fun a v1 v2 v3 v4 v5 v6 v7 ->
-                     $"{a}:{join [ v1; v2; v3; v4; v5; v6; v7 ]}"))
+                (streamSink
+                 |> snapshot7C
+                     firstCellSink
+                     secondCellSink
+                     thirdCellSink
+                     fourthCellSink
+                     fifthCellSink
+                     sixthCellSink
+                     seventhCellSink
+                     (fun a v1 v2 v3 v4 v5 v6 v7 -> $"{a}:{join [ v1; v2; v3; v4; v5; v6; v7 ]}"))
                 (expectedSnapshot 7)
 
             check
                 "snapshot7B"
-                (s
-                 |> snapshot7B b1 b2 b3 b4 b5 b6 b7 (fun a v1 v2 v3 v4 v5 v6 v7 ->
-                     $"{a}:{join [ v1; v2; v3; v4; v5; v6; v7 ]}"))
+                (streamSink
+                 |> snapshot7B
+                     firstBehavior
+                     secondBehavior
+                     thirdBehavior
+                     fourthBehavior
+                     fifthBehavior
+                     sixthBehavior
+                     seventhBehavior
+                     (fun a v1 v2 v3 v4 v5 v6 v7 -> $"{a}:{join [ v1; v2; v3; v4; v5; v6; v7 ]}"))
                 (expectedSnapshot 7)
 
             check
                 "snapshot8C"
-                (s
-                 |> snapshot8C c1 c2 c3 c4 c5 c6 c7 c8 (fun a v1 v2 v3 v4 v5 v6 v7 v8 ->
-                     $"{a}:{join [ v1; v2; v3; v4; v5; v6; v7; v8 ]}"))
+                (streamSink
+                 |> snapshot8C
+                     firstCellSink
+                     secondCellSink
+                     thirdCellSink
+                     fourthCellSink
+                     fifthCellSink
+                     sixthCellSink
+                     seventhCellSink
+                     eighthCellSink
+                     (fun a v1 v2 v3 v4 v5 v6 v7 v8 -> $"{a}:{join [ v1; v2; v3; v4; v5; v6; v7; v8 ]}"))
                 (expectedSnapshot 8)
 
             check
                 "snapshot8B"
-                (s
-                 |> snapshot8B b1 b2 b3 b4 b5 b6 b7 b8 (fun a v1 v2 v3 v4 v5 v6 v7 v8 ->
-                     $"{a}:{join [ v1; v2; v3; v4; v5; v6; v7; v8 ]}"))
+                (streamSink
+                 |> snapshot8B
+                     firstBehavior
+                     secondBehavior
+                     thirdBehavior
+                     fourthBehavior
+                     fifthBehavior
+                     sixthBehavior
+                     seventhBehavior
+                     eighthBehavior
+                     (fun a v1 v2 v3 v4 v5 v6 v7 v8 -> $"{a}:{join [ v1; v2; v3; v4; v5; v6; v7; v8 ]}"))
                 (expectedSnapshot 8)
 
             let sends: (int -> unit) list =
-                (fun v -> s |> sendS v) :: [ for c in cells -> fun v -> c |> sendC v ]
+                (fun v -> streamSink |> sendS v) :: [ for cellSink in cells -> fun v -> cellSink |> sendC v ]
 
             let random = Random(8765)
 
@@ -1055,14 +1237,14 @@ type ``Stream Tests``() =
     [<Test>]
     member _.``Test MergeOptions``() =
         task {
-            let s1 = sinkS ()
-            let s2 = sinkS ()
-            let s3 = sinkS ()
-            let s4 = sinkS ()
-            let s5 = sinkS ()
-            let s6 = sinkS ()
-            let s7 = sinkS ()
-            let s8 = sinkS ()
+            let firstStreamSink = sinkS ()
+            let secondStreamSink = sinkS ()
+            let thirdStreamSink = sinkS ()
+            let fourthStreamSink = sinkS ()
+            let fifthStreamSink = sinkS ()
+            let sixthStreamSink = sinkS ()
+            let seventhStreamSink = sinkS ()
+            let eighthStreamSink = sinkS ()
             let out2 = List<_>()
             let out3 = List<_>()
             let out4 = List<_>()
@@ -1072,26 +1254,54 @@ type ``Stream Tests``() =
             let out8 = List<_>()
 
             let listeners =
-                [ (s1, s2) |> mergeOptions2S |> listenS out2.Add
-                  (s1, s2, s3) |> mergeOptions3S |> listenS out3.Add
-                  (s1, s2, s3, s4) |> mergeOptions4S |> listenS out4.Add
-                  (s1, s2, s3, s4, s5) |> mergeOptions5S |> listenS out5.Add
-                  (s1, s2, s3, s4, s5, s6) |> mergeOptions6S |> listenS out6.Add
-                  (s1, s2, s3, s4, s5, s6, s7) |> mergeOptions7S |> listenS out7.Add
-                  (s1, s2, s3, s4, s5, s6, s7, s8) |> mergeOptions8S |> listenS out8.Add ]
+                [ (firstStreamSink, secondStreamSink) |> mergeOptions2S |> listenS out2.Add
+                  (firstStreamSink, secondStreamSink, thirdStreamSink) |> mergeOptions3S |> listenS out3.Add
+                  (firstStreamSink, secondStreamSink, thirdStreamSink, fourthStreamSink)
+                  |> mergeOptions4S
+                  |> listenS out4.Add
+                  (firstStreamSink, secondStreamSink, thirdStreamSink, fourthStreamSink, fifthStreamSink)
+                  |> mergeOptions5S
+                  |> listenS out5.Add
+                  (firstStreamSink,
+                   secondStreamSink,
+                   thirdStreamSink,
+                   fourthStreamSink,
+                   fifthStreamSink,
+                   sixthStreamSink)
+                  |> mergeOptions6S
+                  |> listenS out6.Add
+                  (firstStreamSink,
+                   secondStreamSink,
+                   thirdStreamSink,
+                   fourthStreamSink,
+                   fifthStreamSink,
+                   sixthStreamSink,
+                   seventhStreamSink)
+                  |> mergeOptions7S
+                  |> listenS out7.Add
+                  (firstStreamSink,
+                   secondStreamSink,
+                   thirdStreamSink,
+                   fourthStreamSink,
+                   fifthStreamSink,
+                   sixthStreamSink,
+                   seventhStreamSink,
+                   eighthStreamSink)
+                  |> mergeOptions8S
+                  |> listenS out8.Add ]
 
-            s1 |> sendS 1
-            s3 |> sendS 'c'
-            s5 |> sendS true
+            firstStreamSink |> sendS 1
+            thirdStreamSink |> sendS 'c'
+            fifthStreamSink |> sendS true
 
             runT (fun () ->
-                s4 |> sendS 4L
-                s8 |> sendS 8u
-                s2 |> sendS "b"
-                s6 |> sendS 6s
-                s1 |> sendS 2)
+                fourthStreamSink |> sendS 4L
+                eighthStreamSink |> sendS 8u
+                secondStreamSink |> sendS "b"
+                sixthStreamSink |> sendS 6s
+                firstStreamSink |> sendS 2)
 
-            s7 |> sendS 7uy
+            seventhStreamSink |> sendS 7uy
 
             // A transaction in which no input fires gives no firing.
             runT ignore
@@ -1158,17 +1368,17 @@ type ``Stream Tests``() =
     [<Test>]
     member _.``Test SnapshotLatest Behavior``() =
         task {
-            let s = sinkS ()
-            let b = sinkB 0
+            let streamSink = sinkS ()
+            let behaviorSink = sinkB 0
             let out = List<_>()
-            let l = s |> snapshotLatestB b (+) |> listenS out.Add
+            let listener = streamSink |> snapshotLatestB behaviorSink (+) |> listenS out.Add
 
             runT (fun () ->
-                s |> sendS 1
-                b |> sendB 100)
+                streamSink |> sendS 1
+                behaviorSink |> sendB 100)
 
-            s |> sendS 2
-            l |> unlistenL
+            streamSink |> sendS 2
+            listener |> unlistenL
             do! Expect.Sequence([ 101; 102 ], out)
         }
 
@@ -1189,127 +1399,127 @@ type ``Stream Tests``() =
     [<Test>]
     member _.``Test Unlisten``() =
         task {
-            let s = sinkS ()
+            let streamSink = sinkS ()
             let out = List<_>()
 
             let a () =
-                let l = s |> listenS out.Add
-                s |> sendS 1
-                l |> unlistenL
-                s |> sendS 2
+                let listener = streamSink |> listenS out.Add
+                streamSink |> sendS 1
+                listener |> unlistenL
+                streamSink |> sendS 2
 
             a ()
-            s |> sendS 3
-            s |> sendS 4
+            streamSink |> sendS 3
+            streamSink |> sendS 4
             do! Expect.Equal(1, out.Count)
         }
 
     [<Test>]
     member _.``Test Unlisten Weak``() =
         task {
-            let s = sinkS ()
+            let streamSink = sinkS ()
             let out = List<_>()
 
             let a () =
-                let l = s |> listenS out.Add
-                s |> sendS 1
-                l |> unlistenL
-                s |> sendS 2
+                let listener = streamSink |> listenS out.Add
+                streamSink |> sendS 1
+                listener |> unlistenL
+                streamSink |> sendS 2
 
             a ()
-            s |> sendS 3
-            s |> sendS 4
+            streamSink |> sendS 3
+            streamSink |> sendS 4
             do! Expect.Equal(1, out.Count)
         }
 
     [<Test>]
     member _.``Test Multiple Unlisten``() =
         task {
-            let s = sinkS ()
+            let streamSink = sinkS ()
             let out = List<_>()
 
             let a () =
-                let l = s |> listenS out.Add
-                s |> sendS 1
-                l |> unlistenL
-                l |> unlistenL
-                s |> sendS 2
-                l |> unlistenL
+                let listener = streamSink |> listenS out.Add
+                streamSink |> sendS 1
+                listener |> unlistenL
+                listener |> unlistenL
+                streamSink |> sendS 2
+                listener |> unlistenL
 
             a ()
-            s |> sendS 3
-            s |> sendS 4
+            streamSink |> sendS 3
+            streamSink |> sendS 4
             do! Expect.Equal(1, out.Count)
         }
 
     [<Test>]
     member _.``Test Multiple Unlisten Weak``() =
         task {
-            let s = sinkS ()
+            let streamSink = sinkS ()
             let out = List<_>()
 
             let a () =
-                let l = s |> listenS out.Add
-                s |> sendS 1
-                l |> unlistenL
-                l |> unlistenL
-                s |> sendS 2
-                l |> unlistenL
+                let listener = streamSink |> listenS out.Add
+                streamSink |> sendS 1
+                listener |> unlistenL
+                listener |> unlistenL
+                streamSink |> sendS 2
+                listener |> unlistenL
 
             a ()
-            s |> sendS 3
-            s |> sendS 4
+            streamSink |> sendS 3
+            streamSink |> sendS 4
             do! Expect.Equal(1, out.Count)
         }
 
     [<Test>]
     member _.``Test ListenOnce``() =
         task {
-            let s = sinkS ()
+            let streamSink = sinkS ()
             let out = List<_>()
-            let l = s |> listenOnceS out.Add
-            s |> sendS 'A'
-            s |> sendS 'B'
-            s |> sendS 'C'
-            l |> unlistenL
+            let listener = streamSink |> listenOnceS out.Add
+            streamSink |> sendS 'A'
+            streamSink |> sendS 'B'
+            streamSink |> sendS 'C'
+            listener |> unlistenL
             do! Expect.Sequence([ 'A' ], out)
         }
 
     [<Test>]
     member _.``Test ListenOnce Unlisten Before The First Firing``() =
         task {
-            let s = sinkS ()
+            let streamSink = sinkS ()
             let out = List<_>()
-            let l = s |> listenOnceS out.Add
-            l |> unlistenL
-            s |> sendS 'A'
+            let listener = streamSink |> listenOnceS out.Add
+            listener |> unlistenL
+            streamSink |> sendS 'A'
             do! Expect.Sequence([], out)
         }
 
     [<Test>]
     member _.``Test ListenOnceAsync``() =
         task {
-            let s = sinkS ()
+            let streamSink = sinkS ()
 
             Thread(fun () ->
                 Thread.Sleep 250
-                s |> sendS 'A'
-                s |> sendS 'B'
-                s |> sendS 'C')
+                streamSink |> sendS 'A'
+                streamSink |> sendS 'B'
+                streamSink |> sendS 'C')
                 .Start()
 
-            let! r = s |> listenOnceAsyncS
+            let! r = streamSink |> listenOnceAsyncS
             do! Expect.Equal('A', r)
         }
 
     [<Test>]
     member _.``Test ListenOnceAsync Same Thread``() =
         task {
-            let s = sinkS ()
-            let r' = s |> listenOnceAsyncS
-            s |> sendS 'A'
-            s |> sendS 'B'
-            s |> sendS 'C'
+            let streamSink = sinkS ()
+            let r' = streamSink |> listenOnceAsyncS
+            streamSink |> sendS 'A'
+            streamSink |> sendS 'B'
+            streamSink |> sendS 'C'
             let! r = r'
             do! Expect.Equal('A', r)
         }
@@ -1321,14 +1531,14 @@ type ``Stream Tests``() =
     [<Test>]
     member _.``listenOnceAsync raises the exception of a transaction that fails after its listener ran``() =
         task {
-            let s = sinkS<int> ()
+            let streamSink = sinkS<int> ()
             let fromListener = InvalidOperationException "The test fails this transaction."
-            let t = Async.StartImmediateAsTask(s |> listenOnceAsyncS)
+            let t = Async.StartImmediateAsTask(streamSink |> listenOnceAsyncS)
 
             use _thrower =
-                s |> mapS id |> mapS id |> listenS (fun (_: int) -> raise fromListener)
+                streamSink |> mapS id |> mapS id |> listenS (fun (_: int) -> raise fromListener)
 
-            do! Expect.Throws<InvalidOperationException>(fun () -> s |> sendS 1)
+            do! Expect.Throws<InvalidOperationException>(fun () -> streamSink |> sendS 1)
 
             // The delay stops the wait where the task does not end, thus the test fails and does
             // not hang.
@@ -1342,14 +1552,14 @@ type ``Stream Tests``() =
     [<Test>]
     member _.``listenOnceAsync raises the exception of a transaction that fails after the stream fired``() =
         task {
-            let s = sinkS<int> ()
+            let streamSink = sinkS<int> ()
             let fromOperator = InvalidOperationException "An operator throws."
-            let t = Async.StartImmediateAsTask(s |> listenOnceAsyncS)
+            let t = Async.StartImmediateAsTask(streamSink |> listenOnceAsyncS)
 
             use _other =
-                s |> mapS (fun (_: int) -> raise fromOperator) |> listenS (fun (_: int) -> ())
+                streamSink |> mapS (fun (_: int) -> raise fromOperator) |> listenS (fun (_: int) -> ())
 
-            do! Expect.Throws<InvalidOperationException>(fun () -> s |> sendS 1)
+            do! Expect.Throws<InvalidOperationException>(fun () -> streamSink |> sendS 1)
 
             let! _ = Task.WhenAny [| t :> Task; Task.Delay 5000 |]
             do! Expect.Equal(TaskStatus.Faulted, t.Status)
@@ -1362,12 +1572,14 @@ type ``Stream Tests``() =
     [<Test>]
     member _.``listenOnceAsync that never runs leaves no unobserved exception after a transaction that fails``() =
         task {
-            let s = sinkS<int> ()
+            let streamSink = sinkS<int> ()
 
             use _thrower =
-                s |> mapS id |> listenS (fun (_: int) -> raise (InvalidOperationException "The listener throws."))
+                streamSink
+                |> mapS id
+                |> listenS (fun (_: int) -> raise (InvalidOperationException "The listener throws."))
 
-            do! Expect.True(failATransactionForAnAsyncThatNeverRuns s None)
+            do! Expect.True(failATransactionForAnAsyncThatNeverRuns streamSink None)
         }
 
     /// The same, with the async started with a canceled token. The async does not run. The
@@ -1375,14 +1587,16 @@ type ``Stream Tests``() =
     [<Test>]
     member _.``listenOnceAsync started with a canceled token leaves no unobserved exception after a transaction that fails``() =
         task {
-            let s = sinkS<int> ()
+            let streamSink = sinkS<int> ()
             use cts = new CancellationTokenSource()
             cts.Cancel()
 
             use _thrower =
-                s |> mapS id |> listenS (fun (_: int) -> raise (InvalidOperationException "The listener throws."))
+                streamSink
+                |> mapS id
+                |> listenS (fun (_: int) -> raise (InvalidOperationException "The listener throws."))
 
-            do! Expect.True(failATransactionForAnAsyncThatNeverRuns s (Some cts.Token))
+            do! Expect.True(failATransactionForAnAsyncThatNeverRuns streamSink (Some cts.Token))
         }
 
     /// A transaction that fails before the stream fires gives the stream no firing. The body of a
@@ -1391,18 +1605,18 @@ type ``Stream Tests``() =
     [<Test>]
     member _.``listenOnceAsync waits for the next firing after a transaction whose body throws``() =
         task {
-            let s = sinkS<int> ()
-            let t = Async.StartImmediateAsTask(s |> listenOnceAsyncS)
+            let streamSink = sinkS<int> ()
+            let t = Async.StartImmediateAsTask(streamSink |> listenOnceAsyncS)
 
             do!
                 Expect.Throws<InvalidOperationException>(fun () ->
                     runT (fun () ->
-                        s |> sendS 1
+                        streamSink |> sendS 1
                         raise (InvalidOperationException "The body of the transaction throws.")))
 
             do! Expect.False(t.IsCompleted)
 
-            s |> sendS 2
+            streamSink |> sendS 2
             let! r = t
             do! Expect.Equal(2, r)
         }
@@ -1410,14 +1624,14 @@ type ``Stream Tests``() =
     [<Test>]
     member _.``Test ListenOnceAsync Cancelled Before The First Firing``() =
         task {
-            let s = sinkS ()
+            let streamSink = sinkS ()
             use cts = new CancellationTokenSource()
 
             // The async runs on this thread until it waits, thus it registers for the cancellation
             // before Cancel.
-            let t = Async.StartImmediateAsTask(s |> listenOnceAsyncS, cts.Token)
+            let t = Async.StartImmediateAsTask(streamSink |> listenOnceAsyncS, cts.Token)
             cts.Cancel()
-            s |> sendS 'A'
+            streamSink |> sendS 'A'
             let! _ = Task.WhenAny [| t :> Task |]
             do! Expect.Equal(TaskStatus.Canceled, t.Status)
         }
@@ -1425,17 +1639,17 @@ type ``Stream Tests``() =
     [<Test>]
     member _.``Test ListenOnceAsync Started With A Canceled Token Leaves No Listener``() =
         task {
-            let s = sinkS ()
+            let streamSink = sinkS ()
             let count = ref 0
             use cts = new CancellationTokenSource()
             cts.Cancel()
 
             let t =
-                listenOnceAsyncOnACountedMap s count (fun mapped ->
-                    Async.StartImmediateAsTask(mapped |> listenOnceAsyncS, cts.Token))
+                listenOnceAsyncOnACountedMap streamSink count (fun mappedStream ->
+                    Async.StartImmediateAsTask(mappedStream |> listenOnceAsyncS, cts.Token))
 
             collect ()
-            s |> sendS 1
+            streamSink |> sendS 1
             do! Expect.Equal(TaskStatus.Canceled, t.Status)
             do! Expect.Equal(0, count.Value)
         }
@@ -1443,25 +1657,25 @@ type ``Stream Tests``() =
     [<Test>]
     member _.``Test ListenOnceAsync In An Async Canceled Before It Runs Leaves No Listener``() =
         task {
-            let s = sinkS ()
+            let streamSink = sinkS ()
             let count = ref 0
             use cts = new CancellationTokenSource()
 
             // The call attaches the listener. The let! then sees the cancellation and does not
             // run the async that the call gave.
             let t =
-                listenOnceAsyncOnACountedMap s count (fun mapped ->
+                listenOnceAsyncOnACountedMap streamSink count (fun mappedStream ->
                     Async.StartImmediateAsTask(
                         async {
                             cts.Cancel()
-                            let! x = mapped |> listenOnceAsyncS
+                            let! x = mappedStream |> listenOnceAsyncS
                             return x
                         },
                         cts.Token
                     ))
 
             collect ()
-            s |> sendS 1
+            streamSink |> sendS 1
             do! Expect.Equal(TaskStatus.Canceled, t.Status)
             do! Expect.Equal(0, count.Value)
         }
@@ -1469,17 +1683,17 @@ type ``Stream Tests``() =
     [<Test>]
     member _.``Test ListenOnceAsync That Waits Is Not Collected``() =
         task {
-            let s = sinkS ()
+            let streamSink = sinkS ()
             let count = ref 0
 
             // A token that a caller can cancel holds the listener through its registration. No
             // caller can cancel this token, thus only the root that the async makes holds the listener.
             let t =
-                listenOnceAsyncOnACountedMap s count (fun mapped ->
-                    Async.StartImmediateAsTask(mapped |> listenOnceAsyncS, CancellationToken.None))
+                listenOnceAsyncOnACountedMap streamSink count (fun mappedStream ->
+                    Async.StartImmediateAsTask(mappedStream |> listenOnceAsyncS, CancellationToken.None))
 
             collect ()
-            s |> sendS 5
+            streamSink |> sendS 5
             let! _ = Task.WhenAny [| t :> Task; Task.Delay(TimeSpan.FromSeconds 10.0) |]
             do! Expect.Equal(TaskStatus.RanToCompletion, t.Status)
             do! Expect.Equal(5, t.Result)
@@ -1491,42 +1705,42 @@ type ``Stream Tests``() =
     [<Test>]
     member _.``Test Listen Async``() =
         task {
-            let a = sinkC 1
-            let a1 = a |> mapC ((+) 1)
-            let a2 = a |> mapC ((*) 2)
+            let cellSink = sinkC 1
+            let firstCell = cellSink |> mapC ((+) 1)
+            let secondCell = cellSink |> mapC ((*) 2)
             let results = List<_>()
             let decrements = List<Task>()
 
-            let struct (called, l) =
+            let struct (calledCell, listener) =
                 loopC (fun calledLoop ->
-                    let result = (a1, a2) |> lift2C (+)
-                    let incrementStream = result |> valuesC |> mapToS ()
-                    let decrementStream = sinkS ()
+                    let resultCell = (firstCell, secondCell) |> lift2C (+)
+                    let incrementStream = resultCell |> valuesC |> mapToS ()
+                    let decrementStreamSink = sinkS ()
 
-                    let called =
-                        (incrementStream |> mapToS 1, decrementStream |> mapToS -1)
+                    let calledCell =
+                        (incrementStream |> mapToS 1, decrementStreamSink |> mapToS -1)
                         |> mergeS (+)
                         |> snapshotC calledLoop (+)
                         |> holdS 0
 
-                    let l =
-                        result
+                    let listener =
+                        resultCell
                         |> listenC (fun v ->
                             results.Add v
-                            decrements.Add(async { decrementStream |> sendS () } |> Async.StartAsVoidTask))
+                            decrements.Add(async { decrementStreamSink |> sendS () } |> Async.StartAsVoidTask))
 
-                    struct (called, l))
+                    struct (calledCell, listener))
 
             do! Task.WhenAll decrements
 
             let calledResults = List<_>()
-            let l2 = called |> listenC calledResults.Add
-            a |> sendC 2
+            let secondListener = calledCell |> listenC calledResults.Add
+            cellSink |> sendC 2
             do! Task.WhenAll decrements
-            a |> sendC 3
+            cellSink |> sendC 3
             do! Task.WhenAll decrements
-            l2 |> unlistenL
-            l |> unlistenL
+            secondListener |> unlistenL
+            listener |> unlistenL
             do! Expect.Sequence([ 4; 7; 10 ], results)
             do! Expect.Sequence([ 0; 1; 0; 1; 0 ], calledResults)
         }
@@ -1536,18 +1750,18 @@ type ``Stream Tests``() =
         task {
             let streamSink = sinkS ()
 
-            let s =
+            let stream =
                 loopWithNoCapturesS (fun sl ->
-                    let c = sl |> mapS ((+) 2) |> holdS 0
-                    streamSink |> snapshotC c (+))
+                    let cell = sl |> mapS ((+) 2) |> holdS 0
+                    streamSink |> snapshotC cell (+))
 
             let out = List<_>()
-            let l = s |> listenS out.Add
+            let listener = stream |> listenS out.Add
             streamSink |> sendS 3
             streamSink |> sendS 4
             streamSink |> sendS 7
             streamSink |> sendS 8
-            l |> unlistenL
+            listener |> unlistenL
             do! Expect.Sequence([ 3; 9; 18; 28 ], out)
         }
 
@@ -1565,9 +1779,9 @@ type ``Stream Tests``() =
                     |> Operational.defer)
 
             let out = List<_>()
-            let l = stream |> listenS out.Add
+            let listener = stream |> listenS out.Add
             streamSink |> sendS 2
-            l |> unlistenL
+            listener |> unlistenL
             do! Expect.Sequence([ 3; 4; 5 ], out)
         }
 
@@ -1577,26 +1791,26 @@ type ``Stream Tests``() =
     [<Test>]
     member _.``a listener that an earlier listener stops gets nothing``() =
         task {
-            let s = sinkS ()
+            let streamSink = sinkS ()
             let calls = List<string>()
             let mutable late = None
 
-            let early =
-                s
+            let earlyListener =
+                streamSink
                 |> listenS (fun v ->
                     calls.Add(sprintf "early%d" v)
 
                     match late with
-                    | Some l ->
-                        l |> unlistenL
+                    | Some listener ->
+                        listener |> unlistenL
                         late <- None
                     | None -> ())
 
-            late <- Some(s |> mapS ((*) 10) |> listenS (fun v -> calls.Add(sprintf "late%d" v)))
+            late <- Some(streamSink |> mapS ((*) 10) |> listenS (fun v -> calls.Add(sprintf "late%d" v)))
 
-            s |> sendS 1
-            s |> sendS 2
-            early |> unlistenL
+            streamSink |> sendS 1
+            streamSink |> sendS 2
+            earlyListener |> unlistenL
 
             do! Expect.Sequence([ "early1"; "early2" ], calls)
         }
