@@ -8,6 +8,7 @@ using System.Threading.Tasks;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
+using SodaFlow.Functional;
 using TUnit.Assertions;
 using TUnit.Assertions.Extensions;
 using TUnit.Core;
@@ -80,6 +81,106 @@ internal sealed class LoopConvergenceTests
         }
         """;
 
+    // The types that the blocks of ALoopWhoseStatesGrowAtEachReadStopsAfterFewReads build.
+    private const string GrowingSource =
+        """
+        using System.Collections.Generic;
+        using System.Linq;
+        using SodaFlow;
+        using SodaFlow.Functional;
+
+        public sealed class Row(Cell<Row?> previous, Cell<int> total)
+        {
+            public Cell<Row?> Previous { get; } = previous;
+
+            public Cell<int> Total { get; } = total;
+        }
+
+        public sealed class MRow(Cell<Maybe<MRow>> previous, Cell<int> total)
+        {
+            public Cell<Maybe<MRow>> Previous { get; } = previous;
+
+            public Cell<int> Total { get; } = total;
+        }
+
+        public sealed class LRow(Cell<IReadOnlyList<LRow>> earlier, Cell<int> total)
+        {
+            public Cell<IReadOnlyList<LRow>> Earlier { get; } = earlier;
+
+            public Cell<int> Total { get; } = total;
+        }
+
+        public sealed class SRow(Stream<SRow?> previous, Cell<int> total)
+        {
+            public Stream<SRow?> Previous { get; } = previous;
+
+            public Cell<int> Total { get; } = total;
+        }
+
+        public sealed class Holder
+        {
+            public Cell<Holder?>? Inner;
+
+            public Cell<int>? C;
+        }
+
+        public sealed class ONode
+        {
+            public object? C;
+
+            public object? Next;
+        }
+
+        public sealed class Tree2
+        {
+            public Tree2? A, B;
+
+            public Cell<int>? C;
+        }
+
+        public sealed class Tree3
+        {
+            public Tree3? A, B, D;
+
+            public Cell<int>? C;
+        }
+
+        public sealed class Tree4
+        {
+            public Tree4? A, B, D, E;
+
+            public Cell<int>? C;
+        }
+
+        public sealed class Tree6
+        {
+            public Tree6? A, B, D, E, F, G;
+
+            public Cell<int>? C;
+        }
+
+        public sealed class Tree8
+        {
+            public Tree8? A, B, D, E, F, G, H, I;
+
+            public Cell<int>? C;
+        }
+
+        public static class Rows
+        {
+            private static readonly StreamSink<int> S = Stream.CreateSink<int>();
+
+            private static readonly int[] Keys = [1, 2, 3];
+
+            public static Cell<int> Build() => Cell.Loop<int>().WithoutCaptures(l => { BODY });
+        }
+        """;
+
+    // The most reads again of a loop, for all the loops of one block. The walk reads each block up
+    // to three times. Each of those reads stops each loop at the limit of LoopRegion, after a
+    // number of reads that is the logarithm of that limit.
+    private const int MostReads = 100;
+
     /// <summary>
     ///     A block whose loop builds a chain of objects gets its rules in a
     ///     short time.
@@ -120,7 +221,8 @@ internal sealed class LoopConvergenceTests
 
         Stopwatch watch = Stopwatch.StartNew();
 
-        IReadOnlyList<Diagnostic> diagnostics = AnalyzeOnASmallStack(compilation);
+        IReadOnlyList<Diagnostic> diagnostics =
+            AnalyzeOnASmallStack(compilation: compilation, readsALoopAgain: null, cancellation: CancellationToken.None);
 
         watch.Stop();
 
@@ -130,9 +232,96 @@ internal sealed class LoopConvergenceTests
             .IsEquivalentTo(rules.Split(separator: ',', options: StringSplitOptions.RemoveEmptyEntries));
     }
 
+    /// <summary>
+    ///     A block whose loop makes the states larger at each read gets its
+    ///     rules after few reads. The loop puts the object of a turn in a cell or
+    ///     a stream that the object of the next turn holds. Or it puts the object
+    ///     in each of several members of the next object.
+    /// </summary>
+    /// <remarks>
+    ///     The test counts the reads and does not measure the time. The action
+    ///     that gets each read again cancels the analysis after too many reads.
+    ///     It also cancels the analysis when the states go over a limit of
+    ///     LoopRegion. Thus, a walk with no limit fails soon, and does not run
+    ///     for minutes.
+    /// </remarks>
+    /// <param name="body">The code of the block.</param>
+    /// <param name="rules">The rules that the analyzer must report, with a comma between two.</param>
+    [Test]
+    // The cell of the next row holds the row of the turn.
+    [Arguments("Cell<Row?> previous = Cell.Constant<Row?>(null); foreach (int key in Keys) { Row row = new(previous, l.Map(t => t + key)); previous = Cell.Constant<Row?>(row); } return S.Hold(0);", "")]
+    [Arguments("Cell<Maybe<MRow>> previous = Cell.Constant<Maybe<MRow>>(Maybe.None); foreach (int key in Keys) { MRow row = new(previous, l.Map(t => t + key)); previous = Cell.Constant(Maybe.Some(row)); } return S.Hold(0);", "")]
+    [Arguments("Cell<Row?> previous = Cell.Constant<Row?>(null); foreach (int key in Keys) { Row row = new(previous, Cell.Constant(key)); previous = Cell.Constant<Row?>(row); } return S.Hold(0);", "")]
+    [Arguments("List<LRow> rows = []; foreach (int key in Keys) { rows.Add(new LRow(Cell.Constant<IReadOnlyList<LRow>>(rows.ToList()), l.Map(t => t + key))); } return S.Hold(0);", "")]
+    [Arguments("Stream<SRow?> previous = Stream.Never<SRow?>(); foreach (int key in Keys) { SRow row = new(previous, l.Map(t => t + key)); previous = S.Map(_ => (SRow?)row); } return S.Hold(0);", "")]
+    [Arguments("Cell<Row?> previous = Cell.Constant<Row?>(null); foreach (int key in Keys) { Row row = new(previous, l.Map(t => t + key)); previous = S.Map(_ => (Row?)row).Hold(row); } return S.Hold(0);", "")]
+    [Arguments("Cell<Row?> previous = Cell.Constant<Row?>(null); for (int i = 0; i < 3; i++) { previous = Cell.Constant<Row?>(new Row(previous, l)); } return S.Hold(0);", "")]
+    [Arguments("Cell<Row?> previous = Cell.Constant<Row?>(null); int i = 0; while (i++ < 3) { previous = Cell.Constant<Row?>(new Row(previous, l)); } return S.Hold(0);", "")]
+    // The read after the loop gets the placeholder, from the states of the reads before the limit.
+    [Arguments("Cell<Row?> previous = Cell.Constant<Row?>(null); foreach (int key in Keys) { Row row = new(previous, l.Map(t => t + key)); previous = Cell.Constant<Row?>(row); } return S.Hold(previous.Sample()!.Total.Sample());", "SF1001")]
+    // The member of an object holds a cell of the object before. This shape overflowed the stack.
+    [Arguments("Holder? h = null; for (int i = 0; i < 3; i++) { h = new Holder { C = l, Inner = Cell.Constant<Holder?>(h) }; } return S.Hold(0);", "")]
+    [Arguments("object? h = l; for (int i = 0; i < 3; i++) { h = new ONode { C = Cell.Constant<object?>(h), Next = h }; } return S.Hold(0);", "")]
+    // Each member of the object holds the object before.
+    [Arguments("Tree2? t = null; for (int i = 0; i < 3; i++) { t = new Tree2 { A = t, B = t, C = l }; } return S.Hold(0);", "")]
+    [Arguments("Tree3? t = null; for (int i = 0; i < 3; i++) { t = new Tree3 { A = t, B = t, D = t, C = l }; } return S.Hold(0);", "")]
+    [Arguments("Tree4? t = null; for (int i = 0; i < 3; i++) { t = new Tree4 { A = t, B = t, D = t, E = t, C = l }; } return S.Hold(0);", "")]
+    [Arguments("Tree6? t = null; for (int i = 0; i < 3; i++) { t = new Tree6 { A = t, B = t, D = t, E = t, F = t, G = t, C = l }; } return S.Hold(0);", "")]
+    [Arguments("Tree8? t = null; for (int i = 0; i < 3; i++) { t = new Tree8 { A = t, B = t, D = t, E = t, F = t, G = t, H = t, I = t, C = l }; } return S.Hold(0);", "")]
+    public async Task ALoopWhoseStatesGrowAtEachReadStopsAfterFewReads(string body, string rules)
+    {
+        CSharpCompilation compilation =
+            AnalyzerHarness.Compile(
+                source: GrowingSource.Replace(
+                    oldValue: "BODY",
+                    newValue: body,
+                    comparisonType: StringComparison.Ordinal),
+                libraries: [typeof(Cell<>).Assembly, typeof(CellExtensionMethods).Assembly, typeof(Maybe).Assembly],
+                assemblyName: "Growing");
+
+        using CancellationTokenSource stop = new();
+        List<(int Size, int Height)> reads = [];
+
+        IReadOnlyList<Diagnostic> diagnostics =
+            AnalyzeOnASmallStack(
+                compilation: compilation,
+                readsALoopAgain: KeepsAndCancelsOverTheLimits(keep: reads.Add, stop: stop),
+                cancellation: stop.Token);
+
+        await Assert.That(reads.Count).IsLessThanOrEqualTo(MostReads);
+
+        await Assert.That(diagnostics.Select(static diagnostic => diagnostic.Id))
+            .IsEquivalentTo(rules.Split(separator: ',', options: StringSplitOptions.RemoveEmptyEntries));
+    }
+
+    // An action for the walk that keeps the measure of each read again of a loop. It cancels the
+    // token when a measure goes over a limit of LoopRegion, or after MostReads reads.
+    private static Action<(int Size, int Height)> KeepsAndCancelsOverTheLimits(
+        Action<(int Size, int Height)> keep,
+        CancellationTokenSource stop)
+    {
+        int reads = 0;
+
+        return left =>
+        {
+            keep(left);
+            reads++;
+
+            if (left.Size > LoopRegion.MaxSizeOfWhatALoopLeaves
+                || left.Height > LoopRegion.MaxHeightOfWhatALoopLeaves
+                || reads > MostReads)
+            {
+                stop.Cancel();
+            }
+        };
+    }
+
     // Runs the analysis of each loop block on a thread with a small stack. A walk that goes too
     // deep thus stops the test process, also on a computer whose threads have large stacks.
-    private static List<Diagnostic> AnalyzeOnASmallStack(CSharpCompilation compilation)
+    private static List<Diagnostic> AnalyzeOnASmallStack(
+        CSharpCompilation compilation,
+        Action<(int Size, int Height)>? readsALoopAgain,
+        CancellationToken cancellation)
     {
         SodaFlowSymbols symbols = new(compilation);
         List<Diagnostic> found = [];
@@ -156,7 +345,8 @@ internal sealed class LoopConvergenceTests
                                     model: model,
                                     symbols: symbols,
                                     report: found.Add,
-                                    cancellation: CancellationToken.None);
+                                    cancellation: cancellation,
+                                    readsALoopAgain: readsALoopAgain);
                             }
                         }
                     }

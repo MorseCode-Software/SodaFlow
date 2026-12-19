@@ -142,6 +142,20 @@ internal sealed class LoopState
     /// </summary>
     public int Depth => this.Members?.Depth ?? 0;
 
+    /// <summary>Counts this state and the states of its members and of its content.</summary>
+    /// <param name="measure">The count.</param>
+    /// <param name="level">The level of this state: 1 for the state of a location.</param>
+    public void CountIn(ref StateMeasure measure, int level)
+    {
+        if (!measure.Count(level: level))
+        {
+            return;
+        }
+
+        this.Members?.CountIn(measure: ref measure, level: level + 1);
+        this.content?.CountIn(measure: ref measure, level: level + 1);
+    }
+
     /// <summary>
     ///     The graph node of the expression is reachable from the placeholder
     ///     through links. A close with such a value is a dependency cycle.

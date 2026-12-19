@@ -1083,7 +1083,8 @@ internal sealed partial class LoopReadAnalyzerTests
             model: compilation.GetSemanticModel(tree),
             symbols: new SodaFlowSymbols(compilation),
             report: all.Add,
-            cancellation: CancellationToken.None);
+            cancellation: CancellationToken.None,
+            readsALoopAgain: null);
 
         await Assert.That(all.Select(static diagnostic => diagnostic.Id)).IsEquivalentTo(["SF1001", "SF1001"]);
 
@@ -1098,7 +1099,8 @@ internal sealed partial class LoopReadAnalyzerTests
                 model: compilation.GetSemanticModel(tree),
                 symbols: new SodaFlowSymbols(compilation),
                 report: KeepsAndCancels(keep: beforeTheStop.Add, stop: stop),
-                cancellation: stop.Token);
+                cancellation: stop.Token,
+                readsALoopAgain: null);
         }
         catch (OperationCanceledException)
         {

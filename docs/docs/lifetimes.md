@@ -114,7 +114,9 @@ a status, the fixes say "status" where they say "listener" here:
 - **Keep the listener in a field.** The fix adds a private field and puts the listener in it, so
   the handler runs as long as the object lives. The IDE offers it in an instance member of a class
   or a record class. A static field holds the listener for the life of the process, thus the IDE
-  does not offer the fix in a static member.
+  does not offer the fix in a static member. A field cannot name a type parameter of a method, thus
+  the IDE does not offer the fix for a status whose type does, such as `AsyncListenStatus<T>` in a
+  generic method.
 - **Hold the listener to the end of the block with `using`.** The fix makes a `using` declaration,
   so the handler runs to the end of the block and then stops. The IDE offers it for a statement in
   a block, in C# 8 or later.

@@ -88,6 +88,17 @@ internal sealed class Construction(
     /// <summary>True when the evaluator knows a state for one member or more.</summary>
     public bool HasState => this.members.Values.Any(static state => !state.IsNone);
 
+    /// <summary>Counts the state of each member. See <see cref="LoopState.CountIn" />.</summary>
+    /// <param name="measure">The count.</param>
+    /// <param name="level">The level of the states of the members.</param>
+    public void CountIn(ref StateMeasure measure, int level)
+    {
+        foreach (KeyValuePair<ISymbol, LoopState> member in this.members)
+        {
+            member.Value.CountIn(measure: ref measure, level: level);
+        }
+    }
+
     /// <summary>
     ///     The number of levels of objects. An object whose members have no
     ///     members has 1 level. Each level of objects in a member adds 1.

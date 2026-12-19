@@ -22,13 +22,34 @@ internal sealed class LoopRegion(
     in SyntaxNode root,
     in Action<Diagnostic> report,
     in CancellationToken cancellation,
+    in Action<(int Size, int Height)>? readsALoopAgain,
     in LoopRegion? readBefore)
 {
     // The walk reads at most this many callee bodies for one block. A block that needs more is
     // code that calls itself through many paths, and the limit is what ends the work.
     private const int MaxFrames = 512;
 
+    // The largest states that a read of a loop can leave for one more read. SinkWalker reads a loop
+    // again while a read gives a location a new state. A loop can put the object of a turn in a
+    // cell or in a stream that the object of the next turn holds. The limit of levels in LoopState
+    // does not count that level. Thus, each read adds a level, and the reads do not stop. Each read
+    // also takes longer than the read before, thus MaxReadsOfALoop does not stop them soon. A loop
+    // that puts the object of a turn in many members of the next object has the same cost.
+    //
+    // Thus, the walk does not read a loop again after a read that left more states or more levels
+    // than these numbers. StateMeasure counts them. The walk keeps the states of the reads before.
+    // They are states that the turns of the loop can give, thus a report from them is correct. A
+    // later read can find a report that the walk then misses.
+    //
+    // No other loop of SodaFlow.Analyzers.Tests gets to either number. The largest that they leave
+    // is 3,999 states, from a loop that MaxReadsOfALoop stops, and 9 levels. LoopConvergenceTests
+    // reads a loop up to the height on a stack of 256 KB.
+    internal const int MaxSizeOfWhatALoopLeaves = 4096;
+
+    internal const int MaxHeightOfWhatALoopLeaves = 64;
+
     private readonly CancellationToken cancellation = cancellation;
+    private readonly Action<(int Size, int Height)>? readsALoopAgain = readsALoopAgain;
     private readonly Compilation compilation = compilation;
 
     // The fields that the code sets while the loop is open, where the walk does not know the
@@ -376,6 +397,40 @@ internal sealed class LoopRegion(
                     + one.Value.Aggregate(
                         seed: ShapeNumber.Of(one.Key.Name) * 7,
                         func: static (all, write) => unchecked(all + write.State.Shape)))));
+
+    /// <summary>
+    ///     Counts each state that <see cref="ShapeOfFields" /> reads. See
+    ///     <see cref="LoopState.CountIn" />.
+    /// </summary>
+    /// <param name="measure">The count.</param>
+    public void CountFieldsIn(ref StateMeasure measure)
+    {
+        foreach (KeyValuePair<ISymbol, LoopState> field in this.fields)
+        {
+            field.Value.CountIn(measure: ref measure, level: 1);
+        }
+
+        foreach (KeyValuePair<ISymbol, List<(int Index, LoopState Held)>> puts in this.putsAtIndexes)
+        {
+            foreach ((int _, LoopState held) in puts.Value)
+            {
+                held.CountIn(measure: ref measure, level: 1);
+            }
+        }
+
+        foreach (KeyValuePair<ISymbol, LoopState> field in this.closedFields)
+        {
+            field.Value.CountIn(measure: ref measure, level: 1);
+        }
+
+        foreach (KeyValuePair<ISymbol, List<(object Owner, LoopState State)>> writes in this.ownedFields)
+        {
+            foreach ((object _, LoopState state) in writes.Value)
+            {
+                state.CountIn(measure: ref measure, level: 1);
+            }
+        }
+    }
 
     /// <summary>
     ///     The state of a field that the code set while the loop is open. The
@@ -935,6 +990,26 @@ internal sealed class LoopRegion(
     ///     read.
     /// </summary>
     public bool TryEnter() => ++this.frames <= MaxFrames;
+
+    /// <summary>
+    ///     True when the walk can read a loop again, after a read that left
+    ///     the given states. See <see cref="MaxSizeOfWhatALoopLeaves" />.
+    /// </summary>
+    /// <param name="left">
+    ///     The result of <see cref="LoopStateEvaluator.MeasureOfWhatALoopLeaves" />
+    ///     after the read.
+    /// </param>
+    public bool CanReadALoopAgain(StateMeasure left)
+    {
+        if (left.IsOver)
+        {
+            return false;
+        }
+
+        this.readsALoopAgain?.Invoke((left.Size, left.Height));
+
+        return true;
+    }
 
     /// <summary>
     ///     Ends the analysis of the block when the compiler canceled it. An editor

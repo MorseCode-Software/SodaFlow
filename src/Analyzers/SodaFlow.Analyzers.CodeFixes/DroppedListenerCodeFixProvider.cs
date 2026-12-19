@@ -36,6 +36,11 @@ namespace SodaFlow.Analyzers.CodeFixes;
 ///         the others.
 ///     </para>
 ///     <para>
+///         The provider does not offer the field fix when the type of the result
+///         names a type parameter of a method. Only the method can use that type
+///         parameter, thus a field of that type does not compile.
+///     </para>
+///     <para>
 ///         The <c>using</c> fix makes a <c>using</c> declaration of the result,
 ///         so that it lives to the end of its block and then stops. The provider
 ///         offers it for a statement in a block, where C# allows that declaration.
@@ -96,7 +101,10 @@ public sealed class DroppedListenerCodeFixProvider : CodeFixProvider
                 continue;
             }
 
-            if (FieldOwner(dropped) is { } owner && CanWriteAField(dropped) && RunsOnce(dropped))
+            if (FieldOwner(dropped) is { } owner
+                && CanWriteAField(dropped)
+                && RunsOnce(dropped)
+                && !NamesATypeParameterOfAMethod(FieldType(dropped)))
             {
                 context.RegisterCodeFix(
                     action: CodeAction.Create(
@@ -242,11 +250,7 @@ public sealed class DroppedListenerCodeFixProvider : CodeFixProvider
         }
 
         string name = dropped.NameFor(taken);
-
-        ITypeSymbol fieldType =
-            dropped is { Form: DroppedForm.Declaration, Statement: LocalDeclarationStatementSyntax { Declaration.Type.IsVar: false }, Local: { } local }
-                ? local.Type
-                : dropped.ListenerType;
+        ITypeSymbol fieldType = FieldType(dropped);
 
         TypeSyntax typeSyntax = SyntaxFactory.ParseTypeName(fieldType.ToMinimalDisplayString(semanticModel: model, position: owner.SpanStart));
 
@@ -311,6 +315,27 @@ public sealed class DroppedListenerCodeFixProvider : CodeFixProvider
 
         return editor.GetChangedDocument();
     }
+
+    // The type of the field: the type of a local that the code declares with a type, or else the
+    // type of the result.
+    private static ITypeSymbol FieldType(DroppedListener dropped) =>
+        dropped is { Form: DroppedForm.Declaration, Statement: LocalDeclarationStatementSyntax { Declaration.Type.IsVar: false }, Local: { } local }
+            ? local.Type
+            : dropped.ListenerType;
+
+    // True when the type names a type parameter of a method, at any depth. Only the method can use
+    // that type parameter, thus a field of that type does not compile.
+    private static bool NamesATypeParameterOfAMethod(ITypeSymbol type) =>
+        type switch
+        {
+            ITypeParameterSymbol parameter => parameter.TypeParameterKind == TypeParameterKind.Method,
+            IArrayTypeSymbol array => NamesATypeParameterOfAMethod(array.ElementType),
+            IPointerTypeSymbol pointer => NamesATypeParameterOfAMethod(pointer.PointedAtType),
+            INamedTypeSymbol named =>
+                named.TypeArguments.Any(NamesATypeParameterOfAMethod)
+                || (named.ContainingType is { } containing && NamesATypeParameterOfAMethod(containing)),
+            _ => false
+        };
 
     // An assignment to a local leaves the declaration of the local with no use, which is a warning.
     // The fix removes the declarator of that local when it has no value and nothing else uses the

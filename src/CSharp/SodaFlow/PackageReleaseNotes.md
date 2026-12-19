@@ -75,8 +75,10 @@ Changed: rule SF2001 also reports a call to MapAsync or ListenAsync of SodaFlow.
 the forms that it reports for Listen: a statement of the call alone, a discard, or a local that no later code reads.
 The status holds the pipeline, and when nothing holds the status, a garbage collection stops the pipeline with no
 message. A status of which the code keeps only IsRunning or Items is held, because each of those holds the pipeline.
-The two code fixes keep the status in a field or hold it with a using declaration. The rule finds a pipeline by the
-type of the result, so it also reports a call from C# to a function of SodaFlow.FSharp.Async.
+The two code fixes keep the status in a field or hold it with a using declaration. The field fix is not offered in a
+generic method when the type of the status names a type parameter of the method, such as AsyncListenStatus<T>, because
+a field cannot name that type parameter. The rule finds a pipeline by the type of the result, so it also reports a call
+from C# to a function of SodaFlow.FSharp.Async.
 
 Changed: the loop analyzer knows ListenAsync, new in SodaFlow.Async 6.1.0, as it knows MapAsync. Its handler runs after
 the call, so a read in the handler is not a read in the loop block, and its status and its cancelMatchingComparer are
@@ -115,6 +117,14 @@ one method, on a loop in a loop block that builds a chain of objects. In such a 
 before it, as in head = new Node { C = l, Next = head }. Each read of the loop made the chain one level deeper, so the
 analyzer did not find an end. The analyzer now keeps eight levels of objects in objects, and one summary of the levels
 below them. A read of a looped cell in a deeper level still gets its report.
+
+Fixed: the loop analyzer no longer runs without end, or stops the build with "Stack overflow", on a loop in a loop
+block that puts the object of each turn into a cell or a stream that the object of the next turn holds, as in
+previous = Cell.Constant<Row?>(new Row(previous, total)). It also no longer takes seconds or minutes on a loop that
+puts the object of each turn into several members of the next object, as in t = new Tree { A = t, B = t, C = l }.
+What the analyzer knows about such a loop grew at each turn that it read, and it read the loop again until that
+stopped growing. It now stops reading such a loop at a limit, and keeps what it found in the turns that it read. A read
+of a looped cell that those turns make still gets its report. A read that only a later turn makes can get no report.
 
 6.0.0
 

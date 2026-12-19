@@ -946,6 +946,11 @@ Some reads that throw it does not see:
 - A chain of your own calls more than six calls deep. There, the analyzer reports `SF1003` at the
   call where it stops. The same happens past a budget of 512 bodies of methods, constructors,
   getters, and lambdas that it reads for one block, at the call that would go over it.
+- A read that only a late turn of a loop makes, where the loop puts the object of a turn into a
+  cell or a stream that the object of the next turn holds, or into several members of that object.
+  What the analyzer knows about such a loop grows at each turn that it reads. It stops reading the
+  loop when that passes 4,096 states or 64 levels (`LoopRegion.MaxSizeOfWhatALoopLeaves`), and
+  keeps what the turns before found, so a read that those turns make still gets its report.
 - A method that calls itself, directly or through other methods. The analyzer reads such a call,
   and stops at a later one that gives the method the same kind of values in its arguments and in
   the members of its object as a call that it is still reading. There, it reports `SF1003` for a
