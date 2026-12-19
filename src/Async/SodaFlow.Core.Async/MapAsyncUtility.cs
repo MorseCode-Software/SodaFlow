@@ -594,9 +594,7 @@ internal abstract class ExecuteCompletion<TResult> : ILastAction
 {
     // True after the commit of the transaction that put the value in the queue. Only the thread of
     // that transaction writes it, and FailAdmission reads it on the same thread.
-    private bool admitted;
-
-    public bool IsAdmitted => this.admitted;
+    public bool IsAdmitted { get; private set; }
 
     // Makes the output now, and gives the action that answers the Task with it. Flush calls this in
     // the transaction that publishes, and runs the action only when that transaction commits.
@@ -606,7 +604,7 @@ internal abstract class ExecuteCompletion<TResult> : ILastAction
 
     public abstract void TrySetCanceled();
 
-    void ILastAction.Commit(TransactionInternal transaction) => this.admitted = true;
+    void ILastAction.Commit(TransactionInternal transaction) => this.IsAdmitted = true;
 
     void ILastAction.Discard(TransactionInternal transaction)
     {

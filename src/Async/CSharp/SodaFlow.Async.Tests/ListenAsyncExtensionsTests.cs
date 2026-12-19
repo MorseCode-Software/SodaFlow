@@ -265,8 +265,7 @@ public sealed class ListenAsyncExtensionsTests
 
         MapAsyncDeliveryException report = reported.OfType<MapAsyncDeliveryException>().Single();
 
-        await Assert.That(report.UndeliveredError.Match(onSome: static e => (Exception?)e, onNone: static () => null))
-            .IsSameReferenceAs(fault);
+        await Assert.That(report.UndeliveredError).IsEqualTo(Maybe.Some<Exception>(fault));
 
         await Assert.That(report.InnerException?.Message).IsEqualTo("items listener");
         await Assert.That(status.Items.Sample().Count).IsEqualTo(0);
