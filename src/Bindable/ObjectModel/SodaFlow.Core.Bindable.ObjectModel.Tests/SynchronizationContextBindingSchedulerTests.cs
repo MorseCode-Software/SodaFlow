@@ -166,26 +166,27 @@ public sealed class SynchronizationContextBindingSchedulerTests
     {
         QueueingContext context = new();
         SynchronizationContextBindingScheduler scheduler = new(context);
-        CellSink<int> source = Cell.CreateSink(1);
-        IOneWayBindableValue<int> oneWay = source.ToOneWayImpl(scheduler);
+        CellSink<int> sourceCellSink = Cell.CreateSink(1);
+        IOneWayBindableValue<int> oneWay = sourceCellSink.ToOneWayImpl(scheduler);
         int initial = oneWay.Value;
         int notifications = 0;
         oneWay.PropertyChanged += (_, _) => notifications++;
 
         // A listener added after the listener of the value, thus it runs after that listener and
         // after the post.
-        IListener throws = source.Updates().Listen(static _ => throw new InvalidOperationException("from the graph"));
+        IListener throwsListener =
+            sourceCellSink.Updates().Listen(static _ => throw new InvalidOperationException("from the graph"));
 
         try
         {
-            source.Send(5);
+            sourceCellSink.Send(5);
         }
         catch (InvalidOperationException)
         {
         }
         finally
         {
-            throws.Dispose();
+            throwsListener.Dispose();
         }
 
         int items = context.Count;
@@ -196,7 +197,7 @@ public sealed class SynchronizationContextBindingSchedulerTests
         await Assert.That(oneWay.Value).IsEqualTo(1);
         await Assert.That(notifications).IsEqualTo(0);
 
-        source.Send(7);
+        sourceCellSink.Send(7);
         context.RunAll();
 
         await Assert.That(oneWay.Value).IsEqualTo(7);
@@ -210,26 +211,29 @@ public sealed class SynchronizationContextBindingSchedulerTests
     {
         QueueingContext context = new();
         SynchronizationContextBindingScheduler scheduler = new(context);
-        CellSink<bool> enabled = Cell.CreateSink(false);
-        StreamSink<int> firings = Stream.CreateSink<int>();
-        IBindableAction<int> action = firings.ToBindableActionImpl(scheduler: scheduler, isEnabledCell: enabled);
+        CellSink<bool> enabledCellSink = Cell.CreateSink(false);
+        StreamSink<int> firingsStreamSink = Stream.CreateSink<int>();
+
+        IBindableAction<int> action =
+            firingsStreamSink.ToBindableActionImpl(scheduler: scheduler, isEnabledCell: enabledCellSink);
+
         bool initial = action.CanExecute(null);
         int notifications = 0;
         action.CanExecuteChanged += (_, _) => notifications++;
 
-        IListener throws =
-            enabled.Updates().Listen(static _ => throw new InvalidOperationException("from the graph"));
+        IListener throwsListener =
+            enabledCellSink.Updates().Listen(static _ => throw new InvalidOperationException("from the graph"));
 
         try
         {
-            enabled.Send(true);
+            enabledCellSink.Send(true);
         }
         catch (InvalidOperationException)
         {
         }
         finally
         {
-            throws.Dispose();
+            throwsListener.Dispose();
         }
 
         context.RunAll();
@@ -238,7 +242,7 @@ public sealed class SynchronizationContextBindingSchedulerTests
         await Assert.That(action.CanExecute(null)).IsFalse();
         await Assert.That(notifications).IsEqualTo(0);
 
-        enabled.Send(true);
+        enabledCellSink.Send(true);
         context.RunAll();
 
         await Assert.That(action.CanExecute(null)).IsTrue();
@@ -251,15 +255,15 @@ public sealed class SynchronizationContextBindingSchedulerTests
     {
         QueueingContext context = new();
         SynchronizationContextBindingScheduler scheduler = new(context);
-        CellSink<int> source = Cell.CreateSink(0);
+        CellSink<int> sourceCellSink = Cell.CreateSink(0);
         bool ran = false;
 
-        IListener posts = source.Updates().Listen(_ => scheduler.Post(() => ran = true));
+        IListener postsListener = sourceCellSink.Updates().Listen(_ => scheduler.Post(() => ran = true));
 
         // Each map ranks the node one step lower. Thus, the post above runs first, and then this
         // listener stops the transaction.
-        IListener throws =
-            source.Updates()
+        IListener throwsListener =
+            sourceCellSink.Updates()
                 .Map(static value => value)
                 .Map(static value => value)
                 .Listen(static _ => throw new InvalidOperationException("from the graph"));
@@ -268,7 +272,7 @@ public sealed class SynchronizationContextBindingSchedulerTests
 
         try
         {
-            source.Send(1);
+            sourceCellSink.Send(1);
         }
         catch (Exception e)
         {
@@ -276,14 +280,67 @@ public sealed class SynchronizationContextBindingSchedulerTests
         }
         finally
         {
-            posts.Dispose();
-            throws.Dispose();
+            postsListener.Dispose();
+            throwsListener.Dispose();
         }
 
         context.RunAll();
 
         await Assert.That(thrown).IsNotNull();
         await Assert.That(ran).IsTrue().Because("a post that a failed transaction made still reaches the context");
+    }
+
+    // A context can throw from Post, as a WinForms control does after its handle is gone. A
+    // transaction that fails then sends each other batch, and the caller gets the cause first.
+    [Test]
+    public async Task AContextThatThrowsFromPostDoesNotStopTheBatchOfADifferentScheduler()
+    {
+        SynchronizationContextBindingScheduler first = new(new ThrowingContext());
+        QueueingContext context = new();
+        SynchronizationContextBindingScheduler second = new(context);
+        CellSink<int> sourceCellSink = Cell.CreateSink(0);
+
+        IListener postsListener =
+            sourceCellSink.Updates()
+                .Listen(_ =>
+                {
+                    first.Post(static () => { });
+                    second.Post(static () => { });
+                });
+
+        // Each map ranks the node one step lower. Thus, the posts above run first, and then this
+        // listener stops the transaction.
+        IListener throwsListener =
+            sourceCellSink.Updates()
+                .Map(static value => value)
+                .Map(static value => value)
+                .Listen(static _ => throw new InvalidOperationException("from the graph"));
+
+        Exception? thrown = null;
+
+        try
+        {
+            sourceCellSink.Send(1);
+        }
+        catch (Exception e)
+        {
+            thrown = e;
+        }
+        finally
+        {
+            postsListener.Dispose();
+            throwsListener.Dispose();
+        }
+
+        List<string> messages =
+            thrown is AggregateException aggregate
+                ? [.. aggregate.InnerExceptions.Select(static e => e.Message)]
+                : [thrown?.Message ?? "none"];
+
+        await Assert.That(messages)
+            .IsEquivalentTo(expected: ["from the graph", "post"], ordering: CollectionOrdering.Matching);
+
+        await Assert.That(context.Count).IsEqualTo(1);
     }
 
     // The scheduler must not open a transaction of its own for a transaction that posts. Each
@@ -369,11 +426,11 @@ public sealed class SynchronizationContextBindingSchedulerTests
     {
         QueueingContext context = new();
         SynchronizationContextBindingScheduler scheduler = new(context);
-        CellSink<int> items = Cell.CreateSink(0);
-        CellSink<string> selected = Cell.CreateSink("none");
+        CellSink<int> itemsCellSink = Cell.CreateSink(0);
+        CellSink<string> selectedCellSink = Cell.CreateSink("none");
 
-        using IOneWayBindableValue<int> itemsValue = items.ToOneWayImpl(scheduler: scheduler);
-        using ITwoWayBindableValue<string> selectedValue = selected.ToTwoWayImpl(scheduler: scheduler);
+        using IOneWayBindableValue<int> itemsValue = itemsCellSink.ToOneWayImpl(scheduler: scheduler);
+        using ITwoWayBindableValue<string> selectedValue = selectedCellSink.ToTwoWayImpl(scheduler: scheduler);
 
         List<string> notified = [];
 
@@ -384,8 +441,8 @@ public sealed class SynchronizationContextBindingSchedulerTests
 
         Transaction.RunVoid(() =>
         {
-            items.Send(3);
-            selected.Send("b");
+            itemsCellSink.Send(3);
+            selectedCellSink.Send("b");
         });
 
         int contextItems = context.Count;
@@ -432,5 +489,21 @@ public sealed class SynchronizationContextBindingSchedulerTests
                 this.RunNext();
             }
         }
+    }
+
+    /// <summary>
+    ///     A synchronization context that throws from Post, as a WinForms control does
+    ///     after its handle is gone.
+    /// </summary>
+    // ReSharper disable once InheritdocConsiderUsage
+    private sealed class ThrowingContext : SynchronizationContext
+    {
+        /// <inheritdoc />
+        public override void Post(SendOrPostCallback d, object? state) =>
+            throw new InvalidOperationException("post");
+
+        /// <inheritdoc />
+        public override void Send(SendOrPostCallback d, object? state) =>
+            throw new NotSupportedException("The scheduler must post and never send.");
     }
 }

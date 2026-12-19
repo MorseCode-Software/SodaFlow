@@ -56,9 +56,9 @@ public sealed class TimerGarbageCollectionTests
 
         // Keeps what a caller keeps and no more: the stream At returns. No code here can get to
         // the cell, or to the listener that At made over it.
-        Stream<int> alarm = this.CreateAlarmAndDropTheCell(10);
+        Stream<int> alarmStream = this.CreateAlarmAndDropTheCell(10);
 
-        using (alarm.Listen(@out.Add))
+        using (alarmStream.Listen(@out.Add))
         {
             // This is a test only if an alarm was set. Without this line it also succeeds
             // where At does nothing at all.
@@ -92,9 +92,9 @@ public sealed class TimerGarbageCollectionTests
     {
         // No alarm time, so the clock holds nothing: the only question is what the listener
         // holds. The cell stays reachable from here, as a long-lived sink in a program does.
-        CellSink<Maybe<int>> cell = Cell.CreateSink<Maybe<int>>(Maybe.None);
+        CellSink<Maybe<int>> cellSink = Cell.CreateSink<Maybe<int>>(Maybe.None);
 
-        WeakReference alarm = this.CreateAlarmAndDropIt(cell);
+        WeakReference alarm = this.CreateAlarmAndDropIt(cellSink);
 
         Collect();
 
@@ -104,7 +104,7 @@ public sealed class TimerGarbageCollectionTests
             .IsFalse()
             .Because("an alarm the caller dropped should not be held by the cell it reads");
 
-        GC.KeepAlive(cell);
+        GC.KeepAlive(cellSink);
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
@@ -114,19 +114,19 @@ public sealed class TimerGarbageCollectionTests
     [Test]
     public async Task AnAlarmStillFollowsItsCellAfterACollection()
     {
-        CellSink<Maybe<int>> cell = Cell.CreateSink<Maybe<int>>(Maybe.None);
+        CellSink<Maybe<int>> cellSink = Cell.CreateSink<Maybe<int>>(Maybe.None);
         List<int> @out = [];
 
-        Stream<int> alarm = Transaction.Run(() => this.timers.At(cell));
+        Stream<int> alarmStream = Transaction.Run(() => this.timers.At(cellSink));
 
-        using (alarm.Listen(@out.Add))
+        using (alarmStream.Listen(@out.Add))
         {
             // No code but At holds the listener it made. The alarm holds it, because At
             // attaches it, and the caller holds the alarm. Remove the attached listener and this
             // collection ends the alarm with no message.
             Collect();
 
-            Transaction.RunVoid(() => cell.Send(Maybe.Some(10)));
+            Transaction.RunVoid(() => cellSink.Send(Maybe.Some(10)));
 
             await Assert.That(this.implementation.SetTimerCount)
                 .IsEqualTo(1)

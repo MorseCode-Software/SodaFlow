@@ -11,17 +11,17 @@ Release is required: BenchmarkDotNet refuses to measure a debug build. `Program`
 while:
 
 ```bash
-dotnet run -c Release --project src/CSharp/SodaFlow.Benchmarks -- --filter '*'
+dotnet run -c Release -f net10.0 --project src/CSharp/SodaFlow.Benchmarks -- --filter '*'
 ```
 
 One class:
 
 ```bash
-dotnet run -c Release --project src/CSharp/SodaFlow.Benchmarks -- --filter '*BindableValue*'
+dotnet run -c Release -f net10.0 --project src/CSharp/SodaFlow.Benchmarks -- --filter '*BindableValue*'
 ```
 
-The project targets `net472` and `net10.0`, and each benchmark class declares a job on each runtime, so one run reports
-both.
+The project targets `net472` and `net10.0`, so `dotnet run` needs `-f net10.0` to choose the framework of the host.
+Each benchmark class declares a job on each runtime, so one run from that host still reports both.
 
 ## Reactive collections, OrElseStreams, and MergeStreams
 
@@ -40,6 +40,8 @@ pages give only the advice that follows from them, and the reasons behind that a
 | `KeyedCollectionPagingBenchmarks` | Turning the page of a `Slice`, and editing within one, against re-deriving those with `OrderByDescending`, `Skip`, and `Take`. |
 | `KeyedCollectionAggregateBenchmarks` | A total over the whole collection folded from the change stream, against one read again from the store. |
 | `PerKeyEditBenchmarks` | One edit of one key in ten thousand items, against the number of per-key cells on the collection or on a view: a hundred, a thousand, or ten thousand. Its figures are in the 3.0.0 notes of SodaFlow.Collections.Core below. Before each collection kept an index from key to cell, each bound row filtered every change, and the same edit took 7.2 µs, 61 µs, and 0.75 to 0.79 ms. |
+| `ViewResetRoutingBenchmarks` | A reset of a view of ten thousand items with per-key cells on it: a page turn of fifty keys on a sort, and a switch of a filter between two tenths that share no key. The cells are on 1, 2, 4, or 10 times the keys of one side. Its figures are in the 3.1.0 notes of SodaFlow.Collections.Core below. |
+| `ViewReorderRoutingBenchmarks` | A new direction of a sort of ten thousand items, a reset that only changes the order, with 0, 100, 1,000, or 10,000 state cells on it. Its figures are in the 3.1.0 notes of SodaFlow.Collections.Core below. |
 | `KeyedCollectionScaleBenchmarks` | One question, what a selective filter costs per edit, up to a million items. |
 | `MergeStreamsBenchmarks` | `OrElseStreams` and `MergeStreams` against their idioms, the switch of an `OrElse` and the switch of a `Merge` with a concatenation, over the rows' streams: the build, a row that leaves or comes, a row that moves, and a firing, at ten, a hundred, and a thousand rows. The figures under [OrElseStreams and MergeStreams](#orelsestreams-and-mergestreams) come from one BenchmarkDotNet run on .NET 10: each arm's allocation minus that of the arm `None`, a listener of the list of rows alone. Measure a move apart, with a listener of the list in both arms: `None` allocates more for a change than `OrElseStreams` does, and the difference reads about -104 bytes. The idioms' figures depend on the runtime settings: at a thousand rows, a row that leaves or comes reads 294 KB for the switch of an `OrElse` with the defaults, and 372 to 377 KB with TieredPGO and concurrent collection off. |
 | `SeveralMergesBenchmarks` | A change of one list under one or four `OrElseStreams` or `MergeStreams`, at ten and a thousand rows. A merge must be able to undo its link if another link later in the same transaction throws. Compare one merge with four to see whether several merges in one transaction cost more per merge than one does. |
@@ -47,7 +49,7 @@ pages give only the advice that follows from them, and the reasons behind that a
 Run them all with:
 
 ```bash
-dotnet run -c Release --project src/CSharp/SodaFlow.Benchmarks -- --filter '*KeyedCollection*'
+dotnet run -c Release -f net10.0 --project src/CSharp/SodaFlow.Benchmarks -- --filter '*KeyedCollection*'
 ```
 
 ### Edits and builds
@@ -833,3 +835,32 @@ clear over about 7,000 orders took 11.2 ms and 2,715 KB, and takes 10.4 ms and 2
 gave 11.3 ms and 10.8 ms in the fastest runs. In KeyedCollectionViewBenchmarks, a change of the threshold moves one key,
 which is no reset, and allocates what it did. Its times in the two runs were up to a third apart. The times of the arm
 with no view were also that far apart. A run of the two builds in turn gave the same times.
+
+### SodaFlow.Collections.Core 3.1.0
+
+**A reset of a view costs less where many per-key cells are on the view.** A reset names no key, so the router of a view
+visited each key with a cell, and each cell asked the reset whether its key changed. The figures below are the mean of
+two rounds in rotated order of the change against main and a placebo build of main, on .NET 10 and .NET Framework 4.7.2.
+
+A reset that only changes the order now visits no key: its two sides hold the same keys over the same store, so no cell
+can change. In ViewReorderRoutingBenchmarks, a new direction of a sort of 10,000 items with 100, 1,000, or 10,000 state
+cells takes 1.3 µs on .NET 10, where it took 15 µs, 153 µs, and 1.2 ms, and 3.2 µs on .NET Framework 4.7.2, where it
+took 25 µs, 228 µs, and 2.0 ms. With no cell it takes 1.2 µs and 3.0 µs, as before.
+
+A reset that changes the members walks the keys of its two sides when they hold at most half the keys with a cell, and
+visits each key with a cell otherwise. A walked key costs more than a visited one: its cell still asks the reset, and
+the walk adds a step through the sorted keys and a lookup of the key. A first version walked when the two sides held no
+more keys than had a cell, and at equal counts a page turn was 5.8 percent slower on .NET 10. In
+ViewResetRoutingBenchmarks, with cells on 1, 2, 4, and 10 times the fifty keys of a page, a page turn takes 26.7 µs,
+57.0 µs, 61.0 µs, and 62.1 µs on .NET 10, where it took 26.7 µs, 57.0 µs, 71.1 µs, and 111.2 µs, and 55 µs, 108 µs, 114
+µs, and 112 µs on .NET Framework 4.7.2, where it took 55 µs, 108 µs, 133 µs, and 203 µs. A switch of a filter of 10,000
+items between two tenths, with cells on 1, 2, 4, and 10 times the thousand keys of a side, is 17.3 percent faster on
+.NET 10 and 15.8 percent faster on .NET Framework 4.7.2 at 10 times. At the other three counts it is within 3 percent of
+main on .NET 10 and up to 1.9 percent faster on .NET Framework 4.7.2; the placebo moved those counts by up to 3.5
+percent. The usual shape, about one cell for each key in view, does not take the walk. A walk allocates two enumerators,
+80 to 290 bytes on resets that allocate 39 KB to 905 KB.
+
+The walk reads the scope of each side through a property of the snapshot. An earlier version of the change made the
+field of that scope an auto-property, and each read in the snapshot went through it, the scope test of each cell
+included. A page turn with one cell for each key of the page was then 5.5 percent slower on .NET 10 in four rounds of
+four; with the field back it was 1.0 percent slower, against 1.4 percent for the placebo.

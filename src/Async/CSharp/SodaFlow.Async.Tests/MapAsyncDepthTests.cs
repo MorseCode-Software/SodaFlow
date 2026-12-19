@@ -1,8 +1,11 @@
 using System;
 using System.Collections.Concurrent;
+using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using TUnit.Assertions;
+using TUnit.Assertions.Enums;
 using TUnit.Assertions.Extensions;
 using TUnit.Core;
 
@@ -79,10 +82,10 @@ public sealed class MapAsyncDepthTests
 
         ConcurrentQueue<Exception> unhandled = [];
         TaskCompletionSource<bool> otherCanceled = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        StreamSink<int> otherSource = Stream.CreateSink<int>();
+        StreamSink<int> otherSourceStreamSink = Stream.CreateSink<int>();
 
         AsyncMapStatus<int, int> other =
-            otherSource.MapAsync(
+            otherSourceStreamSink.MapAsync(
                 results: Stream.CreateSink<int>(),
                 errors: Stream.CreateSink<Exception>(),
                 handleException: unhandled.Enqueue,
@@ -107,7 +110,7 @@ public sealed class MapAsyncDepthTests
                 },
                 strategy: AsyncConcurrencyStrategy.Parallel());
 
-        otherSource.Send(1);
+        otherSourceStreamSink.Send(1);
 
         AsyncMapStatus<int, int>[] self = new AsyncMapStatus<int, int>[1];
 
@@ -146,6 +149,168 @@ public sealed class MapAsyncDepthTests
         await Assert.That(unhandled).IsEmpty();
 
         status.Dispose();
+    }
+
+    // A listener fails the transaction that admits one value of the chain. Each value below the
+    // depth limit has its admission on this thread. The admission at the limit goes to the thread
+    // pool. Before, a failure there left the Task without an end, and the chain stayed Running. A
+    // failure on this thread threw into the operation, and handleException got nothing. Each Task
+    // must end, and handleException must get the throw one time, at each position of the failure.
+    [Test]
+    public async Task AnAdmissionThatFailsAtEachDepthEndsTheChainAndReportsTheFailure()
+    {
+        const int depth = 40;
+
+        for (int failAt = 0; failAt <= depth; failAt++)
+        {
+            ConcurrentQueue<Exception> unhandled = [];
+            AsyncMapStatus<int, int>[] self = new AsyncMapStatus<int, int>[1];
+            InvalidOperationException failure = new("The test fails this admission.");
+            int failing = failAt;
+
+            AsyncMapStatus<int, int> status =
+                Stream.Never<int>()
+                    .MapAsync(
+                        results: Stream.CreateSink<int>(),
+                        errors: Stream.CreateSink<Exception>(),
+                        handleException: unhandled.Enqueue,
+                        operation: async (n, factory, _) =>
+                        {
+                            if (n == 0)
+                            {
+                                return factory.FromValue(0);
+                            }
+
+                            int below = await self[0].Execute(n - 1);
+
+                            return factory.FromValue(below + 1);
+                        },
+                        strategy: AsyncConcurrencyStrategy.Parallel());
+
+            self[0] = status;
+
+            IListener throwerListener =
+                Transaction.Run(() =>
+                    status.Items.Updates()
+                        .Filter(items => items.Any(item => item.Value == failing))
+                        .Listen(_ => throw failure));
+
+            Task<int> result = status.Execute(depth);
+
+            await Assert.That(await EndsInTime(result))
+                .IsTrue()
+                .Because($"the chain must end where the admission of {failAt} fails");
+
+            // The admission of the first value is the call of the test. Each other admission is in
+            // an operation, which gets the canceled Task and throws. Thus, the result then faults,
+            // and this test reads its exception.
+            if (failAt == depth)
+            {
+                await Assert.That(result.IsCanceled).IsTrue();
+            }
+            else
+            {
+                await Assert.That(result.Exception?.InnerException).IsTypeOf<TaskCanceledException>();
+            }
+
+            await Assert.That(unhandled).IsEquivalentTo(expected: new Exception[] { failure });
+            await Assert.That(Transaction.Run(status.Items.Sample).Count).IsEqualTo(0);
+
+            throwerListener.Dispose();
+            status.Dispose();
+        }
+    }
+
+    // An operation calls Execute on a Queue pipeline for 40 values with no await. Where the operation
+    // runs at the depth limit, each admission goes to the thread pool. The Queue must start the
+    // values in the sequence of the calls. Before, several threads of the pool took the admissions,
+    // and the transactions of the admissions sometimes committed in a different sequence. The chain
+    // puts the calls at each depth near the limit.
+    [Test]
+    public async Task ExecuteCallsAtTheDepthLimitStartInTheSequenceOfTheCalls()
+    {
+        const int values = 40;
+
+        for (int fanOutAt = 28; fanOutAt <= 34; fanOutAt++)
+        {
+            ConcurrentQueue<Exception> unhandled = [];
+            List<int> started = [];
+            TaskCompletionSource<bool> hold = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+            AsyncMapStatus<int, int> queue =
+                Stream.Never<int>()
+                    .MapAsync(
+                        results: Stream.CreateSink<int>(),
+                        errors: Stream.CreateSink<Exception>(),
+                        handleException: unhandled.Enqueue,
+                        operation: async (v, factory, _) =>
+                        {
+                            lock (started)
+                            {
+                                started.Add(v);
+                            }
+
+                            // The first value holds the queue until each call has its admission.
+                            if (v == 0)
+                            {
+                                await hold.Task.ConfigureAwait(false);
+                            }
+
+                            return factory.FromValue(v);
+                        },
+                        strategy: AsyncConcurrencyStrategy.Queue());
+
+            AsyncMapStatus<int, int>[] self = new AsyncMapStatus<int, int>[1];
+            int fanOut = fanOutAt;
+            Func<int, Task<int>> executeOnTheQueue = queue.Execute;
+
+            AsyncMapStatus<int, int> chain =
+                Stream.Never<int>()
+                    .MapAsync(
+                        results: Stream.CreateSink<int>(),
+                        errors: Stream.CreateSink<Exception>(),
+                        handleException: unhandled.Enqueue,
+                        operation: async (n, factory, _) =>
+                        {
+                            if (n == fanOut)
+                            {
+                                Task<int>[] calls = [.. Enumerable.Range(start: 0, count: values).Select(executeOnTheQueue)];
+
+                                hold.SetResult(true);
+
+                                await Task.WhenAll(calls).ConfigureAwait(false);
+
+                                return factory.FromValue(0);
+                            }
+
+                            int above = await self[0].Execute(n + 1);
+
+                            return factory.FromValue(above + 1);
+                        },
+                        strategy: AsyncConcurrencyStrategy.Parallel());
+
+            self[0] = chain;
+
+            Task<int> result = chain.Execute(0);
+
+            await Assert.That(await EndsInTime(result)).IsTrue();
+
+            int[] order;
+
+            lock (started)
+            {
+                order = [.. started];
+            }
+
+            await Assert.That(order)
+                .IsEquivalentTo(expected: Enumerable.Range(start: 0, count: values), ordering: CollectionOrdering.Matching)
+                .Because($"the calls at depth {fanOutAt} must start in their sequence");
+
+            await Assert.That(unhandled).IsEmpty();
+
+            chain.Dispose();
+            queue.Dispose();
+        }
     }
 
     // True when the task ends before the wait of a test runs out. Where the end of an item does not

@@ -22,11 +22,11 @@ internal static class StreamInternal
     ///     behavior, give the stream of its updates.
     /// </remarks>
     internal static IListenerInternal Capture<TInput>(
-        Stream<TInput> input,
+        Stream<TInput> inputStream,
         OnceGate gate,
         TransactionInternal transaction,
         InputCapture<TInput> capture) =>
-        input.Listen(
+        inputStream.Listen(
             target: gate.Node,
             transaction: transaction,
             action: capture.Arm(gate),
@@ -288,7 +288,7 @@ public class Stream<T> : ILastAction, IStream<T>
         bool suppressEarlierFirings)
     {
         action.Linked(
-            source: this,
+            sourceStream: this,
             target: this.LinkAndReplay(
                 target: target,
                 transaction: transaction,
@@ -421,11 +421,11 @@ public class Stream<T> : ILastAction, IStream<T>
     // the attach. A demand node then unlinks, but the unlink finds no attached link to stop, and the
     // node stays linked with no listener. The transaction lock keeps that send out until the attach is
     // done. See UnsafeAttachListener.
-    internal Stream<TResult> LinkAndAttach<TResult>(Stream<TResult> @out, StreamAction<T> action) =>
-        this.LinkAndAttach(@out: @out, target: @out.Node, action: action);
+    internal Stream<TResult> LinkAndAttach<TResult>(Stream<TResult> outStream, StreamAction<T> action) =>
+        this.LinkAndAttach(outStream: outStream, target: outStream.Node, action: action);
 
     // The same, for an operator whose link goes to a node that is not the node of the output.
-    internal Stream<TResult> LinkAndAttach<TResult>(Stream<TResult> @out, Node target, StreamAction<T> action) =>
+    internal Stream<TResult> LinkAndAttach<TResult>(Stream<TResult> outStream, Node target, StreamAction<T> action) =>
         TransactionInternal.Apply(
             code: static (transaction, _, state) =>
                 state.Out.UnsafeAttachListener(
@@ -434,13 +434,14 @@ public class Stream<T> : ILastAction, IStream<T>
                         transaction: transaction,
                         action: state.Action,
                         suppressEarlierFirings: false)),
-            state: (Self: this, Out: @out, Target: target, Action: action));
+            state: (Self: this, Out: outStream, Target: target, Action: action));
 
     internal Stream<TResult> MapImpl<TResult>(Func<T, TResult> f)
     {
-        Stream<TResult> @out = new(keepListenersAlive: this.KeepListenersAlive, node: new DemandStreamNode<TResult>());
+        Stream<TResult> outStream =
+            new(keepListenersAlive: this.KeepListenersAlive, node: new DemandStreamNode<TResult>());
 
-        return this.LinkAndAttach(@out: @out, action: new MapAction<TResult>(@out: @out, f: f));
+        return this.LinkAndAttach(outStream: outStream, action: new MapAction<TResult>(outStream: outStream, f: f));
     }
 
     internal Stream<TResult> MapToImpl<TResult>(TResult value) => this.MapImpl(_ => value);
@@ -466,514 +467,558 @@ public class Stream<T> : ILastAction, IStream<T>
     internal Cell<T> HoldLazyCellInternal(TransactionInternal transaction, LazySample<T> initialValue) =>
         new(transaction: transaction, stream: this, lazyInitialValue: initialValue);
 
-    internal Stream<TResult> SnapshotImpl<TResult>(Behavior<TResult> b) =>
-        this.SnapshotImpl(b: b, f: static (_, a) => a);
+    internal Stream<TResult> SnapshotImpl<TResult>(Behavior<TResult> behavior) =>
+        this.SnapshotImpl(behavior: behavior, f: static (_, a) => a);
 
-    internal Stream<TResult> SnapshotImpl<T1, TResult>(Behavior<T1> b, Func<T, T1, TResult> f)
+    internal Stream<TResult> SnapshotImpl<T1, TResult>(Behavior<T1> behavior, Func<T, T1, TResult> f)
     {
-        Stream<TResult> @out = new(keepListenersAlive: this.KeepListenersAlive, node: new DemandStreamNode<TResult>());
+        Stream<TResult> outStream =
+            new(keepListenersAlive: this.KeepListenersAlive, node: new DemandStreamNode<TResult>());
 
         return this.LinkAndAttach(
-            @out: @out,
+            outStream: outStream,
             action: new SnapshotAction<T1, TResult>(
-                @out: @out,
-                b1: b,
+                outStream: outStream,
+                firstBehavior: behavior,
                 f: f));
     }
 
     internal Stream<TResult> SnapshotImpl<T1, T2, TResult>(
-        Behavior<T1> b1,
-        Behavior<T2> b2,
+        Behavior<T1> firstBehavior,
+        Behavior<T2> secondBehavior,
         Func<T, T1, T2, TResult> f)
     {
-        Stream<TResult> @out = new(keepListenersAlive: this.KeepListenersAlive, node: new DemandStreamNode<TResult>());
+        Stream<TResult> outStream =
+            new(keepListenersAlive: this.KeepListenersAlive, node: new DemandStreamNode<TResult>());
 
         return this.LinkAndAttach(
-            @out: @out,
+            outStream: outStream,
             action: new SnapshotAction<T1, T2, TResult>(
-                @out: @out,
-                b1: b1,
-                b2: b2,
+                outStream: outStream,
+                firstBehavior: firstBehavior,
+                secondBehavior: secondBehavior,
                 f: f));
     }
 
     internal Stream<TResult> SnapshotImpl<T1, T2, T3, TResult>(
-        Behavior<T1> b1,
-        Behavior<T2> b2,
-        Behavior<T3> b3,
+        Behavior<T1> firstBehavior,
+        Behavior<T2> secondBehavior,
+        Behavior<T3> thirdBehavior,
         Func<T, T1, T2, T3, TResult> f)
     {
-        Stream<TResult> @out = new(keepListenersAlive: this.KeepListenersAlive, node: new DemandStreamNode<TResult>());
+        Stream<TResult> outStream =
+            new(keepListenersAlive: this.KeepListenersAlive, node: new DemandStreamNode<TResult>());
 
         return this.LinkAndAttach(
-            @out: @out,
+            outStream: outStream,
             action: new SnapshotAction<T1, T2, T3, TResult>(
-                @out: @out,
-                b1: b1,
-                b2: b2,
-                b3: b3,
+                outStream: outStream,
+                firstBehavior: firstBehavior,
+                secondBehavior: secondBehavior,
+                thirdBehavior: thirdBehavior,
                 f: f));
     }
 
     internal Stream<TResult> SnapshotImpl<T1, T2, T3, T4, TResult>(
-        Behavior<T1> b1,
-        Behavior<T2> b2,
-        Behavior<T3> b3,
-        Behavior<T4> b4,
+        Behavior<T1> firstBehavior,
+        Behavior<T2> secondBehavior,
+        Behavior<T3> thirdBehavior,
+        Behavior<T4> fourthBehavior,
         Func<T, T1, T2, T3, T4, TResult> f)
     {
-        Stream<TResult> @out = new(keepListenersAlive: this.KeepListenersAlive, node: new DemandStreamNode<TResult>());
+        Stream<TResult> outStream =
+            new(keepListenersAlive: this.KeepListenersAlive, node: new DemandStreamNode<TResult>());
 
         return this.LinkAndAttach(
-            @out: @out,
+            outStream: outStream,
             action: new SnapshotAction<T1, T2, T3, T4, TResult>(
-                @out: @out,
-                b1: b1,
-                b2: b2,
-                b3: b3,
-                b4: b4,
+                outStream: outStream,
+                firstBehavior: firstBehavior,
+                secondBehavior: secondBehavior,
+                thirdBehavior: thirdBehavior,
+                fourthBehavior: fourthBehavior,
                 f: f));
     }
 
     internal Stream<TResult> SnapshotImpl<T1, T2, T3, T4, T5, TResult>(
-        Behavior<T1> b1,
-        Behavior<T2> b2,
-        Behavior<T3> b3,
-        Behavior<T4> b4,
-        Behavior<T5> b5,
+        Behavior<T1> firstBehavior,
+        Behavior<T2> secondBehavior,
+        Behavior<T3> thirdBehavior,
+        Behavior<T4> fourthBehavior,
+        Behavior<T5> fifthBehavior,
         Func<T, T1, T2, T3, T4, T5, TResult> f)
     {
-        Stream<TResult> @out = new(keepListenersAlive: this.KeepListenersAlive, node: new DemandStreamNode<TResult>());
+        Stream<TResult> outStream =
+            new(keepListenersAlive: this.KeepListenersAlive, node: new DemandStreamNode<TResult>());
 
         return this.LinkAndAttach(
-            @out: @out,
+            outStream: outStream,
             action: new SnapshotAction<T1, T2, T3, T4, T5, TResult>(
-                @out: @out,
-                b1: b1,
-                b2: b2,
-                b3: b3,
-                b4: b4,
-                b5: b5,
+                outStream: outStream,
+                firstBehavior: firstBehavior,
+                secondBehavior: secondBehavior,
+                thirdBehavior: thirdBehavior,
+                fourthBehavior: fourthBehavior,
+                fifthBehavior: fifthBehavior,
                 f: f));
     }
 
     internal Stream<TResult> SnapshotImpl<T1, T2, T3, T4, T5, T6, TResult>(
-        Behavior<T1> b1,
-        Behavior<T2> b2,
-        Behavior<T3> b3,
-        Behavior<T4> b4,
-        Behavior<T5> b5,
-        Behavior<T6> b6,
+        Behavior<T1> firstBehavior,
+        Behavior<T2> secondBehavior,
+        Behavior<T3> thirdBehavior,
+        Behavior<T4> fourthBehavior,
+        Behavior<T5> fifthBehavior,
+        Behavior<T6> sixthBehavior,
         Func<T, T1, T2, T3, T4, T5, T6, TResult> f)
     {
-        Stream<TResult> @out = new(keepListenersAlive: this.KeepListenersAlive, node: new DemandStreamNode<TResult>());
+        Stream<TResult> outStream =
+            new(keepListenersAlive: this.KeepListenersAlive, node: new DemandStreamNode<TResult>());
 
         return this.LinkAndAttach(
-            @out: @out,
+            outStream: outStream,
             action: new SnapshotAction<T1, T2, T3, T4, T5, T6, TResult>(
-                @out: @out,
-                b1: b1,
-                b2: b2,
-                b3: b3,
-                b4: b4,
-                b5: b5,
-                b6: b6,
+                outStream: outStream,
+                firstBehavior: firstBehavior,
+                secondBehavior: secondBehavior,
+                thirdBehavior: thirdBehavior,
+                fourthBehavior: fourthBehavior,
+                fifthBehavior: fifthBehavior,
+                sixthBehavior: sixthBehavior,
                 f: f));
     }
 
     internal Stream<TResult> SnapshotImpl<T1, T2, T3, T4, T5, T6, T7, TResult>(
-        Behavior<T1> b1,
-        Behavior<T2> b2,
-        Behavior<T3> b3,
-        Behavior<T4> b4,
-        Behavior<T5> b5,
-        Behavior<T6> b6,
-        Behavior<T7> b7,
+        Behavior<T1> firstBehavior,
+        Behavior<T2> secondBehavior,
+        Behavior<T3> thirdBehavior,
+        Behavior<T4> fourthBehavior,
+        Behavior<T5> fifthBehavior,
+        Behavior<T6> sixthBehavior,
+        Behavior<T7> seventhBehavior,
         Func<T, T1, T2, T3, T4, T5, T6, T7, TResult> f)
     {
-        Stream<TResult> @out = new(keepListenersAlive: this.KeepListenersAlive, node: new DemandStreamNode<TResult>());
+        Stream<TResult> outStream =
+            new(keepListenersAlive: this.KeepListenersAlive, node: new DemandStreamNode<TResult>());
 
         return this.LinkAndAttach(
-            @out: @out,
+            outStream: outStream,
             action: new SnapshotAction<T1, T2, T3, T4, T5, T6, T7, TResult>(
-                @out: @out,
-                b1: b1,
-                b2: b2,
-                b3: b3,
-                b4: b4,
-                b5: b5,
-                b6: b6,
-                b7: b7,
+                outStream: outStream,
+                firstBehavior: firstBehavior,
+                secondBehavior: secondBehavior,
+                thirdBehavior: thirdBehavior,
+                fourthBehavior: fourthBehavior,
+                fifthBehavior: fifthBehavior,
+                sixthBehavior: sixthBehavior,
+                seventhBehavior: seventhBehavior,
                 f: f));
     }
 
     internal Stream<TResult> SnapshotImpl<T1, T2, T3, T4, T5, T6, T7, T8, TResult>(
-        Behavior<T1> b1,
-        Behavior<T2> b2,
-        Behavior<T3> b3,
-        Behavior<T4> b4,
-        Behavior<T5> b5,
-        Behavior<T6> b6,
-        Behavior<T7> b7,
-        Behavior<T8> b8,
+        Behavior<T1> firstBehavior,
+        Behavior<T2> secondBehavior,
+        Behavior<T3> thirdBehavior,
+        Behavior<T4> fourthBehavior,
+        Behavior<T5> fifthBehavior,
+        Behavior<T6> sixthBehavior,
+        Behavior<T7> seventhBehavior,
+        Behavior<T8> eighthBehavior,
         Func<T, T1, T2, T3, T4, T5, T6, T7, T8, TResult> f)
     {
-        Stream<TResult> @out = new(keepListenersAlive: this.KeepListenersAlive, node: new DemandStreamNode<TResult>());
+        Stream<TResult> outStream =
+            new(keepListenersAlive: this.KeepListenersAlive, node: new DemandStreamNode<TResult>());
 
         return this.LinkAndAttach(
-            @out: @out,
+            outStream: outStream,
             action: new SnapshotAction<T1, T2, T3, T4, T5, T6, T7, T8, TResult>(
-                @out: @out,
-                b1: b1,
-                b2: b2,
-                b3: b3,
-                b4: b4,
-                b5: b5,
-                b6: b6,
-                b7: b7,
-                b8: b8,
+                outStream: outStream,
+                firstBehavior: firstBehavior,
+                secondBehavior: secondBehavior,
+                thirdBehavior: thirdBehavior,
+                fourthBehavior: fourthBehavior,
+                fifthBehavior: fifthBehavior,
+                sixthBehavior: sixthBehavior,
+                seventhBehavior: seventhBehavior,
+                eighthBehavior: eighthBehavior,
                 f: f));
     }
 
-    internal Stream<TResult> SnapshotLatestImpl<TResult>(Behavior<TResult> b) =>
-        this.SnapshotLatestImpl(b: b, f: static (_, a) => a);
+    internal Stream<TResult> SnapshotLatestImpl<TResult>(Behavior<TResult> behavior) =>
+        this.SnapshotLatestImpl(behavior: behavior, f: static (_, a) => a);
 
-    internal Stream<TResult> SnapshotLatestImpl<T1, TResult>(Behavior<T1> b, Func<T, T1, TResult> f) =>
+    internal Stream<TResult> SnapshotLatestImpl<T1, TResult>(Behavior<T1> behavior, Func<T, T1, TResult> f) =>
         TransactionInternal.Apply(
             code: static (transaction, _, state) =>
-                state.Self.SnapshotLatest(transaction: transaction, b: state.B, f: state.F),
-            state: (Self: this, B: b, F: f));
+                state.Self.SnapshotLatest(transaction: transaction, behavior: state.B, f: state.F),
+            state: (Self: this, B: behavior, F: f));
 
     private Stream<TResult> SnapshotLatest<T1, TResult>(
         TransactionInternal transaction,
-        Behavior<T1> b,
+        Behavior<T1> behavior,
         Func<T, T1, TResult> f) =>
-        SnapshotLatestOutput<T, T1, TResult>.Create(transaction: transaction, stream: this, b1: b, f: f);
+        SnapshotLatestOutput<T, T1, TResult>.Create(
+            transaction: transaction,
+            stream: this,
+            firstBehavior: behavior,
+            f: f);
 
     internal Stream<TResult> SnapshotLatestImpl<T1, T2, TResult>(
-        Behavior<T1> b1,
-        Behavior<T2> b2,
+        Behavior<T1> firstBehavior,
+        Behavior<T2> secondBehavior,
         Func<T, T1, T2, TResult> f) =>
         TransactionInternal.Apply(
             code: static (transaction, _, state) =>
-                state.Self.SnapshotLatest(transaction: transaction, b1: state.B1, b2: state.B2, f: state.F),
-            state: (Self: this, B1: b1, B2: b2, F: f));
+                state.Self.SnapshotLatest(
+                    transaction: transaction,
+                    firstBehavior: state.B1,
+                    secondBehavior: state.B2,
+                    f: state.F),
+            state: (Self: this, B1: firstBehavior, B2: secondBehavior, F: f));
 
     private Stream<TResult> SnapshotLatest<T1, T2, TResult>(
         TransactionInternal transaction,
-        Behavior<T1> b1,
-        Behavior<T2> b2,
+        Behavior<T1> firstBehavior,
+        Behavior<T2> secondBehavior,
         Func<T, T1, T2, TResult> f) =>
-        SnapshotLatestOutput<T, T1, T2, TResult>.Create(transaction: transaction, stream: this, b1: b1, b2: b2, f: f);
+        SnapshotLatestOutput<T, T1, T2, TResult>.Create(
+            transaction: transaction,
+            stream: this,
+            firstBehavior: firstBehavior,
+            secondBehavior: secondBehavior,
+            f: f);
 
     internal Stream<TResult> SnapshotLatestImpl<T1, T2, T3, TResult>(
-        Behavior<T1> b1,
-        Behavior<T2> b2,
-        Behavior<T3> b3,
+        Behavior<T1> firstBehavior,
+        Behavior<T2> secondBehavior,
+        Behavior<T3> thirdBehavior,
         Func<T, T1, T2, T3, TResult> f) =>
         TransactionInternal.Apply(
             code: static (transaction, _, state) =>
                 state.Self.SnapshotLatest(
                     transaction: transaction,
-                    b1: state.B1,
-                    b2: state.B2,
-                    b3: state.B3,
+                    firstBehavior: state.B1,
+                    secondBehavior: state.B2,
+                    thirdBehavior: state.B3,
                     f: state.F),
-            state: (Self: this, B1: b1, B2: b2, B3: b3, F: f));
+            state: (Self: this, B1: firstBehavior, B2: secondBehavior, B3: thirdBehavior, F: f));
 
     private Stream<TResult> SnapshotLatest<T1, T2, T3, TResult>(
         TransactionInternal transaction,
-        Behavior<T1> b1,
-        Behavior<T2> b2,
-        Behavior<T3> b3,
+        Behavior<T1> firstBehavior,
+        Behavior<T2> secondBehavior,
+        Behavior<T3> thirdBehavior,
         Func<T, T1, T2, T3, TResult> f) =>
         SnapshotLatestOutput<T, T1, T2, T3, TResult>.Create(
             transaction: transaction,
             stream: this,
-            b1: b1,
-            b2: b2,
-            b3: b3,
+            firstBehavior: firstBehavior,
+            secondBehavior: secondBehavior,
+            thirdBehavior: thirdBehavior,
             f: f);
 
     internal Stream<TResult> SnapshotLatestImpl<T1, T2, T3, T4, TResult>(
-        Behavior<T1> b1,
-        Behavior<T2> b2,
-        Behavior<T3> b3,
-        Behavior<T4> b4,
+        Behavior<T1> firstBehavior,
+        Behavior<T2> secondBehavior,
+        Behavior<T3> thirdBehavior,
+        Behavior<T4> fourthBehavior,
         Func<T, T1, T2, T3, T4, TResult> f) =>
         TransactionInternal.Apply(
             code: static (transaction, _, state) =>
                 state.Self.SnapshotLatest(
                     transaction: transaction,
-                    b1: state.B1,
-                    b2: state.B2,
-                    b3: state.B3,
-                    b4: state.B4,
+                    firstBehavior: state.B1,
+                    secondBehavior: state.B2,
+                    thirdBehavior: state.B3,
+                    fourthBehavior: state.B4,
                     f: state.F),
-            state: (Self: this, B1: b1, B2: b2, B3: b3, B4: b4, F: f));
+            state: (Self: this, B1: firstBehavior, B2: secondBehavior, B3: thirdBehavior, B4: fourthBehavior, F: f));
 
     private Stream<TResult> SnapshotLatest<T1, T2, T3, T4, TResult>(
         TransactionInternal transaction,
-        Behavior<T1> b1,
-        Behavior<T2> b2,
-        Behavior<T3> b3,
-        Behavior<T4> b4,
+        Behavior<T1> firstBehavior,
+        Behavior<T2> secondBehavior,
+        Behavior<T3> thirdBehavior,
+        Behavior<T4> fourthBehavior,
         Func<T, T1, T2, T3, T4, TResult> f) =>
         SnapshotLatestOutput<T, T1, T2, T3, T4, TResult>.Create(
             transaction: transaction,
             stream: this,
-            b1: b1,
-            b2: b2,
-            b3: b3,
-            b4: b4,
+            firstBehavior: firstBehavior,
+            secondBehavior: secondBehavior,
+            thirdBehavior: thirdBehavior,
+            fourthBehavior: fourthBehavior,
             f: f);
 
     internal Stream<TResult> SnapshotLatestImpl<T1, T2, T3, T4, T5, TResult>(
-        Behavior<T1> b1,
-        Behavior<T2> b2,
-        Behavior<T3> b3,
-        Behavior<T4> b4,
-        Behavior<T5> b5,
+        Behavior<T1> firstBehavior,
+        Behavior<T2> secondBehavior,
+        Behavior<T3> thirdBehavior,
+        Behavior<T4> fourthBehavior,
+        Behavior<T5> fifthBehavior,
         Func<T, T1, T2, T3, T4, T5, TResult> f) =>
         TransactionInternal.Apply(
             code: static (transaction, _, state) =>
                 state.Self.SnapshotLatest(
                     transaction: transaction,
-                    b1: state.B1,
-                    b2: state.B2,
-                    b3: state.B3,
-                    b4: state.B4,
-                    b5: state.B5,
+                    firstBehavior: state.B1,
+                    secondBehavior: state.B2,
+                    thirdBehavior: state.B3,
+                    fourthBehavior: state.B4,
+                    fifthBehavior: state.B5,
                     f: state.F),
-            state: (Self: this, B1: b1, B2: b2, B3: b3, B4: b4, B5: b5, F: f));
+            state: (Self: this, B1: firstBehavior, B2: secondBehavior, B3: thirdBehavior, B4: fourthBehavior,
+                B5: fifthBehavior, F: f));
 
     private Stream<TResult> SnapshotLatest<T1, T2, T3, T4, T5, TResult>(
         TransactionInternal transaction,
-        Behavior<T1> b1,
-        Behavior<T2> b2,
-        Behavior<T3> b3,
-        Behavior<T4> b4,
-        Behavior<T5> b5,
+        Behavior<T1> firstBehavior,
+        Behavior<T2> secondBehavior,
+        Behavior<T3> thirdBehavior,
+        Behavior<T4> fourthBehavior,
+        Behavior<T5> fifthBehavior,
         Func<T, T1, T2, T3, T4, T5, TResult> f) =>
         SnapshotLatestOutput<T, T1, T2, T3, T4, T5, TResult>.Create(
             transaction: transaction,
             stream: this,
-            b1: b1,
-            b2: b2,
-            b3: b3,
-            b4: b4,
-            b5: b5,
+            firstBehavior: firstBehavior,
+            secondBehavior: secondBehavior,
+            thirdBehavior: thirdBehavior,
+            fourthBehavior: fourthBehavior,
+            fifthBehavior: fifthBehavior,
             f: f);
 
     internal Stream<TResult> SnapshotLatestImpl<T1, T2, T3, T4, T5, T6, TResult>(
-        Behavior<T1> b1,
-        Behavior<T2> b2,
-        Behavior<T3> b3,
-        Behavior<T4> b4,
-        Behavior<T5> b5,
-        Behavior<T6> b6,
+        Behavior<T1> firstBehavior,
+        Behavior<T2> secondBehavior,
+        Behavior<T3> thirdBehavior,
+        Behavior<T4> fourthBehavior,
+        Behavior<T5> fifthBehavior,
+        Behavior<T6> sixthBehavior,
         Func<T, T1, T2, T3, T4, T5, T6, TResult> f) =>
         TransactionInternal.Apply(
             code: static (transaction, _, state) =>
                 state.Self.SnapshotLatest(
                     transaction: transaction,
-                    b1: state.B1,
-                    b2: state.B2,
-                    b3: state.B3,
-                    b4: state.B4,
-                    b5: state.B5,
-                    b6: state.B6,
+                    firstBehavior: state.B1,
+                    secondBehavior: state.B2,
+                    thirdBehavior: state.B3,
+                    fourthBehavior: state.B4,
+                    fifthBehavior: state.B5,
+                    sixthBehavior: state.B6,
                     f: state.F),
-            state: (Self: this, B1: b1, B2: b2, B3: b3, B4: b4, B5: b5, B6: b6, F: f));
+            state: (Self: this, B1: firstBehavior, B2: secondBehavior, B3: thirdBehavior, B4: fourthBehavior,
+                B5: fifthBehavior, B6: sixthBehavior, F: f));
 
     private Stream<TResult> SnapshotLatest<T1, T2, T3, T4, T5, T6, TResult>(
         TransactionInternal transaction,
-        Behavior<T1> b1,
-        Behavior<T2> b2,
-        Behavior<T3> b3,
-        Behavior<T4> b4,
-        Behavior<T5> b5,
-        Behavior<T6> b6,
+        Behavior<T1> firstBehavior,
+        Behavior<T2> secondBehavior,
+        Behavior<T3> thirdBehavior,
+        Behavior<T4> fourthBehavior,
+        Behavior<T5> fifthBehavior,
+        Behavior<T6> sixthBehavior,
         Func<T, T1, T2, T3, T4, T5, T6, TResult> f) =>
         SnapshotLatestOutput<T, T1, T2, T3, T4, T5, T6, TResult>.Create(
             transaction: transaction,
             stream: this,
-            b1: b1,
-            b2: b2,
-            b3: b3,
-            b4: b4,
-            b5: b5,
-            b6: b6,
+            firstBehavior: firstBehavior,
+            secondBehavior: secondBehavior,
+            thirdBehavior: thirdBehavior,
+            fourthBehavior: fourthBehavior,
+            fifthBehavior: fifthBehavior,
+            sixthBehavior: sixthBehavior,
             f: f);
 
     internal Stream<TResult> SnapshotLatestImpl<T1, T2, T3, T4, T5, T6, T7, TResult>(
-        Behavior<T1> b1,
-        Behavior<T2> b2,
-        Behavior<T3> b3,
-        Behavior<T4> b4,
-        Behavior<T5> b5,
-        Behavior<T6> b6,
-        Behavior<T7> b7,
+        Behavior<T1> firstBehavior,
+        Behavior<T2> secondBehavior,
+        Behavior<T3> thirdBehavior,
+        Behavior<T4> fourthBehavior,
+        Behavior<T5> fifthBehavior,
+        Behavior<T6> sixthBehavior,
+        Behavior<T7> seventhBehavior,
         Func<T, T1, T2, T3, T4, T5, T6, T7, TResult> f) =>
         TransactionInternal.Apply(
             code: static (transaction, _, state) =>
                 state.Self.SnapshotLatest(
                     transaction: transaction,
-                    b1: state.B1,
-                    b2: state.B2,
-                    b3: state.B3,
-                    b4: state.B4,
-                    b5: state.B5,
-                    b6: state.B6,
-                    b7: state.B7,
+                    firstBehavior: state.B1,
+                    secondBehavior: state.B2,
+                    thirdBehavior: state.B3,
+                    fourthBehavior: state.B4,
+                    fifthBehavior: state.B5,
+                    sixthBehavior: state.B6,
+                    seventhBehavior: state.B7,
                     f: state.F),
-            state: (Self: this, B1: b1, B2: b2, B3: b3, B4: b4, B5: b5, B6: b6, B7: b7, F: f));
+            state: (Self: this, B1: firstBehavior, B2: secondBehavior, B3: thirdBehavior, B4: fourthBehavior,
+                B5: fifthBehavior, B6: sixthBehavior, B7: seventhBehavior, F: f));
 
     private Stream<TResult> SnapshotLatest<T1, T2, T3, T4, T5, T6, T7, TResult>(
         TransactionInternal transaction,
-        Behavior<T1> b1,
-        Behavior<T2> b2,
-        Behavior<T3> b3,
-        Behavior<T4> b4,
-        Behavior<T5> b5,
-        Behavior<T6> b6,
-        Behavior<T7> b7,
+        Behavior<T1> firstBehavior,
+        Behavior<T2> secondBehavior,
+        Behavior<T3> thirdBehavior,
+        Behavior<T4> fourthBehavior,
+        Behavior<T5> fifthBehavior,
+        Behavior<T6> sixthBehavior,
+        Behavior<T7> seventhBehavior,
         Func<T, T1, T2, T3, T4, T5, T6, T7, TResult> f) =>
         SnapshotLatestOutput<T, T1, T2, T3, T4, T5, T6, T7, TResult>.Create(
             transaction: transaction,
             stream: this,
-            b1: b1,
-            b2: b2,
-            b3: b3,
-            b4: b4,
-            b5: b5,
-            b6: b6,
-            b7: b7,
+            firstBehavior: firstBehavior,
+            secondBehavior: secondBehavior,
+            thirdBehavior: thirdBehavior,
+            fourthBehavior: fourthBehavior,
+            fifthBehavior: fifthBehavior,
+            sixthBehavior: sixthBehavior,
+            seventhBehavior: seventhBehavior,
             f: f);
 
     internal Stream<TResult> SnapshotLatestImpl<T1, T2, T3, T4, T5, T6, T7, T8, TResult>(
-        Behavior<T1> b1,
-        Behavior<T2> b2,
-        Behavior<T3> b3,
-        Behavior<T4> b4,
-        Behavior<T5> b5,
-        Behavior<T6> b6,
-        Behavior<T7> b7,
-        Behavior<T8> b8,
+        Behavior<T1> firstBehavior,
+        Behavior<T2> secondBehavior,
+        Behavior<T3> thirdBehavior,
+        Behavior<T4> fourthBehavior,
+        Behavior<T5> fifthBehavior,
+        Behavior<T6> sixthBehavior,
+        Behavior<T7> seventhBehavior,
+        Behavior<T8> eighthBehavior,
         Func<T, T1, T2, T3, T4, T5, T6, T7, T8, TResult> f) =>
         TransactionInternal.Apply(
             code: static (transaction, _, state) =>
                 state.Self.SnapshotLatest(
                     transaction: transaction,
-                    b1: state.B1,
-                    b2: state.B2,
-                    b3: state.B3,
-                    b4: state.B4,
-                    b5: state.B5,
-                    b6: state.B6,
-                    b7: state.B7,
-                    b8: state.B8,
+                    firstBehavior: state.B1,
+                    secondBehavior: state.B2,
+                    thirdBehavior: state.B3,
+                    fourthBehavior: state.B4,
+                    fifthBehavior: state.B5,
+                    sixthBehavior: state.B6,
+                    seventhBehavior: state.B7,
+                    eighthBehavior: state.B8,
                     f: state.F),
-            state: (Self: this, B1: b1, B2: b2, B3: b3, B4: b4, B5: b5, B6: b6, B7: b7, B8: b8, F: f));
+            state: (Self: this, B1: firstBehavior, B2: secondBehavior, B3: thirdBehavior, B4: fourthBehavior,
+                B5: fifthBehavior, B6: sixthBehavior, B7: seventhBehavior, B8: eighthBehavior, F: f));
 
     private Stream<TResult> SnapshotLatest<T1, T2, T3, T4, T5, T6, T7, T8, TResult>(
         TransactionInternal transaction,
-        Behavior<T1> b1,
-        Behavior<T2> b2,
-        Behavior<T3> b3,
-        Behavior<T4> b4,
-        Behavior<T5> b5,
-        Behavior<T6> b6,
-        Behavior<T7> b7,
-        Behavior<T8> b8,
+        Behavior<T1> firstBehavior,
+        Behavior<T2> secondBehavior,
+        Behavior<T3> thirdBehavior,
+        Behavior<T4> fourthBehavior,
+        Behavior<T5> fifthBehavior,
+        Behavior<T6> sixthBehavior,
+        Behavior<T7> seventhBehavior,
+        Behavior<T8> eighthBehavior,
         Func<T, T1, T2, T3, T4, T5, T6, T7, T8, TResult> f) =>
         SnapshotLatestOutput<T, T1, T2, T3, T4, T5, T6, T7, T8, TResult>.Create(
             transaction: transaction,
             stream: this,
-            b1: b1,
-            b2: b2,
-            b3: b3,
-            b4: b4,
-            b5: b5,
-            b6: b6,
-            b7: b7,
-            b8: b8,
+            firstBehavior: firstBehavior,
+            secondBehavior: secondBehavior,
+            thirdBehavior: thirdBehavior,
+            fourthBehavior: fourthBehavior,
+            fifthBehavior: fifthBehavior,
+            sixthBehavior: sixthBehavior,
+            seventhBehavior: seventhBehavior,
+            eighthBehavior: eighthBehavior,
             f: f);
 
-    internal Stream<T> OrElseImpl(Stream<T> s) => this.MergeImpl(s: s, f: static (left, _) => left);
+    internal Stream<T> OrElseImpl(Stream<T> stream) => this.MergeImpl(stream: stream, f: static (left, _) => left);
 
-    internal Stream<T> MergeImpl(Stream<T> s, Func<T, T, T> f) =>
+    internal Stream<T> MergeImpl(Stream<T> stream, Func<T, T, T> f) =>
         TransactionInternal.Apply(
-            code: static (transaction, _, state) => state.Self.Merge(transaction: transaction, s: state.S, f: state.F),
-            state: (Self: this, S: s, F: f));
+            code: static (transaction, _, state) =>
+                state.Self.Merge(transaction: transaction, stream: state.S, f: state.F),
+            state: (Self: this, S: stream, F: f));
 
     // One node, with the two slots in fields. Before, this went through the list merge with an array
     // of two, and MergeTwo says what that cost. Before that, it was the merge without a function,
     // which fires one time for each input, and a coalesce operation after it: two nodes.
-    internal Stream<T> Merge(TransactionInternal transaction, Stream<T> s, Func<T, T, T> f) =>
-        MergeTwo<T>.Create(transaction: transaction, first: this, second: s, f: f);
+    internal Stream<T> Merge(TransactionInternal transaction, Stream<T> stream, Func<T, T, T> f) =>
+        MergeTwo<T>.Create(transaction: transaction, firstStream: this, secondStream: stream, f: f);
 
     internal Stream<TResult> MergeMaybesImpl<T2, TResult>(
-        Stream<T2> s2,
+        Stream<T2> secondStream,
         Func<MaybeInternal<T>, MaybeInternal<T2>, TResult> f) =>
         TransactionInternal.Apply(
             code: static (transaction, _, state) =>
-                state.Self.MergeMaybes(transaction: transaction, s2: state.S2, f: state.F),
-            state: (Self: this, S2: s2, F: f));
+                state.Self.MergeMaybes(transaction: transaction, secondStream: state.S2, f: state.F),
+            state: (Self: this, S2: secondStream, F: f));
 
     // One node, with the two slots in fields. MergeTwoMaybes tells why two inputs do not use
     // MergeMaybesOutput.
     private Stream<TResult> MergeMaybes<T2, TResult>(
         TransactionInternal transaction,
-        Stream<T2> s2,
+        Stream<T2> secondStream,
         Func<MaybeInternal<T>, MaybeInternal<T2>, TResult> f) =>
-        MergeTwoMaybes<T, T2, TResult>.Create(transaction: transaction, first: this, second: s2, f: f);
+        MergeTwoMaybes<T, T2, TResult>.Create(
+            transaction: transaction,
+            firstStream: this,
+            secondStream: secondStream,
+            f: f);
 
     internal Stream<TResult> MergeMaybesImpl<T2, T3, TResult>(
-        Stream<T2> s2,
-        Stream<T3> s3,
+        Stream<T2> secondStream,
+        Stream<T3> thirdStream,
         Func<MaybeInternal<T>, MaybeInternal<T2>, MaybeInternal<T3>, TResult> f) =>
         TransactionInternal.Apply(
             code: static (transaction, _, state) =>
-                state.Self.MergeMaybes(transaction: transaction, s2: state.S2, s3: state.S3, f: state.F),
-            state: (Self: this, S2: s2, S3: s3, F: f));
+                state.Self.MergeMaybes(
+                    transaction: transaction,
+                    secondStream: state.S2,
+                    thirdStream: state.S3,
+                    f: state.F),
+            state: (Self: this, S2: secondStream, S3: thirdStream, F: f));
 
     private Stream<TResult> MergeMaybes<T2, T3, TResult>(
         TransactionInternal transaction,
-        Stream<T2> s2,
-        Stream<T3> s3,
+        Stream<T2> secondStream,
+        Stream<T3> thirdStream,
         Func<MaybeInternal<T>, MaybeInternal<T2>, MaybeInternal<T3>, TResult> f) =>
-        MergeMaybesOutput<T, T2, T3, TResult>.Create(transaction: transaction, s1: this, s2: s2, s3: s3, f: f);
+        MergeMaybesOutput<T, T2, T3, TResult>.Create(
+            transaction: transaction,
+            firstStream: this,
+            secondStream: secondStream,
+            thirdStream: thirdStream,
+            f: f);
 
     internal Stream<TResult> MergeMaybesImpl<T2, T3, T4, TResult>(
-        Stream<T2> s2,
-        Stream<T3> s3,
-        Stream<T4> s4,
+        Stream<T2> secondStream,
+        Stream<T3> thirdStream,
+        Stream<T4> fourthStream,
         Func<MaybeInternal<T>, MaybeInternal<T2>, MaybeInternal<T3>, MaybeInternal<T4>, TResult> f) =>
         TransactionInternal.Apply(
             code: static (transaction, _, state) =>
-                state.Self.MergeMaybes(transaction: transaction, s2: state.S2, s3: state.S3, s4: state.S4, f: state.F),
-            state: (Self: this, S2: s2, S3: s3, S4: s4, F: f));
+                state.Self.MergeMaybes(
+                    transaction: transaction,
+                    secondStream: state.S2,
+                    thirdStream: state.S3,
+                    fourthStream: state.S4,
+                    f: state.F),
+            state: (Self: this, S2: secondStream, S3: thirdStream, S4: fourthStream, F: f));
 
     private Stream<TResult> MergeMaybes<T2, T3, T4, TResult>(
         TransactionInternal transaction,
-        Stream<T2> s2,
-        Stream<T3> s3,
-        Stream<T4> s4,
+        Stream<T2> secondStream,
+        Stream<T3> thirdStream,
+        Stream<T4> fourthStream,
         Func<MaybeInternal<T>, MaybeInternal<T2>, MaybeInternal<T3>, MaybeInternal<T4>, TResult> f) =>
         MergeMaybesOutput<T, T2, T3, T4, TResult>.Create(
             transaction: transaction,
-            s1: this,
-            s2: s2,
-            s3: s3,
-            s4: s4,
+            firstStream: this,
+            secondStream: secondStream,
+            thirdStream: thirdStream,
+            fourthStream: fourthStream,
             f: f);
 
     internal Stream<TResult> MergeMaybesImpl<T2, T3, T4, T5, TResult>(
-        Stream<T2> s2,
-        Stream<T3> s3,
-        Stream<T4> s4,
-        Stream<T5> s5,
+        Stream<T2> secondStream,
+        Stream<T3> thirdStream,
+        Stream<T4> fourthStream,
+        Stream<T5> fifthStream,
         Func<
             MaybeInternal<T>,
             MaybeInternal<T2>,
@@ -985,19 +1030,19 @@ public class Stream<T> : ILastAction, IStream<T>
             code: static (transaction, _, state) =>
                 state.Self.MergeMaybes(
                     transaction: transaction,
-                    s2: state.S2,
-                    s3: state.S3,
-                    s4: state.S4,
-                    s5: state.S5,
+                    secondStream: state.S2,
+                    thirdStream: state.S3,
+                    fourthStream: state.S4,
+                    fifthStream: state.S5,
                     f: state.F),
-            state: (Self: this, S2: s2, S3: s3, S4: s4, S5: s5, F: f));
+            state: (Self: this, S2: secondStream, S3: thirdStream, S4: fourthStream, S5: fifthStream, F: f));
 
     private Stream<TResult> MergeMaybes<T2, T3, T4, T5, TResult>(
         TransactionInternal transaction,
-        Stream<T2> s2,
-        Stream<T3> s3,
-        Stream<T4> s4,
-        Stream<T5> s5,
+        Stream<T2> secondStream,
+        Stream<T3> thirdStream,
+        Stream<T4> fourthStream,
+        Stream<T5> fifthStream,
         Func<
             MaybeInternal<T>,
             MaybeInternal<T2>,
@@ -1007,19 +1052,19 @@ public class Stream<T> : ILastAction, IStream<T>
             TResult> f) =>
         MergeMaybesOutput<T, T2, T3, T4, T5, TResult>.Create(
             transaction: transaction,
-            s1: this,
-            s2: s2,
-            s3: s3,
-            s4: s4,
-            s5: s5,
+            firstStream: this,
+            secondStream: secondStream,
+            thirdStream: thirdStream,
+            fourthStream: fourthStream,
+            fifthStream: fifthStream,
             f: f);
 
     internal Stream<TResult> MergeMaybesImpl<T2, T3, T4, T5, T6, TResult>(
-        Stream<T2> s2,
-        Stream<T3> s3,
-        Stream<T4> s4,
-        Stream<T5> s5,
-        Stream<T6> s6,
+        Stream<T2> secondStream,
+        Stream<T3> thirdStream,
+        Stream<T4> fourthStream,
+        Stream<T5> fifthStream,
+        Stream<T6> sixthStream,
         Func<
             MaybeInternal<T>,
             MaybeInternal<T2>,
@@ -1032,21 +1077,22 @@ public class Stream<T> : ILastAction, IStream<T>
             code: static (transaction, _, state) =>
                 state.Self.MergeMaybes(
                     transaction: transaction,
-                    s2: state.S2,
-                    s3: state.S3,
-                    s4: state.S4,
-                    s5: state.S5,
-                    s6: state.S6,
+                    secondStream: state.S2,
+                    thirdStream: state.S3,
+                    fourthStream: state.S4,
+                    fifthStream: state.S5,
+                    sixthStream: state.S6,
                     f: state.F),
-            state: (Self: this, S2: s2, S3: s3, S4: s4, S5: s5, S6: s6, F: f));
+            state: (Self: this, S2: secondStream, S3: thirdStream, S4: fourthStream, S5: fifthStream, S6: sixthStream,
+                F: f));
 
     private Stream<TResult> MergeMaybes<T2, T3, T4, T5, T6, TResult>(
         TransactionInternal transaction,
-        Stream<T2> s2,
-        Stream<T3> s3,
-        Stream<T4> s4,
-        Stream<T5> s5,
-        Stream<T6> s6,
+        Stream<T2> secondStream,
+        Stream<T3> thirdStream,
+        Stream<T4> fourthStream,
+        Stream<T5> fifthStream,
+        Stream<T6> sixthStream,
         Func<
             MaybeInternal<T>,
             MaybeInternal<T2>,
@@ -1057,21 +1103,21 @@ public class Stream<T> : ILastAction, IStream<T>
             TResult> f) =>
         MergeMaybesOutput<T, T2, T3, T4, T5, T6, TResult>.Create(
             transaction: transaction,
-            s1: this,
-            s2: s2,
-            s3: s3,
-            s4: s4,
-            s5: s5,
-            s6: s6,
+            firstStream: this,
+            secondStream: secondStream,
+            thirdStream: thirdStream,
+            fourthStream: fourthStream,
+            fifthStream: fifthStream,
+            sixthStream: sixthStream,
             f: f);
 
     internal Stream<TResult> MergeMaybesImpl<T2, T3, T4, T5, T6, T7, TResult>(
-        Stream<T2> s2,
-        Stream<T3> s3,
-        Stream<T4> s4,
-        Stream<T5> s5,
-        Stream<T6> s6,
-        Stream<T7> s7,
+        Stream<T2> secondStream,
+        Stream<T3> thirdStream,
+        Stream<T4> fourthStream,
+        Stream<T5> fifthStream,
+        Stream<T6> sixthStream,
+        Stream<T7> seventhStream,
         Func<
             MaybeInternal<T>,
             MaybeInternal<T2>,
@@ -1085,23 +1131,24 @@ public class Stream<T> : ILastAction, IStream<T>
             code: static (transaction, _, state) =>
                 state.Self.MergeMaybes(
                     transaction: transaction,
-                    s2: state.S2,
-                    s3: state.S3,
-                    s4: state.S4,
-                    s5: state.S5,
-                    s6: state.S6,
-                    s7: state.S7,
+                    secondStream: state.S2,
+                    thirdStream: state.S3,
+                    fourthStream: state.S4,
+                    fifthStream: state.S5,
+                    sixthStream: state.S6,
+                    seventhStream: state.S7,
                     f: state.F),
-            state: (Self: this, S2: s2, S3: s3, S4: s4, S5: s5, S6: s6, S7: s7, F: f));
+            state: (Self: this, S2: secondStream, S3: thirdStream, S4: fourthStream, S5: fifthStream, S6: sixthStream,
+                S7: seventhStream, F: f));
 
     private Stream<TResult> MergeMaybes<T2, T3, T4, T5, T6, T7, TResult>(
         TransactionInternal transaction,
-        Stream<T2> s2,
-        Stream<T3> s3,
-        Stream<T4> s4,
-        Stream<T5> s5,
-        Stream<T6> s6,
-        Stream<T7> s7,
+        Stream<T2> secondStream,
+        Stream<T3> thirdStream,
+        Stream<T4> fourthStream,
+        Stream<T5> fifthStream,
+        Stream<T6> sixthStream,
+        Stream<T7> seventhStream,
         Func<
             MaybeInternal<T>,
             MaybeInternal<T2>,
@@ -1113,23 +1160,23 @@ public class Stream<T> : ILastAction, IStream<T>
             TResult> f) =>
         MergeMaybesOutput<T, T2, T3, T4, T5, T6, T7, TResult>.Create(
             transaction: transaction,
-            s1: this,
-            s2: s2,
-            s3: s3,
-            s4: s4,
-            s5: s5,
-            s6: s6,
-            s7: s7,
+            firstStream: this,
+            secondStream: secondStream,
+            thirdStream: thirdStream,
+            fourthStream: fourthStream,
+            fifthStream: fifthStream,
+            sixthStream: sixthStream,
+            seventhStream: seventhStream,
             f: f);
 
     internal Stream<TResult> MergeMaybesImpl<T2, T3, T4, T5, T6, T7, T8, TResult>(
-        Stream<T2> s2,
-        Stream<T3> s3,
-        Stream<T4> s4,
-        Stream<T5> s5,
-        Stream<T6> s6,
-        Stream<T7> s7,
-        Stream<T8> s8,
+        Stream<T2> secondStream,
+        Stream<T3> thirdStream,
+        Stream<T4> fourthStream,
+        Stream<T5> fifthStream,
+        Stream<T6> sixthStream,
+        Stream<T7> seventhStream,
+        Stream<T8> eighthStream,
         Func<
             MaybeInternal<T>,
             MaybeInternal<T2>,
@@ -1144,25 +1191,26 @@ public class Stream<T> : ILastAction, IStream<T>
             code: static (transaction, _, state) =>
                 state.Self.MergeMaybes(
                     transaction: transaction,
-                    s2: state.S2,
-                    s3: state.S3,
-                    s4: state.S4,
-                    s5: state.S5,
-                    s6: state.S6,
-                    s7: state.S7,
-                    s8: state.S8,
+                    secondStream: state.S2,
+                    thirdStream: state.S3,
+                    fourthStream: state.S4,
+                    fifthStream: state.S5,
+                    sixthStream: state.S6,
+                    seventhStream: state.S7,
+                    eighthStream: state.S8,
                     f: state.F),
-            state: (Self: this, S2: s2, S3: s3, S4: s4, S5: s5, S6: s6, S7: s7, S8: s8, F: f));
+            state: (Self: this, S2: secondStream, S3: thirdStream, S4: fourthStream, S5: fifthStream, S6: sixthStream,
+                S7: seventhStream, S8: eighthStream, F: f));
 
     private Stream<TResult> MergeMaybes<T2, T3, T4, T5, T6, T7, T8, TResult>(
         TransactionInternal transaction,
-        Stream<T2> s2,
-        Stream<T3> s3,
-        Stream<T4> s4,
-        Stream<T5> s5,
-        Stream<T6> s6,
-        Stream<T7> s7,
-        Stream<T8> s8,
+        Stream<T2> secondStream,
+        Stream<T3> thirdStream,
+        Stream<T4> fourthStream,
+        Stream<T5> fifthStream,
+        Stream<T6> sixthStream,
+        Stream<T7> seventhStream,
+        Stream<T8> eighthStream,
         Func<
             MaybeInternal<T>,
             MaybeInternal<T2>,
@@ -1175,14 +1223,14 @@ public class Stream<T> : ILastAction, IStream<T>
             TResult> f) =>
         MergeMaybesOutput<T, T2, T3, T4, T5, T6, T7, T8, TResult>.Create(
             transaction: transaction,
-            s1: this,
-            s2: s2,
-            s3: s3,
-            s4: s4,
-            s5: s5,
-            s6: s6,
-            s7: s7,
-            s8: s8,
+            firstStream: this,
+            secondStream: secondStream,
+            thirdStream: thirdStream,
+            fourthStream: fourthStream,
+            fifthStream: fifthStream,
+            sixthStream: sixthStream,
+            seventhStream: seventhStream,
+            eighthStream: eighthStream,
             f: f);
 
     internal Stream<T> Coalesce(TransactionInternal transaction1, Func<T, T, T> f)
@@ -1190,27 +1238,31 @@ public class Stream<T> : ILastAction, IStream<T>
         // A demand node only over a demand node. A binding listens to the coalesce of the updates of a
         // cell. Over a source that never unlinks, such as a sink, a demand node saves nothing, and a
         // link again costs each bind.
-        Stream<T> @out = this.Node is DemandStreamNode<T>
+        Stream<T> outStream = this.Node is DemandStreamNode<T>
             ? new Stream<T>(keepListenersAlive: this.KeepListenersAlive, node: new DemandStreamNode<T>())
             : new Stream<T>(this.KeepListenersAlive);
 
-        return @out.UnsafeAttachListener(
+        return outStream.UnsafeAttachListener(
             this.Listen(
-                target: @out.Node,
+                target: outStream.Node,
                 transaction: transaction1,
-                action: new CoalesceAction<T>(f: f, @out: @out),
+                action: new CoalesceAction<T>(f: f, outStream: outStream),
                 suppressEarlierFirings: false));
     }
 
     internal Stream<T> FilterImpl(Func<T, bool> predicate)
     {
-        Stream<T> @out = new(keepListenersAlive: this.KeepListenersAlive, node: new DemandStreamNode<T>());
+        Stream<T> outStream = new(keepListenersAlive: this.KeepListenersAlive, node: new DemandStreamNode<T>());
 
-        return this.LinkAndAttach(@out: @out, action: new FilterAction(@out: @out, predicate: predicate));
+        return this.LinkAndAttach(
+            outStream: outStream,
+            action: new FilterAction(outStream: outStream, predicate: predicate));
     }
 
-    internal Stream<T> GateImpl(Behavior<bool> b) =>
-        this.SnapshotImpl(b: b, f: static (a, pred) => pred ? MaybeInternal.Some(a) : MaybeInternal<T>.None)
+    internal Stream<T> GateImpl(Behavior<bool> behavior) =>
+        this.SnapshotImpl(
+                behavior: behavior,
+                f: static (a, pred) => pred ? MaybeInternal.Some(a) : MaybeInternal<T>.None)
             .FilterSomeInternal();
 
     internal Stream<T> CalmImpl(Func<T, T, bool> areEqual) =>
@@ -1318,22 +1370,26 @@ public class Stream<T> : ILastAction, IStream<T>
         LazySample<TState> initialState,
         Func<T, TState, (bool Emit, TReturn ReturnValue, TState State)> f)
     {
-        Stream<TReturn> @out = new(this.KeepListenersAlive);
-        CarriedState<T, TState, TReturn> state = new(@out: @out, initialState: initialState, f: f);
+        Stream<TReturn> outStream = new(this.KeepListenersAlive);
+        CarriedState<T, TState, TReturn> state = new(outStream: outStream, initialState: initialState, f: f);
 
         // SodaFlow forces the initial state in the sample phase, and a firing reads it until the
         // first commit. A sample that a failed transaction forced forgets its value by itself.
         transaction1.Sample(state);
 
-        return @out.UnsafeAttachListener(
-            this.Listen(target: @out.Node, transaction: transaction1, action: state, suppressEarlierFirings: false));
+        return outStream.UnsafeAttachListener(
+            this.Listen(
+                target: outStream.Node,
+                transaction: transaction1,
+                action: state,
+                suppressEarlierFirings: false));
     }
 
     internal Stream<T> OnceImpl()
     {
-        Stream<T> @out = new(this.KeepListenersAlive);
+        Stream<T> outStream = new(this.KeepListenersAlive);
 
-        return this.LinkAndAttach(@out: @out, action: new OnceAction(@out));
+        return this.LinkAndAttach(outStream: outStream, action: new OnceAction(outStream));
     }
 
     // This method is not thread-safe. The caller is in a transaction, which locks out all other
@@ -1341,19 +1397,19 @@ public class Stream<T> : ILastAction, IStream<T>
     // this call. Thus, a send on a different thread can get to the new node before the operator
     // returns the stream. A demand node acts on that firing: it unlinks, and the unlink reads the
     // attached links. Build the link and this call in one transaction, as LinkAndAttach does.
-    internal Stream<T> UnsafeAttachListener(IListenerInternal cleanup)
+    internal Stream<T> UnsafeAttachListener(IListenerInternal cleanupListener)
     {
         if (this.attachedListener == null)
         {
-            this.attachedListener = cleanup;
+            this.attachedListener = cleanupListener;
         }
         else
         {
             this.attachedListeners ??= [];
-            this.attachedListeners.Add(cleanup);
+            this.attachedListeners.Add(cleanupListener);
         }
 
-        this.Node.Attach(stream: this, listener: cleanup.GetListenerWithWeakReference());
+        this.Node.Attach(stream: this, listener: cleanupListener.GetListenerWithWeakReference());
         return this;
     }
 
@@ -1397,268 +1453,282 @@ public class Stream<T> : ILastAction, IStream<T>
         }
     }
 
-    private sealed class MapAction<TResult>(in Stream<TResult> @out, in Func<T, TResult> f) : StreamAction<T>
+    private sealed class MapAction<TResult>(in Stream<TResult> outStream, in Func<T, TResult> f) : StreamAction<T>
     {
         private readonly Func<T, TResult> f = f;
-        private readonly Stream<TResult> @out = @out;
+        private readonly Stream<TResult> outStream = outStream;
 
         public override void Fire(TransactionInternal transaction, T value) =>
-            this.@out.Send(transaction: transaction, a: this.f(value));
+            this.outStream.Send(transaction: transaction, a: this.f(value));
     }
 
     private sealed class SnapshotAction<T1, TResult>(
-        in Stream<TResult> @out,
-        in Behavior<T1> b1,
+        in Stream<TResult> outStream,
+        in Behavior<T1> firstBehavior,
         in Func<T, T1, TResult> f)
         : StreamAction<T>
     {
-        private readonly Behavior<T1> b1 = b1;
+        private readonly Behavior<T1> firstBehavior = firstBehavior;
         private readonly Func<T, T1, TResult> f = f;
-        private readonly Stream<TResult> @out = @out;
+        private readonly Stream<TResult> outStream = outStream;
 
         public override void Fire(TransactionInternal transaction, T value) =>
-            this.@out.Send(
+            this.outStream.Send(
                 transaction: transaction,
                 a: this.f(
                     arg1: value,
-                    arg2: this.b1.SampleNoTransaction()));
+                    arg2: this.firstBehavior.SampleNoTransaction()));
     }
 
     private sealed class SnapshotAction<T1, T2, TResult>(
-        in Stream<TResult> @out,
-        in Behavior<T1> b1,
-        in Behavior<T2> b2,
+        in Stream<TResult> outStream,
+        in Behavior<T1> firstBehavior,
+        in Behavior<T2> secondBehavior,
         in Func<T, T1, T2, TResult> f)
         : StreamAction<T>
     {
-        private readonly Behavior<T1> b1 = b1;
-        private readonly Behavior<T2> b2 = b2;
+        private readonly Behavior<T1> firstBehavior = firstBehavior;
+        private readonly Behavior<T2> secondBehavior = secondBehavior;
         private readonly Func<T, T1, T2, TResult> f = f;
-        private readonly Stream<TResult> @out = @out;
+        private readonly Stream<TResult> outStream = outStream;
 
         public override void Fire(TransactionInternal transaction, T value) =>
-            this.@out.Send(
+            this.outStream.Send(
                 transaction: transaction,
                 a: this.f(
                     arg1: value,
-                    arg2: this.b1.SampleNoTransaction(),
-                    arg3: this.b2.SampleNoTransaction()));
+                    arg2: this.firstBehavior.SampleNoTransaction(),
+                    arg3: this.secondBehavior.SampleNoTransaction()));
     }
 
     private sealed class SnapshotAction<T1, T2, T3, TResult>(
-        in Stream<TResult> @out,
-        in Behavior<T1> b1,
-        in Behavior<T2> b2,
-        in Behavior<T3> b3,
+        in Stream<TResult> outStream,
+        in Behavior<T1> firstBehavior,
+        in Behavior<T2> secondBehavior,
+        in Behavior<T3> thirdBehavior,
         in Func<T, T1, T2, T3, TResult> f)
         : StreamAction<T>
     {
-        private readonly Behavior<T1> b1 = b1;
-        private readonly Behavior<T2> b2 = b2;
-        private readonly Behavior<T3> b3 = b3;
+        private readonly Behavior<T1> firstBehavior = firstBehavior;
+        private readonly Behavior<T2> secondBehavior = secondBehavior;
+        private readonly Behavior<T3> thirdBehavior = thirdBehavior;
         private readonly Func<T, T1, T2, T3, TResult> f = f;
-        private readonly Stream<TResult> @out = @out;
+        private readonly Stream<TResult> outStream = outStream;
 
         public override void Fire(TransactionInternal transaction, T value) =>
-            this.@out.Send(
+            this.outStream.Send(
                 transaction: transaction,
                 a: this.f(
                     arg1: value,
-                    arg2: this.b1.SampleNoTransaction(),
-                    arg3: this.b2.SampleNoTransaction(),
-                    arg4: this.b3.SampleNoTransaction()));
+                    arg2: this.firstBehavior.SampleNoTransaction(),
+                    arg3: this.secondBehavior.SampleNoTransaction(),
+                    arg4: this.thirdBehavior.SampleNoTransaction()));
     }
 
     private sealed class SnapshotAction<T1, T2, T3, T4, TResult>(
-        in Stream<TResult> @out,
-        in Behavior<T1> b1,
-        in Behavior<T2> b2,
-        in Behavior<T3> b3,
-        in Behavior<T4> b4,
+        in Stream<TResult> outStream,
+        in Behavior<T1> firstBehavior,
+        in Behavior<T2> secondBehavior,
+        in Behavior<T3> thirdBehavior,
+        in Behavior<T4> fourthBehavior,
         in Func<T, T1, T2, T3, T4, TResult> f)
         : StreamAction<T>
     {
-        private readonly Behavior<T1> b1 = b1;
-        private readonly Behavior<T2> b2 = b2;
-        private readonly Behavior<T3> b3 = b3;
-        private readonly Behavior<T4> b4 = b4;
+        private readonly Behavior<T1> firstBehavior = firstBehavior;
+        private readonly Behavior<T2> secondBehavior = secondBehavior;
+        private readonly Behavior<T3> thirdBehavior = thirdBehavior;
+        private readonly Behavior<T4> fourthBehavior = fourthBehavior;
         private readonly Func<T, T1, T2, T3, T4, TResult> f = f;
-        private readonly Stream<TResult> @out = @out;
+        private readonly Stream<TResult> outStream = outStream;
 
         public override void Fire(TransactionInternal transaction, T value) =>
-            this.@out.Send(
+            this.outStream.Send(
                 transaction: transaction,
                 a: this.f(
                     arg1: value,
-                    arg2: this.b1.SampleNoTransaction(),
-                    arg3: this.b2.SampleNoTransaction(),
-                    arg4: this.b3.SampleNoTransaction(),
-                    arg5: this.b4.SampleNoTransaction()));
+                    arg2: this.firstBehavior.SampleNoTransaction(),
+                    arg3: this.secondBehavior.SampleNoTransaction(),
+                    arg4: this.thirdBehavior.SampleNoTransaction(),
+                    arg5: this.fourthBehavior.SampleNoTransaction()));
     }
 
     private sealed class SnapshotAction<T1, T2, T3, T4, T5, TResult>(
-        in Stream<TResult> @out,
-        in Behavior<T1> b1,
-        in Behavior<T2> b2,
-        in Behavior<T3> b3,
-        in Behavior<T4> b4,
-        in Behavior<T5> b5,
+        in Stream<TResult> outStream,
+        in Behavior<T1> firstBehavior,
+        in Behavior<T2> secondBehavior,
+        in Behavior<T3> thirdBehavior,
+        in Behavior<T4> fourthBehavior,
+        in Behavior<T5> fifthBehavior,
         in Func<T, T1, T2, T3, T4, T5, TResult> f)
         : StreamAction<T>
     {
-        private readonly Behavior<T1> b1 = b1;
-        private readonly Behavior<T2> b2 = b2;
-        private readonly Behavior<T3> b3 = b3;
-        private readonly Behavior<T4> b4 = b4;
-        private readonly Behavior<T5> b5 = b5;
+        private readonly Behavior<T1> firstBehavior = firstBehavior;
+        private readonly Behavior<T2> secondBehavior = secondBehavior;
+        private readonly Behavior<T3> thirdBehavior = thirdBehavior;
+        private readonly Behavior<T4> fourthBehavior = fourthBehavior;
+        private readonly Behavior<T5> fifthBehavior = fifthBehavior;
         private readonly Func<T, T1, T2, T3, T4, T5, TResult> f = f;
-        private readonly Stream<TResult> @out = @out;
+        private readonly Stream<TResult> outStream = outStream;
 
         public override void Fire(TransactionInternal transaction, T value) =>
-            this.@out.Send(
+            this.outStream.Send(
                 transaction: transaction,
                 a: this.f(
                     arg1: value,
-                    arg2: this.b1.SampleNoTransaction(),
-                    arg3: this.b2.SampleNoTransaction(),
-                    arg4: this.b3.SampleNoTransaction(),
-                    arg5: this.b4.SampleNoTransaction(),
-                    arg6: this.b5.SampleNoTransaction()));
+                    arg2: this.firstBehavior.SampleNoTransaction(),
+                    arg3: this.secondBehavior.SampleNoTransaction(),
+                    arg4: this.thirdBehavior.SampleNoTransaction(),
+                    arg5: this.fourthBehavior.SampleNoTransaction(),
+                    arg6: this.fifthBehavior.SampleNoTransaction()));
     }
 
     private sealed class SnapshotAction<T1, T2, T3, T4, T5, T6, TResult>(
-        in Stream<TResult> @out,
-        in Behavior<T1> b1,
-        in Behavior<T2> b2,
-        in Behavior<T3> b3,
-        in Behavior<T4> b4,
-        in Behavior<T5> b5,
-        in Behavior<T6> b6,
+        in Stream<TResult> outStream,
+        in Behavior<T1> firstBehavior,
+        in Behavior<T2> secondBehavior,
+        in Behavior<T3> thirdBehavior,
+        in Behavior<T4> fourthBehavior,
+        in Behavior<T5> fifthBehavior,
+        in Behavior<T6> sixthBehavior,
         in Func<T, T1, T2, T3, T4, T5, T6, TResult> f)
         : StreamAction<T>
     {
-        private readonly Behavior<T1> b1 = b1;
-        private readonly Behavior<T2> b2 = b2;
-        private readonly Behavior<T3> b3 = b3;
-        private readonly Behavior<T4> b4 = b4;
-        private readonly Behavior<T5> b5 = b5;
-        private readonly Behavior<T6> b6 = b6;
+        private readonly Behavior<T1> firstBehavior = firstBehavior;
+        private readonly Behavior<T2> secondBehavior = secondBehavior;
+        private readonly Behavior<T3> thirdBehavior = thirdBehavior;
+        private readonly Behavior<T4> fourthBehavior = fourthBehavior;
+        private readonly Behavior<T5> fifthBehavior = fifthBehavior;
+        private readonly Behavior<T6> sixthBehavior = sixthBehavior;
         private readonly Func<T, T1, T2, T3, T4, T5, T6, TResult> f = f;
-        private readonly Stream<TResult> @out = @out;
+        private readonly Stream<TResult> outStream = outStream;
 
         public override void Fire(TransactionInternal transaction, T value) =>
-            this.@out.Send(
+            this.outStream.Send(
                 transaction: transaction,
                 a: this.f(
                     arg1: value,
-                    arg2: this.b1.SampleNoTransaction(),
-                    arg3: this.b2.SampleNoTransaction(),
-                    arg4: this.b3.SampleNoTransaction(),
-                    arg5: this.b4.SampleNoTransaction(),
-                    arg6: this.b5.SampleNoTransaction(),
-                    arg7: this.b6.SampleNoTransaction()));
+                    arg2: this.firstBehavior.SampleNoTransaction(),
+                    arg3: this.secondBehavior.SampleNoTransaction(),
+                    arg4: this.thirdBehavior.SampleNoTransaction(),
+                    arg5: this.fourthBehavior.SampleNoTransaction(),
+                    arg6: this.fifthBehavior.SampleNoTransaction(),
+                    arg7: this.sixthBehavior.SampleNoTransaction()));
     }
 
     private sealed class SnapshotAction<T1, T2, T3, T4, T5, T6, T7, TResult>(
-        in Stream<TResult> @out,
-        in Behavior<T1> b1,
-        in Behavior<T2> b2,
-        in Behavior<T3> b3,
-        in Behavior<T4> b4,
-        in Behavior<T5> b5,
-        in Behavior<T6> b6,
-        in Behavior<T7> b7,
+        in Stream<TResult> outStream,
+        in Behavior<T1> firstBehavior,
+        in Behavior<T2> secondBehavior,
+        in Behavior<T3> thirdBehavior,
+        in Behavior<T4> fourthBehavior,
+        in Behavior<T5> fifthBehavior,
+        in Behavior<T6> sixthBehavior,
+        in Behavior<T7> seventhBehavior,
         in Func<T, T1, T2, T3, T4, T5, T6, T7, TResult> f)
         : StreamAction<T>
     {
-        private readonly Behavior<T1> b1 = b1;
-        private readonly Behavior<T2> b2 = b2;
-        private readonly Behavior<T3> b3 = b3;
-        private readonly Behavior<T4> b4 = b4;
-        private readonly Behavior<T5> b5 = b5;
-        private readonly Behavior<T6> b6 = b6;
-        private readonly Behavior<T7> b7 = b7;
+        private readonly Behavior<T1> firstBehavior = firstBehavior;
+        private readonly Behavior<T2> secondBehavior = secondBehavior;
+        private readonly Behavior<T3> thirdBehavior = thirdBehavior;
+        private readonly Behavior<T4> fourthBehavior = fourthBehavior;
+        private readonly Behavior<T5> fifthBehavior = fifthBehavior;
+        private readonly Behavior<T6> sixthBehavior = sixthBehavior;
+        private readonly Behavior<T7> seventhBehavior = seventhBehavior;
         private readonly Func<T, T1, T2, T3, T4, T5, T6, T7, TResult> f = f;
-        private readonly Stream<TResult> @out = @out;
+        private readonly Stream<TResult> outStream = outStream;
 
         public override void Fire(TransactionInternal transaction, T value) =>
-            this.@out.Send(
+            this.outStream.Send(
                 transaction: transaction,
                 a: this.f(
                     arg1: value,
-                    arg2: this.b1.SampleNoTransaction(),
-                    arg3: this.b2.SampleNoTransaction(),
-                    arg4: this.b3.SampleNoTransaction(),
-                    arg5: this.b4.SampleNoTransaction(),
-                    arg6: this.b5.SampleNoTransaction(),
-                    arg7: this.b6.SampleNoTransaction(),
-                    arg8: this.b7.SampleNoTransaction()));
+                    arg2: this.firstBehavior.SampleNoTransaction(),
+                    arg3: this.secondBehavior.SampleNoTransaction(),
+                    arg4: this.thirdBehavior.SampleNoTransaction(),
+                    arg5: this.fourthBehavior.SampleNoTransaction(),
+                    arg6: this.fifthBehavior.SampleNoTransaction(),
+                    arg7: this.sixthBehavior.SampleNoTransaction(),
+                    arg8: this.seventhBehavior.SampleNoTransaction()));
     }
 
     private sealed class SnapshotAction<T1, T2, T3, T4, T5, T6, T7, T8, TResult>(
-        in Stream<TResult> @out,
-        in Behavior<T1> b1,
-        in Behavior<T2> b2,
-        in Behavior<T3> b3,
-        in Behavior<T4> b4,
-        in Behavior<T5> b5,
-        in Behavior<T6> b6,
-        in Behavior<T7> b7,
-        in Behavior<T8> b8,
+        in Stream<TResult> outStream,
+        in Behavior<T1> firstBehavior,
+        in Behavior<T2> secondBehavior,
+        in Behavior<T3> thirdBehavior,
+        in Behavior<T4> fourthBehavior,
+        in Behavior<T5> fifthBehavior,
+        in Behavior<T6> sixthBehavior,
+        in Behavior<T7> seventhBehavior,
+        in Behavior<T8> eighthBehavior,
         in Func<T, T1, T2, T3, T4, T5, T6, T7, T8, TResult> f)
         : StreamAction<T>
     {
-        private readonly Behavior<T1> b1 = b1;
-        private readonly Behavior<T2> b2 = b2;
-        private readonly Behavior<T3> b3 = b3;
-        private readonly Behavior<T4> b4 = b4;
-        private readonly Behavior<T5> b5 = b5;
-        private readonly Behavior<T6> b6 = b6;
-        private readonly Behavior<T7> b7 = b7;
-        private readonly Behavior<T8> b8 = b8;
+        private readonly Behavior<T1> firstBehavior = firstBehavior;
+        private readonly Behavior<T2> secondBehavior = secondBehavior;
+        private readonly Behavior<T3> thirdBehavior = thirdBehavior;
+        private readonly Behavior<T4> fourthBehavior = fourthBehavior;
+        private readonly Behavior<T5> fifthBehavior = fifthBehavior;
+        private readonly Behavior<T6> sixthBehavior = sixthBehavior;
+        private readonly Behavior<T7> seventhBehavior = seventhBehavior;
+        private readonly Behavior<T8> eighthBehavior = eighthBehavior;
         private readonly Func<T, T1, T2, T3, T4, T5, T6, T7, T8, TResult> f = f;
-        private readonly Stream<TResult> @out = @out;
+        private readonly Stream<TResult> outStream = outStream;
 
         public override void Fire(TransactionInternal transaction, T value) =>
-            this.@out.Send(
+            this.outStream.Send(
                 transaction: transaction,
                 a: this.f(
                     arg1: value,
-                    arg2: this.b1.SampleNoTransaction(),
-                    arg3: this.b2.SampleNoTransaction(),
-                    arg4: this.b3.SampleNoTransaction(),
-                    arg5: this.b4.SampleNoTransaction(),
-                    arg6: this.b5.SampleNoTransaction(),
-                    arg7: this.b6.SampleNoTransaction(),
-                    arg8: this.b7.SampleNoTransaction(),
-                    arg9: this.b8.SampleNoTransaction()));
+                    arg2: this.firstBehavior.SampleNoTransaction(),
+                    arg3: this.secondBehavior.SampleNoTransaction(),
+                    arg4: this.thirdBehavior.SampleNoTransaction(),
+                    arg5: this.fourthBehavior.SampleNoTransaction(),
+                    arg6: this.fifthBehavior.SampleNoTransaction(),
+                    arg7: this.sixthBehavior.SampleNoTransaction(),
+                    arg8: this.seventhBehavior.SampleNoTransaction(),
+                    arg9: this.eighthBehavior.SampleNoTransaction()));
     }
 
-    private sealed class FilterAction(in Stream<T> @out, in Func<T, bool> predicate) : StreamAction<T>
+    private sealed class FilterAction(in Stream<T> outStream, in Func<T, bool> predicate) : StreamAction<T>
     {
-        private readonly Stream<T> @out = @out;
+        private readonly Stream<T> outStream = outStream;
         private readonly Func<T, bool> predicate = predicate;
 
         public override void Fire(TransactionInternal transaction, T value)
         {
             if (this.predicate(value))
             {
-                this.@out.Send(transaction: transaction, a: value);
+                this.outStream.Send(transaction: transaction, a: value);
             }
         }
     }
 
-    // The first firing sends and stops the link. A stopped link gets none of the firings that
-    // are in the queue or in the loop of Listen, thus no second value comes.
-    private sealed class OnceAction(in Stream<T> @out) : StreamAction<T>
+    // The first firing sends and sets the fired flag. The action ignores each firing while the flag
+    // is set, thus no second value comes. The link stops only when the transaction commits. A
+    // transaction that fails clears the flag, thus the next firing goes through.
+    private sealed class OnceAction(in Stream<T> outStream) : StreamAction<T>, ILastAction
     {
-        private readonly Stream<T> @out = @out;
+        private readonly Stream<T> outStream = outStream;
+
+        private bool fired;
 
         public override void Fire(TransactionInternal transaction, T value)
         {
-            this.@out.Send(transaction: transaction, a: value);
-            this.Dispose();
+            if (this.fired)
+            {
+                return;
+            }
+
+            // Before the send. Thus, a send that throws also clears the flag.
+            this.fired = true;
+            transaction.Last(this);
+            this.outStream.Send(transaction: transaction, a: value);
         }
+
+        void ILastAction.Commit(TransactionInternal transaction) => this.Dispose();
+
+        void ILastAction.Discard(TransactionInternal transaction) => this.fired = false;
     }
 
     private sealed class SendEntry(Stream<T> stream, Node<T>.Target target, T value)

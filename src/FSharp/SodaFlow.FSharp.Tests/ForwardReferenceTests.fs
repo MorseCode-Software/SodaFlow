@@ -14,7 +14,7 @@ and Child(parent: Cell<Node>) =
     member _.Parent = parent
 
 /// Builds the node whose child holds a reference back to it, which is the cycle that this test measures.
-let private nodeHolding reference = Node(Child reference)
+let private nodeHolding referenceCell = Node(Child referenceCell)
 
 type ``Forward Reference Tests``() =
 
@@ -55,8 +55,8 @@ type ``Forward Reference Tests``() =
             // The cell loop with one value. The reference resolves one time and stays.
             let node = forwardReferenceWithNoCaptures nodeHolding
             let out = List<_>()
-            let l = node.Child.Parent |> listenC out.Add
-            l |> unlistenL
+            let listener = node.Child.Parent |> listenC out.Add
+            listener |> unlistenL
 
             do! Expect.Sequence([ node ], out)
         }
@@ -64,11 +64,11 @@ type ``Forward Reference Tests``() =
     [<Test>]
     member _.``Test Create Resolves The Reference And Returns The Captures``() =
         task {
-            let struct (node, sink) =
+            let struct (node, streamSink) =
                 forwardReference (fun reference -> struct (nodeHolding reference, sinkS ()))
 
             do! Expect.Same(node, node.Child.Parent |> sampleC)
-            do! Expect.NotNull(sink)
+            do! Expect.NotNull(streamSink)
         }
 
     [<Test>]

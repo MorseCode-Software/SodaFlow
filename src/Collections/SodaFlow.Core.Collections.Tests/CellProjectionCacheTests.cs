@@ -26,11 +26,11 @@ public sealed class CellProjectionCacheTests
     {
         ReactiveCollection<int, ItemIdentity, ItemState> collection = Empty();
 
-        Cell<int> first = collection.StateCellImpl(key: 1, projection: Score);
-        Cell<int> second = collection.StateCellImpl(key: 1, projection: Score);
+        Cell<int> firstCell = collection.StateCellImpl(key: 1, projection: Score);
+        Cell<int> secondCell = collection.StateCellImpl(key: 1, projection: Score);
 
-        await Assert.That(ReferenceEquals(objA: first, objB: second)).IsTrue();
-        await Assert.That(first.Sample()).IsEqualTo(-1);
+        await Assert.That(ReferenceEquals(objA: firstCell, objB: secondCell)).IsTrue();
+        await Assert.That(firstCell.Sample()).IsEqualTo(-1);
     }
 
     // The two projections have the same projected type. A cache keyed by that type alone gives the
@@ -40,12 +40,12 @@ public sealed class CellProjectionCacheTests
     {
         ReactiveCollection<int, ItemIdentity, ItemState> collection = Empty();
 
-        Cell<int> score = collection.StateCellImpl(key: 1, projection: Score);
-        Cell<int> twice = collection.StateCellImpl(key: 1, projection: TwiceTheScore);
+        Cell<int> scoreCell = collection.StateCellImpl(key: 1, projection: Score);
+        Cell<int> twiceCell = collection.StateCellImpl(key: 1, projection: TwiceTheScore);
 
-        await Assert.That(ReferenceEquals(objA: score, objB: twice)).IsFalse();
-        await Assert.That(score.Sample()).IsEqualTo(-1);
-        await Assert.That(twice.Sample()).IsEqualTo(-2);
+        await Assert.That(ReferenceEquals(objA: scoreCell, objB: twiceCell)).IsFalse();
+        await Assert.That(scoreCell.Sample()).IsEqualTo(-1);
+        await Assert.That(twiceCell.Sample()).IsEqualTo(-2);
     }
 
     // The three caches are different objects. A state projection and an identity projection to one type
@@ -55,12 +55,12 @@ public sealed class CellProjectionCacheTests
     {
         ReactiveCollection<int, ItemIdentity, ItemState> collection = Empty();
 
-        Cell<int> length = collection.IdentityCellImpl(key: 1, projection: Length);
-        Cell<int> score = collection.StateCellImpl(key: 1, projection: Score);
+        Cell<int> lengthCell = collection.IdentityCellImpl(key: 1, projection: Length);
+        Cell<int> scoreCell = collection.StateCellImpl(key: 1, projection: Score);
 
-        await Assert.That(ReferenceEquals(objA: length, objB: score)).IsFalse();
-        await Assert.That(length.Sample()).IsEqualTo(-3);
-        await Assert.That(score.Sample()).IsEqualTo(-1);
+        await Assert.That(ReferenceEquals(objA: lengthCell, objB: scoreCell)).IsFalse();
+        await Assert.That(lengthCell.Sample()).IsEqualTo(-3);
+        await Assert.That(scoreCell.Sample()).IsEqualTo(-1);
     }
 
     // A per-key cell made during a transaction seeds from the snapshot that the transaction is
@@ -70,37 +70,37 @@ public sealed class CellProjectionCacheTests
     [Test]
     public async Task APerKeyCellMadeInATransactionThatFailsDoesNotKeepTheDiscardedSnapshot()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
         ReactiveCollection<int, ItemIdentity, ItemState> collection =
             ReactiveCollection<int, ItemIdentity, ItemState>.Create(
                 keySelector: TestUtil.KeyOf,
                 initialItems: [],
-                edits);
+                editsStreamSink);
 
-        Cell<int>? scoreOfOne = null;
+        Cell<int>? scoreOfOneCell = null;
 
         IListener listener = collection.ItemChangesStream.Listen(_ =>
         {
-            scoreOfOne = collection.StateCellImpl(key: 1, projection: Score);
+            scoreOfOneCell = collection.StateCellImpl(key: 1, projection: Score);
 
             Stream.Never<int>()
                 .HoldLazy(
                     LazySample.Defer<int>(static () => throw new InvalidOperationException("from the sample phase")));
         });
 
-        await Assert.That(() => edits.Send(TestUtil.Add(TestUtil.Item(number: 1, name: "one", score: 10))))
+        await Assert.That(() => editsStreamSink.Send(TestUtil.Add(TestUtil.Item(number: 1, name: "one", score: 10))))
             .ThrowsExactly<InvalidOperationException>();
 
         listener.Dispose();
 
-        await Assert.That(scoreOfOne?.Sample()).IsEqualTo(-1).Because("the add went with the transaction");
+        await Assert.That(scoreOfOneCell?.Sample()).IsEqualTo(-1).Because("the add went with the transaction");
         await Assert.That(collection.StateCellImpl(key: 1, projection: Score).Sample()).IsEqualTo(-1);
 
-        edits.Send(TestUtil.Add(TestUtil.Item(number: 1, name: "one", score: 20)));
+        editsStreamSink.Send(TestUtil.Add(TestUtil.Item(number: 1, name: "one", score: 20)));
 
-        await Assert.That(scoreOfOne?.Sample()).IsEqualTo(20);
+        await Assert.That(scoreOfOneCell?.Sample()).IsEqualTo(20);
     }
 
     private static ReactiveCollection<int, ItemIdentity, ItemState> Empty() =>

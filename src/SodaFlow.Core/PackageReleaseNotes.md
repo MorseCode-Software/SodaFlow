@@ -62,6 +62,79 @@ stream of its outer behavior. A SwitchS selection whose link threw also kept the
 its inputs, so that stream ran its functions with nothing listening. Now that stream disconnects as any stream with no
 listener does.
 
+Fixed: an At stream that a failed transaction built never fired. The failure discarded the first deadline of its cell,
+and the cell did not change after that, so no timer was set. The At stream and its listeners stay in the graph after
+such a failure. Now the At stream reads the deadline of its cell after the failure, and fires at that deadline.
+
+Fixed: an At stream threw InvalidOperationException, "A stream sink takes one send in each transaction", and did not
+fire, when two of its timers came due at one time. This occurred when the cell got the same deadline again while the
+timer of that deadline fired on its thread. The exception went to the handler of the timer system. Now the At stream
+fires one time for that deadline.
+
+Fixed: when the implementation threw from the cancel of a timer, at the commit of a new deadline for an At stream, the
+exception left that commit. The At stream then kept a timer that did not commit, and did not follow its cell after
+that. A later failed transaction left its timer, and the alarm fired at a deadline that did not commit. Also, where the
+cancel threw before it stopped the timer, or the implementation fired the timer after its cancel, the alarm fired at
+the deadline that the commit replaced. Now the commit completes, the exception goes to the handler of the timer system,
+and a timer that a commit replaced sends no alarm after its cancel.
+
+Fixed: an action that the internal TransactionInternal.AfterLast queued, and that threw, failed its transaction, though
+the transaction had committed and each cell kept its new value. The outcome of the transaction then showed a failure,
+the actions after it in the queue ran only their discard, and the actions that the transaction posted did not run. The
+send of a batch by the binding scheduler of SodaFlow.Core.Bindable.ObjectModel is such an action. Now the transaction
+stays committed: each action in the queue runs, then the posted actions, and then the caller gets the exception, or an
+AggregateException when two or more threw.
+
+Fixed: a Once whose first firing was in a transaction that failed never fired again. Once stopped its link at that
+firing, and the failed transaction did not start it again, so a Hold or a Listen of the output of Once got no value. Now
+Once stops its link only when the transaction of its first firing commits. After a transaction that fails, the next
+firing of the input goes through Once.
+
+Changed: each count that this package keeps throws OverflowException when it passes the largest value of a long,
+where some went back to the smallest value. After that wrap, a timer or an event at the same time as an older one came
+first. The count of transaction ids already stopped there, and it now throws OverflowException where it threw
+InvalidOperationException. No process gets near these limits.
+
+Fixed: a last action whose commit threw failed its transaction, though part of the transaction had committed. The last
+actions before it kept their new state, the one that threw stayed as the throw left it, and the ones after it ran their
+discard, so the state after the failure depended on the order of the queue. The outcome showed a failure, and the
+after-last actions and the posted actions of the transaction did not run. Now each last action commits and the
+transaction stays committed: the after-last actions and the posted actions run, and then the caller gets the exception,
+or an AggregateException when two or more threw. A commit must not throw, and one that does must not leave its own state
+half done. The link actions still run first, and a link action that throws still fails the transaction with nothing
+committed. A bindable value that updates from such a transaction reads its cell again, because the value that it carried
+out of the transaction can be out of date where a commit threw.
+
+Fixed: when a transaction failed and one of its discard actions threw, the discards after it did not run. A discard
+resets the state that queued its action, so a hold whose discard did not run kept its old value for good, and a
+prioritized action that was not discarded ran in the next transaction. When a listener or a posted action failed the
+transaction, the caller also got only the exception of the discard, and lost the exception that failed it. Now each
+discard runs, also after one throws. The caller gets the exception that failed the transaction first, then the exception
+of each discard, in an AggregateException. The binding scheduler of SodaFlow.Core.Bindable.ObjectModel sends its batch
+in a discard, and a SynchronizationContext whose Post throws, as a WinForms control does after its handle is gone, made
+such a discard throw.
+
+Fixed: a cell that starts from a lazy sample could hold a value other than the one that a read of it gave in the
+transaction that made the sample. A read of such a cell in that transaction, from the body or from a listener, gave the
+value of the sample at that time. At the end of the transaction, SodaFlow read the sample again, so a send after the
+first read changed the value that the cells kept. Now SodaFlow reads the sample one time in that transaction, and each
+read and each cell that starts from it gets that value.
+
+Changed: SampleLazy of a cell or a behavior gives its committed value, which is the value that Sample gives. Thus,
+HoldLazy works as Hold does with Sample, and it also works with a loop that is open. Before, a lazy sample gave the
+value at its read, which held the sends of the transaction up to that time. A hold from SampleLazy, built in the
+transaction of a send, now starts from the value before the send, as a hold from Sample does. The send reaches the hold
+only when the stream of the hold fires.
+
+Changed: a Map or a switch built in a transaction starts from the committed values of its inputs, and the
+updates of that transaction then reach it as they reach one built before. Before, a Snapshot of such a map in the
+transaction of a send could read the value after the send, where a Snapshot of its input read the value before.
+
+Fixed: a Merge of a list of streams whose function threw could fold values of the failed transaction into the next one.
+The merge folds the values of its streams in sequence, and clears each slot as it reads it. A throw from the function
+stopped the fold, so the slots after that point kept their values. The next transaction that fired the merge then folded
+them in. Now a throw from the function clears each slot.
+
 No change to the public API of this package from ListenOn. It holds the code behind ListenOn of SodaFlow 6.1.0 and
 listenOn of SodaFlow.FSharp 6.1.0, which require this version.
 

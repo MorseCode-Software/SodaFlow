@@ -22,8 +22,8 @@ public sealed class TransactionTests
     /// <returns>The exception that the transaction gave.</returns>
     private static Exception RunFailingTransaction(Action inTransaction)
     {
-        StreamSink<int> sink = Stream.CreateSink<int>();
-        IListener listener = sink.Listen(static _ => throw new InvalidOperationException("listener"));
+        StreamSink<int> streamSink = Stream.CreateSink<int>();
+        IListener listener = streamSink.Listen(static _ => throw new InvalidOperationException("listener"));
 
         try
         {
@@ -31,7 +31,7 @@ public sealed class TransactionTests
             {
                 inTransaction();
 
-                sink.Send(1);
+                streamSink.Send(1);
             });
         }
         catch (Exception e)
@@ -173,15 +173,15 @@ public sealed class TransactionTests
     [Test]
     public async Task APostedActionThatThrowsDeliversNoneOfItsSends()
     {
-        StreamSink<int> sink = Stream.CreateSink<int>();
+        StreamSink<int> streamSink = Stream.CreateSink<int>();
         List<int> seen = [];
-        using IListener l = sink.Listen(seen.Add);
+        using IListener listener = streamSink.Listen(seen.Add);
 
         await Assert.That(() =>
                 Transaction.RunVoid(() =>
                     Transaction.Post(() =>
                     {
-                        sink.Send(2);
+                        streamSink.Send(2);
                         throw new InvalidOperationException("post");
                     })))
             .ThrowsExactly<InvalidOperationException>();
@@ -192,18 +192,18 @@ public sealed class TransactionTests
     [Test]
     public async Task APostedActionThatThrowsLeavesACellAtItsValue()
     {
-        CellSink<int> cell = Cell.CreateSink(0);
+        CellSink<int> cellSink = Cell.CreateSink(0);
 
         await Assert.That(() =>
                 Transaction.RunVoid(() =>
                     Transaction.Post(() =>
                     {
-                        cell.Send(9);
+                        cellSink.Send(9);
                         throw new InvalidOperationException("post");
                     })))
             .ThrowsExactly<InvalidOperationException>();
 
-        await Assert.That(cell.Sample()).IsEqualTo(0);
+        await Assert.That(cellSink.Sample()).IsEqualTo(0);
     }
 
     // With no transaction open, the action runs now through Apply, which always discarded. This
@@ -211,14 +211,14 @@ public sealed class TransactionTests
     [Test]
     public async Task APostedActionThatThrowsWithNoTransactionOpenDeliversNoneOfItsSends()
     {
-        StreamSink<int> sink = Stream.CreateSink<int>();
+        StreamSink<int> streamSink = Stream.CreateSink<int>();
         List<int> seen = [];
-        using IListener l = sink.Listen(seen.Add);
+        using IListener listener = streamSink.Listen(seen.Add);
 
         await Assert.That(() =>
                 Transaction.Post(() =>
                 {
-                    sink.Send(3);
+                    streamSink.Send(3);
                     throw new InvalidOperationException("post");
                 }))
             .ThrowsExactly<InvalidOperationException>();
@@ -231,9 +231,9 @@ public sealed class TransactionTests
     [Test]
     public async Task APostedActionThatThrowsDoesNotStopThePostedActionsAfterIt()
     {
-        StreamSink<int> sink = Stream.CreateSink<int>();
+        StreamSink<int> streamSink = Stream.CreateSink<int>();
         List<int> seen = [];
-        using IListener l = sink.Listen(seen.Add);
+        using IListener listener = streamSink.Listen(seen.Add);
         InvalidOperationException thrown = new("first");
 
         InvalidOperationException? caught =
@@ -241,7 +241,7 @@ public sealed class TransactionTests
                     Transaction.RunVoid(() =>
                     {
                         Transaction.Post(() => throw thrown);
-                        Transaction.Post(() => sink.Send(5));
+                        Transaction.Post(() => streamSink.Send(5));
                     }))
                 .ThrowsExactly<InvalidOperationException>();
 
@@ -371,15 +371,15 @@ public sealed class TransactionTests
     [Test]
     public async Task TheReleaseOfAPostedActionThatThrowsCanSend()
     {
-        StreamSink<int> sink = Stream.CreateSink<int>();
+        StreamSink<int> streamSink = Stream.CreateSink<int>();
         List<int> seen = [];
-        using IListener listener = sink.Listen(seen.Add);
+        using IListener listener = streamSink.Listen(seen.Add);
 
         await Assert.That(() =>
                 Transaction.RunVoid(() =>
                     Transaction.Post(
                         action: static () => throw new InvalidOperationException("post"),
-                        onFailure: _ => sink.Send(5))))
+                        onFailure: _ => streamSink.Send(5))))
             .ThrowsExactly<InvalidOperationException>();
 
         await Assert.That(seen).IsEquivalentTo(expected: [5], ordering: CollectionOrdering.Matching);
@@ -390,9 +390,9 @@ public sealed class TransactionTests
     [Test]
     public async Task TheReleaseOfAPostThatAFailedBodyDropsCanSend()
     {
-        StreamSink<int> sink = Stream.CreateSink<int>();
+        StreamSink<int> streamSink = Stream.CreateSink<int>();
         List<int> seen = [];
-        using IListener listener = sink.Listen(seen.Add);
+        using IListener listener = streamSink.Listen(seen.Add);
 
         await Assert.That(() =>
                 Transaction.RunVoid(() =>
@@ -401,7 +401,7 @@ public sealed class TransactionTests
                         action: static () =>
                         {
                         },
-                        onFailure: _ => sink.Send(5));
+                        onFailure: _ => streamSink.Send(5));
 
                     throw new InvalidOperationException("body");
                 }))
@@ -416,14 +416,14 @@ public sealed class TransactionTests
     [Test]
     public async Task TheReleaseOfAPostWithNoTransactionOpenCanSend()
     {
-        StreamSink<int> sink = Stream.CreateSink<int>();
+        StreamSink<int> streamSink = Stream.CreateSink<int>();
         List<int> seen = [];
-        using IListener listener = sink.Listen(seen.Add);
+        using IListener listener = streamSink.Listen(seen.Add);
 
         await Assert.That(() =>
                 Transaction.Post(
                     action: static () => throw new InvalidOperationException("post"),
-                    onFailure: _ => sink.Send(5)))
+                    onFailure: _ => streamSink.Send(5)))
             .ThrowsExactly<InvalidOperationException>();
 
         await Assert.That(seen).IsEquivalentTo(expected: [5], ordering: CollectionOrdering.Matching);
@@ -506,8 +506,11 @@ public sealed class TransactionTests
     [Test]
     public async Task APostedActionWhoseTransactionFailsRunsNoneOfItsPosts()
     {
-        StreamSink<int> sink = Stream.CreateSink<int>();
-        using IListener thrower = sink.Listen(static _ => throw new InvalidOperationException("listener"));
+        StreamSink<int> streamSink = Stream.CreateSink<int>();
+
+        using IListener
+            throwerListener = streamSink.Listen(static _ => throw new InvalidOperationException("listener"));
+
         bool ran = false;
 
         await Assert.That(() =>
@@ -515,7 +518,7 @@ public sealed class TransactionTests
                     Transaction.Post(() =>
                     {
                         Transaction.Post(() => ran = true);
-                        sink.Send(1);
+                        streamSink.Send(1);
                     })))
             .ThrowsExactly<InvalidOperationException>();
 
@@ -559,12 +562,12 @@ public sealed class TransactionTests
     [Test]
     public async Task ATransactionThatFailsDefersNoValue()
     {
-        StreamSink<int> sink = Stream.CreateSink<int>();
+        StreamSink<int> streamSink = Stream.CreateSink<int>();
         List<int> seen = [];
-        using IListener l = Operational.Defer(sink).Listen(seen.Add);
-        using IListener thrower = ThrowAfterTheDefer(sink);
+        using IListener listener = Operational.Defer(streamSink).Listen(seen.Add);
+        using IListener throwerListener = ThrowAfterTheDefer(streamSink);
 
-        await Assert.That(() => sink.Send(1)).ThrowsExactly<InvalidOperationException>();
+        await Assert.That(() => streamSink.Send(1)).ThrowsExactly<InvalidOperationException>();
 
         await Assert.That(seen).IsEmpty();
     }
@@ -572,12 +575,12 @@ public sealed class TransactionTests
     [Test]
     public async Task APostedActionWhoseTransactionFailsDefersNoValue()
     {
-        StreamSink<int> sink = Stream.CreateSink<int>();
+        StreamSink<int> streamSink = Stream.CreateSink<int>();
         List<int> seen = [];
-        using IListener l = Operational.Defer(sink).Listen(seen.Add);
-        using IListener thrower = ThrowAfterTheDefer(sink);
+        using IListener listener = Operational.Defer(streamSink).Listen(seen.Add);
+        using IListener throwerListener = ThrowAfterTheDefer(streamSink);
 
-        await Assert.That(() => Transaction.RunVoid(() => Transaction.Post(() => sink.Send(1))))
+        await Assert.That(() => Transaction.RunVoid(() => Transaction.Post(() => streamSink.Send(1))))
             .ThrowsExactly<InvalidOperationException>();
 
         await Assert.That(seen).IsEmpty();
@@ -589,11 +592,11 @@ public sealed class TransactionTests
     [Test]
     public async Task APostedActionThatCommitsDefersItsValue()
     {
-        StreamSink<int> sink = Stream.CreateSink<int>();
+        StreamSink<int> streamSink = Stream.CreateSink<int>();
         List<int> seen = [];
-        using IListener l = Operational.Defer(sink).Listen(seen.Add);
+        using IListener listener = Operational.Defer(streamSink).Listen(seen.Add);
 
-        Transaction.RunVoid(() => Transaction.Post(() => sink.Send(1)));
+        Transaction.RunVoid(() => Transaction.Post(() => streamSink.Send(1)));
 
         await Assert.That(seen).IsEquivalentTo(expected: [1], ordering: CollectionOrdering.Matching);
     }
@@ -604,22 +607,22 @@ public sealed class TransactionTests
     [Test]
     public async Task TheFirstSplitItemToPostCanFail()
     {
-        StreamSink<List<int>> sink = Stream.CreateSink<List<int>>();
-        Stream<int> items = Operational.Split<int, List<int>>(sink);
+        StreamSink<List<int>> streamSink = Stream.CreateSink<List<int>>();
+        Stream<int> itemsStream = Operational.Split<int, List<int>>(streamSink);
         List<int> posted = [];
         List<int> released = [];
 
-        using IListener l =
-            items.Listen(item =>
+        using IListener listener =
+            itemsStream.Listen(item =>
                 Transaction.Post(action: () => posted.Add(item), onFailure: _ => released.Add(item)));
 
-        using IListener thrower =
-            items.Map(static item => item)
+        using IListener throwerListener =
+            itemsStream.Map(static item => item)
                 .Map(static item => item)
                 .Filter(static item => item == 1)
                 .Listen(static _ => throw new InvalidOperationException("1"));
 
-        await Assert.That(() => sink.Send([1, 2, 3])).ThrowsExactly<InvalidOperationException>();
+        await Assert.That(() => streamSink.Send([1, 2, 3])).ThrowsExactly<InvalidOperationException>();
 
         await Assert.That(posted).IsEquivalentTo(expected: [2, 3], ordering: CollectionOrdering.Matching);
         await Assert.That(released).IsEquivalentTo(expected: [1], ordering: CollectionOrdering.Matching);
@@ -630,18 +633,18 @@ public sealed class TransactionTests
     [Test]
     public async Task ASplitItemWhoseTransactionFailsRunsNoneOfItsPosts()
     {
-        StreamSink<List<int>> sink = Stream.CreateSink<List<int>>();
-        Stream<int> items = Operational.Split<int, List<int>>(sink);
+        StreamSink<List<int>> streamSink = Stream.CreateSink<List<int>>();
+        Stream<int> itemsStream = Operational.Split<int, List<int>>(streamSink);
         List<int> posted = [];
-        using IListener l = items.Listen(item => Transaction.Post(() => posted.Add(item)));
+        using IListener listener = itemsStream.Listen(item => Transaction.Post(() => posted.Add(item)));
 
-        using IListener thrower =
-            items.Map(static item => item)
+        using IListener throwerListener =
+            itemsStream.Map(static item => item)
                 .Map(static item => item)
                 .Filter(static item => item == 2)
                 .Listen(static _ => throw new InvalidOperationException("2"));
 
-        await Assert.That(() => sink.Send([1, 2, 3])).ThrowsExactly<InvalidOperationException>();
+        await Assert.That(() => streamSink.Send([1, 2, 3])).ThrowsExactly<InvalidOperationException>();
 
         await Assert.That(posted).IsEquivalentTo(expected: [1, 3], ordering: CollectionOrdering.Matching);
     }
@@ -651,18 +654,18 @@ public sealed class TransactionTests
     [Test]
     public async Task ASplitItemWhoseTransactionFailsDefersNoValue()
     {
-        StreamSink<List<int>> sink = Stream.CreateSink<List<int>>();
-        Stream<int> items = Operational.Split<int, List<int>>(sink);
+        StreamSink<List<int>> streamSink = Stream.CreateSink<List<int>>();
+        Stream<int> itemsStream = Operational.Split<int, List<int>>(streamSink);
         List<int> seen = [];
-        using IListener l = Operational.Defer(items).Listen(seen.Add);
+        using IListener listener = Operational.Defer(itemsStream).Listen(seen.Add);
 
-        using IListener thrower =
-            items.Map(static item => item)
+        using IListener throwerListener =
+            itemsStream.Map(static item => item)
                 .Map(static item => item)
                 .Filter(static item => item == 2)
                 .Listen(static _ => throw new InvalidOperationException("2"));
 
-        await Assert.That(() => sink.Send([1, 2, 3])).ThrowsExactly<InvalidOperationException>();
+        await Assert.That(() => streamSink.Send([1, 2, 3])).ThrowsExactly<InvalidOperationException>();
 
         await Assert.That(seen).IsEquivalentTo(expected: [1, 3], ordering: CollectionOrdering.Matching);
     }
@@ -673,18 +676,21 @@ public sealed class TransactionTests
     [Test]
     public async Task TwoSplitsOfOneTransactionFireTheirItemsPositionByPosition()
     {
-        StreamSink<int> source = Stream.CreateSink<int>();
+        StreamSink<int> sourceStreamSink = Stream.CreateSink<int>();
 
-        Stream<string> two =
-            Operational.Split<string, List<string>>(source.Map(static _ => new List<string> { "a0", "a1" }));
+        Stream<string> twoStream =
+            Operational.Split<string, List<string>>(sourceStreamSink.Map(static _ => new List<string> { "a0", "a1" }));
 
-        Stream<string> three =
-            Operational.Split<string, List<string>>(source.Map(static _ => new List<string> { "b0", "b1", "b2" }));
+        Stream<string> threeStream =
+            Operational.Split<string, List<string>>(
+                sourceStreamSink.Map(static _ => new List<string> { "b0", "b1", "b2" }));
 
         List<string> seen = [];
-        using IListener l = two.Merge(stream2: three, f: static (a, b) => a + "+" + b).Listen(seen.Add);
 
-        source.Send(1);
+        using IListener listener =
+            twoStream.Merge(stream2: threeStream, f: static (a, b) => a + "+" + b).Listen(seen.Add);
+
+        sourceStreamSink.Send(1);
 
         await Assert.That(seen)
             .IsEquivalentTo(expected: ["a0+b0", "a1+b1", "b2"], ordering: CollectionOrdering.Matching);
@@ -698,20 +704,24 @@ public sealed class TransactionTests
     {
         const int fewer = 300;
         const int more = 500;
-        StreamSink<int> source = Stream.CreateSink<int>();
+        StreamSink<int> sourceStreamSink = Stream.CreateSink<int>();
 
-        Stream<string> shorter =
+        Stream<string> shorterStream =
             Operational.Split<string, List<string>>(
-                source.Map(static _ => Enumerable.Range(start: 0, count: fewer).Select(static i => "a" + i).ToList()));
+                sourceStreamSink.Map(static _ =>
+                    Enumerable.Range(start: 0, count: fewer).Select(static i => "a" + i).ToList()));
 
-        Stream<string> longer =
+        Stream<string> longerStream =
             Operational.Split<string, List<string>>(
-                source.Map(static _ => Enumerable.Range(start: 0, count: more).Select(static i => "b" + i).ToList()));
+                sourceStreamSink.Map(static _ =>
+                    Enumerable.Range(start: 0, count: more).Select(static i => "b" + i).ToList()));
 
         List<string> seen = [];
-        using IListener l = shorter.Merge(stream2: longer, f: static (a, b) => a + "+" + b).Listen(seen.Add);
 
-        source.Send(1);
+        using IListener listener =
+            shorterStream.Merge(stream2: longerStream, f: static (a, b) => a + "+" + b).Listen(seen.Add);
+
+        sourceStreamSink.Send(1);
 
         List<string> expected =
         [
@@ -726,12 +736,12 @@ public sealed class TransactionTests
     [Test]
     public async Task ADeferFromEachSplitItemDeliversTheValuesInTheSequenceOfTheItems()
     {
-        StreamSink<List<int>> sink = Stream.CreateSink<List<int>>();
+        StreamSink<List<int>> streamSink = Stream.CreateSink<List<int>>();
         List<int> seen = [];
-        using IListener l = Operational.Defer(Operational.Split<int, List<int>>(sink)).Listen(seen.Add);
+        using IListener listener = Operational.Defer(Operational.Split<int, List<int>>(streamSink)).Listen(seen.Add);
 
-        sink.Send([1, 2, 3]);
-        sink.Send([4, 5]);
+        streamSink.Send([1, 2, 3]);
+        streamSink.Send([4, 5]);
 
         await Assert.That(seen).IsEquivalentTo(expected: [1, 2, 3, 4, 5], ordering: CollectionOrdering.Matching);
     }
@@ -741,14 +751,14 @@ public sealed class TransactionTests
     [Test]
     public async Task ADeferOfADeferOfADeferOfADeferDeliversEachValueOneTime()
     {
-        StreamSink<int> sink = Stream.CreateSink<int>();
+        StreamSink<int> streamSink = Stream.CreateSink<int>();
         List<int> seen = [];
 
-        using IListener l =
-            Operational.Defer(Operational.Defer(Operational.Defer(Operational.Defer(sink)))).Listen(seen.Add);
+        using IListener listener =
+            Operational.Defer(Operational.Defer(Operational.Defer(Operational.Defer(streamSink)))).Listen(seen.Add);
 
-        sink.Send(7);
-        sink.Send(8);
+        streamSink.Send(7);
+        streamSink.Send(8);
 
         await Assert.That(seen).IsEquivalentTo(expected: [7, 8], ordering: CollectionOrdering.Matching);
     }
@@ -761,12 +771,12 @@ public sealed class TransactionTests
     public async Task ItemsAtOnePositionKeepTheSequenceInWhichTheyWereSplit()
     {
         const int count = 200;
-        StreamSink<List<List<int>>> sink = Stream.CreateSink<List<List<int>>>();
-        Stream<List<int>> together = Operational.Defer(Operational.Split<List<int>, List<List<int>>>(sink));
+        StreamSink<List<List<int>>> streamSink = Stream.CreateSink<List<List<int>>>();
+        Stream<List<int>> togetherStream = Operational.Defer(Operational.Split<List<int>, List<List<int>>>(streamSink));
         List<int> seen = [];
-        using IListener l = Operational.Split<int, List<int>>(together).Listen(seen.Add);
+        using IListener listener = Operational.Split<int, List<int>>(togetherStream).Listen(seen.Add);
 
-        sink.Send(
+        streamSink.Send(
         [
             [.. Enumerable.Range(start: 0, count: count)],
             [.. Enumerable.Range(start: 1000, count: count)]
@@ -785,11 +795,11 @@ public sealed class TransactionTests
     [Test]
     public async Task ASplitItemThatFailsDoesNotStopTheItemsAfterIt()
     {
-        StreamSink<List<string>> sink = Stream.CreateSink<List<string>>();
-        Stream<string> items = Operational.Split<string, List<string>>(sink);
+        StreamSink<List<string>> streamSink = Stream.CreateSink<List<string>>();
+        Stream<string> itemsStream = Operational.Split<string, List<string>>(streamSink);
         List<string> seen = [];
 
-        using IListener l = items.Listen(item =>
+        using IListener listener = itemsStream.Listen(item =>
         {
             seen.Add(item);
 
@@ -799,7 +809,7 @@ public sealed class TransactionTests
             }
         });
 
-        await Assert.That(() => sink.Send(["a", "b", "c"])).ThrowsExactly<InvalidOperationException>();
+        await Assert.That(() => streamSink.Send(["a", "b", "c"])).ThrowsExactly<InvalidOperationException>();
 
         await Assert.That(seen).IsEquivalentTo(expected: ["a", "b", "c"], ordering: CollectionOrdering.Matching);
     }
@@ -819,7 +829,7 @@ public sealed class TransactionTests
     [Test]
     public async Task ADeferThatFeedsItselfAndStopsReturns()
     {
-        Cell<int> count =
+        Cell<int> countCell =
             Cell.Loop<int>()
                 .WithoutCaptures(static l =>
                     Operational.Defer(Operational.Value(l))
@@ -827,7 +837,7 @@ public sealed class TransactionTests
                         .Map(static v => v + 1)
                         .Hold(0));
 
-        await Assert.That(count.Sample()).IsEqualTo(1000);
+        await Assert.That(countCell.Sample()).IsEqualTo(1000);
     }
 
     // A posted action that posts itself is a chain also.
@@ -908,24 +918,24 @@ public sealed class TransactionTests
     [Test]
     public async Task AfterTheLimitTheGraphKeepsItsValuesAndWorks()
     {
-        StreamSink<int> start = Stream.CreateSink<int>();
-        StreamSink<int> other = Stream.CreateSink<int>();
+        StreamSink<int> startStreamSink = Stream.CreateSink<int>();
+        StreamSink<int> otherStreamSink = Stream.CreateSink<int>();
 
         (_, (Cell<int> Steps, Cell<int> Other) cells) =
             Stream.Loop<int>()
                 .WithCaptures(back =>
                 {
-                    Stream<int> steps = start.OrElse(back);
+                    Stream<int> stepsStream = startStreamSink.OrElse(back);
 
                     return (
-                        Stream: Operational.Defer(steps.Map(static v => v + 1)),
-                        Captures: (Steps: steps.Hold(0), Other: other.Hold(0)));
+                        Stream: Operational.Defer(stepsStream.Map(static v => v + 1)),
+                        Captures: (Steps: stepsStream.Hold(0), Other: otherStreamSink.Hold(0)));
                 });
 
-        await Assert.That(() => start.Send(0)).ThrowsExactly<DeferredChainLimitException>();
+        await Assert.That(() => startStreamSink.Send(0)).ThrowsExactly<DeferredChainLimitException>();
         await Assert.That(cells.Steps.Sample()).IsGreaterThan(0);
 
-        other.Send(7);
+        otherStreamSink.Send(7);
 
         await Assert.That(cells.Other.Sample()).IsEqualTo(7);
     }
@@ -936,9 +946,9 @@ public sealed class TransactionTests
         Cell<int> cell =
             Transaction.Run(static () =>
             {
-                StreamSink<int> s = Stream.CreateSink<int>();
-                s.Send(2);
-                return s.Hold(1);
+                StreamSink<int> streamSink = Stream.CreateSink<int>();
+                streamSink.Send(2);
+                return streamSink.Hold(1);
             });
 
         int value = 0;
@@ -953,17 +963,17 @@ public sealed class TransactionTests
         Cell<int> cell =
             Transaction.Run(static () =>
             {
-                StreamSink<int> s = Stream.CreateSink<int>();
-                s.Send(2);
+                StreamSink<int> streamSink = Stream.CreateSink<int>();
+                streamSink.Send(2);
 
                 Transaction.Post(() =>
                 {
-                    s.Send(3);
-                    Transaction.Post(() => s.Send(5));
+                    streamSink.Send(3);
+                    Transaction.Post(() => streamSink.Send(5));
                 });
 
-                Transaction.Post(() => s.Send(4));
-                return s.Hold(1);
+                Transaction.Post(() => streamSink.Send(4));
+                return streamSink.Hold(1);
             });
 
         await Assert.That(cell.Sample()).IsEqualTo(5);
@@ -981,10 +991,10 @@ public sealed class TransactionTests
 
         Transaction.RunVoid(() =>
         {
-            StreamSink<int> s = Stream.CreateSink<int>();
-            s.Send(2);
-            Cell<int> c = s.Hold(1);
-            Transaction.Post(() => value = c.Sample());
+            StreamSink<int> streamSink = Stream.CreateSink<int>();
+            streamSink.Send(2);
+            Cell<int> cell = streamSink.Hold(1);
+            Transaction.Post(() => value = cell.Sample());
             valueInsideTransaction = value;
         });
 
@@ -1004,13 +1014,13 @@ public sealed class TransactionTests
 
         Transaction.RunVoid(() =>
         {
-            StreamSink<int> s = Stream.CreateSink<int>();
-            s.Send(2);
+            StreamSink<int> streamSink = Stream.CreateSink<int>();
+            streamSink.Send(2);
 
             Transaction.RunVoid(() =>
             {
-                Cell<int> c = s.Hold(1);
-                Transaction.Post(() => value = c.Sample());
+                Cell<int> cell = streamSink.Hold(1);
+                Transaction.Post(() => value = cell.Sample());
             });
 
             valueInsideTransaction = value;
@@ -1032,13 +1042,13 @@ public sealed class TransactionTests
 
         Transaction.RunVoid(() =>
         {
-            StreamSink<int> s = Stream.CreateSink<int>();
-            s.Send(2);
+            StreamSink<int> streamSink = Stream.CreateSink<int>();
+            streamSink.Send(2);
 
             Transaction.Run(() =>
             {
-                Cell<int> c = s.Hold(1);
-                Transaction.Post(() => value = c.Sample());
+                Cell<int> cell = streamSink.Hold(1);
+                Transaction.Post(() => value = cell.Sample());
                 return Unit.Value;
             });
 

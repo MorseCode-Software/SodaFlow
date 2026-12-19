@@ -375,7 +375,7 @@ internal class Node<T> : Node
     /// </returns>
     internal Target Link(TransactionInternal transaction, object action, Node target)
     {
-        Target t = new(action: action, source: this, node: target, isActivated: transaction.ActivatedTargets);
+        Target t = new(action: action, source: this, node: target, isActivated: transaction.TargetsAreActivated);
         this.AddLink(transaction: transaction, t: t);
 
         return t;
@@ -389,13 +389,13 @@ internal class Node<T> : Node
     /// <param name="t">The link that <see cref="Target.Unlisten" /> stopped.</param>
     internal void Relink(TransactionInternal transaction, Target t)
     {
-        t.Restart(transaction.ActivatedTargets);
+        t.Restart(transaction.TargetsAreActivated);
         this.AddLink(transaction: transaction, t: t);
     }
 
     private void AddLink(TransactionInternal transaction, Target t)
     {
-        if (!transaction.ActivatedTargets)
+        if (!transaction.TargetsAreActivated)
         {
             transaction.AddTargetToActivate(t);
         }

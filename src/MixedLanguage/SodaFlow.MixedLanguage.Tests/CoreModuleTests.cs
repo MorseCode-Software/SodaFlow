@@ -23,19 +23,19 @@ public sealed class CoreModuleTests
     [Test]
     public async Task CSharpUsesEachStaticClassOfTheWrapperBesideTheFSharpPackages()
     {
-        StreamSink<int> sink = Stream.CreateSink<int>();
-        Cell<int> held = sink.Hold(0);
-        Behavior<int> constant = Behavior.Constant(1);
+        StreamSink<int> streamSink = Stream.CreateSink<int>();
+        Cell<int> heldCell = streamSink.Hold(0);
+        Behavior<int> constantBehavior = Behavior.Constant(1);
         LazySample<int> deferred = LazySample.Defer(static () => 3);
         List<int> updates = [];
         IListener listener = Listener.Empty;
 
-        Transaction.RunVoid(() => listener = Operational.Updates(held).Listen(updates.Add));
-        sink.Send(2);
+        Transaction.RunVoid(() => listener = Operational.Updates(heldCell).Listen(updates.Add));
+        streamSink.Send(2);
         listener.Dispose();
 
         await Assert.That(updates).IsEquivalentTo(expected: [2], ordering: CollectionOrdering.Matching);
-        await Assert.That(Cell.Constant(4).Sample() + constant.Sample()).IsEqualTo(5);
+        await Assert.That(Cell.Constant(4).Sample() + constantBehavior.Sample()).IsEqualTo(5);
         await Assert.That(deferred.Map(static value => value + 1)).IsNotNull();
         await Assert.That(typeof(SecondsTimerSystem).Namespace).IsEqualTo("SodaFlow.Time");
         await Assert.That(new Item<int, int>(identity: 1, state: 2).State).IsEqualTo(2);

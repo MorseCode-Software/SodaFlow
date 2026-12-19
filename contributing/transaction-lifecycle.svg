@@ -1,0 +1,134 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 1378" width="680" height="1378" role="img" aria-labelledby="lc-title lc-desc">
+<!--
+  The lifecycle of a root transaction, from src/SodaFlow.Core/Transaction.cs. CONTRIBUTING.md
+  describes it under "The lifecycle of a transaction". A change to the steps of Apply, Close,
+  Discard, or RunAfterFailure updates this file in the same pull request.
+
+  Hand-written. Each block names the code that it stands for in a comment. Colors come from the
+  style block, with a second set for a dark color scheme, because an SVG shown as an image cannot
+  read the colors of the page around it.
+-->
+<style>
+  svg { --bg: #faf9f5; --fg: #1f1e1d; --muted: #5f5e5a; --line: #b4b2a9;
+    --teal-fill: #E1F5EE; --teal-stroke: #0F6E56; --teal-title: #085041; --teal-sub: #0F6E56;
+    --purple-fill: #EEEDFE; --purple-stroke: #534AB7; --purple-title: #3C3489; --purple-sub: #534AB7;
+    --gray-fill: #F1EFE8; --gray-stroke: #888780;
+    --lock-fill: #FAEEDA; --nested-fill: #FAC775; --lock-stroke: #BA7517; --lock-text: #633806; }
+  @media (prefers-color-scheme: dark) {
+    svg { --bg: #1f1e1d; --fg: #f1efe8; --muted: #b4b2a9; --line: #888780;
+      --teal-fill: #085041; --teal-stroke: #5DCAA5; --teal-title: #E1F5EE; --teal-sub: #9FE1CB;
+      --purple-fill: #3C3489; --purple-stroke: #AFA9EC; --purple-title: #EEEDFE; --purple-sub: #CECBF6;
+      --gray-fill: #2C2C2A; --gray-stroke: #888780;
+      --lock-fill: #412402; --nested-fill: #633806; --lock-stroke: #BA7517; --lock-text: #FAC775; }
+  }
+  text { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+  .bg { fill: var(--bg); }
+  .t-h { font-size: 14px; font-weight: 500; }
+  .t-s { font-size: 12px; }
+  .teal rect { fill: var(--teal-fill); stroke: var(--teal-stroke); }
+  .teal .t-h { fill: var(--teal-title); } .teal .t-s { fill: var(--teal-sub); }
+  .purple rect { fill: var(--purple-fill); stroke: var(--purple-stroke); }
+  .purple .t-h { fill: var(--purple-title); } .purple .t-s { fill: var(--purple-sub); }
+  .gray rect { fill: var(--gray-fill); stroke: var(--gray-stroke); }
+  .gray .t-h { fill: var(--fg); } .gray .t-s { fill: var(--muted); }
+  .plain { fill: var(--fg); } .plain-s { fill: var(--muted); }
+  .arr { stroke: var(--line); stroke-width: 1.5; fill: none; }
+  .loop { stroke: var(--lock-stroke); }
+  .head { fill: none; stroke: var(--line); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+  .loop-head { stroke: var(--lock-stroke); }
+  .inner { fill: none; stroke: var(--line); stroke-width: .75; }
+  .frame { fill: none; stroke: var(--line); stroke-width: .75; stroke-dasharray: 5 4; }
+  .lock { fill: var(--lock-fill); stroke: var(--lock-stroke); stroke-width: .75; }
+  .nested { fill: var(--nested-fill); stroke: var(--lock-stroke); stroke-width: .75; }
+  .lock-label { fill: var(--lock-text); }
+</style>
+<title id="lc-title">Lifecycle of a SodaFlow transaction</title>
+<desc id="lc-desc">A root transaction enters the lock. Inside it, the start hooks and the body run, then the transaction either closes or discards. Close runs each post and each split group as a nested transaction under the same lock. Discard is followed by one nested after-failure transaction. After the lock is released, the after-release actions run. The caller then gets the value, or an exception.</desc>
+<defs>
+<marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path class="head" d="M2 1L8 5L2 9"/></marker>
+<marker id="loop-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path class="head loop-head" d="M2 1L8 5L2 9"/></marker>
+</defs>
+<rect class="bg" x="0" y="0" width="680" height="1378"/>
+<!-- Transaction.Run, RunVoid, and a send with no transaction open all reach Apply. -->
+<g class="teal"><rect x="180" y="20" width="320" height="56" rx="8" stroke-width="0.5"/><text class="t-h" x="340" y="39" text-anchor="middle" dominant-baseline="central">Transaction.Run / RunVoid</text><text class="t-s" x="340" y="58" text-anchor="middle" dominant-baseline="central">Or a send with none open</text></g>
+<!-- The lock that Apply holds. -->
+<rect class="lock" x="20" y="104" width="640" height="1020" rx="18"/>
+<text class="t-h lock-label" x="40" y="128">Holds the transaction lock</text>
+<line x1="340" y1="76" x2="340" y2="138" class="arr" marker-end="url(#arrow)"/>
+<!-- The hooks of Transaction.OnStart. -->
+<g class="teal"><rect x="180" y="140" width="320" height="56" rx="8" stroke-width="0.5"/><text class="t-h" x="340" y="159" text-anchor="middle" dominant-baseline="central">Start hooks</text><text class="t-s" x="340" y="178" text-anchor="middle" dominant-baseline="central">OnStart, with no transaction open</text></g>
+<line x1="340" y1="196" x2="340" y2="214" class="arr" marker-end="url(#arrow)"/>
+<!-- The body that Apply runs. -->
+<g class="teal"><rect x="180" y="216" width="320" height="56" rx="8" stroke-width="0.5"/><text class="t-h" x="340" y="235" text-anchor="middle" dominant-baseline="central">Transaction body</text><text class="t-s" x="340" y="254" text-anchor="middle" dominant-baseline="central">Send, Sample, Listen, build graph</text></g>
+<line x1="250" y1="272" x2="250" y2="306" class="arr" marker-end="url(#arrow)"/>
+<path d="M440 272 L440 290 L540 290 L540 306" class="arr" stroke-dasharray="4 3" marker-end="url(#arrow)"/>
+<!-- Close. The inner frame is the part that the catch of Close leads to Discard from. -->
+<rect class="frame" x="40" y="308" width="380" height="800" rx="16"/>
+<text class="t-h plain" x="60" y="328">Close</text>
+<rect class="inner" x="50" y="334" width="360" height="270" rx="12"/>
+<text class="t-s plain-s" x="62" y="349">A throw here reaches Discard, for work not yet run</text>
+<g class="purple"><rect x="60" y="360" width="340" height="44" rx="8" stroke-width="0.5"/><text class="t-h" x="230" y="382" text-anchor="middle" dominant-baseline="central">Activate new links</text></g>
+<g class="purple"><rect x="60" y="416" width="340" height="48" rx="8" stroke-width="0.5"/><text class="t-h" x="230" y="431" text-anchor="middle" dominant-baseline="central">Run queued sends</text><text class="t-s" x="230" y="450" text-anchor="middle" dominant-baseline="central">Sends from the body, once links are active</text></g>
+<!-- The propagation loop of Close: the prioritized queue by rank, then the samples. -->
+<g class="purple"><rect x="60" y="476" width="160" height="62" rx="8" stroke-width="0.5"/><text class="t-h" x="140" y="492" text-anchor="middle" dominant-baseline="central">Propagate</text><text class="t-s" x="140" y="510" text-anchor="middle" dominant-baseline="central">Prioritized by rank,</text><text class="t-s" x="140" y="526" text-anchor="middle" dominant-baseline="central">then samples; repeat</text></g>
+<g class="teal"><rect x="240" y="476" width="160" height="62" rx="8" stroke-width="0.5"/><text class="t-h" x="320" y="492" text-anchor="middle" dominant-baseline="central">Listen handlers</text><text class="t-s" x="320" y="510" text-anchor="middle" dominant-baseline="central">and operator functions,</text><text class="t-s" x="320" y="526" text-anchor="middle" dominant-baseline="central">inside propagation</text></g>
+<!-- RunLinkActions. -->
+<g class="purple"><rect x="60" y="550" width="340" height="48" rx="8" stroke-width="0.5"/><text class="t-h" x="230" y="565" text-anchor="middle" dominant-baseline="central">Link actions</text><text class="t-s" x="230" y="584" text-anchor="middle" dominant-baseline="central">All undone if one throws</text></g>
+<!-- The last actions. -->
+<g class="purple"><rect x="60" y="610" width="340" height="62" rx="8" stroke-width="0.5"/><text class="t-h" x="230" y="626" text-anchor="middle" dominant-baseline="central">Last actions</text><text class="t-s" x="230" y="644" text-anchor="middle" dominant-baseline="central">Commit values and state</text><text class="t-s" x="230" y="660" text-anchor="middle" dominant-baseline="central">Each caught; rest still run</text></g>
+<!-- MarkCommitted. -->
+<g class="purple"><rect x="60" y="684" width="340" height="44" rx="8" stroke-width="0.5"/><text class="t-h" x="230" y="706" text-anchor="middle" dominant-baseline="central">Mark committed</text></g>
+<!-- The loop of after-last actions and the last actions that they queue. -->
+<g class="purple"><rect x="60" y="740" width="340" height="78" rx="8" stroke-width="0.5"/><text class="t-h" x="230" y="756" text-anchor="middle" dominant-baseline="central">After-last actions</text><text class="t-s" x="230" y="774" text-anchor="middle" dominant-baseline="central">Binding batches, MapAsync starts</text><text class="t-s" x="230" y="790" text-anchor="middle" dominant-baseline="central">Then the last actions they queue; repeat</text><text class="t-s" x="230" y="806" text-anchor="middle" dominant-baseline="central">Each caught; rest still run</text></g>
+<!-- The check for work that a last or after-last action queued. -->
+<g class="purple"><rect x="60" y="830" width="340" height="48" rx="8" stroke-width="0.5"/><text class="t-h" x="230" y="845" text-anchor="middle" dominant-baseline="central">Check for late work</text><text class="t-s" x="230" y="864" text-anchor="middle" dominant-baseline="central">Only a library bug fails it</text></g>
+<path d="M400 854 L430 854 L430 560 L438 560" class="arr" stroke-dasharray="4 3" marker-end="url(#arrow)"/>
+<!-- The drain of posts and splits: ExecuteInNewTransaction, once for each post and each split group. -->
+<rect class="nested" x="72" y="902" width="340" height="202" rx="14"/>
+<rect class="nested" x="66" y="896" width="340" height="202" rx="14"/>
+<rect class="nested" x="60" y="890" width="340" height="202" rx="14"/>
+<text class="t-h lock-label" x="76" y="910">Nested, repeated: per post, per split</text>
+<g class="teal"><rect x="80" y="922" width="300" height="44" rx="8" stroke-width="0.5"/><text class="t-h" x="230" y="944" text-anchor="middle" dominant-baseline="central">Start hooks (posts only)</text></g>
+<line x1="230" y1="966" x2="230" y2="974" class="arr" marker-end="url(#arrow)"/>
+<g class="teal"><rect x="80" y="976" width="300" height="44" rx="8" stroke-width="0.5"/><text class="t-h" x="230" y="998" text-anchor="middle" dominant-baseline="central">Posted action, or split values</text></g>
+<line x1="230" y1="1020" x2="230" y2="1028" class="arr" marker-end="url(#arrow)"/>
+<g class="purple"><rect x="80" y="1030" width="300" height="48" rx="8" stroke-width="0.5"/><text class="t-h" x="230" y="1045" text-anchor="middle" dominant-baseline="central">Close or Discard</text><text class="t-s" x="230" y="1064" text-anchor="middle" dominant-baseline="central">The same steps, nested again</text></g>
+<path d="M380 1054 L392 1054 L392 944 L382 944" class="arr loop" marker-end="url(#loop-arrow)"/>
+<path d="M410 440 L438 440" class="arr" stroke-dasharray="4 3" marker-end="url(#arrow)"/>
+<!-- Discard. -->
+<rect class="frame" x="440" y="308" width="200" height="306" rx="16"/>
+<text class="t-h plain" x="460" y="328">Discard</text>
+<g class="purple"><rect x="455" y="360" width="170" height="44" rx="8" stroke-width="0.5"/><text class="t-h" x="540" y="382" text-anchor="middle" dominant-baseline="central">Mark failed</text></g>
+<g class="purple"><rect x="455" y="416" width="170" height="48" rx="8" stroke-width="0.5"/><text class="t-h" x="540" y="431" text-anchor="middle" dominant-baseline="central">Activate new links</text><text class="t-s" x="540" y="450" text-anchor="middle" dominant-baseline="central">The graph stays</text></g>
+<g class="purple"><rect x="455" y="476" width="170" height="62" rx="8" stroke-width="0.5"/><text class="t-h" x="540" y="492" text-anchor="middle" dominant-baseline="central">Discard queued work</text><text class="t-s" x="540" y="510" text-anchor="middle" dominant-baseline="central">Prioritized, samples,</text><text class="t-s" x="540" y="526" text-anchor="middle" dominant-baseline="central">links, last, after-last</text></g>
+<g class="purple"><rect x="455" y="550" width="170" height="48" rx="8" stroke-width="0.5"/><text class="t-h" x="540" y="565" text-anchor="middle" dominant-baseline="central">Drop posts</text><text class="t-s" x="540" y="584" text-anchor="middle" dominant-baseline="central">Queue onFailure</text></g>
+<line x1="540" y1="614" x2="540" y2="634" class="arr" stroke-dasharray="4 3" marker-end="url(#arrow)"/>
+<!-- RunAfterFailure: one transaction for the after-failure work that Discard queued. -->
+<rect class="nested" x="440" y="636" width="200" height="166" rx="14"/>
+<text class="t-h lock-label" x="456" y="656">After-failure, once</text>
+<g class="purple"><rect x="447" y="666" width="186" height="66" rx="8" stroke-width="0.5"/><text class="t-h" x="540" y="683" text-anchor="middle" dominant-baseline="central">Repair items</text><text class="t-s" x="540" y="701" text-anchor="middle" dominant-baseline="central">Switches, merges, timers</text><text class="t-s" x="540" y="717" text-anchor="middle" dominant-baseline="central">Each caught; rest still run</text></g>
+<line x1="540" y1="732" x2="540" y2="744" class="arr" marker-end="url(#arrow)"/>
+<g class="purple"><rect x="447" y="746" width="186" height="48" rx="8" stroke-width="0.5"/><text class="t-h" x="540" y="761" text-anchor="middle" dominant-baseline="central">Close</text><text class="t-s" x="540" y="780" text-anchor="middle" dominant-baseline="central">Discard only if Close throws</text></g>
+<line x1="240" y1="1108" x2="240" y2="1158" class="arr" marker-end="url(#arrow)"/>
+<path d="M540 802 L540 1142 L470 1142 L470 1158" class="arr" stroke-dasharray="4 3" marker-end="url(#arrow)"/>
+<!-- The after-release actions, which Apply runs after it releases the lock. -->
+<g class="teal"><rect x="180" y="1160" width="320" height="56" rx="8" stroke-width="0.5"/><text class="t-h" x="340" y="1179" text-anchor="middle" dominant-baseline="central">After-release actions</text><text class="t-s" x="340" y="1198" text-anchor="middle" dominant-baseline="central">Post onFailure callbacks</text></g>
+<path d="M280 1216 L280 1228 L210 1228 L210 1242" class="arr" marker-end="url(#arrow)"/>
+<path d="M400 1216 L400 1228 L470 1228 L470 1242" class="arr" stroke-dasharray="4 3" marker-end="url(#arrow)"/>
+<g class="gray"><rect x="100" y="1244" width="220" height="56" rx="8" stroke-width="0.5"/><text class="t-h" x="210" y="1263" text-anchor="middle" dominant-baseline="central">Return the value</text><text class="t-s" x="210" y="1282" text-anchor="middle" dominant-baseline="central">Committed, nothing thrown</text></g>
+<g class="gray"><rect x="360" y="1244" width="220" height="56" rx="8" stroke-width="0.5"/><text class="t-h" x="470" y="1263" text-anchor="middle" dominant-baseline="central">Throw to the caller</text><text class="t-s" x="470" y="1282" text-anchor="middle" dominant-baseline="central">The cause, then later throws</text></g>
+<!-- The legend. -->
+<g class="teal"><rect x="40" y="1322" width="14" height="14" rx="3" stroke-width="0.5"/></g>
+<text class="t-s plain-s" x="62" y="1329" dominant-baseline="central">Application code (public API)</text>
+<g class="purple"><rect x="270" y="1322" width="14" height="14" rx="3" stroke-width="0.5"/></g>
+<text class="t-s plain-s" x="292" y="1329" dominant-baseline="central">Internal</text>
+<line x1="380" y1="1329" x2="420" y2="1329" class="arr" stroke-dasharray="4 3"/>
+<text class="t-s plain-s" x="428" y="1329" dominant-baseline="central">Failure path</text>
+<rect class="lock" x="40" y="1346" width="14" height="14" rx="3"/>
+<text class="t-s plain-s" x="62" y="1353" dominant-baseline="central">Lock held</text>
+<rect class="nested" x="170" y="1346" width="14" height="14" rx="3"/>
+<text class="t-s plain-s" x="192" y="1353" dominant-baseline="central">Nested transaction</text>
+<rect class="nested" x="354" y="1350" width="14" height="14" rx="3"/>
+<rect class="nested" x="350" y="1346" width="14" height="14" rx="3"/>
+<text class="t-s plain-s" x="376" y="1353" dominant-baseline="central">Repeated, in a loop</text>
+</svg>

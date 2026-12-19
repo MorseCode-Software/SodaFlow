@@ -53,6 +53,31 @@ transaction of the disposal, after Dispose, and an Execute call after Dispose no
 value either. The Execute task is still canceled. A live pipeline gives each send of its source one more step, which
 allocates 80 bytes.
 
+Fixed: Execute, called with no transaction open, threw when the transaction that admits its value failed, for example
+because a listener on Items threw. The value was not admitted, and the caller got no Task. In an operation at the
+depth limit of SodaFlow.Core, where the admission runs on the thread pool, the Task never ended, and the items of the
+operations that waited on it stayed Running. Now Execute gives a canceled Task in both cases, as it does when a
+transaction of the caller fails, and handleException gets the exception.
+
+Fixed: an operation at the depth limit of SodaFlow.Core that called Execute several times with no await could have
+its values admitted in a different sequence from its calls. There, each admission runs on the thread pool, and two
+threads of the pool could get the transaction lock in the opposite sequence, so a Queue pipeline could start the values
+out of sequence. Now the values are admitted in the sequence of the calls.
+
+Fixed: a pipeline with many items in its queue got slower with each item that it took in. Each admission, end, and
+start copied the full queue, so the cost of each grew with the length of the queue, and filling or draining a queue cost
+time that grew with the square of its length. With Queue and QueuePerGroup, the choice of the next item to start also
+read the queue from its start. Now each of these costs about the same at each length of the queue. QueuePerGroup can
+call the getGroup function fewer times than before, and can use the group that getGroup gave for an item when the
+pipeline took the item in. As before, getGroup must give the same group each time for the same value. QueuePerGroup can
+also call GetHashCode of the group comparer, which it did before only when a cancellation ended items of more than eight
+groups. A strategy still gets every tracked item, in the order in which they arrived, and the behavior of each strategy
+is unchanged.
+
+Changed: a pipeline built with cancelOnDispose false no longer sets up the listener that cancels its items at Dispose,
+which such a pipeline never uses. Building one allocates about 8,550 bytes, where it allocated about 9,250, measured on
+.NET 10. A pipeline built with cancelOnDispose true is unchanged, and Dispose behaves as before for both values.
+
 6.0.0
 
 Requires SodaFlow.Core 6.x, which ships in the same release.

@@ -21,7 +21,7 @@ public sealed class ViewChangeDeltaTests
     [Test]
     public async Task TheDeltaOfAKeyThatEntersOrLeavesAViewIsItsFullValue()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
         ReactiveCollection<int, ItemIdentity, ItemState> collection =
@@ -32,19 +32,19 @@ public sealed class ViewChangeDeltaTests
                     TestUtil.Item(number: 1, name: "one", score: 10),
                     TestUtil.Item(number: 2, name: "two", score: 30)
                 ],
-                edits);
+                editsStreamSink);
 
         ReactiveCollection<int, ItemIdentity, ItemState> passing =
             collection.Filter(static (_, state) => state.Score >= 20);
 
         List<int> deltas = [];
 
-        using IListener l =
+        using IListener listener =
             passing.KeyChangesStream.Listen(change =>
                 deltas.AddRange(change.Operations.Select(operation => DeltaOf(change: change, key: operation.Key))));
 
-        edits.Send(TestUtil.Score(key: 1, score: 30));
-        edits.Send(TestUtil.Score(key: 2, score: 5));
+        editsStreamSink.Send(TestUtil.Score(key: 1, score: 30));
+        editsStreamSink.Send(TestUtil.Score(key: 2, score: 5));
 
         await Assert.That(deltas).IsEquivalentTo(expected: [30, -30], ordering: CollectionOrdering.Matching);
     }

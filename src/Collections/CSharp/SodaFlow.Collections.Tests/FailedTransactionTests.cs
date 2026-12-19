@@ -22,7 +22,7 @@ public sealed class FailedTransactionTests
     private static (ReactiveCollection<int, ItemIdentity, ItemState> Collection,
         StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> Edits) Create()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
         ReactiveCollection<int, ItemIdentity, ItemState> collection =
@@ -33,9 +33,9 @@ public sealed class FailedTransactionTests
                     TestUtil.Item(number: 1, name: "one", score: 10),
                     TestUtil.Item(number: 2, name: "two", score: 20)
                 ],
-                edits);
+                editsStreamSink);
 
-        return (collection, edits);
+        return (collection, editsStreamSink);
     }
 
     private static async Task FailInBody(Action body) =>
@@ -60,16 +60,16 @@ public sealed class FailedTransactionTests
     public async Task TheRouterThatABodyThatThrowsMadeSendsTheChangesOfEachKey()
     {
         (ReactiveCollection<int, ItemIdentity, ItemState> collection,
-            StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits) = Create();
+            StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink) = Create();
 
         await FailInBody(() => _ = collection.StateCell(1));
 
-        Cell<Maybe<ItemState>> one = collection.StateCell(1);
-        Cell<Maybe<ItemState>> two = collection.StateCell(2);
-        edits.Send(TestUtil.Score(key: 1, score: 11).CombineWith(TestUtil.Score(key: 2, score: 21)));
+        Cell<Maybe<ItemState>> oneCell = collection.StateCell(1);
+        Cell<Maybe<ItemState>> twoCell = collection.StateCell(2);
+        editsStreamSink.Send(TestUtil.Score(key: 1, score: 11).CombineWith(TestUtil.Score(key: 2, score: 21)));
 
-        await Assert.That(ScoreOf(one.Sample())).IsEqualTo(11);
-        await Assert.That(ScoreOf(two.Sample())).IsEqualTo(21);
+        await Assert.That(ScoreOf(oneCell.Sample())).IsEqualTo(11);
+        await Assert.That(ScoreOf(twoCell.Sample())).IsEqualTo(21);
     }
 
     /// <summary>
@@ -79,17 +79,17 @@ public sealed class FailedTransactionTests
     public async Task TheRouterOfAViewThatABodyThatThrowsMadeSendsTheChangesOfEachKey()
     {
         (ReactiveCollection<int, ItemIdentity, ItemState> collection,
-            StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits) = Create();
+            StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink) = Create();
 
         ReactiveCollection<int, ItemIdentity, ItemState> sorted = collection.SortBy(static (_, s) => s.Score);
         _ = sorted.KeysCell.Sample();
 
         await FailInBody(() => _ = sorted.StateCell(1));
 
-        Cell<Maybe<ItemState>> two = sorted.StateCell(2);
-        edits.Send(TestUtil.Score(key: 2, score: 21));
+        Cell<Maybe<ItemState>> twoCell = sorted.StateCell(2);
+        editsStreamSink.Send(TestUtil.Score(key: 2, score: 21));
 
-        await Assert.That(ScoreOf(two.Sample())).IsEqualTo(21);
+        await Assert.That(ScoreOf(twoCell.Sample())).IsEqualTo(21);
     }
 
     /// <summary>
@@ -101,18 +101,18 @@ public sealed class FailedTransactionTests
     public async Task ACellThatABodyThatThrowsMadeForAnAbsentKeyTakesTheItemLater()
     {
         (ReactiveCollection<int, ItemIdentity, ItemState> collection,
-            StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits) = Create();
+            StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink) = Create();
 
         await FailInBody(() => _ = collection.StateCell(3));
 
         // The first sample takes the lazy first value now, before the key arrives. Thus, only the
         // router can give the cell the item.
-        Cell<Maybe<ItemState>> three = collection.StateCell(3);
-        int before = ScoreOf(three.Sample());
-        edits.Send(TestUtil.Add(TestUtil.Item(number: 3, name: "three", score: 30)));
+        Cell<Maybe<ItemState>> threeCell = collection.StateCell(3);
+        int before = ScoreOf(threeCell.Sample());
+        editsStreamSink.Send(TestUtil.Add(TestUtil.Item(number: 3, name: "three", score: 30)));
 
         await Assert.That(before).IsEqualTo(-1);
-        await Assert.That(ScoreOf(three.Sample())).IsEqualTo(30);
+        await Assert.That(ScoreOf(threeCell.Sample())).IsEqualTo(30);
     }
 
     /// <summary>
@@ -123,20 +123,20 @@ public sealed class FailedTransactionTests
     public async Task TheKeyChangesThatABodyThatThrowsReadFirstFireInALaterTransaction()
     {
         (ReactiveCollection<int, ItemIdentity, ItemState> collection,
-            StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits) = Create();
+            StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink) = Create();
 
         await FailInBody(() => _ = collection.KeyChangesStream);
 
         List<int> changed = [];
 
-        IListener l =
+        IListener listener =
             collection.KeyChangesStream.Listen(change => changed.AddRange(change.Operations.Select(static o => o.Key)));
 
         ReactiveCollection<int, ItemIdentity, ItemState> filtered = collection.Filter(static (_, s) => s.Score > 0);
         _ = filtered.KeysCell.Sample();
 
-        edits.Send(TestUtil.Add(TestUtil.Item(number: 3, name: "three", score: 30)));
-        l.Dispose();
+        editsStreamSink.Send(TestUtil.Add(TestUtil.Item(number: 3, name: "three", score: 30)));
+        listener.Dispose();
 
         await Assert.That(changed).IsEquivalentTo(expected: [3], ordering: CollectionOrdering.Matching);
 
@@ -151,7 +151,7 @@ public sealed class FailedTransactionTests
     public async Task TheItemChangesOfAViewThatABodyThatThrowsReadFirstFireInALaterTransaction()
     {
         (ReactiveCollection<int, ItemIdentity, ItemState> collection,
-            StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits) = Create();
+            StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink) = Create();
 
         ReactiveCollection<int, ItemIdentity, ItemState> filtered = collection.Filter(static (_, s) => s.Score > 0);
         _ = filtered.KeysCell.Sample();
@@ -159,9 +159,9 @@ public sealed class FailedTransactionTests
         await FailInBody(() => _ = filtered.ItemChangesStream);
 
         List<int> changed = [];
-        IListener l = filtered.ItemChangesStream.Listen(change => changed.AddRange(change.ChangedKeys));
-        edits.Send(TestUtil.Add(TestUtil.Item(number: 3, name: "three", score: 30)));
-        l.Dispose();
+        IListener listener = filtered.ItemChangesStream.Listen(change => changed.AddRange(change.ChangedKeys));
+        editsStreamSink.Send(TestUtil.Add(TestUtil.Item(number: 3, name: "three", score: 30)));
+        listener.Dispose();
 
         await Assert.That(changed).IsEquivalentTo(expected: [3], ordering: CollectionOrdering.Matching);
     }

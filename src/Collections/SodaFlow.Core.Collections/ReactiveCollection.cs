@@ -90,6 +90,19 @@ public abstract class ReactiveCollection<TKey, TIdentity, TState>
     public abstract Cell<OrderedKeys<TKey, TIdentity, TState>> KeysCell { get; }
 
     /// <summary>
+    ///     The keys of each result of this collection, also of a result that only
+    ///     updates.
+    /// </summary>
+    /// <remarks>
+    ///     <see cref="KeysCell" /> omits a result that only updates. But a sort keeps
+    ///     the sort value of each key in its keys. Thus, an update that moves no key
+    ///     gives new sort values, and <see cref="KeysCell" /> keeps the old ones. A
+    ///     stage below builds from these keys. Thus, an insert there finds its position
+    ///     from the current sort values.
+    /// </remarks>
+    internal abstract Cell<OrderedKeys<TKey, TIdentity, TState>> CurrentKeysCell { get; }
+
+    /// <summary>
     ///     The change to those keys: the keys that entered, the keys that left, the
     ///     keys that moved, and their new positions. They are operations to apply in
     ///     sequence.
@@ -216,7 +229,9 @@ public abstract class ReactiveCollection<TKey, TIdentity, TState>
     ///     that can change the collection.
     /// </summary>
     /// <param name="keySelector">Makes the key of an item from its immutable part.</param>
-    /// <param name="initialItems">The collection's initial contents, sampled lazily.</param>
+    /// <param name="initialItems">
+    ///     The cell of initial contents. The collection starts from its committed value.
+    /// </param>
     /// <param name="editStreams">Each stream that edits the collection.</param>
     /// <returns>The collection.</returns>
     /// <exception cref="ArgumentNullException">
@@ -252,7 +267,9 @@ public abstract class ReactiveCollection<TKey, TIdentity, TState>
     /// </summary>
     /// <param name="keySelector">Makes the key of an item from its immutable part.</param>
     /// <param name="keyEqualityComparer">The equality comparer for keys.</param>
-    /// <param name="initialItems">The collection's initial contents, sampled lazily.</param>
+    /// <param name="initialItems">
+    ///     The cell of initial contents. The collection starts from its committed value.
+    /// </param>
     /// <param name="editStreams">Each stream that edits the collection.</param>
     /// <returns>The collection.</returns>
     /// <exception cref="ArgumentNullException">
@@ -279,7 +296,7 @@ public abstract class ReactiveCollection<TKey, TIdentity, TState>
         return RootCollection<TKey, TIdentity, TState>.CreateImpl(
             keySelector: keySelector,
             keyEqualityComparer: keyEqualityComparer,
-            initialItems: initialItems,
+            initialItemsCell: initialItems,
             editStreams: editStreams);
     }
 
@@ -456,11 +473,11 @@ public abstract class ReactiveCollection<TKey, TIdentity, TState>
     {
         lock (this.cacheGate)
         {
-            Cell<TProjected>? cached = this.CacheFor(projection: projection, caches: caches).Get(key);
+            Cell<TProjected>? cachedCell = this.CacheFor(projection: projection, caches: caches).Get(key);
 
-            if (cached is not null)
+            if (cachedCell is not null)
             {
-                return cached;
+                return cachedCell;
             }
         }
 
@@ -487,19 +504,19 @@ public abstract class ReactiveCollection<TKey, TIdentity, TState>
         lock (this.cacheGate)
         {
             ProjectedCellCache<TKey, TProjected> cache = this.CacheFor(projection: projection, caches: caches);
-            Cell<TProjected>? cached = cache.Get(key);
+            Cell<TProjected>? cachedCell = cache.Get(key);
 
-            if (cached is not null)
+            if (cachedCell is not null)
             {
-                return cached;
+                return cachedCell;
             }
 
-            Cell<TProjected> created =
+            Cell<TProjected> createdCell =
                 create(transaction: transaction, collection: this, key: key, projection: projection);
 
-            cache.Set(key: key, cell: created);
+            cache.Set(key: key, cell: createdCell);
 
-            return created;
+            return createdCell;
         }
     }
 
@@ -635,7 +652,9 @@ public static class ReactiveCollection
     /// <typeparam name="TKey">The type of the keys.</typeparam>
     /// <typeparam name="TIdentity">The type of the immutable part of an item.</typeparam>
     /// <typeparam name="TState">The type of the mutable part of an item.</typeparam>
-    /// <param name="initialItems">The collection's initial contents, sampled lazily.</param>
+    /// <param name="initialItems">
+    ///     The cell of initial contents. The collection starts from its committed value.
+    /// </param>
     /// <param name="editStreams">Each stream that edits the collection.</param>
     /// <returns>The collection.</returns>
     /// <exception cref="ArgumentNullException">
@@ -665,7 +684,9 @@ public static class ReactiveCollection
     /// <typeparam name="TIdentity">The type of the immutable part of an item.</typeparam>
     /// <typeparam name="TState">The type of the mutable part of an item.</typeparam>
     /// <param name="keyEqualityComparer">The equality comparer for keys.</param>
-    /// <param name="initialItems">The collection's initial contents, sampled lazily.</param>
+    /// <param name="initialItems">
+    ///     The cell of initial contents. The collection starts from its committed value.
+    /// </param>
     /// <param name="editStreams">Each stream that edits the collection.</param>
     /// <returns>The collection.</returns>
     /// <exception cref="ArgumentNullException">

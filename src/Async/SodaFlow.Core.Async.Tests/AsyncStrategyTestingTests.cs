@@ -87,20 +87,20 @@ public sealed class AsyncStrategyTestingTests
         helperPublishes.Add(result.Publish);
 
         // The pipeline.
-        StreamSink<int> source = Stream.CreateSink<int>();
-        StreamSink<int> results = Stream.CreateSink<int>();
-        StreamSink<Exception> errors = Stream.CreateSink<Exception>();
+        StreamSink<int> sourceStreamSink = Stream.CreateSink<int>();
+        StreamSink<int> resultsStreamSink = Stream.CreateSink<int>();
+        StreamSink<Exception> errorsStreamSink = Stream.CreateSink<Exception>();
         ControlledOperation<int, int> operation = new();
         List<int> received = [];
         List<Exception> failed = [];
-        using IListener resultsListener = results.Listen(v => { lock (received) { received.Add(v); } });
-        using IListener errorsListener = errors.Listen(e => { lock (failed) { failed.Add(e); } });
+        using IListener resultsListener = resultsStreamSink.Listen(v => { lock (received) { received.Add(v); } });
+        using IListener errorsListener = errorsStreamSink.Listen(e => { lock (failed) { failed.Add(e); } });
         Recorder recorder = new(operation: operation, values: [1, 2, 3]);
 
         AsyncMapStatus<int> status =
-            source.MapAsyncImpl(
-                results: results,
-                errors: errors,
+            sourceStreamSink.MapAsyncImpl(
+                results: resultsStreamSink,
+                errors: errorsStreamSink,
                 handleException: TestUtil.Unexpected,
                 createDeliveryException: TestDeliveryException.Create,
                 createEndNotRecordedException: TestEndNotRecordedException.Create,
@@ -108,11 +108,11 @@ public sealed class AsyncStrategyTestingTests
                 strategy: AsyncConcurrencyStrategyFactory.Queue<int>(),
                 inputConverter: static v => v);
 
-        source.Send(1);
+        sourceStreamSink.Send(1);
         recorder.Step();
-        source.Send(2);
+        sourceStreamSink.Send(2);
         recorder.Step();
-        source.Send(3);
+        sourceStreamSink.Send(3);
         recorder.Step();
         operation.Release(input: 1, result: 1);
         TestUtil.WaitUntil(() => operation.HasStarted(2));
@@ -180,16 +180,16 @@ public sealed class AsyncStrategyTestingTests
                 tracked: []);
 
         // The pipeline.
-        StreamSink<int> source = Stream.CreateSink<int>();
-        StreamSink<int> results = Stream.CreateSink<int>();
+        StreamSink<int> sourceStreamSink = Stream.CreateSink<int>();
+        StreamSink<int> resultsStreamSink = Stream.CreateSink<int>();
         ControlledOperation<int, int> operation = new();
         List<int> received = [];
-        using IListener resultsListener = results.Listen(v => { lock (received) { received.Add(v); } });
+        using IListener resultsListener = resultsStreamSink.Listen(v => { lock (received) { received.Add(v); } });
         Recorder recorder = new(operation: operation, values: [1, 2]);
 
         AsyncMapStatus<int> status =
-            source.MapAsyncImpl(
-                results: results,
+            sourceStreamSink.MapAsyncImpl(
+                results: resultsStreamSink,
                 errors: Stream.CreateSink<Exception>(),
                 handleException: TestUtil.Unexpected,
                 createDeliveryException: TestDeliveryException.Create,
@@ -198,9 +198,9 @@ public sealed class AsyncStrategyTestingTests
                 strategy: AsyncConcurrencyStrategyFactory.SwitchLatest<int>(),
                 inputConverter: static v => v);
 
-        source.Send(1);
+        sourceStreamSink.Send(1);
         recorder.Step();
-        source.Send(2);
+        sourceStreamSink.Send(2);
         recorder.Step();
         TestUtil.WaitUntil(() => status.Items.Sample().Count == 1);
         recorder.Step();

@@ -24,13 +24,13 @@ internal static partial class BindableCoreExtensionMethods
     ///     is the authority.
     /// </summary>
     internal static ITwoWayBindableValue<T> ToTwoWayImpl<T>(
-        this CellSink<T> sink,
+        this CellSink<T> cellSink,
         IBindingScheduler scheduler,
         IEqualityComparer<T>? comparer = null,
         Action<BindableWriteFailure>? handleWriteFailure = null) =>
         new TwoWayBindableValue<T>(
-            cell: sink,
-            write: sink.SendImpl,
+            cell: cellSink,
+            write: cellSink.SendImpl,
             scheduler: scheduler,
             comparer: comparer,
             handleWriteFailure: handleWriteFailure);

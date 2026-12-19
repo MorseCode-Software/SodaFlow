@@ -13,123 +13,123 @@ public sealed class CommonTests
     [Test]
     public async Task TestBaseSend1()
     {
-        StreamSink<string> s = Stream.CreateSink<string>();
+        StreamSink<string> streamSink = Stream.CreateSink<string>();
         List<string> @out = [];
-        IListener l = s.Listen(@out.Add);
-        s.Send("a");
-        s.Send("b");
-        l.Dispose();
+        IListener listener = streamSink.Listen(@out.Add);
+        streamSink.Send("a");
+        streamSink.Send("b");
+        listener.Dispose();
         await Assert.That(@out).IsEquivalentTo(expected: ["a", "b"], ordering: CollectionOrdering.Matching);
     }
 
     [Test]
     public async Task TestOperationalSplit()
     {
-        StreamSink<List<string>> a = Stream.CreateSink<List<string>>();
-        Stream<string> b = Operational.Split<string, List<string>>(a);
+        StreamSink<List<string>> streamSink = Stream.CreateSink<List<string>>();
+        Stream<string> stream = Operational.Split<string, List<string>>(streamSink);
         List<string> @out = [];
-        IListener l = b.Listen(@out.Add);
-        a.Send(["a", "b"]);
-        l.Dispose();
+        IListener listener = stream.Listen(@out.Add);
+        streamSink.Send(["a", "b"]);
+        listener.Dispose();
         await Assert.That(@out).IsEquivalentTo(expected: ["a", "b"], ordering: CollectionOrdering.Matching);
     }
 
     [Test]
     public async Task TestOperationalDefer1()
     {
-        StreamSink<string> a = Stream.CreateSink<string>();
-        Stream<string> b = Operational.Defer(a);
+        StreamSink<string> streamSink = Stream.CreateSink<string>();
+        Stream<string> stream = Operational.Defer(streamSink);
         List<string> @out = [];
-        IListener l = b.Listen(@out.Add);
-        a.Send("a");
-        l.Dispose();
+        IListener listener = stream.Listen(@out.Add);
+        streamSink.Send("a");
+        listener.Dispose();
         await Assert.That(@out).IsEquivalentTo(expected: ["a"], ordering: CollectionOrdering.Matching);
         List<string> out2 = [];
-        IListener l2 = b.Listen(out2.Add);
-        a.Send("b");
-        l2.Dispose();
+        IListener secondListener = stream.Listen(out2.Add);
+        streamSink.Send("b");
+        secondListener.Dispose();
         await Assert.That(out2).IsEquivalentTo(expected: ["b"], ordering: CollectionOrdering.Matching);
     }
 
     [Test]
     public async Task TestOperationalDefer2()
     {
-        StreamSink<string> a = Stream.CreateSink<string>();
-        StreamSink<string> b = Stream.CreateSink<string>();
-        Stream<string> c = Operational.Defer(a).OrElse(b);
+        StreamSink<string> firstStreamSink = Stream.CreateSink<string>();
+        StreamSink<string> secondStreamSink = Stream.CreateSink<string>();
+        Stream<string> stream = Operational.Defer(firstStreamSink).OrElse(secondStreamSink);
         List<string> @out = [];
-        IListener l = c.Listen(@out.Add);
-        a.Send("a");
-        l.Dispose();
+        IListener listener = stream.Listen(@out.Add);
+        firstStreamSink.Send("a");
+        listener.Dispose();
         await Assert.That(@out).IsEquivalentTo(expected: ["a"], ordering: CollectionOrdering.Matching);
         List<string> out2 = [];
-        IListener l2 = c.Listen(out2.Add);
+        IListener secondListener = stream.Listen(out2.Add);
 
         Transaction.RunVoid(() =>
         {
-            a.Send("b");
-            b.Send("B");
+            firstStreamSink.Send("b");
+            secondStreamSink.Send("B");
         });
 
-        l2.Dispose();
+        secondListener.Dispose();
         await Assert.That(out2).IsEquivalentTo(expected: ["B", "b"], ordering: CollectionOrdering.Matching);
     }
 
     [Test]
     public async Task TestStreamOrElse1()
     {
-        StreamSink<int> a = Stream.CreateSink<int>();
-        StreamSink<int> b = Stream.CreateSink<int>();
-        Stream<int> c = a.OrElse(b);
+        StreamSink<int> firstStreamSink = Stream.CreateSink<int>();
+        StreamSink<int> secondStreamSink = Stream.CreateSink<int>();
+        Stream<int> stream = firstStreamSink.OrElse(secondStreamSink);
         List<int> @out = [];
-        IListener l = c.Listen(@out.Add);
-        a.Send(0);
-        l.Dispose();
+        IListener listener = stream.Listen(@out.Add);
+        firstStreamSink.Send(0);
+        listener.Dispose();
         await Assert.That(@out).IsEquivalentTo(expected: [0], ordering: CollectionOrdering.Matching);
         List<int> out2 = [];
-        IListener l2 = c.Listen(out2.Add);
-        b.Send(10);
-        l2.Dispose();
+        IListener secondListener = stream.Listen(out2.Add);
+        secondStreamSink.Send(10);
+        secondListener.Dispose();
         await Assert.That(out2).IsEquivalentTo(expected: [10], ordering: CollectionOrdering.Matching);
         List<int> out3 = [];
-        IListener l3 = c.Listen(out3.Add);
+        IListener thirdListener = stream.Listen(out3.Add);
 
         Transaction.RunVoid(() =>
         {
-            a.Send(2);
-            b.Send(20);
+            firstStreamSink.Send(2);
+            secondStreamSink.Send(20);
         });
 
-        l3.Dispose();
+        thirdListener.Dispose();
         await Assert.That(out3).IsEquivalentTo(expected: [2], ordering: CollectionOrdering.Matching);
         List<int> out4 = [];
-        IListener l4 = c.Listen(out4.Add);
-        b.Send(30);
-        l4.Dispose();
+        IListener fourthListener = stream.Listen(out4.Add);
+        secondStreamSink.Send(30);
+        fourthListener.Dispose();
         await Assert.That(out4).IsEquivalentTo(expected: [30], ordering: CollectionOrdering.Matching);
     }
 
     [Test]
     public async Task TestOperationalDeferSimultaneous()
     {
-        StreamSink<string> a = Stream.CreateSink<string>();
-        StreamSink<string> b = Stream.CreateSink<string>();
-        Stream<string> c = Operational.Defer(a).OrElse(Operational.Defer(b));
+        StreamSink<string> firstStreamSink = Stream.CreateSink<string>();
+        StreamSink<string> secondStreamSink = Stream.CreateSink<string>();
+        Stream<string> stream = Operational.Defer(firstStreamSink).OrElse(Operational.Defer(secondStreamSink));
         List<string> @out = [];
-        IListener l = c.Listen(@out.Add);
-        b.Send("A");
-        l.Dispose();
+        IListener listener = stream.Listen(@out.Add);
+        secondStreamSink.Send("A");
+        listener.Dispose();
         await Assert.That(@out).IsEquivalentTo(expected: ["A"], ordering: CollectionOrdering.Matching);
         List<string> out2 = [];
-        IListener l2 = c.Listen(out2.Add);
+        IListener secondListener = stream.Listen(out2.Add);
 
         Transaction.RunVoid(() =>
         {
-            a.Send("b");
-            b.Send("B");
+            firstStreamSink.Send("b");
+            secondStreamSink.Send("B");
         });
 
-        l2.Dispose();
+        secondListener.Dispose();
         await Assert.That(out2).IsEquivalentTo(expected: ["b"], ordering: CollectionOrdering.Matching);
     }
 

@@ -50,29 +50,29 @@ type ``Denotational Semantics Tests``() =
         runSimulationWithSimultaneousFirings listen (firings |> List.map (Map.map (fun _ a -> [ a ])))
 
     let mkStream firings =
-        let s = sinkS ()
-        let f = firings |> Map.map (fun _ v -> (fun () -> s |> sendS v))
+        let streamSink = sinkS ()
+        let f = firings |> Map.map (fun _ v -> (fun () -> streamSink |> sendS v))
 
         match f |> Map.tryFindKey (fun k _ -> k < 0) with
         | None -> ()
         | Some _ -> invalidOp "All firings must occur at T >= 0."
 
-        (s :> 'a Stream, f)
+        (streamSink :> 'a Stream, f)
 
     let mkStreamWithCoalesce firings coalesce =
-        let s = sinkWithCoalesceS coalesce
+        let streamSink = sinkWithCoalesceS coalesce
 
         let f =
             firings
             |> List.groupBy fst
             |> Map.ofList
-            |> Map.map (fun _ v -> v |> (List.map (fun v -> (fun () -> s |> sendS (snd v)))))
+            |> Map.map (fun _ v -> v |> (List.map (fun v -> (fun () -> streamSink |> sendS (snd v)))))
 
         match f |> Map.tryFindKey (fun k _ -> k < 0) with
         | None -> ()
         | Some _ -> invalidOp "All firings must occur at T >= 0."
 
-        (s :> 'a Stream, f)
+        (streamSink :> 'a Stream, f)
 
     let rec getPermutationsInternal list length =
         if length = 1 then
@@ -110,44 +110,44 @@ type ``Denotational Semantics Tests``() =
     [<Test>]
     member _.``Never: Test Case``() =
         task {
-            let out = runSimulationWithNoFirings (flip listenS (neverS<int>()))
+            let out = runSimulationWithNoFirings (flip listenS (neverS<int> ()))
             do! Expect.Sequence([], out)
         }
 
     [<Test>]
     member _.``MapS: Test Case``() =
         task {
-            let s, sf = mkStream ([ (0, 5); (1, 10); (2, 12) ] |> Map.ofList)
-            let out = runSimulation (flip listenS (s |> mapS ((+) 1))) [ sf ]
+            let stream, sf = mkStream ([ (0, 5); (1, 10); (2, 12) ] |> Map.ofList)
+            let out = runSimulation (flip listenS (stream |> mapS ((+) 1))) [ sf ]
             do! Expect.Sequence([ 6; 11; 13 ], out)
         }
 
     [<Test>]
     member _.``Snapshot: Test Case``() =
         task {
-            let s1, s1f = mkStream ([ (0, 'a'); (3, 'b'); (5, 'c') ] |> Map.ofList)
-            let s2, s2f = mkStream ([ (1, 4); (5, 7) ] |> Map.ofList)
-            let c = s2 |> holdS 3
-            let out = runSimulation (flip listenS (s1 |> snapshotAndTakeC c)) [ s1f; s2f ]
+            let firstStream, s1f = mkStream ([ (0, 'a'); (3, 'b'); (5, 'c') ] |> Map.ofList)
+            let secondStream, s2f = mkStream ([ (1, 4); (5, 7) ] |> Map.ofList)
+            let cell = secondStream |> holdS 3
+            let out = runSimulation (flip listenS (firstStream |> snapshotAndTakeC cell)) [ s1f; s2f ]
             do! Expect.Sequence([ 3; 4; 4 ], out)
         }
 
     [<Test>]
     member _.``Merge: Test Case``() =
         task {
-            let s1, s1f = mkStream ([ (0, 0); (2, 2) ] |> Map.ofList)
-            let s2, s2f = mkStream ([ (1, 10); (2, 20); (3, 30) ] |> Map.ofList)
-            let out = runSimulation (flip listenS ((s1, s2) |> mergeS (+))) [ s1f; s2f ]
+            let firstStream, s1f = mkStream ([ (0, 0); (2, 2) ] |> Map.ofList)
+            let secondStream, s2f = mkStream ([ (1, 10); (2, 20); (3, 30) ] |> Map.ofList)
+            let out = runSimulation (flip listenS ((firstStream, secondStream) |> mergeS (+))) [ s1f; s2f ]
             do! Expect.Sequence([ 0; 10; 22; 30 ], out)
         }
 
     [<Test>]
     member _.``Filter: Test Case``() =
         task {
-            let s, sf = mkStream ([ (0, 5); (1, 6); (2, 7) ] |> Map.ofList)
+            let stream, sf = mkStream ([ (0, 5); (1, 6); (2, 7) ] |> Map.ofList)
 
             let out =
-                runSimulation (flip listenS (s |> filterS ((flip (%) 2) >> ((<>) 0)))) [ sf ]
+                runSimulation (flip listenS (stream |> filterS ((flip (%) 2) >> ((<>) 0)))) [ sf ]
 
             do! Expect.Sequence([ 5; 7 ], out)
         }
@@ -158,31 +158,32 @@ type ``Denotational Semantics Tests``() =
             do!
                 runPermutations
                     (fun () ->
-                        let s1, s1f = mkStream ([ (0, 'a'); (1, 'b'); (2, 'c'); (3, 'd') ] |> Map.ofList)
-                        let s2, s2f = mkStream ([ (0, 'W'); (1, 'X'); (2, 'Y'); (3, 'Z') ] |> Map.ofList)
-                        let switcher, switcherF = mkStream ([ 1, s2 ] |> Map.ofList)
-                        let c = switcher |> holdS s1
+                        let firstStream, s1f = mkStream ([ (0, 'a'); (1, 'b'); (2, 'c'); (3, 'd') ] |> Map.ofList)
+                        let secondStream, s2f = mkStream ([ (0, 'W'); (1, 'X'); (2, 'Y'); (3, 'Z') ] |> Map.ofList)
+                        let switcherStream, switcherF = mkStream ([ 1, secondStream ] |> Map.ofList)
+                        let cell = switcherStream |> holdS firstStream
                         let firings = [ ("s1", s1f); ("s2", s2f); ("switcher", switcherF) ]
-                        (firings, flip listenS (c |> switchS)))
+                        (firings, flip listenS (cell |> switchS)))
                     (fun out -> Expect.Sequence([ 'a'; 'b'; 'Y'; 'Z' ], out))
         }
 
     [<Test>]
     member _.``Updates: Test Case``() =
         task {
-            let s, sf = mkStream ([ (1, 'b'); (3, 'c') ] |> Map.ofList)
-            let c = s |> holdS 'a'
-            let out = runSimulation (flip listenS (c |> updatesC)) [ sf ]
+            let stream, sf = mkStream ([ (1, 'b'); (3, 'c') ] |> Map.ofList)
+            let cell = stream |> holdS 'a'
+            let out = runSimulation (flip listenS (cell |> updatesC)) [ sf ]
             do! Expect.Sequence([ 'b'; 'c' ], out)
         }
 
     [<Test>]
     member _.``Value: Test Case 1``() =
         task {
-            let s, sf = mkStream ([ (1, 'b'); (3, 'c') ] |> Map.ofList)
-            let c = s |> holdS 'a'
+            let stream, sf = mkStream ([ (1, 'b'); (3, 'c') ] |> Map.ofList)
+            let cell = stream |> holdS 'a'
 
-            let out = runSimulation (fun h -> runT (fun () -> c |> valuesC |> listenS h)) [ sf ]
+            let out =
+                runSimulation (fun h -> runT (fun () -> cell |> valuesC |> listenS h)) [ sf ]
 
             do! Expect.Sequence([ 'a'; 'b'; 'c' ], out)
         }
@@ -190,10 +191,11 @@ type ``Denotational Semantics Tests``() =
     [<Test>]
     member _.``Value: Test Case 2``() =
         task {
-            let s, sf = mkStream ([ (0, 'b'); (1, 'c'); (3, 'd') ] |> Map.ofList)
-            let c = s |> holdS 'a'
+            let stream, sf = mkStream ([ (0, 'b'); (1, 'c'); (3, 'd') ] |> Map.ofList)
+            let cell = stream |> holdS 'a'
 
-            let out = runSimulation (fun h -> runT (fun () -> c |> valuesC |> listenS h)) [ sf ]
+            let out =
+                runSimulation (fun h -> runT (fun () -> cell |> valuesC |> listenS h)) [ sf ]
 
             do! Expect.Sequence([ 'b'; 'c'; 'd' ], out)
         }
@@ -201,29 +203,29 @@ type ``Denotational Semantics Tests``() =
     [<Test>]
     member _.``ListenC: Test Case 1``() =
         task {
-            let s, sf = mkStream ([ (1, 'b'); (3, 'c') ] |> Map.ofList)
-            let c = s |> holdS 'a'
-            let out = runSimulation (flip listenC c) [ sf ]
+            let stream, sf = mkStream ([ (1, 'b'); (3, 'c') ] |> Map.ofList)
+            let cell = stream |> holdS 'a'
+            let out = runSimulation (flip listenC cell) [ sf ]
             do! Expect.Sequence([ 'a'; 'b'; 'c' ], out)
         }
 
     [<Test>]
     member _.``ListenC: Test Case 2``() =
         task {
-            let s, sf = mkStream ([ (0, 'b'); (1, 'c'); (3, 'd') ] |> Map.ofList)
-            let c = s |> holdS 'a'
-            let out = runSimulation (flip listenC c) [ sf ]
+            let stream, sf = mkStream ([ (0, 'b'); (1, 'c'); (3, 'd') ] |> Map.ofList)
+            let cell = stream |> holdS 'a'
+            let out = runSimulation (flip listenC cell) [ sf ]
             do! Expect.Sequence([ 'b'; 'c'; 'd' ], out)
         }
 
     [<Test>]
     member _.``Split: Test Case``() =
         task {
-            let s, sf =
+            let stream, sf =
                 mkStreamWithCoalesce [ (0, [ 'a'; 'b' ]); (1, [ 'c' ]); (1, [ 'd'; 'e' ]) ] List.append
 
             let out =
-                runSimulationWithSimultaneousFirings (flip listenS (s |> Operational.split)) [ sf ]
+                runSimulationWithSimultaneousFirings (flip listenS (stream |> Operational.split)) [ sf ]
 
             do! Expect.Sequence([ 'a'; 'b'; 'c'; 'd'; 'e' ], out)
         }
@@ -231,45 +233,45 @@ type ``Denotational Semantics Tests``() =
     [<Test>]
     member _.``Constant: Test Case``() =
         task {
-            let c = constantC 'a'
-            let out = runSimulationWithNoFirings (flip listenC c)
+            let cell = constantC 'a'
+            let out = runSimulationWithNoFirings (flip listenC cell)
             do! Expect.Sequence([ 'a' ], out)
         }
 
     [<Test>]
     member _.``ConstantLazy: Test Case``() =
         task {
-            let c = constantLazyC (lazySample (fun () -> 'a'))
-            let out = runSimulationWithNoFirings (flip listenC c)
+            let cell = constantLazyC (lazySample (fun () -> 'a'))
+            let out = runSimulationWithNoFirings (flip listenC cell)
             do! Expect.Sequence([ 'a' ], out)
         }
 
     [<Test>]
     member _.``Hold: Test Case``() =
         task {
-            let s, sf = mkStream ([ (1, 'b'); (3, 'c') ] |> Map.ofList)
-            let c = s |> holdS 'a'
-            let out = runSimulation (flip listenC c) [ sf ]
+            let stream, sf = mkStream ([ (1, 'b'); (3, 'c') ] |> Map.ofList)
+            let cell = stream |> holdS 'a'
+            let out = runSimulation (flip listenC cell) [ sf ]
             do! Expect.Sequence([ 'a'; 'b'; 'c' ], out)
         }
 
     [<Test>]
     member _.``MapC: Test Case``() =
         task {
-            let s, sf = mkStream ([ (2, 3); (3, 5) ] |> Map.ofList)
-            let c = s |> holdS 0
-            let out = runSimulation (flip listenC (c |> mapC ((+) 1))) [ sf ]
+            let stream, sf = mkStream ([ (2, 3); (3, 5) ] |> Map.ofList)
+            let cell = stream |> holdS 0
+            let out = runSimulation (flip listenC (cell |> mapC ((+) 1))) [ sf ]
             do! Expect.Sequence([ 1; 4; 6 ], out)
         }
 
     [<Test>]
     member _.``Apply: Test Case``() =
         task {
-            let s1, s1f = mkStream ([ (1, 200); (2, 300); (4, 400) ] |> Map.ofList)
-            let ca = s1 |> holdS 100
-            let s2, s2f = mkStream ([ (1, (+) 5); (3, (+) 6) ] |> Map.ofList)
-            let cf = s2 |> holdS ((+) 0)
-            let out = runSimulation (flip listenC (ca |> applyC cf)) [ s1f; s2f ]
+            let firstStream, s1f = mkStream ([ (1, 200); (2, 300); (4, 400) ] |> Map.ofList)
+            let argumentCell = firstStream |> holdS 100
+            let secondStream, s2f = mkStream ([ (1, (+) 5); (3, (+) 6) ] |> Map.ofList)
+            let functionCell = secondStream |> holdS ((+) 0)
+            let out = runSimulation (flip listenC (argumentCell |> applyC functionCell)) [ s1f; s2f ]
             do! Expect.Sequence([ 100; 205; 305; 306; 406 ], out)
         }
 
@@ -279,14 +281,14 @@ type ``Denotational Semantics Tests``() =
             do!
                 runPermutations
                     (fun () ->
-                        let s1, s1f = mkStream ([ (0, 'b'); (1, 'c'); (2, 'd'); (3, 'e') ] |> Map.ofList)
-                        let c1 = s1 |> holdS 'a'
-                        let s2, s2f = mkStream ([ (0, 'W'); (1, 'X'); (2, 'Y'); (3, 'Z') ] |> Map.ofList)
-                        let c2 = s2 |> holdS 'V'
-                        let switcher, switcherF = mkStream ([ 1, c2 ] |> Map.ofList)
-                        let c = switcher |> holdS c1
+                        let firstStream, s1f = mkStream ([ (0, 'b'); (1, 'c'); (2, 'd'); (3, 'e') ] |> Map.ofList)
+                        let firstCell = firstStream |> holdS 'a'
+                        let secondStream, s2f = mkStream ([ (0, 'W'); (1, 'X'); (2, 'Y'); (3, 'Z') ] |> Map.ofList)
+                        let secondCell = secondStream |> holdS 'V'
+                        let switcherStream, switcherF = mkStream ([ 1, secondCell ] |> Map.ofList)
+                        let cell = switcherStream |> holdS firstCell
                         let firings = [ ("s1", s1f); ("s2", s2f); ("switcher", switcherF) ]
-                        (firings, flip listenC (c |> switchC)))
+                        (firings, flip listenC (cell |> switchC)))
                     (fun out -> Expect.Sequence([ 'b'; 'X'; 'Y'; 'Z' ], out))
         }
 
@@ -296,14 +298,14 @@ type ``Denotational Semantics Tests``() =
             do!
                 runPermutations
                     (fun () ->
-                        let s1, s1f = mkStream ([ (0, 'b'); (1, 'c'); (2, 'd'); (3, 'e') ] |> Map.ofList)
-                        let c1 = s1 |> holdS 'a'
-                        let s2, s2f = mkStream ([ (1, 'X'); (2, 'Y'); (3, 'Z') ] |> Map.ofList)
-                        let c2 = s2 |> holdS 'W'
-                        let switcher, switcherF = mkStream ([ 1, c2 ] |> Map.ofList)
-                        let c = switcher |> holdS c1
+                        let firstStream, s1f = mkStream ([ (0, 'b'); (1, 'c'); (2, 'd'); (3, 'e') ] |> Map.ofList)
+                        let firstCell = firstStream |> holdS 'a'
+                        let secondStream, s2f = mkStream ([ (1, 'X'); (2, 'Y'); (3, 'Z') ] |> Map.ofList)
+                        let secondCell = secondStream |> holdS 'W'
+                        let switcherStream, switcherF = mkStream ([ 1, secondCell ] |> Map.ofList)
+                        let cell = switcherStream |> holdS firstCell
                         let firings = [ ("s1", s1f); ("s2", s2f); ("switcher", switcherF) ]
-                        (firings, flip listenC (c |> switchC)))
+                        (firings, flip listenC (cell |> switchC)))
                     (fun out -> Expect.Sequence([ 'b'; 'X'; 'Y'; 'Z' ], out))
         }
 
@@ -313,14 +315,14 @@ type ``Denotational Semantics Tests``() =
             do!
                 runPermutations
                     (fun () ->
-                        let s1, s1f = mkStream ([ (0, 'b'); (1, 'c'); (2, 'd'); (3, 'e') ] |> Map.ofList)
-                        let c1 = s1 |> holdS 'a'
-                        let s2, s2f = mkStream ([ (2, 'Y'); (3, 'Z') ] |> Map.ofList)
-                        let c2 = s2 |> holdS 'X'
-                        let switcher, switcherF = mkStream ([ 1, c2 ] |> Map.ofList)
-                        let c = switcher |> holdS c1
+                        let firstStream, s1f = mkStream ([ (0, 'b'); (1, 'c'); (2, 'd'); (3, 'e') ] |> Map.ofList)
+                        let firstCell = firstStream |> holdS 'a'
+                        let secondStream, s2f = mkStream ([ (2, 'Y'); (3, 'Z') ] |> Map.ofList)
+                        let secondCell = secondStream |> holdS 'X'
+                        let switcherStream, switcherF = mkStream ([ 1, secondCell ] |> Map.ofList)
+                        let cell = switcherStream |> holdS firstCell
                         let firings = [ ("s1", s1f); ("s2", s2f); ("switcher", switcherF) ]
-                        (firings, flip listenC (c |> switchC)))
+                        (firings, flip listenC (cell |> switchC)))
                     (fun out -> Expect.Sequence([ 'b'; 'X'; 'Y'; 'Z' ], out))
         }
 
@@ -330,27 +332,27 @@ type ``Denotational Semantics Tests``() =
             do!
                 runPermutations
                     (fun () ->
-                        let s1, s1f = mkStream ([ (0, 'b'); (1, 'c'); (2, 'd'); (3, 'e') ] |> Map.ofList)
-                        let c1 = s1 |> holdS 'a'
-                        let s2, s2f = mkStream ([ (0, 'W'); (1, 'X'); (2, 'Y'); (3, 'Z') ] |> Map.ofList)
-                        let c2 = s2 |> holdS 'V'
-                        let s3, s3f = mkStream ([ (0, '2'); (1, '3'); (2, '4'); (3, '5') ] |> Map.ofList)
-                        let c3 = s3 |> holdS '1'
-                        let switcher, switcherF = mkStream ([ (1, c2); (3, c3) ] |> Map.ofList)
-                        let c = switcher |> holdS c1
+                        let firstStream, s1f = mkStream ([ (0, 'b'); (1, 'c'); (2, 'd'); (3, 'e') ] |> Map.ofList)
+                        let firstCell = firstStream |> holdS 'a'
+                        let secondStream, s2f = mkStream ([ (0, 'W'); (1, 'X'); (2, 'Y'); (3, 'Z') ] |> Map.ofList)
+                        let secondCell = secondStream |> holdS 'V'
+                        let thirdStream, s3f = mkStream ([ (0, '2'); (1, '3'); (2, '4'); (3, '5') ] |> Map.ofList)
+                        let thirdCell = thirdStream |> holdS '1'
+                        let switcherStream, switcherF = mkStream ([ (1, secondCell); (3, thirdCell) ] |> Map.ofList)
+                        let cell = switcherStream |> holdS firstCell
                         let firings = [ ("s1", s1f); ("s2", s2f); ("s3", s3f); ("switcher", switcherF) ]
-                        (firings, flip listenC (c |> switchC)))
+                        (firings, flip listenC (cell |> switchC)))
                     (fun out -> Expect.Sequence([ 'b'; 'X'; 'Y'; '5' ], out))
         }
 
     [<Test>]
     member _.``Sample: Test Case``() =
         task {
-            let s = sinkS ()
-            let c = s |> holdS 'a'
-            let sample1 = c |> sampleC
-            s |> sendS 'b'
-            let sample2 = c |> sampleC
+            let streamSink = sinkS ()
+            let cell = streamSink |> holdS 'a'
+            let sample1 = cell |> sampleC
+            streamSink |> sendS 'b'
+            let sample2 = cell |> sampleC
             do! Expect.Equal('a', sample1)
             do! Expect.Equal('b', sample2)
         }
@@ -358,11 +360,11 @@ type ``Denotational Semantics Tests``() =
     [<Test>]
     member _.``SampleLazy: Test Case``() =
         task {
-            let s = sinkS ()
-            let c = s |> holdS 'a'
-            let sample1 = c |> sampleLazyC
-            s |> sendS 'b'
-            let sample2 = c |> sampleLazyC
+            let streamSink = sinkS ()
+            let cell = streamSink |> holdS 'a'
+            let sample1 = cell |> sampleLazyC
+            streamSink |> sendS 'b'
+            let sample2 = cell |> sampleLazyC
             // Only SodaFlow reads a lazy sample. A constant cell made from one gives its value.
             do! Expect.Equal('a', constantLazyC sample1 |> sampleC)
             do! Expect.Equal('b', constantLazyC sample2 |> sampleC)

@@ -12,9 +12,9 @@ namespace SodaFlow;
 /// <typeparam name="TEvent">The type of the values of the streams.</typeparam>
 /// <typeparam name="TOut">The type of the values of the output.</typeparam>
 // ReSharper disable once InheritdocConsiderUsage - The summary says what this gate keeps, which the base does not.
-internal abstract class MergeGate<TEvent, TOut>(in Stream<TOut> @out) : OnceGate
+internal abstract class MergeGate<TEvent, TOut>(in Stream<TOut> outStream) : OnceGate
 {
-    internal readonly Stream<TOut> Out = @out;
+    internal readonly Stream<TOut> Out = outStream;
 
     internal override Node Node => this.Out.Node;
 
@@ -27,7 +27,7 @@ internal abstract class MergeGate<TEvent, TOut>(in Stream<TOut> @out) : OnceGate
 /// </summary>
 /// <typeparam name="TEvent">The type of the values of the streams.</typeparam>
 // ReSharper disable once InheritdocConsiderUsage - The summary says what this gate keeps, which the base does not.
-internal sealed class FirstFiringGate<TEvent>(in Stream<TEvent> @out) : MergeGate<TEvent, TEvent>(@out)
+internal sealed class FirstFiringGate<TEvent>(in Stream<TEvent> outStream) : MergeGate<TEvent, TEvent>(outStream)
 {
     private int position = int.MaxValue;
     private TEvent? value;
@@ -65,8 +65,8 @@ internal sealed class FirstFiringGate<TEvent>(in Stream<TEvent> @out) : MergeGat
 /// </summary>
 /// <typeparam name="TEvent">The type of the values of the streams.</typeparam>
 // ReSharper disable once InheritdocConsiderUsage - The summary says what this gate keeps, which the base does not.
-internal sealed class AllFiringsGate<TEvent>(in Stream<IReadOnlyCollection<TEvent>> @out)
-    : MergeGate<TEvent, IReadOnlyCollection<TEvent>>(@out)
+internal sealed class AllFiringsGate<TEvent>(in Stream<IReadOnlyCollection<TEvent>> outStream)
+    : MergeGate<TEvent, IReadOnlyCollection<TEvent>>(outStream)
 {
     /// <summary>
     ///     The firings of the open transaction. The array keeps its capacity. Thus, a

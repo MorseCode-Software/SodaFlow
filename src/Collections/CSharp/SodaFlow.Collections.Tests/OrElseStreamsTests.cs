@@ -20,7 +20,7 @@ namespace SodaFlow.Collections.Tests;
 public sealed class OrElseStreamsTests
 {
     private static ReactiveCollection<int, ItemIdentity, ItemState> Create(
-        Stream<CollectionEdit<int, ItemIdentity, ItemState>> edits,
+        Stream<CollectionEdit<int, ItemIdentity, ItemState>> editsStream,
         IEnumerable<int> numbers) =>
         ReactiveCollection<int, ItemIdentity, ItemState>.Create(
             keySelector: TestUtil.KeyOf,
@@ -29,30 +29,32 @@ public sealed class OrElseStreamsTests
                 .. numbers.Select(static number =>
                     TestUtil.Item(number: number, name: "item " + number, score: 10 * number))
             ],
-            edits);
+            editsStream);
 
     // The rows of a view in the order of the score. The stream of a key is the same at each
     // projection of that key, thus a test can send into it after an eviction.
     private static MappedItems<Row> Rows(ReactiveCollection<int, ItemIdentity, ItemState> collection, Sinks sinks) =>
         collection
             .SortBy(static (_, state) => state.Score)
-            .Map(key => new Row(Key: key, Events: sinks.For(key)));
+            .Map(key => new Row(Key: key, EventsStreamSink: sinks.For(key)));
 
     private static Stream<string> TheSwitchOfAMerge(MappedItems<Row> rows) =>
-        rows.Items.Map(static items => items.Select(static Stream<string> (row) => row.Events).OrElse()).SwitchS();
+        rows.Items.Map(static items => items.Select(static Stream<string> (row) => row.EventsStreamSink).OrElse())
+            .SwitchS();
 
     [Test]
     public async Task AMergeGivesTheFiringOfEachRow()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
         Sinks sinks = new();
 
-        using MappedItems<Row> rows = Rows(collection: Create(edits: edits, numbers: [1, 2, 3]), sinks: sinks);
+        using MappedItems<Row> rows =
+            Rows(collection: Create(editsStream: editsStreamSink, numbers: [1, 2, 3]), sinks: sinks);
 
         List<string> merged = [];
-        using IListener listener = rows.Items.OrElseStreams(static row => row.Events).Listen(merged.Add);
+        using IListener listener = rows.Items.OrElseStreams(static row => row.EventsStreamSink).Listen(merged.Add);
 
         sinks.For(2).Send("two");
         sinks.For(3).Send("three");
@@ -64,18 +66,19 @@ public sealed class OrElseStreamsTests
     [Test]
     public async Task ARowThatLeftStopsAndARowThatCameStarts()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
         Sinks sinks = new();
 
-        using MappedItems<Row> rows = Rows(collection: Create(edits: edits, numbers: [1, 2, 3]), sinks: sinks);
+        using MappedItems<Row> rows =
+            Rows(collection: Create(editsStream: editsStreamSink, numbers: [1, 2, 3]), sinks: sinks);
 
         List<string> merged = [];
-        using IListener listener = rows.Items.OrElseStreams(static row => row.Events).Listen(merged.Add);
+        using IListener listener = rows.Items.OrElseStreams(static row => row.EventsStreamSink).Listen(merged.Add);
 
-        edits.Send(TestUtil.Remove(1));
-        edits.Send(TestUtil.Add(TestUtil.Item(number: 4, name: "four", score: 40)));
+        editsStreamSink.Send(TestUtil.Remove(1));
+        editsStreamSink.Send(TestUtil.Add(TestUtil.Item(number: 4, name: "four", score: 40)));
 
         sinks.For(1).Send("one");
         sinks.For(4).Send("four");
@@ -87,15 +90,16 @@ public sealed class OrElseStreamsTests
     [Test]
     public async Task TheRowEarlierInTheListWinsATransaction()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
         Sinks sinks = new();
 
-        using MappedItems<Row> rows = Rows(collection: Create(edits: edits, numbers: [1, 2, 3]), sinks: sinks);
+        using MappedItems<Row> rows =
+            Rows(collection: Create(editsStream: editsStreamSink, numbers: [1, 2, 3]), sinks: sinks);
 
         List<string> merged = [];
-        using IListener listener = rows.Items.OrElseStreams(static row => row.Events).Listen(merged.Add);
+        using IListener listener = rows.Items.OrElseStreams(static row => row.EventsStreamSink).Listen(merged.Add);
 
         Transaction.RunVoid(() =>
         {
@@ -104,7 +108,7 @@ public sealed class OrElseStreamsTests
         });
 
         // A new score moves row 3 to the front. Row 2 keeps its link, at its new position.
-        edits.Send(TestUtil.Score(key: 3, score: 5));
+        editsStreamSink.Send(TestUtil.Score(key: 3, score: 5));
 
         Transaction.RunVoid(() =>
         {
@@ -119,26 +123,27 @@ public sealed class OrElseStreamsTests
     [Test]
     public async Task ANewListTakesEffectAtTheCommitOfItsTransaction()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
         Sinks sinks = new();
 
-        using MappedItems<Row> rows = Rows(collection: Create(edits: edits, numbers: [1, 2]), sinks: sinks);
+        using MappedItems<Row> rows =
+            Rows(collection: Create(editsStream: editsStreamSink, numbers: [1, 2]), sinks: sinks);
 
         List<string> merged = [];
-        using IListener listener = rows.Items.OrElseStreams(static row => row.Events).Listen(merged.Add);
+        using IListener listener = rows.Items.OrElseStreams(static row => row.EventsStreamSink).Listen(merged.Add);
 
         // The row that leaves gives its firing of the transaction, and the row that comes gives none.
         Transaction.RunVoid(() =>
         {
-            edits.Send(TestUtil.Remove(1));
+            editsStreamSink.Send(TestUtil.Remove(1));
             sinks.For(1).Send("one as it leaves");
         });
 
         Transaction.RunVoid(() =>
         {
-            edits.Send(TestUtil.Add(TestUtil.Item(number: 3, name: "three", score: 30)));
+            editsStreamSink.Send(TestUtil.Add(TestUtil.Item(number: 3, name: "three", score: 30)));
             sinks.For(3).Send("three as it comes");
         });
 
@@ -151,25 +156,25 @@ public sealed class OrElseStreamsTests
     [Test]
     public async Task TwoRowsWithOneStreamGiveItOneTime()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
-        StreamSink<string> shared = Stream.CreateSink<string>();
+        StreamSink<string> sharedStreamSink = Stream.CreateSink<string>();
 
         using MappedItems<Row> rows =
-            Create(edits: edits, numbers: [1, 2, 3]).Map(key => new Row(Key: key, Events: key == 3 ? Stream.CreateSink<string>() : shared));
+            Create(editsStream: editsStreamSink, numbers: [1, 2, 3]).Map(key => new Row(Key: key, EventsStreamSink: key == 3 ? Stream.CreateSink<string>() : sharedStreamSink));
 
         List<string> merged = [];
-        using IListener listener = rows.Items.OrElseStreams(static row => row.Events).Listen(merged.Add);
+        using IListener listener = rows.Items.OrElseStreams(static row => row.EventsStreamSink).Listen(merged.Add);
 
-        shared.Send("shared");
+        sharedStreamSink.Send("shared");
 
         // One row that gives the stream leaves, and the other keeps it.
-        edits.Send(TestUtil.Remove(1));
-        shared.Send("still shared");
+        editsStreamSink.Send(TestUtil.Remove(1));
+        sharedStreamSink.Send("still shared");
 
-        edits.Send(TestUtil.Remove(2));
-        shared.Send("gone");
+        editsStreamSink.Send(TestUtil.Remove(2));
+        sharedStreamSink.Send("gone");
 
         await Assert.That(merged)
             .IsEquivalentTo(expected: ["shared", "still shared"], ordering: CollectionOrdering.Matching);
@@ -178,27 +183,28 @@ public sealed class OrElseStreamsTests
     [Test]
     public async Task ASelectorThatThrowsFailsItsTransactionAndKeepsTheListFromBefore()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
         Sinks sinks = new();
 
-        using MappedItems<Row> rows = Rows(collection: Create(edits: edits, numbers: [1, 2]), sinks: sinks);
+        using MappedItems<Row> rows =
+            Rows(collection: Create(editsStream: editsStreamSink, numbers: [1, 2]), sinks: sinks);
 
         List<string> merged = [];
 
         using IListener listener =
             rows.Items.OrElseStreams(static row =>
-                    row.Key == 3 ? throw new InvalidOperationException("no stream") : row.Events)
+                    row.Key == 3 ? throw new InvalidOperationException("no stream") : row.EventsStreamSink)
                 .Listen(merged.Add);
 
-        await Assert.That(() => edits.Send(TestUtil.Add(TestUtil.Item(number: 3, name: "three", score: 30))))
+        await Assert.That(() => editsStreamSink.Send(TestUtil.Add(TestUtil.Item(number: 3, name: "three", score: 30))))
             .Throws<InvalidOperationException>();
 
         sinks.For(1).Send("one");
 
         // The edit after the failure works, and the merge follows it.
-        edits.Send(TestUtil.Remove(2));
+        editsStreamSink.Send(TestUtil.Remove(2));
         sinks.For(2).Send("two");
         sinks.For(1).Send("one again");
 
@@ -209,26 +215,27 @@ public sealed class OrElseStreamsTests
     [Test]
     public async Task AMergeThatLinksAgainFollowsTheListOfThatTime()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
         Sinks sinks = new();
 
-        using MappedItems<Row> rows = Rows(collection: Create(edits: edits, numbers: [1, 2]), sinks: sinks);
+        using MappedItems<Row> rows =
+            Rows(collection: Create(editsStream: editsStreamSink, numbers: [1, 2]), sinks: sinks);
 
-        Stream<string> merge = rows.Items.OrElseStreams(static row => row.Events);
+        Stream<string> mergeStream = rows.Items.OrElseStreams(static row => row.EventsStreamSink);
         List<string> merged = [];
 
-        IListener first = merge.Listen(merged.Add);
+        IListener firstListener = mergeStream.Listen(merged.Add);
         sinks.For(1).Send("one");
-        first.Dispose();
+        firstListener.Dispose();
 
         // With no listener, a firing unlinks the merge at the end of its transaction.
         sinks.For(1).Send("one with no listener");
-        edits.Send(TestUtil.Remove(1));
-        edits.Send(TestUtil.Add(TestUtil.Item(number: 3, name: "three", score: 30)));
+        editsStreamSink.Send(TestUtil.Remove(1));
+        editsStreamSink.Send(TestUtil.Add(TestUtil.Item(number: 3, name: "three", score: 30)));
 
-        using IListener second = merge.Listen(merged.Add);
+        using IListener secondListener = mergeStream.Listen(merged.Add);
 
         sinks.For(1).Send("one after it left");
         sinks.For(3).Send("three");
@@ -241,15 +248,15 @@ public sealed class OrElseStreamsTests
     [Test]
     public async Task ADisposalLeavesTheMergeWithNoStream()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
         Sinks sinks = new();
 
-        MappedItems<Row> rows = Rows(collection: Create(edits: edits, numbers: [1, 2]), sinks: sinks);
+        MappedItems<Row> rows = Rows(collection: Create(editsStream: editsStreamSink, numbers: [1, 2]), sinks: sinks);
 
         List<string> merged = [];
-        using IListener listener = rows.Items.OrElseStreams(static row => row.Events).Listen(merged.Add);
+        using IListener listener = rows.Items.OrElseStreams(static row => row.EventsStreamSink).Listen(merged.Add);
 
         sinks.For(1).Send("one");
         rows.Dispose();
@@ -264,12 +271,13 @@ public sealed class OrElseStreamsTests
     [Test]
     public async Task TheStreamOfARowDoesNotKeepTheMergeAlive()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
         Sinks sinks = new();
 
-        using MappedItems<Row> rows = Rows(collection: Create(edits: edits, numbers: [1, 2]), sinks: sinks);
+        using MappedItems<Row> rows =
+            Rows(collection: Create(editsStream: editsStreamSink, numbers: [1, 2]), sinks: sinks);
 
         WeakReference merge = MergeAndDrop(rows: rows, sinks: sinks);
 
@@ -288,13 +296,13 @@ public sealed class OrElseStreamsTests
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static WeakReference MergeAndDrop(MappedItems<Row> rows, Sinks sinks)
     {
-        Stream<string> merge = rows.Items.OrElseStreams(static row => row.Events);
+        Stream<string> mergeStream = rows.Items.OrElseStreams(static row => row.EventsStreamSink);
         List<string> merged = [];
 
-        merge.Listen(merged.Add).Dispose();
+        mergeStream.Listen(merged.Add).Dispose();
         sinks.For(1).Send("one");
 
-        return new WeakReference(merge);
+        return new WeakReference(mergeStream);
     }
 
     // The two forms see the same edits and the same firings, and give the same values. Each step is
@@ -307,7 +315,7 @@ public sealed class OrElseStreamsTests
     public async Task TheMergeGivesWhatTheSwitchOfAMergeGives(int seed) =>
         await CompareWithTheIdiom(
             seed: seed,
-            merge: static rows => rows.Items.OrElseStreams(static row => row.Events),
+            merge: static rows => rows.Items.OrElseStreams(static row => row.EventsStreamSink),
             idiom: TheSwitchOfAMerge);
 
     // MergeStreams on the same steps. The idiom maps each stream to a collection of one value, and
@@ -319,13 +327,16 @@ public sealed class OrElseStreamsTests
     public async Task MergeStreamsGivesWhatTheSwitchOfAMergeWithAConcatenationGives(int seed) =>
         await CompareWithTheIdiom(
             seed: seed,
-            merge: static rows => rows.Items.MergeStreams(static row => row.Events).Map(Joined),
-            idiom: static rows => rows.Items
-                .Map(static items => items
-                    .Select(static row => row.Events.Map(static IReadOnlyCollection<string> (value) => [value]))
-                    .Merge(static IReadOnlyCollection<string> (left, right) => [.. left, .. right]))
-                .SwitchS()
-                .Map(Joined));
+            merge: static rows => rows.Items.MergeStreams(static row => row.EventsStreamSink).Map(Joined),
+            idiom: static rows =>
+                rows.Items
+                    .Map(static items =>
+                        items
+                            .Select(static row =>
+                                row.EventsStreamSink.Map(static IReadOnlyCollection<string> (value) => [value]))
+                            .Merge(static IReadOnlyCollection<string> (left, right) => [.. left, .. right]))
+                    .SwitchS()
+                    .Map(Joined));
 
     private static string Joined(IReadOnlyCollection<string> values) => string.Join(separator: "|", values: values);
 
@@ -336,14 +347,14 @@ public sealed class OrElseStreamsTests
     {
         Random random = new(seed);
 
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
         Sinks sinks = new();
         HashSet<int> present = [.. Enumerable.Range(start: 1, count: 20)];
 
         using MappedItems<Row> rows =
-            Rows(collection: Create(edits: edits, numbers: [.. present]), sinks: sinks);
+            Rows(collection: Create(editsStream: editsStreamSink, numbers: [.. present]), sinks: sinks);
 
         List<string> merged = [];
         List<string> switched = [];
@@ -370,16 +381,17 @@ public sealed class OrElseStreamsTests
                         edited = present.Add(key);
 
                         actions.Add(() =>
-                            edits.Send(TestUtil.Add(TestUtil.Item(number: key, name: "k" + key, score: score))));
+                            editsStreamSink.Send(
+                                TestUtil.Add(TestUtil.Item(number: key, name: "k" + key, score: score))));
 
                         break;
                     case 1 when present.Contains(key):
                         edited = present.Remove(key);
-                        actions.Add(() => edits.Send(TestUtil.Remove(key)));
+                        actions.Add(() => editsStreamSink.Send(TestUtil.Remove(key)));
                         break;
                     case 2 when present.Contains(key):
                         edited = true;
-                        actions.Add(() => edits.Send(TestUtil.Score(key: key, score: score)));
+                        actions.Add(() => editsStreamSink.Send(TestUtil.Score(key: key, score: score)));
                         break;
                     default:
                         if (fired.Add(key))
@@ -451,28 +463,28 @@ public sealed class OrElseStreamsTests
     [Test]
     public async Task ARowThatComesWithADeepStreamThatFiresInItsTransactionGivesNothingAndDoesNotThrow()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
         Sinks sinks = new();
-        Stream<string> deep = sinks.For(3);
+        Stream<string> deepStream = sinks.For(3);
 
         for (int depth = 0; depth < 100; depth++)
         {
-            deep = deep.Map(static value => value);
+            deepStream = deepStream.Map(static value => value);
         }
 
         using MappedItems<Stream<string>> rows =
             StreamRows(
-                collection: Create(edits: edits, numbers: [1, 2]),
-                streamOf: key => key == 3 ? deep : sinks.For(key));
+                collection: Create(editsStream: editsStreamSink, numbers: [1, 2]),
+                streamOf: key => key == 3 ? deepStream : sinks.For(key));
 
         List<string> merged = [];
         using IListener listener = rows.Items.OrElseStreams(static stream => stream).Listen(merged.Add);
 
         Transaction.RunVoid(() =>
         {
-            edits.Send(TestUtil.Add(TestUtil.Item(number: 3, name: "three", score: 30)));
+            editsStreamSink.Send(TestUtil.Add(TestUtil.Item(number: 3, name: "three", score: 30)));
             sinks.For(3).Send("three as it comes");
         });
 
@@ -486,15 +498,16 @@ public sealed class OrElseStreamsTests
     [Test]
     public async Task AListenerThatLinksTheMergeAfterAFiringOfItsTransactionGetsThatFiring()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
         Sinks sinks = new();
 
-        using MappedItems<Row> rows = Rows(collection: Create(edits: edits, numbers: [1, 2]), sinks: sinks);
+        using MappedItems<Row> rows =
+            Rows(collection: Create(editsStream: editsStreamSink, numbers: [1, 2]), sinks: sinks);
 
-        Stream<string> merge = rows.Items.OrElseStreams(static row => row.Events);
-        merge.Listen(static _ => { }).Dispose();
+        Stream<string> mergeStream = rows.Items.OrElseStreams(static row => row.EventsStreamSink);
+        mergeStream.Listen(static _ => { }).Dispose();
         sinks.For(1).Send("one with no listener");
 
         List<string> merged = [];
@@ -502,7 +515,7 @@ public sealed class OrElseStreamsTests
 
         // The handler of the firing runs in the drain, after the row fired.
         // ReSharper disable once AccessToDisposedClosure - The handler runs in the send below, before the disposal.
-        using (sinks.For(1).Listen(_ => listener ??= merge.Listen(merged.Add)))
+        using (sinks.For(1).Listen(_ => listener ??= mergeStream.Listen(merged.Add)))
         {
             sinks.For(1).Send("one");
         }
@@ -520,37 +533,37 @@ public sealed class OrElseStreamsTests
     [Test]
     public async Task ARowThatComesWithAnUnlinkedMapOfADeepStreamThatFiresInItsTransactionDoesNotThrow()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
         Sinks sinks = new();
-        Stream<string> deep = sinks.For(3);
+        Stream<string> deepStream = sinks.For(3);
 
         for (int depth = 0; depth < 100; depth++)
         {
-            deep = deep.Map(static value => value);
+            deepStream = deepStream.Map(static value => value);
         }
 
         // A listener keeps the deep stream linked. Thus, it fires in the drain, after the list.
-        using IListener deepListener = deep.Listen(static _ => { });
-        Stream<string> mapped = deep.Map(static value => value);
+        using IListener deepListener = deepStream.Listen(static _ => { });
+        Stream<string> mappedStream = deepStream.Map(static value => value);
 
-        mapped.Listen(static _ => { }).Dispose();
+        mappedStream.Listen(static _ => { }).Dispose();
         sinks.For(3).Send("three with no listener");
 
-        await Assert.That(LinkCount(deep)).IsEqualTo(1);
+        await Assert.That(LinkCount(deepStream)).IsEqualTo(1);
 
         using MappedItems<Stream<string>> rows =
             StreamRows(
-                collection: Create(edits: edits, numbers: [1, 2]),
-                streamOf: key => key == 3 ? mapped : sinks.For(key));
+                collection: Create(editsStream: editsStreamSink, numbers: [1, 2]),
+                streamOf: key => key == 3 ? mappedStream : sinks.For(key));
 
         List<string> merged = [];
         using IListener listener = rows.Items.OrElseStreams(static stream => stream).Listen(merged.Add);
 
         Transaction.RunVoid(() =>
         {
-            edits.Send(TestUtil.Add(TestUtil.Item(number: 3, name: "three", score: 30)));
+            editsStreamSink.Send(TestUtil.Add(TestUtil.Item(number: 3, name: "three", score: 30)));
             sinks.For(3).Send("three as it comes");
         });
 
@@ -564,24 +577,24 @@ public sealed class OrElseStreamsTests
     [Test]
     public async Task AMapThatCameAndLeftUnlinksFromItsSink()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
         Sinks sinks = new();
-        Stream<string> mapped = sinks.For(3).Map(static value => value);
+        Stream<string> mappedStream = sinks.For(3).Map(static value => value);
 
         using MappedItems<Stream<string>> rows =
             StreamRows(
-                collection: Create(edits: edits, numbers: [1, 2]),
-                streamOf: key => key == 3 ? mapped : sinks.For(key));
+                collection: Create(editsStream: editsStreamSink, numbers: [1, 2]),
+                streamOf: key => key == 3 ? mappedStream : sinks.For(key));
 
         using IListener listener = rows.Items.OrElseStreams(static stream => stream).Listen(static _ => { });
 
-        edits.Send(TestUtil.Add(TestUtil.Item(number: 3, name: "three", score: 30)));
+        editsStreamSink.Send(TestUtil.Add(TestUtil.Item(number: 3, name: "three", score: 30)));
 
         await Assert.That(LinkCount(sinks.For(3))).IsEqualTo(1);
 
-        edits.Send(TestUtil.Remove(3));
+        editsStreamSink.Send(TestUtil.Remove(3));
         sinks.For(3).Send("three with no listener");
 
         await Assert.That(LinkCount(sinks.For(3)))
@@ -610,10 +623,10 @@ public sealed class OrElseStreamsTests
     [Test]
     public async Task TheSinkOfTheLastOfThreeRowsKeepsAWaitOnTheMergeAlive()
     {
-        (Task<string> wait, StreamSink<string> last) = WaitOnAMergeThatOnlyTheLastSinkHolds();
+        (Task<string> wait, StreamSink<string> lastStreamSink) = WaitOnAMergeThatOnlyTheLastSinkHolds();
 
         CollectAll();
-        last.Send("three");
+        lastStreamSink.Send("three");
 
         await Assert.That(wait.IsCompleted).IsTrue();
         await Assert.That(await wait).IsEqualTo("three");
@@ -624,12 +637,12 @@ public sealed class OrElseStreamsTests
     [Test]
     public async Task ASetThatTwoRowsShareStaysWhenOneOfThemLeaves()
     {
-        StreamSink<string> shared = Stream.CreateSink<string>();
+        StreamSink<string> sharedStreamSink = Stream.CreateSink<string>();
 
-        Task<string> wait = WaitOnTwoMapsOfOneSinkAfterOneLeft(shared);
+        Task<string> wait = WaitOnTwoMapsOfOneSinkAfterOneLeft(sharedStreamSink);
 
         CollectAll();
-        shared.Send("shared");
+        sharedStreamSink.Send("shared");
 
         await Assert.That(wait.IsCompleted).IsTrue();
         await Assert.That(await wait).IsEqualTo("shared");
@@ -640,27 +653,28 @@ public sealed class OrElseStreamsTests
     [Test]
     public async Task AnUnlinkBeforeTheCommitOfANewListLeavesNoLink()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
         Sinks sinks = new();
 
-        using MappedItems<Row> rows = Rows(collection: Create(edits: edits, numbers: [1, 2, 3]), sinks: sinks);
+        using MappedItems<Row> rows =
+            Rows(collection: Create(editsStream: editsStreamSink, numbers: [1, 2, 3]), sinks: sinks);
 
-        Stream<string> merge = rows.Items.OrElseStreams(static row => row.Events);
-        merge.Listen(static _ => { }).Dispose();
+        Stream<string> mergeStream = rows.Items.OrElseStreams(static row => row.EventsStreamSink);
+        mergeStream.Listen(static _ => { }).Dispose();
 
         Transaction.RunVoid(() =>
         {
             sinks.For(1).Send("one with no listener");
-            edits.Send(TestUtil.Add(TestUtil.Item(number: 4, name: "four", score: 40)));
+            editsStreamSink.Send(TestUtil.Add(TestUtil.Item(number: 4, name: "four", score: 40)));
         });
 
         int[] links = [.. Enumerable.Range(start: 1, count: 4).Select(key => LinkCount(sinks.For(key)))];
 
         await Assert.That(links).IsEquivalentTo(expected: [0, 0, 0, 0], ordering: CollectionOrdering.Matching);
 
-        GC.KeepAlive(merge);
+        GC.KeepAlive(mergeStream);
     }
 
     // The merge selects its first list in the drain, after the body. A body that throws stops the
@@ -669,12 +683,13 @@ public sealed class OrElseStreamsTests
     [Test]
     public async Task AMergeThatABodyThatThrowsMadeSendsTheFiringsOfItsRows()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
         Sinks sinks = new();
 
-        using MappedItems<Row> rows = Rows(collection: Create(edits: edits, numbers: [1, 2]), sinks: sinks);
+        using MappedItems<Row> rows =
+            Rows(collection: Create(editsStream: editsStreamSink, numbers: [1, 2]), sinks: sinks);
 
         List<Cell<string>> made = [];
 
@@ -682,7 +697,7 @@ public sealed class OrElseStreamsTests
                 Transaction.RunVoid(() =>
                 {
                     // ReSharper disable once AccessToDisposedClosure - The body runs in the call, before the disposal.
-                    made.Add(rows.Items.OrElseStreams(static row => row.Events).Hold("none"));
+                    made.Add(rows.Items.OrElseStreams(static row => row.EventsStreamSink).Hold("none"));
                     throw new InvalidOperationException("body");
                 }))
             .ThrowsExactly<InvalidOperationException>()
@@ -701,12 +716,13 @@ public sealed class OrElseStreamsTests
     [Test]
     public async Task AMergeThatABodyThatThrowsMadeFiresInALaterTransaction()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
         Sinks sinks = new();
 
-        using MappedItems<Row> rows = Rows(collection: Create(edits: edits, numbers: [1, 2]), sinks: sinks);
+        using MappedItems<Row> rows =
+            Rows(collection: Create(editsStream: editsStreamSink, numbers: [1, 2]), sinks: sinks);
 
         List<Stream<string>> made = [];
 
@@ -714,7 +730,7 @@ public sealed class OrElseStreamsTests
                 Transaction.RunVoid(() =>
                 {
                     // ReSharper disable once AccessToDisposedClosure - The body runs in the call, before the disposal.
-                    made.Add(rows.Items.OrElseStreams(static row => row.Events));
+                    made.Add(rows.Items.OrElseStreams(static row => row.EventsStreamSink));
                     throw new InvalidOperationException("body");
                 }))
             .ThrowsExactly<InvalidOperationException>()
@@ -737,12 +753,13 @@ public sealed class OrElseStreamsTests
     [Test]
     public async Task AMergeWithNoListenerAfterAFailureUnlinksEachRowAndSelectsAtItsNextLink()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
         Sinks sinks = new();
 
-        using MappedItems<Row> rows = Rows(collection: Create(edits: edits, numbers: [1, 2]), sinks: sinks);
+        using MappedItems<Row> rows =
+            Rows(collection: Create(editsStream: editsStreamSink, numbers: [1, 2]), sinks: sinks);
 
         List<Stream<string>> made = [];
 
@@ -750,10 +767,10 @@ public sealed class OrElseStreamsTests
                 Transaction.RunVoid(() =>
                 {
                     // ReSharper disable once AccessToDisposedClosure - The body runs in the call, before the disposal.
-                    Stream<string> merge = rows.Items.OrElseStreams(static row => row.Events);
+                    Stream<string> mergeStream = rows.Items.OrElseStreams(static row => row.EventsStreamSink);
 
-                    made.Add(merge);
-                    merge.Listen(static _ => { }).Dispose();
+                    made.Add(mergeStream);
+                    mergeStream.Listen(static _ => { }).Dispose();
                     throw new InvalidOperationException("body");
                 }))
             .ThrowsExactly<InvalidOperationException>()
@@ -778,12 +795,13 @@ public sealed class OrElseStreamsTests
     [Test]
     public async Task AMergeThatAPostedActionThatThrowsMadeSendsTheFiringsOfItsRows()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
         Sinks sinks = new();
 
-        using MappedItems<Row> rows = Rows(collection: Create(edits: edits, numbers: [1, 2]), sinks: sinks);
+        using MappedItems<Row> rows =
+            Rows(collection: Create(editsStream: editsStreamSink, numbers: [1, 2]), sinks: sinks);
 
         List<Cell<string>> made = [];
 
@@ -792,7 +810,7 @@ public sealed class OrElseStreamsTests
                     Transaction.Post(() =>
                     {
                         // ReSharper disable once AccessToDisposedClosure - The body runs in the call, before the disposal.
-                        made.Add(rows.Items.OrElseStreams(static row => row.Events).Hold("none"));
+                        made.Add(rows.Items.OrElseStreams(static row => row.EventsStreamSink).Hold("none"));
                         throw new InvalidOperationException("posted");
                     })))
             .ThrowsExactly<InvalidOperationException>()
@@ -843,82 +861,84 @@ public sealed class OrElseStreamsTests
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static WeakReference WaitOnAMergeWhoseRowLeft(Sinks sinks)
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
-        MappedItems<Row> rows = Rows(collection: Create(edits: edits, numbers: [1]), sinks: sinks);
-        Stream<string> merge = rows.Items.OrElseStreams(static row => row.Events);
+        MappedItems<Row> rows = Rows(collection: Create(editsStream: editsStreamSink, numbers: [1]), sinks: sinks);
+        Stream<string> mergeStream = rows.Items.OrElseStreams(static row => row.EventsStreamSink);
 
-        merge.Listen(static _ => { }).Dispose();
+        mergeStream.Listen(static _ => { }).Dispose();
         sinks.For(1).Send("one with no listener");
-        edits.Send(TestUtil.Remove(1));
-        _ = merge.ListenOnceAsync();
+        editsStreamSink.Send(TestUtil.Remove(1));
+        _ = mergeStream.ListenOnceAsync();
 
-        return new WeakReference(merge);
+        return new WeakReference(mergeStream);
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static WeakReference WaitOnAMergeWhoseRowLeftWhileLinked(Sinks sinks)
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
-        MappedItems<Row> rows = Rows(collection: Create(edits: edits, numbers: [1]), sinks: sinks);
-        Stream<string> merge = rows.Items.OrElseStreams(static row => row.Events);
+        MappedItems<Row> rows = Rows(collection: Create(editsStream: editsStreamSink, numbers: [1]), sinks: sinks);
+        Stream<string> mergeStream = rows.Items.OrElseStreams(static row => row.EventsStreamSink);
 
-        IListener listener = merge.Listen(static _ => { });
-        edits.Send(TestUtil.Remove(1));
+        IListener listener = mergeStream.Listen(static _ => { });
+        editsStreamSink.Send(TestUtil.Remove(1));
         listener.Dispose();
-        _ = merge.ListenOnceAsync();
+        _ = mergeStream.ListenOnceAsync();
 
-        return new WeakReference(merge);
+        return new WeakReference(mergeStream);
     }
 
     // The sinks of the first two rows go with this frame. The caller keeps the sink of the third.
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static (Task<string> Wait, StreamSink<string> Last) WaitOnAMergeThatOnlyTheLastSinkHolds()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
         Sinks sinks = new();
-        MappedItems<Row> rows = Rows(collection: Create(edits: edits, numbers: [1, 2, 3]), sinks: sinks);
 
-        return (rows.Items.OrElseStreams(static row => row.Events).ListenOnceAsync(), sinks.For(3));
+        MappedItems<Row> rows =
+            Rows(collection: Create(editsStream: editsStreamSink, numbers: [1, 2, 3]), sinks: sinks);
+
+        return (rows.Items.OrElseStreams(static row => row.EventsStreamSink).ListenOnceAsync(), sinks.For(3));
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static Task<string> WaitOnAMergeThatNothingHolds(Sinks sinks)
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
-        MappedItems<Row> rows = Rows(collection: Create(edits: edits, numbers: [1, 2]), sinks: sinks);
+        MappedItems<Row> rows = Rows(collection: Create(editsStream: editsStreamSink, numbers: [1, 2]), sinks: sinks);
 
-        return rows.Items.OrElseStreams(static row => row.Events).ListenOnceAsync();
+        return rows.Items.OrElseStreams(static row => row.EventsStreamSink).ListenOnceAsync();
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static Task<string> WaitOnTwoMapsOfOneSinkAfterOneLeft(Stream<string> shared)
+    private static Task<string> WaitOnTwoMapsOfOneSinkAfterOneLeft(Stream<string> sharedStream)
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
-        Stream<string> first = shared.Map(static value => "first " + value);
-        Stream<string> second = shared.Map(static value => value);
+        Stream<string> firstStream = sharedStream.Map(static value => "first " + value);
+        Stream<string> secondStream = sharedStream.Map(static value => value);
 
         MappedItems<Stream<string>> rows =
             StreamRows(
-                collection: Create(edits: edits, numbers: [1, 2]),
-                streamOf: key => key == 1 ? first : second);
+                collection: Create(editsStream: editsStreamSink, numbers: [1, 2]),
+                streamOf: key => key == 1 ? firstStream : secondStream);
 
         Task<string> wait = rows.Items.OrElseStreams(static stream => stream).ListenOnceAsync();
-        edits.Send(TestUtil.Remove(1));
+        editsStreamSink.Send(TestUtil.Remove(1));
 
         return wait;
     }
 
-    private sealed record Row(int Key, StreamSink<string> Events);
+    private sealed record Row(int Key, StreamSink<string> EventsStreamSink);
 
     private sealed class Sinks
     {
@@ -926,13 +946,13 @@ public sealed class OrElseStreamsTests
 
         internal StreamSink<string> For(int key)
         {
-            if (!this.sinks.TryGetValue(key: key, value: out StreamSink<string>? sink))
+            if (!this.sinks.TryGetValue(key: key, value: out StreamSink<string>? streamSink))
             {
-                sink = Stream.CreateSink<string>();
-                this.sinks.Add(key: key, value: sink);
+                streamSink = Stream.CreateSink<string>();
+                this.sinks.Add(key: key, value: streamSink);
             }
 
-            return sink;
+            return streamSink;
         }
     }
 }

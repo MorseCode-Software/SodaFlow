@@ -23,7 +23,7 @@ public class StreamSink<T> : Stream<T>
     {
     }
 
-    internal StreamSink(Func<T, T, T> coalesce) => this.coalescer = new CoalesceAction<T>(f: coalesce, @out: this);
+    internal StreamSink(Func<T, T, T> coalesce) => this.coalescer = new CoalesceAction<T>(f: coalesce, outStream: this);
 
     // A static lambda with a state, and an entry with fields: no closure and no delegate for a
     // send from outside a transaction. The timer system's start hook sends one time in each
@@ -37,18 +37,18 @@ public class StreamSink<T> : Stream<T>
                     throw new InvalidOperationException("Send may not be called inside a callback, such as a listener or the function of Map. To send from there, call Transaction.Post (Transaction.post in F#), which sends after this transaction, or compute the value in the graph.");
                 }
 
-                transaction.Send(new SendEntry(sink: state.Sink, value: state.Value));
+                transaction.Send(new SendEntry(streamSink: state.Sink, value: state.Value));
 
                 return UnitInternal.Value;
             },
             state: (Sink: this, Value: a));
 
-    private sealed class SendEntry(in StreamSink<T> sink, in T value) : TransactionInternal.SendEntry
+    private sealed class SendEntry(in StreamSink<T> streamSink, in T value) : TransactionInternal.SendEntry
     {
-        private readonly StreamSink<T> sink = sink;
+        private readonly StreamSink<T> streamSink = streamSink;
         private readonly T value = value;
 
         internal override void Run(TransactionInternal transaction) =>
-            this.sink.coalescer.Fire(transaction: transaction, value: this.value);
+            this.streamSink.coalescer.Fire(transaction: transaction, value: this.value);
     }
 }

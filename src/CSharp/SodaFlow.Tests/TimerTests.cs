@@ -30,20 +30,20 @@ public sealed class TimerTests
                 {
                 }));
 
-        Behavior<DateTime> time = ts.Time;
+        Behavior<DateTime> timeBehavior = ts.Time;
         List<DateTime> l = [];
 
         // The listener holds the alarms. Thus, the test keeps it until the end.
         using IListener listener =
             Transaction.Run(() =>
             {
-                DateTime now = time.Sample();
-                Stream<DateTime> a1 = ts.At(Cell.Constant(Maybe.Some(now.AddMilliseconds(99))));
-                Stream<DateTime> a2 = ts.At(Cell.Constant(Maybe.Some(now.AddMilliseconds(100))));
-                Stream<DateTime> a3 = ts.At(Cell.Constant(Maybe.Some(now.AddMilliseconds(100))));
-                Stream<DateTime> m = a1.OrElse(a2).OrElse(a3);
+                DateTime now = timeBehavior.Sample();
+                Stream<DateTime> firstAlarmStream = ts.At(Cell.Constant(Maybe.Some(now.AddMilliseconds(99))));
+                Stream<DateTime> secondAlarmStream = ts.At(Cell.Constant(Maybe.Some(now.AddMilliseconds(100))));
+                Stream<DateTime> thirdAlarmStream = ts.At(Cell.Constant(Maybe.Some(now.AddMilliseconds(100))));
+                Stream<DateTime> stream = firstAlarmStream.OrElse(secondAlarmStream).OrElse(thirdAlarmStream);
 
-                return m.Listen(v =>
+                return stream.Listen(v =>
                 {
                     lock (l)
                     {
@@ -60,7 +60,8 @@ public sealed class TimerTests
         // fail.
         //
         // The wait after this is what keeps the assertion useful. The count must be two. Thus, the
-        // test sees a third firing when a2 and a3 do not coalesce, and does not run before it.
+        // test sees a third firing when secondAlarmStream and thirdAlarmStream do not coalesce, and
+        // does not run before it.
         //
         // The lock is necessary, because the timer thread writes l and this code reads it. The
         // initial test with a constant sleep had no lock.
@@ -98,7 +99,7 @@ public sealed class TimerTests
         List<int> times = [];
         List<int> alarms = [];
 
-        IListener l =
+        IListener listener =
             Transaction.Run(() =>
                 Listener.CreateComposite(
                 [
@@ -108,7 +109,7 @@ public sealed class TimerTests
                 ]));
 
         clock.AdvanceTo(12);
-        l.Dispose();
+        listener.Dispose();
 
         await Assert.That(alarms).IsEquivalentTo(expected: [10, 11], ordering: CollectionOrdering.Matching);
         await Assert.That(times).IsEquivalentTo(expected: [10, 11, 12], ordering: CollectionOrdering.Matching);
@@ -125,7 +126,7 @@ public sealed class TimerTests
         List<int> times = [];
         List<int> alarms = [];
 
-        IListener l =
+        IListener listener =
             Transaction.Run(() =>
                 Listener.CreateComposite(
                 [
@@ -135,7 +136,7 @@ public sealed class TimerTests
 
         clock.AdvanceTo(12);
         clock.FireHeldBackTimer();
-        l.Dispose();
+        listener.Dispose();
 
         await Assert.That(alarms).IsEquivalentTo(expected: [10], ordering: CollectionOrdering.Matching);
         await Assert.That(times).IsEquivalentTo(expected: [12], ordering: CollectionOrdering.Matching);
@@ -150,7 +151,7 @@ public sealed class TimerTests
         ScriptedClock clock = new();
         TimerSystem<int> timers = this.Keep(clock.CreateTimerSystem());
         Stream<int> alarmStream = Transaction.Run(() => timers.At(Cell.Constant(Maybe.Some(10))));
-        using IListener l = alarmStream.Listen(static _ => { });
+        using IListener listener = alarmStream.Listen(static _ => { });
         List<Cell<int>> made = [];
 
         await Assert.That(() =>
@@ -177,7 +178,7 @@ public sealed class TimerTests
         TimerSystem<int> timers = clock.CreateTimerSystem();
         List<int> alarms = [];
 
-        using IListener l = timers.At(Cell.Constant(Maybe.Some(10))).Listen(alarms.Add);
+        using IListener listener = timers.At(Cell.Constant(Maybe.Some(10))).Listen(alarms.Add);
 
         clock.AdvanceTo(5);
         timers.Dispose();
@@ -238,11 +239,11 @@ public sealed class TimerTests
 
         await Assert.That(() => _ = timers.At(Cell.Constant(Maybe.Some(1.0)))).ThrowsExactly<ObjectDisposedException>();
 
-        CellSink<Maybe<double>> alarm = Cell.CreateSink<Maybe<double>>(Maybe.None);
-        Stream<double> at = timers.At(alarm);
+        CellSink<Maybe<double>> alarmCellSink = Cell.CreateSink<Maybe<double>>(Maybe.None);
+        Stream<double> alarmStream = timers.At(alarmCellSink);
 
-        await Assert.That(() => alarm.Send(Maybe.Some(1.0))).ThrowsExactly<ObjectDisposedException>();
-        await Assert.That(at).IsNotNull();
+        await Assert.That(() => alarmCellSink.Send(Maybe.Some(1.0))).ThrowsExactly<ObjectDisposedException>();
+        await Assert.That(alarmStream).IsNotNull();
     }
 
     // The refusal comes in the transaction, thus the full transaction fails and the cell keeps the
@@ -258,14 +259,14 @@ public sealed class TimerTests
                 {
                 });
 
-        CellSink<Maybe<double>> deadline = Cell.CreateSink<Maybe<double>>(Maybe.None);
-        Stream<double> at = timers.At(deadline);
+        CellSink<Maybe<double>> deadlineCellSink = Cell.CreateSink<Maybe<double>>(Maybe.None);
+        Stream<double> alarmStream = timers.At(deadlineCellSink);
 
         timers.Dispose();
 
-        await Assert.That(() => deadline.Send(Maybe.Some(1.0))).ThrowsExactly<ObjectDisposedException>();
-        await Assert.That(deadline.Sample()).IsEqualTo(Maybe<double>.None);
-        await Assert.That(at).IsNotNull();
+        await Assert.That(() => deadlineCellSink.Send(Maybe.Some(1.0))).ThrowsExactly<ObjectDisposedException>();
+        await Assert.That(deadlineCellSink.Sample()).IsEqualTo(Maybe<double>.None);
+        await Assert.That(alarmStream).IsNotNull();
     }
 
     // A transaction that fails leaves the cell with the deadline it had. The timer has to stay
@@ -275,21 +276,21 @@ public sealed class TimerTests
     {
         ScriptedClock clock = new();
         TimerSystem<int> timers = this.Keep(clock.CreateTimerSystem());
-        CellSink<Maybe<int>> deadline = Cell.CreateSink(Maybe.Some(10));
+        CellSink<Maybe<int>> deadlineCellSink = Cell.CreateSink(Maybe.Some(10));
         List<int> alarms = [];
-        IListener l = timers.At(deadline).Listen(alarms.Add);
-        IListener thrower = ThrowAfterAt(deadline: deadline, refused: 20);
+        IListener listener = timers.At(deadlineCellSink).Listen(alarms.Add);
+        IListener throwerListener = ThrowAfterAt(deadlineCell: deadlineCellSink, refused: 20);
 
-        await Assert.That(() => deadline.Send(Maybe.Some(20))).ThrowsExactly<InvalidOperationException>();
-        await Assert.That(deadline.Sample()).IsEqualTo(Maybe.Some(10));
+        await Assert.That(() => deadlineCellSink.Send(Maybe.Some(20))).ThrowsExactly<InvalidOperationException>();
+        await Assert.That(deadlineCellSink.Sample()).IsEqualTo(Maybe.Some(10));
 
         clock.AdvanceTo(10);
 
         await Assert.That(alarms).IsEquivalentTo(expected: [10], ordering: CollectionOrdering.Matching);
 
         clock.AdvanceTo(25);
-        thrower.Dispose();
-        l.Dispose();
+        throwerListener.Dispose();
+        listener.Dispose();
 
         await Assert.That(alarms).IsEquivalentTo(expected: [10], ordering: CollectionOrdering.Matching);
     }
@@ -301,20 +302,20 @@ public sealed class TimerTests
     {
         ScriptedClock clock = new();
         TimerSystem<int> timers = this.Keep(clock.CreateTimerSystem());
-        CellSink<Maybe<int>> deadline = Cell.CreateSink(Maybe.Some(20));
+        CellSink<Maybe<int>> deadlineCellSink = Cell.CreateSink(Maybe.Some(20));
         List<int> alarms = [];
-        IListener l = timers.At(deadline).Listen(alarms.Add);
-        IListener thrower = ThrowAfterAt(deadline: deadline, refused: 10);
+        IListener listener = timers.At(deadlineCellSink).Listen(alarms.Add);
+        IListener throwerListener = ThrowAfterAt(deadlineCell: deadlineCellSink, refused: 10);
 
-        await Assert.That(() => deadline.Send(Maybe.Some(10))).ThrowsExactly<InvalidOperationException>();
+        await Assert.That(() => deadlineCellSink.Send(Maybe.Some(10))).ThrowsExactly<InvalidOperationException>();
 
         clock.AdvanceTo(15);
 
         await Assert.That(alarms).IsEmpty();
 
         clock.AdvanceTo(20);
-        thrower.Dispose();
-        l.Dispose();
+        throwerListener.Dispose();
+        listener.Dispose();
 
         await Assert.That(alarms).IsEquivalentTo(expected: [20], ordering: CollectionOrdering.Matching);
     }
@@ -326,21 +327,21 @@ public sealed class TimerTests
     {
         ScriptedClock clock = new();
         TimerSystem<int> timers = this.Keep(clock.CreateTimerSystem());
-        CellSink<Maybe<int>> deadline = Cell.CreateSink(Maybe.Some(10));
+        CellSink<Maybe<int>> deadlineCellSink = Cell.CreateSink(Maybe.Some(10));
         List<int> alarms = [];
-        IListener l = timers.At(deadline).Listen(alarms.Add);
-        IListener thrower = ThrowAfterAt(deadline: deadline, refused: 20);
+        IListener listener = timers.At(deadlineCellSink).Listen(alarms.Add);
+        IListener throwerListener = ThrowAfterAt(deadlineCell: deadlineCellSink, refused: 20);
 
-        await Assert.That(() => deadline.Send(Maybe.Some(20))).ThrowsExactly<InvalidOperationException>();
+        await Assert.That(() => deadlineCellSink.Send(Maybe.Some(20))).ThrowsExactly<InvalidOperationException>();
 
-        deadline.Send(Maybe.Some(30));
+        deadlineCellSink.Send(Maybe.Some(30));
         clock.AdvanceTo(25);
 
         await Assert.That(alarms).IsEmpty();
 
         clock.AdvanceTo(30);
-        thrower.Dispose();
-        l.Dispose();
+        throwerListener.Dispose();
+        listener.Dispose();
 
         await Assert.That(alarms).IsEquivalentTo(expected: [30], ordering: CollectionOrdering.Matching);
     }
@@ -353,14 +354,16 @@ public sealed class TimerTests
     {
         ScriptedClock clock = new() { HoldBack = Maybe.Some(15) };
         TimerSystem<int> timers = this.Keep(clock.CreateTimerSystem());
-        CellSink<Maybe<int>> deadline = Cell.CreateSink(Maybe.Some(20));
+        CellSink<Maybe<int>> deadlineCellSink = Cell.CreateSink(Maybe.Some(20));
         List<int> alarms = [];
         List<int> times = [];
-        IListener l = timers.At(deadline).Listen(alarms.Add);
+        IListener listener = timers.At(deadlineCellSink).Listen(alarms.Add);
         IListener timeListener = Operational.Updates(timers.Time).Listen(times.Add);
-        IListener thrower = ThrowAfterAt(deadline: deadline, refused: 15, beforeThrow: clock.FireHeldBackTimer);
 
-        await Assert.That(() => deadline.Send(Maybe.Some(15))).ThrowsExactly<InvalidOperationException>();
+        IListener throwerListener =
+            ThrowAfterAt(deadlineCell: deadlineCellSink, refused: 15, beforeThrow: clock.FireHeldBackTimer);
+
+        await Assert.That(() => deadlineCellSink.Send(Maybe.Some(15))).ThrowsExactly<InvalidOperationException>();
 
         clock.AdvanceTo(16);
 
@@ -368,9 +371,9 @@ public sealed class TimerTests
         await Assert.That(times).IsEquivalentTo(expected: [16], ordering: CollectionOrdering.Matching);
 
         clock.AdvanceTo(20);
-        thrower.Dispose();
+        throwerListener.Dispose();
         timeListener.Dispose();
-        l.Dispose();
+        listener.Dispose();
 
         await Assert.That(alarms).IsEquivalentTo(expected: [20], ordering: CollectionOrdering.Matching);
     }
@@ -383,12 +386,12 @@ public sealed class TimerTests
     {
         ScriptedClock clock = new() { HoldBack = Maybe.Some(15) };
         TimerSystem<int> timers = this.Keep(clock.CreateTimerSystem());
-        CellSink<Maybe<int>> deadline = Cell.CreateSink(Maybe.Some(20));
+        CellSink<Maybe<int>> deadlineCellSink = Cell.CreateSink(Maybe.Some(20));
         List<int> alarms = [];
-        IListener l = timers.At(deadline).Listen(alarms.Add);
-        IListener thrower = ThrowAfterAt(deadline: deadline, refused: 15);
+        IListener listener = timers.At(deadlineCellSink).Listen(alarms.Add);
+        IListener throwerListener = ThrowAfterAt(deadlineCell: deadlineCellSink, refused: 15);
 
-        await Assert.That(() => deadline.Send(Maybe.Some(15))).ThrowsExactly<InvalidOperationException>();
+        await Assert.That(() => deadlineCellSink.Send(Maybe.Some(15))).ThrowsExactly<InvalidOperationException>();
 
         clock.FireHeldBackTimer();
         clock.AdvanceTo(16);
@@ -396,8 +399,207 @@ public sealed class TimerTests
         await Assert.That(alarms).IsEmpty();
 
         clock.AdvanceTo(20);
-        thrower.Dispose();
-        l.Dispose();
+        throwerListener.Dispose();
+        listener.Dispose();
+
+        await Assert.That(alarms).IsEquivalentTo(expected: [20], ordering: CollectionOrdering.Matching);
+    }
+
+    // A failure discards the sends of a transaction, and not the graph that it made. Thus, the At
+    // and its listener stay. The cell gives its deadline in the transaction that the failure opens,
+    // and the alarm fires at that deadline. Before, the failure discarded the first deadline, and the
+    // alarm never fired.
+    [Test]
+    public async Task AnAtThatAFailedTransactionMadeFiresAtTheDeadlineOfItsCell()
+    {
+        ScriptedClock clock = new();
+        TimerSystem<int> timers = this.Keep(clock.CreateTimerSystem());
+        CellSink<Maybe<int>> deadlineCellSink = Cell.CreateSink(Maybe.Some(10));
+        List<int> alarms = [];
+        List<IListener> made = [];
+
+        await Assert.That(() =>
+                Transaction.RunVoid(() =>
+                {
+                    made.Add(timers.At(deadlineCellSink).Listen(alarms.Add));
+                    throw new FormatException("body");
+                }))
+            .ThrowsExactly<FormatException>()
+            .WithMessage("body");
+
+        clock.AdvanceTo(12);
+        made[0].Dispose();
+
+        await Assert.That(alarms).IsEquivalentTo(expected: [10], ordering: CollectionOrdering.Matching);
+    }
+
+    // The same, where the body moves the deadline before it throws. The failure discards the move,
+    // thus the alarm fires at the deadline that the cell keeps, and not at the moved one.
+    [Test]
+    public async Task AnAtThatAFailedTransactionMadeIgnoresTheDeadlineThatTheBodyGave()
+    {
+        ScriptedClock clock = new();
+        TimerSystem<int> timers = this.Keep(clock.CreateTimerSystem());
+        CellSink<Maybe<int>> deadlineCellSink = Cell.CreateSink(Maybe.Some(20));
+        List<int> alarms = [];
+        List<IListener> made = [];
+
+        await Assert.That(() =>
+                Transaction.RunVoid(() =>
+                {
+                    made.Add(timers.At(deadlineCellSink).Listen(alarms.Add));
+                    deadlineCellSink.Send(Maybe.Some(10));
+                    throw new FormatException("body");
+                }))
+            .ThrowsExactly<FormatException>()
+            .WithMessage("body");
+
+        clock.AdvanceTo(15);
+
+        await Assert.That(alarms).IsEmpty();
+
+        clock.AdvanceTo(20);
+        made[0].Dispose();
+
+        await Assert.That(alarms).IsEquivalentTo(expected: [20], ordering: CollectionOrdering.Matching);
+    }
+
+    // The deadline is a loop, and the body throws before it defines the loop. After the failure,
+    // the loop has no value, thus the timer has no deadline. The caller gets the exception of the
+    // body and no other, the handler gets nothing, and no alarm fires.
+    [Test]
+    public async Task AnAtOverALoopThatAFailedBodyDidNotDefineSendsNoAlarm()
+    {
+        ScriptedClock clock = new();
+        List<Exception> handled = [];
+        TimerSystem<int> timers = this.Keep(clock.CreateTimerSystem(handleException: handled.Add));
+        List<int> alarms = [];
+        List<IListener> made = [];
+
+        await Assert.That(() =>
+                Transaction.RunVoid(() =>
+                    Cell.Loop<Maybe<int>>()
+                        // ReSharper disable once ReturnValueOfPureMethodIsNotUsed - The body throws first.
+                        .WithoutCaptures(loop =>
+                        {
+                            made.Add(timers.At(loop).Listen(alarms.Add));
+                            throw new FormatException("body");
+                        })))
+            .ThrowsExactly<FormatException>()
+            .WithMessage("body");
+
+        clock.AdvanceTo(int.MaxValue);
+        made[0].Dispose();
+
+        await Assert.That(handled).IsEmpty();
+        await Assert.That(alarms).IsEmpty();
+    }
+
+    // The deadline gets the same time again while the timer of that time fires. The commit cancels
+    // that timer too late, thus its event and the event of the new timer are in the queue, at one
+    // time. One transaction sends the two, and the alarm fires one time. Before, the second send
+    // threw, and the exception went to the handler with no alarm.
+    [Test]
+    public async Task TwoEventsOfOneAtAtOneTimeFireTheAlarmOneTime()
+    {
+        ScriptedClock clock = new();
+        List<Exception> failures = [];
+        TimerSystem<int> timers = this.Keep(clock.CreateTimerSystem(failures.Add));
+        CellSink<Maybe<int>> deadlineCellSink = Cell.CreateSink(Maybe.Some(10));
+        List<int> alarms = [];
+        IListener listener = timers.At(deadlineCellSink).Listen(alarms.Add);
+
+        Transaction.RunVoid(() =>
+        {
+            deadlineCellSink.Send(Maybe.Some(10));
+
+            // The timer of the committed deadline and the timer of the new one fire. The commit
+            // of this transaction cancels the first timer after its event is in the queue.
+            clock.MoveTo(10);
+            clock.RunTimersTo(10);
+        });
+
+        clock.AdvanceTo(10);
+        listener.Dispose();
+
+        await Assert.That(failures).IsEmpty();
+        await Assert.That(alarms).IsEquivalentTo(expected: [10], ordering: CollectionOrdering.Matching);
+    }
+
+    // The second cancel of the clock throws, at the commit of the move to 30. The commit gives the
+    // exception to the handler, and does not throw. The At then follows each move after it, and a
+    // failed move leaves no timer. Before, the send threw, and the At did not register for a commit
+    // or a discard again. Thus, the failed move left its timer, and the alarm fired at 45.
+    [Test]
+    public async Task ACancelThatThrowsAtACommitGoesToTheHandler()
+    {
+        ScriptedClock clock = new() { ThrowingCancel = 2 };
+        List<Exception> handled = [];
+        TimerSystem<int> timers = this.Keep(clock.CreateTimerSystem(handleException: handled.Add));
+        CellSink<Maybe<int>> deadlineCellSink = Cell.CreateSink(Maybe.Some(10));
+        List<int> alarms = [];
+        List<Exception> thrown = [];
+
+        using IListener listener = timers.At(deadlineCellSink).Listen(alarms.Add);
+
+        foreach (int time in (int[]) [20, 30, 40])
+        {
+            try
+            {
+                deadlineCellSink.Send(Maybe.Some(time));
+            }
+            catch (Exception e)
+            {
+                thrown.Add(e);
+            }
+        }
+
+        // A listener fails the move to 45 after the At reads it. The failure discards the timer of 45.
+        using (deadlineCellSink.Updates()
+                   .Filter(static value => value.Equals(Maybe.Some(45)))
+                   .Listen(static _ => throw new FormatException("listener")))
+        {
+            await Assert.That(() => deadlineCellSink.Send(Maybe.Some(45)))
+                .ThrowsExactly<FormatException>()
+                .WithMessage("listener");
+        }
+
+        clock.AdvanceTo(50);
+
+        await Assert.That(thrown).IsEmpty().Because("each move commits");
+
+        await Assert.That(handled.Select(static e => e.Message))
+            .IsEquivalentTo(expected: ["cancel 2"], ordering: CollectionOrdering.Matching);
+
+        await Assert.That(alarms)
+            .IsEquivalentTo(expected: [40], ordering: CollectionOrdering.Matching)
+            .Because("40 is the last deadline that committed");
+    }
+
+    // The first cancel of the clock throws before it cancels the timer. Thus, the clock fires the
+    // timer of 10 after the move to 20 commits. The timer system drops that arrival, and the alarm
+    // fires only at 20. Before, the alarm fired at 10 too.
+    [Test]
+    public async Task ATimerThatACommitReplacedSendsNoAlarmWhenItsCancelThrows()
+    {
+        ScriptedClock clock = new() { ThrowingCancel = 1, ThrowBeforeCancel = true };
+        List<Exception> handled = [];
+        TimerSystem<int> timers = this.Keep(clock.CreateTimerSystem(handleException: handled.Add));
+        CellSink<Maybe<int>> deadlineCellSink = Cell.CreateSink(Maybe.Some(10));
+        List<int> alarms = [];
+
+        using IListener listener = timers.At(deadlineCellSink).Listen(alarms.Add);
+
+        deadlineCellSink.Send(Maybe.Some(20));
+
+        await Assert.That(handled.Select(static e => e.Message))
+            .IsEquivalentTo(expected: ["cancel 1"], ordering: CollectionOrdering.Matching);
+
+        clock.AdvanceTo(15);
+
+        await Assert.That(alarms).IsEmpty().Because("the move to 20 replaced the deadline of 10");
+
+        clock.AdvanceTo(20);
 
         await Assert.That(alarms).IsEquivalentTo(expected: [20], ordering: CollectionOrdering.Matching);
     }
@@ -435,10 +637,10 @@ public sealed class TimerTests
         TimerSystem<int> timers = this.Keep(clock.CreateTimerSystem());
         List<int> times = [];
 
-        IListener l = Operational.Updates(timers.Time).Listen(times.Add);
+        IListener listener = Operational.Updates(timers.Time).Listen(times.Add);
         clock.AdvanceTo(12);
         clock.AdvanceTo(5);
-        l.Dispose();
+        listener.Dispose();
 
         await Assert.That(times).IsEquivalentTo(expected: [12, 5], ordering: CollectionOrdering.Matching);
     }
@@ -469,7 +671,7 @@ public sealed class TimerTests
 
         List<DateTime> alarms = [];
 
-        IListener l =
+        IListener listener =
             timers.At(Cell.Constant(Maybe.Some(start.AddMinutes(5)))).Listen(alarms.Add);
 
         Transaction.RunVoid(static () =>
@@ -485,7 +687,7 @@ public sealed class TimerTests
         {
         });
 
-        l.Dispose();
+        listener.Dispose();
 
         await Assert.That(timers.Time.Sample()).IsEqualTo(start.AddMinutes(5));
 
@@ -599,7 +801,7 @@ public sealed class TimerTests
                     }));
 
         List<DateTime> times = [];
-        IListener l = Operational.Updates(timers.Time).Listen(times.Add);
+        IListener listener = Operational.Updates(timers.Time).Listen(times.Add);
 
         for (int step = 1; step <= 5; step++)
         {
@@ -610,7 +812,7 @@ public sealed class TimerTests
             });
         }
 
-        l.Dispose();
+        listener.Dispose();
 
         await Assert.That(times)
             .IsEquivalentTo(
@@ -641,7 +843,7 @@ public sealed class TimerTests
 
         DateTime alarmTime = start.AddMinutes(30);
         List<DateTime> alarms = [];
-        IListener l = timers.At(Cell.Constant(Maybe.Some(alarmTime))).Listen(alarms.Add);
+        IListener listener = timers.At(Cell.Constant(Maybe.Some(alarmTime))).Listen(alarms.Add);
 
         clock.Now = start.AddMinutes(45);
 
@@ -657,7 +859,7 @@ public sealed class TimerTests
         {
         });
 
-        l.Dispose();
+        listener.Dispose();
 
         await Assert.That(alarms).IsEquivalentTo(expected: [alarmTime], ordering: CollectionOrdering.Matching);
         await Assert.That(timers.Time.Sample()).IsEqualTo(start.AddHours(1));
@@ -727,20 +929,20 @@ public sealed class TimerTests
     public async Task AFarDeadlineLeavesEachTransactionWorking(double far)
     {
         SecondsTimerSystem timers = this.Keep(new SecondsTimerSystem(Ignore));
-        CellSink<Maybe<double>> deadline = Cell.CreateSink<Maybe<double>>(Maybe.None);
-        StreamSink<int> other = Stream.CreateSink<int>();
-        Cell<int> held = other.Hold(0);
+        CellSink<Maybe<double>> deadlineCellSink = Cell.CreateSink<Maybe<double>>(Maybe.None);
+        StreamSink<int> otherStreamSink = Stream.CreateSink<int>();
+        Cell<int> heldCell = otherStreamSink.Hold(0);
         List<double> alarms = [];
 
-        using IListener l = timers.At(deadline).Listen(alarms.Add);
+        using IListener listener = timers.At(deadlineCellSink).Listen(alarms.Add);
 
-        deadline.Send(Maybe.Some(far));
-        other.Send(1);
-        deadline.Send(Maybe.None);
-        other.Send(2);
+        deadlineCellSink.Send(Maybe.Some(far));
+        otherStreamSink.Send(1);
+        deadlineCellSink.Send(Maybe.None);
+        otherStreamSink.Send(2);
 
-        await Assert.That(held.Sample()).IsEqualTo(2);
-        await Assert.That(deadline.Sample()).IsEqualTo(Maybe<double>.None);
+        await Assert.That(heldCell.Sample()).IsEqualTo(2);
+        await Assert.That(deadlineCellSink.Sample()).IsEqualTo(Maybe<double>.None);
         await Assert.That(alarms).IsEmpty();
     }
 
@@ -755,13 +957,13 @@ public sealed class TimerTests
     {
         int[] handled = [0];
         SecondsTimerSystem timers = this.Keep(new SecondsTimerSystem(_ => Interlocked.Increment(ref handled[0])));
-        CellSink<Maybe<double>> deadline = Cell.CreateSink<Maybe<double>>(Maybe.None);
+        CellSink<Maybe<double>> deadlineCellSink = Cell.CreateSink<Maybe<double>>(Maybe.None);
 
-        using IListener l = timers.At(deadline).Listen(static _ =>
+        using IListener listener = timers.At(deadlineCellSink).Listen(static _ =>
         {
         });
 
-        deadline.Send(Maybe.Some(timers.Time.Sample() + ahead));
+        deadlineCellSink.Send(Maybe.Some(timers.Time.Sample() + ahead));
         Thread.Sleep(300);
 
         await Assert.That(Volatile.Read(ref handled[0])).IsEqualTo(0);
@@ -773,20 +975,21 @@ public sealed class TimerTests
     public async Task ANaNDeadlineIsRefusedInTheTransactionThatGivesIt()
     {
         SecondsTimerSystem timers = this.Keep(new SecondsTimerSystem(Ignore));
-        CellSink<Maybe<double>> deadline = Cell.CreateSink<Maybe<double>>(Maybe.None);
-        StreamSink<int> other = Stream.CreateSink<int>();
-        Cell<int> held = other.Hold(0);
+        CellSink<Maybe<double>> deadlineCellSink = Cell.CreateSink<Maybe<double>>(Maybe.None);
+        StreamSink<int> otherStreamSink = Stream.CreateSink<int>();
+        Cell<int> heldCell = otherStreamSink.Hold(0);
 
-        using IListener l = timers.At(deadline).Listen(static _ =>
+        using IListener listener = timers.At(deadlineCellSink).Listen(static _ =>
         {
         });
 
-        await Assert.That(() => deadline.Send(Maybe.Some(double.NaN))).ThrowsExactly<ArgumentOutOfRangeException>();
+        await Assert.That(() => deadlineCellSink.Send(Maybe.Some(double.NaN)))
+            .ThrowsExactly<ArgumentOutOfRangeException>();
 
-        other.Send(1);
+        otherStreamSink.Send(1);
 
-        await Assert.That(deadline.Sample()).IsEqualTo(Maybe<double>.None);
-        await Assert.That(held.Sample()).IsEqualTo(1);
+        await Assert.That(deadlineCellSink.Sample()).IsEqualTo(Maybe<double>.None);
+        await Assert.That(heldCell.Sample()).IsEqualTo(1);
     }
 
     // The hook finds a due timer with the comparer. Thus, a clock whose subtraction throws still
@@ -804,17 +1007,17 @@ public sealed class TimerTests
                     implementation: clock,
                     handleException: _ => Interlocked.Increment(ref handled)));
 
-        StreamSink<int> other = Stream.CreateSink<int>();
-        Cell<int> held = other.Hold(0);
+        StreamSink<int> otherStreamSink = Stream.CreateSink<int>();
+        Cell<int> heldCell = otherStreamSink.Hold(0);
         List<double> alarms = [];
 
-        using IListener l = timers.At(Cell.Constant(Maybe.Some(5.0))).Listen(alarms.Add);
+        using IListener listener = timers.At(Cell.Constant(Maybe.Some(5.0))).Listen(alarms.Add);
 
         clock.NowValue = 6;
-        other.Send(1);
+        otherStreamSink.Send(1);
 
         await Assert.That(alarms).IsEquivalentTo(expected: [5.0], ordering: CollectionOrdering.Matching);
-        await Assert.That(held.Sample()).IsEqualTo(1);
+        await Assert.That(heldCell.Sample()).IsEqualTo(1);
     }
 
     // The start hook sends a due alarm in a transaction of its own, at the start of whichever
@@ -829,17 +1032,17 @@ public sealed class TimerTests
         TimerSystem<int> timers = this.Keep(clock.CreateTimerSystem(handled.Add));
         InvalidOperationException thrown = new("The alarm listener throws.");
 
-        using IListener l = timers.At(Cell.Constant(Maybe.Some(5))).Listen(_ => throw thrown);
+        using IListener timersListener = timers.At(Cell.Constant(Maybe.Some(5))).Listen(_ => throw thrown);
 
-        StreamSink<int> other = Stream.CreateSink<int>();
-        Cell<int> held = other.Hold(0);
+        StreamSink<int> otherStreamSink = Stream.CreateSink<int>();
+        Cell<int> heldCell = otherStreamSink.Hold(0);
         List<int> seen = [];
-        using IListener o = other.Listen(seen.Add);
+        using IListener otherListener = otherStreamSink.Listen(seen.Add);
 
         clock.MoveTo(6);
-        other.Send(42);
+        otherStreamSink.Send(42);
 
-        await Assert.That(held.Sample()).IsEqualTo(42);
+        await Assert.That(heldCell.Sample()).IsEqualTo(42);
         await Assert.That(seen).IsEquivalentTo(expected: [42], ordering: CollectionOrdering.Matching);
         await Assert.That(handled).HasSingleItem();
         await Assert.That(handled[0]).IsSameReferenceAs(thrown);
@@ -856,7 +1059,7 @@ public sealed class TimerTests
         bool throwNext = true;
         List<int> times = [];
 
-        using IListener l = Operational.Updates(timers.Time).Listen(t =>
+        using IListener listener = Operational.Updates(timers.Time).Listen(t =>
         {
             if (throwNext)
             {
@@ -867,23 +1070,23 @@ public sealed class TimerTests
             times.Add(t);
         });
 
-        StreamSink<int> other = Stream.CreateSink<int>();
-        Cell<int> held = other.Hold(0);
+        StreamSink<int> otherStreamSink = Stream.CreateSink<int>();
+        Cell<int> heldCell = otherStreamSink.Hold(0);
 
         clock.MoveTo(3);
-        other.Send(1);
+        otherStreamSink.Send(1);
 
         // Before any other transaction: a sample opens one, and its hook sends the time again.
         int[] timesAfterTheFailure = [.. times];
         int handledAfterTheFailure = handled.Count;
-        int heldAfterTheFailure = held.Sample();
+        int heldAfterTheFailure = heldCell.Sample();
 
-        other.Send(2);
+        otherStreamSink.Send(2);
 
         await Assert.That(heldAfterTheFailure).IsEqualTo(1);
         await Assert.That(timesAfterTheFailure).IsEmpty();
         await Assert.That(handledAfterTheFailure).IsEqualTo(1);
-        await Assert.That(held.Sample()).IsEqualTo(2);
+        await Assert.That(heldCell.Sample()).IsEqualTo(2);
         await Assert.That(times).IsEquivalentTo(expected: [3], ordering: CollectionOrdering.Matching);
         await Assert.That(timers.Time.Sample()).IsEqualTo(3);
     }
@@ -906,12 +1109,12 @@ public sealed class TimerTests
         // Not kept for a disposal at the end of the test. Without the fix, that disposal waits for
         // the timer thread of the deadlock, and the run does not end.
         TimerSystem<double> timers = new(implementation: clock, handleException: Ignore);
-        CellSink<Maybe<double>> deadline = Cell.CreateSink<Maybe<double>>(Maybe.None);
+        CellSink<Maybe<double>> deadlineCellSink = Cell.CreateSink<Maybe<double>>(Maybe.None);
         List<double> alarms = [];
-        IListener l = timers.At(deadline).Listen(alarms.Add);
+        IListener listener = timers.At(deadlineCellSink).Listen(alarms.Add);
         bool[] firedInTheTransaction = [false];
 
-        deadline.Send(Maybe.Some(10.0));
+        deadlineCellSink.Send(Maybe.Some(10.0));
 
         Thread worker =
             new(() =>
@@ -934,7 +1137,7 @@ public sealed class TimerTests
         // Before the disposal of the listener, which needs the lock that a stopped worker holds.
         await Assert.That(worker.Join(TimeSpan.FromSeconds(10))).IsTrue();
 
-        l.Dispose();
+        listener.Dispose();
 
         await Assert.That(firedInTheTransaction[0]).IsTrue();
         await Assert.That(alarms).IsEmpty();
@@ -948,17 +1151,17 @@ public sealed class TimerTests
     // it after the listener of At in that transaction, which has thus set its timer before the
     // throw. The sequence of listeners at one rank is not a contract, and a listener directly on
     // the cell ran first.
-    private static IListener ThrowAfterAt(Cell<Maybe<int>> deadline, int refused) =>
+    private static IListener ThrowAfterAt(Cell<Maybe<int>> deadlineCell, int refused) =>
         ThrowAfterAt(
-            deadline: deadline,
+            deadlineCell: deadlineCell,
             refused: refused,
             beforeThrow: static () =>
             {
             });
 
     // The same, with an action that runs in the transaction before the throw.
-    private static IListener ThrowAfterAt(Cell<Maybe<int>> deadline, int refused, Action beforeThrow) =>
-        deadline.Updates()
+    private static IListener ThrowAfterAt(Cell<Maybe<int>> deadlineCell, int refused, Action beforeThrow) =>
+        deadlineCell.Updates()
             .Map(static d => d)
             .Map(static d => d)
             .Listen(d =>
@@ -1055,6 +1258,20 @@ public sealed class TimerTests
         /// <summary>Gets a value that is true after Stop.</summary>
         internal bool Stopped { get; private set; }
 
+        /// <summary>
+        ///     Gets the number of the cancel that throws after it cancels its timer, or 0
+        ///     where no cancel throws.
+        /// </summary>
+        internal int ThrowingCancel { get; init; }
+
+        /// <summary>
+        ///     Gets a value that is true when the cancel that throws does not cancel its
+        ///     timer.
+        /// </summary>
+        internal bool ThrowBeforeCancel { get; init; }
+
+        private int cancels;
+
         public void Start(Action<Exception> handleException)
         {
         }
@@ -1063,7 +1280,7 @@ public sealed class TimerTests
 
         public ITimerHandle SetTimer(int time, Action callback)
         {
-            ScriptedTimer timer = new(time: time, callback: callback);
+            ScriptedTimer timer = new(clock: this, time: time, callback: callback);
             this.timers.Add(timer);
             return timer;
         }
@@ -1122,17 +1339,43 @@ public sealed class TimerTests
             timer.Fire();
         }
 
-        private sealed class ScriptedTimer(int time, Action callback) : ITimerHandle
+        // The exception of this cancel, or null where it does not throw.
+        private InvalidOperationException? CountCancel()
+        {
+            this.cancels++;
+
+            return this.cancels == this.ThrowingCancel ? new InvalidOperationException($"cancel {this.cancels}") : null;
+        }
+
+        private sealed class ScriptedTimer(ScriptedClock clock, int time, Action callback) : ITimerHandle
         {
             // ReSharper disable once ReplaceWithPrimaryConstructorParameter - This field is needed
             // so callback is not captured into a mutable variable.
             private readonly Action callback = callback;
 
+            // ReSharper disable once ReplaceWithPrimaryConstructorParameter - The same, for clock.
+            private readonly ScriptedClock clock = clock;
+
             public int Time { get; } = time;
 
             public bool Canceled { get; private set; }
 
-            public void Cancel() => this.Canceled = true;
+            public void Cancel()
+            {
+                InvalidOperationException? failure = this.clock.CountCancel();
+
+                if (failure != null && this.clock.ThrowBeforeCancel)
+                {
+                    throw failure;
+                }
+
+                this.Canceled = true;
+
+                if (failure != null)
+                {
+                    throw failure;
+                }
+            }
 
             public void Dispose() => this.Canceled = true;
 

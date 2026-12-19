@@ -39,7 +39,8 @@ public class TimerSystem<T> : ITimerSystem<T>
     /// <param name="implementation">The clock and waiting mechanism to build on.</param>
     /// <param name="handleException">
     ///     Called with each exception from a wait for a timer, and from a timer that
-    ///     fires.
+    ///     fires. Also called with an exception from
+    ///     <see cref="ITimerHandle.Cancel" /> of a timer that a new deadline replaces.
     /// </param>
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="implementation" /> or <paramref name="handleException" />
@@ -92,7 +93,7 @@ public class TimerSystem<T> : ITimerSystem<T>
         ThrowHelper.ThrowIfNull(argument: deadline, paramName: nameof(deadline));
 
         return this.timerSystem.At(
-            deadline: deadline,
+            deadlineCell: deadline,
             read: static m => m.Match(onSome: MaybeInternal.Some, onNone: static () => MaybeInternal<T>.None));
     }
 

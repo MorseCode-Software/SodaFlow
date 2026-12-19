@@ -28,16 +28,16 @@ internal sealed class MutableListener : IListenerInternal
     // message.
     internal void SetListener(IListenerInternal listener)
     {
-        IListenerInternal? previous = this.listener;
+        IListenerInternal? previousListener = this.listener;
 
-        if (ReferenceEquals(objA: previous, objB: listener))
+        if (ReferenceEquals(objA: previousListener, objB: listener))
         {
             return;
         }
 
         this.listener = listener;
         this.weakMutableListener.WeakListener = listener.GetListenerWithWeakReference();
-        previous?.Dispose();
+        previousListener?.Dispose();
     }
 
     private sealed class WeakMutableListener : IListenerWithWeakReference

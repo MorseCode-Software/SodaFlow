@@ -16,20 +16,20 @@ namespace SodaFlow.Collections.Tests;
 public sealed class PerItemCellTests
 {
     private static ReactiveCollection<int, ItemIdentity, ItemState> Create(
-        Stream<CollectionEdit<int, ItemIdentity, ItemState>> edits,
+        Stream<CollectionEdit<int, ItemIdentity, ItemState>> editsStream,
         params Item<ItemIdentity, ItemState>[] initial) =>
         ReactiveCollection<int, ItemIdentity, ItemState>.Create(
             keySelector: TestUtil.KeyOf,
             initialItems: initial,
-            edits);
+            editsStream);
 
     [Test]
     public async Task StateCellTracksOneKeyAcrossAddAndRemove()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
-        ReactiveCollection<int, ItemIdentity, ItemState> collection = Create(edits);
+        ReactiveCollection<int, ItemIdentity, ItemState> collection = Create(editsStreamSink);
 
         // This code builds the cell before the key is in the collection, and that is the purpose.
         // A bound view can continue after its item, and code can make one before the item.
@@ -37,18 +37,18 @@ public sealed class PerItemCellTests
 
         List<string> seen = [];
 
-        IListener l =
+        IListener listener =
             stateCell.Updates()
                 .Listen(state => seen.Add(state.Match(onSome: static s => s.Name, onNone: static () => "gone")));
 
         await Assert.That(stateCell.Sample().Match(onSome: static _ => "some", onNone: static () => "none"))
             .IsEqualTo("none");
 
-        edits.Send(TestUtil.Add(TestUtil.Item(number: 7, name: "seven", score: 70)));
-        edits.Send(TestUtil.Remove(7));
-        edits.Send(TestUtil.Add(TestUtil.Item(number: 7, name: "seven again", score: 71)));
+        editsStreamSink.Send(TestUtil.Add(TestUtil.Item(number: 7, name: "seven", score: 70)));
+        editsStreamSink.Send(TestUtil.Remove(7));
+        editsStreamSink.Send(TestUtil.Add(TestUtil.Item(number: 7, name: "seven again", score: 71)));
 
-        l.Dispose();
+        listener.Dispose();
 
         await Assert.That(seen)
             .IsEquivalentTo(expected: ["seven", "gone", "seven again"], ordering: CollectionOrdering.Matching);
@@ -57,59 +57,59 @@ public sealed class PerItemCellTests
     [Test]
     public async Task StateCellBuiltInTheTransactionThatAddsItsKeySeesTheNewValue()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
-        ReactiveCollection<int, ItemIdentity, ItemState> collection = Create(edits);
+        ReactiveCollection<int, ItemIdentity, ItemState> collection = Create(editsStreamSink);
 
-        Cell<Maybe<ItemState>>? built = null;
+        Cell<Maybe<ItemState>>? builtCell = null;
 
         // This is a row from the structural change that made its item. The change stream sent its
         // value before this code runs, thus the lazy seed is the only source for the cell. A sample
         // before the lazy step reads the snapshot from before the transaction, and the cell then
         // has no value.
-        IListener l = collection.ShapeCell.Updates().Listen(_ => built ??= collection.StateCell(5));
+        IListener listener = collection.ShapeCell.Updates().Listen(_ => builtCell ??= collection.StateCell(5));
 
-        edits.Send(TestUtil.Add(TestUtil.Item(number: 5, name: "five", score: 50)));
+        editsStreamSink.Send(TestUtil.Add(TestUtil.Item(number: 5, name: "five", score: 50)));
 
-        l.Dispose();
+        listener.Dispose();
 
-        await Assert.That(built).IsNotNull();
+        await Assert.That(builtCell).IsNotNull();
 
         // ReSharper disable once NullableWarningSuppressionIsUsed - the assertion above is what
         // rules out null, and the compiler cannot see through it.
-        await Assert.That(built!.Sample().Match(onSome: static s => s.Name, onNone: static () => "none"))
+        await Assert.That(builtCell!.Sample().Match(onSome: static s => s.Name, onNone: static () => "none"))
             .IsEqualTo("five");
     }
 
     [Test]
     public async Task StateCellIsSharedPerKeyWhileSomethingHoldsIt()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
         ReactiveCollection<int, ItemIdentity, ItemState> collection =
-            Create(edits: edits, TestUtil.Item(number: 1, name: "one", score: 10));
+            Create(editsStream: editsStreamSink, TestUtil.Item(number: 1, name: "one", score: 10));
 
-        Cell<Maybe<ItemState>> first = collection.StateCell(1);
-        Cell<Maybe<ItemState>> second = collection.StateCell(1);
+        Cell<Maybe<ItemState>> firstCell = collection.StateCell(1);
+        Cell<Maybe<ItemState>> secondCell = collection.StateCell(1);
 
-        await Assert.That(second).IsSameReferenceAs(first);
+        await Assert.That(secondCell).IsSameReferenceAs(firstCell);
     }
 
     [Test]
     public async Task ItemCellTracksOneKeyAcrossAddAndRemove()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
-        ReactiveCollection<int, ItemIdentity, ItemState> collection = Create(edits);
+        ReactiveCollection<int, ItemIdentity, ItemState> collection = Create(editsStreamSink);
 
         Cell<Maybe<Item<ItemIdentity, ItemState>>> itemCell = collection.ItemCell(7);
 
         List<string> seen = [];
 
-        IListener l =
+        IListener listener =
             itemCell.Updates()
                 .Listen(item =>
                     seen.Add(
@@ -120,11 +120,11 @@ public sealed class PerItemCellTests
         await Assert.That(itemCell.Sample().Match(onSome: static _ => "some", onNone: static () => "none"))
             .IsEqualTo("none");
 
-        edits.Send(TestUtil.Add(TestUtil.Item(number: 7, name: "seven", score: 70)));
-        edits.Send(TestUtil.Remove(7));
-        edits.Send(TestUtil.Add(TestUtil.Item(number: 7, name: "seven again", score: 71)));
+        editsStreamSink.Send(TestUtil.Add(TestUtil.Item(number: 7, name: "seven", score: 70)));
+        editsStreamSink.Send(TestUtil.Remove(7));
+        editsStreamSink.Send(TestUtil.Add(TestUtil.Item(number: 7, name: "seven again", score: 71)));
 
-        l.Dispose();
+        listener.Dispose();
 
         await Assert.That(seen)
             .IsEquivalentTo(
@@ -135,16 +135,16 @@ public sealed class PerItemCellTests
     [Test]
     public async Task ItemCellMovesOnAStateEditAndTheIdentityCellDoesNot()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
         ReactiveCollection<int, ItemIdentity, ItemState> collection =
-            Create(edits: edits, TestUtil.Item(number: 1, name: "one", score: 10));
+            Create(editsStream: editsStreamSink, TestUtil.Item(number: 1, name: "one", score: 10));
 
         List<string> fromItem = [];
         List<string> fromIdentity = [];
 
-        IListener a =
+        IListener firstListener =
             collection.ItemCell(1)
                 .Updates()
                 .Listen(item =>
@@ -153,16 +153,16 @@ public sealed class PerItemCellTests
                             onSome: static value => value.State.Name,
                             onNone: static () => "gone")));
 
-        IListener b =
+        IListener secondListener =
             collection.IdentityCell(1)
                 .Updates()
                 .Listen(identity =>
                     fromIdentity.Add(identity.Match(onSome: static i => i.Code, onNone: static () => "gone")));
 
-        edits.Send(TestUtil.Rename(key: 1, name: "renamed"));
+        editsStreamSink.Send(TestUtil.Rename(key: 1, name: "renamed"));
 
-        a.Dispose();
-        b.Dispose();
+        firstListener.Dispose();
+        secondListener.Dispose();
 
         // This is the cost of the item cell, and the cause to keep the two cells where one binding
         // reads the identity and a different binding reads the state.
@@ -178,10 +178,10 @@ public sealed class PerItemCellTests
     [Test]
     public async Task ItemCellAgreesWithTheTwoCellsItReplaces()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
-        ReactiveCollection<int, ItemIdentity, ItemState> collection = Create(edits);
+        ReactiveCollection<int, ItemIdentity, ItemState> collection = Create(editsStreamSink);
 
         Cell<Maybe<Item<ItemIdentity, ItemState>>> itemCell = collection.ItemCell(3);
         Cell<Maybe<ItemIdentity>> identityCell = collection.IdentityCell(3);
@@ -190,7 +190,7 @@ public sealed class PerItemCellTests
         List<string> fromItem = [];
         List<string> fromPair = [];
 
-        IListener a =
+        IListener itemListener =
             itemCell.Values()
                 .Listen(item =>
                     fromItem.Add(
@@ -200,7 +200,7 @@ public sealed class PerItemCellTests
 
         // The shape a caller writes today: two optional values, and two of their four
         // combinations that the store cannot give.
-        IListener b =
+        IListener identityListener =
             identityCell
                 .Lift(
                     cell2: stateCell,
@@ -217,14 +217,14 @@ public sealed class PerItemCellTests
                 .Values()
                 .Listen(fromPair.Add);
 
-        edits.Send(TestUtil.Add(TestUtil.Item(number: 3, name: "three", score: 30)));
-        edits.Send(TestUtil.Score(key: 3, score: 31));
-        edits.Send(TestUtil.Rename(key: 3, name: "renamed"));
-        edits.Send(TestUtil.Remove(3));
-        edits.Send(TestUtil.Add(TestUtil.Item(number: 3, name: "again", score: 32)));
+        editsStreamSink.Send(TestUtil.Add(TestUtil.Item(number: 3, name: "three", score: 30)));
+        editsStreamSink.Send(TestUtil.Score(key: 3, score: 31));
+        editsStreamSink.Send(TestUtil.Rename(key: 3, name: "renamed"));
+        editsStreamSink.Send(TestUtil.Remove(3));
+        editsStreamSink.Send(TestUtil.Add(TestUtil.Item(number: 3, name: "again", score: 32)));
 
-        a.Dispose();
-        b.Dispose();
+        itemListener.Dispose();
+        identityListener.Dispose();
 
         await Assert.That(fromItem)
             .IsEquivalentTo(expected: fromPair, ordering: CollectionOrdering.Matching)
@@ -237,66 +237,66 @@ public sealed class PerItemCellTests
     [Test]
     public async Task ItemCellBuiltInTheTransactionThatAddsItsKeySeesTheNewValue()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
-        ReactiveCollection<int, ItemIdentity, ItemState> collection = Create(edits);
+        ReactiveCollection<int, ItemIdentity, ItemState> collection = Create(editsStreamSink);
 
-        Cell<Maybe<Item<ItemIdentity, ItemState>>>? built = null;
+        Cell<Maybe<Item<ItemIdentity, ItemState>>>? builtCell = null;
 
-        IListener l = collection.ShapeCell.Updates().Listen(_ => built ??= collection.ItemCell(5));
+        IListener listener = collection.ShapeCell.Updates().Listen(_ => builtCell ??= collection.ItemCell(5));
 
-        edits.Send(TestUtil.Add(TestUtil.Item(number: 5, name: "five", score: 50)));
+        editsStreamSink.Send(TestUtil.Add(TestUtil.Item(number: 5, name: "five", score: 50)));
 
-        l.Dispose();
+        listener.Dispose();
 
-        await Assert.That(built).IsNotNull();
+        await Assert.That(builtCell).IsNotNull();
 
         // ReSharper disable once NullableWarningSuppressionIsUsed - the assertion above is what
         // rules out null, and the compiler cannot see through it.
-        await Assert.That(built!.Sample().Match(onSome: static i => i.State.Name, onNone: static () => "none"))
+        await Assert.That(builtCell!.Sample().Match(onSome: static i => i.State.Name, onNone: static () => "none"))
             .IsEqualTo("five");
     }
 
     [Test]
     public async Task ItemCellIsSharedPerKeyWhileSomethingHoldsIt()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
         ReactiveCollection<int, ItemIdentity, ItemState> collection =
-            Create(edits: edits, TestUtil.Item(number: 1, name: "one", score: 10));
+            Create(editsStream: editsStreamSink, TestUtil.Item(number: 1, name: "one", score: 10));
 
-        Cell<Maybe<Item<ItemIdentity, ItemState>>> first = collection.ItemCell(1);
-        Cell<Maybe<Item<ItemIdentity, ItemState>>> second = collection.ItemCell(1);
+        Cell<Maybe<Item<ItemIdentity, ItemState>>> firstCell = collection.ItemCell(1);
+        Cell<Maybe<Item<ItemIdentity, ItemState>>> secondCell = collection.ItemCell(1);
 
-        await Assert.That(second).IsSameReferenceAs(first);
+        await Assert.That(secondCell).IsSameReferenceAs(firstCell);
 
         // The three caches are separate, thus no cast can take one cell for a different one.
-        await Assert.That((object)first).IsNotSameReferenceAs(collection.StateCell(1));
+        await Assert.That((object)firstCell).IsNotSameReferenceAs(collection.StateCell(1));
     }
 
     [Test]
     public async Task IdentityCellMovesOnlyOnStructuralChange()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
         ReactiveCollection<int, ItemIdentity, ItemState> collection =
-            Create(edits: edits, TestUtil.Item(number: 1, name: "one", score: 10));
+            Create(editsStream: editsStreamSink, TestUtil.Item(number: 1, name: "one", score: 10));
 
         List<string> seen = [];
 
-        IListener l =
+        IListener listener =
             collection.IdentityCell(1)
                 .Updates()
                 .Listen(identity =>
                     seen.Add(identity.Match(onSome: static i => i.Code, onNone: static () => "gone")));
 
-        edits.Send(TestUtil.Score(key: 1, score: 11));
-        edits.Send(TestUtil.Remove(1));
+        editsStreamSink.Send(TestUtil.Score(key: 1, score: 11));
+        editsStreamSink.Send(TestUtil.Remove(1));
 
-        l.Dispose();
+        listener.Dispose();
 
         await Assert.That(seen).IsEquivalentTo(expected: ["gone"], ordering: CollectionOrdering.Matching);
     }
@@ -304,21 +304,21 @@ public sealed class PerItemCellTests
     [Test]
     public async Task ChangeForNestsMovedInsideStillPresent()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
         ReactiveCollection<int, ItemIdentity, ItemState> collection =
             Create(
-                edits: edits,
+                editsStream: editsStreamSink,
                 TestUtil.Item(number: 1, name: "one", score: 10),
                 TestUtil.Item(number: 2, name: "two", score: 20));
 
         List<ItemChange<int, ItemIdentity, ItemState>> changes = [];
-        IListener l = collection.ItemChangesStream.Listen(changes.Add);
+        IListener listener = collection.ItemChangesStream.Listen(changes.Add);
 
-        edits.Send(TestUtil.Remove(1));
+        editsStreamSink.Send(TestUtil.Remove(1));
 
-        l.Dispose();
+        listener.Dispose();
 
         ItemChange<int, ItemIdentity, ItemState> change = changes[0];
 
@@ -339,12 +339,12 @@ public sealed class PerItemCellTests
     [Test]
     public async Task LookupAndIndexOfAnswerWithMaybe()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
         ReactiveCollection<int, ItemIdentity, ItemState> collection =
             Create(
-                edits: edits,
+                editsStream: editsStreamSink,
                 TestUtil.Item(number: 1, name: "one", score: 10),
                 TestUtil.Item(number: 2, name: "two", score: 20));
 
@@ -376,12 +376,12 @@ public sealed class PerItemCellTests
     [Test]
     public async Task StateCellOnASortedViewSeesAnUpdateThatMovesItsRow()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
         ReactiveCollection<int, ItemIdentity, ItemState> collection =
             Create(
-                edits: edits,
+                editsStream: editsStreamSink,
                 TestUtil.Item(number: 1, name: "one", score: 10),
                 TestUtil.Item(number: 2, name: "two", score: 20),
                 TestUtil.Item(number: 3, name: "three", score: 30));
@@ -391,14 +391,14 @@ public sealed class PerItemCellTests
 
         List<int> scores = [];
 
-        IListener l =
+        IListener listener =
             byScore.StateCell(1)
                 .Listen(state => scores.Add(state.Match(onSome: static s => s.Score, onNone: static () => -1)));
 
         // A change from 10 to 99 moves key 1 from the front of the view to the end.
-        edits.Send(TestUtil.Score(key: 1, score: 99));
+        editsStreamSink.Send(TestUtil.Score(key: 1, score: 99));
 
-        l.Dispose();
+        listener.Dispose();
 
         await Assert.That(TestUtil.Keys(byScore.KeysCell.Sample()))
             .IsEquivalentTo(expected: [2, 3, 1], ordering: CollectionOrdering.Matching);
@@ -414,12 +414,12 @@ public sealed class PerItemCellTests
     [Test]
     public async Task StateCellOnAFilterOverASortedViewSeesAnUpdateThatMovesItsRow()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
         ReactiveCollection<int, ItemIdentity, ItemState> collection =
             Create(
-                edits: edits,
+                editsStream: editsStreamSink,
                 TestUtil.Item(number: 1, name: "one", score: 10),
                 TestUtil.Item(number: 2, name: "two", score: 20),
                 TestUtil.Item(number: 3, name: "three", score: 30));
@@ -433,13 +433,13 @@ public sealed class PerItemCellTests
 
         List<int> scores = [];
 
-        IListener l =
+        IListener listener =
             passing.StateCell(1)
                 .Listen(state => scores.Add(state.Match(onSome: static s => s.Score, onNone: static () => -1)));
 
-        edits.Send(TestUtil.Score(key: 1, score: 99));
+        editsStreamSink.Send(TestUtil.Score(key: 1, score: 99));
 
-        l.Dispose();
+        listener.Dispose();
 
         await Assert.That(TestUtil.Keys(passing.KeysCell.Sample()))
             .IsEquivalentTo(expected: [2, 3, 1], ordering: CollectionOrdering.Matching);
@@ -454,11 +454,11 @@ public sealed class PerItemCellTests
     [Test]
     public async Task ACalmItemCellSendsNothingForAnUpdateThatGivesAnEqualItem()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
         ReactiveCollection<int, ItemIdentity, ItemState> collection =
-            Create(edits: edits, TestUtil.Item(number: 1, name: "one", score: 10));
+            Create(editsStream: editsStreamSink, TestUtil.Item(number: 1, name: "one", score: 10));
 
         List<int> itemScores = [];
         List<int> stateScores = [];
@@ -475,9 +475,9 @@ public sealed class PerItemCellTests
                 .Updates()
                 .Listen(state => stateScores.Add(state.Match(onSome: static s => s.Score, onNone: static () => -1)));
 
-        edits.Send(TestUtil.Score(key: 1, score: 10));
-        edits.Send(TestUtil.Rename(key: 1, name: "one"));
-        edits.Send(TestUtil.Score(key: 1, score: 11));
+        editsStreamSink.Send(TestUtil.Score(key: 1, score: 10));
+        editsStreamSink.Send(TestUtil.Rename(key: 1, name: "one"));
+        editsStreamSink.Send(TestUtil.Score(key: 1, score: 11));
 
         itemListener.Dispose();
         stateListener.Dispose();

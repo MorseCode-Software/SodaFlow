@@ -240,8 +240,9 @@ let switchLatestStrategy () : AsyncConcurrencyStrategyBase<unit> = switchLatestI
 /// </summary>
 /// <param name="groupComparer">The equality comparer for the group keys.</param>
 /// <param name="getGroup">
-///     Calculates the group key of an input value. It must be deterministic, because the strategy
-///     calls it at the admission of the value and again at its end.
+///     Calculates the group key of an input value. It must give the same key each time for the
+///     same input value. The strategy can call it more than once for a value, or use the key from
+///     an earlier call.
 /// </param>
 /// <returns>
 ///     A strategy for <c>mapAsyncWithInputConverter</c>. It reads the input, thus a caller cannot
@@ -257,7 +258,8 @@ let queuePerGroupStrategyWithComparer (groupComparer: IEqualityComparer<'TGroup>
 ///     comparer. See <c>queuePerGroupStrategyWithComparer</c> to give your own comparer.
 /// </summary>
 /// <param name="getGroup">
-///     Calculates the group key of an input value. It must be deterministic. See
+///     Calculates the group key of an input value. It must give the same key each time for the
+///     same input value. See
 ///     <c>queuePerGroupStrategyWithComparer</c>.
 /// </param>
 /// <returns>
@@ -276,7 +278,7 @@ let queuePerGroupStrategy (getGroup: 'TInput -> 'TGroup) =
 [<MethodImpl(MethodImplOptions.NoInlining)>]
 let private toUnitInternalStream (cancelAll: Stream<unit> option) : Stream<UnitInternal> =
     match cancelAll with
-    | Some s -> s.MapImpl(Func<_, _>(fun (_: unit) -> UnitInternal.Value))
+    | Some stream -> stream.MapImpl(Func<_, _>(fun (_: unit) -> UnitInternal.Value))
     | None -> null
 
 // The mapAsync functions below are different only in the path from the 'TInput of the call to the

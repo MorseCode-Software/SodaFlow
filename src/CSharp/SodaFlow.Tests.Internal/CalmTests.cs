@@ -19,8 +19,8 @@ namespace SodaFlow.Tests.Internal;
 /// </summary>
 public sealed class CalmTests
 {
-    private static Stream<int> Calm(Stream<int> source, LazySample<MaybeInternal<int>> init) =>
-        source.Calm(init: init, areEqual: static (x, y) => x == y);
+    private static Stream<int> Calm(Stream<int> sourceStream, LazySample<MaybeInternal<int>> init) =>
+        sourceStream.Calm(init: init, areEqual: static (x, y) => x == y);
 
     // The sample phase forces the initial value when nothing fires, and this matches the
     // behavior that Calm replaced. Nothing observable is dependent on the value here, only on the
@@ -29,9 +29,9 @@ public sealed class CalmTests
     public async Task InitialValueIsForcedEvenWhenNothingFires()
     {
         int forceOperations = 0;
-        StreamSink<int> s = Stream.CreateSink<int>();
+        StreamSink<int> streamSink = Stream.CreateSink<int>();
 
-        IListener l =
+        IListener listener =
             TransactionInternal.Apply((_, _) =>
             {
                 LazySample<MaybeInternal<int>> init =
@@ -41,7 +41,7 @@ public sealed class CalmTests
                         return MaybeInternal<int>.None;
                     });
 
-                return Calm(source: s, init: init)
+                return Calm(sourceStream: streamSink, init: init)
                     .Listen(static _ =>
                     {
                     });
@@ -51,7 +51,7 @@ public sealed class CalmTests
             .IsEqualTo(1)
             .Because("the initial value should be forced once, in the sample phase");
 
-        l.Dispose();
+        listener.Dispose();
     }
 
     // Forced one time, and not one time for each firing. A bare `committed = init.Value` with no
@@ -61,10 +61,10 @@ public sealed class CalmTests
     public async Task InitialValueIsForcedOnceAcrossManyFirings()
     {
         int forceOperations = 0;
-        StreamSink<int> s = Stream.CreateSink<int>();
+        StreamSink<int> streamSink = Stream.CreateSink<int>();
         List<int> @out = [];
 
-        IListener l =
+        IListener listener =
             TransactionInternal.Apply((_, _) =>
             {
                 LazySample<MaybeInternal<int>> init =
@@ -74,16 +74,16 @@ public sealed class CalmTests
                         return MaybeInternal<int>.None;
                     });
 
-                return Calm(source: s, init: init).Listen(@out.Add);
+                return Calm(sourceStream: streamSink, init: init).Listen(@out.Add);
             });
 
-        s.Send(1);
-        s.Send(1);
-        s.Send(2);
-        s.Send(2);
-        s.Send(1);
+        streamSink.Send(1);
+        streamSink.Send(1);
+        streamSink.Send(2);
+        streamSink.Send(2);
+        streamSink.Send(1);
 
-        l.Dispose();
+        listener.Dispose();
 
         await Assert.That(forceOperations).IsEqualTo(1).Because("the initial value should be forced exactly once");
 
@@ -100,20 +100,22 @@ public sealed class CalmTests
     [Test]
     public async Task NonEmptyInitialValueSuppressesAMatchingFirstFiring()
     {
-        StreamSink<int> s = Stream.CreateSink<int>();
+        StreamSink<int> streamSink = Stream.CreateSink<int>();
         List<int> @out = [];
 
-        IListener l =
+        IListener listener =
             TransactionInternal.Apply((_, _) =>
-                Calm(source: s, init: new LazySample<MaybeInternal<int>>(static _ => MaybeInternal.Some(7)))
+                Calm(
+                        sourceStream: streamSink,
+                        init: new LazySample<MaybeInternal<int>>(static _ => MaybeInternal.Some(7)))
                     .Listen(@out.Add));
 
-        s.Send(7);
-        s.Send(8);
-        s.Send(8);
-        s.Send(7);
+        streamSink.Send(7);
+        streamSink.Send(8);
+        streamSink.Send(8);
+        streamSink.Send(7);
 
-        l.Dispose();
+        listener.Dispose();
 
         await Assert.That(@out)
             .IsEquivalentTo(expected: [8, 7], ordering: CollectionOrdering.Matching)
@@ -125,21 +127,23 @@ public sealed class CalmTests
     [Test]
     public async Task SuppressedFiringKeepsTheRememberedValue()
     {
-        StreamSink<int> s = Stream.CreateSink<int>();
+        StreamSink<int> streamSink = Stream.CreateSink<int>();
         List<int> @out = [];
 
-        IListener l =
+        IListener listener =
             TransactionInternal.Apply((_, _) =>
-                Calm(source: s, init: new LazySample<MaybeInternal<int>>(static _ => MaybeInternal<int>.None))
+                Calm(
+                        sourceStream: streamSink,
+                        init: new LazySample<MaybeInternal<int>>(static _ => MaybeInternal<int>.None))
                     .Listen(@out.Add));
 
-        s.Send(1);
-        s.Send(1);
-        s.Send(1);
-        s.Send(1);
-        s.Send(2);
+        streamSink.Send(1);
+        streamSink.Send(1);
+        streamSink.Send(1);
+        streamSink.Send(1);
+        streamSink.Send(2);
 
-        l.Dispose();
+        listener.Dispose();
 
         await Assert.That(@out)
             .IsEquivalentTo(expected: [1, 2], ordering: CollectionOrdering.Matching)
@@ -157,24 +161,26 @@ public sealed class CalmTests
     [Test]
     public async Task AFailedTransactionDoesNotCommitTheRememberedValue()
     {
-        StreamSink<int> s = Stream.CreateSink<int>();
+        StreamSink<int> streamSink = Stream.CreateSink<int>();
         List<int> @out = [];
 
-        Stream<int> calmed =
+        Stream<int> calmedStream =
             TransactionInternal.Apply((_, _) =>
-                Calm(source: s, init: new LazySample<MaybeInternal<int>>(static _ => MaybeInternal<int>.None)));
+                Calm(
+                    sourceStream: streamSink,
+                    init: new LazySample<MaybeInternal<int>>(static _ => MaybeInternal<int>.None)));
 
-        IListener good = calmed.Listen(@out.Add);
-        IListener boom = calmed.Listen(static _ => throw new InvalidOperationException("abort"));
+        IListener goodListener = calmedStream.Listen(@out.Add);
+        IListener boomListener = calmedStream.Listen(static _ => throw new InvalidOperationException("abort"));
 
-        await Assert.That(() => s.Send(1)).ThrowsExactly<InvalidOperationException>();
+        await Assert.That(() => streamSink.Send(1)).ThrowsExactly<InvalidOperationException>();
 
-        boom.Dispose();
+        boomListener.Dispose();
 
         // 1 again. The transaction that aborted must not commit it.
-        s.Send(1);
+        streamSink.Send(1);
 
-        good.Dispose();
+        goodListener.Dispose();
 
         await Assert.That(@out)
             .IsEquivalentTo(expected: [1, 1], ordering: CollectionOrdering.Matching)
@@ -187,34 +193,36 @@ public sealed class CalmTests
     [Test]
     public async Task ComparisonUsesTheValueCommittedByThePreviousTransaction()
     {
-        StreamSink<int> a = Stream.CreateSink<int>();
-        StreamSink<int> b = Stream.CreateSink<int>();
-        Stream<int> merged = a.Merge(stream2: b, f: static (x, y) => x + y);
+        StreamSink<int> firstStreamSink = Stream.CreateSink<int>();
+        StreamSink<int> secondStreamSink = Stream.CreateSink<int>();
+        Stream<int> mergedStream = firstStreamSink.Merge(stream2: secondStreamSink, f: static (x, y) => x + y);
         List<int> @out = [];
 
-        IListener l =
+        IListener listener =
             TransactionInternal.Apply((_, _) =>
-                Calm(source: merged, init: new LazySample<MaybeInternal<int>>(static _ => MaybeInternal<int>.None))
+                Calm(
+                        sourceStream: mergedStream,
+                        init: new LazySample<MaybeInternal<int>>(static _ => MaybeInternal<int>.None))
                     .Listen(@out.Add));
 
         Transaction.RunVoid(() =>
         {
-            a.Send(1);
-            b.Send(1);
+            firstStreamSink.Send(1);
+            secondStreamSink.Send(1);
         });
 
-        a.Send(2);
-        a.Send(3);
+        firstStreamSink.Send(2);
+        firstStreamSink.Send(3);
 
         Transaction.RunVoid(() =>
         {
-            a.Send(1);
-            b.Send(2);
+            firstStreamSink.Send(1);
+            secondStreamSink.Send(2);
         });
 
-        a.Send(3);
+        firstStreamSink.Send(3);
 
-        l.Dispose();
+        listener.Dispose();
 
         await Assert.That(@out).IsEquivalentTo(expected: [2, 3], ordering: CollectionOrdering.Matching);
     }

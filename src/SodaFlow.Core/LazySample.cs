@@ -128,11 +128,17 @@ internal static class LazySampleInternal
 
 // A Lazy<T> keeps the first value that it gave, which is why this type exists.
 /// <summary>
-///     A value that SodaFlow reads at the end of the transaction that asked for
+///     A value that SodaFlow reads one time in the transaction that asked for
 ///     it. <c>SampleLazy</c> gives one, and <c>HoldLazy</c>, <c>AccumLazy</c>,
 ///     <c>CollectLazy</c>, and <c>ConstantLazy</c> take one.
 /// </summary>
 /// <remarks>
+///     <para>
+///         SodaFlow reads the sample one time in the transaction. Each cell that
+///         starts from the sample gets that value. A sample of a cell or a behavior
+///         gives its committed value, which is the value that <c>Sample</c> gives.
+///         Thus, the time of the read does not change the value.
+///     </para>
 ///     <para>
 ///         Only SodaFlow forces a lazy sample, and only in a transaction. Thus, a
 ///         transaction that fails can forget the value that the sample took. A cell
@@ -235,12 +241,19 @@ public sealed class LazySample<T> : ILastAction, ISampleAction
     }
 
     /// <inheritdoc />
-    // The sample phase of the transaction that asked for this sample. The source gives the value
-    // of the behavior at the end of that transaction. The function of a mapped source runs here,
+    // The sample phase of the transaction that asked for this sample. The source gives the committed
+    // value of the behavior, as Sample gives it. The function of a mapped source runs here,
     // and a transaction must not change the internal parts of SodaFlow from it. Thus, a send
     // from the function throws, as it did when the function ran in a force.
     void ISampleAction.Sample(TransactionInternal transaction)
     {
+        // If a cell that starts from the sample read it before this phase, the sample has a value.
+        // The sample keeps that value. Thus, each cell that starts from it gets the same value.
+        if (this.resolved)
+        {
+            return;
+        }
+
         transaction.InCallback++;
 
         try
@@ -280,7 +293,7 @@ public sealed class LazySample<T> : ILastAction, ISampleAction
 
 /// <summary>
 ///     What a lazy sample of a behavior reads: the behavior, or the behavior through
-///     a function. The read sees the pending update of the transaction.
+///     a function. The read gives the committed value, as <c>Sample</c> does.
 /// </summary>
 internal interface ISampleSource<out T>
 {
@@ -295,5 +308,5 @@ internal sealed class MappedSampleSource<TSource, T>(in Behavior<TSource> behavi
     private readonly Behavior<TSource> behavior = behavior;
     private readonly Func<TSource, T> f = f;
 
-    public T Read() => this.f(this.behavior.PendingOrCurrent());
+    public T Read() => this.f(this.behavior.SampleNoTransaction());
 }

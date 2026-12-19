@@ -42,7 +42,7 @@ internal sealed class MergedItemStreams<TList, TItem, TEvent, TOut>
     where TList : IReadOnlyCollection<TItem>
 {
     private readonly MergeGate<TEvent, TOut> gate;
-    private readonly Cell<TList> items;
+    private readonly Cell<TList> itemsCell;
     private readonly SwitchKeepListenersAlive keepListenersAlive;
     private readonly Func<TItem, Stream<TEvent>> selector;
 
@@ -89,12 +89,12 @@ internal sealed class MergedItemStreams<TList, TItem, TEvent, TOut>
 
     private MergedItemStreams(
         MergeGate<TEvent, TOut> gate,
-        Cell<TList> items,
+        Cell<TList> itemsCell,
         Func<TItem, Stream<TEvent>> selector,
         SwitchKeepListenersAlive keepListenersAlive)
     {
         this.gate = gate;
-        this.items = items;
+        this.itemsCell = itemsCell;
         this.selector = selector;
         this.keepListenersAlive = keepListenersAlive;
     }
@@ -106,26 +106,30 @@ internal sealed class MergedItemStreams<TList, TItem, TEvent, TOut>
     // link phase. See SwitchS.
     internal static Stream<TOut> Create(
         TransactionInternal transaction,
-        Cell<TList> items,
+        Cell<TList> itemsCell,
         Func<TItem, Stream<TEvent>> selector,
         Func<Stream<TOut>, MergeGate<TEvent, TOut>> gate)
     {
-        SwitchKeepListenersAlive keepListenersAlive = new(items.KeepListenersAlive);
-        Stream<TOut> @out = new(keepListenersAlive: keepListenersAlive, node: new DemandStreamNode<TOut>());
+        SwitchKeepListenersAlive keepListenersAlive = new(itemsCell.KeepListenersAlive);
+        Stream<TOut> outStream = new(keepListenersAlive: keepListenersAlive, node: new DemandStreamNode<TOut>());
 
         MergedItemStreams<TList, TItem, TEvent, TOut> merge =
-            new(gate: gate(@out), items: items, selector: selector, keepListenersAlive: keepListenersAlive);
+            new(
+                gate: gate(outStream),
+                itemsCell: itemsCell,
+                selector: selector,
+                keepListenersAlive: keepListenersAlive);
 
         transaction.Prioritized(new FirstSelection(merge));
 
-        IListenerInternal outer = items.Updates().Listen(
+        IListenerInternal outerListener = itemsCell.Updates().Listen(
             target: new Node<TOut>(),
             transaction: transaction,
             action: merge,
             suppressEarlierFirings: false);
 
         // The link of the list is the first, thus the output node finds this object as its owner.
-        return @out.UnsafeAttachListener(outer).UnsafeAttachListener(new LinksListener(merge));
+        return outStream.UnsafeAttachListener(outerListener).UnsafeAttachListener(new LinksListener(merge));
     }
 
     // A new list. The selector runs here, in the drain, thus a throw fails the transaction. This
@@ -256,7 +260,7 @@ internal sealed class MergedItemStreams<TList, TItem, TEvent, TOut>
             return;
         }
 
-        if (SwitchFailure.SampleOuter(this.items).TryGetValue(out TList list))
+        if (SwitchFailure.SampleOuter(this.itemsCell).TryGetValue(out TList list))
         {
             this.SelectFrom(transaction: transaction, list: list);
         }
@@ -275,7 +279,7 @@ internal sealed class MergedItemStreams<TList, TItem, TEvent, TOut>
     }
 
     private void SelectFromTheList(TransactionInternal transaction) =>
-        this.SelectFrom(transaction: transaction, list: this.items.SampleNoTransaction());
+        this.SelectFrom(transaction: transaction, list: this.itemsCell.SampleNoTransaction());
 
     // The selector runs on each object before this code changes a link. Thus, a throw leaves the
     // links as they were. This runs at the build, after a failure, and at a link again. The new list

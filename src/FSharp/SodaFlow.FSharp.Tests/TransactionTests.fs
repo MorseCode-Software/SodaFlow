@@ -33,16 +33,16 @@ type ``Transaction Tests``() =
             let mutable ran = false
             let mutable cause: exn option = None
 
-            let sink = sinkS<int>()
+            let streamSink = sinkS<int> ()
 
             let listener =
-                sink |> listenS (fun _ -> raise (InvalidOperationException "listener"))
+                streamSink |> listenS (fun _ -> raise (InvalidOperationException "listener"))
 
             let thrown =
                 try
                     runT (fun () ->
                         Transaction.postWithFailureHandler (fun e -> cause <- Some e) (fun () -> ran <- true)
-                        sink |> sendS 1)
+                        streamSink |> sendS 1)
 
                     None
                 with e ->
@@ -73,13 +73,13 @@ type ``Transaction Tests``() =
     [<Test>]
     member _.``A posted action that throws delivers none of its sends``() =
         task {
-            let cell = sinkC 0
+            let cellSink = sinkC 0
 
             let thrown =
                 try
                     runT (fun () ->
                         Transaction.post (fun () ->
-                            cell |> sendC 9
+                            cellSink |> sendC 9
                             raise (InvalidOperationException "post")))
 
                     false
@@ -87,7 +87,7 @@ type ``Transaction Tests``() =
                     true
 
             do! Expect.True thrown
-            do! Expect.Equal(0, cell |> sampleC)
+            do! Expect.Equal(0, cellSink |> sampleC)
         }
 
     /// A transaction that fails drops the actions that it posted, and a posted action runs in a
@@ -117,9 +117,9 @@ type ``Transaction Tests``() =
         task {
             let cell =
                 runT (fun () ->
-                    let s = sinkS ()
-                    s |> sendS 2
-                    s |> holdS 1)
+                    let streamSink = sinkS ()
+                    streamSink |> sendS 2
+                    streamSink |> holdS 1)
 
             let mutable value = 0
             Transaction.post (fun () -> value <- cell |> sampleC)
@@ -131,15 +131,15 @@ type ``Transaction Tests``() =
         task {
             let cell =
                 runT (fun () ->
-                    let s = sinkS ()
-                    s |> sendS 2
+                    let streamSink = sinkS ()
+                    streamSink |> sendS 2
 
                     Transaction.post (fun () ->
-                        s |> sendS 3
-                        Transaction.post (fun () -> s |> sendS 5))
+                        streamSink |> sendS 3
+                        Transaction.post (fun () -> streamSink |> sendS 5))
 
-                    Transaction.post (fun () -> s |> sendS 4)
-                    s |> holdS 1)
+                    Transaction.post (fun () -> streamSink |> sendS 4)
+                    streamSink |> holdS 1)
 
             do! Expect.Equal(5, cell |> sampleC)
         }
@@ -151,10 +151,10 @@ type ``Transaction Tests``() =
             let mutable valueInsideTransaction = -1
 
             runT (fun () ->
-                let s = sinkS ()
-                s |> sendS 2
-                let c = s |> holdS 1
-                Transaction.post (fun () -> value <- c |> sampleC)
+                let streamSink = sinkS ()
+                streamSink |> sendS 2
+                let cell = streamSink |> holdS 1
+                Transaction.post (fun () -> value <- cell |> sampleC)
                 valueInsideTransaction <- value)
 
             do! Expect.Equal(0, valueInsideTransaction)
@@ -168,12 +168,12 @@ type ``Transaction Tests``() =
             let mutable valueInsideTransaction = -1
 
             runT (fun () ->
-                let s = sinkS ()
-                s |> sendS 2
+                let streamSink = sinkS ()
+                streamSink |> sendS 2
 
                 runT (fun () ->
-                    let c = s |> holdS 1
-                    Transaction.post (fun () -> value <- c |> sampleC))
+                    let cell = streamSink |> holdS 1
+                    Transaction.post (fun () -> value <- cell |> sampleC))
 
                 valueInsideTransaction <- value)
 
@@ -250,15 +250,15 @@ type ``Transaction Tests``() =
     [<Test>]
     member _.``a throw from the body discards the sends before it``() =
         task {
-            let s = sinkS ()
-            let held = s |> holdS 0
+            let streamSink = sinkS ()
+            let heldCell = streamSink |> holdS 0
             let out = List<int>()
-            let l = s |> listenS out.Add
+            let listener = streamSink |> listenS out.Add
 
             let thrown =
                 try
                     runT (fun () ->
-                        s |> sendS 1
+                        streamSink |> sendS 1
                         raise (InvalidOperationException "body"))
 
                     None
@@ -267,13 +267,13 @@ type ``Transaction Tests``() =
 
             do! Expect.Equal(Some "body", thrown |> Option.map (fun e -> e.Message))
             do! Expect.Equal(0, out.Count)
-            do! Expect.Equal(0, held |> sampleC)
+            do! Expect.Equal(0, heldCell |> sampleC)
 
-            s |> sendS 2
-            l |> unlistenL
+            streamSink |> sendS 2
+            listener |> unlistenL
 
             do! Expect.Sequence([ 2 ], out)
-            do! Expect.Equal(2, held |> sampleC)
+            do! Expect.Equal(2, heldCell |> sampleC)
         }
 
     // A failed transaction discards its sends, but not the graph that it built. A stream that the
@@ -281,13 +281,13 @@ type ``Transaction Tests``() =
     [<Test>]
     member _.``a stream that a body that throws made fires in a later transaction``() =
         task {
-            let s = sinkS ()
+            let streamSink = sinkS ()
             let made = List<Stream<int>>()
 
             let thrown =
                 try
                     runT (fun () ->
-                        made.Add(s |> mapS (fun x -> x + 100))
+                        made.Add(streamSink |> mapS (fun x -> x + 100))
                         raise (InvalidOperationException "body"))
 
                     None
@@ -297,9 +297,9 @@ type ``Transaction Tests``() =
             do! Expect.Equal(Some "body", thrown |> Option.map (fun e -> e.Message))
 
             let out = List<int>()
-            let l = made[0] |> listenS out.Add
-            s |> sendS 5
-            l |> unlistenL
+            let listener = made[0] |> listenS out.Add
+            streamSink |> sendS 5
+            listener |> unlistenL
 
             do! Expect.Sequence([ 105 ], out)
         }

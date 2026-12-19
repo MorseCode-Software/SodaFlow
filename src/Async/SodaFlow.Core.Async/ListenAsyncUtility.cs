@@ -42,8 +42,8 @@ internal static class AsyncListenUtility
         Func<TInput, CancellationToken, Task> handler,
         AsyncConcurrencyStrategyBase<TStrategyInput> strategy,
         Func<TInput, TStrategyInput> inputConverter,
-        Stream<UnitInternal>? cancelAll,
-        Stream<IReadOnlyCollection<TInput>>? cancelMatching,
+        Stream<UnitInternal>? cancelAllStream,
+        Stream<IReadOnlyCollection<TInput>>? cancelMatchingStream,
         bool cancelOnDispose,
         IEqualityComparer<TInput>? cancelMatchingComparer)
     {
@@ -54,25 +54,25 @@ internal static class AsyncListenUtility
         ThrowHelper.ThrowIfNull(argument: inputConverter, paramName: nameof(inputConverter));
 
         ListenAsyncOperation<TInput> operation = new(handler);
-        StreamSink<Exception> errors = StreamInternal.CreateSinkImpl<Exception>();
+        StreamSink<Exception> errorsStreamSink = StreamInternal.CreateSinkImpl<Exception>();
 
         // The listener comes before the pipeline. Thus, the first fault cannot come before it.
-        operation.ErrorsListener = errors.ListenImpl(
+        operation.ErrorsListener = errorsStreamSink.ListenImpl(
             handler: error =>
                 TransactionInternal.AfterReleaseImpl(() =>
                     AsyncMapTrampoline.Report(handleException: handleException, error: error)));
 
         AsyncMapStatus<TInput, UnitInternal> status = source.MapAsyncImpl(
             results: StreamInternal.CreateSinkImpl<UnitInternal>(),
-            errors: errors,
+            errors: errorsStreamSink,
             handleException: handleException,
             createDeliveryException: createDeliveryException,
             createEndNotRecordedException: createEndNotRecordedException,
             operation: operation.Run,
             strategy: strategy,
             inputConverter: inputConverter,
-            cancelAll: cancelAll,
-            cancelMatching: cancelMatching,
+            cancelAllStream: cancelAllStream,
+            cancelMatchingStream: cancelMatchingStream,
             cancelOnDispose: cancelOnDispose,
             cancelMatchingComparer: cancelMatchingComparer);
 

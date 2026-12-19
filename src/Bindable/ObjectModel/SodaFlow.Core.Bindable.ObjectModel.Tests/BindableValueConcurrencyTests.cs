@@ -41,15 +41,15 @@ public sealed class BindableValueConcurrencyTests
     [Test]
     public async Task TheImmediateSchedulerHasNotifiedByTheTimeTheSendReturns()
     {
-        CellSink<int> c = Cell.CreateSink(0);
+        CellSink<int> cellSink = Cell.CreateSink(0);
 
-        using IOneWayBindableValue<int> b = c.ToOneWayImpl(scheduler: BindingScheduler.Immediate);
+        using IOneWayBindableValue<int> b = cellSink.ToOneWayImpl(scheduler: BindingScheduler.Immediate);
 
         List<int> observed = [];
 
         using IDisposable _ = b.ListenForValueChanges(observed.Add);
 
-        c.Send(1);
+        cellSink.Send(1);
 
         await Assert.That(observed)
             .IsEquivalentTo(expected: [1], ordering: CollectionOrdering.Matching)
@@ -64,9 +64,9 @@ public sealed class BindableValueConcurrencyTests
     [Test]
     public async Task ASetterWaitsWhileAnotherThreadHoldsATransactionOpen()
     {
-        CellSink<int> c = Cell.CreateSink(0);
+        CellSink<int> cellSink = Cell.CreateSink(0);
 
-        ITwoWayBindableValue<int> b = c.ToTwoWayImpl(scheduler: BindingScheduler.Immediate);
+        ITwoWayBindableValue<int> b = cellSink.ToTwoWayImpl(scheduler: BindingScheduler.Immediate);
 
         // This uses a TaskCompletionSource and not an event, because no object here needs a call
         // to Dispose. Thus, the threads below capture no object with a life shorter than their
@@ -108,7 +108,7 @@ public sealed class BindableValueConcurrencyTests
                 .IsTrue()
                 .Because("and completes once that transaction closes");
 
-            await Assert.That(c.Sample()).IsEqualTo(5).Because("the write reached the graph");
+            await Assert.That(cellSink.Sample()).IsEqualTo(5).Because("the write reached the graph");
         }
         finally
         {
@@ -127,9 +127,9 @@ public sealed class BindableValueConcurrencyTests
     public async Task AStaleUpdateDoesNotRevertANewerValue()
     {
         QueueingScheduler scheduler = new();
-        CellSink<int> c = Cell.CreateSink(0);
+        CellSink<int> cellSink = Cell.CreateSink(0);
 
-        using ITwoWayBindableValue<int> b = c.ToTwoWayImpl(scheduler: scheduler);
+        using ITwoWayBindableValue<int> b = cellSink.ToTwoWayImpl(scheduler: scheduler);
 
         List<int> observed = [];
 
@@ -145,7 +145,7 @@ public sealed class BindableValueConcurrencyTests
             .Because("the view is never told to go back to a value the caller has already replaced");
 
         await Assert.That(b.Value).IsEqualTo(2);
-        await Assert.That(c.Sample()).IsEqualTo(2);
+        await Assert.That(cellSink.Sample()).IsEqualTo(2);
     }
 
     // The same two writes on the other path. A setter usually sends immediately, because with no
@@ -159,15 +159,15 @@ public sealed class BindableValueConcurrencyTests
     public async Task TwoWritesInsideOneTransactionDoNotRevert()
     {
         QueueingScheduler scheduler = new();
-        StreamSink<string> edits = Stream.CreateSink<string>();
+        StreamSink<string> editsStreamSink = Stream.CreateSink<string>();
 
         // This changes the value, thus the value of the cell is different from the value that the
         // test wrote. A change back to the previous value then shows, and an equality test
         // does not hide it.
-        Cell<string> upperCased = edits.Map(static v => v.ToUpperInvariant()).Hold(string.Empty);
+        Cell<string> upperCasedCell = editsStreamSink.Map(static v => v.ToUpperInvariant()).Hold(string.Empty);
 
         using ITwoWayBindableValue<string> b =
-            upperCased.ToTwoWayImpl(editsStreamSink: edits, scheduler: scheduler);
+            upperCasedCell.ToTwoWayImpl(editsStreamSink: editsStreamSink, scheduler: scheduler);
 
         List<string> observed = [];
 
@@ -191,7 +191,7 @@ public sealed class BindableValueConcurrencyTests
             .Because("the deferred first write never reaches the view after the second has replaced it");
 
         await Assert.That(b.Value).IsEqualTo("B");
-        await Assert.That(upperCased.Sample()).IsEqualTo("B");
+        await Assert.That(upperCasedCell.Sample()).IsEqualTo("B");
     }
 
     // The cached value is a record of the cell at the last sample, and not of the cell now.
@@ -203,13 +203,13 @@ public sealed class BindableValueConcurrencyTests
     public async Task ASetterIsNotDiscardedWhileARefreshIsInFlight()
     {
         QueueingScheduler scheduler = new();
-        CellSink<int> c = Cell.CreateSink(0);
+        CellSink<int> cellSink = Cell.CreateSink(0);
 
-        using ITwoWayBindableValue<int> b = c.ToTwoWayImpl(scheduler: scheduler);
+        using ITwoWayBindableValue<int> b = cellSink.ToTwoWayImpl(scheduler: scheduler);
 
         // The graph changes without a write. The refresh that this queues did not run, thus the
         // cached value is 0. That was correct before this point and is not correct now.
-        c.Send(1);
+        cellSink.Send(1);
 
         // This is an assertion and not an assumption. The scheduler queues and does not run,
         // thus this condition is sure. A test that no longer meets its own precondition must
@@ -223,7 +223,7 @@ public sealed class BindableValueConcurrencyTests
 
         scheduler.RunAll();
 
-        await Assert.That(c.Sample())
+        await Assert.That(cellSink.Sample())
             .IsEqualTo(0)
             .Because("a write is not dropped for matching a cached value the graph had already left behind");
     }
@@ -238,14 +238,14 @@ public sealed class BindableValueConcurrencyTests
     [Test]
     public async Task OneWayConstructedInsideATransactionWhichThenFires()
     {
-        CellSink<int> c = Cell.CreateSink(0);
+        CellSink<int> cellSink = Cell.CreateSink(0);
 
         using IOneWayBindableValue<int> b =
             Transaction.Run(() =>
             {
-                IOneWayBindableValue<int> created = c.ToOneWayImpl(scheduler: BindingScheduler.Immediate);
+                IOneWayBindableValue<int> created = cellSink.ToOneWayImpl(scheduler: BindingScheduler.Immediate);
 
-                c.Send(5);
+                cellSink.Send(5);
 
                 return created;
             });
@@ -258,14 +258,14 @@ public sealed class BindableValueConcurrencyTests
     [Test]
     public async Task TwoWayConstructedInsideATransactionWhichThenFires()
     {
-        CellSink<int> c = Cell.CreateSink(0);
+        CellSink<int> cellSink = Cell.CreateSink(0);
 
         using ITwoWayBindableValue<int> b =
             Transaction.Run(() =>
             {
-                ITwoWayBindableValue<int> created = c.ToTwoWayImpl(scheduler: BindingScheduler.Immediate);
+                ITwoWayBindableValue<int> created = cellSink.ToTwoWayImpl(scheduler: BindingScheduler.Immediate);
 
-                c.Send(5);
+                cellSink.Send(5);
 
                 return created;
             });
@@ -279,16 +279,16 @@ public sealed class BindableValueConcurrencyTests
     [Test]
     public async Task ActionConstructedInsideATransactionWhichThenEnablesIt()
     {
-        CellSink<bool> enabled = Cell.CreateSink(false);
+        CellSink<bool> enabledCellSink = Cell.CreateSink(false);
 
         using IBindableAction<int> a =
             Transaction.Run(() =>
             {
                 IBindableAction<int> created =
                     Stream.CreateSink<int>()
-                        .ToBindableActionImpl(isEnabledCell: enabled, scheduler: BindingScheduler.Immediate);
+                        .ToBindableActionImpl(isEnabledCell: enabledCellSink, scheduler: BindingScheduler.Immediate);
 
-                enabled.Send(true);
+                enabledCellSink.Send(true);
 
                 return created;
             });
@@ -301,16 +301,16 @@ public sealed class BindableValueConcurrencyTests
     [Test]
     public async Task ActionConstructedInsideATransactionWhichThenDisablesIt()
     {
-        CellSink<bool> enabled = Cell.CreateSink(true);
+        CellSink<bool> enabledCellSink = Cell.CreateSink(true);
 
         using IBindableAction<int> a =
             Transaction.Run(() =>
             {
                 IBindableAction<int> created =
                     Stream.CreateSink<int>()
-                        .ToBindableActionImpl(isEnabledCell: enabled, scheduler: BindingScheduler.Immediate);
+                        .ToBindableActionImpl(isEnabledCell: enabledCellSink, scheduler: BindingScheduler.Immediate);
 
-                enabled.Send(false);
+                enabledCellSink.Send(false);
 
                 return created;
             });
@@ -345,13 +345,13 @@ public sealed class BindableValueConcurrencyTests
     public async Task TwoWayConstructedInsideALoopHasItsValueBeforeTheSchedulerRuns()
     {
         QueueingScheduler scheduler = new();
-        StreamSink<string> edits = Stream.CreateSink<string>();
+        StreamSink<string> editsStreamSink = Stream.CreateSink<string>();
 
         (_, ITwoWayBindableValue<string> b) =
             Cell.Loop<string>()
                 .WithCaptures(cellLoop =>
                     (Cell: Cell.Constant("looped"),
-                        Captures: cellLoop.ToTwoWayImpl(editsStreamSink: edits, scheduler: scheduler)));
+                        Captures: cellLoop.ToTwoWayImpl(editsStreamSink: editsStreamSink, scheduler: scheduler)));
 
         using (b)
         {
@@ -384,7 +384,7 @@ public sealed class BindableValueConcurrencyTests
     [Test]
     public async Task OneWayConstructedInsideALoopAndATransactionWhichThenFires()
     {
-        CellSink<int> c = Cell.CreateSink(2);
+        CellSink<int> cellSink = Cell.CreateSink(2);
 
         (_, IOneWayBindableValue<int> b) =
             Cell.Loop<int>()
@@ -396,12 +396,12 @@ public sealed class BindableValueConcurrencyTests
                             IOneWayBindableValue<int> inner =
                                 cellLoop.ToOneWayImpl(scheduler: BindingScheduler.Immediate);
 
-                            c.Send(5);
+                            cellSink.Send(5);
 
                             return inner;
                         });
 
-                    return (Cell: c, Captures: created);
+                    return (Cell: cellSink, Captures: created);
                 });
 
         using (b)
@@ -415,7 +415,7 @@ public sealed class BindableValueConcurrencyTests
     [Test]
     public async Task TwoWayConstructedInsideALoopAndATransactionWhichThenFires()
     {
-        StreamSink<int> s = Stream.CreateSink<int>();
+        StreamSink<int> streamSink = Stream.CreateSink<int>();
 
         (_, ITwoWayBindableValue<int> b) =
             Cell.Loop<int>()
@@ -425,14 +425,16 @@ public sealed class BindableValueConcurrencyTests
                         Transaction.Run(() =>
                         {
                             ITwoWayBindableValue<int> inner =
-                                cellLoop.ToTwoWayImpl(editsStreamSink: s, scheduler: BindingScheduler.Immediate);
+                                cellLoop.ToTwoWayImpl(
+                                    editsStreamSink: streamSink,
+                                    scheduler: BindingScheduler.Immediate);
 
-                            s.Send(5);
+                            streamSink.Send(5);
 
                             return inner;
                         });
 
-                    return (Cell: s.Hold(2), Captures: created);
+                    return (Cell: streamSink.Hold(2), Captures: created);
                 });
 
         using (b)
@@ -446,7 +448,7 @@ public sealed class BindableValueConcurrencyTests
     [Test]
     public async Task ActionConstructedInsideALoopAndATransactionWhichThenEnablesIt()
     {
-        CellSink<bool> enabled = Cell.CreateSink(false);
+        CellSink<bool> enabledCellSink = Cell.CreateSink(false);
 
         (_, IBindableAction<int> a) =
             Cell.Loop<bool>()
@@ -461,12 +463,12 @@ public sealed class BindableValueConcurrencyTests
                                         isEnabledCell: cellLoop,
                                         scheduler: BindingScheduler.Immediate);
 
-                            enabled.Send(true);
+                            enabledCellSink.Send(true);
 
                             return inner;
                         });
 
-                    return (Cell: enabled, Captures: created);
+                    return (Cell: enabledCellSink, Captures: created);
                 });
 
         using (a)
@@ -480,7 +482,7 @@ public sealed class BindableValueConcurrencyTests
     [Test]
     public async Task ActionConstructedInsideALoopAndATransactionWhichThenDisablesIt()
     {
-        CellSink<bool> enabled = Cell.CreateSink(true);
+        CellSink<bool> enabledCellSink = Cell.CreateSink(true);
 
         (_, IBindableAction<int> a) =
             Cell.Loop<bool>()
@@ -495,12 +497,12 @@ public sealed class BindableValueConcurrencyTests
                                         isEnabledCell: cellLoop,
                                         scheduler: BindingScheduler.Immediate);
 
-                            enabled.Send(false);
+                            enabledCellSink.Send(false);
 
                             return inner;
                         });
 
-                    return (Cell: enabled, Captures: created);
+                    return (Cell: enabledCellSink, Captures: created);
                 });
 
         using (a)
@@ -518,11 +520,11 @@ public sealed class BindableValueConcurrencyTests
     public async Task OneWayUpdateBeforeTheFirstReadIsNotReplacedByTheSample()
     {
         QueueingScheduler scheduler = new();
-        CellSink<string> c = Cell.CreateSink("sampled");
+        CellSink<string> cellSink = Cell.CreateSink("sampled");
 
-        using IOneWayBindableValue<string> b = c.ToOneWayImpl(scheduler: scheduler);
+        using IOneWayBindableValue<string> b = cellSink.ToOneWayImpl(scheduler: scheduler);
 
-        c.Send("updated");
+        cellSink.Send("updated");
         _ = scheduler.RunAll();
 
         await Assert.That(b.Value).IsEqualTo("updated");
@@ -532,11 +534,11 @@ public sealed class BindableValueConcurrencyTests
     public async Task TwoWayUpdateBeforeTheFirstReadIsNotReplacedByTheSample()
     {
         QueueingScheduler scheduler = new();
-        CellSink<string> c = Cell.CreateSink("sampled");
+        CellSink<string> cellSink = Cell.CreateSink("sampled");
 
-        using ITwoWayBindableValue<string> b = c.ToTwoWayImpl(scheduler: scheduler);
+        using ITwoWayBindableValue<string> b = cellSink.ToTwoWayImpl(scheduler: scheduler);
 
-        c.Send("updated");
+        cellSink.Send("updated");
         _ = scheduler.RunAll();
 
         await Assert.That(b.Value).IsEqualTo("updated");
@@ -548,11 +550,11 @@ public sealed class BindableValueConcurrencyTests
     public async Task TwoWayWriteBeforeTheFirstReadIsNotReplacedByTheSample()
     {
         QueueingScheduler scheduler = new();
-        CellSink<string> c = Cell.CreateSink("sampled");
+        CellSink<string> cellSink = Cell.CreateSink("sampled");
 
-        using ITwoWayBindableValue<string> b = c.ToTwoWayImpl(scheduler: scheduler);
+        using ITwoWayBindableValue<string> b = cellSink.ToTwoWayImpl(scheduler: scheduler);
 
-        c.Send("updated");
+        cellSink.Send("updated");
 
         b.Value = "written";
 
@@ -563,7 +565,7 @@ public sealed class BindableValueConcurrencyTests
         _ = scheduler.RunAll();
 
         await Assert.That(b.Value).IsEqualTo("written");
-        await Assert.That(c.Sample()).IsEqualTo("written");
+        await Assert.That(cellSink.Sample()).IsEqualTo("written");
     }
 
     // The sample is the value at the build, and not the value at the first read. A read before
@@ -573,12 +575,12 @@ public sealed class BindableValueConcurrencyTests
     public async Task OneWayFirstReadAfterQueuedUpdatesGetsTheValueAtTheBuild()
     {
         QueueingScheduler scheduler = new();
-        CellSink<string> c = Cell.CreateSink("built");
+        CellSink<string> cellSink = Cell.CreateSink("built");
 
-        using IOneWayBindableValue<string> b = c.ToOneWayImpl(scheduler: scheduler);
+        using IOneWayBindableValue<string> b = cellSink.ToOneWayImpl(scheduler: scheduler);
 
-        c.Send("first");
-        c.Send("second");
+        cellSink.Send("first");
+        cellSink.Send("second");
 
         List<string> seen = [b.Value];
 
@@ -618,14 +620,14 @@ public sealed class BindableValueConcurrencyTests
     [Test]
     public async Task TwoWayReadInsideTheLoopBlockThrowsOnlyThere()
     {
-        StreamSink<string> edits = Stream.CreateSink<string>();
+        StreamSink<string> editsStreamSink = Stream.CreateSink<string>();
 
         (_, (ITwoWayBindableValue<string> b, Exception? caught)) =
             Cell.Loop<string>()
                 .WithCaptures(cellLoop =>
                 {
                     ITwoWayBindableValue<string> created =
-                        cellLoop.ToTwoWayImpl(editsStreamSink: edits, scheduler: BindingScheduler.Immediate);
+                        cellLoop.ToTwoWayImpl(editsStreamSink: editsStreamSink, scheduler: BindingScheduler.Immediate);
 
 #pragma warning disable SF1001 // The read before the close is the subject of this test.
                     return (Cell: Cell.Constant("looped"), Captures: (created, Caught(() => _ = created.Value)));
@@ -669,14 +671,14 @@ public sealed class BindableValueConcurrencyTests
     [Test]
     public async Task AReadOnAnotherThreadBeforeTheBuildingTransactionClosesWaitsForTheClose()
     {
-        CellSink<int> c = Cell.CreateSink(2);
+        CellSink<int> cellSink = Cell.CreateSink(2);
         QueueingScheduler scheduler = new();
         StrongBox<int> read = new();
 
         (IOneWayBindableValue<int> b, Thread reader, bool readerBlocked) =
             Transaction.Run(() =>
             {
-                IOneWayBindableValue<int> created = c.ToOneWayImpl(scheduler: scheduler);
+                IOneWayBindableValue<int> created = cellSink.ToOneWayImpl(scheduler: scheduler);
 
                 Thread thread = new(() => read.Value = created.Value) { IsBackground = true };
                 thread.Start();
@@ -686,7 +688,7 @@ public sealed class BindableValueConcurrencyTests
                         condition: () => (thread.ThreadState & ThreadState.WaitSleepJoin) != 0,
                         timeout: TimeSpan.FromSeconds(5));
 
-                c.Send(5);
+                cellSink.Send(5);
 
                 return (created, thread, blocked);
             });
@@ -712,14 +714,14 @@ public sealed class BindableValueConcurrencyTests
     [Test]
     public async Task AReadOnAnotherThreadThatAnUpdateAfterTheCloseOvertakesGetsTheValueAtTheClose()
     {
-        CellSink<int> c = Cell.CreateSink(2);
+        CellSink<int> cellSink = Cell.CreateSink(2);
         QueueingScheduler scheduler = new();
         StrongBox<int> read = new();
 
         (IOneWayBindableValue<int> b, Thread reader, bool readerBlocked) =
             Transaction.Run(() =>
             {
-                IOneWayBindableValue<int> created = c.ToOneWayImpl(scheduler: scheduler);
+                IOneWayBindableValue<int> created = cellSink.ToOneWayImpl(scheduler: scheduler);
 
                 Thread thread = new(() => read.Value = created.Value) { IsBackground = true };
                 thread.Start();
@@ -729,8 +731,8 @@ public sealed class BindableValueConcurrencyTests
                         condition: () => (thread.ThreadState & ThreadState.WaitSleepJoin) != 0,
                         timeout: TimeSpan.FromSeconds(5));
 
-                c.Send(5);
-                Transaction.Post(() => c.Send(9));
+                cellSink.Send(5);
+                Transaction.Post(() => cellSink.Send(9));
 
                 return (created, thread, blocked);
             });
@@ -808,9 +810,9 @@ public sealed class BindableValueConcurrencyTests
     [Test]
     public async Task ReadingOneWayOffTheBindingThreadThrows()
     {
-        CellSink<int> c = Cell.CreateSink(0);
+        CellSink<int> cellSink = Cell.CreateSink(0);
 
-        using IOneWayBindableValue<int> b = c.ToOneWayImpl(scheduler: AffineScheduler());
+        using IOneWayBindableValue<int> b = cellSink.ToOneWayImpl(scheduler: AffineScheduler());
 
         await Assert.That(b.Value)
             .IsEqualTo(0)
@@ -826,9 +828,9 @@ public sealed class BindableValueConcurrencyTests
     [Test]
     public async Task ReadingTwoWayOffTheBindingThreadThrows()
     {
-        CellSink<int> c = Cell.CreateSink(0);
+        CellSink<int> cellSink = Cell.CreateSink(0);
 
-        using ITwoWayBindableValue<int> b = c.ToTwoWayImpl(scheduler: AffineScheduler());
+        using ITwoWayBindableValue<int> b = cellSink.ToTwoWayImpl(scheduler: AffineScheduler());
 
         await Assert.That(b.Value)
             .IsEqualTo(0)
@@ -844,14 +846,14 @@ public sealed class BindableValueConcurrencyTests
     [Test]
     public async Task WritingTwoWayOffTheBindingThreadThrows()
     {
-        CellSink<int> c = Cell.CreateSink(0);
+        CellSink<int> cellSink = Cell.CreateSink(0);
 
-        using ITwoWayBindableValue<int> b = c.ToTwoWayImpl(scheduler: AffineScheduler());
+        using ITwoWayBindableValue<int> b = cellSink.ToTwoWayImpl(scheduler: AffineScheduler());
 
         Exception? caught = CaughtOffTheBindingThread(state: b, body: static target => target.Value = 5);
 
         await Assert.That(caught).IsTypeOf<InvalidOperationException>();
-        await Assert.That(c.Sample()).IsEqualTo(0).Because("and the write never reached the graph");
+        await Assert.That(cellSink.Sample()).IsEqualTo(0).Because("and the write never reached the graph");
     }
 
     // A binding engine catches a throw from a setter. Avalonia discards it, or shows it as a
@@ -863,10 +865,11 @@ public sealed class BindableValueConcurrencyTests
     {
         InvalidOperationException defect = new("The graph refused the value.");
         QueueingScheduler scheduler = new();
-        StreamSink<string> edits = Stream.CreateSink<string>();
-        Cell<string> accepted = edits.Map(v => v == "refused" ? throw defect : v).Hold("kept");
+        StreamSink<string> editsStreamSink = Stream.CreateSink<string>();
+        Cell<string> acceptedCell = editsStreamSink.Map(v => v == "refused" ? throw defect : v).Hold("kept");
 
-        using ITwoWayBindableValue<string> b = accepted.ToTwoWayImpl(editsStreamSink: edits, scheduler: scheduler);
+        using ITwoWayBindableValue<string> b =
+            acceptedCell.ToTwoWayImpl(editsStreamSink: editsStreamSink, scheduler: scheduler);
 
         List<string> observed = [];
 
@@ -898,13 +901,13 @@ public sealed class BindableValueConcurrencyTests
     {
         InvalidOperationException defect = new("The graph refused the value.");
         QueueingScheduler scheduler = new();
-        StreamSink<string> edits = Stream.CreateSink<string>();
-        Cell<string> accepted = edits.Map(v => v == "refused" ? throw defect : v).Hold("kept");
+        StreamSink<string> editsStreamSink = Stream.CreateSink<string>();
+        Cell<string> acceptedCell = editsStreamSink.Map(v => v == "refused" ? throw defect : v).Hold("kept");
         List<string> events = [];
         List<BindableWriteFailure> failures = [];
 
-        using ITwoWayBindableValue<string> b = accepted.ToTwoWayImpl(
-            editsStreamSink: edits,
+        using ITwoWayBindableValue<string> b = acceptedCell.ToTwoWayImpl(
+            editsStreamSink: editsStreamSink,
             scheduler: scheduler,
             handleWriteFailure: failure =>
             {
@@ -943,11 +946,11 @@ public sealed class BindableValueConcurrencyTests
         InvalidOperationException defect = new("The graph refused the value.");
         InvalidOperationException fromHandler = new("The handler cannot continue.");
         QueueingScheduler scheduler = new();
-        StreamSink<string> edits = Stream.CreateSink<string>();
-        Cell<string> accepted = edits.Map(v => v == "refused" ? throw defect : v).Hold("kept");
+        StreamSink<string> editsStreamSink = Stream.CreateSink<string>();
+        Cell<string> acceptedCell = editsStreamSink.Map(v => v == "refused" ? throw defect : v).Hold("kept");
 
-        using ITwoWayBindableValue<string> b = accepted.ToTwoWayImpl(
-            editsStreamSink: edits,
+        using ITwoWayBindableValue<string> b = acceptedCell.ToTwoWayImpl(
+            editsStreamSink: editsStreamSink,
             scheduler: scheduler,
             handleWriteFailure: _ => throw fromHandler);
 
@@ -966,12 +969,12 @@ public sealed class BindableValueConcurrencyTests
     {
         InvalidOperationException defect = new("The graph refused the value.");
         QueueingScheduler scheduler = new();
-        StreamSink<string> edits = Stream.CreateSink<string>();
-        Cell<string> accepted = edits.Map(v => v == "refused" ? throw defect : v).Hold("kept");
+        StreamSink<string> editsStreamSink = Stream.CreateSink<string>();
+        Cell<string> acceptedCell = editsStreamSink.Map(v => v == "refused" ? throw defect : v).Hold("kept");
         List<BindableWriteFailure> failures = [];
 
-        using ITwoWayBindableValue<string> b = accepted.ToTwoWayImpl(
-            editsStreamSink: edits,
+        using ITwoWayBindableValue<string> b = acceptedCell.ToTwoWayImpl(
+            editsStreamSink: editsStreamSink,
             scheduler: scheduler,
             handleWriteFailure: failures.Add);
 
@@ -1001,10 +1004,11 @@ public sealed class BindableValueConcurrencyTests
     {
         InvalidOperationException defect = new("The graph refused the value.");
         QueueingScheduler scheduler = new();
-        StreamSink<string> edits = Stream.CreateSink<string>();
-        Cell<string> accepted = edits.Map(v => v == "refused" ? throw defect : v).Hold("kept");
+        StreamSink<string> editsStreamSink = Stream.CreateSink<string>();
+        Cell<string> acceptedCell = editsStreamSink.Map(v => v == "refused" ? throw defect : v).Hold("kept");
 
-        using ITwoWayBindableValue<string> b = accepted.ToTwoWayImpl(editsStreamSink: edits, scheduler: scheduler);
+        using ITwoWayBindableValue<string> b =
+            acceptedCell.ToTwoWayImpl(editsStreamSink: editsStreamSink, scheduler: scheduler);
 
         // The lambda runs immediately in RunVoid, thus it cannot have a longer life than the
         // using block.
@@ -1029,17 +1033,17 @@ public sealed class BindableValueConcurrencyTests
     public async Task AWriteInAnOpenTransactionThatFailsReachesTheGraph()
     {
         QueueingScheduler scheduler = new();
-        CellSink<int> c = Cell.CreateSink(0);
-        CellSink<int> other = Cell.CreateSink(0);
+        CellSink<int> cellSink = Cell.CreateSink(0);
+        CellSink<int> otherCellSink = Cell.CreateSink(0);
 
-        using ITwoWayBindableValue<int> b = c.ToTwoWayImpl(scheduler: scheduler);
+        using ITwoWayBindableValue<int> b = cellSink.ToTwoWayImpl(scheduler: scheduler);
 
         _ = b.Value;
 
         // The listener runs immediately in the Send below, thus it cannot have a longer life than
         // the using block.
         // ReSharper disable AccessToDisposedClosure
-        IListener nested = other.Updates().Listen(_ =>
+        IListener nestedListener = otherCellSink.Updates().Listen(_ =>
         {
             b.Value = 5;
 
@@ -1050,14 +1054,14 @@ public sealed class BindableValueConcurrencyTests
 
         try
         {
-            await Assert.That(() => other.Send(1)).ThrowsExactly<InvalidOperationException>();
+            await Assert.That(() => otherCellSink.Send(1)).ThrowsExactly<InvalidOperationException>();
         }
         finally
         {
-            nested.Dispose();
+            nestedListener.Dispose();
         }
 
-        int cellAfterTheFailure = c.Sample();
+        int cellAfterTheFailure = cellSink.Sample();
 
         scheduler.RunAll();
 
@@ -1070,14 +1074,14 @@ public sealed class BindableValueConcurrencyTests
     [Test]
     public async Task TheImmediateSchedulerNeverRejectsAThread()
     {
-        CellSink<int> c = Cell.CreateSink(0);
+        CellSink<int> cellSink = Cell.CreateSink(0);
 
-        using ITwoWayBindableValue<int> b = c.ToTwoWayImpl(scheduler: BindingScheduler.Immediate);
+        using ITwoWayBindableValue<int> b = cellSink.ToTwoWayImpl(scheduler: BindingScheduler.Immediate);
 
         Exception? caught = CaughtOffTheBindingThread(state: b, body: static target => target.Value = 5);
 
         await Assert.That(caught).IsNull().Because("the immediate scheduler runs work wherever it is called");
-        await Assert.That(c.Sample()).IsEqualTo(5);
+        await Assert.That(cellSink.Sample()).IsEqualTo(5);
     }
 
     // The cost and the result of a group of updates. One refresh is in the queue at a time, and
@@ -1087,17 +1091,17 @@ public sealed class BindableValueConcurrencyTests
     public async Task ABurstOfUpdatesQueuesARefreshEachButNotifiesOnce()
     {
         QueueingScheduler scheduler = new();
-        CellSink<int> c = Cell.CreateSink(0);
+        CellSink<int> cellSink = Cell.CreateSink(0);
 
-        using ITwoWayBindableValue<int> b = c.ToTwoWayImpl(scheduler: scheduler);
+        using ITwoWayBindableValue<int> b = cellSink.ToTwoWayImpl(scheduler: scheduler);
 
         List<int> observed = [];
 
         using IDisposable _ = b.ListenForValueChanges(observed.Add);
 
-        c.Send(1);
-        c.Send(2);
-        c.Send(3);
+        cellSink.Send(1);
+        cellSink.Send(2);
+        cellSink.Send(3);
 
         int ran = scheduler.RunAll();
 
@@ -1119,17 +1123,17 @@ public sealed class BindableValueConcurrencyTests
     public async Task ABurstOfUpdatesReachesAOneWayValueAsItsLastValue()
     {
         QueueingScheduler scheduler = new();
-        CellSink<int> c = Cell.CreateSink(0);
+        CellSink<int> cellSink = Cell.CreateSink(0);
 
-        using IOneWayBindableValue<int> b = c.ToOneWayImpl(scheduler: scheduler);
+        using IOneWayBindableValue<int> b = cellSink.ToOneWayImpl(scheduler: scheduler);
 
         List<int> observed = [];
 
         using IDisposable _ = b.ListenForValueChanges(observed.Add);
 
-        c.Send(1);
-        c.Send(2);
-        c.Send(3);
+        cellSink.Send(1);
+        cellSink.Send(2);
+        cellSink.Send(3);
 
         int ran = scheduler.RunAll();
 
@@ -1150,28 +1154,29 @@ public sealed class BindableValueConcurrencyTests
     public async Task AOneWayRefreshReadsTheCellWhenTheNewerUpdateComesFromATransactionThatFailed()
     {
         QueueingScheduler scheduler = new();
-        CellSink<int> c = Cell.CreateSink(0);
+        CellSink<int> cellSink = Cell.CreateSink(0);
 
-        using IOneWayBindableValue<int> b = c.ToOneWayImpl(scheduler: scheduler);
+        using IOneWayBindableValue<int> b = cellSink.ToOneWayImpl(scheduler: scheduler);
 
         List<int> observed = [];
 
         using IDisposable _ = b.ListenForValueChanges(observed.Add);
 
-        c.Send(1);
+        cellSink.Send(1);
 
-        IListener throws = c.Updates().Listen(static _ => throw new InvalidOperationException("from the graph"));
+        IListener throwsListener =
+            cellSink.Updates().Listen(static _ => throw new InvalidOperationException("from the graph"));
 
         try
         {
-            c.Send(2);
+            cellSink.Send(2);
         }
         catch (InvalidOperationException)
         {
         }
         finally
         {
-            throws.Dispose();
+            throwsListener.Dispose();
         }
 
         scheduler.RunAll();
@@ -1192,21 +1197,21 @@ public sealed class BindableValueConcurrencyTests
     public async Task AOneWayRefreshThatRunsInTheUpdatingTransactionWaitsForIt()
     {
         QueueingScheduler scheduler = new();
-        CellSink<int> c = Cell.CreateSink(0);
+        CellSink<int> cellSink = Cell.CreateSink(0);
 
-        using IOneWayBindableValue<int> b = c.ToOneWayImpl(scheduler: scheduler);
+        using IOneWayBindableValue<int> b = cellSink.ToOneWayImpl(scheduler: scheduler);
 
         List<int> observed = [];
 
         using IDisposable _ = b.ListenForValueChanges(observed.Add);
 
-        c.Send(1);
+        cellSink.Send(1);
 
         int ranInside = 0;
 
         // This listener is newer than the listener of the bindable, thus it runs after it. The
         // update of 2 found the refresh of 1 in the queue before this runs the queue.
-        IListener pump = c.Updates().Listen(v =>
+        IListener pumpListener = cellSink.Updates().Listen(v =>
         {
             if (v == 2)
             {
@@ -1214,8 +1219,8 @@ public sealed class BindableValueConcurrencyTests
             }
         });
 
-        c.Send(2);
-        pump.Dispose();
+        cellSink.Send(2);
+        pumpListener.Dispose();
 
         int ranAfter = scheduler.RunAll();
 
@@ -1235,19 +1240,19 @@ public sealed class BindableValueConcurrencyTests
     public async Task ATwoWayRefreshThatRunsInTheUpdatingTransactionWaitsForIt()
     {
         QueueingScheduler scheduler = new();
-        CellSink<int> c = Cell.CreateSink(0);
+        CellSink<int> cellSink = Cell.CreateSink(0);
 
-        using ITwoWayBindableValue<int> b = c.ToTwoWayImpl(scheduler: scheduler);
+        using ITwoWayBindableValue<int> b = cellSink.ToTwoWayImpl(scheduler: scheduler);
 
         List<int> observed = [];
 
         using IDisposable _ = b.ListenForValueChanges(observed.Add);
 
-        c.Send(1);
+        cellSink.Send(1);
 
         int ranInside = 0;
 
-        IListener pump = c.Updates().Listen(v =>
+        IListener pumpListener = cellSink.Updates().Listen(v =>
         {
             if (v == 2)
             {
@@ -1255,8 +1260,8 @@ public sealed class BindableValueConcurrencyTests
             }
         });
 
-        c.Send(2);
-        pump.Dispose();
+        cellSink.Send(2);
+        pumpListener.Dispose();
 
         int ranAfter = scheduler.RunAll();
 
@@ -1279,20 +1284,20 @@ public sealed class BindableValueConcurrencyTests
     public async Task AOneWayRefreshThatWaitsForAnUpdatingTransactionThatFailsPostsAgain()
     {
         QueueingScheduler scheduler = new();
-        CellSink<int> c = Cell.CreateSink(0);
+        CellSink<int> cellSink = Cell.CreateSink(0);
 
-        using IOneWayBindableValue<int> b = c.ToOneWayImpl(scheduler: scheduler);
+        using IOneWayBindableValue<int> b = cellSink.ToOneWayImpl(scheduler: scheduler);
 
         List<int> observed = [];
 
         using IDisposable _ = b.ListenForValueChanges(observed.Add);
 
-        c.Send(1);
+        cellSink.Send(1);
 
         int ranInside = 0;
 
         // This listener is newer than the listener of the bindable, thus it runs after it.
-        IListener pump = c.Updates().Listen(v =>
+        IListener pumpListener = cellSink.Updates().Listen(v =>
         {
             if (v == 2)
             {
@@ -1304,11 +1309,11 @@ public sealed class BindableValueConcurrencyTests
 
         try
         {
-            await Assert.That(() => c.Send(2)).ThrowsExactly<InvalidOperationException>();
+            await Assert.That(() => cellSink.Send(2)).ThrowsExactly<InvalidOperationException>();
         }
         finally
         {
-            pump.Dispose();
+            pumpListener.Dispose();
         }
 
         int ranAfter = scheduler.RunAll();
@@ -1329,19 +1334,19 @@ public sealed class BindableValueConcurrencyTests
     public async Task ATwoWayRefreshThatWaitsForAnUpdatingTransactionThatFailsPostsAgain()
     {
         QueueingScheduler scheduler = new();
-        CellSink<int> c = Cell.CreateSink(0);
+        CellSink<int> cellSink = Cell.CreateSink(0);
 
-        using ITwoWayBindableValue<int> b = c.ToTwoWayImpl(scheduler: scheduler);
+        using ITwoWayBindableValue<int> b = cellSink.ToTwoWayImpl(scheduler: scheduler);
 
         List<int> observed = [];
 
         using IDisposable _ = b.ListenForValueChanges(observed.Add);
 
-        c.Send(1);
+        cellSink.Send(1);
 
         int ranInside = 0;
 
-        IListener pump = c.Updates().Listen(v =>
+        IListener pumpListener = cellSink.Updates().Listen(v =>
         {
             if (v == 2)
             {
@@ -1353,22 +1358,22 @@ public sealed class BindableValueConcurrencyTests
 
         try
         {
-            await Assert.That(() => c.Send(2)).ThrowsExactly<InvalidOperationException>();
+            await Assert.That(() => cellSink.Send(2)).ThrowsExactly<InvalidOperationException>();
         }
         finally
         {
-            pump.Dispose();
+            pumpListener.Dispose();
         }
 
         int ranAfter = scheduler.RunAll();
 
         List<int> writes = [];
-        IListener records = c.Updates().Listen(writes.Add);
+        IListener recordsListener = cellSink.Updates().Listen(writes.Add);
 
         b.Value = b.Value;
         scheduler.RunAll();
 
-        records.Dispose();
+        recordsListener.Dispose();
 
         await Assert.That(ranInside).IsEqualTo(1).Because("the refresh of 1 ran in the transaction of 2");
         await Assert.That(ranAfter).IsEqualTo(1).Because("and posted itself again, although that transaction failed");
@@ -1390,36 +1395,37 @@ public sealed class BindableValueConcurrencyTests
     public async Task ATwoWayValueRecoversFromARefreshThatTheSchedulerDropped()
     {
         DroppingScheduler scheduler = new();
-        CellSink<int> c = Cell.CreateSink(0);
+        CellSink<int> cellSink = Cell.CreateSink(0);
 
-        using ITwoWayBindableValue<int> b = c.ToTwoWayImpl(scheduler: scheduler);
+        using ITwoWayBindableValue<int> b = cellSink.ToTwoWayImpl(scheduler: scheduler);
 
         _ = b.Value;
 
-        IListener throws = c.Updates().Listen(static _ => throw new InvalidOperationException("from the graph"));
+        IListener throwsListener =
+            cellSink.Updates().Listen(static _ => throw new InvalidOperationException("from the graph"));
 
         try
         {
-            await Assert.That(() => c.Send(7)).ThrowsExactly<InvalidOperationException>();
+            await Assert.That(() => cellSink.Send(7)).ThrowsExactly<InvalidOperationException>();
         }
         finally
         {
-            throws.Dispose();
+            throwsListener.Dispose();
         }
 
         int ranAfterTheFailure = scheduler.RunAll();
 
-        c.Send(5);
+        cellSink.Send(5);
         scheduler.RunAll();
 
         List<int> writes = [];
-        IListener records = c.Updates().Listen(writes.Add);
+        IListener recordsListener = cellSink.Updates().Listen(writes.Add);
 
         b.Value = b.Value;
         b.Value = b.Value;
         scheduler.RunAll();
 
-        records.Dispose();
+        recordsListener.Dispose();
 
         await Assert.That(ranAfterTheFailure).IsEqualTo(0).Because("precondition: the scheduler dropped the refresh");
         await Assert.That(b.Value).IsEqualTo(5).Because("the next update posts a refresh again");
@@ -1431,26 +1437,27 @@ public sealed class BindableValueConcurrencyTests
     public async Task AOneWayValueRecoversFromARefreshThatTheSchedulerDropped()
     {
         DroppingScheduler scheduler = new();
-        CellSink<int> c = Cell.CreateSink(0);
+        CellSink<int> cellSink = Cell.CreateSink(0);
 
-        using IOneWayBindableValue<int> b = c.ToOneWayImpl(scheduler: scheduler);
+        using IOneWayBindableValue<int> b = cellSink.ToOneWayImpl(scheduler: scheduler);
 
         _ = b.Value;
 
-        IListener throws = c.Updates().Listen(static _ => throw new InvalidOperationException("from the graph"));
+        IListener throwsListener =
+            cellSink.Updates().Listen(static _ => throw new InvalidOperationException("from the graph"));
 
         try
         {
-            await Assert.That(() => c.Send(7)).ThrowsExactly<InvalidOperationException>();
+            await Assert.That(() => cellSink.Send(7)).ThrowsExactly<InvalidOperationException>();
         }
         finally
         {
-            throws.Dispose();
+            throwsListener.Dispose();
         }
 
         int ranAfterTheFailure = scheduler.RunAll();
 
-        c.Send(5);
+        cellSink.Send(5);
         scheduler.RunAll();
 
         await Assert.That(ranAfterTheFailure).IsEqualTo(0).Because("precondition: the scheduler dropped the refresh");
@@ -1464,28 +1471,29 @@ public sealed class BindableValueConcurrencyTests
     public async Task AOneWayRefreshInATransactionAfterAFailedUpdateReadsTheCell()
     {
         QueueingScheduler scheduler = new();
-        CellSink<int> c = Cell.CreateSink(0);
+        CellSink<int> cellSink = Cell.CreateSink(0);
 
-        using IOneWayBindableValue<int> b = c.ToOneWayImpl(scheduler: scheduler);
+        using IOneWayBindableValue<int> b = cellSink.ToOneWayImpl(scheduler: scheduler);
 
         List<int> observed = [];
 
         using IDisposable _ = b.ListenForValueChanges(observed.Add);
 
-        c.Send(1);
+        cellSink.Send(1);
 
-        IListener throws = c.Updates().Listen(static _ => throw new InvalidOperationException("from the graph"));
+        IListener throwsListener =
+            cellSink.Updates().Listen(static _ => throw new InvalidOperationException("from the graph"));
 
         try
         {
-            c.Send(2);
+            cellSink.Send(2);
         }
         catch (InvalidOperationException)
         {
         }
         finally
         {
-            throws.Dispose();
+            throwsListener.Dispose();
         }
 
         // A drain in a transaction, as a nested message loop runs it from a callback.
@@ -1509,28 +1517,29 @@ public sealed class BindableValueConcurrencyTests
     public async Task ATwoWayRefreshInATransactionAfterAFailedUpdateReadsTheCell()
     {
         QueueingScheduler scheduler = new();
-        CellSink<int> c = Cell.CreateSink(0);
+        CellSink<int> cellSink = Cell.CreateSink(0);
 
-        using ITwoWayBindableValue<int> b = c.ToTwoWayImpl(scheduler: scheduler);
+        using ITwoWayBindableValue<int> b = cellSink.ToTwoWayImpl(scheduler: scheduler);
 
         List<int> observed = [];
 
         using IDisposable _ = b.ListenForValueChanges(observed.Add);
 
-        c.Send(1);
+        cellSink.Send(1);
 
-        IListener throws = c.Updates().Listen(static _ => throw new InvalidOperationException("from the graph"));
+        IListener throwsListener =
+            cellSink.Updates().Listen(static _ => throw new InvalidOperationException("from the graph"));
 
         try
         {
-            c.Send(2);
+            cellSink.Send(2);
         }
         catch (InvalidOperationException)
         {
         }
         finally
         {
-            throws.Dispose();
+            throwsListener.Dispose();
         }
 
         // A drain in a transaction, as a nested message loop runs it from a callback.

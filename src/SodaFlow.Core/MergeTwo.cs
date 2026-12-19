@@ -21,50 +21,50 @@ namespace SodaFlow;
 internal sealed class MergeTwo<T> : OnceGate
 {
     private readonly Func<T, T, T> f;
-    private readonly Stream<T> @out;
+    private readonly Stream<T> outStream;
     private MaybeInternal<T> left;
     private MaybeInternal<T> right;
 
     private MergeTwo(IKeepListenersAlive keepListenersAlive, Func<T, T, T> f)
     {
         this.f = f;
-        this.@out = new Stream<T>(keepListenersAlive: keepListenersAlive, node: new DemandStreamNode<T>());
+        this.outStream = new Stream<T>(keepListenersAlive: keepListenersAlive, node: new DemandStreamNode<T>());
     }
 
-    internal override Node Node => this.@out.Node;
+    internal override Node Node => this.outStream.Node;
 
     /// <summary>
-    ///     Links <paramref name="first" /> and <paramref name="second" /> into a new
+    ///     Links <paramref name="firstStream" /> and <paramref name="secondStream" /> into a new
     ///     output stream and gives that stream.
     /// </summary>
     internal static Stream<T> Create(
         TransactionInternal transaction,
-        Stream<T> first,
-        Stream<T> second,
+        Stream<T> firstStream,
+        Stream<T> secondStream,
         Func<T, T, T> f)
     {
         MergeTwo<T> merge =
             new(
                 keepListenersAlive: KeepListenersAliveInternal.Combine(
-                    first: first.KeepListenersAlive,
-                    second: second.KeepListenersAlive),
+                    first: firstStream.KeepListenersAlive,
+                    second: secondStream.KeepListenersAlive),
                 f: f);
 
-        IListenerInternal l1 =
-            first.Listen(
+        IListenerInternal firstListener =
+            firstStream.Listen(
                 target: merge.Node,
                 transaction: transaction,
                 action: new Input(merge: merge, left: true),
                 suppressEarlierFirings: false);
 
-        IListenerInternal l2 =
-            second.Listen(
+        IListenerInternal secondListener =
+            secondStream.Listen(
                 target: merge.Node,
                 transaction: transaction,
                 action: new Input(merge: merge, left: false),
                 suppressEarlierFirings: false);
 
-        return merge.@out.UnsafeAttachListener(l1).UnsafeAttachListener(l2);
+        return merge.outStream.UnsafeAttachListener(firstListener).UnsafeAttachListener(secondListener);
     }
 
     // The action of one input: one object for each side. Before, a delegate to a method here
@@ -111,13 +111,13 @@ internal sealed class MergeTwo<T> : OnceGate
 
         if (l.TryGetValue(out T leftValue))
         {
-            this.@out.Send(
+            this.outStream.Send(
                 transaction: transaction,
                 a: r.TryGetValue(out T rightValue) ? this.f(arg1: leftValue, arg2: rightValue) : leftValue);
         }
         else if (r.TryGetValue(out T rightValue))
         {
-            this.@out.Send(transaction: transaction, a: rightValue);
+            this.outStream.Send(transaction: transaction, a: rightValue);
         }
     }
 

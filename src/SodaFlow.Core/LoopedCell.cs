@@ -35,9 +35,9 @@ public class LoopedCell<T> : Cell<T>
         [InstantHandle] Func<LoopedCell<T>, TState, Cell<T>> f)
     {
         LoopedCell<T> loop = new();
-        Cell<T> result = f(arg1: loop, arg2: state);
-        loop.Loop(transaction: transaction, c: result);
-        return result;
+        Cell<T> resultCell = f(arg1: loop, arg2: state);
+        loop.Loop(transaction: transaction, cell: resultCell);
+        return resultCell;
     }
 
     // A cell loop as a block with captures, as above.
@@ -48,16 +48,16 @@ public class LoopedCell<T> : Cell<T>
     {
         LoopedCell<T> loop = new();
         (Cell<T> Cell, TCaptures Captures) result = f(arg1: loop, arg2: state);
-        loop.Loop(transaction: transaction, c: result.Cell);
+        loop.Loop(transaction: transaction, cell: result.Cell);
         return result;
     }
 
     // This is LoopedBehavior.Loop again. A cell is a behavior, but a looped cell cannot also be a
     // looped behavior, thus the two classes each keep the loop stream.
-    internal void Loop(TransactionInternal transaction, Cell<T> c)
+    internal void Loop(TransactionInternal transaction, Cell<T> cell)
     {
-        this.streamLoop.Loop(transaction: transaction, stream: c.Updates());
-        this.SetLazyInitialValue(c.SampleLazy(transaction));
+        this.streamLoop.Loop(transaction: transaction, stream: cell.Updates());
+        this.SetLazyInitialValue(cell.SampleLazy(transaction));
     }
 
     internal override T SampleNoTransaction() =>

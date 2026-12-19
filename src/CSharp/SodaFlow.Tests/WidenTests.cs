@@ -53,14 +53,14 @@ public sealed class WidenTests
     {
         List<string> first = ["a"];
         List<string> second = ["b"];
-        BehaviorSink<List<string>> sink = Behavior.CreateSink(first);
-        Behavior<IReadOnlyCollection<string>> widen = sink.Widen<IReadOnlyCollection<string>>();
+        BehaviorSink<List<string>> behaviorSink = Behavior.CreateSink(first);
+        Behavior<IReadOnlyCollection<string>> widenBehavior = behaviorSink.Widen<IReadOnlyCollection<string>>();
 
-        await Assert.That(widen.Sample()).IsSameReferenceAs(first);
+        await Assert.That(widenBehavior.Sample()).IsSameReferenceAs(first);
 
-        sink.Send(second);
+        behaviorSink.Send(second);
 
-        await Assert.That(widen.Sample()).IsSameReferenceAs(second);
+        await Assert.That(widenBehavior.Sample()).IsSameReferenceAs(second);
     }
 
     // A cell is also an IBehavior. The ICell overload is more specific, thus Widen of a cell
@@ -127,24 +127,24 @@ public sealed class WidenTests
     [Test]
     public async Task ALoopCanGoThroughWidenOfThePlaceholder()
     {
-        StreamSink<string> sink = Stream.CreateSink<string>();
+        StreamSink<string> streamSink = Stream.CreateSink<string>();
 
-        (Cell<string> joined, LazySample<object> firstSample) =
+        (Cell<string> joinedCell, LazySample<object> firstSample) =
             Cell.Loop<string>()
                 .WithCaptures(l =>
                 {
                     Cell<object> widenCell = l.Widen<object>();
 
-                    Cell<string> next =
-                        sink.Snapshot(cell: widenCell, f: static (s, previous) => previous + s).Hold("a");
+                    Cell<string> nextCell =
+                        streamSink.Snapshot(cell: widenCell, f: static (s, previous) => previous + s).Hold("a");
 
-                    return (Cell: next, Captures: widenCell.SampleLazy());
+                    return (Cell: nextCell, Captures: widenCell.SampleLazy());
                 });
 
-        sink.Send("b");
-        sink.Send("c");
+        streamSink.Send("b");
+        streamSink.Send("c");
 
-        await Assert.That(joined.Sample()).IsEqualTo("abc");
+        await Assert.That(joinedCell.Sample()).IsEqualTo("abc");
         await Assert.That(Cell.ConstantLazy(firstSample).Sample()).IsEqualTo("a");
     }
 
@@ -155,12 +155,12 @@ public sealed class WidenTests
     {
         int reads = 0;
         int readsAtTheWiden = -1;
-        StreamSink<string> sink = Stream.CreateSink<string>();
+        StreamSink<string> streamSink = Stream.CreateSink<string>();
 
         Cell<object> widenCell = Transaction.Run(() =>
         {
-            Cell<object> widen =
-                sink.HoldLazy(
+            Cell<object> widenCellLocal =
+                streamSink.HoldLazy(
                         LazySample.Defer(() =>
                         {
                             reads++;
@@ -171,7 +171,7 @@ public sealed class WidenTests
 
             readsAtTheWiden = reads;
 
-            return widen;
+            return widenCellLocal;
         });
 
         await Assert.That(readsAtTheWiden).IsEqualTo(0);

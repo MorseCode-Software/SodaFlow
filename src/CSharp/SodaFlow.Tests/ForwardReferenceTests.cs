@@ -68,12 +68,12 @@ public sealed class ForwardReferenceTests
     [Test]
     public async Task TestWithCapturesResolvesTheReferenceAndReturnsTheCaptures()
     {
-        (Node node, StreamSink<int> sink) =
+        (Node node, StreamSink<int> streamSink) =
             ForwardReference<Node>.WithCaptures(static reference =>
                 (Value: Node.WithChildHolding(reference.AsCell()), Captures: Stream.CreateSink<int>()));
 
         await Assert.That(node.Child.Parent.Sample()).IsSameReferenceAs(node);
-        await Assert.That(sink).IsNotNull();
+        await Assert.That(streamSink).IsNotNull();
     }
 
     [Test]
@@ -124,22 +124,25 @@ public sealed class ForwardReferenceTests
         // has an outer that depends on that loop. The keep-alive set of each switch can then
         // reach itself. A listener that a root holds went around that loop until the stack
         // overflowed. ListenOnceAsync makes the one listener that a root holds.
-        StreamSink<int> sink = Stream.CreateSink<int>();
+        StreamSink<int> streamSink = Stream.CreateSink<int>();
 
         Looped looped =
             Transaction.Run(() =>
                 ForwardReference<Looped>.WithoutCaptures(reference =>
                 {
-                    Stream<int> fromLoop = reference.Map(static l => l.Output).SwitchS();
-                    Cell<int> total = fromLoop.OrElse(sink).Accum(initialState: 0, f: static (x, sum) => sum + x);
-                    Stream<int> output = total.Map(Stream<int> (_) => sink).SwitchS();
-                    return new Looped(output: output.Filter(static x => x < 0), total: total);
+                    Stream<int> fromLoopStream = reference.Map(static l => l.Output).SwitchS();
+
+                    Cell<int> totalCell =
+                        fromLoopStream.OrElse(streamSink).Accum(initialState: 0, f: static (x, sum) => sum + x);
+
+                    Stream<int> outputStream = totalCell.Map(Stream<int> (_) => streamSink).SwitchS();
+                    return new Looped(outputStream: outputStream.Filter(static x => x < 0), totalCell: totalCell);
                 }));
 
         Task<int> first = looped.Total.Updates().ListenOnceAsync();
-        sink.Send(1);
+        streamSink.Send(1);
         Task<int> second = looped.Total.Updates().ListenOnceAsync();
-        sink.Send(2);
+        streamSink.Send(2);
 
         await Assert.That(await first).IsEqualTo(1);
         await Assert.That(await second).IsEqualTo(3);
@@ -156,22 +159,22 @@ public sealed class ForwardReferenceTests
             .ThrowsExactly<InvalidOperationException>();
 #pragma warning restore SF1001 // The read before the close is the subject of this test.
 
-    private sealed class Looped(Stream<int> output, Cell<int> total)
+    private sealed class Looped(Stream<int> outputStream, Cell<int> totalCell)
     {
-        public Stream<int> Output { get; } = output;
+        public Stream<int> Output { get; } = outputStream;
 
-        public Cell<int> Total { get; } = total;
+        public Cell<int> Total { get; } = totalCell;
     }
 
-    private sealed class Child(Cell<Node> parent)
+    private sealed class Child(Cell<Node> parentCell)
     {
-        public Cell<Node> Parent { get; } = parent;
+        public Cell<Node> Parent { get; } = parentCell;
     }
 
     private sealed class Node(Child child)
     {
         public Child Child { get; } = child;
 
-        public static Node WithChildHolding(Cell<Node> reference) => new(new Child(reference));
+        public static Node WithChildHolding(Cell<Node> referenceCell) => new(new Child(referenceCell));
     }
 }

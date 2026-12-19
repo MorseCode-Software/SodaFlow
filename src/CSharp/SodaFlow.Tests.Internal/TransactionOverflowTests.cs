@@ -76,6 +76,54 @@ public sealed class TransactionOverflowTests
         await Assert.That(order).IsEquivalentTo(expected: expected, ordering: CollectionOrdering.Matching);
     }
 
+    // The commits of two last actions throw: the first entry, and an entry in the overflow. The
+    // transaction committed, thus each last action commits in the sequence of the adds. The caller
+    // gets the two exceptions in the sequence of the last actions. The outcome is Failed, because a
+    // throw can leave a cell without its new value.
+    [Test]
+    public async Task LastActionsThatThrowInTheQueueAndInTheOverflowDoNotStopTheOthers()
+    {
+        const int throwInOverflow = ManyEntries - 2;
+        TransactionOutcome? outcome = null;
+        List<int> order = [];
+
+        AggregateException? thrown =
+            await Assert.That(() =>
+                    TransactionInternal.Apply<UnitInternal>((transaction, _) =>
+                    {
+                        outcome = transaction.Outcome;
+
+                        for (int i = 0; i < ManyEntries; i++)
+                        {
+                            int k = i;
+
+                            transaction.Last(() =>
+                            {
+                                order.Add(k);
+
+                                if (k is 0 or throwInOverflow)
+                                {
+                                    throw new InvalidOperationException($"last {k}");
+                                }
+                            });
+                        }
+
+                        return UnitInternal.Value;
+                    }))
+                .ThrowsExactly<AggregateException>();
+
+        // ReSharper disable once NullableWarningSuppressionIsUsed - ThrowsExactly failed the test if nothing threw.
+        await Assert.That(thrown!.InnerExceptions.Count).IsEqualTo(2);
+        await Assert.That(thrown.InnerExceptions[0].Message).IsEqualTo("last 0");
+        await Assert.That(thrown.InnerExceptions[1].Message).IsEqualTo($"last {throwInOverflow}");
+        await Assert.That(outcome?.Failed).IsTrue();
+
+        await Assert.That(order)
+            .IsEquivalentTo(
+                expected: Enumerable.Range(start: 0, count: ManyEntries),
+                ordering: CollectionOrdering.Matching);
+    }
+
     [Test]
     public async Task ManyAfterLastActionsCommitInTheSequenceOfTheirAddsAfterEachLastAction()
     {
@@ -199,15 +247,15 @@ public sealed class TransactionOverflowTests
     [Test]
     public async Task EachOfManyListenersThatOneTransactionMadeFires()
     {
-        StreamSink<int> sink = Stream.CreateSink<int>();
+        StreamSink<int> streamSink = Stream.CreateSink<int>();
         int fired = 0;
 
         List<IListener> listeners = Transaction.Run(() =>
             Enumerable.Range(start: 0, count: ManyEntries)
-                .Select(i => sink.Map(x => x + i).Listen(_ => fired++))
+                .Select(i => streamSink.Map(x => x + i).Listen(_ => fired++))
                 .ToList());
 
-        sink.Send(1);
+        streamSink.Send(1);
 
         await Assert.That(fired).IsEqualTo(ManyEntries);
 
@@ -220,7 +268,7 @@ public sealed class TransactionOverflowTests
     [Test]
     public async Task EachOfManyListenersThatAFailedTransactionMadeFires()
     {
-        StreamSink<int> sink = Stream.CreateSink<int>();
+        StreamSink<int> streamSink = Stream.CreateSink<int>();
         int fired = 0;
         List<IListener> listeners = [];
 
@@ -230,14 +278,14 @@ public sealed class TransactionOverflowTests
                     for (int i = 0; i < ManyEntries; i++)
                     {
                         int k = i;
-                        listeners.Add(sink.Map(x => x + k).Listen(_ => fired++));
+                        listeners.Add(streamSink.Map(x => x + k).Listen(_ => fired++));
                     }
 
                     throw new InvalidOperationException("abort");
                 }))
             .Throws<InvalidOperationException>();
 
-        sink.Send(1);
+        streamSink.Send(1);
 
         await Assert.That(fired).IsEqualTo(ManyEntries);
 

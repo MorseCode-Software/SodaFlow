@@ -70,8 +70,9 @@ public static class CellExtensionMethods
     /// <typeparam name="T">The type of the cell.</typeparam>
     /// <param name="cell">The cell.</param>
     /// <returns>
-    ///     A lazy sample of the current value of the cell. Only SodaFlow reads it,
-    ///     at the end of the transaction, and a transaction that fails forgets it.
+    ///     A lazy sample of the committed value of the cell, which is the value
+    ///     that <see cref="Sample{T}" /> gives. Only SodaFlow reads it, one time in
+    ///     the transaction. A transaction that fails forgets it.
     /// </returns>
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="cell" /> is null.
@@ -257,6 +258,17 @@ public static class CellExtensionMethods
     ///         open, the handler can send to a sink.
     ///     </para>
     ///     <para>
+    ///         SodaFlow calls <paramref name="post" /> only when the transaction
+    ///         commits. Thus, a value of a transaction that fails does not get to
+    ///         the queue.
+    ///     </para>
+    ///     <para>
+    ///         A throw from <paramref name="post" /> does not cause the transaction
+    ///         to fail, because the transaction committed. The other listeners and
+    ///         the posted actions of the transaction run. Then the code that ended
+    ///         the transaction gets the exception.
+    ///     </para>
+    ///     <para>
     ///         The current value goes to the post function in the transaction of
     ///         this call, as <see cref="Listen{T}(Cell{T},Action{T})" /> gives it.
     ///         Thus, the handler gets it first, and then each update.
@@ -363,7 +375,7 @@ public static class CellExtensionMethods
         ThrowHelper.ThrowIfNull(argument: cell2, paramName: nameof(cell2));
         ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
 
-        return cell.LiftImpl(b2: cell2, f: f);
+        return cell.LiftImpl(secondCell: cell2, f: f);
     }
 
     /// <summary>
@@ -403,7 +415,7 @@ public static class CellExtensionMethods
         ThrowHelper.ThrowIfNull(argument: cell3, paramName: nameof(cell3));
         ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
 
-        return cell.LiftImpl(b2: cell2, b3: cell3, f: f);
+        return cell.LiftImpl(secondCell: cell2, thirdCell: cell3, f: f);
     }
 
     /// <summary>
@@ -448,7 +460,7 @@ public static class CellExtensionMethods
         ThrowHelper.ThrowIfNull(argument: cell4, paramName: nameof(cell4));
         ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
 
-        return cell.LiftImpl(b2: cell2, b3: cell3, b4: cell4, f: f);
+        return cell.LiftImpl(secondCell: cell2, thirdCell: cell3, fourthCell: cell4, f: f);
     }
 
     /// <summary>
@@ -497,7 +509,7 @@ public static class CellExtensionMethods
         ThrowHelper.ThrowIfNull(argument: cell5, paramName: nameof(cell5));
         ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
 
-        return cell.LiftImpl(b2: cell2, b3: cell3, b4: cell4, b5: cell5, f: f);
+        return cell.LiftImpl(secondCell: cell2, thirdCell: cell3, fourthCell: cell4, fifthCell: cell5, f: f);
     }
 
     /// <summary>
@@ -551,7 +563,13 @@ public static class CellExtensionMethods
         ThrowHelper.ThrowIfNull(argument: cell6, paramName: nameof(cell6));
         ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
 
-        return cell.LiftImpl(b2: cell2, b3: cell3, b4: cell4, b5: cell5, b6: cell6, f: f);
+        return cell.LiftImpl(
+            secondCell: cell2,
+            thirdCell: cell3,
+            fourthCell: cell4,
+            fifthCell: cell5,
+            sixthCell: cell6,
+            f: f);
     }
 
     /// <summary>
@@ -612,7 +630,14 @@ public static class CellExtensionMethods
         ThrowHelper.ThrowIfNull(argument: cell7, paramName: nameof(cell7));
         ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
 
-        return cell.LiftImpl(b2: cell2, b3: cell3, b4: cell4, b5: cell5, b6: cell6, b7: cell7, f: f);
+        return cell.LiftImpl(
+            secondCell: cell2,
+            thirdCell: cell3,
+            fourthCell: cell4,
+            fifthCell: cell5,
+            sixthCell: cell6,
+            seventhCell: cell7,
+            f: f);
     }
 
     /// <summary>
@@ -678,7 +703,15 @@ public static class CellExtensionMethods
         ThrowHelper.ThrowIfNull(argument: cell8, paramName: nameof(cell8));
         ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
 
-        return cell.LiftImpl(b2: cell2, b3: cell3, b4: cell4, b5: cell5, b6: cell6, b7: cell7, b8: cell8, f: f);
+        return cell.LiftImpl(
+            secondCell: cell2,
+            thirdCell: cell3,
+            fourthCell: cell4,
+            fifthCell: cell5,
+            sixthCell: cell6,
+            seventhCell: cell7,
+            eighthCell: cell8,
+            f: f);
     }
 
     /// <summary>

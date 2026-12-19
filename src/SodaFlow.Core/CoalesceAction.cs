@@ -11,15 +11,15 @@ internal sealed class CoalesceAction<T> : StreamAction<T>
 {
     private readonly Action discard;
     private readonly Func<T, T, T> f;
-    private readonly Stream<T> @out;
+    private readonly Stream<T> outStream;
     private readonly Action<TransactionInternal> send;
     private T? accum;
     private bool accumValid;
 
-    internal CoalesceAction(Func<T, T, T> f, Stream<T> @out)
+    internal CoalesceAction(Func<T, T, T> f, Stream<T> outStream)
     {
         this.f = f;
-        this.@out = @out;
+        this.outStream = outStream;
 
         // Two delegates for the life of the action, and not two for each transaction that fires.
         this.send = this.Send;
@@ -38,14 +38,14 @@ internal sealed class CoalesceAction<T> : StreamAction<T>
         {
             this.accum = value;
             this.accumValid = true;
-            transaction.Prioritized(node: this.@out.Node, action: this.send, discard: this.discard);
+            transaction.Prioritized(node: this.outStream.Node, action: this.send, discard: this.discard);
         }
     }
 
     private void Send(TransactionInternal transaction)
     {
         // ReSharper disable once NullableWarningSuppressionIsUsed - accum has a value when a send is queued.
-        this.@out.Send(transaction: transaction, a: this.accum!);
+        this.outStream.Send(transaction: transaction, a: this.accum!);
         this.Discard();
     }
 

@@ -26,15 +26,17 @@ public sealed class DebounceTests
     public async Task ASequenceOfFiringsWithNoSpaceGivesTheLastValueOneTime()
     {
         ManualClock clock = this.clock;
-        StreamSink<string> keys = Stream.CreateSink<string>();
+        StreamSink<string> keysStreamSink = Stream.CreateSink<string>();
         List<string> seen = [];
-        IListener l = Transaction.Run(() => Debounced(keys: keys, clock: clock).Listen(seen.Add));
 
-        keys.Send("a");
+        IListener listener =
+            Transaction.Run(() => Debounced(keysStream: keysStreamSink, clock: clock).Listen(seen.Add));
+
+        keysStreamSink.Send("a");
         clock.AdvanceTo(3);
-        keys.Send("ab");
+        keysStreamSink.Send("ab");
         clock.AdvanceTo(6);
-        keys.Send("abc");
+        keysStreamSink.Send("abc");
 
         await Assert.That(seen).IsEmpty().Because("each firing moves the alarm out");
 
@@ -45,18 +47,20 @@ public sealed class DebounceTests
             .IsEquivalentTo(expected: ["abc"], ordering: CollectionOrdering.Matching)
             .Because("the last value fires one time, after the quiet");
 
-        l.Dispose();
+        listener.Dispose();
     }
 
     [Test]
     public async Task TheAlarmDoesNotFireASecondTime()
     {
         ManualClock clock = this.clock;
-        StreamSink<string> keys = Stream.CreateSink<string>();
+        StreamSink<string> keysStreamSink = Stream.CreateSink<string>();
         List<string> seen = [];
-        IListener l = Transaction.Run(() => Debounced(keys: keys, clock: clock).Listen(seen.Add));
 
-        keys.Send("a");
+        IListener listener =
+            Transaction.Run(() => Debounced(keysStream: keysStreamSink, clock: clock).Listen(seen.Add));
+
+        keysStreamSink.Send("a");
         clock.AdvanceTo(10);
 
         await Assert.That(seen.Count).IsEqualTo(1);
@@ -69,39 +73,72 @@ public sealed class DebounceTests
             .IsEquivalentTo(expected: ["a"], ordering: CollectionOrdering.Matching)
             .Because("an alarm that fired holds no deadline");
 
-        l.Dispose();
+        listener.Dispose();
     }
 
     [Test]
     public async Task AFiringAfterTheQuietArmsTheAlarmAgain()
     {
         ManualClock clock = this.clock;
-        StreamSink<string> keys = Stream.CreateSink<string>();
+        StreamSink<string> keysStreamSink = Stream.CreateSink<string>();
         List<string> seen = [];
-        IListener l = Transaction.Run(() => Debounced(keys: keys, clock: clock).Listen(seen.Add));
 
-        keys.Send("a");
+        IListener listener =
+            Transaction.Run(() => Debounced(keysStream: keysStreamSink, clock: clock).Listen(seen.Add));
+
+        keysStreamSink.Send("a");
         clock.AdvanceTo(10);
 
-        keys.Send("b");
+        keysStreamSink.Send("b");
         clock.AdvanceTo(20);
 
         await Assert.That(seen)
             .IsEquivalentTo(expected: ["a", "b"], ordering: CollectionOrdering.Matching)
             .Because("the debounce works again after it fired");
 
-        l.Dispose();
+        listener.Dispose();
+    }
+
+    // A failure discards the sends of a transaction, and not the graph that it made. Thus, the
+    // debounce and its listener stay, and a firing after the failure arms the alarm.
+    [Test]
+    public async Task ADebounceThatAFailedTransactionMadeArmsItsAlarm()
+    {
+        ManualClock clock = this.clock;
+        StreamSink<string> keysStreamSink = Stream.CreateSink<string>();
+        List<string> seen = [];
+        List<IListener> made = [];
+
+        await Assert.That(() =>
+                Transaction.RunVoid(() =>
+                {
+                    made.Add(Debounced(keysStream: keysStreamSink, clock: clock).Listen(seen.Add));
+                    throw new FormatException("body");
+                }))
+            .ThrowsExactly<FormatException>()
+            .WithMessage("body");
+
+        keysStreamSink.Send("a");
+        clock.AdvanceTo(10);
+
+        await Assert.That(seen)
+            .IsEquivalentTo(expected: ["a"], ordering: CollectionOrdering.Matching)
+            .Because("the debounce that the failed transaction made stays in the graph");
+
+        made[0].Dispose();
     }
 
     [Test]
     public async Task ASpaceBelowTheQuietTimeGivesOneValueAndNotTwo()
     {
         ManualClock clock = this.clock;
-        StreamSink<string> keys = Stream.CreateSink<string>();
+        StreamSink<string> keysStreamSink = Stream.CreateSink<string>();
         List<string> seen = [];
-        IListener l = Transaction.Run(() => Debounced(keys: keys, clock: clock).Listen(seen.Add));
 
-        keys.Send("a");
+        IListener listener =
+            Transaction.Run(() => Debounced(keysStream: keysStreamSink, clock: clock).Listen(seen.Add));
+
+        keysStreamSink.Send("a");
 
         // A step of the clock with no firing, and below the quiet time. The alarm is at 10, thus
         // this step comes to no alarm.
@@ -109,7 +146,7 @@ public sealed class DebounceTests
         await Assert.That(seen).IsEmpty();
 
         // This firing moves the alarm from 10 to 19.
-        keys.Send("b");
+        keysStreamSink.Send("b");
         clock.AdvanceTo(10);
 
         await Assert.That(seen).IsEmpty().Because("the firing at 9 moved the alarm from 10 to 19");
@@ -120,66 +157,66 @@ public sealed class DebounceTests
             .IsEquivalentTo(expected: ["b"], ordering: CollectionOrdering.Matching)
             .Because("the value of the last firing fires, and the value before it never fires");
 
-        l.Dispose();
+        listener.Dispose();
     }
 
     [Test]
     public async Task TheResultIsNotInTheTransactionOfAFiring()
     {
         ManualClock clock = this.clock;
-        StreamSink<string> keys = Stream.CreateSink<string>();
+        StreamSink<string> keysStreamSink = Stream.CreateSink<string>();
         List<string> seen = [];
 
-        Stream<string> debounced = Transaction.Run(() => Debounced(keys: keys, clock: clock));
+        Stream<string> debouncedStream = Transaction.Run(() => Debounced(keysStream: keysStreamSink, clock: clock));
 
         // A listener that reads the source in the transaction of the result. A result in the
         // transaction of a firing reads the value of that same firing.
-        Cell<string> lastKey = Transaction.Run(() => keys.Hold(string.Empty));
+        Cell<string> lastKeyCell = Transaction.Run(() => keysStreamSink.Hold(string.Empty));
 
-        IListener l =
+        IListener listener =
             Transaction.Run(() =>
-                debounced
-                    .Snapshot(cell: lastKey, f: static (value, held) => value + " after " + held)
+                debouncedStream
+                    .Snapshot(cell: lastKeyCell, f: static (value, held) => value + " after " + held)
                     .Listen(seen.Add));
 
-        keys.Send("a");
+        keysStreamSink.Send("a");
         clock.AdvanceTo(10);
 
         await Assert.That(seen)
             .IsEquivalentTo(expected: ["a after a"], ordering: CollectionOrdering.Matching)
             .Because("the cell of the source has the value of the firing before the alarm fires");
 
-        l.Dispose();
+        listener.Dispose();
     }
 
     [Test]
     public async Task AFiringInTheTransactionOfTheAlarmArmsTheAlarmAgain()
     {
         ManualClock clock = this.clock;
-        StreamSink<string> keys = Stream.CreateSink<string>();
+        StreamSink<string> keysStreamSink = Stream.CreateSink<string>();
         List<string> seen = [];
 
         // The source of the debounce is the sink of this test and an echo of the result. Thus, the
         // value "a" that the alarm sends makes a firing of "b" in the transaction of that alarm.
         // That transaction is the one position where the two sides of the deadline are together.
-        Stream<string> debounced =
+        Stream<string> debouncedStream =
             Transaction.Run(() =>
                 Stream.Loop<string>()
                     .WithCaptures(source =>
                     {
-                        Stream<string> result =
+                        Stream<string> resultStream =
                             source.AsStream()
                                 .Debounce(timers: clock.Timers, deadline: static now => now + 10);
 
-                        Stream<string> echo = result.Filter(static value => value == "a").MapTo("b");
+                        Stream<string> echoStream = resultStream.Filter(static value => value == "a").MapTo("b");
 
-                        return (Stream: keys.OrElse(echo), Captures: result);
+                        return (Stream: keysStreamSink.OrElse(echoStream), Captures: resultStream);
                     })
                     .Captures);
 
-        IListener l = Transaction.Run(() => debounced.Listen(seen.Add));
+        IListener listener = Transaction.Run(() => debouncedStream.Listen(seen.Add));
 
-        keys.Send("a");
+        keysStreamSink.Send("a");
         clock.AdvanceTo(10);
 
         await Assert.That(seen)
@@ -194,11 +231,11 @@ public sealed class DebounceTests
             .IsEquivalentTo(expected: ["a", "b"], ordering: CollectionOrdering.Matching)
             .Because("a firing that shares the transaction of the alarm arms the alarm again");
 
-        l.Dispose();
+        listener.Dispose();
     }
 
-    private static Stream<string> Debounced(Stream<string> keys, ManualClock clock) =>
-        keys.Debounce(timers: clock.Timers, deadline: static now => now + 10);
+    private static Stream<string> Debounced(Stream<string> keysStream, ManualClock clock) =>
+        keysStream.Debounce(timers: clock.Timers, deadline: static now => now + 10);
 
     /// <summary>A clock that a test moves, with the timer system over it.</summary>
     // Disposable, so that a test removes its timer system's transaction hook at its end.

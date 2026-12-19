@@ -17,18 +17,18 @@ public sealed class OnceTests
     [Test]
     public async Task OnceSendsOnlyTheFirstOfTwoFiringsInOneTransaction()
     {
-        Stream<int> s = new();
+        Stream<int> stream = new();
         List<int> @out = [];
-        IListener l = s.Once().Listen(@out.Add);
+        IListener listener = stream.Once().Listen(@out.Add);
 
         TransactionInternal.Apply((transaction, _) =>
         {
-            s.Send(transaction: transaction, a: 1);
-            s.Send(transaction: transaction, a: 2);
+            stream.Send(transaction: transaction, a: 1);
+            stream.Send(transaction: transaction, a: 2);
             return UnitInternal.Value;
         });
 
-        l.Dispose();
+        listener.Dispose();
 
         await Assert.That(@out).IsEquivalentTo(expected: [1], ordering: CollectionOrdering.Matching);
     }
@@ -39,18 +39,18 @@ public sealed class OnceTests
     [Test]
     public async Task OnceAfterTwoFiringsInItsTransactionSendsOnlyTheFirst()
     {
-        Stream<int> s = new();
+        Stream<int> stream = new();
         List<int> @out = [];
 
-        IListener l =
+        IListener listener =
             TransactionInternal.Apply((transaction, _) =>
             {
-                s.Send(transaction: transaction, a: 1);
-                s.Send(transaction: transaction, a: 2);
-                return s.Once().Listen(@out.Add);
+                stream.Send(transaction: transaction, a: 1);
+                stream.Send(transaction: transaction, a: 2);
+                return stream.Once().Listen(@out.Add);
             });
 
-        l.Dispose();
+        listener.Dispose();
 
         await Assert.That(@out).IsEquivalentTo(expected: [1], ordering: CollectionOrdering.Matching);
     }

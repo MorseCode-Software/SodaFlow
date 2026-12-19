@@ -19,17 +19,17 @@ public sealed class AsyncConcurrencyStrategyFactoryTests
     [Test]
     public async Task Parallel_BothStartImmediatelyAndPublishInCompletionOrder()
     {
-        StreamSink<string> source = Stream.CreateSink<string>();
-        StreamSink<string> results = Stream.CreateSink<string>();
-        StreamSink<Exception> errors = Stream.CreateSink<Exception>();
+        StreamSink<string> sourceStreamSink = Stream.CreateSink<string>();
+        StreamSink<string> resultsStreamSink = Stream.CreateSink<string>();
+        StreamSink<Exception> errorsStreamSink = Stream.CreateSink<Exception>();
         ControlledOperation<string, string> op = new();
         List<string> received = [];
-        IListener l = results.Listen(received.Add);
+        IListener listener = resultsStreamSink.Listen(received.Add);
 
         AsyncMapStatus<string> status =
-            source.MapAsyncImpl(
-                results: results,
-                errors: errors,
+            sourceStreamSink.MapAsyncImpl(
+                results: resultsStreamSink,
+                errors: errorsStreamSink,
                 handleException: TestUtil.Unexpected,
                 createDeliveryException: TestDeliveryException.Create,
                 createEndNotRecordedException: TestEndNotRecordedException.Create,
@@ -37,8 +37,8 @@ public sealed class AsyncConcurrencyStrategyFactoryTests
                 strategy: AsyncConcurrencyStrategyFactory.Parallel("unused"),
                 inputConverter: static v => v);
 
-        source.Send("a");
-        source.Send("b");
+        sourceStreamSink.Send("a");
+        sourceStreamSink.Send("b");
 
         TestUtil.WaitUntil(() => op.HasStarted("a") && op.HasStarted("b"));
 
@@ -53,24 +53,24 @@ public sealed class AsyncConcurrencyStrategyFactoryTests
         await Assert.That(received).IsEquivalentTo(expected: ["B", "A"], ordering: CollectionOrdering.Matching);
 
         status.Dispose();
-        l.Dispose();
+        listener.Dispose();
     }
 
     [Test]
     public async Task Parallel_BothStartImmediatelyAndPublishInCompletionOrderWithFailures()
     {
-        StreamSink<string> source = Stream.CreateSink<string>();
-        StreamSink<string> results = Stream.CreateSink<string>();
-        StreamSink<Exception> errors = Stream.CreateSink<Exception>();
+        StreamSink<string> sourceStreamSink = Stream.CreateSink<string>();
+        StreamSink<string> resultsStreamSink = Stream.CreateSink<string>();
+        StreamSink<Exception> errorsStreamSink = Stream.CreateSink<Exception>();
         ControlledOperation<string, string> op = new();
         List<object> received = [];
-        IListener l = results.Listen(received.Add);
-        IListener l2 = errors.Listen(received.Add);
+        IListener listener = resultsStreamSink.Listen(received.Add);
+        IListener secondListener = errorsStreamSink.Listen(received.Add);
 
         AsyncMapStatus<string> status =
-            source.MapAsyncImpl(
-                results: results,
-                errors: errors,
+            sourceStreamSink.MapAsyncImpl(
+                results: resultsStreamSink,
+                errors: errorsStreamSink,
                 handleException: TestUtil.Unexpected,
                 createDeliveryException: TestDeliveryException.Create,
                 createEndNotRecordedException: TestEndNotRecordedException.Create,
@@ -78,10 +78,10 @@ public sealed class AsyncConcurrencyStrategyFactoryTests
                 strategy: AsyncConcurrencyStrategyFactory.Parallel("unused"),
                 inputConverter: static v => v);
 
-        source.Send("a");
-        source.Send("b");
-        source.Send("c");
-        source.Send("d");
+        sourceStreamSink.Send("a");
+        sourceStreamSink.Send("b");
+        sourceStreamSink.Send("c");
+        sourceStreamSink.Send("d");
 
         TestUtil.WaitUntil(() => op.HasStarted("a") && op.HasStarted("b"));
 
@@ -104,24 +104,24 @@ public sealed class AsyncConcurrencyStrategyFactoryTests
             .IsEquivalentTo(expected: new object[] { d, "C", b, "A" }, ordering: CollectionOrdering.Matching);
 
         status.Dispose();
-        l.Dispose();
-        l2.Dispose();
+        listener.Dispose();
+        secondListener.Dispose();
     }
 
     [Test]
     public async Task Queue_SecondDoesNotStartUntilFirstCompletes()
     {
-        StreamSink<string> source = Stream.CreateSink<string>();
-        StreamSink<string> results = Stream.CreateSink<string>();
-        StreamSink<Exception> errors = Stream.CreateSink<Exception>();
+        StreamSink<string> sourceStreamSink = Stream.CreateSink<string>();
+        StreamSink<string> resultsStreamSink = Stream.CreateSink<string>();
+        StreamSink<Exception> errorsStreamSink = Stream.CreateSink<Exception>();
         ControlledOperation<string, string> op = new();
         List<string> received = [];
-        IListener l = results.Listen(received.Add);
+        IListener listener = resultsStreamSink.Listen(received.Add);
 
         AsyncMapStatus<string> status =
-            source.MapAsyncImpl(
-                results: results,
-                errors: errors,
+            sourceStreamSink.MapAsyncImpl(
+                results: resultsStreamSink,
+                errors: errorsStreamSink,
                 handleException: TestUtil.Unexpected,
                 createDeliveryException: TestDeliveryException.Create,
                 createEndNotRecordedException: TestEndNotRecordedException.Create,
@@ -129,9 +129,9 @@ public sealed class AsyncConcurrencyStrategyFactoryTests
                 strategy: AsyncConcurrencyStrategyFactory.Queue<string>(),
                 inputConverter: static v => v);
 
-        source.Send("a");
-        source.Send("b");
-        source.Send("c");
+        sourceStreamSink.Send("a");
+        sourceStreamSink.Send("b");
+        sourceStreamSink.Send("c");
 
         TestUtil.WaitUntil(() => op.HasStarted("a"));
         await Assert.That(op.HasStarted("b")).IsFalse().Because("b must stay queued while a is running.");
@@ -150,23 +150,23 @@ public sealed class AsyncConcurrencyStrategyFactoryTests
         await Assert.That(received).IsEquivalentTo(expected: ["A", "B", "C"], ordering: CollectionOrdering.Matching);
 
         status.Dispose();
-        l.Dispose();
+        listener.Dispose();
     }
 
     [Test]
     public async Task QueuePerGroup_DifferentGroupsRunConcurrentlyButSameGroupSerializes()
     {
-        StreamSink<string> source = Stream.CreateSink<string>();
-        StreamSink<string> results = Stream.CreateSink<string>();
-        StreamSink<Exception> errors = Stream.CreateSink<Exception>();
+        StreamSink<string> sourceStreamSink = Stream.CreateSink<string>();
+        StreamSink<string> resultsStreamSink = Stream.CreateSink<string>();
+        StreamSink<Exception> errorsStreamSink = Stream.CreateSink<Exception>();
         ControlledOperation<string, string> op = new();
         List<string> received = [];
-        IListener l = results.Listen(received.Add);
+        IListener listener = resultsStreamSink.Listen(received.Add);
 
         AsyncMapStatus<string> status =
-            source.MapAsyncImpl(
-                results: results,
-                errors: errors,
+            sourceStreamSink.MapAsyncImpl(
+                results: resultsStreamSink,
+                errors: errorsStreamSink,
                 handleException: TestUtil.Unexpected,
                 createDeliveryException: TestDeliveryException.Create,
                 createEndNotRecordedException: TestEndNotRecordedException.Create,
@@ -174,9 +174,9 @@ public sealed class AsyncConcurrencyStrategyFactoryTests
                 strategy: AsyncConcurrencyStrategyFactory.QueuePerGroup<string, string, string>(GetGroup),
                 inputConverter: static v => v);
 
-        source.Send("g1-a");
-        source.Send("g1-b");
-        source.Send("g2-a");
+        sourceStreamSink.Send("g1-a");
+        sourceStreamSink.Send("g1-b");
+        sourceStreamSink.Send("g2-a");
 
         // g1-a and g2-a are in different groups, thus the two start. g1-b waits behind g1-a.
         TestUtil.WaitUntil(() => op.HasStarted("g1-a") && op.HasStarted("g2-a"));
@@ -192,7 +192,7 @@ public sealed class AsyncConcurrencyStrategyFactoryTests
         await Assert.That(received).IsEquivalentTo(["A1", "B1", "A2"]);
 
         status.Dispose();
-        l.Dispose();
+        listener.Dispose();
         return;
 
         // The group is the text before the hyphen. Thus, "g1-a" and "g1-b" have one group, and
@@ -276,6 +276,8 @@ public sealed class AsyncConcurrencyStrategyFactoryTests
         QueuedItem NewItem(int group) =>
             new(
                 id: Guid.NewGuid(),
+                sequence: 0,
+                indexKey: null,
                 value: group * 1000 + serial++,
                 cancellation: cancellation,
                 reportCancelFailure: static e => throw e,
@@ -293,17 +295,17 @@ public sealed class AsyncConcurrencyStrategyFactoryTests
     [Test]
     public async Task SwitchLatest_SupersededRunIsNeverPublished()
     {
-        StreamSink<string> source = Stream.CreateSink<string>();
-        StreamSink<string> results = Stream.CreateSink<string>();
-        StreamSink<Exception> errors = Stream.CreateSink<Exception>();
+        StreamSink<string> sourceStreamSink = Stream.CreateSink<string>();
+        StreamSink<string> resultsStreamSink = Stream.CreateSink<string>();
+        StreamSink<Exception> errorsStreamSink = Stream.CreateSink<Exception>();
         ControlledOperation<string, string> op = new();
         List<string> received = [];
-        IListener l = results.Listen(received.Add);
+        IListener listener = resultsStreamSink.Listen(received.Add);
 
         AsyncMapStatus<string> status =
-            source.MapAsyncImpl(
-                results: results,
-                errors: errors,
+            sourceStreamSink.MapAsyncImpl(
+                results: resultsStreamSink,
+                errors: errorsStreamSink,
                 handleException: TestUtil.Unexpected,
                 createDeliveryException: TestDeliveryException.Create,
                 createEndNotRecordedException: TestEndNotRecordedException.Create,
@@ -311,10 +313,10 @@ public sealed class AsyncConcurrencyStrategyFactoryTests
                 strategy: AsyncConcurrencyStrategyFactory.SwitchLatest<string>(),
                 inputConverter: static v => v);
 
-        source.Send("a");
+        sourceStreamSink.Send("a");
         TestUtil.WaitUntil(() => op.HasStarted("a"));
 
-        source.Send("b");
+        sourceStreamSink.Send("b");
         TestUtil.WaitUntil(() => op.HasStarted("b"));
 
         // Object "a" runs when a new value replaces it. A release of it must publish nothing.
@@ -329,7 +331,7 @@ public sealed class AsyncConcurrencyStrategyFactoryTests
         await Assert.That(received).IsEquivalentTo(expected: ["B"], ordering: CollectionOrdering.Matching);
 
         status.Dispose();
-        l.Dispose();
+        listener.Dispose();
     }
 
     [Test]
@@ -337,24 +339,24 @@ public sealed class AsyncConcurrencyStrategyFactoryTests
     {
         AsyncConcurrencyStrategyBase<string> sharedQueue = AsyncConcurrencyStrategyFactory.Queue<string>();
 
-        StreamSink<string> source1 = Stream.CreateSink<string>();
-        StreamSink<string> results1 = Stream.CreateSink<string>();
-        StreamSink<Exception> errors1 = Stream.CreateSink<Exception>();
+        StreamSink<string> firstSourceStreamSink = Stream.CreateSink<string>();
+        StreamSink<string> firstResultsStreamSink = Stream.CreateSink<string>();
+        StreamSink<Exception> firstErrorsStreamSink = Stream.CreateSink<Exception>();
         ControlledOperation<string, string> op1 = new();
         List<string> received1 = [];
-        IListener l1 = results1.Listen(received1.Add);
+        IListener firstListener = firstResultsStreamSink.Listen(received1.Add);
 
-        StreamSink<string> source2 = Stream.CreateSink<string>();
-        StreamSink<string> results2 = Stream.CreateSink<string>();
-        StreamSink<Exception> errors2 = Stream.CreateSink<Exception>();
+        StreamSink<string> secondSourceStreamSink = Stream.CreateSink<string>();
+        StreamSink<string> secondResultsStreamSink = Stream.CreateSink<string>();
+        StreamSink<Exception> secondErrorsStreamSink = Stream.CreateSink<Exception>();
         ControlledOperation<string, string> op2 = new();
         List<string> received2 = [];
-        IListener l2 = results2.Listen(received2.Add);
+        IListener secondListener = secondResultsStreamSink.Listen(received2.Add);
 
         AsyncMapStatus<string> status1 =
-            source1.MapAsyncImpl(
-                results: results1,
-                errors: errors1,
+            firstSourceStreamSink.MapAsyncImpl(
+                results: firstResultsStreamSink,
+                errors: firstErrorsStreamSink,
                 handleException: TestUtil.Unexpected,
                 createDeliveryException: TestDeliveryException.Create,
                 createEndNotRecordedException: TestEndNotRecordedException.Create,
@@ -363,9 +365,9 @@ public sealed class AsyncConcurrencyStrategyFactoryTests
                 inputConverter: static v => v);
 
         AsyncMapStatus<string> status2 =
-            source2.MapAsyncImpl(
-                results: results2,
-                errors: errors2,
+            secondSourceStreamSink.MapAsyncImpl(
+                results: secondResultsStreamSink,
+                errors: secondErrorsStreamSink,
                 handleException: TestUtil.Unexpected,
                 createDeliveryException: TestDeliveryException.Create,
                 createEndNotRecordedException: TestEndNotRecordedException.Create,
@@ -373,12 +375,12 @@ public sealed class AsyncConcurrencyStrategyFactoryTests
                 strategy: sharedQueue,
                 inputConverter: static v => v);
 
-        source1.Send("x");
+        firstSourceStreamSink.Send("x");
 
         // Pipeline 2 must start immediately while the queue of pipeline 1 is busy. This shows
         // that each call gets its own scheduling state, as the contract of CreateState gives.
         TestUtil.WaitUntil(() => op1.HasStarted("x"));
-        source2.Send("y");
+        secondSourceStreamSink.Send("y");
         TestUtil.WaitUntil(() => op2.HasStarted("y"));
 
         op1.Release(input: "x", result: "X");
@@ -387,8 +389,8 @@ public sealed class AsyncConcurrencyStrategyFactoryTests
 
         status1.Dispose();
         status2.Dispose();
-        l1.Dispose();
-        l2.Dispose();
+        firstListener.Dispose();
+        secondListener.Dispose();
     }
 
     // A custom strategy derives from AsyncConcurrencyStrategy<TInput, TState>, and the engine reads

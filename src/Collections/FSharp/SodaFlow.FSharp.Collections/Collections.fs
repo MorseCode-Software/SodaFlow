@@ -104,10 +104,13 @@ let createByIdentityWith
 
 /// <summary>
 ///     Defines a collection as <c>create</c> does, with the initial contents from a cell. The
-///     transaction that builds the collection samples the cell at its close.
+///     collection starts from the committed value of the cell, as a hold from <c>Cell.sample</c>
+///     does.
 /// </summary>
 /// <param name="keySelector">Makes the key of an item from its immutable part.</param>
-/// <param name="initialItems">The collection's initial contents, sampled lazily.</param>
+/// <param name="initialItems">
+///     The cell of initial contents. The collection starts from its committed value.
+/// </param>
 /// <param name="editStreams">Each stream that edits the collection.</param>
 /// <returns>The collection.</returns>
 let createC
@@ -122,7 +125,9 @@ let createC
 /// </summary>
 /// <param name="keyEqualityComparer">The equality comparer for keys.</param>
 /// <param name="keySelector">Makes the key of an item from its immutable part.</param>
-/// <param name="initialItems">The collection's initial contents, sampled lazily.</param>
+/// <param name="initialItems">
+///     The cell of initial contents. The collection starts from its committed value.
+/// </param>
 /// <param name="editStreams">Each stream that edits the collection.</param>
 /// <returns>The collection.</returns>
 let createWithC
@@ -138,7 +143,9 @@ let createWithC
 ///     Defines a collection as <c>createByIdentity</c> does, with the initial contents from a
 ///     cell.
 /// </summary>
-/// <param name="initialItems">The collection's initial contents, sampled lazily.</param>
+/// <param name="initialItems">
+///     The cell of initial contents. The collection starts from its committed value.
+/// </param>
 /// <param name="editStreams">Each stream that edits the collection.</param>
 /// <returns>The collection.</returns>
 let createByIdentityC
@@ -152,7 +159,9 @@ let createByIdentityC
 ///     a cell.
 /// </summary>
 /// <param name="keyEqualityComparer">The equality comparer for keys.</param>
-/// <param name="initialItems">The collection's initial contents, sampled lazily.</param>
+/// <param name="initialItems">
+///     The cell of initial contents. The collection starts from its committed value.
+/// </param>
 /// <param name="editStreams">Each stream that edits the collection.</param>
 /// <returns>The collection.</returns>
 let createByIdentityWithC

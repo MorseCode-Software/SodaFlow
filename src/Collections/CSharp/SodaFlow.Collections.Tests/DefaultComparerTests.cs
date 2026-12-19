@@ -71,7 +71,7 @@ public sealed class DefaultComparerTests
     [Test]
     public async Task ASortWithNoComparerHasOneOrderOnThreadsWithDifferentCultures()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
         Item<ItemIdentity, ItemState>[] items =
@@ -89,7 +89,7 @@ public sealed class DefaultComparerTests
             action: () =>
             {
                 view = ReactiveCollection<int, ItemIdentity, ItemState>
-                    .Create(keySelector: TestUtil.KeyOf, initialItems: items, edits)
+                    .Create(keySelector: TestUtil.KeyOf, initialItems: items, editsStreamSink)
                     .SortBy(static (_, state) => state.Name);
 
                 listener = view.KeyChangesStream.Listen(static _ => { });
@@ -106,7 +106,7 @@ public sealed class DefaultComparerTests
                 {
                     try
                     {
-                        edits.Send(TestUtil.Rename(key: index, name: Name(index + 3)));
+                        editsStreamSink.Send(TestUtil.Rename(key: index, name: Name(index + 3)));
                     }
                     catch (InvalidOperationException e)
                     {

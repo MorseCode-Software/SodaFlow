@@ -224,7 +224,7 @@ public sealed class MapAsyncFailedEndTests
                     operation: this.Operation.Operation,
                     strategy: strategy,
                     inputConverter: static v => v,
-                    cancelAll: this.CancelAllStreamSink,
+                    cancelAllStream: this.CancelAllStreamSink,
                     cancelOnDispose: cancelOnDispose);
 
             this.resultsListener = resultsStreamSink.Listen(this.Results.Enqueue);
