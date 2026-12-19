@@ -21,12 +21,12 @@ public sealed class PerKeyRoutingTests
     private const int KeyCount = 16;
 
     private static ReactiveCollection<int, ItemIdentity, ItemState> Create(
-        Stream<CollectionEdit<int, ItemIdentity, ItemState>> edits,
+        Stream<CollectionEdit<int, ItemIdentity, ItemState>> editsStream,
         params Item<ItemIdentity, ItemState>[] initial) =>
         ReactiveCollection<int, ItemIdentity, ItemState>.Create(
             keySelector: TestUtil.KeyOf,
             initialItems: initial,
-            edits);
+            editsStream);
 
     private static string NameOf(Maybe<ItemState> state) =>
         state.Match(onSome: static s => s.Name + ":" + s.Score, onNone: static () => "none");
@@ -39,39 +39,39 @@ public sealed class PerKeyRoutingTests
     [Test]
     public async Task ACellMadeAfterTheRouterSentTheChangeGetsTheChange()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
         ReactiveCollection<int, ItemIdentity, ItemState> collection =
             Create(
-                edits: edits,
+                editsStream: editsStreamSink,
                 TestUtil.Item(number: 1, name: "one", score: 10),
                 TestUtil.Item(number: 2, name: "two", score: 20));
 
         // The cell of key 1 makes the router. Its updates come after the router sent the change.
-        Cell<Maybe<ItemState>> one = collection.StateCell(1);
+        Cell<Maybe<ItemState>> oneCell = collection.StateCell(1);
         List<string> seen = [];
-        Cell<Maybe<ItemState>>? two = null;
-        IListener? inner = null;
+        Cell<Maybe<ItemState>>? twoCell = null;
+        IListener? innerListener = null;
 
-        IListener outer =
-            one.Updates()
+        IListener outerListener =
+            oneCell.Updates()
                 .Listen(_ =>
                 {
-                    if (two is not null)
+                    if (twoCell is not null)
                     {
                         return;
                     }
 
-                    two = collection.StateCell(2);
-                    inner = two.Updates().Listen(state => seen.Add(NameOf(state)));
+                    twoCell = collection.StateCell(2);
+                    innerListener = twoCell.Updates().Listen(state => seen.Add(NameOf(state)));
                 });
 
-        edits.Send(TestUtil.Score(key: 1, score: 11).CombineWith(TestUtil.Rename(key: 2, name: "two again")));
-        edits.Send(TestUtil.Rename(key: 2, name: "two later"));
+        editsStreamSink.Send(TestUtil.Score(key: 1, score: 11).CombineWith(TestUtil.Rename(key: 2, name: "two again")));
+        editsStreamSink.Send(TestUtil.Rename(key: 2, name: "two later"));
 
-        outer.Dispose();
-        inner?.Dispose();
+        outerListener.Dispose();
+        innerListener?.Dispose();
 
         await Assert.That(seen)
             .IsEquivalentTo(expected: ["two again:20", "two later:20"], ordering: CollectionOrdering.Matching);
@@ -84,33 +84,33 @@ public sealed class PerKeyRoutingTests
     [Test]
     public async Task TheFirstCellMadeAfterTheChangeGetsTheChange()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
         ReactiveCollection<int, ItemIdentity, ItemState> collection =
-            Create(edits: edits, TestUtil.Item(number: 2, name: "two", score: 20));
+            Create(editsStream: editsStreamSink, TestUtil.Item(number: 2, name: "two", score: 20));
 
         List<string> seen = [];
-        Cell<Maybe<ItemState>>? two = null;
-        IListener? inner = null;
+        Cell<Maybe<ItemState>>? twoCell = null;
+        IListener? innerListener = null;
 
-        IListener outer =
+        IListener outerListener =
             collection.ItemChangesStream.Listen(_ =>
             {
-                if (two is not null)
+                if (twoCell is not null)
                 {
                     return;
                 }
 
-                two = collection.StateCell(2);
-                inner = two.Updates().Listen(state => seen.Add(NameOf(state)));
+                twoCell = collection.StateCell(2);
+                innerListener = twoCell.Updates().Listen(state => seen.Add(NameOf(state)));
             });
 
-        edits.Send(TestUtil.Rename(key: 2, name: "two again"));
-        edits.Send(TestUtil.Rename(key: 2, name: "two later"));
+        editsStreamSink.Send(TestUtil.Rename(key: 2, name: "two again"));
+        editsStreamSink.Send(TestUtil.Rename(key: 2, name: "two later"));
 
-        outer.Dispose();
-        inner?.Dispose();
+        outerListener.Dispose();
+        innerListener?.Dispose();
 
         await Assert.That(seen)
             .IsEquivalentTo(expected: ["two again:20", "two later:20"], ordering: CollectionOrdering.Matching);
@@ -123,18 +123,18 @@ public sealed class PerKeyRoutingTests
     [Test]
     public async Task AKeyThatAChangeNamesTwoTimesFiresOneTime()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
         ReactiveCollection<int, ItemIdentity, ItemState> collection =
-            Create(edits: edits, TestUtil.Item(number: 1, name: "one", score: 10));
+            Create(editsStream: editsStreamSink, TestUtil.Item(number: 1, name: "one", score: 10));
 
         List<string> seen = [];
-        IListener l = collection.StateCell(3).Updates().Listen(state => seen.Add(NameOf(state)));
+        IListener listener = collection.StateCell(3).Updates().Listen(state => seen.Add(NameOf(state)));
 
-        edits.Send(TestUtil.Add(TestUtil.Item(number: 3, name: "three", score: 30)).CombineWith(TestUtil.Score(key: 3, score: 33)));
+        editsStreamSink.Send(TestUtil.Add(TestUtil.Item(number: 3, name: "three", score: 30)).CombineWith(TestUtil.Score(key: 3, score: 33)));
 
-        l.Dispose();
+        listener.Dispose();
 
         await Assert.That(seen).IsEquivalentTo(expected: ["three:33"], ordering: CollectionOrdering.Matching);
     }
@@ -152,12 +152,12 @@ public sealed class PerKeyRoutingTests
     {
         Random random = new(seed);
 
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
         ReactiveCollection<int, ItemIdentity, ItemState> collection =
             Create(
-                edits: edits,
+                editsStream: editsStreamSink,
                 initial: [.. Enumerable.Range(start: 0, count: KeyCount / 2).Select(static n => TestUtil.Item(number: n * 2, name: "n" + n, score: n))]);
 
         List<string> routed = [];
@@ -172,24 +172,26 @@ public sealed class PerKeyRoutingTests
             int k = key;
             Cell<Maybe<ItemState>> cell = collection.StateCell(k);
 
-            Cell<Maybe<ItemState>> filter =
+            Cell<Maybe<ItemState>> filterCell =
                 collection.ItemChangesStream
                     .Filter(change => change.WasChanged(k))
                     .Map(change => change.TryGetNewState(key: k, state: out ItemState? state) ? Maybe.Some(state) : Maybe<ItemState>.None)
                     .Hold(cell.Sample());
 
             listeners.Add(cell.Updates().Listen(state => routed.Add(step.Value + " " + k + " " + NameOf(state))));
-            listeners.Add(filter.Updates().Listen(state => filtered.Add(step.Value + " " + k + " " + NameOf(state))));
+
+            listeners.Add(
+                filterCell.Updates().Listen(state => filtered.Add(step.Value + " " + k + " " + NameOf(state))));
         }
 
         HashSet<int> present = [.. Enumerable.Range(start: 0, count: KeyCount / 2).Select(static n => n * 2)];
 
         for (step.Value = 1; step.Value <= 200; step.Value++)
         {
-            edits.Send(RandomEdit(random: random, present: present));
+            editsStreamSink.Send(RandomEdit(random: random, present: present));
         }
 
-        listeners.ForEach(static l => l.Dispose());
+        listeners.ForEach(static listener => listener.Dispose());
 
         // The cells of different keys fire at the same instant, and SodaFlow defines no sequence
         // between them. The filters fired in the sequence of their construction, and the router fires in the
@@ -213,20 +215,20 @@ public sealed class PerKeyRoutingTests
     {
         Random random = new(seed);
 
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
-        CellSink<bool> evenOnly = Cell.CreateSink(false);
-        CellSink<int> offset = Cell.CreateSink(0);
+        CellSink<bool> evenOnlyCellSink = Cell.CreateSink(false);
+        CellSink<int> offsetCellSink = Cell.CreateSink(0);
 
         ReactiveCollection<int, ItemIdentity, ItemState> collection =
             Create(
-                edits: edits,
+                editsStream: editsStreamSink,
                 initial: [.. Enumerable.Range(start: 0, count: KeyCount / 2).Select(static n => TestUtil.Item(number: n * 2, name: "n" + n, score: n))]);
 
         ReactiveCollection<int, ItemIdentity, ItemState> filtered =
             collection.Filter(
-                criteriaCell: evenOnly,
+                criteriaCell: evenOnlyCellSink,
                 predicate: static (even, identity, _) => !even || identity.Number % 2 == 0);
 
         ReactiveCollection<int, ItemIdentity, ItemState>[] views =
@@ -235,7 +237,7 @@ public sealed class PerKeyRoutingTests
             filtered,
             collection.SortBy(static (_, state) => state.Score),
             filtered.SortBy(static (_, state) => state.Score),
-            collection.SortByKey().Slice(offsetCell: offset, limitCell: Cell.Constant(5))
+            collection.SortByKey().Slice(offsetCell: offsetCellSink, limitCell: Cell.Constant(5))
         ];
 
         List<(ReactiveCollection<int, ItemIdentity, ItemState> View, int Key, Cell<Maybe<ItemState>> State, Cell<Maybe<ItemIdentity>> Identity, Cell<Maybe<Item<ItemIdentity, ItemState>>> Item)> cells = [];
@@ -252,18 +254,18 @@ public sealed class PerKeyRoutingTests
             {
                 int k = key;
                 string name = Array.IndexOf(array: views, value: view) + "/" + k;
-                Cell<Maybe<ItemState>> state = view.StateCell(k);
-                Cell<Maybe<ItemIdentity>> identity = view.IdentityCell(k);
-                Cell<Maybe<Item<ItemIdentity, ItemState>>> item = view.ItemCell(k);
+                Cell<Maybe<ItemState>> stateCell = view.StateCell(k);
+                Cell<Maybe<ItemIdentity>> identityCell = view.IdentityCell(k);
+                Cell<Maybe<Item<ItemIdentity, ItemState>>> itemCell = view.ItemCell(k);
 
-                cells.Add((view, k, state, identity, item));
+                cells.Add((view, k, stateCell, identityCell, itemCell));
 
                 // Half of the keys have listeners, and the other half are only held.
                 if (k % 2 == 0)
                 {
-                    listeners.Add(state.Updates().Listen(_ => Fired(name + " state")));
-                    listeners.Add(identity.Updates().Listen(_ => Fired(name + " identity")));
-                    listeners.Add(item.Updates().Listen(_ => Fired(name + " item")));
+                    listeners.Add(stateCell.Updates().Listen(_ => Fired(name + " state")));
+                    listeners.Add(identityCell.Updates().Listen(_ => Fired(name + " identity")));
+                    listeners.Add(itemCell.Updates().Listen(_ => Fired(name + " item")));
                 }
             }
         }
@@ -282,17 +284,17 @@ public sealed class PerKeyRoutingTests
             {
                 if (edit)
                 {
-                    edits.Send(RandomEdit(random: random, present: present));
+                    editsStreamSink.Send(RandomEdit(random: random, present: present));
                 }
 
                 if (flip)
                 {
-                    evenOnly.Send(!evenOnly.Sample());
+                    evenOnlyCellSink.Send(!evenOnlyCellSink.Sample());
                 }
 
                 if (page)
                 {
-                    offset.Send(random.Next(3) * 5);
+                    offsetCellSink.Send(random.Next(3) * 5);
                 }
             });
 
@@ -306,7 +308,7 @@ public sealed class PerKeyRoutingTests
                         .Where(key => !root.ContainsKey(key))
                         .Select(key => $"step {step.Value} view {index} key {key}: not in the store")));
 
-            foreach ((ReactiveCollection<int, ItemIdentity, ItemState> view, int key, Cell<Maybe<ItemState>> state, Cell<Maybe<ItemIdentity>> identity, Cell<Maybe<Item<ItemIdentity, ItemState>>> item) in cells)
+            foreach ((ReactiveCollection<int, ItemIdentity, ItemState> view, int key, Cell<Maybe<ItemState>> stateCell, Cell<Maybe<ItemIdentity>> identityCell, Cell<Maybe<Item<ItemIdentity, ItemState>>> itemCell) in cells)
             {
                 Item<ItemIdentity, ItemState>? expected =
                     view.KeysCell.Sample().Contains(key) && root.TryGetItem(key: key, item: out Item<ItemIdentity, ItemState>? found)
@@ -316,9 +318,9 @@ public sealed class PerKeyRoutingTests
                 string expectedState = expected is null ? "none" : expected.State.Name + ":" + expected.State.Score;
                 string expectedIdentity = expected is null ? "none" : expected.Identity.Code;
 
-                string actualState = NameOf(state.Sample());
-                string actualIdentity = identity.Sample().Match(onSome: static i => i.Code, onNone: static () => "none");
-                string actualItem = item.Sample().Match(onSome: static i => i.State.Name + ":" + i.State.Score, onNone: static () => "none");
+                string actualState = NameOf(stateCell.Sample());
+                string actualIdentity = identityCell.Sample().Match(onSome: static i => i.Code, onNone: static () => "none");
+                string actualItem = itemCell.Sample().Match(onSome: static i => i.State.Name + ":" + i.State.Score, onNone: static () => "none");
 
                 if (actualState != expectedState || actualIdentity != expectedIdentity || actualItem != expectedState)
                 {
@@ -329,7 +331,7 @@ public sealed class PerKeyRoutingTests
             firedInStep.Clear();
         }
 
-        listeners.ForEach(static l => l.Dispose());
+        listeners.ForEach(static listener => listener.Dispose());
 
         await Assert.That(mismatches).IsEmpty();
         await Assert.That(twice).IsEmpty();
@@ -357,41 +359,41 @@ public sealed class PerKeyRoutingTests
         const int count = 3000;
         const int watched = 10;
 
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
         ReactiveCollection<int, ItemIdentity, ItemState> collection =
             Create(
-                edits: edits,
+                editsStream: editsStreamSink,
                 initial:
                 [
                     .. Enumerable.Range(start: 1, count: count)
                         .Select(static n => TestUtil.Item(number: n, name: "n", score: n))
                 ]);
 
-        CellSink<KeyOrder<int, ItemIdentity, ItemState>> order =
+        CellSink<KeyOrder<int, ItemIdentity, ItemState>> orderCellSink =
             Cell.CreateSink(KeyOrder<int, ItemIdentity, ItemState>.By(static (_, state) => state.Score));
 
-        CellSink<int> offset = Cell.CreateSink(0);
+        CellSink<int> offsetCellSink = Cell.CreateSink(0);
 
         ReactiveCollection<int, ItemIdentity, ItemState> page =
-            collection.SortBy(order).Slice(offsetCell: offset, limitCell: Cell.Constant(count));
+            collection.SortBy(orderCellSink).Slice(offsetCell: offsetCellSink, limitCell: Cell.Constant(count));
 
         List<string> fired = [];
 
-        using IListener identity = page.IdentityCell(watched).Updates().Listen(_ => fired.Add("identity"));
-        using IListener state = page.StateCell(watched).Updates().Listen(_ => fired.Add("state"));
-        using IListener item = page.ItemCell(watched).Updates().Listen(_ => fired.Add("item"));
+        using IListener identityListener = page.IdentityCell(watched).Updates().Listen(_ => fired.Add("identity"));
+        using IListener stateListener = page.StateCell(watched).Updates().Listen(_ => fired.Add("state"));
+        using IListener itemListener = page.ItemCell(watched).Updates().Listen(_ => fired.Add("item"));
 
-        order.Send(KeyOrder<int, ItemIdentity, ItemState>.ByDescending(static (_, s) => s.Score));
+        orderCellSink.Send(KeyOrder<int, ItemIdentity, ItemState>.ByDescending(static (_, s) => s.Score));
 
         await Assert.That(fired).IsEmpty().Because("a new order leaves the key in the page");
 
-        offset.Send(1);
+        offsetCellSink.Send(1);
 
         await Assert.That(fired).IsEmpty().Because("a new page that keeps the key leaves it as it was");
 
-        edits.Send(
+        editsStreamSink.Send(
             Enumerable.Range(start: 1001, count: count / 2)
                 .Select(static n => TestUtil.Score(key: n, score: n + count))
                 .Aggregate(static (all, edit) => all.CombineWith(edit)));
@@ -400,7 +402,7 @@ public sealed class PerKeyRoutingTests
         await Assert.That(page.KeysCell.Sample().Contains(watched)).IsTrue();
 
         // A key that the reset changes fires its cells.
-        offset.Send(count - watched + 1);
+        offsetCellSink.Send(count - watched + 1);
 
         await Assert.That(fired)
             .IsEquivalentTo(expected: ["identity", "state", "item"], ordering: CollectionOrdering.Any)
@@ -414,7 +416,7 @@ public sealed class PerKeyRoutingTests
     [Test]
     public async Task AResetDoesNotFireTheCellsOfAKeyWhoseValueTypeStateStaysEqual()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, int>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, int>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, int>>();
 
         ReactiveCollection<int, ItemIdentity, int> collection =
@@ -426,29 +428,31 @@ public sealed class PerKeyRoutingTests
                         .Select(static n =>
                             new Item<ItemIdentity, int>(identity: new ItemIdentity(Number: n, Code: $"C{n}"), state: n))
                 ],
-                edits);
+                editsStreamSink);
 
-        CellSink<KeyOrder<int, ItemIdentity, int>> order =
+        CellSink<KeyOrder<int, ItemIdentity, int>> orderCellSink =
             Cell.CreateSink(KeyOrder<int, ItemIdentity, int>.By(static (_, state) => state));
 
         ReactiveCollection<int, ItemIdentity, int> page =
-            collection.SortBy(order).Slice(offsetCell: Cell.Constant(0), limitCell: Cell.Constant(20));
+            collection.SortBy(orderCellSink).Slice(offsetCell: Cell.Constant(0), limitCell: Cell.Constant(20));
 
         List<string> fired = [];
 
-        using IListener identity = page.IdentityCell(10).Updates().Listen(_ => fired.Add("identity"));
-        using IListener state = page.StateCell(10).Updates().Listen(_ => fired.Add("state"));
-        using IListener item = page.ItemCell(10).Updates().Listen(_ => fired.Add("item"));
+        using IListener identityListener = page.IdentityCell(10).Updates().Listen(_ => fired.Add("identity"));
+        using IListener stateListener = page.StateCell(10).Updates().Listen(_ => fired.Add("state"));
+        using IListener itemListener = page.ItemCell(10).Updates().Listen(_ => fired.Add("item"));
 
-        order.Send(KeyOrder<int, ItemIdentity, int>.ByDescending(static (_, s) => s));
+        orderCellSink.Send(KeyOrder<int, ItemIdentity, int>.ByDescending(static (_, s) => s));
 
         await Assert.That(fired).IsEmpty().Because("the state of the key keeps an equal value");
 
         // A changed value fires the state and the item, and not the identity.
         Transaction.RunVoid(() =>
         {
-            order.Send(KeyOrder<int, ItemIdentity, int>.By(static (_, s) => s));
-            edits.Send(CollectionEdit<int, ItemIdentity, int>.Update(key: 10, transform: static s => s + 100));
+            orderCellSink.Send(KeyOrder<int, ItemIdentity, int>.By(static (_, s) => s));
+
+            editsStreamSink.Send(
+                CollectionEdit<int, ItemIdentity, int>.Update(key: 10, transform: static s => s + 100));
         });
 
         await Assert.That(fired)
@@ -464,35 +468,35 @@ public sealed class PerKeyRoutingTests
     [Test]
     public async Task AResetDoesNotFireTheCellsOfAKeyWhoseRecordsStayEqual()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
         ReactiveCollection<int, ItemIdentity, ItemState> collection =
             Create(
-                edits: edits,
+                editsStream: editsStreamSink,
                 initial:
                 [
                     .. Enumerable.Range(start: 1, count: 20)
                         .Select(static n => TestUtil.Item(number: n, name: "n", score: n))
                 ]);
 
-        CellSink<KeyOrder<int, ItemIdentity, ItemState>> order =
+        CellSink<KeyOrder<int, ItemIdentity, ItemState>> orderCellSink =
             Cell.CreateSink(KeyOrder<int, ItemIdentity, ItemState>.By(static (_, state) => state.Score));
 
         ReactiveCollection<int, ItemIdentity, ItemState> page =
-            collection.SortBy(order).Slice(offsetCell: Cell.Constant(0), limitCell: Cell.Constant(20));
+            collection.SortBy(orderCellSink).Slice(offsetCell: Cell.Constant(0), limitCell: Cell.Constant(20));
 
         List<string> fired = [];
 
-        using IListener identity = page.IdentityCell(10).Updates().Listen(_ => fired.Add("identity"));
-        using IListener state = page.StateCell(10).Updates().Listen(_ => fired.Add("state"));
-        using IListener item = page.ItemCell(10).Updates().Listen(_ => fired.Add("item"));
+        using IListener identityListener = page.IdentityCell(10).Updates().Listen(_ => fired.Add("identity"));
+        using IListener stateListener = page.StateCell(10).Updates().Listen(_ => fired.Add("state"));
+        using IListener itemListener = page.ItemCell(10).Updates().Listen(_ => fired.Add("item"));
 
         Transaction.RunVoid(() =>
         {
-            order.Send(KeyOrder<int, ItemIdentity, ItemState>.ByDescending(static (_, s) => s.Score));
+            orderCellSink.Send(KeyOrder<int, ItemIdentity, ItemState>.ByDescending(static (_, s) => s.Score));
 
-            edits.Send(
+            editsStreamSink.Send(
                 TestUtil.Remove(10).CombineWith(TestUtil.Add(TestUtil.Item(number: 10, name: "n", score: 10))));
         });
 
@@ -500,9 +504,9 @@ public sealed class PerKeyRoutingTests
 
         Transaction.RunVoid(() =>
         {
-            order.Send(KeyOrder<int, ItemIdentity, ItemState>.By(static (_, s) => s.Score));
+            orderCellSink.Send(KeyOrder<int, ItemIdentity, ItemState>.By(static (_, s) => s.Score));
 
-            edits.Send(
+            editsStreamSink.Send(
                 TestUtil.Remove(10).CombineWith(TestUtil.Add(TestUtil.Item(number: 10, name: "ten", score: 10))));
         });
 
@@ -519,29 +523,29 @@ public sealed class PerKeyRoutingTests
     [Test]
     public async Task AHeldCellKeepsItsChangesAfterTheCellsAroundItAreCollected()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
         ReactiveCollection<int, ItemIdentity, ItemState> collection =
             Create(
-                edits: edits,
+                editsStream: editsStreamSink,
                 initial: [.. Enumerable.Range(start: 0, count: 300).Select(static n => TestUtil.Item(number: n, name: "n" + n, score: n))]);
 
         List<string> seen = [];
-        IListener l = collection.StateCell(5).Updates().Listen(state => seen.Add(NameOf(state)));
+        IListener listener = collection.StateCell(5).Updates().Listen(state => seen.Add(NameOf(state)));
 
         MakeCells(collection: collection, from: 100, count: 100);
         Collect();
         MakeCells(collection: collection, from: 200, count: 100);
 
-        edits.Send(
+        editsStreamSink.Send(
             TestUtil.Rename(key: 5, name: "five")
                 .CombineWith(TestUtil.Rename(key: 150, name: "gone"))
                 .CombineWith(TestUtil.Rename(key: 250, name: "new")));
 
-        edits.Send(TestUtil.Remove(5));
+        editsStreamSink.Send(TestUtil.Remove(5));
 
-        l.Dispose();
+        listener.Dispose();
 
         await Assert.That(seen).IsEquivalentTo(expected: ["five:5", "none"], ordering: CollectionOrdering.Matching);
         await Assert.That(NameOf(collection.StateCell(250).Sample())).IsEqualTo("new:250");
@@ -554,27 +558,27 @@ public sealed class PerKeyRoutingTests
     [Test]
     public async Task APerKeyCellThatNothingHoldsIsCollectedWhileTheRouterLives()
     {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
         ReactiveCollection<int, ItemIdentity, ItemState> collection =
             Create(
-                edits: edits,
+                editsStream: editsStreamSink,
                 TestUtil.Item(number: 1, name: "one", score: 10),
                 TestUtil.Item(number: 2, name: "two", score: 20));
 
-        Cell<Maybe<ItemState>> held = collection.StateCell(1);
+        Cell<Maybe<ItemState>> heldCell = collection.StateCell(1);
         WeakReference dropped = MakeDroppedCell(collection: collection, key: 2);
 
         Collect();
 
         // A change of the key visits the dead route and removes it. The collector then removes the cell.
-        edits.Send(TestUtil.Rename(key: 2, name: "two again"));
+        editsStreamSink.Send(TestUtil.Rename(key: 2, name: "two again"));
 
         Collect();
 
         await Assert.That(dropped.IsAlive).IsFalse();
-        await Assert.That(NameOf(held.Sample())).IsEqualTo("one:10");
+        await Assert.That(NameOf(heldCell.Sample())).IsEqualTo("one:10");
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]

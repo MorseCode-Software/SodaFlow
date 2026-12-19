@@ -98,7 +98,7 @@ public sealed class FailedTransactionTests
         IListener listener = clicksStreamSink.Once().Listen(seen.Add);
 
         Fail(
-            s: clicksStreamSink.Map(static x => x).Map(static x => x).Map(static x => x).Map(static x => x),
+            stream: clicksStreamSink.Map(static x => x).Map(static x => x).Map(static x => x).Map(static x => x),
             send: () => clicksStreamSink.Send(1));
 
         clicksStreamSink.Send(2);

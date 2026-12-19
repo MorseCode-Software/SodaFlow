@@ -44,19 +44,19 @@ public sealed class ViewResetRoutingTests
     [Test]
     public async Task AReorderVisitsNoKey()
     {
-        CellSink<KeyOrder<int, ItemIdentity, ItemState>> fewOrder = Cell.CreateSink(Ascending);
-        CellSink<KeyOrder<int, ItemIdentity, ItemState>> allOrder = Cell.CreateSink(Ascending);
+        CellSink<KeyOrder<int, ItemIdentity, ItemState>> fewOrderCellSink = Cell.CreateSink(Ascending);
+        CellSink<KeyOrder<int, ItemIdentity, ItemState>> allOrderCellSink = Cell.CreateSink(Ascending);
 
         using Shape few = Shape.Build(
-            view: root => CollectionViewUtility.SortByImpl(upstream: root, orderCell: fewOrder),
+            view: root => CollectionViewUtility.SortByImpl(upstream: root, orderCell: fewOrderCellSink),
             cellKeys: [0]);
 
         using Shape all = Shape.Build(
-            view: root => CollectionViewUtility.SortByImpl(upstream: root, orderCell: allOrder),
+            view: root => CollectionViewUtility.SortByImpl(upstream: root, orderCell: allOrderCellSink),
             cellKeys: Enumerable.Range(start: 0, count: ItemCount));
 
-        int fewCalls = few.CountCalls(() => fewOrder.Send(Descending));
-        int allCalls = all.CountCalls(() => allOrder.Send(Descending));
+        int fewCalls = few.CountCalls(() => fewOrderCellSink.Send(Descending));
+        int allCalls = all.CountCalls(() => allOrderCellSink.Send(Descending));
 
         // The change must be a reset that only changes the order, or this test proves nothing.
         await Assert.That(all.LastChange.IsReset).IsTrue();
@@ -78,22 +78,22 @@ public sealed class ViewResetRoutingTests
     [Test]
     public async Task APageChangeVisitsNoKeyOutOfTheTwoPages()
     {
-        CellSink<int> fewerOffset = Cell.CreateSink(0);
-        CellSink<int> allOffset = Cell.CreateSink(0);
+        CellSink<int> fewerOffsetCellSink = Cell.CreateSink(0);
+        CellSink<int> allOffsetCellSink = Cell.CreateSink(0);
 
         // The first page holds keys 0 and 1, and the second page holds keys 2 and 3. The router walks
         // the two sides only when they hold at most half the keys with a cell. Thus, eight cells is
         // the smallest number for which it walks the four keys of the two sides.
         using Shape fewer = Shape.Build(
-            view: root => Page(root: root, offset: fewerOffset),
+            view: root => Page(root: root, offsetCell: fewerOffsetCellSink),
             cellKeys: Enumerable.Range(start: 0, count: 4 * PageSize));
 
         using Shape all = Shape.Build(
-            view: root => Page(root: root, offset: allOffset),
+            view: root => Page(root: root, offsetCell: allOffsetCellSink),
             cellKeys: Enumerable.Range(start: 0, count: ItemCount));
 
-        int fewerCalls = fewer.CountCalls(() => fewerOffset.Send(PageSize));
-        int allCalls = all.CountCalls(() => allOffset.Send(PageSize));
+        int fewerCalls = fewer.CountCalls(() => fewerOffsetCellSink.Send(PageSize));
+        int allCalls = all.CountCalls(() => allOffsetCellSink.Send(PageSize));
 
         // The change must be a reset that changes the members, or this test proves nothing.
         await Assert.That(all.LastChange.IsReset).IsTrue();
@@ -110,10 +110,10 @@ public sealed class ViewResetRoutingTests
 
     private static ReactiveCollection<int, ItemIdentity, ItemState> Page(
         ReactiveCollection<int, ItemIdentity, ItemState> root,
-        Cell<int> offset) =>
+        Cell<int> offsetCell) =>
         CollectionViewUtility.SliceImpl(
             upstream: CollectionViewUtility.SortByImpl(upstream: root, orderCell: Cell.Constant(Ascending)),
-            offsetCell: offset,
+            offsetCell: offsetCell,
             limitCell: Cell.Constant(PageSize));
 
     /// <summary>

@@ -298,10 +298,10 @@ public sealed class SynchronizationContextBindingSchedulerTests
         SynchronizationContextBindingScheduler first = new(new ThrowingContext());
         QueueingContext context = new();
         SynchronizationContextBindingScheduler second = new(context);
-        CellSink<int> source = Cell.CreateSink(0);
+        CellSink<int> sourceCellSink = Cell.CreateSink(0);
 
-        IListener posts =
-            source.Updates()
+        IListener postsListener =
+            sourceCellSink.Updates()
                 .Listen(_ =>
                 {
                     first.Post(static () => { });
@@ -310,8 +310,8 @@ public sealed class SynchronizationContextBindingSchedulerTests
 
         // Each map ranks the node one step lower. Thus, the posts above run first, and then this
         // listener stops the transaction.
-        IListener throws =
-            source.Updates()
+        IListener throwsListener =
+            sourceCellSink.Updates()
                 .Map(static value => value)
                 .Map(static value => value)
                 .Listen(static _ => throw new InvalidOperationException("from the graph"));
@@ -320,7 +320,7 @@ public sealed class SynchronizationContextBindingSchedulerTests
 
         try
         {
-            source.Send(1);
+            sourceCellSink.Send(1);
         }
         catch (Exception e)
         {
@@ -328,8 +328,8 @@ public sealed class SynchronizationContextBindingSchedulerTests
         }
         finally
         {
-            posts.Dispose();
-            throws.Dispose();
+            postsListener.Dispose();
+            throwsListener.Dispose();
         }
 
         List<string> messages =

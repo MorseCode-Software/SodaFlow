@@ -414,14 +414,14 @@ public sealed class TimerTests
     {
         ScriptedClock clock = new();
         TimerSystem<int> timers = this.Keep(clock.CreateTimerSystem());
-        CellSink<Maybe<int>> deadline = Cell.CreateSink(Maybe.Some(10));
+        CellSink<Maybe<int>> deadlineCellSink = Cell.CreateSink(Maybe.Some(10));
         List<int> alarms = [];
         List<IListener> made = [];
 
         await Assert.That(() =>
                 Transaction.RunVoid(() =>
                 {
-                    made.Add(timers.At(deadline).Listen(alarms.Add));
+                    made.Add(timers.At(deadlineCellSink).Listen(alarms.Add));
                     throw new FormatException("body");
                 }))
             .ThrowsExactly<FormatException>()
@@ -440,15 +440,15 @@ public sealed class TimerTests
     {
         ScriptedClock clock = new();
         TimerSystem<int> timers = this.Keep(clock.CreateTimerSystem());
-        CellSink<Maybe<int>> deadline = Cell.CreateSink(Maybe.Some(20));
+        CellSink<Maybe<int>> deadlineCellSink = Cell.CreateSink(Maybe.Some(20));
         List<int> alarms = [];
         List<IListener> made = [];
 
         await Assert.That(() =>
                 Transaction.RunVoid(() =>
                 {
-                    made.Add(timers.At(deadline).Listen(alarms.Add));
-                    deadline.Send(Maybe.Some(10));
+                    made.Add(timers.At(deadlineCellSink).Listen(alarms.Add));
+                    deadlineCellSink.Send(Maybe.Some(10));
                     throw new FormatException("body");
                 }))
             .ThrowsExactly<FormatException>()
@@ -505,13 +505,13 @@ public sealed class TimerTests
         ScriptedClock clock = new();
         List<Exception> failures = [];
         TimerSystem<int> timers = this.Keep(clock.CreateTimerSystem(failures.Add));
-        CellSink<Maybe<int>> deadline = Cell.CreateSink(Maybe.Some(10));
+        CellSink<Maybe<int>> deadlineCellSink = Cell.CreateSink(Maybe.Some(10));
         List<int> alarms = [];
-        IListener l = timers.At(deadline).Listen(alarms.Add);
+        IListener listener = timers.At(deadlineCellSink).Listen(alarms.Add);
 
         Transaction.RunVoid(() =>
         {
-            deadline.Send(Maybe.Some(10));
+            deadlineCellSink.Send(Maybe.Some(10));
 
             // The timer of the committed deadline and the timer of the new one fire. The commit
             // of this transaction cancels the first timer after its event is in the queue.
@@ -520,7 +520,7 @@ public sealed class TimerTests
         });
 
         clock.AdvanceTo(10);
-        l.Dispose();
+        listener.Dispose();
 
         await Assert.That(failures).IsEmpty();
         await Assert.That(alarms).IsEquivalentTo(expected: [10], ordering: CollectionOrdering.Matching);
@@ -536,17 +536,17 @@ public sealed class TimerTests
         ScriptedClock clock = new() { ThrowingCancel = 2 };
         List<Exception> handled = [];
         TimerSystem<int> timers = this.Keep(clock.CreateTimerSystem(handleException: handled.Add));
-        CellSink<Maybe<int>> deadline = Cell.CreateSink(Maybe.Some(10));
+        CellSink<Maybe<int>> deadlineCellSink = Cell.CreateSink(Maybe.Some(10));
         List<int> alarms = [];
         List<Exception> thrown = [];
 
-        using IListener listener = timers.At(deadline).Listen(alarms.Add);
+        using IListener listener = timers.At(deadlineCellSink).Listen(alarms.Add);
 
         foreach (int time in (int[]) [20, 30, 40])
         {
             try
             {
-                deadline.Send(Maybe.Some(time));
+                deadlineCellSink.Send(Maybe.Some(time));
             }
             catch (Exception e)
             {
@@ -555,11 +555,11 @@ public sealed class TimerTests
         }
 
         // A listener fails the move to 45 after the At reads it. The failure discards the timer of 45.
-        using (deadline.Updates()
+        using (deadlineCellSink.Updates()
                    .Filter(static value => value.Equals(Maybe.Some(45)))
                    .Listen(static _ => throw new FormatException("listener")))
         {
-            await Assert.That(() => deadline.Send(Maybe.Some(45)))
+            await Assert.That(() => deadlineCellSink.Send(Maybe.Some(45)))
                 .ThrowsExactly<FormatException>()
                 .WithMessage("listener");
         }
@@ -585,12 +585,12 @@ public sealed class TimerTests
         ScriptedClock clock = new() { ThrowingCancel = 1, ThrowBeforeCancel = true };
         List<Exception> handled = [];
         TimerSystem<int> timers = this.Keep(clock.CreateTimerSystem(handleException: handled.Add));
-        CellSink<Maybe<int>> deadline = Cell.CreateSink(Maybe.Some(10));
+        CellSink<Maybe<int>> deadlineCellSink = Cell.CreateSink(Maybe.Some(10));
         List<int> alarms = [];
 
-        using IListener listener = timers.At(deadline).Listen(alarms.Add);
+        using IListener listener = timers.At(deadlineCellSink).Listen(alarms.Add);
 
-        deadline.Send(Maybe.Some(20));
+        deadlineCellSink.Send(Maybe.Some(20));
 
         await Assert.That(handled.Select(static e => e.Message))
             .IsEquivalentTo(expected: ["cancel 1"], ordering: CollectionOrdering.Matching);

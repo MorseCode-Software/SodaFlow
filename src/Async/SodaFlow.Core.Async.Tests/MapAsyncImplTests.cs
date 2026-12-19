@@ -1032,14 +1032,14 @@ public sealed class MapAsyncImplTests
             new(
                 strategy: AsyncConcurrencyStrategyFactory.Parallel("unused"),
                 inputConverter: static v => v,
-                results: Stream.CreateSink<string>(),
-                errors: Stream.CreateSink<Exception>(),
+                resultsStreamSink: Stream.CreateSink<string>(),
+                errorsStreamSink: Stream.CreateSink<Exception>(),
                 handleException: TestUtil.Unexpected,
                 createDeliveryException: TestDeliveryException.Create,
                 createEndNotRecordedException: TestEndNotRecordedException.Create,
                 operation: static (v, factory, _) => Task.FromResult(factory.FromValue(v)),
-                cancelAll: null,
-                cancelMatching: null,
+                cancelAllStream: null,
+                cancelMatchingStream: null,
                 cancelOnDispose: cancelOnDispose,
                 cancelMatchingComparer: EqualityComparer<string>.Default);
 

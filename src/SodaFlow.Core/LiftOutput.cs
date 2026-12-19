@@ -29,7 +29,7 @@ internal abstract class LiftOutput<TResult> : OnceGate, IDerivation<TResult>, ID
 
     // The capture of the first input. It holds this gate, thus a stream of the updates that holds it
     // keeps the lift alive. See DerivedCore.CreateUpdates.
-    private IListenerInternal? firstCapture;
+    private IListenerInternal? firstCaptureListener;
 
     private protected LiftOutput(IKeepListenersAlive keepListenersAlive) =>
         this.core = new DerivedCore<TResult>(keepListenersAlive: keepListenersAlive, node: new DemandStreamNode<TResult>());
@@ -44,11 +44,15 @@ internal abstract class LiftOutput<TResult> : OnceGate, IDerivation<TResult>, ID
     ///     holds the capture.
     /// </summary>
     private protected void Capture<TInput>(
-        Behavior<TInput> input,
+        Behavior<TInput> inputBehavior,
         TransactionInternal transaction,
         InputCapture<TInput> capture) =>
         this.Attach(
-            StreamInternal.Capture(input: input.Updates(), gate: this, transaction: transaction, capture: capture));
+            StreamInternal.Capture(
+                inputStream: inputBehavior.Updates(),
+                gate: this,
+                transaction: transaction,
+                capture: capture));
 
     /// <summary>
     ///     Keeps the link of one input. The lift of a list links its inputs through
@@ -56,7 +60,7 @@ internal abstract class LiftOutput<TResult> : OnceGate, IDerivation<TResult>, ID
     /// </summary>
     private protected void Attach(IListenerInternal listener)
     {
-        this.firstCapture ??= listener;
+        this.firstCaptureListener ??= listener;
 
         // The registry stops the links when no behavior and no stream holds this lift. The weak view
         // of a capture is its target, thus the registry needs no handle.
@@ -80,7 +84,7 @@ internal abstract class LiftOutput<TResult> : OnceGate, IDerivation<TResult>, ID
     public Stream<TResult> CreateUpdates(TransactionInternal transaction) =>
         this.core.CreateUpdates(
             transaction: transaction,
-            retained: this.firstCapture ?? ListenerInternal.EmptyInternal);
+            retainedListener: this.firstCaptureListener ?? ListenerInternal.EmptyInternal);
 
     /// <inheritdoc />
     public bool IsUnlinked => this.core.IsUnlinked;
@@ -140,70 +144,72 @@ internal abstract class LiftOutput<TResult> : OnceGate, IDerivation<TResult>, ID
 
 /// <inheritdoc />
 internal sealed class LiftOutput<T1, T2, TResult>(
-    in Behavior<T1> b1,
-    in Behavior<T2> b2,
+    in Behavior<T1> firstBehavior,
+    in Behavior<T2> secondBehavior,
     in Func<T1, T2, TResult> f)
     : LiftOutput<TResult>(
-        KeepListenersAliveInternal.Combine(first: b1.KeepListenersAlive, second: b2.KeepListenersAlive))
+        KeepListenersAliveInternal.Combine(
+            first: firstBehavior.KeepListenersAlive,
+            second: secondBehavior.KeepListenersAlive))
 {
-    private readonly Behavior<T1> b1 = b1;
-    private readonly Behavior<T2> b2 = b2;
+    private readonly Behavior<T1> firstBehavior = firstBehavior;
+    private readonly Behavior<T2> secondBehavior = secondBehavior;
     private readonly Func<T1, T2, TResult> f = f;
     private readonly InputCapture<T1> p1 = new();
     private readonly InputCapture<T2> p2 = new();
 
     internal static LiftOutput<TResult> Create(
         TransactionInternal transaction,
-        Behavior<T1> b1,
-        Behavior<T2> b2,
+        Behavior<T1> firstBehavior,
+        Behavior<T2> secondBehavior,
         Func<T1, T2, TResult> f)
     {
-        LiftOutput<T1, T2, TResult> lift = new(b1: b1, b2: b2, f: f);
+        LiftOutput<T1, T2, TResult> lift = new(firstBehavior: firstBehavior, secondBehavior: secondBehavior, f: f);
 
-        lift.Capture(input: b1, transaction: transaction, capture: lift.p1);
-        lift.Capture(input: b2, transaction: transaction, capture: lift.p2);
+        lift.Capture(inputBehavior: firstBehavior, transaction: transaction, capture: lift.p1);
+        lift.Capture(inputBehavior: secondBehavior, transaction: transaction, capture: lift.p2);
 
         return lift;
     }
 
     private protected override TResult Recombine(TransactionInternal transaction) =>
         this.f(
-            arg1: this.p1.Take(input: this.b1, transaction: transaction),
-            arg2: this.p2.Take(input: this.b2, transaction: transaction));
+            arg1: this.p1.Take(inputBehavior: this.firstBehavior, transaction: transaction),
+            arg2: this.p2.Take(inputBehavior: this.secondBehavior, transaction: transaction));
 
     private protected override TResult Initial() =>
         this.f(
-            arg1: this.b1.SampleNoTransaction(),
-            arg2: this.b2.SampleNoTransaction());
+            arg1: this.firstBehavior.SampleNoTransaction(),
+            arg2: this.secondBehavior.SampleNoTransaction());
 
     private protected override int InputCount => 2;
 
     private protected override IDerivedInput InputAt(int index) =>
         index switch
         {
-            0 => this.b1,
-            _ => this.b2
+            0 => this.firstBehavior,
+            _ => this.secondBehavior
         };
 
     private protected override long SourceVersion =>
-        Math.Max(val1: this.b1.Version, val2: this.b2.Version);
+        Math.Max(val1: this.firstBehavior.Version, val2: this.secondBehavior.Version);
 }
 
 /// <inheritdoc />
 internal sealed class LiftOutput<T1, T2, T3, TResult>(
-    in Behavior<T1> b1,
-    in Behavior<T2> b2,
-    in Behavior<T3> b3,
+    in Behavior<T1> firstBehavior,
+    in Behavior<T2> secondBehavior,
+    in Behavior<T3> thirdBehavior,
     in Func<T1, T2, T3, TResult> f)
     : LiftOutput<TResult>(
         KeepListenersAliveInternal.Combine(
-            b1.KeepListenersAlive,
-            b2.KeepListenersAlive,
-            b3.KeepListenersAlive))
+            firstBehavior.KeepListenersAlive,
+            secondBehavior.KeepListenersAlive,
+            thirdBehavior.KeepListenersAlive))
 {
-    private readonly Behavior<T1> b1 = b1;
-    private readonly Behavior<T2> b2 = b2;
-    private readonly Behavior<T3> b3 = b3;
+    private readonly Behavior<T1> firstBehavior = firstBehavior;
+    private readonly Behavior<T2> secondBehavior = secondBehavior;
+    private readonly Behavior<T3> thirdBehavior = thirdBehavior;
     private readonly Func<T1, T2, T3, TResult> f = f;
     private readonly InputCapture<T1> p1 = new();
     private readonly InputCapture<T2> p2 = new();
@@ -211,64 +217,67 @@ internal sealed class LiftOutput<T1, T2, T3, TResult>(
 
     internal static LiftOutput<TResult> Create(
         TransactionInternal transaction,
-        Behavior<T1> b1,
-        Behavior<T2> b2,
-        Behavior<T3> b3,
+        Behavior<T1> firstBehavior,
+        Behavior<T2> secondBehavior,
+        Behavior<T3> thirdBehavior,
         Func<T1, T2, T3, TResult> f)
     {
-        LiftOutput<T1, T2, T3, TResult> lift = new(b1: b1, b2: b2, b3: b3, f: f);
+        LiftOutput<T1, T2, T3, TResult> lift =
+            new(firstBehavior: firstBehavior, secondBehavior: secondBehavior, thirdBehavior: thirdBehavior, f: f);
 
-        lift.Capture(input: b1, transaction: transaction, capture: lift.p1);
-        lift.Capture(input: b2, transaction: transaction, capture: lift.p2);
-        lift.Capture(input: b3, transaction: transaction, capture: lift.p3);
+        lift.Capture(inputBehavior: firstBehavior, transaction: transaction, capture: lift.p1);
+        lift.Capture(inputBehavior: secondBehavior, transaction: transaction, capture: lift.p2);
+        lift.Capture(inputBehavior: thirdBehavior, transaction: transaction, capture: lift.p3);
 
         return lift;
     }
 
     private protected override TResult Recombine(TransactionInternal transaction) =>
         this.f(
-            arg1: this.p1.Take(input: this.b1, transaction: transaction),
-            arg2: this.p2.Take(input: this.b2, transaction: transaction),
-            arg3: this.p3.Take(input: this.b3, transaction: transaction));
+            arg1: this.p1.Take(inputBehavior: this.firstBehavior, transaction: transaction),
+            arg2: this.p2.Take(inputBehavior: this.secondBehavior, transaction: transaction),
+            arg3: this.p3.Take(inputBehavior: this.thirdBehavior, transaction: transaction));
 
     private protected override TResult Initial() =>
         this.f(
-            arg1: this.b1.SampleNoTransaction(),
-            arg2: this.b2.SampleNoTransaction(),
-            arg3: this.b3.SampleNoTransaction());
+            arg1: this.firstBehavior.SampleNoTransaction(),
+            arg2: this.secondBehavior.SampleNoTransaction(),
+            arg3: this.thirdBehavior.SampleNoTransaction());
 
     private protected override int InputCount => 3;
 
     private protected override IDerivedInput InputAt(int index) =>
         index switch
         {
-            0 => this.b1,
-            1 => this.b2,
-            _ => this.b3
+            0 => this.firstBehavior,
+            1 => this.secondBehavior,
+            _ => this.thirdBehavior
         };
 
     private protected override long SourceVersion =>
-        Math.Max(val1: Math.Max(val1: this.b1.Version, val2: this.b2.Version), val2: this.b3.Version);
+        Math.Max(
+            val1: Math.Max(val1: this.firstBehavior.Version, val2: this.secondBehavior.Version),
+            val2: this.thirdBehavior.Version);
 }
 
 /// <inheritdoc />
 internal sealed class LiftOutput<T1, T2, T3, T4, TResult>(
-    in Behavior<T1> b1,
-    in Behavior<T2> b2,
-    in Behavior<T3> b3,
-    in Behavior<T4> b4,
+    in Behavior<T1> firstBehavior,
+    in Behavior<T2> secondBehavior,
+    in Behavior<T3> thirdBehavior,
+    in Behavior<T4> fourthBehavior,
     in Func<T1, T2, T3, T4, TResult> f)
     : LiftOutput<TResult>(
         KeepListenersAliveInternal.Combine(
-            b1.KeepListenersAlive,
-            b2.KeepListenersAlive,
-            b3.KeepListenersAlive,
-            b4.KeepListenersAlive))
+            firstBehavior.KeepListenersAlive,
+            secondBehavior.KeepListenersAlive,
+            thirdBehavior.KeepListenersAlive,
+            fourthBehavior.KeepListenersAlive))
 {
-    private readonly Behavior<T1> b1 = b1;
-    private readonly Behavior<T2> b2 = b2;
-    private readonly Behavior<T3> b3 = b3;
-    private readonly Behavior<T4> b4 = b4;
+    private readonly Behavior<T1> firstBehavior = firstBehavior;
+    private readonly Behavior<T2> secondBehavior = secondBehavior;
+    private readonly Behavior<T3> thirdBehavior = thirdBehavior;
+    private readonly Behavior<T4> fourthBehavior = fourthBehavior;
     private readonly Func<T1, T2, T3, T4, TResult> f = f;
     private readonly InputCapture<T1> p1 = new();
     private readonly InputCapture<T2> p2 = new();
@@ -277,72 +286,78 @@ internal sealed class LiftOutput<T1, T2, T3, T4, TResult>(
 
     internal static LiftOutput<TResult> Create(
         TransactionInternal transaction,
-        Behavior<T1> b1,
-        Behavior<T2> b2,
-        Behavior<T3> b3,
-        Behavior<T4> b4,
+        Behavior<T1> firstBehavior,
+        Behavior<T2> secondBehavior,
+        Behavior<T3> thirdBehavior,
+        Behavior<T4> fourthBehavior,
         Func<T1, T2, T3, T4, TResult> f)
     {
-        LiftOutput<T1, T2, T3, T4, TResult> lift = new(b1: b1, b2: b2, b3: b3, b4: b4, f: f);
+        LiftOutput<T1, T2, T3, T4, TResult> lift =
+            new(
+                firstBehavior: firstBehavior,
+                secondBehavior: secondBehavior,
+                thirdBehavior: thirdBehavior,
+                fourthBehavior: fourthBehavior,
+                f: f);
 
-        lift.Capture(input: b1, transaction: transaction, capture: lift.p1);
-        lift.Capture(input: b2, transaction: transaction, capture: lift.p2);
-        lift.Capture(input: b3, transaction: transaction, capture: lift.p3);
-        lift.Capture(input: b4, transaction: transaction, capture: lift.p4);
+        lift.Capture(inputBehavior: firstBehavior, transaction: transaction, capture: lift.p1);
+        lift.Capture(inputBehavior: secondBehavior, transaction: transaction, capture: lift.p2);
+        lift.Capture(inputBehavior: thirdBehavior, transaction: transaction, capture: lift.p3);
+        lift.Capture(inputBehavior: fourthBehavior, transaction: transaction, capture: lift.p4);
 
         return lift;
     }
 
     private protected override TResult Recombine(TransactionInternal transaction) =>
         this.f(
-            arg1: this.p1.Take(input: this.b1, transaction: transaction),
-            arg2: this.p2.Take(input: this.b2, transaction: transaction),
-            arg3: this.p3.Take(input: this.b3, transaction: transaction),
-            arg4: this.p4.Take(input: this.b4, transaction: transaction));
+            arg1: this.p1.Take(inputBehavior: this.firstBehavior, transaction: transaction),
+            arg2: this.p2.Take(inputBehavior: this.secondBehavior, transaction: transaction),
+            arg3: this.p3.Take(inputBehavior: this.thirdBehavior, transaction: transaction),
+            arg4: this.p4.Take(inputBehavior: this.fourthBehavior, transaction: transaction));
 
     private protected override TResult Initial() =>
         this.f(
-            arg1: this.b1.SampleNoTransaction(),
-            arg2: this.b2.SampleNoTransaction(),
-            arg3: this.b3.SampleNoTransaction(),
-            arg4: this.b4.SampleNoTransaction());
+            arg1: this.firstBehavior.SampleNoTransaction(),
+            arg2: this.secondBehavior.SampleNoTransaction(),
+            arg3: this.thirdBehavior.SampleNoTransaction(),
+            arg4: this.fourthBehavior.SampleNoTransaction());
 
     private protected override int InputCount => 4;
 
     private protected override IDerivedInput InputAt(int index) =>
         index switch
         {
-            0 => this.b1,
-            1 => this.b2,
-            2 => this.b3,
-            _ => this.b4
+            0 => this.firstBehavior,
+            1 => this.secondBehavior,
+            2 => this.thirdBehavior,
+            _ => this.fourthBehavior
         };
 
     private protected override long SourceVersion =>
-        Math.Max(val1: Math.Max(val1: Math.Max(val1: this.b1.Version, val2: this.b2.Version), val2: this.b3.Version), val2: this.b4.Version);
+        Math.Max(val1: Math.Max(val1: Math.Max(val1: this.firstBehavior.Version, val2: this.secondBehavior.Version), val2: this.thirdBehavior.Version), val2: this.fourthBehavior.Version);
 }
 
 /// <inheritdoc />
 internal sealed class LiftOutput<T1, T2, T3, T4, T5, TResult>(
-    in Behavior<T1> b1,
-    in Behavior<T2> b2,
-    in Behavior<T3> b3,
-    in Behavior<T4> b4,
-    in Behavior<T5> b5,
+    in Behavior<T1> firstBehavior,
+    in Behavior<T2> secondBehavior,
+    in Behavior<T3> thirdBehavior,
+    in Behavior<T4> fourthBehavior,
+    in Behavior<T5> fifthBehavior,
     in Func<T1, T2, T3, T4, T5, TResult> f)
     : LiftOutput<TResult>(
         KeepListenersAliveInternal.Combine(
-            b1.KeepListenersAlive,
-            b2.KeepListenersAlive,
-            b3.KeepListenersAlive,
-            b4.KeepListenersAlive,
-            b5.KeepListenersAlive))
+            firstBehavior.KeepListenersAlive,
+            secondBehavior.KeepListenersAlive,
+            thirdBehavior.KeepListenersAlive,
+            fourthBehavior.KeepListenersAlive,
+            fifthBehavior.KeepListenersAlive))
 {
-    private readonly Behavior<T1> b1 = b1;
-    private readonly Behavior<T2> b2 = b2;
-    private readonly Behavior<T3> b3 = b3;
-    private readonly Behavior<T4> b4 = b4;
-    private readonly Behavior<T5> b5 = b5;
+    private readonly Behavior<T1> firstBehavior = firstBehavior;
+    private readonly Behavior<T2> secondBehavior = secondBehavior;
+    private readonly Behavior<T3> thirdBehavior = thirdBehavior;
+    private readonly Behavior<T4> fourthBehavior = fourthBehavior;
+    private readonly Behavior<T5> fifthBehavior = fifthBehavior;
     private readonly Func<T1, T2, T3, T4, T5, TResult> f = f;
     private readonly InputCapture<T1> p1 = new();
     private readonly InputCapture<T2> p2 = new();
@@ -352,80 +367,87 @@ internal sealed class LiftOutput<T1, T2, T3, T4, T5, TResult>(
 
     internal static LiftOutput<TResult> Create(
         TransactionInternal transaction,
-        Behavior<T1> b1,
-        Behavior<T2> b2,
-        Behavior<T3> b3,
-        Behavior<T4> b4,
-        Behavior<T5> b5,
+        Behavior<T1> firstBehavior,
+        Behavior<T2> secondBehavior,
+        Behavior<T3> thirdBehavior,
+        Behavior<T4> fourthBehavior,
+        Behavior<T5> fifthBehavior,
         Func<T1, T2, T3, T4, T5, TResult> f)
     {
-        LiftOutput<T1, T2, T3, T4, T5, TResult> lift = new(b1: b1, b2: b2, b3: b3, b4: b4, b5: b5, f: f);
+        LiftOutput<T1, T2, T3, T4, T5, TResult> lift =
+            new(
+                firstBehavior: firstBehavior,
+                secondBehavior: secondBehavior,
+                thirdBehavior: thirdBehavior,
+                fourthBehavior: fourthBehavior,
+                fifthBehavior: fifthBehavior,
+                f: f);
 
-        lift.Capture(input: b1, transaction: transaction, capture: lift.p1);
-        lift.Capture(input: b2, transaction: transaction, capture: lift.p2);
-        lift.Capture(input: b3, transaction: transaction, capture: lift.p3);
-        lift.Capture(input: b4, transaction: transaction, capture: lift.p4);
-        lift.Capture(input: b5, transaction: transaction, capture: lift.p5);
+        lift.Capture(inputBehavior: firstBehavior, transaction: transaction, capture: lift.p1);
+        lift.Capture(inputBehavior: secondBehavior, transaction: transaction, capture: lift.p2);
+        lift.Capture(inputBehavior: thirdBehavior, transaction: transaction, capture: lift.p3);
+        lift.Capture(inputBehavior: fourthBehavior, transaction: transaction, capture: lift.p4);
+        lift.Capture(inputBehavior: fifthBehavior, transaction: transaction, capture: lift.p5);
 
         return lift;
     }
 
     private protected override TResult Recombine(TransactionInternal transaction) =>
         this.f(
-            arg1: this.p1.Take(input: this.b1, transaction: transaction),
-            arg2: this.p2.Take(input: this.b2, transaction: transaction),
-            arg3: this.p3.Take(input: this.b3, transaction: transaction),
-            arg4: this.p4.Take(input: this.b4, transaction: transaction),
-            arg5: this.p5.Take(input: this.b5, transaction: transaction));
+            arg1: this.p1.Take(inputBehavior: this.firstBehavior, transaction: transaction),
+            arg2: this.p2.Take(inputBehavior: this.secondBehavior, transaction: transaction),
+            arg3: this.p3.Take(inputBehavior: this.thirdBehavior, transaction: transaction),
+            arg4: this.p4.Take(inputBehavior: this.fourthBehavior, transaction: transaction),
+            arg5: this.p5.Take(inputBehavior: this.fifthBehavior, transaction: transaction));
 
     private protected override TResult Initial() =>
         this.f(
-            arg1: this.b1.SampleNoTransaction(),
-            arg2: this.b2.SampleNoTransaction(),
-            arg3: this.b3.SampleNoTransaction(),
-            arg4: this.b4.SampleNoTransaction(),
-            arg5: this.b5.SampleNoTransaction());
+            arg1: this.firstBehavior.SampleNoTransaction(),
+            arg2: this.secondBehavior.SampleNoTransaction(),
+            arg3: this.thirdBehavior.SampleNoTransaction(),
+            arg4: this.fourthBehavior.SampleNoTransaction(),
+            arg5: this.fifthBehavior.SampleNoTransaction());
 
     private protected override int InputCount => 5;
 
     private protected override IDerivedInput InputAt(int index) =>
         index switch
         {
-            0 => this.b1,
-            1 => this.b2,
-            2 => this.b3,
-            3 => this.b4,
-            _ => this.b5
+            0 => this.firstBehavior,
+            1 => this.secondBehavior,
+            2 => this.thirdBehavior,
+            3 => this.fourthBehavior,
+            _ => this.fifthBehavior
         };
 
     private protected override long SourceVersion =>
-        Math.Max(val1: Math.Max(val1: Math.Max(val1: Math.Max(val1: this.b1.Version, val2: this.b2.Version), val2: this.b3.Version), val2: this.b4.Version), val2: this.b5.Version);
+        Math.Max(val1: Math.Max(val1: Math.Max(val1: Math.Max(val1: this.firstBehavior.Version, val2: this.secondBehavior.Version), val2: this.thirdBehavior.Version), val2: this.fourthBehavior.Version), val2: this.fifthBehavior.Version);
 }
 
 /// <inheritdoc />
 internal sealed class LiftOutput<T1, T2, T3, T4, T5, T6, TResult>(
-    in Behavior<T1> b1,
-    in Behavior<T2> b2,
-    in Behavior<T3> b3,
-    in Behavior<T4> b4,
-    in Behavior<T5> b5,
-    in Behavior<T6> b6,
+    in Behavior<T1> firstBehavior,
+    in Behavior<T2> secondBehavior,
+    in Behavior<T3> thirdBehavior,
+    in Behavior<T4> fourthBehavior,
+    in Behavior<T5> fifthBehavior,
+    in Behavior<T6> sixthBehavior,
     in Func<T1, T2, T3, T4, T5, T6, TResult> f)
     : LiftOutput<TResult>(
         KeepListenersAliveInternal.Combine(
-            b1.KeepListenersAlive,
-            b2.KeepListenersAlive,
-            b3.KeepListenersAlive,
-            b4.KeepListenersAlive,
-            b5.KeepListenersAlive,
-            b6.KeepListenersAlive))
+            firstBehavior.KeepListenersAlive,
+            secondBehavior.KeepListenersAlive,
+            thirdBehavior.KeepListenersAlive,
+            fourthBehavior.KeepListenersAlive,
+            fifthBehavior.KeepListenersAlive,
+            sixthBehavior.KeepListenersAlive))
 {
-    private readonly Behavior<T1> b1 = b1;
-    private readonly Behavior<T2> b2 = b2;
-    private readonly Behavior<T3> b3 = b3;
-    private readonly Behavior<T4> b4 = b4;
-    private readonly Behavior<T5> b5 = b5;
-    private readonly Behavior<T6> b6 = b6;
+    private readonly Behavior<T1> firstBehavior = firstBehavior;
+    private readonly Behavior<T2> secondBehavior = secondBehavior;
+    private readonly Behavior<T3> thirdBehavior = thirdBehavior;
+    private readonly Behavior<T4> fourthBehavior = fourthBehavior;
+    private readonly Behavior<T5> fifthBehavior = fifthBehavior;
+    private readonly Behavior<T6> sixthBehavior = sixthBehavior;
     private readonly Func<T1, T2, T3, T4, T5, T6, TResult> f = f;
     private readonly InputCapture<T1> p1 = new();
     private readonly InputCapture<T2> p2 = new();
@@ -436,88 +458,96 @@ internal sealed class LiftOutput<T1, T2, T3, T4, T5, T6, TResult>(
 
     internal static LiftOutput<TResult> Create(
         TransactionInternal transaction,
-        Behavior<T1> b1,
-        Behavior<T2> b2,
-        Behavior<T3> b3,
-        Behavior<T4> b4,
-        Behavior<T5> b5,
-        Behavior<T6> b6,
+        Behavior<T1> firstBehavior,
+        Behavior<T2> secondBehavior,
+        Behavior<T3> thirdBehavior,
+        Behavior<T4> fourthBehavior,
+        Behavior<T5> fifthBehavior,
+        Behavior<T6> sixthBehavior,
         Func<T1, T2, T3, T4, T5, T6, TResult> f)
     {
-        LiftOutput<T1, T2, T3, T4, T5, T6, TResult> lift = new(b1: b1, b2: b2, b3: b3, b4: b4, b5: b5, b6: b6, f: f);
+        LiftOutput<T1, T2, T3, T4, T5, T6, TResult> lift =
+            new(
+                firstBehavior: firstBehavior,
+                secondBehavior: secondBehavior,
+                thirdBehavior: thirdBehavior,
+                fourthBehavior: fourthBehavior,
+                fifthBehavior: fifthBehavior,
+                sixthBehavior: sixthBehavior,
+                f: f);
 
-        lift.Capture(input: b1, transaction: transaction, capture: lift.p1);
-        lift.Capture(input: b2, transaction: transaction, capture: lift.p2);
-        lift.Capture(input: b3, transaction: transaction, capture: lift.p3);
-        lift.Capture(input: b4, transaction: transaction, capture: lift.p4);
-        lift.Capture(input: b5, transaction: transaction, capture: lift.p5);
-        lift.Capture(input: b6, transaction: transaction, capture: lift.p6);
+        lift.Capture(inputBehavior: firstBehavior, transaction: transaction, capture: lift.p1);
+        lift.Capture(inputBehavior: secondBehavior, transaction: transaction, capture: lift.p2);
+        lift.Capture(inputBehavior: thirdBehavior, transaction: transaction, capture: lift.p3);
+        lift.Capture(inputBehavior: fourthBehavior, transaction: transaction, capture: lift.p4);
+        lift.Capture(inputBehavior: fifthBehavior, transaction: transaction, capture: lift.p5);
+        lift.Capture(inputBehavior: sixthBehavior, transaction: transaction, capture: lift.p6);
 
         return lift;
     }
 
     private protected override TResult Recombine(TransactionInternal transaction) =>
         this.f(
-            arg1: this.p1.Take(input: this.b1, transaction: transaction),
-            arg2: this.p2.Take(input: this.b2, transaction: transaction),
-            arg3: this.p3.Take(input: this.b3, transaction: transaction),
-            arg4: this.p4.Take(input: this.b4, transaction: transaction),
-            arg5: this.p5.Take(input: this.b5, transaction: transaction),
-            arg6: this.p6.Take(input: this.b6, transaction: transaction));
+            arg1: this.p1.Take(inputBehavior: this.firstBehavior, transaction: transaction),
+            arg2: this.p2.Take(inputBehavior: this.secondBehavior, transaction: transaction),
+            arg3: this.p3.Take(inputBehavior: this.thirdBehavior, transaction: transaction),
+            arg4: this.p4.Take(inputBehavior: this.fourthBehavior, transaction: transaction),
+            arg5: this.p5.Take(inputBehavior: this.fifthBehavior, transaction: transaction),
+            arg6: this.p6.Take(inputBehavior: this.sixthBehavior, transaction: transaction));
 
     private protected override TResult Initial() =>
         this.f(
-            arg1: this.b1.SampleNoTransaction(),
-            arg2: this.b2.SampleNoTransaction(),
-            arg3: this.b3.SampleNoTransaction(),
-            arg4: this.b4.SampleNoTransaction(),
-            arg5: this.b5.SampleNoTransaction(),
-            arg6: this.b6.SampleNoTransaction());
+            arg1: this.firstBehavior.SampleNoTransaction(),
+            arg2: this.secondBehavior.SampleNoTransaction(),
+            arg3: this.thirdBehavior.SampleNoTransaction(),
+            arg4: this.fourthBehavior.SampleNoTransaction(),
+            arg5: this.fifthBehavior.SampleNoTransaction(),
+            arg6: this.sixthBehavior.SampleNoTransaction());
 
     private protected override int InputCount => 6;
 
     private protected override IDerivedInput InputAt(int index) =>
         index switch
         {
-            0 => this.b1,
-            1 => this.b2,
-            2 => this.b3,
-            3 => this.b4,
-            4 => this.b5,
-            _ => this.b6
+            0 => this.firstBehavior,
+            1 => this.secondBehavior,
+            2 => this.thirdBehavior,
+            3 => this.fourthBehavior,
+            4 => this.fifthBehavior,
+            _ => this.sixthBehavior
         };
 
     private protected override long SourceVersion =>
-        Math.Max(val1: Math.Max(val1: Math.Max(val1: Math.Max(val1: Math.Max(val1: this.b1.Version, val2: this.b2.Version), val2: this.b3.Version), val2: this.b4.Version), val2: this.b5.Version), val2: this.b6.Version);
+        Math.Max(val1: Math.Max(val1: Math.Max(val1: Math.Max(val1: Math.Max(val1: this.firstBehavior.Version, val2: this.secondBehavior.Version), val2: this.thirdBehavior.Version), val2: this.fourthBehavior.Version), val2: this.fifthBehavior.Version), val2: this.sixthBehavior.Version);
 }
 
 /// <inheritdoc />
 internal sealed class LiftOutput<T1, T2, T3, T4, T5, T6, T7, TResult>(
-    in Behavior<T1> b1,
-    in Behavior<T2> b2,
-    in Behavior<T3> b3,
-    in Behavior<T4> b4,
-    in Behavior<T5> b5,
-    in Behavior<T6> b6,
-    in Behavior<T7> b7,
+    in Behavior<T1> firstBehavior,
+    in Behavior<T2> secondBehavior,
+    in Behavior<T3> thirdBehavior,
+    in Behavior<T4> fourthBehavior,
+    in Behavior<T5> fifthBehavior,
+    in Behavior<T6> sixthBehavior,
+    in Behavior<T7> seventhBehavior,
     in Func<T1, T2, T3, T4, T5, T6, T7, TResult> f)
     : LiftOutput<TResult>(
         KeepListenersAliveInternal.Combine(
-            b1.KeepListenersAlive,
-            b2.KeepListenersAlive,
-            b3.KeepListenersAlive,
-            b4.KeepListenersAlive,
-            b5.KeepListenersAlive,
-            b6.KeepListenersAlive,
-            b7.KeepListenersAlive))
+            firstBehavior.KeepListenersAlive,
+            secondBehavior.KeepListenersAlive,
+            thirdBehavior.KeepListenersAlive,
+            fourthBehavior.KeepListenersAlive,
+            fifthBehavior.KeepListenersAlive,
+            sixthBehavior.KeepListenersAlive,
+            seventhBehavior.KeepListenersAlive))
 {
-    private readonly Behavior<T1> b1 = b1;
-    private readonly Behavior<T2> b2 = b2;
-    private readonly Behavior<T3> b3 = b3;
-    private readonly Behavior<T4> b4 = b4;
-    private readonly Behavior<T5> b5 = b5;
-    private readonly Behavior<T6> b6 = b6;
-    private readonly Behavior<T7> b7 = b7;
+    private readonly Behavior<T1> firstBehavior = firstBehavior;
+    private readonly Behavior<T2> secondBehavior = secondBehavior;
+    private readonly Behavior<T3> thirdBehavior = thirdBehavior;
+    private readonly Behavior<T4> fourthBehavior = fourthBehavior;
+    private readonly Behavior<T5> fifthBehavior = fifthBehavior;
+    private readonly Behavior<T6> sixthBehavior = sixthBehavior;
+    private readonly Behavior<T7> seventhBehavior = seventhBehavior;
     private readonly Func<T1, T2, T3, T4, T5, T6, T7, TResult> f = f;
     private readonly InputCapture<T1> p1 = new();
     private readonly InputCapture<T2> p2 = new();
@@ -529,97 +559,105 @@ internal sealed class LiftOutput<T1, T2, T3, T4, T5, T6, T7, TResult>(
 
     internal static LiftOutput<TResult> Create(
         TransactionInternal transaction,
-        Behavior<T1> b1,
-        Behavior<T2> b2,
-        Behavior<T3> b3,
-        Behavior<T4> b4,
-        Behavior<T5> b5,
-        Behavior<T6> b6,
-        Behavior<T7> b7,
+        Behavior<T1> firstBehavior,
+        Behavior<T2> secondBehavior,
+        Behavior<T3> thirdBehavior,
+        Behavior<T4> fourthBehavior,
+        Behavior<T5> fifthBehavior,
+        Behavior<T6> sixthBehavior,
+        Behavior<T7> seventhBehavior,
         Func<T1, T2, T3, T4, T5, T6, T7, TResult> f)
     {
         LiftOutput<T1, T2, T3, T4, T5, T6, T7, TResult> lift =
-            new(b1: b1, b2: b2, b3: b3, b4: b4, b5: b5, b6: b6, b7: b7, f: f);
+            new(
+                firstBehavior: firstBehavior,
+                secondBehavior: secondBehavior,
+                thirdBehavior: thirdBehavior,
+                fourthBehavior: fourthBehavior,
+                fifthBehavior: fifthBehavior,
+                sixthBehavior: sixthBehavior,
+                seventhBehavior: seventhBehavior,
+                f: f);
 
-        lift.Capture(input: b1, transaction: transaction, capture: lift.p1);
-        lift.Capture(input: b2, transaction: transaction, capture: lift.p2);
-        lift.Capture(input: b3, transaction: transaction, capture: lift.p3);
-        lift.Capture(input: b4, transaction: transaction, capture: lift.p4);
-        lift.Capture(input: b5, transaction: transaction, capture: lift.p5);
-        lift.Capture(input: b6, transaction: transaction, capture: lift.p6);
-        lift.Capture(input: b7, transaction: transaction, capture: lift.p7);
+        lift.Capture(inputBehavior: firstBehavior, transaction: transaction, capture: lift.p1);
+        lift.Capture(inputBehavior: secondBehavior, transaction: transaction, capture: lift.p2);
+        lift.Capture(inputBehavior: thirdBehavior, transaction: transaction, capture: lift.p3);
+        lift.Capture(inputBehavior: fourthBehavior, transaction: transaction, capture: lift.p4);
+        lift.Capture(inputBehavior: fifthBehavior, transaction: transaction, capture: lift.p5);
+        lift.Capture(inputBehavior: sixthBehavior, transaction: transaction, capture: lift.p6);
+        lift.Capture(inputBehavior: seventhBehavior, transaction: transaction, capture: lift.p7);
 
         return lift;
     }
 
     private protected override TResult Recombine(TransactionInternal transaction) =>
         this.f(
-            arg1: this.p1.Take(input: this.b1, transaction: transaction),
-            arg2: this.p2.Take(input: this.b2, transaction: transaction),
-            arg3: this.p3.Take(input: this.b3, transaction: transaction),
-            arg4: this.p4.Take(input: this.b4, transaction: transaction),
-            arg5: this.p5.Take(input: this.b5, transaction: transaction),
-            arg6: this.p6.Take(input: this.b6, transaction: transaction),
-            arg7: this.p7.Take(input: this.b7, transaction: transaction));
+            arg1: this.p1.Take(inputBehavior: this.firstBehavior, transaction: transaction),
+            arg2: this.p2.Take(inputBehavior: this.secondBehavior, transaction: transaction),
+            arg3: this.p3.Take(inputBehavior: this.thirdBehavior, transaction: transaction),
+            arg4: this.p4.Take(inputBehavior: this.fourthBehavior, transaction: transaction),
+            arg5: this.p5.Take(inputBehavior: this.fifthBehavior, transaction: transaction),
+            arg6: this.p6.Take(inputBehavior: this.sixthBehavior, transaction: transaction),
+            arg7: this.p7.Take(inputBehavior: this.seventhBehavior, transaction: transaction));
 
     private protected override TResult Initial() =>
         this.f(
-            arg1: this.b1.SampleNoTransaction(),
-            arg2: this.b2.SampleNoTransaction(),
-            arg3: this.b3.SampleNoTransaction(),
-            arg4: this.b4.SampleNoTransaction(),
-            arg5: this.b5.SampleNoTransaction(),
-            arg6: this.b6.SampleNoTransaction(),
-            arg7: this.b7.SampleNoTransaction());
+            arg1: this.firstBehavior.SampleNoTransaction(),
+            arg2: this.secondBehavior.SampleNoTransaction(),
+            arg3: this.thirdBehavior.SampleNoTransaction(),
+            arg4: this.fourthBehavior.SampleNoTransaction(),
+            arg5: this.fifthBehavior.SampleNoTransaction(),
+            arg6: this.sixthBehavior.SampleNoTransaction(),
+            arg7: this.seventhBehavior.SampleNoTransaction());
 
     private protected override int InputCount => 7;
 
     private protected override IDerivedInput InputAt(int index) =>
         index switch
         {
-            0 => this.b1,
-            1 => this.b2,
-            2 => this.b3,
-            3 => this.b4,
-            4 => this.b5,
-            5 => this.b6,
-            _ => this.b7
+            0 => this.firstBehavior,
+            1 => this.secondBehavior,
+            2 => this.thirdBehavior,
+            3 => this.fourthBehavior,
+            4 => this.fifthBehavior,
+            5 => this.sixthBehavior,
+            _ => this.seventhBehavior
         };
 
     private protected override long SourceVersion =>
-        Math.Max(val1: Math.Max(val1: Math.Max(val1: Math.Max(val1: Math.Max(val1: Math.Max(val1: this.b1.Version, val2: this.b2.Version), val2: this.b3.Version), val2: this.b4.Version), val2: this.b5.Version), val2: this.b6.Version), val2: this.b7.Version);
+        Math.Max(val1: Math.Max(val1: Math.Max(val1: Math.Max(val1: Math.Max(val1: Math.Max(val1: this.firstBehavior.Version, val2: this.secondBehavior.Version), val2: this.thirdBehavior.Version), val2: this.fourthBehavior.Version), val2: this.fifthBehavior.Version), val2: this.sixthBehavior.Version), val2: this.seventhBehavior.Version);
 }
 
 /// <inheritdoc />
 internal sealed class LiftOutput<T1, T2, T3, T4, T5, T6, T7, T8, TResult>(
-    in Behavior<T1> b1,
-    in Behavior<T2> b2,
-    in Behavior<T3> b3,
-    in Behavior<T4> b4,
-    in Behavior<T5> b5,
-    in Behavior<T6> b6,
-    in Behavior<T7> b7,
-    in Behavior<T8> b8,
+    in Behavior<T1> firstBehavior,
+    in Behavior<T2> secondBehavior,
+    in Behavior<T3> thirdBehavior,
+    in Behavior<T4> fourthBehavior,
+    in Behavior<T5> fifthBehavior,
+    in Behavior<T6> sixthBehavior,
+    in Behavior<T7> seventhBehavior,
+    in Behavior<T8> eighthBehavior,
     in Func<T1, T2, T3, T4, T5, T6, T7, T8, TResult> f)
     : LiftOutput<TResult>(
         KeepListenersAliveInternal.Combine(
-            b1.KeepListenersAlive,
-            b2.KeepListenersAlive,
-            b3.KeepListenersAlive,
-            b4.KeepListenersAlive,
-            b5.KeepListenersAlive,
-            b6.KeepListenersAlive,
-            b7.KeepListenersAlive,
-            b8.KeepListenersAlive))
+            firstBehavior.KeepListenersAlive,
+            secondBehavior.KeepListenersAlive,
+            thirdBehavior.KeepListenersAlive,
+            fourthBehavior.KeepListenersAlive,
+            fifthBehavior.KeepListenersAlive,
+            sixthBehavior.KeepListenersAlive,
+            seventhBehavior.KeepListenersAlive,
+            eighthBehavior.KeepListenersAlive))
 {
-    private readonly Behavior<T1> b1 = b1;
-    private readonly Behavior<T2> b2 = b2;
-    private readonly Behavior<T3> b3 = b3;
-    private readonly Behavior<T4> b4 = b4;
-    private readonly Behavior<T5> b5 = b5;
-    private readonly Behavior<T6> b6 = b6;
-    private readonly Behavior<T7> b7 = b7;
-    private readonly Behavior<T8> b8 = b8;
+    private readonly Behavior<T1> firstBehavior = firstBehavior;
+    private readonly Behavior<T2> secondBehavior = secondBehavior;
+    private readonly Behavior<T3> thirdBehavior = thirdBehavior;
+    private readonly Behavior<T4> fourthBehavior = fourthBehavior;
+    private readonly Behavior<T5> fifthBehavior = fifthBehavior;
+    private readonly Behavior<T6> sixthBehavior = sixthBehavior;
+    private readonly Behavior<T7> seventhBehavior = seventhBehavior;
+    private readonly Behavior<T8> eighthBehavior = eighthBehavior;
     private readonly Func<T1, T2, T3, T4, T5, T6, T7, T8, TResult> f = f;
     private readonly InputCapture<T1> p1 = new();
     private readonly InputCapture<T2> p2 = new();
@@ -632,68 +670,77 @@ internal sealed class LiftOutput<T1, T2, T3, T4, T5, T6, T7, T8, TResult>(
 
     internal static LiftOutput<TResult> Create(
         TransactionInternal transaction,
-        Behavior<T1> b1,
-        Behavior<T2> b2,
-        Behavior<T3> b3,
-        Behavior<T4> b4,
-        Behavior<T5> b5,
-        Behavior<T6> b6,
-        Behavior<T7> b7,
-        Behavior<T8> b8,
+        Behavior<T1> firstBehavior,
+        Behavior<T2> secondBehavior,
+        Behavior<T3> thirdBehavior,
+        Behavior<T4> fourthBehavior,
+        Behavior<T5> fifthBehavior,
+        Behavior<T6> sixthBehavior,
+        Behavior<T7> seventhBehavior,
+        Behavior<T8> eighthBehavior,
         Func<T1, T2, T3, T4, T5, T6, T7, T8, TResult> f)
     {
         LiftOutput<T1, T2, T3, T4, T5, T6, T7, T8, TResult> lift =
-            new(b1: b1, b2: b2, b3: b3, b4: b4, b5: b5, b6: b6, b7: b7, b8: b8, f: f);
+            new(
+                firstBehavior: firstBehavior,
+                secondBehavior: secondBehavior,
+                thirdBehavior: thirdBehavior,
+                fourthBehavior: fourthBehavior,
+                fifthBehavior: fifthBehavior,
+                sixthBehavior: sixthBehavior,
+                seventhBehavior: seventhBehavior,
+                eighthBehavior: eighthBehavior,
+                f: f);
 
-        lift.Capture(input: b1, transaction: transaction, capture: lift.p1);
-        lift.Capture(input: b2, transaction: transaction, capture: lift.p2);
-        lift.Capture(input: b3, transaction: transaction, capture: lift.p3);
-        lift.Capture(input: b4, transaction: transaction, capture: lift.p4);
-        lift.Capture(input: b5, transaction: transaction, capture: lift.p5);
-        lift.Capture(input: b6, transaction: transaction, capture: lift.p6);
-        lift.Capture(input: b7, transaction: transaction, capture: lift.p7);
-        lift.Capture(input: b8, transaction: transaction, capture: lift.p8);
+        lift.Capture(inputBehavior: firstBehavior, transaction: transaction, capture: lift.p1);
+        lift.Capture(inputBehavior: secondBehavior, transaction: transaction, capture: lift.p2);
+        lift.Capture(inputBehavior: thirdBehavior, transaction: transaction, capture: lift.p3);
+        lift.Capture(inputBehavior: fourthBehavior, transaction: transaction, capture: lift.p4);
+        lift.Capture(inputBehavior: fifthBehavior, transaction: transaction, capture: lift.p5);
+        lift.Capture(inputBehavior: sixthBehavior, transaction: transaction, capture: lift.p6);
+        lift.Capture(inputBehavior: seventhBehavior, transaction: transaction, capture: lift.p7);
+        lift.Capture(inputBehavior: eighthBehavior, transaction: transaction, capture: lift.p8);
 
         return lift;
     }
 
     private protected override TResult Recombine(TransactionInternal transaction) =>
         this.f(
-            arg1: this.p1.Take(input: this.b1, transaction: transaction),
-            arg2: this.p2.Take(input: this.b2, transaction: transaction),
-            arg3: this.p3.Take(input: this.b3, transaction: transaction),
-            arg4: this.p4.Take(input: this.b4, transaction: transaction),
-            arg5: this.p5.Take(input: this.b5, transaction: transaction),
-            arg6: this.p6.Take(input: this.b6, transaction: transaction),
-            arg7: this.p7.Take(input: this.b7, transaction: transaction),
-            arg8: this.p8.Take(input: this.b8, transaction: transaction));
+            arg1: this.p1.Take(inputBehavior: this.firstBehavior, transaction: transaction),
+            arg2: this.p2.Take(inputBehavior: this.secondBehavior, transaction: transaction),
+            arg3: this.p3.Take(inputBehavior: this.thirdBehavior, transaction: transaction),
+            arg4: this.p4.Take(inputBehavior: this.fourthBehavior, transaction: transaction),
+            arg5: this.p5.Take(inputBehavior: this.fifthBehavior, transaction: transaction),
+            arg6: this.p6.Take(inputBehavior: this.sixthBehavior, transaction: transaction),
+            arg7: this.p7.Take(inputBehavior: this.seventhBehavior, transaction: transaction),
+            arg8: this.p8.Take(inputBehavior: this.eighthBehavior, transaction: transaction));
 
     private protected override TResult Initial() =>
         this.f(
-            arg1: this.b1.SampleNoTransaction(),
-            arg2: this.b2.SampleNoTransaction(),
-            arg3: this.b3.SampleNoTransaction(),
-            arg4: this.b4.SampleNoTransaction(),
-            arg5: this.b5.SampleNoTransaction(),
-            arg6: this.b6.SampleNoTransaction(),
-            arg7: this.b7.SampleNoTransaction(),
-            arg8: this.b8.SampleNoTransaction());
+            arg1: this.firstBehavior.SampleNoTransaction(),
+            arg2: this.secondBehavior.SampleNoTransaction(),
+            arg3: this.thirdBehavior.SampleNoTransaction(),
+            arg4: this.fourthBehavior.SampleNoTransaction(),
+            arg5: this.fifthBehavior.SampleNoTransaction(),
+            arg6: this.sixthBehavior.SampleNoTransaction(),
+            arg7: this.seventhBehavior.SampleNoTransaction(),
+            arg8: this.eighthBehavior.SampleNoTransaction());
 
     private protected override int InputCount => 8;
 
     private protected override IDerivedInput InputAt(int index) =>
         index switch
         {
-            0 => this.b1,
-            1 => this.b2,
-            2 => this.b3,
-            3 => this.b4,
-            4 => this.b5,
-            5 => this.b6,
-            6 => this.b7,
-            _ => this.b8
+            0 => this.firstBehavior,
+            1 => this.secondBehavior,
+            2 => this.thirdBehavior,
+            3 => this.fourthBehavior,
+            4 => this.fifthBehavior,
+            5 => this.sixthBehavior,
+            6 => this.seventhBehavior,
+            _ => this.eighthBehavior
         };
 
     private protected override long SourceVersion =>
-        Math.Max(val1: Math.Max(val1: Math.Max(val1: Math.Max(val1: Math.Max(val1: Math.Max(val1: Math.Max(val1: this.b1.Version, val2: this.b2.Version), val2: this.b3.Version), val2: this.b4.Version), val2: this.b5.Version), val2: this.b6.Version), val2: this.b7.Version), val2: this.b8.Version);
+        Math.Max(val1: Math.Max(val1: Math.Max(val1: Math.Max(val1: Math.Max(val1: Math.Max(val1: Math.Max(val1: this.firstBehavior.Version, val2: this.secondBehavior.Version), val2: this.thirdBehavior.Version), val2: this.fourthBehavior.Version), val2: this.fifthBehavior.Version), val2: this.sixthBehavior.Version), val2: this.seventhBehavior.Version), val2: this.eighthBehavior.Version);
 }

@@ -20,8 +20,8 @@ public sealed class DiscardThrowsTests
     [Test]
     public async Task AListenerFailureKeepsItsCauseWhenAnAfterLastDiscardThrows()
     {
-        StreamSink<int> s = Stream.CreateSink<int>();
-        IListener l = s.Listen(static _ => throw new InvalidOperationException("listener"));
+        StreamSink<int> streamSink = Stream.CreateSink<int>();
+        IListener listener = streamSink.Listen(static _ => throw new InvalidOperationException("listener"));
 
         try
         {
@@ -30,7 +30,7 @@ public sealed class DiscardThrowsTests
                         TransactionInternal.Apply<UnitInternal>((transaction, _) =>
                         {
                             transaction.AfterLast(commit: static () => { }, discard: ThrowDiscard);
-                            s.Send(1);
+                            streamSink.Send(1);
                             return UnitInternal.Value;
                         }))
                     .Throws<Exception>();
@@ -40,7 +40,7 @@ public sealed class DiscardThrowsTests
         }
         finally
         {
-            l.Dispose();
+            listener.Dispose();
         }
     }
 
@@ -91,8 +91,8 @@ public sealed class DiscardThrowsTests
     [Test]
     public async Task AListenerFailureDiscardsEachAfterLastActionWhenOneDiscardThrows()
     {
-        StreamSink<int> s = Stream.CreateSink<int>();
-        IListener l = s.Listen(static _ => throw new InvalidOperationException("listener"));
+        StreamSink<int> streamSink = Stream.CreateSink<int>();
+        IListener listener = streamSink.Listen(static _ => throw new InvalidOperationException("listener"));
         List<string> seen = [];
 
         try
@@ -107,7 +107,7 @@ public sealed class DiscardThrowsTests
                                 commit: static () => { },
                                 discard: () => seen.Add("second discard"));
 
-                            s.Send(1);
+                            streamSink.Send(1);
                             return UnitInternal.Value;
                         }))
                     .Throws<Exception>();
@@ -117,7 +117,7 @@ public sealed class DiscardThrowsTests
         }
         finally
         {
-            l.Dispose();
+            listener.Dispose();
         }
 
         await Assert.That(seen).IsEquivalentTo(expected: ["second discard"], ordering: CollectionOrdering.Matching);
@@ -152,10 +152,10 @@ public sealed class DiscardThrowsTests
             .IsEquivalentTo(expected: ["body", "discard"], ordering: CollectionOrdering.Matching);
 
         // A transaction that drains.
-        StreamSink<int> s = Stream.CreateSink<int>();
-        IListener l = s.Listen(static _ => { });
-        s.Send(1);
-        l.Dispose();
+        StreamSink<int> streamSink = Stream.CreateSink<int>();
+        IListener listener = streamSink.Listen(static _ => { });
+        streamSink.Send(1);
+        listener.Dispose();
 
         await Assert.That(seen).IsEquivalentTo(expected: ["second discard"], ordering: CollectionOrdering.Matching);
     }
@@ -165,11 +165,11 @@ public sealed class DiscardThrowsTests
     [Test]
     public async Task AHoldUpdatesAfterAFailureWhereALastDiscardThrows()
     {
-        StreamSink<int> s = Stream.CreateSink<int>();
-        Cell<int> c = s.Hold(0);
+        StreamSink<int> streamSink = Stream.CreateSink<int>();
+        Cell<int> cell = streamSink.Hold(0);
         StrongBox<bool> fail = new(true);
 
-        IListener l = s.Map(static x => x)
+        IListener listener = streamSink.Map(static x => x)
             .Map(static x => x)
             .Listen(_ =>
             {
@@ -186,25 +186,25 @@ public sealed class DiscardThrowsTests
                         TransactionInternal.Apply<UnitInternal>((transaction, _) =>
                         {
                             transaction.Last(commit: static () => { }, discard: ThrowDiscard);
-                            s.Send(5);
+                            streamSink.Send(5);
                             return UnitInternal.Value;
                         }))
                     .Throws<Exception>();
 
             fail.Value = false;
-            s.Send(7);
-            int afterSeven = c.Sample();
-            s.Send(8);
+            streamSink.Send(7);
+            int afterSeven = cell.Sample();
+            streamSink.Send(8);
 
             await Assert.That(afterSeven).IsEqualTo(7);
-            await Assert.That(c.Sample()).IsEqualTo(8);
+            await Assert.That(cell.Sample()).IsEqualTo(8);
 
             await Assert.That(MessagesOf(thrown))
                 .IsEquivalentTo(expected: ["listener", "discard"], ordering: CollectionOrdering.Matching);
         }
         finally
         {
-            l.Dispose();
+            listener.Dispose();
         }
     }
 

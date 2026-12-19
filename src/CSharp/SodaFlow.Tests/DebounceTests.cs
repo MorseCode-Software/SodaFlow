@@ -105,20 +105,20 @@ public sealed class DebounceTests
     public async Task ADebounceThatAFailedTransactionMadeArmsItsAlarm()
     {
         ManualClock clock = this.clock;
-        StreamSink<string> keys = Stream.CreateSink<string>();
+        StreamSink<string> keysStreamSink = Stream.CreateSink<string>();
         List<string> seen = [];
         List<IListener> made = [];
 
         await Assert.That(() =>
                 Transaction.RunVoid(() =>
                 {
-                    made.Add(Debounced(keys: keys, clock: clock).Listen(seen.Add));
+                    made.Add(Debounced(keysStream: keysStreamSink, clock: clock).Listen(seen.Add));
                     throw new FormatException("body");
                 }))
             .ThrowsExactly<FormatException>()
             .WithMessage("body");
 
-        keys.Send("a");
+        keysStreamSink.Send("a");
         clock.AdvanceTo(10);
 
         await Assert.That(seen)

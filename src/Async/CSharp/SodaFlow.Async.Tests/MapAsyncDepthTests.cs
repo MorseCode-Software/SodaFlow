@@ -189,7 +189,7 @@ public sealed class MapAsyncDepthTests
 
             self[0] = status;
 
-            IListener thrower =
+            IListener throwerListener =
                 Transaction.Run(() =>
                     status.Items.Updates()
                         .Filter(items => items.Any(item => item.Value == failing))
@@ -216,7 +216,7 @@ public sealed class MapAsyncDepthTests
             await Assert.That(unhandled).IsEquivalentTo(expected: new Exception[] { failure });
             await Assert.That(Transaction.Run(status.Items.Sample).Count).IsEqualTo(0);
 
-            thrower.Dispose();
+            throwerListener.Dispose();
             status.Dispose();
         }
     }

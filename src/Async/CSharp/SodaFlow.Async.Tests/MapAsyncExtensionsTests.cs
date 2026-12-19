@@ -2250,22 +2250,22 @@ public sealed class MapAsyncExtensionsTests
         bool refuses,
         int overload)
     {
-        StreamSink<string> source = Stream.CreateSink<string>();
+        StreamSink<string> sourceStreamSink = Stream.CreateSink<string>();
         ControlledOperation<string, string> op = new();
         ConcurrentQueue<Exception> handled = [];
 
         AsyncMapStatus<string, string> status =
-            source.MapAsync(
+            sourceStreamSink.MapAsync(
                 results: Stream.CreateSink<string>(),
                 errors: Stream.CreateSink<Exception>(),
                 handleException: handled.Enqueue,
                 operation: op.Operation,
                 strategy: refuses ? new RefuseEverythingStrategy() : AsyncConcurrencyStrategy.Parallel());
 
-        Cell<AsyncItemsSnapshot<string>> tracked = status.Items;
+        Cell<AsyncItemsSnapshot<string>> trackedCell = status.Items;
         InvalidOperationException failure = new("The test fails this transaction.");
 
-        IListener thrower = Transaction.Run(() => tracked.Updates().Listen(_ => throw failure));
+        IListener throwerListener = Transaction.Run(() => trackedCell.Updates().Listen(_ => throw failure));
 
         Task task =
             overload switch
@@ -2280,9 +2280,9 @@ public sealed class MapAsyncExtensionsTests
         await Assert.That(task.IsCanceled).IsTrue();
         await Assert.That(handled).IsEquivalentTo(expected: new Exception[] { failure });
         await Assert.That(op.HasStarted("a")).IsFalse();
-        await Assert.That(Transaction.Run(tracked.Sample)).IsEmpty();
+        await Assert.That(Transaction.Run(trackedCell.Sample)).IsEmpty();
 
-        thrower.Dispose();
+        throwerListener.Dispose();
         status.Dispose();
     }
 
