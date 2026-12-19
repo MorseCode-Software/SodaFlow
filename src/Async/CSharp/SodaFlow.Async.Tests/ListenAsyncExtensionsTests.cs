@@ -219,6 +219,59 @@ public sealed class ListenAsyncExtensionsTests
         Volatile.Write(location: ref failing.Value, value: false);
     }
 
+    // The handler fails, and a listener on Items fails the transaction that sends that fault and
+    // ends the item. The pipeline then ends the item again, and sends a report that carries the fault
+    // as its UndeliveredError. Before, handleException also got the fault from the transaction that
+    // failed, thus it got the fault two times. It must get the report only.
+    [Test]
+    public async Task ListenAsync_AFaultInATransactionThatFails_GoesToHandleExceptionOneTime()
+    {
+        StreamSink<int> sourceStreamSink = Stream.CreateSink<int>();
+        ConcurrentQueue<Exception> reported = new();
+        TaskCompletionSource<bool> gate = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        InvalidOperationException fault = new("The handler fails.");
+        int failures = 1;
+
+        using AsyncListenStatus<int> status =
+            sourceStreamSink.ListenAsync(
+                handleException: reported.Enqueue,
+                handler: async (_, _) =>
+                {
+                    await gate.Task.ConfigureAwait(false);
+
+                    throw fault;
+                },
+                strategy: AsyncConcurrencyStrategy.Queue());
+
+        using IListener itemsListener =
+            status.Items.Updates()
+                .Listen(items =>
+                {
+                    if (items.Count == 0 && Interlocked.Decrement(ref failures) >= 0)
+                    {
+                        throw new InvalidOperationException("items listener");
+                    }
+                });
+
+        sourceStreamSink.Send(1);
+        TestUtil.WaitUntil(() => status.IsRunning.Sample());
+
+        gate.SetResult(true);
+
+        // The report comes last, on the thread that ends the item.
+        TestUtil.WaitUntil(() => reported.OfType<MapAsyncDeliveryException>().Any());
+
+        await Assert.That(reported.Count).IsEqualTo(1);
+
+        MapAsyncDeliveryException report = reported.OfType<MapAsyncDeliveryException>().Single();
+
+        await Assert.That(report.UndeliveredError.Match(onSome: static e => (Exception?)e, onNone: static () => null))
+            .IsSameReferenceAs(fault);
+
+        await Assert.That(report.InnerException?.Message).IsEqualTo("items listener");
+        await Assert.That(status.Items.Sample().Count).IsEqualTo(0);
+    }
+
     [Test]
     public async Task Execute_EndsWhenTheHandlerEnds()
     {
