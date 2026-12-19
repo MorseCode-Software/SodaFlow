@@ -39,6 +39,7 @@
         <Compile Include="DisposableGroup.cs"/>
         <Compile Include="InitialSample.cs"/>
         <Compile Include="Interfaces.cs"/>
+        <Compile Include="IPostedRefresh.cs"/>
         <Compile Include="OneWayBindableValue.cs"/>
         <Compile Include="SingleWriterSlot.cs"/>
         <Compile Include="TwoWayBindableValue.cs"/>
