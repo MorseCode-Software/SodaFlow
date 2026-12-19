@@ -26,6 +26,12 @@ internal static class StreamExtensionMethodsInternal
         return MergeImpl(inputs: inputs, f: f);
     }
 
+    // SodaFlow 6.0.0 and SodaFlow.FSharp 6.0.0 call this overload, and they accept a 6.x core. Keep it until 7.0.0.
+    // See "Why a wrapper and its core move together" in CONTRIBUTING.md.
+    internal static Stream<T> OrElseImpl<T, T2>(this IEnumerable<T2> s)
+        where T2 : Stream<T> =>
+        s.OrElseImpl<T, T2>(paramName: "streams");
+
     // The array is the merge's own copy. This is not an extension method, as the array overload of
     // LiftBehaviorsImpl is not.
     private static Stream<T> MergeImpl<T>(Stream<T>[] inputs, Func<T, T, T> f) =>
