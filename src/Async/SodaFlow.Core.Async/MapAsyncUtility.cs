@@ -3202,10 +3202,9 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
     // The canceled ends that this transaction made, and the transaction they belong to. A
     // cancellation can end more than one item at one instant, and no canceled end sends anything.
     // Thus, one Flush reads them all, and the strategy makes one decision over them. An end that
-    // can send does not come here: see EndItem. A transaction that ends, and a transaction that
-    // throws, keep a list against an owner that no code uses again. The next transaction makes a
-    // list of its own.
-    private (List<PendingEnd> Ends, TransactionInternal Owner)? pendingCancellations;
+    // can send does not come here: see EndItem. The Flush clears this field when it takes the
+    // list, and the next transaction makes a list of its own.
+    private PendingCancellations? pendingCancellations;
 
     internal AsyncMapExecutionManager(
         AsyncConcurrencyStrategyBase<TStrategyInput> strategy,
@@ -4260,28 +4259,33 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
         // must see its own failure, because it ends the items again after a failure.
         if (sends)
         {
-            List<PendingEnd> alone = [end];
-
-            TransactionInternal.AfterReleaseImpl(() =>
-                this.FlushOnTheTrampoline(ends: alone, sends: true, trackedCell: trackedCell));
+            this.FlushAloneAfterTheRelease(end: end, trackedCell: trackedCell);
 
             return;
         }
 
         // The canceled ends of this transaction go in one list, and one Flush after the transaction
         // reads them.
-        if (this.pendingCancellations is null
-            || !ReferenceEquals(objA: this.pendingCancellations.Value.Owner, objB: current))
+        if (this.pendingCancellations is not { } cancellations
+            || !ReferenceEquals(objA: cancellations.Owner, objB: current))
         {
-            this.pendingCancellations = (Ends: [], Owner: current);
+            cancellations = new PendingCancellations(manager: this, owner: current, trackedCell: trackedCell);
+            this.pendingCancellations = cancellations;
 
-            List<PendingEnd> ends = this.pendingCancellations.Value.Ends;
-
-            TransactionInternal.AfterReleaseImpl(() =>
-                this.FlushOnTheTrampoline(ends: ends, sends: false, trackedCell: trackedCell));
+            TransactionInternal.AfterReleaseImpl(cancellations.Flush);
         }
 
-        this.pendingCancellations.Value.Ends.Add(end);
+        cancellations.Add(end);
+    }
+
+    // A method of its own, thus only this path makes the closure. A lambda in EndItem captures the
+    // parameter of EndItem, and each call of EndItem then makes the closure.
+    private void FlushAloneAfterTheRelease(PendingEnd end, Cell<TrackedQueue> trackedCell)
+    {
+        List<PendingEnd> alone = [end];
+
+        TransactionInternal.AfterReleaseImpl(() =>
+            this.FlushOnTheTrampoline(ends: alone, sends: true, trackedCell: trackedCell));
     }
 
     // Flushes now, or after the step that this thread runs now. A throw goes to the caller when the
@@ -4940,6 +4944,36 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
         public MapAsyncDeliveryExceptionBase Report { get; } = report;
 
         public int Reports { get; set; } = 1;
+    }
+
+    // The canceled ends of one transaction, and the Flush of them after that transaction. See
+    // EndItem. The object is the list. Thus, one allocation holds the list and the state of the
+    // Flush.
+    private sealed class PendingCancellations(
+        in AsyncMapExecutionManager<TInput, TResult, TStrategyInput> manager,
+        in TransactionInternal owner,
+        in Cell<TrackedQueue> trackedCell) : List<PendingEnd>
+    {
+        private readonly AsyncMapExecutionManager<TInput, TResult, TStrategyInput> manager = manager;
+
+        private readonly Cell<TrackedQueue> trackedCell = trackedCell;
+
+        public TransactionInternal Owner { get; } = owner;
+
+        // The field of the manager must not keep the list after the Flush takes it. An item of a
+        // QueuePerGroup or a custom strategy holds its input value, and a pipeline can stay idle for a
+        // long time. This runs after the release of the lock. Thus, a transaction of a different
+        // thread can put its own list in the field before this runs. The exchange clears the field
+        // only where it holds this object.
+        public void Flush()
+        {
+            Interlocked.CompareExchange(
+                location1: ref this.manager.pendingCancellations,
+                value: null,
+                comparand: this);
+
+            this.manager.FlushOnTheTrampoline(ends: this, sends: false, trackedCell: this.trackedCell);
+        }
     }
 
     // One item that ended, with what its operation gave and the token to test at the publish.

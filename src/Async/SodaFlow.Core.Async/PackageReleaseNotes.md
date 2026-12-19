@@ -72,6 +72,11 @@ added with Transaction.OnStart threw, the pipeline stayed live: it kept admittin
 their operations. Dispose threw, or at the depth limit of SodaFlow.Core gave the exception to handleException, and each
 later Dispose did nothing. Now such a call leaves the pipeline as it was, and the next Dispose disposes it.
 
+Fixed: after a cancellation that ended waiting items, the pipeline kept the list of those items until a later
+cancellation ended a waiting item. With QueuePerGroup or a custom strategy, each item holds its input value, so an
+idle pipeline kept every value of the last such cancellation alive. Now the pipeline keeps nothing after it ends the
+items.
+
 Fixed: a pipeline with many items in its queue got slower with each item that it took in. Each admission, end, and
 start copied the full queue, so the cost of each grew with the length of the queue, and filling or draining a queue cost
 time that grew with the square of its length. With Queue and QueuePerGroup, the choice of the next item to start also

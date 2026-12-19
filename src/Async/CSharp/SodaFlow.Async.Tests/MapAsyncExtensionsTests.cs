@@ -260,6 +260,72 @@ public sealed class MapAsyncExtensionsTests
         listener.Dispose();
     }
 
+    // A cancel of many Queued items ends them in one Flush after the transaction. Before, the
+    // pipeline kept the list of those ends after the Flush, until a later cancel of a Queued item.
+    // An item of QueuePerGroup holds its input value, thus an idle pipeline kept each value of the
+    // last cancel. After the end of the items, the pipeline must keep no value of a Queued item.
+    [Test]
+    public async Task CancelAll_OfManyQueuedItems_KeepsNoInputValueAfterTheirEnd()
+    {
+        const int count = 1000;
+
+        StreamSink<IndexedValue> sourceStreamSink = Stream.CreateSink<IndexedValue>();
+        StreamSink<Unit> cancelAllStreamSink = Stream.CreateSink<Unit>();
+        ConcurrentQueue<int> started = [];
+
+        AsyncMapStatus<IndexedValue, int> status =
+            sourceStreamSink.MapAsync(
+                results: Stream.CreateSink<int>(),
+                errors: Stream.CreateSink<Exception>(),
+                handleException: TestUtil.Unexpected,
+                operation: async (value, factory, token) =>
+                {
+                    started.Enqueue(value.Index);
+
+                    await Task.Delay(millisecondsDelay: Timeout.Infinite, cancellationToken: token)
+                        .ConfigureAwait(false);
+
+                    return factory.FromValue(0);
+                },
+                strategy: AsyncConcurrencyStrategy.QueuePerGroup<IndexedValue>()
+                    .Create(static value => value.Index % 7),
+                cancelAll: cancelAllStreamSink);
+
+        List<WeakReference> weak = SendValuesThatOnlyThePipelineKeeps(sourceStreamSink: sourceStreamSink, count: count);
+
+        await Assert.That(Transaction.Run(status.Items.Sample).Count).IsEqualTo(count);
+
+        cancelAllStreamSink.Send(Unit.Value);
+        TestUtil.WaitUntil(() => Transaction.Run(status.Items.Sample).Count == 0);
+
+        // An operation that ran can keep its value in a frame that this test does not control. Thus,
+        // the test reads only the values that never started.
+        HashSet<int> ran = [.. started];
+        int[] alive = [];
+
+        for (int attempt = 0; attempt < 5; attempt++)
+        {
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+            GC.Collect();
+
+            alive = [.. Enumerable.Range(start: 0, count: count).Where(i => !ran.Contains(i) && weak[i].IsAlive)];
+
+            if (alive.Length == 0)
+            {
+                break;
+            }
+
+            Thread.Sleep(50);
+        }
+
+        await Assert.That(ran.Count).IsEqualTo(7).Because("each group starts one value");
+        await Assert.That(alive).IsEmpty();
+
+        GC.KeepAlive(status);
+        status.Dispose();
+    }
+
     [Test]
     public async Task CancelMatching_CancelsOnlyTrackedOperationsForMatchingInputValues()
     {
@@ -3815,6 +3881,34 @@ public sealed class MapAsyncExtensionsTests
 
             return new AsyncStrategyStep<TStrategyInput, Unit>(state: state, start: AsyncToStart<TStrategyInput>.None);
         }
+    }
+
+    // Sends `count` new values, and gives a weak reference to each. The values are made here and in
+    // no frame of the test. Thus, after the call, only the pipeline can keep them.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static List<WeakReference> SendValuesThatOnlyThePipelineKeeps(
+        StreamSink<IndexedValue> sourceStreamSink,
+        int count)
+    {
+        List<WeakReference> weak = [];
+
+        for (int i = 0; i < count; i++)
+        {
+            IndexedValue value = new(i);
+            weak.Add(new WeakReference(value));
+            sourceStreamSink.Send(value);
+        }
+
+        return weak;
+    }
+
+    /// <summary>
+    ///     An input value whose index a test can read, and whose lifetime a weak
+    ///     reference can show.
+    /// </summary>
+    private sealed class IndexedValue(in int index)
+    {
+        public int Index { get; } = index;
     }
 
     /// <summary>
