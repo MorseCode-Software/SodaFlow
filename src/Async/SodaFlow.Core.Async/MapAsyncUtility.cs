@@ -3672,8 +3672,8 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
     //
     // Where no transaction is open, the release covers only a throw from `send`. A throw while the
     // transaction propagates goes to the caller, and the release does not run. Thus,
-    // PostAdmission catches each throw, cancels `completion`, and gives the throw to
-    // handleException. Execute then gives a canceled Task, as when a transaction of the caller
+    // PostAdmission catches each throw, gives it to handleException, and then cancels
+    // `completion`. Execute then gives a canceled Task, as when a transaction of the caller
     // fails, and does not throw.
     //
     // An operation starts in an action after the release of a transaction. Thus, an operation that
@@ -3710,10 +3710,13 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
         }
     }
 
+    // The report comes before the end of the Task. The Task runs its continuations on a different
+    // thread. Thus, where the Task ends first, a caller can continue before handleException gets
+    // the failure. Report does not throw, thus the Task always ends.
     private void FailAdmission(ExecuteCompletion<TResult> completion, Exception failure)
     {
-        completion.TrySetCanceled();
         this.Report(failure);
+        completion.TrySetCanceled();
     }
 
     // Runs an end on a thread of the pool, where no action after a release is on the stack. Thus,
