@@ -495,10 +495,9 @@ public sealed class TimerTests
         await Assert.That(alarms).IsEmpty();
     }
 
-    // The deadline gets the same time again while the timer of that time fires. The commit cancels
-    // that timer too late, thus its event and the event of the new timer are in the queue, at one
-    // time. One transaction sends the two, and the alarm fires one time. Before, the second send
-    // threw, and the exception went to the handler with no alarm.
+    // The deadline gets the same time again in a transaction that starts before that time, while
+    // the timer of that time fires. The commit revokes the first timer and removes its event, thus
+    // the alarm fires one time, from the new timer.
     [Test]
     public async Task TwoEventsOfOneAtAtOneTimeFireTheAlarmOneTime()
     {
@@ -514,13 +513,40 @@ public sealed class TimerTests
             deadlineCellSink.Send(Maybe.Some(10));
 
             // The timer of the committed deadline and the timer of the new one fire. The commit
-            // of this transaction cancels the first timer after its event is in the queue.
+            // of this transaction revokes the first timer after its event is in the queue.
             clock.MoveTo(10);
             clock.RunTimersTo(10);
         });
 
         clock.AdvanceTo(10);
         listener.Dispose();
+
+        await Assert.That(failures).IsEmpty();
+        await Assert.That(alarms).IsEquivalentTo(expected: [10], ordering: CollectionOrdering.Matching);
+    }
+
+    // The same, where the transaction starts at 10 and the clock keeps the timers of 10 back. The
+    // deadline of the commit came before that transaction, thus the commit keeps its timer. The
+    // clock then runs the two callbacks in one transaction. Thus, the events of the two timers are
+    // in the queue, at one time. One transaction sends the two, and the alarm fires one time.
+    // Before, the second send threw, and the exception went to the handler with no alarm.
+    [Test]
+    public async Task TwoDueEventsOfOneAtAtOneTimeFireTheAlarmOneTime()
+    {
+        ScriptedClock clock = new() { HoldBack = Maybe.Some(10) };
+        List<Exception> failures = [];
+        TimerSystem<int> timers = this.Keep(clock.CreateTimerSystem(failures.Add));
+        CellSink<Maybe<int>> deadlineCellSink = Cell.CreateSink(Maybe.Some(10));
+        List<int> alarms = [];
+
+        using IListener listener = timers.At(deadlineCellSink).Listen(alarms.Add);
+
+        clock.MoveTo(10);
+
+        deadlineCellSink.Send(Maybe.Some(10));
+        Transaction.RunVoid(clock.FireHeldBackTimers);
+
+        clock.AdvanceTo(11);
 
         await Assert.That(failures).IsEmpty();
         await Assert.That(alarms).IsEquivalentTo(expected: [10], ordering: CollectionOrdering.Matching);
@@ -1484,6 +1510,20 @@ public sealed class TimerTests
             ScriptedTimer timer = this.timers.Single(t => this.HoldBack.Equals(Maybe.Some(t.Time)));
             this.timers.Remove(timer);
             timer.Fire();
+        }
+
+        /// <summary>
+        ///     Fires each timer that RunTimersTo kept back, in the sequence of their sets.
+        /// </summary>
+        internal void FireHeldBackTimers()
+        {
+            ScriptedTimer[] heldBack = [.. this.timers.Where(t => this.HoldBack.Equals(Maybe.Some(t.Time)))];
+
+            foreach (ScriptedTimer timer in heldBack)
+            {
+                this.timers.Remove(timer);
+                timer.Fire();
+            }
         }
 
         // The exception of this cancel, or null where it does not throw.
