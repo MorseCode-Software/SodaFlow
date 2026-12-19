@@ -22,6 +22,7 @@ module Issue151 =
                             loopS (fun submitPooledAmount ->
                                 let poolAddByInputStream = addPoolStreamSink |> mapS (flip (+))
                                 let poolRemoveByUsageStream = submitPooledAmount |> mapS (flip (-))
+
                                 let poolCell =
                                     (poolAddByInputStream, poolRemoveByUsageStream) |> mergeS (>>) |> accumS 0 (<|)
 
@@ -60,9 +61,11 @@ module Issue151 =
                     loopS (fun submitPooledAmount ->
                         let poolAddByInputStream = addPoolStreamSink |> mapS (flip (+))
 
-                        let poolRemoveByUsageStream = submitPooledAmount |> mapS (flip (-)) |> Operational.defer
+                        let poolRemoveByUsageStream =
+                            submitPooledAmount |> mapS (flip (-)) |> Operational.defer
 
-                        let poolCell = (poolAddByInputStream, poolRemoveByUsageStream) |> mergeS (>>) |> accumS 0 (<|)
+                        let poolCell =
+                            (poolAddByInputStream, poolRemoveByUsageStream) |> mergeS (>>) |> accumS 0 (<|)
 
                         let inputByAddedStream =
                             poolAddByInputStream

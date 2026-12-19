@@ -177,7 +177,11 @@ type ``Stream Tests``() =
 
             do!
                 actual
-                |> assertExceptionExists (fun e -> Expect.Equal("Send may not be called inside a callback, such as a listener or the function of Map. To send from there, call Transaction.Post (Transaction.post in F#), which sends after this transaction, or compute the value in the graph.", e.Message))
+                |> assertExceptionExists (fun e ->
+                    Expect.Equal(
+                        "Send may not be called inside a callback, such as a listener or the function of Map. To send from there, call Transaction.Post (Transaction.post in F#), which sends after this transaction, or compute the value in the graph.",
+                        e.Message
+                    ))
         }
 
     [<Test>]
@@ -197,7 +201,11 @@ type ``Stream Tests``() =
 
             do!
                 actual
-                |> assertExceptionExists (fun e -> Expect.Equal("Send may not be called inside a callback, such as a listener or the function of Map. To send from there, call Transaction.Post (Transaction.post in F#), which sends after this transaction, or compute the value in the graph.", e.Message))
+                |> assertExceptionExists (fun e ->
+                    Expect.Equal(
+                        "Send may not be called inside a callback, such as a listener or the function of Map. To send from there, call Transaction.Post (Transaction.post in F#), which sends after this transaction, or compute the value in the graph.",
+                        e.Message
+                    ))
         }
 
     [<Test>]
@@ -215,7 +223,11 @@ type ``Stream Tests``() =
 
             do!
                 actual
-                |> assertExceptionExists (fun e -> Expect.Equal("Send may not be called inside a callback, such as a listener or the function of Map. To send from there, call Transaction.Post (Transaction.post in F#), which sends after this transaction, or compute the value in the graph.", e.Message))
+                |> assertExceptionExists (fun e ->
+                    Expect.Equal(
+                        "Send may not be called inside a callback, such as a listener or the function of Map. To send from there, call Transaction.Post (Transaction.post in F#), which sends after this transaction, or compute the value in the graph.",
+                        e.Message
+                    ))
         }
 
     [<Test>]
@@ -227,14 +239,22 @@ type ``Stream Tests``() =
 
             let actual =
                 (try
-                    use _let = (cell, secondCell) |> lift2C (fun _ _ -> secondStreamSink |> sendS 5) |> listenC id
+                    use _let =
+                        (cell, secondCell)
+                        |> lift2C (fun _ _ -> secondStreamSink |> sendS 5)
+                        |> listenC id
+
                     None
                  with :? InvalidOperationException as e ->
                      Some e)
 
             do!
                 actual
-                |> assertExceptionExists (fun e -> Expect.Equal("Send may not be called inside a callback, such as a listener or the function of Map. To send from there, call Transaction.Post (Transaction.post in F#), which sends after this transaction, or compute the value in the graph.", e.Message))
+                |> assertExceptionExists (fun e ->
+                    Expect.Equal(
+                        "Send may not be called inside a callback, such as a listener or the function of Map. To send from there, call Transaction.Post (Transaction.post in F#), which sends after this transaction, or compute the value in the graph.",
+                        e.Message
+                    ))
         }
 
     [<Test>]
@@ -253,7 +273,11 @@ type ``Stream Tests``() =
 
             do!
                 actual
-                |> assertExceptionExists (fun e -> Expect.Equal("Send may not be called inside a callback, such as a listener or the function of Map. To send from there, call Transaction.Post (Transaction.post in F#), which sends after this transaction, or compute the value in the graph.", e.Message))
+                |> assertExceptionExists (fun e ->
+                    Expect.Equal(
+                        "Send may not be called inside a callback, such as a listener or the function of Map. To send from there, call Transaction.Post (Transaction.post in F#), which sends after this transaction, or compute the value in the graph.",
+                        e.Message
+                    ))
         }
 
     [<Test>]
@@ -381,6 +405,7 @@ type ``Stream Tests``() =
             let secondStreamSink = sinkS ()
             let thirdStreamSink = sinkS ()
             let out = List<_>()
+
             let listener =
                 [ firstStreamSink; secondStreamSink; thirdStreamSink ]
                 |> mergeAllS (fun left right -> left + "," + right)
@@ -502,7 +527,10 @@ type ``Stream Tests``() =
         task {
             let streamSink = sinkS ()
             let out = List<_>()
-            let listener = streamSink |> chooseS (fun (_: string) -> Option<int>.None) |> listenS out.Add
+
+            let listener =
+                streamSink |> chooseS (fun (_: string) -> Option<int>.None) |> listenS out.Add
+
             streamSink |> sendS "tomato"
             streamSink |> sendS "peach"
             listener |> unlistenL
@@ -515,11 +543,7 @@ type ``Stream Tests``() =
     [<Test>]
     member _.``FilterSome And Choose Allocate What A Filter And A Map Allocate``() =
         task {
-            do!
-                Expect.Equal(
-                    bytesForEachSend (filterS Option.isSome) (Some 1),
-                    bytesForEachSend filterSomeS (Some 1)
-                )
+            do! Expect.Equal(bytesForEachSend (filterS Option.isSome) (Some 1), bytesForEachSend filterSomeS (Some 1))
 
             do!
                 Expect.Equal(
@@ -757,7 +781,10 @@ type ``Stream Tests``() =
             let streamSink = sinkS ()
             let cell = streamSink |> holdS ' '
             let out = List<_>()
-            let listener = streamSink |> Operational.defer |> snapshotAndTakeC cell |> listenS out.Add
+
+            let listener =
+                streamSink |> Operational.defer |> snapshotAndTakeC cell |> listenS out.Add
+
             streamSink |> sendS 'C'
             streamSink |> sendS 'B'
             streamSink |> sendS 'A'
@@ -844,26 +871,20 @@ type ``Stream Tests``() =
             let out = List<_>()
 
             let listeners =
-                [ streamSink |> snapshotLatest2C firstCellSink secondCellSink (fun a v1 v2 -> [ a; v1; v2 ])
-                  streamSink |> snapshotLatest2B firstBehavior secondBehavior (fun a v1 v2 -> [ a; v1; v2 ])
+                [ streamSink
+                  |> snapshotLatest2C firstCellSink secondCellSink (fun a v1 v2 -> [ a; v1; v2 ])
+                  streamSink
+                  |> snapshotLatest2B firstBehavior secondBehavior (fun a v1 v2 -> [ a; v1; v2 ])
                   streamSink
                   |> snapshotLatest3C firstCellSink secondCellSink thirdCellSink (fun a v1 v2 v3 -> [ a; v1; v2; v3 ])
                   streamSink
                   |> snapshotLatest3B firstBehavior secondBehavior thirdBehavior (fun a v1 v2 v3 -> [ a; v1; v2; v3 ])
                   streamSink
-                  |> snapshotLatest4C
-                      firstCellSink
-                      secondCellSink
-                      thirdCellSink
-                      fourthCellSink
-                      (fun a v1 v2 v3 v4 -> [ a; v1; v2; v3; v4 ])
+                  |> snapshotLatest4C firstCellSink secondCellSink thirdCellSink fourthCellSink (fun a v1 v2 v3 v4 ->
+                      [ a; v1; v2; v3; v4 ])
                   streamSink
-                  |> snapshotLatest4B
-                      firstBehavior
-                      secondBehavior
-                      thirdBehavior
-                      fourthBehavior
-                      (fun a v1 v2 v3 v4 -> [ a; v1; v2; v3; v4 ])
+                  |> snapshotLatest4B firstBehavior secondBehavior thirdBehavior fourthBehavior (fun a v1 v2 v3 v4 ->
+                      [ a; v1; v2; v3; v4 ])
                   streamSink
                   |> snapshotLatest5C
                       firstCellSink
@@ -986,6 +1007,7 @@ type ``Stream Tests``() =
             let sixthCellSink = sinkC 6
             let seventhCellSink = sinkC 7
             let eighthCellSink = sinkC 8
+
             let cells =
                 [ firstCellSink
                   secondCellSink
@@ -995,6 +1017,7 @@ type ``Stream Tests``() =
                   sixthCellSink
                   seventhCellSink
                   eighthCellSink ]
+
             let firstBehavior = firstCellSink |> asBehaviorC
             let secondBehavior = secondCellSink |> asBehaviorC
             let thirdBehavior = thirdCellSink |> asBehaviorC
@@ -1003,6 +1026,7 @@ type ``Stream Tests``() =
             let sixthBehavior = sixthCellSink |> asBehaviorC
             let seventhBehavior = seventhCellSink |> asBehaviorC
             let eighthBehavior = eighthCellSink |> asBehaviorC
+
             let behaviors =
                 [ firstBehavior
                   secondBehavior
@@ -1012,6 +1036,7 @@ type ``Stream Tests``() =
                   sixthBehavior
                   seventhBehavior
                   eighthBehavior ]
+
             let join (values: seq<int>) = String.Join(",", values)
 
             let liftCells count =
@@ -1057,11 +1082,14 @@ type ``Stream Tests``() =
                 |> lift8C (fun v1 v2 v3 v4 v5 v6 v7 v8 -> join [ v1; v2; v3; v4; v5; v6; v7; v8 ])
 
             check "updates of lift7C" (lift7Cell |> updatesC) (liftCells 7 |> updatesC)
+
             check
                 "snapshot of lift7C"
                 (streamSink |> snapshotAndTakeC lift7Cell)
                 (streamSink |> snapshotAndTakeC (liftCells 7))
+
             check "updates of lift8C" (lift8Cell |> updatesC) (liftCells 8 |> updatesC)
+
             check
                 "snapshot of lift8C"
                 (streamSink |> snapshotAndTakeC lift8Cell)
@@ -1210,7 +1238,8 @@ type ``Stream Tests``() =
                 (expectedSnapshot 8)
 
             let sends: (int -> unit) list =
-                (fun v -> streamSink |> sendS v) :: [ for cellSink in cells -> fun v -> cellSink |> sendC v ]
+                (fun v -> streamSink |> sendS v)
+                :: [ for cellSink in cells -> fun v -> cellSink |> sendC v ]
 
             let random = Random(8765)
 
@@ -1255,7 +1284,9 @@ type ``Stream Tests``() =
 
             let listeners =
                 [ (firstStreamSink, secondStreamSink) |> mergeOptions2S |> listenS out2.Add
-                  (firstStreamSink, secondStreamSink, thirdStreamSink) |> mergeOptions3S |> listenS out3.Add
+                  (firstStreamSink, secondStreamSink, thirdStreamSink)
+                  |> mergeOptions3S
+                  |> listenS out3.Add
                   (firstStreamSink, secondStreamSink, thirdStreamSink, fourthStreamSink)
                   |> mergeOptions4S
                   |> listenS out4.Add
@@ -1531,7 +1562,7 @@ type ``Stream Tests``() =
     [<Test>]
     member _.``listenOnceAsync raises the exception of a transaction that fails after its listener ran``() =
         task {
-            let streamSink = sinkS<int> ()
+            let streamSink = sinkS<int>()
             let fromListener = InvalidOperationException "The test fails this transaction."
             let t = Async.StartImmediateAsTask(streamSink |> listenOnceAsyncS)
 
@@ -1552,12 +1583,14 @@ type ``Stream Tests``() =
     [<Test>]
     member _.``listenOnceAsync raises the exception of a transaction that fails after the stream fired``() =
         task {
-            let streamSink = sinkS<int> ()
+            let streamSink = sinkS<int>()
             let fromOperator = InvalidOperationException "An operator throws."
             let t = Async.StartImmediateAsTask(streamSink |> listenOnceAsyncS)
 
             use _other =
-                streamSink |> mapS (fun (_: int) -> raise fromOperator) |> listenS (fun (_: int) -> ())
+                streamSink
+                |> mapS (fun (_: int) -> raise fromOperator)
+                |> listenS (fun (_: int) -> ())
 
             do! Expect.Throws<InvalidOperationException>(fun () -> streamSink |> sendS 1)
 
@@ -1572,7 +1605,7 @@ type ``Stream Tests``() =
     [<Test>]
     member _.``listenOnceAsync that never runs leaves no unobserved exception after a transaction that fails``() =
         task {
-            let streamSink = sinkS<int> ()
+            let streamSink = sinkS<int>()
 
             use _thrower =
                 streamSink
@@ -1585,9 +1618,11 @@ type ``Stream Tests``() =
     /// The same, with the async started with a canceled token. The async does not run. The
     /// listener stays on the stream while code holds the async.
     [<Test>]
-    member _.``listenOnceAsync started with a canceled token leaves no unobserved exception after a transaction that fails``() =
+    member _.``listenOnceAsync started with a canceled token leaves no unobserved exception after a transaction that fails``
+        ()
+        =
         task {
-            let streamSink = sinkS<int> ()
+            let streamSink = sinkS<int>()
             use cts = new CancellationTokenSource()
             cts.Cancel()
 
@@ -1605,7 +1640,7 @@ type ``Stream Tests``() =
     [<Test>]
     member _.``listenOnceAsync waits for the next firing after a transaction whose body throws``() =
         task {
-            let streamSink = sinkS<int> ()
+            let streamSink = sinkS<int>()
             let t = Async.StartImmediateAsTask(streamSink |> listenOnceAsyncS)
 
             do!
@@ -1820,7 +1855,7 @@ type ``Stream Tests``() =
     [<Test>]
     member _.``mergeAll and orElseAll of a list with a null throw at the call``() =
         task {
-            let stream = neverS<int> ()
+            let stream = neverS<int>()
             let withNullAt1: Stream<int>[] = [| stream; null |]
             let onlyNull: Stream<int>[] = [| null |]
 
@@ -1832,7 +1867,8 @@ type ``Stream Tests``() =
                     e
 
             for streams, index in [ withNullAt1, 1; onlyNull, 0 ] do
-                let calls = [ (fun () -> streams |> mergeAllS (+)); (fun () -> streams |> orElseAllS) ]
+                let calls =
+                    [ (fun () -> streams |> mergeAllS (+)); (fun () -> streams |> orElseAllS) ]
 
                 for call in calls do
                     do! Expect.Throws<ArgumentException>(fun () -> call () |> ignore)

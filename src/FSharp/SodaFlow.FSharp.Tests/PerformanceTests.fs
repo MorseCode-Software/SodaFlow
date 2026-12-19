@@ -61,13 +61,15 @@ type ``Performance Tests``() =
     [<Test>]
     member _.``Test Merge``() =
         task {
-            let streamSink = sinkS<unit> ()
+            let streamSink = sinkS<unit>()
 
             let struct (_, obj) =
                 loopS (fun loop ->
                     let firstCellStreamSink = sinkCS ()
                     let secondCellStreamSink = sinkCS ()
-                    let l = Array.init 5000 (fun _ -> TestObject(loop, firstCellStreamSink, secondCellStreamSink))
+
+                    let l =
+                        Array.init 5000 (fun _ -> TestObject(loop, firstCellStreamSink, secondCellStreamSink))
 
                     struct (streamSink
                             |> snapshotAndTakeC (l |> Seq.map (fun o -> o.Cell) |> liftAllC id)
@@ -86,7 +88,9 @@ type ``Performance Tests``() =
                     let o2 = List.init 10000 (fun n -> TestObject2(n, n < 1500, neverS ()))
                     sinkC o2)
 
-            runT (fun () -> objectsCellSink |> sendC (List.init 20000 (fun n -> TestObject2(n, n < 500, neverS ()))))
+            runT (fun () ->
+                objectsCellSink
+                |> sendC (List.init 20000 (fun n -> TestObject2(n, n < 500, neverS ()))))
 
             let sent = objectsCellSink |> sampleC
 

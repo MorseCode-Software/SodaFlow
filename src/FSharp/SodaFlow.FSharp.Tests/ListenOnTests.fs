@@ -19,7 +19,7 @@ type ``Listen On Tests``() =
     member _.``a stream value goes to the post function and then to the handler``() =
         task {
             let queue = Queue<Action>()
-            let streamSink = sinkS<int> ()
+            let streamSink = sinkS<int>()
             let seen = List<int>()
             use _ = streamSink |> Stream.listenOn queue.Enqueue seen.Add
             streamSink |> sendS 1
@@ -45,7 +45,7 @@ type ``Listen On Tests``() =
     member _.``the shorthand forms listen through the post function``() =
         task {
             let queue = Queue<Action>()
-            let streamSink = sinkS<int> ()
+            let streamSink = sinkS<int>()
             let cellSink = sinkC 1
             let seen = List<int>()
             use _ = streamSink |> listenOnS queue.Enqueue seen.Add

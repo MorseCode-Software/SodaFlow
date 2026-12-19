@@ -34,7 +34,7 @@ type ``Cell Tests``() =
             let struct (_, (cell, cellStreamSink)) =
                 loopC (fun cl ->
                     let cell = cl |> mapC ((*) 5)
-                    let cellStreamSink = sinkCS<int> ()
+                    let cellStreamSink = sinkCS<int>()
                     struct (cellStreamSink |> holdS 3, (cell, cellStreamSink)))
 
             let output1 = List<_>()
@@ -107,7 +107,10 @@ type ``Cell Tests``() =
             let cellSink = sinkC list1
 
             let cell =
-                cellSink |> mapC ((Seq.map (fun o -> o.Value)) >> liftAllC id) |> mapC id |> switchC
+                cellSink
+                |> mapC ((Seq.map (fun o -> o.Value)) >> liftAllC id)
+                |> mapC id
+                |> switchC
 
             let streamOutput = List<_>()
             let listener = cell |> updatesC |> listenS streamOutput.Add
@@ -290,19 +293,31 @@ type ``Cell Tests``() =
     [<Test>]
     member _.``orElseStreams gives the first firing of the earliest item for each type of list``() =
         task {
-            let firstStreamSink = sinkS<string> ()
-            let secondStreamSink = sinkS<string> ()
+            let firstStreamSink = sinkS<string>()
+            let secondStreamSink = sinkS<string>()
             let ofListCellSink = sinkC [ firstStreamSink; secondStreamSink ]
-            let ofResizeArrayCellSink = sinkC (ResizeArray [ secondStreamSink; firstStreamSink ])
+
+            let ofResizeArrayCellSink =
+                sinkC (ResizeArray [ secondStreamSink; firstStreamSink ])
+
             let ofImmutableArrayCellSink =
                 sinkC (Collections.Immutable.ImmutableArray.Create(firstStreamSink, secondStreamSink))
+
             let fromList = ResizeArray<string>()
             let fromResizeArray = ResizeArray<string>()
             let fromImmutableArray = ResizeArray<string>()
             let selector (thirdStreamSink: StreamSink<string>) : Stream<string> = thirdStreamSink
             use _ = ofListCellSink |> Cell.orElseStreams selector |> listenS fromList.Add
-            use _ = ofResizeArrayCellSink |> Cell.orElseStreams selector |> listenS fromResizeArray.Add
-            use _ = ofImmutableArrayCellSink |> Cell.orElseStreams selector |> listenS fromImmutableArray.Add
+
+            use _ =
+                ofResizeArrayCellSink
+                |> Cell.orElseStreams selector
+                |> listenS fromResizeArray.Add
+
+            use _ =
+                ofImmutableArrayCellSink
+                |> Cell.orElseStreams selector
+                |> listenS fromImmutableArray.Add
 
             runT (fun () ->
                 secondStreamSink |> sendS "b"
@@ -321,12 +336,13 @@ type ``Cell Tests``() =
     [<Test>]
     member _.``mergeStreams gives each firing of a transaction for each type of collection``() =
         task {
-            let firstStreamSink = sinkS<string> ()
-            let secondStreamSink = sinkS<string> ()
+            let firstStreamSink = sinkS<string>()
+            let secondStreamSink = sinkS<string>()
             let ofListCellSink = sinkC [ firstStreamSink; secondStreamSink; firstStreamSink ]
             let ofSetCellSink = sinkC (Set.ofList [ "a"; "b" ])
             let fromList = ResizeArray<string list>()
             let fromSet = ResizeArray<string list>()
+
             use _ =
                 ofListCellSink
                 |> Cell.mergeStreams (fun streamSink -> streamSink :> Stream<string>)
@@ -334,8 +350,11 @@ type ``Cell Tests``() =
 
             use _ =
                 ofSetCellSink
-                |> Cell.mergeStreams
-                    (fun name -> if name = "a" then firstStreamSink :> Stream<string> else secondStreamSink)
+                |> Cell.mergeStreams (fun name ->
+                    if name = "a" then
+                        firstStreamSink :> Stream<string>
+                    else
+                        secondStreamSink)
                 |> listenS (List.ofSeq >> fromSet.Add)
 
             runT (fun () ->

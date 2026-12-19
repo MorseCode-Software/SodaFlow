@@ -12,7 +12,10 @@ type ``Loop Tests``() =
     member _.``Functional Stream Loop``() =
         task {
             let streamSink = sinkS ()
-            let resultStream = loopWithNoCapturesS (fun r -> streamSink |> snapshotC (r |> holdS 0) (+))
+
+            let resultStream =
+                loopWithNoCapturesS (fun r -> streamSink |> snapshotC (r |> holdS 0) (+))
+
             let out = List<_>()
             let listener = resultStream |> listenS out.Add
             streamSink |> sendS 1
@@ -50,11 +53,14 @@ type ``Loop Tests``() =
             let behaviorSink = sinkB 0
 
             let resultBehavior =
-                loopWithNoCapturesB
-                    (fun r -> behaviorSink |> Operational.updates |> snapshotB r (+) |> holdS 0 |> asBehaviorC)
+                loopWithNoCapturesB (fun r ->
+                    behaviorSink |> Operational.updates |> snapshotB r (+) |> holdS 0 |> asBehaviorC)
 
             let out = List<_>()
-            let listener = runT (fun () -> resultBehavior |> Operational.value |> listenS out.Add)
+
+            let listener =
+                runT (fun () -> resultBehavior |> Operational.value |> listenS out.Add)
+
             behaviorSink |> sendB 1
             behaviorSink |> sendB 2
             behaviorSink |> sendB 3

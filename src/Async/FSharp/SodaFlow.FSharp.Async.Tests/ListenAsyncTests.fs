@@ -19,8 +19,8 @@ type ``ListenAsync Tests``() =
     [<Test>]
     member _.``listenAsync runs the handler for each send after the transaction``() =
         task {
-            let sourceStreamSink = sinkS<int> ()
-            let echoStreamSink = sinkS<int> ()
+            let sourceStreamSink = sinkS<int>()
+            let echoStreamSink = sinkS<int>()
             let echoed = ConcurrentQueue<int>()
             let listener = echoStreamSink |> listenS echoed.Enqueue
 
@@ -29,7 +29,8 @@ type ``ListenAsync Tests``() =
                 Task.CompletedTask
 
             let status =
-                sourceStreamSink |> listenAsync unexpected handler (parallelStrategy ()) None None true
+                sourceStreamSink
+                |> listenAsync unexpected handler (parallelStrategy ()) None None true
 
             sourceStreamSink |> sendS 1
             sourceStreamSink |> sendS 2
@@ -47,8 +48,8 @@ type ``ListenAsync Tests``() =
     [<Test>]
     member _.``listenAsync gives a fault to handleException after the transaction``() =
         task {
-            let sourceStreamSink = sinkS<int> ()
-            let faultsStreamSink = sinkS<exn> ()
+            let sourceStreamSink = sinkS<int>()
+            let faultsStreamSink = sinkS<exn>()
             let reported = ConcurrentQueue<exn>()
             let listener = faultsStreamSink |> listenS reported.Enqueue
             let error = InvalidOperationException "handler"
@@ -78,13 +79,16 @@ type ``ListenAsync Tests``() =
     [<Test>]
     member _.``Execute ends when the handler ends``() =
         task {
-            let sourceStreamSink = sinkS<int> ()
-            let gate = TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously)
+            let sourceStreamSink = sinkS<int>()
+
+            let gate =
+                TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously)
 
             let handler (_: int) (_: CancellationToken) : Task = gate.Task
 
             let status =
-                sourceStreamSink |> listenAsync unexpected handler (parallelStrategy ()) None None true
+                sourceStreamSink
+                |> listenAsync unexpected handler (parallelStrategy ()) None None true
 
             let result = status.Execute 1
             waitUntil (fun () -> (status.IsRunning |> sampleC))
@@ -100,7 +104,7 @@ type ``ListenAsync Tests``() =
     [<Test>]
     member _.``Execute of a cell that holds Some runs the handler and gives true``() =
         task {
-            let sourceStreamSink = sinkS<int> ()
+            let sourceStreamSink = sinkS<int>()
             let handled = ConcurrentQueue<int>()
 
             let handler (v: int) (_: CancellationToken) : Task =
@@ -108,7 +112,8 @@ type ``ListenAsync Tests``() =
                 Task.CompletedTask
 
             let status =
-                sourceStreamSink |> listenAsync unexpected handler (parallelStrategy ()) None None true
+                sourceStreamSink
+                |> listenAsync unexpected handler (parallelStrategy ()) None None true
 
             let! admitted = status.Execute(constantC (Some 5))
             do! Expect.True(admitted)
@@ -120,7 +125,7 @@ type ``ListenAsync Tests``() =
     [<Test>]
     member _.``Execute of a cell that holds None runs nothing and gives false``() =
         task {
-            let sourceStreamSink = sinkS<int> ()
+            let sourceStreamSink = sinkS<int>()
             let handled = ConcurrentQueue<int>()
 
             let handler (v: int) (_: CancellationToken) : Task =
@@ -128,7 +133,8 @@ type ``ListenAsync Tests``() =
                 Task.CompletedTask
 
             let status =
-                sourceStreamSink |> listenAsync unexpected handler (parallelStrategy ()) None None true
+                sourceStreamSink
+                |> listenAsync unexpected handler (parallelStrategy ()) None None true
 
             let! admitted = status.Execute(constantC (None: int option))
             do! Expect.False(admitted)
@@ -142,8 +148,11 @@ type ``ListenAsync Tests``() =
     [<Test>]
     member _.``listenAsyncWithInputConverter gives the strategy its input``() =
         task {
-            let sourceStreamSink = sinkS<int> ()
-            let gate = TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously)
+            let sourceStreamSink = sinkS<int>()
+
+            let gate =
+                TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously)
+
             let started = ConcurrentQueue<int>()
 
             let handler (v: int) (_: CancellationToken) : Task =
@@ -154,14 +163,7 @@ type ``ListenAsync Tests``() =
 
             let status =
                 sourceStreamSink
-                |> listenAsyncWithInputConverter
-                    unexpected
-                    handler
-                    (queuePerGroupStrategy id)
-                    parity
-                    None
-                    None
-                    true
+                |> listenAsyncWithInputConverter unexpected handler (queuePerGroupStrategy id) parity None None true
 
             sourceStreamSink |> sendS 1
             sourceStreamSink |> sendS 3
@@ -181,8 +183,8 @@ type ``ListenAsync Tests``() =
     [<Test>]
     member _.``listenAsyncWithCancelMatchingComparer cancels with the comparer``() =
         task {
-            let sourceStreamSink = sinkS<string> ()
-            let cancelMatchingStreamSink = sinkS<IReadOnlyCollection<string>> ()
+            let sourceStreamSink = sinkS<string>()
+            let cancelMatchingStreamSink = sinkS<IReadOnlyCollection<string>>()
             let canceled = ConcurrentQueue<string>()
 
             let handler (v: string) (token: CancellationToken) : Task =
