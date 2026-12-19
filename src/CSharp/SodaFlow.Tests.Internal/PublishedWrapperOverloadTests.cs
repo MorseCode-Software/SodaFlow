@@ -14,6 +14,7 @@ namespace SodaFlow.Tests.Internal;
 ///     6.x core must keep each overload with its signature. Each overload must
 ///     do the same work as the overload that the current wrappers call.
 /// </summary>
+#pragma warning disable CS0618 // The tests call the obsolete overloads that the published wrappers call.
 public sealed class PublishedWrapperOverloadTests
 {
     [Test]
@@ -124,3 +125,4 @@ public sealed class PublishedWrapperOverloadTests
     // ReSharper disable once NullableWarningSuppressionIsUsed - Testing for exception on null.
     private static IReadOnlyCollection<T> Collection<T>(T first, T? second) where T : class => [first, second!];
 }
+#pragma warning restore CS0618

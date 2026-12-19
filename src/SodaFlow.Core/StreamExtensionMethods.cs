@@ -28,6 +28,7 @@ internal static class StreamExtensionMethodsInternal
 
     // SodaFlow 6.0.0 and SodaFlow.FSharp 6.0.0 call this overload, and they accept a 6.x core. Keep it until 7.0.0.
     // See "Why a wrapper and its core move together" in CONTRIBUTING.md.
+    [Obsolete(PublishedWrappers.ObsoleteOverloadMessage)]
     internal static Stream<T> OrElseImpl<T, T2>(this IEnumerable<T2> s)
         where T2 : Stream<T> =>
         s.OrElseImpl<T, T2>(paramName: "streams");

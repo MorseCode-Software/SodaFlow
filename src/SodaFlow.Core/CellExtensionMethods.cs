@@ -32,12 +32,14 @@ internal static class CellExtensionMethodsInternal
 
     // SodaFlow 6.0.0 and SodaFlow.FSharp 6.0.0 call these two overloads, and they accept a 6.x core. Keep them until
     // 7.0.0. See "Why a wrapper and its core move together" in CONTRIBUTING.md.
+    [Obsolete(PublishedWrappers.ObsoleteOverloadMessage)]
     internal static Cell<TResult> LiftCellsImpl<T, T2, TResult>(
         this IEnumerable<T2> c,
         Func<IReadOnlyList<T>, TResult> f)
         where T2 : Cell<T> =>
         c.LiftCellsImpl(f: f, paramName: "cells");
 
+    [Obsolete(PublishedWrappers.ObsoleteOverloadMessage)]
     internal static Cell<TResult> LiftCellsImpl<T, T2, TResult>(
         this IReadOnlyCollection<T2> c,
         Func<IReadOnlyList<T>, TResult> f)
