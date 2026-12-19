@@ -75,8 +75,10 @@ Changed: rule SF2001 also reports a call to MapAsync or ListenAsync of SodaFlow.
 the forms that it reports for Listen: a statement of the call alone, a discard, or a local that no later code reads.
 The status holds the pipeline, and when nothing holds the status, a garbage collection stops the pipeline with no
 message. A status of which the code keeps only IsRunning or Items is held, because each of those holds the pipeline.
-The two code fixes keep the status in a field or hold it with a using declaration. The rule finds a pipeline by the
-type of the result, so it also reports a call from C# to a function of SodaFlow.FSharp.Async.
+The two code fixes keep the status in a field or hold it with a using declaration. The field fix is not offered in a
+generic method when the type of the status names a type parameter of the method, such as AsyncListenStatus<T>, because
+a field cannot name that type parameter. The rule finds a pipeline by the type of the result, so it also reports a call
+from C# to a function of SodaFlow.FSharp.Async.
 
 Changed: the loop analyzer knows ListenAsync, new in SodaFlow.Async 6.1.0, as it knows MapAsync. Its handler runs after
 the call, so a read in the handler is not a read in the loop block, and its status and its cancelMatchingComparer are
