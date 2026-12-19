@@ -110,6 +110,14 @@ internal static class DerivedReads
     // Each input that does not keep the answer, and each such input of those, each after its own
     // inputs. The start is not in the list. The walk is a depth-first walk with a stack of its own, and
     // a behavior that two paths get to goes in one time.
+    //
+    // A switch that selects a behavior of its own output makes a cycle. A linked switch finds the cycle
+    // when it links, but an unlinked switch does not link. Without a test here, each read in the cycle
+    // starts a walk again, until the stack overflows. Thus, the walk throws when it gets to the start
+    // again, as Node.EnsureDescendantsBiggerThan does. Where a cycle does not include the start, the
+    // first behavior of the cycle in the list has an input that it does not keep. Thus, the read of
+    // that behavior starts a walk that gets to that behavior again, and that walk throws. The test
+    // uses no memory.
     private static List<IDerivedInput> InputsFromTheTop(IDerivedInput start, bool versions)
     {
         List<IDerivedInput> order = [];
@@ -135,9 +143,18 @@ internal static class DerivedReads
 
             IDerivedInput input = behavior.InputAt(next);
 
-            if (!IsKept(input: input, versions: versions) && seen.Add(input))
+            if (IsKept(input: input, versions: versions))
+            {
+                continue;
+            }
+
+            if (seen.Add(input))
             {
                 walk.Push((input, 0));
+            }
+            else if (input == start)
+            {
+                throw new DependencyCycleException();
             }
         }
 

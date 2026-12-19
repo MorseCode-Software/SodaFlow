@@ -3,7 +3,8 @@ using JetBrains.Annotations;
 
 namespace SodaFlow;
 
-// SodaFlow finds the cycle when it gives the ranks to the nodes.
+// SodaFlow finds the cycle when it gives the ranks to the nodes. An unlinked switch gets no rank for
+// its selection, thus a read finds that cycle. See DerivedReads.InputsFromTheTop.
 /// <summary>
 ///     The exception that SodaFlow throws when a node depends on itself in the
 ///     same transaction, with no delay between the two ends of the cycle.
@@ -14,6 +15,14 @@ namespace SodaFlow;
 ///         <c>Hold</c> or a <c>Snapshot</c> on the way back makes the cycle legal.
 ///         SodaFlow finds the cycle at the construction of the loop, and not at the
 ///         first send.
+///     </para>
+///     <para>
+///         A switch that selects a cell or a behavior of its own output also makes
+///         a cycle, and the selection throws. A switch that nothing listens to
+///         disconnects from its inputs when an input changes. After that, the
+///         selection does not throw. Each sample, listen, or snapshot of the cycle
+///         throws until the switch selects a value that does not read its own
+///         output.
 ///     </para>
 ///     <para>
 ///         A cycle is a defect in the construction of the graph, and no code catches
