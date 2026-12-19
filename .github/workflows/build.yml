@@ -185,7 +185,7 @@ jobs:
       # Cake and the ReSharper command line tools are pinned in .config/dotnet-tools.json, so CI and
       # a developer run the same versions.
       #
-      # Not cached: the tools/ directory Cake resolves its two #addin packages into. They are small,
+      # Not cached: the tools/ directory Cake resolves its #addin packages into. They are small,
       # they change only when build.cake's addin lines do, and a second cache entry to save a couple
       # of seconds is not worth the second thing to reason about.
       - name: Restore tools
@@ -278,6 +278,19 @@ jobs:
       # the other on some run.
       - name: Pack
         run: dotnet cake --target=Pack --exclusive --configuration=${{ env.CONFIGURATION }}
+
+      # A published package of this repository calls internal members of its dependencies here. NuGet puts it on each
+      # later minor or patch of them. When a change removes or hides such a member, the published package fails at run
+      # time, and no compile error shows it (B114). This step reads each published version of each package from
+      # nuget.org, in the major of its next release. It fails for a reference from one of their assemblies to a type or
+      # a member that the packages above do not have. It also fails when they do not let that assembly see it. The
+      # failure names each one, and what to do. See Verify-Binary-Compatibility in build.cake, and "Why a wrapper and
+      # its core move together" in CONTRIBUTING.md.
+      #
+      # On each run, and not only for a tag. Thus, a pull request that breaks a published package fails before it
+      # merges. A step of this job, and not a job of its own, for the reason that Verify native AOT gives.
+      - name: Verify binary compatibility
+        run: dotnet cake --target=Verify-Binary-Compatibility --exclusive --configuration=${{ env.CONFIGURATION }}
 
       # always() rather than on success, because a run whose tests failed still has packages worth
       # having. upload-artifact warns rather than fails on a path that matched nothing, so a build

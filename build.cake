@@ -33,6 +33,12 @@
 #addin nuget:?package=Cake.Issues&version=6.0.0
 #addin nuget:?package=Cake.Issues.Sarif&version=6.0.0
 
+// Verify-Binary-Compatibility reads the published assemblies and the packed ones with this library. It reads an
+// assembly as data and does not load it. Thus, one process reads the assemblies of each target framework, and two
+// assemblies with the same name do not collide.
+#addin nuget:?package=Mono.Cecil&version=0.11.6
+
+using Mono.Cecil;
 using System.Globalization;
 using System.IO.Compression;
 using System.Net;
@@ -1576,23 +1582,14 @@ async Task<bool> IsOnFeed(HttpClient client, string id, string version)
     var lowerId = id.ToLowerInvariant();
     var lowerVersion = version.Split('+')[0].ToLowerInvariant();
 
-    var source = FeedUrl();
-    if (source == null)
+    var flatContainer = await FlatContainerOf(client);
+    if (flatContainer == null)
     {
         return FolderFeedHas(lowerId, lowerVersion);
     }
 
-    // The service index gives the address of the flat container, and the flat container gives the
-    // versions of a package. A package with no versions gives 404.
-    using var index = JsonDocument.Parse(await client.GetStringAsync(source));
-    var baseAddress = index.RootElement.GetProperty("resources")
-        .EnumerateArray()
-        .Where(resource => resource.GetProperty("@type").GetString() == "PackageBaseAddress/3.0.0")
-        .Select(resource => resource.GetProperty("@id").GetString())
-        .FirstOrDefault()
-        ?? throw new Exception($"The service index at {nugetSource} has no PackageBaseAddress/3.0.0 resource.");
-
-    var versionsAddress = new Uri(new Uri(baseAddress.TrimEnd('/') + "/"), $"{lowerId}/index.json");
+    // The flat container gives the versions of a package. A package with no versions gives 404.
+    var versionsAddress = new Uri(flatContainer, $"{lowerId}/index.json");
     using var response = await client.GetAsync(versionsAddress);
     if (response.StatusCode == HttpStatusCode.NotFound)
     {
@@ -1607,9 +1604,39 @@ async Task<bool> IsOnFeed(HttpClient client, string id, string version)
         .Any(listed => string.Equals(listed.GetString(), lowerVersion, StringComparison.OrdinalIgnoreCase));
 }
 
+// The address of the flat container of the feed, with a slash at the end, or null when the feed is a folder. The
+// flat container gives the versions of a package and the package files. The service index of the feed gives its
+// address.
+async Task<Uri> FlatContainerOf(HttpClient client)
+{
+    var source = FeedUrl();
+    if (source == null)
+    {
+        return null;
+    }
+
+    using var index = JsonDocument.Parse(await client.GetStringAsync(source));
+    var baseAddress = index.RootElement.GetProperty("resources")
+        .EnumerateArray()
+        .Where(resource => resource.GetProperty("@type").GetString() == "PackageBaseAddress/3.0.0")
+        .Select(resource => resource.GetProperty("@id").GetString())
+        .FirstOrDefault()
+        ?? throw new Exception($"The service index at {nugetSource} has no PackageBaseAddress/3.0.0 resource.");
+
+    return new Uri(baseAddress.TrimEnd('/') + "/");
+}
+
 // dotnet nuget push puts a package at the top of a folder feed, with the case of its ID. Thus, this
 // compares the name with no case, which also holds on a file system that has case.
 bool FolderFeedHas(string lowerId, string lowerVersion)
+{
+    var name = $"{lowerId}.{lowerVersion}.nupkg";
+    return System.IO.Directory.EnumerateFiles(FeedFolder(), "*.nupkg")
+        .Any(file => string.Equals(System.IO.Path.GetFileName(file), name, StringComparison.OrdinalIgnoreCase));
+}
+
+// The full path of the feed when it is a folder.
+string FeedFolder()
 {
     var folder = MakeAbsolute(Directory(nugetSource)).FullPath;
     if (!System.IO.Directory.Exists(folder))
@@ -1617,9 +1644,7 @@ bool FolderFeedHas(string lowerId, string lowerVersion)
         throw new Exception($"The feed {nugetSource} is not a URL, and no folder of that name exists.");
     }
 
-    var name = $"{lowerId}.{lowerVersion}.nupkg";
-    return System.IO.Directory.EnumerateFiles(folder, "*.nupkg")
-        .Any(file => string.Equals(System.IO.Path.GetFileName(file), name, StringComparison.OrdinalIgnoreCase));
+    return folder;
 }
 
 // nuget.org accepts a package whose dependency it does not have, and nobody can replace a version
@@ -1683,6 +1708,584 @@ Task("Verify-Published-Dependencies")
             dependencies.Count);
     }
 });
+
+// A package of this repository calls internal members of a different package of this repository through
+// InternalsVisibleTo. Each package accepts such a dependency up to its next major. Thus, NuGet puts a published package
+// on each later minor or patch of its dependencies. When this build changes an internal member that a published package
+// calls, that package fails at run time, for example with MissingMethodException. The build compiles all assemblies of
+// this repository together, thus no compile error shows the problem. B114 was such a problem.
+//
+// This check reads each stable version of each package of this repository from the feed, in the major of the next
+// release of that package. It reads each assembly under lib/<framework>/ of that version. Each reference from it into
+// an assembly of this repository must resolve against the packed assemblies of the same framework. The check fails for
+// a missing type or member, and for a method that changed between static and instance. It also fails for a type or a
+// member that the published assembly cannot see. It sees signatures only, and not a change of behavior.
+//
+// The check reads each stable version of the major, and not only the newest. Each one can go on this build, thus a
+// forwarder stays until the next major. A prerelease makes no such promise, thus the check does not read it.
+//
+// The major is that of the next release, and not that of the packed version. In a build with no tag, MinVerIgnoreHeight
+// gives each package the version of its last tag. Thus, during the work for a major, the packed version is in the
+// earlier major. The next release is the higher of the packed version and the newest version in the
+// PackageReleaseNotes.md of the project. When the notes start a section for the next major, the check thus reads no
+// version of the earlier major.
+//
+// The range of a dependency of a published package can exclude the next release of that dependency. NuGet then does not
+// pair them, thus the check does not check that pair. When a published package gets a package of this build only
+// through a different package, the check compares them. NuGet can pair them, for example when the core moves to the
+// next major and the package between them does not.
+//
+// The check compares each published assembly with the assemblies of this build for the same framework. A consumer on
+// that framework gets that pair. When this build packs no assembly with a referenced name for that framework, the check
+// fails. NuGet then gives the consumer the assembly of a different framework, and the check cannot tell which one.
+// Thus, a person must decide. When this build adds a framework, NuGet can also pair a published assembly with an
+// assembly of the new framework. The check does not check that pair.
+//
+// The check runs in each build after Pack, and not only for a tag. Thus, a pull request that breaks a published package
+// fails before it merges. With --nuget-source=<folder>, it reads the published versions from that folder.
+Task("Verify-Binary-Compatibility")
+    .Description(
+        "Fails when an assembly of a published package of this repository refers to a type or a member that the " +
+        "packed assemblies do not have, or do not let it see.")
+    .IsDependentOn("Pack")
+    .Does(async () =>
+{
+    var stopwatch = System.Diagnostics.Stopwatch.StartNew();
+
+    var built = PackagesByPrefix().Values
+        .Select(package => BuiltPackageOf(package.Id, package.Project))
+        .OrderBy(package => package.Id, StringComparer.Ordinal)
+        .ToList();
+
+    var packageOfAssembly = new Dictionary<string, BuiltPackage>(StringComparer.OrdinalIgnoreCase);
+    foreach (var package in built)
+    {
+        var names = package.Assemblies.Select(assembly => assembly.Name).Distinct(StringComparer.OrdinalIgnoreCase);
+        foreach (var name in names)
+        {
+            if (packageOfAssembly.TryGetValue(name, out var other))
+            {
+                throw new Exception($"{other.Id} and {package.Id} both pack an assembly named {name}.");
+            }
+
+            packageOfAssembly.Add(name, package);
+        }
+    }
+
+    var resolvers = built
+        .SelectMany(package => package.Assemblies)
+        .GroupBy(assembly => assembly.Framework, StringComparer.OrdinalIgnoreCase)
+        .ToDictionary(
+            group => group.Key,
+            group => new BuiltAssemblyResolver(
+                group.ToDictionary(
+                    assembly => assembly.Name,
+                    assembly => assembly.Image,
+                    StringComparer.OrdinalIgnoreCase)),
+            StringComparer.OrdinalIgnoreCase);
+
+    var failures = new List<string>();
+    var assemblyCount = 0;
+    var referenceCount = 0;
+    var downloadCount = 0;
+    var downloadBytes = 0L;
+    try
+    {
+        using var client = new HttpClient();
+        var flatContainer = await FlatContainerOf(client);
+
+        foreach (var package in built)
+        {
+            var major = package.Version.Split('.')[0];
+            var versions = (await FeedVersionsOf(client, flatContainer, package.Id))
+                .Where(version => IsSemVer(version) && version.Split('.')[0] == major)
+                .OrderBy(version => version, Comparer<string>.Create(CompareSemVer))
+                .ToList();
+            var stable = versions.Where(version => !IsPrerelease(version)).ToList();
+
+            Information(
+                "{0}: the next release is {1}, and this build packs {2}.",
+                package.Id,
+                package.Version,
+                package.PackedVersion);
+            foreach (var prerelease in versions.Where(IsPrerelease))
+            {
+                Information("  {0} {1} is a prerelease. The check does not read it.", package.Id, prerelease);
+            }
+
+            if (stable.Count == 0)
+            {
+                Information(
+                    "  {0} has no stable version {1}.x of {2}. There is nothing to check.",
+                    nugetSource,
+                    major,
+                    package.Id);
+                continue;
+            }
+
+            foreach (var version in stable)
+            {
+                var image = await FeedPackageOf(client, flatContainer, package.Id, version);
+                downloadCount++;
+                downloadBytes += image.Length;
+
+                using var archive = new ZipArchive(new System.IO.MemoryStream(image), ZipArchiveMode.Read);
+                var ranges = NuspecOf(archive)
+                    .Descendants()
+                    .Where(element => element.Name.LocalName == "dependency")
+                    .ToLookup(
+                        element => element.Attribute("id")?.Value ?? string.Empty,
+                        element => element.Attribute("version")?.Value ?? string.Empty,
+                        StringComparer.OrdinalIgnoreCase);
+
+                foreach (var published in LibraryAssembliesOf(archive))
+                {
+                    if (!resolvers.TryGetValue(published.Framework, out var resolver))
+                    {
+                        resolver = new BuiltAssemblyResolver(new Dictionary<string, byte[]>());
+                        resolvers.Add(published.Framework, resolver);
+                    }
+
+                    var subject = $"{package.Id} {version} {published.Framework} {published.Name}.dll";
+                    var result = CheckPublishedAssembly(
+                        subject: subject,
+                        published: published,
+                        resolver: resolver,
+                        packageOfAssembly: packageOfAssembly,
+                        ranges: ranges);
+
+                    assemblyCount++;
+                    referenceCount += result.References;
+                    failures.AddRange(result.Failures);
+                    Information("  {0}", result.Summary);
+                }
+            }
+        }
+    }
+    finally
+    {
+        foreach (var resolver in resolvers.Values)
+        {
+            resolver.Dispose();
+        }
+    }
+
+    Information(
+        "Checked {0} references of {1} published assemblies: {2} bad. Downloaded {3} packages, {4:N0} bytes, " +
+        "in {5:N1} s.",
+        referenceCount,
+        assemblyCount,
+        failures.Count,
+        downloadCount,
+        downloadBytes,
+        stopwatch.Elapsed.TotalSeconds);
+
+    if (failures.Count > 0)
+    {
+        throw new Exception(
+            "Published assemblies of this repository refer to types or members that this build does not have, or " +
+            "does not let them see:" + Environment.NewLine +
+            string.Join(Environment.NewLine, failures.Select(failure => "  " + failure)) + Environment.NewLine +
+            "Each published package accepts the packages of this build, thus NuGet can pair them, and each call " +
+            "above then fails at run time. Keep the old member as a forwarder to the new one until the next major, " +
+            "with a comment that names the published packages that call it. Or, to release the change in the next " +
+            "major, start a section for that major at the top of the PackageReleaseNotes.md of each package that it " +
+            "changes, and of each package in the list above. \"Why a wrapper and its core move together\" in " +
+            "CONTRIBUTING.md gives the rule.");
+    }
+});
+
+// One assembly under lib/<framework>/ of a package. The name is the file name without .dll.
+sealed record PackageAssembly(string Framework, string Name, byte[] Image);
+
+// A package that this build packed: the version in its file, the version of its next release, and its assemblies.
+sealed record BuiltPackage(string Id, string PackedVersion, string Version, IReadOnlyList<PackageAssembly> Assemblies);
+
+// Resolves each assembly of this build from its image in the package. It resolves each other assembly as Mono.Cecil
+// does by default. The check needs that only to look for a member in a base type from the framework.
+sealed class BuiltAssemblyResolver : DefaultAssemblyResolver
+{
+    private readonly IReadOnlyDictionary<string, byte[]> images;
+    private readonly Dictionary<string, AssemblyDefinition> assemblies =
+        new Dictionary<string, AssemblyDefinition>(StringComparer.OrdinalIgnoreCase);
+
+    public BuiltAssemblyResolver(IReadOnlyDictionary<string, byte[]> images)
+    {
+        this.images = images;
+    }
+
+    public bool Has(string name) => this.images.ContainsKey(name);
+
+    public override AssemblyDefinition Resolve(AssemblyNameReference name)
+    {
+        if (!this.images.TryGetValue(name.Name, out var image))
+        {
+            return base.Resolve(name);
+        }
+
+        if (!this.assemblies.TryGetValue(name.Name, out var assembly))
+        {
+            assembly = AssemblyDefinition.ReadAssembly(
+                new System.IO.MemoryStream(image),
+                new ReaderParameters { AssemblyResolver = this });
+            this.assemblies.Add(name.Name, assembly);
+        }
+
+        return assembly;
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        foreach (var assembly in this.assemblies.Values)
+        {
+            assembly.Dispose();
+        }
+
+        this.assemblies.Clear();
+        base.Dispose(disposing);
+    }
+}
+
+// How far a type or a member is visible outside its assembly. A protected member counts as public, because only a
+// derived type can refer to it.
+enum Visibility
+{
+    Public,
+    Internal,
+    Private,
+}
+
+// The package of an id in artifacts, with the version of its next release and its assemblies.
+BuiltPackage BuiltPackageOf(string id, FilePath project)
+{
+    using var archive = ZipFile.OpenRead(PackageFileOf(id).FullPath);
+    var packedVersion = NuspecValue(NuspecOf(archive), "version");
+    return new BuiltPackage(
+        Id: id,
+        PackedVersion: packedVersion,
+        Version: NextReleaseOf(project, packedVersion),
+        Assemblies: LibraryAssembliesOf(archive));
+}
+
+// The version of the next release of a package. It is the higher of the packed version and the newest version in the
+// PackageReleaseNotes.md of the project. The newest version is the first line of the notes. The pack in
+// src/Directory.Build.props starts the notes of a package there.
+string NextReleaseOf(FilePath project, string packedVersion)
+{
+    var notes = project.GetDirectory().CombineWithFilePath("PackageReleaseNotes.md").FullPath;
+    var newest = System.IO.File.ReadLines(notes).FirstOrDefault()?.Trim() ?? string.Empty;
+    if (!IsSemVer(newest))
+    {
+        throw new Exception(
+            $"The first line of {notes} is '{newest}', which is not a version. The newest section of the notes " +
+            "starts with its version on a line of its own.");
+    }
+
+    return CompareSemVer(newest, packedVersion) > 0 ? newest : packedVersion;
+}
+
+// Each assembly under lib/<framework>/ of a package, in the order of the framework and the name. A package names each
+// entry with forward slashes.
+List<PackageAssembly> LibraryAssembliesOf(ZipArchive archive)
+{
+    static byte[] ImageOf(ZipArchiveEntry entry)
+    {
+        using var stream = entry.Open();
+        using var memory = new System.IO.MemoryStream();
+        stream.CopyTo(memory);
+        return memory.ToArray();
+    }
+
+    return archive.Entries
+        .Select(entry => (Entry: entry, Parts: entry.FullName.Split('/')))
+        .Where(pair =>
+            pair.Parts.Length == 3 &&
+            string.Equals(pair.Parts[0], "lib", StringComparison.OrdinalIgnoreCase) &&
+            pair.Parts[2].EndsWith(".dll", StringComparison.OrdinalIgnoreCase))
+        .Select(pair => new PackageAssembly(
+            Framework: pair.Parts[1],
+            Name: System.IO.Path.GetFileNameWithoutExtension(pair.Parts[2]),
+            Image: ImageOf(pair.Entry)))
+        .OrderBy(assembly => assembly.Framework, StringComparer.Ordinal)
+        .ThenBy(assembly => assembly.Name, StringComparer.Ordinal)
+        .ToList();
+}
+
+// True for the name of an assembly of this repository. Each one starts with SodaFlow.
+bool IsAssemblyOfThisRepository(string name) =>
+    string.Equals(name, "SodaFlow", StringComparison.Ordinal) || name.StartsWith("SodaFlow.", StringComparison.Ordinal);
+
+// Checks each reference from one published assembly into the assemblies of this build for its framework. It gives the
+// line to print, the number of references that it checked, and a line for each failure.
+(string Summary, int References, List<string> Failures) CheckPublishedAssembly(
+    string subject,
+    PackageAssembly published,
+    BuiltAssemblyResolver resolver,
+    IReadOnlyDictionary<string, BuiltPackage> packageOfAssembly,
+    ILookup<string, string> ranges)
+{
+    // On one line: the Cake preprocessor reads a using statement over more than one line as a using directive.
+    var parameters = new ReaderParameters { AssemblyResolver = resolver };
+    using var module = ModuleDefinition.ReadModule(new System.IO.MemoryStream(published.Image), parameters);
+
+    var failures = new List<string>();
+    var checkedNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+    var checkedPackages = new List<string>();
+    var skippedPackages = new List<string>();
+    foreach (var name in module.AssemblyReferences
+                 .Select(reference => reference.Name)
+                 .Where(IsAssemblyOfThisRepository)
+                 .OrderBy(name => name, StringComparer.Ordinal))
+    {
+        if (!resolver.Has(name))
+        {
+            failures.Add($"{subject}: this build packs no {name}.dll for {published.Framework}.");
+            continue;
+        }
+
+        var target = packageOfAssembly[name];
+        var accepted = ranges[target.Id].Distinct().ToList();
+        if (accepted.Count > 0 && !accepted.Any(range => RangeIncludes(range, target.Version)))
+        {
+            skippedPackages.Add($"{target.Id} {target.Version}, outside {string.Join(" and ", accepted)}");
+            continue;
+        }
+
+        checkedNames.Add(name);
+        checkedPackages.Add($"{target.Id} {target.Version}");
+    }
+
+    bool IsChecked(IMetadataScope scope) =>
+        scope is AssemblyNameReference assembly && checkedNames.Contains(assembly.Name);
+
+    var friend = module.Assembly.Name.Name;
+    var references = 0;
+    foreach (var type in module.GetTypeReferences().Where(type => IsChecked(type.Scope)))
+    {
+        references++;
+        var problem = ProblemOfType(type, friend);
+        if (problem != null)
+        {
+            failures.Add($"{subject}: {problem}");
+        }
+    }
+
+    // A method of an array type is a method of the runtime, and not of the element type.
+    foreach (var member in module.GetMemberReferences()
+                 .Where(member =>
+                     member.DeclaringType is not ArrayType &&
+                     IsChecked(member.DeclaringType?.GetElementType().Scope)))
+    {
+        references++;
+        var problem = ProblemOfMember(member, friend);
+        if (problem != null)
+        {
+            failures.Add($"{subject}: {problem}");
+        }
+    }
+
+    var summary = $"{subject}: {references} references into " +
+                  (checkedPackages.Count == 0 ? "no package of this build" : string.Join(" and ", checkedPackages)) +
+                  $", {failures.Count} bad." +
+                  (skippedPackages.Count == 0
+                      ? string.Empty
+                      : $" Not paired with {string.Join("; ", skippedPackages)}.");
+    return (summary, references, failures);
+}
+
+// The problem of a reference to a type, or null when it resolves and the referring assembly can see it.
+string ProblemOfType(TypeReference reference, string friend)
+{
+    TypeDefinition definition;
+    try
+    {
+        definition = reference.Resolve();
+    }
+    catch (Exception exception)
+    {
+        return $"type {reference.FullName} does not resolve: {exception.Message}";
+    }
+
+    return definition == null
+        ? $"missing type {reference.FullName} in {reference.Scope.Name}"
+        : VisibilityProblemOf(
+            what: $"type {reference.FullName}",
+            visibility: VisibilityOf(definition),
+            owner: definition.Module.Assembly,
+            friend: friend);
+}
+
+// The problem of a reference to a method or a field, or null when it resolves and the referring assembly can see it.
+string ProblemOfMember(MemberReference reference, string friend)
+{
+    try
+    {
+        switch (reference)
+        {
+            case MethodReference method:
+                var methodDefinition = method.Resolve();
+                if (methodDefinition == null)
+                {
+                    return $"missing method {method.FullName}";
+                }
+
+                if (methodDefinition.IsStatic == method.HasThis)
+                {
+                    return $"method {method.FullName} changed between static and instance";
+                }
+
+                return VisibilityProblemOf(
+                    what: $"method {method.FullName}",
+                    visibility: VisibilityOf(
+                        isPublic: methodDefinition.IsPublic ||
+                                  methodDefinition.IsFamily ||
+                                  methodDefinition.IsFamilyOrAssembly,
+                        isInternal: methodDefinition.IsAssembly || methodDefinition.IsFamilyAndAssembly),
+                    owner: methodDefinition.Module.Assembly,
+                    friend: friend);
+
+            case FieldReference field:
+                var fieldDefinition = field.Resolve();
+                if (fieldDefinition == null)
+                {
+                    return $"missing field {field.FullName}";
+                }
+
+                return VisibilityProblemOf(
+                    what: $"field {field.FullName}",
+                    visibility: VisibilityOf(
+                        isPublic: fieldDefinition.IsPublic ||
+                                  fieldDefinition.IsFamily ||
+                                  fieldDefinition.IsFamilyOrAssembly,
+                        isInternal: fieldDefinition.IsAssembly || fieldDefinition.IsFamilyAndAssembly),
+                    owner: fieldDefinition.Module.Assembly,
+                    friend: friend);
+
+            default:
+                return null;
+        }
+    }
+    catch (Exception exception)
+    {
+        return $"{reference.FullName} does not resolve: {exception.Message}";
+    }
+}
+
+Visibility VisibilityOf(bool isPublic, bool isInternal) =>
+    isPublic ? Visibility.Public : isInternal ? Visibility.Internal : Visibility.Private;
+
+// The visibility of a type: the lowest visibility of the type and of each type that contains it.
+Visibility VisibilityOf(TypeDefinition type)
+{
+    if (!type.IsNested)
+    {
+        return type.IsPublic ? Visibility.Public : Visibility.Internal;
+    }
+
+    var own = VisibilityOf(
+        isPublic: type.IsNestedPublic || type.IsNestedFamily || type.IsNestedFamilyOrAssembly,
+        isInternal: type.IsNestedAssembly || type.IsNestedFamilyAndAssembly);
+    var outer = VisibilityOf(type.DeclaringType);
+    return own > outer ? own : outer;
+}
+
+// Null when the assembly named friend can see a type or a member, or else the reason that it cannot. An internal one is
+// visible only when its assembly names friend in InternalsVisibleTo.
+string VisibilityProblemOf(string what, Visibility visibility, AssemblyDefinition owner, string friend)
+{
+    switch (visibility)
+    {
+        case Visibility.Public:
+            return null;
+        case Visibility.Private:
+            return $"{what} is private";
+        default:
+            var granted = owner.CustomAttributes
+                .Where(attribute =>
+                    attribute.AttributeType.FullName == "System.Runtime.CompilerServices.InternalsVisibleToAttribute")
+                .Select(attribute => attribute.ConstructorArguments[0].Value as string ?? string.Empty)
+                .Any(name => string.Equals(name.Split(',')[0].Trim(), friend, StringComparison.OrdinalIgnoreCase));
+            return granted
+                ? null
+                : $"{what} is internal, and {owner.Name.Name} does not name {friend} in InternalsVisibleTo";
+    }
+}
+
+// True when a NuGet version range includes a version. A range with no brackets is a lowest version, which it includes,
+// with no highest version. An empty range includes each version.
+bool RangeIncludes(string range, string version)
+{
+    var text = range.Trim();
+    if (text.Length == 0)
+    {
+        return true;
+    }
+
+    var isInterval = text.StartsWith("[", StringComparison.Ordinal) || text.StartsWith("(", StringComparison.Ordinal);
+    var bounds = isInterval
+        ? text.Substring(1, text.Length - 2).Split(',').Select(bound => bound.Trim()).ToArray()
+        : new[] { text, string.Empty };
+    var lowest = bounds[0];
+    var highest = bounds.Length > 1 ? bounds[1] : bounds[0];
+    if (bounds.Length > 2 || bounds.Any(bound => bound.Length > 0 && !IsSemVer(bound)))
+    {
+        throw new Exception($"The range '{range}' is not a range of SemVer 2.0.0 versions.");
+    }
+
+    var includesLowest = !isInterval || text[0] == '[';
+    var includesHighest = isInterval && text[text.Length - 1] == ']';
+    var aboveLowest = lowest.Length == 0 || CompareSemVer(version, lowest) > (includesLowest ? -1 : 0);
+    var belowHighest = highest.Length == 0 || CompareSemVer(version, highest) < (includesHighest ? 1 : 0);
+    return aboveLowest && belowHighest;
+}
+
+// The versions of a package on the feed, in lowercase. The list is empty when the feed has no version of the package.
+async Task<List<string>> FeedVersionsOf(HttpClient client, Uri flatContainer, string id)
+{
+    var lowerId = id.ToLowerInvariant();
+    if (flatContainer == null)
+    {
+        return FolderFeedFilesOf(lowerId).Select(file => file.Version).ToList();
+    }
+
+    using var response = await client.GetAsync(new Uri(flatContainer, $"{lowerId}/index.json"));
+    if (response.StatusCode == HttpStatusCode.NotFound)
+    {
+        return new List<string>();
+    }
+
+    response.EnsureSuccessStatusCode();
+
+    using var versions = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+    return versions.RootElement.GetProperty("versions")
+        .EnumerateArray()
+        .Select(listed => listed.GetString().ToLowerInvariant())
+        .ToList();
+}
+
+// The bytes of the package file of one version on the feed.
+async Task<byte[]> FeedPackageOf(HttpClient client, Uri flatContainer, string id, string version)
+{
+    var lowerId = id.ToLowerInvariant();
+    var lowerVersion = version.ToLowerInvariant();
+    if (flatContainer == null)
+    {
+        return System.IO.File.ReadAllBytes(FolderFeedFilesOf(lowerId).First(file => file.Version == lowerVersion).Path);
+    }
+
+    var address = new Uri(flatContainer, $"{lowerId}/{lowerVersion}/{lowerId}.{lowerVersion}.nupkg");
+    return await client.GetByteArrayAsync(address);
+}
+
+// The package files of a package in a folder feed, each with its version in lowercase. dotnet nuget push names a file
+// with the ID and the version, and keeps their case. Thus, this compares with no case.
+List<(string Path, string Version)> FolderFeedFilesOf(string lowerId) =>
+    System.IO.Directory.EnumerateFiles(FeedFolder(), "*.nupkg")
+        .Select(path => (Path: path, Name: System.IO.Path.GetFileNameWithoutExtension(path).ToLowerInvariant()))
+        .Where(file => file.Name.StartsWith(lowerId + ".", StringComparison.Ordinal))
+        .Select(file => (file.Path, Version: file.Name.Substring(lowerId.Length + 1)))
+        .Where(file => IsSemVer(file.Version))
+        .ToList();
 
 Task("Publish")
     .Description("Pushes the one package this build's tag names to nuget.org.")
@@ -1790,6 +2393,12 @@ sealed record GitHubReleasePlan(string Tag, string Title, string Notes, bool Pre
 XDocument NuspecOf(FilePath package)
 {
     using var archive = ZipFile.OpenRead(package.FullPath);
+    return NuspecOf(archive);
+}
+
+// The nuspec of a package that is open as an archive.
+XDocument NuspecOf(ZipArchive archive)
+{
     var nuspec = archive.Entries.Single(entry =>
         !entry.FullName.Contains('/') && entry.FullName.EndsWith(".nuspec", StringComparison.OrdinalIgnoreCase));
 
@@ -2186,9 +2795,14 @@ Task("Backfill-GitHub-Releases")
 // the rest of these are. It is listed second here so that a default run still packs first: the
 // inspection fails the build, and leaving the packages and the coverage from the run behind is
 // worth more than failing a few seconds earlier.
+//
+// Verify-Binary-Compatibility depends on Pack, thus it comes first and the packages come with it. It reads the
+// published packages from the feed, as CI does after its Pack step.
 Task("Default")
-    .Description("Restore, build, test, pack, test again with coverage, and inspect.")
-    .IsDependentOn("Pack")
+    .Description(
+        "Restore, build, test, pack, check the packages against the published ones, test again with coverage, and " +
+        "inspect.")
+    .IsDependentOn("Verify-Binary-Compatibility")
     .IsDependentOn("Test-Coverage")
     .IsDependentOn("Inspect-Code");
 
