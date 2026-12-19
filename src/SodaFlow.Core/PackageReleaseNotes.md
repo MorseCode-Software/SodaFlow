@@ -62,6 +62,15 @@ stream of its outer behavior. A SwitchS selection whose link threw also kept the
 its inputs, so that stream ran its functions with nothing listening. Now that stream disconnects as any stream with no
 listener does.
 
+Fixed: a SwitchB or SwitchC that selected a behavior or a cell made from its own output, after the switch had
+disconnected from its inputs, ended the process with a stack overflow, which no catch can stop. A switch disconnects
+when an input changes while nothing listens to it, the usual state of a cell that code only samples. Such a switch made
+no link for the selection, so the selection did not throw DependencyCycleException as it does on a connected switch.
+The next Sample, Listen, or Snapshot of a cell in the cycle or below it then read around the cycle until the stack was
+gone. Now that read throws DependencyCycleException, so a Listen, or the send that fires a Snapshot, fails. The
+selection itself still commits, so each such read throws until the switch selects a cell that does not depend on it,
+and reads then give values as before.
+
 Fixed: an At stream that a failed transaction built never fired. The failure discarded the first deadline of its cell,
 and the cell did not change after that, so no timer was set. The At stream and its listeners stay in the graph after
 such a failure. Now the At stream reads the deadline of its cell after the failure, and fires at that deadline.
