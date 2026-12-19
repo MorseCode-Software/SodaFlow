@@ -22,6 +22,7 @@ public sealed class PublishedWrapperOverloadTests
         StreamSink<int> firstStreamSink = Stream.CreateSink<int>();
         StreamSink<int> secondStreamSink = Stream.CreateSink<int>();
         List<int> values = [];
+
         IListener listener = Sequence(first: firstStreamSink, second: secondStreamSink)
             .OrElseImpl<int, Stream<int>>()
             .Listen(values.Add);
@@ -31,6 +32,7 @@ public sealed class PublishedWrapperOverloadTests
             secondStreamSink.Send(2);
             firstStreamSink.Send(1);
         });
+
         secondStreamSink.Send(3);
         listener.Dispose();
 
@@ -44,9 +46,10 @@ public sealed class PublishedWrapperOverloadTests
         Cell<int> twoCell = Cell.Constant(2);
 
         Cell<int> sequenceCell = Sequence(first: oneCell, second: twoCell)
-            .LiftCellsImpl<int, Cell<int>, int>(static v => (v[0] * 10) + v[1]);
+            .LiftCellsImpl<int, Cell<int>, int>(static v => v[0] * 10 + v[1]);
+
         Cell<int> collectionCell = Collection(first: oneCell, second: twoCell)
-            .LiftCellsImpl<int, Cell<int>, int>(static v => (v[0] * 10) + v[1]);
+            .LiftCellsImpl<int, Cell<int>, int>(static v => v[0] * 10 + v[1]);
 
         await Assert.That(sequenceCell.Sample()).IsEqualTo(12);
         await Assert.That(collectionCell.Sample()).IsEqualTo(12);
@@ -59,9 +62,10 @@ public sealed class PublishedWrapperOverloadTests
         Behavior<int> twoBehavior = Behavior.Constant(2);
 
         Behavior<int> sequenceBehavior = Sequence(first: oneBehavior, second: twoBehavior)
-            .LiftBehaviorsImpl<int, Behavior<int>, int>(static v => (v[0] * 10) + v[1]);
+            .LiftBehaviorsImpl<int, Behavior<int>, int>(static v => v[0] * 10 + v[1]);
+
         Behavior<int> collectionBehavior = Collection(first: oneBehavior, second: twoBehavior)
-            .LiftBehaviorsImpl<int, Behavior<int>, int>(static v => (v[0] * 10) + v[1]);
+            .LiftBehaviorsImpl<int, Behavior<int>, int>(static v => v[0] * 10 + v[1]);
 
         await Assert.That(sequenceBehavior.Sample()).IsEqualTo(12);
         await Assert.That(collectionBehavior.Sample()).IsEqualTo(12);
@@ -79,18 +83,22 @@ public sealed class PublishedWrapperOverloadTests
         await ThrowsFor(
             paramName: "streams",
             call: () => Sequence(first: plainStream, second: null).OrElseImpl<int, Stream<int>>());
+
         await ThrowsFor(
             paramName: "cells",
             call: () => Sequence(first: plainCell, second: null)
                 .LiftCellsImpl<int, Cell<int>, int>(static v => v.Count));
+
         await ThrowsFor(
             paramName: "cells",
             call: () => Collection(first: plainCell, second: null)
                 .LiftCellsImpl<int, Cell<int>, int>(static v => v.Count));
+
         await ThrowsFor(
             paramName: "behaviors",
             call: () => Sequence(first: plainBehavior, second: null)
                 .LiftBehaviorsImpl<int, Behavior<int>, int>(static v => v.Count));
+
         await ThrowsFor(
             paramName: "behaviors",
             call: () => Collection(first: plainBehavior, second: null)
