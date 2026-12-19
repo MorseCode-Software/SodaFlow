@@ -221,6 +221,88 @@ public sealed class MapAsyncDepthTests
         }
     }
 
+    // The transaction that admits one value of the chain commits, and then a posted action of that
+    // transaction throws. The value is in the queue, and its operation runs. Before, the pipeline
+    // took the throw as a failed admission and canceled the Task, also on the thread pool at the
+    // depth limit. Each Task must end with its result, and handleException must get the throw one
+    // time, at each position of the throw.
+    //
+    // The operation of that value waits until handleException gets the throw. Without the wait, the
+    // chain below the value can end before the throw, and a cancel of a Task that ended does nothing.
+    [Test]
+    public async Task AThrowAfterTheCommitOfAnAdmissionAtEachDepthEndsTheChainWithItsResult()
+    {
+        const int depth = 40;
+
+        for (int throwAt = 0; throwAt <= depth; throwAt++)
+        {
+            ConcurrentQueue<Exception> unhandled = [];
+            AsyncMapStatus<int, int>[] self = new AsyncMapStatus<int, int>[1];
+            InvalidOperationException failure = new("The test throws after this admission.");
+            int throwing = throwAt;
+            int posts = 0;
+            TaskCompletionSource<bool> reported = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+            AsyncMapStatus<int, int> status =
+                Stream.Never<int>()
+                    .MapAsync(
+                        results: Stream.CreateSink<int>(),
+                        errors: Stream.CreateSink<Exception>(),
+                        handleException: e =>
+                        {
+                            unhandled.Enqueue(e);
+                            reported.TrySetResult(true);
+                        },
+                        operation: async (n, factory, _) =>
+                        {
+                            if (n == throwing)
+                            {
+                                await reported.Task.ConfigureAwait(false);
+                            }
+
+                            if (n == 0)
+                            {
+                                return factory.FromValue(0);
+                            }
+
+                            int below = await self[0].Execute(n - 1);
+
+                            return factory.FromValue(below + 1);
+                        },
+                        strategy: AsyncConcurrencyStrategy.Parallel());
+
+            self[0] = status;
+
+            // The first update of the items that holds the value is in the transaction of its
+            // admission. Only that transaction posts the action.
+            IListener posterListener =
+                Transaction.Run(() =>
+                    status.Items.Updates()
+                        .Filter(items => items.Any(item => item.Value == throwing))
+                        .Listen(_ =>
+                        {
+                            if (Interlocked.Increment(ref posts) == 1)
+                            {
+                                Transaction.Post(() => throw failure);
+                            }
+                        }));
+
+            Task<int> result = status.Execute(depth);
+
+            await Assert.That(await EndsInTime(result))
+                .IsTrue()
+                .Because($"the chain must end where the throw comes after the admission of {throwAt}");
+
+            await Assert.That(result.Status).IsEqualTo(TaskStatus.RanToCompletion);
+            await Assert.That(await result).IsEqualTo(depth);
+            await Assert.That(unhandled).IsEquivalentTo(expected: new Exception[] { failure });
+            await Assert.That(Transaction.Run(status.Items.Sample).Count).IsEqualTo(0);
+
+            posterListener.Dispose();
+            status.Dispose();
+        }
+    }
+
     // An operation calls Execute on a Queue pipeline for 40 values with no await. Where the operation
     // runs at the depth limit, each admission goes to the thread pool. The Queue must start the
     // values in the sequence of the calls. Before, several threads of the pool took the admissions,

@@ -465,7 +465,10 @@ public sealed class AsyncMapStatus<TInput, TResult> : AsyncMapStatus<TInput>
     ///         this method, and whose own transaction fails, gives that result also.
     ///         Where no transaction is open, this method opens one. If that
     ///         transaction fails, this method cancels the Task, and handleException
-    ///         gets the exception. This method does not throw it.
+    ///         gets the exception. This method does not throw it. Where that
+    ///         transaction commits and a throw comes after the commit, for example
+    ///         from a posted action, the pipeline admits the value. Then
+    ///         handleException gets the exception, and the Task ends with the item.
     ///     </para>
     ///     <para>
     ///         A call with a transaction open is legal. This method defers the value
@@ -582,8 +585,16 @@ public abstract class AsyncMapStatus : IDisposable
 // input gives an optional result, and the change occurs here, in the transaction that publishes.
 // A continuation on a Task<TResult> can do the same change, but it adds an asynchronous step
 // between the result and the caller.
-internal abstract class ExecuteCompletion<TResult>
+//
+// The object is also the last action that records the admission of its value. See FailAdmission.
+internal abstract class ExecuteCompletion<TResult> : ILastAction
 {
+    // True after the commit of the transaction that put the value in the queue. Only the thread of
+    // that transaction writes it, and FailAdmission reads it on the same thread.
+    private bool admitted;
+
+    public bool IsAdmitted => this.admitted;
+
     // Makes the output now, and gives the action that answers the Task with it. Flush calls this in
     // the transaction that publishes, and runs the action only when that transaction commits.
     public abstract Action PrepareResult(TResult result);
@@ -591,6 +602,12 @@ internal abstract class ExecuteCompletion<TResult>
     public abstract void TrySetException(Exception error);
 
     public abstract void TrySetCanceled();
+
+    void ILastAction.Commit(TransactionInternal transaction) => this.admitted = true;
+
+    void ILastAction.Discard(TransactionInternal transaction)
+    {
+    }
 }
 
 internal sealed class ExecuteCompletion<TResult, TOutput>(in Func<TResult, TOutput> toOutput)
@@ -3449,6 +3466,13 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
                                     trackedCell: trackedCellLoop);
                             }
 
+                            // The completion records the commit, because a throw after the commit
+                            // must not cancel the Task of an admitted value. See FailAdmission.
+                            if (admission.Completion != null)
+                            {
+                                transaction.Last(admission.Completion);
+                            }
+
                             // One edit: the add of `incoming`, and the promotion of each item that
                             // starts. The promotion applies to `admitted`, thus the promotion of
                             // `incoming` finds the entry that the add put there.
@@ -3667,14 +3691,14 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
     //
     // A transaction that fails discards the actions that PostImpl holds. The value then never
     // enters the pipeline, and no end comes for the Task. Thus, this gives PostImpl the release
-    // that cancels `completion`, which PostImpl runs where the send does not. TrySetCanceled does
-    // nothing where the send ran, thus the two paths cannot disagree.
+    // that cancels `completion`, which PostImpl runs where the send does not. A child transaction
+    // that committed does not run the release.
     //
     // Where no transaction is open, the release covers only a throw from `send`. A throw while the
     // transaction propagates goes to the caller, and the release does not run. Thus,
     // PostAdmission catches each throw, gives it to handleException, and then cancels
     // `completion`. Execute then gives a canceled Task, as when a transaction of the caller
-    // fails, and does not throw.
+    // fails, and does not throw. A throw after the commit does not cancel. See FailAdmission.
     //
     // An operation starts in an action after the release of a transaction. Thus, an operation that
     // calls Execute before its first await opens a transaction one level deeper, and the next
@@ -3713,10 +3737,18 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
     // The report comes before the end of the Task. The Task runs its continuations on a different
     // thread. Thus, where the Task ends first, a caller can continue before handleException gets
     // the failure. Report does not throw, thus the Task always ends.
+    //
+    // The throw can also come after the commit of the transaction, for example from a posted action.
+    // The value is then in the queue, and the end of its item answers the Task. Thus, this method
+    // cancels the Task only where the transaction did not admit the value.
     private void FailAdmission(ExecuteCompletion<TResult> completion, Exception failure)
     {
         this.Report(failure);
-        completion.TrySetCanceled();
+
+        if (!completion.IsAdmitted)
+        {
+            completion.TrySetCanceled();
+        }
     }
 
     // Runs an end on a thread of the pool, where no action after a release is on the stack. Thus,

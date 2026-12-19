@@ -2286,6 +2286,78 @@ public sealed class MapAsyncExtensionsTests
         status.Dispose();
     }
 
+    // The transaction that Execute opens can commit, and then a posted action of that transaction can
+    // throw. The value is then in the queue, and its operation runs. Before, the pipeline took the
+    // throw as a failed admission and canceled the Task. Each overload must give a Task that ends
+    // with the item, and handleException must get the throw one time.
+    [Test]
+    [Arguments(0)]
+    [Arguments(1)]
+    [Arguments(2)]
+    public async Task Execute_WithNoTransactionOpen_WhereAPostedActionThrowsAfterTheAdmission_EndsTheTaskWithTheItem(
+        int overload)
+    {
+        StreamSink<string> sourceStreamSink = Stream.CreateSink<string>();
+        StreamSink<string> resultsStreamSink = Stream.CreateSink<string>();
+        ControlledOperation<string, string> op = new();
+        ConcurrentQueue<Exception> handled = [];
+        List<string> published = [];
+
+        AsyncMapStatus<string, string> status =
+            sourceStreamSink.MapAsync(
+                results: resultsStreamSink,
+                errors: Stream.CreateSink<Exception>(),
+                handleException: handled.Enqueue,
+                operation: op.Operation,
+                strategy: AsyncConcurrencyStrategy.Parallel());
+
+        IListener resultsListener = resultsStreamSink.Listen(published.Add);
+        InvalidOperationException failure = new("The posted action throws.");
+        int posts = 0;
+
+        // Only the transaction of the admission posts the action, because only that transaction
+        // gives the first update of the items.
+        IListener posterListener =
+            Transaction.Run(() =>
+                status.Items.Updates()
+                    .Listen(_ =>
+                    {
+                        if (Interlocked.Increment(ref posts) == 1)
+                        {
+                            Transaction.Post(() => throw failure);
+                        }
+                    }));
+
+        Task<string> task =
+            overload switch
+            {
+                0 => status.Execute("a"),
+                1 => status.Execute(Cell.Constant("a")),
+                _ => SomeOrNone(status.Execute(Cell.Constant(Maybe.Some("a"))))
+            };
+
+        await Assert.That(handled).IsEquivalentTo(expected: new Exception[] { failure });
+        await Assert.That(op.HasStarted("a")).IsTrue();
+        await Assert.That(task.IsCompleted).IsFalse().Because("the item of the value runs");
+
+        op.Release(input: "a", result: "A");
+        TestUtil.WaitUntil(() => task.IsCompleted);
+
+        await Assert.That(task.IsCanceled).IsFalse();
+        await Assert.That(await task).IsEqualTo("A");
+        await Assert.That(published).IsEquivalentTo(expected: ["A"], ordering: CollectionOrdering.Matching);
+        await Assert.That(handled.Count).IsEqualTo(1);
+
+        posterListener.Dispose();
+        resultsListener.Dispose();
+        status.Dispose();
+
+        return;
+
+        static async Task<string> SomeOrNone(Task<Maybe<string>> maybeTask) =>
+            (await maybeTask.ConfigureAwait(false)).Match(onSome: static s => s, onNone: static () => "none");
+    }
+
     [Test]
     public async Task Execute_IsCanceledAfterADisposal()
     {

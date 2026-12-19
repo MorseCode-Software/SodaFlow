@@ -715,7 +715,9 @@ down: if you call `Execute` from a posted action and that action's own transacti
 value is not admitted and the task is canceled. When no transaction is open, `Execute` opens one to
 admit the value. If that transaction fails, for example because a listener on `Items` throws,
 `handleException` gets the exception and then the task is canceled; `Execute` itself does not
-throw.
+throw. If that transaction commits and something that runs after the commit throws, such as an
+action posted with `Transaction.Post`, the value is admitted: `handleException` gets the exception,
+and the task finishes with the item as described above.
 
 There is a second overload taking a `Cell<TInput>`, for when the value to run is whatever the cell
 holds at that moment — again, from inside an operation:

@@ -57,7 +57,10 @@ Fixed: Execute, called with no transaction open, threw when the transaction that
 because a listener on Items threw. The value was not admitted, and the caller got no Task. In an operation at the
 depth limit of SodaFlow.Core, where the admission runs on the thread pool, the Task never ended, and the items of the
 operations that waited on it stayed Running. Now Execute gives a canceled Task in both cases, as it does when a
-transaction of the caller fails, and handleException gets the exception before the Task ends.
+transaction of the caller fails, and handleException gets the exception before the Task ends. When that transaction
+committed and an action after the commit threw, such as an action posted with Transaction.Post, Execute threw too,
+although the value was admitted and its operation ran. Now handleException gets that exception, and the Task ends
+with the item.
 
 Fixed: an operation at the depth limit of SodaFlow.Core that called Execute several times with no await could have
 its values admitted in a different sequence from its calls. There, each admission runs on the thread pool, and two
