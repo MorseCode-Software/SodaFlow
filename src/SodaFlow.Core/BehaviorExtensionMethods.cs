@@ -336,6 +336,22 @@ internal static partial class BehaviorExtensionMethodsInternal
         return LiftBehaviorsImpl(inputs: inputs, f: f);
     }
 
+    // SodaFlow 6.0.0 and SodaFlow.FSharp 6.0.0 call these two overloads, and they accept a 6.x core. Keep them until
+    // 7.0.0. See "Why a wrapper and its core move together" in CONTRIBUTING.md.
+    [Obsolete(PublishedWrappers.ObsoleteOverloadMessage)]
+    internal static Behavior<TResult> LiftBehaviorsImpl<T, T2, TResult>(
+        this IEnumerable<T2> b,
+        Func<IReadOnlyList<T>, TResult> f)
+        where T2 : Behavior<T> =>
+        b.LiftBehaviorsImpl(f: f, paramName: "behaviors");
+
+    [Obsolete(PublishedWrappers.ObsoleteOverloadMessage)]
+    internal static Behavior<TResult> LiftBehaviorsImpl<T, T2, TResult>(
+        this IReadOnlyCollection<T2> b,
+        Func<IReadOnlyList<T>, TResult> f)
+        where T2 : Behavior<T> =>
+        b.LiftBehaviorsImpl(f: f, paramName: "behaviors");
+
     // The array is the lift's own copy. A caller gives it through one of the overloads above,
     // which copy one time. Before, the enumerable overload copied to an array, and this method
     // copied that array again. This is not an extension method. Thus, a caller can give a

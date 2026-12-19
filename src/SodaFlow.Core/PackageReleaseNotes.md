@@ -43,6 +43,11 @@ of the .NET SDK, and not from the System.ValueTuple package. Most applications d
 app.config of the application has a binding redirect for System.ValueTuple that was written by hand, remove the
 redirect, or add a reference to version 4.6.2 of the System.ValueTuple package to the application.
 
+Changed: SodaFlow 6.0.0 and SodaFlow.FSharp 6.0.0 also run on this version, and their list forms of Lift for cells
+and behaviors, and of OrElse for streams, now check the list at the call, as those of 6.1.0 do. A list with a null
+element gets ArgumentException, which names the argument and the index of the null. On SodaFlow.Core 6.0.0 the same
+call got NullReferenceException from inside SodaFlow, or for OrElse of a list with one null, gave null.
+
 Fixed: a SwitchS, SwitchB, or SwitchC that a transaction built did not follow its first inner stream or behavior when
 that transaction failed, so a later firing of that stream, or a change of that behavior, never reached it. Now such a
 switch selects from the current value of its outer behavior, and follows that selection from the next transaction.
