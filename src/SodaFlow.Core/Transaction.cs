@@ -186,10 +186,6 @@ internal sealed class TransactionInternal
     // compiles as it did before it kept these throws.
     private List<Exception>? deferredFailures;
 
-    // True while Close commits the last queue. A last action that throws then does not fail the
-    // transaction. The catch of Close adds the throw to the deferred failures, and starts the try
-    // again at the drain. See Close.
-    private bool committingLast;
     private bool isElevated;
 
     private SpillQueue<LastEntry>? lastQueue;
@@ -767,7 +763,7 @@ internal sealed class TransactionInternal
     /// </exception>
     internal void ThrowIfInLastPhase()
     {
-        if (this.phase == Phase.LastPhase)
+        if (this.phase >= Phase.LastPhase)
         {
             ThrowInLastPhase();
         }
@@ -1059,7 +1055,7 @@ internal sealed class TransactionInternal
 
         try
         {
-            if (this.committingLast)
+            if (this.phase == Phase.CommittingLast)
             {
                 goto CommitLast;
             }
@@ -1152,10 +1148,10 @@ internal sealed class TransactionInternal
             }
 
             // The link actions ran, thus the transaction commits from here. A last action that
-            // throws does not fail the transaction, and the last actions after it commit. The flag
+            // throws does not fail the transaction, and the last actions after it commit. The phase
             // tells the catch below that a last action threw. Close holds no second try and no
             // second catch for these actions. On .NET 10, each of them made Close slower.
-            this.committingLast = true;
+            this.phase = Phase.CommittingLast;
 
         // After a throw, the drain starts again here. The entry that threw left the queue before
         // its commit, thus the drain does not commit it again.
@@ -1171,7 +1167,7 @@ internal sealed class TransactionInternal
                 this.CommitOverflow(this.lastQueue);
             }
 
-            this.committingLast = false;
+            this.phase = Phase.LastPhase;
 
         Committed:
 
@@ -1446,7 +1442,7 @@ internal sealed class TransactionInternal
             // A last action threw. The transaction committed, thus the throw goes to the deferred
             // failures, and the drain continues at the next entry. A second catch with a filter
             // made the frame of Close larger.
-            if (this.committingLast)
+            if (this.phase == Phase.CommittingLast)
             {
                 (this.deferredFailures ??= []).Add(transactionException);
 
@@ -2116,7 +2112,13 @@ internal sealed class TransactionInternal
         // of a first value throw in it. See ThrowIfInLastPhase. A prioritized action is not guarded
         // here, because it is on the path of each firing. The late-work check at the end of Close
         // fails a transaction that queues one in this phase.
-        LastPhase
+        LastPhase,
+
+        // Part of the last phase: Close commits the last queue. A last action that throws then does
+        // not fail the transaction. The catch of Close adds the throw to the deferred failures, and
+        // starts the try again at the drain. See Close. This is a phase and not a flag, because a
+        // fifth field of one byte made each transaction 8 bytes larger.
+        CommittingLast
     }
 
     // The throws of a posted child that committed, and that child. The child throws this from its
