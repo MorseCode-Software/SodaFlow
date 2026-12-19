@@ -48,7 +48,8 @@ internal static partial class BindableCoreExtensionMethods
     ///     </para>
     /// </remarks>
     // ReSharper disable once InheritdocConsiderUsage
-    private sealed class TwoWayBindableValue<T> : BindableValueBase, ITwoWayBindableValue<T>, ILastAction
+    private sealed class TwoWayBindableValue<T>
+        : BindableValueBase, ITwoWayBindableValue<T>, ILastAction, IPostedRefresh
     {
         private readonly IEqualityComparer<T> comparer;
 
@@ -390,12 +391,36 @@ internal static partial class BindableCoreExtensionMethods
                 throw new OverflowException();
             }
 
+            TransactionInternal? transaction = TransactionInternal.GetCurrentTransaction();
+
+            if (transaction == null)
+            {
+                this.PostRefreshWithNoTransaction();
+
+                return;
+            }
+
             // See OneWayBindableValue.PostRefresh: a transaction that fails can drop the post, and
             // its discard clears the flag.
-            TransactionInternal.GetCurrentTransaction()?.Last(this);
+            transaction.Last(this);
 
             // One delegate for the life of this object. Before, each refresh allocated one.
             this.Scheduler.Post(this.refreshFromCell);
+        }
+
+        // See OneWayBindableValue.PostRefreshWithNoTransaction. The setter gets to this path.
+        private void PostRefreshWithNoTransaction()
+        {
+            try
+            {
+                this.Scheduler.Post(this.refreshFromCell);
+            }
+            catch
+            {
+                Interlocked.Exchange(location1: ref this.refreshPosted, value: 0);
+
+                throw;
+            }
         }
 
         void ILastAction.Commit(TransactionInternal transaction)
@@ -404,6 +429,9 @@ internal static partial class BindableCoreExtensionMethods
 
         void ILastAction.Discard(TransactionInternal transaction) =>
             Interlocked.Exchange(location1: ref this.refreshPosted, value: 0);
+
+        // See OneWayBindableValue.
+        void IPostedRefresh.Dropped() => Interlocked.Exchange(location1: ref this.refreshPosted, value: 0);
 
         /// <summary>The posted part of <see cref="ScheduleRefreshFromCell" />.</summary>
         private void RefreshFromCell()

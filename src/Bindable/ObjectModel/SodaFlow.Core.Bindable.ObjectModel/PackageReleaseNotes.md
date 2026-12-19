@@ -30,6 +30,13 @@ WinForms control does after its handle is gone, gave the caller only the excepti
 the same transaction then did not send its batch. Now the caller gets the exception that failed the transaction first,
 and then the exception of the Post, and each other scheduler sends its batch. The fix is in SodaFlow.Core 6.1.0.
 
+Fixed: with SynchronizationContextBindingScheduler, when the Post of the context threw after a transaction committed,
+as a WinForms control does after its handle is gone, each bindable value and command that the transaction updated
+stopped updating. Its Value stayed stale, PropertyChanged did not fire again, and a command kept its old CanExecute,
+also after the context worked again. A Post that threw with no transaction open, such as the refresh that the setter of
+a two-way value posts, did the same to that value. Now the caller still gets the exception of the Post, and each of
+those bindables shows the next update of its cell.
+
 5.0.0
 
 Requires SodaFlow.Core 6.x, which ships in the same release.
