@@ -1195,6 +1195,54 @@ public sealed class MapAsyncExtensionsTests
             .Because("the pipeline stays disposed");
     }
 
+    // A start hook can fail the transaction of a disposal before its body runs. Before, the pipeline
+    // stayed live after that call, and each later Dispose did nothing. The pipeline must stay live
+    // after the call that failed, and the next Dispose must stop it.
+    [Test]
+    [Arguments(true)]
+    [Arguments(false)]
+    public async Task Dispose_WhoseTransactionAStartHookFails_LeavesThePipelineLiveAndTheNextDisposeStopsIt(
+        bool cancelOnDispose)
+    {
+        StreamSink<string> sourceStreamSink = Stream.CreateSink<string>();
+        ControlledOperation<string, string> op = new();
+
+        AsyncMapStatus<string> status =
+            sourceStreamSink.MapAsync(
+                results: Stream.CreateSink<string>(),
+                errors: Stream.CreateSink<Exception>(),
+                handleException: TestUtil.Unexpected,
+                operation: op.Operation,
+                strategy: AsyncConcurrencyStrategy.Parallel(),
+                cancelOnDispose: cancelOnDispose);
+
+        Cell<AsyncItemsSnapshot<string>> trackedCell = status.Items;
+        InvalidOperationException failure = new("The start hook throws.");
+
+        sourceStreamSink.Send("a");
+
+        using (Transaction.OnStart(() => throw failure))
+        {
+            await Assert.That(status.Dispose).ThrowsExactly<InvalidOperationException>();
+        }
+
+        sourceStreamSink.Send("b");
+
+        await Assert.That(op.HasStarted("b")).IsTrue().Because("the call that failed did not dispose the pipeline");
+        await Assert.That(op.IsCanceled("a")).IsFalse();
+
+        status.Dispose();
+        sourceStreamSink.Send("c");
+
+        await Assert.That(op.HasStarted("c")).IsFalse().Because("the second call disposed the pipeline");
+        await Assert.That(op.IsCanceled("a")).IsEqualTo(cancelOnDispose);
+        await Assert.That(op.IsCanceled("b")).IsEqualTo(cancelOnDispose);
+
+        op.Release(input: "a", result: "A");
+        op.Release(input: "b", result: "B");
+        TestUtil.WaitUntil(() => Transaction.Run(trackedCell.Sample).Count == 0);
+    }
+
     // A disposal in a transaction that a listener fails. The first listener throws before the
     // trigger comes, and the second one throws after it. The disposal cancels in each condition.
     //

@@ -587,7 +587,9 @@ another thread that finishes a running item cannot start a queued one after the 
 that transaction fails can another thread get in first. The tokens follow the same two steps as
 above, so the code that a disposal's cancellation runs is never inside your listener callback, and a
 callback on a token that throws does not make `Dispose` throw: the other items are still canceled,
-and the exception goes to `handleException`.
+and the exception goes to `handleException`. If the transaction that `Dispose` opens fails before
+the disposal starts, for example because a start hook added with `Transaction.OnStart` throws,
+the pipeline is not disposed, and the next call to `Dispose` tries again.
 
 How much of the status you hold is your choice, and you make it by how many type parameters you
 keep. The declared return type is `AsyncMapStatus<TInput, TResult>`, which carries everything;

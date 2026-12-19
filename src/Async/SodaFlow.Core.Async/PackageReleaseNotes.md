@@ -67,6 +67,11 @@ its values admitted in a different sequence from its calls. There, each admissio
 threads of the pool could get the transaction lock in the opposite sequence, so a Queue pipeline could start the values
 out of sequence. Now the values are admitted in the sequence of the calls.
 
+Fixed: when the transaction that Dispose opens failed before the disposal started, for example because a start hook
+added with Transaction.OnStart threw, the pipeline stayed live: it kept admitting the values of its source and starting
+their operations. Dispose threw, or at the depth limit of SodaFlow.Core gave the exception to handleException, and each
+later Dispose did nothing. Now such a call leaves the pipeline as it was, and the next Dispose disposes it.
+
 Fixed: a pipeline with many items in its queue got slower with each item that it took in. Each admission, end, and
 start copied the full queue, so the cost of each grew with the length of the queue, and filling or draining a queue cost
 time that grew with the square of its length. With Queue and QueuePerGroup, the choice of the next item to start also

@@ -566,7 +566,10 @@ public abstract class AsyncMapStatus : IDisposable
     ///     its promotion, which is not always at the return of this call. This method
     ///     also does not stop the output. Each operation that runs continues to its
     ///     end and then publishes its result or its error. A second call is safe,
-    ///     because each call after the first does nothing.
+    ///     because each call after the first does nothing. The transaction of a
+    ///     disposal can fail before the disposal starts, for example where a start
+    ///     hook throws. That call does not dispose the pipeline, and the next call
+    ///     tries again.
     /// </summary>
     // ReSharper disable once InheritdocConsiderUsage
     public void Dispose()
@@ -3186,12 +3189,14 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
     // 0 is active and 1 is disposed. This makes a second call of Dispose safe. The disposed
     // field above is different, because each thread can call Dispose with no transaction open.
     // Thus, this field needs its own thread-safe test with Interlocked, and does not use the
-    // sequence that SodaFlow gives.
+    // sequence that SodaFlow gives. A disposal that does not start sets it back to 0. See
+    // AllowAnotherDisposal.
     private int disposeState;
 
     // This stops a new admission after a disposal. Only code in a SodaFlow transaction reads it
     // and writes it, in Attach and in Dispose. Thus, it uses the guarantee of one transaction at a
-    // time, as each other field in this class does, and a volatile field is not necessary.
+    // time, as each other field in this class does, and a volatile field is not necessary. The one
+    // other read is in AllowAnotherDisposal, on the thread of the disposal that failed.
     private bool disposed;
 
     // The canceled ends that this transaction made, and the transaction they belong to. A
@@ -3767,7 +3772,8 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
     ///     tracked items, and this method has no parameter for it, because
     ///     IDisposable.Dispose() is the only public path to a disposal.
     ///     <see cref="disposeState" /> makes this method run one time, because each
-    ///     thread can call it with no SodaFlow transaction open.
+    ///     thread can call it with no SodaFlow transaction open. A call whose
+    ///     transaction fails before its body runs lets the next call run.
     /// </summary>
     private void Dispose()
     {
@@ -3781,12 +3787,39 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
         // SendAdmission.
         if (!TransactionInternal.HasCurrentTransaction() && TransactionInternal.IsAtTheAfterReleaseDepthLimit())
         {
-            AsyncMapPool.Shared.Run(work: this.DisposeInATransaction, onFailure: this.Report);
+            AsyncMapPool.Shared.Run(work: this.DisposeInATransaction, onFailure: this.FailDisposal);
 
             return;
         }
 
-        this.DisposeInATransaction();
+        try
+        {
+            this.DisposeInATransaction();
+        }
+        catch
+        {
+            this.AllowAnotherDisposal();
+
+            throw;
+        }
+    }
+
+    private void FailDisposal(Exception failure)
+    {
+        this.AllowAnotherDisposal();
+        this.Report(failure);
+    }
+
+    // The transaction of a disposal can fail before its body runs, for example where a start hook
+    // throws. The pipeline is then live, thus the next call of Dispose must run. Where the body ran,
+    // the pipeline stays disposed. See DisposeInATransaction. Only the disposal that runs writes
+    // `disposed`, and the thread of that disposal reads it here.
+    private void AllowAnotherDisposal()
+    {
+        if (!this.disposed)
+        {
+            Volatile.Write(location: ref this.disposeState, value: 0);
+        }
     }
 
     private void DisposeInATransaction() =>
