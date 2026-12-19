@@ -151,6 +151,110 @@ public sealed class MapAsyncDepthTests
         status.Dispose();
     }
 
+    // The same disposal, but a start hook fails its transaction on the thread pool before the body
+    // runs. The failure goes to handleException. Before, the pipeline stayed live, and each later
+    // Dispose did nothing. The next Dispose must stop the pipeline.
+    //
+    // The hook throws one time, for the first transaction after the operation arms it. No other
+    // transaction starts until the pool runs the disposal, because the chain waits.
+    [Test]
+    public async Task ADisposeAtTheDepthLimitThatAStartHookFailsCanBeCalledAgain()
+    {
+        const int depth = 31;
+
+        ConcurrentQueue<Exception> unhandled = [];
+        ConcurrentQueue<Exception> otherUnhandled = [];
+        InvalidOperationException failure = new("The start hook throws.");
+        TaskCompletionSource<bool> reported = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        TaskCompletionSource<bool> otherCanceled = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        StreamSink<int> otherSourceStreamSink = Stream.CreateSink<int>();
+        int armed = 0;
+
+        using IDisposable hook =
+            Transaction.OnStart(() =>
+            {
+                if (Interlocked.Exchange(location1: ref armed, value: 0) == 1)
+                {
+                    throw failure;
+                }
+            });
+
+        AsyncMapStatus<int, int> other =
+            otherSourceStreamSink.MapAsync(
+                results: Stream.CreateSink<int>(),
+                errors: Stream.CreateSink<Exception>(),
+                handleException: e =>
+                {
+                    otherUnhandled.Enqueue(e);
+                    reported.TrySetResult(true);
+                },
+                operation: async (n, factory, token) =>
+                {
+                    // See ADisposeAtTheDepthLimitStopsThePipeline for why Task.Delay is the signal.
+                    try
+                    {
+                        await Task.Delay(millisecondsDelay: Timeout.Infinite, cancellationToken: token)
+                            .ConfigureAwait(false);
+                    }
+                    catch (OperationCanceledException)
+                    {
+                        otherCanceled.TrySetResult(true);
+
+                        throw;
+                    }
+
+                    return factory.FromValue(n);
+                },
+                strategy: AsyncConcurrencyStrategy.Parallel());
+
+        otherSourceStreamSink.Send(1);
+
+        AsyncMapStatus<int, int>[] self = new AsyncMapStatus<int, int>[1];
+
+        AsyncMapStatus<int, int> status =
+            Stream.Never<int>()
+                .MapAsync(
+                    results: Stream.CreateSink<int>(),
+                    errors: Stream.CreateSink<Exception>(),
+                    handleException: unhandled.Enqueue,
+                    operation: async (n, factory, _) =>
+                    {
+                        if (n == 0)
+                        {
+                            Volatile.Write(location: ref armed, value: 1);
+                            other.Dispose();
+
+                            // The code after this await runs on a different thread, below the limit.
+                            await reported.Task.ConfigureAwait(false);
+
+                            other.Dispose();
+
+                            return factory.FromValue(0);
+                        }
+
+                        int below = await self[0].Execute(n - 1);
+
+                        return factory.FromValue(below + 1);
+                    },
+                    strategy: AsyncConcurrencyStrategy.Parallel());
+
+        self[0] = status;
+
+        Task<int> result = status.Execute(depth);
+
+        await Assert.That(await EndsInTime(result)).IsTrue();
+        await Assert.That(await result).IsEqualTo(depth);
+        await Assert.That(otherUnhandled).IsEquivalentTo(expected: new Exception[] { failure });
+
+        await Assert.That(await EndsInTime(otherCanceled.Task))
+            .IsTrue()
+            .Because("the second disposal must cancel the item of the other pipeline");
+
+        await Assert.That(unhandled).IsEmpty();
+
+        status.Dispose();
+    }
+
     // A listener fails the transaction that admits one value of the chain. Each value below the
     // depth limit has its admission on this thread. The admission at the limit goes to the thread
     // pool. Before, a failure there left the Task without an end, and the chain stayed Running. A
@@ -217,6 +321,88 @@ public sealed class MapAsyncDepthTests
             await Assert.That(Transaction.Run(status.Items.Sample).Count).IsEqualTo(0);
 
             throwerListener.Dispose();
+            status.Dispose();
+        }
+    }
+
+    // The transaction that admits one value of the chain commits, and then a posted action of that
+    // transaction throws. The value is in the queue, and its operation runs. Before, the pipeline
+    // took the throw as a failed admission and canceled the Task, also on the thread pool at the
+    // depth limit. Each Task must end with its result, and handleException must get the throw one
+    // time, at each position of the throw.
+    //
+    // The operation of that value waits until handleException gets the throw. Without the wait, the
+    // chain below the value can end before the throw, and a cancel of a Task that ended does nothing.
+    [Test]
+    public async Task AThrowAfterTheCommitOfAnAdmissionAtEachDepthEndsTheChainWithItsResult()
+    {
+        const int depth = 40;
+
+        for (int throwAt = 0; throwAt <= depth; throwAt++)
+        {
+            ConcurrentQueue<Exception> unhandled = [];
+            AsyncMapStatus<int, int>[] self = new AsyncMapStatus<int, int>[1];
+            InvalidOperationException failure = new("The test throws after this admission.");
+            int throwing = throwAt;
+            int posts = 0;
+            TaskCompletionSource<bool> reported = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+            AsyncMapStatus<int, int> status =
+                Stream.Never<int>()
+                    .MapAsync(
+                        results: Stream.CreateSink<int>(),
+                        errors: Stream.CreateSink<Exception>(),
+                        handleException: e =>
+                        {
+                            unhandled.Enqueue(e);
+                            reported.TrySetResult(true);
+                        },
+                        operation: async (n, factory, _) =>
+                        {
+                            if (n == throwing)
+                            {
+                                await reported.Task.ConfigureAwait(false);
+                            }
+
+                            if (n == 0)
+                            {
+                                return factory.FromValue(0);
+                            }
+
+                            int below = await self[0].Execute(n - 1);
+
+                            return factory.FromValue(below + 1);
+                        },
+                        strategy: AsyncConcurrencyStrategy.Parallel());
+
+            self[0] = status;
+
+            // The first update of the items that holds the value is in the transaction of its
+            // admission. Only that transaction posts the action.
+            IListener posterListener =
+                Transaction.Run(() =>
+                    status.Items.Updates()
+                        .Filter(items => items.Any(item => item.Value == throwing))
+                        .Listen(_ =>
+                        {
+                            if (Interlocked.Increment(ref posts) == 1)
+                            {
+                                Transaction.Post(() => throw failure);
+                            }
+                        }));
+
+            Task<int> result = status.Execute(depth);
+
+            await Assert.That(await EndsInTime(result))
+                .IsTrue()
+                .Because($"the chain must end where the throw comes after the admission of {throwAt}");
+
+            await Assert.That(result.Status).IsEqualTo(TaskStatus.RanToCompletion);
+            await Assert.That(await result).IsEqualTo(depth);
+            await Assert.That(unhandled).IsEquivalentTo(expected: new Exception[] { failure });
+            await Assert.That(Transaction.Run(status.Items.Sample).Count).IsEqualTo(0);
+
+            posterListener.Dispose();
             status.Dispose();
         }
     }

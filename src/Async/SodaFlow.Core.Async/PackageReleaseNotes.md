@@ -57,12 +57,25 @@ Fixed: Execute, called with no transaction open, threw when the transaction that
 because a listener on Items threw. The value was not admitted, and the caller got no Task. In an operation at the
 depth limit of SodaFlow.Core, where the admission runs on the thread pool, the Task never ended, and the items of the
 operations that waited on it stayed Running. Now Execute gives a canceled Task in both cases, as it does when a
-transaction of the caller fails, and handleException gets the exception before the Task ends.
+transaction of the caller fails, and handleException gets the exception before the Task ends. When that transaction
+committed and an action after the commit threw, such as an action posted with Transaction.Post, Execute threw too,
+although the value was admitted and its operation ran. Now handleException gets that exception, and the Task ends
+with the item.
 
 Fixed: an operation at the depth limit of SodaFlow.Core that called Execute several times with no await could have
 its values admitted in a different sequence from its calls. There, each admission runs on the thread pool, and two
 threads of the pool could get the transaction lock in the opposite sequence, so a Queue pipeline could start the values
 out of sequence. Now the values are admitted in the sequence of the calls.
+
+Fixed: when the transaction that Dispose opens failed before the disposal started, for example because a start hook
+added with Transaction.OnStart threw, the pipeline stayed live: it kept admitting the values of its source and starting
+their operations. Dispose threw, or at the depth limit of SodaFlow.Core gave the exception to handleException, and each
+later Dispose did nothing. Now such a call leaves the pipeline as it was, and the next Dispose disposes it.
+
+Fixed: after a cancellation that ended waiting items, the pipeline kept the list of those items until a later
+cancellation ended a waiting item. With QueuePerGroup or a custom strategy, each item holds its input value, so an
+idle pipeline kept every value of the last such cancellation alive. Now the pipeline keeps nothing after it ends the
+items.
 
 Fixed: a pipeline with many items in its queue got slower with each item that it took in. Each admission, end, and
 start copied the full queue, so the cost of each grew with the length of the queue, and filling or draining a queue cost

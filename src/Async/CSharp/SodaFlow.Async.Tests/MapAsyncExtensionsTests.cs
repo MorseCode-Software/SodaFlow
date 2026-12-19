@@ -260,6 +260,72 @@ public sealed class MapAsyncExtensionsTests
         listener.Dispose();
     }
 
+    // A cancel of many Queued items ends them in one Flush after the transaction. Before, the
+    // pipeline kept the list of those ends after the Flush, until a later cancel of a Queued item.
+    // An item of QueuePerGroup holds its input value, thus an idle pipeline kept each value of the
+    // last cancel. After the end of the items, the pipeline must keep no value of a Queued item.
+    [Test]
+    public async Task CancelAll_OfManyQueuedItems_KeepsNoInputValueAfterTheirEnd()
+    {
+        const int count = 1000;
+
+        StreamSink<IndexedValue> sourceStreamSink = Stream.CreateSink<IndexedValue>();
+        StreamSink<Unit> cancelAllStreamSink = Stream.CreateSink<Unit>();
+        ConcurrentQueue<int> started = [];
+
+        AsyncMapStatus<IndexedValue, int> status =
+            sourceStreamSink.MapAsync(
+                results: Stream.CreateSink<int>(),
+                errors: Stream.CreateSink<Exception>(),
+                handleException: TestUtil.Unexpected,
+                operation: async (value, factory, token) =>
+                {
+                    started.Enqueue(value.Index);
+
+                    await Task.Delay(millisecondsDelay: Timeout.Infinite, cancellationToken: token)
+                        .ConfigureAwait(false);
+
+                    return factory.FromValue(0);
+                },
+                strategy: AsyncConcurrencyStrategy.QueuePerGroup<IndexedValue>()
+                    .Create(static value => value.Index % 7),
+                cancelAll: cancelAllStreamSink);
+
+        List<WeakReference> weak = SendValuesThatOnlyThePipelineKeeps(sourceStreamSink: sourceStreamSink, count: count);
+
+        await Assert.That(Transaction.Run(status.Items.Sample).Count).IsEqualTo(count);
+
+        cancelAllStreamSink.Send(Unit.Value);
+        TestUtil.WaitUntil(() => Transaction.Run(status.Items.Sample).Count == 0);
+
+        // An operation that ran can keep its value in a frame that this test does not control. Thus,
+        // the test reads only the values that never started.
+        HashSet<int> ran = [.. started];
+        int[] alive = [];
+
+        for (int attempt = 0; attempt < 5; attempt++)
+        {
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+            GC.Collect();
+
+            alive = [.. Enumerable.Range(start: 0, count: count).Where(i => !ran.Contains(i) && weak[i].IsAlive)];
+
+            if (alive.Length == 0)
+            {
+                break;
+            }
+
+            Thread.Sleep(50);
+        }
+
+        await Assert.That(ran.Count).IsEqualTo(7).Because("each group starts one value");
+        await Assert.That(alive).IsEmpty();
+
+        GC.KeepAlive(status);
+        status.Dispose();
+    }
+
     [Test]
     public async Task CancelMatching_CancelsOnlyTrackedOperationsForMatchingInputValues()
     {
@@ -1193,6 +1259,54 @@ public sealed class MapAsyncExtensionsTests
         await Assert.That(Transaction.Run(trackedCell.Sample).Count)
             .IsEqualTo(0)
             .Because("the pipeline stays disposed");
+    }
+
+    // A start hook can fail the transaction of a disposal before its body runs. Before, the pipeline
+    // stayed live after that call, and each later Dispose did nothing. The pipeline must stay live
+    // after the call that failed, and the next Dispose must stop it.
+    [Test]
+    [Arguments(true)]
+    [Arguments(false)]
+    public async Task Dispose_WhoseTransactionAStartHookFails_LeavesThePipelineLiveAndTheNextDisposeStopsIt(
+        bool cancelOnDispose)
+    {
+        StreamSink<string> sourceStreamSink = Stream.CreateSink<string>();
+        ControlledOperation<string, string> op = new();
+
+        AsyncMapStatus<string> status =
+            sourceStreamSink.MapAsync(
+                results: Stream.CreateSink<string>(),
+                errors: Stream.CreateSink<Exception>(),
+                handleException: TestUtil.Unexpected,
+                operation: op.Operation,
+                strategy: AsyncConcurrencyStrategy.Parallel(),
+                cancelOnDispose: cancelOnDispose);
+
+        Cell<AsyncItemsSnapshot<string>> trackedCell = status.Items;
+        InvalidOperationException failure = new("The start hook throws.");
+
+        sourceStreamSink.Send("a");
+
+        using (Transaction.OnStart(() => throw failure))
+        {
+            await Assert.That(status.Dispose).ThrowsExactly<InvalidOperationException>();
+        }
+
+        sourceStreamSink.Send("b");
+
+        await Assert.That(op.HasStarted("b")).IsTrue().Because("the call that failed did not dispose the pipeline");
+        await Assert.That(op.IsCanceled("a")).IsFalse();
+
+        status.Dispose();
+        sourceStreamSink.Send("c");
+
+        await Assert.That(op.HasStarted("c")).IsFalse().Because("the second call disposed the pipeline");
+        await Assert.That(op.IsCanceled("a")).IsEqualTo(cancelOnDispose);
+        await Assert.That(op.IsCanceled("b")).IsEqualTo(cancelOnDispose);
+
+        op.Release(input: "a", result: "A");
+        op.Release(input: "b", result: "B");
+        TestUtil.WaitUntil(() => Transaction.Run(trackedCell.Sample).Count == 0);
     }
 
     // A disposal in a transaction that a listener fails. The first listener throws before the
@@ -2284,6 +2398,78 @@ public sealed class MapAsyncExtensionsTests
 
         throwerListener.Dispose();
         status.Dispose();
+    }
+
+    // The transaction that Execute opens can commit, and then a posted action of that transaction can
+    // throw. The value is then in the queue, and its operation runs. Before, the pipeline took the
+    // throw as a failed admission and canceled the Task. Each overload must give a Task that ends
+    // with the item, and handleException must get the throw one time.
+    [Test]
+    [Arguments(0)]
+    [Arguments(1)]
+    [Arguments(2)]
+    public async Task Execute_WithNoTransactionOpen_WhereAPostedActionThrowsAfterTheAdmission_EndsTheTaskWithTheItem(
+        int overload)
+    {
+        StreamSink<string> sourceStreamSink = Stream.CreateSink<string>();
+        StreamSink<string> resultsStreamSink = Stream.CreateSink<string>();
+        ControlledOperation<string, string> op = new();
+        ConcurrentQueue<Exception> handled = [];
+        List<string> published = [];
+
+        AsyncMapStatus<string, string> status =
+            sourceStreamSink.MapAsync(
+                results: resultsStreamSink,
+                errors: Stream.CreateSink<Exception>(),
+                handleException: handled.Enqueue,
+                operation: op.Operation,
+                strategy: AsyncConcurrencyStrategy.Parallel());
+
+        IListener resultsListener = resultsStreamSink.Listen(published.Add);
+        InvalidOperationException failure = new("The posted action throws.");
+        int posts = 0;
+
+        // Only the transaction of the admission posts the action, because only that transaction
+        // gives the first update of the items.
+        IListener posterListener =
+            Transaction.Run(() =>
+                status.Items.Updates()
+                    .Listen(_ =>
+                    {
+                        if (Interlocked.Increment(ref posts) == 1)
+                        {
+                            Transaction.Post(() => throw failure);
+                        }
+                    }));
+
+        Task<string> task =
+            overload switch
+            {
+                0 => status.Execute("a"),
+                1 => status.Execute(Cell.Constant("a")),
+                _ => SomeOrNone(status.Execute(Cell.Constant(Maybe.Some("a"))))
+            };
+
+        await Assert.That(handled).IsEquivalentTo(expected: new Exception[] { failure });
+        await Assert.That(op.HasStarted("a")).IsTrue();
+        await Assert.That(task.IsCompleted).IsFalse().Because("the item of the value runs");
+
+        op.Release(input: "a", result: "A");
+        TestUtil.WaitUntil(() => task.IsCompleted);
+
+        await Assert.That(task.IsCanceled).IsFalse();
+        await Assert.That(await task).IsEqualTo("A");
+        await Assert.That(published).IsEquivalentTo(expected: ["A"], ordering: CollectionOrdering.Matching);
+        await Assert.That(handled.Count).IsEqualTo(1);
+
+        posterListener.Dispose();
+        resultsListener.Dispose();
+        status.Dispose();
+
+        return;
+
+        static async Task<string> SomeOrNone(Task<Maybe<string>> maybeTask) =>
+            (await maybeTask.ConfigureAwait(false)).Match(onSome: static s => s, onNone: static () => "none");
     }
 
     [Test]
@@ -3695,6 +3881,34 @@ public sealed class MapAsyncExtensionsTests
 
             return new AsyncStrategyStep<TStrategyInput, Unit>(state: state, start: AsyncToStart<TStrategyInput>.None);
         }
+    }
+
+    // Sends `count` new values, and gives a weak reference to each. The values are made here and in
+    // no frame of the test. Thus, after the call, only the pipeline can keep them.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static List<WeakReference> SendValuesThatOnlyThePipelineKeeps(
+        StreamSink<IndexedValue> sourceStreamSink,
+        int count)
+    {
+        List<WeakReference> weak = [];
+
+        for (int i = 0; i < count; i++)
+        {
+            IndexedValue value = new(i);
+            weak.Add(new WeakReference(value));
+            sourceStreamSink.Send(value);
+        }
+
+        return weak;
+    }
+
+    /// <summary>
+    ///     An input value whose index a test can read, and whose lifetime a weak
+    ///     reference can show.
+    /// </summary>
+    private sealed class IndexedValue(in int index)
+    {
+        public int Index { get; } = index;
     }
 
     /// <summary>

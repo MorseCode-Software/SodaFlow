@@ -465,7 +465,10 @@ public sealed class AsyncMapStatus<TInput, TResult> : AsyncMapStatus<TInput>
     ///         this method, and whose own transaction fails, gives that result also.
     ///         Where no transaction is open, this method opens one. If that
     ///         transaction fails, this method cancels the Task, and handleException
-    ///         gets the exception. This method does not throw it.
+    ///         gets the exception. This method does not throw it. Where that
+    ///         transaction commits and a throw comes after the commit, for example
+    ///         from a posted action, the pipeline admits the value. Then
+    ///         handleException gets the exception, and the Task ends with the item.
     ///     </para>
     ///     <para>
     ///         A call with a transaction open is legal. This method defers the value
@@ -563,7 +566,10 @@ public abstract class AsyncMapStatus : IDisposable
     ///     its promotion, which is not always at the return of this call. This method
     ///     also does not stop the output. Each operation that runs continues to its
     ///     end and then publishes its result or its error. A second call is safe,
-    ///     because each call after the first does nothing.
+    ///     because each call after the first does nothing. The transaction of a
+    ///     disposal can fail before the disposal starts, for example where a start
+    ///     hook throws. That call does not dispose the pipeline, and the next call
+    ///     tries again.
     /// </summary>
     // ReSharper disable once InheritdocConsiderUsage
     public void Dispose()
@@ -582,8 +588,14 @@ public abstract class AsyncMapStatus : IDisposable
 // input gives an optional result, and the change occurs here, in the transaction that publishes.
 // A continuation on a Task<TResult> can do the same change, but it adds an asynchronous step
 // between the result and the caller.
-internal abstract class ExecuteCompletion<TResult>
+//
+// The object is also the last action that records the admission of its value. See FailAdmission.
+internal abstract class ExecuteCompletion<TResult> : ILastAction
 {
+    // True after the commit of the transaction that put the value in the queue. Only the thread of
+    // that transaction writes it, and FailAdmission reads it on the same thread.
+    public bool IsAdmitted { get; private set; }
+
     // Makes the output now, and gives the action that answers the Task with it. Flush calls this in
     // the transaction that publishes, and runs the action only when that transaction commits.
     public abstract Action PrepareResult(TResult result);
@@ -591,6 +603,12 @@ internal abstract class ExecuteCompletion<TResult>
     public abstract void TrySetException(Exception error);
 
     public abstract void TrySetCanceled();
+
+    void ILastAction.Commit(TransactionInternal transaction) => this.IsAdmitted = true;
+
+    void ILastAction.Discard(TransactionInternal transaction)
+    {
+    }
 }
 
 internal sealed class ExecuteCompletion<TResult, TOutput>(in Func<TResult, TOutput> toOutput)
@@ -3169,21 +3187,22 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
     // 0 is active and 1 is disposed. This makes a second call of Dispose safe. The disposed
     // field above is different, because each thread can call Dispose with no transaction open.
     // Thus, this field needs its own thread-safe test with Interlocked, and does not use the
-    // sequence that SodaFlow gives.
+    // sequence that SodaFlow gives. A disposal that does not start sets it back to 0. See
+    // AllowAnotherDisposal.
     private int disposeState;
 
     // This stops a new admission after a disposal. Only code in a SodaFlow transaction reads it
     // and writes it, in Attach and in Dispose. Thus, it uses the guarantee of one transaction at a
-    // time, as each other field in this class does, and a volatile field is not necessary.
+    // time, as each other field in this class does, and a volatile field is not necessary. The one
+    // other read is in AllowAnotherDisposal, on the thread of the disposal that failed.
     private bool disposed;
 
     // The canceled ends that this transaction made, and the transaction they belong to. A
     // cancellation can end more than one item at one instant, and no canceled end sends anything.
     // Thus, one Flush reads them all, and the strategy makes one decision over them. An end that
-    // can send does not come here: see EndItem. A transaction that ends, and a transaction that
-    // throws, keep a list against an owner that no code uses again. The next transaction makes a
-    // list of its own.
-    private (List<PendingEnd> Ends, TransactionInternal Owner)? pendingCancellations;
+    // can send does not come here: see EndItem. The Flush clears this field when it takes the
+    // list, and the next transaction makes a list of its own.
+    private PendingCancellations? pendingCancellations;
 
     internal AsyncMapExecutionManager(
         AsyncConcurrencyStrategyBase<TStrategyInput> strategy,
@@ -3449,6 +3468,13 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
                                     trackedCell: trackedCellLoop);
                             }
 
+                            // The completion records the commit, because a throw after the commit
+                            // must not cancel the Task of an admitted value. See FailAdmission.
+                            if (admission.Completion != null)
+                            {
+                                transaction.Last(admission.Completion);
+                            }
+
                             // One edit: the add of `incoming`, and the promotion of each item that
                             // starts. The promotion applies to `admitted`, thus the promotion of
                             // `incoming` finds the entry that the add put there.
@@ -3667,14 +3693,14 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
     //
     // A transaction that fails discards the actions that PostImpl holds. The value then never
     // enters the pipeline, and no end comes for the Task. Thus, this gives PostImpl the release
-    // that cancels `completion`, which PostImpl runs where the send does not. TrySetCanceled does
-    // nothing where the send ran, thus the two paths cannot disagree.
+    // that cancels `completion`, which PostImpl runs where the send does not. A child transaction
+    // that committed does not run the release.
     //
     // Where no transaction is open, the release covers only a throw from `send`. A throw while the
     // transaction propagates goes to the caller, and the release does not run. Thus,
     // PostAdmission catches each throw, gives it to handleException, and then cancels
     // `completion`. Execute then gives a canceled Task, as when a transaction of the caller
-    // fails, and does not throw.
+    // fails, and does not throw. A throw after the commit does not cancel. See FailAdmission.
     //
     // An operation starts in an action after the release of a transaction. Thus, an operation that
     // calls Execute before its first await opens a transaction one level deeper, and the next
@@ -3713,10 +3739,18 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
     // The report comes before the end of the Task. The Task runs its continuations on a different
     // thread. Thus, where the Task ends first, a caller can continue before handleException gets
     // the failure. Report does not throw, thus the Task always ends.
+    //
+    // The throw can also come after the commit of the transaction, for example from a posted action.
+    // The value is then in the queue, and the end of its item answers the Task. Thus, this method
+    // cancels the Task only where the transaction did not admit the value.
     private void FailAdmission(ExecuteCompletion<TResult> completion, Exception failure)
     {
         this.Report(failure);
-        completion.TrySetCanceled();
+
+        if (!completion.IsAdmitted)
+        {
+            completion.TrySetCanceled();
+        }
     }
 
     // Runs an end on a thread of the pool, where no action after a release is on the stack. Thus,
@@ -3735,7 +3769,8 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
     ///     tracked items, and this method has no parameter for it, because
     ///     IDisposable.Dispose() is the only public path to a disposal.
     ///     <see cref="disposeState" /> makes this method run one time, because each
-    ///     thread can call it with no SodaFlow transaction open.
+    ///     thread can call it with no SodaFlow transaction open. A call whose
+    ///     transaction fails before its body runs lets the next call run.
     /// </summary>
     private void Dispose()
     {
@@ -3749,12 +3784,39 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
         // SendAdmission.
         if (!TransactionInternal.HasCurrentTransaction() && TransactionInternal.IsAtTheAfterReleaseDepthLimit())
         {
-            AsyncMapPool.Shared.Run(work: this.DisposeInATransaction, onFailure: this.Report);
+            AsyncMapPool.Shared.Run(work: this.DisposeInATransaction, onFailure: this.FailDisposal);
 
             return;
         }
 
-        this.DisposeInATransaction();
+        try
+        {
+            this.DisposeInATransaction();
+        }
+        catch
+        {
+            this.AllowAnotherDisposal();
+
+            throw;
+        }
+    }
+
+    private void FailDisposal(Exception failure)
+    {
+        this.AllowAnotherDisposal();
+        this.Report(failure);
+    }
+
+    // The transaction of a disposal can fail before its body runs, for example where a start hook
+    // throws. The pipeline is then live, thus the next call of Dispose must run. Where the body ran,
+    // the pipeline stays disposed. See DisposeInATransaction. Only the disposal that runs writes
+    // `disposed`, and the thread of that disposal reads it here.
+    private void AllowAnotherDisposal()
+    {
+        if (!this.disposed)
+        {
+            Volatile.Write(location: ref this.disposeState, value: 0);
+        }
     }
 
     private void DisposeInATransaction() =>
@@ -4195,28 +4257,33 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
         // must see its own failure, because it ends the items again after a failure.
         if (sends)
         {
-            List<PendingEnd> alone = [end];
-
-            TransactionInternal.AfterReleaseImpl(() =>
-                this.FlushOnTheTrampoline(ends: alone, sends: true, trackedCell: trackedCell));
+            this.FlushAloneAfterTheRelease(end: end, trackedCell: trackedCell);
 
             return;
         }
 
         // The canceled ends of this transaction go in one list, and one Flush after the transaction
         // reads them.
-        if (this.pendingCancellations is null
-            || !ReferenceEquals(objA: this.pendingCancellations.Value.Owner, objB: current))
+        if (this.pendingCancellations is not { } cancellations
+            || !ReferenceEquals(objA: cancellations.Owner, objB: current))
         {
-            this.pendingCancellations = (Ends: [], Owner: current);
+            cancellations = new PendingCancellations(manager: this, owner: current, trackedCell: trackedCell);
+            this.pendingCancellations = cancellations;
 
-            List<PendingEnd> ends = this.pendingCancellations.Value.Ends;
-
-            TransactionInternal.AfterReleaseImpl(() =>
-                this.FlushOnTheTrampoline(ends: ends, sends: false, trackedCell: trackedCell));
+            TransactionInternal.AfterReleaseImpl(cancellations.Flush);
         }
 
-        this.pendingCancellations.Value.Ends.Add(end);
+        cancellations.Add(end);
+    }
+
+    // A method of its own, thus only this path makes the closure. A lambda in EndItem captures the
+    // parameter of EndItem, and each call of EndItem then makes the closure.
+    private void FlushAloneAfterTheRelease(PendingEnd end, Cell<TrackedQueue> trackedCell)
+    {
+        List<PendingEnd> alone = [end];
+
+        TransactionInternal.AfterReleaseImpl(() =>
+            this.FlushOnTheTrampoline(ends: alone, sends: true, trackedCell: trackedCell));
     }
 
     // Flushes now, or after the step that this thread runs now. A throw goes to the caller when the
@@ -4875,6 +4942,36 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
         public MapAsyncDeliveryExceptionBase Report { get; } = report;
 
         public int Reports { get; set; } = 1;
+    }
+
+    // The canceled ends of one transaction, and the Flush of them after that transaction. See
+    // EndItem. The object is the list. Thus, one allocation holds the list and the state of the
+    // Flush.
+    private sealed class PendingCancellations(
+        in AsyncMapExecutionManager<TInput, TResult, TStrategyInput> manager,
+        in TransactionInternal owner,
+        in Cell<TrackedQueue> trackedCell) : List<PendingEnd>
+    {
+        private readonly AsyncMapExecutionManager<TInput, TResult, TStrategyInput> manager = manager;
+
+        private readonly Cell<TrackedQueue> trackedCell = trackedCell;
+
+        public TransactionInternal Owner { get; } = owner;
+
+        // The field of the manager must not keep the list after the Flush takes it. An item of a
+        // QueuePerGroup or a custom strategy holds its input value, and a pipeline can stay idle for a
+        // long time. This runs after the release of the lock. Thus, a transaction of a different
+        // thread can put its own list in the field before this runs. The exchange clears the field
+        // only where it holds this object.
+        public void Flush()
+        {
+            Interlocked.CompareExchange(
+                location1: ref this.manager.pendingCancellations,
+                value: null,
+                comparand: this);
+
+            this.manager.FlushOnTheTrampoline(ends: this, sends: false, trackedCell: this.trackedCell);
+        }
     }
 
     // One item that ended, with what its operation gave and the token to test at the publish.

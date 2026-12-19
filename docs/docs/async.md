@@ -587,7 +587,9 @@ another thread that finishes a running item cannot start a queued one after the 
 that transaction fails can another thread get in first. The tokens follow the same two steps as
 above, so the code that a disposal's cancellation runs is never inside your listener callback, and a
 callback on a token that throws does not make `Dispose` throw: the other items are still canceled,
-and the exception goes to `handleException`.
+and the exception goes to `handleException`. If the transaction that `Dispose` opens fails before
+the disposal starts, for example because a start hook added with `Transaction.OnStart` throws,
+the pipeline is not disposed, and the next call to `Dispose` tries again.
 
 How much of the status you hold is your choice, and you make it by how many type parameters you
 keep. The declared return type is `AsyncMapStatus<TInput, TResult>`, which carries everything;
@@ -715,7 +717,9 @@ down: if you call `Execute` from a posted action and that action's own transacti
 value is not admitted and the task is canceled. When no transaction is open, `Execute` opens one to
 admit the value. If that transaction fails, for example because a listener on `Items` throws,
 `handleException` gets the exception and then the task is canceled; `Execute` itself does not
-throw.
+throw. If that transaction commits and something that runs after the commit throws, such as an
+action posted with `Transaction.Post`, the value is admitted: `handleException` gets the exception,
+and the task finishes with the item as described above.
 
 There is a second overload taking a `Cell<TInput>`, for when the value to run is whatever the cell
 holds at that moment — again, from inside an operation:

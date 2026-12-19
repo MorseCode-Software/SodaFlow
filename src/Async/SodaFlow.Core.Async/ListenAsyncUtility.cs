@@ -7,6 +7,8 @@ namespace SodaFlow.Async;
 
 internal static class AsyncListenUtility
 {
+    private static readonly Action NoAction = static () => { };
+
     /// <summary>
     ///     Runs <paramref name="handler" /> for each send of
     ///     <paramref name="source" />, through a MapAsync pipeline with no results.
@@ -24,7 +26,8 @@ internal static class AsyncListenUtility
     ///         The pipeline sends each fault of a handler to an errors stream of its
     ///         own. A listener of that stream gives the fault to
     ///         <paramref name="handleException" /> after the transaction releases
-    ///         the lock. Thus, no faulted Task goes unobserved, and
+    ///         the lock, and only when that transaction commits. Thus, no faulted
+    ///         Task goes unobserved, and
     ///         <paramref name="handleException" /> can send to a sink, as it can for
     ///         MapAsync. The errors stream also gets the report of an outcome that a
     ///         listener stopped, such as a listener of the items of the status.
@@ -57,10 +60,17 @@ internal static class AsyncListenUtility
         StreamSink<Exception> errorsStreamSink = StreamInternal.CreateSinkImpl<Exception>();
 
         // The listener comes before the pipeline. Thus, the first fault cannot come before it.
+        //
+        // The report waits for the commit. A transaction that sends an error can fail, and the
+        // pipeline then sends that error again, in a report, in a transaction of its own. A report
+        // from the transaction that failed gave handleException the same fault two times.
         operation.ErrorsListener = errorsStreamSink.ListenImpl(
             handler: error =>
-                TransactionInternal.AfterReleaseImpl(() =>
-                    AsyncMapTrampoline.Report(handleException: handleException, error: error)));
+                TransactionInternal.CurrentTransaction().AfterLast(
+                    commit: () =>
+                        TransactionInternal.AfterReleaseImpl(() =>
+                            AsyncMapTrampoline.Report(handleException: handleException, error: error)),
+                    discard: NoAction));
 
         AsyncMapStatus<TInput, UnitInternal> status = source.MapAsyncImpl(
             results: StreamInternal.CreateSinkImpl<UnitInternal>(),
