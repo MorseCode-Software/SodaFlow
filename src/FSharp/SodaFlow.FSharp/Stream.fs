@@ -87,7 +87,8 @@ let listen handler (stream: Stream<_>) : IListener =
     stream.ListenImpl(Action<_> handler) :> IListener
 
 /// <summary>
-///     Listens for firings, and gives each value to the handler through the post function. The handler runs out of the transaction lock.
+///     Listens for firings, and gives each value to the handler through the post function. The handler
+///     runs out of the transaction lock.
 /// </summary>
 /// <param name="post">
 ///     Puts an action in a queue that runs it after this call, such as the <c>Post</c> of a dispatcher or of an
@@ -102,13 +103,14 @@ let listen handler (stream: Stream<_>) : IListener =
 ///     run on the UI thread. A handler of <c>listen</c> runs in the transaction, with the lock held. A
 ///     wait there causes a deadlock with each transaction that the other thread opens.
 ///
-///     SodaFlow calls <c>post</c> in the transaction. Thus, the queue gets the values in the sequence of
-///     the transactions, also from different threads. SodaFlow calls <c>post</c> only when the
-///     transaction commits. Thus, a value of a transaction that fails does not get to the queue. A throw from <c>post</c> does not
-///     cause the transaction to fail, because the transaction committed. The other listeners and the posted actions of
-///     the transaction run. Then the code that ended the transaction gets the exception. Where the queue runs the action with no
-///     transaction open, the handler can send to a sink. After a disposal returns on the thread
-///     that runs the queue, the handler does not run again.
+///     SodaFlow calls <c>post</c> in the transaction. Thus, the queue gets the values in the sequence
+///     of the transactions, also from different threads. SodaFlow calls <c>post</c> only when the
+///     transaction commits. Thus, a value of a transaction that fails does not get to the queue. A
+///     throw from <c>post</c> does not cause the transaction to fail, because the transaction
+///     committed. The other listeners and the posted actions of the transaction run. Then the code that
+///     ended the transaction gets the exception. Where the queue runs the action with no transaction
+///     open, the handler can send to a sink. After a disposal returns on the thread that runs the
+///     queue, the handler does not run again.
 /// </remarks>
 [<MethodImpl(MethodImplOptions.NoInlining)>]
 let listenOn (post: Action -> unit) handler (stream: Stream<_>) : IListener =
