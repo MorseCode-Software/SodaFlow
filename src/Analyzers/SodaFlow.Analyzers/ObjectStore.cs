@@ -673,6 +673,16 @@ internal sealed class ObjectStore
                 seed: 0,
                 func: static (sum, one) => unchecked(sum + one.Key.Shape * 47 + one.Value.Values.Length)));
 
+    /// <summary>Counts the state of each object. See <see cref="LoopState.CountIn" />.</summary>
+    /// <param name="measure">The count.</param>
+    public void CountIn(ref StateMeasure measure)
+    {
+        foreach (KeyValuePair<MadeObject, LoopState> one in this.states)
+        {
+            one.Value.CountIn(measure: ref measure, level: 1);
+        }
+    }
+
     /// <summary>The state of an object. Null for an object that is not in the store.</summary>
     public LoopState? StateOf(MadeObject found) =>
         this.states.TryGetValue(key: found, value: out LoopState? state) ? state : null;

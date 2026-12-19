@@ -517,6 +517,32 @@ internal sealed partial class LoopStateEvaluator
             + this.region.ShapeOfFields * 7
             + this.Frame.TheOneCollectionOf.Count * 11);
 
+    /// <summary>
+    ///     A count of each state that <see cref="ShapeOfWhatALoopLeaves" />
+    ///     reads. See <see cref="LoopState.CountIn" />.
+    /// </summary>
+    /// <param name="turn">The body of the loop.</param>
+    public StateMeasure MeasureOfWhatALoopLeaves(SyntaxNode turn)
+    {
+        StateMeasure measure = default;
+
+        foreach (KeyValuePair<ISymbol, LoopState> local in
+                 this.locals.Where(one => !this.region.IsDeclaredIn(local: one.Key, code: turn)))
+        {
+            local.Value.CountIn(measure: ref measure, level: 1);
+        }
+
+        foreach (KeyValuePair<ISymbol, LoopState> member in this.thisMembers)
+        {
+            member.Value.CountIn(measure: ref measure, level: 1);
+        }
+
+        this.region.Objects.CountIn(measure: ref measure);
+        this.region.CountFieldsIn(measure: ref measure);
+
+        return measure;
+    }
+
     private static int Shapes(IEnumerable<KeyValuePair<ISymbol, LoopState>> states) =>
         states.Aggregate(
             seed: 0,
