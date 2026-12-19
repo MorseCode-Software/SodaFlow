@@ -93,6 +93,14 @@ first. A transaction that moves or clears a deadline after its own time stops th
 fired. A deadline at or before the time of the transaction was due before the change, and its alarm fires with its own
 time, whichever thread is first.
 
+Fixed: an At stream that no code used any more stayed in memory while it had a timer that had not fired, and so did
+the graph of its deadline cell. A change of the deadline then set a new timer before the last one fired, so an At whose
+deadline kept moving ahead of the clock never went. A Debounce on a stream that fires more often than its quiet time is
+such a case: on .NET 10, each dropped Debounce kept about 5 KB, and set a timer and allocated about 1 KB at each firing
+of its stream, until the stream went quiet. Now a timer does not keep its At stream in memory. The At stream lives while
+code holds it, listens to it, or holds a stream made from it, as every other stream does. A timer of an At stream that
+is gone stays in the implementation until its time, and then sends nothing.
+
 Fixed: an action that the internal TransactionInternal.AfterLast queued, and that threw, failed its transaction, though
 the transaction had committed and each cell kept its new value. The outcome of the transaction then showed a failure,
 the actions after it in the queue ran only their discard, and the actions that the transaction posted did not run. The

@@ -122,8 +122,13 @@ internal sealed class TimerSystemInternal<T, TTimer> : IDisposable
         // the alarm fires one time.
         StreamSink<T> alarmStreamSink = new(static (first, _) => first);
 
+        // The timers of this At share one weak reference. See AlarmTimer.
         DeadlineTimer<TDeadline> timer =
-            new(system: this, alarmStreamSink: alarmStreamSink, deadlineCell: deadlineCell, read: read);
+            new(
+                system: this,
+                weakAlarmStreamSink: new WeakReference<StreamSink<T>>(alarmStreamSink),
+                deadlineCell: deadlineCell,
+                read: read);
 
         // The listen and the attach are in one transaction. See UnsafeAttachListener in Stream. The
         // timer is the action of the listen, thus each firing gives the timer its transaction.
@@ -280,14 +285,14 @@ internal sealed class TimerSystemInternal<T, TTimer> : IDisposable
     // change sets a timer. Thus, the timer reads the cell in the transaction that the failure opens.
     private sealed class DeadlineTimer<TDeadline>(
         in TimerSystemInternal<T, TTimer> system,
-        in StreamSink<T> alarmStreamSink,
+        in WeakReference<StreamSink<T>> weakAlarmStreamSink,
         in Cell<TDeadline> deadlineCell,
         in Func<TDeadline, MaybeInternal<T>> read) : StreamAction<TDeadline>, ILastAction, IAfterFailure
     {
-        private readonly StreamSink<T> alarmStreamSink = alarmStreamSink;
         private readonly Cell<TDeadline> deadlineCell = deadlineCell;
         private readonly Func<TDeadline, MaybeInternal<T>> read = read;
         private readonly TimerSystemInternal<T, TTimer> system = system;
+        private readonly WeakReference<StreamSink<T>> weakAlarmStreamSink = weakAlarmStreamSink;
 
         // The timer of the deadline that the cell holds.
         private MaybeInternal<AlarmTimer> current;
@@ -340,7 +345,10 @@ internal sealed class TimerSystemInternal<T, TTimer> : IDisposable
             {
                 this.pending =
                     MaybeInternal.Some(
-                        AlarmTimer.Create(system: this.system, time: time, alarmStreamSink: this.alarmStreamSink));
+                        AlarmTimer.Create(
+                            system: this.system,
+                            time: time,
+                            weakAlarmStreamSink: this.weakAlarmStreamSink));
             }
             catch (Exception)
             {
@@ -472,10 +480,18 @@ internal sealed class TimerSystemInternal<T, TTimer> : IDisposable
     //
     // A revoke sets a flag, and an arrival after the flag sends no alarm. Thus, a revoked timer
     // does not fire, also where the implementation fires it after its cancel.
+    //
+    // The implementation holds the callback of each timer until the timer fires or until its cancel.
+    // Thus, the timer holds the alarm sink through a weak reference. The sink holds the listener
+    // that it attaches, and that listener holds the graph of the deadline cell. Before, the timer
+    // held the sink, and each change of the deadline set the next timer before the last one fired.
+    // Thus, an At that no code used stayed in memory, and set a timer at each change, while its
+    // deadline stayed after the time of the clock. An event in the queue holds the sink with a
+    // strong reference, thus a due alarm gets to the graph.
     private sealed class AlarmTimer
     {
-        private readonly StreamSink<T> alarmStreamSink;
         private readonly TimerSystemInternal<T, TTimer> system;
+        private readonly WeakReference<StreamSink<T>> weakAlarmStreamSink;
 
         // The handle from the implementation. Only code in a transaction uses this.
         private MaybeInternal<TTimer> handle;
@@ -487,11 +503,14 @@ internal sealed class TimerSystemInternal<T, TTimer> : IDisposable
         // Code that holds the lock on eventQueue uses this.
         private MaybeInternal<Event> queued;
 
-        private AlarmTimer(TimerSystemInternal<T, TTimer> system, T time, StreamSink<T> alarmStreamSink)
+        private AlarmTimer(
+            TimerSystemInternal<T, TTimer> system,
+            T time,
+            WeakReference<StreamSink<T>> weakAlarmStreamSink)
         {
             this.system = system;
             this.Time = time;
-            this.alarmStreamSink = alarmStreamSink;
+            this.weakAlarmStreamSink = weakAlarmStreamSink;
         }
 
         // The deadline of this timer.
@@ -499,9 +518,12 @@ internal sealed class TimerSystemInternal<T, TTimer> : IDisposable
 
         // The implementation can run the callback before it gives the handle. The callback does
         // not use the handle, thus that is safe.
-        internal static AlarmTimer Create(TimerSystemInternal<T, TTimer> system, T time, StreamSink<T> alarmStreamSink)
+        internal static AlarmTimer Create(
+            TimerSystemInternal<T, TTimer> system,
+            T time,
+            WeakReference<StreamSink<T>> weakAlarmStreamSink)
         {
-            AlarmTimer timer = new(system: system, time: time, alarmStreamSink: alarmStreamSink);
+            AlarmTimer timer = new(system: system, time: time, weakAlarmStreamSink: weakAlarmStreamSink);
             timer.handle = MaybeInternal.Some(system.implementation.SetTimer(time: time, callback: timer.Arrive));
 
             return timer;
@@ -533,7 +555,9 @@ internal sealed class TimerSystemInternal<T, TTimer> : IDisposable
         {
             lock (this.system.eventQueue)
             {
-                if (this.isCanceled)
+                // No code can listen to a sink that the garbage collector took. Thus, its alarm goes
+                // nowhere, and the timer sends nothing.
+                if (this.isCanceled || !this.weakAlarmStreamSink.TryGetTarget(out StreamSink<T>? alarmStreamSink))
                 {
                     return;
                 }
@@ -543,7 +567,7 @@ internal sealed class TimerSystemInternal<T, TTimer> : IDisposable
                 Event ev = new(
                     time: this.Time,
                     seq: checked(this.system.nextEventSeq++),
-                    alarmStreamSink: this.alarmStreamSink);
+                    alarmStreamSink: alarmStreamSink);
 
                 this.queued = MaybeInternal.Some(ev);
                 this.system.eventQueue.Add(ev);
