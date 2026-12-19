@@ -789,6 +789,13 @@ of this repository the range from the version it was built against up to, but no
 package or any prerelease of it, such as `[6.1.0, 7.0.0-0.0)`. The `AddUpperBoundToProjectReferenceVersions` target in
 `src/Directory.Build.props` writes that range, and its comment gives the reason.
 
+The range works in one direction only. It keeps an old wrapper off the next major core, but it lets an old wrapper load
+on any later minor or patch core of the same major. So inside a major, an internal member that a published wrapper
+calls keeps its signature. To change one in a minor release, add the new overload and keep the old one as a forwarder
+to it until the next major, with a comment that names the published wrappers that call it.
+`PublishedWrapperOverloadTests`, in `SodaFlow.Tests.Internal`, calls the forwarders that 6.x keeps for
+`SodaFlow 6.0.0` and `SodaFlow.FSharp 6.0.0`, so that the inspection sees a caller and the tests check what they do.
+
 Each `PackageReleaseNotes.md` opens its newest section with one line that names the major of each package of this
 repository it depends on, in one form: `Requires SodaFlow.Core 6.x and SodaFlow.Functional 4.x, which ship in the same
 release.`
