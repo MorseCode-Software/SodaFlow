@@ -110,14 +110,14 @@ internal abstract class KeyedRouter<TKey, TChange> : StreamAction<TChange>
         // the library, because no router gets to long.MaxValue.
         this.generation = checked(this.generation + 1);
 
-        if (this.NamedKeyCount(value) <= this.buckets.Count)
+        if (this.NamedKeyCost(value) <= this.buckets.Count)
         {
             this.RouteNamedKeys(transaction: transaction, change: value);
         }
         else
         {
-            // A change that names more keys than have buckets, such as a reset, visits each bucket. The
-            // projection of each stream then tests its own key, as the filter did.
+            // A change that names more keys than have buckets, such as a reset of a large view, visits each
+            // bucket. The projection of each stream then tests its own key, as the filter did.
             foreach (KeyValuePair<TKey, object> pair in this.buckets)
             {
                 this.RouteEntry(transaction: transaction, change: value, key: pair.Key, entry: pair.Value);
@@ -170,8 +170,12 @@ internal abstract class KeyedRouter<TKey, TChange> : StreamAction<TChange>
         return @out;
     }
 
-    /// <summary>The number of keys that a change names, or <see cref="int.MaxValue" /> when it names no list of keys.</summary>
-    private protected abstract int NamedKeyCount(TChange change);
+    /// <summary>
+    ///     The cost of a route of the keys that a change names, as a number of visits
+    ///     of a key with a cell. The value is <see cref="int.MaxValue" /> when the
+    ///     change names no list of keys.
+    /// </summary>
+    private protected abstract int NamedKeyCost(TChange change);
 
     /// <summary>Calls <see cref="RouteKey" /> for each key that the change names. A key can occur two or more times.</summary>
     private protected abstract void RouteNamedKeys(TransactionInternal transaction, TChange change);
@@ -374,7 +378,7 @@ internal sealed class ItemChangeRouter<TKey, TIdentity, TState>(
     where TIdentity : notnull
 {
     // The projections of ItemChange give a value only for a key in one of these three sets.
-    private protected override int NamedKeyCount(ItemChange<TKey, TIdentity, TState> change) =>
+    private protected override int NamedKeyCost(ItemChange<TKey, TIdentity, TState> change) =>
         change.NewStates.Count + change.Removed.Count + change.Added.Count;
 
     private protected override void RouteNamedKeys(TransactionInternal transaction, ItemChange<TKey, TIdentity, TState> change)
@@ -410,20 +414,59 @@ internal sealed class ViewChangeRouter<TKey, TIdentity, TState>(
     where TIdentity : notnull
 {
     // The projections of CollectionViewChange give a value for a key that an operation names. After a
-    // reset, they give a value for each key before or after it. Thus, a reset names each key.
-    private protected override int NamedKeyCount(CollectionViewChange<TKey, TIdentity, TState> change) =>
-        change.IsReset ? int.MaxValue : change.Operations.Count;
+    // reset, they can give a value for a key that one of the two sides holds, and for no other key.
+    // Thus, a reset names the keys of its two sides. A key on the two sides gets one visit, through the
+    // generation check of the router.
+    //
+    // A key of a reset costs more than a visit of a key with a cell. Its projection calls ResetChanges
+    // in the two paths, and the walk adds a step through the sorted keys and a lookup of the bucket. Thus,
+    // the router walks the two sides only when they hold at most half the keys with a cell. On .NET 10,
+    // a page turn with a cell on each key of the two pages was 6% slower with a walk at equal counts.
+    // With two times the cells, the walk was 11% faster. See O56 in the benchmarks README.
+    //
+    // A reset that only changes the order is the exception. Its two sides hold the same keys over the
+    // same store, thus no projection gives a value for it, and it names no key. A visit of each key
+    // gives the same result at a cost in proportion to the cells.
+    private protected override int NamedKeyCost(CollectionViewChange<TKey, TIdentity, TState> change) =>
+        !change.IsReset ? change.Operations.Count
+        : change.ReordersOnly ? 0
+        : change.Before.Visible is { } before
+            ? (int)Math.Min(val1: 2L * (before.Count + (long)change.Keys.Count), val2: int.MaxValue)
+        : int.MaxValue;
 
     private protected override void RouteNamedKeys(
         TransactionInternal transaction,
         CollectionViewChange<TKey, TIdentity, TState> change)
     {
+        if (change.IsReset)
+        {
+            // A stage gives a scope to each side of its reset, thus Before always has one here.
+            if (change is { ReordersOnly: false, Before.Visible: { } before })
+            {
+                this.RouteEach(transaction: transaction, change: change, keys: before);
+                this.RouteEach(transaction: transaction, change: change, keys: change.Keys);
+            }
+
+            return;
+        }
+
         IReadOnlyList<ViewOperation<TKey>> operations = change.Operations;
 
         // ReSharper disable once ForCanBeConvertedToForeach - An index does not box an enumerator of the interface.
         for (int index = 0; index < operations.Count; index++)
         {
             this.RouteKey(transaction: transaction, change: change, key: operations[index].Key);
+        }
+    }
+
+    private void RouteEach(
+        TransactionInternal transaction,
+        CollectionViewChange<TKey, TIdentity, TState> change,
+        OrderedKeys<TKey, TIdentity, TState> keys)
+    {
+        foreach (TKey key in keys)
+        {
+            this.RouteKey(transaction: transaction, change: change, key: key);
         }
     }
 }

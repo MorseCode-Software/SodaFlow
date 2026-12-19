@@ -28,6 +28,13 @@ the others, as a short list or as one bit for each key, and gives an empty view 
 Accounts sample, a drain of 25,335 accounts out of 100,000 allocated 15.3 MB, against 12.1 MB on 2.0.0. It now
 allocates 12.2 MB, 1.3 percent more than 2.0.0.
 
+Changed: a reset of a view costs less where many per-key cells are on the view. A reset that only changes the order,
+such as a new direction of a sort, changes the value of no cell, and it no longer visits each key with a cell. A reset
+that changes the members, such as a page turn or a new filter criteria, visits only the keys that the view held before
+and after it, where those are at most half the keys with a cell. On .NET 10, a new direction of a sort of 10,000 items
+with 1,000 state cells takes 1.3 µs where it took 153 µs, and a page turn of fifty with 500 state cells takes 62 µs
+where it took 111 µs. What a cell fires is unchanged.
+
 Changed: the package does not depend on System.ValueTuple. The ValueTuple types are part of every framework
 that this package targets, and on each of them the System.ValueTuple package gives only an empty marker.
 

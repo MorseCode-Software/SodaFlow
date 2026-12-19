@@ -38,6 +38,12 @@ public sealed class CollectionSnapshot<TKey, TIdentity, TState>
     /// </summary>
     private readonly OrderedKeys<TKey, TIdentity, TState>? visible;
 
+    // The router of a view reads the scope of each side of a reset. The reads in this class use the
+    // field, because the scope test of each cell is on the path of each reset. On .NET 10, the same
+    // reads through an auto-property made a page turn with a cell on each row 5% slower.
+    // ReSharper disable once ConvertToAutoPropertyWhenPossible - The reads of this class must use the field, for the reason above.
+    internal OrderedKeys<TKey, TIdentity, TState>? Visible => this.visible;
+
     internal CollectionSnapshot(
         ImmutableDictionary<TKey, TIdentity> identities,
         ImmutableStateMap<TKey, TState> states,
