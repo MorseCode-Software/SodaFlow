@@ -2601,6 +2601,143 @@ internal static class AsyncConcurrencyStrategyFactory
                     : this.With(group: group, running: record.Running, queued: record.Queued.Remove(item.Sequence));
             }
 
+            // Makes each tree from a sorted run. Thus, the cost is linear in the count of the items, and
+            // a sort of the groups adds to it. A sequence of calls of Add copies one path for each item.
+            internal override AsyncTrackedIndex<TInput> Rebuild(IReadOnlyCollection<AsyncTrackedItem<TInput>> items)
+            {
+                // The first walk counts the items of each group. The second walk puts the Queued
+                // items of each group in an array of the correct length.
+                Dictionary<TGroup, GroupBuild> found = new(comparer: this.comparer);
+                List<GroupBuild> builds = [];
+
+                foreach (AsyncTrackedItem<TInput> tracked in items)
+                {
+                    TGroup group = this.Owner.GroupOf(tracked.Item);
+
+                    if (!found.TryGetValue(key: group, value: out GroupBuild? build))
+                    {
+                        build = new GroupBuild(group);
+                        found.Add(key: group, value: build);
+                        builds.Add(build);
+                    }
+
+                    if (tracked.Status == AsyncItemStatus.Running)
+                    {
+                        build.Running++;
+                    }
+                    else
+                    {
+                        build.QueuedCount++;
+                    }
+                }
+
+                foreach (GroupBuild build in builds)
+                {
+                    build.Queued = new AsyncQueuedItem<TInput>[build.QueuedCount];
+                }
+
+                foreach (AsyncTrackedItem<TInput> tracked in items)
+                {
+                    if (tracked.Status != AsyncItemStatus.Running)
+                    {
+                        GroupBuild build = found[this.Owner.GroupOf(tracked.Item)];
+                        build.Queued[build.Filled++] = tracked.Item;
+                    }
+                }
+
+                // The high half of a sort key is the hash code, and the low half is the position of
+                // the group. Thus, the groups of one hash code keep the sequence of their first items.
+                long[] sortKeys = new long[builds.Count];
+                GroupRecord[] records = new GroupRecord[builds.Count];
+
+                for (int i = 0; i < builds.Count; i++)
+                {
+                    GroupBuild build = builds[i];
+
+                    records[i] = new GroupRecord(
+                        group: build.Group,
+                        running: build.Running,
+                        queued: SequenceTree<AsyncQueuedItem<TInput>, NoSequenceMark<AsyncQueuedItem<TInput>>>
+                            .FromSorted(values: build.Queued, keyOf: static item => item.Sequence));
+
+                    sortKeys[i] = ((long)this.comparer.GetHashCode(build.Group) << 32) | (uint)i;
+                }
+
+                Array.Sort(keys: sortKeys, items: records);
+
+                // A bucket holds the groups of one hash code. Thus, the count of buckets is not
+                // more than the count of groups, and usually is the same.
+                GroupRecord[][] bucketArray = new GroupRecord[records.Length][];
+                int buckets = 0;
+
+                for (int start = 0; start < sortKeys.Length;)
+                {
+                    int end = start + 1;
+
+                    while (end < sortKeys.Length && sortKeys[end] >> 32 == sortKeys[start] >> 32)
+                    {
+                        end++;
+                    }
+
+                    GroupRecord[] bucket = new GroupRecord[end - start];
+
+                    Array.Copy(
+                        sourceArray: records,
+                        sourceIndex: start,
+                        destinationArray: bucket,
+                        destinationIndex: 0,
+                        length: end - start);
+
+                    bucketArray[buckets++] = bucket;
+                    start = end;
+                }
+
+                Array.Resize(array: ref bucketArray, newSize: buckets);
+
+                return new GroupIndex(
+                    owner: this.Owner,
+                    comparer: this.comparer,
+                    groups: SequenceTree<GroupRecord[], NoSequenceMark<GroupRecord[]>>.FromSorted(
+                        values: bucketArray,
+                        keyOf: bucket => this.comparer.GetHashCode(bucket[0].Group)));
+            }
+
+            // Each group, with its Running count and the sequence numbers of its Queued items. The
+            // groups are in the sequence of their hash codes, and in the sequence of their text for
+            // one hash code. The sequence in a bucket comes from the edits of the index, thus a test
+            // that compares two indexes uses this text.
+            public override string ToString()
+            {
+                List<string> texts = [];
+
+                foreach (GroupRecord[] bucket in this.groups)
+                {
+                    List<string> inBucket = [];
+
+                    foreach (GroupRecord record in bucket)
+                    {
+                        StringBuilder text =
+                            new StringBuilder()
+                                .Append(Convert.ToString(value: record.Group, provider: CultureInfo.InvariantCulture))
+                                .Append(" (")
+                                .Append(record.Running.ToString(CultureInfo.InvariantCulture))
+                                .Append(" Running, Queued:");
+
+                        foreach (AsyncQueuedItem<TInput> item in record.Queued)
+                        {
+                            text.Append(' ').Append(item.Sequence.ToString(CultureInfo.InvariantCulture));
+                        }
+
+                        inBucket.Add(text.Append(')').ToString());
+                    }
+
+                    inBucket.Sort(StringComparer.Ordinal);
+                    texts.AddRange(inBucket);
+                }
+
+                return string.Join(separator: ", ", values: texts);
+            }
+
             private GroupRecord? Find(TGroup group)
             {
                 if (this.groups.Find(this.comparer.GetHashCode(group)) is not { Value: var bucket })
@@ -2689,6 +2826,21 @@ internal static class AsyncConcurrencyStrategyFactory
 
             public SequenceTree<AsyncQueuedItem<TInput>, NoSequenceMark<AsyncQueuedItem<TInput>>> Queued { get; } =
                 queued;
+        }
+
+        // One group while GroupIndex.Rebuild makes the index: the counts of its items, and its
+        // Queued items in the sequence of the admissions.
+        private sealed class GroupBuild(in TGroup group)
+        {
+            public TGroup Group { get; } = group;
+
+            public int Running { get; set; }
+
+            public int QueuedCount { get; set; }
+
+            public AsyncQueuedItem<TInput>[] Queued { get; set; } = [];
+
+            public int Filled { get; set; }
         }
 
         /// <summary>
@@ -3616,7 +3768,8 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
     }
 
     // True when one of the first `count` entries of `promote` has this id.
-    private static bool IsNamedBefore(IReadOnlyList<Entry> promote, int count, Guid id)
+    // ReSharper disable once SuggestBaseTypeForParameter - CA1859 asks for the array, which the one caller gives.
+    private static bool IsNamedBefore(Entry[] promote, int count, Guid id)
     {
         for (int i = 0; i < count; i++)
         {
@@ -4106,9 +4259,10 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
     // registered listener callback, where a send is not legal. A canceled end sends nothing. Thus,
     // a cancellation of more than one Queued item gives the strategy one call, and not one call for
     // each item. That call reads the queue that holds no item of those ends.
-    private void RecordTheCancel(IReadOnlyCollection<Entry> entries, Cell<TrackedQueue> trackedCell)
+    // ReSharper disable once SuggestBaseTypeForParameter - CA1859 asks for the array, which every caller gives.
+    private void RecordTheCancel(Entry[] entries, Cell<TrackedQueue> trackedCell)
     {
-        if (entries.Count == 0)
+        if (entries.Length == 0)
         {
             return;
         }
@@ -4922,8 +5076,8 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
         return completion?.PrepareResult(result);
     }
 
-    // ---- The records of the tracked items. They are private to the execution engine, and a
-    // strategy cannot read them. ----
+    // ---- The records of the tracked items. A strategy cannot read them. Entry and TrackedQueue are
+    // internal, and not private, because a test compares the two paths of a removal. ----
 
     // The ends of one flush whose two transactions failed, with the report of the first failure.
     // Reports counts the failures of these ends that went to handleException.
@@ -5024,7 +5178,7 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
         public ExecuteCompletion<TResult>? Completion { get; } = completion;
     }
 
-    private sealed class Entry(
+    internal sealed class Entry(
         in TInput value,
         in AsyncTrackedItem<TStrategyInput> tracked,
         in ExecuteCompletion<TResult>? completion)
@@ -5077,12 +5231,13 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
     ///     A short queue is an array, and each edit copies it. A long queue is a tree
     ///     with the sequence number of the admission as the key. Thus, an admission,
     ///     an end, and a promotion copy one path of the tree, and not the full queue.
+    ///     A removal of many entries walks the tree one time and builds a new tree.
     ///     The queue counts the Running entries, thus <see cref="HasRunning" /> does
     ///     not walk the queue. The index of the strategy exists only for a long
     ///     queue. A strategy walks a short queue.
     /// </remarks>
     // ReSharper disable once InheritdocConsiderUsage
-    private sealed class TrackedQueue : IAsyncTrackedQueue<TStrategyInput>
+    internal sealed class TrackedQueue : IAsyncTrackedQueue<TStrategyInput>
     {
         // A copy of a short array costs less than an edit of a tree, and a walk of a short queue
         // costs less than an edit of an index. Thus, the queue changes to a tree only above
@@ -5091,6 +5246,14 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
         // queue near one limit. A change of these values needs a measurement at each length.
         private const int TreeAbove = 128;
         private const int ArrayBelow = 64;
+
+        // A removal of more than Count / OnePassFraction entries from the tree walks the tree and
+        // builds a new tree. A smaller removal copies one path for each entry. The value comes from
+        // a measurement on .NET 10, with Queue and with eight groups, at 200 to 100,000 entries. Above
+        // a quarter, the build allocates less memory than the copies at each length. From 1,000
+        // entries, it also takes about the same time or less. Above an eighth, it allocated less, but
+        // it took up to two times the time.
+        private const int OnePassFraction = 4;
 
         // The entries of a short queue, in the sequence of their keys, or null for a long queue.
         private readonly Entry[]? array;
@@ -5248,7 +5411,9 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
         public TrackedQueue Remove(IReadOnlyList<Entry> removed) =>
             this.array != null
                 ? this.RemoveFromArray(entries: this.array, removed: removed)
-                : this.RemoveFromTree(removed);
+                : removed.Count > this.tree.Count / OnePassFraction
+                    ? this.RemoveInOnePass(removed)
+                    : this.RemoveEachFromTree(removed);
 
         // Gives the queue with each entry in `promoted` Running. An entry that the queue does not
         // hold, or that is Running, changes nothing. ReadTheStartList refuses each of these.
@@ -5464,7 +5629,9 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
                 index: null);
         }
 
-        private TrackedQueue RemoveFromTree(IReadOnlyList<Entry> removed)
+        // Removes each entry from the tree and from the index. Each removal copies one path. A test
+        // compares this with RemoveInOnePass, thus it is not private.
+        internal TrackedQueue RemoveEachFromTree(IReadOnlyList<Entry> removed)
         {
             SequenceTree<Entry, RunningEntry> kept = this.tree;
             AsyncTrackedIndex<TStrategyInput>? index = this.Index;
@@ -5502,6 +5669,79 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
                     running: runningAfter,
                     emptyIndex: this.emptyIndex,
                     index: index);
+        }
+
+        // Walks the tree, and builds the queue and the index from the entries that it keeps. The cost
+        // is linear in the length of the queue, and not in the count of the removals. A test compares
+        // this with RemoveEachFromTree, thus it is not private.
+        internal TrackedQueue RemoveInOnePass(IReadOnlyList<Entry> removed)
+        {
+            IReadOnlyList<Entry> sorted = InSequence(removed);
+
+            // The first walk counts. Thus, the second walk knows the length of the result, and the
+            // build makes a tree of that length with no array between.
+            KeptEntries counted = new(tree: this.tree, removed: sorted);
+            int count = counted.CountTheRest();
+
+            if (count == this.tree.Count)
+            {
+                return this;
+            }
+
+            int runningAfter = this.running - counted.RemovedRunning;
+            KeptEntries kept = new(tree: this.tree, removed: sorted);
+
+            if (count < ArrayBelow)
+            {
+                Entry[] entries = new Entry[count];
+
+                for (int i = 0; i < count; i++)
+                {
+                    entries[i] = kept.Next(out _);
+                }
+
+                return new TrackedQueue(
+                    array: entries,
+                    tree: default,
+                    running: runningAfter,
+                    emptyIndex: this.emptyIndex,
+                    index: null);
+            }
+
+            TrackedQueue withoutIndex =
+                new(
+                    array: null,
+                    tree: SequenceTree<Entry, RunningEntry>.FromSorted(count: count, source: ref kept),
+                    running: runningAfter,
+                    emptyIndex: this.emptyIndex,
+                    index: null);
+
+            return this.emptyIndex == null
+                ? withoutIndex
+                : new TrackedQueue(
+                    array: null,
+                    tree: withoutIndex.tree,
+                    running: runningAfter,
+                    emptyIndex: this.emptyIndex,
+                    index: this.emptyIndex.Rebuild(withoutIndex));
+        }
+
+        // The removals in the sequence of their keys. The cancellations give them in that sequence,
+        // thus most calls make no copy.
+        private static IReadOnlyList<Entry> InSequence(IReadOnlyList<Entry> removed)
+        {
+            for (int i = 1; i < removed.Count; i++)
+            {
+                if (removed[i].Sequence < removed[i - 1].Sequence)
+                {
+                    Entry[] sorted = [.. removed];
+                    Array.Sort(keys: Array.ConvertAll(array: sorted, converter: static e => e.Sequence), items: sorted);
+
+                    return sorted;
+                }
+            }
+
+            return removed;
         }
 
         private TrackedQueue PromoteInArray(Entry[] entries, IReadOnlyList<Entry> promoted)
@@ -5576,6 +5816,104 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
             }
 
             return Interlocked.CompareExchange(location1: ref this.items, value: built, comparand: null) ?? built;
+        }
+
+        // The entries of a tree that a list of removals does not hold, in the sequence of the keys.
+        // The list is in the same sequence, thus one walk of each finds the removed entries. An
+        // entry of the list that the tree does not hold, or that the list holds two times, removes
+        // nothing more, as in RemoveEachFromTree.
+        private struct KeptEntries(in SequenceTree<Entry, RunningEntry> tree, in IReadOnlyList<Entry> removed)
+            : ISequenceSource<Entry>
+        {
+            private readonly IReadOnlyList<Entry> removed = removed;
+            private SequenceTree<Entry, RunningEntry>.Enumerator entries = tree.GetEnumerator();
+
+            // The position in `removed` of the first removal that the walk did not pass.
+            private int next;
+
+            // The count of the removed entries with the Running status that the walk passed.
+            public int RemovedRunning { get; private set; }
+
+            public Entry Next(out long key)
+            {
+                while (this.entries.MoveNext())
+                {
+                    Entry entry = this.entries.Current;
+                    key = this.entries.CurrentKey;
+
+                    if (!this.Removes(entry: entry, key: key))
+                    {
+                        return entry;
+                    }
+
+                    this.CountTheRemoval(entry);
+                }
+
+                throw new InvalidOperationException("The source has no more values.");
+            }
+
+            // Walks to the end, and gives the count of the entries that it keeps.
+            public int CountTheRest()
+            {
+                int count = 0;
+
+                while (this.entries.MoveNext())
+                {
+                    Entry entry = this.entries.Current;
+
+                    if (this.Removes(entry: entry, key: this.entries.CurrentKey))
+                    {
+                        this.CountTheRemoval(entry);
+                    }
+                    else
+                    {
+                        count++;
+                    }
+                }
+
+                return count;
+            }
+
+            private void CountTheRemoval(Entry entry)
+            {
+                if (entry.Status == AsyncItemStatus.Running)
+                {
+                    this.RemovedRunning++;
+                }
+            }
+
+            // True when the list holds `entry`. A removal usually is the same object as the entry of
+            // the tree, thus the test of the reference comes first. It also reads no key.
+            private bool Removes(Entry entry, long key)
+            {
+                while (this.next < this.removed.Count)
+                {
+                    Entry candidate = this.removed[this.next];
+
+                    if (ReferenceEquals(objA: candidate, objB: entry))
+                    {
+                        this.next++;
+
+                        return true;
+                    }
+
+                    long candidateKey = candidate.Sequence;
+
+                    if (candidateKey > key)
+                    {
+                        return false;
+                    }
+
+                    this.next++;
+
+                    if (candidateKey == key && candidate.Id == entry.Id)
+                    {
+                        return true;
+                    }
+                }
+
+                return false;
+            }
         }
     }
 

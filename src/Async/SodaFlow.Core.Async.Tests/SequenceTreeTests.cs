@@ -110,6 +110,72 @@ public sealed class SequenceTreeTests
         await Assert.That(tree.ElementAt(tree.Count - 1)).IsEqualTo(39999);
     }
 
+    // A tree from a sorted run holds the values of a tree from a sequence of adds, and has the least
+    // height for its count. Subsequent edits of it agree with the model, as for each other tree.
+    [Test]
+    public async Task ATreeFromASortedRunAgreesWithATreeOfAdds()
+    {
+        Random random = new(Seed: 13);
+        int mismatches = 0;
+
+        foreach (int count in Enumerable.Range(start: 0, count: 260).Concat([1000, 4095, 4096, 4097]))
+        {
+            int[] values = new int[count];
+            SortedDictionary<long, int> model = [];
+            Tree added = default;
+
+            for (int i = 0; i < count; i++)
+            {
+                values[i] = (i == 0 ? 0 : values[i - 1]) + 1 + random.Next(3);
+                added = added.Add(key: values[i], value: values[i]);
+                model[values[i]] = values[i];
+            }
+
+            Tree built = Tree.FromSorted(values: values, keyOf: static v => v);
+            int leastHeight = count == 0 ? 0 : (int)Math.Floor(Math.Log(a: count, newBase: 2)) + 1;
+
+            if (!built.ToArray().SequenceEqual(added.ToArray())
+                || built.Height != leastHeight
+                || !Agrees(tree: built, model: model, random: random))
+            {
+                mismatches++;
+            }
+
+            for (int step = 0; step < 20; step++)
+            {
+                long key = random.Next(count * 3 + 10);
+
+                if (model.ContainsKey(key))
+                {
+                    built = built.Remove(key);
+                    model.Remove(key);
+                }
+                else
+                {
+                    built = built.Add(key: key, value: (int)key);
+                    model[key] = (int)key;
+                }
+
+                if (!Agrees(tree: built, model: model, random: random))
+                {
+                    mismatches++;
+                }
+            }
+        }
+
+        await Assert.That(mismatches).IsEqualTo(0);
+    }
+
+    [Test]
+    public async Task ASortedRunWithAKeyThatDoesNotIncreaseThrows()
+    {
+        await Assert.That(static () => Tree.FromSorted(values: [1, 2, 2], keyOf: static v => v))
+            .Throws<InvalidOperationException>();
+
+        await Assert.That(static () => Tree.FromSorted(values: [1, 3, 2], keyOf: static v => v))
+            .Throws<InvalidOperationException>();
+    }
+
     [Test]
     public async Task AnAddAtAKeyThatTheTreeHoldsThrows()
     {

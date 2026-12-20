@@ -20,6 +20,18 @@ internal readonly struct NoSequenceMark<TValue> : ISequenceMark<TValue>
 }
 
 /// <summary>
+///     Gives values with their keys, one at a time, in the sequence of the keys,
+///     to <see cref="SequenceTree{TValue,TMark}.FromSorted{TSource}" />.
+/// </summary>
+/// <typeparam name="TValue">The type of the values.</typeparam>
+internal interface ISequenceSource<out TValue>
+{
+    /// <summary>Gives the next value, and its key in <paramref name="key" />.</summary>
+    /// <exception cref="InvalidOperationException">The source has no more values.</exception>
+    TValue Next(out long key);
+}
+
+/// <summary>
 ///     An immutable set of values, each with a key, in the sequence of the keys.
 ///     Each edit gives a new tree, and the tree before the edit stays as it was.
 ///     The two trees share each node that the edit did not change.
@@ -81,6 +93,43 @@ internal readonly struct SequenceTree<TValue, TMark>
     ///     has no value at that key, it gives this tree.
     /// </summary>
     public SequenceTree<TValue, TMark> Remove(long key) => new(Delete(node: this.root, key: key));
+
+    /// <summary>
+    ///     Gives a tree with each value of <paramref name="values" />, and no other
+    ///     value. <paramref name="keyOf" /> gives the key of each value.
+    /// </summary>
+    /// <param name="values">The values, in the sequence of their keys.</param>
+    /// <param name="keyOf">Gives the key of a value.</param>
+    /// <exception cref="InvalidOperationException">
+    ///     A key is not more than the key before it.
+    /// </exception>
+    public static SequenceTree<TValue, TMark> FromSorted(TValue[] values, Func<TValue, long> keyOf)
+    {
+        ArraySource source = new(values: values, keyOf: keyOf);
+
+        return FromSorted(count: values.Length, source: ref source);
+    }
+
+    /// <summary>
+    ///     Gives a tree with the next <paramref name="count" /> values of
+    ///     <paramref name="source" />, and no other value.
+    /// </summary>
+    /// <remarks>
+    ///     The tree has one node for each value and no other node. It does no
+    ///     rotation, because a sorted run gives a tree that has its balance.
+    /// </remarks>
+    /// <exception cref="InvalidOperationException">
+    ///     A key is not more than the key before it.
+    /// </exception>
+    public static SequenceTree<TValue, TMark> FromSorted<TSource>(int count, ref TSource source)
+        where TSource : struct, ISequenceSource<TValue>
+    {
+        long previous = 0;
+        bool started = false;
+
+        return new SequenceTree<TValue, TMark>(
+            Build(count: count, source: ref source, previous: ref previous, started: ref started));
+    }
 
     // The searches give the node and not its value, thus a search that finds nothing gives null.
     // An out parameter of the type of the value cannot be null where nothing is found, and
@@ -198,6 +247,36 @@ internal readonly struct SequenceTree<TValue, TMark>
     public Enumerator GetEnumerator() => new(this.root);
 
     private static int HeightOf(Node? node) => node?.Height ?? 0;
+
+    // The middle value is the root, and each half is a side. The two sides differ by one value at
+    // the most, thus their heights differ by one at the most. The source gives the values in
+    // sequence, thus the build makes the left side first. After the first value, `previous` holds
+    // the key of the last value.
+    private static Node? Build<TSource>(int count, ref TSource source, ref long previous, ref bool started)
+        where TSource : struct, ISequenceSource<TValue>
+    {
+        if (count == 0)
+        {
+            return null;
+        }
+
+        int leftCount = count / 2;
+        Node? left = Build(count: leftCount, source: ref source, previous: ref previous, started: ref started);
+        TValue value = source.Next(out long key);
+
+        if (started && key <= previous)
+        {
+            throw new InvalidOperationException("The keys are not in an increasing sequence.");
+        }
+
+        previous = key;
+        started = true;
+
+        Node? right =
+            Build(count: count - leftCount - 1, source: ref source, previous: ref previous, started: ref started);
+
+        return new Node(key: key, value: value, left: left, right: right);
+    }
 
     private static Node Insert(Node? node, long key, TValue value)
     {
@@ -383,6 +462,10 @@ internal readonly struct SequenceTree<TValue, TMark>
         // ReSharper disable once NullableWarningSuppressionIsUsed - Read only after MoveNext gave true.
         public readonly TValue Current => this.current!.Value;
 
+        /// <summary>The key at the position of the enumerator.</summary>
+        // ReSharper disable once NullableWarningSuppressionIsUsed - Read only after MoveNext gave true.
+        public readonly long CurrentKey => this.current!.Key;
+
         /// <summary>Moves the enumerator to the next value.</summary>
         /// <returns>True when there is a value at the new position.</returns>
         public bool MoveNext()
@@ -410,6 +493,27 @@ internal readonly struct SequenceTree<TValue, TMark>
                 this.stack[this.depth++] = node;
                 node = node.Left;
             }
+        }
+    }
+
+    // The values of an array, in sequence, with the keys that a function gives.
+    private struct ArraySource(in TValue[] values, in Func<TValue, long> keyOf) : ISequenceSource<TValue>
+    {
+        private readonly TValue[] values = values;
+        private readonly Func<TValue, long> keyOf = keyOf;
+        private int next;
+
+        public TValue Next(out long key)
+        {
+            if (this.next == this.values.Length)
+            {
+                throw new InvalidOperationException("The source has no more values.");
+            }
+
+            TValue value = this.values[this.next++];
+            key = this.keyOf(value);
+
+            return value;
         }
     }
 

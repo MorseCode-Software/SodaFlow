@@ -58,4 +58,14 @@ internal abstract class AsyncTrackedIndex<TInput>
 
     /// <summary>Gives the index without <paramref name="item" />, which has <paramref name="status" />.</summary>
     internal abstract AsyncTrackedIndex<TInput> Remove(AsyncQueuedItem<TInput> item, AsyncItemStatus status);
+
+    /// <summary>
+    ///     Gives an index of the same strategy with each item of
+    ///     <paramref name="items" />, and no other item. The engine calls it after
+    ///     one edit removes many items from a long queue.
+    /// </summary>
+    /// <param name="items">
+    ///     The items, each with its status, in the sequence of the admissions.
+    /// </param>
+    internal abstract AsyncTrackedIndex<TInput> Rebuild(IReadOnlyCollection<AsyncTrackedItem<TInput>> items);
 }
