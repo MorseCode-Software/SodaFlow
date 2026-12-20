@@ -140,20 +140,26 @@ internal static class LazySampleInternal
 ///         Thus, the time of the read does not change the value.
 ///     </para>
 ///     <para>
-///         Only SodaFlow forces a lazy sample, and only in a transaction. Thus, a
-///         transaction that fails can forget the value that the sample took. A cell
-///         that starts from the sample then reads the committed value.
+///         The sample keeps its value also when the transaction fails. Thus, a cell
+///         that a failed transaction built starts from the value at the build, as a
+///         cell from <c>Sample</c> does. A read that throws gives the sample no
+///         value, and the next read tries again. If the transaction failed for a
+///         different cause, SodaFlow reads the sample after the failure. The caller
+///         then gets the exception of that read after the exception that failed the
+///         transaction, in one AggregateException. A read of a loop that the failed
+///         transaction did not define gives no exception.
 ///     </para>
 ///     <para>
-///         A function given to <c>LazySample.Defer</c>, <c>Map</c>, or <c>Lift</c>
-///         can run more than one time: in a transaction that fails, and again after
-///         it. Thus, the function must be pure, and it must not send into the graph.
+///         SodaFlow runs a function given to <c>LazySample.Defer</c>, <c>Map</c>, or
+///         <c>Lift</c> when it reads the sample. The time of that read is not
+///         defined, and a function that throws runs again at the next read. Thus, the
+///         function must be pure, and it must not send into the graph.
 ///     </para>
 /// </remarks>
 /// <typeparam name="T">The type of the value.</typeparam>
 [PublicAPI]
 // ReSharper disable once InheritdocConsiderUsage
-public sealed class LazySample<T> : ILastAction, ISampleAction
+public sealed class LazySample<T> : ISampleAction, IAfterFailure
 {
     internal const string SelfReference =
         "This lazy sample forces itself. The loop that it samples is not closed, or the initial value of a cell reads "
@@ -168,6 +174,11 @@ public sealed class LazySample<T> : ILastAction, ISampleAction
     private readonly ISampleSource<T>? source;
 
     private bool forcing;
+
+    // True after a read of this sample threw, or after a sample phase threw before it read this
+    // sample. The caller of that transaction got that exception, or code that read the sample caught
+    // it. Thus, the read after a failure gives no exception again.
+    private bool throwIsKnown;
 
     private bool resolved;
 
@@ -186,16 +197,14 @@ public sealed class LazySample<T> : ILastAction, ISampleAction
         TransactionInternal.Apply(code: static (transaction, _, sample) => sample.Force(transaction), state: this);
 
     /// <summary>
-    ///     Gives the value. Only SodaFlow calls this, in a transaction, which is what
-    ///     lets a failed transaction forget the value.
+    ///     Gives the value. Only SodaFlow calls this, in a transaction.
     /// </summary>
     /// <remarks>
     ///     A sample that has a value gives it. A sample that has none computes it: a
     ///     sample of a behavior reads the behavior, and a sample from a function runs
-    ///     the function. The sample then keeps the value, thus the function runs one
-    ///     time for each value, however many cells start from the sample. The
-    ///     transaction that computed the value can fail after this. Then, the sample
-    ///     forgets the value and computes it again at the next call.
+    ///     the function. The sample then keeps the value, also when the transaction
+    ///     fails. Thus, the function runs one time for each value, however many cells
+    ///     start from the sample.
     /// </remarks>
     /// <exception cref="InvalidOperationException">The sample forces itself.</exception>
     internal T Force(TransactionInternal transaction)
@@ -216,9 +225,15 @@ public sealed class LazySample<T> : ILastAction, ISampleAction
         {
             T computed = this.Read(transaction);
 
-            this.Capture(transaction: transaction, captured: computed);
+            this.Capture(computed);
 
             return computed;
+        }
+        catch
+        {
+            this.throwIsKnown = true;
+
+            throw;
         }
         finally
         {
@@ -226,18 +241,13 @@ public sealed class LazySample<T> : ILastAction, ISampleAction
         }
     }
 
-    /// <summary>
-    ///     Keeps a value until the transaction commits, or forgets it when the
-    ///     transaction fails. The sample phase captures the pending value of a
-    ///     behavior through this, and <see cref="Force(TransactionInternal)" /> keeps
-    ///     what it computed.
-    /// </summary>
-    internal void Capture(TransactionInternal transaction, T captured)
+    // A failure does not change a committed value, and a sample reads only committed values. Thus,
+    // the value stays through a failure. A cell that a failed transaction built then starts from the
+    // value at the build, as a hold of Sample does.
+    private void Capture(T captured)
     {
         this.value = captured;
         this.resolved = true;
-
-        transaction.Last(this);
     }
 
     /// <inheritdoc />
@@ -256,9 +266,10 @@ public sealed class LazySample<T> : ILastAction, ISampleAction
 
         transaction.InCallback++;
 
+        // A throw here stops the sample phase. The discard of the failure then sets throwIsKnown.
         try
         {
-            this.Capture(transaction: transaction, captured: this.Read(transaction));
+            this.Capture(this.Read(transaction));
         }
         finally
         {
@@ -266,24 +277,52 @@ public sealed class LazySample<T> : ILastAction, ISampleAction
         }
     }
 
+    /// <inheritdoc />
+    // The transaction failed before this sample read its value. Without a value, the first read after
+    // the failure gives the value at the time of that read. Thus, the sample reads in the transaction
+    // that the failure opens, before a different transaction can change a committed value.
+    //
+    // A sample after the action that threw in the sample phase can read the same function. An
+    // example is a map and a sample of that map. Its throw then repeats the exception that the caller
+    // gets.
+    void ISampleAction.Discard(bool samplePhaseThrew)
+    {
+        if (this.resolved)
+        {
+            return;
+        }
+
+        if (samplePhaseThrew)
+        {
+            this.throwIsKnown = true;
+        }
+
+        TransactionInternal.AfterFailureImpl(this);
+    }
+
+    /// <inheritdoc />
+    // A read of a loop that the failed body did not define gives no value. No later code can define
+    // that loop. Thus, the sample stays with no value and gives no exception, as a switch does. See
+    // SwitchFailure.SampleOuter. A different throw goes to the caller after the cause, unless that
+    // exception is known. A sample that has no value reads again at the next force.
+    void IAfterFailure.AfterFailure(TransactionInternal transaction)
+    {
+        // A force in the read below can set the field when it throws, thus the filter reads this copy.
+        bool known = this.throwIsKnown;
+
+        try
+        {
+            ((ISampleAction)this).Sample(transaction);
+        }
+        catch (Exception e) when (known || SwitchFailure.IsLoopNotDefined(e))
+        {
+            // The sample stays with no value.
+        }
+    }
+
     private T Read(TransactionInternal transaction) =>
         // ReSharper disable once NullableWarningSuppressionIsUsed - The constructor that sets no source sets compute.
         this.source != null ? this.source.Read() : this.compute!(transaction);
-
-    /// <inheritdoc />
-    // The value stays. A commit changes nothing, and the entry exists for the discard.
-    void ILastAction.Commit(TransactionInternal transaction)
-    {
-    }
-
-    /// <inheritdoc />
-    // The transaction that gave the value failed, thus the next Force reads the committed state.
-    void ILastAction.Discard(TransactionInternal transaction)
-    {
-        // ReSharper disable once NullableWarningSuppressionIsUsed - Read only while resolved is true, which the next line clears.
-        this.value = default!;
-        this.resolved = false;
-    }
 
     internal LazySample<TResult> MapImpl<TResult>(Func<T, TResult> f) =>
         f == null

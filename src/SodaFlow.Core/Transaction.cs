@@ -112,6 +112,11 @@ internal sealed class TransactionInternal
     // child in the Close of its root, before the next posted action. See RunAfterFailure.
     private static List<IAfterFailure>? afterFailureQueue;
 
+    // The sample list that the sample phase runs, or null. A sample that throws stops that run, and
+    // the discard of the failure then reads the samples after it. Only the thread that holds
+    // TransactionLock reads or writes this, as with afterFailureQueue. See Discard.
+    private static SpillList<SampleEntry>? samplesInRun;
+
     // The depth of the after-release runs on this thread. See AfterReleaseDepthLimit.
     [ThreadStatic] private static int afterReleaseDepth;
 
@@ -803,8 +808,7 @@ internal sealed class TransactionInternal
     /// <summary>
     ///     The same for an object that commits and resets itself. A behavior queues
     ///     one of these in each transaction that updates it, thus two delegates here
-    ///     were two allocations for each hold. A lazy sample queues one for each
-    ///     value it takes, with a commit that does nothing.
+    ///     were two allocations for each hold.
     /// </summary>
     internal void Last(ILastAction lastAction) =>
         (this.lastQueue ??= TakeQueue(ref spareLastQueue))
@@ -1111,6 +1115,10 @@ internal sealed class TransactionInternal
 
                 if (sq != null)
                 {
+                    // A sample that throws fails the transaction, and the samples after it in the list
+                    // do not run. The discard reads the list here. See Discard.
+                    samplesInRun = sq;
+
                     foreach (SampleEntry s in sq)
                     {
                         s.Run(this);
@@ -1120,6 +1128,8 @@ internal sealed class TransactionInternal
                     {
                         this.RunOverflow(sq.More);
                     }
+
+                    samplesInRun = null;
 
                     // A sample that this list ran can queue a sample. That sample goes to a
                     // different list, because the field is null here. Thus, no code reads this
@@ -1702,7 +1712,20 @@ internal sealed class TransactionInternal
             e.Dispose();
         }
 
-        this.sampleQueue = null;
+        // A sample action that did not run reads no value. Its discard can give work to the
+        // transaction that the failure opens. See RunAfterFailure. The list that ran when a sample
+        // threw comes first, because its samples came first.
+        if (samplesInRun is { } inRun)
+        {
+            samplesInRun = null;
+            DiscardSamples(samples: inRun, samplePhaseThrew: true);
+        }
+
+        if (this.sampleQueue is { } samples)
+        {
+            this.sampleQueue = null;
+            DiscardSamples(samples: samples, samplePhaseThrew: false);
+        }
 
         // A link action that did not run makes no link, and its discard removes its pin.
         if (LinkActions.Count > 0)
@@ -1806,6 +1829,24 @@ internal sealed class TransactionInternal
         foreach (Node.Target target in targets)
         {
             target.IsActivated = true;
+        }
+    }
+
+    // Discards each sample action of a list and of its overflow. An entry that ran discards too, and
+    // a sample that has a value does nothing there.
+    private static void DiscardSamples(SpillList<SampleEntry> samples, bool samplePhaseThrew)
+    {
+        foreach (SampleEntry s in samples)
+        {
+            s.Discard(samplePhaseThrew);
+        }
+
+        if (samples.More is { } overflow)
+        {
+            foreach (SampleEntry s in overflow)
+            {
+                s.Discard(samplePhaseThrew);
+            }
         }
     }
 
@@ -2219,6 +2260,9 @@ internal sealed class TransactionInternal
             this.action?.Invoke();
             this.sampler?.Sample(transaction);
         }
+
+        // A delegate has no discard.
+        public void Discard(bool samplePhaseThrew) => this.sampler?.Discard(samplePhaseThrew);
     }
 
     internal abstract class Entry : IDisposable
@@ -2524,8 +2568,7 @@ internal readonly struct LinkEntry(in ILinkAction action, in object? undo)
 /// <summary>
 ///     An object that a transaction commits or resets at its end, registered with
 ///     <see cref="TransactionInternal.Last(ILastAction)" />. A behavior is one, thus
-///     a hold allocates no delegate for its update. A lazy sample is one whose
-///     commit does nothing, thus a value it takes registers no delegate.
+///     a hold allocates no delegate for its update.
 /// </summary>
 internal interface ILastAction
 {
@@ -2551,4 +2594,15 @@ internal interface ISampleAction
 {
     /// <summary>Reads the value in the sample phase of the transaction.</summary>
     void Sample(TransactionInternal transaction);
+
+    /// <summary>
+    ///     The transaction failed, and its sample phase did not complete. A discard
+    ///     must not throw.
+    /// </summary>
+    /// <param name="samplePhaseThrew">
+    ///     True when an action of the sample phase threw. The caller of the
+    ///     transaction then gets that exception. This action can be after that one,
+    ///     or before it, or the one that threw.
+    /// </param>
+    void Discard(bool samplePhaseThrew);
 }

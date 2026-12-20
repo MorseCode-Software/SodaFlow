@@ -39,9 +39,8 @@ internal sealed class CarriedState<T, TState, TReturn>(
     private readonly Stream<TReturn> outStream = outStream;
 
     // The state until the first commit is the initial sample, read at each firing. The sample
-    // keeps its value after the transaction that forced it commits, and forgets it when that
-    // transaction fails. Thus, a copy here needs no reset of its own on that failure. A failure
-    // after the first commit cannot put the initial value back.
+    // keeps its value, also when the transaction that forced it fails. Thus, this object keeps no
+    // copy. A failure after the first commit cannot put the initial value back.
     private TState? committed;
     private bool committedIsSet;
     private bool hasPending;
@@ -77,6 +76,11 @@ internal sealed class CarriedState<T, TState, TReturn>(
         {
             this.initialState.Force(transaction);
         }
+    }
+
+    // The first firing forces the initial state, which keeps its value through the failure.
+    void ISampleAction.Discard(bool samplePhaseThrew)
+    {
     }
 
     void ILastAction.Commit(TransactionInternal transaction)

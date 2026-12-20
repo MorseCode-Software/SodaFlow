@@ -364,8 +364,8 @@ public class Behavior<T> : ISampleSource<T>, ILastAction, IStreamAction<T>, ISam
         LazySample<T> s = new(source: this);
 
         // The sample phase reads the committed value. Thus, a send in this transaction does not
-        // change the value that the sample gets. A transaction that fails forgets the capture. The
-        // sample reads for itself, thus this allocates no closure.
+        // change the value that the sample gets. The sample reads for itself, thus this allocates
+        // no closure.
         transaction.Sample(s);
 
         return s;
@@ -406,10 +406,10 @@ public class Behavior<T> : ISampleSource<T>, ILastAction, IStreamAction<T>, ISam
     // A looped behavior gets its lazy initial value when the loop closes, and not when it is built.
     private protected void SetLazyInitialValue(LazySample<T> sample) => this.lazyInitialValue = sample;
 
-    // The transaction that forces the sample can fail after that, and the value then came from a
-    // sample that the failure forgets. Thus, the force queues this behavior as a last action. Its
-    // commit releases the sample, and its discard makes the behavior use its initial value again.
-    // The next read then forces the sample again and gets the committed value.
+    // The force queues this behavior as a last action, and its commit releases the sample. A
+    // transaction that fails commits nothing. Thus, its discard makes the behavior use its initial
+    // value again, and the next read forces the sample again. The sample keeps its value through
+    // the failure, thus that read gives the same value.
     private void EnsureValueIsCreated()
     {
         if (!this.UsingInitialValue)
@@ -487,6 +487,12 @@ public class Behavior<T> : ISampleSource<T>, ILastAction, IStreamAction<T>, ISam
     }
 
     void ISampleAction.Sample(TransactionInternal transaction) => this.EnsureValueIsCreated();
+
+    // The next read forces the initial value. A lazy sample keeps its value through the failure,
+    // thus that read gives the value at the build.
+    void ISampleAction.Discard(bool samplePhaseThrew)
+    {
+    }
 
     // A constant makes its never stream here, at the first ask. SodaFlow creates it in the
     // transaction. Thus, the test and the set are safe while they hold no lock of their own.

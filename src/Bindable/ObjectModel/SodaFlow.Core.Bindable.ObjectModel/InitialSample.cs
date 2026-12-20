@@ -95,6 +95,11 @@ internal static partial class BindableCoreExtensionMethods
         void ISampleAction.Sample(TransactionInternal transaction) =>
             this.value = this.cell.PendingOrCurrent();
 
+        // Does nothing. The flag stays false, thus Read samples the cell.
+        void ISampleAction.Discard(bool samplePhaseThrew)
+        {
+        }
+
         // Publishes the value that the sample phase read.
         void ILastAction.Commit(TransactionInternal transaction) => this.sampled = true;
 
