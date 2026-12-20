@@ -47,8 +47,9 @@ internal sealed class TimerSystemInternal<T, TTimer> : IDisposable
 
     private readonly BehaviorSink<T> timeBehaviorSink;
 
-    // The last value that the hook sent to Time. Only the hook uses this, and it runs with the
-    // transaction lock.
+    // The last value that the hook sent to Time, which is the time of the transaction that is open.
+    // The hook writes it, and the commit of a deadline reads it. The two run with the transaction
+    // lock.
     private T lastTime;
 
     // The arrival number of the next event. Only code that holds the lock on eventQueue uses this.
@@ -106,7 +107,7 @@ internal sealed class TimerSystemInternal<T, TTimer> : IDisposable
     /// <summary>
     ///     Gives a stream that fires at the time that <paramref name="deadlineCell" />
     ///     holds. A change of the cell that commits cancels the timer that the
-    ///     previous value set.
+    ///     previous value set, if that time is after the time of the transaction.
     /// </summary>
     /// <remarks>
     ///     The timer follows the cell through a transaction that fails. The cell
@@ -116,13 +117,18 @@ internal sealed class TimerSystemInternal<T, TTimer> : IDisposable
     /// <param name="read">Gives the time in a value of the cell.</param>
     internal Stream<T> At<TDeadline>(Cell<TDeadline> deadlineCell, Func<TDeadline, MaybeInternal<T>> read)
     {
-        // A commit cancels the timer that it replaces, and that timer can fire before the cancel. Its
-        // event is a true alarm, and the new deadline can be at the same time. The two events then
-        // come in one transaction, and the alarm fires one time.
+        // A commit keeps the timer that it replaces where that deadline came before the transaction.
+        // The new deadline can be at the same time. The two events then come in one transaction, and
+        // the alarm fires one time.
         StreamSink<T> alarmStreamSink = new(static (first, _) => first);
 
+        // The timers of this At share one weak reference. See AlarmTimer.
         DeadlineTimer<TDeadline> timer =
-            new(system: this, alarmStreamSink: alarmStreamSink, deadlineCell: deadlineCell, read: read);
+            new(
+                system: this,
+                weakAlarmStreamSink: new WeakReference<StreamSink<T>>(alarmStreamSink),
+                deadlineCell: deadlineCell,
+                read: read);
 
         // The listen and the attach are in one transaction. See UnsafeAttachListener in Stream. The
         // timer is the action of the listen, thus each firing gives the timer its transaction.
@@ -269,7 +275,7 @@ internal sealed class TimerSystemInternal<T, TTimer> : IDisposable
     // the transaction and the cell keeps its deadline. A throw after the commit comes when the
     // cell holds the new deadline, and that deadline then has no timer.
     //
-    // The cancel of the previous timer waits for the commit. Before, the listener canceled it
+    // The revoke of the previous timer waits for the commit. Before, the listener canceled it
     // immediately. When the transaction then did not commit, the cell kept its deadline with no
     // timer. The alarm fired at the deadline that did not commit.
     //
@@ -279,14 +285,14 @@ internal sealed class TimerSystemInternal<T, TTimer> : IDisposable
     // change sets a timer. Thus, the timer reads the cell in the transaction that the failure opens.
     private sealed class DeadlineTimer<TDeadline>(
         in TimerSystemInternal<T, TTimer> system,
-        in StreamSink<T> alarmStreamSink,
+        in WeakReference<StreamSink<T>> weakAlarmStreamSink,
         in Cell<TDeadline> deadlineCell,
         in Func<TDeadline, MaybeInternal<T>> read) : StreamAction<TDeadline>, ILastAction, IAfterFailure
     {
-        private readonly StreamSink<T> alarmStreamSink = alarmStreamSink;
         private readonly Cell<TDeadline> deadlineCell = deadlineCell;
         private readonly Func<TDeadline, MaybeInternal<T>> read = read;
         private readonly TimerSystemInternal<T, TTimer> system = system;
+        private readonly WeakReference<StreamSink<T>> weakAlarmStreamSink = weakAlarmStreamSink;
 
         // The timer of the deadline that the cell holds.
         private MaybeInternal<AlarmTimer> current;
@@ -301,6 +307,10 @@ internal sealed class TimerSystemInternal<T, TTimer> : IDisposable
 
         // True while the transaction that changed the deadline is open.
         private bool isChanged;
+
+        // True after the value of the cell in the open transaction. Build sets isChanged before that
+        // value, thus isChanged does not show it. See Change.
+        private bool hasValue;
 
         // The timer of the deadline that the open transaction gave.
         private MaybeInternal<AlarmTimer> pending;
@@ -317,14 +327,22 @@ internal sealed class TimerSystemInternal<T, TTimer> : IDisposable
         public override void Fire(TransactionInternal transaction, TDeadline value) =>
             this.Change(transaction: transaction, deadline: value);
 
+        // The value stream of the cell gives one value in a transaction. AfterFailure gives the only
+        // value of its transaction, because the steps after a failure send no value. Thus, a second
+        // value is a bug in SodaFlow. The step throws, and does not continue with no sign. A second
+        // value needs a revoke of the pending timer. Code that makes a second value possible must
+        // add that revoke here. Before, the revoke was here, but no path ran it.
         private void Change(TransactionInternal transaction, TDeadline deadline)
         {
-            if (this.isChanged)
+            if (this.hasValue)
             {
-                // A second value in one transaction replaces the first.
-                this.RevokePending();
+                throw new InvalidOperationException(
+                    "A deadline timer got two values in one transaction. This is a bug in SodaFlow.");
             }
-            else
+
+            this.hasValue = true;
+
+            if (!this.isChanged)
             {
                 this.isChanged = true;
                 transaction.Last(this);
@@ -339,7 +357,10 @@ internal sealed class TimerSystemInternal<T, TTimer> : IDisposable
             {
                 this.pending =
                     MaybeInternal.Some(
-                        AlarmTimer.Create(system: this.system, time: time, alarmStreamSink: this.alarmStreamSink));
+                        AlarmTimer.Create(
+                            system: this.system,
+                            time: time,
+                            weakAlarmStreamSink: this.weakAlarmStreamSink));
             }
             catch (Exception)
             {
@@ -349,7 +370,7 @@ internal sealed class TimerSystemInternal<T, TTimer> : IDisposable
             }
         }
 
-        // The commit sets each field before the cancel. The cancel calls the implementation, which can
+        // The commit sets each field before the revoke. The revoke calls the implementation, which can
         // throw. The exception goes to the handler, thus the commit does not throw. Before, the cancel
         // came first. A throw then left the timer with a pending timer that did not commit, and the
         // timer did not register for a commit again.
@@ -360,6 +381,7 @@ internal sealed class TimerSystemInternal<T, TTimer> : IDisposable
             this.current = this.pending;
             this.pending = MaybeInternal<AlarmTimer>.None;
             this.isChanged = false;
+            this.hasValue = false;
             this.isCommitted = true;
             this.refused = MaybeInternal<T>.None;
 
@@ -368,11 +390,19 @@ internal sealed class TimerSystemInternal<T, TTimer> : IDisposable
                 return;
             }
 
-            // A cancel and not a revoke. The timer that the commit replaces was correct until this
-            // transaction, thus an event that it queued before the cancel is a true alarm.
+            // The time decides, and not the sequence of the timer thread and this commit. A deadline
+            // at or before the time of this transaction came before the change. Thus, its alarm is a
+            // true alarm, also where its event arrives after the commit. A deadline after that time
+            // did not come before the change. Thus, its alarm does not fire, also where its event is
+            // in the queue. Before, a commit kept a queued event and dropped each arrival after it.
+            if (this.system.comparer.Compare(x: replacedTimer.Time, y: this.system.lastTime) <= 0)
+            {
+                return;
+            }
+
             try
             {
-                replacedTimer.Cancel();
+                replacedTimer.Revoke();
             }
             catch (Exception e)
             {
@@ -380,10 +410,15 @@ internal sealed class TimerSystemInternal<T, TTimer> : IDisposable
             }
         }
 
+        // The discard sets each field before the revoke, as the commit does. The revoke calls the
+        // implementation, which can throw. That exception goes to the caller after the cause.
         void ILastAction.Discard(TransactionInternal transaction)
         {
-            this.RevokePending();
+            MaybeInternal<AlarmTimer> revoked = this.pending;
+
+            this.pending = MaybeInternal<AlarmTimer>.None;
             this.isChanged = false;
+            this.hasValue = false;
 
             if (this.isCommitted)
             {
@@ -392,6 +427,11 @@ internal sealed class TimerSystemInternal<T, TTimer> : IDisposable
             else
             {
                 TransactionInternal.AfterFailureImpl(this);
+            }
+
+            if (revoked.TryGetValue(out AlarmTimer revokedTimer))
+            {
+                revokedTimer.Revoke();
             }
         }
 
@@ -433,77 +473,69 @@ internal sealed class TimerSystemInternal<T, TTimer> : IDisposable
 
             this.Change(transaction: transaction, deadline: value);
         }
-
-        private void RevokePending()
-        {
-            if (!this.pending.TryGetValue(out AlarmTimer timer))
-            {
-                return;
-            }
-
-            this.pending = MaybeInternal<AlarmTimer>.None;
-            timer.Revoke();
-        }
     }
 
     // One timer that At set. A transaction that fails revokes the timer that it set, and a
     // revoked timer sends no alarm. A cancel is not sufficient for that. The implementation can
     // fire the timer on its own thread while the transaction is open. The event is then in the
-    // queue before the transaction fails.
+    // queue before the transaction fails. A commit revokes the timer that it replaces where that
+    // deadline is after the time of the transaction.
     //
-    // A cancel and a revoke set one flag, and an arrival after the flag sends no alarm. Thus, a
-    // deadline that a commit replaced does not fire, also where the implementation fires after
-    // its cancel.
+    // A revoke sets a flag, and an arrival after the flag sends no alarm. Thus, a revoked timer
+    // does not fire, also where the implementation fires it after its cancel.
+    //
+    // The implementation holds the callback of each timer until the timer fires or until its cancel.
+    // Thus, the timer holds the alarm sink through a weak reference. The sink holds the listener
+    // that it attaches, and that listener holds the graph of the deadline cell. Before, the timer
+    // held the sink, and each change of the deadline set the next timer before the last one fired.
+    // Thus, an At that no code used stayed in memory, and set a timer at each change, while its
+    // deadline stayed after the time of the clock. An event in the queue holds the sink with a
+    // strong reference, thus a due alarm gets to the graph.
     private sealed class AlarmTimer
     {
-        private readonly StreamSink<T> alarmStreamSink;
         private readonly TimerSystemInternal<T, TTimer> system;
-        private readonly T time;
+        private readonly WeakReference<StreamSink<T>> weakAlarmStreamSink;
 
         // The handle from the implementation. Only code in a transaction uses this.
         private MaybeInternal<TTimer> handle;
 
-        // True after a cancel or a revoke. Arrive reads it with the lock on eventQueue. A cancel
-        // writes it with no lock, thus an arrival at the time of a cancel can come before or
-        // after the write. The two results agree with the commit.
-        private volatile bool isCanceled;
+        // True after a revoke. Arrive reads it and Revoke writes it, each with the lock on
+        // eventQueue.
+        private bool isCanceled;
 
         // Code that holds the lock on eventQueue uses this.
         private MaybeInternal<Event> queued;
 
-        private AlarmTimer(TimerSystemInternal<T, TTimer> system, T time, StreamSink<T> alarmStreamSink)
+        private AlarmTimer(
+            TimerSystemInternal<T, TTimer> system,
+            T time,
+            WeakReference<StreamSink<T>> weakAlarmStreamSink)
         {
             this.system = system;
-            this.time = time;
-            this.alarmStreamSink = alarmStreamSink;
+            this.Time = time;
+            this.weakAlarmStreamSink = weakAlarmStreamSink;
         }
+
+        // The deadline of this timer.
+        internal T Time { get; }
 
         // The implementation can run the callback before it gives the handle. The callback does
         // not use the handle, thus that is safe.
-        internal static AlarmTimer Create(TimerSystemInternal<T, TTimer> system, T time, StreamSink<T> alarmStreamSink)
+        internal static AlarmTimer Create(
+            TimerSystemInternal<T, TTimer> system,
+            T time,
+            WeakReference<StreamSink<T>> weakAlarmStreamSink)
         {
-            AlarmTimer timer = new(system: system, time: time, alarmStreamSink: alarmStreamSink);
+            AlarmTimer timer = new(system: system, time: time, weakAlarmStreamSink: weakAlarmStreamSink);
             timer.handle = MaybeInternal.Some(system.implementation.SetTimer(time: time, callback: timer.Arrive));
 
             return timer;
         }
 
-        // The flag comes before the call to the implementation. Thus, a cancel that throws, or
-        // that does not stop the timer, also stops its alarm. An event that the timer queued
-        // before the cancel stays in the queue, because it is a true alarm.
-        internal void Cancel()
-        {
-            this.isCanceled = true;
-
-            if (this.handle.TryGetValue(out TTimer timer))
-            {
-                this.system.implementation.Cancel(timer);
-            }
-        }
-
         // The flag and the removal of the queued event are in one lock, thus no arrival comes
         // between them. The cancel is out of the lock, because it calls the code of the
-        // implementation.
+        // implementation. The flag comes before the cancel. Thus, a cancel that throws, or that
+        // does not stop the timer, also stops its alarm.
         internal void Revoke()
         {
             lock (this.system.eventQueue)
@@ -516,14 +548,19 @@ internal sealed class TimerSystemInternal<T, TTimer> : IDisposable
                 }
             }
 
-            this.Cancel();
+            if (this.handle.TryGetValue(out TTimer timer))
+            {
+                this.system.implementation.Cancel(timer);
+            }
         }
 
         private void Arrive()
         {
             lock (this.system.eventQueue)
             {
-                if (this.isCanceled)
+                // No code can listen to a sink that the garbage collector took. Thus, its alarm goes
+                // nowhere, and the timer sends nothing.
+                if (this.isCanceled || !this.weakAlarmStreamSink.TryGetTarget(out StreamSink<T>? alarmStreamSink))
                 {
                     return;
                 }
@@ -531,9 +568,9 @@ internal sealed class TimerSystemInternal<T, TTimer> : IDisposable
                 // The number breaks a tie between two events of one time. A wrap puts a new event before
                 // each older event, thus the increment checks for an overflow.
                 Event ev = new(
-                    time: this.time,
+                    time: this.Time,
                     seq: checked(this.system.nextEventSeq++),
-                    alarmStreamSink: this.alarmStreamSink);
+                    alarmStreamSink: alarmStreamSink);
 
                 this.queued = MaybeInternal.Some(ev);
                 this.system.eventQueue.Add(ev);

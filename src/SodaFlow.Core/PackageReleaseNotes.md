@@ -92,6 +92,29 @@ cancel threw before it stopped the timer, or the implementation fired the timer 
 the deadline that the commit replaced. Now the commit completes, the exception goes to the handler of the timer system,
 and a timer that a commit replaced sends no alarm after its cancel.
 
+Fixed: when the implementation threw from the cancel of a timer in a transaction that failed, an At stream stopped
+following its cell. The failed transaction had moved the deadline, and its discard took back the timer of that move. The
+caller got both exceptions, as it must, but the At stream did not take part in the commit or the discard of any later
+transaction. The next move that committed did not cancel the timer of the deadline that it replaced, so the alarm fired
+at that deadline too, and a later move that failed left its timer, so the alarm fired at a deadline that did not commit.
+Now the At stream follows its cell after such a failure, and the caller still gets both exceptions.
+
+Fixed: an At stream fired at a deadline that a committed transaction had already moved or cleared. This occurred when
+the timer of that deadline came due on the timer thread while the transaction was open, so that transaction started
+before the deadline. Debounce, which is built on At, then gave its value before the quiet time ended, and sometimes
+gave it two times. Now the time of the transaction, which is the value of Time in it, decides, and not which thread is
+first. A transaction that moves or clears a deadline after its own time stops that alarm, also when the timer already
+fired. A deadline at or before the time of the transaction was due before the change, and its alarm fires with its own
+time, whichever thread is first.
+
+Fixed: an At stream that no code used any more stayed in memory while it had a timer that had not fired, and so did
+the graph of its deadline cell. A change of the deadline then set a new timer before the last one fired, so an At whose
+deadline kept moving ahead of the clock never went. A Debounce on a stream that fires more often than its quiet time is
+such a case: on .NET 10, each dropped Debounce kept about 5 KB, and set a timer and allocated about 1 KB at each firing
+of its stream, until the stream went quiet. Now a timer does not keep its At stream in memory. The At stream lives while
+code holds it, listens to it, or holds a stream made from it, as every other stream does. A timer of an At stream that
+is gone stays in the implementation until its time, and then sends nothing.
+
 Fixed: an action that the internal TransactionInternal.AfterLast queued, and that threw, failed its transaction, though
 the transaction had committed and each cell kept its new value. The outcome of the transaction then showed a failure,
 the actions after it in the queue ran only their discard, and the actions that the transaction posted did not run. The

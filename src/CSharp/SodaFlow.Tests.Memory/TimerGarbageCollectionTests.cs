@@ -24,8 +24,8 @@ namespace SodaFlow.Tests.Memory;
 ///     </para>
 ///     <para>
 ///         The listener that At makes over the cell is weak, and the alarm holds
-///         it because At attaches it. The three tests measure the two directions
-///         of that. The alarm keeps its listener while the caller keeps the alarm,
+///         it because At attaches it. The tests measure the two directions of
+///         that. The alarm keeps its listener while the caller keeps the alarm,
 ///         and the cell releases the alarm when the caller drops it. A strong
 ///         listener gives the first of those and not the second.
 ///         The graph of the cell then holds a listener. That listener holds an
@@ -110,6 +110,65 @@ public sealed class TimerGarbageCollectionTests
     [MethodImpl(MethodImplOptions.NoInlining)]
     private WeakReference CreateAlarmAndDropIt(Cell<Maybe<int>> cell) =>
         new(Transaction.Run(() => this.timers.At(cell)));
+
+    // The same with a time in the cell, thus the clock holds a timer of the alarm. Before, the timer
+    // held the alarm until its time. Each move of the deadline then set a new timer, thus an alarm
+    // whose deadline stays after the time of the clock lived for good.
+    [Test]
+    public async Task AnAlarmWithATimerIsCollectedWhenTheCallerDropsIt()
+    {
+        CellSink<Maybe<int>> cellSink = Cell.CreateSink(Maybe.Some(10));
+
+        WeakReference alarm = this.CreateAlarmAndDropIt(cellSink);
+
+        await Assert.That(this.implementation.SetTimerCount).IsEqualTo(1);
+
+        Collect();
+
+        await Assert.That(alarm.IsAlive)
+            .IsFalse()
+            .Because("a timer of an alarm that the caller dropped should not hold the alarm");
+
+        cellSink.Send(Maybe.Some(20));
+
+        await Assert.That(this.implementation.SetTimerCount)
+            .IsEqualTo(1)
+            .Because("an alarm that the caller dropped should set no timer for a new deadline");
+
+        GC.KeepAlive(cellSink);
+    }
+
+    // A debounce whose stream fires before each quiet time ends moves its deadline at each firing.
+    // Before, the timer of the deadline held the alarm, and the alarm held the graph that moves the
+    // deadline. Thus, a debounce that the caller dropped set a timer at each firing for good.
+    [Test]
+    public async Task ADebounceIsCollectedWhenTheCallerDropsItAlthoughItsStreamDoesNotGoQuiet()
+    {
+        StreamSink<int> streamSink = Stream.CreateSink<int>();
+
+        WeakReference debounced = CreateDebounceAndDropIt(stream: streamSink, timers: this.timers);
+
+        streamSink.Send(1);
+
+        await Assert.That(this.implementation.SetTimerCount).IsEqualTo(1);
+
+        Collect();
+
+        await Assert.That(debounced.IsAlive).IsFalse();
+
+        this.implementation.AdvanceTo(5);
+        streamSink.Send(2);
+
+        await Assert.That(this.implementation.SetTimerCount)
+            .IsEqualTo(1)
+            .Because("a debounce that the caller dropped should set no timer when its stream fires");
+
+        GC.KeepAlive(streamSink);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static WeakReference CreateDebounceAndDropIt(Stream<int> stream, ITimerSystem<int> timers) =>
+        new(Transaction.Run(() => stream.Debounce(timers: timers, deadline: static now => now + 10)));
 
     [Test]
     public async Task AnAlarmStillFollowsItsCellAfterACollection()
