@@ -21,6 +21,35 @@ public sealed class LazySampleTests
         Stream.Never<int>()
             .HoldLazy(LazySample.Defer<int>(static () => throw new InvalidOperationException("from the sample phase")));
 
+    // A read in the body forces the sample, and the sample keeps the value. The sample phase of the
+    // transaction then does not read the sample again. A pure function gives the same value at a
+    // second run, thus only a count of the runs shows a second read. The projection of a collection
+    // view makes a mapped sample whose function has an effect.
+    [Test]
+    public async Task TheSamplePhaseDoesNotRunTheFunctionOfAMappedSampleThatTheBodyForced()
+    {
+        CellSink<int> sourceCellSink = Cell.CreateSink(1);
+        int runs = 0;
+
+        (Cell<int> HeldCell, int Read) made =
+            Transaction.Run(() =>
+            {
+                LazySample<int> sample =
+                    sourceCellSink.SampleLazyMappedImpl(value =>
+                    {
+                        runs++;
+                        return value * 10;
+                    });
+
+                Cell<int> heldCell = Stream.Never<int>().HoldLazy(sample);
+                return (HeldCell: heldCell, Read: heldCell.Sample());
+            });
+
+        await Assert.That(made.Read).IsEqualTo(10);
+        await Assert.That(made.HeldCell.Sample()).IsEqualTo(10);
+        await Assert.That(runs).IsEqualTo(1);
+    }
+
     [Test]
     public async Task ASampleTakenInATransactionThatFailsAfterItsCaptureGivesTheCommittedValue()
     {
