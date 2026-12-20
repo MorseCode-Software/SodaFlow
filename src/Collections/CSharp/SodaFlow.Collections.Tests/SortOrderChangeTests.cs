@@ -512,10 +512,13 @@ public sealed class SortOrderChangeTests
     ///     stage and the windows below it with a sort built in the new direction.
     ///     It does that at each offset of the page. It does that again after each
     ///     edit. The edits add a key to the run at each end, make a run, split a run,
-    ///     and remove a key.
+    ///     and remove a key. It does all that for an order that compares the keys of
+    ///     two items with equal scores, and for an order that compares their arrivals.
     /// </summary>
     [Test]
-    public async Task WindowsBelowAReversedSortHoldWhatTheyHoldBelowASortBuiltInThatDirection()
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task WindowsBelowAReversedSortHoldWhatTheyHoldBelowASortBuiltInThatDirection(bool tiesByArrival)
     {
         StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
@@ -539,11 +542,17 @@ public sealed class SortOrderChangeTests
                 TestUtil.Item(number: 8, name: "eight", score: 50),
                 TestUtil.Item(number: 10, name: "ten", score: 50));
 
-        CellSink<KeyOrder<int, ItemIdentity, ItemState>> orderCellSink = Cell.CreateSink(ByScore(isDescending: false));
+        CellSink<KeyOrder<int, ItemIdentity, ItemState>> orderCellSink =
+            Cell.CreateSink(ScoreOrder(tiesByArrival: tiesByArrival, isDescending: false));
+
         CellSink<int> offsetCellSink = Cell.CreateSink(0);
 
         Windows reversed = Windows.Below(sorted: collection.SortBy(orderCellSink), offsetCell: offsetCellSink);
-        Windows built = Windows.Below(sorted: collection.SortBy(ByScore(isDescending: true)), offsetCell: offsetCellSink);
+
+        Windows built =
+            Windows.Below(
+                sorted: collection.SortBy(ScoreOrder(tiesByArrival: tiesByArrival, isDescending: true)),
+                offsetCell: offsetCellSink);
 
         // A listener on each window, thus each window updates at each edit, as it does below a
         // bound list.
@@ -565,12 +574,17 @@ public sealed class SortOrderChangeTests
 
         try
         {
-            orderCellSink.Send(ByScore(isDescending: true));
+            orderCellSink.Send(ScoreOrder(tiesByArrival: tiesByArrival, isDescending: true));
+
+            // In a run, an order by arrival keeps the sequence of the items in the list above. An
+            // order by key puts the numbers in ascending order.
+            List<int> expectedKeys =
+                tiesByArrival
+                    ? [12, 13, 9, 11, 8, 10, 7, 6, 5, 4, 1, 3, 2]
+                    : [12, 13, 8, 9, 10, 11, 7, 5, 6, 4, 1, 2, 3];
 
             await Assert.That(KeysOf(reversed.Sorted))
-                .IsEquivalentTo(
-                    expected: [12, 13, 8, 9, 10, 11, 7, 5, 6, 4, 1, 2, 3],
-                    ordering: CollectionOrdering.Matching);
+                .IsEquivalentTo(expected: expectedKeys, ordering: CollectionOrdering.Matching);
 
             await AssertSameWindows(reversed: reversed, built: built, offsetCellSink: offsetCellSink);
 
@@ -607,6 +621,18 @@ public sealed class SortOrderChangeTests
             }
         }
     }
+
+    /// <summary>
+    ///     An order by score. Two items with equal scores are in the sequence of
+    ///     their arrival, or in the sequence of their keys.
+    /// </summary>
+    private static KeyOrder<int, ItemIdentity, ItemState> ScoreOrder(bool tiesByArrival, bool isDescending) =>
+        tiesByArrival
+            ? KeyOrder<int, ItemIdentity, ItemState>.By(
+                selector: static (_, state) => state.Score,
+                sortComparer: ScoreComparer,
+                isDescending: isDescending)
+            : ByScore(isDescending: isDescending);
 
     /// <summary>
     ///     Compares the two sorts by enumeration and by index, the two <c>Take</c>

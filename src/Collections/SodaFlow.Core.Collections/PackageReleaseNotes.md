@@ -36,11 +36,13 @@ with 1,000 state cells takes 1.3 µs where it took 153 µs, and a page turn of f
 where it took 111 µs. What a cell fires is unchanged.
 
 Changed: after a change of direction on a sort, a read of one position through the sort looks for the items that share
-the sort value of that position. That search now starts at the neighbors of the position and reads outward at distances
-that double, so the number of reads follows the number of items that share the sort value, and not the size of the
-collection. A Take or Slice below such a sort reads each position of its window at each edit that moves a key and at
-each page turn, and those reads cost less where few items share a sort value. What each stage holds and fires is
-unchanged.
+the sort value of that position. That search now reads the neighbors of the position, and finds each end of a longer run
+of such items with one lookup in the sorted set, where it did a binary search over the whole collection. A Take or Slice
+below such a sort reads each position of its window at each edit that moves a key and at each page turn. On .NET 10,
+with a Slice of 50 below a sort of 10,000 items, a page turn takes 9.8 µs where it took 68 µs, and an edit takes 20 µs
+where it took 101 µs. At 160,000 items, a page turn takes 17 µs where it took 172 µs. Where the items have only ten
+distinct sort values, a page turn takes 17 µs where it took 66 µs at 10,000 items, and 28 µs where it took 155 µs at
+160,000. What each stage holds and fires is unchanged.
 
 Changed: the package does not depend on System.ValueTuple. The ValueTuple types are part of every framework
 that this package targets, and on each of them the System.ValueTuple package gives only an empty marker.

@@ -168,7 +168,7 @@ internal sealed class SortedEntry<TKey, TSortKey>
     /// <summary>
     ///     The number of the arrival of the key, for an order that puts keys with
     ///     equal sort values in the sequence of their arrival. Zero for each other
-    ///     order, which does not read it.
+    ///     order. A probe of <see cref="SortedRuns" /> has a different value.
     /// </summary>
     internal long Arrival { get; }
 }
@@ -262,7 +262,11 @@ internal sealed class SortedEntryComparer<TKey, TSortKey> : IComparer<SortedEntr
         // The key, or the arrival of the key, is the last level. Thus, the order is total and this
         // code never puts two entries with equal sort values together. The arrival is ascending in
         // each direction of the sort values, as the key is.
-        return this.TiesByArrival
+        //
+        // An order that compares keys gives each entry an arrival of zero. Only a probe of
+        // SortedRuns has a different arrival there. That arrival puts the probe at one end of the
+        // run of its sort value.
+        return this.TiesByArrival || left.Arrival != right.Arrival
             ? left.Arrival.CompareTo(right.Arrival)
             : this.KeyComparer.Compare(x: left.Key, y: right.Key);
     }
@@ -1772,9 +1776,9 @@ file sealed class SortedKeys<TKey, TIdentity, TState, TSortKey> : OrderedKeys<TK
 ///         A position in this set maps to a position in the inner set through the
 ///         run that holds it. The inner set gives the entry at a position at a cost
 ///         of <c>O(log n)</c>. <see cref="SortedRuns" /> finds the two ends of a
-///         run from the position. Thus, a read of one position in a run of
-///         <c>r</c> keys costs <c>O((1 + log r) log n)</c>, and a read of all the
-///         keys costs <c>O(n)</c>. Before, the stage copied the set into a new
+///         run from the position, at the same cost. Thus, a read of one position
+///         costs <c>O(log n)</c>, and a read of all the keys costs <c>O(n)</c>.
+///         Before, the stage copied the set into a new
 ///         sorted set at each change of direction. That cost <c>O(n log n)</c> and
 ///         one allocation for each key.
 ///     </para>
@@ -1912,18 +1916,26 @@ file sealed class ReversedKeys<TKey, TIdentity, TState, TSortKey> : OrderedKeys<
 /// </summary>
 /// <remarks>
 ///     <para>
-///         The set can find the entry at a position, at a cost of <c>O(log n)</c>.
-///         It cannot find the ends of a run. Thus, this code reads entries to each
-///         side of the position. It reads the neighbor first. Then, it reads at
-///         distances of 3, 7, 15, and so on, and does a binary search in the last
-///         step. The count of reads follows the length of the run and not the size
-///         of the set. A run of one entry costs two reads after the position.
+///         The set can find the entry at a position, and the position of an entry,
+///         at a cost of <c>O(log n)</c> for each. It cannot find the ends of a run
+///         by position. Thus, this code makes a probe entry with the sort value of
+///         the run. The entry comparer puts the probe before all the entries of the
+///         run, or after them. The set does not hold the probe, and gives the
+///         position where it can put the probe. That position is one end of the
+///         run, at the cost of one search, for a run of each length.
 ///     </para>
 ///     <para>
-///         A set read from its end does this search for each position that it
-///         gives. A <c>Take</c> or a <c>Slice</c> after the sort reads each
-///         position of its window at each edit. Thus, a search over the full set
-///         for each position makes those stages slow.
+///         The probe has an arrival of <see cref="long.MinValue" /> or
+///         <see cref="long.MaxValue" />, and
+///         <see cref="SortedEntryComparer{TKey,TSortKey}" /> compares two different
+///         arrivals before two keys. An arrival number of a key is zero or more,
+///         and less than <see cref="long.MaxValue" />, because the snapshot checks
+///         its increment for an overflow. An entry of an order that compares keys
+///         has an arrival of zero. Thus, no entry of the set is equal to a probe.
+///     </para>
+///     <para>
+///         Most runs have one entry. Thus, the search reads the two neighbors
+///         first, and makes a probe only on a side where the neighbor is in the run.
 ///     </para>
 /// </remarks>
 internal static class SortedRuns
@@ -1932,94 +1944,45 @@ internal static class SortedRuns
     ///     The first and the last position of the run of equal sort values that holds
     ///     <paramref name="index" />.
     /// </summary>
+    /// <param name="entries">The sorted set.</param>
+    /// <param name="comparer">The sort comparer of the entry comparer of the set.</param>
+    /// <param name="index">A position in the set.</param>
     internal static (int First, int Last) Around<TKey, TSortKey>(
         ImmutableSortedSet<SortedEntry<TKey, TSortKey>> entries,
         IComparer<TSortKey> comparer,
         int index)
         where TKey : notnull
     {
-        TSortKey value = entries[index].SortValue;
+        SortedEntry<TKey, TSortKey> entry = entries[index];
 
-        int before =
-            Reach(
-                entries: entries,
-                comparer: comparer,
-                value: value,
-                index: index,
-                direction: -1,
-                limit: index);
+        int first =
+            index > 0 && comparer.Compare(x: entries[index - 1].SortValue, y: entry.SortValue) == 0
+                ? PositionOfProbe(entries: entries, entry: entry, arrival: long.MinValue)
+                : index;
 
-        int after =
-            Reach(
-                entries: entries,
-                comparer: comparer,
-                value: value,
-                index: index,
-                direction: 1,
-                limit: entries.Count - 1 - index);
+        // The probe after the run goes at the position after the last entry of the run.
+        int last =
+            index < entries.Count - 1 && comparer.Compare(x: entries[index + 1].SortValue, y: entry.SortValue) == 0
+                ? PositionOfProbe(entries: entries, entry: entry, arrival: long.MaxValue) - 1
+                : index;
 
-        return (index - before, index + after);
+        return (first, last);
     }
 
     /// <summary>
-    ///     The largest distance from <paramref name="index" />, in one direction,
-    ///     at which the entries have a sort value equal to <paramref name="value" />.
+    ///     The position where the set can put a probe with the sort value of
+    ///     <paramref name="entry" /> and the given arrival.
     /// </summary>
-    /// <param name="entries">The sorted set.</param>
-    /// <param name="comparer">Compares two sort values.</param>
-    /// <param name="value">The sort value at <paramref name="index" />.</param>
-    /// <param name="index">The position where the search starts.</param>
-    /// <param name="direction">
-    ///     -1 to search to the start of the set, and 1 to search to its end.
-    /// </param>
-    /// <param name="limit">
-    ///     The distance from <paramref name="index" /> to the end of the set in
-    ///     that direction.
-    /// </param>
-    private static int Reach<TKey, TSortKey>(
+    private static int PositionOfProbe<TKey, TSortKey>(
         ImmutableSortedSet<SortedEntry<TKey, TSortKey>> entries,
-        IComparer<TSortKey> comparer,
-        TSortKey value,
-        int index,
-        int direction,
-        int limit)
+        SortedEntry<TKey, TSortKey> entry,
+        long arrival)
         where TKey : notnull
     {
-        // The entry at the distance equalAt has an equal sort value. The entry at the distance
-        // differentAt does not have an equal sort value, or it is after the end of the set.
-        int equalAt = 0;
-        int differentAt = limit + 1;
+        SortedEntry<TKey, TSortKey> probe = new(key: entry.Key, sortValue: entry.SortValue, arrival: arrival);
 
-        while (equalAt < limit)
-        {
-            // The distances are 1, 3, 7, and so on, until the limit. The test before the
-            // multiplication keeps the distance in the range of an int.
-            int probe = equalAt <= (limit - 1) / 2 ? equalAt * 2 + 1 : limit;
-
-            if (comparer.Compare(x: entries[index + direction * probe].SortValue, y: value) != 0)
-            {
-                differentAt = probe;
-                break;
-            }
-
-            equalAt = probe;
-        }
-
-        while (differentAt - equalAt > 1)
-        {
-            int middle = equalAt + (differentAt - equalAt) / 2;
-
-            if (comparer.Compare(x: entries[index + direction * middle].SortValue, y: value) == 0)
-            {
-                equalAt = middle;
-            }
-            else
-            {
-                differentAt = middle;
-            }
-        }
-
-        return equalAt;
+        // The set does not hold the probe. Thus, IndexOf gives the complement of that position.
+        return ~entries.IndexOf(probe);
     }
 }
 

@@ -12,7 +12,8 @@ namespace SodaFlow.Collections.Tests;
 ///     Tests the search for the run of equal sort values around a position. It
 ///     replaced two binary searches over the full set. These tests compare it with
 ///     a scan of each entry and with the two binary searches. They do that at each
-///     position of sets with many patterns of runs.
+///     position of sets with many patterns of runs. They do that in each direction,
+///     for an order that compares keys and for an order that compares arrivals.
 /// </summary>
 public sealed class SortedRunsTests
 {
@@ -30,7 +31,11 @@ public sealed class SortedRunsTests
     ///     start, at the end, and over the full set.
     /// </summary>
     [Test]
-    public async Task EachPatternOfRunsInASmallSetGivesTheRunThatAScanGives()
+    [Arguments(false, false)]
+    [Arguments(false, true)]
+    [Arguments(true, false)]
+    [Arguments(true, true)]
+    public async Task EachPatternOfRunsInASmallSetGivesTheRunThatAScanGives(bool tiesByArrival, bool isDescending)
     {
         List<string> errors = [];
         int searches = 0;
@@ -56,7 +61,7 @@ public sealed class SortedRunsTests
 
                 lengths.Add(length);
 
-                errors.AddRange(Mismatches(lengths));
+                errors.AddRange(Mismatches(lengths: lengths, tiesByArrival: tiesByArrival, isDescending: isDescending));
                 searches += lengths.Sum();
             }
         }
@@ -75,22 +80,25 @@ public sealed class SortedRunsTests
     ///     large sets.
     /// </summary>
     [Test]
-    public async Task LongRunsGiveTheRunThatAScanGives()
+    [Arguments(false, false)]
+    [Arguments(false, true)]
+    [Arguments(true, false)]
+    [Arguments(true, true)]
+    public async Task LongRunsGiveTheRunThatAScanGives(bool tiesByArrival, bool isDescending)
     {
         List<string> errors = [];
 
+        List<int[]> shapes = [[1_000], [1, 998, 1], [500, 1, 499]];
+
         for (int length = 1; length <= 70; length++)
         {
-            errors.AddRange(Mismatches([length]));
-            errors.AddRange(Mismatches([length, 1]));
-            errors.AddRange(Mismatches([1, length]));
-            errors.AddRange(Mismatches([3, length, 5]));
-            errors.AddRange(Mismatches([2, length, length, 2]));
+            shapes.AddRange([[length], [length, 1], [1, length], [3, length, 5], [2, length, length, 2]]);
         }
 
-        errors.AddRange(Mismatches([1_000]));
-        errors.AddRange(Mismatches([1, 998, 1]));
-        errors.AddRange(Mismatches([500, 1, 499]));
+        foreach (int[] lengths in shapes)
+        {
+            errors.AddRange(Mismatches(lengths: lengths, tiesByArrival: tiesByArrival, isDescending: isDescending));
+        }
 
         await Assert.That(errors).IsEmpty();
     }
@@ -99,30 +107,45 @@ public sealed class SortedRunsTests
     ///     Builds a sorted set with runs of the given lengths, and compares the
     ///     search with the two references at each position.
     /// </summary>
+    /// <param name="lengths">The length of each run, from the start of the set.</param>
+    /// <param name="tiesByArrival">
+    ///     True for an order that compares the arrivals of two entries with equal
+    ///     sort values, and false for an order that compares their keys.
+    /// </param>
+    /// <param name="isDescending">True for an order with descending sort values.</param>
     /// <returns>A message for each position with different results.</returns>
-    private static List<string> Mismatches(IReadOnlyList<int> lengths)
+    private static List<string> Mismatches(IReadOnlyCollection<int> lengths, bool tiesByArrival, bool isDescending)
     {
         List<string> errors = [];
 
         // The key of each entry is its position. In a run, the sort value changes in its group
-        // of ten, thus only the comparer makes the entries equal.
-        int[] values = [.. lengths.SelectMany(static (length, run) => Enumerable.Repeat(element: run, count: length))];
+        // of ten, thus only the comparer makes the entries equal. A descending order puts the
+        // run with the largest group first.
+        int[] values =
+        [
+            .. lengths.SelectMany((length, run) =>
+                Enumerable.Repeat(element: isDescending ? lengths.Count - 1 - run : run, count: length))
+        ];
 
         for (int position = 0; position < values.Length; position++)
         {
             values[position] = values[position] * 10 + position * 3 % 7;
         }
 
+        // An order that compares arrivals gives each key its position as its arrival. An order
+        // that compares keys gives each entry an arrival of zero, as the library does.
         ImmutableSortedSet<SortedEntry<int, int>> entries =
             ImmutableSortedSet.CreateRange(
                 comparer: new SortedEntryComparer<int, int>(
                     sortComparer: ByTens,
-                    keyComparer: Comparer<int>.Default,
-                    isDescending: false),
-                items: values.Select(static (value, position) =>
-                    new SortedEntry<int, int>(key: position, sortValue: value, arrival: 0)));
+                    keyComparer: tiesByArrival ? ArrivalTieBreak<int>.Instance : Comparer<int>.Default,
+                    isDescending: isDescending),
+                items: values.Select((value, position) =>
+                    new SortedEntry<int, int>(key: position, sortValue: value, arrival: tiesByArrival ? position : 0)));
 
-        string shape = string.Join(separator: ",", values: lengths);
+        string shape =
+            $"{string.Join(separator: ",", values: lengths)}, "
+            + $"{(tiesByArrival ? "by arrival" : "by key")}, {(isDescending ? "descending" : "ascending")}";
 
         for (int index = 0; index < values.Length; index++)
         {
