@@ -234,12 +234,14 @@ nodes on its way through it. What a stage fires is unchanged.
 
 A sort costs less. A change of direction on a sort no longer copies the sorted set: the stage reads the set it holds
 from its end, and the key still breaks a tie in ascending order in both directions. A read of one position through that
-view costs O(log² n) rather than O(log n), a read of all the keys stays O(n), and an edit after the change costs what it
-cost before plus one small object. On a collection of 100,000 items on .NET 10, the toggle took 13.3 ms and allocated
-6.7 MB before, and takes 2.1 µs and 4.2 KB after. An update under a sort that reads the state adds the key once at its
-new sort value, where it removed the key and added it again, and copies nothing when the comparer finds that value equal
-to the one filed: with 10,000 items on .NET 10, an edit that does not move the key took 5.2 to 5.7 µs and 7.7 KB before
-and takes 3.7 to 4.1 µs and 4.8 KB after.
+view costs O(log² n) rather than O(log n), a read of all the keys stays O(n), and an edit after the change allocates
+what it allocated before plus one small object. A Take or Slice below the sort reads its window through the view at each
+edit that moves a key and at each page turn, so there an edit and a page turn take several times as long as below a sort
+built in that direction, until the sort builds its set again. On a collection of 100,000 items on .NET 10, the toggle
+took 13.3 ms and allocated 6.7 MB before, and takes 2.1 µs and 4.2 KB after. An update under a sort that reads the state
+adds the key once at its new sort value, where it removed the key and added it again, and copies nothing when the
+comparer finds that value equal to the one filed: with 10,000 items on .NET 10, an edit that does not move the key took
+5.2 to 5.7 µs and 7.7 KB before and takes 3.7 to 4.1 µs and 4.8 KB after.
 
 An order with more than one level now takes the same path when every level changes direction, and setting such an order
 again is now a no-op. Before, two orders built with `ThenBy` were never recognized as the same order or as each other's
