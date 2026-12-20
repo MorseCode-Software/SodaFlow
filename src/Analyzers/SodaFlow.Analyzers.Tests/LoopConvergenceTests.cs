@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.Linq;
 using System.Runtime.ExceptionServices;
 using System.Threading;
@@ -24,16 +23,25 @@ namespace SodaFlow.Analyzers.Tests;
 /// <remarks>
 ///     Before the state had a limit of levels, the walk of these blocks took
 ///     seconds or did not stop. A deep walk can also overflow the stack, and
-///     that stops the compiler. Thus, each test has a limit of time, and the
-///     rules that the block must get. The analysis runs on a thread with a
-///     small stack, so that a deep walk fails on each computer.
+///     that stops the compiler. Thus, each test counts the reads of the loops,
+///     and checks the rules that the block must get. A count does not change
+///     with the load of the computer, as a time does. The analysis runs on a
+///     thread with a small stack, so that a deep walk fails on each computer.
 /// </remarks>
 [NotInParallel]
 internal sealed class LoopConvergenceTests
 {
-    // The most time that the analysis of one block can take. A block with no loop takes about a
-    // tenth of this on a slow computer.
-    private static readonly TimeSpan MostTime = TimeSpan.FromSeconds(3);
+    // The most reads again of a loop, for all the loops of one block that builds a chain. The limit
+    // of levels in LoopState gives a chain the same shape after few reads, and then the reads stop.
+    // Without that limit, a chain of Node objects stops only at the limit of height of LoopRegion,
+    // after more than 60 reads.
+    private const int MostReadsOfAChain = 20;
+
+    // The most levels in the states after a read of a chain. These are the level of the local, and
+    // the eight levels of objects that LoopState keeps. Without the limit of levels, each read adds
+    // a level to a chain of Row objects. The limit of size of LoopRegion then stops the reads, before
+    // the read count goes over its limit.
+    private const int MostLevelsOfAChain = 9;
 
     // The size of the stack of the thread that runs the analysis. The default stack of a thread on
     // Windows is 1 MB.
@@ -182,8 +190,8 @@ internal sealed class LoopConvergenceTests
     private const int MostReads = 100;
 
     /// <summary>
-    ///     A block whose loop builds a chain of objects gets its rules in a
-    ///     short time.
+    ///     A block whose loop builds a chain of objects gets its rules after few
+    ///     reads of the loop. The states after the reads have few levels.
     /// </summary>
     /// <param name="body">The code of the block.</param>
     /// <param name="rules">The rules that the analyzer must report, with a comma between two.</param>
@@ -219,14 +227,19 @@ internal sealed class LoopConvergenceTests
                 libraries: [typeof(Cell<>).Assembly, typeof(CellExtensionMethods).Assembly],
                 assemblyName: "Chains");
 
-        Stopwatch watch = Stopwatch.StartNew();
+        using CancellationTokenSource stop = new();
+        List<(int Size, int Height)> reads = [];
 
         IReadOnlyList<Diagnostic> diagnostics =
-            AnalyzeOnASmallStack(compilation: compilation, readsALoopAgain: null, cancellation: CancellationToken.None);
+            AnalyzeOnASmallStack(
+                compilation: compilation,
+                readsALoopAgain: KeepsAndCancelsOverTheLimits(keep: reads.Add, stop: stop),
+                cancellation: stop.Token);
 
-        watch.Stop();
+        await Assert.That(reads.Count).IsLessThanOrEqualTo(MostReadsOfAChain);
 
-        await Assert.That(watch.Elapsed).IsLessThan(MostTime);
+        await Assert.That(reads.Select(static read => read.Height).DefaultIfEmpty().Max())
+            .IsLessThanOrEqualTo(MostLevelsOfAChain);
 
         await Assert.That(diagnostics.Select(static diagnostic => diagnostic.Id))
             .IsEquivalentTo(rules.Split(separator: ',', options: StringSplitOptions.RemoveEmptyEntries));
