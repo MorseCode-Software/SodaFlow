@@ -23,9 +23,9 @@ Give `-f` with a project and not with the solution. Not every test project targe
 target .NET 10 only, so `dotnet test --solution src/SodaFlow.slnx -f net6.0` stops with a build error before any test
 runs.
 
-The full CI build — restore, build, test, test again with coverage, pack, inspect — lives in `build.cake` and runs
-locally with `dotnet tool restore && dotnet cake`. GitHub Actions runs the same targets; see
-`.github/workflows/build.yml`.
+The full CI build — restore, build, test, test again with coverage, pack, check the packages against the published ones,
+inspect — lives in `build.cake` and runs locally with `dotnet tool restore && dotnet cake`. GitHub Actions runs the
+same targets; see `.github/workflows/build.yml`.
 
 Fantomas formats the F#, at the version that `.config/dotnet-tools.json` pins and with the settings in the F# section of
 `.editorconfig`. The build fails on a tracked F# file that Fantomas would change, so format the F# before a commit:
@@ -796,6 +796,30 @@ to it until the next major, with a comment that names the published wrappers tha
 `PublishedWrapperOverloadTests`, in `SodaFlow.Tests.Internal`, calls the forwarders that 6.x keeps for
 `SodaFlow 6.0.0` and `SodaFlow.FSharp 6.0.0`, so that the inspection sees a caller and the tests check what they do.
 
+The build enforces the rule. After Pack, `Verify-Binary-Compatibility` downloads from nuget.org every stable version of
+each package in the major of its next release. It resolves each reference that their assemblies make into an assembly of
+this repository against the assemblies the build just packed, for the same target framework, with Mono.Cecil. A
+reference to a type or member that is gone, a method that changed between static and instance, or a type or member that
+the published assembly can no longer see fails the build. The failure names the published package, its version, the
+framework, and the member. CI runs it on every build, after the Pack step, so a pull request that breaks a published
+package fails before it merges. Locally, `dotnet cake --target=Verify-Binary-Compatibility` packs first; add
+`--exclusive` to check the packages already in `artifacts`. It sees signatures only, not a change of behavior.
+
+- It checks every stable version of the major, not only the newest, because each one can be paired with the next
+  release. A prerelease on nuget.org is not checked.
+- The major is that of the next release, not of the packed version. A build without a tag packs each package at the
+  version of its last tag, so the check takes the higher of that and the version on the first line of the package's
+  `PackageReleaseNotes.md`. To make a change for the next major, start the section for that major in the notes of the
+  package that changes and of each package that the check names. The check then reads no published version of the
+  earlier major for them.
+- A published package whose own dependency range leaves out the next release of a package of this build is not
+  checked against it, because NuGet does not pair them. A dependency that a published package only gets through
+  another package is checked.
+- A published assembly is compared with the packed assembly for the same target framework. If the build no longer
+  packs an assembly that it refers to for that framework, the check fails: a consumer on that framework then gets the
+  assembly of another framework, and NuGet's rules decide which. A framework that the build adds is not compared with
+  the published assemblies.
+
 Each `PackageReleaseNotes.md` opens its newest section with one line that names the major of each package of this
 repository it depends on, in one form: `Requires SodaFlow.Core 6.x and SodaFlow.Functional 4.x, which ship in the same
 release.`
@@ -965,6 +989,9 @@ Thus, a run that went red before its Publish step published nothing, and the ver
 - A red "Create GitHub Release" step comes after the push: the package is on nuget.org, and only its GitHub Release
   is missing. Run the failed jobs again. Publish skips the version that nuget.org already has, and the step makes the
   release.
+- A red "Verify binary compatibility" step names each member of a published package that this commit removed, changed,
+  or hid. Nothing was published. Treat it as a red build: put the forwarder back, or release the change as a major; see
+  [Why a wrapper and its core move together](#why-a-wrapper-and-its-core-move-together).
 - A red build, test, or inspection means that the commit needs a fix. Fix it on `main`, and move only the tags that did
   not publish: delete each one from GitHub and from your clone, tag the new commit, and push again in order. A tag that
   published stays where it is, and its fix goes into the next version of that package. `Verify-Release-Order` checks
