@@ -1373,6 +1373,13 @@ file sealed class SortedKeys<TKey, TIdentity, TState, TSortKey> : OrderedKeys<TK
     internal IEnumerable<SortedEntry<TKey, TSortKey>> EntriesFromEnd() => this.entries.Reverse();
 
     /// <summary>
+    ///     The first and the last position of the run of equal sort values that holds
+    ///     a position. See <see cref="SortedRuns.Around{TKey,TSortKey}" />.
+    /// </summary>
+    internal (int First, int Last) RunAround(int index) =>
+        SortedRuns.Around(entries: this.entries, comparer: this.SortComparer, index: index);
+
+    /// <summary>
     ///     This set with a different order. The order must put the entries in the
     ///     sequence that they have, because the entries keep the comparer of their
     ///     construction. A set read from its end and then from its start again gets
@@ -1764,11 +1771,12 @@ file sealed class SortedKeys<TKey, TIdentity, TState, TSortKey> : OrderedKeys<TK
 ///     <para>
 ///         A position in this set maps to a position in the inner set through the
 ///         run that holds it. The inner set gives the entry at a position at a cost
-///         of <c>O(log n)</c>. This code finds the two ends of a run with a binary
-///         search over the positions. Thus, a read of one position costs
-///         <c>O(log² n)</c>, and a read of all the keys costs <c>O(n)</c>. Before,
-///         the stage copied the set into a new sorted set at each change of
-///         direction. That cost <c>O(n log n)</c> and one allocation for each key.
+///         of <c>O(log n)</c>. <see cref="SortedRuns" /> finds the two ends of a
+///         run from the position. Thus, a read of one position in a run of
+///         <c>r</c> keys costs <c>O((1 + log r) log n)</c>, and a read of all the
+///         keys costs <c>O(n)</c>. Before, the stage copied the set into a new
+///         sorted set at each change of direction. That cost <c>O(n log n)</c> and
+///         one allocation for each key.
 ///     </para>
 /// </remarks>
 // ReSharper disable once InheritdocConsiderUsage
@@ -1808,7 +1816,7 @@ file sealed class ReversedKeys<TKey, TIdentity, TState, TSortKey> : OrderedKeys<
             // The runs mirror as blocks, thus the entry at the mirrored position is in the run that
             // holds the answer. The answer is at the same distance from the start of that run as
             // this index is from the start of the mirrored block.
-            (int first, int last) = this.RunAround(this.Count - 1 - index);
+            (int first, int last) = this.Source.RunAround(this.Count - 1 - index);
 
             return this.Source.EntryAt(first + index - (this.Count - 1 - last)).Key;
         }
@@ -1825,7 +1833,7 @@ file sealed class ReversedKeys<TKey, TIdentity, TState, TSortKey> : OrderedKeys<
             return -1;
         }
 
-        (int first, int last) = this.RunAround(index);
+        (int first, int last) = this.Source.RunAround(index);
 
         return this.Count - 1 - last + index - first;
     }
@@ -1897,58 +1905,121 @@ file sealed class ReversedKeys<TKey, TIdentity, TState, TSortKey> : OrderedKeys<
             yield return run[index];
         }
     }
+}
 
+/// <summary>
+///     Finds the run of equal sort values that holds a position of a sorted set.
+/// </summary>
+/// <remarks>
+///     <para>
+///         The set can find the entry at a position, at a cost of <c>O(log n)</c>.
+///         It cannot find the ends of a run. Thus, this code reads entries to each
+///         side of the position. It reads the neighbor first. Then, it reads at
+///         distances of 3, 7, 15, and so on, and does a binary search in the last
+///         step. The count of reads follows the length of the run and not the size
+///         of the set. A run of one entry costs two reads after the position.
+///     </para>
+///     <para>
+///         A set read from its end does this search for each position that it
+///         gives. A <c>Take</c> or a <c>Slice</c> after the sort reads each
+///         position of its window at each edit. Thus, a search over the full set
+///         for each position makes those stages slow.
+///     </para>
+/// </remarks>
+internal static class SortedRuns
+{
     /// <summary>
     ///     The first and the last position of the run of equal sort values that holds
-    ///     a position of the inner set.
+    ///     <paramref name="index" />.
     /// </summary>
-    /// <remarks>
-    ///     Two binary searches over the positions, because the inner set can find an
-    ///     entry and cannot find the ends of a run. Each probe reads one entry at a
-    ///     cost of <c>O(log n)</c>.
-    /// </remarks>
-    private (int First, int Last) RunAround(int index)
+    internal static (int First, int Last) Around<TKey, TSortKey>(
+        ImmutableSortedSet<SortedEntry<TKey, TSortKey>> entries,
+        IComparer<TSortKey> comparer,
+        int index)
+        where TKey : notnull
     {
-        IComparer<TSortKey> comparer = this.Source.SortComparer;
-        TSortKey value = this.Source.EntryAt(index).SortValue;
+        TSortKey value = entries[index].SortValue;
 
-        int low = 0;
-        int high = index;
+        int before =
+            Reach(
+                entries: entries,
+                comparer: comparer,
+                value: value,
+                index: index,
+                direction: -1,
+                limit: index);
 
-        while (low < high)
+        int after =
+            Reach(
+                entries: entries,
+                comparer: comparer,
+                value: value,
+                index: index,
+                direction: 1,
+                limit: entries.Count - 1 - index);
+
+        return (index - before, index + after);
+    }
+
+    /// <summary>
+    ///     The largest distance from <paramref name="index" />, in one direction,
+    ///     at which the entries have a sort value equal to <paramref name="value" />.
+    /// </summary>
+    /// <param name="entries">The sorted set.</param>
+    /// <param name="comparer">Compares two sort values.</param>
+    /// <param name="value">The sort value at <paramref name="index" />.</param>
+    /// <param name="index">The position where the search starts.</param>
+    /// <param name="direction">
+    ///     -1 to search to the start of the set, and 1 to search to its end.
+    /// </param>
+    /// <param name="limit">
+    ///     The distance from <paramref name="index" /> to the end of the set in
+    ///     that direction.
+    /// </param>
+    private static int Reach<TKey, TSortKey>(
+        ImmutableSortedSet<SortedEntry<TKey, TSortKey>> entries,
+        IComparer<TSortKey> comparer,
+        TSortKey value,
+        int index,
+        int direction,
+        int limit)
+        where TKey : notnull
+    {
+        // The entry at the distance equalAt has an equal sort value. The entry at the distance
+        // differentAt does not have an equal sort value, or it is after the end of the set.
+        int equalAt = 0;
+        int differentAt = limit + 1;
+
+        while (equalAt < limit)
         {
-            int middle = low + (high - low) / 2;
+            // The distances are 1, 3, 7, and so on, until the limit. The test before the
+            // multiplication keeps the distance in the range of an int.
+            int probe = equalAt <= (limit - 1) / 2 ? equalAt * 2 + 1 : limit;
 
-            if (comparer.Compare(x: this.Source.EntryAt(middle).SortValue, y: value) == 0)
+            if (comparer.Compare(x: entries[index + direction * probe].SortValue, y: value) != 0)
             {
-                high = middle;
+                differentAt = probe;
+                break;
+            }
+
+            equalAt = probe;
+        }
+
+        while (differentAt - equalAt > 1)
+        {
+            int middle = equalAt + (differentAt - equalAt) / 2;
+
+            if (comparer.Compare(x: entries[index + direction * middle].SortValue, y: value) == 0)
+            {
+                equalAt = middle;
             }
             else
             {
-                low = middle + 1;
+                differentAt = middle;
             }
         }
 
-        int first = low;
-
-        low = index;
-        high = this.Count - 1;
-
-        while (low < high)
-        {
-            int middle = low + (high - low + 1) / 2;
-
-            if (comparer.Compare(x: this.Source.EntryAt(middle).SortValue, y: value) == 0)
-            {
-                low = middle;
-            }
-            else
-            {
-                high = middle - 1;
-            }
-        }
-
-        return (first, low);
+        return equalAt;
     }
 }
 
