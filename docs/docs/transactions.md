@@ -77,8 +77,9 @@ caller. A throw from a listener during propagation fails the transaction the sam
 block that sends twice and then throws leaves the graph as it found it, rather than with the
 first send applied and the second lost. What the block built is kept, though: a stream, a cell, or a
 listener that it made works in the next transaction. That includes a switch: a `SwitchS`, `SwitchB`,
-or `SwitchC` that the block made follows the current value of its outer cell. Only the block's sends
-are undone.
+or `SwitchC` that the block made follows the current value of its outer cell. A cell that it built
+with `HoldLazy` or another lazy form starts from the value at the build, as one built with `Hold`
+does. Only the block's sends are undone.
 
 ### Building a graph that must be observed from its first moment
 

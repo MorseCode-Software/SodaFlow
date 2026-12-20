@@ -6,11 +6,16 @@
 /// <remarks>
 ///     Only SodaFlow reads a lazy sample, one time in the transaction that asked for it. Each cell
 ///     that starts from the sample gets that value. A sample of a cell or a behavior gives its
-///     committed value, which is the value that <c>sample</c> gives. A transaction that fails
-///     can forget the value that the sample took. A cell that starts from the sample then reads the
-///     committed value. A function given to <c>defer</c>, <c>map</c>, or one of the <c>lift</c>
-///     functions can run more than one time. Thus, it must be pure, and it must not send into the
-///     graph.
+///     committed value, which is the value that <c>sample</c> gives. The sample keeps its value
+///     also when the transaction fails. Thus, a cell that a failed transaction built starts from the
+///     value at the build, as a cell from <c>sample</c> does. A read that throws gives the sample no
+///     value, and the next read tries again. If the transaction failed for a different cause,
+///     SodaFlow reads the sample after the failure. The caller then gets the exception of that read
+///     after the exception that failed the transaction, in one AggregateException. A read of a loop
+///     that the failed transaction did not define gives no exception. SodaFlow runs a function given
+///     to <c>defer</c>, <c>map</c>, or one of the <c>lift</c> functions when it reads the sample. The
+///     time of that read is not defined, and a function that throws runs again at the next read.
+///     Thus, the function must be pure, and it must not send into the graph.
 /// </remarks>
 module SodaFlow.FSharp.LazySample
 

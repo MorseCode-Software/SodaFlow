@@ -72,7 +72,8 @@ public static class CellExtensionMethods
     /// <returns>
     ///     A lazy sample of the committed value of the cell, which is the value
     ///     that <see cref="Sample{T}" /> gives. Only SodaFlow reads it, one time in
-    ///     the transaction. A transaction that fails forgets it.
+    ///     the transaction, and the sample keeps that value also when the
+    ///     transaction fails.
     /// </returns>
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="cell" /> is null.

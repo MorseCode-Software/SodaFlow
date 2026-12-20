@@ -126,6 +126,12 @@ What the analyzer knows about such a loop grew at each turn that it read, and it
 stopped growing. It now stops reading such a loop at a limit, and keeps what it found in the turns that it read. A read
 of a looped cell that those turns make still gets its report. A read that only a later turn makes can get no report.
 
+Fixed: a cell that a failed transaction built with HoldLazy, AccumLazy, CollectLazy, ConstantLazy, or a cell loop now
+starts from the value at the build, as a cell built with Hold from Sample does, and not from the value at its first
+read after the failure. This comes from SodaFlow.Core 6.1.0, whose notes describe it, including the exception of a
+sample whose read throws after the failure. The documentation of SampleLazy and LazySample no longer says that a
+transaction that fails forgets the value of a lazy sample.
+
 6.0.0
 
 Requires SodaFlow.Core 6.x and SodaFlow.Functional 4.x, which ship in the same release.

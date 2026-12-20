@@ -31,6 +31,12 @@ Fixed: a Stream.listenOnceAsync that never runs no longer leaves a faulted task 
 fires in a transaction that fails. Such a task raised TaskScheduler.UnobservedTaskException when the garbage collector
 finalized it. An async that runs and awaits that firing still gets the exception of the transaction.
 
+Fixed: a cell that a failed transaction built with holdLazy, accumLazy, collectLazy, constantLazy, or Cell.loop now
+starts from the value at the build, as a cell built with hold from sample does, and not from the value at its first read
+after the failure. This comes from SodaFlow.Core 6.1.0, whose notes describe it, including the exception of a sample
+whose read throws after the failure. The documentation of sampleLazy and the LazySample module no longer says that a
+transaction that fails forgets the value of a lazy sample.
+
 6.0.0
 
 Requires SodaFlow.Core 6.x, which ships in the same release.
