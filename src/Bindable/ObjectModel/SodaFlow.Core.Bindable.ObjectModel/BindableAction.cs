@@ -21,7 +21,7 @@ internal static partial class BindableCoreExtensionMethods
     ///     change the field that holds the availability.
     /// </remarks>
     // ReSharper disable once InheritdocConsiderUsage
-    internal class BindableAction<T> : IBindableAction<T>, ILastAction
+    internal class BindableAction<T> : IBindableAction<T>, ILastAction, IPostedRefresh
         where T : notnull
     {
         private const int NotSampled = 0;
@@ -231,10 +231,34 @@ internal static partial class BindableCoreExtensionMethods
                 return;
             }
 
+            TransactionInternal? transaction = TransactionInternal.GetCurrentTransaction();
+
+            if (transaction == null)
+            {
+                this.PostRefreshWithNoTransaction();
+
+                return;
+            }
+
             // See OneWayBindableValue.PostRefresh: a transaction that fails can drop the post, and
             // its discard clears the flag.
-            TransactionInternal.GetCurrentTransaction()?.Last(this);
+            transaction.Last(this);
             this.scheduler.Post(this.refresh);
+        }
+
+        // See OneWayBindableValue.PostRefreshWithNoTransaction.
+        private void PostRefreshWithNoTransaction()
+        {
+            try
+            {
+                this.scheduler.Post(this.refresh);
+            }
+            catch
+            {
+                Interlocked.Exchange(location1: ref this.refreshPosted, value: 0);
+
+                throw;
+            }
         }
 
         void ILastAction.Commit(TransactionInternal transaction)
@@ -243,6 +267,9 @@ internal static partial class BindableCoreExtensionMethods
 
         void ILastAction.Discard(TransactionInternal transaction) =>
             Interlocked.Exchange(location1: ref this.refreshPosted, value: 0);
+
+        // See OneWayBindableValue.
+        void IPostedRefresh.Dropped() => Interlocked.Exchange(location1: ref this.refreshPosted, value: 0);
 
         // A transaction that fails after the update can discard the change of the cell. Thus, this
         // uses the value of the update only when the outcome is known as committed, and reads the

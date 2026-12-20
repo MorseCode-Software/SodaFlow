@@ -343,6 +343,221 @@ public sealed class SynchronizationContextBindingSchedulerTests
         await Assert.That(context.Count).IsEqualTo(1);
     }
 
+    // A context can throw from Post after the transaction committed. The batch then does not run,
+    // and the caller gets the exception of the Post. Each bindable of that batch must post again at its
+    // next update, also when the context works again.
+    [Test]
+    public async Task EachBindableOfABatchThatTheContextRefusesUpdatesAgain()
+    {
+        QueueingContext context = new();
+        SynchronizationContextBindingScheduler scheduler = new(context);
+        CellSink<int> valueCellSink = Cell.CreateSink(0);
+        CellSink<bool> enabledCellSink = Cell.CreateSink(false);
+        StreamSink<int> firingsStreamSink = Stream.CreateSink<int>();
+
+        using IOneWayBindableValue<int> oneWay = valueCellSink.ToOneWayImpl(scheduler: scheduler);
+        using ITwoWayBindableValue<int> twoWay = valueCellSink.ToTwoWayImpl(scheduler: scheduler);
+
+        using IBindableAction<int> action =
+            firingsStreamSink.ToBindableActionImpl(scheduler: scheduler, isEnabledCell: enabledCellSink);
+
+        List<string> notified = [];
+
+        using IDisposable oneWayListener = oneWay.ListenForValueChanges(value => notified.Add($"one-way {value}"));
+        using IDisposable twoWayListener = twoWay.ListenForValueChanges(value => notified.Add($"two-way {value}"));
+        action.CanExecuteChanged += (_, _) => notified.Add("command");
+        _ = oneWay.Value;
+        _ = twoWay.Value;
+        _ = action.CanExecute(null);
+
+        context.RefuseNextPosts(1);
+        Exception? thrown = null;
+
+        try
+        {
+            Transaction.RunVoid(() =>
+            {
+                valueCellSink.Send(1);
+                enabledCellSink.Send(true);
+            });
+        }
+        catch (Exception e)
+        {
+            thrown = e;
+        }
+
+        int itemsAfterTheRefusal = context.Count;
+
+        Transaction.RunVoid(() =>
+        {
+            valueCellSink.Send(2);
+            enabledCellSink.Send(false);
+        });
+
+        context.RunAll();
+
+        Transaction.RunVoid(() =>
+        {
+            valueCellSink.Send(3);
+            enabledCellSink.Send(true);
+        });
+
+        context.RunAll();
+
+        await Assert.That(thrown?.Message).IsEqualTo("post");
+        await Assert.That(itemsAfterTheRefusal).IsEqualTo(0);
+        await Assert.That(oneWay.Value).IsEqualTo(3);
+        await Assert.That(twoWay.Value).IsEqualTo(3);
+        await Assert.That(action.CanExecute(null)).IsTrue();
+
+        await Assert.That(notified)
+            .IsEquivalentTo(
+                expected: ["one-way 2", "two-way 2", "one-way 3", "two-way 3", "command"],
+                ordering: CollectionOrdering.Any);
+    }
+
+    // The setter of a two-way value writes with no transaction open. The context refuses the batch
+    // of the transaction of that write. The value must show the cell again after the refresh that
+    // the setter posts, and after each update that follows.
+    [Test]
+    public async Task ATwoWayValueUpdatesAgainAfterTheContextRefusesTheBatchOfItsWrite()
+    {
+        QueueingContext context = new();
+        SynchronizationContextBindingScheduler scheduler = new(context);
+        CellSink<int> valueCellSink = Cell.CreateSink(0);
+        List<BindableWriteFailure> failures = [];
+
+        using ITwoWayBindableValue<int> twoWay =
+            valueCellSink.ToTwoWayImpl(scheduler: scheduler, handleWriteFailure: failures.Add);
+
+        List<int> notified = [];
+
+        using IDisposable listener = twoWay.ListenForValueChanges(notified.Add);
+        _ = twoWay.Value;
+
+        context.RefuseNextPosts(1);
+        twoWay.Value = 5;
+        context.RunAll();
+        valueCellSink.Send(6);
+        context.RunAll();
+
+        await Assert.That(failures.Select(static failure => failure.Exception.Message))
+            .IsEquivalentTo(expected: ["post"], ordering: CollectionOrdering.Matching);
+
+        await Assert.That(twoWay.Value).IsEqualTo(6);
+        await Assert.That(notified).IsEquivalentTo(expected: [5, 6], ordering: CollectionOrdering.Matching);
+    }
+
+    // The same when the context refuses the refresh that the setter posts with no transaction
+    // open. The write changes no cell, thus that refresh is the only post.
+    [Test]
+    public async Task ATwoWayValueUpdatesAgainAfterTheContextRefusesTheRefreshOfItsSetter()
+    {
+        QueueingContext context = new();
+        SynchronizationContextBindingScheduler scheduler = new(context);
+        CellSink<int> valueCellSink = Cell.CreateSink(0);
+        StreamSink<int> editsStreamSink = Stream.CreateSink<int>();
+
+        using ITwoWayBindableValue<int> twoWay =
+            valueCellSink.ToTwoWayImpl(editsStreamSink: editsStreamSink, scheduler: scheduler);
+
+        _ = twoWay.Value;
+
+        context.RefuseNextPosts(1);
+        Exception? thrown = null;
+
+        try
+        {
+            twoWay.Value = 5;
+        }
+        catch (Exception e)
+        {
+            thrown = e;
+        }
+
+        valueCellSink.Send(6);
+        context.RunAll();
+
+        await Assert.That(thrown?.Message).IsEqualTo("post");
+        await Assert.That(twoWay.Value).IsEqualTo(6);
+    }
+
+    // A nested message loop runs a batch in the transaction of a newer update. Each refresh then
+    // posts again after that transaction, with no transaction open. The context refuses these
+    // posts. Each bindable must post again at its next update.
+    [Test]
+    public async Task EachBindableUpdatesAgainAfterTheContextRefusesARefreshThatWaitedForATransaction()
+    {
+        QueueingContext context = new();
+        SynchronizationContextBindingScheduler scheduler = new(context);
+        CellSink<int> valueCellSink = Cell.CreateSink(0);
+        CellSink<bool> enabledCellSink = Cell.CreateSink(false);
+        StreamSink<int> firingsStreamSink = Stream.CreateSink<int>();
+
+        using IOneWayBindableValue<int> oneWay = valueCellSink.ToOneWayImpl(scheduler: scheduler);
+        using ITwoWayBindableValue<int> twoWay = valueCellSink.ToTwoWayImpl(scheduler: scheduler);
+
+        using IBindableAction<int> action =
+            firingsStreamSink.ToBindableActionImpl(scheduler: scheduler, isEnabledCell: enabledCellSink);
+
+        _ = oneWay.Value;
+        _ = twoWay.Value;
+        _ = action.CanExecute(null);
+
+        Transaction.RunVoid(() =>
+        {
+            valueCellSink.Send(1);
+            enabledCellSink.Send(true);
+        });
+
+        int ranInside = 0;
+
+        // Each map ranks the node one step lower. Thus, this listener runs after the listeners of
+        // the three bindables, and the newest update of each one is in the open transaction.
+        IListener pumpListener =
+            enabledCellSink.Updates()
+                .Map(static value => value)
+                .Map(static value => value)
+                .Listen(_ => ranInside += context.RunAll());
+
+        context.RefuseNextPosts(3);
+        Exception? thrown = null;
+
+        try
+        {
+            Transaction.RunVoid(() =>
+            {
+                valueCellSink.Send(2);
+                enabledCellSink.Send(false);
+            });
+        }
+        catch (Exception e)
+        {
+            thrown = e;
+        }
+        finally
+        {
+            pumpListener.Dispose();
+        }
+
+        int itemsAfterTheRefusal = context.Count;
+
+        Transaction.RunVoid(() =>
+        {
+            valueCellSink.Send(3);
+            enabledCellSink.Send(true);
+        });
+
+        context.RunAll();
+
+        await Assert.That(ranInside).IsEqualTo(1).Because("the batch of the first transaction ran in the second");
+        await Assert.That(thrown).IsNotNull();
+        await Assert.That(itemsAfterTheRefusal).IsEqualTo(0);
+        await Assert.That(oneWay.Value).IsEqualTo(3);
+        await Assert.That(twoWay.Value).IsEqualTo(3);
+        await Assert.That(action.CanExecute(null)).IsTrue();
+    }
+
     // The scheduler must not open a transaction of its own for a transaction that posts. Each
     // transaction runs the start hooks, and a timer system reads its clock and sends its time in one.
     [Test]
@@ -464,11 +679,30 @@ public sealed class SynchronizationContextBindingSchedulerTests
     {
         private readonly Queue<(SendOrPostCallback Callback, object? State)> items = new();
 
+        // The number of the next posts that throw.
+        private int refusedPosts;
+
         /// <summary>Gets the number of items that did not run.</summary>
         public int Count => this.items.Count;
 
+        /// <summary>
+        ///     Makes the next posts throw, as a WinForms control does after its handle
+        ///     is gone. The posts after them go into the queue again.
+        /// </summary>
+        public void RefuseNextPosts(int count) => this.refusedPosts = count;
+
         /// <inheritdoc />
-        public override void Post(SendOrPostCallback d, object? state) => this.items.Enqueue((d, state));
+        public override void Post(SendOrPostCallback d, object? state)
+        {
+            if (this.refusedPosts > 0)
+            {
+                this.refusedPosts--;
+
+                throw new InvalidOperationException("post");
+            }
+
+            this.items.Enqueue((d, state));
+        }
 
         /// <inheritdoc />
         public override void Send(SendOrPostCallback d, object? state) =>
@@ -481,13 +715,21 @@ public sealed class SynchronizationContextBindingSchedulerTests
             callback(state);
         }
 
-        /// <summary>Runs each item, and also an item that an item adds.</summary>
-        public void RunAll()
+        /// <summary>
+        ///     Runs each item, and also an item that an item adds. Gives the number of
+        ///     items that ran.
+        /// </summary>
+        public int RunAll()
         {
+            int ran = 0;
+
             while (this.items.Count > 0)
             {
                 this.RunNext();
+                ran++;
             }
+
+            return ran;
         }
     }
 

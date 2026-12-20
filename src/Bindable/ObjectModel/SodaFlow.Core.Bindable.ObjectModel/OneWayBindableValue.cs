@@ -20,7 +20,8 @@ internal static partial class BindableCoreExtensionMethods
     ///     <c>listener</c> are usual fields that a reader needs.
     /// </remarks>
     // ReSharper disable once InheritdocConsiderUsage
-    private sealed class OneWayBindableValue<T> : BindableValueBase, IOneWayBindableValue<T>, ILastAction
+    private sealed class OneWayBindableValue<T>
+        : BindableValueBase, IOneWayBindableValue<T>, ILastAction, IPostedRefresh
     {
         private readonly IEqualityComparer<T> comparer;
 
@@ -154,12 +155,39 @@ internal static partial class BindableCoreExtensionMethods
                 return;
             }
 
+            TransactionInternal? transaction = TransactionInternal.GetCurrentTransaction();
+
+            if (transaction == null)
+            {
+                this.PostRefreshWithNoTransaction();
+
+                return;
+            }
+
             // A scheduler that drops the post of a transaction that fails breaks the contract on
             // IBindingScheduler.Post. The discard clears the flag, thus the next update posts again
             // also with such a scheduler. A scheduler that delivers the post after the failure runs
             // one refresh more, which finds no change.
-            TransactionInternal.GetCurrentTransaction()?.Last(this);
+            transaction.Last(this);
             this.Scheduler.Post(this.refresh);
+        }
+
+        // With no transaction open, the scheduler posts immediately, and a context can throw from
+        // that post. Then no refresh is in the queue, and no discard clears the flag. Thus, the catch
+        // clears it. The try is in a method of its own, thus the path in a transaction does not
+        // change.
+        private void PostRefreshWithNoTransaction()
+        {
+            try
+            {
+                this.Scheduler.Post(this.refresh);
+            }
+            catch
+            {
+                Interlocked.Exchange(location1: ref this.refreshPosted, value: 0);
+
+                throw;
+            }
         }
 
         void ILastAction.Commit(TransactionInternal transaction)
@@ -168,6 +196,10 @@ internal static partial class BindableCoreExtensionMethods
 
         void ILastAction.Discard(TransactionInternal transaction) =>
             Interlocked.Exchange(location1: ref this.refreshPosted, value: 0);
+
+        // SynchronizationContextBindingScheduler calls this when the context refuses the batch that
+        // holds the refresh.
+        void IPostedRefresh.Dropped() => Interlocked.Exchange(location1: ref this.refreshPosted, value: 0);
 
         private void Refresh()
         {

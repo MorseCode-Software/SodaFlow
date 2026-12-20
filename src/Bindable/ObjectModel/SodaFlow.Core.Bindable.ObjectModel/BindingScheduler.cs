@@ -98,6 +98,13 @@ public interface IBindingScheduler
 ///         An action that SodaFlow posts while no transaction is open goes to the
 ///         context as an item of its own.
 ///     </para>
+///     <para>
+///         The Post of a context can throw, as a WinForms control does after its
+///         handle is gone. The exception then comes out of the code that sent, and
+///         the actions of that item do not run. Each bindable value and command of
+///         that item shows the next update of its cell when the context works
+///         again.
+///     </para>
 /// </remarks>
 [PublicAPI]
 // ReSharper disable once InheritdocConsiderUsage
@@ -265,9 +272,38 @@ public sealed class SynchronizationContextBindingScheduler : IBindingScheduler
         this.batch = null;
         this.batchTransaction = null;
 
-        if (actions != null)
+        if (actions == null)
+        {
+            return;
+        }
+
+        try
         {
             this.context.Post(d: BatchCallback, state: actions);
+        }
+        catch
+        {
+            // The context refused the batch, as a WinForms control does after its handle is gone. No
+            // action of the batch runs. After a commit, no discard runs either. Thus, each bindable of
+            // the batch keeps the flag of its posted refresh, and posts nothing at its next update.
+            // The caller gets the exception of the Post, as before.
+            TellEachDropped(actions: actions);
+
+            throw;
+        }
+    }
+
+    // Tells each bindable of an item that the context refused that its refresh does not run. A
+    // bindable posts one delegate, and it is the target of that delegate. Each other action does
+    // not run, and this tells nothing to its owner.
+    private static void TellEachDropped(List<Action> actions)
+    {
+        foreach (Action action in actions)
+        {
+            if (action.Target is IPostedRefresh postedRefresh)
+            {
+                postedRefresh.Dropped();
+            }
         }
     }
 
