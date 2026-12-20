@@ -62,6 +62,119 @@ public sealed class DependencyCycleTests
         await Assert.That(outputCell.Sample()).IsEqualTo(10);
     }
 
+    // Nothing listens to the switch, thus the send to its input unlinks it, and the selection of the
+    // cycle does not link. The read finds the cycle and throws. Before, it overflowed the stack. When
+    // the switch selects the input again, the read gives its value.
+    [Test]
+    public async Task AnUnlinkedSwitchCThatSelectsACellOfItsOwnOutputThrowsAtTheSample()
+    {
+        CellSink<int> cellSink = Cell.CreateSink(1);
+        CellSink<Cell<int>> selectCellSink = Cell.CreateSink<Cell<int>>(cellSink);
+        Cell<int> addedCell = selectCellSink.SwitchC().Map(static v => v + 1);
+
+        cellSink.Send(5);
+        selectCellSink.Send(addedCell);
+
+        await Assert.That(addedCell.Sample).Throws<DependencyCycleException>();
+
+        selectCellSink.Send(cellSink);
+
+        await Assert.That(addedCell.Sample()).IsEqualTo(6);
+
+        cellSink.Send(9);
+
+        await Assert.That(addedCell.Sample()).IsEqualTo(10);
+    }
+
+    [Test]
+    public async Task AnUnlinkedSwitchBThatSelectsABehaviorOfItsOwnOutputThrowsAtTheSample()
+    {
+        BehaviorSink<int> behaviorSink = Behavior.CreateSink(1);
+        BehaviorSink<Behavior<int>> selectBehaviorSink = Behavior.CreateSink<Behavior<int>>(behaviorSink);
+        Behavior<int> addedBehavior = selectBehaviorSink.SwitchB().Map(static v => v + 1);
+
+        behaviorSink.Send(5);
+        selectBehaviorSink.Send(addedBehavior);
+
+        await Assert.That(addedBehavior.Sample).Throws<DependencyCycleException>();
+
+        selectBehaviorSink.Send(behaviorSink);
+
+        await Assert.That(addedBehavior.Sample()).IsEqualTo(6);
+
+        behaviorSink.Send(9);
+
+        await Assert.That(addedBehavior.Sample()).IsEqualTo(10);
+    }
+
+    // The listen links the chain again, and that reads the value of the switch. The listen fails, thus
+    // the listener gets nothing, and a listen after the switch selects the input again works.
+    [Test]
+    public async Task AnUnlinkedSwitchCThatSelectsACellOfItsOwnOutputThrowsAtTheListen()
+    {
+        CellSink<int> cellSink = Cell.CreateSink(1);
+        CellSink<Cell<int>> selectCellSink = Cell.CreateSink<Cell<int>>(cellSink);
+        Cell<int> addedCell = selectCellSink.SwitchC().Map(static v => v + 1);
+        List<int> values = [];
+
+        cellSink.Send(5);
+        selectCellSink.Send(addedCell);
+
+        await Assert.That(() => addedCell.Listen(v => Collect(values: values, value: v)))
+            .Throws<DependencyCycleException>();
+
+        selectCellSink.Send(cellSink);
+
+        using IListener listener = addedCell.Listen(v => Collect(values: values, value: v));
+        cellSink.Send(8);
+
+        await Assert.That(values).IsEquivalentTo(expected: [6, 9], ordering: CollectionOrdering.Matching);
+    }
+
+    // The snapshot reads the cycle in the transaction of the send, thus that transaction fails.
+    [Test]
+    public async Task AnUnlinkedSwitchCThatSelectsACellOfItsOwnOutputThrowsAtTheSnapshot()
+    {
+        CellSink<int> cellSink = Cell.CreateSink(1);
+        CellSink<Cell<int>> selectCellSink = Cell.CreateSink<Cell<int>>(cellSink);
+        Cell<int> addedCell = selectCellSink.SwitchC().Map(static v => v + 1);
+        StreamSink<int> tickStreamSink = Stream.CreateSink<int>();
+        List<int> values = [];
+
+        using IListener listener = tickStreamSink.Snapshot(cell: addedCell, f: static (t, v) => t + v)
+            .Listen(v => Collect(values: values, value: v));
+
+        cellSink.Send(5);
+        tickStreamSink.Send(100);
+        selectCellSink.Send(addedCell);
+
+        await Assert.That(() => tickStreamSink.Send(200)).Throws<DependencyCycleException>();
+
+        selectCellSink.Send(cellSink);
+        tickStreamSink.Send(300);
+
+        await Assert.That(values).IsEquivalentTo(expected: [106, 306], ordering: CollectionOrdering.Matching);
+    }
+
+    // The cycle does not include the cell that the sample reads, which is below the cycle.
+    [Test]
+    public async Task AnUnlinkedSwitchCThatSelectsACellOfItsOwnOutputThrowsAtASampleBelowTheCycle()
+    {
+        CellSink<int> cellSink = Cell.CreateSink(1);
+        CellSink<Cell<int>> selectCellSink = Cell.CreateSink<Cell<int>>(cellSink);
+        Cell<int> addedCell = selectCellSink.SwitchC().Map(static v => v + 1);
+        Cell<int> multipliedCell = addedCell.Map(static v => v * 10);
+
+        cellSink.Send(5);
+        selectCellSink.Send(addedCell);
+
+        await Assert.That(multipliedCell.Sample).Throws<DependencyCycleException>();
+
+        selectCellSink.Send(cellSink);
+
+        await Assert.That(multipliedCell.Sample()).IsEqualTo(60);
+    }
+
     // A loop whose definition reads the loop with no hold. The link of the definition throws, and
     // the graph that the body made must not keep that link.
     [Test]
