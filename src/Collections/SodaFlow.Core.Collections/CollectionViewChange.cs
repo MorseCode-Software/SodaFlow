@@ -1,6 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+#if NET
+using System.Runtime.InteropServices;
+#endif
 using JetBrains.Annotations;
 
 namespace SodaFlow.Collections;
@@ -49,7 +52,7 @@ public sealed class CollectionViewChange<TKey, TIdentity, TState>
     /// </summary>
     internal const int LookupsBeforeIndex = 8;
 
-    private Dictionary<TKey, bool>? index;
+    private Dictionary<TKey, Naming>? index;
     private int lookups;
 
     internal CollectionViewChange(
@@ -180,35 +183,31 @@ public sealed class CollectionViewChange<TKey, TIdentity, TState>
     ///         for a key that one of the two sides holds.
     ///     </para>
     ///     <para>
+    ///         A window reports a removal and an insert for each key from the first
+    ///         position that differs. Most of those keys stay in the window with
+    ///         equal parts. Thus, a key that a removal and then an insert name gets
+    ///         the test of a reset, and an equal key gives nothing.
+    ///     </para>
+    ///     <para>
     ///         A change answers its first lookups with a scan of its operations. A
     ///         small change costs one comparison for each operation, which is less
     ///         than one read of a dictionary. A wide change with many observers costs
     ///         the product of the two, and almost each comparison finds nothing. Thus,
     ///         a change with <see cref="MinimumOperationsForIndex" /> operations or
-    ///         more builds a dictionary from each key to a flag, at its first lookup
-    ///         after <see cref="LookupsBeforeIndex" /> scans. The flag says if an
-    ///         insert or a removal names the key, which is what the identity
-    ///         projection asks. Each lookup after that is one read of the
-    ///         dictionary. The three projections share the count and the
+    ///         more builds a dictionary from each key to its
+    ///         <see cref="Naming" />, at its first lookup after
+    ///         <see cref="LookupsBeforeIndex" /> scans. Each lookup after that is one
+    ///         read of the dictionary. The three projections share the count and the
     ///         dictionary.
     ///     </para>
     /// </remarks>
     internal MaybeInternal<TProjected> ProjectChangeFor<TProjected>(
         TKey key,
         Func<TState, TProjected> onPresent,
-        Func<TProjected> onAbsent)
-    {
-        if (this.IsReset)
-        {
-            return this.ResetChanges(key: key, identity: false, state: true)
-                ? this.Project(key: key, onPresent: onPresent, onAbsent: onAbsent)
-                : MaybeInternal<TProjected>.None;
-        }
-
-        return this.Names(key: key, membershipOnly: false)
+        Func<TProjected> onAbsent) =>
+        this.Changes(key: key, identity: false, state: true)
             ? this.Project(key: key, onPresent: onPresent, onAbsent: onAbsent)
             : MaybeInternal<TProjected>.None;
-    }
 
     /// <summary>
     ///     The result of this change for the identity of one key, as this view reads
@@ -224,19 +223,10 @@ public sealed class CollectionViewChange<TKey, TIdentity, TState>
     internal MaybeInternal<TProjected> ProjectIdentityChangeFor<TProjected>(
         TKey key,
         Func<TIdentity, TProjected> onPresent,
-        Func<TProjected> onAbsent)
-    {
-        if (this.IsReset)
-        {
-            return this.ResetChanges(key: key, identity: true, state: false)
-                ? this.ProjectIdentity(key: key, onPresent: onPresent, onAbsent: onAbsent)
-                : MaybeInternal<TProjected>.None;
-        }
-
-        return this.Names(key: key, membershipOnly: true)
+        Func<TProjected> onAbsent) =>
+        this.Changes(key: key, identity: true, state: false)
             ? this.ProjectIdentity(key: key, onPresent: onPresent, onAbsent: onAbsent)
             : MaybeInternal<TProjected>.None;
-    }
 
     /// <summary>
     ///     The result of this change for the two parts of one key together, as this
@@ -251,104 +241,194 @@ public sealed class CollectionViewChange<TKey, TIdentity, TState>
     internal MaybeInternal<TProjected> ProjectItemChangeFor<TProjected>(
         TKey key,
         Func<Item<TIdentity, TState>, TProjected> onPresent,
-        Func<TProjected> onAbsent)
-    {
-        if (this.IsReset)
-        {
-            return this.ResetChanges(key: key, identity: true, state: true)
-                ? this.ProjectItem(key: key, onPresent: onPresent, onAbsent: onAbsent)
-                : MaybeInternal<TProjected>.None;
-        }
-
-        return this.Names(key: key, membershipOnly: false)
+        Func<TProjected> onAbsent) =>
+        this.Changes(key: key, identity: true, state: true)
             ? this.ProjectItem(key: key, onPresent: onPresent, onAbsent: onAbsent)
             : MaybeInternal<TProjected>.None;
-    }
 
     /// <summary>
-    ///     True when an operation names the key. With
-    ///     <paramref name="membershipOnly" />, only an insert or a removal counts.
+    ///     True when this change gives a value to a projection of the key. The
+    ///     projection reads the identity, the state, or the two.
     /// </summary>
     /// <remarks>
     ///     The lookups run in the transaction that sends the change, on the thread
     ///     that runs it. Thus, no lock is necessary for the count or the index.
     /// </remarks>
-    private bool Names(TKey key, bool membershipOnly)
+    private bool Changes(TKey key, bool identity, bool state)
     {
+        if (this.IsReset)
+        {
+            return this.SidesDiffer(key: key, identity: identity, state: state);
+        }
+
+        Mention mention;
+
         if (this.index is null)
         {
             this.lookups++;
 
             if (this.Operations.Count < MinimumOperationsForIndex || this.lookups <= LookupsBeforeIndex)
             {
-                return this.Scan(key: key, membershipOnly: membershipOnly);
+                // Only the identity projection does not read the state.
+                mention = state ? this.Scan(key) : this.ScanMembership(key);
             }
-
-            this.index = this.BuildIndex();
+            else
+            {
+                this.index = this.BuildIndex();
+                mention = Find(index: this.index, key: key, state: state);
+            }
+        }
+        else
+        {
+            mention = Find(index: this.index, key: key, state: state);
         }
 
-        return this.index.TryGetValue(key: key, value: out bool changesMembership)
-            && (changesMembership || !membershipOnly);
+        return mention == Mention.Value
+            || (mention == Mention.Test && this.SidesDiffer(key: key, identity: identity, state: state));
     }
 
-    private bool Scan(TKey key, bool membershipOnly)
+    /// <summary>What the operations say about a key, for a projection that reads the state.</summary>
+    /// <remarks>
+    ///     The first operation that names the key decides. A removal needs one more
+    ///     scan, because an insert after it keeps the key in the view.
+    /// </remarks>
+    private Mention Scan(TKey key)
     {
         // This code uses an index and not an enumeration. Operations has an interface type, thus
         // a foreach boxes an enumerator one time for each observer and for each change. This method
         // keeps that cost low. A LINQ query also boxes one.
         // ReSharper disable once ForCanBeConvertedToForeach
-        // ReSharper disable once LoopCanBeConvertedToQuery
         for (int index = 0; index < this.Operations.Count; index++)
         {
             ViewOperation<TKey> operation = this.Operations[index];
 
-            if (membershipOnly && operation is ViewUpdate<TKey> or ViewMove<TKey>)
+            if (this.KeyEqualityComparer.Equals(x: operation.Key, y: key))
+            {
+                return operation is ViewRemove<TKey> ? this.ScanForInsert(start: index + 1, key: key) : Mention.Value;
+            }
+        }
+
+        return Mention.None;
+    }
+
+    /// <summary>
+    ///     What the inserts and the removals say about a key, for the projection of
+    ///     the identity.
+    /// </summary>
+    private Mention ScanMembership(TKey key)
+    {
+        // ReSharper disable once ForCanBeConvertedToForeach
+        for (int index = 0; index < this.Operations.Count; index++)
+        {
+            ViewOperation<TKey> operation = this.Operations[index];
+
+            if (operation is ViewUpdate<TKey> or ViewMove<TKey>
+                || !this.KeyEqualityComparer.Equals(x: operation.Key, y: key))
             {
                 continue;
             }
 
-            if (this.KeyEqualityComparer.Equals(x: operation.Key, y: key))
-            {
-                return true;
-            }
+            return operation is ViewRemove<TKey> ? this.ScanForInsert(start: index + 1, key: key) : Mention.Value;
         }
 
-        return false;
+        return Mention.None;
     }
 
     /// <summary>
-    ///     Each key that an operation names, with a flag that says if an insert or a
-    ///     removal names it. A key can be in two operations of one change, as in a
-    ///     removal and then an insert. Thus, the flag is true when one of them counts.
+    ///     The answer for a key when the first insert or removal that names it is a
+    ///     removal.
     /// </summary>
-    private Dictionary<TKey, bool> BuildIndex()
+    private Mention ScanForInsert(int start, TKey key)
     {
-        Dictionary<TKey, bool> index = new(capacity: this.Operations.Count, comparer: this.KeyEqualityComparer);
+        // ReSharper disable once ForCanBeConvertedToForeach
+        // ReSharper disable once LoopCanBeConvertedToQuery
+        for (int index = start; index < this.Operations.Count; index++)
+        {
+            ViewOperation<TKey> operation = this.Operations[index];
+
+            if (operation is ViewInsert<TKey> && this.KeyEqualityComparer.Equals(x: operation.Key, y: key))
+            {
+                return Mention.Test;
+            }
+        }
+
+        return Mention.Value;
+    }
+
+    /// <summary>
+    ///     The answer of the index for a key. It agrees with <see cref="Scan" /> and
+    ///     with <see cref="ScanMembership" /> for each sequence of operations.
+    /// </summary>
+    private static Mention Find(Dictionary<TKey, Naming> index, TKey key, bool state)
+    {
+        if (!index.TryGetValue(key: key, value: out Naming naming))
+        {
+            return Mention.None;
+        }
+
+        if (state)
+        {
+            return (naming & Naming.UpdateFirst) != 0 || (naming & Naming.Reinsertion) == 0
+                ? Mention.Value
+                : Mention.Test;
+        }
+
+        return (naming & Naming.Membership) == 0 ? Mention.None
+            : (naming & Naming.Reinsertion) == 0 ? Mention.Value
+            : Mention.Test;
+    }
+
+    /// <summary>Each key that an operation names, with what the operations say about it.</summary>
+    private Dictionary<TKey, Naming> BuildIndex()
+    {
+        Dictionary<TKey, Naming> index = new(capacity: this.Operations.Count, comparer: this.KeyEqualityComparer);
 
         // ReSharper disable once ForCanBeConvertedToForeach
         for (int position = 0; position < this.Operations.Count; position++)
         {
             ViewOperation<TKey> operation = this.Operations[position];
-            bool changesMembership = operation is ViewInsert<TKey> or ViewRemove<TKey>;
 
-            index[operation.Key] =
-                changesMembership || (index.TryGetValue(key: operation.Key, value: out bool before) && before);
+#if NET
+            // This is one lookup for each operation. The other targets do not have this method, thus they
+            // use two lookups.
+            ref Naming naming =
+                ref CollectionsMarshal.GetValueRefOrAddDefault(dictionary: index, key: operation.Key, exists: out _);
+
+            naming = Next(naming: naming, operation: operation);
+#else
+            index.TryGetValue(key: operation.Key, value: out Naming naming);
+            index[operation.Key] = Next(naming: naming, operation: operation);
+#endif
         }
 
         return index;
     }
 
+    /// <summary>What the operations say about a key, after one more operation that names it.</summary>
+    private static Naming Next(Naming naming, ViewOperation<TKey> operation) =>
+        operation switch
+        {
+            ViewRemove<TKey> when (naming & Naming.Membership) == 0 =>
+                naming | Naming.Membership | Naming.RemovalFirst,
+            ViewInsert<TKey> when (naming & Naming.Membership) == 0 => naming | Naming.Membership,
+            ViewInsert<TKey> when (naming & Naming.RemovalFirst) != 0 => naming | Naming.Reinsertion,
+            ViewUpdate<TKey> or ViewMove<TKey> when naming == Naming.None => Naming.UpdateFirst,
+            _ => naming
+        };
+
     /// <summary>
-    ///     True when this reset changes the key. The key enters the view or leaves
-    ///     it, or a part that the caller reads is not equal on the two sides.
+    ///     True when only one side of this change holds the key. Also true when a
+    ///     part that the caller reads is not equal on the two sides.
     /// </summary>
     /// <remarks>
     ///     <para>
-    ///         A reset names no key, thus each key on its two sides comes here. A new
-    ///         order or a new page leaves most keys with equal parts, and those keys
-    ///         have no change. The default equality comparer of each part decides.
-    ///         Thus, a record or a value type compares by value, and a class with no
-    ///         override of Equals compares by reference.
+    ///         A reset names no key, thus each key on its two sides comes here. A
+    ///         change with operations sends here a key that a removal and then an
+    ///         insert name. A new order, a new page, or a window that moves leaves
+    ///         most keys with equal parts, and those keys have no change. The default
+    ///         equality comparer of each part decides. Thus, a record or a value type
+    ///         compares by value, and a class with no override of Equals compares by
+    ///         reference.
     ///     </para>
     ///     <para>
     ///         The test of each scope is first, and it is the largest cost for a page.
@@ -358,7 +438,7 @@ public sealed class CollectionViewChange<TKey, TIdentity, TState>
     ///         or a new order changes no item.
     ///     </para>
     /// </remarks>
-    private bool ResetChanges(TKey key, bool identity, bool state)
+    private bool SidesDiffer(TKey key, bool identity, bool state)
     {
         CollectionSnapshot<TKey, TIdentity, TState>.Admit(
             first: this.Before,
@@ -367,9 +447,9 @@ public sealed class CollectionViewChange<TKey, TIdentity, TState>
             inFirst: out bool admittedBefore,
             inSecond: out bool admittedAfter);
 
-        // A reset of the root has no scope, thus its two sides admit each key. A reset of a stage gives a
-        // scope to its two sides. Each scope admits only keys that the snapshot of its side holds. Thus,
-        // when one side does not admit the key, the other side gives the answer with no lookup.
+        // A snapshot of the root has no scope, thus its two sides admit each key. A stage gives a scope
+        // to its two sides. Each scope admits only keys that the snapshot of its side holds. Thus, when
+        // one side does not admit the key, the other side gives the answer with no lookup.
         if (!admittedBefore)
         {
             // The key enters, or it is on neither side.
@@ -524,6 +604,42 @@ public sealed class CollectionViewChange<TKey, TIdentity, TState>
             this.After.TryGetHalves(key: key, identity: out _, state: out TState? state)
                 ? onPresent(state)
                 : onAbsent());
+
+    /// <summary>What the operations of a change say about one key, for one projection.</summary>
+    private enum Mention : byte
+    {
+        /// <summary>No operation that the projection reads names the key.</summary>
+        None,
+
+        /// <summary>The projection gives a value.</summary>
+        Value,
+
+        /// <summary>
+        ///     A removal and then an insert name the key. The projection gives a value
+        ///     only when <see cref="SidesDiffer" /> is true.
+        /// </summary>
+        Test
+    }
+
+    /// <summary>What the operations of a change say about one key, for each projection.</summary>
+    [Flags]
+    private enum Naming : byte
+    {
+        /// <summary>No operation names the key.</summary>
+        None = 0,
+
+        /// <summary>The first operation that names the key is an update or a move.</summary>
+        UpdateFirst = 1,
+
+        /// <summary>An insert or a removal names the key.</summary>
+        Membership = 2,
+
+        /// <summary>The first insert or removal that names the key is a removal.</summary>
+        RemovalFirst = 4,
+
+        /// <summary>An insert names the key after that first removal.</summary>
+        Reinsertion = 8
+    }
 }
 
 /// <summary>One change to a view's key list.</summary>

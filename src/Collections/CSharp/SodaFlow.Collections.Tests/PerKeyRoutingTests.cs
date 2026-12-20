@@ -516,6 +516,156 @@ public sealed class PerKeyRoutingTests
     }
 
     /// <summary>
+    ///     A window that moves is not a reset. It reports a removal and an insert for
+    ///     each key from the first position that differs. A key that stays in the
+    ///     window with an equal identity and an equal state has no change, and its
+    ///     cells do not fire. The cells of a key that enters, leaves, or gets a
+    ///     different state fire. Few cells read the change with a scan of its
+    ///     operations, and many cells read it with its index.
+    /// </summary>
+    [Test]
+    [Arguments("take", false)]
+    [Arguments("take", true)]
+    [Arguments("slice", false)]
+    [Arguments("slice", true)]
+    [Arguments("filter below take", false)]
+    [Arguments("filter below take", true)]
+    public async Task AWindowThatMovesFiresOnlyTheCellsOfAKeyThatChanges(string stage, bool manyCells)
+    {
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
+            Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
+
+        ReactiveCollection<int, ItemIdentity, ItemState> collection =
+            Create(
+                editsStream: editsStreamSink,
+                initial:
+                [
+                    .. Enumerable.Range(start: 1, count: 10)
+                        .Select(static n => TestUtil.Item(number: n, name: "n", score: n * 10))
+                ]);
+
+        ReactiveCollection<int, ItemIdentity, ItemState> sorted = collection.SortBy(static (_, state) => state.Score);
+
+        ReactiveCollection<int, ItemIdentity, ItemState> view = stage switch
+        {
+            "take" => sorted.Take(5),
+            "slice" => sorted.Slice(offset: 1, limit: 5),
+            _ => sorted.Take(5).Filter(static (_, state) => state.Score < 1000)
+        };
+
+        // The keys that enter the window or go out of it at the first two steps. The window of the slice
+        // starts one key lower.
+        int[] moved = stage == "slice" ? [1, 6] : [5, 99];
+
+        // With few cells, each change gets fewer lookups than the count that builds the index.
+        int[] watched = manyCells ? [1, 2, 3, 4, 5, 6, 99] : [4, moved[0]];
+
+        List<string> fired = [];
+        List<IListener> listeners = WatchCells(view: view, keys: watched, fired: fired.Add);
+
+        // A key enters above the window, thus each key of the window moves one position.
+        editsStreamSink.Send(TestUtil.Add(TestUtil.Item(number: 99, name: "n", score: 5)));
+
+        await Assert.That(fired)
+            .IsEquivalentTo(expected: AllCellsOf(keys: moved, watched: watched), ordering: CollectionOrdering.Any)
+            .Because("only a key that enters or leaves the window changes");
+
+        fired.Clear();
+        editsStreamSink.Send(TestUtil.Remove(99));
+
+        await Assert.That(fired)
+            .IsEquivalentTo(expected: AllCellsOf(keys: moved, watched: watched), ordering: CollectionOrdering.Any)
+            .Because("only a key that enters or leaves the window changes");
+
+        fired.Clear();
+        editsStreamSink.Send(TestUtil.Score(key: 4, score: 15));
+
+        listeners.ForEach(static listener => listener.Dispose());
+
+        await Assert.That(fired)
+            .IsEquivalentTo(expected: ["4 state", "4 item"], ordering: CollectionOrdering.Any)
+            .Because("the key that moves in the window has a different state, and the other keys stay equal");
+    }
+
+    /// <summary>
+    ///     A key that only an update names fires its state and its item, also with an
+    ///     equal state, as on the collection. A window that moves in the same change
+    ///     does not fire the cells of the keys that it leaves as they were.
+    /// </summary>
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task AKeyThatOnlyAnUpdateNamesFiresWhenTheWindowMoves(bool manyCells)
+    {
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
+            Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
+
+        ReactiveCollection<int, ItemIdentity, ItemState> collection =
+            Create(
+                editsStream: editsStreamSink,
+                initial:
+                [
+                    .. Enumerable.Range(start: 1, count: 12)
+                        .Select(static n => TestUtil.Item(number: n, name: "n", score: n * 10))
+                ]);
+
+        ReactiveCollection<int, ItemIdentity, ItemState> top =
+            collection.SortBy(static (_, state) => state.Score).Take(10);
+
+        // With many cells, the change of the window has eight updates and four more operations. Thus,
+        // it builds its index.
+        int[] watched = manyCells ? [.. Enumerable.Range(start: 1, count: 10)] : [1, 9];
+
+        List<string> fired = [];
+        List<IListener> listeners = WatchCells(view: top, keys: watched, fired: fired.Add);
+
+        // Key 98 goes between keys 8 and 9. Thus, key 9 moves one position, and key 10 leaves the window. The
+        // updates give equal states.
+        editsStreamSink.Send(
+            Enumerable.Range(start: 1, count: 8)
+                .Select(static n => TestUtil.Score(key: n, score: n * 10))
+                .Aggregate(
+                    seed: TestUtil.Add(TestUtil.Item(number: 98, name: "n", score: 85)),
+                    func: static (all, edit) => all.CombineWith(edit)));
+
+        listeners.ForEach(static listener => listener.Dispose());
+
+        string[] expected =
+        [
+            .. watched.Where(static key => key <= 8).SelectMany(static key => new[] { key + " state", key + " item" }),
+            .. AllCellsOf(keys: [10], watched: watched)
+        ];
+
+        await Assert.That(fired)
+            .IsEquivalentTo(expected: expected, ordering: CollectionOrdering.Any)
+            .Because("an update fires the cells of its key, and key 9 stays in the window as it was");
+    }
+
+    /// <summary>The name of each cell of each key that is in the two lists.</summary>
+    private static string[] AllCellsOf(IEnumerable<int> keys, IEnumerable<int> watched) =>
+    [
+        .. keys.Intersect(watched).SelectMany(static key => new[] { key + " identity", key + " state", key + " item" })
+    ];
+
+    /// <summary>Gives the name of each cell of the keys to the action when the cell fires.</summary>
+    private static List<IListener> WatchCells(
+        ReactiveCollection<int, ItemIdentity, ItemState> view,
+        IEnumerable<int> keys,
+        Action<string> fired)
+    {
+        List<IListener> listeners = [];
+
+        foreach (int key in keys)
+        {
+            listeners.Add(view.IdentityCell(key).Updates().Listen(_ => fired(key + " identity")));
+            listeners.Add(view.StateCell(key).Updates().Listen(_ => fired(key + " state")));
+            listeners.Add(view.ItemCell(key).Updates().Listen(_ => fired(key + " item")));
+        }
+
+        return listeners;
+    }
+
+    /// <summary>
     ///     Per-key cells that nothing holds, on many keys, then a collection, and then
     ///     more cells. The new cells make the router prune the dead routes. A cell
     ///     that something holds continues to get its changes.
