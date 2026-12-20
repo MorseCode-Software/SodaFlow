@@ -308,6 +308,10 @@ internal sealed class TimerSystemInternal<T, TTimer> : IDisposable
         // True while the transaction that changed the deadline is open.
         private bool isChanged;
 
+        // True after the value of the cell in the open transaction. Build sets isChanged before that
+        // value, thus isChanged does not show it. See Change.
+        private bool hasValue;
+
         // The timer of the deadline that the open transaction gave.
         private MaybeInternal<AlarmTimer> pending;
 
@@ -323,14 +327,22 @@ internal sealed class TimerSystemInternal<T, TTimer> : IDisposable
         public override void Fire(TransactionInternal transaction, TDeadline value) =>
             this.Change(transaction: transaction, deadline: value);
 
+        // The value stream of the cell gives one value in a transaction. AfterFailure gives the only
+        // value of its transaction, because the steps after a failure send no value. Thus, a second
+        // value is a bug in SodaFlow. The step throws, and does not continue with no sign. A second
+        // value needs a revoke of the pending timer. Code that makes a second value possible must
+        // add that revoke here. Before, the revoke was here, but no path ran it.
         private void Change(TransactionInternal transaction, TDeadline deadline)
         {
-            if (this.isChanged)
+            if (this.hasValue)
             {
-                // A second value in one transaction replaces the first.
-                this.RevokePending();
+                throw new InvalidOperationException(
+                    "A deadline timer got two values in one transaction. This is a bug in SodaFlow.");
             }
-            else
+
+            this.hasValue = true;
+
+            if (!this.isChanged)
             {
                 this.isChanged = true;
                 transaction.Last(this);
@@ -369,6 +381,7 @@ internal sealed class TimerSystemInternal<T, TTimer> : IDisposable
             this.current = this.pending;
             this.pending = MaybeInternal<AlarmTimer>.None;
             this.isChanged = false;
+            this.hasValue = false;
             this.isCommitted = true;
             this.refused = MaybeInternal<T>.None;
 
@@ -405,6 +418,7 @@ internal sealed class TimerSystemInternal<T, TTimer> : IDisposable
 
             this.pending = MaybeInternal<AlarmTimer>.None;
             this.isChanged = false;
+            this.hasValue = false;
 
             if (this.isCommitted)
             {
@@ -458,17 +472,6 @@ internal sealed class TimerSystemInternal<T, TTimer> : IDisposable
             }
 
             this.Change(transaction: transaction, deadline: value);
-        }
-
-        private void RevokePending()
-        {
-            if (!this.pending.TryGetValue(out AlarmTimer timer))
-            {
-                return;
-            }
-
-            this.pending = MaybeInternal<AlarmTimer>.None;
-            timer.Revoke();
         }
     }
 
