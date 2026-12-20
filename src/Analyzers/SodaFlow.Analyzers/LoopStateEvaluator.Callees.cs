@@ -283,7 +283,9 @@ internal sealed partial class LoopStateEvaluator
             HashSet<int> left = [before];
 
             for (int read = 2;
-                 read <= SinkWalker.MaxReadsOfALoop && left.Add(inner.ShapeOfWhatALoopLeaves(body));
+                 read <= SinkWalker.MaxReadsOfALoop
+                 && left.Add(inner.ShapeOfWhatALoopLeaves(body))
+                 && this.region.CanReadALoopAgain(inner.MeasureOfWhatALoopLeaves(body));
                  read++)
             {
                 inner =

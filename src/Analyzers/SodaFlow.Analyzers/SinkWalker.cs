@@ -33,7 +33,8 @@ internal sealed partial class SinkWalker(in LoopRegion region, in LoopStateEvalu
     // Each read moves the value to one more local, and each read walks the full body. Thus, the time
     // increases as the square of the number of those locals: 1.5 ms for 5 locals, 855 ms for 320.
     // The number is only a guard for a defect of the analyzer: no code has that many locals in a
-    // chain.
+    // chain. A read can take longer than the read before. Thus, LoopRegion also stops the reads at a
+    // limit of the states that a read leaves: see LoopRegion.MaxSizeOfWhatALoopLeaves.
     internal const int MaxReadsOfALoop = 1000;
 
     // The most objects that a serializer goes into, in each other. See Serialize.
@@ -1150,7 +1151,8 @@ internal sealed partial class SinkWalker(in LoopRegion region, in LoopStateEvalu
              !hasOneTurn
              && read <= MaxReadsOfALoop
              && !this.AwaitEndsEachTurn(body)
-             && left.Add(this.evaluator.ShapeOfWhatALoopLeaves(body));
+             && left.Add(this.evaluator.ShapeOfWhatALoopLeaves(body))
+             && this.region.CanReadALoopAgain(this.evaluator.MeasureOfWhatALoopLeaves(body));
              read++)
         {
             this.evaluator.StartTheSecondTurn(loop: loop, turn: body);

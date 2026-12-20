@@ -769,6 +769,109 @@ internal sealed class ListenerCodeFixTests
         await Assert.That(await Offered(source: source, at: 2)).IsEquivalentTo([DroppedListenerCodeFixProvider.UsingKey]);
     }
 
+    // A field cannot name the type parameter of a method. Each result here is a status whose type
+    // names the T of the method.
+    [Test]
+    public async Task AStatusThatNamesATypeParameterOfTheMethodGetsNoField()
+    {
+        const string source =
+            """
+            using System;
+            using System.Threading.Tasks;
+            using SodaFlow;
+            using SodaFlow.Async;
+
+            public sealed class Sample
+            {
+                public void Map<T>(StreamSink<T> searches, StreamSink<int> results, StreamSink<Exception> errors)
+                {
+                    searches.MapAsync(
+                        results: results,
+                        errors: errors,
+                        handleException: static _ => { },
+                        operation: static (_, factory, _) => Task.FromResult(factory.FromValue(1)),
+                        strategy: AsyncConcurrencyStrategy.SwitchLatest());
+                }
+
+                public void Listen<T>(StreamSink<T> saves)
+                {
+                    saves.ListenAsync(
+                        handleException: static _ => { },
+                        handler: static (_, _) => Task.CompletedTask,
+                        strategy: AsyncConcurrencyStrategy.Parallel());
+                }
+
+                public void Declare<T>(StreamSink<T> saves)
+                {
+                    var status = saves.ListenAsync(
+                        handleException: static _ => { },
+                        handler: static (_, _) => Task.CompletedTask,
+                        strategy: AsyncConcurrencyStrategy.Parallel());
+                }
+
+                public void DeclareWithAType<T>(StreamSink<T> saves)
+                {
+                    AsyncListenStatus<T> status = saves.ListenAsync(
+                        handleException: static _ => { },
+                        handler: static (_, _) => Task.CompletedTask,
+                        strategy: AsyncConcurrencyStrategy.Parallel());
+                }
+            }
+            """;
+
+        await Assert.That(await Offered(source: source, at: 0)).IsEquivalentTo([DroppedListenerCodeFixProvider.UsingKey]);
+        await Assert.That(await Offered(source: source, at: 1)).IsEquivalentTo([DroppedListenerCodeFixProvider.UsingKey]);
+        await Assert.That(await Offered(source: source, at: 2)).IsEquivalentTo([DroppedListenerCodeFixProvider.UsingKey]);
+        await Assert.That(await Offered(source: source, at: 3)).IsEquivalentTo([DroppedListenerCodeFixProvider.UsingKey]);
+    }
+
+    // The type parameter of a class exists in each member of the class, thus a field can name it.
+    [Test]
+    public async Task AStatusThatNamesATypeParameterOfTheClassGetsAField()
+    {
+        string fixedText =
+            await Fixed(
+                source:
+                """
+                using System.Threading.Tasks;
+                using SodaFlow;
+                using SodaFlow.Async;
+
+                public sealed class Sample<T>
+                {
+                    public void Start(StreamSink<T> saves)
+                    {
+                        saves.ListenAsync(
+                            handleException: static _ => { },
+                            handler: static (_, _) => Task.CompletedTask,
+                            strategy: AsyncConcurrencyStrategy.Parallel());
+                    }
+                }
+                """,
+                key: DroppedListenerCodeFixProvider.FieldKey);
+
+        await Assert.That(fixedText)
+            .IsEqualTo(
+                """
+                using System.Threading.Tasks;
+                using SodaFlow;
+                using SodaFlow.Async;
+
+                public sealed class Sample<T>
+                {
+                    private AsyncListenStatus<T>? savesStatus;
+
+                    public void Start(StreamSink<T> saves)
+                    {
+                        savesStatus = saves.ListenAsync(
+                            handleException: static _ => { },
+                            handler: static (_, _) => Task.CompletedTask,
+                            strategy: AsyncConcurrencyStrategy.Parallel());
+                    }
+                }
+                """);
+    }
+
     [Test]
     public async Task AStructGetsNoField() =>
         await Assert.That(

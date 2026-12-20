@@ -63,7 +63,8 @@ public sealed class LoopReadAnalyzer : DiagnosticAnalyzer
                     model: node.SemanticModel,
                     symbols: symbols,
                     report: node.ReportDiagnostic,
-                    cancellation: node.CancellationToken),
+                    cancellation: node.CancellationToken,
+                    readsALoopAgain: null),
                 SyntaxKind.InvocationExpression);
         });
     }
@@ -77,12 +78,18 @@ public sealed class LoopReadAnalyzer : DiagnosticAnalyzer
     /// <param name="symbols">The symbols of the library in the compilation.</param>
     /// <param name="report">The action that gets each diagnostic, at the time that the walk finds it.</param>
     /// <param name="cancellation">The token of the compiler. The walk throws when the token is canceled.</param>
+    /// <param name="readsALoopAgain">
+    ///     The action that gets the measure of what a loop leaves, before each
+    ///     read again of the loop. See <see cref="LoopRegion.CanReadALoopAgain" />.
+    ///     Only a test gives one.
+    /// </param>
     internal static void AnalyzeLoopBlock(
         InvocationExpressionSyntax invocation,
         SemanticModel model,
         SodaFlowSymbols symbols,
         Action<Diagnostic> report,
-        CancellationToken cancellation)
+        CancellationToken cancellation,
+        Action<(int Size, int Height)>? readsALoopAgain)
     {
         // The name of the method is in the syntax. This action runs for each invocation in the
         // compilation, thus it asks for the symbol only where the name is the name of a block.
@@ -178,6 +185,7 @@ public sealed class LoopReadAnalyzer : DiagnosticAnalyzer
                     root: body,
                     report: report,
                     cancellation: cancellation,
+                    readsALoopAgain: readsALoopAgain,
                     readBefore: before);
 
             if (region.Analyze(closings: closings, withCaptures: withCaptures, canReadAgain: read < MaxReads))
