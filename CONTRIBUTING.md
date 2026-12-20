@@ -931,7 +931,10 @@ below come before it.
 3. For each tag, run `dotnet cake --target=Verify-Release-Order --exclusive --tag=<tag>`. It fails for a tag that names
    no package, and for a package that compiles against a package here whose folder changed after that package's last
    tag, and it lists the packages to release first, in order. It does not see a change outside the folders of the
-   projects, such as one in `src/Directory.Build.props`, so decide by hand which packages such a change releases.
+   projects, such as one in `src/Directory.Build.props`, so decide by hand which packages such a change releases. It
+   also never names a package that no other package compiles against, which is each package of wave 3 below, so a
+   change to one of those stays unpublished unless you tag it yourself. For each such package, run
+   `git diff --stat <its last tag> HEAD -- <the folder of its project>`, and tag each one that has a change.
 4. Rehearse in a separate clone, and never push from it. Put every tag of the release on the commit there, run
    `dotnet cake --target=Pack`, and then, for each tag in the order below,
    `dotnet cake --target=Publish --tag=<tag> --nuget-source=<folder>`. Publish refuses a URL for a rehearsal, so
