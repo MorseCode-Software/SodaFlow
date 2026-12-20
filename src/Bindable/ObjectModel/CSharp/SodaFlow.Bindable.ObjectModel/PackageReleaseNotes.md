@@ -19,7 +19,7 @@ SodaFlow.Bindable.ObjectModel.Core are not covered. Code that gives no null argu
 
 The message of a command with a Maybe parameter that refuses its parameter names the type of the parameter that the
 binding supplied: "... must be of type System.Int32, SodaFlow.Functional.Maybe`1[...], or null, but it is
-System.String." Each other command gets the same addition from SodaFlow.Bindable.ObjectModel.Core 5.0.1.
+System.String." Each other command gets the same addition from SodaFlow.Bindable.ObjectModel.Core 5.1.0.
 
 Changed: the package does not depend on System.ValueTuple. The ValueTuple types are part of every framework
 that this package targets, and on each of them the System.ValueTuple package gives only an empty marker.
