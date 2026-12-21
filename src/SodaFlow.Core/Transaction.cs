@@ -112,9 +112,10 @@ internal sealed class TransactionInternal
     // child in the Close of its root, before the next posted action. See RunAfterFailure.
     private static List<IAfterFailure>? afterFailureQueue;
 
-    // The sample list that the sample phase runs, or null. A sample that throws stops that run, and
-    // the discard of the failure then reads the samples after it. Only the thread that holds
-    // TransactionLock reads or writes this, as with afterFailureQueue. See Discard.
+    // The sample list that the sample phase runs, or null. A sample that throws stops that run. The
+    // discard of the failure then gives each sample in the list to its action, also the samples that
+    // ran. Each action uses its own state to find if it ran. See ISampleAction.Discard. Only the
+    // thread that holds TransactionLock reads or writes this, as with afterFailureQueue.
     private static SpillList<SampleEntry>? samplesInRun;
 
     // The depth of the after-release runs on this thread. See AfterReleaseDepthLimit.
@@ -1116,7 +1117,8 @@ internal sealed class TransactionInternal
                 if (sq != null)
                 {
                     // A sample that throws fails the transaction, and the samples after it in the list
-                    // do not run. The discard reads the list here. See Discard.
+                    // do not run. The discard reads the full list here, also the samples that ran. See
+                    // Discard.
                     samplesInRun = sq;
 
                     foreach (SampleEntry s in sq)
@@ -1712,7 +1714,8 @@ internal sealed class TransactionInternal
             e.Dispose();
         }
 
-        // A sample action that did not run reads no value. Its discard can give work to the
+        // A sample action that did not run reads no value. An action that ran does nothing in its
+        // discard. The discard of an action that did not run can give work to the
         // transaction that the failure opens. See RunAfterFailure. The list that ran when a sample
         // threw comes first, because its samples came first.
         if (samplesInRun is { } inRun)
