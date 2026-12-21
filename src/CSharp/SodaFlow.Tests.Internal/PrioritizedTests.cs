@@ -215,6 +215,35 @@ public sealed class PrioritizedTests
         await Assert.That(order).IsEquivalentTo(expected: ["1", "100", "moved"], ordering: CollectionOrdering.Matching);
     }
 
+    // The first transaction leaves the bits of ranks 70 and 80 set when their buckets empty. The
+    // second transaction must not use these ranks as ranks that hold an entry.
+    [Test]
+    public async Task EntriesAfterRanksThatAnEarlierTransactionEmptiedRunInRankOrder()
+    {
+        List<int> order = [];
+
+        Node<int>[] nodes = TransactionInternal.Apply((transaction, _) =>
+        {
+            Node<int>[] chain = ChainWithNodesAt(transaction: transaction, depths: [2, 70, 80, 4100]);
+            transaction.Prioritized(node: chain[2], action: _ => order.Add(80));
+            transaction.Prioritized(node: chain[1], action: _ => order.Add(70));
+            transaction.Prioritized(node: chain[0], action: _ => order.Add(2));
+
+            return chain;
+        });
+
+        TransactionInternal.Apply((transaction, _) =>
+        {
+            transaction.Prioritized(node: nodes[3], action: _ => order.Add(4100));
+            transaction.Prioritized(node: nodes[0], action: _ => order.Add(2));
+
+            return UnitInternal.Value;
+        });
+
+        await Assert.That(order)
+            .IsEquivalentTo(expected: [2, 70, 80, 2, 4100], ordering: CollectionOrdering.Matching);
+    }
+
     // The net472 and netstandard2.0 builds count the bits with a table and not with BitOperations.
     // The test runs on net472 and on net10.0, thus it covers the two forms.
     [Test]

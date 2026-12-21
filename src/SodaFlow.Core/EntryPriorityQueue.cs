@@ -24,22 +24,24 @@ internal sealed class EntryPriorityQueue
     // and does not touch this rank.
     private int minRank = int.MaxValue;
 
-    // One bit for each rank. The bit is set while the bucket of that rank holds an entry. Dequeue
-    // finds the next rank with an entry from these bits, and does not read each empty bucket. A
-    // walk of the buckets cost time for each empty rank between two entries (O59).
+    // One bit for each rank. Dequeue finds the next rank with an entry from these bits, and does
+    // not read each empty bucket. A walk of the buckets cost time for each empty rank between two
+    // entries (O59).
+    //
+    // The bit of each rank after minRank whose bucket holds an entry is set. No other bit has a
+    // rule. Thus, a transaction whose entries are all at one rank changes no bit. When a bucket
+    // empties, its bit stays set. The search clears a bit like this when it finds one. A version
+    // that kept each bit equal to the state of its bucket made each transaction 2 to 5 percent
+    // slower.
     private ulong[] occupiedRanks = new ulong[WordsFor(InitialSize)];
 
     // One bit for each word of occupiedRanks. The bit is set while that word is not zero. Thus, a
-    // search reads one word here for each 4,096 ranks that hold no entry.
+    // search reads one word here for each 4,096 ranks whose bits are clear.
     private ulong[] occupiedWords = new ulong[WordsFor(WordsFor(InitialSize))];
 
     // The number of entries in the buckets of the entries array. Only the checks keep it. It lets
     // CheckQueue walk only the ranks from minRank to maxRank and still find an entry outside them.
     private int rankedCount;
-
-    // The number of set bits in occupiedRanks. Only the checks keep it. It lets CheckQueue find a
-    // set bit outside the ranks from minRank to maxRank, as rankedCount does for an entry.
-    private int occupiedCount;
 
     private const int InitialSize = 1000;
 
@@ -54,21 +56,14 @@ internal sealed class EntryPriorityQueue
     private void CheckQueue()
     {
         int found = 0;
-        int occupied = 0;
 
         for (int i = this.minRank; i <= this.maxRank; i++)
         {
             HeadAndTail? e = this.entries[i];
-            bool hasEntry = e?.Head != null;
 
-            if (hasEntry != this.IsOccupied(i))
+            if (i > this.minRank && e?.Head != null && !this.IsOccupied(i))
             {
-                throw new InvalidOperationException("The bit of a rank does not agree with its bucket.");
-            }
-
-            if (hasEntry)
-            {
-                occupied++;
+                throw new InvalidOperationException("A rank after minRank holds an entry, but its bit is clear.");
             }
 
             if (e == null)
@@ -110,11 +105,6 @@ internal sealed class EntryPriorityQueue
             throw new InvalidOperationException("An entry was outside the range of ranks of the queue.");
         }
 
-        if (occupied != this.occupiedCount)
-        {
-            throw new InvalidOperationException("A bit was set outside the range of ranks of the queue.");
-        }
-
         if (this.minRank > this.maxRank)
         {
             return;
@@ -132,17 +122,14 @@ internal sealed class EntryPriorityQueue
         }
     }
 
-    [Conditional("DEBUG")]
-    private void CountOccupied(int change) => this.occupiedCount += change;
-
     private bool IsOccupied(int rank) => (this.occupiedRanks[rank >> 6] & (1UL << rank)) != 0;
 
     // The number of words that hold one bit for each of 'bits' items. This method does not overflow
     // for a size near int.MaxValue. It can give one word more than necessary.
     private static int WordsFor(int bits) => (bits >> 6) + 1;
 
-    // Sets the bit of a rank whose bucket now holds an entry. The << operator on a ulong uses only
-    // the low six bits of the count. Thus, 1UL << rank selects the bit of the rank in its word.
+    // Sets the bit of a rank. The << operator on a ulong uses only the low six bits of the count.
+    // Thus, 1UL << rank selects the bit of the rank in its word.
     private void MarkOccupied(int rank)
     {
         int word = rank >> 6;
@@ -153,11 +140,9 @@ internal sealed class EntryPriorityQueue
         {
             this.occupiedWords[word >> 6] |= 1UL << word;
         }
-
-        this.CountOccupied(1);
     }
 
-    // Clears the bit of a rank whose bucket is now empty.
+    // Clears the bit of a rank whose bucket is empty.
     private void MarkEmpty(int rank)
     {
         int word = rank >> 6;
@@ -168,13 +153,44 @@ internal sealed class EntryPriorityQueue
         {
             this.occupiedWords[word >> 6] &= ~(1UL << word);
         }
-
-        this.CountOccupied(-1);
     }
 
-    // The first rank from 'from' that holds an entry, or -1 when no rank holds one. No bit after
-    // maxRank is set, thus the search stops at the word of maxRank.
+    // Sets the bit of a rank whose bucket now holds an entry, if the rank is after minRank. Enqueue
+    // calls this after it lowers minRank. Thus, the first entry of a transaction sets no bit.
+    private void MarkIfAfterMinimum(int rank)
+    {
+        if (rank != this.minRank)
+        {
+            this.MarkOccupied(rank);
+        }
+    }
+
+    // The first rank from 'from' to maxRank that holds an entry, or -1 when no rank holds one.
+    // 'from' must be after minRank. The search clears each set bit of an empty bucket that it finds.
     private int NextOccupied(int from)
+    {
+        while (true)
+        {
+            int rank = this.NextSetBit(from);
+
+            if (rank < 0 || rank > this.maxRank)
+            {
+                return -1;
+            }
+
+            if (this.entries[rank]?.Head != null)
+            {
+                return rank;
+            }
+
+            this.MarkEmpty(rank);
+            from = rank + 1;
+        }
+    }
+
+    // The first rank from 'from' whose bit is set, or -1 when no bit is set in the words up to the
+    // word of maxRank. A bit after maxRank in the word of maxRank can give a rank after maxRank.
+    private int NextSetBit(int from)
     {
         int word = from >> 6;
         ulong bits = this.occupiedRanks[word] & (ulong.MaxValue << from);
@@ -312,6 +328,13 @@ internal sealed class EntryPriorityQueue
         {
             if (e.PqRank < this.minRank)
             {
+                // The previous minimum rank is now after minRank. Thus, it must have its bit. When
+                // the queue is empty, minRank is int.MaxValue and maxRank is -1, and no bit changes.
+                if (this.minRank <= this.maxRank)
+                {
+                    this.MarkOccupied(this.minRank);
+                }
+
                 this.minRank = e.PqRank;
             }
 
@@ -325,7 +348,7 @@ internal sealed class EntryPriorityQueue
             if (entry == null)
             {
                 this.entries[e.PqRank] = new HeadAndTail(head: e, tail: e);
-                this.MarkOccupied(e.PqRank);
+                this.MarkIfAfterMinimum(e.PqRank);
 
                 this.CheckQueue();
 
@@ -335,7 +358,7 @@ internal sealed class EntryPriorityQueue
             if (entry.Head == null)
             {
                 entry.Head = entry.Tail = e;
-                this.MarkOccupied(e.PqRank);
+                this.MarkIfAfterMinimum(e.PqRank);
 
                 this.CheckQueue();
 
@@ -364,7 +387,7 @@ internal sealed class EntryPriorityQueue
         // A change of rank can remove the last entry from the bucket at minRank.
         if (result == null)
         {
-            int next = this.NextOccupied(this.minRank);
+            int next = this.NextOccupied(this.minRank + 1);
 
             if (next < 0)
             {
@@ -373,12 +396,12 @@ internal sealed class EntryPriorityQueue
 
             this.minRank = next;
 
-            // ReSharper disable once NullableWarningSuppressionIsUsed - The bit of the rank is set, thus the rank has a
-            // bucket.
+            // ReSharper disable once NullableWarningSuppressionIsUsed - NextOccupied gives only a rank whose bucket
+            // holds an entry.
             HeadAndTail bucket = this.entries[next]!;
 
-            // ReSharper disable once NullableWarningSuppressionIsUsed - The bit of the rank is set, thus its bucket holds
-            // an entry.
+            // ReSharper disable once NullableWarningSuppressionIsUsed - NextOccupied gives only a rank whose bucket
+            // holds an entry.
             result = bucket.Head!;
         }
 
@@ -457,11 +480,6 @@ internal sealed class EntryPriorityQueue
         if (entry.Head == null)
         {
             entry.Tail = null;
-
-            if (e.PqRank != Node.NullRank)
-            {
-                this.MarkEmpty(e.PqRank);
-            }
         }
 
         e.PqNext = null;
