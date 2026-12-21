@@ -418,7 +418,7 @@ internal sealed class ViewChangeRouter<TKey, TIdentity, TState>(
     // Thus, a reset names the keys of its two sides. A key on the two sides gets one visit, through the
     // generation check of the router.
     //
-    // A key of a reset costs more than a visit of a key with a cell. Its projection calls ResetChanges
+    // A key of a reset costs more than a visit of a key with a cell. Its projection calls SidesDiffer
     // in the two paths, and the walk adds a step through the sorted keys and a lookup of the bucket. Thus,
     // the router walks the two sides only when they hold at most half the keys with a cell. On .NET 10,
     // a page turn with a cell on each key of the two pages was 6% slower with a walk at equal counts.

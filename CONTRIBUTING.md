@@ -654,6 +654,10 @@ in. It is also why a slice always pays for its window on an edit, even an edit o
 the diff is how it finds that the edit did not concern it. A `Filter` in front avoids work, and a `Slice` does not,
 which is the reason for the advice to put a `Filter` before a `Take` or a `Slice`.
 
+The per-key cells of a window do not pay for those removes and inserts. A key that a removal and then an insert of one
+change both name gets the test that a key of a reset gets, so a key that only shifts in the window, with an equal item,
+fires no cell.
+
 There is no `Skip`. Under the strategy above, a skip has no limit, so it would materialize the whole remainder of the
 collection twice on every edit. Translating operations instead would bound that: an insert above the window pushes
 exactly one key into it, and a remove above it pops exactly one out. Thus, a `Skip` can be implemented, and the argument

@@ -16,14 +16,17 @@ namespace SodaFlow.Collections.Tests;
 /// <remarks>
 ///     A change answers its first lookups with a scan of its operations, and then
 ///     builds the index. A per-key cell on a view is one lookup at each change.
-///     Each test here holds more cells than the scans. Thus, the answers from the
-///     two paths are in the comparison. The oracle is the query that the scan was
-///     before the index existed.
+///     The test of a wide change holds more cells than the scans. Thus, the answers
+///     from the two paths are in the comparison. The oracle is a query over the
+///     operations and over the two sides of the change. The test of a narrow
+///     replacement checks the scan alone.
 /// </remarks>
 public sealed class ViewChangeIndexTests
 {
     private const int ItemCount = 100;
     private const int ReplacedKey = 60;
+    private const int EqualReplacedKey = 70;
+    private const int IdentityReplacedKey = 80;
 
     private static readonly CellProjection<ItemState, int> Score =
         new(onPresent: static state => state.Score, onAbsent: static () => -1);
@@ -94,9 +97,49 @@ public sealed class ViewChangeIndexTests
         ];
 
         await Assert.That(named.Count).IsGreaterThan(membershipNamed.Count);
-        await Assert.That(stateWoke).IsEquivalentTo(expected: named, ordering: CollectionOrdering.Any);
-        await Assert.That(itemWoke).IsEquivalentTo(expected: named, ordering: CollectionOrdering.Any);
-        await Assert.That(identityWoke).IsEquivalentTo(expected: membershipNamed, ordering: CollectionOrdering.Any);
+
+        await Assert.That(stateWoke)
+            .IsEquivalentTo(
+                expected: named.Where(key =>
+                    !StaysEqual(key: key, equal: static (before, after) => before.State == after.State)),
+                ordering: CollectionOrdering.Any);
+
+        await Assert.That(itemWoke)
+            .IsEquivalentTo(
+                expected: named.Where(key =>
+                    !StaysEqual(key: key, equal: static (before, after) => before.Equals(after))),
+                ordering: CollectionOrdering.Any);
+
+        await Assert.That(identityWoke)
+            .IsEquivalentTo(
+                expected: membershipNamed.Where(key =>
+                    !StaysEqual(key: key, equal: static (before, after) => before.Identity == after.Identity)),
+                ordering: CollectionOrdering.Any);
+
+        // The new item of the replaced key has an equal identity and a different state.
+        await Assert.That(stateWoke.Contains(ReplacedKey)).IsTrue();
+        await Assert.That(identityWoke.Contains(ReplacedKey)).IsFalse();
+
+        // The new item of this key has a different identity and an equal state.
+        await Assert.That(identityWoke.Contains(IdentityReplacedKey)).IsTrue();
+        await Assert.That(itemWoke.Contains(IdentityReplacedKey)).IsTrue();
+        await Assert.That(stateWoke.Contains(IdentityReplacedKey)).IsFalse();
+
+        HashSet<int>[] allWoke = [stateWoke, itemWoke, identityWoke];
+
+        await Assert.That(allWoke.Any(static woke => woke.Contains(EqualReplacedKey)))
+            .IsFalse()
+            .Because("the replaced key with an equal item stays in the view as it was");
+
+        return;
+
+        // A removal and then an insert can name a key that stays in the view. Its cell gives a value only for a
+        // part that is not equal on the two sides of the change.
+        bool StaysEqual(int key, Func<Item<ItemIdentity, ItemState>, Item<ItemIdentity, ItemState>, bool> equal) =>
+            membershipNamed.Contains(key)
+            && change.Before.TryGetItem(key: key, item: out Item<ItemIdentity, ItemState>? before)
+            && change.After.TryGetItem(key: key, item: out Item<ItemIdentity, ItemState>? after)
+            && equal(arg1: before, arg2: after);
     }
 
     [Test]
@@ -140,6 +183,62 @@ public sealed class ViewChangeIndexTests
         await Assert.That(change.Operations.Count).IsEqualTo(1);
         await Assert.That(change.IsIndexed).IsFalse();
         await Assert.That(woke).IsEquivalentTo(expected: [3], ordering: CollectionOrdering.Any);
+    }
+
+    [Test]
+    public async Task AScanWakesTheIdentityCellOfAKeyThatAReplacementGivesADifferentIdentity()
+    {
+        const int identityKey = 5;
+        const int stateKey = 6;
+
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
+            Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
+
+        ReactiveCollection<int, ItemIdentity, ItemState> view = View(editsStreamSink);
+
+        List<CollectionViewChange<int, ItemIdentity, ItemState>> changes = [];
+        List<string> woke = [];
+        List<IListener> listeners = [view.KeyChangesStream.Listen(changes.Add)];
+
+        foreach (int key in (int[])[identityKey, stateKey])
+        {
+            int cellKey = key;
+
+            listeners.Add(
+                view.IdentityCellImpl(key: key, projection: Number)
+                    .Updates()
+                    .Listen(_ => woke.Add($"{cellKey} identity")));
+
+            listeners.Add(
+                view.StateCellImpl(key: key, projection: Score).Updates().Listen(_ => woke.Add($"{cellKey} state")));
+
+            listeners.Add(
+                view.ItemCellImpl(key: key, projection: ItemScore).Updates().Listen(_ => woke.Add($"{cellKey} item")));
+        }
+
+        editsStreamSink.Send(
+            new CollectionEdit<int, ItemIdentity, ItemState>(
+                updates: new Dictionary<int, Func<ItemState, ItemState>>(),
+                adds:
+                [
+                    WithOtherIdentity(identityKey),
+                    TestUtil.Item(number: stateKey, name: "replaced", score: stateKey + 1000)
+                ],
+                removes: [identityKey, stateKey]));
+
+        foreach (IListener listener in listeners)
+        {
+            listener.Dispose();
+        }
+
+        CollectionViewChange<int, ItemIdentity, ItemState> change = changes.Single();
+
+        await Assert.That(change.IsIndexed).IsFalse();
+
+        await Assert.That(woke)
+            .IsEquivalentTo(
+                expected: [$"{identityKey} identity", $"{identityKey} item", $"{stateKey} state", $"{stateKey} item"],
+                ordering: CollectionOrdering.Any);
     }
 
     /// <summary>
@@ -199,10 +298,12 @@ public sealed class ViewChangeIndexTests
     }
 
     /// <summary>
-    ///     One edit with updates to the first forty keys, a removal, an add of a new
-    ///     key, and a replacement of <see cref="ReplacedKey" />. A replacement is a
-    ///     removal and an add of one key in one edit. The view reports it as a
-    ///     removal and then an insert.
+    ///     One edit with updates to the first forty keys, a removal, and an add of a
+    ///     new key. It also replaces <see cref="ReplacedKey" />, it replaces
+    ///     <see cref="EqualReplacedKey" /> with an equal item, and it replaces
+    ///     <see cref="IdentityReplacedKey" /> with a different identity. A
+    ///     replacement is a removal and an add of one key in one edit. The view
+    ///     reports it as a removal and then an insert.
     /// </summary>
     private static void SendWideEdit(StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink)
     {
@@ -219,8 +320,19 @@ public sealed class ViewChangeIndexTests
                 adds:
                 [
                     TestUtil.Item(number: ItemCount, name: "new", score: ItemCount),
-                    TestUtil.Item(number: ReplacedKey, name: "replaced", score: ReplacedKey)
+                    TestUtil.Item(number: ReplacedKey, name: "replaced", score: ReplacedKey),
+                    TestUtil.Item(number: EqualReplacedKey, name: $"item {EqualReplacedKey}", score: EqualReplacedKey),
+                    WithOtherIdentity(IdentityReplacedKey)
                 ],
-                removes: [50, ReplacedKey]));
+                removes: [50, ReplacedKey, EqualReplacedKey, IdentityReplacedKey]));
     }
+
+    /// <summary>
+    ///     The item that <see cref="View" /> starts with for the key, with a
+    ///     different code in its identity.
+    /// </summary>
+    private static Item<ItemIdentity, ItemState> WithOtherIdentity(int key) =>
+        new(
+            identity: new ItemIdentity(Number: key, Code: $"other {key}"),
+            state: new ItemState(Name: $"item {key}", Score: key));
 }

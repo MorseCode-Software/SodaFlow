@@ -59,6 +59,15 @@ that is not equal to the one before. The default equality comparer of each type 
 its own key equality comparer. Thus, a record or a value type compares by value, and a class that does not override
 Equals compares by reference.
 
+Fixed: on a view, the IdentityCell, StateCell, and ItemCell of a key that one change removed and inserted again fired,
+also when the key stayed in the view with an equal identity and state. The window of a Take or a Slice reports such a
+removal and insert for each key from the first position that moves, at an add or a removal above the window or at an
+edit that moves a key inside it, and a view below the window gets the same operations. An edit that replaces an item
+reaches a view in the same way. Now each of those cells fires only when the part that it reads is not equal to the one
+before, as at a rebuild: the identity for IdentityCell, the state for StateCell, and either of the two for ItemCell. On
+the collection itself, the cells of a replaced item fire as before. KeyChangesStream reports the same operations as
+before.
+
 Changed: ReactiveCollection.Create with a cell of initial items starts from the committed value of the cell, as a Hold
 from Sample does. Before, the transaction that built the collection read the cell at its end, so the items of a send to
 the cell in that transaction were in the collection. Now those items reach the collection only through an edit stream,

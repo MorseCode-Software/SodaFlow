@@ -315,7 +315,8 @@ key.
   something that changes every frame. When a predicate changes about as often as the data does,
   derive the view with a `Lift` over the snapshot rather than with a `Filter`, for performance.
 - A reorder inside the window of a `Take` reports as removes and inserts from the first position
-  that differs, not as moves.
+  that differs, not as moves. The `IdentityCell`, `StateCell`, and `ItemCell` of a key that stays
+  in the window with an equal item do not fire.
 - `Filter` after `Take` filters the window, so it yields at most `limit` items. That is what
   the chain says; write `Filter` before `Take` if you meant the other thing. Where the meaning
   allows, put a `Filter` before a `Take` or a `Slice`, for performance.
