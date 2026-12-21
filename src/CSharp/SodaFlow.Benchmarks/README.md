@@ -637,6 +637,32 @@ code before this change, a send through a chain of 32 maps went from 3,828 to 3,
 Allocation is unchanged. TransactionBenchmarks measures the chain. The lock itself is gone: linking a node to its
 target, the one other place that took it, runs under the transaction lock for the same reason.
 
+### SodaFlow.Core 6.1.0
+
+**A transaction finds the next rank that holds an entry from a bitmap of the ranks.** A transaction keeps its entries
+in a bucket for each rank. When a bucket emptied, it looked at each rank after it until it found an entry, so a
+transaction with one entry at a low rank and one at a deep rank looked at every rank between them. The bitmap has a bit
+for each rank and a bit for each word of 64 ranks, so the search reads words rather than buckets.
+DeepSecondEntryBenchmarks in SodaFlow.Benchmarks sends to a sink whose targets are a map and a merge after a chain of
+maps, so the rank of the merge is about the length of the chain. The figures below are the median of four rounds in
+rotated order of the change against main and a placebo build of main, on .NET 10 and .NET Framework 4.7.2.
+
+With a chain of 1,000, 10,000, and 100,000 maps, the send takes 354 ns, 359 ns, and 374 ns on .NET 10, where it took
+1,415 ns, 11,030 ns, and 105,868 ns, and 916 ns, 918 ns, and 929 ns on .NET Framework 4.7.2, where it took 2,448 ns,
+16,443 ns, and 155,359 ns. With a chain of 10 it takes 355 ns and 906 ns, where it took 363 ns and 905 ns. Allocation
+is unchanged. A chain of 100,000 costs 20 ns more than a chain of 1,000 on .NET 10, so the bitmap has no third level.
+
+A first version kept each bit equal to the state of its bucket, and set or cleared a bit each time a bucket filled or
+emptied. On .NET 10 that made a transaction with all of its entries at one rank 2 to 5 percent slower, against at most
+1.5 percent for the placebo: a send to a sink with one listener and a send through a Choose 5.1 percent, and a send
+through a chain of eight maps 3.7 percent. Those transactions search nothing, so the cost was all in the upkeep of the
+bits. Now a transaction sets a bit only for a rank after its lowest rank, and a search clears the bit of a bucket that
+it finds empty. With that change, no row of TransactionBenchmarks, StreamSendBenchmarks, DeepFirstEntryBenchmarks,
+RankPropagationBenchmarks, or the two shallow targets of DeepSecondEntryBenchmarks on .NET 10 is more than 0.8 percent
+slower than the placebo. The largest difference from main is 2.1 percent, two shallow targets with a chain of 1,000, on
+a row where the placebo moved 2.0 percent. On .NET Framework 4.7.2 the largest rise is 1.6 percent, a send to a sink
+with one listener.
+
 ### SodaFlow.Collections.Core 3.0.0
 
 **The weak cache of per-key cells sweeps again only after it has doubled in size.** In a benchmark that makes a state
