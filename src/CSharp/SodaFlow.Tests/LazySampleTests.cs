@@ -165,6 +165,176 @@ public sealed class LazySampleTests
         await Assert.That(made.SecondCell.Sample()).IsEqualTo(1);
     }
 
+    // Each cell starts from the value of the source at the build, as the hold of Sample does. The
+    // transaction that built the cells fails, and the source changes before the first read of each
+    // cell.
+    [Test]
+    public async Task EachLazyFormThatAFailedTransactionBuiltStartsFromTheValueAtTheBuild()
+    {
+        CellSink<int> sourceCellSink = Cell.CreateSink(1);
+        StreamSink<int> streamSink = Stream.CreateSink<int>();
+        List<int> collected = [];
+        Cell<int>? plainCell = null;
+        Cell<int>? heldCell = null;
+        Cell<int>? mappedCell = null;
+        Cell<int>? constantCell = null;
+        Cell<int>? loopCell = null;
+        Cell<int>? accumCell = null;
+        IListener? listener = null;
+
+        await Assert.That(() =>
+                Transaction.RunVoid(() =>
+                {
+                    plainCell = streamSink.Hold(sourceCellSink.Sample());
+                    heldCell = streamSink.HoldLazy(sourceCellSink.SampleLazy());
+                    mappedCell = streamSink.HoldLazy(sourceCellSink.SampleLazy().Map(static v => v * 2));
+                    constantCell = Cell.ConstantLazy(sourceCellSink.SampleLazy());
+
+                    loopCell = Cell.Loop<int>()
+                        .WithoutCaptures(loopedCell =>
+                            streamSink.Snapshot(cell: loopedCell, f: static (a, v) => a + v)
+                                .HoldLazy(sourceCellSink.SampleLazy()));
+
+                    accumCell =
+                        streamSink.AccumLazy(initialState: sourceCellSink.SampleLazy(), f: static (a, s) => s + a);
+
+                    listener = streamSink
+                        .CollectLazy(initialState: sourceCellSink.SampleLazy(), f: static (a, s) => (s, s + a))
+                        .Listen(collected.Add);
+
+                    throw new FormatException("body");
+                }))
+            .ThrowsExactly<FormatException>();
+
+        sourceCellSink.Send(10);
+
+        await Assert.That(plainCell?.Sample()).IsEqualTo(1);
+        await Assert.That(heldCell?.Sample()).IsEqualTo(1);
+        await Assert.That(mappedCell?.Sample()).IsEqualTo(2);
+        await Assert.That(constantCell?.Sample()).IsEqualTo(1);
+        await Assert.That(loopCell?.Sample()).IsEqualTo(1);
+
+        streamSink.Send(100);
+        listener?.Dispose();
+
+        await Assert.That(accumCell?.Sample()).IsEqualTo(101);
+        await Assert.That(collected).IsEquivalentTo(expected: [1]);
+    }
+
+    // The first hold throws in the sample phase. The sample of the second hold comes after it, thus
+    // the sample phase does not read that sample.
+    [Test]
+    public async Task ACellWhoseSampleIsAfterAThrowInTheSamplePhaseStartsFromTheValueAtTheBuild()
+    {
+        CellSink<int> sourceCellSink = Cell.CreateSink(1);
+        Cell<int>? heldCell = null;
+
+        await Assert.That(() =>
+                Transaction.RunVoid(() =>
+                {
+                    _ = Stream.Never<int>()
+                        .HoldLazy(LazySample.Defer<int>(static () => throw new FormatException("sample phase")));
+
+                    heldCell = Stream.Never<int>().HoldLazy(sourceCellSink.SampleLazy());
+                }))
+            .ThrowsExactly<FormatException>()
+            .WithMessage("sample phase");
+
+        sourceCellSink.Send(10);
+
+        await Assert.That(heldCell?.Sample()).IsEqualTo(1);
+    }
+
+    // A loop that the failed body did not define has no value, and no later code can define it.
+    // Thus, the caller gets only the exception of the body, and a read of the cell throws.
+    [Test]
+    public async Task ACellThatStartsFromALoopThatAFailedBodyDidNotDefineHasNoValue()
+    {
+        Cell<int>? heldCell = null;
+
+        await Assert.That(() =>
+                Transaction.RunVoid(() =>
+                    Cell.Loop<int>()
+                        // ReSharper disable once ReturnValueOfPureMethodIsNotUsed - The body throws before the loop has a value.
+                        .WithoutCaptures(loopedCell =>
+                        {
+                            heldCell = Stream.Never<int>().HoldLazy(loopedCell.SampleLazy());
+
+                            throw new FormatException("body");
+                        })))
+            .ThrowsExactly<FormatException>()
+            .WithMessage("body");
+
+        await Assert.That(() => heldCell?.Sample())
+            .ThrowsExactly<InvalidOperationException>()
+            .WithMessage(
+                "LoopedCell was sampled before it was looped. Inside the loop, use SampleLazy, which gives the value "
+                + "after the loop closes.");
+    }
+
+    // The body fails before the sample phase. The read of the sample after the failure throws for a
+    // different cause, and the caller gets that exception after the exception of the body.
+    [Test]
+    public async Task AReadAfterAFailedBodyThatThrowsGivesItsExceptionAfterTheBody()
+    {
+        Exception? thrown = null;
+
+        try
+        {
+            Transaction.RunVoid(static () =>
+            {
+                Cell<int> mappedCell =
+                    Cell.Constant(0).Map(static int (_) => throw new InvalidOperationException("function"));
+
+                _ = Stream.Never<int>().HoldLazy(mappedCell.SampleLazy());
+
+                throw new FormatException("body");
+            });
+        }
+        catch (Exception e)
+        {
+            thrown = e;
+        }
+
+        await Assert.That(thrown).IsTypeOf<AggregateException>();
+        // ReSharper disable once NullableWarningSuppressionIsUsed - The assertion above checks it.
+        AggregateException aggregate = (AggregateException)thrown!;
+        await Assert.That(aggregate.InnerExceptions.Count).IsEqualTo(2);
+        await Assert.That(aggregate.InnerExceptions[0]).IsTypeOf<FormatException>();
+        await Assert.That(aggregate.InnerExceptions[0].Message).IsEqualTo("body");
+        await Assert.That(aggregate.InnerExceptions[1]).IsTypeOf<InvalidOperationException>();
+        await Assert.That(aggregate.InnerExceptions[1].Message).IsEqualTo("function");
+    }
+
+    // The map comes first in the sample phase, and its function throws. The sample of the map comes
+    // after it, and a read of it throws the same exception. The caller gets that exception one time.
+    [Test]
+    public async Task ASampleOfAMapWhoseFunctionThrowsInTheSamplePhaseGivesOnlyThatException() =>
+        await Assert.That(static () =>
+                Transaction.RunVoid(static () =>
+                    _ = Stream.Never<int>()
+                        .HoldLazy(
+                            Cell.Constant(0)
+                                .Map(static int (_) => throw new InvalidOperationException("function"))
+                                .SampleLazy())))
+            .ThrowsExactly<InvalidOperationException>()
+            .WithMessage("function");
+
+    // The body reads the cell, and the read of its sample throws. That throw fails the transaction,
+    // and the sample does not give it again after the failure.
+    [Test]
+    public async Task ABodyThatAReadOfASampleFailedGivesOnlyThatException() =>
+        await Assert.That(static () =>
+                Transaction.RunVoid(static () =>
+                {
+                    Cell<int> mappedCell =
+                        Cell.Constant(0).Map(static int (_) => throw new InvalidOperationException("function"));
+
+                    _ = Stream.Never<int>().HoldLazy(mappedCell.SampleLazy()).Sample();
+                }))
+            .ThrowsExactly<InvalidOperationException>()
+            .WithMessage("function");
+
     [Test]
     public async Task DeferGivesTheValueOfItsFunction() =>
         await Assert.That(Read(LazySample.Defer(static () => 3))).IsEqualTo(3);

@@ -157,6 +157,14 @@ value of the sample at that time. At the end of the transaction, SodaFlow read t
 first read changed the value that the cells kept. Now SodaFlow reads the sample one time in that transaction, and each
 read and each cell that starts from it gets that value.
 
+Fixed: a cell that a failed transaction built with HoldLazy, AccumLazy, CollectLazy, ConstantLazy, or a cell loop
+started from the value that its source had at the first read of the cell after the failure, and not from the value at
+the build, as a cell built with Hold from Sample does. The failure made the lazy sample forget its value, so a send
+between the failure and that read changed the start value. Now a lazy sample keeps its value through a failure, and
+SodaFlow reads each sample that the failed transaction did not read before a different transaction runs. If that read
+throws, the caller gets its exception after the exception that failed the transaction, in one AggregateException. A
+read of a loop that the failed transaction did not define gives no exception, and the cell has no value, as before.
+
 Changed: SampleLazy of a cell or a behavior gives its committed value, which is the value that Sample gives. Thus,
 HoldLazy works as Hold does with Sample, and it also works with a loop that is open. Before, a lazy sample gave the
 value at its read, which held the sends of the transaction up to that time. A hold from SampleLazy, built in the

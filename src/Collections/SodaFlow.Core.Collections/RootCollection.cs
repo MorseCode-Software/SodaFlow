@@ -145,8 +145,8 @@ internal sealed class RootCollection<TKey, TIdentity, TState>
         params Stream<CollectionEdit<TKey, TIdentity, TState>>[] editStreams)
     {
         // The builders live inside the function, because the function can run more than one
-        // time. A transaction that fails after the sample phase forgets the snapshot, and the
-        // next read builds it again. Builders made outside then hold each key two times.
+        // time. A function that throws runs again at the next read. Builders made outside then
+        // hold the keys of the run that threw.
         LazySample<CollectionSnapshot<TKey, TIdentity, TState>> initial =
             initialItemsBehavior.SampleLazyImpl()
                 .MapImpl(initialItems =>

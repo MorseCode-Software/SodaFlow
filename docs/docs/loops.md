@@ -124,9 +124,11 @@ takes a `LazySample<T>` where the plain form takes a value. The F# names follow 
 A `LazySample<T>` is not a `Lazy<T>`, and your code cannot force it. The library reads it once in
 the transaction that asked for it. A sample of a cell gives the committed value of the cell, which
 is the value that `Sample` gives. Thus, `HoldLazy` works as `Hold` does with `Sample`, and it also
-works while the loop is open. Every cell that starts from the sample gets that one value. If the
-transaction fails, the library forgets the value, and a cell built in the transaction starts from
-the committed value. These make one:
+works while the loop is open. Every cell that starts from the sample gets that one value. The
+sample keeps it if the transaction fails, so a cell built in a failed transaction starts from the
+value at the build, as a `Hold` of `Sample` does. If the transaction failed for another reason and
+reading the sample then throws, you get that exception after the first one, in one
+`AggregateException`. These make one:
 
 - `SampleLazy`, from a cell.
 - `Map`, from another lazy sample.
@@ -134,8 +136,9 @@ the committed value. These make one:
 - `LazySample.Defer` (`lazySample`), from a function, when the starting value is not a sample of
   the graph.
 
-A function that you give to any of these can run again after a failed transaction. Keep it pure,
-and do not send from it.
+The library runs a function that you give to any of these when it reads the sample, at a time it
+does not promise, and again at the next read if the function throws. Keep it pure, and do not send
+from it.
 
 The two often go together. A fold whose start comes from the collection that it folds over needs
 both:

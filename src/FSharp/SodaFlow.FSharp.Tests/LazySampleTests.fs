@@ -1,5 +1,6 @@
 module SodaFlow.FSharp.Tests.LazySample
 
+open System
 open SodaFlow
 open SodaFlow.FSharp
 open SodaFlow.Tests
@@ -71,4 +72,40 @@ type ``Lazy Sample Tests``() =
                             (one, two, three, four, five, six, seven, eight)
                     )
                 )
+        }
+
+    /// A cell that a failed transaction built starts from the value of the source at the build, as a
+    /// hold of a sample does. The source changes before the first read of each cell.
+    [<Test>]
+    member _.``each lazy form that a failed transaction built starts from the value at the build``() =
+        task {
+            let sourceCellSink = sinkC 1
+            let streamSink = sinkS<int>()
+            let built = ref None
+
+            try
+                runT (fun () ->
+                    built.Value <-
+                        Some(
+                            streamSink |> holdS (sourceCellSink |> sampleC),
+                            streamSink |> holdLazyS (sourceCellSink |> sampleLazyC),
+                            constantLazyC (sourceCellSink |> sampleLazyC),
+                            streamSink |> accumLazyS (sourceCellSink |> sampleLazyC) (fun a s -> s + a)
+                        )
+
+                    raise (FormatException "body"))
+            with :? FormatException ->
+                ()
+
+            let plainCell, heldCell, constantCell, accumCell = built.Value.Value
+
+            sourceCellSink |> sendC 10
+
+            do! Expect.Equal(1, plainCell |> sampleC)
+            do! Expect.Equal(1, heldCell |> sampleC)
+            do! Expect.Equal(1, constantCell |> sampleC)
+
+            streamSink |> sendS 100
+
+            do! Expect.Equal(101, accumCell |> sampleC)
         }

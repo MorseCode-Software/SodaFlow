@@ -244,6 +244,57 @@ public sealed class TransactionOverflowTests
                 ordering: CollectionOrdering.Matching);
     }
 
+    // The samples fill the sample list and its overflow. The body fails before the sample phase,
+    // thus the discard reads each sample from the two.
+    [Test]
+    public async Task EachOfManyLazySamplesThatAFailedBodyTookKeepsTheValueAtTheBuild()
+    {
+        CellSink<int> sourceCellSink = Cell.CreateSink(1);
+        List<Cell<int>> cells = [];
+
+        await Assert.That(() =>
+                Transaction.RunVoid(() =>
+                {
+                    for (int i = 0; i < ManyEntries; i++)
+                    {
+                        cells.Add(Cell.ConstantLazy(sourceCellSink.SampleLazy()));
+                    }
+
+                    throw new FormatException("body");
+                }))
+            .ThrowsExactly<FormatException>();
+
+        sourceCellSink.Send(10);
+
+        await Assert.That(cells.Count(static c => c.Sample() == 1)).IsEqualTo(ManyEntries);
+    }
+
+    // The first sample action throws, thus no sample after it runs. The samples fill the list that
+    // the sample phase runs and its overflow.
+    [Test]
+    public async Task EachOfManyLazySamplesAfterAThrowInTheSamplePhaseKeepsTheValueAtTheBuild()
+    {
+        CellSink<int> sourceCellSink = Cell.CreateSink(1);
+        List<Cell<int>> cells = [];
+
+        await Assert.That(() =>
+                Transaction.RunVoid(() =>
+                {
+                    _ = Cell.ConstantLazy(
+                        LazySample.Defer<int>(static () => throw new FormatException("sample phase")));
+
+                    for (int i = 0; i < ManyEntries; i++)
+                    {
+                        cells.Add(Cell.ConstantLazy(sourceCellSink.SampleLazy()));
+                    }
+                }))
+            .ThrowsExactly<FormatException>();
+
+        sourceCellSink.Send(10);
+
+        await Assert.That(cells.Count(static c => c.Sample() == 1)).IsEqualTo(ManyEntries);
+    }
+
     [Test]
     public async Task EachOfManyListenersThatOneTransactionMadeFires()
     {

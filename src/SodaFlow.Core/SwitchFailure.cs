@@ -32,6 +32,11 @@ internal static class SwitchFailure
         }
     }
 
+    // True for an exception that a loop with no definition threw. A lazy sample that a failed
+    // transaction did not read uses this test too. See LazySample.
+    internal static bool IsLoopNotDefined(Exception exception) =>
+        exception is InvalidOperationException e && LoopsNotDefined.TryGetValue(key: e, value: out _);
+
     // The exception for a sample of a loop that has no definition. The type and the message are the
     // same in each condition. The table above records the instance.
     internal static InvalidOperationException LoopNotDefined(string message)
