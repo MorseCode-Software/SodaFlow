@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading.Tasks;
 using TUnit.Assertions;
 using TUnit.Assertions.Enums;
@@ -127,6 +128,137 @@ public sealed class PrioritizedTests
         });
 
         await Assert.That(order).IsEquivalentTo(expected: [5, 2], ordering: CollectionOrdering.Matching);
+    }
+
+    // The queue finds the next rank with an entry from one bit for each rank and one bit for each
+    // word of 64 ranks. These ranks are at the two sides of the limits of a word and of 4,096
+    // ranks. The test queues them out of rank order. Thus, each one goes in below, above, or
+    // between ranks that hold an entry.
+    [Test]
+    public async Task EntriesFarApartRunInRankOrder()
+    {
+        int[] depths = [4097, 1, 64, 10_000, 63, 4096, 65, 4095, 0];
+        List<int> order = [];
+
+        TransactionInternal.Apply((transaction, _) =>
+        {
+            Node<int>[] nodes = ChainWithNodesAt(transaction: transaction, depths: depths);
+
+            for (int i = 0; i < depths.Length; i++)
+            {
+                int depth = depths[i];
+                transaction.Prioritized(node: nodes[i], action: _ => order.Add(depth));
+            }
+
+            return UnitInternal.Value;
+        });
+
+        await Assert.That(order)
+            .IsEquivalentTo(expected: [0, 1, 63, 64, 65, 4095, 4096, 4097, 10_000], ordering: CollectionOrdering.Matching);
+    }
+
+    // An entry queues one between two ranks that hold an entry, and one far below the deep entry.
+    // Each runs before the deep entry.
+    [Test]
+    public async Task AnEntryQueuedBetweenFarRanksRunsInRankOrder()
+    {
+        List<int> order = [];
+
+        TransactionInternal.Apply((transaction, _) =>
+        {
+            Node<int>[] nodes = ChainWithNodesAt(transaction: transaction, depths: [2, 3, 70, 4100, 5000]);
+            transaction.Prioritized(node: nodes[4], action: _ => order.Add(5000));
+            transaction.Prioritized(node: nodes[2], action: _ => order.Add(70));
+
+            transaction.Prioritized(
+                node: nodes[0],
+                action: t =>
+                {
+                    order.Add(2);
+                    t.Prioritized(node: nodes[3], action: _ => order.Add(4100));
+                    t.Prioritized(node: nodes[1], action: _ => order.Add(3));
+                });
+
+            return UnitInternal.Value;
+        });
+
+        await Assert.That(order).IsEquivalentTo(expected: [2, 3, 70, 4100, 5000], ordering: CollectionOrdering.Matching);
+    }
+
+    // The first entry raises the rank of the node of the next entry far above the entry at rank
+    // 100. The bucket at the lowest rank is then empty, and the queue must find rank 100 next.
+    [Test]
+    public async Task AnEntryMovedFarUpRunsAfterTheEntryThatItPassed()
+    {
+        Node<int> own = new();
+        List<string> order = [];
+
+        TransactionInternal.Apply((transaction, _) =>
+        {
+            Node<int>[] nodes = ChainWithNodesAt(transaction: transaction, depths: [1, 100, 4200]);
+            Chain(transaction: transaction, length: 2).Link(transaction: transaction, action: NoAction, target: own);
+
+            transaction.Prioritized(node: own, action: _ => order.Add("moved"));
+            transaction.Prioritized(node: nodes[1], action: _ => order.Add("100"));
+
+            transaction.Prioritized(
+                node: nodes[0],
+                action: t =>
+                {
+                    order.Add("1");
+                    nodes[2].Link(transaction: t, action: NoAction, target: own);
+                });
+
+            return UnitInternal.Value;
+        });
+
+        await Assert.That(order).IsEquivalentTo(expected: ["1", "100", "moved"], ordering: CollectionOrdering.Matching);
+    }
+
+    // The net472 and netstandard2.0 builds count the bits with a table and not with BitOperations.
+    // The test runs on net472 and on net10.0, thus it covers the two forms.
+    [Test]
+    public async Task TrailingZeroCountGivesThePositionOfTheLowestSetBit()
+    {
+        List<string> wrong = [];
+        Random random = new(Seed: 59);
+
+        for (int bit = 0; bit < 64; bit++)
+        {
+            Check(value: 1UL << bit, expected: bit);
+            Check(value: (1UL << bit) | (1UL << 63), expected: bit);
+            Check(value: ulong.MaxValue << bit, expected: bit);
+        }
+
+        byte[] bytes = new byte[8];
+
+        for (int i = 0; i < 10_000; i++)
+        {
+            random.NextBytes(buffer: bytes);
+            ulong value = BitConverter.ToUInt64(value: bytes, startIndex: 0) | (1UL << random.Next(maxValue: 64));
+            int expected = 0;
+
+            while (((value >> expected) & 1) == 0)
+            {
+                expected++;
+            }
+
+            Check(value: value, expected: expected);
+        }
+
+        await Assert.That(wrong).IsEmpty();
+
+        return;
+
+        void Check(ulong value, int expected)
+        {
+            int actual = EntryPriorityQueue.TrailingZeroCount(bits: value);
+
+            if (actual != expected)
+            {
+                wrong.Add($"{value:X16}: {actual}, not {expected}");
+            }
+        }
     }
 
     // The raw stream of the switch shows each firing. Cell.Updates combines the firings of one
@@ -407,5 +539,32 @@ public sealed class PrioritizedTests
         }
 
         return node;
+    }
+
+    // One chain as long as the largest depth. Each result is the node at that depth of the chain,
+    // in the sequence of depths.
+    // ReSharper disable once SuggestBaseTypeForParameter - CA1859 asks for the array, which every caller gives.
+    private static Node<int>[] ChainWithNodesAt(TransactionInternal transaction, int[] depths)
+    {
+        Node<int>[] result = new Node<int>[depths.Length];
+        Node<int> node = new();
+        int largest = depths.Max();
+
+        for (int depth = 0; depth <= largest; depth++)
+        {
+            for (int i = 0; i < depths.Length; i++)
+            {
+                if (depths[i] == depth)
+                {
+                    result[i] = node;
+                }
+            }
+
+            Node<int> next = new();
+            node.Link(transaction: transaction, action: NoAction, target: next);
+            node = next;
+        }
+
+        return result;
     }
 }
