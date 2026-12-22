@@ -93,44 +93,35 @@
       },
       "SodaFlow.Bindable.ObjectModel.Core": {
         "type": "Transitive",
-        "resolved": "5.0.0",
-        "contentHash": "7oM/TtDRKivMPNSJ3AuE/MZSGzE8XC7KSUVNV0Tr6XcDsYbvdm0TyBJMq0N8NafUPaLYbyZaOQJpa7c5tLtRpw==",
+        "resolved": "5.1.0",
+        "contentHash": "5wu2yGTsmL2Ld+18PMXFuWwOHPo+NKgPDZNrnDFLEmNHXRc0PghyQUUZk+fBRDK2y3l+yeXITBMpy6so4HWUOQ==",
         "dependencies": {
-          "SodaFlow.Core": "[6.0.0, 7.0.0-0.0)",
-          "System.ValueTuple": "4.6.2"
+          "SodaFlow.Core": "[6.1.0, 7.0.0-0.0)"
         }
       },
       "SodaFlow.Core": {
         "type": "Transitive",
-        "resolved": "6.0.0",
-        "contentHash": "i8gAbQwCPd0hPnqpFzpGXWhJoEbeTjjyNX6zCQo93ClirDB8AgIPvO3ZdXLsXq3NqXzxbmY14MhhKZXp7Ayyyw==",
-        "dependencies": {
-          "System.ValueTuple": "4.6.2"
-        }
+        "resolved": "6.1.0",
+        "contentHash": "c6CKQ2z6Ldk1uVUAhKvycaBiPDqDWv+QJne88VLOLiexfjduoyBucKzYmrhkbGpC+r86cPUHqyMHJhPgpxSkew=="
       },
       "SodaFlow.FSharp": {
         "type": "Transitive",
-        "resolved": "6.0.0",
-        "contentHash": "0PEKePsOzdQZrXicbmWnLgZLKdeu/1f/GliWS9PE5CzfYHKScTVD9663T0X9SVZfhh5HMW3mYiU+O8B7tNsIQQ==",
+        "resolved": "6.1.0",
+        "contentHash": "t3oTiHzIyqce0hbtFseKX+/hggr3hvEcN5A44Bp0nC4UJ0lxqXSHhG5z9SkV9eJj2gewIAy2Yuux7Apts8k6zg==",
         "dependencies": {
           "FSharp.Core": "8.0.100",
-          "SodaFlow.Core": "[6.0.0, 7.0.0-0.0)"
+          "SodaFlow.Core": "[6.1.0, 7.0.0-0.0)"
         }
       },
       "SodaFlow.FSharp.Bindable.ObjectModel": {
         "type": "Transitive",
-        "resolved": "5.0.0",
-        "contentHash": "rzWMRBAFSESoXW7Q8WkJQxh2rjYduahorgtxih7/qX+35zSPN2Uu9r+a8f6lqn5tb58Strr2wMqNGlXqt+yasw==",
+        "resolved": "5.0.1",
+        "contentHash": "/xxsWr8KyxwpUQ0uiU/mVkSatcWuyc/rBFoQILMgmNFCtlJdQ7owGofscY9py90gJ9+T6mOy/5W0oVxuQM099w==",
         "dependencies": {
           "FSharp.Core": "8.0.100",
-          "SodaFlow.Bindable.ObjectModel.Core": "[5.0.0, 6.0.0-0.0)",
-          "SodaFlow.FSharp": "[6.0.0, 7.0.0-0.0)"
+          "SodaFlow.Bindable.ObjectModel.Core": "[5.1.0, 6.0.0-0.0)",
+          "SodaFlow.FSharp": "[6.1.0, 7.0.0-0.0)"
         }
-      },
-      "System.ValueTuple": {
-        "type": "Transitive",
-        "resolved": "4.6.2",
-        "contentHash": "yQgmjfFximrNm9LIV3mL6T5MzjeC+epeE5rl4hXxAlYmxby7RM1dPSkIKXk9HNkl6G54h2JHOmLD46+Pey+IRg=="
       },
       "TUnit.Assertions": {
         "type": "Transitive",
@@ -157,8 +148,8 @@
         "type": "Project",
         "dependencies": {
           "FSharp.Core": "[10.0.100, )",
-          "SodaFlow.FSharp": "[6.0.0, )",
-          "SodaFlow.FSharp.Bindable.ObjectModel": "[5.0.0, )"
+          "SodaFlow.FSharp": "[6.1.0, )",
+          "SodaFlow.FSharp.Bindable.ObjectModel": "[5.0.1, )"
         }
       }
     }
