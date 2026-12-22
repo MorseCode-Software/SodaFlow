@@ -1,0 +1,377 @@
+using System;
+using System.Collections.Generic;
+using System.Threading.Tasks;
+using TUnit.Assertions;
+using TUnit.Assertions.Enums;
+using TUnit.Assertions.Extensions;
+using TUnit.Core;
+
+namespace SodaFlow.Tests.Internal;
+
+/// <summary>
+///     Tests the map of one stream to two streams. See
+///     <see cref="TwoOutputMap{T,TResult}" />.
+/// </summary>
+public sealed class TwoOutputMapTests
+{
+    /// <summary>
+    ///     A value that the two outputs take runs the function one time, and the two
+    ///     outputs get the same result.
+    /// </summary>
+    [Test]
+    public async Task TheTwoOutputsGetOneResult()
+    {
+        using Shape shape = Shape.Build();
+        List<Result> all = [];
+        List<Result> chosen = [];
+        using IListener allListener = shape.Map.All.Listen(all.Add);
+        using IListener chosenListener = shape.Map.Chosen.Listen(chosen.Add);
+
+        shape.SourceStreamSink.Send(2);
+        shape.SourceStreamSink.Send(3);
+
+        await Assert.That(shape.Calls).IsEqualTo(2);
+        await Assert.That(all.Count).IsEqualTo(2);
+        await Assert.That(chosen.Count).IsEqualTo(1);
+        await Assert.That(ReferenceEquals(objA: all[0], objB: chosen[0])).IsTrue();
+        await Assert.That(all[1].Value).IsEqualTo(30);
+    }
+
+    /// <summary>
+    ///     The function runs only for a value that an output with a listener takes.
+    /// </summary>
+    [Test]
+    public async Task AValueThatNoListenedOutputTakesRunsNoFunction()
+    {
+        using Shape shape = Shape.Build();
+        List<Result> chosen = [];
+        using IListener chosenListener = shape.Map.Chosen.Listen(chosen.Add);
+
+        shape.SourceStreamSink.Send(3);
+        shape.SourceStreamSink.Send(4);
+
+        await Assert.That(shape.Calls).IsEqualTo(1);
+        await Assert.That(chosen.Count).IsEqualTo(1);
+        await Assert.That(chosen[0].Value).IsEqualTo(40);
+    }
+
+    /// <summary>
+    ///     The map stays linked while either output has a listener, and unlinks
+    ///     after the last one goes and the source fires. A new listener on either
+    ///     output then links it again. Each sequence of the listeners gives the
+    ///     same result.
+    /// </summary>
+    [Test]
+    [Arguments(true)]
+    [Arguments(false)]
+    public async Task TheMapUnlinksAfterTheLastListenerOfTheTwoOutputs(bool allGoesFirst)
+    {
+        using Shape shape = Shape.Build();
+        List<int> all = [];
+        List<int> chosen = [];
+        IListener allListener = shape.Map.All.Listen(result => all.Add(result.Value));
+        IListener chosenListener = shape.Map.Chosen.Listen(result => chosen.Add(result.Value));
+
+        (allGoesFirst ? allListener : chosenListener).Dispose();
+        shape.SourceStreamSink.Send(2);
+        int linksWithOneListener = shape.SourceLinkCount;
+
+        (allGoesFirst ? chosenListener : allListener).Dispose();
+        int linksAfterTheUnlisten = shape.SourceLinkCount;
+        shape.SourceStreamSink.Send(4);
+        int linksAfterTheFiring = shape.SourceLinkCount;
+
+        using IListener newListener =
+            (allGoesFirst ? shape.Map.Chosen : shape.Map.All).Listen(result => (allGoesFirst ? chosen : all).Add(result.Value));
+
+        int linksAfterTheNewListener = shape.SourceLinkCount;
+        shape.SourceStreamSink.Send(6);
+
+        await Assert.That(linksWithOneListener).IsEqualTo(1);
+        await Assert.That(linksAfterTheUnlisten).IsEqualTo(1);
+        await Assert.That(linksAfterTheFiring).IsEqualTo(0);
+        await Assert.That(linksAfterTheNewListener).IsEqualTo(1);
+
+        await Assert.That(allGoesFirst ? chosen : all)
+            .IsEquivalentTo(expected: [20, 60], ordering: CollectionOrdering.Matching);
+
+        await Assert.That(allGoesFirst ? all : chosen).IsEmpty();
+        await Assert.That(shape.Calls).IsEqualTo(2);
+    }
+
+    /// <summary>
+    ///     An output that gets its first listener in the transaction of a firing,
+    ///     after the map got the value, gets the value of that firing one time. This
+    ///     applies when the map is linked and when it is unlinked, and when the
+    ///     other output got the value.
+    /// </summary>
+    [Test]
+    [Arguments(OtherListener.None, true)]
+    [Arguments(OtherListener.None, false)]
+    [Arguments(OtherListener.Before, true)]
+    [Arguments(OtherListener.Before, false)]
+    [Arguments(OtherListener.Unlinked, true)]
+    [Arguments(OtherListener.Unlinked, false)]
+    public async Task AListenerInTheTransactionOfAFiringGetsTheValueOneTime(OtherListener other, bool listensToAll)
+    {
+        using Shape shape = Shape.Build();
+        List<Result> others = [];
+        List<Result> received = [];
+        Stream<Result> stream = listensToAll ? shape.Map.All : shape.Map.Chosen;
+        Stream<Result> otherStream = listensToAll ? shape.Map.Chosen : shape.Map.All;
+        IListener otherListener = otherStream.Listen(others.Add);
+        IListener? listener = null;
+
+        // Two maps rank this listener after the map. Thus, the map has the value when the new listener
+        // comes.
+        using IListener adderListener =
+            shape.SourceStreamSink.Map(static value => value)
+                .Map(static value => value)
+                .Listen(value =>
+                {
+                    if (value == 2)
+                    {
+                        listener = stream.Listen(received.Add);
+                    }
+                });
+
+        if (other != OtherListener.Before)
+        {
+            otherListener.Dispose();
+        }
+
+        if (other == OtherListener.Unlinked)
+        {
+            shape.SourceStreamSink.Send(0);
+        }
+
+        int linksBefore = shape.SourceLinkCount;
+
+        shape.SourceStreamSink.Send(2);
+        shape.SourceStreamSink.Send(4);
+        listener?.Dispose();
+        otherListener.Dispose();
+
+        await Assert.That(linksBefore).IsEqualTo(other == OtherListener.Unlinked ? 1 : 2);
+
+        await Assert.That(received.ConvertAll(static result => result.Value))
+            .IsEquivalentTo(expected: [20, 40], ordering: CollectionOrdering.Matching);
+
+        if (other == OtherListener.Before)
+        {
+            await Assert.That(ReferenceEquals(objA: received[0], objB: others[0])).IsTrue();
+        }
+    }
+
+    /// <summary>
+    ///     A value that no output with a listener took stays only until the end of
+    ///     its transaction. A listener in a later transaction does not get it.
+    /// </summary>
+    [Test]
+    public async Task AListenerInALaterTransactionGetsNoValueOfAnEarlierOne()
+    {
+        using Shape shape = Shape.Build();
+        List<Result> received = [];
+        using IListener chosenListener = shape.Map.Chosen.Listen(static _ => { });
+
+        shape.SourceStreamSink.Send(3);
+
+        using IListener allListener = shape.Map.All.Listen(received.Add);
+
+        await Assert.That(received).IsEmpty();
+        await Assert.That(shape.Calls).IsEqualTo(0);
+    }
+
+    /// <summary>
+    ///     A transaction that fails after the map got a value leaves the two outputs
+    ///     as they were. The value that no listened output took goes, and the map
+    ///     stays linked.
+    /// </summary>
+    [Test]
+    public async Task AFailedTransactionLeavesTheOutputsAsTheyWere()
+    {
+        using Shape shape = Shape.Build();
+        List<int> all = [];
+        List<int> chosen = [];
+        bool[] fails = [true];
+        StreamSink<int> sourceStreamSink = shape.SourceStreamSink;
+        using IListener chosenListener = shape.Map.Chosen.Listen(result => chosen.Add(result.Value));
+        shape.Map.All.Listen(static _ => { }).Dispose();
+
+        // Two maps rank this listener after the map. Thus, the map has the value when the listener throws.
+        using IListener throwerListener =
+            shape.SourceStreamSink.Map(static value => value)
+                .Map(static value => value)
+                .Listen(_ =>
+                {
+                    if (fails[0])
+                    {
+                        throw new InvalidOperationException("The test fails this transaction.");
+                    }
+                });
+
+        await Assert.That(() => sourceStreamSink.Send(3)).Throws<Exception>();
+
+        fails[0] = false;
+        int linksAfterTheFailure = shape.SourceLinkCount;
+
+        using IListener newAllListener = shape.Map.All.Listen(result => all.Add(result.Value));
+        shape.SourceStreamSink.Send(4);
+
+        await Assert.That(linksAfterTheFailure).IsEqualTo(2);
+        await Assert.That(all).IsEquivalentTo(expected: [40], ordering: CollectionOrdering.Matching);
+        await Assert.That(chosen).IsEquivalentTo(expected: [40], ordering: CollectionOrdering.Matching);
+        await Assert.That(shape.Calls).IsEqualTo(1);
+    }
+
+    /// <summary>
+    ///     An unlink below an output that takes its last listener unlinks the map
+    ///     in the same transaction, as a chain of demand nodes does.
+    /// </summary>
+    [Test]
+    public async Task AnUnlinkBelowTheOutputsUnlinksTheMapInTheSameTransaction()
+    {
+        using Shape shape = Shape.Build();
+        Stream<int> belowAllStream = shape.Map.All.Map(static result => result.Value);
+        Stream<int> belowChosenStream = shape.Map.Chosen.Map(static result => result.Value);
+        belowAllStream.Listen(static _ => { }).Dispose();
+        belowChosenStream.Listen(static _ => { }).Dispose();
+
+        shape.SourceStreamSink.Send(2);
+
+        await Assert.That(((DemandStreamNode<int>)belowAllStream.Node).IsUnlinked).IsTrue();
+        await Assert.That(((DemandStreamNode<int>)belowChosenStream.Node).IsUnlinked).IsTrue();
+        await Assert.That(shape.SourceLinkCount).IsEqualTo(0);
+    }
+
+    /// <summary>
+    ///     A node below the map links again from the top. It gets the values of the
+    ///     transaction of its link and each value after it.
+    /// </summary>
+    [Test]
+    public async Task ANodeBelowAnUnlinkedMapLinksItAgain()
+    {
+        using Shape shape = Shape.Build();
+        Stream<int> belowStream = shape.Map.Chosen.Map(static result => result.Value + 1);
+        List<int> received = [];
+        IListener? listener = null;
+
+        belowStream.Listen(static _ => { }).Dispose();
+        shape.SourceStreamSink.Send(0);
+        int linksAfterTheUnlink = shape.SourceLinkCount;
+
+        Transaction.RunVoid(() =>
+        {
+            shape.SourceStreamSink.Send(2);
+            listener = belowStream.Listen(received.Add);
+        });
+
+        shape.SourceStreamSink.Send(4);
+        listener?.Dispose();
+
+        await Assert.That(linksAfterTheUnlink).IsEqualTo(0);
+        await Assert.That(received).IsEquivalentTo(expected: [21, 41], ordering: CollectionOrdering.Matching);
+    }
+
+    /// <summary>
+    ///     The two outputs, and each node below them, rank after the source. This
+    ///     also applies after the source gets a higher rank.
+    /// </summary>
+    [Test]
+    public async Task TheTwoOutputsRankAfterTheSource()
+    {
+        StreamSink<int> sinkStreamSink = Stream.CreateSink<int>();
+        List<IListener> listeners = [];
+
+        (LoopedStream<int> loopedStream, TwoOutputMap<int, int> map, Stream<int> belowChosenStream) =
+            Transaction.Run(() =>
+            {
+                LoopedStream<int> looped = new();
+
+                TwoOutputMap<int, int> made =
+                    TwoOutputMap<int, int>.Make(source: looped, f: static value => value, choose: static _ => true);
+
+                Stream<int> below = made.Chosen.Map(static value => value);
+                listeners.Add(made.All.Listen(static _ => { }));
+                listeners.Add(below.Listen(static _ => { }));
+
+                // The loop links to a chain after the map. Thus, the rank of the loop goes up after
+                // the map links to it, and the walk of the ranks must raise each node below it.
+                looped.Loop(
+                    transaction: TransactionInternal.CurrentTransaction(),
+                    stream: sinkStreamSink.Map(static value => value).Map(static value => value).Map(static value => value));
+
+                return (looped, made, below);
+            });
+
+        int loopRank = loopedStream.Node.Rank;
+        int allRank = map.All.Node.Rank;
+        int chosenRank = map.Chosen.Node.Rank;
+        int belowRank = belowChosenStream.Node.Rank;
+
+        foreach (IListener listener in listeners)
+        {
+            listener.Dispose();
+        }
+
+        await Assert.That(loopRank).IsGreaterThan(2);
+        await Assert.That(allRank).IsGreaterThan(loopRank);
+        await Assert.That(chosenRank).IsGreaterThan(loopRank);
+        await Assert.That(belowRank).IsGreaterThan(chosenRank);
+    }
+
+    /// <summary>Who listens to the other output when the listener comes.</summary>
+    public enum OtherListener
+    {
+        /// <summary>No listener, and the map is linked.</summary>
+        None,
+
+        /// <summary>A listener from before the transaction.</summary>
+        Before,
+
+        /// <summary>No listener, and the map is unlinked.</summary>
+        Unlinked
+    }
+
+    /// <summary>A result of the map, as an object, thus the tests can compare instances.</summary>
+    private sealed class Result(in int value)
+    {
+        internal int Value { get; } = value;
+    }
+
+    /// <summary>
+    ///     A sink and a map of it. The second output takes the even values. The
+    ///     function multiplies by ten and counts its calls.
+    /// </summary>
+    // ReSharper disable once InheritdocConsiderUsage - The summary says what the shape holds, which IDisposable does not.
+    private sealed class Shape : IDisposable
+    {
+        private Shape()
+        {
+            this.SourceStreamSink = Stream.CreateSink<int>();
+
+            this.Map =
+                TwoOutputMap<int, Result>.Make(
+                    source: this.SourceStreamSink,
+                    f: value =>
+                    {
+                        this.Calls++;
+
+                        return new Result(value * 10);
+                    },
+                    choose: static value => value % 2 == 0);
+        }
+
+        internal StreamSink<int> SourceStreamSink { get; }
+
+        internal TwoOutputMap<int, Result> Map { get; }
+
+        internal int Calls { get; private set; }
+
+        internal int SourceLinkCount => this.SourceStreamSink.Node.GetListenersCopy().Count;
+
+        public void Dispose() => GC.KeepAlive(this.Map);
+
+        internal static Shape Build() => new();
+    }
+}

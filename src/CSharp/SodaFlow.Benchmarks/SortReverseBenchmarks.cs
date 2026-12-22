@@ -121,6 +121,10 @@ public class SortReverseBenchmarks
 
     private int foldedAndReadDirectionCount;
 
+    private int editCount;
+
+    private int readEditCount;
+
     private int foldedEditCount;
 
     private int foldedAndReadEditCount;
@@ -145,6 +149,10 @@ public class SortReverseBenchmarks
     private SortedViewShape folded = SortedViewShape.Build(itemCount: 1, limit: 0, order: ScoreAscending);
 
     private SortedViewShape foldedAndRead = SortedViewShape.Build(itemCount: 1, limit: 0, order: ScoreAscending);
+
+    private SortedViewShape edit = SortedViewShape.Build(itemCount: 1, limit: 0, order: ScoreAscending);
+
+    private SortedViewShape readEdit = SortedViewShape.Build(itemCount: 1, limit: 0, order: ScoreAscending);
 
     private SortedViewShape foldedEdit = SortedViewShape.Build(itemCount: 1, limit: 0, order: ScoreAscending);
 
@@ -182,6 +190,11 @@ public class SortReverseBenchmarks
                 order: ScoreAscending,
                 foldBelow: true,
                 readItemChanges: true);
+
+        this.edit = SortedViewShape.Build(itemCount: this.ItemCount, limit: 0, order: ScoreAscending);
+
+        this.readEdit =
+            SortedViewShape.Build(itemCount: this.ItemCount, limit: 0, order: ScoreAscending, readItemChanges: true);
 
         this.foldedEdit =
             SortedViewShape.Build(itemCount: this.ItemCount, limit: 0, order: ScoreAscending, foldBelow: true);
@@ -302,7 +315,15 @@ public class SortReverseBenchmarks
     public void ToggleDirectionFoldedAndRead() =>
         this.foldedAndRead.Order(NextDirection(ref this.foldedAndReadDirectionCount));
 
-    /// <summary>An edit of one item that keeps its sort value, with a fold below the sort.</summary>
+    /// <summary>An edit of one item that keeps its sort value, with nothing below the sort.</summary>
+    [Benchmark(Description = "edit one item")]
+    public void Edit() => this.edit.Edit(++this.editCount % this.ItemCount);
+
+    /// <summary>The same edit, with a reader of the item changes below the sort.</summary>
+    [Benchmark(Description = "edit one item, with an item reader below")]
+    public void EditRead() => this.readEdit.Edit(++this.readEditCount % this.ItemCount);
+
+    /// <summary>The same edit, with a fold below the sort.</summary>
     [Benchmark(Description = "edit one item, with a fold below")]
     public void EditFolded() => this.foldedEdit.Edit(++this.foldedEditCount % this.ItemCount);
 

@@ -695,6 +695,26 @@ public sealed class CollectionFoldTests
         Cell<int>[] byIdentity =
             Transaction.Run(() => views.Select(static view => WeightedByIdentity(view.View)).ToArray());
 
+        // A reader of the item changes of each view, beside its folds. It keeps the score of each
+        // key from the item changes, as a fold by hand does. The folds and the reader of a view
+        // share one item change for each edit.
+        Dictionary<int, int>[] models = new Dictionary<int, int>[views.Length];
+        IListener[] readerListeners = new IListener[views.Length];
+
+        Transaction.RunVoid(() =>
+        {
+            for (int index = 0; index < views.Length; index++)
+            {
+                Dictionary<int, int> model =
+                    views[index].View.SnapshotCell.Sample().States.Pairs.ToDictionary(
+                        keySelector: static pair => pair.Key,
+                        elementSelector: static pair => pair.Value.Score);
+
+                models[index] = model;
+                readerListeners[index] = views[index].View.ItemChangesStream.Listen(change => ApplyTo(model: model, change: change));
+            }
+        });
+
         HashSet<int> present = [];
 
         for (int step = 0; step < 400; step++)
@@ -820,7 +840,42 @@ public sealed class CollectionFoldTests
                 await Assert.That(Transaction.Run(byIdentity[index].Sample))
                     .IsEqualTo(expectedByIdentity)
                     .Because($"the fold of the identity of \"{views[index].Name}\" at step {step}");
+
+                Dictionary<int, int> expectedScores =
+                    snapshot.States.Pairs.ToDictionary(
+                        keySelector: static pair => pair.Key,
+                        elementSelector: static pair => pair.Value.Score);
+
+                await Assert.That(models[index])
+                    .IsEquivalentTo(expectedScores)
+                    .Because($"the reader of the item changes of \"{views[index].Name}\" at step {step}");
             }
+        }
+
+        foreach (IListener readerListener in readerListeners)
+        {
+            readerListener.Dispose();
+        }
+    }
+
+    // Applies an item change to the scores of a view. A reset names each key of the view in
+    // NewStates. A key in Removed and in NewStates stays.
+    // ReSharper disable once SuggestBaseTypeForParameter - CA1859 asks for the class, which each caller gives.
+    private static void ApplyTo(Dictionary<int, int> model, ItemChange<int, ItemIdentity, ItemState> change)
+    {
+        if (change.IsReset)
+        {
+            model.Clear();
+        }
+
+        foreach (int key in change.Removed.Where(key => !change.NewStates.ContainsKey(key)))
+        {
+            _ = model.Remove(key);
+        }
+
+        foreach (KeyValuePair<int, ItemState> pair in change.NewStates)
+        {
+            model[pair.Key] = pair.Value.Score;
         }
     }
 

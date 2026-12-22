@@ -21,9 +21,8 @@ internal sealed class ViewStage<TKey, TIdentity, TState> : ReactiveCollection<TK
 {
     private readonly Func<Cell<CollectionSnapshot<TKey, TIdentity, TState>>> snapshotCellFactory;
 
-    private Stream<ItemChange<TKey, TIdentity, TState>>? itemChangesStream;
-
-    private Stream<ItemChange<TKey, TIdentity, TState>>? itemEditsStream;
+    // The step that makes ItemChangesStream and ItemEditsStream. See ItemStreams.
+    private TwoOutputMap<CollectionViewChange<TKey, TIdentity, TState>, ItemChange<TKey, TIdentity, TState>>? itemStreams;
 
     private Cell<IReadOnlyDictionary<TKey, TIdentity>>? shapeCell;
 
@@ -100,37 +99,41 @@ internal sealed class ViewStage<TKey, TIdentity, TState> : ReactiveCollection<TK
     ///     read of it also never makes the stage sort itself, which is the contract of
     ///     the item stream of the collection.
     /// </remarks>
-    public override Stream<ItemChange<TKey, TIdentity, TState>> ItemChangesStream =>
-        Volatile.Read(ref this.itemChangesStream) ??
-        TransactionInternal.Apply(
-            code: static (_, _, stage) =>
-                MakeAtFirstRead(
-                    field: ref stage.itemChangesStream,
-                    arg: stage,
-                    create: static s =>
-                        s.KeyChangesStream.MapImpl(change =>
-                            change.ToItemChange(s.source.Root.KeyEqualityComparer))),
-            state: this);
+    public override Stream<ItemChange<TKey, TIdentity, TState>> ItemChangesStream => this.ItemStreams.All;
 
     /// <inheritdoc />
     /// <remarks>
     ///     A change that only reorders this stage reports each key of the stage as a
-    ///     reset, and changes no member and no state. This stream leaves it out before
-    ///     it makes the item change, which reads each key. <see cref="ItemChangesStream" />
-    ///     reports it.
+    ///     reset, and changes no member and no state. This stream leaves it out.
+    ///     <see cref="ItemChangesStream" /> reports it. With no listener on that
+    ///     stream, the step makes no item change for it, which reads each key.
     /// </remarks>
-    internal override Stream<ItemChange<TKey, TIdentity, TState>> ItemEditsStream =>
-        Volatile.Read(ref this.itemEditsStream) ??
+    internal override Stream<ItemChange<TKey, TIdentity, TState>> ItemEditsStream => this.ItemStreams.Chosen;
+
+    /// <summary>
+    ///     One step makes the item change of each change of this stage, and sends
+    ///     it into <see cref="ItemChangesStream" /> and <see cref="ItemEditsStream" />.
+    ///     The first read of either stream makes the step and the two streams.
+    /// </summary>
+    /// <remarks>
+    ///     A fold reads the edits, and other code can read the changes of the same
+    ///     stage. Two maps made the item change of an edit two times, and each one
+    ///     cost a queue entry at each change. The step makes it only when a stream
+    ///     that takes the change has a listener. Thus, a change that only reorders
+    ///     the stage, with no listener on the changes, reads no key.
+    /// </remarks>
+    private TwoOutputMap<CollectionViewChange<TKey, TIdentity, TState>, ItemChange<TKey, TIdentity, TState>> ItemStreams =>
+        Volatile.Read(ref this.itemStreams) ??
         TransactionInternal.Apply(
             code: static (_, _, stage) =>
                 MakeAtFirstRead(
-                    field: ref stage.itemEditsStream,
+                    field: ref stage.itemStreams,
                     arg: stage,
                     create: static s =>
-                        s.KeyChangesStream.ChooseInternal(change =>
-                            change.ReordersOnly
-                                ? MaybeInternal<ItemChange<TKey, TIdentity, TState>>.None
-                                : MaybeInternal.Some(change.ToItemChange(s.source.Root.KeyEqualityComparer)))),
+                        TwoOutputMap<CollectionViewChange<TKey, TIdentity, TState>, ItemChange<TKey, TIdentity, TState>>.Make(
+                            source: s.KeyChangesStream,
+                            f: change => change.ToItemChange(s.source.Root.KeyEqualityComparer),
+                            choose: static change => !change.ReordersOnly)),
             state: this);
 
     /// <inheritdoc />

@@ -1453,6 +1453,28 @@ public class Stream<T> : ILastAction, IStream<T>
         }
     }
 
+    /// <summary>
+    ///     Keeps a value as a firing of this transaction, and sends it to no
+    ///     listener.
+    /// </summary>
+    /// <remarks>
+    ///     A stream with no listener gets this in place of a send. A listener that
+    ///     comes later in the transaction then gets the value from the replay of the
+    ///     firings, as from a send with no listener. See
+    ///     <see cref="TwoOutputMap{T,TResult}" />.
+    /// </remarks>
+    internal void AddFiring(TransactionInternal transaction, T a)
+    {
+        this.firings ??= [];
+
+        if (this.firings.Count < 1)
+        {
+            transaction.Last(this);
+        }
+
+        this.firings.Add(a);
+    }
+
     private sealed class MapAction<TResult>(in Stream<TResult> outStream, in Func<T, TResult> f) : StreamAction<T>
     {
         private readonly Func<T, TResult> f = f;

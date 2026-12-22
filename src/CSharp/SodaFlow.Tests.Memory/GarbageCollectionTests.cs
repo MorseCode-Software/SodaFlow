@@ -143,6 +143,48 @@ public sealed class GarbageCollectionTests
         await Assert.That(await next).IsEqualTo(6);
     }
 
+    // A two-output map holds no listener of its own. Only the root set of the sink keeps the wait on
+    // either output, and the wait keeps the map.
+    [Test]
+    [Arguments(true)]
+    [Arguments(false)]
+    public async Task ListenOnceAsyncOnEitherOutputOfATwoOutputMapWaitsWhenOnlyTheWaitHoldsIt(bool onTheFirstOutput)
+    {
+        StreamSink<int> streamSink = Stream.CreateSink<int>();
+
+        Task<int> next = CreateListenOnceAsyncOnATwoOutputMap(stream: streamSink, onTheFirstOutput: onTheFirstOutput);
+
+        Collect();
+        streamSink.Send(5);
+
+        await Assert.That(next.IsCompleted)
+            .IsTrue()
+            .Because("a source that can fire either output should hold a wait that no caller holds");
+
+        await Assert.That(await next).IsEqualTo(6);
+    }
+
+    // The source gets to a two-output map only through a weak view. Thus, a map whose outputs no
+    // caller holds goes, and the sweep takes its link out of the source.
+    [Test]
+    public async Task ATwoOutputMapThatNoCallerHoldsGoes()
+    {
+        StreamSink<int> streamSink = Stream.CreateSink<int>();
+        int before = streamSink.Node.GetListenersCopy().Count;
+
+        WeakReference map = CreateTwoOutputMapAndUnlisten(streamSink);
+
+        await Assert.That(await IsCollectedSoon(map))
+            .IsTrue()
+            .Because("a map whose two outputs no caller holds should go");
+
+        StreamListenerManager.Sweep();
+
+        await Assert.That(streamSink.Node.GetListenersCopy().Count)
+            .IsEqualTo(before)
+            .Because("the sweep should take the link of the map out of the source");
+    }
+
     [Test]
     public async Task ACanceledListenOnceAsyncLeavesTheRoot()
     {
@@ -217,7 +259,8 @@ public sealed class GarbageCollectionTests
         [
             "map", "filter", "choose", "snapshot", "snapshot latest", "or else", "merge of two types",
             "or else of three", "accum", "calm", "collect", "lift", "lift of a list", "switch s", "switch c", "loop",
-            "split", "map of a cell", "lift of two sinks"
+            "split", "map of a cell", "lift of two sinks", "first output of a two-output map",
+            "second output of a two-output map"
         ];
 
         List<IListener> listeners =
@@ -255,7 +298,13 @@ public sealed class GarbageCollectionTests
                         .Listen(Mark<int>(seen: seen, tag: "split")),
                     cellSink.Map(static v => v + 1).Listen(Mark<int>(seen: seen, tag: "map of a cell")),
                     cellSink.Lift(cell2: Cell.Constant(1), f: static (x, y) => x + y)
-                        .Listen(Mark<int>(seen: seen, tag: "lift of two sinks"))
+                        .Listen(Mark<int>(seen: seen, tag: "lift of two sinks")),
+
+                    // A caller holds only one output of each map. That output holds the map and the link.
+                    TwoOutputMap<int, int>.Make(source: firstStreamSink, f: static v => v, choose: static _ => true)
+                        .All.Listen(Mark<int>(seen: seen, tag: "first output of a two-output map")),
+                    TwoOutputMap<int, int>.Make(source: firstStreamSink, f: static v => v, choose: static _ => true)
+                        .Chosen.Listen(Mark<int>(seen: seen, tag: "second output of a two-output map"))
                 });
 
         // The cell listens fired at the construction. Only what fires after the sweep counts.
@@ -1183,6 +1232,28 @@ public sealed class GarbageCollectionTests
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static Task<int> CreateListenOnceAsyncOnAMap(Stream<int> stream) =>
         stream.Map(static v => v + 1).ListenOnceAsync();
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static Task<int> CreateListenOnceAsyncOnATwoOutputMap(Stream<int> stream, bool onTheFirstOutput)
+    {
+        TwoOutputMap<int, int> map =
+            TwoOutputMap<int, int>.Make(source: stream, f: static v => v + 1, choose: static _ => true);
+
+        return (onTheFirstOutput ? map.All : map.Chosen).ListenOnceAsync();
+    }
+
+    // The map stays linked: a listener on each output, and no firing after the unlisten.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static WeakReference CreateTwoOutputMapAndUnlisten(Stream<int> stream)
+    {
+        TwoOutputMap<int, int> map =
+            TwoOutputMap<int, int>.Make(source: stream, f: static v => v + 1, choose: static _ => true);
+
+        map.All.Listen(static _ => { }).Dispose();
+        map.Chosen.Listen(static _ => { }).Dispose();
+
+        return new WeakReference(map);
+    }
 
     // The sink lives, and its root set holds the wait until the cancellation.
     [MethodImpl(MethodImplOptions.NoInlining)]

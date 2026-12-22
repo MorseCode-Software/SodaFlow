@@ -371,11 +371,11 @@ internal static class DemandPins
     internal static int Count;
 }
 
-file static class DemandUnlinks
+internal static class DemandUnlinks
 {
     /// <summary>
-    ///     The transaction that unlinks a <see cref="DemandStreamNode{T}" /> now, or
-    ///     null. Only the thread that holds the transaction lock writes it. A
+    ///     The transaction that unlinks a <see cref="DemandStreamNode{T}" /> or a
+    ///     <see cref="TwoOutputMap{T,TResult}" /> now, or null. Only the thread that holds the transaction lock writes it. A
     ///     different thread can read it, and does not find its own transaction there.
     /// </summary>
     /// <remarks>
