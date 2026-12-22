@@ -1282,6 +1282,83 @@ public sealed class DependencyCycleTests
         await Assert.That(values).IsEquivalentTo(expected: [0, 5], ordering: CollectionOrdering.Matching);
     }
 
+    // The link of a switch of streams throws, and the switch keeps its stream. In the next
+    // transaction, the switch moves to a different stream, and a link of a second switch then throws.
+    // The first switch keeps the stream that it had before each transaction. Before, the first throw
+    // left the switch with the name of the stream that did not link. The undo of the second
+    // transaction then linked that stream, and the switch followed it.
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task ASwitchSWhoseLinkThrewKeepsItsStreamWhenALaterLinkThrows(bool secondSwitchMadeFirst)
+    {
+        StreamSink<int> firstStreamSink = Stream.CreateSink<int>();
+        StreamSink<int> secondStreamSink = Stream.CreateSink<int>();
+        CellSink<int> selectCellSink = Cell.CreateSink(0);
+        CellSink<int> otherSelectCellSink = Cell.CreateSink(0);
+        Stream<int>? otherSwitchStream = null;
+
+        if (secondSwitchMadeFirst)
+        {
+            otherSwitchStream = SelfSwitch(otherSelectCellSink);
+        }
+
+#pragma warning disable SF1002 // The cycle is the subject of this test.
+        Stream<int> switchStream = Stream.Loop<int>()
+            .WithCaptures(loopStream =>
+            {
+                Stream<int> addedStream = loopStream.Map(static v => v + 1);
+
+                Stream<int> newSwitchStream = selectCellSink
+                    .Map(v => v switch { 0 => firstStreamSink, 1 => addedStream, _ => (Stream<int>)secondStreamSink })
+                    .SwitchS();
+
+                return (newSwitchStream, 0);
+            })
+            .Stream;
+#pragma warning restore SF1002 // The cycle is the subject of this test.
+
+        otherSwitchStream ??= SelfSwitch(otherSelectCellSink);
+        List<int> values = [];
+        using IListener listener = switchStream.Listen(v => Collect(values: values, value: v));
+        using IListener otherListener = otherSwitchStream.Listen(static _ => { });
+
+#pragma warning disable SF1002 // The cycle is the subject of this test.
+        await Assert.That(() => selectCellSink.Send(1)).ThrowsExactly<DependencyCycleException>();
+
+        await Assert.That(() =>
+                Transaction.RunVoid(() =>
+                {
+                    selectCellSink.Send(2);
+                    otherSelectCellSink.Send(1);
+                }))
+            .ThrowsExactly<DependencyCycleException>();
+#pragma warning restore SF1002 // The cycle is the subject of this test.
+
+        values.Clear();
+        firstStreamSink.Send(5);
+        secondStreamSink.Send(6);
+
+        await Assert.That(values).IsEquivalentTo(expected: [5], ordering: CollectionOrdering.Matching);
+
+        // A switch of streams that follows the first sink, or itself with 1 added.
+        Stream<int> SelfSwitch(Cell<int> otherSelectCell) =>
+#pragma warning disable SF1002 // The cycle is the subject of this test.
+            Stream.Loop<int>()
+                .WithCaptures(loopStream =>
+                {
+                    Stream<int> addedStream = loopStream.Map(static v => v + 1);
+
+                    Stream<int> newSwitchStream = otherSelectCell
+                        .Map(v => v == 0 ? firstStreamSink : addedStream)
+                        .SwitchS();
+
+                    return (newSwitchStream, 0);
+                })
+                .Stream;
+#pragma warning restore SF1002 // The cycle is the subject of this test.
+    }
+
     // ReSharper disable once SuggestBaseTypeForParameter - CA1859 asks for the list, which each caller gives.
     private static void Collect(List<int> values, int value)
     {

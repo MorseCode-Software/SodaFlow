@@ -231,11 +231,11 @@ internal static partial class BehaviorExtensionMethodsInternal
         }
 
         // Each set stops the previous listener, which the mutable listener holds. The keep-alive
-        // set moves its listeners to the root of the new stream at the same time.
+        // set moves its listeners to the root of the new stream at the same time. A listen that
+        // throws keeps the previous stream and its name. Before, the name changed first. The undo
+        // of a later transaction then linked the stream that did not link.
         private void Select(TransactionInternal transaction, Stream<T> stream, bool suppressEarlierFirings)
         {
-            this.selectedStream = stream;
-
             this.Current.SetListener(
                 stream.Listen(
                     target: this.outStream.Node,
@@ -243,6 +243,7 @@ internal static partial class BehaviorExtensionMethodsInternal
                     action: new SendInto<T>(this.outStream),
                     suppressEarlierFirings: suppressEarlierFirings));
 
+            this.selectedStream = stream;
             this.keepListenersAlive.SetInner(stream.KeepListenersAlive);
         }
 

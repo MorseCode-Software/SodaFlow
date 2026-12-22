@@ -8,6 +8,10 @@ cycle still throws DependencyCycleException, and each switch keeps what it held 
 cannot select a cell that depends on a SwitchS while that SwitchS follows the SwitchC. Move the SwitchS in an earlier
 transaction.
 
+Fixed: a SwitchS whose new stream did not link, for example because of a DependencyCycleException, kept its stream but
+recorded the new one as its stream. If a later transaction moved that SwitchS and then failed, the SwitchS followed the
+wrong stream after the failure.
+
 6.1.0
 
 New: IBehavior<T>, ICell<T>, and IStream<T>, covariant interfaces that Behavior<T>, Cell<T>, and Stream<T> implement. A
