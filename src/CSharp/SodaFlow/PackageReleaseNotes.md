@@ -20,12 +20,11 @@ stream that stays and link only the streams that came. Thus, one row that comes,
 thousand rows costs a few links, not a thousand. On .NET 10 at a thousand rows, a row that leaves or arrives allocates
 8.0 KB with either method. The switch of an OrElse allocates 295 KB, and the switch of a Merge 622 KB. The build of
 OrElseStreams allocates 308 KB, about a tenth more than its idiom, and the build of MergeStreams half of what its idiom
-allocates. On .NET Framework 4.7.2, the build allocates 432 KB, 55 percent more than the switch of an OrElse.
-docs/switch.md has the figures. A new collection takes effect at the commit of its transaction, as in the switch. The
-collection that MergeStreams sends is read-only, and is not an array, because each listener gets the same one.
-OrElseStreams takes an ICell<IReadOnlyList<T>> and MergeStreams an ICell<IReadOnlyCollection<T>>, so a cell of List<T>,
-ImmutableList<T>, or HashSet<T> binds with no map. A cell of a struct, such as ImmutableArray<T>, does not bind, because
-variance does not apply to a value type.
+allocates. On .NET Framework 4.7.2, the build allocates 432 KB, 55 percent more than the switch of an OrElse. A new
+collection takes effect at the commit of its transaction, as in the switch. The collection that MergeStreams sends is
+read-only, and is not an array, because each listener gets the same one. OrElseStreams takes an ICell<IReadOnlyList<T>>
+and MergeStreams an ICell<IReadOnlyCollection<T>>, so a cell of List<T>, ImmutableList<T>, or HashSet<T> binds with no
+map. A cell of a struct, such as ImmutableArray<T>, does not bind, because variance does not apply to a value type.
 
 New: ListenOn, for a Stream and a Cell, runs the handler outside the transaction lock. It takes a post function, such as
 the Post of a dispatcher, and calls it inside the transaction with each value; the handler runs wherever that queue runs
