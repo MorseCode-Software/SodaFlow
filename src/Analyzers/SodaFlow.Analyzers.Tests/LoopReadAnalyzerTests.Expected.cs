@@ -9281,6 +9281,15 @@ internal sealed partial class LoopReadAnalyzerTests
             ["B103PartialConstructorSamples"] = ["SF1004"],
             ["B104InstanceCompoundAssignmentSamples"] = ["SF1004"],
             ["B104InstanceIncrementSamples"] = ["SF1005"],
-            ["B104InstanceDecrementSamples"] = ["SF1005"]
+            ["B104InstanceDecrementSamples"] = ["SF1005"],
+            ["B134OrElseStreamsWithASelectorThatGivesTheLoop"] = ["SF1002"],
+            ["B134MergeStreamsWithASelectorThatGivesTheLoop"] = ["SF1002"],
+            ["B134OrElseStreamsOfRowsThatHoldTheLoop"] = ["SF1002"],
+            ["B134MergeStreamsOfTheLoopItself"] = ["SF1002"],
+            ["B134OrElseStreamsInAForwardReferenceWithASelectorThatGivesTheLoop"] = ["SF1002"],
+            ["B134SwitchInAForwardReferenceThatGivesTheLoop"] = ["SF1002"],
+            ["B134OrElseStreamsThatFiresAStreamOfTheLoop"] = ["SF1002"],
+            ["B134OrElseStreamsThatFiresACellOfTheLoop"] = ["SF1002"],
+            ["B134MergeStreamsThatFiresACellOfTheLoop"] = ["SF1002"]
         };
 }

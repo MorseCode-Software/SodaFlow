@@ -1,3 +1,15 @@
+6.1.1
+
+Requires SodaFlow.Core 6.1.1 or later, which ships in the same release, and SodaFlow.Functional 4.x.
+
+Fixed: the loop analyzer no longer reports SF1002, a dependency cycle, for OrElseStreams or MergeStreams on a cell in a
+loop whose selector gives streams from outside that loop. A row whose stream changes the list of rows is an example. A
+new list takes effect when its transaction commits, so there is no cycle, and the code ran correctly.
+
+Fixed: the loop analyzer now reports SF1002 when the selector of OrElseStreams or MergeStreams gives a stream of the
+loop that the result closes. That is a cycle, and the code throws DependencyCycleException when it runs. Before, there
+was no warning. A build with warnings as errors can stop at such code.
+
 6.1.0
 
 Requires SodaFlow.Core 6.1.0 or later and SodaFlow.Functional 4.x, which ship in the same release. Widen, OrElseStreams,
