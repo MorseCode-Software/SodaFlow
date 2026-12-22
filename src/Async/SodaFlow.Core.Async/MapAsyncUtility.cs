@@ -3866,12 +3866,12 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
     // `completion`. Execute then gives a canceled Task, as when a transaction of the caller
     // fails, and does not throw. A throw after the commit does not cancel. See FailAdmission.
     //
-    // An operation starts in an action after the release of a transaction. Thus, an operation that
-    // calls Execute before its first await opens a transaction one level deeper, and the next
-    // operation starts one more level deeper. At the depth limit of the core, a new transaction
-    // throws. Thus, there, the admission goes to the thread pool, and the operation gets its Task
-    // as at each other depth. The pool sends the value in a transaction of its own, in the sequence
-    // of the calls. It gives a failure of that transaction to FailAdmission. See AsyncMapPool.
+    // At the depth limit of the core, a new transaction throws. No operation starts there, because
+    // Launch gives that start to the thread pool. Other code can call Execute at the limit, such as
+    // the release of a post. Thus, there, the admission goes to the thread pool, and the caller gets
+    // its Task as at each other depth. The pool sends the value in a transaction of its own, in the
+    // sequence of the calls. It gives a failure of that transaction to FailAdmission. See
+    // AsyncMapPool.
     private void SendAdmission(Action send, ExecuteCompletion<TResult> completion)
     {
         if (!TransactionInternal.HasCurrentTransaction() && TransactionInternal.IsAtTheAfterReleaseDepthLimit())

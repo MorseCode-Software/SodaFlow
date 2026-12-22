@@ -1028,6 +1028,123 @@ public sealed class MapAsyncDepthTests
         queue.Dispose();
     }
 
+    // No operation runs at the depth limit, but other code can call Execute there, such as the
+    // release of a post. At the limit, each admission goes to the thread pool. The Queue must start
+    // the values in the sequence of the calls, and each call must get its result. At 30 and 31, the
+    // admissions are on this thread.
+    [Test]
+    [Arguments(30)]
+    [Arguments(31)]
+    [Arguments(32)]
+    public async Task ExecuteCallsFromAReleaseAtEachDepthStartInTheSequenceOfTheCalls(int depth)
+    {
+        const int values = 40;
+
+        ConcurrentQueue<Exception> unhandled = [];
+        List<int> started = [];
+        TaskCompletionSource<bool> hold = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        AsyncMapStatus<int, int> queue =
+            Stream.Never<int>()
+                .MapAsync(
+                    results: Stream.CreateSink<int>(),
+                    errors: Stream.CreateSink<Exception>(),
+                    handleException: unhandled.Enqueue,
+                    operation: async (v, factory, _) =>
+                    {
+                        lock (started)
+                        {
+                            started.Add(v);
+                        }
+
+                        // The first value holds the queue until each call has its admission.
+                        if (v == 0)
+                        {
+                            await hold.Task.ConfigureAwait(false);
+                        }
+
+                        return factory.FromValue(v * 10);
+                    },
+                    strategy: AsyncConcurrencyStrategy.Queue());
+
+        Func<int, Task<int>> executeOnTheQueue = queue.Execute;
+        Task<int>[] calls = [];
+
+        RunInAReleaseAtDepth(
+            depth: depth,
+            action: () =>
+            {
+                calls = [.. Enumerable.Range(start: 0, count: values).Select(executeOnTheQueue)];
+                hold.SetResult(true);
+            });
+
+        await Assert.That(await EndsInTime(Task.WhenAll(calls))).IsTrue();
+
+        int[] results = [.. calls.Select(static call => call.Result)];
+
+        await Assert.That(results)
+            .IsEquivalentTo(
+                expected: Enumerable.Range(start: 0, count: values).Select(static v => v * 10),
+                ordering: CollectionOrdering.Matching);
+
+        int[] order;
+
+        lock (started)
+        {
+            order = [.. started];
+        }
+
+        await Assert.That(order)
+            .IsEquivalentTo(expected: Enumerable.Range(start: 0, count: values), ordering: CollectionOrdering.Matching)
+            .Because($"the calls at depth {depth} must start in their sequence");
+
+        await Assert.That(unhandled).IsEmpty();
+
+        queue.Dispose();
+    }
+
+    // A listener fails the transaction that admits a value from the release of a post. At the depth
+    // limit, that transaction is on the thread pool. The Task must be canceled, and handleException
+    // must get the throw one time. A canceled Task holds no exception, thus no exception stays
+    // unobserved.
+    [Test]
+    [Arguments(31)]
+    [Arguments(32)]
+    public async Task AnAdmissionThatFailsInAReleaseAtEachDepthCancelsItsTask(int depth)
+    {
+        ConcurrentQueue<Exception> unhandled = [];
+        InvalidOperationException failure = new("The test fails this admission.");
+
+        AsyncMapStatus<int, int> status =
+            Stream.Never<int>()
+                .MapAsync(
+                    results: Stream.CreateSink<int>(),
+                    errors: Stream.CreateSink<Exception>(),
+                    handleException: unhandled.Enqueue,
+                    operation: static (v, factory, _) => Task.FromResult(factory.FromValue(v)),
+                    strategy: AsyncConcurrencyStrategy.Parallel());
+
+        using IListener throwerListener =
+            Transaction.Run(() =>
+                status.Items.Updates()
+                    .Filter(static items => items.Any(static item => item.Value == 7))
+                    .Listen(_ => throw failure));
+
+        Func<int, Task<int>> execute = status.Execute;
+        Task<int>? result = null;
+
+        RunInAReleaseAtDepth(depth: depth, action: () => result = execute(7));
+
+        Task<int> admitted = result ?? throw new InvalidOperationException("The release did not call Execute.");
+
+        await Assert.That(await EndsInTime(admitted)).IsTrue();
+        await Assert.That(admitted.IsCanceled).IsTrue();
+        await Assert.That(unhandled).IsEquivalentTo(expected: new Exception[] { failure });
+        await Assert.That(Transaction.Run(status.Items.Sample).Count).IsEqualTo(0);
+
+        status.Dispose();
+    }
+
     // The core counts the after-release runs on one thread, and refuses a new transaction at the
     // limit. A post whose action throws runs its release after the lock is free. A release that
     // posts again thus goes one level deeper. This runs the action in the release at the depth
