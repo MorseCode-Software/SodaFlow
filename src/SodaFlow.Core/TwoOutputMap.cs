@@ -50,7 +50,7 @@ internal sealed class TwoOutputMap<T, TResult> : StreamAction<T>, ILastAction
     // listener. The list stays for the next transaction, and the end of each transaction clears it.
     private List<T>? unsent;
 
-    private TwoOutputMap(IKeepListenersAlive keepListenersAlive, in Func<T, TResult> f, in Func<T, bool> choose)
+    private TwoOutputMap(IKeepListenersAlive keepListenersAlive, Func<T, TResult> f, Func<T, bool> choose)
     {
         this.f = f;
         this.choose = choose;

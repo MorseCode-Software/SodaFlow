@@ -375,8 +375,9 @@ internal static class DemandUnlinks
 {
     /// <summary>
     ///     The transaction that unlinks a <see cref="DemandStreamNode{T}" /> or a
-    ///     <see cref="TwoOutputMap{T,TResult}" /> now, or null. Only the thread that holds the transaction lock writes it. A
-    ///     different thread can read it, and does not find its own transaction there.
+    ///     <see cref="TwoOutputMap{T,TResult}" /> now, or null. Only the thread
+    ///     that holds the transaction lock writes it. A different thread can read
+    ///     it, and does not find its own transaction there.
     /// </summary>
     /// <remarks>
     ///     A static field and not a field of the transaction, because a field of
