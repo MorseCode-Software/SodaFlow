@@ -10,6 +10,7 @@ namespace SodaFlow.Tests.Internal;
 // The graph has these nodes:
 // - sinks, maps, lifts of two and three, and list lifts
 // - SwitchC, Calm, held snapshots, and held SwitchS
+// - pairs of SwitchC that read each other, in a direction that a selector chooses
 //
 // The steps are:
 // - sends in and out of transactions
@@ -22,7 +23,8 @@ namespace SodaFlow.Tests.Internal;
 //
 // The model keeps, for each cell, the value at the start of the transaction and the value at its
 // end, and if the cell fired. It computes the nodes in the order of construction, because each node
-// reads only nodes made before it.
+// reads only nodes made before it. The two cells of a pair read each other. Thus, the first cell of
+// the pair computes the two, in the direction that its selector chooses.
 public sealed class CellFuzzTests
 {
     private const int FirstSeed = 1;
@@ -97,6 +99,21 @@ public sealed class CellFuzzTests
             while (this.cells.Count < cellCount)
             {
                 string name = $"c{this.cells.Count}";
+
+                if (this.random.Next(10) == 0)
+                {
+                    SwitchPairFirstNode first = new(
+                        name: name,
+                        secondName: $"c{this.cells.Count + 1}",
+                        selector: this.PickCell(),
+                        firstUser: this.PickCell(),
+                        secondUser: this.PickCell());
+
+                    this.AddCell(first);
+                    this.AddCell(first.Second);
+
+                    continue;
+                }
 
                 CellNode node =
                     this.random.Next(9) switch
@@ -850,5 +867,113 @@ public sealed class CellFuzzTests
 
         internal override string Describe() =>
             $"{this.Name} = hold (switchS by {this.selector.Name} of {string.Join(separator: " ", values: this.candidates.Select(static n => n.Name))})";
+    }
+
+    // The first cell of two SwitchC that read each other. Where the selector is even, the first cell
+    // follows its user cell, and the second cell follows the first cell. Otherwise, the direction is
+    // the reverse. A change of the selector reverses the two links in one transaction.
+    private sealed class SwitchPairFirstNode : CellNode
+    {
+        private readonly CellNode selector;
+        private readonly CellNode firstUser;
+        private readonly CellNode secondUser;
+
+        internal SwitchPairFirstNode(
+            string name,
+            string secondName,
+            CellNode selector,
+            CellNode firstUser,
+            CellNode secondUser)
+            : base(name)
+        {
+            this.selector = selector;
+            this.firstUser = firstUser;
+            this.secondUser = secondUser;
+            Cell<int> selectorCell = selector.Cell;
+            Cell<int> firstUserCell = firstUser.Cell;
+            Cell<int> secondUserCell = secondUser.Cell;
+
+            // SF1002 reports a cycle here. The two switches never select the two links at the same time.
+#pragma warning disable SF1002 // The analyzer does not follow the selections of a switch.
+            (Cell<int> secondCell, Cell<int> firstCell) = SodaFlow.Cell.Loop<int>()
+                .WithCaptures(secondLoop =>
+                {
+                    Cell<int> fromSecondCell = secondLoop.Map(FromSecond);
+
+                    Cell<int> firstSwitchCell = selectorCell
+                        .Map(v => IsForward(v) ? firstUserCell : fromSecondCell)
+                        .SwitchC();
+
+                    Cell<int> fromFirstCell = firstSwitchCell.Map(FromFirst);
+
+                    Cell<int> secondSwitchCell = selectorCell
+                        .Map(v => IsForward(v) ? fromFirstCell : secondUserCell)
+                        .SwitchC();
+
+                    return (secondSwitchCell, firstSwitchCell);
+                });
+#pragma warning restore SF1002 // The analyzer does not follow the selections of a switch.
+
+            this.Cell = firstCell;
+            this.Second = new SwitchPairSecondNode(name: secondName, cell: secondCell, first: this);
+            this.Compute();
+        }
+
+        internal SwitchPairSecondNode Second { get; }
+
+        private static bool IsForward(int selected) => selected % 2 == 0;
+
+        private static int FromFirst(int x) => (x * 3 + 1) % 7;
+
+        private static int FromSecond(int x) => (x * 5 + 2) % 7;
+
+        // A switch fires when its selector fires, or when the cell that it follows fires.
+        internal override void Compute()
+        {
+            bool selectorFired = this.selector.Fired;
+
+            if (IsForward(this.selector.Value))
+            {
+                this.Value = this.firstUser.Value;
+                this.Fired = selectorFired || this.firstUser.Fired;
+                this.Second.Set(value: FromFirst(this.Value), fired: selectorFired || this.Fired);
+
+                return;
+            }
+
+            bool secondFired = selectorFired || this.secondUser.Fired;
+            this.Second.Set(value: this.secondUser.Value, fired: secondFired);
+            this.Value = FromSecond(this.secondUser.Value);
+            this.Fired = selectorFired || secondFired;
+        }
+
+        internal override string Describe() =>
+            $"{this.Name} = switchC pair with {this.Second.Name} by {this.selector.Name}, users {this.firstUser.Name} "
+            + $"and {this.secondUser.Name}";
+    }
+
+    // The second cell of a pair. The first cell computes it.
+    private sealed class SwitchPairSecondNode : CellNode
+    {
+        private readonly SwitchPairFirstNode first;
+
+        internal SwitchPairSecondNode(string name, Cell<int> cell, SwitchPairFirstNode first)
+            : base(name)
+        {
+            this.first = first;
+            this.Cell = cell;
+        }
+
+        internal void Set(int value, bool fired)
+        {
+            this.Value = value;
+            this.Fired = fired;
+        }
+
+        internal override void Compute()
+        {
+        }
+
+        internal override string Describe() => $"{this.Name} = second of the pair {this.first.Name}";
     }
 }

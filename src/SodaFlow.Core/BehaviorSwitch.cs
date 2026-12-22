@@ -28,6 +28,9 @@ internal static partial class BehaviorExtensionMethodsInternal
         private readonly Func<T2, Behavior<T>> select;
         private DerivedCore<T> core;
 
+        // True from a link again in the drain until the switch selects. See IDemandOwner.Relinking.
+        private bool selectsAfterTheRelink;
+
         private BehaviorSwitch(
             TransactionInternal transaction,
             Behavior<T2> outerBehavior,
@@ -126,10 +129,32 @@ internal static partial class BehaviorExtensionMethodsInternal
         // selection immediately, and not at the commit. No previous selection has a link to keep, and a
         // transaction that fails keeps the listener that linked the switch again. An outer update in
         // this transaction comes again through the outer link, and selects after this.
+        //
+        // The outer behavior gives its committed value here. A different switch can link this switch
+        // again while the two change places, and that committed value then selects a cycle. Thus, the
+        // switch selects in an entry on its own node. Each outer update arrives below that node. If an
+        // update arrived, the switch selects from it, and the entry selects nothing. The last phase has
+        // no drain, thus there the switch selects immediately.
         void IDemandOwner.Relinking(TransactionInternal transaction)
         {
             this.core.Relinking();
 
+            if (transaction.InLastPhase)
+            {
+                this.SelectFromTheOuter(transaction);
+
+                return;
+            }
+
+            // The unlink stopped the previous selection. The release forgets it, thus a failure before
+            // the entry runs finds a switch with no selection, and selects after the failure.
+            this.currentListener.Release();
+            this.selectsAfterTheRelink = true;
+            transaction.Prioritized(new SelectionAfterTheRelink(this));
+        }
+
+        private void SelectFromTheOuter(TransactionInternal transaction)
+        {
             Selection selection = new(
                 transaction: transaction,
                 @switch: this,
@@ -138,6 +163,32 @@ internal static partial class BehaviorExtensionMethodsInternal
                 initial: false);
 
             this.Use(selection);
+        }
+
+        private void SelectAfterTheRelink(TransactionInternal transaction)
+        {
+            if (!this.selectsAfterTheRelink)
+            {
+                return;
+            }
+
+            this.selectsAfterTheRelink = false;
+
+            if (!this.ValuePending && !this.core.IsUnlinked)
+            {
+                this.SelectFromTheOuter(transaction);
+            }
+        }
+
+        // The transaction failed before the switch selected after its link again. The failure keeps
+        // that link. See IAfterFailure.AfterFailure.
+        private void DiscardTheRelink()
+        {
+            if (this.selectsAfterTheRelink)
+            {
+                this.selectsAfterTheRelink = false;
+                this.SelectAfterTheFailure();
+            }
         }
 
         void IDemandOwner.Unlinked(TransactionInternal transaction) => this.core.Unlinked(transaction);
@@ -225,7 +276,10 @@ internal static partial class BehaviorExtensionMethodsInternal
         // gave the value. An update in that transaction, of the outer behavior or of the selected one,
         // still arrives, as does each later selection. A selection after a new link gives no initial
         // value at all.
-        protected override void Consume(TransactionInternal transaction, T2 value, bool onlyTheInitialValue) =>
+        protected override void Consume(TransactionInternal transaction, T2 value, bool onlyTheInitialValue)
+        {
+            this.selectsAfterTheRelink = false;
+
             transaction.Last(
                 new Selection(
                     transaction: transaction,
@@ -233,6 +287,19 @@ internal static partial class BehaviorExtensionMethodsInternal
                     sourceBehavior: this.select(value),
                     giveInitial: true,
                     initial: onlyTheInitialValue));
+        }
+
+        // The selection after a link again. See IDemandOwner.Relinking.
+        private sealed class SelectionAfterTheRelink(in BehaviorSwitch<T, T2> @switch)
+            : TransactionInternal.Entry(@switch.core.Node)
+        {
+            private readonly BehaviorSwitch<T, T2> @switch = @switch;
+
+            public override void Execute(TransactionInternal transaction) =>
+                this.@switch.SelectAfterTheRelink(transaction);
+
+            public override void Discard(Exception cause) => this.@switch.DiscardTheRelink();
+        }
 
         // The set stops the previous listener, which the mutable listener holds. The keep-alive set
         // moves its listeners to the root of the new behavior at the same time.

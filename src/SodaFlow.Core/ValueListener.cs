@@ -58,6 +58,9 @@ internal abstract class ValueListener<T> : StreamAction<T>
 
     protected Behavior<T> Source { get; }
 
+    // True while a value arrived and its send did not run.
+    protected bool ValuePending => this.accumValid;
+
     protected abstract void Consume(TransactionInternal transaction, T value, bool onlyTheInitialValue);
 
     // A transaction that failed discarded the initial value, or a send, before Consume got it. A

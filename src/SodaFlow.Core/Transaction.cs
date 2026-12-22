@@ -767,6 +767,9 @@ internal sealed class TransactionInternal
     /// <exception cref="InvalidOperationException">
     ///     The transaction is in its last phase.
     /// </exception>
+    /// <summary>True from the start of the last phase. See Phase.LastPhase.</summary>
+    internal bool InLastPhase => this.phase >= Phase.LastPhase;
+
     internal void ThrowIfInLastPhase()
     {
         if (this.phase >= Phase.LastPhase)

@@ -526,6 +526,76 @@ public sealed class DependencyCycleTests
         await Assert.That(secondValues).IsEquivalentTo(expected: [100, 150, 160], ordering: CollectionOrdering.Matching);
     }
 
+    // The linked fields, with a listener on each subset of the two fields. Each edit makes the other
+    // field the source, thus each edit reverses the two links. A field with no listener links again
+    // when the other field selects it.
+    [Test]
+    [MatrixDataSource]
+    public async Task TwoLinkedFieldsChangeDirectionAtEachEdit(bool firstIsListened, bool secondIsListened, bool firstEditedFirst)
+    {
+        CellSink<bool> firstEditedCellSink = Cell.CreateSink(!firstEditedFirst);
+        CellSink<int> firstUserCellSink = Cell.CreateSink(0);
+        CellSink<int> secondUserCellSink = Cell.CreateSink(100);
+
+        // SF1002 reports a cycle here. The two switches never select the two links at the same time.
+#pragma warning disable SF1002 // The analyzer does not follow the selections of a switch.
+        (_, (Cell<int> firstCell, Cell<int> secondCell)) = Cell.Loop<int>()
+            .WithCaptures(secondLoop =>
+            {
+                Cell<int> fromSecondCell = secondLoop.Map(static v => v - 100);
+
+                Cell<int> firstFieldCell = firstEditedCellSink
+                    .Map(edited => edited ? firstUserCellSink : fromSecondCell)
+                    .SwitchC();
+
+                Cell<int> fromFirstCell = firstFieldCell.Map(static v => v + 100);
+
+                Cell<int> secondFieldCell = firstEditedCellSink
+                    .Map(edited => edited ? fromFirstCell : secondUserCellSink)
+                    .SwitchC();
+
+                return (secondFieldCell, (firstFieldCell, secondFieldCell));
+            });
+#pragma warning restore SF1002 // The analyzer does not follow the selections of a switch.
+
+        List<int> firstValues = [];
+        List<int> secondValues = [];
+        using IListener? firstListener = firstIsListened ? firstCell.Listen(firstValues.Add) : null;
+        using IListener? secondListener = secondIsListened ? secondCell.Listen(secondValues.Add) : null;
+        bool firstEdited = !firstEditedFirst;
+
+        for (int edit = 1; edit <= 4; edit++)
+        {
+            firstEdited = !firstEdited;
+            int value = edit * 10;
+            bool firstEditedLocal = firstEdited;
+
+            Transaction.RunVoid(() =>
+            {
+                firstEditedCellSink.Send(firstEditedLocal);
+
+                if (firstEditedLocal)
+                {
+                    firstUserCellSink.Send(value);
+                }
+                else
+                {
+                    secondUserCellSink.Send(value + 100);
+                }
+            });
+
+            await Assert.That(firstCell.Sample()).IsEqualTo(value);
+            await Assert.That(secondCell.Sample()).IsEqualTo(value + 100);
+        }
+
+        // ReSharper disable UseIndexFromEndExpression - net472 has no System.Index.
+        await Assert.That(firstValues.Count == 0 || firstValues[firstValues.Count - 1] == 40).IsTrue();
+        await Assert.That(secondValues.Count == 0 || secondValues[secondValues.Count - 1] == 140).IsTrue();
+        // ReSharper restore UseIndexFromEndExpression
+        await Assert.That(firstValues.Count).IsEqualTo(firstIsListened ? 5 : 0);
+        await Assert.That(secondValues.Count).IsEqualTo(secondIsListened ? 5 : 0);
+    }
+
     // The same for two list merges.
     [Test]
     [Arguments(false)]
