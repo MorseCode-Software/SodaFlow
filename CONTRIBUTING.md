@@ -617,7 +617,8 @@ A new order rebuilds that stage and reports `IsReset`. Three cases cost less tha
   single item. It files its members under the new order, or, when the new order is the order of its members reversed,
   reads them from their end through the same view as the sort. A sort below keeps its list outright, because neither
   its members nor its own order moved. Both still report `IsReset` and pass on that it was only a reorder, so the same
-  holds a stage further down.
+  holds a stage further down. A fold reads `ItemEditsStream`, which leaves such a change out before it makes an item
+  change, so a fold below does no work for it. `ItemChangesStream` still reports it.
 
 A slice is where that stops. Reordering what is above a window changes which keys fall inside it, so the slice rebuilds
 and the stages under it rebuild too. An edit or another criteria change in the same transaction makes it an ordinary

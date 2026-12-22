@@ -472,8 +472,9 @@ count again. It is to `Fold` what `FilterByIdentity` and `SortByIdentity` are to
 
 Two kinds of change still reach it without changing its value. A `Take` or `Slice` whose window a
 state edit reordered reports the keys that moved as removed and inserted again, and a view that
-resets makes it read every key in the view. In both, the cell sends a value equal to the one it
-had.
+resets for a new predicate or a page turn makes it read every key in the view. In both, the cell
+sends a value equal to the one it had. A reset that only reorders the view, such as a sort given a
+new order with no edit in the same transaction, does not reach it.
 
 For performance, use `Fold` rather than a `Map` of `SnapshotCell` that reads every item.
 
@@ -495,7 +496,9 @@ Cell<long> visibleTotal = accounts.Filter(static (_, state) => state.IsOpen).Fol
 
 A stage that resets — a sort given a new order, a slice whose offset moved, a filter whose new
 predicate moved many keys, or any stage under one that reset — makes an item change that names
-every key in the view. `Fold` stays correct across it.
+every key in the view. `Fold` stays correct across it. A reset that only reorders the view, such as
+a sort given a new order with no edit in the same transaction, changes no item, and `Fold` and
+`FoldByIdentity` do not read it. `ItemChangesStream` still reports it.
 
 If you need an aggregate `Fold` cannot express, fold `KeyChangesStream` yourself. It carries exactly
 the four cases that can move a view-scoped value. `ViewMove` counts the same way `ViewUpdate` does:

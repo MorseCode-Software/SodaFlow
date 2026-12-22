@@ -23,6 +23,8 @@ internal sealed class ViewStage<TKey, TIdentity, TState> : ReactiveCollection<TK
 
     private Stream<ItemChange<TKey, TIdentity, TState>>? itemChangesStream;
 
+    private Stream<ItemChange<TKey, TIdentity, TState>>? itemEditsStream;
+
     private Cell<IReadOnlyDictionary<TKey, TIdentity>>? shapeCell;
 
     /// <summary>
@@ -108,6 +110,27 @@ internal sealed class ViewStage<TKey, TIdentity, TState> : ReactiveCollection<TK
                     create: static s =>
                         s.KeyChangesStream.MapImpl(change =>
                             change.ToItemChange(s.source.Root.KeyEqualityComparer))),
+            state: this);
+
+    /// <inheritdoc />
+    /// <remarks>
+    ///     A change that only reorders this stage reports each key of the stage as a
+    ///     reset, and changes no member and no state. This stream leaves it out before
+    ///     it makes the item change, which reads each key. <see cref="ItemChangesStream" />
+    ///     reports it.
+    /// </remarks>
+    internal override Stream<ItemChange<TKey, TIdentity, TState>> ItemEditsStream =>
+        Volatile.Read(ref this.itemEditsStream) ??
+        TransactionInternal.Apply(
+            code: static (_, _, stage) =>
+                MakeAtFirstRead(
+                    field: ref stage.itemEditsStream,
+                    arg: stage,
+                    create: static s =>
+                        s.KeyChangesStream.ChooseInternal(change =>
+                            change.ReordersOnly
+                                ? MaybeInternal<ItemChange<TKey, TIdentity, TState>>.None
+                                : MaybeInternal.Some(change.ToItemChange(s.source.Root.KeyEqualityComparer)))),
             state: this);
 
     /// <inheritdoc />

@@ -98,7 +98,7 @@ internal static class CollectionFoldUtility
                                     arg1: IdentityOf(snapshot: snapshot, key: pair.Key),
                                     arg2: pair.Value))));
 
-        return collection.ItemChangesStream.AccumLazyImpl(
+        return collection.ItemEditsStream.AccumLazyImpl(
             initialState: initial,
             f: (change, running) =>
                 Apply(
@@ -182,7 +182,7 @@ internal static class CollectionFoldUtility
                         seed: zero,
                         func: (running, pair) => add(arg1: running, arg2: select(pair.Value))));
 
-        return collection.ItemChangesStream
+        return collection.ItemEditsStream
             .FilterImpl(static change => change.IsStructural || change.IsReset)
             .AccumLazyImpl(
                 initialState: initial,

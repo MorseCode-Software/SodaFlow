@@ -12,13 +12,13 @@ namespace SodaFlow.Collections.Tests;
 
 /// <summary>
 ///     A sort that reverses its order reads its set from the end, and it reads no sort
-///     value. These tests hold that a filter below that sort also does no work for
-///     each key.
+///     value. These tests hold that a filter and a fold below that sort also do no
+///     work for each key.
 /// </summary>
 /// <remarks>
 ///     A reverse sends values equal to the ones before. Thus, a test of values cannot
-///     find the work. These tests count the calls of the selector of the sort, and
-///     also check the values.
+///     find the work. These tests count the calls of the selector of the sort, or of
+///     the select of the fold, and also check the values.
 /// </remarks>
 public sealed class ReversedSortBelowTests
 {
@@ -80,6 +80,104 @@ public sealed class ReversedSortBelowTests
                 ordering: CollectionOrdering.Matching);
     }
 
+    /// <summary>
+    ///     A fold below a sort that reverses reads no item, because the reverse changes
+    ///     no member and no state. The item stream of the sort still reports the reverse.
+    /// </summary>
+    [Test]
+    public async Task AFoldBelowASortThatReversesReadsNoItem()
+    {
+        using Graph graph = Graph.Build(itemCount: ItemCount, predicate: static (_, _) => true);
+
+        // One element, thus the selects can count in it without a capture of a local that changes.
+        int[] selects = [0];
+        List<ItemChange<int, ItemIdentity, ItemState>> itemChanges = [];
+
+        Cell<int> totalCell =
+            CollectionFoldUtility.FoldImpl(
+                collection: graph.Sorted,
+                select: (_, state) =>
+                {
+                    Interlocked.Increment(ref selects[0]);
+
+                    return state.Score;
+                },
+                zero: 0,
+                add: static (a, b) => a + b,
+                subtract: static (a, b) => a - b);
+
+        Cell<int> filteredTotalCell =
+            CollectionFoldUtility.FoldImpl(
+                collection: graph.Filtered,
+                select: (_, state) =>
+                {
+                    Interlocked.Increment(ref selects[0]);
+
+                    return state.Score;
+                },
+                zero: 0,
+                add: static (a, b) => a + b,
+                subtract: static (a, b) => a - b);
+
+        using IListener totalListener = totalCell.Listen(static _ => { });
+        using IListener filteredTotalListener = filteredTotalCell.Listen(static _ => { });
+        using IListener itemChangesListener = graph.Sorted.ItemChangesStream.Listen(itemChanges.Add);
+
+        await Assert.That(totalCell.Sample()).IsEqualTo(45);
+
+        Volatile.Write(location: ref selects[0], value: 0);
+        graph.Reverse();
+
+        await Assert.That(Volatile.Read(ref selects[0])).IsEqualTo(0);
+        await Assert.That(totalCell.Sample()).IsEqualTo(45);
+        await Assert.That(filteredTotalCell.Sample()).IsEqualTo(45);
+
+        await Assert.That(itemChanges.Count).IsEqualTo(1);
+        await Assert.That(itemChanges[0].IsReset).IsTrue();
+
+        // An edit still reaches the two folds.
+        graph.Edit(TestUtil.Score(key: 3, score: 13));
+
+        await Assert.That(totalCell.Sample()).IsEqualTo(55);
+        await Assert.That(filteredTotalCell.Sample()).IsEqualTo(55);
+    }
+
+    /// <summary>
+    ///     The same for the fold of identities, which reads only a change that adds or
+    ///     removes a key, or a reset.
+    /// </summary>
+    [Test]
+    public async Task AFoldOfIdentitiesBelowASortThatReversesReadsNoItem()
+    {
+        using Graph graph = Graph.Build(itemCount: ItemCount, predicate: static (_, _) => true);
+
+        // One element, thus the selects can count in it without a capture of a local that changes.
+        int[] selects = [0];
+
+        Cell<int> countCell =
+            CollectionFoldUtility.FoldByIdentityImpl(
+                collection: graph.Sorted,
+                select: _ =>
+                {
+                    Interlocked.Increment(ref selects[0]);
+
+                    return 1;
+                },
+                zero: 0,
+                add: static (a, b) => a + b,
+                subtract: static (a, b) => a - b);
+
+        using IListener countListener = countCell.Listen(static _ => { });
+
+        await Assert.That(countCell.Sample()).IsEqualTo(ItemCount);
+
+        Volatile.Write(location: ref selects[0], value: 0);
+        graph.Reverse();
+
+        await Assert.That(Volatile.Read(ref selects[0])).IsEqualTo(0);
+        await Assert.That(countCell.Sample()).IsEqualTo(ItemCount);
+    }
+
     /// <summary>A root, a sort by score, and a filter below the sort.</summary>
     // ReSharper disable once InheritdocConsiderUsage - The summary says what the graph holds, which IDisposable does not.
     private sealed class Graph : IDisposable
@@ -133,9 +231,9 @@ public sealed class ReversedSortBelowTests
             _ = this.FilteredKeys();
         }
 
-        private ReactiveCollection<int, ItemIdentity, ItemState> Sorted { get; }
+        internal ReactiveCollection<int, ItemIdentity, ItemState> Sorted { get; }
 
-        private ReactiveCollection<int, ItemIdentity, ItemState> Filtered { get; }
+        internal ReactiveCollection<int, ItemIdentity, ItemState> Filtered { get; }
 
         internal CellSink<Func<ItemIdentity, ItemState, bool>> PredicateCellSink { get; }
 

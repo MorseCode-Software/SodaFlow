@@ -48,6 +48,15 @@ namespace SodaFlow.Benchmarks;
 ///         seventh arm toggles a sort with a filter below it that keeps half of the
 ///         keys.
 ///     </para>
+///     <para>
+///         A fold below the sort reads no item at a change that only reorders the
+///         sort. The eighth arm toggles a sort with a fold below it. The ninth arm
+///         adds a reader of the item changes of the sort, which still reads each key
+///         at the toggle. The tenth arm edits one item of a sort with a fold below
+///         it, which is the cost that each edit pays for the fold. The eleventh arm
+///         edits one item of a sort with a fold and a reader of the item changes
+///         below it. The fold and the reader each make an item change from the edit.
+///     </para>
 /// </remarks>
 [MemoryDiagnoser]
 [SimpleJob(RuntimeMoniker.Net472)]
@@ -108,6 +117,14 @@ public class SortReverseBenchmarks
 
     private int filteredDirectionCount;
 
+    private int foldedDirectionCount;
+
+    private int foldedAndReadDirectionCount;
+
+    private int foldedEditCount;
+
+    private int foldedAndReadEditCount;
+
     private int setDirectionCount;
 
     private int valueCount;
@@ -124,6 +141,14 @@ public class SortReverseBenchmarks
     private SortedViewShape twoLevel = SortedViewShape.Build(itemCount: 1, limit: 0, order: ScoreThenNumberAscending);
 
     private SortedViewShape filtered = SortedViewShape.Build(itemCount: 1, limit: 0, order: ScoreAscending);
+
+    private SortedViewShape folded = SortedViewShape.Build(itemCount: 1, limit: 0, order: ScoreAscending);
+
+    private SortedViewShape foldedAndRead = SortedViewShape.Build(itemCount: 1, limit: 0, order: ScoreAscending);
+
+    private SortedViewShape foldedEdit = SortedViewShape.Build(itemCount: 1, limit: 0, order: ScoreAscending);
+
+    private SortedViewShape foldedAndReadEdit = SortedViewShape.Build(itemCount: 1, limit: 0, order: ScoreAscending);
 
     private ImmutableSortedSet<Entry> set = ImmutableSortedSet<Entry>.Empty;
 
@@ -147,6 +172,28 @@ public class SortReverseBenchmarks
         this.filtered =
             SortedViewShape.Build(itemCount: this.ItemCount, limit: 0, order: ScoreAscending, filterBelow: true);
 
+        this.folded =
+            SortedViewShape.Build(itemCount: this.ItemCount, limit: 0, order: ScoreAscending, foldBelow: true);
+
+        this.foldedAndRead =
+            SortedViewShape.Build(
+                itemCount: this.ItemCount,
+                limit: 0,
+                order: ScoreAscending,
+                foldBelow: true,
+                readItemChanges: true);
+
+        this.foldedEdit =
+            SortedViewShape.Build(itemCount: this.ItemCount, limit: 0, order: ScoreAscending, foldBelow: true);
+
+        this.foldedAndReadEdit =
+            SortedViewShape.Build(
+                itemCount: this.ItemCount,
+                limit: 0,
+                order: ScoreAscending,
+                foldBelow: true,
+                readItemChanges: true);
+
         this.set =
             Enumerable
                 .Range(start: 0, count: this.ItemCount)
@@ -161,6 +208,26 @@ public class SortReverseBenchmarks
             ascending: ScoreThenNumberAscending);
 
         CheckToggleReverses(shape: this.filtered, descending: ScoreDescending, ascending: ScoreAscending);
+        CheckToggleReverses(shape: this.folded, descending: ScoreDescending, ascending: ScoreAscending);
+        CheckToggleReverses(shape: this.foldedAndRead, descending: ScoreDescending, ascending: ScoreAscending);
+        CheckFold(this.folded);
+        CheckFold(this.foldedAndRead);
+        CheckFold(this.foldedEdit);
+        CheckFold(this.foldedAndReadEdit);
+    }
+
+    /// <summary>
+    ///     Throws an exception if the fold of a shape does not hold the sum of the
+    ///     scores, which are the numbers from zero to one less than the count.
+    /// </summary>
+    private static void CheckFold(SortedViewShape shape)
+    {
+        long expected = (long)shape.Count * (shape.Count - 1) / 2;
+
+        if (shape.Total != expected)
+        {
+            throw new InvalidOperationException($"The fold holds {shape.Total} and not {expected}.");
+        }
     }
 
     /// <summary>
@@ -225,6 +292,23 @@ public class SortReverseBenchmarks
     /// <summary>The toggle, with a filter below the sort that keeps half of the keys.</summary>
     [Benchmark(Description = "toggle the direction, with a filter below")]
     public void ToggleDirectionFiltered() => this.filtered.Order(NextDirection(ref this.filteredDirectionCount));
+
+    /// <summary>The toggle, with a fold below the sort.</summary>
+    [Benchmark(Description = "toggle the direction, with a fold below")]
+    public void ToggleDirectionFolded() => this.folded.Order(NextDirection(ref this.foldedDirectionCount));
+
+    /// <summary>The toggle, with a fold and a reader of the item changes below the sort.</summary>
+    [Benchmark(Description = "toggle the direction, with a fold and an item reader below")]
+    public void ToggleDirectionFoldedAndRead() =>
+        this.foldedAndRead.Order(NextDirection(ref this.foldedAndReadDirectionCount));
+
+    /// <summary>An edit of one item that keeps its sort value, with a fold below the sort.</summary>
+    [Benchmark(Description = "edit one item, with a fold below")]
+    public void EditFolded() => this.foldedEdit.Edit(++this.foldedEditCount % this.ItemCount);
+
+    /// <summary>The same edit, with a fold and a reader of the item changes below the sort.</summary>
+    [Benchmark(Description = "edit one item, with a fold and an item reader below")]
+    public void EditFoldedAndRead() => this.foldedAndReadEdit.Edit(++this.foldedAndReadEditCount % this.ItemCount);
 
     /// <summary>The copy that the stage made before the view, with no stage around it.</summary>
     [Benchmark(Description = "copy the set reversed, the former recipe")]
@@ -308,21 +392,35 @@ internal sealed class SortedViewShape
 
     // Load-bearing, as in the other shapes.
     // ReSharper disable once NotAccessedField.Local
-    private readonly IListener listener;
+    private readonly IListener[] listeners;
+    private readonly StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits;
     private readonly CellSink<KeyOrder<int, ItemIdentity, ItemState>> order;
     private readonly ReactiveCollection<int, ItemIdentity, ItemState> view;
+    private readonly Cell<long>? totalCell;
 
     private SortedViewShape(
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits,
         CellSink<KeyOrder<int, ItemIdentity, ItemState>> order,
         ReactiveCollection<int, ItemIdentity, ItemState> view,
-        IListener listener,
+        Cell<long>? totalCell,
+        IListener[] listeners,
+        int count,
         int lastKeyOfTheSort)
     {
+        this.edits = edits;
         this.order = order;
         this.view = view;
-        this.listener = listener;
+        this.totalCell = totalCell;
+        this.listeners = listeners;
+        this.Count = count;
         this.LastKeyOfTheSort = lastKeyOfTheSort;
     }
+
+    /// <summary>The number of items in the root.</summary>
+    internal int Count { get; }
+
+    /// <summary>The value of the fold below the sort, or zero for a shape with no fold.</summary>
+    internal long Total => this.totalCell?.Sample() ?? 0;
 
     internal int FirstKey => this.view.KeysCell.Sample()[0];
 
@@ -338,17 +436,31 @@ internal sealed class SortedViewShape
 
     internal void Order(KeyOrder<int, ItemIdentity, ItemState> order) => this.order.Send(order);
 
+    /// <summary>Changes whether the item at <paramref name="key" /> is frozen, which keeps its sort value.</summary>
+    internal void Edit(int key) =>
+        this.edits.Send(
+            CollectionEdit<int, ItemIdentity, ItemState>.Update(
+                key: key,
+                transform: static state => new ItemState(
+                    name: state.Name,
+                    score: state.Score,
+                    isFrozen: !state.IsFrozen)));
+
     /// <summary>
     ///     Builds the shape, sorted by <paramref name="order" />. A
     ///     <paramref name="limit" /> of zero means no <c>Take</c> after the sort.
     ///     With <paramref name="filterBelow" />, a filter after the sort keeps the
-    ///     keys with an even score.
+    ///     keys with an even score. With <paramref name="foldBelow" />, a fold of the
+    ///     sort totals the scores. With <paramref name="readItemChanges" />, a
+    ///     listener reads the item changes of the sort.
     /// </summary>
     internal static SortedViewShape Build(
         int itemCount,
         int limit,
         KeyOrder<int, ItemIdentity, ItemState> order,
-        bool filterBelow = false)
+        bool filterBelow = false,
+        bool foldBelow = false,
+        bool readItemChanges = false)
     {
         List<Item<ItemIdentity, ItemState>> items = new(itemCount);
 
@@ -362,11 +474,14 @@ internal sealed class SortedViewShape
 
         return Transaction.Run(() =>
         {
+            StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+                Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
+
             ReactiveCollection<int, ItemIdentity, ItemState> collection =
                 ReactiveCollection<int, ItemIdentity, ItemState>.Create(
                     keySelector: static identity => identity.Number,
                     initialItems: items,
-                    Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>());
+                    edits);
 
             CellSink<KeyOrder<int, ItemIdentity, ItemState>> orderCell = Cell.CreateSink(order);
 
@@ -377,12 +492,43 @@ internal sealed class SortedViewShape
                 : filterBelow ? sorted.Filter(EvenScore)
                 : sorted;
 
+            Cell<long>? totalCell =
+                foldBelow
+                    ? sorted.Fold(
+                        select: static (_, state) => state.Score,
+                        zero: 0L,
+                        add: static (a, b) => a + b,
+                        subtract: static (a, b) => a - b)
+                    : null;
+
+            List<IListener> listeners =
+            [
+                view.KeyChangesStream.Listen(static _ =>
+                {
+                })
+            ];
+
+            if (totalCell is not null)
+            {
+                listeners.Add(totalCell.Listen(static _ =>
+                {
+                }));
+            }
+
+            if (readItemChanges)
+            {
+                listeners.Add(sorted.ItemChangesStream.Listen(static _ =>
+                {
+                }));
+            }
+
             return new SortedViewShape(
+                edits: edits,
                 order: orderCell,
                 view: view,
-                listener: view.KeyChangesStream.Listen(static _ =>
-                {
-                }),
+                totalCell: totalCell,
+                listeners: [.. listeners],
+                count: itemCount,
                 lastKeyOfTheSort: filterBelow ? (itemCount - 1) / 2 * 2 : itemCount - 1);
         });
     }

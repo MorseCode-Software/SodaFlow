@@ -7,6 +7,10 @@ end, as the sort does. Before, it filed each member under the new order, which r
 built a new sorted set. A new predicate after such a change keeps the members from the set of the sort, and reads no
 sort value either. The members and their order are as before.
 
+Changed: Fold and FoldByIdentity below a view do not read a change that only reorders the view, such as a sort given a
+new order with no edit in the same transaction. Before, such a change reached the fold as a reset, and the fold read
+each item of the view and sent a value equal to the one it had. ItemChangesStream still reports the change.
+
 3.1.0
 
 Requires SodaFlow.Core 6.x, which ships in the same release.
