@@ -81,6 +81,11 @@ or `SwitchC` that the block made follows the current value of its outer cell. A 
 with `HoldLazy` or another lazy form starts from the value at the build, as one built with `Hold`
 does. Only the block's sends are undone.
 
+A `Stream.Loop`, `Cell.Loop`, `Behavior.Loop`, or `ForwardReference` block that throws never closes
+its loop, and nothing can close it later. An operator that the block built and that reads the loop,
+such as a `Snapshot` of it or a `Gate` on it, gives no value when its input fires, and it stops.
+The other listeners of that input still get every value, and later transactions are not affected.
+
 ### Building a graph that must be observed from its first moment
 
 Build the graph **and attach its listeners inside one `Transaction.Run`**. A graph assembled

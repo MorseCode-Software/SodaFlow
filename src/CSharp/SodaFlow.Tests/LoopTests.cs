@@ -170,7 +170,8 @@ public sealed class LoopTests
     // A send in that transaction reaches the operator that the block linked.
     //
     // Gate and AccumLazy are not here. Each makes a first value that reads the loop in the sample
-    // phase of this transaction, before a firing. That read fails the transaction.
+    // phase of this transaction, before a firing. That read fails the transaction. Tracker item
+    // B152 holds that case, because it needs a decision about the first value of such a cell.
     [Test]
     [Arguments(DeadLoopOperator.Snapshot)]
     [Arguments(DeadLoopOperator.BehaviorSnapshot)]
@@ -206,7 +207,8 @@ public sealed class LoopTests
     // close, thus the operator that the block linked also gets it.
     //
     // Gate and AccumLazy are not here. Each makes a first value that reads the loop in the sample
-    // phase of this transaction, before a firing. That read fails the transaction.
+    // phase of this transaction, before a firing. That read fails the transaction. Tracker item
+    // B152 holds that case, because it needs a decision about the first value of such a cell.
     [Test]
     [Arguments(DeadLoopOperator.Snapshot)]
     [Arguments(DeadLoopOperator.BehaviorSnapshot)]
