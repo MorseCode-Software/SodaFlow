@@ -1431,6 +1431,146 @@ Task("Verify-Release-Order")
     Information("Tag '{0}' releases {1}, and each package that it compiles against is released.", tag, packageId);
 });
 
+// Each project that a project references, directly or through a different project.
+List<FilePath> ReferencedProjects(FilePath project)
+{
+    var visited = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+    var references = new List<FilePath>();
+
+    void Visit(FilePath from)
+    {
+        foreach (var reference in ProjectReferencesOf(from).Where(reference => visited.Add(reference.FullPath)))
+        {
+            references.Add(reference);
+            Visit(reference);
+        }
+    }
+
+    Visit(project);
+    return references;
+}
+
+// The paths in the repository that the content of a package comes from. The first is the folder of its project. The
+// others are outside that folder, and the project packs a file from each of them. For a file that a different project
+// builds, the path is the folder of that project. The analyzer and its code fixes ship inside SodaFlow this way. No
+// project reference in the project file of SodaFlow names the analyzer.
+List<DirectoryPath> SourcesOf(FilePath project)
+{
+    static string BeforeBin(string path)
+    {
+        var bin = path.IndexOf("/bin/", StringComparison.OrdinalIgnoreCase);
+        return bin < 0 ? path : path.Substring(0, bin);
+    }
+
+    string InRepository(string path) =>
+        System.IO.Path.GetRelativePath(Context.Environment.WorkingDirectory.FullPath, path).Replace('\\', '/');
+
+    var folder = project.GetDirectory().FullPath;
+    var packedFromOutside = XDocument.Load(project.FullPath)
+        .Descendants()
+        .Where(item => string.Equals(item.Attribute("Pack")?.Value, "true", StringComparison.OrdinalIgnoreCase))
+        .Select(item => item.Attribute("Include")?.Value)
+        .Where(include => include != null && include.StartsWith("..", StringComparison.Ordinal))
+        .Select(include => InRepository(System.IO.Path.Combine(folder, include.Replace('\\', '/'))))
+        .Select(BeforeBin);
+
+    return packedFromOutside
+        .Prepend(InRepository(folder))
+        .Distinct(StringComparer.Ordinal)
+        .Select(path => new DirectoryPath(path))
+        .ToList();
+}
+
+// Verify-Release-Order looks at the packages that a tagged package compiles against. Thus, it never names a package
+// that no other package compiles against. A change to such a package can then stay unpublished after a release (G75).
+// This target looks at each package. Run it before a release, to find the packages to tag. Run it again after the last
+// tag, to make sure that none is left.
+//
+// A package is in the list when one of its sources changed after its last tag, with the rule of ChangedSince. It is
+// also in the list when its notes start a version after that tag. That finds the stable release of a package whose last
+// tag is a release candidate, where no source changed after the candidate.
+//
+// The target only lists. A change that is not released yet is the usual state of main, and not a failure.
+Task("List-Unreleased-Packages")
+    .Description("Lists each package that changed after its last tag, in the order to release them in.")
+    .Does(() =>
+{
+    var packages = PackagesByPrefix();
+    var packageProjects = packages.Values
+        .Select(package => package.Project.FullPath)
+        .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+    // The two files that each project under src imports. A change to one can change each package or none.
+    var sharedFiles = new[] { "src/Directory.Build.props", "src/Directory.Build.targets" };
+    var changedSharedFiles = new HashSet<string>(StringComparer.Ordinal);
+    var unreleased = new List<string>();
+
+    // A package references more packages than each package that it references. Thus, this puts a package after them.
+    foreach (var (prefix, (id, project)) in packages
+        .OrderBy(package =>
+            ReferencedProjects(package.Value.Project).Count(project => packageProjects.Contains(project.FullPath)))
+        .ThenBy(package => package.Value.Id, StringComparer.Ordinal))
+    {
+        var lastTag = LastTag(prefix);
+        if (lastTag == null)
+        {
+            unreleased.Add($"{id}: there is no tag {prefix}<version> in the history of this commit.");
+            continue;
+        }
+
+        var changedSources = SourcesOf(project)
+            .Where(source => ChangedSince(lastTag, source))
+            .Select(source => source.FullPath)
+            .ToList();
+        var tagVersion = lastTag.Substring(prefix.Length);
+        var nextVersion = NextReleaseOf(project, tagVersion);
+        var hasNewNotes = CompareSemVer(nextVersion, tagVersion) > 0;
+
+        changedSharedFiles.UnionWith(GitLines(
+            new ProcessArgumentBuilder()
+                .Append("diff").Append("--name-only").Append(lastTag).Append("HEAD")
+                .Append("--").Append(sharedFiles[0]).Append(sharedFiles[1]),
+            exitCodes: new[] { 0 }));
+
+        if (changedSources.Count == 0 && !hasNewNotes)
+        {
+            continue;
+        }
+
+        var reason = changedSources.Count > 0
+            ? $"{string.Join(", ", changedSources)} changed after {lastTag}."
+            : $"no source changed after {lastTag}, but the release notes start a later version.";
+        var next = hasNewNotes
+            ? $"The next tag is {prefix}{nextVersion}."
+            : $"The release notes have no section after {tagVersion}. Add one before the tag.";
+        unreleased.Add($"{id}: {reason} {next}");
+    }
+
+    if (unreleased.Count == 0)
+    {
+        Information("Each of the {0} packages is released: none changed after its last tag.", packages.Count);
+    }
+    else
+    {
+        Information(
+            "{0} of the {1} packages changed after their last tag. In the order to release them in:",
+            unreleased.Count,
+            packages.Count);
+        foreach (var entry in unreleased)
+        {
+            Information("  {0}", entry);
+        }
+    }
+
+    if (changedSharedFiles.Count > 0)
+    {
+        Warning(
+            "{0} changed after the last tag of a package. Such a change can be in each package, and this list does " +
+            "not count it. Decide by hand which packages it releases.",
+            string.Join(" and ", changedSharedFiles.OrderBy(file => file, StringComparer.Ordinal)));
+    }
+});
+
 // True for the build of a tag in GitHub Actions, which is the one build that publishes.
 bool IsTagBuild() =>
     BuildSystem.IsRunningOnGitHubActions &&
