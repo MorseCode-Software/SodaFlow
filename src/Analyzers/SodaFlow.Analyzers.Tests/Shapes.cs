@@ -65312,6 +65312,72 @@ public static class Shapes
     public static Cell<int> B145LoopThatKeepsLambdasWithNoReadAfterIt() =>
         Cell.Loop<int>().WithoutCaptures(l => { List<B145Row> rows = []; foreach (int k in Numbers) { rows.Add(new B145Row(k, l, () => S.Send(k))); } StoringRow status = new(l); Kept.Add(rows); Kept.Add(status); return S.Hold(0); });
 
+    // S15872. B146. A constructor makes a folder of its own type for each child and each file. A constructor after the tree samples the looped cell.
+    public static Cell<int> B146ConstructorSamplesAfterATreeOfFolders() =>
+        Cell.Loop<int>().WithoutCaptures(l => { B146Folder root = new(B146Tree, l); SamplingRow status = new(l); Kept.Add(root); return S.Hold(status.Value); });
+
+    // S15873. B146. Control: the same tree, and no read of the looped cell after it. The walk stops at the call of a folder in a folder, with SF1003, as for a method that calls itself.
+    public static Cell<int> B146TreeOfFoldersWithNoReadAfterIt() =>
+        Cell.Loop<int>().WithoutCaptures(l => { B146Folder root = new(B146Tree, l); StoringRow status = new(l); Kept.Add(root); Kept.Add(status); return S.Hold(0); });
+
+    // S15874. B146. The constructor of each folder samples the looped cell. The first folder reads it.
+    public static Cell<int> B146TreeOfFoldersThatSample() =>
+        Cell.Loop<int>().WithoutCaptures(l => { B146SamplingFolder root = new(B146Tree, l); Kept.Add(root); return S.Hold(root.Value); });
+
+    private static readonly B146Node B146Tree =
+        new([new B146Node([new B146Node([], []), new B146Node([new B146Node([], [])], [])], [new B146Node([], [])])], [new B146Node([], [])]);
+
+    public sealed class B146Node(B146Node[] children, B146Node[] files)
+    {
+        public B146Node[] Children { get; } = children;
+
+        public B146Node[] Files { get; } = files;
+    }
+
+    public sealed class B146Folder
+    {
+        public B146Folder(B146Node node, Cell<int> selection)
+        {
+            this.Selection = selection;
+
+            foreach (B146Node child in node.Children)
+            {
+                this.Children.Add(new B146Folder(child, selection));
+            }
+
+            foreach (B146Node file in node.Files)
+            {
+                this.Children.Add(new B146Folder(file, selection));
+            }
+        }
+
+        public List<B146Folder> Children { get; } = [];
+
+        public Cell<int> Selection { get; }
+    }
+
+    public sealed class B146SamplingFolder
+    {
+        public B146SamplingFolder(B146Node node, Cell<int> selection)
+        {
+            this.Value = selection.Sample();
+
+            foreach (B146Node child in node.Children)
+            {
+                this.Children.Add(new B146SamplingFolder(child, selection));
+            }
+
+            foreach (B146Node file in node.Files)
+            {
+                this.Children.Add(new B146SamplingFolder(file, selection));
+            }
+        }
+
+        public List<B146SamplingFolder> Children { get; } = [];
+
+        public int Value { get; }
+    }
+
     public sealed class B145Row(int key, Cell<int> count, Action remove)
     {
         public int Key { get; } = key;

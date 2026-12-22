@@ -9282,6 +9282,9 @@ internal sealed partial class LoopReadAnalyzerTests
             ["B104InstanceCompoundAssignmentSamples"] = ["SF1004"],
             ["B104InstanceIncrementSamples"] = ["SF1005"],
             ["B104InstanceDecrementSamples"] = ["SF1005"],
-            ["B145ConstructorSamplesAfterALoopThatKeepsLambdas"] = ["SF1004"]
+            ["B145ConstructorSamplesAfterALoopThatKeepsLambdas"] = ["SF1004"],
+            ["B146ConstructorSamplesAfterATreeOfFolders"] = ["SF1003", "SF1004"],
+            ["B146TreeOfFoldersWithNoReadAfterIt"] = ["SF1003"],
+            ["B146TreeOfFoldersThatSample"] = ["SF1003", "SF1004"]
         };
 }

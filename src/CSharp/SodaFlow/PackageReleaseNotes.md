@@ -11,6 +11,13 @@ for the block. Each later call of your own code then got SF1003, so a constructo
 looped cell had no warning and threw at run time. The analyzer now counts each lambda, query, and position in a list
 one time. It reads such a loop once or twice, and reports SF1004 there.
 
+Fixed: a constructor that makes an object of its own type, such as a folder view model that makes one for each child
+folder, could make the loop analyzer throw KeyNotFoundException. The build then got warning AD0001, which fails a build
+that treats warnings as errors. Where it did not throw, the analyzer read the constructor again at each level down to
+its depth limit, which cost time and memory. The analyzer already stopped a method that calls itself at the second call
+that gets the same kind of values, and it now does the same for a constructor. It reports SF1003 at that call, as it
+does for a method.
+
 6.1.0
 
 Requires SodaFlow.Core 6.1.0 or later and SodaFlow.Functional 4.x, which ship in the same release. Widen, OrElseStreams,
