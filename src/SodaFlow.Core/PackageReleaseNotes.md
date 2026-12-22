@@ -30,6 +30,12 @@ runs as before, and each transaction runs its actions in the same sequence as be
 10,000 bound values in one transaction, the large object heap that the build allocates falls from about 3.5 MB to
 0.8 MB, and the build takes about 20% less time. What stays on the large object heap comes from other code.
 
+Changed: a transaction finds the next rank that holds an entry from a bitmap of the ranks, where it looked at each rank
+in turn. Thus, a transaction with one entry at a low rank and one at a deep rank costs less. A send to a sink whose
+targets are a map and a merge after a chain of 1,000, 10,000, or 100,000 maps takes about 0.36 µs on .NET 10, where it
+took 1.4 µs, 11 µs, and 106 µs. On .NET Framework 4.7.2 it takes about 0.92 µs, where it took 2.4 µs, 16 µs, and
+155 µs. A transaction with all of its entries at one rank takes the same time as before, within the noise of the runs.
+
 Changed: when a failed transaction built a SwitchS, SwitchB, or SwitchC, and the late first selection of that switch
 also throws, the caller now gets an AggregateException that holds the exception that failed the transaction first and
 the exception of the selection after it. Before, such a switch did not select at all, and the caller got only the

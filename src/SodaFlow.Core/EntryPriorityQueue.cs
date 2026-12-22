@@ -12,22 +12,38 @@ internal sealed class EntryPriorityQueue
 
     private readonly HeadAndTail last = new(head: null, tail: null);
 
-    private HeadAndTail?[] entries = new HeadAndTail?[1000];
+    private HeadAndTail?[] entries = new HeadAndTail?[InitialSize];
 
-    private int entriesSize = 1000;
+    private int entriesSize = InitialSize;
     private int maxRank = -1;
 
-    // The minimum rank in the queue, or int.MaxValue when the queue is empty. Dequeue walks the
-    // buckets from this rank to the first entry. Each transaction starts with an empty queue.
-    // Thus, with zero as the empty value, a transaction whose first entry had a deep rank walked
-    // each bucket below it. With int.MaxValue, the test in Enqueue that lowers this rank sets
-    // it at the first entry, and the walk starts there. An entry with NullRank goes to the last
-    // list and does not touch this rank.
+    // The minimum rank in the queue, or int.MaxValue when the queue is empty. Each transaction
+    // starts with an empty queue. Thus, with zero as the empty value, a transaction whose first
+    // entry had a deep rank searched from rank zero. With int.MaxValue, the test in Enqueue that
+    // lowers this rank sets it at the first entry. An entry with NullRank goes to the last list
+    // and does not touch this rank.
     private int minRank = int.MaxValue;
+
+    // One bit for each rank. Dequeue finds the next rank with an entry from these bits, and does
+    // not read each empty bucket. A walk of the buckets cost time for each empty rank between two
+    // entries (O59).
+    //
+    // The bit of each rank after minRank whose bucket holds an entry is set. No other bit has a
+    // rule. Thus, a transaction whose entries are all at one rank changes no bit. When a bucket
+    // empties, its bit stays set. The search clears a bit like this when it finds one. A version
+    // that kept each bit equal to the state of its bucket made each transaction 2 to 5 percent
+    // slower.
+    private ulong[] occupiedRanks = new ulong[WordsFor(InitialSize)];
+
+    // One bit for each word of occupiedRanks. The bit is set while that word is not zero. Thus, a
+    // search reads one word here for each 4,096 ranks whose bits are clear.
+    private ulong[] occupiedWords = new ulong[WordsFor(WordsFor(InitialSize))];
 
     // The number of entries in the buckets of the entries array. Only the checks keep it. It lets
     // CheckQueue walk only the ranks from minRank to maxRank and still find an entry outside them.
     private int rankedCount;
+
+    private const int InitialSize = 1000;
 
     // The checks below run in a debug build only. A release build removes each call, thus the
     // hot path pays nothing for them. Before, a false constant guarded them, and no build ran
@@ -44,6 +60,11 @@ internal sealed class EntryPriorityQueue
         for (int i = this.minRank; i <= this.maxRank; i++)
         {
             HeadAndTail? e = this.entries[i];
+
+            if (i > this.minRank && e?.Head != null && !this.IsOccupied(i))
+            {
+                throw new InvalidOperationException("A rank after minRank holds an entry, but its bit is clear.");
+            }
 
             if (e == null)
             {
@@ -83,7 +104,149 @@ internal sealed class EntryPriorityQueue
         {
             throw new InvalidOperationException("An entry was outside the range of ranks of the queue.");
         }
+
+        if (this.minRank > this.maxRank)
+        {
+            return;
+        }
+
+        for (int word = this.minRank >> 6; word <= this.maxRank >> 6; word++)
+        {
+            bool wordHasBits = this.occupiedRanks[word] != 0;
+            bool wordBitIsSet = (this.occupiedWords[word >> 6] & (1UL << word)) != 0;
+
+            if (wordHasBits != wordBitIsSet)
+            {
+                throw new InvalidOperationException("The bit of a word does not agree with the word.");
+            }
+        }
     }
+
+    private bool IsOccupied(int rank) => (this.occupiedRanks[rank >> 6] & (1UL << rank)) != 0;
+
+    // The number of words that hold one bit for each of 'bits' items. This method does not overflow
+    // for a size near int.MaxValue. It can give one word more than necessary.
+    private static int WordsFor(int bits) => (bits >> 6) + 1;
+
+    // Sets the bit of a rank. The << operator on a ulong uses only the low six bits of the count.
+    // Thus, 1UL << rank selects the bit of the rank in its word.
+    private void MarkOccupied(int rank)
+    {
+        int word = rank >> 6;
+        ulong bits = this.occupiedRanks[word];
+        this.occupiedRanks[word] = bits | (1UL << rank);
+
+        if (bits == 0)
+        {
+            this.occupiedWords[word >> 6] |= 1UL << word;
+        }
+    }
+
+    // Clears the bit of a rank whose bucket is empty.
+    private void MarkEmpty(int rank)
+    {
+        int word = rank >> 6;
+        ulong bits = this.occupiedRanks[word] & ~(1UL << rank);
+        this.occupiedRanks[word] = bits;
+
+        if (bits == 0)
+        {
+            this.occupiedWords[word >> 6] &= ~(1UL << word);
+        }
+    }
+
+    // Sets the bit of a rank whose bucket now holds an entry, if the rank is after minRank. Enqueue
+    // calls this after it lowers minRank. Thus, the first entry of a transaction sets no bit.
+    private void MarkIfAfterMinimum(int rank)
+    {
+        if (rank != this.minRank)
+        {
+            this.MarkOccupied(rank);
+        }
+    }
+
+    // The first rank from 'from' to maxRank that holds an entry, or -1 when no rank holds one.
+    // 'from' must be after minRank. The search clears each set bit of an empty bucket that it finds.
+    private int NextOccupied(int from)
+    {
+        while (true)
+        {
+            int rank = this.NextSetBit(from);
+
+            if (rank < 0 || rank > this.maxRank)
+            {
+                return -1;
+            }
+
+            if (this.entries[rank]?.Head != null)
+            {
+                return rank;
+            }
+
+            this.MarkEmpty(rank);
+            from = rank + 1;
+        }
+    }
+
+    // The first rank from 'from' whose bit is set, or -1 when no bit is set in the words up to the
+    // word of maxRank. A bit after maxRank in the word of maxRank can give a rank after maxRank.
+    private int NextSetBit(int from)
+    {
+        int word = from >> 6;
+        ulong bits = this.occupiedRanks[word] & (ulong.MaxValue << from);
+
+        if (bits == 0)
+        {
+            int lastWord = this.maxRank >> 6;
+            word++;
+
+            if (word > lastWord)
+            {
+                return -1;
+            }
+
+            int index = word >> 6;
+            int lastIndex = lastWord >> 6;
+            ulong words = this.occupiedWords[index] & (ulong.MaxValue << word);
+
+            while (words == 0)
+            {
+                if (++index > lastIndex)
+                {
+                    return -1;
+                }
+
+                words = this.occupiedWords[index];
+            }
+
+            word = (index << 6) + TrailingZeroCount(words);
+            bits = this.occupiedRanks[word];
+        }
+
+        return (word << 6) + TrailingZeroCount(bits);
+    }
+
+    // The runtime has BitOperations from .NET Core 3.0. The net472 and netstandard2.0 builds do not
+    // have it. They isolate the lowest set bit. A multiplication by a De Bruijn sequence then puts a
+    // different value in the top six bits for each position. 'bits' must not be zero.
+    internal static int TrailingZeroCount(ulong bits)
+    {
+#if NET6_0_OR_GREATER
+        return System.Numerics.BitOperations.TrailingZeroCount(bits);
+#else
+        return DeBruijnPositions[unchecked(((bits & (~bits + 1)) * 0x03F79D71B4CB0A89UL) >> 58)];
+#endif
+    }
+
+#if !NET6_0_OR_GREATER
+    private static readonly byte[] DeBruijnPositions =
+    [
+        0, 1, 48, 2, 57, 49, 28, 3, 61, 58, 50, 42, 38, 29, 17, 4,
+        62, 55, 59, 36, 53, 51, 43, 22, 45, 39, 33, 30, 24, 18, 12, 5,
+        63, 47, 56, 27, 60, 41, 37, 16, 54, 35, 52, 21, 44, 32, 23, 11,
+        46, 26, 40, 15, 34, 20, 31, 10, 25, 14, 19, 9, 13, 8, 7, 6
+    ];
+#endif
 
     [Conditional("DEBUG")]
     private void CountRanked(TransactionInternal.Entry e, int change)
@@ -133,6 +296,8 @@ internal sealed class EntryPriorityQueue
             }
 
             Array.Resize(array: ref this.entries, newSize: newSize);
+            Array.Resize(array: ref this.occupiedRanks, newSize: WordsFor(newSize));
+            Array.Resize(array: ref this.occupiedWords, newSize: WordsFor(WordsFor(newSize)));
             this.entriesSize = newSize;
         }
 
@@ -149,11 +314,27 @@ internal sealed class EntryPriorityQueue
         if (e.PqRank == Node.NullRank)
         {
             entry = this.last;
+
+            if (entry.Head == null)
+            {
+                entry.Head = entry.Tail = e;
+
+                this.CheckQueue();
+
+                return;
+            }
         }
         else
         {
             if (e.PqRank < this.minRank)
             {
+                // The previous minimum rank is now after minRank. Thus, it must have its bit. When
+                // the queue is empty, minRank is int.MaxValue and maxRank is -1, and no bit changes.
+                if (this.minRank <= this.maxRank)
+                {
+                    this.MarkOccupied(this.minRank);
+                }
+
                 this.minRank = e.PqRank;
             }
 
@@ -167,20 +348,22 @@ internal sealed class EntryPriorityQueue
             if (entry == null)
             {
                 this.entries[e.PqRank] = new HeadAndTail(head: e, tail: e);
+                this.MarkIfAfterMinimum(e.PqRank);
 
                 this.CheckQueue();
 
                 return;
             }
-        }
 
-        if (entry.Head == null)
-        {
-            entry.Head = entry.Tail = e;
+            if (entry.Head == null)
+            {
+                entry.Head = entry.Tail = e;
+                this.MarkIfAfterMinimum(e.PqRank);
 
-            this.CheckQueue();
+                this.CheckQueue();
 
-            return;
+                return;
+            }
         }
 
         // ReSharper disable once NullableWarningSuppressionIsUsed - entry.Tail can only be null when entry.Head is
@@ -194,61 +377,77 @@ internal sealed class EntryPriorityQueue
 
     public TransactionInternal.Entry? Dequeue()
     {
-        while (true)
+        if (this.minRank > this.maxRank)
         {
-            if (this.minRank > this.maxRank)
+            return this.DequeueLast();
+        }
+
+        TransactionInternal.Entry? result = this.entries[this.minRank]?.Head;
+
+        // A change of rank can remove the last entry from the bucket at minRank.
+        if (result == null)
+        {
+            int next = this.NextOccupied(this.minRank + 1);
+
+            if (next < 0)
+            {
+                return this.DequeueLast();
+            }
+
+            this.minRank = next;
+
+            // ReSharper disable once NullableWarningSuppressionIsUsed - NextOccupied gives only a rank whose bucket
+            // holds an entry.
+            HeadAndTail bucket = this.entries[next]!;
+
+            // ReSharper disable once NullableWarningSuppressionIsUsed - NextOccupied gives only a rank whose bucket
+            // holds an entry.
+            result = bucket.Head!;
+        }
+
+        // The result is the head of its bucket. Thus, the bucket is empty after the removal when the
+        // result has no next entry.
+        bool emptiesBucket = result.PqNext == null;
+        this.Remove(result);
+
+        if (emptiesBucket)
+        {
+            // The usual transaction has entries at one rank only. This test then empties the queue
+            // with no search.
+            int next = this.minRank == this.maxRank ? -1 : this.NextOccupied(this.minRank + 1);
+
+            if (next < 0)
             {
                 this.minRank = int.MaxValue;
                 this.maxRank = -1;
-
-                if (this.last.Head != null)
-                {
-                    TransactionInternal.Entry result1 = this.last.Head;
-                    this.Remove(result1);
-                    return result1;
-                }
-
-                this.CheckQueue();
-
-                return null;
             }
-
-            HeadAndTail? entry = this.entries[this.minRank];
-
-            if (entry?.Head == null)
+            else
             {
-                this.minRank++;
-                continue;
+                this.minRank = next;
             }
+        }
 
-            TransactionInternal.Entry result = entry.Head;
+        this.CheckNoSmallerRankThan(result);
+
+        return result;
+    }
+
+    // No rank holds an entry. Thus, the entries with NullRank run now.
+    private TransactionInternal.Entry? DequeueLast()
+    {
+        this.minRank = int.MaxValue;
+        this.maxRank = -1;
+
+        if (this.last.Head != null)
+        {
+            TransactionInternal.Entry result = this.last.Head;
             this.Remove(result);
-
-            while (true)
-            {
-                entry = this.entries[this.minRank];
-
-                if (entry?.Head == null)
-                {
-                    this.minRank++;
-
-                    if (this.minRank > this.maxRank)
-                    {
-                        this.minRank = int.MaxValue;
-                        this.maxRank = -1;
-                        break;
-                    }
-
-                    continue;
-                }
-
-                break;
-            }
-
-            this.CheckNoSmallerRankThan(result);
-
             return result;
         }
+
+        this.CheckQueue();
+
+        return null;
     }
 
     private void Remove(TransactionInternal.Entry e)
