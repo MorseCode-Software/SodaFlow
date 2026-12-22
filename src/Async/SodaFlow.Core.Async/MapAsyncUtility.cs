@@ -1248,8 +1248,19 @@ public sealed class AsyncQueuedItem<TInput>
 
     // The transaction that asked for the cancel is complete, thus a throw from a callback of the
     // token has no caller. The callbacks are the code of a user. See RunUserCode.
+    //
+    // At the depth limit of the core, a callback of the token cannot open a transaction on this
+    // thread. Thus, the cancel then goes to the thread pool. See AsyncMapPool.
     private void CancelAfterTheRelease()
     {
+        if (AsyncMapPool.RunsOnThePoolAtTheLimit(
+                state: this,
+                work: static item => item.CancelAfterTheRelease(),
+                onFailure: static (item, failure) => item.reportCancelFailure(failure)))
+        {
+            return;
+        }
+
         try
         {
             AsyncMapTrampoline.RunUserCode(
@@ -4036,7 +4047,19 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
         }
     }
 
-    private void SendTheDisposalInNewTransaction() =>
+    //
+    // At the depth limit of the core, the transaction cannot open on this thread. Thus, the sends
+    // then go to the thread pool. A throw there has no caller, thus it goes to handleException.
+    private void SendTheDisposalInNewTransaction()
+    {
+        if (AsyncMapPool.RunsOnThePoolAtTheLimit(
+                state: this,
+                work: static self => self.SendTheDisposalInNewTransaction(),
+                onFailure: static (self, failure) => self.Report(failure)))
+        {
+            return;
+        }
+
         TransactionInternal.ApplyInNewTransaction(
             code: static (_, self) =>
             {
@@ -4045,6 +4068,7 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
                 return UnitInternal.Value;
             },
             state: this);
+    }
 
     private void RemoveListeners()
     {
@@ -4101,17 +4125,34 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
         transaction.AfterLast(
             commit: () =>
                 TransactionInternal.AfterReleaseImpl(() =>
-                    AsyncMapTrampoline.Run(
-                        step: static state =>
-                            FireAndForget(
-                                task: state.Self.StartOperation(
-                                    toStart: state.ToStart,
-                                    value: state.Value,
-                                    trackedCell: state.TrackedCell),
-                                report: state.Self.reportCancelFailure),
-                        state: (Self: this, ToStart: toStart, Value: value, TrackedCell: trackedCell),
-                        report: static (state, failure) => state.Self.Report(failure))),
+                    this.Launch(toStart: toStart, value: value, trackedCell: trackedCell)),
             discard: static () => { });
+    }
+
+    // At the depth limit of the core, the code of the operation before its first await cannot open
+    // a transaction on this thread. Thus, the operation then starts on the thread pool. Each
+    // exception of StartOperation goes to Report, thus no Task faults there. See AsyncMapPool.
+    private void Launch(AsyncToStart<TStrategyInput> toStart, TInput value, Cell<TrackedQueue> trackedCell)
+    {
+        if (AsyncMapPool.RunsOnThePoolAtTheLimit(
+                state: (Self: this, ToStart: toStart, Value: value, TrackedCell: trackedCell),
+                work: static state =>
+                    state.Self.Launch(toStart: state.ToStart, value: state.Value, trackedCell: state.TrackedCell),
+                onFailure: static (state, failure) => state.Self.Report(failure)))
+        {
+            return;
+        }
+
+        AsyncMapTrampoline.Run(
+            step: static state =>
+                FireAndForget(
+                    task: state.Self.StartOperation(
+                        toStart: state.ToStart,
+                        value: state.Value,
+                        trackedCell: state.TrackedCell),
+                    report: state.Self.reportCancelFailure),
+            state: (Self: this, ToStart: toStart, Value: value, TrackedCell: trackedCell),
+            report: static (state, failure) => state.Self.Report(failure));
     }
 
     private async Task StartOperation(
@@ -4302,8 +4343,20 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
     // entry. Before, at a disposal, a throw stopped the loop and made the transaction of Dispose
     // fail, and the subsequent items had no cancel. The callbacks are the code of a user. See
     // RunUserCode.
-    private void CancelSources(IEnumerable<Entry> entries)
+    //
+    // At the depth limit of the core, a callback cannot open a transaction on this thread. Thus,
+    // the cancels then go to the thread pool. See AsyncMapPool.
+    // ReSharper disable once SuggestBaseTypeForParameter - CA1859 asks for the array, which the one caller gives.
+    private void CancelSources(Entry[] entries)
     {
+        if (AsyncMapPool.RunsOnThePoolAtTheLimit(
+                state: (Self: this, Entries: entries),
+                work: static state => state.Self.CancelSources(state.Entries),
+                onFailure: static (state, failure) => state.Self.Report(failure)))
+        {
+            return;
+        }
+
         List<Exception>? failures = null;
 
         foreach (Entry e in entries)
