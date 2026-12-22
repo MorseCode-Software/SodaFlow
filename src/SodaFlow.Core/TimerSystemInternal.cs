@@ -120,13 +120,23 @@ internal sealed class TimerSystemInternal<T, TTimer> : IDisposable
         // A commit keeps the timer that it replaces where that deadline came before the transaction.
         // The new deadline can be at the same time. The two events then come in one transaction, and
         // the alarm fires one time.
-        StreamSink<T> alarmStreamSink = new(static (first, _) => first);
+        //
+        // A wait on the alarm lives while a timer is set, or while a source of the cell can give a
+        // new time. See AlarmReference.
+        KeepListenersAliveImplementation waits = new();
 
-        // The timers of this At share one weak reference. See AlarmTimer.
+        StreamSink<T> alarmStreamSink =
+            new(
+                keepListenersAlive: KeepListenersAliveInternal.Combine(
+                    first: waits,
+                    second: deadlineCell.KeepListenersAlive),
+                coalesce: static (first, _) => first);
+
+        // The timers of this At share one reference to the alarm.
         DeadlineTimer<TDeadline> timer =
             new(
                 system: this,
-                weakAlarmStreamSink: new WeakReference<StreamSink<T>>(alarmStreamSink),
+                alarmReference: new AlarmReference(alarmStreamSink: alarmStreamSink, waits: waits),
                 deadlineCell: deadlineCell,
                 read: read);
 
@@ -285,14 +295,14 @@ internal sealed class TimerSystemInternal<T, TTimer> : IDisposable
     // change sets a timer. Thus, the timer reads the cell in the transaction that the failure opens.
     private sealed class DeadlineTimer<TDeadline>(
         in TimerSystemInternal<T, TTimer> system,
-        in WeakReference<StreamSink<T>> weakAlarmStreamSink,
+        in AlarmReference alarmReference,
         in Cell<TDeadline> deadlineCell,
         in Func<TDeadline, MaybeInternal<T>> read) : StreamAction<TDeadline>, ILastAction, IAfterFailure
     {
         private readonly Cell<TDeadline> deadlineCell = deadlineCell;
         private readonly Func<TDeadline, MaybeInternal<T>> read = read;
         private readonly TimerSystemInternal<T, TTimer> system = system;
-        private readonly WeakReference<StreamSink<T>> weakAlarmStreamSink = weakAlarmStreamSink;
+        private readonly AlarmReference alarmReference = alarmReference;
 
         // The timer of the deadline that the cell holds.
         private MaybeInternal<AlarmTimer> current;
@@ -360,7 +370,7 @@ internal sealed class TimerSystemInternal<T, TTimer> : IDisposable
                         AlarmTimer.Create(
                             system: this.system,
                             time: time,
-                            weakAlarmStreamSink: this.weakAlarmStreamSink));
+                            alarmReference: this.alarmReference));
             }
             catch (Exception)
             {
@@ -485,16 +495,12 @@ internal sealed class TimerSystemInternal<T, TTimer> : IDisposable
     // does not fire, also where the implementation fires it after its cancel.
     //
     // The implementation holds the callback of each timer until the timer fires or until its cancel.
-    // Thus, the timer holds the alarm sink through a weak reference. The sink holds the listener
-    // that it attaches, and that listener holds the graph of the deadline cell. Before, the timer
-    // held the sink, and each change of the deadline set the next timer before the last one fired.
-    // Thus, an At that no code used stayed in memory, and set a timer at each change, while its
-    // deadline stayed after the time of the clock. An event in the queue holds the sink with a
-    // strong reference, thus a due alarm gets to the graph.
+    // Thus, the timer does not hold the alarm sink. See AlarmReference. An event in the queue holds
+    // the sink, thus a due alarm gets to the graph.
     private sealed class AlarmTimer
     {
         private readonly TimerSystemInternal<T, TTimer> system;
-        private readonly WeakReference<StreamSink<T>> weakAlarmStreamSink;
+        private readonly AlarmReference alarmReference;
 
         // The handle from the implementation. Only code in a transaction uses this.
         private MaybeInternal<TTimer> handle;
@@ -509,11 +515,11 @@ internal sealed class TimerSystemInternal<T, TTimer> : IDisposable
         private AlarmTimer(
             TimerSystemInternal<T, TTimer> system,
             T time,
-            WeakReference<StreamSink<T>> weakAlarmStreamSink)
+            AlarmReference alarmReference)
         {
             this.system = system;
             this.Time = time;
-            this.weakAlarmStreamSink = weakAlarmStreamSink;
+            this.alarmReference = alarmReference;
         }
 
         // The deadline of this timer.
@@ -524,9 +530,9 @@ internal sealed class TimerSystemInternal<T, TTimer> : IDisposable
         internal static AlarmTimer Create(
             TimerSystemInternal<T, TTimer> system,
             T time,
-            WeakReference<StreamSink<T>> weakAlarmStreamSink)
+            AlarmReference alarmReference)
         {
-            AlarmTimer timer = new(system: system, time: time, weakAlarmStreamSink: weakAlarmStreamSink);
+            AlarmTimer timer = new(system: system, time: time, alarmReference: alarmReference);
             timer.handle = MaybeInternal.Some(system.implementation.SetTimer(time: time, callback: timer.Arrive));
 
             return timer;
@@ -560,7 +566,7 @@ internal sealed class TimerSystemInternal<T, TTimer> : IDisposable
             {
                 // No code can listen to a sink that the garbage collector took. Thus, its alarm goes
                 // nowhere, and the timer sends nothing.
-                if (this.isCanceled || !this.weakAlarmStreamSink.TryGetTarget(out StreamSink<T>? alarmStreamSink))
+                if (this.isCanceled || this.alarmReference.AlarmStreamSink is not { } alarmStreamSink)
                 {
                     return;
                 }
@@ -581,6 +587,30 @@ internal sealed class TimerSystemInternal<T, TTimer> : IDisposable
             {
             });
         }
+    }
+
+    // What the timers of one At hold of its alarm: a weak reference to the sink, and a strong
+    // reference to the set of the waits on it.
+    //
+    // The sink holds the listener that it attaches, and that listener holds the graph of the
+    // deadline cell. Before, a timer held the sink, and each change of the deadline set the next
+    // timer before the last one fired. Thus, an At that no code used stayed in memory, and set a
+    // timer at each change, while its deadline stayed after the time of the clock.
+    //
+    // ListenOnceAsync gives its caller nothing to hold. Thus, a timer that is set must hold each
+    // wait, and a wait holds the sink. With only the weak reference, a collection took the wait, and
+    // its task did not complete. The set is empty when no code waits, and then holds no graph.
+    private sealed class AlarmReference(
+        in StreamSink<T> alarmStreamSink,
+        in KeepListenersAliveImplementation waits)
+    {
+        // ReSharper disable once UnusedMember.Local - The reference itself keeps the waits alive.
+        private readonly KeepListenersAliveImplementation waits = waits;
+        private readonly WeakReference<StreamSink<T>> weakAlarmStreamSink = new(alarmStreamSink);
+
+        // Null after the garbage collector took the sink.
+        internal StreamSink<T>? AlarmStreamSink =>
+            this.weakAlarmStreamSink.TryGetTarget(out StreamSink<T>? alarmStreamSink) ? alarmStreamSink : null;
     }
 
     private sealed class Event(in T time, in long seq, in StreamSink<T> alarmStreamSink)
