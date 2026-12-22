@@ -1072,6 +1072,69 @@ public sealed class DependencyCycleTests
     }
 
     // ReSharper disable once SuggestBaseTypeForParameter - CA1859 asks for the list, which each caller gives.
+    // A switch of cells selects the hold of a switch of streams, and the switch of streams follows
+    // the updates of the switch of cells until the transaction ends. Each needs the new value of
+    // the other first. That is a real cycle, also when the switch of streams moves in the same
+    // transaction. The transaction throws, and each switch keeps its selection.
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task ASwitchCThatSelectsTheHoldOfASwitchSThatStillFollowsItThrows(bool streamSwitchFirst)
+    {
+        SwitchSOverSwitchC graph = new();
+
+#pragma warning disable SF1002 // The cycle is the subject of this test.
+        await Assert.That(() =>
+                Transaction.RunVoid(() =>
+                {
+                    if (streamSwitchFirst)
+                    {
+                        graph.MoveTheSwitchS();
+                        graph.MoveTheSwitchC();
+                    }
+                    else
+                    {
+                        graph.MoveTheSwitchC();
+                        graph.MoveTheSwitchS();
+                    }
+                }))
+            .Throws<DependencyCycleException>();
+#pragma warning restore SF1002 // The cycle is the subject of this test.
+
+        await graph.AssertNotMoved();
+    }
+
+    // The switch of streams moves first, in a different transaction. The switch of cells then
+    // selects the hold, and no switch follows the other.
+    [Test]
+    public async Task ASwitchCThatSelectsTheHoldOfASwitchSAfterItMovesInAnEarlierTransactionDoesNotThrow()
+    {
+        SwitchSOverSwitchC graph = new();
+
+        graph.MoveTheSwitchS();
+        graph.MoveTheSwitchC();
+        graph.StreamSink.Send(10);
+
+        // ReSharper disable UseIndexFromEndExpression - net472 has no System.Index.
+        await Assert.That(graph.StreamValues[graph.StreamValues.Count - 1]).IsEqualTo(11);
+        await Assert.That(graph.CellValues[graph.CellValues.Count - 1]).IsEqualTo(13);
+        // ReSharper restore UseIndexFromEndExpression
+    }
+
+    // The switch of cells moves first, in a different transaction. The switch of streams still
+    // follows it, thus that transaction throws.
+    [Test]
+    public async Task ASwitchCThatSelectsTheHoldOfASwitchSBeforeItMovesThrows()
+    {
+        SwitchSOverSwitchC graph = new();
+
+#pragma warning disable SF1002 // The cycle is the subject of this test.
+        await Assert.That(graph.MoveTheSwitchC).Throws<DependencyCycleException>();
+#pragma warning restore SF1002 // The cycle is the subject of this test.
+
+        await graph.AssertNotMoved();
+    }
+
     // The orders of three switches in a chain. The first switch of an order reads the sink, and each
     // other switch reads the cell of the switch before it.
     private static readonly int[][] SwitchOrders = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]];
@@ -1303,5 +1366,47 @@ public sealed class DependencyCycleTests
         }
 
         private static int Added(int i) => i switch { 0 => 1, 1 => 10, _ => 100 };
+    }
+    // A switch of streams follows the updates of a switch of cells. The switch of cells follows the
+    // hold of a stream sink, and can move to the hold of the switch of streams.
+    private sealed class SwitchSOverSwitchC
+    {
+        private readonly CellSink<Cell<int>> cellSelectCellSink;
+        private readonly CellSink<Stream<int>> streamSelectCellSink;
+        private readonly Cell<int> heldSwitchCell;
+        private readonly List<IListener> listeners = [];
+
+        public SwitchSOverSwitchC()
+        {
+            this.cellSelectCellSink = Cell.CreateSink(this.StreamSink.Hold(0));
+            Cell<int> cellSwitchCell = this.cellSelectCellSink.SwitchC().Map(static v => v + 2);
+            this.streamSelectCellSink = Cell.CreateSink(cellSwitchCell.Updates());
+            Stream<int> streamSwitchStream = this.streamSelectCellSink.SwitchS().Map(static v => v + 1);
+            this.heldSwitchCell = streamSwitchStream.Hold(0);
+            this.listeners.Add(streamSwitchStream.Listen(v => Collect(values: this.StreamValues, value: v)));
+            this.listeners.Add(cellSwitchCell.Updates().Listen(v => Collect(values: this.CellValues, value: v)));
+        }
+
+        public StreamSink<int> StreamSink { get; } = Stream.CreateSink<int>();
+
+        public List<int> StreamValues { get; } = [];
+
+        public List<int> CellValues { get; } = [];
+
+        public void MoveTheSwitchS() => this.streamSelectCellSink.Send(this.StreamSink);
+
+        public void MoveTheSwitchC() => this.cellSelectCellSink.Send(this.heldSwitchCell);
+
+        // The switch of cells follows the stream sink, and the switch of streams follows the switch
+        // of cells.
+        public async Task AssertNotMoved()
+        {
+            this.StreamValues.Clear();
+            this.CellValues.Clear();
+            this.StreamSink.Send(10);
+
+            await Assert.That(this.CellValues).IsEquivalentTo(expected: [12], ordering: CollectionOrdering.Matching);
+            await Assert.That(this.StreamValues).IsEquivalentTo(expected: [13], ordering: CollectionOrdering.Matching);
+        }
     }
 }
