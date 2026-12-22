@@ -1,6 +1,6 @@
 6.1.1
 
-Requires SodaFlow.Core 6.1.0 or later.
+Requires SodaFlow.Core 6.1.1 or later, which ships in the same release.
 
 Fixed: a MapAsync or ListenAsync pipeline ran some of its work after a transaction on the thread of that transaction,
 also where that thread was at the depth limit of SodaFlow.Core. A chain of about 30 operations, each of which calls

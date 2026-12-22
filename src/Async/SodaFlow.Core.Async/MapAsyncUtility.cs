@@ -4047,7 +4047,6 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
         }
     }
 
-    //
     // At the depth limit of the core, the transaction cannot open on this thread. Thus, the sends
     // then go to the thread pool. A throw there has no caller, thus it goes to handleException.
     private void SendTheDisposalInNewTransaction()

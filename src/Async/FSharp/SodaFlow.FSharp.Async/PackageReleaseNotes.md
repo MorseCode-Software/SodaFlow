@@ -1,6 +1,6 @@
 6.1.1
 
-Requires SodaFlow.Async.Core 6.1.1 or later and SodaFlow.FSharp 6.x.
+Requires SodaFlow.Async.Core 6.1.1 or later, which ships in the same release, and SodaFlow.FSharp 6.x.
 
 Changed: the package requires SodaFlow.Async.Core 6.1.1 or later. That version fixes mapAsync and listenAsync at the
 depth limit of SodaFlow.Core, which a chain of about 30 operations that each call Execute before their first await comes
