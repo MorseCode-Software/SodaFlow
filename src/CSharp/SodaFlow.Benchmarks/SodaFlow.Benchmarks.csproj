@@ -92,6 +92,7 @@
         <Compile Include="TransactionBenchmarks.cs"/>
         <Compile Include="ViewChangeProjectionBenchmarks.cs"/>
         <Compile Include="ViewResetRoutingBenchmarks.cs"/>
+        <Compile Include="WindowShiftBenchmarks.cs"/>
         <Compile Include="WrapperCallBenchmarks.cs"/>
         <None Include="README.md"/>
     </ItemGroup>

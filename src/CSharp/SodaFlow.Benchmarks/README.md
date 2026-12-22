@@ -40,6 +40,7 @@ pages give only the advice that follows from them, and the reasons behind that a
 | `KeyedCollectionPagingBenchmarks` | Turning the page of a `Slice`, and editing within one, against re-deriving those with `OrderByDescending`, `Skip`, and `Take`. |
 | `KeyedCollectionAggregateBenchmarks` | A total over the whole collection folded from the change stream, against one read again from the store. |
 | `PerKeyEditBenchmarks` | One edit of one key in ten thousand items, against the number of per-key cells on the collection or on a view: a hundred, a thousand, or ten thousand. Its figures are in the 3.0.0 notes of SodaFlow.Collections.Core below. Before each collection kept an index from key to cell, each bound row filtered every change, and the same edit took 7.2 µs, 61 µs, and 0.75 to 0.79 ms. |
+| `WindowShiftBenchmarks` | An add and a removal before a `Slice` of 4, 20, or 200 keys, which move the window by one position and back, and an update of each key in the window. Each key in the window has a state, identity, or item cell. Its figures are in the 3.1.0 notes of SodaFlow.Collections.Core below. |
 | `ViewResetRoutingBenchmarks` | A reset of a view of ten thousand items with per-key cells on it: a page turn of fifty keys on a sort, and a switch of a filter between two tenths that share no key. The cells are on 1, 2, 4, or 10 times the keys of one side. Its figures are in the 3.1.0 notes of SodaFlow.Collections.Core below. |
 | `ViewReorderRoutingBenchmarks` | A new direction of a sort of ten thousand items, a reset that only changes the order, with 0, 100, 1,000, or 10,000 state cells on it. Its figures are in the 3.1.0 notes of SodaFlow.Collections.Core below. |
 | `SortReversedWindowBenchmarks` | An edit of a score and a page turn through a `Slice` of fifty below a sort, and an edit with the sort alone, at 10,000 and 160,000 items, with scores from a range of a million or of ten, in the direction the sort was built and in the opposite direction. Its figures are in the 3.1.0 notes of SodaFlow.Collections.Core below. |
@@ -866,6 +867,37 @@ which is no reset, and allocates what it did. Its times in the two runs were up 
 with no view were also that far apart. A run of the two builds in turn gave the same times.
 
 ### SodaFlow.Collections.Core 3.1.0
+
+**A per-key cell in a window that moves compares its key with no scope test.** This has no entry in the release notes,
+because no released version had the cost: 3.0.0 fired each of these cells and compared nothing. A window that moves
+reports a removal and then an insert for each key that stays in it, and the cell of such a key compares the two sides of
+the change. That comparison was the one a reset needs, which first asks the scope of each side whether it admits the
+key. The two operations already answer that, so the comparison now reads only the parts that the cell projects.
+
+The figures are medians of three rounds in rotated order, from WindowShiftBenchmarks, against main and a placebo build
+of main. One operation is an add before the window and its removal, so the window moves twice:
+
+| Keys in the window | Cells | .NET 10 before | .NET 10 after | .NET Framework 4.7.2 before | .NET Framework 4.7.2 after |
+| --- | --- | --- | --- | --- | --- |
+| 4 | state | 18.9 µs | 18.0 µs | 49.3 µs | 46.7 µs |
+| 4 | identity | 18.7 µs | 18.2 µs | 48.6 µs | 46.1 µs |
+| 4 | item | 19.1 µs | 18.2 µs | 50.2 µs | 47.7 µs |
+| 20 | state | 31.0 µs | 23.8 µs | 79.8 µs | 61.5 µs |
+| 20 | identity | 29.9 µs | 24.1 µs | 75.7 µs | 61.8 µs |
+| 20 | item | 32.2 µs | 26.6 µs | 81.5 µs | 66.7 µs |
+| 200 | state | 230.4 µs | 106.3 µs | 396.2 µs | 206.9 µs |
+| 200 | identity | 192.2 µs | 107.1 µs | 358.9 µs | 207.5 µs |
+| 200 | item | 239.7 µs | 147.1 µs | 405.0 µs | 262.8 µs |
+
+The placebo was within 2.4 percent of main on these rows. The rounds ran before the comparison checked the result of
+each lookup. With that check, three of the rows were timed again on .NET 10, over eight processes for each build: 20
+keys with item cells were 18 percent faster than main, and 200 keys with state and item cells were 54 and 43 percent
+faster.
+
+An update of each key in the window measures as before. One of those rows on .NET 10, item cells on 20 keys, moves by
+several percent from one process to the next, also in a build of main, so compare it over many processes with the builds
+interleaved. Over 24 processes for each build, the median was 0.5 percent slower than main, with a 95 percent interval
+from 0.7 percent faster to 1.3 percent slower.
 
 **A reset of a view costs less where many per-key cells are on the view.** A reset names no key, so the router of a view
 visited each key with a cell, and each cell asked the reset whether its key changed. The figures below are the mean of

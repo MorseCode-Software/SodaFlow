@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Linq;
 #if NET
 using System.Runtime.InteropServices;
@@ -75,6 +76,7 @@ public sealed class CollectionViewChange<TKey, TIdentity, TState>
         this.ChangesMembership = changesMembership;
         this.ReordersOnly = reordersOnly;
         this.KeyEqualityComparer = keyEqualityComparer;
+        this.CheckForms();
     }
 
     /// <summary>The content of this collection as this transaction left it.</summary>
@@ -185,8 +187,8 @@ public sealed class CollectionViewChange<TKey, TIdentity, TState>
     ///     <para>
     ///         A window reports a removal and an insert for each key from the first
     ///         position that differs. Most of those keys stay in the window with
-    ///         equal parts. Thus, a key that a removal and then an insert name gets
-    ///         the test of a reset, and an equal key gives nothing.
+    ///         equal parts. Thus, this code compares the two sides of a key that a
+    ///         removal and then an insert name, and an equal key gives nothing.
     ///     </para>
     ///     <para>
     ///         A change answers its first lookups with a scan of its operations. A
@@ -261,7 +263,8 @@ public sealed class CollectionViewChange<TKey, TIdentity, TState>
             return this.SidesDiffer(key: key, identity: identity, state: state);
         }
 
-        Mention mention;
+        // The index gives default for a key that it does not hold, and default is Naming.None.
+        Naming naming;
 
         if (this.index is null)
         {
@@ -269,30 +272,36 @@ public sealed class CollectionViewChange<TKey, TIdentity, TState>
 
             if (this.Operations.Count < MinimumOperationsForIndex || this.lookups <= LookupsBeforeIndex)
             {
-                // Only the identity projection does not read the state.
-                mention = state ? this.Scan(key) : this.ScanMembership(key);
+                naming = this.Scan(key);
             }
             else
             {
                 this.index = this.BuildIndex();
-                mention = Find(index: this.index, key: key, state: state);
+                this.index.TryGetValue(key: key, value: out naming);
             }
         }
         else
         {
-            mention = Find(index: this.index, key: key, state: state);
+            this.index.TryGetValue(key: key, value: out naming);
         }
 
-        return mention == Mention.Value
-            || (mention == Mention.Test && this.SidesDiffer(key: key, identity: identity, state: state));
+        // An update and a move do not change the identity. Only the identity projection does not read
+        // the state.
+        return naming switch
+        {
+            Naming.None => false,
+            Naming.Update => state,
+            Naming.Membership => true,
+            _ => this.ReinsertedDiffers(key: key, identity: identity, state: state)
+        };
     }
 
-    /// <summary>What the operations say about a key, for a projection that reads the state.</summary>
+    /// <summary>What the operations say about a key, with no index.</summary>
     /// <remarks>
     ///     The first operation that names the key decides. A removal needs one more
     ///     scan, because an insert after it keeps the key in the view.
     /// </remarks>
-    private Mention Scan(TKey key)
+    private Naming Scan(TKey key)
     {
         // This code uses an index and not an enumeration. Operations has an interface type, thus
         // a foreach boxes an enumerator one time for each observer and for each change. This method
@@ -304,41 +313,20 @@ public sealed class CollectionViewChange<TKey, TIdentity, TState>
 
             if (this.KeyEqualityComparer.Equals(x: operation.Key, y: key))
             {
-                return operation is ViewRemove<TKey> ? this.ScanForInsert(start: index + 1, key: key) : Mention.Value;
+                return operation switch
+                {
+                    ViewUpdate<TKey> or ViewMove<TKey> => Naming.Update,
+                    ViewRemove<TKey> when this.InsertFollows(start: index + 1, key: key) => Naming.Reinsertion,
+                    _ => Naming.Membership
+                };
             }
         }
 
-        return Mention.None;
+        return Naming.None;
     }
 
-    /// <summary>
-    ///     What the inserts and the removals say about a key, for the projection of
-    ///     the identity.
-    /// </summary>
-    private Mention ScanMembership(TKey key)
-    {
-        // ReSharper disable once ForCanBeConvertedToForeach
-        for (int index = 0; index < this.Operations.Count; index++)
-        {
-            ViewOperation<TKey> operation = this.Operations[index];
-
-            if (operation is ViewUpdate<TKey> or ViewMove<TKey>
-                || !this.KeyEqualityComparer.Equals(x: operation.Key, y: key))
-            {
-                continue;
-            }
-
-            return operation is ViewRemove<TKey> ? this.ScanForInsert(start: index + 1, key: key) : Mention.Value;
-        }
-
-        return Mention.None;
-    }
-
-    /// <summary>
-    ///     The answer for a key when the first insert or removal that names it is a
-    ///     removal.
-    /// </summary>
-    private Mention ScanForInsert(int start, TKey key)
+    /// <summary>True when an insert after a removal names the key.</summary>
+    private bool InsertFollows(int start, TKey key)
     {
         // ReSharper disable once ForCanBeConvertedToForeach
         // ReSharper disable once LoopCanBeConvertedToQuery
@@ -346,36 +334,41 @@ public sealed class CollectionViewChange<TKey, TIdentity, TState>
         {
             ViewOperation<TKey> operation = this.Operations[index];
 
+            // The type test is first, thus the other removals of a window that moves cost no comparison.
             if (operation is ViewInsert<TKey> && this.KeyEqualityComparer.Equals(x: operation.Key, y: key))
             {
-                return Mention.Test;
+                return true;
             }
         }
 
-        return Mention.Value;
+        return false;
     }
 
     /// <summary>
-    ///     The answer of the index for a key. It agrees with <see cref="Scan" /> and
-    ///     with <see cref="ScanMembership" /> for each sequence of operations.
+    ///     Makes sure that each key has one of the forms that <see cref="Naming" />
+    ///     knows. A producer that gives another form fails the tests.
     /// </summary>
-    private static Mention Find(Dictionary<TKey, Naming> index, TKey key, bool state)
+    [Conditional("DEBUG")]
+    private void CheckForms()
     {
-        if (!index.TryGetValue(key: key, value: out Naming naming))
-        {
-            return Mention.None;
-        }
+        Dictionary<TKey, ViewOperation<TKey>> first = new(comparer: this.KeyEqualityComparer);
+        HashSet<TKey> reinserted = new(this.KeyEqualityComparer);
 
-        if (state)
+        foreach (ViewOperation<TKey> operation in this.Operations)
         {
-            return (naming & Naming.UpdateFirst) != 0 || (naming & Naming.Reinsertion) == 0
-                ? Mention.Value
-                : Mention.Test;
+            if (!first.TryGetValue(key: operation.Key, value: out ViewOperation<TKey>? earlier))
+            {
+                first.Add(key: operation.Key, value: operation);
+            }
+            else if (earlier is not ViewRemove<TKey>
+                     || operation is not ViewInsert<TKey>
+                     || !reinserted.Add(operation.Key))
+            {
+                throw new InvalidOperationException(
+                    $"The operations of a change name the key {operation.Key} in a form other than one operation, "
+                    + "or a removal and then an insert.");
+            }
         }
-
-        return (naming & Naming.Membership) == 0 ? Mention.None
-            : (naming & Naming.Reinsertion) == 0 ? Mention.Value
-            : Mention.Test;
     }
 
     /// <summary>Each key that an operation names, with what the operations say about it.</summary>
@@ -405,16 +398,71 @@ public sealed class CollectionViewChange<TKey, TIdentity, TState>
     }
 
     /// <summary>What the operations say about a key, after one more operation that names it.</summary>
+    /// <remarks>
+    ///     A second operation for a key is an insert after a removal, because
+    ///     <see cref="CheckForms" /> permits no other.
+    /// </remarks>
     private static Naming Next(Naming naming, ViewOperation<TKey> operation) =>
-        operation switch
+        operation is ViewUpdate<TKey> or ViewMove<TKey> ? Naming.Update
+        : naming == Naming.None ? Naming.Membership
+        : Naming.Reinsertion;
+
+    /// <summary>
+    ///     True when a part that the caller reads is not equal on the two sides. A
+    ///     removal and then an insert name the key.
+    /// </summary>
+    /// <remarks>
+    ///     The removal shows that the side before holds the key, and the insert shows
+    ///     that the side after holds it. Thus, this method does not test the scopes,
+    ///     as <see cref="SidesDiffer" /> must for a reset. No lookup can fail here,
+    ///     and a lookup that fails gives true. The equality is as
+    ///     <see cref="SidesDiffer" /> tells.
+    /// </remarks>
+    private bool ReinsertedDiffers(TKey key, bool identity, bool state)
+    {
+        this.CheckReinserted(key);
+
+        if (ReferenceEquals(objA: this.Before.IdentitiesImpl, objB: this.After.IdentitiesImpl)
+            && (!state || ReferenceEquals(objA: this.Before.StatesImpl, objB: this.After.StatesImpl)))
         {
-            ViewRemove<TKey> when (naming & Naming.Membership) == 0 =>
-                naming | Naming.Membership | Naming.RemovalFirst,
-            ViewInsert<TKey> when (naming & Naming.Membership) == 0 => naming | Naming.Membership,
-            ViewInsert<TKey> when (naming & Naming.RemovalFirst) != 0 => naming | Naming.Reinsertion,
-            ViewUpdate<TKey> or ViewMove<TKey> when naming == Naming.None => Naming.UpdateFirst,
-            _ => naming
-        };
+            return false;
+        }
+
+        return (identity
+                && (!this.Before.IdentitiesImpl.TryGet(key: key, value: out TIdentity? identityBefore)
+                    || !this.After.IdentitiesImpl.TryGet(key: key, value: out TIdentity? identityAfter)
+                    || !EqualityComparer<TIdentity>.Default.Equals(x: identityBefore, y: identityAfter)))
+            || (state
+                && (!this.Before.StatesImpl.TryGetState(key: key, state: out TState? stateBefore)
+                    || !this.After.StatesImpl.TryGetState(key: key, state: out TState? stateAfter)
+                    || !EqualityComparer<TState>.Default.Equals(x: stateBefore, y: stateAfter)));
+    }
+
+    /// <summary>
+    ///     Makes sure that the two sides admit and hold a key that a removal and then
+    ///     an insert name, as <see cref="ReinsertedDiffers" /> expects.
+    /// </summary>
+    [Conditional("DEBUG")]
+    private void CheckReinserted(TKey key)
+    {
+        CollectionSnapshot<TKey, TIdentity, TState>.Admit(
+            first: this.Before,
+            second: this.After,
+            key: key,
+            inFirst: out bool admittedBefore,
+            inSecond: out bool admittedAfter);
+
+        if (!admittedBefore
+            || !admittedAfter
+            || !this.Before.IdentitiesImpl.ContainsKey(key)
+            || !this.After.IdentitiesImpl.ContainsKey(key)
+            || !this.Before.StatesImpl.TryGetState(key: key, state: out _)
+            || !this.After.StatesImpl.TryGetState(key: key, state: out _))
+        {
+            throw new InvalidOperationException(
+                $"A removal and then an insert name the key {key}, and one side of the change does not hold it.");
+        }
+    }
 
     /// <summary>
     ///     True when only one side of this change holds the key. Also true when a
@@ -422,13 +470,11 @@ public sealed class CollectionViewChange<TKey, TIdentity, TState>
     /// </summary>
     /// <remarks>
     ///     <para>
-    ///         A reset names no key, thus each key on its two sides comes here. A
-    ///         change with operations sends here a key that a removal and then an
-    ///         insert name. A new order, a new page, or a window that moves leaves
-    ///         most keys with equal parts, and those keys have no change. The default
-    ///         equality comparer of each part decides. Thus, a record or a value type
-    ///         compares by value, and a class with no override of Equals compares by
-    ///         reference.
+    ///         A reset names no key, thus each key on its two sides comes here. A new
+    ///         order or a new page leaves most keys with equal parts, and those keys
+    ///         have no change. The default equality comparer of each part decides.
+    ///         Thus, a record or a value type compares by value, and a class with no
+    ///         override of Equals compares by reference.
     ///     </para>
     ///     <para>
     ///         The test of each scope is first, and it is the largest cost for a page.
@@ -605,40 +651,28 @@ public sealed class CollectionViewChange<TKey, TIdentity, TState>
                 ? onPresent(state)
                 : onAbsent());
 
-    /// <summary>What the operations of a change say about one key, for one projection.</summary>
-    private enum Mention : byte
-    {
-        /// <summary>No operation that the projection reads names the key.</summary>
-        None,
-
-        /// <summary>The projection gives a value.</summary>
-        Value,
-
-        /// <summary>
-        ///     A removal and then an insert name the key. The projection gives a value
-        ///     only when <see cref="SidesDiffer" /> is true.
-        /// </summary>
-        Test
-    }
-
-    /// <summary>What the operations of a change say about one key, for each projection.</summary>
-    [Flags]
+    /// <summary>What the operations of a change say about one key.</summary>
+    /// <remarks>
+    ///     A change names a key in one operation, or in a removal and then an insert.
+    ///     <see cref="CheckForms" /> makes sure of that in a debug build. Thus, each
+    ///     value tells each projection all that it needs.
+    /// </remarks>
     private enum Naming : byte
     {
         /// <summary>No operation names the key.</summary>
         None = 0,
 
-        /// <summary>The first operation that names the key is an update or a move.</summary>
-        UpdateFirst = 1,
+        /// <summary>An update or a move names the key.</summary>
+        Update,
 
         /// <summary>An insert or a removal names the key.</summary>
-        Membership = 2,
+        Membership,
 
-        /// <summary>The first insert or removal that names the key is a removal.</summary>
-        RemovalFirst = 4,
-
-        /// <summary>An insert names the key after that first removal.</summary>
-        Reinsertion = 8
+        /// <summary>
+        ///     A removal and then an insert name the key. A projection gives a value
+        ///     only when <see cref="ReinsertedDiffers" /> is true.
+        /// </summary>
+        Reinsertion
     }
 }
 
