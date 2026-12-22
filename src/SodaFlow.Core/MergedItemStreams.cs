@@ -84,6 +84,12 @@ internal sealed class MergedItemStreams<TList, TItem, TEvent, TOut>
 
     private bool selectionQueued;
 
+    /// <summary>
+    ///     True from <see cref="ILinkAction.Detach" /> until the transaction
+    ///     closes. A failure then links the previous list again.
+    /// </summary>
+    private bool detached;
+
     /// <summary>True while a selection runs. See <see cref="SelectFrom" />.</summary>
     private bool selecting;
 
@@ -202,6 +208,9 @@ internal sealed class MergedItemStreams<TList, TItem, TEvent, TOut>
     // the undo and not the pending field. Thus, a change to that field cannot break the undo. An
     // output that has no link keeps no link. Its next link selects from the list. See
     // IDemandOwner.Relinking.
+    //
+    // A stream that Detach stopped links again in Reattach, after each new link of the
+    // transaction goes. Thus, this code then applies only the streams that the new list kept.
     void ILinkAction.Unlink(TransactionInternal transaction, object undo)
     {
         if (this.Out.Node is DemandStreamNode<TOut> { IsUnlinked: true })
@@ -211,18 +220,98 @@ internal sealed class MergedItemStreams<TList, TItem, TEvent, TOut>
 
         List<Stream<TEvent>> previous = (List<Stream<TEvent>>)undo;
 
-        this.Apply(transaction: transaction, streams: previous, suppressEarlierFirings: true);
+        this.Apply(
+            transaction: transaction,
+            streams: this.detached ? this.Kept(previous) : previous,
+            suppressEarlierFirings: true);
+
         this.pending = this.applied;
         this.applied = previous;
     }
 
-    // STAGE: the merge does not detach yet.
-    void ILinkAction.Detach()
+    // The streams of the list that have a link now.
+    private List<Stream<TEvent>> Kept(List<Stream<TEvent>> streams)
     {
+        List<Stream<TEvent>> kept = new(streams.Count);
+
+        // ReSharper disable once LoopCanBeConvertedToQuery - A query does not give the list its capacity.
+        foreach (Stream<TEvent> stream in streams)
+        {
+            if (this.current.ContainsKey(stream))
+            {
+                kept.Add(stream);
+            }
+        }
+
+        return kept;
     }
 
+    // Each stream that leaves stops before any switch links its new streams. A stream that the new
+    // list keeps stays linked. The mark tells the kept streams. Sweep and Undo expect each mark to
+    // be zero again after this.
+    void ILinkAction.Detach()
+    {
+        if (this.Out.Node is DemandStreamNode<TOut> { IsUnlinked: true } || this.current.Count == 0)
+        {
+            return;
+        }
+
+        try
+        {
+            // ReSharper disable once ForeachCanBePartlyConvertedToQueryUsingAnotherGetEnumerator - A query allocates.
+            foreach (Stream<TEvent> stream in this.pending)
+            {
+                if (this.current.TryGetValue(key: stream, value: out Input? input))
+                {
+                    input.Mark = 1;
+                }
+            }
+
+            // ReSharper disable once ForeachCanBePartlyConvertedToQueryUsingAnotherGetEnumerator - It sets each mark.
+            foreach (KeyValuePair<Stream<TEvent>, Input> link in this.current)
+            {
+                if (link.Value.Mark == 0)
+                {
+                    this.left.Add(link.Key);
+                }
+
+                link.Value.Mark = 0;
+            }
+
+            if (this.left.Count == 0)
+            {
+                return;
+            }
+
+            this.detached = true;
+
+            if (this.RemoveLeft())
+            {
+                this.keepListenersAlive.SetInner(this.InnerSet());
+            }
+        }
+        finally
+        {
+            this.left.Clear();
+        }
+    }
+
+    // A link action threw, and each new link of the transaction went before this call. Thus, the
+    // previous list links again with no cycle. The applied list is the previous list here. An Unlink
+    // or a Link that threw leaves it so. A Link that did not run did not change it.
     void ILinkAction.Reattach(TransactionInternal transaction)
     {
+        if (!this.detached)
+        {
+            return;
+        }
+
+        this.detached = false;
+
+        if (this.Out.Node is not DemandStreamNode<TOut> { IsUnlinked: true })
+        {
+            this.Apply(transaction: transaction, streams: this.applied, suppressEarlierFirings: true);
+        }
     }
 
     // A transaction that fails keeps the list from before, thus the merge keeps its links.
@@ -234,9 +323,17 @@ internal sealed class MergedItemStreams<TList, TItem, TEvent, TOut>
 
     // The transaction closed after the link. The pending list holds the list that the undo did not
     // use.
-    void ILastAction.Commit(TransactionInternal transaction) => this.pending.Clear();
+    void ILastAction.Commit(TransactionInternal transaction)
+    {
+        this.detached = false;
+        this.pending.Clear();
+    }
 
-    void ILastAction.Discard(TransactionInternal transaction) => this.pending.Clear();
+    void ILastAction.Discard(TransactionInternal transaction)
+    {
+        this.detached = false;
+        this.pending.Clear();
+    }
 
     // The output links again. Each link went at the unlink, thus each stream of the list is new.
     void IDemandOwner.Relinking(TransactionInternal transaction) => this.SelectFromTheList(transaction);

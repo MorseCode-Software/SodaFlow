@@ -437,6 +437,288 @@ public sealed class DependencyCycleTests
         // ReSharper restore UseIndexFromEndExpression
     }
 
+    // The same for two switches of behaviors.
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task TwoSwitchesBThatChangePlacesInOneTransactionDoNotThrow(bool firstSendsFirst)
+    {
+        BehaviorSink<int> behaviorSink = Behavior.CreateSink(0);
+        CellSink<Behavior<int>> firstSelectCellSink = Cell.CreateSink<Behavior<int>>(behaviorSink);
+        Behavior<int> firstAddedBehavior = firstSelectCellSink.SwitchB().Map(static v => v + 1);
+        CellSink<Behavior<int>> secondSelectCellSink = Cell.CreateSink(firstAddedBehavior);
+        Behavior<int> secondAddedBehavior = secondSelectCellSink.SwitchB().Map(static v => v + 2);
+        List<int> firstValues = [];
+        List<int> secondValues = [];
+
+        using IListener firstListener =
+            Operational.Updates(firstAddedBehavior).Listen(v => Collect(values: firstValues, value: v));
+
+        using IListener secondListener =
+            Operational.Updates(secondAddedBehavior).Listen(v => Collect(values: secondValues, value: v));
+
+        Transaction.RunVoid(() =>
+        {
+            if (firstSendsFirst)
+            {
+                firstSelectCellSink.Send(secondAddedBehavior);
+                secondSelectCellSink.Send(behaviorSink);
+            }
+            else
+            {
+                secondSelectCellSink.Send(behaviorSink);
+                firstSelectCellSink.Send(secondAddedBehavior);
+            }
+        });
+
+        behaviorSink.Send(10);
+
+        // ReSharper disable UseIndexFromEndExpression - net472 has no System.Index.
+        await Assert.That(firstValues[firstValues.Count - 1]).IsEqualTo(13);
+        await Assert.That(secondValues[secondValues.Count - 1]).IsEqualTo(12);
+        // ReSharper restore UseIndexFromEndExpression
+    }
+
+    // Two linked fields: each field shows the other one, converted, until the user edits it. The
+    // edit of the other field reverses the direction of the two links.
+    [Test]
+    public async Task TwoLinkedFieldsChangeDirectionInOneTransaction()
+    {
+        CellSink<bool> firstEditedCellSink = Cell.CreateSink(true);
+        CellSink<int> firstUserCellSink = Cell.CreateSink(0);
+        CellSink<int> secondUserCellSink = Cell.CreateSink(0);
+
+        // SF1002 reports a cycle here. The two switches never select the two links at the same time.
+#pragma warning disable SF1002 // The analyzer does not follow the selections of a switch.
+        (_, (Cell<int> firstCell, Cell<int> secondCell)) = Cell.Loop<int>()
+            .WithCaptures(secondLoop =>
+            {
+                Cell<int> fromSecondCell = secondLoop.Map(static v => v - 100);
+
+                Cell<int> firstFieldCell = firstEditedCellSink
+                    .Map(edited => edited ? firstUserCellSink : fromSecondCell)
+                    .SwitchC();
+
+                Cell<int> fromFirstCell = firstFieldCell.Map(static v => v + 100);
+
+                Cell<int> secondFieldCell = firstEditedCellSink
+                    .Map(edited => edited ? fromFirstCell : secondUserCellSink)
+                    .SwitchC();
+
+                return (secondFieldCell, (firstFieldCell, secondFieldCell));
+            });
+#pragma warning restore SF1002 // The analyzer does not follow the selections of a switch.
+
+        List<int> firstValues = [];
+        List<int> secondValues = [];
+        using IListener firstListener = firstCell.Listen(v => Collect(values: firstValues, value: v));
+        using IListener secondListener = secondCell.Listen(v => Collect(values: secondValues, value: v));
+
+        Transaction.RunVoid(() =>
+        {
+            firstEditedCellSink.Send(false);
+            secondUserCellSink.Send(150);
+        });
+
+        secondUserCellSink.Send(160);
+
+        await Assert.That(firstValues).IsEquivalentTo(expected: [0, 50, 60], ordering: CollectionOrdering.Matching);
+        await Assert.That(secondValues).IsEquivalentTo(expected: [100, 150, 160], ordering: CollectionOrdering.Matching);
+    }
+
+    // The same for two list merges.
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task TwoListMergesThatChangePlacesInOneTransactionDoNotThrow(bool firstSendsFirst)
+    {
+        StreamSink<int> streamSink = Stream.CreateSink<int>();
+        CellSink<IReadOnlyList<Stream<int>>> firstListCellSink = Cell.CreateSink<IReadOnlyList<Stream<int>>>([streamSink]);
+        Stream<int> firstAddedStream = firstListCellSink.OrElseStreams(static stream => stream).Map(static v => v + 1);
+        CellSink<IReadOnlyList<Stream<int>>> secondListCellSink =
+            Cell.CreateSink<IReadOnlyList<Stream<int>>>([firstAddedStream]);
+        Stream<int> secondAddedStream = secondListCellSink.OrElseStreams(static stream => stream).Map(static v => v + 2);
+        List<int> firstValues = [];
+        List<int> secondValues = [];
+        using IListener firstListener = firstAddedStream.Listen(v => Collect(values: firstValues, value: v));
+        using IListener secondListener = secondAddedStream.Listen(v => Collect(values: secondValues, value: v));
+
+        Transaction.RunVoid(() =>
+        {
+            if (firstSendsFirst)
+            {
+                firstListCellSink.Send([secondAddedStream]);
+                secondListCellSink.Send([streamSink]);
+            }
+            else
+            {
+                secondListCellSink.Send([streamSink]);
+                firstListCellSink.Send([secondAddedStream]);
+            }
+        });
+
+        streamSink.Send(10);
+
+        await Assert.That(firstValues).IsEquivalentTo(expected: [13], ordering: CollectionOrdering.Matching);
+        await Assert.That(secondValues).IsEquivalentTo(expected: [12], ordering: CollectionOrdering.Matching);
+    }
+
+    // A SwitchS and a SwitchC change places in one transaction.
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task ASwitchSAndASwitchCThatChangePlacesInOneTransactionDoNotThrow(bool streamSwitchFirst)
+    {
+        StreamSink<int> streamSink = Stream.CreateSink<int>();
+        CellSink<Stream<int>> streamSelectCellSink = Cell.CreateSink<Stream<int>>(streamSink);
+        Stream<int> streamSwitchStream = streamSelectCellSink.SwitchS().Map(static v => v + 1);
+        Cell<int> heldCell = streamSink.Hold(0);
+        Cell<int> heldSwitchCell = streamSwitchStream.Hold(0);
+        CellSink<Cell<int>> cellSelectCellSink = Cell.CreateSink(heldSwitchCell);
+        Cell<int> cellSwitchCell = cellSelectCellSink.SwitchC().Map(static v => v + 2);
+        List<int> streamValues = [];
+        List<int> cellValues = [];
+        using IListener streamListener = streamSwitchStream.Listen(v => Collect(values: streamValues, value: v));
+        using IListener cellListener = cellSwitchCell.Updates().Listen(v => Collect(values: cellValues, value: v));
+
+        Transaction.RunVoid(() =>
+        {
+            if (streamSwitchFirst)
+            {
+                streamSelectCellSink.Send(cellSwitchCell.Updates());
+                cellSelectCellSink.Send(heldCell);
+            }
+            else
+            {
+                cellSelectCellSink.Send(heldCell);
+                streamSelectCellSink.Send(cellSwitchCell.Updates());
+            }
+        });
+
+        streamSink.Send(10);
+
+        await Assert.That(cellValues[cellValues.Count - 1]).IsEqualTo(12);
+        await Assert.That(streamValues[streamValues.Count - 1]).IsEqualTo(13);
+    }
+
+    // Two switches change places, and a third selection in the transaction makes a cycle. Each
+    // switch keeps its previous stream, and the undo makes no cycle of its own.
+    [Test]
+    public async Task TwoSwitchesSThatChangePlacesKeepTheirStreamsWhenALaterLinkThrows()
+    {
+        StreamSink<int> streamSink = Stream.CreateSink<int>();
+        CellSink<Stream<int>> firstSelectCellSink = Cell.CreateSink<Stream<int>>(streamSink);
+        Stream<int> firstAddedStream = firstSelectCellSink.SwitchS().Map(static v => v + 1);
+        CellSink<Stream<int>> secondSelectCellSink = Cell.CreateSink(firstAddedStream);
+        Stream<int> secondAddedStream = secondSelectCellSink.SwitchS().Map(static v => v + 2);
+        CellSink<Stream<int>> thirdSelectCellSink = Cell.CreateSink<Stream<int>>(streamSink);
+        Stream<int> thirdOutputStream = thirdSelectCellSink.SwitchS();
+        Stream<int> thirdAddedStream = thirdOutputStream.Map(static v => v + 100);
+        List<int> firstValues = [];
+        List<int> secondValues = [];
+        using IListener firstListener = firstAddedStream.Listen(v => Collect(values: firstValues, value: v));
+        using IListener secondListener = secondAddedStream.Listen(v => Collect(values: secondValues, value: v));
+        using IListener thirdListener = thirdAddedStream.Listen(static _ => { });
+
+#pragma warning disable SF1002 // The cycle is the subject of this test.
+        await Assert.That(() =>
+                Transaction.RunVoid(() =>
+                {
+                    firstSelectCellSink.Send(secondAddedStream);
+                    secondSelectCellSink.Send(streamSink);
+                    thirdSelectCellSink.Send(thirdAddedStream);
+                }))
+            .Throws<DependencyCycleException>();
+#pragma warning restore SF1002 // The cycle is the subject of this test.
+
+        streamSink.Send(10);
+
+        await Assert.That(firstSelectCellSink.Sample()).IsSameReferenceAs(streamSink);
+        await Assert.That(secondSelectCellSink.Sample()).IsSameReferenceAs(firstAddedStream);
+        await Assert.That(firstValues).IsEquivalentTo(expected: [11], ordering: CollectionOrdering.Matching);
+        await Assert.That(secondValues).IsEquivalentTo(expected: [13], ordering: CollectionOrdering.Matching);
+    }
+
+    // The same for two list merges. Each merge keeps its previous list, in its sequence.
+    [Test]
+    public async Task TwoListMergesThatChangePlacesKeepTheirListsWhenALaterLinkThrows()
+    {
+        StreamSink<int> streamSink = Stream.CreateSink<int>();
+        StreamSink<int> otherStreamSink = Stream.CreateSink<int>();
+
+        CellSink<IReadOnlyList<Stream<int>>> firstListCellSink =
+            Cell.CreateSink<IReadOnlyList<Stream<int>>>([otherStreamSink, streamSink]);
+
+        Stream<int> firstAddedStream = firstListCellSink.OrElseStreams(static stream => stream).Map(static v => v + 1);
+
+        CellSink<IReadOnlyList<Stream<int>>> secondListCellSink =
+            Cell.CreateSink<IReadOnlyList<Stream<int>>>([firstAddedStream]);
+
+        Stream<int> secondAddedStream = secondListCellSink.OrElseStreams(static stream => stream).Map(static v => v + 2);
+        CellSink<Stream<int>> thirdSelectCellSink = Cell.CreateSink<Stream<int>>(streamSink);
+        Stream<int> thirdOutputStream = thirdSelectCellSink.SwitchS();
+        Stream<int> thirdAddedStream = thirdOutputStream.Map(static v => v + 100);
+        List<int> firstValues = [];
+        List<int> secondValues = [];
+        using IListener firstListener = firstAddedStream.Listen(v => Collect(values: firstValues, value: v));
+        using IListener secondListener = secondAddedStream.Listen(v => Collect(values: secondValues, value: v));
+        using IListener thirdListener = thirdAddedStream.Listen(static _ => { });
+
+#pragma warning disable SF1002 // The cycle is the subject of this test.
+        await Assert.That(() =>
+                Transaction.RunVoid(() =>
+                {
+                    firstListCellSink.Send([secondAddedStream, otherStreamSink]);
+                    secondListCellSink.Send([streamSink]);
+                    thirdSelectCellSink.Send(thirdAddedStream);
+                }))
+            .Throws<DependencyCycleException>();
+#pragma warning restore SF1002 // The cycle is the subject of this test.
+
+        Transaction.RunVoid(() =>
+        {
+            streamSink.Send(10);
+            otherStreamSink.Send(20);
+        });
+
+        await Assert.That(firstValues).IsEquivalentTo(expected: [21], ordering: CollectionOrdering.Matching);
+        await Assert.That(secondValues).IsEquivalentTo(expected: [23], ordering: CollectionOrdering.Matching);
+    }
+
+    // Two switches of cells change places, and a function then throws in the drain. The throw comes
+    // after the update of the first outer cell, and before the first switch selects. Each switch
+    // follows its previous cell again.
+    [Test]
+    public async Task TwoSwitchesCThatChangePlacesKeepTheirCellsWhenTheTransactionThrows()
+    {
+        CellSink<int> cellSink = Cell.CreateSink(0);
+        CellSink<Cell<int>> firstSelectCellSink = Cell.CreateSink<Cell<int>>(cellSink);
+        Cell<int> firstAddedCell = firstSelectCellSink.SwitchC().Map(static v => v + 1);
+        CellSink<Cell<int>> secondSelectCellSink = Cell.CreateSink(firstAddedCell);
+        Cell<int> secondAddedCell = secondSelectCellSink.SwitchC().Map(static v => v + 2);
+        List<int> firstValues = [];
+        List<int> secondValues = [];
+        using IListener firstListener = firstAddedCell.Updates().Listen(v => Collect(values: firstValues, value: v));
+        using IListener secondListener = secondAddedCell.Updates().Listen(v => Collect(values: secondValues, value: v));
+
+        using IListener throwListener = firstSelectCellSink
+            .Map(cell => ReferenceEquals(objA: cell, objB: secondAddedCell) ? throw new InvalidOperationException("map") : 0)
+            .Listen(static _ => { });
+
+        await Assert.That(() =>
+                Transaction.RunVoid(() =>
+                {
+                    firstSelectCellSink.Send(secondAddedCell);
+                    secondSelectCellSink.Send(cellSink);
+                }))
+            .ThrowsExactly<InvalidOperationException>();
+
+        cellSink.Send(10);
+
+        await Assert.That(firstValues).IsEquivalentTo(expected: [11], ordering: CollectionOrdering.Matching);
+        await Assert.That(secondValues).IsEquivalentTo(expected: [13], ordering: CollectionOrdering.Matching);
+    }
+
     // The first merge links its new list, and the link of the second merge then makes a cycle. The
     // first list must go too, thus the first merge keeps the list that its cell keeps.
     [Test]
