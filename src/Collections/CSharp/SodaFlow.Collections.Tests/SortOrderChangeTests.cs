@@ -502,4 +502,194 @@ public sealed class SortOrderChangeTests
         await Assert.That(KeysOf(belowTheWindow))
             .IsEquivalentTo(expected: [5, 4], ordering: CollectionOrdering.Matching);
     }
+
+    /// <summary>
+    ///     A stage that gets its order in the opposite direction reads the list
+    ///     that it holds from its end. A <c>Take</c> or a <c>Slice</c> below it then
+    ///     reads each position through the run of equal sort values that holds that
+    ///     position. This test has runs of one item, two items, and more items, and
+    ///     runs at the start and at the end of the list. It compares the reversed
+    ///     stage and the windows below it with a sort built in the new direction.
+    ///     It does that at each offset of the page. It does that again after each
+    ///     edit. The edits add a key to the run at each end, make a run, split a run,
+    ///     and remove a key. It does all that for an order that compares the keys of
+    ///     two items with equal scores, and for an order that compares their arrivals.
+    /// </summary>
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task WindowsBelowAReversedSortHoldWhatTheyHoldBelowASortBuiltInThatDirection(bool tiesByArrival)
+    {
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
+            Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
+
+        // Ascending, the runs are 10 (three items), 20 (one item), 30 (two items), 40 (one item),
+        // 50 (four items), and 60 (two items).
+        ReactiveCollection<int, ItemIdentity, ItemState> collection =
+            Create(
+                editsStream: editsStreamSink,
+                TestUtil.Item(number: 9, name: "nine", score: 50),
+                TestUtil.Item(number: 1, name: "one", score: 10),
+                TestUtil.Item(number: 12, name: "twelve", score: 60),
+                TestUtil.Item(number: 4, name: "four", score: 20),
+                TestUtil.Item(number: 6, name: "six", score: 30),
+                TestUtil.Item(number: 3, name: "three", score: 10),
+                TestUtil.Item(number: 11, name: "eleven", score: 50),
+                TestUtil.Item(number: 7, name: "seven", score: 40),
+                TestUtil.Item(number: 2, name: "two", score: 10),
+                TestUtil.Item(number: 13, name: "thirteen", score: 60),
+                TestUtil.Item(number: 5, name: "five", score: 30),
+                TestUtil.Item(number: 8, name: "eight", score: 50),
+                TestUtil.Item(number: 10, name: "ten", score: 50));
+
+        CellSink<KeyOrder<int, ItemIdentity, ItemState>> orderCellSink =
+            Cell.CreateSink(ScoreOrder(tiesByArrival: tiesByArrival, isDescending: false));
+
+        CellSink<int> offsetCellSink = Cell.CreateSink(0);
+
+        Windows reversed = Windows.Below(sorted: collection.SortBy(orderCellSink), offsetCell: offsetCellSink);
+
+        Windows built =
+            Windows.Below(
+                sorted: collection.SortBy(ScoreOrder(tiesByArrival: tiesByArrival, isDescending: true)),
+                offsetCell: offsetCellSink);
+
+        // A listener on each window, thus each window updates at each edit, as it does below a
+        // bound list.
+        List<IListener> listeners =
+        [
+            reversed.Page.KeysCell.Listen(static _ =>
+            {
+            }),
+            reversed.Top.KeysCell.Listen(static _ =>
+            {
+            }),
+            built.Page.KeysCell.Listen(static _ =>
+            {
+            }),
+            built.Top.KeysCell.Listen(static _ =>
+            {
+            })
+        ];
+
+        try
+        {
+            orderCellSink.Send(ScoreOrder(tiesByArrival: tiesByArrival, isDescending: true));
+
+            // In a run, an order by arrival keeps the sequence of the items in the list above. An
+            // order by key puts the numbers in ascending order.
+            List<int> expectedKeys =
+                tiesByArrival
+                    ? [12, 13, 9, 11, 8, 10, 7, 6, 5, 4, 1, 3, 2]
+                    : [12, 13, 8, 9, 10, 11, 7, 5, 6, 4, 1, 2, 3];
+
+            await Assert.That(KeysOf(reversed.Sorted))
+                .IsEquivalentTo(expected: expectedKeys, ordering: CollectionOrdering.Matching);
+
+            await AssertSameWindows(reversed: reversed, built: built, offsetCellSink: offsetCellSink);
+
+            CollectionEdit<int, ItemIdentity, ItemState>[] edits =
+            [
+                // Into the run at the start of the list, and then into the run at its end.
+                TestUtil.Score(key: 4, score: 60),
+                TestUtil.Score(key: 7, score: 10),
+
+                // A run of one item at each end.
+                TestUtil.Score(key: 5, score: 70),
+                TestUtil.Score(key: 6, score: 5),
+
+                // Out of the middle of the long run, which splits nothing, and then a key that
+                // goes before each key of that run.
+                TestUtil.Score(key: 9, score: 45),
+                TestUtil.Add(TestUtil.Item(number: 0, name: "zero", score: 50)),
+                TestUtil.Remove(10),
+                TestUtil.Remove(12, 4)
+            ];
+
+            foreach (CollectionEdit<int, ItemIdentity, ItemState> edit in edits)
+            {
+                editsStreamSink.Send(edit);
+
+                await AssertSameWindows(reversed: reversed, built: built, offsetCellSink: offsetCellSink);
+            }
+        }
+        finally
+        {
+            foreach (IListener listener in listeners)
+            {
+                listener.Dispose();
+            }
+        }
+    }
+
+    /// <summary>
+    ///     An order by score. Two items with equal scores are in the sequence of
+    ///     their arrival, or in the sequence of their keys.
+    /// </summary>
+    private static KeyOrder<int, ItemIdentity, ItemState> ScoreOrder(bool tiesByArrival, bool isDescending) =>
+        tiesByArrival
+            ? KeyOrder<int, ItemIdentity, ItemState>.By(
+                selector: static (_, state) => state.Score,
+                sortComparer: ScoreComparer,
+                isDescending: isDescending)
+            : ByScore(isDescending: isDescending);
+
+    /// <summary>
+    ///     Compares the two sorts by enumeration and by index, the two <c>Take</c>
+    ///     windows, and the two pages at each offset. The page also answers for
+    ///     each key, which reads the position of that key in the sort.
+    /// </summary>
+    private static async Task AssertSameWindows(Windows reversed, Windows built, CellSink<int> offsetCellSink)
+    {
+        OrderedKeys<int, ItemIdentity, ItemState> expected = built.Sorted.KeysCell.Sample();
+        OrderedKeys<int, ItemIdentity, ItemState> actual = reversed.Sorted.KeysCell.Sample();
+
+        // The test must measure the stage that reads its list from the end, and not a new build,
+        // which hides an incorrect read. The type is private to the library, thus the test reads
+        // its name.
+        await Assert.That(actual.GetType().Name).Contains("ReversedKeys");
+
+        await Assert.That(TestUtil.Keys(actual))
+            .IsEquivalentTo(expected: TestUtil.Keys(expected), ordering: CollectionOrdering.Matching);
+
+        await Assert.That(actual.Count).IsEqualTo(expected.Count);
+
+        for (int index = 0; index < expected.Count; index++)
+        {
+            await Assert.That(actual[index]).IsEqualTo(expected[index]);
+        }
+
+        await Assert.That(KeysOf(reversed.Top))
+            .IsEquivalentTo(expected: KeysOf(built.Top), ordering: CollectionOrdering.Matching);
+
+        for (int offset = 0; offset <= expected.Count; offset++)
+        {
+            offsetCellSink.Send(offset);
+
+            List<int> expectedPage = KeysOf(built.Page);
+
+            await Assert.That(KeysOf(reversed.Page))
+                .IsEquivalentTo(expected: expectedPage, ordering: CollectionOrdering.Matching);
+
+            OrderedKeys<int, ItemIdentity, ItemState> page = reversed.Page.KeysCell.Sample();
+
+            foreach (int key in expected)
+            {
+                await Assert.That(page.Contains(key)).IsEqualTo(expectedPage.Contains(key));
+            }
+        }
+    }
+
+    /// <summary>A sort, and a page of four keys and a <c>Take</c> of five keys below it.</summary>
+    private sealed record Windows(
+        ReactiveCollection<int, ItemIdentity, ItemState> Sorted,
+        ReactiveCollection<int, ItemIdentity, ItemState> Page,
+        ReactiveCollection<int, ItemIdentity, ItemState> Top)
+    {
+        internal static Windows Below(ReactiveCollection<int, ItemIdentity, ItemState> sorted, Cell<int> offsetCell) =>
+            new(
+                Sorted: sorted,
+                Page: sorted.Slice(offsetCell: offsetCell, limitCell: Cell.Constant(4)),
+                Top: sorted.Take(5));
+    }
 }

@@ -42,6 +42,7 @@ pages give only the advice that follows from them, and the reasons behind that a
 | `PerKeyEditBenchmarks` | One edit of one key in ten thousand items, against the number of per-key cells on the collection or on a view: a hundred, a thousand, or ten thousand. Its figures are in the 3.0.0 notes of SodaFlow.Collections.Core below. Before each collection kept an index from key to cell, each bound row filtered every change, and the same edit took 7.2 µs, 61 µs, and 0.75 to 0.79 ms. |
 | `ViewResetRoutingBenchmarks` | A reset of a view of ten thousand items with per-key cells on it: a page turn of fifty keys on a sort, and a switch of a filter between two tenths that share no key. The cells are on 1, 2, 4, or 10 times the keys of one side. Its figures are in the 3.1.0 notes of SodaFlow.Collections.Core below. |
 | `ViewReorderRoutingBenchmarks` | A new direction of a sort of ten thousand items, a reset that only changes the order, with 0, 100, 1,000, or 10,000 state cells on it. Its figures are in the 3.1.0 notes of SodaFlow.Collections.Core below. |
+| `SortReversedWindowBenchmarks` | An edit of a score and a page turn through a `Slice` of fifty below a sort, and an edit with the sort alone, at 10,000 and 160,000 items, with scores from a range of a million or of ten, in the direction the sort was built and in the opposite direction. Its figures are in the 3.1.0 notes of SodaFlow.Collections.Core below. |
 | `KeyedCollectionScaleBenchmarks` | One question, what a selective filter costs per edit, up to a million items. |
 | `MergeStreamsBenchmarks` | `OrElseStreams` and `MergeStreams` against their idioms, the switch of an `OrElse` and the switch of a `Merge` with a concatenation, over the rows' streams: the build, a row that leaves or comes, a row that moves, and a firing, at ten, a hundred, and a thousand rows. The figures under [OrElseStreams and MergeStreams](#orelsestreams-and-mergestreams) come from one BenchmarkDotNet run on .NET 10: each arm's allocation minus that of the arm `None`, a listener of the list of rows alone. Measure a move apart, with a listener of the list in both arms: `None` allocates more for a change than `OrElseStreams` does, and the difference reads about -104 bytes. The idioms' figures depend on the runtime settings: at a thousand rows, a row that leaves or comes reads 294 KB for the switch of an `OrElse` with the defaults, and 372 to 377 KB with TieredPGO and concurrent collection off. |
 | `SeveralMergesBenchmarks` | A change of one list under one or four `OrElseStreams` or `MergeStreams`, at ten and a thousand rows. A merge must be able to undo its link if another link later in the same transaction throws. Compare one merge with four to see whether several merges in one transaction cost more per merge than one does. |
@@ -702,19 +703,21 @@ the last stream, which the chain served in one hop, 1.76, 1.74, 1.69, and 1.72 �
 1.69 µs after.
 
 A change of direction on a sort no longer copies the sorted set. A sort stage that receives the same sort value in the
-opposite direction did not sort every key again, but it did copy the set it held into a new sorted set, which sorted
-the entries once more and allocated a node for each. The stage now reads the set it holds from its end through a view
-that costs nothing to make, and a change back to the original direction drops the view. The view keeps the documented
-rule for ties: the key still breaks a tie in ascending order in both directions, so a run of keys with equal sort
-values keeps its sequence, as a fresh build in the new order would have it. A read of one position through the view
-costs O(log² n) rather than O(log n), because it has to find the ends of the run that holds the position; a read of
-all the keys stays O(n), and an edit after the change costs what it cost before plus one small object. Measured in a
-new benchmark, SortReverseBenchmarks, on a collection of 100,000 items sorted by an order cell with a listener on the
-view, .NET 10: the toggle took 13.3 ms and allocated 6.7 MB before, of which the copy alone was 11.3 ms, and takes
-2.1 µs and 4.2 KB after. On .NET Framework 4.7.2 it took 25.7 ms before and takes 4.0 µs after. The toggle followed by
-a read of every key, which is what a bound list does at a reset, took 19.5 ms before and takes 4.5 ms after on .NET 10,
-and 34.3 ms before and 11.0 ms after on .NET Framework, so the walk through the runs costs less than the copy it
-replaced even for a consumer that reads the whole list.
+opposite direction did not sort every key again, but it did copy the set it held into a new sorted set, which sorted the
+entries once more and allocated a node for each. The stage now reads the set it holds from its end through a view that
+costs nothing to make, and a change back to the original direction drops the view. The view keeps the documented rule
+for ties: the key still breaks a tie in ascending order in both directions, so a run of keys with equal sort values
+keeps its sequence, as a fresh build in the new order would have it. A read of one position through the view costs
+O(log² n) rather than O(log n), because it has to find the ends of the run that holds the position; a read of all the
+keys stays O(n), and an edit after the change allocates what it allocated before plus one small object. A Take or Slice
+below the sort reads its window through the view at each edit that moves a key and at each page turn, so there an edit
+and a page turn take several times as long as below a sort built in that direction, until the sort builds its set again.
+Measured in a new benchmark, SortReverseBenchmarks, on a collection of 100,000 items sorted by an order cell with a
+listener on the view, .NET 10: the toggle took 13.3 ms and allocated 6.7 MB before, of which the copy alone was 11.3 ms,
+and takes 2.1 µs and 4.2 KB after. On .NET Framework 4.7.2 it took 25.7 ms before and takes 4.0 µs after. The toggle
+followed by a read of every key, which is what a bound list does at a reset, took 19.5 ms before and takes 4.5 ms after
+on .NET 10, and 34.3 ms before and 11.0 ms after on .NET Framework, so the walk through the runs costs less than the
+copy it replaced even for a consumer that reads the whole list.
 
 **An order with more than one level, when every level changes direction.** Measured in the same benchmark on a two-level
 order over 100,000 items: the toggle took 84.5 ms and allocated 13.7 MB before and takes 2.3 µs and 4.2 KB after on .NET
@@ -864,3 +867,30 @@ The walk reads the scope of each side through a property of the snapshot. An ear
 field of that scope an auto-property, and each read in the snapshot went through it, the scope test of each cell
 included. A page turn with one cell for each key of the page was then 5.5 percent slower on .NET 10 in four rounds of
 four; with the field back it was 1.0 percent slower, against 1.4 percent for the placebo.
+
+**A read of one position through a reversed sort costs O(log n).** After a change of direction, a sort reads the set it
+holds from its end, and a read of one position finds the run of equal sort values that holds the mirrored position. That
+search ran two binary searches over the whole set, and each step read one entry at a cost of O(log n), so a read cost
+O(log² n). A Take or Slice below the sort reads each position of its window at each edit that moves a key and at each
+page turn. The search now reads the two neighbors of the position, and where a neighbor is in the run it finds that end
+of the run with one lookup of a probe entry in the sorted set. The probe has the sort value of the run and an arrival
+number of long.MinValue or long.MaxValue, and the entry comparer now compares two different arrivals before two keys, so
+a probe goes before or after every entry of the run in an order that compares keys too.
+
+The figures are medians of four rounds in rotated order on .NET 10, from SortReversedWindowBenchmarks, of three builds
+of main 1be78588: main, the change, and the neighbors followed by main's two binary searches. With a Slice of fifty
+below a sort of 10,000 items and scores from a range of a million, where most runs hold one item, a page turn takes 9.8
+µs where it took 68.0 µs, and an edit 20.2 µs where it took 101.3 µs. At 160,000 items they take 17.2 µs and 34.0 µs
+where they took 172.1 µs and 175.4 µs. With scores from a range of ten, where each run holds a tenth of the items, a
+page turn takes 17.5 µs where it took 66.0 µs at 10,000 items and 27.9 µs where it took 155.2 µs at 160,000, and an edit
+35.8 µs and 50.2 µs where it took 92.5 µs and 156.2 µs. An edit with the sort alone is 28 to 50 percent faster. Every
+round of every reversed case was faster than main. In the direction of the build, where only the comparer change can
+act, the medians were 0.9 to 3.9 percent faster than main and -3.5 to +0.6 percent against the neighbors build, which
+does not change the comparer and so is a placebo there. A read inside a run longer than one allocates the two probes: a
+page turn with scores from a range of ten allocates 5.18 KB where it allocated 2.06 KB.
+
+Two forms of the search were timed first and left out, because each was slower than main where sort values repeat. The
+neighbors followed by main's binary searches was 2.7 to 6.5 percent slower than main on the page turns and edits with a
+page with scores from a range of ten. A search outward from the neighbors at distances that double, with a binary search
+in the last step, read more entries than main's searches in a run of thousands: in three rounds it was 29 to 50 percent
+slower than main on those cases.

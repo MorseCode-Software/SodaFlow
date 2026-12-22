@@ -83,6 +83,7 @@
         <Compile Include="SeveralMergesBenchmarks.cs"/>
         <Compile Include="SortLevelsBenchmarks.cs"/>
         <Compile Include="SortReverseBenchmarks.cs"/>
+        <Compile Include="SortReversedWindowBenchmarks.cs"/>
         <Compile Include="StreamSendBenchmarks.cs"/>
         <Compile Include="SwitchSelectionBenchmarks.cs"/>
         <Compile Include="TimerSchedulingBenchmarks.cs"/>
