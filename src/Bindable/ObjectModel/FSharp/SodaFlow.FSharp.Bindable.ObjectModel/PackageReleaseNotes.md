@@ -1,6 +1,8 @@
 5.0.1
 
-Requires SodaFlow.Bindable.ObjectModel.Core 5.x and SodaFlow.FSharp 6.x, as 5.0.0 did.
+Requires SodaFlow.Bindable.ObjectModel.Core 5.x and SodaFlow.FSharp 6.x, as 5.0.0 did. An update to this version also
+moves a project to SodaFlow.Bindable.ObjectModel.Core 5.1.0 and SodaFlow.FSharp 6.1.0 or later, where 5.0.0 took 5.0.0
+and 6.0.0 or later.
 
 The message of a command with an option parameter that refuses its parameter names the type of the parameter that the
 binding supplied: "... must be of type System.Int32, Microsoft.FSharp.Core.FSharpOption`1[...], or null, but it is
