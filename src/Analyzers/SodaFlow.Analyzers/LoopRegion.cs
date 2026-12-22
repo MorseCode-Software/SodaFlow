@@ -141,6 +141,10 @@ internal sealed class LoopRegion(
     // The lambdas and the local functions that the walk reads for a call now.
     private readonly HashSet<SyntaxNode> activeFunctions = [];
 
+    // The bodies of the loops that the walk reads now, from the first read of each one to its last
+    // read. See ReadsALoopIn.
+    private readonly List<SyntaxNode> loopsThatTheWalkReads = [];
+
     // The callee bodies that the walk reads now, from the first call. A body that the walk reads
     // in a read of the same body has the shape of its call also.
     private readonly List<(SyntaxNode Body, int? Shape)> walks = [];
@@ -1292,6 +1296,39 @@ internal sealed class LoopRegion(
 
     /// <summary>Records the end of the read that <see cref="StartsACallOf" /> started.</summary>
     public void EndsACallOf(SyntaxNode function) => this.activeFunctions.Remove(function);
+
+    /// <summary>
+    ///     Records the start of the walk of a loop, before its first read. The
+    ///     walk of the loop ends after its last read.
+    /// </summary>
+    /// <param name="body">The body of the loop.</param>
+    public void StartsTheWalkOfALoop(SyntaxNode body) => this.loopsThatTheWalkReads.Add(body);
+
+    /// <summary>Records the end of the walk that <see cref="StartsTheWalkOfALoop" /> started.</summary>
+    /// <param name="body">The body of the loop.</param>
+    public void EndsTheWalkOfALoop(SyntaxNode body)
+    {
+        int last = this.loopsThatTheWalkReads.LastIndexOf(body);
+
+        if (last >= 0)
+        {
+            this.loopsThatTheWalkReads.RemoveAt(last);
+        }
+    }
+
+    /// <summary>
+    ///     True when the given code has a loop that the walk reads now. A call of
+    ///     that code runs in a turn of the loop. Thus, a walk of the call reads
+    ///     the loop in its own turn.
+    /// </summary>
+    /// <remarks>
+    ///     The store of objects has one record of the turn of a loop. Thus, a walk
+    ///     that reads a loop in its own turn ends the turn of the first walk. The
+    ///     store then has no state for an object of that turn.
+    /// </remarks>
+    /// <param name="code">The body of a callee.</param>
+    public bool ReadsALoopIn(SyntaxNode code) =>
+        this.loopsThatTheWalkReads.Exists(loop => LoopStateEvaluator.IsIn(node: loop, code: code));
 
     /// <summary>
     ///     True when the walk reads the given body now. A call of that body is

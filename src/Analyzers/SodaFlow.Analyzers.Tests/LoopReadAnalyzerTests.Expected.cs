@@ -9285,6 +9285,17 @@ internal sealed partial class LoopReadAnalyzerTests
             ["B145ConstructorSamplesAfterALoopThatKeepsLambdas"] = ["SF1004"],
             ["B146ConstructorSamplesAfterATreeOfFolders"] = ["SF1003", "SF1004"],
             ["B146TreeOfFoldersWithNoReadAfterIt"] = ["SF1003"],
-            ["B146TreeOfFoldersThatSample"] = ["SF1003", "SF1004"]
+            ["B146TreeOfFoldersThatSample"] = ["SF1003", "SF1004"],
+            ["B151FolderThatMakesItsOwnTypeInTwoLoops"] = ["SF1003"],
+            ["B151FolderThatMakesItsOwnTypeInTwoLoopsThenASample"] = ["SF1003", "SF1004"],
+            ["B151FolderThatMakesItsOwnTypeInOneLoopThenASample"] = ["SF1003", "SF1004"],
+            ["B151FolderAndFileThatMakeEachOther"] = ["SF1003"],
+            ["B151FolderAndFileThatMakeEachOtherThenASample"] = ["SF1003", "SF1004"],
+            ["B151FolderAndFileWithOneLoopEachThenASample"] = ["SF1003", "SF1004"],
+            ["B151LambdaThatCallsItselfInTwoLoops"] = ["SF1003"],
+            ["B151LambdaThatCallsItselfInTwoLoopsThenASample"] = ["SF1003", "SF1004"],
+            ["B151LambdaThatCallsItselfInOneLoopThenASample"] = ["SF1003", "SF1004"],
+            ["B151LambdaThatRunsItselfForEachChildAndFileThenASample"] = ["SF1004"],
+            ["B151LambdaThatRunsItselfForEachChildThenASample"] = ["SF1004"]
         };
 }
