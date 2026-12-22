@@ -100,6 +100,19 @@ using (selected.Listen(v => Console.WriteLine($"got {v}")))
 }
 ```
 
+### Switches that change places
+
+Switches can trade places in one transaction. One switch can start to follow a second switch while
+the second stops following the first, and the transaction runs with no error. If the new
+selections together make a real cycle, the transaction throws `DependencyCycleException`, and
+every switch keeps what it held before.
+
+Because a `SwitchS` keeps its old stream until the transaction ends, one case is a real cycle: a
+`SwitchC` cannot switch to a cell that depends on a `SwitchS` while that `SwitchS` still follows
+the `SwitchC`. Each would need the other's new value first, so the transaction throws
+`DependencyCycleException`. Switch the `SwitchS` to its new stream in an earlier transaction, and
+then switch the `SwitchC`.
+
 ## A stream from each item of a collection
 
 A list of rows where each row owns a stream, such as the deposits its buttons send, is the most

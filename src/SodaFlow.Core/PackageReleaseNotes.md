@@ -1,3 +1,13 @@
+6.1.1
+
+Fixed: two switches that change places in one transaction threw DependencyCycleException. Now one switch can start to
+follow a second switch in the same transaction where the second stops following the first. This holds for SwitchC,
+SwitchB, SwitchS, OrElseStreams, and MergeStreams, for a SwitchS with a SwitchC, for chains and rings of three or more
+switches, and when the selection of one switch comes through a long chain of operations. A selection that makes a real
+cycle still throws DependencyCycleException, and each switch keeps what it held before the transaction. A SwitchC still
+cannot select a cell that depends on a SwitchS while that SwitchS follows the SwitchC. Move the SwitchS in an earlier
+transaction.
+
 6.1.0
 
 New: IBehavior<T>, ICell<T>, and IStream<T>, covariant interfaces that Behavior<T>, Cell<T>, and Stream<T> implement. A
