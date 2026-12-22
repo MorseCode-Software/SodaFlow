@@ -2565,8 +2565,8 @@ internal sealed class TransactionInternal
 }
 
 /// <summary>
-///     The action of a link that can stop, to break a cycle that a new link in the
-///     drain makes. See Node.LinkAfterTheCycleBreaks.
+///     The action of a link that can stop, to break a cycle that a new link makes.
+///     See Node.LinkAfterTheCycleBreaks.
 /// </summary>
 internal interface ICycleBreak
 {

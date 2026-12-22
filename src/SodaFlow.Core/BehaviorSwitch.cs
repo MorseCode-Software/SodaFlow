@@ -21,7 +21,7 @@ internal static partial class BehaviorExtensionMethodsInternal
     // stale. With no listener on the updates, the switch unlinks from the outer behavior and from the
     // selection after one value. A read then selects from the outer behavior as it is now.
     private sealed class BehaviorSwitch<T, T2>
-        : ValueListener<T2>, IDerivation<T>, IDemandOwner, IDemandOwnerWithSelection, IAfterFailure, ILastAction
+        : ValueListener<T2>, IDerivation<T>, IDemandOwner, IDemandOwnerWithSelection, IAfterFailure
     {
         private readonly MutableListener currentListener = new();
         private readonly SwitchKeepListenersAlive keepListenersAlive;
@@ -235,33 +235,6 @@ internal static partial class BehaviorExtensionMethodsInternal
                 ? node
                 : null;
 
-        // An update of the outer behavior stops the selection before any switch links its new
-        // selection. Each outer update arrives below the node of each switch. Thus, two switches that
-        // change places in one transaction both stop their previous selection before either one
-        // links. Otherwise, the new link of one switch and the previous link of the other make a
-        // cycle, and the graph after the transaction has none. The new selection gives its value to
-        // the switch in this transaction. A transaction that fails selects again from the outer
-        // behavior, which keeps its previous value. See ILastAction.Discard.
-        public override void Fire(TransactionInternal transaction, T2 value)
-        {
-            if (this.currentListener.HasListener)
-            {
-                this.currentListener.Release();
-                transaction.Last(this);
-            }
-
-            base.Fire(transaction: transaction, value: value);
-        }
-
-        // The selection commits in its own last action.
-        void ILastAction.Commit(TransactionInternal transaction)
-        {
-        }
-
-        // A function of the outer cell or a link that throws can fail the transaction before the new
-        // selection queues its own discard. Thus, the switch selects again here.
-        void ILastAction.Discard(TransactionInternal transaction) => this.SelectAfterTheFailure();
-
         // The first selection, from the initial value of the outer behavior, is the initial
         // selection. Its initial value is the initial value of the switch, which Initial already
         // gives. Thus, it does not give that value to the core, and Updates of the switch does not
@@ -289,8 +262,8 @@ internal static partial class BehaviorExtensionMethodsInternal
         // Thus, the stop loses no value. A failure gives the switch its previous selection again.
         // See Selection.Discard.
         //
-        // The selection of a switch that consumed nothing in this transaction also stops. Its outer
-        // value can still change. Each node on the path of the cycle ranks above the node of the new
+        // In the drain, the selection of a switch that consumed nothing in this transaction also
+        // stops. Its outer value can still change. Each node on the path of the cycle ranks above the node of the new
         // link, which runs now. Thus, no value of this selection ran yet. The switch selects in an
         // entry on its own node, after each arrival of its outer behavior. A switch stops its
         // selection one time in a transaction. Thus, a real cycle meets this switch again, and
@@ -309,7 +282,7 @@ internal static partial class BehaviorExtensionMethodsInternal
                 return true;
             }
 
-            if (this.suspendedIn == transaction.Id)
+            if (this.suspendedIn == transaction.Id || !transaction.InDrain)
             {
                 return false;
             }

@@ -311,9 +311,9 @@ internal abstract class Node
         throw new DependencyCycleException();
     }
 
-    // A link in the drain made a cycle. A link on the path of the cycle can be the selection of a
-    // switch whose outer value can still change in this transaction. Such a switch stops that
-    // selection, and selects again later in the drain. See ICycleBreak. The walk then runs again.
+    // A link made a cycle. A link on the path of the cycle can be a selection that a newer selection
+    // of this transaction replaces. In the drain, it can also be the selection of a switch whose
+    // outer value can still change. Such a link stops. See ICycleBreak. The walk then runs again.
     // Each break stops a different link, thus this ends. With no link to stop, the cycle is real.
     // The walk put back each rank before each throw.
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
@@ -344,11 +344,6 @@ internal abstract class Node
         Array.Copy(sourceArray: cyclePath, destinationArray: path, length: cyclePathCount);
         Array.Clear(array: cyclePath, index: 0, length: cyclePathCount);
         cyclePathCount = 0;
-
-        if (!transaction.InDrain)
-        {
-            return false;
-        }
 
         foreach (Target link in path)
         {
