@@ -1164,6 +1164,56 @@ public sealed class DependencyCycleTests
         await chain.AssertOrder(order: previousOrder, sink: 1000, transactionValue: false);
     }
 
+    // Only the first switch changes, and it reads the last switch. That is a real cycle, and the path
+    // of the cycle goes through the selections of the two other switches. Each of the two stops its
+    // selection one time to break the cycle, and selects again. The transaction then throws.
+    [Test]
+    [Arguments(0)]
+    [Arguments(1)]
+    [Arguments(2)]
+    [Arguments(3)]
+    [Arguments(4)]
+    [Arguments(5)]
+    public async Task ThreeSwitchesCThatMakeACycleWithOneSendThrowAndKeepTheirOrder(int fromOrder)
+    {
+        int[] order = SwitchOrders[fromOrder];
+        SwitchChain chain = new(order);
+
+#pragma warning disable SF1002 // The cycle is the subject of this test.
+        await Assert.That(() => chain.SelectCellSinks[order[0]].Send(chain.AddedCells[order[2]]))
+            .Throws<DependencyCycleException>();
+#pragma warning restore SF1002 // The cycle is the subject of this test.
+
+        chain.Clear();
+        chain.CellSink.Send(1000);
+
+        await chain.AssertOrder(order: order, sink: 1000, transactionValue: false);
+    }
+
+    // A switch of streams selects, after the drain, the updates of a switch of cells that reads the
+    // switch of streams. That is a real cycle, and the switch of cells consumed nothing. After the
+    // drain, no switch stops its selection to break a cycle, thus the link throws.
+    [Test]
+    public async Task ASwitchSThatSelectsTheUpdatesOfASwitchCThatReadsItThrowsAndKeepsItsStream()
+    {
+        StreamSink<int> streamSink = Stream.CreateSink<int>();
+        CellSink<Stream<int>> selectStreamCellSink = Cell.CreateSink<Stream<int>>(streamSink);
+        Stream<int> switchedStream = selectStreamCellSink.SwitchS();
+        CellSink<Cell<int>> selectCellSink = Cell.CreateSink(switchedStream.Hold(0));
+        Cell<int> switchedCell = selectCellSink.SwitchC();
+        List<int> values = [];
+        using IListener listener = switchedCell.Listen(v => Collect(values: values, value: v));
+
+#pragma warning disable SF1002 // The cycle is the subject of this test.
+        await Assert.That(() => selectStreamCellSink.Send(switchedCell.Updates()))
+            .ThrowsExactly<DependencyCycleException>();
+#pragma warning restore SF1002 // The cycle is the subject of this test.
+
+        streamSink.Send(5);
+
+        await Assert.That(values).IsEquivalentTo(expected: [0, 5], ordering: CollectionOrdering.Matching);
+    }
+
     private static void Collect(List<int> values, int value)
     {
         values.Add(value);

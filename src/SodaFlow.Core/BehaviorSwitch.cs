@@ -173,17 +173,6 @@ internal static partial class BehaviorExtensionMethodsInternal
             }
         }
 
-        // The transaction failed before the switch selected after the break. The switch then selects
-        // after the failure. See IAfterFailure.AfterFailure.
-        private void DiscardTheBreak()
-        {
-            if (this.selectsAfterTheBreak)
-            {
-                this.selectsAfterTheBreak = false;
-                this.SelectAfterTheFailure();
-            }
-        }
-
         void IDemandOwner.Unlinked(TransactionInternal transaction) => this.core.Unlinked(transaction);
 
         // The transaction that made the switch failed before the first selection committed. The switch
@@ -278,7 +267,6 @@ internal static partial class BehaviorExtensionMethodsInternal
             if (this.consumedIn == transaction.Id)
             {
                 this.currentListener.Release();
-                transaction.Last(this);
 
                 return true;
             }
@@ -297,14 +285,19 @@ internal static partial class BehaviorExtensionMethodsInternal
             return true;
         }
 
-        // A break stopped the selection. A new selection links when the switch makes it. Thus, a link
-        // that throws fails the transaction before that selection queues its own discard. The switch
-        // then selects again here from the outer behavior, which keeps its previous value.
+        // A break stopped the selection of a switch that consumed nothing. A new selection links when
+        // the switch makes it. Thus, a link that throws fails the transaction before that selection
+        // queues its own discard. The switch then selects again here from the outer behavior, which
+        // keeps its previous value. A switch that consumed has a selection that discards itself.
         void ILastAction.Commit(TransactionInternal transaction)
         {
         }
 
-        void ILastAction.Discard(TransactionInternal transaction) => this.SelectAfterTheFailure();
+        void ILastAction.Discard(TransactionInternal transaction)
+        {
+            this.selectsAfterTheBreak = false;
+            this.SelectAfterTheFailure();
+        }
 
         // The selection after a break of a cycle. It runs on the node of the switch, thus after each
         // arrival of the outer behavior in this transaction. See TryBreak.
@@ -316,7 +309,10 @@ internal static partial class BehaviorExtensionMethodsInternal
             public override void Execute(TransactionInternal transaction) =>
                 this.@switch.SelectAfterTheBreak(transaction);
 
-            public override void Discard(Exception cause) => this.@switch.DiscardTheBreak();
+            // The last action of the break selects after the failure. See ILastAction.Discard.
+            public override void Discard(Exception cause)
+            {
+            }
         }
 
         // The set stops the previous listener, which the mutable listener holds. The keep-alive set
