@@ -18,6 +18,12 @@ its depth limit, which cost time and memory. The analyzer already stopped a meth
 that gets the same kind of values, and it now does the same for a constructor. It reports SF1003 at that call, as it
 does for a method.
 
+Fixed: the loop analyzer took time and memory that grew about sevenfold with each object in a block that builds objects
+from the objects before them, such as ten view models that each get the looped cell and the three made before. It
+copied a state that two objects share once for each path to it. In our measurement, ten such objects took 39 seconds and
+allocated 16 GB. It now copies each shared state once: ten objects take under a second and about 100 MB, and twelve take
+about 4 seconds and 850 MB.
+
 6.1.0
 
 Requires SodaFlow.Core 6.1.0 or later and SodaFlow.Functional 4.x, which ship in the same release. Widen, OrElseStreams,

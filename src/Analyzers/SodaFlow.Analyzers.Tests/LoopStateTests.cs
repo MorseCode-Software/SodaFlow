@@ -80,6 +80,99 @@ internal sealed class LoopStateTests
         await Assert.That(last.Pending).IsTrue();
     }
 
+    /// <summary>
+    ///     A change of the origins makes one new state for a state that two
+    ///     members have. The new state has the same parts in common as the old
+    ///     one, and each part has the new origin.
+    /// </summary>
+    /// <remarks>
+    ///     Before, the change made a new state for each path to a part. Each
+    ///     object that the code made from two objects before it doubled the work.
+    /// </remarks>
+    [Test]
+    public async Task ANewOriginKeepsAStateThatTwoMembersHaveAsOneState()
+    {
+        INamedTypeSymbol part = PartType();
+        ISymbol a = part.GetMembers("A").Single();
+        ISymbol b = part.GetMembers("B").Single();
+        ISymbol origin = part.GetMembers("C").Single();
+
+        LoopState changed = Shared(part: part, levels: 4).From(origin);
+
+        for (int level = 0; level < 3; level++)
+        {
+            Construction members = changed.Members ?? throw new InvalidOperationException("A level has no members.");
+
+            await Assert.That(ReferenceEquals(objA: members.StateOf(a), objB: members.StateOf(b))).IsTrue();
+            await Assert.That(SymbolEqualityComparer.Default.Equals(x: changed.Origin, y: origin)).IsTrue();
+
+            changed = members.StateOf(a);
+        }
+    }
+
+    /// <summary>
+    ///     The read of an origin of a state reads each part one time, also when
+    ///     many paths go to a part. Here, eight levels each have the level below
+    ///     in 16 members, and no part has an origin.
+    /// </summary>
+    /// <remarks>
+    ///     Before, the read went through each path, which is 16 to the power of 8
+    ///     paths here. The test then does not end in its time. Eight is the most
+    ///     levels of objects that a state keeps.
+    /// </remarks>
+    [Test]
+    public async Task TheOriginOfAStateWithManyPathsToEachPartIsReadSoon()
+    {
+        LoopState shared = Shared(part: PartType(), levels: 8);
+
+        ISymbol? found =
+            await Task.Run(() => shared.AnyOrigin).WaitAsync(TimeSpan.FromSeconds(10));
+
+        await Assert.That(found).IsNull();
+    }
+
+    // A type with 16 members for the object below, A to P with no C, and the member C for a value.
+    private static INamedTypeSymbol PartType() =>
+        CSharpCompilation.Create(
+                assemblyName: "Shared",
+                syntaxTrees:
+                [
+                    CSharpSyntaxTree.ParseText(
+                        "public sealed class Part { public object C; "
+                        + "public Part A, B, D, E, F, G, H, I, J, K, L, M, N, O, P, Q; }")
+                ])
+            .GetTypeByMetadataName("Part")
+        ?? throw new InvalidOperationException("The compilation has no type Part.");
+
+    // Levels of objects of the given type. Each level has the level below it in each member but C.
+    // The C of the lowest level has a looped cell, and no part has an origin.
+    private static LoopState Shared(INamedTypeSymbol part, int levels)
+    {
+        ISymbol c = part.GetMembers("C").Single();
+
+        ISymbol[] links =
+        [
+            .. part.GetMembers()
+                .OfType<IFieldSymbol>()
+                .Where(field => !field.Equals(other: c, equalityComparer: SymbolEqualityComparer.Default))
+        ];
+
+        LoopState below = LoopState.PendingPlaceholder;
+
+        for (int level = 0; level < levels; level++)
+        {
+            ImmutableDictionary<ISymbol, LoopState> members =
+                links.Aggregate(
+                        seed: ImmutableDictionary.Create<ISymbol, LoopState>(SymbolEqualityComparer.Default),
+                        func: (set, link) => set.Add(key: link, value: below))
+                    .Add(key: c, value: level == 0 ? LoopState.PendingPlaceholder : LoopState.None);
+
+            below = LoopState.None.WithMembers(Construction.Of(members: members, type: part));
+        }
+
+        return below;
+    }
+
     // A chain of objects of the given type, each in the Next of the one after it. The C of the first
     // object made, which is the last in the chain, has a looped cell.
     private static LoopState Chain(INamedTypeSymbol node, int levels)
