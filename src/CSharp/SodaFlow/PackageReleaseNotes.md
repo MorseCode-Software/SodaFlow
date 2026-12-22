@@ -1,3 +1,10 @@
+6.1.1
+
+Requires SodaFlow.Core 6.1.1 or later, which ships in the same release, and SodaFlow.Functional 4.x.
+
+Corrected: the documentation of OrElse on a collection of streams said that it drops the value of the earlier stream
+when two fire in one transaction. It gives the value of the earliest stream, as it always did, and drops the others.
+
 6.1.0
 
 Requires SodaFlow.Core 6.1.0 or later and SodaFlow.Functional 4.x, which ship in the same release. Widen, OrElseStreams,
