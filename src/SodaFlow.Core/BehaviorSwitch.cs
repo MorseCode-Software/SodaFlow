@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Runtime.CompilerServices;
 
 namespace SodaFlow;
 
@@ -131,16 +132,28 @@ internal static partial class BehaviorExtensionMethodsInternal
         // selection immediately, and not at the commit. No previous selection has a link to keep, and a
         // transaction that fails keeps the listener that linked the switch again. An outer update in
         // this transaction comes again through the outer link, and selects after this.
+        //
+        // A switch waits after a break only in the drain, from the break until its entry runs. The
+        // switch has a link then, because the path of the cycle goes through its node. A node unlinks
+        // only in the last phase, or where its own link again throws. Thus, no path links the switch
+        // again while it waits, and a wait here is a bug in SodaFlow. The step throws, and does not
+        // select before the outer behavior arrives.
         void IDemandOwner.Relinking(TransactionInternal transaction)
         {
-            this.core.Relinking();
-
-            // A switch that stopped its selection to break a cycle selects later in the drain.
-            if (!this.WaitsAfterTheBreak(transaction))
+            if (this.WaitsAfterTheBreak(transaction))
             {
-                this.SelectFromTheOuter(transaction);
+                ThrowRelinkingInTheWait();
             }
+
+            this.core.Relinking();
+            this.SelectFromTheOuter(transaction);
         }
+
+        // Not inlined, thus the test in Relinking stays small.
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static void ThrowRelinkingInTheWait() =>
+            throw new InvalidOperationException(
+                "A switch linked again after it stopped its selection to break a cycle, before it selected again.");
 
         private void SelectFromTheOuter(TransactionInternal transaction)
         {
