@@ -15,8 +15,8 @@
             model project of the C# Counter. Both are named, although SodaFlow.FSharp also arrives
             through the bindable package, because a sample shows what it depends on.
         -->
-        <PackageReference Include="SodaFlow.FSharp" Version="6.0.0"/>
-        <PackageReference Include="SodaFlow.FSharp.Bindable.ObjectModel" Version="5.0.0"/>
+        <PackageReference Include="SodaFlow.FSharp" Version="6.1.0"/>
+        <PackageReference Include="SodaFlow.FSharp.Bindable.ObjectModel" Version="5.0.1"/>
     </ItemGroup>
 
     <ItemGroup>
