@@ -257,7 +257,7 @@ internal static partial class BehaviorExtensionMethodsInternal
         // entry on its own node, after each arrival of its outer behavior. A switch stops its
         // selection one time in a transaction. Thus, a real cycle meets this switch again, and
         // throws. The set that keeps listeners alive does not change until the switch selects.
-        private bool TryBreak(TransactionInternal transaction, Selection selection)
+        private bool TryBreak(TransactionInternal transaction, IListenerInternal selection)
         {
             if (!this.currentListener.Holds(selection))
             {

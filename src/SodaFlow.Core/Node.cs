@@ -295,6 +295,7 @@ internal abstract class Node
     // The walk found a cycle. Before the throw, this keeps the link that each frame follows. These
     // links go from the node of the walk back to that node. Not inlined, thus the walk stays small.
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    // ReSharper disable once SuggestBaseTypeForParameter - CA1859 asks for the array, which the walk gives.
     private static void ThrowCycle(ref Frame root, Frame[] frames, int depth)
     {
         Target[] path = cyclePath.Length > depth ? cyclePath : new Target[depth + 1];

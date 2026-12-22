@@ -965,6 +965,8 @@ public sealed class CellFuzzTests
     {
         private readonly CellNode selector;
         private readonly CellNode[] users;
+
+        // ReSharper disable once CollectionNeverQueried.Local - The list keeps the listeners alive.
         private readonly List<IListener> keepListeners = [];
 
         internal SwitchRingNode(string name, int firstMemberNumber, CellNode selector, CellNode[] users)
@@ -1003,6 +1005,7 @@ public sealed class CellFuzzTests
 #pragma warning restore SF1002 // The analyzer does not follow the selections of a switch.
 
             this.Cell = ringCells[0];
+
             this.Members =
             [
                 .. Enumerable.Range(start: 1, count: count - 1)
@@ -1027,7 +1030,7 @@ public sealed class CellFuzzTests
         {
             int[] masks = count == 3 ? [1, 2, 3, 4, 5, 6, 0] : [1, 6, 9, 10, 5, 12, 0];
 
-            return masks[((selected % 7) + 7) % 7];
+            return masks[(selected % 7 + 7) % 7];
         }
 
         private static int G(int x, int k) => (x * (k + 2) + k + 1) % 7;

@@ -234,7 +234,7 @@ internal sealed class MergedItemStreams<TList, TItem, TEvent, TOut>
     {
         List<Stream<TEvent>> kept = new(streams.Count);
 
-        // ReSharper disable once LoopCanBeConvertedToQuery - A query does not give the list its capacity.
+        // ReSharper disable once ForeachCanBeConvertedToQueryUsingAnotherGetEnumerator - A query does not give the list its capacity.
         foreach (Stream<TEvent> stream in streams)
         {
             if (this.current.ContainsKey(stream))

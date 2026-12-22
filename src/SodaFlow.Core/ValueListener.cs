@@ -33,7 +33,6 @@ internal abstract class ValueListener<T> : StreamAction<T>
     private readonly Node<T> arrivals = new();
     private readonly Node target;
     private T? accum;
-    private bool accumValid;
 
     // True while each arrival of the transaction was the initial value.
     private bool onlyTheInitialValue;
@@ -59,7 +58,7 @@ internal abstract class ValueListener<T> : StreamAction<T>
     protected Behavior<T> Source { get; }
 
     // True while a value arrived and its send did not run.
-    protected bool ValuePending => this.accumValid;
+    protected bool ValuePending { get; private set; }
 
     protected abstract void Consume(TransactionInternal transaction, T value, bool onlyTheInitialValue);
 
@@ -80,9 +79,9 @@ internal abstract class ValueListener<T> : StreamAction<T>
     {
         this.accum = value;
 
-        if (!this.accumValid)
+        if (!this.ValuePending)
         {
-            this.accumValid = true;
+            this.ValuePending = true;
             this.onlyTheInitialValue = initial;
             transaction.Prioritized(new SendEntry(this));
         }
@@ -103,7 +102,7 @@ internal abstract class ValueListener<T> : StreamAction<T>
 
     private void Clear()
     {
-        this.accumValid = false;
+        this.ValuePending = false;
         this.onlyTheInitialValue = false;
         this.accum = default;
     }

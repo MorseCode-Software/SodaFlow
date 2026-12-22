@@ -605,8 +605,10 @@ public sealed class DependencyCycleTests
         StreamSink<int> streamSink = Stream.CreateSink<int>();
         CellSink<IReadOnlyList<Stream<int>>> firstListCellSink = Cell.CreateSink<IReadOnlyList<Stream<int>>>([streamSink]);
         Stream<int> firstAddedStream = firstListCellSink.OrElseStreams(static stream => stream).Map(static v => v + 1);
+
         CellSink<IReadOnlyList<Stream<int>>> secondListCellSink =
             Cell.CreateSink<IReadOnlyList<Stream<int>>>([firstAddedStream]);
+
         Stream<int> secondAddedStream = secondListCellSink.OrElseStreams(static stream => stream).Map(static v => v + 2);
         List<int> firstValues = [];
         List<int> secondValues = [];
@@ -667,8 +669,10 @@ public sealed class DependencyCycleTests
 
         streamSink.Send(10);
 
+        // ReSharper disable UseIndexFromEndExpression - net472 has no System.Index.
         await Assert.That(cellValues[cellValues.Count - 1]).IsEqualTo(12);
         await Assert.That(streamValues[streamValues.Count - 1]).IsEqualTo(13);
+        // ReSharper restore UseIndexFromEndExpression
     }
 
     // The outer cell of the second switch comes through a long chain. Thus, its update arrives
@@ -689,8 +693,7 @@ public sealed class DependencyCycleTests
             chainCell = chainCell.Map(static v => v);
         }
 
-        Cell<int> firstAddedForSecondCell = firstAddedCell;
-        Cell<Cell<int>> secondSelectCell = chainCell.Map(v => v == 0 ? firstAddedForSecondCell : cellSink);
+        Cell<Cell<int>> secondSelectCell = chainCell.Map(v => v == 0 ? firstAddedCell : cellSink);
         Cell<int> secondAddedCell = secondSelectCell.SwitchC().Map(static v => v + 2);
         List<int> firstValues = [];
         List<int> secondValues = [];
@@ -713,8 +716,10 @@ public sealed class DependencyCycleTests
 
         cellSink.Send(10);
 
+        // ReSharper disable UseIndexFromEndExpression - net472 has no System.Index.
         await Assert.That(firstValues[firstValues.Count - 1]).IsEqualTo(13);
         await Assert.That(secondValues[secondValues.Count - 1]).IsEqualTo(12);
+        // ReSharper restore UseIndexFromEndExpression
     }
 
     // The same for two switches of streams.
@@ -1071,7 +1076,6 @@ public sealed class DependencyCycleTests
         await Assert.That(secondValues).IsEquivalentTo(expected: [3], ordering: CollectionOrdering.Matching);
     }
 
-    // ReSharper disable once SuggestBaseTypeForParameter - CA1859 asks for the list, which each caller gives.
     // A switch of cells selects the hold of a switch of streams, and the switch of streams follows
     // the updates of the switch of cells until the transaction ends. Each needs the new value of
     // the other first. That is a real cycle, also when the switch of streams moves in the same
@@ -1178,6 +1182,7 @@ public sealed class DependencyCycleTests
         int[] order = SwitchOrders[toOrder];
         bool throws = false;
 
+        // ReSharper disable once AccessToModifiedClosure - The body of the transaction sets the flag.
         using IListener throwListener = chain.AddedCells[order[2]]
             .Map(v => throws ? throw new InvalidOperationException("map") : v)
             .Listen(static _ => { });
@@ -1277,6 +1282,7 @@ public sealed class DependencyCycleTests
         await Assert.That(values).IsEquivalentTo(expected: [0, 5], ordering: CollectionOrdering.Matching);
     }
 
+    // ReSharper disable once SuggestBaseTypeForParameter - CA1859 asks for the list, which each caller gives.
     private static void Collect(List<int> values, int value)
     {
         values.Add(value);
@@ -1286,13 +1292,16 @@ public sealed class DependencyCycleTests
             throw new InvalidOperationException("The cycle is live.");
         }
     }
+
     // Three switches of cells in a chain. Switch i adds 10 to the power i to its value.
     private sealed class SwitchChain
     {
         private readonly List<int>[] values = [[], [], []];
+
+        // ReSharper disable once CollectionNeverQueried.Local - The list keeps the listeners alive.
         private readonly List<IListener> listeners = [];
 
-        public SwitchChain(int[] order)
+        public SwitchChain(IEnumerable<int> order)
         {
             Cell<int> previousCell = this.CellSink;
 
@@ -1317,11 +1326,12 @@ public sealed class DependencyCycleTests
 
         public Cell<int>[] AddedCells { get; } = new Cell<int>[3];
 
-        public void SelectOrder(int[] order, bool sendsBackward, bool cycle)
+        public void SelectOrder(IReadOnlyList<int> order, bool sendsBackward, bool cycle)
         {
             for (int k = 0; k < 3; k++)
             {
                 int position = sendsBackward ? 2 - k : k;
+
                 Cell<int> selectedCell = position > 0
                     ? this.AddedCells[order[position - 1]]
                     : cycle
@@ -1342,7 +1352,7 @@ public sealed class DependencyCycleTests
 
         // Each cell has the sum of the sink and of each switch up to it in the order. A transaction
         // gives each cell one value at most.
-        public async Task AssertOrder(int[] order, int sink, bool transactionValue)
+        public async Task AssertOrder(IEnumerable<int> order, int sink, bool transactionValue)
         {
             int expected = sink;
 
@@ -1367,6 +1377,7 @@ public sealed class DependencyCycleTests
 
         private static int Added(int i) => i switch { 0 => 1, 1 => 10, _ => 100 };
     }
+
     // A switch of streams follows the updates of a switch of cells. The switch of cells follows the
     // hold of a stream sink, and can move to the hold of the switch of streams.
     private sealed class SwitchSOverSwitchC
@@ -1374,6 +1385,8 @@ public sealed class DependencyCycleTests
         private readonly CellSink<Cell<int>> cellSelectCellSink;
         private readonly CellSink<Stream<int>> streamSelectCellSink;
         private readonly Cell<int> heldSwitchCell;
+
+        // ReSharper disable once CollectionNeverQueried.Local - The list keeps the listeners alive.
         private readonly List<IListener> listeners = [];
 
         public SwitchSOverSwitchC()
