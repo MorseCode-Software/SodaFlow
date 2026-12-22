@@ -136,6 +136,182 @@ public sealed class LoopTests
         await Assert.That(@out).IsEquivalentTo(expected: [0, 1, 3, 6], ordering: CollectionOrdering.Matching);
     }
 
+    // B136: a loop block that throws gives its loop no definition, and no later code can give it
+    // one. The failure discards the sends of the transaction, and not the operators that the block
+    // linked. Each later firing of such an operator read the loop and threw. Now the firing reads
+    // no value, as a switch does, and the operator stops. The other listeners of the source get
+    // each value.
+    [Test]
+    [Arguments(DeadLoopOperator.Snapshot)]
+    [Arguments(DeadLoopOperator.Gate)]
+    [Arguments(DeadLoopOperator.AccumLazy)]
+    [Arguments(DeadLoopOperator.BehaviorSnapshot)]
+    [Arguments(DeadLoopOperator.Map)]
+    public async Task AnOperatorFromALoopBlockThatThrewDoesNotFailALaterSend(DeadLoopOperator kind)
+    {
+        StreamSink<int> streamSink = Stream.CreateSink<int>();
+        List<int> @out = [];
+        List<object> keep = [];
+
+        using IListener listener = streamSink.Listen(@out.Add);
+
+        await Assert.That(() => BuildALoopBlockThatThrows(stream: streamSink, kind: kind, keep: keep))
+            .ThrowsExactly<InvalidOperationException>()
+            .WithMessage(BlockFailure);
+
+        streamSink.Send(1);
+        streamSink.Send(2);
+
+        await Assert.That(@out).IsEquivalentTo(expected: [1, 2], ordering: CollectionOrdering.Matching);
+        await Assert.That(keep.Count).IsEqualTo(1);
+    }
+
+    // The caller catches the throw of the block in the transaction, and the transaction continues.
+    // A send in that transaction reaches the operator that the block linked.
+    //
+    // Gate and AccumLazy are not here. Each makes a first value that reads the loop in the sample
+    // phase of this transaction, before a firing. That read fails the transaction.
+    [Test]
+    [Arguments(DeadLoopOperator.Snapshot)]
+    [Arguments(DeadLoopOperator.BehaviorSnapshot)]
+    [Arguments(DeadLoopOperator.Map)]
+    public async Task AnOperatorFromALoopBlockThatThrewInTheSameTransactionDoesNotFailItsSend(DeadLoopOperator kind)
+    {
+        StreamSink<int> streamSink = Stream.CreateSink<int>();
+        List<int> @out = [];
+        List<object> keep = [];
+
+        using IListener listener = streamSink.Listen(@out.Add);
+
+        Transaction.RunVoid(() =>
+        {
+            try
+            {
+                BuildALoopBlockThatThrows(stream: streamSink, kind: kind, keep: keep);
+            }
+            catch (InvalidOperationException e) when (e.Message == BlockFailure)
+            {
+                // The transaction continues without the loop.
+            }
+
+            streamSink.Send(1);
+        });
+
+        streamSink.Send(2);
+
+        await Assert.That(@out).IsEquivalentTo(expected: [1, 2], ordering: CollectionOrdering.Matching);
+    }
+
+    // The send comes before the block in the transaction. The firing waits in the queue until the
+    // close, thus the operator that the block linked also gets it.
+    //
+    // Gate and AccumLazy are not here. Each makes a first value that reads the loop in the sample
+    // phase of this transaction, before a firing. That read fails the transaction.
+    [Test]
+    [Arguments(DeadLoopOperator.Snapshot)]
+    [Arguments(DeadLoopOperator.BehaviorSnapshot)]
+    [Arguments(DeadLoopOperator.Map)]
+    public async Task AnOperatorFromALoopBlockThatThrewAfterASendDoesNotFailTheTransaction(DeadLoopOperator kind)
+    {
+        StreamSink<int> streamSink = Stream.CreateSink<int>();
+        List<int> @out = [];
+        List<object> keep = [];
+
+        using IListener listener = streamSink.Listen(@out.Add);
+
+        Transaction.RunVoid(() =>
+        {
+            streamSink.Send(1);
+
+            try
+            {
+                BuildALoopBlockThatThrows(stream: streamSink, kind: kind, keep: keep);
+            }
+            catch (InvalidOperationException e) when (e.Message == BlockFailure)
+            {
+                // The transaction continues without the loop.
+            }
+        });
+
+        streamSink.Send(2);
+
+        await Assert.That(@out).IsEquivalentTo(expected: [1, 2], ordering: CollectionOrdering.Matching);
+    }
+
+    // A switch selects in the transaction after the stream fired. The selection catches the throw
+    // of a loop block. The operator that the block linked then gets the earlier value as a
+    // replay.
+    [Test]
+    [Arguments(DeadLoopOperator.Snapshot)]
+    [Arguments(DeadLoopOperator.BehaviorSnapshot)]
+    [Arguments(DeadLoopOperator.Map)]
+    public async Task AnOperatorFromALoopBlockThatThrewInASelectionDoesNotFailTheReplay(DeadLoopOperator kind)
+    {
+        StreamSink<int> streamSink = Stream.CreateSink<int>();
+        CellSink<int> selectCellSink = Cell.CreateSink(0);
+        List<int> @out = [];
+        List<object> keep = [];
+
+        using IListener listener = streamSink.Listen(@out.Add);
+
+        using IListener switchListener = selectCellSink
+            .Map(v =>
+            {
+                if (v > 0)
+                {
+                    try
+                    {
+                        BuildALoopBlockThatThrows(stream: streamSink, kind: kind, keep: keep);
+                    }
+                    catch (InvalidOperationException e) when (e.Message == BlockFailure)
+                    {
+                        // The selection continues without the loop.
+                    }
+                }
+
+                return Stream.Never<int>();
+            })
+            .SwitchS()
+            .Listen(static _ => { });
+
+        Transaction.RunVoid(() =>
+        {
+            streamSink.Send(1);
+            selectCellSink.Send(1);
+        });
+
+        streamSink.Send(2);
+
+        await Assert.That(@out).IsEquivalentTo(expected: [1, 2], ordering: CollectionOrdering.Matching);
+        await Assert.That(keep.Count).IsEqualTo(1);
+    }
+
+    // A loop that a block defines can have an operator that fires in the transaction of the block.
+    // The firing comes after the definition, thus the operator reads the loop.
+    [Test]
+    public async Task AnOperatorInALoopBlockThatSendsReadsTheLoop()
+    {
+        StreamSink<int> streamSink = Stream.CreateSink<int>();
+        List<int> @out = [];
+
+        IListener listener = Transaction.Run(() =>
+        {
+            Cell<int> totalCell = Cell.Loop<int>()
+                .WithoutCaptures(loopCell =>
+                {
+                    streamSink.Send(1);
+                    return streamSink.Snapshot(cell: loopCell, f: static (v, total) => v + total).Hold(10);
+                });
+
+            return totalCell.Listen(@out.Add);
+        });
+
+        streamSink.Send(2);
+        listener.Dispose();
+
+        await Assert.That(@out).IsEquivalentTo(expected: [11, 13], ordering: CollectionOrdering.Matching);
+    }
+
     // A looped cell keeps its own loop stream, and is not a looped behavior. Thus, its message
     // names the cell.
     [Test]
@@ -477,6 +653,54 @@ public sealed class LoopTests
             public Cell<int> Output { get; }
         }
     }
+
+    private const string BlockFailure = "block";
+
+    // Builds an operator on the stream that reads the loop, keeps it, and throws. Thus, the loop
+    // gets no definition.
+    // ReSharper disable once SuggestBaseTypeForParameter - CA1859 asks for the list, which every caller gives.
+    private static void BuildALoopBlockThatThrows(Stream<int> stream, DeadLoopOperator kind, List<object> keep)
+    {
+        if (kind == DeadLoopOperator.BehaviorSnapshot)
+        {
+            _ = Behavior.Loop<int>()
+                .WithoutCaptures(loopBehavior =>
+                {
+                    keep.Add(stream.Snapshot(behavior: loopBehavior, f: static (v, b) => v + b).Hold(0));
+                    throw new InvalidOperationException(BlockFailure);
+                });
+
+            return;
+        }
+
+        _ = Cell.Loop<int>()
+            .WithoutCaptures(loopCell =>
+            {
+                keep.Add(
+                    kind switch
+                    {
+                        DeadLoopOperator.Snapshot => stream.Snapshot(cell: loopCell, f: static (v, c) => v + c).Hold(0),
+                        DeadLoopOperator.Gate => stream.Gate(loopCell.Map(static c => c > 0)).Hold(0),
+                        DeadLoopOperator.AccumLazy => stream.AccumLazy(
+                            initialState: loopCell.SampleLazy(),
+                            f: static (v, total) => v + total),
+#pragma warning disable SF1001 // The read of the loop that has no definition is the subject of this test.
+                        _ => stream.Map(v => v + loopCell.Sample()).Hold(0)
+#pragma warning restore SF1001 // The read of the loop that has no definition is the subject of this test.
+                    });
+
+                throw new InvalidOperationException(BlockFailure);
+            });
+    }
+}
+
+public enum DeadLoopOperator
+{
+    Snapshot,
+    Gate,
+    AccumLazy,
+    BehaviorSnapshot,
+    Map
 }
 
 file static class TestExtensions
