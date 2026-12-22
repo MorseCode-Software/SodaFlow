@@ -1326,7 +1326,8 @@ public sealed class DependencyCycleTests
 
         public Cell<int>[] AddedCells { get; } = new Cell<int>[3];
 
-        public void SelectOrder(IReadOnlyList<int> order, bool sendsBackward, bool cycle)
+        // ReSharper disable once SuggestBaseTypeForParameter - CA1859 asks for the array, which each caller gives.
+        public void SelectOrder(int[] order, bool sendsBackward, bool cycle)
         {
             for (int k = 0; k < 3; k++)
             {
