@@ -761,18 +761,18 @@ internal sealed class TransactionInternal
     internal bool TargetsAreActivated => this.phase != Phase.Body;
 
     /// <summary>
+    ///     True in the drain. Close sets the phase again after the last phase, but no code of the
+    ///     transaction links after that point.
+    /// </summary>
+    internal bool InDrain => this.phase == Phase.TargetsActivated;
+
+    /// <summary>
     ///     Throws when this transaction is in its last phase. A send, a sample action,
     ///     and the force of a first value call this.
     /// </summary>
     /// <exception cref="InvalidOperationException">
     ///     The transaction is in its last phase.
     /// </exception>
-    /// <summary>
-    ///     True in the drain. Close sets the phase again after the last phase, but no code of the
-    ///     transaction links after that point.
-    /// </summary>
-    internal bool InDrain => this.phase == Phase.TargetsActivated;
-
     internal void ThrowIfInLastPhase()
     {
         if (this.phase >= Phase.LastPhase)
@@ -854,9 +854,14 @@ internal sealed class TransactionInternal
 
         try
         {
-            for (; detached < LinkActions.Count; detached++)
+            // One link action has no second link action to change places with. Its previous link
+            // goes into its own output, thus no cycle of its new link goes through that link.
+            if (LinkActions.Count > 1)
             {
-                LinkActions[detached].Action.Detach();
+                for (; detached < LinkActions.Count; detached++)
+                {
+                    LinkActions[detached].Action.Detach();
+                }
             }
 
             for (; i < LinkActions.Count; i++)

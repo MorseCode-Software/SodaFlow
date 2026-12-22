@@ -346,6 +346,12 @@ internal abstract class Node
         Array.Clear(array: cyclePath, index: 0, length: cyclePathCount);
         cyclePathCount = 0;
 
+        // A cycle on a long chain gives a long path. The array does not keep that size.
+        if (cyclePath.Length > MaxWalkFramesToKeep)
+        {
+            cyclePath = [];
+        }
+
         foreach (Target link in path)
         {
             if (link.ReachableAction is ICycleBreak cycleBreak && cycleBreak.TryBreak(transaction))

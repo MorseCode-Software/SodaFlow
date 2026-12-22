@@ -28,13 +28,10 @@ internal static partial class BehaviorExtensionMethodsInternal
         private readonly Func<T2, Behavior<T>> select;
         private DerivedCore<T> core;
 
-        // True from a stop of the selection to break a cycle until the switch selects. See TryBreak.
-        private bool selectsAfterTheBreak;
-
-        // The transaction in which the switch last consumed an outer value, and the transaction in
-        // which it last stopped its selection to break a cycle. See TryBreak.
-        private long consumedIn;
-        private long suspendedIn;
+        // What the switch did in the transaction with the id breakTransaction. See TryBreak. A later
+        // transaction has a different id, thus a failure needs no reset.
+        private long breakTransaction;
+        private BreakState breakState;
 
         private BehaviorSwitch(
             TransactionInternal transaction,
@@ -134,13 +131,12 @@ internal static partial class BehaviorExtensionMethodsInternal
         // selection immediately, and not at the commit. No previous selection has a link to keep, and a
         // transaction that fails keeps the listener that linked the switch again. An outer update in
         // this transaction comes again through the outer link, and selects after this.
-
         void IDemandOwner.Relinking(TransactionInternal transaction)
         {
             this.core.Relinking();
 
             // A switch that stopped its selection to break a cycle selects later in the drain.
-            if (!this.selectsAfterTheBreak)
+            if (!this.WaitsAfterTheBreak(transaction))
             {
                 this.SelectFromTheOuter(transaction);
             }
@@ -158,14 +154,17 @@ internal static partial class BehaviorExtensionMethodsInternal
             this.Use(selection);
         }
 
+        private bool WaitsAfterTheBreak(TransactionInternal transaction) =>
+            this.breakState == BreakState.Waiting && this.breakTransaction == transaction.Id;
+
         private void SelectAfterTheBreak(TransactionInternal transaction)
         {
-            if (!this.selectsAfterTheBreak)
+            if (!this.WaitsAfterTheBreak(transaction))
             {
                 return;
             }
 
-            this.selectsAfterTheBreak = false;
+            this.breakState = BreakState.Selected;
 
             if (!this.ValuePending && !this.core.IsUnlinked)
             {
@@ -233,8 +232,8 @@ internal static partial class BehaviorExtensionMethodsInternal
         // value at all.
         protected override void Consume(TransactionInternal transaction, T2 value, bool onlyTheInitialValue)
         {
-            this.selectsAfterTheBreak = false;
-            this.consumedIn = transaction.Id;
+            this.breakTransaction = transaction.Id;
+            this.breakState = BreakState.Consumed;
 
             transaction.Last(
                 new Selection(
@@ -252,11 +251,12 @@ internal static partial class BehaviorExtensionMethodsInternal
         // See Selection.Discard.
         //
         // In the drain, the selection of a switch that consumed nothing in this transaction also
-        // stops. Its outer value can still change. Each node on the path of the cycle ranks above the node of the new
-        // link, which runs now. Thus, no value of this selection ran yet. The switch selects in an
-        // entry on its own node, after each arrival of its outer behavior. A switch stops its
-        // selection one time in a transaction. Thus, a real cycle meets this switch again, and
-        // throws. The set that keeps listeners alive does not change until the switch selects.
+        // stops. Its outer value can still change. Each node on the path of the cycle ranks above
+        // the node of the new link, which runs now. Thus, no value of this selection ran yet. The
+        // switch selects in an entry on its own node, after each arrival of its outer behavior. A
+        // switch stops its selection one time in a transaction. Thus, a real cycle meets this
+        // switch again, and throws. The set that keeps listeners alive does not change until the
+        // switch selects. A switch that consumed after the stop has only the state Consumed.
         private bool TryBreak(TransactionInternal transaction, IListenerInternal selection)
         {
             if (!this.currentListener.Holds(selection))
@@ -264,21 +264,23 @@ internal static partial class BehaviorExtensionMethodsInternal
                 return false;
             }
 
-            if (this.consumedIn == transaction.Id)
+            bool inThisTransaction = this.breakTransaction == transaction.Id;
+
+            if (inThisTransaction && this.breakState == BreakState.Consumed)
             {
                 this.currentListener.Release();
 
                 return true;
             }
 
-            if (this.suspendedIn == transaction.Id || !transaction.InDrain)
+            if (inThisTransaction || !transaction.InDrain)
             {
                 return false;
             }
 
-            this.suspendedIn = transaction.Id;
+            this.breakTransaction = transaction.Id;
+            this.breakState = BreakState.Waiting;
             this.currentListener.Release();
-            this.selectsAfterTheBreak = true;
             transaction.Prioritized(new SelectionAfterTheBreak(this));
             transaction.Last(this);
 
@@ -293,11 +295,7 @@ internal static partial class BehaviorExtensionMethodsInternal
         {
         }
 
-        void ILastAction.Discard(TransactionInternal transaction)
-        {
-            this.selectsAfterTheBreak = false;
-            this.SelectAfterTheFailure();
-        }
+        void ILastAction.Discard(TransactionInternal transaction) => this.SelectAfterTheFailure();
 
         // The selection after a break of a cycle. It runs on the node of the switch, thus after each
         // arrival of the outer behavior in this transaction. See TryBreak.
@@ -313,6 +311,22 @@ internal static partial class BehaviorExtensionMethodsInternal
             public override void Discard(Exception cause)
             {
             }
+        }
+
+        // The states of a switch in the transaction with the id breakTransaction. See TryBreak.
+        private enum BreakState : byte
+        {
+            // Nothing in that transaction.
+            None,
+
+            // The switch stopped its selection to break a cycle, and its entry did not run.
+            Waiting,
+
+            // The switch stopped its selection, and its entry ran.
+            Selected,
+
+            // The switch consumed an outer value.
+            Consumed
         }
 
         // The set stops the previous listener, which the mutable listener holds. The keep-alive set

@@ -90,6 +90,13 @@ internal sealed class MergedItemStreams<TList, TItem, TEvent, TOut>
     /// </summary>
     private bool detached;
 
+    /// <summary>
+    ///     True from a <see cref="ILinkAction.Detach" /> that removed a set until the
+    ///     next change of the keep-alive set. Detach does not change that set, because
+    ///     the link of the new list changes it again.
+    /// </summary>
+    private bool setsChangedAtDetach;
+
     /// <summary>True while a selection runs. See <see cref="SelectFrom" />.</summary>
     private bool selecting;
 
@@ -284,11 +291,7 @@ internal sealed class MergedItemStreams<TList, TItem, TEvent, TOut>
             }
 
             this.detached = true;
-
-            if (this.RemoveLeft())
-            {
-                this.keepListenersAlive.SetInner(this.InnerSet());
-            }
+            this.setsChangedAtDetach |= this.RemoveLeft();
         }
         finally
         {
@@ -347,9 +350,10 @@ internal sealed class MergedItemStreams<TList, TItem, TEvent, TOut>
         this.links.Clear();
         this.applied.Clear();
 
-        if (this.innerSets.Count > 0)
+        if (this.innerSets.Count > 0 || this.setsChangedAtDetach)
         {
             this.innerSets.Clear();
+            this.setsChangedAtDetach = false;
             this.keepListenersAlive.SetInner(this.InnerSet());
         }
     }
@@ -484,8 +488,9 @@ internal sealed class MergedItemStreams<TList, TItem, TEvent, TOut>
 
         setsChanged |= this.Sweep();
 
-        if (setsChanged)
+        if (setsChanged || this.setsChangedAtDetach)
         {
+            this.setsChangedAtDetach = false;
             this.keepListenersAlive.SetInner(this.InnerSet());
         }
     }
