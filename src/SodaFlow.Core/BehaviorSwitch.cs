@@ -21,7 +21,7 @@ internal static partial class BehaviorExtensionMethodsInternal
     // stale. With no listener on the updates, the switch unlinks from the outer behavior and from the
     // selection after one value. A read then selects from the outer behavior as it is now.
     private sealed class BehaviorSwitch<T, T2>
-        : ValueListener<T2>, IDerivation<T>, IDemandOwner, IDemandOwnerWithSelection, IAfterFailure
+        : ValueListener<T2>, IDerivation<T>, IDemandOwner, IDemandOwnerWithSelection, IAfterFailure, ILastAction
     {
         private readonly MutableListener currentListener = new();
         private readonly SwitchKeepListenersAlive keepListenersAlive;
@@ -278,6 +278,7 @@ internal static partial class BehaviorExtensionMethodsInternal
             if (this.consumedIn == transaction.Id)
             {
                 this.currentListener.Release();
+                transaction.Last(this);
 
                 return true;
             }
@@ -291,9 +292,19 @@ internal static partial class BehaviorExtensionMethodsInternal
             this.currentListener.Release();
             this.selectsAfterTheBreak = true;
             transaction.Prioritized(new SelectionAfterTheBreak(this));
+            transaction.Last(this);
 
             return true;
         }
+
+        // A break stopped the selection. A new selection links when the switch makes it. Thus, a link
+        // that throws fails the transaction before that selection queues its own discard. The switch
+        // then selects again here from the outer behavior, which keeps its previous value.
+        void ILastAction.Commit(TransactionInternal transaction)
+        {
+        }
+
+        void ILastAction.Discard(TransactionInternal transaction) => this.SelectAfterTheFailure();
 
         // The selection after a break of a cycle. It runs on the node of the switch, thus after each
         // arrival of the outer behavior in this transaction. See TryBreak.

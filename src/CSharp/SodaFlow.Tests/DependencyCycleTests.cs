@@ -1072,6 +1072,98 @@ public sealed class DependencyCycleTests
     }
 
     // ReSharper disable once SuggestBaseTypeForParameter - CA1859 asks for the list, which each caller gives.
+    // The orders of three switches in a chain. The first switch of an order reads the sink, and each
+    // other switch reads the cell of the switch before it.
+    private static readonly int[][] SwitchOrders = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]];
+
+    // Three switches of cells read each other in a chain. In one transaction, the sink changes, and
+    // each switch takes its place in a different order. Each cell fires one time, with its new value.
+    [Test]
+    [MatrixDataSource]
+    public async Task ThreeSwitchesCThatChangeTheirOrderInOneTransactionDoNotThrow(
+        [Matrix(0, 1, 2, 3, 4, 5)] int fromOrder,
+        [Matrix(0, 1, 2, 3, 4, 5)] int toOrder,
+        bool sendsBackward)
+    {
+        SwitchChain chain = new(SwitchOrders[fromOrder]);
+        int[] order = SwitchOrders[toOrder];
+
+        Transaction.RunVoid(() =>
+        {
+            chain.CellSink.Send(5);
+            chain.SelectOrder(order: order, sendsBackward: sendsBackward, cycle: false);
+        });
+
+        await chain.AssertOrder(order: order, sink: 5, transactionValue: true);
+
+        chain.CellSink.Send(1000);
+
+        await chain.AssertOrder(order: order, sink: 1000, transactionValue: false);
+    }
+
+    // The same change of order, and a function on the last cell then throws. Each switch keeps its
+    // place in the previous order.
+    [Test]
+    [MatrixDataSource]
+    public async Task ThreeSwitchesCThatChangeTheirOrderKeepItWhenALaterNodeThrows(
+        [Matrix(0, 1, 2, 3, 4, 5)] int fromOrder,
+        [Matrix(0, 1, 2, 3, 4, 5)] int toOrder,
+        bool sendsBackward)
+    {
+        int[] previousOrder = SwitchOrders[fromOrder];
+        SwitchChain chain = new(previousOrder);
+        int[] order = SwitchOrders[toOrder];
+        bool throws = false;
+
+        using IListener throwListener = chain.AddedCells[order[2]]
+            .Map(v => throws ? throw new InvalidOperationException("map") : v)
+            .Listen(static _ => { });
+
+        await Assert.That(() =>
+                Transaction.RunVoid(() =>
+                {
+                    throws = true;
+                    chain.CellSink.Send(5);
+                    chain.SelectOrder(order: order, sendsBackward: sendsBackward, cycle: false);
+                }))
+            .ThrowsExactly<InvalidOperationException>();
+
+        throws = false;
+        chain.Clear();
+        chain.CellSink.Send(1000);
+
+        await chain.AssertOrder(order: previousOrder, sink: 1000, transactionValue: false);
+    }
+
+    // The first switch of the new order reads the last switch. That is a real cycle. The transaction
+    // throws, and each switch keeps its place in the previous order.
+    [Test]
+    [MatrixDataSource]
+    public async Task ThreeSwitchesCThatMakeACycleThrowAndKeepTheirOrder(
+        [Matrix(0, 1, 2, 3, 4, 5)] int fromOrder,
+        [Matrix(0, 1, 2, 3, 4, 5)] int toOrder,
+        bool sendsBackward)
+    {
+        int[] previousOrder = SwitchOrders[fromOrder];
+        SwitchChain chain = new(previousOrder);
+        int[] order = SwitchOrders[toOrder];
+
+#pragma warning disable SF1002 // The cycle is the subject of this test.
+        await Assert.That(() =>
+                Transaction.RunVoid(() =>
+                {
+                    chain.CellSink.Send(5);
+                    chain.SelectOrder(order: order, sendsBackward: sendsBackward, cycle: true);
+                }))
+            .Throws<DependencyCycleException>();
+#pragma warning restore SF1002 // The cycle is the subject of this test.
+
+        chain.Clear();
+        chain.CellSink.Send(1000);
+
+        await chain.AssertOrder(order: previousOrder, sink: 1000, transactionValue: false);
+    }
+
     private static void Collect(List<int> values, int value)
     {
         values.Add(value);
@@ -1080,5 +1172,86 @@ public sealed class DependencyCycleTests
         {
             throw new InvalidOperationException("The cycle is live.");
         }
+    }
+    // Three switches of cells in a chain. Switch i adds 10 to the power i to its value.
+    private sealed class SwitchChain
+    {
+        private readonly List<int>[] values = [[], [], []];
+        private readonly List<IListener> listeners = [];
+
+        public SwitchChain(int[] order)
+        {
+            Cell<int> previousCell = this.CellSink;
+
+            foreach (int i in order)
+            {
+                int added = Added(i);
+                this.SelectCellSinks[i] = Cell.CreateSink(previousCell);
+                this.AddedCells[i] = this.SelectCellSinks[i].SwitchC().Map(v => v + added);
+                previousCell = this.AddedCells[i];
+            }
+
+            for (int i = 0; i < 3; i++)
+            {
+                List<int> list = this.values[i];
+                this.listeners.Add(this.AddedCells[i].Updates().Listen(v => Collect(values: list, value: v)));
+            }
+        }
+
+        public CellSink<int> CellSink { get; } = Cell.CreateSink(0);
+
+        public CellSink<Cell<int>>[] SelectCellSinks { get; } = new CellSink<Cell<int>>[3];
+
+        public Cell<int>[] AddedCells { get; } = new Cell<int>[3];
+
+        public void SelectOrder(int[] order, bool sendsBackward, bool cycle)
+        {
+            for (int k = 0; k < 3; k++)
+            {
+                int position = sendsBackward ? 2 - k : k;
+                Cell<int> selectedCell = position > 0
+                    ? this.AddedCells[order[position - 1]]
+                    : cycle
+                        ? this.AddedCells[order[2]]
+                        : this.CellSink;
+
+                this.SelectCellSinks[order[position]].Send(selectedCell);
+            }
+        }
+
+        public void Clear()
+        {
+            foreach (List<int> list in this.values)
+            {
+                list.Clear();
+            }
+        }
+
+        // Each cell has the sum of the sink and of each switch up to it in the order. A transaction
+        // gives each cell one value at most.
+        public async Task AssertOrder(int[] order, int sink, bool transactionValue)
+        {
+            int expected = sink;
+
+            foreach (int i in order)
+            {
+                expected += Added(i);
+
+                await Assert.That(this.AddedCells[i].Sample()).IsEqualTo(expected);
+
+                if (transactionValue)
+                {
+                    await Assert.That(this.values[i].Count).IsLessThanOrEqualTo(1);
+                }
+                else
+                {
+                    await Assert.That(this.values[i]).IsEquivalentTo(expected: [expected], ordering: CollectionOrdering.Matching);
+                }
+
+                this.values[i].Clear();
+            }
+        }
+
+        private static int Added(int i) => i switch { 0 => 1, 1 => 10, _ => 100 };
     }
 }
