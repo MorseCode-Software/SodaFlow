@@ -1,3 +1,10 @@
+6.1.1
+
+Fixed: a cell from AccumLazy, or a stream from CollectLazy, kept its initial LazySample for its life, and the sample
+kept the cell, behavior, or function that it read. A fold that started from a sample of the fold before it kept that
+fold, so each fold that a switch replaced stayed in memory and linked to its source. Now the fold lets the sample go
+after its first commit, and a sample lets its source go when it has its value.
+
 6.1.0
 
 New: IBehavior<T>, ICell<T>, and IStream<T>, covariant interfaces that Behavior<T>, Cell<T>, and Stream<T> implement. A
