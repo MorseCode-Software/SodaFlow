@@ -767,6 +767,12 @@ internal sealed class TransactionInternal
     /// <exception cref="InvalidOperationException">
     ///     The transaction is in its last phase.
     /// </exception>
+    /// <summary>
+    ///     True in the drain. Close sets the phase again after the last phase, but no code of the
+    ///     transaction links after that point.
+    /// </summary>
+    internal bool InDrain => this.phase == Phase.TargetsActivated;
+
     /// <summary>True from the start of the last phase. See Phase.LastPhase.</summary>
     internal bool InLastPhase => this.phase >= Phase.LastPhase;
 
@@ -2559,6 +2565,20 @@ internal sealed class TransactionInternal
             this.limit = grown.Length;
         }
     }
+}
+
+/// <summary>
+///     The action of a link that can stop, to break a cycle that a new link in the
+///     drain makes. See Node.LinkAfterTheCycleBreaks.
+/// </summary>
+internal interface ICycleBreak
+{
+    /// <summary>
+    ///     Stops the link if it can stop in this transaction. The owner of the link
+    ///     then makes its selection again later in the drain.
+    /// </summary>
+    /// <returns>True when the link stopped.</returns>
+    bool TryBreak(TransactionInternal transaction);
 }
 
 /// <summary>

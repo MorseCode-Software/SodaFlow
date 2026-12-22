@@ -671,6 +671,96 @@ public sealed class DependencyCycleTests
         await Assert.That(streamValues[streamValues.Count - 1]).IsEqualTo(13);
     }
 
+    // The outer cell of the second switch comes through a long chain. Thus, its update arrives
+    // above the node of the first switch.
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task TwoSwitchesCWithVeryDifferentRanksThatChangePlacesInOneTransactionDoNotThrow(bool firstSendsFirst)
+    {
+        CellSink<int> cellSink = Cell.CreateSink(0);
+        CellSink<Cell<int>> firstSelectCellSink = Cell.CreateSink<Cell<int>>(cellSink);
+        Cell<int> firstAddedCell = firstSelectCellSink.SwitchC().Map(static v => v + 1);
+        CellSink<int> chooseCellSink = Cell.CreateSink(0);
+        Cell<int> chainCell = chooseCellSink;
+
+        for (int i = 0; i < 20; i++)
+        {
+            chainCell = chainCell.Map(static v => v);
+        }
+
+        Cell<int> firstAddedForSecondCell = firstAddedCell;
+        Cell<Cell<int>> secondSelectCell = chainCell.Map(v => v == 0 ? firstAddedForSecondCell : cellSink);
+        Cell<int> secondAddedCell = secondSelectCell.SwitchC().Map(static v => v + 2);
+        List<int> firstValues = [];
+        List<int> secondValues = [];
+        using IListener firstListener = firstAddedCell.Listen(v => Collect(values: firstValues, value: v));
+        using IListener secondListener = secondAddedCell.Listen(v => Collect(values: secondValues, value: v));
+
+        Transaction.RunVoid(() =>
+        {
+            if (firstSendsFirst)
+            {
+                firstSelectCellSink.Send(secondAddedCell);
+                chooseCellSink.Send(1);
+            }
+            else
+            {
+                chooseCellSink.Send(1);
+                firstSelectCellSink.Send(secondAddedCell);
+            }
+        });
+
+        cellSink.Send(10);
+
+        await Assert.That(firstValues[firstValues.Count - 1]).IsEqualTo(13);
+        await Assert.That(secondValues[secondValues.Count - 1]).IsEqualTo(12);
+    }
+
+    // The same for two switches of streams.
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task TwoSwitchesSWithVeryDifferentRanksThatChangePlacesInOneTransactionDoNotThrow(bool firstSendsFirst)
+    {
+        StreamSink<int> streamSink = Stream.CreateSink<int>();
+        CellSink<Stream<int>> firstSelectCellSink = Cell.CreateSink<Stream<int>>(streamSink);
+        Stream<int> firstAddedStream = firstSelectCellSink.SwitchS().Map(static v => v + 1);
+        CellSink<int> chooseCellSink = Cell.CreateSink(0);
+        Cell<int> chainCell = chooseCellSink;
+
+        for (int i = 0; i < 20; i++)
+        {
+            chainCell = chainCell.Map(static v => v);
+        }
+
+        Cell<Stream<int>> secondSelectCell = chainCell.Map(v => v == 0 ? firstAddedStream : streamSink);
+        Stream<int> secondAddedStream = secondSelectCell.SwitchS().Map(static v => v + 2);
+        List<int> firstValues = [];
+        List<int> secondValues = [];
+        using IListener firstListener = firstAddedStream.Listen(v => Collect(values: firstValues, value: v));
+        using IListener secondListener = secondAddedStream.Listen(v => Collect(values: secondValues, value: v));
+
+        Transaction.RunVoid(() =>
+        {
+            if (firstSendsFirst)
+            {
+                firstSelectCellSink.Send(secondAddedStream);
+                chooseCellSink.Send(1);
+            }
+            else
+            {
+                chooseCellSink.Send(1);
+                firstSelectCellSink.Send(secondAddedStream);
+            }
+        });
+
+        streamSink.Send(10);
+
+        await Assert.That(firstValues).IsEquivalentTo(expected: [13], ordering: CollectionOrdering.Matching);
+        await Assert.That(secondValues).IsEquivalentTo(expected: [12], ordering: CollectionOrdering.Matching);
+    }
+
     // Two switches change places, and a third selection in the transaction makes a cycle. Each
     // switch keeps its previous stream, and the undo makes no cycle of its own.
     [Test]

@@ -86,6 +86,11 @@ internal abstract class Node
     // walks, thus one array serves each walk, and no two walks use it at the same time.
     private static Frame[] walkFrames = [];
 
+    // The links of the last cycle that a walk found, from the node of the walk back to that node.
+    // Only the path of a failed link writes and reads it. See LinkAfterTheCycleBreaks.
+    private static Target[] cyclePath = [];
+    private static int cyclePathCount;
+
     // The nodes whose rank a walk increased, each with its rank before the walk. A cycle puts each
     // rank back. Only code that holds ListenersLock walks, thus one array serves each walk, as
     // walkFrames does. Each walk clears the entries that it used, and keeps the array only up to
@@ -223,7 +228,7 @@ internal abstract class Node
 
                 if (ReferenceEquals(objA: originalNode, objB: node))
                 {
-                    throw new DependencyCycleException();
+                    ThrowCycle(root: ref root, frames: frames, depth: depth);
                 }
 
                 if (node.Rank > limit)
@@ -285,6 +290,75 @@ internal abstract class Node
                 raisedRanks = raised;
             }
         }
+    }
+
+    // The walk found a cycle. Before the throw, this keeps the link that each frame follows. These
+    // links go from the node of the walk back to that node. Not inlined, thus the walk stays small.
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private static void ThrowCycle(ref Frame root, Frame[] frames, int depth)
+    {
+        Target[] path = cyclePath.Length > depth ? cyclePath : new Target[depth + 1];
+        path[0] = root.Targets.Current;
+
+        for (int i = 0; i < depth; i++)
+        {
+            path[i + 1] = frames[i].Targets.Current;
+        }
+
+        cyclePath = path;
+        cyclePathCount = depth + 1;
+
+        throw new DependencyCycleException();
+    }
+
+    // A link in the drain made a cycle. A link on the path of the cycle can be the selection of a
+    // switch whose outer value can still change in this transaction. Such a switch stops that
+    // selection, and selects again later in the drain. See ICycleBreak. The walk then runs again.
+    // Each break stops a different link, thus this ends. With no link to stop, the cycle is real.
+    // The walk put back each rank before each throw.
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private protected static bool LinkAfterTheCycleBreaks(TransactionInternal transaction, Node source, Node node)
+    {
+        while (BreakTheCycle(transaction))
+        {
+            try
+            {
+                EnsureBiggerThan(transaction: transaction, node: node, limit: source.Rank);
+
+                return true;
+            }
+            catch (DependencyCycleException)
+            {
+                // The next pass reads the new path.
+            }
+        }
+
+        return false;
+    }
+
+    // The path is copied first, because a break can unlink nodes. The static array then holds no
+    // node after this, and keeps no node alive.
+    private static bool BreakTheCycle(TransactionInternal transaction)
+    {
+        Target[] path = new Target[cyclePathCount];
+        Array.Copy(sourceArray: cyclePath, destinationArray: path, length: cyclePathCount);
+        Array.Clear(array: cyclePath, index: 0, length: cyclePathCount);
+        cyclePathCount = 0;
+
+        if (!transaction.InDrain)
+        {
+            return false;
+        }
+
+        foreach (Target link in path)
+        {
+            if (link.ReachableAction is ICycleBreak cycleBreak && cycleBreak.TryBreak(transaction))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     // This gives the targets and does not select their nodes. Thus, a read of them does not
@@ -454,8 +528,14 @@ internal class Node<T> : Node
         {
             EnsureBiggerThan(transaction: transaction, node: t.Node, limit: this.Rank);
         }
-        catch
+        catch (Exception e)
         {
+            if (e is DependencyCycleException
+                && LinkAfterTheCycleBreaks(transaction: transaction, source: this, node: t.Node))
+            {
+                return;
+            }
+
             // A link that makes a cycle throws DependencyCycleException. The caller then gets no
             // listener, thus no code removes this target. With the target in the set, the cycle is
             // live, and one firing goes around it again and again. Thus, the target goes out here,
