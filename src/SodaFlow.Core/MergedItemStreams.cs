@@ -216,6 +216,15 @@ internal sealed class MergedItemStreams<TList, TItem, TEvent, TOut>
         this.applied = previous;
     }
 
+    // STAGE: the merge does not detach yet.
+    void ILinkAction.Detach()
+    {
+    }
+
+    void ILinkAction.Reattach(TransactionInternal transaction)
+    {
+    }
+
     // A transaction that fails keeps the list from before, thus the merge keeps its links.
     void ILinkAction.Discard()
     {

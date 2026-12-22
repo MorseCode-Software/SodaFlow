@@ -359,6 +359,84 @@ public sealed class DependencyCycleTests
         await Assert.That(secondValues).IsEquivalentTo(expected: [3], ordering: CollectionOrdering.Matching);
     }
 
+    // B135: two switches change places in one transaction. Before, the second switch came after
+    // the first. After, the first comes after the second, and the graph has no cycle. The new link
+    // of one switch must not see the old link of the other, in each sequence of the two sends.
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task TwoSwitchesSThatChangePlacesInOneTransactionDoNotThrow(bool firstSendsFirst)
+    {
+        StreamSink<int> streamSink = Stream.CreateSink<int>();
+        CellSink<Stream<int>> firstSelectCellSink = Cell.CreateSink<Stream<int>>(streamSink);
+        Stream<int> firstAddedStream = firstSelectCellSink.SwitchS().Map(static v => v + 1);
+        CellSink<Stream<int>> secondSelectCellSink = Cell.CreateSink(firstAddedStream);
+        Stream<int> secondAddedStream = secondSelectCellSink.SwitchS().Map(static v => v + 2);
+        List<int> firstValues = [];
+        List<int> secondValues = [];
+        using IListener firstListener = firstAddedStream.Listen(v => Collect(values: firstValues, value: v));
+        using IListener secondListener = secondAddedStream.Listen(v => Collect(values: secondValues, value: v));
+
+        streamSink.Send(1);
+
+        Transaction.RunVoid(() =>
+        {
+            if (firstSendsFirst)
+            {
+                firstSelectCellSink.Send(secondAddedStream);
+                secondSelectCellSink.Send(streamSink);
+            }
+            else
+            {
+                secondSelectCellSink.Send(streamSink);
+                firstSelectCellSink.Send(secondAddedStream);
+            }
+        });
+
+        streamSink.Send(10);
+
+        await Assert.That(firstValues).IsEquivalentTo(expected: [2, 13], ordering: CollectionOrdering.Matching);
+        await Assert.That(secondValues).IsEquivalentTo(expected: [4, 12], ordering: CollectionOrdering.Matching);
+    }
+
+    // The same for SwitchC.
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task TwoSwitchesCThatChangePlacesInOneTransactionDoNotThrow(bool firstSendsFirst)
+    {
+        CellSink<int> cellSink = Cell.CreateSink(0);
+        CellSink<Cell<int>> firstSelectCellSink = Cell.CreateSink<Cell<int>>(cellSink);
+        Cell<int> firstAddedCell = firstSelectCellSink.SwitchC().Map(static v => v + 1);
+        CellSink<Cell<int>> secondSelectCellSink = Cell.CreateSink(firstAddedCell);
+        Cell<int> secondAddedCell = secondSelectCellSink.SwitchC().Map(static v => v + 2);
+        List<int> firstValues = [];
+        List<int> secondValues = [];
+        using IListener firstListener = firstAddedCell.Listen(v => Collect(values: firstValues, value: v));
+        using IListener secondListener = secondAddedCell.Listen(v => Collect(values: secondValues, value: v));
+
+        Transaction.RunVoid(() =>
+        {
+            if (firstSendsFirst)
+            {
+                firstSelectCellSink.Send(secondAddedCell);
+                secondSelectCellSink.Send(cellSink);
+            }
+            else
+            {
+                secondSelectCellSink.Send(cellSink);
+                firstSelectCellSink.Send(secondAddedCell);
+            }
+        });
+
+        cellSink.Send(10);
+
+        // ReSharper disable UseIndexFromEndExpression - net472 has no System.Index.
+        await Assert.That(firstValues[firstValues.Count - 1]).IsEqualTo(13);
+        await Assert.That(secondValues[secondValues.Count - 1]).IsEqualTo(12);
+        // ReSharper restore UseIndexFromEndExpression
+    }
+
     // The first merge links its new list, and the link of the second merge then makes a cycle. The
     // first list must go too, thus the first merge keeps the list that its cell keeps.
     [Test]

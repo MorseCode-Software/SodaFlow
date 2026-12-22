@@ -161,6 +161,10 @@ internal static partial class BehaviorExtensionMethodsInternal
         private Stream<T>? pendingStream;
         private Stream<T>? selectedStream;
 
+        // The previous stream from Detach until the link of the pending stream, and again after an
+        // Unlink until Reattach.
+        private Stream<T>? detachedStream;
+
         // A stream that disconnected links its inputs again when it gets its first link. That code
         // reads committed values and queues a replay, thus it is correct only in the drain. A
         // function that throws there fails the full transaction. Thus, the selection pins the new
@@ -266,6 +270,19 @@ internal static partial class BehaviorExtensionMethodsInternal
             }
         }
 
+        // The previous stream stops before any switch links its new stream. A stream that the new
+        // selection keeps stays linked.
+        void ILinkAction.Detach()
+        {
+            if (this.selectedStream is { } previousStream
+                && !ReferenceEquals(objA: previousStream, objB: this.pendingStream)
+                && this.Current.HasListener)
+            {
+                this.detachedStream = previousStream;
+                this.Current.Release();
+            }
+        }
+
         // A selection after the first: the link action that links the output. The pin of Fire
         // keeps the new stream linked until this point. Thus, the link into the output links no
         // input again. An unlink in the last phase sometimes comes before this commit. A selection
@@ -280,11 +297,12 @@ internal static partial class BehaviorExtensionMethodsInternal
 
             if (this.outStream.Node is not DemandStreamNode<T> { IsUnlinked: true })
             {
-                previousStream = this.selectedStream;
+                previousStream = this.detachedStream ?? this.selectedStream;
 
-                // A throw here leaves the stream pending. The transaction then discards this action,
-                // and the discard removes the pin.
+                // A throw here leaves the stream pending and keeps the detached stream. The
+                // transaction then links the detached stream again, and the discard removes the pin.
                 this.Select(transaction: transaction, stream: selectedStreamLocal, suppressEarlierFirings: true);
+                this.detachedStream = null;
             }
 
             this.pendingStream = null;
@@ -293,10 +311,33 @@ internal static partial class BehaviorExtensionMethodsInternal
             return previousStream;
         }
 
-        // A later link of the transaction threw. The switch links its previous stream again, as the
-        // outer behavior keeps its previous value.
-        void ILinkAction.Unlink(TransactionInternal transaction, object undo) =>
-            this.Select(transaction: transaction, stream: (Stream<T>)undo, suppressEarlierFirings: true);
+        // A later link of the transaction threw, and the outer behavior keeps its previous value. A
+        // previous stream that Detach stopped links again in Reattach, after each new link goes. A
+        // previous stream that the new selection kept links again here.
+        void ILinkAction.Unlink(TransactionInternal transaction, object undo)
+        {
+            Stream<T> previousStream = (Stream<T>)undo;
+
+            if (ReferenceEquals(objA: previousStream, objB: this.selectedStream))
+            {
+                this.Select(transaction: transaction, stream: previousStream, suppressEarlierFirings: true);
+
+                return;
+            }
+
+            this.Current.Release();
+            this.selectedStream = previousStream;
+            this.detachedStream = previousStream;
+        }
+
+        void ILinkAction.Reattach(TransactionInternal transaction)
+        {
+            if (this.detachedStream is { } previousStream)
+            {
+                this.detachedStream = null;
+                this.Select(transaction: transaction, stream: previousStream, suppressEarlierFirings: true);
+            }
+        }
 
         // A transaction that fails discards the update of the outer behavior. Thus, the switch
         // keeps its stream, and the new stream loses its pin.

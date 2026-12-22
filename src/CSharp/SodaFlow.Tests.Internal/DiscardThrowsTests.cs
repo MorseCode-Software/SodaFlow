@@ -278,6 +278,14 @@ public sealed class DiscardThrowsTests
     {
         public object Link(TransactionInternal transaction) => throw new InvalidOperationException("link");
 
+        public void Detach()
+        {
+        }
+
+        public void Reattach(TransactionInternal transaction)
+        {
+        }
+
         public void Unlink(TransactionInternal transaction, object undo)
         {
         }
@@ -290,6 +298,14 @@ public sealed class DiscardThrowsTests
     private sealed class ThrowingDiscardLink : ILinkAction
     {
         public object? Link(TransactionInternal transaction) => null;
+
+        public void Detach()
+        {
+        }
+
+        public void Reattach(TransactionInternal transaction)
+        {
+        }
 
         public void Unlink(TransactionInternal transaction, object undo)
         {
@@ -309,6 +325,14 @@ public sealed class DiscardThrowsTests
             this.Links++;
 
             return null;
+        }
+
+        public void Detach()
+        {
+        }
+
+        public void Reattach(TransactionInternal transaction)
+        {
         }
 
         public void Unlink(TransactionInternal transaction, object undo)

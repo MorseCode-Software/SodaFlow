@@ -831,16 +831,28 @@ internal sealed class TransactionInternal
         LinkActions.Add(new LinkEntry(action: linkAction, undo: null));
     }
 
-    // When an action throws, each action before it removes its link, in the reverse sequence. The
-    // action that threw and each action after it discard. The failure path of the transaction then
-    // discards the other last actions, which did not run. The entry keeps the undo of each action.
-    // Thus, the clear of the list forgets each undo, and a success needs no second pass.
+    // Each action stops the link of its previous selection before any action makes a new link.
+    // Two switches can change places in one transaction. Then the new link of one switch and the
+    // previous link of the other make a cycle, and the graph after the transaction has none.
+    //
+    // When an action throws, each action before it removes its new link, in the reverse sequence.
+    // Then each action that stopped a previous link links it again. Thus, no previous link meets a
+    // new link in the undo. The action that threw and each action after it discard. The failure
+    // path of the transaction then discards the other last actions, which did not run. The entry
+    // keeps the undo of each action. Thus, the clear of the list forgets each undo, and a success
+    // needs no third pass.
     private void RunLinkActions()
     {
+        int detached = 0;
         int i = 0;
 
         try
         {
+            for (; detached < LinkActions.Count; detached++)
+            {
+                LinkActions[detached].Action.Detach();
+            }
+
             for (; i < LinkActions.Count; i++)
             {
                 ILinkAction action = LinkActions[i].Action;
@@ -856,6 +868,20 @@ internal sealed class TransactionInternal
                     if (LinkActions[j].Undo is { } undo)
                     {
                         LinkActions[j].Action.Unlink(transaction: this, undo: undo);
+                    }
+                }
+
+                // The previous graph had no cycle, thus a link of it again does not throw
+                // DependencyCycleException. A different throw must not skip the actions after it.
+                for (int r = 0; r < detached; r++)
+                {
+                    try
+                    {
+                        LinkActions[r].Action.Reattach(this);
+                    }
+                    catch (Exception failure)
+                    {
+                        this.DeferDiscardFailure(failure);
                     }
                 }
 
@@ -2539,6 +2565,13 @@ internal sealed class TransactionInternal
 /// </summary>
 internal interface ILinkAction
 {
+    /// <summary>
+    ///     Stops each link of the previous selection that the new selection does
+    ///     not keep. The transaction calls this for each link action before it
+    ///     calls <see cref="Link" /> for any of them. This must not throw.
+    /// </summary>
+    void Detach();
+
     /// <summary>Makes the link.</summary>
     /// <returns>
     ///     The value that <see cref="Unlink" /> needs, or null when no link
@@ -2548,9 +2581,15 @@ internal interface ILinkAction
 
     /// <summary>
     ///     Removes the link that <see cref="Link" /> made. A link action after
-    ///     this one threw.
+    ///     this one threw. The transaction then calls <see cref="Reattach" />.
     /// </summary>
     void Unlink(TransactionInternal transaction, object undo);
+
+    /// <summary>
+    ///     Makes again each link that <see cref="Detach" /> stopped. A link action
+    ///     threw, and the transaction removed each new link before this call.
+    /// </summary>
+    void Reattach(TransactionInternal transaction);
 
     /// <summary>
     ///     The transaction failed before <see cref="Link" /> ran, or

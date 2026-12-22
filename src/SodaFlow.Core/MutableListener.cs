@@ -40,6 +40,16 @@ internal sealed class MutableListener : IListenerInternal
         previousListener?.Dispose();
     }
 
+    // Stops the listener and holds no listener after it. A switch stops its previous selection before
+    // the link of the new one. See ILinkAction.Detach.
+    internal void Release()
+    {
+        IListenerInternal? previousListener = this.listener;
+        this.listener = null;
+        this.weakMutableListener.WeakListener = null;
+        previousListener?.Dispose();
+    }
+
     private sealed class WeakMutableListener : IListenerWithWeakReference
     {
         public IListenerWithWeakReference? WeakListener;

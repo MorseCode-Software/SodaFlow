@@ -784,6 +784,14 @@ public sealed class LastPhaseTests
     {
         public object Link(TransactionInternal transaction) => throw new InvalidOperationException("abort");
 
+        public void Detach()
+        {
+        }
+
+        public void Reattach(TransactionInternal transaction)
+        {
+        }
+
         public void Unlink(TransactionInternal transaction, object undo)
         {
         }
