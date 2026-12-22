@@ -307,6 +307,120 @@ internal sealed class LoopConvergenceTests
             .IsEquivalentTo(rules.Split(separator: ',', options: StringSplitOptions.RemoveEmptyEntries));
     }
 
+    // The most reads again of a loop, for all the loops of one block that keeps functions. The first
+    // read gives the states, and a second read finds them the same. Without the sums of LoopState and
+    // ObjectStore that count each function, query, and object one time, each read looks new. The walk
+    // then reads the loop up to MaxReadsOfALoop times, or until it uses up the budget of bodies.
+    private const int MostReadsOfAKeptFunction = 2;
+
+    // The types that the blocks of ALoopThatKeepsFunctionsStopsAfterFewReads build.
+    private const string KeptSource =
+        """
+        using System;
+        using System.Collections.Generic;
+        using System.Linq;
+        using SodaFlow;
+
+        public sealed class Cmd(int key, Action run, Cell<int> c)
+        {
+            public int Key { get; } = key;
+
+            public Action Run { get; } = run;
+
+            public Cell<int> C { get; } = c;
+        }
+
+        public sealed class RowButton(Cell<int> c)
+        {
+            public event Action? Clicked;
+
+            public Cell<int> C { get; } = c;
+
+            public void Click() => this.Clicked?.Invoke();
+        }
+
+        public sealed class Query(int k, Cell<int> c)
+        {
+            public IEnumerable<int> Items { get; } = new[] { 1, 2 }.Select(x => x + k);
+
+            public Cell<int> C { get; } = c;
+        }
+
+        public sealed class Panel
+        {
+            private readonly List<Func<int>> reads = new();
+
+            public Panel(Cell<int> c) => this.reads.Add(() => c.Sample());
+
+            public int Count => this.reads.Count;
+        }
+
+        public sealed class Handler(Func<int, int> handle)
+        {
+            public Func<int, int> Handle { get; } = handle;
+        }
+
+        public static class Kept
+        {
+            private static readonly StreamSink<int> S = Stream.CreateSink<int>();
+
+            private static readonly int[] Keys = [1, 2, 3];
+
+            public static Cell<int> Build() => Cell.Loop<int>().WithoutCaptures(l => { BODY });
+
+            private static IEnumerable<int> Plus(int k) => Keys.Select(x => x + k);
+        }
+        """;
+
+    /// <summary>
+    ///     A loop can keep a function, a query, or an object with a list of its
+    ///     own. A block with such a loop gets its rules after few reads of the
+    ///     loop. Each read makes the function, the query, or the list again.
+    /// </summary>
+    /// <remarks>
+    ///     Before the shape of a state counted each of these one time, each read
+    ///     looked new to the walk. The walk then read the loop until it used up
+    ///     the budget of bodies of the block. Each call after that got SF1003.
+    /// </remarks>
+    /// <param name="body">The code of the block.</param>
+    /// <param name="rules">The rules that the analyzer must report, with a comma between two.</param>
+    [Test]
+    [Arguments("List<Func<int>> list = []; foreach (int k in Keys) { list.Add(() => k); } return S.Hold(0);", "")]
+    [Arguments("List<Cmd> list = []; foreach (int k in Keys) { list.Add(new Cmd(k, () => S.Send(k), l)); } return S.Hold(0);", "")]
+    [Arguments("List<RowButton> rows = []; foreach (int k in Keys) { RowButton row = new(l); row.Clicked += () => S.Send(k); rows.Add(row); } return S.Hold(0);", "")]
+    [Arguments("Dictionary<int, Action> actions = []; foreach (int k in Keys) { actions[k] = () => S.Send(k); } return S.Hold(0);", "")]
+    [Arguments("List<Lazy<Cell<int>>> list = []; foreach (int k in Keys) { list.Add(new Lazy<Cell<int>>(() => l.Map(v => v + k))); } return S.Hold(0);", "")]
+    // A query that a callee makes. The walk of each call makes a new query.
+    [Arguments("List<IEnumerable<int>> queries = []; foreach (int k in Keys) { queries.Add(Plus(k)); } return S.Hold(0);", "")]
+    [Arguments("IEnumerable<int> q = []; foreach (int k in Keys) { q = q.Concat(Plus(k)); } return S.Hold(0);", "")]
+    [Arguments("List<Query> queries = []; foreach (int k in Keys) { queries.Add(new Query(k, l)); } return S.Hold(0);", "")]
+    // An object whose constructor makes a list of its own, and puts a function in it.
+    [Arguments("List<Panel> panels = []; foreach (int k in Keys) { panels.Add(new Panel(l.Map(v => v + k))); } return S.Hold(0);", "")]
+    // Each handler calls the handler before it.
+    [Arguments("Handler last = new(static x => x); foreach (int k in Keys) { Handler before = last; last = new Handler(x => before.Handle(x) + k); } return S.Hold(0);", "")]
+    public async Task ALoopThatKeepsFunctionsStopsAfterFewReads(string body, string rules)
+    {
+        CSharpCompilation compilation =
+            AnalyzerHarness.Compile(
+                source: KeptSource.Replace(oldValue: "BODY", newValue: body, comparisonType: StringComparison.Ordinal),
+                libraries: [typeof(Cell<>).Assembly, typeof(CellExtensionMethods).Assembly],
+                assemblyName: "Kept");
+
+        using CancellationTokenSource stop = new();
+        List<(int Size, int Height)> reads = [];
+
+        IReadOnlyList<Diagnostic> diagnostics =
+            AnalyzeOnASmallStack(
+                compilation: compilation,
+                readsALoopAgain: KeepsAndCancelsOverTheLimits(keep: reads.Add, stop: stop),
+                cancellation: stop.Token);
+
+        await Assert.That(reads.Count).IsLessThanOrEqualTo(MostReadsOfAKeptFunction);
+
+        await Assert.That(diagnostics.Select(static diagnostic => diagnostic.Id))
+            .IsEquivalentTo(rules.Split(separator: ',', options: StringSplitOptions.RemoveEmptyEntries));
+    }
+
     // An action for the walk that keeps the measure of each read again of a loop. It cancels the
     // token when a measure goes over a limit of LoopRegion, or after MostReads reads.
     private static Action<(int Size, int Height)> KeepsAndCancelsOverTheLimits(

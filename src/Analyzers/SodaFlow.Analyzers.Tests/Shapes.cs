@@ -65304,6 +65304,23 @@ public static class Shapes
     public static Cell<int> B104InstanceIncrementOfAPlainMember() =>
         Cell.Loop<int>().WithoutCaptures(l => { B104Total total = new(Plain); total++; Kept.Add(total.Sum); Kept.Add(l.Map(v => v)); return S.Hold(0); });
 
+    // S15870. B145. A loop keeps a row with a lambda for each key. A constructor after the loop samples the looped cell.
+    public static Cell<int> B145ConstructorSamplesAfterALoopThatKeepsLambdas() =>
+        Cell.Loop<int>().WithoutCaptures(l => { List<B145Row> rows = []; foreach (int k in Numbers) { rows.Add(new B145Row(k, l, () => S.Send(k))); } SamplingRow status = new(l); Kept.Add(rows); return S.Hold(status.Value); });
+
+    // S15871. B145. Control: the same loop, and no read of the looped cell after it.
+    public static Cell<int> B145LoopThatKeepsLambdasWithNoReadAfterIt() =>
+        Cell.Loop<int>().WithoutCaptures(l => { List<B145Row> rows = []; foreach (int k in Numbers) { rows.Add(new B145Row(k, l, () => S.Send(k))); } StoringRow status = new(l); Kept.Add(rows); Kept.Add(status); return S.Hold(0); });
+
+    public sealed class B145Row(int key, Cell<int> count, Action remove)
+    {
+        public int Key { get; } = key;
+
+        public Cell<int> Count { get; } = count;
+
+        public Action Remove { get; } = remove;
+    }
+
     public sealed partial class B103Parts
     {
         public partial B103Parts(Cell<int> share);

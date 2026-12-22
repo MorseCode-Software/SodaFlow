@@ -325,9 +325,13 @@ internal sealed class LoopState
                     .Distinct()
                     .Aggregate(seed: shape, func: static (sum, made) => sum + made * 37);
 
-                shape = this.Functions.Aggregate(
-                    seed: shape,
-                    func: static (sum, function) => sum + function.Declaration.SpanStart * 41);
+                // Each read of a loop makes the function of each lambda again, and the query of
+                // each call. The sum has each declaration and each call one time, as for the objects.
+                shape = this.Functions.Select(static function => function.Declaration.SpanStart)
+                    .Distinct()
+                    .Aggregate(seed: shape, func: static (sum, start) => sum + start * 41);
+
+                shape += this.Queries.Select(static query => query.Call.SpanStart).Distinct().Count() * 43;
 
                 // Each read of a loop makes a new cell at each build in the loop. The sum has each
                 // build one time, as for the objects.
@@ -335,7 +339,7 @@ internal sealed class LoopState
                     .Distinct()
                     .Aggregate(seed: shape, func: static (sum, build) => sum + build * 53);
 
-                return shape + this.Queries.Length * 43 + this.readBack.Length * 47 + this.faults.Length * 59;
+                return shape + this.readBack.Length * 47 + this.faults.Length * 59;
             }
         }
     }

@@ -1,3 +1,16 @@
+6.1.1
+
+Fixes to the loop analyzer only, with no change to the API. A build can now get warnings that 6.1.0 did not give. Each
+new warning is correct: it reports a read that throws at run time.
+
+Fixed: after a loop that keeps a lambda, a query, or an object with a list of functions of its own, the loop analyzer
+reported SF1003 (info) in place of SF1004 or SF1005. An example is a foreach that runs
+rows.Add(new RowViewModel(name, count, () => removes.Send(name))). The analyzer made the lambda again at each read of
+the loop, so each read looked new, and it read the loop up to a thousand times. That used up its budget of 512 bodies
+for the block. Each later call of your own code then got SF1003, so a constructor after the loop that samples the
+looped cell had no warning and threw at run time. The analyzer now counts each lambda, query, and position in a list
+one time. It reads such a loop once or twice, and reports SF1004 there.
+
 6.1.0
 
 Requires SodaFlow.Core 6.1.0 or later and SodaFlow.Functional 4.x, which ship in the same release. Widen, OrElseStreams,

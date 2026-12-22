@@ -9281,6 +9281,7 @@ internal sealed partial class LoopReadAnalyzerTests
             ["B103PartialConstructorSamples"] = ["SF1004"],
             ["B104InstanceCompoundAssignmentSamples"] = ["SF1004"],
             ["B104InstanceIncrementSamples"] = ["SF1005"],
-            ["B104InstanceDecrementSamples"] = ["SF1005"]
+            ["B104InstanceDecrementSamples"] = ["SF1005"],
+            ["B145ConstructorSamplesAfterALoopThatKeepsLambdas"] = ["SF1004"]
         };
 }
