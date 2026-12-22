@@ -773,9 +773,6 @@ internal sealed class TransactionInternal
     /// </summary>
     internal bool InDrain => this.phase == Phase.TargetsActivated;
 
-    /// <summary>True from the start of the last phase. See Phase.LastPhase.</summary>
-    internal bool InLastPhase => this.phase >= Phase.LastPhase;
-
     internal void ThrowIfInLastPhase()
     {
         if (this.phase >= Phase.LastPhase)
