@@ -932,14 +932,17 @@ below come before it.
    with no tag publishes nothing, so read it: a package on the list cannot be released until its dependency is. With
    `--tag`, and in a tag build, the check fails, and it covers only the package of the tag, which is the one package
    that the tag build publishes.
-3. For each tag, run `dotnet cake --target=Verify-Release-Order --exclusive --tag=<tag>`. It fails for a tag that names
+3. Run `dotnet cake --target=List-Unreleased-Packages`. It lists each package that changed after its last tag, in the
+   order to release them in, and gives the tag that the newest section of its release notes asks for. It says so when
+   the notes have no section for the next version. A change to a Markdown file does not count. A change to
+   `src/Directory.Build.props` or `src/Directory.Build.targets` can be in every package, so the target only warns about
+   it: decide by hand which packages such a change releases.
+4. For each tag, run `dotnet cake --target=Verify-Release-Order --exclusive --tag=<tag>`. It fails for a tag that names
    no package, and for a package that compiles against a package here whose folder changed after that package's last
-   tag, and it lists the packages to release first, in order. It does not see a change outside the folders of the
-   projects, such as one in `src/Directory.Build.props`, so decide by hand which packages such a change releases. It
-   also never names a package that no other package compiles against, which is each package of wave 3 below, so a
-   change to one of those stays unpublished unless you tag it yourself. For each such package, run
-   `git diff --stat <its last tag> HEAD -- <the folder of its project>`, and tag each one that has a change.
-4. Rehearse in a separate clone, and never push from it. Put every tag of the release on the commit there, run
+   tag, and it lists the packages to release first, in order. The build of each tag runs this check too. It never names
+   a package that no other package compiles against, which is each package of wave 3 below, so only the list of step 3
+   shows that such a package needs a tag.
+5. Rehearse in a separate clone, and never push from it. Put every tag of the release on the commit there, run
    `dotnet cake --target=Pack`, and then, for each tag in the order below,
    `dotnet cake --target=Publish --tag=<tag> --nuget-source=<folder>`. Publish refuses a URL for a rehearsal, so
    nothing reaches nuget.org. Before each push into the folder, `Verify-Published-Dependencies` checks that the folder
@@ -1009,6 +1012,8 @@ has.
 
 #### After the release
 
+- Run `git fetch --tags` and `dotnet cake --target=List-Unreleased-Packages` on the commit of the release. It must list
+  no package. A package that it lists changed and did not get a tag.
 - Check that nuget.org lists each version of the release.
 - When nuget.org has indexed the new versions, move the samples to them in a change of their own: the pinned versions
   in the `ViewModels` project of each sample, the lock files that a restore of each sample rewrites, and the changes to
@@ -1038,7 +1043,7 @@ commit only when it is on `main` or on a branch that matches `release/*.x`, and 
   `.github/workflows/build.yml`, and the targets of `build.cake` that it calls, up to those of `main`.
 - The "Latest" mark stays on the later major; see [GitHub Releases](#github-releases).
 
-No maintenance branch exists yet, so this path has not been used. Rehearse it in a separate clone, as in step 4 above,
+No maintenance branch exists yet, so this path has not been used. Rehearse it in a separate clone, as in step 5 above,
 before the first tag.
 
 #### GitHub Releases
