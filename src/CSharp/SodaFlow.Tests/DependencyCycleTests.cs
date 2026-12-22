@@ -1310,7 +1310,7 @@ public sealed class DependencyCycleTests
                 Stream<int> addedStream = loopStream.Map(static v => v + 1);
 
                 Stream<int> newSwitchStream = selectCellSink
-                    .Map(v => v switch { 0 => firstStreamSink, 1 => addedStream, _ => (Stream<int>)secondStreamSink })
+                    .Map(v => v switch { 0 => firstStreamSink, 1 => addedStream, _ => secondStreamSink })
                     .SwitchS();
 
                 return (newSwitchStream, 0);

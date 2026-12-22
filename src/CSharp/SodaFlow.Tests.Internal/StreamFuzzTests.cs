@@ -80,7 +80,11 @@ public sealed class StreamFuzzTests
     private sealed class StreamFuzz(int seed, in List<string> log, bool withPairs)
     {
         private readonly List<string> log = log;
+
+        // ReSharper disable once ReplaceWithPrimaryConstructorParameter - This field is needed
+        // so withPairs is not captured.
         private readonly bool withPairs = withPairs;
+
         private readonly List<SwitchPairNode> pairs = [];
         private readonly Random random = new(seed);
         private readonly List<Node> nodes = [];
@@ -1099,7 +1103,7 @@ public sealed class StreamFuzzTests
     // which is a switch of streams. It computes the second.
     private abstract class SwitchPairNode(string name) : StreamNode(name)
     {
-        // ReSharper disable once CollectionNeverQueried.Global - The list keeps the listeners alive.
+        // ReSharper disable once CollectionNeverQueried.Local - The list keeps the listeners alive.
         protected readonly List<IListener> KeepListeners = [];
 
         internal abstract Node Second { get; }
@@ -1110,7 +1114,7 @@ public sealed class StreamFuzzTests
         // and the previous cell also fires. The model gives one firing, with the value at the end. A
         // merge gives one firing with its last value. Remove this when the switch fires one time.
         internal static Stream<int> OneFiring(Stream<int> updatesStream) =>
-            updatesStream.Merge(SodaFlow.Stream.Never<int>(), static (_, last) => last);
+            updatesStream.Merge(stream2: SodaFlow.Stream.Never<int>(), f: static (_, last) => last);
 
         internal static int Mask(int selected)
         {
@@ -1146,10 +1150,13 @@ public sealed class StreamFuzzTests
                 .WithCaptures(secondLoop =>
                 {
                     Stream<int> fromSecondStream = secondLoop.Map(static x => x + 1);
+
                     Stream<int> newFirstStream = selectorCell
                         .Map(v => (Mask(v) & 1) != 0 ? firstUserStream : fromSecondStream)
                         .SwitchS();
+
                     Stream<int> fromFirstStream = newFirstStream.Map(static x => x + 1);
+
                     Stream<int> newSecondStream = selectorCell
                         .Map(v => (Mask(v) & 2) != 0 ? secondUserStream : fromFirstStream)
                         .SwitchS();
@@ -1240,14 +1247,17 @@ public sealed class StreamFuzzTests
             // SF1002 reports a cycle here. The pair has a cycle only where the switch of cells
             // follows the hold while the switch of streams follows the switch of cells.
 #pragma warning disable SF1002 // The analyzer does not follow the selections of a switch.
-            (Cell<int> cellSwitchCell, Stream<int> streamSwitchStream) = SodaFlow.Cell.Loop<int>()
+            (Cell<int> cellSwitchCell, Stream<int> streamSwitchStream) = Cell.Loop<int>()
                 .WithCaptures(cellLoop =>
                 {
                     Stream<int> updatesStream = OneFiring(cellLoop.Updates());
+
                     Stream<int> newStreamSwitchStream = selectorCell
                         .Map(v => (Mask(v) & 1) != 0 ? streamUserStream : updatesStream)
                         .SwitchS();
+
                     Cell<int> heldCell = newStreamSwitchStream.Hold(initial);
+
                     Cell<int> newCellSwitchCell = selectorCell
                         .Map(v => (Mask(v) & 2) != 0 ? cellUserCell : heldCell)
                         .SwitchC();

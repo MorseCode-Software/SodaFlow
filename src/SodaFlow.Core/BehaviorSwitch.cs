@@ -329,7 +329,8 @@ internal static partial class BehaviorExtensionMethodsInternal
         // The states of a switch in the transaction with the id breakTransaction. See TryBreak.
         private enum BreakState : byte
         {
-            // Nothing in that transaction.
+            // Nothing in that transaction. The field starts with this value.
+            // ReSharper disable once UnusedMember.Local - The default value of the field is this member.
             None,
 
             // The switch stopped its selection to break a cycle, and its entry did not run.
