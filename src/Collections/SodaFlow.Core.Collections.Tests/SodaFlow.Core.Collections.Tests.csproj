@@ -67,6 +67,7 @@
         <Compile Include="PositionSetTests.cs"/>
         <Compile Include="ProjectedCellCacheTests.cs"/>
         <Compile Include="ReactiveCollectionTests.cs"/>
+        <Compile Include="ReversedSortBelowTests.cs"/>
         <Compile Include="SortedRunsTests.cs"/>
         <Compile Include="SortLevelsTests.cs"/>
         <Compile Include="StateMapAndOrderedKeysTests.cs"/>

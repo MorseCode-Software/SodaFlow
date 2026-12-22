@@ -42,6 +42,12 @@ namespace SodaFlow.Benchmarks;
 ///         direction. The sixth arm toggles each of two levels. Before an order kept
 ///         its levels, that toggle rebuilt the stage at the cost of the third arm.
 ///     </para>
+///     <para>
+///         A filter below the sort holds its members in the order of the sort. At
+///         the toggle, it reads those members from their end, as the sort does. The
+///         seventh arm toggles a sort with a filter below it that keeps half of the
+///         keys.
+///     </para>
 /// </remarks>
 [MemoryDiagnoser]
 [SimpleJob(RuntimeMoniker.Net472)]
@@ -100,6 +106,8 @@ public class SortReverseBenchmarks
 
     private int twoLevelDirectionCount;
 
+    private int filteredDirectionCount;
+
     private int setDirectionCount;
 
     private int valueCount;
@@ -114,6 +122,8 @@ public class SortReverseBenchmarks
     private SortedViewShape read = SortedViewShape.Build(itemCount: 1, limit: 0, order: ScoreAscending);
 
     private SortedViewShape twoLevel = SortedViewShape.Build(itemCount: 1, limit: 0, order: ScoreThenNumberAscending);
+
+    private SortedViewShape filtered = SortedViewShape.Build(itemCount: 1, limit: 0, order: ScoreAscending);
 
     private ImmutableSortedSet<Entry> set = ImmutableSortedSet<Entry>.Empty;
 
@@ -134,6 +144,9 @@ public class SortReverseBenchmarks
         this.read = SortedViewShape.Build(itemCount: this.ItemCount, limit: 0, order: ScoreAscending);
         this.twoLevel = SortedViewShape.Build(itemCount: this.ItemCount, limit: 0, order: ScoreThenNumberAscending);
 
+        this.filtered =
+            SortedViewShape.Build(itemCount: this.ItemCount, limit: 0, order: ScoreAscending, filterBelow: true);
+
         this.set =
             Enumerable
                 .Range(start: 0, count: this.ItemCount)
@@ -146,6 +159,8 @@ public class SortReverseBenchmarks
             shape: this.twoLevel,
             descending: ScoreThenNumberDescending,
             ascending: ScoreThenNumberAscending);
+
+        CheckToggleReverses(shape: this.filtered, descending: ScoreDescending, ascending: ScoreAscending);
     }
 
     /// <summary>
@@ -166,11 +181,11 @@ public class SortReverseBenchmarks
 
         shape.Order(descending);
 
-        if (shape.FirstKey != shape.Count - 1)
+        if (shape.FirstKey != shape.LastKeyOfTheSort)
         {
             throw new InvalidOperationException(
-                $"The descending sort starts at key {shape.FirstKey} and not {shape.Count - 1}, so the "
-                + "toggle did not reverse the view.");
+                $"The descending sort starts at key {shape.FirstKey} and not {shape.LastKeyOfTheSort}, so "
+                + "the toggle did not reverse the view.");
         }
 
         shape.Order(ascending);
@@ -206,6 +221,10 @@ public class SortReverseBenchmarks
     public void ToggleTwoLevels() =>
         this.twoLevel.Order(
             ++this.twoLevelDirectionCount % 2 == 1 ? ScoreThenNumberDescending : ScoreThenNumberAscending);
+
+    /// <summary>The toggle, with a filter below the sort that keeps half of the keys.</summary>
+    [Benchmark(Description = "toggle the direction, with a filter below")]
+    public void ToggleDirectionFiltered() => this.filtered.Order(NextDirection(ref this.filteredDirectionCount));
 
     /// <summary>The copy that the stage made before the view, with no stage around it.</summary>
     [Benchmark(Description = "copy the set reversed, the former recipe")]
@@ -279,11 +298,14 @@ public class SortReverseBenchmarks
 }
 
 /// <summary>
-///     A collection sorted by an order cell, with an optional <c>Take</c> after
-///     the sort, and a listener on the view.
+///     A collection sorted by an order cell, with an optional <c>Take</c> or filter
+///     after the sort, and a listener on the view.
 /// </summary>
 internal sealed class SortedViewShape
 {
+    /// <summary>The filter below the sort keeps the keys with an even score.</summary>
+    private static readonly Func<ItemIdentity, ItemState, bool> EvenScore = static (_, state) => state.Score % 2 == 0;
+
     // Load-bearing, as in the other shapes.
     // ReSharper disable once NotAccessedField.Local
     private readonly IListener listener;
@@ -293,16 +315,23 @@ internal sealed class SortedViewShape
     private SortedViewShape(
         CellSink<KeyOrder<int, ItemIdentity, ItemState>> order,
         ReactiveCollection<int, ItemIdentity, ItemState> view,
-        IListener listener)
+        IListener listener,
+        int lastKeyOfTheSort)
     {
         this.order = order;
         this.view = view;
         this.listener = listener;
+        this.LastKeyOfTheSort = lastKeyOfTheSort;
     }
 
     internal int FirstKey => this.view.KeysCell.Sample()[0];
 
-    internal int Count => this.view.KeysCell.Sample().Count;
+    /// <summary>
+    ///     The key at the end of the ascending order of the sort, in the view. The
+    ///     filter keeps the even scores, thus its last key is the largest even
+    ///     number.
+    /// </summary>
+    internal int LastKeyOfTheSort { get; }
 
     /// <summary>Reads each key one time, and answers with their sum, thus the runtime keeps the work.</summary>
     internal int Sum() => this.view.KeysCell.Sample().Sum();
@@ -312,8 +341,14 @@ internal sealed class SortedViewShape
     /// <summary>
     ///     Builds the shape, sorted by <paramref name="order" />. A
     ///     <paramref name="limit" /> of zero means no <c>Take</c> after the sort.
+    ///     With <paramref name="filterBelow" />, a filter after the sort keeps the
+    ///     keys with an even score.
     /// </summary>
-    internal static SortedViewShape Build(int itemCount, int limit, KeyOrder<int, ItemIdentity, ItemState> order)
+    internal static SortedViewShape Build(
+        int itemCount,
+        int limit,
+        KeyOrder<int, ItemIdentity, ItemState> order,
+        bool filterBelow = false)
     {
         List<Item<ItemIdentity, ItemState>> items = new(itemCount);
 
@@ -337,14 +372,18 @@ internal sealed class SortedViewShape
 
             ReactiveCollection<int, ItemIdentity, ItemState> sorted = collection.SortBy(orderCell);
 
-            ReactiveCollection<int, ItemIdentity, ItemState> view = limit > 0 ? sorted.Take(limit) : sorted;
+            ReactiveCollection<int, ItemIdentity, ItemState> view =
+                limit > 0 ? sorted.Take(limit)
+                : filterBelow ? sorted.Filter(EvenScore)
+                : sorted;
 
             return new SortedViewShape(
                 order: orderCell,
                 view: view,
                 listener: view.KeyChangesStream.Listen(static _ =>
                 {
-                }));
+                }),
+                lastKeyOfTheSort: filterBelow ? (itemCount - 1) / 2 * 2 : itemCount - 1);
         });
     }
 }

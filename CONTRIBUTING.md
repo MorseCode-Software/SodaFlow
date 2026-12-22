@@ -613,10 +613,11 @@ A new order rebuilds that stage and reports `IsReset`. Three cases cost less tha
   to make, rather than filing or sorting any key again. An order with more than one level counts as reversed when every
   level changes direction; flipping one level of several is a new order. It still reports `IsReset`.
 - A reorder with nothing else in the transaction lets the stages below do less than rebuild. A filter already holds the
-  right members, because its predicate reads nothing that changed, so it files them under the new order without walking
-  the stage above or testing a single item. A sort below keeps its list outright, because neither its members nor its
-  own order moved. Both still report `IsReset` and pass on that it was only a reorder, so the same holds a stage
-  further down.
+  right members, because its predicate reads nothing that changed, so it neither walks the stage above nor tests a
+  single item. It files its members under the new order, or, when the new order is the order of its members reversed,
+  reads them from their end through the same view as the sort. A sort below keeps its list outright, because neither
+  its members nor its own order moved. Both still report `IsReset` and pass on that it was only a reorder, so the same
+  holds a stage further down.
 
 A slice is where that stops. Reordering what is above a window changes which keys fall inside it, so the slice rebuilds
 and the stages under it rebuild too. An edit or another criteria change in the same transaction makes it an ordinary
