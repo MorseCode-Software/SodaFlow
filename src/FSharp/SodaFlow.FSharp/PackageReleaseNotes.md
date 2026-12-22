@@ -1,3 +1,11 @@
+6.1.1
+
+Requires SodaFlow.Core 6.1.1 or later, which ships in the same release.
+
+Corrected: the documentation of CellStreamSink.create and sinkCS said that a second send in one transaction throws an
+exception. Such a sink keeps the last value, as it always did. The documentation of the CellStreamSink module also said
+that a hold of a plain stream sink is not possible, and it is.
+
 6.1.0
 
 Requires SodaFlow.Core 6.1.0 or later, which ships in the same release. orElseStreams, mergeStreams, and listenOn call
