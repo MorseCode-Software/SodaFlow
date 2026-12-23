@@ -270,9 +270,9 @@ internal static partial class BehaviorExtensionMethodsInternal
         // switch stops its selection one time in a transaction. Thus, a real cycle meets this
         // switch again, and throws. The set that keeps listeners alive does not change until the
         // switch selects. A switch that consumed after the stop has only the state Consumed.
-        private bool TryBreak(TransactionInternal transaction, IListenerInternal selection)
+        private bool TryBreak(TransactionInternal transaction, IListenerInternal selectionListener)
         {
-            if (!this.currentListener.Holds(selection))
+            if (!this.currentListener.Holds(selectionListener))
             {
                 return false;
             }
@@ -380,7 +380,7 @@ internal static partial class BehaviorExtensionMethodsInternal
             internal Behavior<T> Selected => this.Source;
 
             bool ICycleBreak.TryBreak(TransactionInternal transaction, Node.Target link) =>
-                this.@switch.TryBreak(transaction: transaction, selection: this);
+                this.@switch.TryBreak(transaction: transaction, selectionListener: this);
 
             // An unlink in the last phase sometimes comes before this commit. The selection then has a
             // link that nothing else removes, thus it removes that link. The next link of the switch
