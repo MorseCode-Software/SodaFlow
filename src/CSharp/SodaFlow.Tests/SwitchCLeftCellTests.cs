@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using System.Threading.Tasks;
 using TUnit.Assertions;
 using TUnit.Assertions.Enums;
@@ -192,6 +191,7 @@ public sealed class SwitchCLeftCellTests
         using IListener listener = dividedCell.Listen(values.Add);
 
         using IListener throwingListener = dividedCell.Updates()
+            // ReSharper disable once ParameterOnlyUsedForPreconditionCheck.Local - The throw is the test.
             .Listen(static v =>
             {
                 if (v == 50)

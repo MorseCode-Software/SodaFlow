@@ -888,17 +888,15 @@ public sealed class CellFuzzTests
         // step computed. The function must get no other value.
         internal void CheckMapped()
         {
-            foreach (int v in this.mapped)
-            {
-                if (v != this.Old && v != this.Value && v != this.computed)
-                {
-                    throw new FuzzMismatchException(
-                        $"{this.Describe()}: the map got {v}, which the switch does not hold. The model has "
-                        + $"{this.Old} before the step and {this.computed} after its transaction.");
-                }
-            }
-
+            int[] notHeld = [.. this.mapped.Where(v => v != this.Old && v != this.Value && v != this.computed)];
             this.mapped.Clear();
+
+            if (notHeld.Length > 0)
+            {
+                throw new FuzzMismatchException(
+                    $"{this.Describe()}: the map got {notHeld[0]}, which the switch does not hold. The model has "
+                    + $"{this.Old} before the step and {this.computed} after its transaction.");
+            }
         }
 
         internal override string Describe() =>
