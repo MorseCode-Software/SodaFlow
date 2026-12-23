@@ -1682,7 +1682,7 @@ public sealed class GarbageCollectionTests
     // continuation on the thread pool removes the registration after the task completes or
     // cancels. Thus, the stream can stay in memory for a short time after that. This collects
     // again until the stream is gone or the time is up.
-    private static async Task<bool> IsCollectedSoon(WeakReference reference)
+    internal static async Task<bool> IsCollectedSoon(WeakReference reference)
     {
         for (int attempt = 0; attempt < 100; attempt++)
         {
