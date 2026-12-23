@@ -24,8 +24,8 @@ public sealed class TwoOutputMapTests
         using Shape shape = Shape.Build();
         List<Result> all = [];
         List<Result> chosen = [];
-        using IListener allListener = shape.Map.All.Listen(all.Add);
-        using IListener chosenListener = shape.Map.Chosen.Listen(chosen.Add);
+        using IListener allListener = shape.Map.AllStream.Listen(all.Add);
+        using IListener chosenListener = shape.Map.ChosenStream.Listen(chosen.Add);
 
         shape.SourceStreamSink.Send(2);
         shape.SourceStreamSink.Send(3);
@@ -45,7 +45,7 @@ public sealed class TwoOutputMapTests
     {
         using Shape shape = Shape.Build();
         List<Result> chosen = [];
-        using IListener chosenListener = shape.Map.Chosen.Listen(chosen.Add);
+        using IListener chosenListener = shape.Map.ChosenStream.Listen(chosen.Add);
 
         shape.SourceStreamSink.Send(3);
         shape.SourceStreamSink.Send(4);
@@ -69,8 +69,8 @@ public sealed class TwoOutputMapTests
         using Shape shape = Shape.Build();
         List<int> all = [];
         List<int> chosen = [];
-        IListener allListener = shape.Map.All.Listen(result => all.Add(result.Value));
-        IListener chosenListener = shape.Map.Chosen.Listen(result => chosen.Add(result.Value));
+        IListener allListener = shape.Map.AllStream.Listen(result => all.Add(result.Value));
+        IListener chosenListener = shape.Map.ChosenStream.Listen(result => chosen.Add(result.Value));
 
         (allGoesFirst ? allListener : chosenListener).Dispose();
         shape.SourceStreamSink.Send(2);
@@ -82,7 +82,8 @@ public sealed class TwoOutputMapTests
         int linksAfterTheFiring = shape.SourceLinkCount;
 
         using IListener newListener =
-            (allGoesFirst ? shape.Map.Chosen : shape.Map.All).Listen(result => (allGoesFirst ? chosen : all).Add(result.Value));
+            (allGoesFirst ? shape.Map.ChosenStream : shape.Map.AllStream)
+                .Listen(result => (allGoesFirst ? chosen : all).Add(result.Value));
 
         int linksAfterTheNewListener = shape.SourceLinkCount;
         shape.SourceStreamSink.Send(6);
@@ -117,8 +118,8 @@ public sealed class TwoOutputMapTests
         using Shape shape = Shape.Build();
         List<Result> others = [];
         List<Result> received = [];
-        Stream<Result> stream = listensToAll ? shape.Map.All : shape.Map.Chosen;
-        Stream<Result> otherStream = listensToAll ? shape.Map.Chosen : shape.Map.All;
+        Stream<Result> stream = listensToAll ? shape.Map.AllStream : shape.Map.ChosenStream;
+        Stream<Result> otherStream = listensToAll ? shape.Map.ChosenStream : shape.Map.AllStream;
         IListener otherListener = otherStream.Listen(others.Add);
         IListener? listener = null;
 
@@ -172,11 +173,11 @@ public sealed class TwoOutputMapTests
     {
         using Shape shape = Shape.Build();
         List<Result> received = [];
-        using IListener chosenListener = shape.Map.Chosen.Listen(static _ => { });
+        using IListener chosenListener = shape.Map.ChosenStream.Listen(static _ => { });
 
         shape.SourceStreamSink.Send(3);
 
-        using IListener allListener = shape.Map.All.Listen(received.Add);
+        using IListener allListener = shape.Map.AllStream.Listen(received.Add);
 
         await Assert.That(received).IsEmpty();
         await Assert.That(shape.Calls).IsEqualTo(0);
@@ -195,8 +196,8 @@ public sealed class TwoOutputMapTests
         List<int> chosen = [];
         bool[] fails = [true];
         StreamSink<int> sourceStreamSink = shape.SourceStreamSink;
-        using IListener chosenListener = shape.Map.Chosen.Listen(result => chosen.Add(result.Value));
-        shape.Map.All.Listen(static _ => { }).Dispose();
+        using IListener chosenListener = shape.Map.ChosenStream.Listen(result => chosen.Add(result.Value));
+        shape.Map.AllStream.Listen(static _ => { }).Dispose();
 
         // Two maps rank this listener after the map. Thus, the map has the value when the listener throws.
         using IListener throwerListener =
@@ -215,7 +216,7 @@ public sealed class TwoOutputMapTests
         fails[0] = false;
         int linksAfterTheFailure = shape.SourceLinkCount;
 
-        using IListener newAllListener = shape.Map.All.Listen(result => all.Add(result.Value));
+        using IListener newAllListener = shape.Map.AllStream.Listen(result => all.Add(result.Value));
         shape.SourceStreamSink.Send(4);
 
         await Assert.That(linksAfterTheFailure).IsEqualTo(2);
@@ -232,8 +233,8 @@ public sealed class TwoOutputMapTests
     public async Task AnUnlinkBelowTheOutputsUnlinksTheMapInTheSameTransaction()
     {
         using Shape shape = Shape.Build();
-        Stream<int> belowAllStream = shape.Map.All.Map(static result => result.Value);
-        Stream<int> belowChosenStream = shape.Map.Chosen.Map(static result => result.Value);
+        Stream<int> belowAllStream = shape.Map.AllStream.Map(static result => result.Value);
+        Stream<int> belowChosenStream = shape.Map.ChosenStream.Map(static result => result.Value);
         belowAllStream.Listen(static _ => { }).Dispose();
         belowChosenStream.Listen(static _ => { }).Dispose();
 
@@ -252,7 +253,7 @@ public sealed class TwoOutputMapTests
     public async Task ANodeBelowAnUnlinkedMapLinksItAgain()
     {
         using Shape shape = Shape.Build();
-        Stream<int> belowStream = shape.Map.Chosen.Map(static result => result.Value + 1);
+        Stream<int> belowStream = shape.Map.ChosenStream.Map(static result => result.Value + 1);
         List<int> received = [];
         IListener? listener = null;
 
@@ -286,27 +287,30 @@ public sealed class TwoOutputMapTests
         (LoopedStream<int> loopedStream, TwoOutputMap<int, int> map, Stream<int> belowChosenStream) =
             Transaction.Run(() =>
             {
-                LoopedStream<int> looped = new();
+                LoopedStream<int> streamLoop = new();
 
                 TwoOutputMap<int, int> made =
-                    TwoOutputMap<int, int>.Make(source: looped, f: static value => value, choose: static _ => true);
+                    TwoOutputMap<int, int>.Make(
+                        sourceStream: streamLoop,
+                        f: static value => value,
+                        predicate: static _ => true);
 
-                Stream<int> below = made.Chosen.Map(static value => value);
-                listeners.Add(made.All.Listen(static _ => { }));
-                listeners.Add(below.Listen(static _ => { }));
+                Stream<int> belowStream = made.ChosenStream.Map(static value => value);
+                listeners.Add(made.AllStream.Listen(static _ => { }));
+                listeners.Add(belowStream.Listen(static _ => { }));
 
                 // The loop links to a chain after the map. Thus, the rank of the loop goes up after
                 // the map links to it, and the walk of the ranks must raise each node below it.
-                looped.Loop(
+                streamLoop.Loop(
                     transaction: TransactionInternal.CurrentTransaction(),
                     stream: sinkStreamSink.Map(static value => value).Map(static value => value).Map(static value => value));
 
-                return (looped, made, below);
+                return (streamLoop, made, belowStream);
             });
 
         int loopRank = loopedStream.Node.Rank;
-        int allRank = map.All.Node.Rank;
-        int chosenRank = map.Chosen.Node.Rank;
+        int allRank = map.AllStream.Node.Rank;
+        int chosenRank = map.ChosenStream.Node.Rank;
         int belowRank = belowChosenStream.Node.Rank;
 
         foreach (IListener listener in listeners)
@@ -352,14 +356,14 @@ public sealed class TwoOutputMapTests
 
             this.Map =
                 TwoOutputMap<int, Result>.Make(
-                    source: this.SourceStreamSink,
+                    sourceStream: this.SourceStreamSink,
                     f: value =>
                     {
                         this.Calls++;
 
                         return new Result(value * 10);
                     },
-                    choose: static value => value % 2 == 0);
+                    predicate: static value => value % 2 == 0);
         }
 
         internal StreamSink<int> SourceStreamSink { get; }

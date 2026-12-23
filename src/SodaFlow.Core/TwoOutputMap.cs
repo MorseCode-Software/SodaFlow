@@ -41,7 +41,7 @@ namespace SodaFlow;
 internal sealed class TwoOutputMap<T, TResult> : StreamAction<T>, ILastAction
 {
     private readonly Func<T, TResult> f;
-    private readonly Func<T, bool> choose;
+    private readonly Func<T, bool> predicate;
     private bool isUnlinked;
     private bool lastQueued;
     private bool unlinkQueued;
@@ -50,26 +50,26 @@ internal sealed class TwoOutputMap<T, TResult> : StreamAction<T>, ILastAction
     // listener. The list stays for the next transaction, and the end of each transaction clears it.
     private List<T>? unsent;
 
-    private TwoOutputMap(IKeepListenersAlive keepListenersAlive, Func<T, TResult> f, Func<T, bool> choose)
+    private TwoOutputMap(IKeepListenersAlive keepListenersAlive, Func<T, TResult> f, Func<T, bool> predicate)
     {
         this.f = f;
-        this.choose = choose;
-        this.All = new Stream<TResult>(keepListenersAlive: keepListenersAlive, node: new OutputNode());
-        this.Chosen = new Stream<TResult>(keepListenersAlive: keepListenersAlive, node: new OutputNode());
+        this.predicate = predicate;
+        this.AllStream = new Stream<TResult>(keepListenersAlive: keepListenersAlive, node: new OutputNode());
+        this.ChosenStream = new Stream<TResult>(keepListenersAlive: keepListenersAlive, node: new OutputNode());
     }
 
     /// <summary>The output that takes each value.</summary>
-    internal Stream<TResult> All { get; }
+    internal Stream<TResult> AllStream { get; }
 
     /// <summary>The output that takes each value that the filter chooses.</summary>
-    internal Stream<TResult> Chosen { get; }
+    internal Stream<TResult> ChosenStream { get; }
 
     void ILastAction.Commit(TransactionInternal transaction)
     {
         bool unlinks = this.unlinkQueued;
         this.Forget();
 
-        if (unlinks && !this.isUnlinked && !HasListener(this.All) && !HasListener(this.Chosen))
+        if (unlinks && !this.isUnlinked && !HasListener(this.AllStream) && !HasListener(this.ChosenStream))
         {
             this.Unlink(transaction);
         }
@@ -82,32 +82,40 @@ internal sealed class TwoOutputMap<T, TResult> : StreamAction<T>, ILastAction
     ///     Makes the map, links it to the source, and attaches it to the two
     ///     outputs, in one transaction. See <c>Stream.LinkAndAttach</c>.
     /// </summary>
-    /// <param name="source">The stream of the values.</param>
+    /// <param name="sourceStream">The stream of the values.</param>
     /// <param name="f">The function that makes the result of a value.</param>
-    /// <param name="choose">True for a value that the second output takes.</param>
-    internal static TwoOutputMap<T, TResult> Make(Stream<T> source, Func<T, TResult> f, Func<T, bool> choose) =>
+    /// <param name="predicate">True for a value that the second output takes.</param>
+    internal static TwoOutputMap<T, TResult> Make(
+        Stream<T> sourceStream,
+        Func<T, TResult> f,
+        Func<T, bool> predicate) =>
         TransactionInternal.Apply(
             code: static (transaction, _, state) =>
-                Build(transaction: transaction, source: state.Source, f: state.F, choose: state.Choose),
-            state: (Source: source, F: f, Choose: choose));
+                Build(
+                    transaction: transaction,
+                    sourceStream: state.SourceStream,
+                    f: state.F,
+                    predicate: state.Predicate),
+            state: (SourceStream: sourceStream, F: f, Predicate: predicate));
 
     private static TwoOutputMap<T, TResult> Build(
         TransactionInternal transaction,
-        Stream<T> source,
+        Stream<T> sourceStream,
         Func<T, TResult> f,
-        Func<T, bool> choose)
+        Func<T, bool> predicate)
     {
-        TwoOutputMap<T, TResult> map = new(keepListenersAlive: source.KeepListenersAlive, f: f, choose: choose);
+        TwoOutputMap<T, TResult> map =
+            new(keepListenersAlive: sourceStream.KeepListenersAlive, f: f, predicate: predicate);
 
         // The link to the source goes to a node of its own, which has a link to each output and never
         // sends. The walk of the ranks then puts the two outputs, and each node below them, after the
         // source. The links to the outputs carry no value, thus a firing costs no queue entry for them.
         Node<UnitInternal> rankNode = new();
-        _ = rankNode.Link(transaction: transaction, action: map, target: map.All.Node);
-        _ = rankNode.Link(transaction: transaction, action: map, target: map.Chosen.Node);
-        _ = source.Listen(target: rankNode, transaction: transaction, action: map, suppressEarlierFirings: false);
-        _ = map.All.UnsafeAttachListener(map);
-        _ = map.Chosen.UnsafeAttachListener(map);
+        _ = rankNode.Link(transaction: transaction, action: map, target: map.AllStream.Node);
+        _ = rankNode.Link(transaction: transaction, action: map, target: map.ChosenStream.Node);
+        _ = sourceStream.Listen(target: rankNode, transaction: transaction, action: map, suppressEarlierFirings: false);
+        _ = map.AllStream.UnsafeAttachListener(map);
+        _ = map.ChosenStream.UnsafeAttachListener(map);
 
         return map;
     }
@@ -115,9 +123,9 @@ internal sealed class TwoOutputMap<T, TResult> : StreamAction<T>, ILastAction
     /// <inheritdoc />
     public override void Fire(TransactionInternal transaction, T value)
     {
-        bool allIsListened = HasListener(this.All);
-        bool chosenIsListened = HasListener(this.Chosen);
-        bool isChosen = this.choose(value);
+        bool allIsListened = HasListener(this.AllStream);
+        bool chosenIsListened = HasListener(this.ChosenStream);
+        bool isChosen = this.predicate(value);
 
         if (!allIsListened && !(isChosen && chosenIsListened))
         {
@@ -135,11 +143,11 @@ internal sealed class TwoOutputMap<T, TResult> : StreamAction<T>, ILastAction
         // An output with no listener also gets the result. It keeps it as a firing of this transaction,
         // thus a listener that comes later in the transaction gets it.
         TResult result = this.f(value);
-        this.All.Send(transaction: transaction, a: result);
+        this.AllStream.Send(transaction: transaction, a: result);
 
         if (isChosen)
         {
-            this.Chosen.Send(transaction: transaction, a: result);
+            this.ChosenStream.Send(transaction: transaction, a: result);
         }
     }
 
@@ -190,15 +198,17 @@ internal sealed class TwoOutputMap<T, TResult> : StreamAction<T>, ILastAction
             return;
         }
 
-        Stream<TResult> stream = ReferenceEquals(objA: node, objB: this.All.Node) ? this.All : this.Chosen;
-        bool takesEach = ReferenceEquals(objA: stream, objB: this.All);
+        Stream<TResult> stream =
+            ReferenceEquals(objA: node, objB: this.AllStream.Node) ? this.AllStream : this.ChosenStream;
+
+        bool takesEach = ReferenceEquals(objA: stream, objB: this.AllStream);
 
         // ReSharper disable once ForCanBeConvertedToForeach - A foreach asks for a query, which allocates.
         for (int index = 0; index < values.Count; index++)
         {
             T value = values[index];
 
-            if (takesEach || this.choose(value))
+            if (takesEach || this.predicate(value))
             {
                 stream.AddFiring(transaction: transaction, a: this.f(value));
             }

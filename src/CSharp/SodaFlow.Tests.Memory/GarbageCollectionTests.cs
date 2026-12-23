@@ -301,10 +301,12 @@ public sealed class GarbageCollectionTests
                         .Listen(Mark<int>(seen: seen, tag: "lift of two sinks")),
 
                     // A caller holds only one output of each map. That output holds the map and the link.
-                    TwoOutputMap<int, int>.Make(source: firstStreamSink, f: static v => v, choose: static _ => true)
-                        .All.Listen(Mark<int>(seen: seen, tag: "first output of a two-output map")),
-                    TwoOutputMap<int, int>.Make(source: firstStreamSink, f: static v => v, choose: static _ => true)
-                        .Chosen.Listen(Mark<int>(seen: seen, tag: "second output of a two-output map"))
+                    TwoOutputMap<int, int>
+                        .Make(sourceStream: firstStreamSink, f: static v => v, predicate: static _ => true)
+                        .AllStream.Listen(Mark<int>(seen: seen, tag: "first output of a two-output map")),
+                    TwoOutputMap<int, int>
+                        .Make(sourceStream: firstStreamSink, f: static v => v, predicate: static _ => true)
+                        .ChosenStream.Listen(Mark<int>(seen: seen, tag: "second output of a two-output map"))
                 });
 
         // The cell listens fired at the construction. Only what fires after the sweep counts.
@@ -1237,9 +1239,9 @@ public sealed class GarbageCollectionTests
     private static Task<int> CreateListenOnceAsyncOnATwoOutputMap(Stream<int> stream, bool onTheFirstOutput)
     {
         TwoOutputMap<int, int> map =
-            TwoOutputMap<int, int>.Make(source: stream, f: static v => v + 1, choose: static _ => true);
+            TwoOutputMap<int, int>.Make(sourceStream: stream, f: static v => v + 1, predicate: static _ => true);
 
-        return (onTheFirstOutput ? map.All : map.Chosen).ListenOnceAsync();
+        return (onTheFirstOutput ? map.AllStream : map.ChosenStream).ListenOnceAsync();
     }
 
     // The map stays linked: a listener on each output, and no firing after the unlisten.
@@ -1247,10 +1249,10 @@ public sealed class GarbageCollectionTests
     private static WeakReference CreateTwoOutputMapAndUnlisten(Stream<int> stream)
     {
         TwoOutputMap<int, int> map =
-            TwoOutputMap<int, int>.Make(source: stream, f: static v => v + 1, choose: static _ => true);
+            TwoOutputMap<int, int>.Make(sourceStream: stream, f: static v => v + 1, predicate: static _ => true);
 
-        map.All.Listen(static _ => { }).Dispose();
-        map.Chosen.Listen(static _ => { }).Dispose();
+        map.AllStream.Listen(static _ => { }).Dispose();
+        map.ChosenStream.Listen(static _ => { }).Dispose();
 
         return new WeakReference(map);
     }

@@ -414,13 +414,13 @@ internal sealed class SortedViewShape
     // Load-bearing, as in the other shapes.
     // ReSharper disable once NotAccessedField.Local
     private readonly IListener[] listeners;
-    private readonly StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits;
+    private readonly StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink;
     private readonly CellSink<KeyOrder<int, ItemIdentity, ItemState>> order;
     private readonly ReactiveCollection<int, ItemIdentity, ItemState> view;
     private readonly Cell<long>? totalCell;
 
     private SortedViewShape(
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits,
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink,
         CellSink<KeyOrder<int, ItemIdentity, ItemState>> order,
         ReactiveCollection<int, ItemIdentity, ItemState> view,
         Cell<long>? totalCell,
@@ -428,7 +428,7 @@ internal sealed class SortedViewShape
         int count,
         int lastKeyOfTheSort)
     {
-        this.edits = edits;
+        this.editsStreamSink = editsStreamSink;
         this.order = order;
         this.view = view;
         this.totalCell = totalCell;
@@ -459,7 +459,7 @@ internal sealed class SortedViewShape
 
     /// <summary>Changes whether the item at <paramref name="key" /> is frozen, which keeps its sort value.</summary>
     internal void Edit(int key) =>
-        this.edits.Send(
+        this.editsStreamSink.Send(
             CollectionEdit<int, ItemIdentity, ItemState>.Update(
                 key: key,
                 transform: static state => new ItemState(
@@ -495,14 +495,14 @@ internal sealed class SortedViewShape
 
         return Transaction.Run(() =>
         {
-            StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> edits =
+            StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
                 Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
             ReactiveCollection<int, ItemIdentity, ItemState> collection =
                 ReactiveCollection<int, ItemIdentity, ItemState>.Create(
                     keySelector: static identity => identity.Number,
                     initialItems: items,
-                    edits);
+                    editsStreamSink);
 
             CellSink<KeyOrder<int, ItemIdentity, ItemState>> orderCell = Cell.CreateSink(order);
 
@@ -544,7 +544,7 @@ internal sealed class SortedViewShape
             }
 
             return new SortedViewShape(
-                edits: edits,
+                editsStreamSink: editsStreamSink,
                 order: orderCell,
                 view: view,
                 totalCell: totalCell,

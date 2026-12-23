@@ -99,7 +99,7 @@ internal sealed class ViewStage<TKey, TIdentity, TState> : ReactiveCollection<TK
     ///     read of it also never makes the stage sort itself, which is the contract of
     ///     the item stream of the collection.
     /// </remarks>
-    public override Stream<ItemChange<TKey, TIdentity, TState>> ItemChangesStream => this.ItemStreams.All;
+    public override Stream<ItemChange<TKey, TIdentity, TState>> ItemChangesStream => this.ItemStreams.AllStream;
 
     /// <inheritdoc />
     /// <remarks>
@@ -108,7 +108,7 @@ internal sealed class ViewStage<TKey, TIdentity, TState> : ReactiveCollection<TK
     ///     <see cref="ItemChangesStream" /> reports it. With no listener on that
     ///     stream, the step makes no item change for it, which reads each key.
     /// </remarks>
-    internal override Stream<ItemChange<TKey, TIdentity, TState>> ItemEditsStream => this.ItemStreams.Chosen;
+    internal override Stream<ItemChange<TKey, TIdentity, TState>> ItemEditsStream => this.ItemStreams.ChosenStream;
 
     /// <summary>
     ///     One step makes the item change of each change of this stage, and sends
@@ -131,9 +131,9 @@ internal sealed class ViewStage<TKey, TIdentity, TState> : ReactiveCollection<TK
                     arg: stage,
                     create: static s =>
                         TwoOutputMap<CollectionViewChange<TKey, TIdentity, TState>, ItemChange<TKey, TIdentity, TState>>.Make(
-                            source: s.KeyChangesStream,
+                            sourceStream: s.KeyChangesStream,
                             f: change => change.ToItemChange(s.source.Root.KeyEqualityComparer),
-                            choose: static change => !change.ReordersOnly)),
+                            predicate: static change => !change.ReordersOnly)),
             state: this);
 
     /// <inheritdoc />
