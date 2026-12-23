@@ -2,6 +2,9 @@
 
 Requires SodaFlow.Core 6.1.1 or later, which ships in the same release.
 
+Fixed, by SodaFlow.Core 6.1.1: Stream.listenOnceAsync on the stream of ITimerSystem.At, or on a Time.debounce,
+completes when a garbage collection runs before the alarm. On 6.1.0, the async never completed.
+
 Corrected: the documentation of CellStreamSink.create and sinkCS said that a second send in one transaction throws an
 exception. Such a sink keeps the last value, as it always did. The documentation of the CellStreamSink module also said
 that a hold of a plain stream sink is not possible, and it is.
