@@ -10,6 +10,9 @@ Fixed: the loop analyzer now reports SF1002 when the selector of OrElseStreams o
 loop that the result closes. That is a cycle, and the code throws DependencyCycleException when it runs. Before, there
 was no warning. A build with warnings as errors can stop at such code.
 
+Fixed, by SodaFlow.Core 6.1.1: ListenOnceAsync on the stream of ITimerSystem.At, or on a Debounce, completes when a
+garbage collection runs before the alarm. On 6.1.0, its Task never completed.
+
 6.1.0
 
 Requires SodaFlow.Core 6.1.0 or later and SodaFlow.Functional 4.x, which ship in the same release. Widen, OrElseStreams,
