@@ -379,7 +379,7 @@ internal static partial class BehaviorExtensionMethodsInternal
 
             internal Behavior<T> Selected => this.Source;
 
-            bool ICycleBreak.TryBreak(TransactionInternal transaction) =>
+            bool ICycleBreak.TryBreak(TransactionInternal transaction, Node.Target link) =>
                 this.@switch.TryBreak(transaction: transaction, selection: this);
 
             // An unlink in the last phase sometimes comes before this commit. The selection then has a

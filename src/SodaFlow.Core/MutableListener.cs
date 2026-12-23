@@ -43,7 +43,8 @@ internal sealed class MutableListener : IListenerInternal
     internal bool Holds(IListenerInternal listener) => ReferenceEquals(objA: this.listener, objB: listener);
 
     // Stops the listener and holds no listener after it. A switch stops its previous selection before
-    // the link of the new one. See ILinkAction.Detach.
+    // the link of the new one, when the new link of a different switch made a cycle through it. See
+    // ICycleBreak.
     internal void Release()
     {
         IListenerInternal? previousListener = this.listener;

@@ -804,6 +804,59 @@ public sealed class DependencyCycleTests
         await Assert.That(secondValues).IsEquivalentTo(expected: [13], ordering: CollectionOrdering.Matching);
     }
 
+    // The same, with the third selection in each place of the sequence. A link that comes before
+    // the link that throws can stop the previous link of a switch that comes after it. The undo
+    // then links that previous link again.
+    [Test]
+    [Arguments(0)]
+    [Arguments(1)]
+    [Arguments(2)]
+    [Arguments(3)]
+    [Arguments(4)]
+    [Arguments(5)]
+    public async Task TwoSwitchesSThatChangePlacesKeepTheirStreamsWhenALinkAmongThemThrows(int sequence)
+    {
+        StreamSink<int> streamSink = Stream.CreateSink<int>();
+        CellSink<Stream<int>> firstSelectCellSink = Cell.CreateSink<Stream<int>>(streamSink);
+        Stream<int> firstAddedStream = firstSelectCellSink.SwitchS().Map(static v => v + 1);
+        CellSink<Stream<int>> secondSelectCellSink = Cell.CreateSink(firstAddedStream);
+        Stream<int> secondAddedStream = secondSelectCellSink.SwitchS().Map(static v => v + 2);
+        CellSink<Stream<int>> thirdSelectCellSink = Cell.CreateSink<Stream<int>>(streamSink);
+        Stream<int> thirdOutputStream = thirdSelectCellSink.SwitchS();
+        Stream<int> thirdAddedStream = thirdOutputStream.Map(static v => v + 100);
+        List<int> firstValues = [];
+        List<int> secondValues = [];
+        using IListener firstListener = firstAddedStream.Listen(v => Collect(values: firstValues, value: v));
+        using IListener secondListener = secondAddedStream.Listen(v => Collect(values: secondValues, value: v));
+        using IListener thirdListener = thirdAddedStream.Listen(static _ => { });
+
+        Action[] sends =
+        [
+            () => firstSelectCellSink.Send(secondAddedStream),
+            () => secondSelectCellSink.Send(streamSink),
+            () => thirdSelectCellSink.Send(thirdAddedStream),
+        ];
+
+        int[][] sequences = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]];
+
+#pragma warning disable SF1002 // The cycle is the subject of this test.
+        await Assert.That(() =>
+                Transaction.RunVoid(() =>
+                {
+                    foreach (int index in sequences[sequence])
+                    {
+                        sends[index]();
+                    }
+                }))
+            .ThrowsExactly<DependencyCycleException>();
+#pragma warning restore SF1002 // The cycle is the subject of this test.
+
+        streamSink.Send(10);
+
+        await Assert.That(firstValues).IsEquivalentTo(expected: [11], ordering: CollectionOrdering.Matching);
+        await Assert.That(secondValues).IsEquivalentTo(expected: [13], ordering: CollectionOrdering.Matching);
+    }
+
     // The same for two list merges. Each merge keeps its previous list, in its sequence.
     [Test]
     public async Task TwoListMergesThatChangePlacesKeepTheirListsWhenALaterLinkThrows()
@@ -1106,6 +1159,51 @@ public sealed class DependencyCycleTests
 #pragma warning restore SF1002 // The cycle is the subject of this test.
 
         await graph.AssertNotMoved();
+    }
+
+    // The same for a list merge in place of the switch of streams. The merge leaves the updates of
+    // the switch of cells, but it follows them until the transaction ends.
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task ASwitchCThatSelectsTheHoldOfAListMergeThatStillFollowsItThrows(bool mergeFirst)
+    {
+        StreamSink<int> streamSink = Stream.CreateSink<int>();
+        CellSink<Cell<int>> cellSelectCellSink = Cell.CreateSink(streamSink.Hold(0));
+        Cell<int> cellSwitchCell = cellSelectCellSink.SwitchC().Map(static v => v + 2);
+
+        CellSink<IReadOnlyList<Stream<int>>> listCellSink =
+            Cell.CreateSink<IReadOnlyList<Stream<int>>>([cellSwitchCell.Updates()]);
+
+        Stream<int> mergeStream = listCellSink.OrElseStreams(static stream => stream).Map(static v => v + 1);
+        Cell<int> heldMergeCell = mergeStream.Hold(0);
+        List<int> mergeValues = [];
+        List<int> cellValues = [];
+        using IListener mergeListener = mergeStream.Listen(v => Collect(values: mergeValues, value: v));
+        using IListener cellListener = cellSwitchCell.Updates().Listen(v => Collect(values: cellValues, value: v));
+
+#pragma warning disable SF1002 // The cycle is the subject of this test.
+        await Assert.That(() =>
+                Transaction.RunVoid(() =>
+                {
+                    if (mergeFirst)
+                    {
+                        listCellSink.Send([streamSink]);
+                        cellSelectCellSink.Send(heldMergeCell);
+                    }
+                    else
+                    {
+                        cellSelectCellSink.Send(heldMergeCell);
+                        listCellSink.Send([streamSink]);
+                    }
+                }))
+            .ThrowsExactly<DependencyCycleException>();
+#pragma warning restore SF1002 // The cycle is the subject of this test.
+
+        streamSink.Send(10);
+
+        await Assert.That(cellValues).IsEquivalentTo(expected: [12], ordering: CollectionOrdering.Matching);
+        await Assert.That(mergeValues).IsEquivalentTo(expected: [13], ordering: CollectionOrdering.Matching);
     }
 
     // The switch of streams moves first, in a different transaction. The switch of cells then

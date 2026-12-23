@@ -352,9 +352,13 @@ internal abstract class Node
             cyclePath = [];
         }
 
+        // The action of the link can stop it. Otherwise, the owner of the node that the link goes
+        // into can stop it. A switch of streams and a merge of a list own their output that way.
         foreach (Target link in path)
         {
-            if (link.ReachableAction is ICycleBreak cycleBreak && cycleBreak.TryBreak(transaction))
+            if ((link.ReachableAction as ICycleBreak ?? (link.Node as IDemandNode)?.Owner as ICycleBreak)
+                    is { } cycleBreak
+                && cycleBreak.TryBreak(transaction: transaction, link: link))
             {
                 return true;
             }

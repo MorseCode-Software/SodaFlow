@@ -38,7 +38,7 @@ namespace SodaFlow;
 /// <typeparam name="TOut">The type of the values of the output.</typeparam>
 // ReSharper disable once InheritdocConsiderUsage - The type documents itself.
 internal sealed class MergedItemStreams<TList, TItem, TEvent, TOut>
-    : StreamAction<TList>, IDemandOwner, ILinkAction, ILastAction, IAfterFailure
+    : StreamAction<TList>, IDemandOwner, ILinkAction, ILastAction, IAfterFailure, ICycleBreak
     where TList : IReadOnlyCollection<TItem>
 {
     private readonly MergeGate<TEvent, TOut> gate;
@@ -85,15 +85,15 @@ internal sealed class MergedItemStreams<TList, TItem, TEvent, TOut>
     private bool selectionQueued;
 
     /// <summary>
-    ///     True from <see cref="ILinkAction.Detach" /> until the transaction
+    ///     True from <see cref="ICycleBreak.TryBreak" /> until the transaction
     ///     closes. A failure then links the previous list again.
     /// </summary>
     private bool detached;
 
     /// <summary>
-    ///     True from a <see cref="ILinkAction.Detach" /> that removed a set until the
-    ///     next change of the keep-alive set. Detach does not change that set, because
-    ///     the link of the new list changes it again.
+    ///     True from a <see cref="ICycleBreak.TryBreak" /> that removed a set until the
+    ///     next change of the keep-alive set. The break does not change that set,
+    ///     because the link of the new list changes it again.
     /// </summary>
     private bool setsChangedAtDetach;
 
@@ -216,7 +216,7 @@ internal sealed class MergedItemStreams<TList, TItem, TEvent, TOut>
     // output that has no link keeps no link. Its next link selects from the list. See
     // IDemandOwner.Relinking.
     //
-    // A stream that Detach stopped links again in Reattach, after each new link of the
+    // A stream that a break of a cycle stopped links again in Reattach, after each new link of the
     // transaction goes. Thus, this code then applies only the streams that the new list kept.
     void ILinkAction.Unlink(TransactionInternal transaction, object undo)
     {
@@ -253,16 +253,45 @@ internal sealed class MergedItemStreams<TList, TItem, TEvent, TOut>
         return kept;
     }
 
-    // Each stream that leaves stops before any switch links its new streams. A stream that the new
-    // list keeps stays linked. The mark tells the kept streams. Sweep and Undo expect each mark to
-    // be zero again after this.
-    void ILinkAction.Detach()
+    // The new link of a different switch made a cycle through a link of this merge. The merge did
+    // not link its new list yet, and that list does not keep the stream of the link. Thus, each
+    // stream that leaves stops here, before the new link. A stream that the new list keeps stays
+    // linked. In the drain, a stream that leaves still fires, thus its link stays.
+    bool ICycleBreak.TryBreak(TransactionInternal transaction, Node.Target link)
     {
-        if (this.Out.Node is DemandStreamNode<TOut> { IsUnlinked: true } || this.current.Count == 0)
+        if (!transaction.InLastPhase
+            || !this.selectionQueued
+            || this.detached
+            || this.Out.Node is DemandStreamNode<TOut> { IsUnlinked: true }
+            || !this.Leaves(link.SourceNode))
         {
-            return;
+            return false;
         }
 
+        this.Detach();
+
+        return this.detached;
+    }
+
+    // True when a linked stream of this node is not in the new list.
+    private bool Leaves(Node node)
+    {
+        // ReSharper disable once ForeachCanBeConvertedToQueryUsingAnotherGetEnumerator - A query allocates.
+        foreach (Stream<TEvent> stream in this.current.Keys)
+        {
+            if (ReferenceEquals(objA: stream.Node, objB: node) && !this.pending.Contains(stream))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    // Each stream that leaves stops. A stream that the new list keeps stays linked. The mark tells
+    // the kept streams. Sweep and Undo expect each mark to be zero again after this.
+    private void Detach()
+    {
         try
         {
             // ReSharper disable once ForeachCanBePartlyConvertedToQueryUsingAnotherGetEnumerator - A query allocates.
