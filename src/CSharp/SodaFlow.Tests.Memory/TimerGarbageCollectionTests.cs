@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.CompilerServices;
+using System.Threading;
 using System.Threading.Tasks;
 using SodaFlow.Functional;
 using SodaFlow.Time;
@@ -169,6 +170,142 @@ public sealed class TimerGarbageCollectionTests
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static WeakReference CreateDebounceAndDropIt(Stream<int> stream, ITimerSystem<int> timers) =>
         new(Transaction.Run(() => stream.Debounce(timers: timers, deadline: static now => now + 10)));
+
+    // A wait on an alarm gives the caller nothing to hold. The timer that the clock holds can fire the
+    // alarm, thus that timer must hold the wait. Before, a collection took the wait, and the task did
+    // not complete.
+    [Test]
+    public async Task AWaitOnAnAlarmLivesWhileItsTimerIsSet()
+    {
+        Task<int> next = this.WaitOnAnAlarmAndDropTheCell(10);
+
+        await Assert.That(this.implementation.SetTimerCount).IsEqualTo(1);
+
+        Collect();
+        this.GoTo(10);
+
+        await Assert.That(next.IsCompleted)
+            .IsTrue()
+            .Because("the timer of an alarm should hold a wait on that alarm");
+
+        await Assert.That(await next).IsEqualTo(10);
+    }
+
+    // The cell has no time yet, thus no timer holds the wait. The sink of the cell can give a time,
+    // thus the sink holds it.
+    [Test]
+    public async Task AWaitOnAnAlarmLivesWhileItsCellCanGiveATime()
+    {
+        CellSink<Maybe<int>> cellSink = Cell.CreateSink<Maybe<int>>(Maybe.None);
+        Task<int> next = this.WaitOnAnAlarm(cellSink);
+
+        Collect();
+        cellSink.Send(Maybe.Some(10));
+        Collect();
+        this.GoTo(10);
+
+        await Assert.That(next.IsCompleted)
+            .IsTrue()
+            .Because("the sink of the deadline should hold a wait on the alarm");
+
+        await Assert.That(await next).IsEqualTo(10);
+
+        GC.KeepAlive(cellSink);
+    }
+
+    [Test]
+    public async Task AWaitOnADebounceLivesBeforeAndAfterItsStreamFires()
+    {
+        StreamSink<int> streamSink = Stream.CreateSink<int>();
+        Task<int> next = WaitOnADebounce(stream: streamSink, timers: this.timers);
+
+        // No timer is set here. The stream can fire, thus the stream holds the wait.
+        Collect();
+        streamSink.Send(1);
+
+        await Assert.That(this.implementation.SetTimerCount).IsEqualTo(1);
+
+        Collect();
+        this.GoTo(10);
+
+        await Assert.That(next.IsCompleted)
+            .IsTrue()
+            .Because("the stream and the timer of a debounce should hold a wait on it");
+
+        await Assert.That(await next).IsEqualTo(1);
+
+        GC.KeepAlive(streamSink);
+    }
+
+    // The timer holds the waits and not the alarm. Thus, a wait that ends releases the alarm, also
+    // while the timer is set and the cell lives.
+    [Test]
+    public async Task ACanceledWaitOnAnAlarmReleasesTheAlarm()
+    {
+        CellSink<Maybe<int>> cellSink = Cell.CreateSink(Maybe.Some(10));
+
+        WeakReference alarm = this.WaitOnAnAlarmAndCancel(cellSink);
+
+        await Assert.That(this.implementation.SetTimerCount).IsEqualTo(1);
+
+        // The registration of the token goes on the thread pool, after the cancellation.
+        await Assert.That(await GarbageCollectionTests.IsCollectedSoon(alarm))
+            .IsTrue()
+            .Because("a wait that ended should not hold the alarm");
+
+        GC.KeepAlive(cellSink);
+    }
+
+    // Nothing can fire this alarm: its cell has no time, and no code can send to the cell.
+    [Test]
+    public async Task AWaitOnAnAlarmGoesWhenNothingCanFireTheAlarm()
+    {
+        WeakReference alarm = this.WaitOnAnAlarmThatNothingCanFire();
+
+        Collect();
+
+        await Assert.That(alarm.IsAlive).IsFalse();
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private Task<int> WaitOnAnAlarmAndDropTheCell(int time) => this.WaitOnAnAlarm(Cell.Constant(Maybe.Some(time)));
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private Task<int> WaitOnAnAlarm(Cell<Maybe<int>> cell) => this.timers.At(cell).ListenOnceAsync();
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static Task<int> WaitOnADebounce(Stream<int> stream, ITimerSystem<int> timers) =>
+        stream.Debounce(timers: timers, deadline: static now => now + 10).ListenOnceAsync();
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private WeakReference WaitOnAnAlarmAndCancel(Cell<Maybe<int>> cell)
+    {
+        using CancellationTokenSource cts = new();
+        Stream<int> alarmStream = this.timers.At(cell);
+        _ = alarmStream.ListenOnceAsync(cts.Token);
+        cts.Cancel();
+
+        return new WeakReference(alarmStream);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private WeakReference WaitOnAnAlarmThatNothingCanFire()
+    {
+        Stream<int> alarmStream = this.timers.At(Cell.CreateSink<Maybe<int>>(Maybe.None));
+        _ = alarmStream.ListenOnceAsync();
+
+        return new WeakReference(alarmStream);
+    }
+
+    // The clock gets to the time, and the start of a transaction sends each alarm that is due.
+    private void GoTo(int time)
+    {
+        this.implementation.AdvanceTo(time);
+
+        Transaction.RunVoid(static () =>
+        {
+        });
+    }
 
     [Test]
     public async Task AnAlarmStillFollowsItsCellAfterACollection()

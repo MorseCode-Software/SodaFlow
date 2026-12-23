@@ -25,6 +25,12 @@ public class StreamSink<T> : Stream<T>
 
     internal StreamSink(Func<T, T, T> coalesce) => this.coalescer = new CoalesceAction<T>(f: coalesce, outStream: this);
 
+    // For a sink that other sources drive, as the alarm of a timer. The waits on it go into the set
+    // of those sources.
+    internal StreamSink(IKeepListenersAlive keepListenersAlive, Func<T, T, T> coalesce)
+        : base(keepListenersAlive) =>
+        this.coalescer = new CoalesceAction<T>(f: coalesce, outStream: this);
+
     // A static lambda with a state, and an entry with fields: no closure and no delegate for a
     // send from outside a transaction. The timer system's start hook sends one time in each
     // transaction in the process, which is where this showed.

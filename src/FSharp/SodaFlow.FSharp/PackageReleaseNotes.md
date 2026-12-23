@@ -1,3 +1,10 @@
+6.1.1
+
+Requires SodaFlow.Core 6.1.1 or later, which ships in the same release.
+
+Fixed, by SodaFlow.Core 6.1.1: Stream.listenOnceAsync on the stream of ITimerSystem.At, or on a Time.debounce,
+completes when a garbage collection runs before the alarm. On 6.1.0, the async never completed.
+
 6.1.0
 
 Requires SodaFlow.Core 6.1.0 or later, which ships in the same release. orElseStreams, mergeStreams, and listenOn call

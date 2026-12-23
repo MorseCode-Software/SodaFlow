@@ -1,3 +1,10 @@
+6.1.1
+
+Requires SodaFlow.Core 6.1.1 or later, which ships in the same release, and SodaFlow.Functional 4.x.
+
+Fixed, by SodaFlow.Core 6.1.1: ListenOnceAsync on the stream of ITimerSystem.At, or on a Debounce, completes when a
+garbage collection runs before the alarm. On 6.1.0, its Task never completed.
+
 6.1.0
 
 Requires SodaFlow.Core 6.1.0 or later and SodaFlow.Functional 4.x, which ship in the same release. Widen, OrElseStreams,
