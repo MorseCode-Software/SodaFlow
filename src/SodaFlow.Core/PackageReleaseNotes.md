@@ -12,6 +12,11 @@ Fixed: a SwitchS whose new stream did not link, for example because of a Depende
 recorded the new one as its stream. If a later transaction moved that SwitchS and then failed, the SwitchS followed the
 wrong stream after the failure.
 
+Fixed: a SwitchC that left a cell in the transaction where that cell got a new value gave that value to the functions
+after it, although the switch never held it. For example, a Map after the switch ran its function with that value, and
+a function that threw for that value failed the transaction. Now the switch gives only the value of the cell that it
+selects.
+
 6.1.0
 
 New: IBehavior<T>, ICell<T>, and IStream<T>, covariant interfaces that Behavior<T>, Cell<T>, and Stream<T> implement. A

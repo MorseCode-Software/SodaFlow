@@ -34,6 +34,11 @@ internal static partial class BehaviorExtensionMethodsInternal
         private long breakTransaction;
         private BreakState breakState;
 
+        // The selection that Consume made, from Consume until the commit or the discard of that
+        // selection. A different selection gives nothing to the core while this field holds a value.
+        // See Selection.Consume.
+        private Selection? newestSelection;
+
         private BehaviorSwitch(
             TransactionInternal transaction,
             Behavior<T2> outerBehavior,
@@ -248,13 +253,15 @@ internal static partial class BehaviorExtensionMethodsInternal
             this.breakTransaction = transaction.Id;
             this.breakState = BreakState.Consumed;
 
-            transaction.Last(
-                new Selection(
-                    transaction: transaction,
-                    @switch: this,
-                    sourceBehavior: this.select(value),
-                    giveInitial: true,
-                    initial: onlyTheInitialValue));
+            Selection selection = new(
+                transaction: transaction,
+                @switch: this,
+                sourceBehavior: this.select(value),
+                giveInitial: true,
+                initial: onlyTheInitialValue);
+
+            this.newestSelection = selection;
+            transaction.Last(selection);
         }
 
         // A new link in the drain made a cycle through this selection. A selection that a newer
@@ -387,6 +394,8 @@ internal static partial class BehaviorExtensionMethodsInternal
             // selects again.
             void ILastAction.Commit(TransactionInternal transaction)
             {
+                this.StopBeingTheNewest();
+
                 if (this.@switch.core.IsUnlinked)
                 {
                     this.Dispose();
@@ -400,18 +409,37 @@ internal static partial class BehaviorExtensionMethodsInternal
             // selection, this was the first selection, and the switch selects after the failure.
             void ILastAction.Discard(TransactionInternal transaction)
             {
+                this.StopBeingTheNewest();
                 this.Dispose();
                 this.@switch.SelectAfterTheFailure();
             }
 
+            // A selection that the switch leaves in this transaction gives nothing. The switch does not
+            // hold that value at any time, thus a function after the switch must not get it (B153). The
+            // switch leaves it when its outer behavior has a value that the switch did not consume yet,
+            // or when the switch consumed and made a newer selection. Each arrival ranks below the node
+            // of the switch, and each Consume runs on that node. Thus, each outer value of the
+            // transaction arrived before this code runs.
             protected override void Consume(TransactionInternal transaction, T value, bool onlyTheInitialValue)
             {
-                if (this.initial && onlyTheInitialValue)
+                if ((this.initial && onlyTheInitialValue)
+                    || this.@switch.ValuePending
+                    || (this.@switch.newestSelection is { } newest && !ReferenceEquals(objA: newest, objB: this)))
                 {
                     return;
                 }
 
                 this.@switch.core.Arrive(transaction: transaction, value: value);
+            }
+
+            // The field keeps no selection after its transaction. Thus, it does not keep a discarded
+            // selection and its behavior alive.
+            private void StopBeingTheNewest()
+            {
+                if (ReferenceEquals(objA: this.@switch.newestSelection, objB: this))
+                {
+                    this.@switch.newestSelection = null;
+                }
             }
         }
     }
