@@ -1110,12 +1110,6 @@ public sealed class StreamFuzzTests
 
         internal bool SelectsACycle { get; set; }
 
-        // The updates of a switch of cells fire two times in a transaction where the outer cell fires
-        // and the previous cell also fires. The model gives one firing, with the value at the end. A
-        // merge gives one firing with its last value. Remove this when the switch fires one time.
-        internal static Stream<int> OneFiring(Stream<int> updatesStream) =>
-            updatesStream.Merge(stream2: SodaFlow.Stream.Never<int>(), f: static (_, last) => last);
-
         internal static int Mask(int selected)
         {
             int[] masks = [1, 2, 3, 0, 2, 1];
@@ -1250,7 +1244,8 @@ public sealed class StreamFuzzTests
             (Cell<int> cellSwitchCell, Stream<int> streamSwitchStream) = Cell.Loop<int>()
                 .WithCaptures(cellLoop =>
                 {
-                    Stream<int> updatesStream = OneFiring(cellLoop.Updates());
+                    // The public Updates. See UpdatesNode.
+                    Stream<int> updatesStream = cellLoop.UpdatesImpl;
 
                     Stream<int> newStreamSwitchStream = selectorCell
                         .Map(v => (Mask(v) & 1) != 0 ? streamUserStream : updatesStream)
@@ -1377,7 +1372,8 @@ public sealed class StreamFuzzTests
     }
 
     // The updates of a cell fire one time in each transaction that changes the cell, with the
-    // value at the end of the transaction.
+    // value at the end of the transaction. UpdatesImpl gives the public Updates, which coalesces.
+    // In this project, Updates() gives the internal updates of the behavior, which do not.
     private sealed class UpdatesNode : StreamNode
     {
         private readonly CellNode cell;
@@ -1386,7 +1382,7 @@ public sealed class StreamFuzzTests
             : base(name)
         {
             this.cell = cell;
-            this.Stream = cell is PairCellNode ? SwitchPairNode.OneFiring(cell.Cell.Updates()) : cell.Cell.Updates();
+            this.Stream = cell.Cell.UpdatesImpl;
         }
 
         internal override void Compute()
