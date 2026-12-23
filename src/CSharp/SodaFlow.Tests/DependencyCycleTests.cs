@@ -834,7 +834,7 @@ public sealed class DependencyCycleTests
         [
             () => firstSelectCellSink.Send(secondAddedStream),
             () => secondSelectCellSink.Send(streamSink),
-            () => thirdSelectCellSink.Send(thirdAddedStream),
+            () => thirdSelectCellSink.Send(thirdAddedStream)
         ];
 
         int[][] sequences = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]];
