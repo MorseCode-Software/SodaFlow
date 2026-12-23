@@ -33,6 +33,7 @@ internal abstract class ValueListener<T> : StreamAction<T>
     private readonly Node<T> arrivals = new();
     private readonly Node target;
     private T? accum;
+    private bool accumValid;
 
     // True while each arrival of the transaction was the initial value.
     private bool onlyTheInitialValue;
@@ -57,8 +58,9 @@ internal abstract class ValueListener<T> : StreamAction<T>
 
     protected Behavior<T> Source { get; }
 
-    // True while a value arrived and its send did not run.
-    protected bool ValuePending { get; private set; }
+    // True while a value arrived and its send did not run. This class uses a field and not an
+    // auto-property. With an auto-property, the JIT made slower code for each value of a switch.
+    protected bool ValuePending => this.accumValid;
 
     protected abstract void Consume(TransactionInternal transaction, T value, bool onlyTheInitialValue);
 
@@ -79,9 +81,9 @@ internal abstract class ValueListener<T> : StreamAction<T>
     {
         this.accum = value;
 
-        if (!this.ValuePending)
+        if (!this.accumValid)
         {
-            this.ValuePending = true;
+            this.accumValid = true;
             this.onlyTheInitialValue = initial;
             transaction.Prioritized(new SendEntry(this));
         }
@@ -102,7 +104,7 @@ internal abstract class ValueListener<T> : StreamAction<T>
 
     private void Clear()
     {
-        this.ValuePending = false;
+        this.accumValid = false;
         this.onlyTheInitialValue = false;
         this.accum = default;
     }
