@@ -404,6 +404,21 @@ XMLDoc of the listen methods says. Earlier versions exposed parts of it: `Attach
 `GetListenerWithWeakReference`, `MutableListener`, and `Cleanup`. SodaFlow.Core 6.0.0 removed the last of them from the
 public surface.
 
+The order in which an operator attaches its links matters, because the library asks the first one about the whole
+operator, and the compiler checks neither of these rules:
+
+- **The first attached link belongs to the operator itself.** Its action and the output stream must hold each other. The
+  cleanup thread reads that action to tell whether the stream is still alive. If the output does not hold the action,
+  the cleanup disconnects a stream that is still in use. `UnsafeAttachListener` makes the output hold it, and `Retain`
+  does so for the updates of a derived cell. If the action does not hold the output, and something else keeps the
+  action, the links of a dead output stay.
+- **An operator that manages its own links attaches the link to its outer cell first**, as `SwitchS` and `OrElseStreams`
+  do. `IDemandNode.Owner` finds the operator through it, to select again when the output links again, and to let go of a
+  link when switches change places.
+
+`AliveOperatorStreamsSurviveTheSweep` in `SodaFlow.Tests.Memory` checks, for the operators that it lists, that the
+cleanup does not disconnect an output that is in use. Add a new operator to it.
+
 ### Verifying it
 
 These invariants are enforced by `SodaFlow.Tests.Memory`, which asserts them using weak references, the listener set

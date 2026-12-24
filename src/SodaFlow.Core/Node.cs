@@ -740,10 +740,12 @@ internal class Node<T> : Node
 // which is the case for each operator. The action of that link is an object that holds the
 // stream, and the stream holds the action. Thus, the action is
 // reachable when and only when the stream is, and the weak reference in the target answers for
-// the stream. This is an invariant that no compiler checks: the first attached action of an
-// operator's output must reference that output. Otherwise, the sweep releases the links of a
-// live stream, and the stream stops with no message. Each action in StreamAction.cs and beside the operators
-// holds its output, and the memory test AliveOperatorStreamsSurviveTheSweep holds each shape.
+// the stream. This is an invariant that no compiler checks: an operator's output and its first
+// attached action must hold each other. If the output does not hold the action, the sweep
+// releases the links of a live stream, and the stream stops with no message. If the action does
+// not hold the output, and other code keeps the action, the links of a dead stream stay. Each
+// action in StreamAction.cs and beside the operators holds its output, and an attach makes the
+// output hold the action. The memory test AliveOperatorStreamsSurviveTheSweep holds each shape.
 // A first listener that is not a target, such as the composite listener of a lift of a list, keeps
 // the handle.
 internal class StreamNode<T> : Node<T>, StreamListenerManager.IEntry
