@@ -627,6 +627,11 @@ public sealed class CellFuzzTests
 
         private void Check()
         {
+            foreach (SwitchCNode switchNode in this.cells.OfType<SwitchCNode>())
+            {
+                switchNode.CheckMapped();
+            }
+
             foreach (CellNode cell in this.cells)
             {
                 int sampled = cell.Cell.Sample();
@@ -839,10 +844,15 @@ public sealed class CellFuzzTests
 
     // The selector picks a candidate. In the transaction where the selector changes, the switch
     // gives the value of the new candidate.
+    // The cell of the node is a map after the switch. The function of the map records each value
+    // that it gets. Each value must be a value that the switch holds at some time: before the
+    // step, or after the transaction of the step, also a transaction that then fails (B153).
     private sealed class SwitchCNode : CellNode
     {
         private readonly CellNode selector;
         private readonly List<CellNode> candidates;
+        private readonly List<int> mapped = [];
+        private int computed;
 
         internal SwitchCNode(string name, CellNode selector, List<CellNode> candidates)
             : base(name)
@@ -850,8 +860,18 @@ public sealed class CellFuzzTests
             this.selector = selector;
             this.candidates = candidates;
             Cell<int>[] inner = [.. candidates.Select(static n => n.Cell)];
-            this.Cell = selector.Cell.Map(i => inner[i % inner.Length]).SwitchC();
+
+            this.Cell = selector.Cell.Map(i => inner[i % inner.Length])
+                .SwitchC()
+                .Map(v =>
+                {
+                    this.mapped.Add(v);
+
+                    return v;
+                });
+
             this.Value = this.Current().Value;
+            this.computed = this.Value;
         }
 
         private CellNode Current() => this.candidates[this.selector.Value % this.candidates.Count];
@@ -861,6 +881,22 @@ public sealed class CellFuzzTests
             CellNode current = this.Current();
             this.Fired = this.selector.Fired || current.Fired;
             this.Value = current.Value;
+            this.computed = this.Value;
+        }
+
+        // The model keeps the value from before the step, and the value that the transaction of the
+        // step computed. The function must get no other value.
+        internal void CheckMapped()
+        {
+            int[] notHeld = [.. this.mapped.Where(v => v != this.Old && v != this.Value && v != this.computed)];
+            this.mapped.Clear();
+
+            if (notHeld.Length > 0)
+            {
+                throw new FuzzMismatchException(
+                    $"{this.Describe()}: the map got {notHeld[0]}, which the switch does not hold. The model has "
+                    + $"{this.Old} before the step and {this.computed} after its transaction.");
+            }
         }
 
         internal override string Describe() =>
