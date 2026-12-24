@@ -1238,6 +1238,11 @@ let mapRetaining
 ///         sequence of the keys of a change.
 ///     </para>
 ///     <para>
+///         The fold does not follow the order of a view. A value can depend on the order, such as a
+///         comparison of each item with the item before it. For such a value, use <c>Cell.lift2</c>
+///         on <c>keysCell</c> and <c>snapshotCell</c>.
+///     </para>
+///     <para>
 ///         The accumulated type belongs to the caller, thus a group gives more than a sum. A pair
 ///         of a sum and a count, with a map after it, gives an average. A map of one counter for
 ///         each group gives a count for each group. A select of 1 or 0 counts the items that a
@@ -1290,6 +1295,8 @@ let fold
 ///     <para>
 ///         A count of the items, and a count for each group of an identity, are the usual examples.
 ///         The rules of <c>add</c>, <c>subtract</c>, and <c>zero</c> are the rules of <c>fold</c>.
+///         This fold also does not follow the order of a view. The remarks of <c>fold</c> say what
+///         to use for a value that depends on the order.
 ///     </para>
 ///     <para>
 ///         A slice can name a key that stays in its window as a removal and an add. A state edit

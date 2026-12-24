@@ -450,6 +450,10 @@ The requirement behind all of these is that the group be commutative. The fold a
 `add` in whatever order a change enumerates its keys, so an operation whose result depends on that
 order — matrix products, say — would give answers that depend on the sequence of the edits.
 
+`Fold` does not follow the order of a view. For a value that depends on the order, such as a
+comparison of each item with the one before it, use `Lift` on the view's `KeysCell` and
+`SnapshotCell`.
+
 When the value depends only on the immutable part of each item, use `FoldByIdentity`, whose `select`
 receives the identity alone:
 
