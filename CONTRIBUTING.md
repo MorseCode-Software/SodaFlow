@@ -86,24 +86,31 @@ every change to those files, as its author and as its reviewer, to these rules:
    arbitrary.
 6. **No internals that a user cannot act on**: internal types and members, how a type is built inside, lock and
    memory-model mechanics, internal limits, and repository, test, CI, and build details. Behavior that a user observes
-   stays. A listener that nothing holds stops at the next garbage collection, and that is semantics, not cost.
+   stays, within rule 7. A listener that nothing holds stops at the next garbage collection, and that is semantics, not
+   cost.
+7. **No failure behavior that works as a user would expect.** A failure is not the normal workflow, so do not describe
+   what the library does after one, such as what still runs, or what keeps its value, when a block throws. Keep only
+   what a user must act on: an exception that a wrong call gives and how to avoid it, a handler that the user supplies,
+   and behavior after a failure that a user would not expect.
 
 Keep everything a user acts on: what a call does and guarantees, the threading rules for their own code, what can go
-wrong and what to do about it, and examples.
+wrong and what to do about it, as rule 7 says, and examples.
 
 What comes out goes to a file that is not published:
 
 - A measured figure goes to the [benchmarks README](src/CSharp/SodaFlow.Benchmarks/README.md), beside the class that
   took it.
-- A design reason, an internal mechanism, or a qualitative cost goes to this file, in the section on that part of the
-  library, or to the README beside a project that is not a package, such as the docs site or the samples.
+- A design reason, an internal mechanism, a qualitative cost, or failure behavior that rule 7 takes out goes to this
+  file, in the section on that part of the library, or to the README beside a project that is not a package, such as
+  the docs site or the samples.
 - A reason in the XMLDoc of a member becomes an ordinary `//` comment beside the code it explains.
 
 Some examples of the split. The Reactive collections page says to put a `Filter` before a sort, for performance; why
 that is so is under [A change of order or criteria](#a-change-of-order-or-criteria), and the measurement is in the
 benchmarks README. The Reactive collections page says that there is no `Skip`; why is under [Take and
 Slice](#take-and-slice). The Transactions page says that a very deep chain of deferred work throws
-`DeferredChainLimitException`; the limits are under [Limits on deferred work](#limits-on-deferred-work).
+`DeferredChainLimitException`; the limits are under [Limits on deferred work](#limits-on-deferred-work). What a loop
+block that throws leaves is under [ForwardReference](#forwardreference), not on the Transactions page.
 
 ## Transactions inside the library
 
