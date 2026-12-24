@@ -794,9 +794,7 @@ public static class CollectionViewExtensionMethods
     ///     <paramref name="upstream" /> or <paramref name="limitCell" /> is null.
     /// </exception>
     /// <remarks>
-    ///     A negative count in the cell counts as zero. A throw here fails the
-    ///     transaction that moved the cell, thus only the overload for a constant
-    ///     throws.
+    ///     A negative count in the cell counts as zero.
     /// </remarks>
     /// <typeparam name="TKey">The type of the keys.</typeparam>
     /// <typeparam name="TIdentity">The type of the immutable part of an item.</typeparam>
@@ -863,9 +861,7 @@ public static class CollectionViewExtensionMethods
     ///     <paramref name="limitCell" /> is null.
     /// </exception>
     /// <remarks>
-    ///     A negative offset or count in a cell counts as zero. A throw here fails
-    ///     the transaction that moved the cell, thus only the overload for constants
-    ///     throws.
+    ///     A negative offset or count in a cell counts as zero.
     /// </remarks>
     /// <typeparam name="TKey">The type of the keys.</typeparam>
     /// <typeparam name="TIdentity">The type of the immutable part of an item.</typeparam>
@@ -991,13 +987,7 @@ public static class CollectionViewExtensionMethods
     ///     <para>
     ///         The callback runs after the transaction that removed the object, when
     ///         <c>Items</c> no longer holds the object and no transaction is open.
-    ///         Thus, it can send, and each send is a transaction of its own. A
-    ///         transaction that fails removes no object that <c>Items</c> holds.
-    ///     </para>
-    ///     <para>
-    ///         A callback that throws does not fail the transaction that removed the
-    ///         object, and does not stop the callbacks after it. The exception comes
-    ///         out of the call that opened that transaction, after the commit.
+    ///         Thus, it can send, and each send is a transaction of its own.
     ///     </para>
     /// </param>
     /// <param name="retainedBeyondTheView">

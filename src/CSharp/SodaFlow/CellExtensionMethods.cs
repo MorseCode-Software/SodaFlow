@@ -72,8 +72,7 @@ public static class CellExtensionMethods
     /// <returns>
     ///     A lazy sample of the committed value of the cell, which is the value
     ///     that <see cref="Sample{T}" /> gives. Only SodaFlow reads it, one time in
-    ///     the transaction, and the sample keeps that value also when the
-    ///     transaction fails.
+    ///     the transaction.
     /// </returns>
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="cell" /> is null.
@@ -260,14 +259,7 @@ public static class CellExtensionMethods
     ///     </para>
     ///     <para>
     ///         SodaFlow calls <paramref name="post" /> only when the transaction
-    ///         commits. Thus, a value of a transaction that fails does not get to
-    ///         the queue.
-    ///     </para>
-    ///     <para>
-    ///         A throw from <paramref name="post" /> does not cause the transaction
-    ///         to fail, because the transaction committed. The other listeners and
-    ///         the posted actions of the transaction run. Then the code that ended
-    ///         the transaction gets the exception.
+    ///         commits.
     ///     </para>
     ///     <para>
     ///         The current value goes to the post function in the transaction of
@@ -814,15 +806,6 @@ public static class CellExtensionMethods
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="cell" /> is null.
     /// </exception>
-    /// <remarks>
-    ///     If the transaction that makes this switch fails, the switch selects from
-    ///     the committed value of <paramref name="cell" /> before a different
-    ///     transaction runs. Thus, the switch follows that selection in the next
-    ///     transaction. If that selection throws, its exception comes after the
-    ///     exception that failed the transaction, in one AggregateException. If
-    ///     <paramref name="cell" /> reads a loop that the failed transaction did
-    ///     not define, the switch has no selection.
-    /// </remarks>
     public static Behavior<T> SwitchB<T>(this Cell<Behavior<T>> cell)
     {
         ThrowHelper.ThrowIfNull(argument: cell, paramName: nameof(cell));
@@ -839,15 +822,6 @@ public static class CellExtensionMethods
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="cell" /> is null.
     /// </exception>
-    /// <remarks>
-    ///     If the transaction that makes this switch fails, the switch selects from
-    ///     the committed value of <paramref name="cell" /> before a different
-    ///     transaction runs. Thus, the switch follows that selection in the next
-    ///     transaction. If that selection throws, its exception comes after the
-    ///     exception that failed the transaction, in one AggregateException. If
-    ///     <paramref name="cell" /> reads a loop that the failed transaction did
-    ///     not define, the switch has no selection.
-    /// </remarks>
     public static Cell<T> SwitchC<T>(this Cell<Cell<T>> cell)
     {
         ThrowHelper.ThrowIfNull(argument: cell, paramName: nameof(cell));
@@ -867,15 +841,6 @@ public static class CellExtensionMethods
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="cell" /> is null.
     /// </exception>
-    /// <remarks>
-    ///     If the transaction that makes this switch fails, the switch selects from
-    ///     the committed value of <paramref name="cell" /> before a different
-    ///     transaction runs. Thus, the switch follows that selection in the next
-    ///     transaction. If that selection throws, its exception comes after the
-    ///     exception that failed the transaction, in one AggregateException. If
-    ///     <paramref name="cell" /> reads a loop that the failed transaction did
-    ///     not define, the switch has no selection.
-    /// </remarks>
     public static Stream<T> SwitchS<T>(this Cell<Stream<T>> cell)
     {
         ThrowHelper.ThrowIfNull(argument: cell, paramName: nameof(cell));
@@ -912,10 +877,8 @@ public static class CellExtensionMethods
     ///         <paramref name="selector" /> runs for each object of each new
     ///         collection, in the transaction of that collection, as the select of a
     ///         switch does. Thus, give the stream that the object holds, and do not
-    ///         build a stream in it. A throw fails that transaction, and the merge keeps
-    ///         the collection from before. The selector also runs for each object each
-    ///         time the merge links again after it had no listener. A throw there comes
-    ///         out of the call to <c>Listen</c>.
+    ///         build a stream in it. The selector also runs for each object each time
+    ///         the merge links again after it had no listener.
     ///     </para>
     ///     <para>
     ///         The cell is covariant. Thus, a cell of a collection class that
@@ -966,10 +929,8 @@ public static class CellExtensionMethods
     ///         <paramref name="selector" /> runs for each object of each new
     ///         collection, in the transaction of that collection, as the select of a
     ///         switch does. Thus, give the stream that the object holds, and do not
-    ///         build a stream in it. A throw fails that transaction, and the merge keeps
-    ///         the collection from before. The selector also runs for each object each
-    ///         time the merge links again after it had no listener. A throw there comes
-    ///         out of the call to <c>Listen</c>.
+    ///         build a stream in it. The selector also runs for each object each time
+    ///         the merge links again after it had no listener.
     ///     </para>
     ///     <para>
     ///         The cell is covariant. Thus, a cell of a collection class that

@@ -385,9 +385,7 @@ public sealed class ImmediateBindingScheduler : IBindingScheduler
     /// <remarks>
     ///     <para>
     ///         The action of a transaction runs also when that transaction fails, as a
-    ///         post to a dispatcher does. An action that throws does not stop the
-    ///         actions after it. The throw comes out of the transaction after each
-    ///         action ran.
+    ///         post to a dispatcher does.
     ///     </para>
     ///     <para>
     ///         When no transaction is open, the action runs immediately. This scheduler
@@ -400,11 +398,6 @@ public sealed class ImmediateBindingScheduler : IBindingScheduler
     ///         the action that runs. Thus, the notification of a send in a handler comes after
     ///         that handler returns, and not before that send returns. The first action
     ///         runs each action that waits, in sequence, before it returns.
-    ///     </para>
-    ///     <para>
-    ///         An action in that sequence that throws does not stop the actions after
-    ///         it. After the last one, the throw comes out of the first action, and two
-    ///         throws or more come out together in an AggregateException.
     ///     </para>
     /// </remarks>
     // ReSharper disable once InheritdocConsiderUsage

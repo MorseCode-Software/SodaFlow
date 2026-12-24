@@ -124,14 +124,7 @@ public static class StreamExtensionMethods
     ///     </para>
     ///     <para>
     ///         SodaFlow calls <paramref name="post" /> only when the transaction
-    ///         commits. Thus, a value of a transaction that fails does not get to
-    ///         the queue.
-    ///     </para>
-    ///     <para>
-    ///         A throw from <paramref name="post" /> does not cause the transaction
-    ///         to fail, because the transaction committed. The other listeners and
-    ///         the posted actions of the transaction run. Then the code that ended
-    ///         the transaction gets the exception.
+    ///         commits.
     ///     </para>
     ///     <para>
     ///         After <see cref="IDisposable.Dispose" /> returns on the thread that
@@ -196,10 +189,6 @@ public static class StreamExtensionMethods
     ///         of those sources, it collects the wait also, and the task does not
     ///         complete.
     ///     </para>
-    ///     <para>
-    ///         See <see cref="ListenOnceAsync{T}(Stream{T}, CancellationToken)" /> for
-    ///         a transaction that fails.
-    ///     </para>
     /// </remarks>
     public static Task<T> ListenOnceAsync<T>(this Stream<T> stream)
     {
@@ -221,16 +210,7 @@ public static class StreamExtensionMethods
     /// <remarks>
     ///     <para>
     ///         The task gets the value when the transaction of the firing commits.
-    ///         Thus, the value is always from a transaction that committed. A
-    ///         transaction that fails after the stream fired gives no value: the task
-    ///         fails with the exception of that transaction. That holds also where
-    ///         the transaction fails before the listener runs, for example where an
-    ///         operator below the stream throws.
-    ///     </para>
-    ///     <para>
-    ///         A transaction that fails before the stream fires gives the stream no
-    ///         firing. The body of a transaction and each operator above the stream
-    ///         come before the firing. The task then waits for the next firing.
+    ///         Thus, the value is always from a transaction that committed.
     ///     </para>
     ///     <para>
     ///         The caller keeps no listener. While the task waits, each source that

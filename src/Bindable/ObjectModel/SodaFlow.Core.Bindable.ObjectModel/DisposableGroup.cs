@@ -27,12 +27,6 @@ namespace SodaFlow.Bindable.ObjectModel;
 ///         does not leak.
 ///     </para>
 ///     <para>
-///         An object whose disposal throws does not stop the objects after it. After the
-///         last one, the exception comes out of <see cref="Dispose" />. Two or more come
-///         out together in an <see cref="AggregateException" />, in the sequence of the
-///         objects.
-///     </para>
-///     <para>
 ///         <see cref="Add{T}" /> and <see cref="Dispose" /> can run on different threads.
 ///         A disposal that adds to the group does not wait.
 ///     </para>

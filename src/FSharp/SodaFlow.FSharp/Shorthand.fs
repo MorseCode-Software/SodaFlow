@@ -1408,8 +1408,7 @@ let inline gateC cell stream = Stream.gate cell stream
 /// Shorthand for <c>Stream.collectLazy</c>. See it for the full contract.
 ///
 /// The transaction commits the state at its end, and not immediately. Thus, a second firing in one
-/// transaction does not see the state of the first firing. A transaction that throws an exception
-/// leaves the state with no change.
+/// transaction does not see the state of the first firing.
 ///
 /// This is the lazy version, to close a loop where the initial state is not available now.
 /// </remarks>
@@ -1430,8 +1429,7 @@ let inline collectLazyS initialState f stream =
 /// Shorthand for <c>Stream.collect</c>. See it for the full contract.
 ///
 /// The transaction commits the state at its end, and not immediately. Thus, a second firing in one
-/// transaction does not see the state of the first firing. A transaction that throws an exception
-/// leaves the state with no change.
+/// transaction does not see the state of the first firing.
 ///
 /// Use <c>accum</c> where the pipeline publishes the state itself.
 /// </remarks>

@@ -224,8 +224,7 @@ public static partial class AsyncStreamExtensions
     ///     This is optional. It compares a value of
     ///     <paramref name="cancelMatching" /> with the input of each tracked call. The
     ///     default is <see cref="EqualityComparer{T}.Default" />. It runs in the
-    ///     transaction of the send, and a throw from it fails that transaction and
-    ///     cancels nothing.
+    ///     transaction of the send.
     /// </param>
     /// <returns>
     ///     An <see cref="AsyncListenStatus{TInput}" />. IsRunning is true while one

@@ -613,9 +613,6 @@ public readonly struct Maybe<T> : IMaybe, IEquatable<Maybe<T>>, IComparable<Mayb
     /// <remarks>
     ///     Only the selected function runs. The task from this call is its task, and
     ///     not a wrapper.
-    ///     Thus, a function that throws before it gives a task throws from this call.
-    ///     A failure after that, as in an <c>async</c> function, shows as a fault on
-    ///     that task.
     /// </remarks>
     public Task<TResult> MatchAsync<TResult>(
         [InstantHandle] Func<T, Task<TResult>> onSome,
@@ -935,19 +932,16 @@ public readonly struct Maybe<T> : IMaybe, IEquatable<Maybe<T>>, IComparable<Mayb
     ///     <see cref="Comparer{T}.Default" /> puts a <see cref="System.Nullable{T}" />
     ///     in order. This puts two instances that each have a value in order by
     ///     <see cref="Comparer{T}.Default" /> for <typeparamref name="T" />, which
-    ///     throws when <typeparamref name="T" /> has no ordering. That is the same
-    ///     failure, at the same point, as an order of bare <typeparamref name="T" />
-    ///     values gives.
-    ///     This reads <see cref="Comparer{T}.Default" /> where
-    ///     <see cref="op_Equality" /> reads <see cref="EqualityComparer{T}.Default" />
-    ///     . Take a type whose ordering and equality disagree, and
-    ///     <see cref="string" /> is one: the culture gives its order, and an ordinal
-    ///     compare gives its equality. Thus, a zero result here does not have to mean
-    ///     that <see cref="op_Equality" /> gives <see langword="true" />. This
-    ///     inherits that from those two comparers, and an order of bare
-    ///     <typeparamref name="T" /> values does the same.
-    ///     There are no <c>&lt;</c> and <c>&gt;</c> operators to go with this. A sort
-    ///     uses this method.
+    ///     throws when <typeparamref name="T" /> has no ordering. This reads
+    ///     <see cref="Comparer{T}.Default" /> where <see cref="op_Equality" /> reads
+    ///     <see cref="EqualityComparer{T}.Default" />. Take a type whose ordering and
+    ///     equality disagree, and <see cref="string" /> is one: the culture gives its
+    ///     order, and an ordinal compare gives its equality. Thus, a zero result here
+    ///     does not have to mean that <see cref="op_Equality" /> gives
+    ///     <see langword="true" />. This inherits that from those two comparers, and
+    ///     an order of bare <typeparamref name="T" /> values does the same. There are
+    ///     no <c>&lt;</c> and <c>&gt;</c> operators to go with this. A sort uses this
+    ///     method.
     /// </remarks>
     // There are no < and > operators, because they are a trap. Nullable<T> has them, and they answer
     // false in the two directions when one side is missing. Thus, !(a < b) stops to mean a >= b.

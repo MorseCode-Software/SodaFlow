@@ -1103,7 +1103,7 @@ let thenByIdentityWith
 /// </summary>
 /// <remarks>
 ///     A negative <c>limit</c> throws <c>ArgumentOutOfRangeException</c>. <c>takeC</c> counts a
-///     negative value as zero, because a throw there fails the transaction that moved the cell.
+///     negative value as zero.
 /// </remarks>
 /// <param name="limit">The number of keys to keep.</param>
 /// <param name="upstream">The collection or view to window.</param>
@@ -1128,8 +1128,7 @@ let takeC (limitCell: Cell<int>) (upstream: ReactiveCollection<'TKey, 'TIdentity
 ///     There is no <c>skip</c> for a pair with <c>take</c>. Use this stage, which sets the two
 ///     ends of the window.
 ///     A negative <c>offset</c> or <c>limit</c> throws <c>ArgumentOutOfRangeException</c>.
-///     <c>sliceC</c> counts a negative value as zero, because a throw there fails the
-///     transaction that moved the cell.
+///     <c>sliceC</c> counts a negative value as zero.
 /// </remarks>
 /// <param name="offset">The number of keys before the start of the window.</param>
 /// <param name="limit">The number of keys to keep.</param>
@@ -1188,10 +1187,7 @@ let map (project: 'TKey -> 'TResult) (collection: ReactiveCollection<'TKey, 'TId
 ///     <para>
 ///         <c>onEvicted</c> runs after the transaction that removed the object, when the items no
 ///         longer hold the object and no transaction is open. Thus, it can send, and each send is a
-///         transaction of its own. A transaction that fails removes no object that the items hold.
-///         A call that throws does not fail the transaction that removed the object, and does not
-///         stop the calls after it. The exception comes out of the call that opened that
-///         transaction, after the commit.
+///         transaction of its own.
 ///     </para>
 /// </remarks>
 /// <param name="retainedBeyondTheView">The number of keys that left to keep objects for.</param>

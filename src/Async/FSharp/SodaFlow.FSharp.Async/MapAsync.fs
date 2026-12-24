@@ -304,8 +304,7 @@ let private toUnitInternalStream (cancelAll: Stream<unit> option) : Stream<UnitI
 ///     Compares a value of <paramref name="cancelMatching" /> with the input of each tracked
 ///     operation. <c>mapAsync</c> gives <c>EqualityComparer.Default</c>. Give a comparer where two
 ///     inputs are the same request but are not equal. Examples are a record that holds a time and a
-///     key, and a query string compared without case. It runs in the transaction of the send, and a
-///     throw from it fails that transaction and cancels nothing.
+///     key, and a query string compared without case. It runs in the transaction of the send.
 /// </param>
 /// <param name="results">The destination of the return value of each operation that succeeded.</param>
 /// <param name="errors">The destination of each operation with an error.</param>

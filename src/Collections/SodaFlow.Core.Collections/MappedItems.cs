@@ -63,13 +63,10 @@ public sealed class MappedItems<TResult> : IDisposable
     /// <remarks>
     ///     Releases each object that the projection holds, which is each object that
     ///     it built and did not remove. This code calls the eviction callback for each
-    ///     one, also after a callback throws. Thus, a projection that builds objects
-    ///     with resources releases all of them in one position, at each time of their
-    ///     departure. The callbacks run after the transaction of the call ends, as
-    ///     the callbacks of an eviction do. Where no transaction was
-    ///     open, that is before this call returns. An exception from a callback then
-    ///     comes out of this call, after the last callback. Two or more come out in
-    ///     an <see cref="AggregateException" />.
+    ///     one. Thus, a projection that builds objects with resources releases all of
+    ///     them in one position, at each time of their departure. The callbacks run
+    ///     after the transaction of the call ends, as the callbacks of an eviction do.
+    ///     Where no transaction was open, that is before this call returns.
     ///     <para>
     ///         After this call, the projection does not run again, and
     ///         <see cref="Items" /> is empty in the transaction of the call. Thus, a
@@ -80,11 +77,6 @@ public sealed class MappedItems<TResult> : IDisposable
     ///         <see cref="Items" /> empty in a transaction after the current one. No
     ///         transaction on a different thread runs between the two. Until then,
     ///         <see cref="Items" /> keeps the objects that this call released.
-    ///     </para>
-    ///     <para>
-    ///         When the transaction of the call fails, <see cref="Items" /> becomes
-    ///         empty in a transaction after the failure. A transaction on a different
-    ///         thread can run first.
     ///     </para>
     ///     <para>
     ///         The call runs in the transaction that is open, or in a new one. Thus,

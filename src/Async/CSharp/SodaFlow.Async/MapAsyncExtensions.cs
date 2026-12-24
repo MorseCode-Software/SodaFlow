@@ -349,8 +349,7 @@ public static partial class AsyncStreamExtensions
     ///     operation. The default is <see cref="EqualityComparer{T}.Default" />. Give
     ///     one where two inputs are the same request but are not equal. Examples are
     ///     a record that holds a time and a key, and a query string compared without
-    ///     case. It runs in the transaction of the send, and a throw from it fails
-    ///     that transaction and cancels nothing.
+    ///     case. It runs in the transaction of the send.
     /// </param>
     /// <returns>
     ///     An <see cref="AsyncMapStatus{TInput,TResult}" />. IsRunning is a Cell&lt;
