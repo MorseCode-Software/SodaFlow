@@ -1,3 +1,8 @@
+4.1.1
+
+Changed: only the documentation of MatchAsync, BindAsync, and Maybe.CompareTo, which is shorter. The code is as in
+4.1.0. No code has to change.
+
 4.1.0
 
 Code that can fail with this version: a type outside this package that implements IMaybe or one of IEitherOfTwo
