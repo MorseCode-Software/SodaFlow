@@ -194,6 +194,7 @@ internal sealed partial class LoopStateEvaluator
                 return Followed.Nothing;
             case false when this.depth >= MaxInlineDepth
                             || (recursive is { } shape && this.region.WalksAgainWith(body: body, shape: shape))
+                            || this.region.ReadsALoopIn(body)
                             || !this.region.TryEnter():
                 this.DoesNotRead(call: call, name: name, members: members);
 
@@ -259,6 +260,12 @@ internal sealed partial class LoopStateEvaluator
             walker.TakesOneItem();
         }
 
+        // Each run of the function is a turn, and the walk reads the runs as it reads a loop.
+        if (manyTimes)
+        {
+            this.region.StartsTheWalkOfALoop(body);
+        }
+
         int before = manyTimes ? inner.ShapeOfWhatALoopLeaves(body) : 0;
         walker.Visit(body);
         found.AddRange(inner.Frame.TakeUnread());
@@ -317,6 +324,8 @@ internal sealed partial class LoopStateEvaluator
 
                 inner.EndTurns(body);
             }
+
+            this.region.EndsTheWalkOfALoop(body);
         }
 
         this.region.EndsAWalk();

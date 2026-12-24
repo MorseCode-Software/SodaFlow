@@ -4531,6 +4531,7 @@ internal sealed partial class LoopStateEvaluator
                     alwaysGives: Followed.Nothing.AlwaysGives);
             case false when this.depth >= MaxInlineDepth
                             || (recursive is { } shape && this.region.WalksAgainWith(body: walked, shape: shape))
+                            || this.region.ReadsALoopIn(walked)
                             || !this.region.TryEnter():
                 return null;
         }

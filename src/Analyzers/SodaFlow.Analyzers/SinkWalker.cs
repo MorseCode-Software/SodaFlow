@@ -745,7 +745,7 @@ internal sealed partial class SinkWalker(in LoopRegion region, in LoopStateEvalu
         // Each turn reads the array of the start, also when the body gives the name a new array.
         ArrayOfAForeach? array = element != null ? this.evaluator.ArrayOf(loop: node, state: collection) : null;
 
-        int before = this.evaluator.ShapeOfWhatALoopLeaves(node.Statement);
+        int before = this.StartsTheWalkOf(node.Statement);
         this.evaluator.StartsEach(node);
         this.Visit(node.Statement);
 
@@ -857,7 +857,7 @@ internal sealed partial class SinkWalker(in LoopRegion region, in LoopStateEvalu
             this.evaluator.ForgetsTheDeconstructOf(call: node.Variable, method: method);
         }
 
-        int before = this.evaluator.ShapeOfWhatALoopLeaves(node.Statement);
+        int before = this.StartsTheWalkOf(node.Statement);
         this.Visit(node.Statement);
 
         // A later turn can have each element. See VisitForEachStatement.
@@ -908,7 +908,7 @@ internal sealed partial class SinkWalker(in LoopRegion region, in LoopStateEvalu
             return;
         }
 
-        int before = this.evaluator.ShapeOfWhatALoopLeaves(node.Statement);
+        int before = this.StartsTheWalkOf(node.Statement);
         this.Visit(node.Condition);
         this.Visit(node.Statement);
 
@@ -1003,7 +1003,7 @@ internal sealed partial class SinkWalker(in LoopRegion region, in LoopStateEvalu
             return;
         }
 
-        int before = this.evaluator.ShapeOfWhatALoopLeaves(node.Statement);
+        int before = this.StartsTheWalkOf(node.Statement);
         base.VisitWhileStatement(node);
         this.VisitTheSecondTurn(loop: node, body: node.Statement, before: before, condition: node.Condition);
     }
@@ -1055,7 +1055,7 @@ internal sealed partial class SinkWalker(in LoopRegion region, in LoopStateEvalu
             }
 
             StatementSyntax[] turn = [.. statements.Skip(first).Take(last - first + 1)];
-            int before = this.evaluator.ShapeOfWhatALoopLeaves(statements[first]);
+            int before = this.StartsTheWalkOf(statements[first]);
 
             for (int at = first; at <= last; at++)
             {
@@ -1096,9 +1096,18 @@ internal sealed partial class SinkWalker(in LoopRegion region, in LoopStateEvalu
 
     public override void VisitDoStatement(DoStatementSyntax node)
     {
-        int before = this.evaluator.ShapeOfWhatALoopLeaves(node.Statement);
+        int before = this.StartsTheWalkOf(node.Statement);
         base.VisitDoStatement(node);
         this.VisitTheSecondTurn(loop: node, body: node.Statement, before: before, after: node.Condition);
+    }
+
+    // Records the start of the walk of a loop, and gives the shape of what the loop leaves before its
+    // first read. VisitTheSecondTurn ends the walk.
+    private int StartsTheWalkOf(SyntaxNode body)
+    {
+        this.region.StartsTheWalkOfALoop(body);
+
+        return this.evaluator.ShapeOfWhatALoopLeaves(body);
     }
 
     /// <summary>
@@ -1179,6 +1188,8 @@ internal sealed partial class SinkWalker(in LoopRegion region, in LoopStateEvalu
             this.evaluator.EndTurns(body);
             startsATurn?.Invoke();
         }
+
+        this.region.EndsTheWalkOfALoop(body);
 
         // After the loop, a local has also what it had before an assignment of a turn.
         if (this.hadBefore.TryGetValue(key: body, value: out Dictionary<ISymbol, LoopState>? had))
@@ -1363,7 +1374,7 @@ internal sealed partial class SinkWalker(in LoopRegion region, in LoopStateEvalu
             return;
         }
 
-        int before = this.evaluator.ShapeOfWhatALoopLeaves(node.Sections[first]);
+        int before = this.StartsTheWalkOf(node.Sections[first]);
         base.VisitSwitchStatement(node);
 
         this.VisitTheSecondTurn(
@@ -4208,7 +4219,8 @@ internal sealed partial class SinkWalker(in LoopRegion region, in LoopStateEvalu
                 this.evaluator.RunsForEachElement(lambda);
             }
 
-            int before = this.evaluator.ShapeOfWhatALoopLeaves(lambda.Body);
+            // A lambda that runs one time is not a loop, and the walk reads it one time.
+            int before = oneTime ? 0 : this.StartsTheWalkOf(lambda.Body);
             this.Visit(lambda.Body);
 
             if (oneTime)

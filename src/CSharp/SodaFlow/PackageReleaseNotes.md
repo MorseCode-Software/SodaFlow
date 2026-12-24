@@ -28,6 +28,13 @@ its depth limit, which cost time and memory. The analyzer already stopped a meth
 that gets the same kind of values, and it now does the same for a constructor. It reports SF1003 at that call, as it
 does for a method.
 
+Fixed: the loop analyzer could throw KeyNotFoundException, and the build then got warning AD0001, when code that runs in
+a loop calls back into that loop. One example is two constructors that make each other, such as a folder view model that
+makes a file view model for each file, where a file makes a folder for each child. Another is a lambda in a local that
+calls itself for each child. 6.0.0 and 6.1.0 also throw for a constructor that makes its own type in two loops. The
+analyzer now stops at a call into code that has a loop that it is still reading, and reports SF1003 (info) there, as it
+does at its depth limit. A read of the looped cell after such code still gets SF1004.
+
 Fixed: the loop analyzer took time and memory that grew about sevenfold with each object in a block that builds objects
 from the objects before them, such as ten view models that each get the looped cell and the three made before. It
 copied a state that two objects share once for each path to it. In our measurement, ten such objects took 39 seconds and

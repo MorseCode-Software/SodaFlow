@@ -65324,6 +65324,148 @@ public static class Shapes
     public static Cell<int> B146TreeOfFoldersThatSample() =>
         Cell.Loop<int>().WithoutCaptures(l => { B146SamplingFolder root = new(B146Tree, l); Kept.Add(root); return S.Hold(root.Value); });
 
+    // S15880. B151. The constructor of a folder makes a folder of its own type in each of two loops. The walk read a loop again in a turn of that loop, and the analyzer threw (AD0001).
+    public static Cell<int> B151FolderThatMakesItsOwnTypeInTwoLoops() =>
+        Cell.Loop<int>().WithoutCaptures(l => { B151Folder root = new(B146Tree, l); Kept.Add(root); return S.Hold(0); });
+
+    // S15881. B151. The same tree, and then a constructor that samples the looped cell.
+    public static Cell<int> B151FolderThatMakesItsOwnTypeInTwoLoopsThenASample() =>
+        Cell.Loop<int>().WithoutCaptures(l => { B151Folder root = new(B146Tree, l); SamplingRow status = new(l); Kept.Add(root); return S.Hold(status.Value); });
+
+    // S15882. B151. Control: a folder with one loop, and then a constructor that samples the looped cell.
+    public static Cell<int> B151FolderThatMakesItsOwnTypeInOneLoopThenASample() =>
+        Cell.Loop<int>().WithoutCaptures(l => { B151OneLoopFolder root = new(B146Tree, l); SamplingRow status = new(l); Kept.Add(root); return S.Hold(status.Value); });
+
+    // S15883. B151. A folder makes a folder for each child and a file for each file, and a file makes a folder for each child.
+    public static Cell<int> B151FolderAndFileThatMakeEachOther() =>
+        Cell.Loop<int>().WithoutCaptures(l => { B151FolderOfFiles root = new(B146Tree, l); Kept.Add(root); return S.Hold(0); });
+
+    // S15884. B151. The same tree, and then a constructor that samples the looped cell.
+    public static Cell<int> B151FolderAndFileThatMakeEachOtherThenASample() =>
+        Cell.Loop<int>().WithoutCaptures(l => { B151FolderOfFiles root = new(B146Tree, l); SamplingRow status = new(l); Kept.Add(root); return S.Hold(status.Value); });
+
+    // S15885. B151. Control: a folder makes a file for each file in one loop, and a file makes a folder for each child in one loop. Then a constructor samples the looped cell.
+    public static Cell<int> B151FolderAndFileWithOneLoopEachThenASample() =>
+        Cell.Loop<int>().WithoutCaptures(l => { B151OneLoopFolderOfFiles root = new(B146Tree, l); SamplingRow status = new(l); Kept.Add(root); return S.Hold(status.Value); });
+
+    // S15886. B151. A lambda in a local calls itself for each child and each file, and makes a row in each turn.
+    public static Cell<int> B151LambdaThatCallsItselfInTwoLoops() =>
+        Cell.Loop<int>().WithoutCaptures(l => { List<StoringRow> rows = []; Action<B146Node, Cell<int>>? visit = null; visit = (node, cell) => { foreach (B146Node child in node.Children) { rows.Add(new StoringRow(cell)); visit!(child, cell.Map(v => v + 1)); } foreach (B146Node file in node.Files) { rows.Add(new StoringRow(cell)); visit!(file, cell.Map(v => v + 1)); } }; visit(B146Tree, l); Kept.Add(rows); return S.Hold(0); });
+
+    // S15887. B151. The same lambda, and then a constructor that samples the looped cell.
+    public static Cell<int> B151LambdaThatCallsItselfInTwoLoopsThenASample() =>
+        Cell.Loop<int>().WithoutCaptures(l => { List<StoringRow> rows = []; Action<B146Node, Cell<int>>? visit = null; visit = (node, cell) => { foreach (B146Node child in node.Children) { rows.Add(new StoringRow(cell)); visit!(child, cell.Map(v => v + 1)); } foreach (B146Node file in node.Files) { rows.Add(new StoringRow(cell)); visit!(file, cell.Map(v => v + 1)); } }; visit(B146Tree, l); SamplingRow status = new(l); Kept.Add(rows); return S.Hold(status.Value); });
+
+    // S15888. B151. Control: the lambda has one loop. Then a constructor samples the looped cell.
+    public static Cell<int> B151LambdaThatCallsItselfInOneLoopThenASample() =>
+        Cell.Loop<int>().WithoutCaptures(l => { List<StoringRow> rows = []; Action<B146Node, Cell<int>>? visit = null; visit = (node, cell) => { foreach (B146Node child in node.Children) { rows.Add(new StoringRow(cell)); visit!(child, cell.Map(v => v + 1)); } }; visit(B146Tree, l); SamplingRow status = new(l); Kept.Add(rows); return S.Hold(status.Value); });
+
+    // S15889. B151. A lambda in a local runs itself with Array.ForEach for each child and each file, and makes a row.
+    public static Cell<int> B151LambdaThatRunsItselfForEachChildAndFile() =>
+        Cell.Loop<int>().WithoutCaptures(l => { List<StoringRow> rows = []; Action<B146Node>? visit = null; visit = node => { rows.Add(new StoringRow(l)); Array.ForEach(node.Children, visit!); Array.ForEach(node.Files, visit!); }; visit(B146Tree); Kept.Add(rows); return S.Hold(0); });
+
+    // S15890. B151. The same lambda, and then a constructor that samples the looped cell.
+    public static Cell<int> B151LambdaThatRunsItselfForEachChildAndFileThenASample() =>
+        Cell.Loop<int>().WithoutCaptures(l => { List<StoringRow> rows = []; Action<B146Node>? visit = null; visit = node => { rows.Add(new StoringRow(l)); Array.ForEach(node.Children, visit!); Array.ForEach(node.Files, visit!); }; visit(B146Tree); SamplingRow status = new(l); Kept.Add(rows); return S.Hold(status.Value); });
+
+    // S15891. B151. Control: the lambda runs itself for each child only. Then a constructor samples the looped cell.
+    public static Cell<int> B151LambdaThatRunsItselfForEachChildThenASample() =>
+        Cell.Loop<int>().WithoutCaptures(l => { List<StoringRow> rows = []; Action<B146Node>? visit = null; visit = node => { rows.Add(new StoringRow(l)); Array.ForEach(node.Children, visit!); }; visit(B146Tree); SamplingRow status = new(l); Kept.Add(rows); return S.Hold(status.Value); });
+
+    public sealed class B151Folder
+    {
+        public B151Folder(B146Node node, Cell<int> selection)
+        {
+            foreach (B146Node child in node.Children)
+            {
+                this.Folders.Add(new B151Folder(child, selection));
+            }
+
+            foreach (B146Node file in node.Files)
+            {
+                this.Folders.Add(new B151Folder(file, selection));
+            }
+        }
+
+        public List<B151Folder> Folders { get; } = [];
+    }
+
+    public sealed class B151OneLoopFolder
+    {
+        public B151OneLoopFolder(B146Node node, Cell<int> selection)
+        {
+            foreach (B146Node child in node.Children)
+            {
+                this.Folders.Add(new B151OneLoopFolder(child, selection));
+            }
+        }
+
+        public List<B151OneLoopFolder> Folders { get; } = [];
+    }
+
+    public sealed class B151FolderOfFiles
+    {
+        public B151FolderOfFiles(B146Node node, Cell<int> selection)
+        {
+            foreach (B146Node child in node.Children)
+            {
+                this.Folders.Add(new B151FolderOfFiles(child, selection));
+            }
+
+            foreach (B146Node file in node.Files)
+            {
+                this.Files.Add(new B151File(file, selection));
+            }
+        }
+
+        public List<B151FolderOfFiles> Folders { get; } = [];
+
+        public List<B151File> Files { get; } = [];
+    }
+
+    public sealed class B151File
+    {
+        public B151File(B146Node node, Cell<int> selection)
+        {
+            this.Selection = selection;
+
+            foreach (B146Node child in node.Children)
+            {
+                this.Folders.Add(new B151FolderOfFiles(child, selection));
+            }
+        }
+
+        public List<B151FolderOfFiles> Folders { get; } = [];
+
+        public Cell<int> Selection { get; }
+    }
+
+    public sealed class B151OneLoopFolderOfFiles
+    {
+        public B151OneLoopFolderOfFiles(B146Node node, Cell<int> selection)
+        {
+            foreach (B146Node file in node.Files)
+            {
+                this.Files.Add(new B151OneLoopFile(file, selection));
+            }
+        }
+
+        public List<B151OneLoopFile> Files { get; } = [];
+    }
+
+    public sealed class B151OneLoopFile
+    {
+        public B151OneLoopFile(B146Node node, Cell<int> selection)
+        {
+            foreach (B146Node child in node.Children)
+            {
+                this.Folders.Add(new B151OneLoopFolderOfFiles(child, selection));
+            }
+        }
+
+        public List<B151OneLoopFolderOfFiles> Folders { get; } = [];
+    }
+
     private static readonly B146Node B146Tree =
         new([new B146Node([new B146Node([], []), new B146Node([new B146Node([], [])], [])], [new B146Node([], [])])], [new B146Node([], [])]);
 
