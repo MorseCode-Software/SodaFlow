@@ -100,17 +100,37 @@ using (selected.Listen(v => Console.WriteLine($"got {v}")))
 }
 ```
 
-### Switches that change places
+The same rule can make a cycle. Here, `loggedStream` follows the updates of `shownCell`, and
+`lastLoggedCell` holds the last value logged:
 
-Switches can trade places in one transaction. One switch can start to follow a second switch while
-the second stops following the first. If the new selections together make a real cycle, the
-transaction throws `DependencyCycleException`.
+```csharp
+CellSink<Cell<int>> sourceCellSink = Cell.CreateSink(Cell.Constant(1));
+Cell<int> shownCell = sourceCellSink.SwitchC();
 
-Because a `SwitchS` keeps its old stream until the transaction ends, one case is a real cycle: a
-`SwitchC` cannot switch to a cell that depends on a `SwitchS` while that `SwitchS` still follows
-the `SwitchC`. Each would need the other's new value first, so the transaction throws
-`DependencyCycleException`. Switch the `SwitchS` to its new stream in an earlier transaction, and
-then switch the `SwitchC`.
+CellSink<Stream<int>> loggedStreamCellSink = Cell.CreateSink(shownCell.Updates());
+Stream<int> loggedStream = loggedStreamCellSink.SwitchS();
+Cell<int> lastLoggedCell = loggedStream.Hold(0);
+```
+
+Now log a stream of clicks instead, and show the last value logged:
+
+```csharp
+// Throws DependencyCycleException. Until this transaction ends, loggedStream
+// still follows shownCell, and shownCell would now follow loggedStream.
+Transaction.RunVoid(() =>
+{
+    loggedStreamCellSink.Send(clicksStreamSink);
+    sourceCellSink.Send(lastLoggedCell);
+});
+
+// Works. The first send ends its own transaction, so loggedStream has left
+// shownCell before shownCell starts to follow it.
+loggedStreamCellSink.Send(clicksStreamSink);
+sourceCellSink.Send(lastLoggedCell);
+```
+
+`OrElseStreams` and `MergeStreams` keep their old streams until the transaction ends too, so the
+same applies to them.
 
 ## A stream from each item of a collection
 
