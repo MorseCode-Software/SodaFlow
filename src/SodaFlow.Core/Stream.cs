@@ -376,6 +376,13 @@ public class Stream<T> : ILastAction, IStream<T>
                     // A transaction must not change the internal parts of SodaFlow.
                     StreamInternal.Fire(action: this.action, transaction: transaction, value: a);
                 }
+                catch (Exception e) when (SwitchFailure.IsLoopNotDefined(e))
+                {
+                    // The action reads a loop that has no definition. See SendEntry.Execute.
+                    this.link?.Unlisten();
+
+                    return;
+                }
                 finally
                 {
                     transaction.InCallback--;
@@ -1768,6 +1775,14 @@ public class Stream<T> : ILastAction, IStream<T>
                     // The garbage collector removed the action, thus remove the target.
                     this.stream.Node.RemoveListener(this.target);
                 }
+            }
+            catch (Exception e) when (SwitchFailure.IsLoopNotDefined(e))
+            {
+                // The action reads a loop that has no definition. A loop block that threw leaves
+                // its loop so, and no later code can define that loop. The firing then gives no
+                // value, as a switch does, and the link stops. See SwitchFailure.SampleOuter.
+                // Without this, each later firing of the stream fails its transaction.
+                this.target.Unlisten();
             }
             finally
             {

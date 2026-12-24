@@ -15,6 +15,11 @@ the stream that Debounce takes. On 6.1.0 and on 6.0.0, a collection before the d
 A stream of At or Debounce that no code uses, and that no code waits on, still leaves memory with its timers, as from
 6.1.0.
 
+Fixed: a Cell.Loop, Behavior.Loop, or ForwardReference block that threw left its loop with no definition, and the
+operators that it made stayed linked. Each later firing of an operator that read the loop threw "LoopedCell was sampled
+before it was looped", and failed its transaction. Now that firing gives no value, as a switch does, and the operator
+stops. The other listeners of the stream get each value.
+
 6.1.0
 
 New: IBehavior<T>, ICell<T>, and IStream<T>, covariant interfaces that Behavior<T>, Cell<T>, and Stream<T> implement. A
