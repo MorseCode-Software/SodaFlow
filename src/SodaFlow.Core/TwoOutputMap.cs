@@ -134,22 +134,24 @@ internal sealed class TwoOutputMap<T, TResult> : StreamAction<T>, ILastAction
         bool chosenIsListened = HasListener(this.ChosenStream);
         bool isChosen = this.predicate(value);
 
-        // No output with a listener takes the value. The end of the transaction then tests the listeners.
-        if (!allIsListened && !(chosenIsListened && isChosen))
+        if (!allIsListened)
         {
-            this.QueueLast(transaction);
-
-            // Only the second output has a listener, and it does not take the value. The map keeps the value
-            // for a first listener of the first output in this transaction, and does not run the function.
-            if (chosenIsListened)
+            if (!chosenIsListened)
             {
+                // No output has a listener. The map does what each other operator does. It unlinks at the end of
+                // the transaction if no listener comes.
+                this.QueueLast(transaction);
+            }
+            else if (!isChosen)
+            {
+                // Only the second output has a listener, and it does not take the value. The map keeps the value
+                // for a first listener of the first output in this transaction, and does not run the function.
+                // The end of the transaction clears the list.
+                this.QueueLast(transaction);
                 (this.unsent ??= []).Add(value);
 
                 return;
             }
-
-            // With no listener, the map does what each other operator does. It unlinks at the end of the
-            // transaction if no listener comes.
         }
 
         // An output with no listener also gets the result. It keeps it as a firing of this transaction,
