@@ -10,6 +10,9 @@ namespace SodaFlow.Tests.Internal;
 // The graph has these nodes:
 // - sinks, maps, lifts of two and three, and list lifts
 // - SwitchC, Calm, held snapshots, and held SwitchS
+// - pairs of SwitchC that read each other, in a direction that a selector chooses
+// - rings of three or four SwitchC in one loop. A selector chooses which switches follow a cell
+//   outside the ring, and which follow the switch before them. Some selections are real cycles
 //
 // The steps are:
 // - sends in and out of transactions
@@ -22,7 +25,10 @@ namespace SodaFlow.Tests.Internal;
 //
 // The model keeps, for each cell, the value at the start of the transaction and the value at its
 // end, and if the cell fired. It computes the nodes in the order of construction, because each node
-// reads only nodes made before it.
+// reads only nodes made before it. The two cells of a pair read each other. Thus, the first cell of
+// the pair computes the two, in the direction that its selector chooses. A ring computes its cells
+// in the same way. Where each switch of a ring follows the switch before it, the transaction must
+// throw DependencyCycleException, and each cell keeps its value.
 public sealed class CellFuzzTests
 {
     private const int FirstSeed = 1;
@@ -49,6 +55,7 @@ public sealed class CellFuzzTests
         private readonly List<SinkNode> cellSinks = [];
         private readonly List<StreamSinkNode> streamSinks = [];
         private readonly List<FuzzSlot> slots = [];
+        private readonly List<SwitchRingNode> rings = [];
 
         internal void Run(int steps)
         {
@@ -97,6 +104,48 @@ public sealed class CellFuzzTests
             while (this.cells.Count < cellCount)
             {
                 string name = $"c{this.cells.Count}";
+
+                if (this.random.Next(12) == 0)
+                {
+                    int count = this.random.Next(minValue: 3, maxValue: 5);
+                    CellNode selector = this.PickCell();
+
+                    if (SwitchRingNode.Mask(selected: selector.Value, count: count) == 0)
+                    {
+                        continue;
+                    }
+
+                    SwitchRingNode ring = new(
+                        name: name,
+                        firstMemberNumber: this.cells.Count + 1,
+                        selector: selector,
+                        users: [.. Enumerable.Range(start: 0, count: count).Select(_ => this.PickCell())]);
+
+                    this.rings.Add(ring);
+                    this.AddCell(ring);
+
+                    foreach (SwitchRingMemberNode member in ring.Members)
+                    {
+                        this.AddCell(member);
+                    }
+
+                    continue;
+                }
+
+                if (this.random.Next(10) == 0)
+                {
+                    SwitchPairFirstNode first = new(
+                        name: name,
+                        secondName: $"c{this.cells.Count + 1}",
+                        selector: this.PickCell(),
+                        firstUser: this.PickCell(),
+                        secondUser: this.PickCell());
+
+                    this.AddCell(first);
+                    this.AddCell(first.Second);
+
+                    continue;
+                }
 
                 CellNode node =
                     this.random.Next(9) switch
@@ -263,6 +312,13 @@ public sealed class CellFuzzTests
             List<(SinkNode? Cell, StreamSinkNode? Stream, int Value)> sends =
                 this.RandomSends(this.random.Next(minValue: 1, maxValue: 5));
 
+            if (this.SelectsACycle(sends))
+            {
+                this.CycleTransaction(sends);
+
+                return;
+            }
+
             // Some listeners start or stop in the body, before the sends, and some in a handler.
             FuzzSlot? listenInBody = this.random.Next(5) == 0 ? this.NewSlot(this.PickCell()) : null;
             FuzzSlot? stopInBody = this.random.Next(8) == 0 ? this.PickActiveSlot() : null;
@@ -350,6 +406,14 @@ public sealed class CellFuzzTests
         private void OneSendOutsideATransaction()
         {
             List<(SinkNode? Cell, StreamSinkNode? Stream, int Value)> sends = this.RandomSends(1);
+
+            if (this.SelectsACycle(sends))
+            {
+                this.CycleTransaction(sends);
+
+                return;
+            }
+
             this.log.Add($"send: {Describe(sends)}");
             this.BeginModel();
             Send(sends);
@@ -415,6 +479,13 @@ public sealed class CellFuzzTests
             List<(SinkNode? Cell, StreamSinkNode? Stream, int Value)> sends =
                 this.RandomSends(this.random.Next(minValue: 1, maxValue: 4));
 
+            if (this.SelectsACycle(sends))
+            {
+                this.CycleTransaction(sends);
+
+                return;
+            }
+
             this.log.Add($"throwing listener {thrower.Name}->{thrower.Node.Name}: {Describe(sends)}");
             thrower.Probe.Throw = true;
             this.BeginModel();
@@ -445,6 +516,41 @@ public sealed class CellFuzzTests
             {
                 thrower.Probe.Throw = false;
             }
+        }
+
+        // The model computes the sends, and then goes back. True when a ring selects a cycle.
+        private bool SelectsACycle(List<(SinkNode? Cell, StreamSinkNode? Stream, int Value)> sends)
+        {
+            this.BeginModel();
+            ApplySends(sends);
+            this.ComputeModel();
+            bool cycle = this.rings.Any(static ring => ring.SelectsACycle);
+            this.RollBackModel();
+
+            return cycle;
+        }
+
+        // A ring selects a real cycle. The transaction throws, and each cell keeps its value. A
+        // listener can see a firing before the throw, with a value that the model does not have.
+        private void CycleTransaction(List<(SinkNode? Cell, StreamSinkNode? Stream, int Value)> sends)
+        {
+            this.log.Add($"cycle: {Describe(sends)}");
+
+            try
+            {
+                Transaction.RunVoid(() => Send(sends));
+            }
+            catch (DependencyCycleException)
+            {
+                foreach (FuzzSlot slot in this.slots.Where(static s => s.Listener != null))
+                {
+                    slot.AcceptAnyZeroOrOne();
+                }
+
+                return;
+            }
+
+            throw new FuzzMismatchException("The transaction did not throw DependencyCycleException.");
         }
 
         private static void ExpectThrow(Action action)
@@ -850,5 +956,263 @@ public sealed class CellFuzzTests
 
         internal override string Describe() =>
             $"{this.Name} = hold (switchS by {this.selector.Name} of {string.Join(separator: " ", values: this.candidates.Select(static n => n.Name))})";
+    }
+
+    // A ring of switches of cells in one loop. Switch k follows user k, or the cell of the switch
+    // before it in the ring. Bit k of the mask that the selector gives chooses the user. Mask 0
+    // selects a real cycle. This node is the cell of switch 0. It computes the other cells.
+    private sealed class SwitchRingNode : CellNode
+    {
+        private readonly CellNode selector;
+        private readonly CellNode[] users;
+
+        // ReSharper disable once CollectionNeverQueried.Local - The list keeps the listeners alive.
+        private readonly List<IListener> keepListeners = [];
+
+        internal SwitchRingNode(string name, int firstMemberNumber, CellNode selector, CellNode[] users)
+            : base(name)
+        {
+            this.selector = selector;
+            this.users = users;
+            int count = users.Length;
+            Cell<int> selectorCell = selector.Cell;
+            Cell<int>[] userCells = [.. users.Select(static user => user.Cell)];
+
+            // SF1002 reports a cycle here. The ring has a cycle only for a mask of 0.
+#pragma warning disable SF1002 // The analyzer does not follow the selections of a switch.
+            (Cell<int> _, Cell<int>[] ringCells) = SodaFlow.Cell.Loop<int>()
+                .WithCaptures(lastLoop =>
+                {
+                    Cell<int>[] newCells = new Cell<int>[count];
+                    Cell<int> beforeCell = lastLoop;
+
+                    for (int k = 0; k < count; k++)
+                    {
+                        int index = k;
+                        Cell<int> userCell = userCells[k];
+                        Cell<int> previousCell = beforeCell;
+
+                        newCells[k] = selectorCell
+                            .Map(v => (Mask(selected: v, count: count) & (1 << index)) != 0 ? userCell : previousCell)
+                            .SwitchC()
+                            .Map(x => G(x: x, k: index));
+
+                        beforeCell = newCells[k];
+                    }
+
+                    return (newCells[count - 1], newCells);
+                });
+#pragma warning restore SF1002 // The analyzer does not follow the selections of a switch.
+
+            this.Cell = ringCells[0];
+
+            this.Members =
+            [
+                .. Enumerable.Range(start: 1, count: count - 1)
+                    .Select(k => new SwitchRingMemberNode(name: $"c{firstMemberNumber + k - 1}", cell: ringCells[k], ring: this))
+            ];
+
+            // Each switch stays linked, thus a selection of a cycle throws in its transaction.
+            foreach (Cell<int> ringCell in ringCells)
+            {
+                this.keepListeners.Add(ringCell.Listen(static _ => { }));
+            }
+
+            this.Compute();
+        }
+
+        internal SwitchRingMemberNode[] Members { get; }
+
+        internal bool SelectsACycle { get; private set; }
+
+        // A mask has bit k for each switch k that follows its user.
+        internal static int Mask(int selected, int count)
+        {
+            int[] masks = count == 3 ? [1, 2, 3, 4, 5, 6, 0] : [1, 6, 9, 10, 5, 12, 0];
+
+            return masks[(selected % 7 + 7) % 7];
+        }
+
+        private static int G(int x, int k) => (x * (k + 2) + k + 1) % 7;
+
+        // A switch fires when the selector fires, or when the cell that it follows fires. The
+        // computation starts at a switch that follows its user, and goes around the ring.
+        internal override void Compute()
+        {
+            int count = this.users.Length;
+            int mask = Mask(selected: this.selector.Value, count: count);
+            this.SelectsACycle = mask == 0;
+
+            if (this.SelectsACycle)
+            {
+                return;
+            }
+
+            int start = 0;
+
+            while ((mask & (1 << start)) == 0)
+            {
+                start++;
+            }
+
+            int[] values = new int[count];
+            bool[] fired = new bool[count];
+
+            for (int step = 0; step < count; step++)
+            {
+                int k = (start + step) % count;
+                int before = (k + count - 1) % count;
+                bool followsUser = (mask & (1 << k)) != 0;
+                int input = followsUser ? this.users[k].Value : values[before];
+                bool inputFired = followsUser ? this.users[k].Fired : fired[before];
+                values[k] = G(x: input, k: k);
+                fired[k] = this.selector.Fired || inputFired;
+            }
+
+            this.Value = values[0];
+            this.Fired = fired[0];
+
+            for (int k = 1; k < count; k++)
+            {
+                this.Members[k - 1].Set(value: values[k], fired: fired[k]);
+            }
+        }
+
+        internal override string Describe() =>
+            $"{this.Name} = switchC ring of {this.users.Length} by {this.selector.Name}, users "
+            + string.Join(separator: " ", values: this.users.Select(static user => user.Name));
+    }
+
+    // A cell of a ring after the first. The first cell computes it.
+    private sealed class SwitchRingMemberNode : CellNode
+    {
+        private readonly SwitchRingNode ring;
+
+        internal SwitchRingMemberNode(string name, Cell<int> cell, SwitchRingNode ring)
+            : base(name)
+        {
+            this.ring = ring;
+            this.Cell = cell;
+        }
+
+        internal void Set(int value, bool fired)
+        {
+            this.Value = value;
+            this.Fired = fired;
+        }
+
+        internal override void Compute()
+        {
+        }
+
+        internal override string Describe() => $"{this.Name} = cell of the ring {this.ring.Name}";
+    }
+
+    // The first cell of two SwitchC that read each other. Where the selector is even, the first cell
+    // follows its user cell, and the second cell follows the first cell. Otherwise, the direction is
+    // the reverse. A change of the selector reverses the two links in one transaction.
+    private sealed class SwitchPairFirstNode : CellNode
+    {
+        private readonly CellNode selector;
+        private readonly CellNode firstUser;
+        private readonly CellNode secondUser;
+
+        internal SwitchPairFirstNode(
+            string name,
+            string secondName,
+            CellNode selector,
+            CellNode firstUser,
+            CellNode secondUser)
+            : base(name)
+        {
+            this.selector = selector;
+            this.firstUser = firstUser;
+            this.secondUser = secondUser;
+            Cell<int> selectorCell = selector.Cell;
+            Cell<int> firstUserCell = firstUser.Cell;
+            Cell<int> secondUserCell = secondUser.Cell;
+
+            // SF1002 reports a cycle here. The two switches never select the two links at the same time.
+#pragma warning disable SF1002 // The analyzer does not follow the selections of a switch.
+            (Cell<int> secondCell, Cell<int> firstCell) = SodaFlow.Cell.Loop<int>()
+                .WithCaptures(secondLoop =>
+                {
+                    Cell<int> fromSecondCell = secondLoop.Map(FromSecond);
+
+                    Cell<int> firstSwitchCell = selectorCell
+                        .Map(v => IsForward(v) ? firstUserCell : fromSecondCell)
+                        .SwitchC();
+
+                    Cell<int> fromFirstCell = firstSwitchCell.Map(FromFirst);
+
+                    Cell<int> secondSwitchCell = selectorCell
+                        .Map(v => IsForward(v) ? fromFirstCell : secondUserCell)
+                        .SwitchC();
+
+                    return (secondSwitchCell, firstSwitchCell);
+                });
+#pragma warning restore SF1002 // The analyzer does not follow the selections of a switch.
+
+            this.Cell = firstCell;
+            this.Second = new SwitchPairSecondNode(name: secondName, cell: secondCell, first: this);
+            this.Compute();
+        }
+
+        internal SwitchPairSecondNode Second { get; }
+
+        private static bool IsForward(int selected) => selected % 2 == 0;
+
+        private static int FromFirst(int x) => (x * 3 + 1) % 7;
+
+        private static int FromSecond(int x) => (x * 5 + 2) % 7;
+
+        // A switch fires when its selector fires, or when the cell that it follows fires.
+        internal override void Compute()
+        {
+            bool selectorFired = this.selector.Fired;
+
+            if (IsForward(this.selector.Value))
+            {
+                this.Value = this.firstUser.Value;
+                this.Fired = selectorFired || this.firstUser.Fired;
+                this.Second.Set(value: FromFirst(this.Value), fired: selectorFired || this.Fired);
+
+                return;
+            }
+
+            bool secondFired = selectorFired || this.secondUser.Fired;
+            this.Second.Set(value: this.secondUser.Value, fired: secondFired);
+            this.Value = FromSecond(this.secondUser.Value);
+            this.Fired = selectorFired || secondFired;
+        }
+
+        internal override string Describe() =>
+            $"{this.Name} = switchC pair with {this.Second.Name} by {this.selector.Name}, users {this.firstUser.Name} "
+            + $"and {this.secondUser.Name}";
+    }
+
+    // The second cell of a pair. The first cell computes it.
+    private sealed class SwitchPairSecondNode : CellNode
+    {
+        private readonly SwitchPairFirstNode first;
+
+        internal SwitchPairSecondNode(string name, Cell<int> cell, SwitchPairFirstNode first)
+            : base(name)
+        {
+            this.first = first;
+            this.Cell = cell;
+        }
+
+        internal void Set(int value, bool fired)
+        {
+            this.Value = value;
+            this.Fired = fired;
+        }
+
+        internal override void Compute()
+        {
+        }
+
+        internal override string Describe() => $"{this.Name} = second of the pair {this.first.Name}";
     }
 }

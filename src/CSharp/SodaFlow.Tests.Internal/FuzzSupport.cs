@@ -219,6 +219,24 @@ internal sealed class FuzzSlot(string name, IFuzzNode node)
         this.Expect(value);
     }
 
+    // A transaction failed, and the model has no value for it. The listener can have one firing
+    // more than the model, with any value.
+    internal void AcceptAnyZeroOrOne()
+    {
+        if (this.Probe.Count == this.expectedCount)
+        {
+            return;
+        }
+
+        if (this.Probe.Count != this.expectedCount + 1)
+        {
+            throw new FuzzMismatchException(
+                $"{this.Name} on {this.Node.Name}: saw {this.Probe.Count} firings; the model allows {this.expectedCount} or one more.");
+        }
+
+        this.Expect(this.Probe.Last);
+    }
+
     // A handler stopped this listener in the transaction. The order of the handlers is not part of
     // the contract, thus the listener can get the firing of the transaction before the stop. A
     // listener that stopped gets nothing after the stop.

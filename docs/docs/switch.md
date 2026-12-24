@@ -100,6 +100,38 @@ using (selected.Listen(v => Console.WriteLine($"got {v}")))
 }
 ```
 
+The same rule can make a cycle. Here, `loggedStream` follows the updates of `shownCell`, and
+`lastLoggedCell` holds the last value logged:
+
+```csharp
+CellSink<Cell<int>> sourceCellSink = Cell.CreateSink(Cell.Constant(1));
+Cell<int> shownCell = sourceCellSink.SwitchC();
+
+CellSink<Stream<int>> loggedStreamCellSink = Cell.CreateSink(shownCell.Updates());
+Stream<int> loggedStream = loggedStreamCellSink.SwitchS();
+Cell<int> lastLoggedCell = loggedStream.Hold(0);
+```
+
+Now log a stream of clicks instead, and show the last value logged:
+
+```csharp
+// Throws DependencyCycleException. Until this transaction ends, loggedStream
+// still follows shownCell, and shownCell would now follow loggedStream.
+Transaction.RunVoid(() =>
+{
+    loggedStreamCellSink.Send(clicksStreamSink);
+    sourceCellSink.Send(lastLoggedCell);
+});
+
+// Works. The first send ends its own transaction, so loggedStream has left
+// shownCell before shownCell starts to follow it.
+loggedStreamCellSink.Send(clicksStreamSink);
+sourceCellSink.Send(lastLoggedCell);
+```
+
+`OrElseStreams` and `MergeStreams` keep their old streams until the transaction ends too, so the
+same applies to them.
+
 ## A stream from each item of a collection
 
 A list of rows where each row owns a stream, such as the deposits its buttons send, is the most

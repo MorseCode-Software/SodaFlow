@@ -45,6 +45,8 @@ internal sealed class DemandStreamNode<T> : StreamNode<T>, ILastAction, IDemandN
 
     bool IDemandNode.IsUnlinked => this.IsUnlinked;
 
+    object? IDemandNode.Owner => this.FirstAttached is Node.Target target ? target.ReachableAction : null;
+
     int IDemandNode.AttachedCount =>
         this.FirstAttached is null ? 0 : 1 + (this.MoreAttached?.Count ?? 0);
 
@@ -341,6 +343,12 @@ internal interface IDemandNode
 
     /// <summary>The count of the attached links of the node.</summary>
     int AttachedCount { get; }
+
+    /// <summary>
+    ///     The action of the first attached link, or null. That action owns the node.
+    ///     See <see cref="IDemandOwner" />.
+    /// </summary>
+    object? Owner { get; }
 
     /// <summary>
     ///     The input of an attached link when that input is a demand node that is

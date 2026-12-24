@@ -20,6 +20,18 @@ operators that it made stayed linked. Each later firing of an operator that read
 before it was looped", and failed its transaction. Now that firing gives no value, as a switch does, and the operator
 stops. The other listeners of the stream get each value.
 
+Fixed: two switches that change places in one transaction threw DependencyCycleException. Now one switch can start to
+follow a second switch in the same transaction where the second stops following the first. This holds for SwitchC,
+SwitchB, SwitchS, OrElseStreams, and MergeStreams, for a SwitchS with a SwitchC, for chains and rings of three or more
+switches, and when the selection of one switch comes through a long chain of operations. A selection that makes a real
+cycle still throws DependencyCycleException, and each switch keeps what it held before the transaction. A SwitchC still
+cannot select a cell that depends on a SwitchS while that SwitchS follows the SwitchC. Move the SwitchS in an earlier
+transaction.
+
+Fixed: a SwitchS whose new stream did not link, for example because of a DependencyCycleException, kept its stream but
+recorded the new one as its stream. If a later transaction moved that SwitchS and then failed, the SwitchS followed the
+wrong stream after the failure.
+
 6.1.0
 
 New: IBehavior<T>, ICell<T>, and IStream<T>, covariant interfaces that Behavior<T>, Cell<T>, and Stream<T> implement. A

@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Runtime.CompilerServices;
 
 namespace SodaFlow;
 
@@ -21,12 +22,17 @@ internal static partial class BehaviorExtensionMethodsInternal
     // stale. With no listener on the updates, the switch unlinks from the outer behavior and from the
     // selection after one value. A read then selects from the outer behavior as it is now.
     private sealed class BehaviorSwitch<T, T2>
-        : ValueListener<T2>, IDerivation<T>, IDemandOwner, IDemandOwnerWithSelection, IAfterFailure
+        : ValueListener<T2>, IDerivation<T>, IDemandOwner, IDemandOwnerWithSelection, IAfterFailure, ILastAction
     {
         private readonly MutableListener currentListener = new();
         private readonly SwitchKeepListenersAlive keepListenersAlive;
         private readonly Func<T2, Behavior<T>> select;
         private DerivedCore<T> core;
+
+        // What the switch did in the transaction with the id breakTransaction. See TryBreak. A later
+        // transaction has a different id, thus a failure needs no reset.
+        private long breakTransaction;
+        private BreakState breakState;
 
         private BehaviorSwitch(
             TransactionInternal transaction,
@@ -126,10 +132,31 @@ internal static partial class BehaviorExtensionMethodsInternal
         // selection immediately, and not at the commit. No previous selection has a link to keep, and a
         // transaction that fails keeps the listener that linked the switch again. An outer update in
         // this transaction comes again through the outer link, and selects after this.
+        //
+        // A switch waits after a break only in the drain, from the break until its entry runs. The
+        // switch has a link then, because the path of the cycle goes through its node. A node unlinks
+        // only in the last phase, or where its own link again throws. Thus, no path links the switch
+        // again while it waits, and a wait here is a bug in SodaFlow. The step throws, and does not
+        // select before the outer behavior arrives.
         void IDemandOwner.Relinking(TransactionInternal transaction)
         {
-            this.core.Relinking();
+            if (this.WaitsAfterTheBreak(transaction))
+            {
+                ThrowRelinkingInTheWait();
+            }
 
+            this.core.Relinking();
+            this.SelectFromTheOuter(transaction);
+        }
+
+        // Not inlined, thus the test in Relinking stays small.
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static void ThrowRelinkingInTheWait() =>
+            throw new InvalidOperationException(
+                "A switch linked again after it stopped its selection to break a cycle, before it selected again.");
+
+        private void SelectFromTheOuter(TransactionInternal transaction)
+        {
             Selection selection = new(
                 transaction: transaction,
                 @switch: this,
@@ -138,6 +165,24 @@ internal static partial class BehaviorExtensionMethodsInternal
                 initial: false);
 
             this.Use(selection);
+        }
+
+        private bool WaitsAfterTheBreak(TransactionInternal transaction) =>
+            this.breakState == BreakState.Waiting && this.breakTransaction == transaction.Id;
+
+        private void SelectAfterTheBreak(TransactionInternal transaction)
+        {
+            if (!this.WaitsAfterTheBreak(transaction))
+            {
+                return;
+            }
+
+            this.breakState = BreakState.Selected;
+
+            if (!this.ValuePending && !this.core.IsUnlinked)
+            {
+                this.SelectFromTheOuter(transaction);
+            }
         }
 
         void IDemandOwner.Unlinked(TransactionInternal transaction) => this.core.Unlinked(transaction);
@@ -198,7 +243,11 @@ internal static partial class BehaviorExtensionMethodsInternal
         // gave the value. An update in that transaction, of the outer behavior or of the selected one,
         // still arrives, as does each later selection. A selection after a new link gives no initial
         // value at all.
-        protected override void Consume(TransactionInternal transaction, T2 value, bool onlyTheInitialValue) =>
+        protected override void Consume(TransactionInternal transaction, T2 value, bool onlyTheInitialValue)
+        {
+            this.breakTransaction = transaction.Id;
+            this.breakState = BreakState.Consumed;
+
             transaction.Last(
                 new Selection(
                     transaction: transaction,
@@ -206,6 +255,93 @@ internal static partial class BehaviorExtensionMethodsInternal
                     sourceBehavior: this.select(value),
                     giveInitial: true,
                     initial: onlyTheInitialValue));
+        }
+
+        // A new link in the drain made a cycle through this selection. A selection that a newer
+        // selection of this transaction replaces stops now, and not at the commit. Its last arrival
+        // came before the switch consumed, because its arrivals rank below the node of the switch.
+        // Thus, the stop loses no value. A failure gives the switch its previous selection again.
+        // See Selection.Discard.
+        //
+        // In the drain, the selection of a switch that consumed nothing in this transaction also
+        // stops. Its outer value can still change. Each node on the path of the cycle ranks above
+        // the node of the new link, which runs now. Thus, no value of this selection ran yet. The
+        // switch selects in an entry on its own node, after each arrival of its outer behavior. A
+        // switch stops its selection one time in a transaction. Thus, a real cycle meets this
+        // switch again, and throws. The set that keeps listeners alive does not change until the
+        // switch selects. A switch that consumed after the stop has only the state Consumed.
+        private bool TryBreak(TransactionInternal transaction, IListenerInternal selectionListener)
+        {
+            if (!this.currentListener.Holds(selectionListener))
+            {
+                return false;
+            }
+
+            bool inThisTransaction = this.breakTransaction == transaction.Id;
+
+            if (inThisTransaction && this.breakState == BreakState.Consumed)
+            {
+                this.currentListener.Release();
+
+                return true;
+            }
+
+            if (inThisTransaction || !transaction.InDrain)
+            {
+                return false;
+            }
+
+            this.breakTransaction = transaction.Id;
+            this.breakState = BreakState.Waiting;
+            this.currentListener.Release();
+            transaction.Prioritized(new SelectionAfterTheBreak(this));
+            transaction.Last(this);
+
+            return true;
+        }
+
+        // A break stopped the selection of a switch that consumed nothing. A new selection links when
+        // the switch makes it. Thus, a link that throws fails the transaction before that selection
+        // queues its own discard. The switch then selects again here from the outer behavior, which
+        // keeps its previous value. A switch that consumed has a selection that discards itself.
+        void ILastAction.Commit(TransactionInternal transaction)
+        {
+        }
+
+        void ILastAction.Discard(TransactionInternal transaction) => this.SelectAfterTheFailure();
+
+        // The selection after a break of a cycle. It runs on the node of the switch, thus after each
+        // arrival of the outer behavior in this transaction. See TryBreak.
+        private sealed class SelectionAfterTheBreak(in BehaviorSwitch<T, T2> @switch)
+            : TransactionInternal.Entry(@switch.core.Node)
+        {
+            private readonly BehaviorSwitch<T, T2> @switch = @switch;
+
+            public override void Execute(TransactionInternal transaction) =>
+                this.@switch.SelectAfterTheBreak(transaction);
+
+            // The last action of the break selects after the failure. See ILastAction.Discard.
+            public override void Discard(Exception cause)
+            {
+            }
+        }
+
+        // The states of a switch in the transaction with the id breakTransaction. See TryBreak.
+        private enum BreakState : byte
+        {
+            // Nothing in that transaction. The field starts with this value.
+            // ReSharper disable once UnusedMember.Local - The default value of the field is this member.
+            None,
+
+            // The switch stopped its selection to break a cycle, and its entry did not run.
+            Waiting,
+
+            // The switch stopped its selection, and its entry ran.
+            Selected,
+
+            // The switch consumed an outer value.
+            Consumed
+        }
 
         // The set stops the previous listener, which the mutable listener holds. The keep-alive set
         // moves its listeners to the root of the new behavior at the same time.
@@ -235,12 +371,16 @@ internal static partial class BehaviorExtensionMethodsInternal
                     sourceBehavior: sourceBehavior,
                     target: @switch.core.Node,
                     giveInitial: giveInitial),
-                ILastAction
+                ILastAction,
+                ICycleBreak
         {
             private readonly bool initial = initial;
             private readonly BehaviorSwitch<T, T2> @switch = @switch;
 
             internal Behavior<T> Selected => this.Source;
+
+            bool ICycleBreak.TryBreak(TransactionInternal transaction, Node.Target link) =>
+                this.@switch.TryBreak(transaction: transaction, selectionListener: this);
 
             // An unlink in the last phase sometimes comes before this commit. The selection then has a
             // link that nothing else removes, thus it removes that link. The next link of the switch

@@ -298,6 +298,15 @@ new position. The build of `OrElseStreams` costs a little more than its idiom, f
 its position. The figures are in the [benchmarks
 README](src/CSharp/SodaFlow.Benchmarks/README.md#orelsestreams-and-mergestreams).
 
+Switches can change places in one transaction: one switch can start to follow a second switch while the second stops
+following the first. This works for `SwitchC`, `SwitchB`, `SwitchS`, `OrElseStreams`, and `MergeStreams`. When switches
+that change places in one transaction make a real cycle, the transaction throws `DependencyCycleException`, and every
+switch keeps what it held before the transaction. Inside, each new link of a switch, `OrElseStreams`, or `MergeStreams`
+is a link action that runs in the last phase. A link that meets a previous link of another switch, which did not link
+again yet, stops that previous link (`ICycleBreak`). When a link action throws, `TransactionInternal.RunLinkActions`
+removes each new link in the reverse sequence, then each action links again each previous link that it stopped
+(`ILinkAction.Reattach`). The previous graph had no cycle, so that link does not throw `DependencyCycleException`.
+
 ### ForwardReference
 
 Without a forward reference, two objects that each need the other at construction force one of them to be built

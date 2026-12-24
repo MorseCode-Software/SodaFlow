@@ -761,6 +761,18 @@ internal sealed class TransactionInternal
     internal bool TargetsAreActivated => this.phase != Phase.Body;
 
     /// <summary>
+    ///     True in the drain. Close sets the phase again after the last phase, but no code of the
+    ///     transaction links after that point.
+    /// </summary>
+    internal bool InDrain => this.phase == Phase.TargetsActivated;
+
+    /// <summary>
+    ///     True in the last phase. The link actions run in this phase, before the other
+    ///     last actions. See <see cref="LastLink" />.
+    /// </summary>
+    internal bool InLastPhase => this.phase == Phase.LastPhase;
+
+    /// <summary>
     ///     Throws when this transaction is in its last phase. A send, a sample action,
     ///     and the force of a first value call this.
     /// </summary>
@@ -831,10 +843,17 @@ internal sealed class TransactionInternal
         LinkActions.Add(new LinkEntry(action: linkAction, undo: null));
     }
 
-    // When an action throws, each action before it removes its link, in the reverse sequence. The
-    // action that threw and each action after it discard. The failure path of the transaction then
-    // discards the other last actions, which did not run. The entry keeps the undo of each action.
-    // Thus, the clear of the list forgets each undo, and a success needs no second pass.
+    // Two switches can change places in one transaction. Then the new link of one switch and the
+    // previous link of the other make a cycle, and the graph after the transaction has none. The
+    // walk of the new link then stops that previous link, because its action did not link yet. See
+    // ICycleBreak.
+    //
+    // When an action throws, each action before it removes its new link, in the reverse sequence.
+    // Then each action that stopped a previous link links it again. Thus, no previous link meets a
+    // new link in the undo. The action that threw and each action after it discard. The failure
+    // path of the transaction then discards the other last actions, which did not run. The entry
+    // keeps the undo of each action. Thus, the clear of the list forgets each undo, and a success
+    // needs no second pass.
     private void RunLinkActions()
     {
         int i = 0;
@@ -856,6 +875,21 @@ internal sealed class TransactionInternal
                     if (LinkActions[j].Undo is { } undo)
                     {
                         LinkActions[j].Action.Unlink(transaction: this, undo: undo);
+                    }
+                }
+
+                // The previous graph had no cycle, thus a link of it again does not throw
+                // DependencyCycleException. A different throw must not skip the actions after it. An
+                // action that stopped no link does nothing here.
+                for (int r = 0; r < LinkActions.Count; r++)
+                {
+                    try
+                    {
+                        LinkActions[r].Action.Reattach(this);
+                    }
+                    catch (Exception failure)
+                    {
+                        this.DeferDiscardFailure(failure);
                     }
                 }
 
@@ -2533,6 +2567,23 @@ internal sealed class TransactionInternal
 }
 
 /// <summary>
+///     The action of a link that can stop, to break a cycle that a new link makes. It can
+///     also be the owner of the demand node that the link goes into. See
+///     Node.LinkAfterTheCycleBreaks.
+/// </summary>
+internal interface ICycleBreak
+{
+    /// <summary>
+    ///     Stops the link if it can stop in this transaction. The owner of the link
+    ///     then makes its selection again later in the transaction.
+    /// </summary>
+    /// <param name="transaction">The open transaction.</param>
+    /// <param name="link">The link on the path of the cycle.</param>
+    /// <returns>True when the link stopped.</returns>
+    bool TryBreak(TransactionInternal transaction, Node.Target link);
+}
+
+/// <summary>
 ///     A last action that makes a link, which can throw
 ///     <see cref="DependencyCycleException" />. See
 ///     <see cref="TransactionInternal.LastLink" />.
@@ -2548,9 +2599,16 @@ internal interface ILinkAction
 
     /// <summary>
     ///     Removes the link that <see cref="Link" /> made. A link action after
-    ///     this one threw.
+    ///     this one threw. The transaction then calls <see cref="Reattach" />.
     /// </summary>
     void Unlink(TransactionInternal transaction, object undo);
+
+    /// <summary>
+    ///     Makes again each previous link that a break of a cycle stopped before
+    ///     <see cref="Link" /> ran. A link action threw, and the transaction removed
+    ///     each new link before this call. An action that stopped no link does nothing.
+    /// </summary>
+    void Reattach(TransactionInternal transaction);
 
     /// <summary>
     ///     The transaction failed before <see cref="Link" /> ran, or

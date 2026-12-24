@@ -58,6 +58,11 @@ internal abstract class ValueListener<T> : StreamAction<T>
 
     protected Behavior<T> Source { get; }
 
+    // True while a value arrived and its send did not run. This class uses a field and not an
+    // auto-property. With an auto-property, the JIT made slower code for each value of a switch.
+    // ReSharper disable once ConvertToAutoPropertyWithPrivateSetter - The field is faster here.
+    protected bool ValuePending => this.accumValid;
+
     protected abstract void Consume(TransactionInternal transaction, T value, bool onlyTheInitialValue);
 
     // A transaction that failed discarded the initial value, or a send, before Consume got it. A

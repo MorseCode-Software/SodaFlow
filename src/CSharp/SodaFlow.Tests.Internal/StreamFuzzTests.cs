@@ -12,6 +12,8 @@ namespace SodaFlow.Tests.Internal;
 // - stream sinks and cell sinks
 // - maps, filters, merges with a function, OrElse of a list, and merges into optional values
 // - snapshots, SnapshotLatest, gates, holds, accums, Calm, and SwitchS
+// - in a second test, pairs of switches that can follow each other: two SwitchS, or a SwitchS and
+//   a SwitchC. A selection of a real cycle throws DependencyCycleException.
 //
 // The steps are:
 // - sends in and out of transactions
@@ -39,7 +41,21 @@ public sealed class StreamFuzzTests
             FuzzSupport.RunSeeds(
                 firstSeed: FirstSeed,
                 count: SeedCount,
-                run: static (seed, log) => new StreamFuzz(seed: seed, log: log).Run(Steps));
+                run: static (seed, log) => new StreamFuzz(seed: seed, log: log, withPairs: false).Run(Steps));
+
+        FuzzSupport.FailOn(failures);
+    }
+
+    // The same, with pairs of switches. See SwitchPairNode. A test of its own keeps the graph of each
+    // seed of the test above, and thus also the case of seed 441.
+    [Test]
+    public void RandomStreamGraphsWithPairsOfSwitchesAgreeWithTheModel()
+    {
+        string failures =
+            FuzzSupport.RunSeeds(
+                firstSeed: FirstSeed,
+                count: SeedCount,
+                run: static (seed, log) => new StreamFuzz(seed: seed, log: log, withPairs: true).Run(Steps));
 
         FuzzSupport.FailOn(failures);
     }
@@ -56,14 +72,20 @@ public sealed class StreamFuzzTests
             FuzzSupport.RunSeeds(
                 firstSeed: 441,
                 count: 1,
-                run: static (seed, log) => new StreamFuzz(seed: seed, log: log).Run(Steps));
+                run: static (seed, log) => new StreamFuzz(seed: seed, log: log, withPairs: false).Run(Steps));
 
         FuzzSupport.FailOn(failures);
     }
 
-    private sealed class StreamFuzz(int seed, in List<string> log)
+    private sealed class StreamFuzz(int seed, in List<string> log, bool withPairs)
     {
         private readonly List<string> log = log;
+
+        // ReSharper disable once ReplaceWithPrimaryConstructorParameter - This field is needed
+        // so withPairs is not captured.
+        private readonly bool withPairs = withPairs;
+
+        private readonly List<SwitchPairNode> pairs = [];
         private readonly Random random = new(seed);
         private readonly List<Node> nodes = [];
         private readonly List<StreamNode> streams = [];
@@ -112,6 +134,13 @@ public sealed class StreamFuzzTests
             while (this.nodes.Count < count)
             {
                 string name = $"n{this.nodes.Count}";
+
+                if (this.withPairs && this.random.Next(8) == 0)
+                {
+                    this.AddSwitchPair(name: name, secondName: $"n{this.nodes.Count + 1}");
+
+                    continue;
+                }
 
                 Node node =
                     this.random.Next(16) switch
@@ -162,6 +191,37 @@ public sealed class StreamFuzzTests
                     slot.Expect(cell.Value);
                 }
             }
+        }
+
+        // A pair whose selector selects a real cycle is not made.
+        private void AddSwitchPair(string name, string secondName)
+        {
+            CellNode selector = this.PickCell();
+
+            if (SwitchPairNode.Mask(selector.Value) == 0)
+            {
+                return;
+            }
+
+            SwitchPairNode pair =
+                this.random.Next(2) == 0
+                    ? new SwitchSPairNode(
+                        name: name,
+                        secondName: secondName,
+                        selector: selector,
+                        firstUser: this.PickStream(),
+                        secondUser: this.PickStream())
+                    : new SwitchSAndSwitchCNode(
+                        name: name,
+                        secondName: secondName,
+                        selector: selector,
+                        streamUser: this.PickStream(),
+                        cellUser: this.PickCell(),
+                        initial: this.random.Next(5));
+
+            this.pairs.Add(pair);
+            this.Add(pair);
+            this.Add(pair.Second);
         }
 
         private void Add(Node node)
@@ -314,6 +374,13 @@ public sealed class StreamFuzzTests
         {
             List<(Node Sink, int Value)> sends = this.RandomSends(this.random.Next(minValue: 1, maxValue: 5));
 
+            if (this.SelectsACycle(sends))
+            {
+                this.CycleTransaction(sends);
+
+                return;
+            }
+
             // Some listeners start or stop in the body, before the sends, and some in a handler.
             FuzzSlot? listenInBody = this.random.Next(5) == 0 ? this.NewSlot(this.PickListenable()) : null;
             FuzzSlot? stopInBody = this.random.Next(8) == 0 ? this.PickActiveSlot() : null;
@@ -408,6 +475,14 @@ public sealed class StreamFuzzTests
         private void OneSendOutsideATransaction()
         {
             List<(Node Sink, int Value)> sends = this.RandomSends(1);
+
+            if (this.SelectsACycle(sends))
+            {
+                this.CycleTransaction(sends);
+
+                return;
+            }
+
             this.log.Add($"send: {Describe(sends)}");
             this.BeginModel();
             Send(sends);
@@ -473,6 +548,14 @@ public sealed class StreamFuzzTests
             }
 
             List<(Node Sink, int Value)> sends = this.RandomSends(this.random.Next(minValue: 1, maxValue: 4));
+
+            if (this.SelectsACycle(sends))
+            {
+                this.CycleTransaction(sends);
+
+                return;
+            }
+
             this.log.Add($"throwing listener {thrower.Name}->{thrower.Node.Name}: {Describe(sends)}");
             thrower.Probe.Throw = true;
             this.BeginModel();
@@ -502,6 +585,46 @@ public sealed class StreamFuzzTests
             {
                 thrower.Probe.Throw = false;
             }
+        }
+
+        // The model computes the sends, and then goes back. True when a pair selects a real cycle.
+        private bool SelectsACycle(List<(Node Sink, int Value)> sends)
+        {
+            if (this.pairs.Count == 0)
+            {
+                return false;
+            }
+
+            this.BeginModel();
+            ApplySends(sends);
+            this.ComputeModel();
+            bool cycle = this.pairs.Any(static pair => pair.SelectsACycle);
+            this.RollBackModel();
+
+            return cycle;
+        }
+
+        // A pair selects a real cycle. The transaction throws, and each cell keeps its value. A
+        // listener can see a firing before the throw, with a value that the model does not have.
+        private void CycleTransaction(List<(Node Sink, int Value)> sends)
+        {
+            this.log.Add($"cycle: {Describe(sends)}");
+
+            try
+            {
+                Transaction.RunVoid(() => Send(sends));
+            }
+            catch (DependencyCycleException)
+            {
+                foreach (FuzzSlot slot in this.slots.Where(static s => s.Listener != null))
+                {
+                    slot.AcceptAnyZeroOrOne();
+                }
+
+                return;
+            }
+
+            throw new FuzzMismatchException("The transaction did not throw DependencyCycleException.");
         }
 
         private static void ExpectThrow(Action action)
@@ -974,8 +1097,283 @@ public sealed class StreamFuzzTests
             $"{this.Name} = switchS by {this.selector.Name} of {string.Join(separator: " ", values: this.candidates.Select(static n => n.Name))}";
     }
 
+    // Two switches that can follow each other. Bit 0 of the mask that the selector gives chooses the
+    // user of the first switch, and bit 1 the user of the second. A switch that does not follow its
+    // user follows the other switch. Mask 0 selects a real cycle. This node is the first switch,
+    // which is a switch of streams. It computes the second.
+    private abstract class SwitchPairNode(string name) : StreamNode(name)
+    {
+        // ReSharper disable once CollectionNeverQueried.Local - The list keeps the listeners alive.
+        protected readonly List<IListener> KeepListeners = [];
+
+        internal abstract Node Second { get; }
+
+        internal bool SelectsACycle { get; set; }
+
+        internal static int Mask(int selected)
+        {
+            int[] masks = [1, 2, 3, 0, 2, 1];
+
+            return masks[(selected % masks.Length + masks.Length) % masks.Length];
+        }
+    }
+
+    // Two switches of streams. A switch that follows the other adds 1. A switch of streams fires from
+    // the stream that it selected at the start of the transaction. Thus, the old mask gives the
+    // firings, and only a new mask of 0 throws.
+    private sealed class SwitchSPairNode : SwitchPairNode
+    {
+        private readonly CellNode selector;
+        private readonly StreamNode firstUser;
+        private readonly StreamNode secondUser;
+        private readonly PairStreamNode second;
+
+        internal SwitchSPairNode(string name, string secondName, CellNode selector, StreamNode firstUser, StreamNode secondUser)
+            : base(name)
+        {
+            this.selector = selector;
+            this.firstUser = firstUser;
+            this.secondUser = secondUser;
+            Cell<int> selectorCell = selector.Cell;
+            Stream<int> firstUserStream = firstUser.Stream;
+            Stream<int> secondUserStream = secondUser.Stream;
+
+            // SF1002 reports a cycle here. The pair has a cycle only for a mask of 0.
+#pragma warning disable SF1002 // The analyzer does not follow the selections of a switch.
+            (Stream<int> secondStream, Stream<int> firstStream) = SodaFlow.Stream.Loop<int>()
+                .WithCaptures(secondLoop =>
+                {
+                    Stream<int> fromSecondStream = secondLoop.Map(static x => x + 1);
+
+                    Stream<int> newFirstStream = selectorCell
+                        .Map(v => (Mask(v) & 1) != 0 ? firstUserStream : fromSecondStream)
+                        .SwitchS();
+
+                    Stream<int> fromFirstStream = newFirstStream.Map(static x => x + 1);
+
+                    Stream<int> newSecondStream = selectorCell
+                        .Map(v => (Mask(v) & 2) != 0 ? secondUserStream : fromFirstStream)
+                        .SwitchS();
+
+                    return (newSecondStream, newFirstStream);
+                });
+#pragma warning restore SF1002 // The analyzer does not follow the selections of a switch.
+
+            this.Stream = firstStream;
+            this.second = new PairStreamNode(name: secondName, stream: secondStream, pair: this);
+
+            // Each switch stays linked, thus a selection of a cycle throws in its transaction.
+            this.KeepListeners.Add(firstStream.Listen(static _ => { }));
+            this.KeepListeners.Add(secondStream.Listen(static _ => { }));
+        }
+
+        internal override Node Second => this.second;
+
+        internal override void Compute()
+        {
+            this.SelectsACycle = Mask(this.selector.Value) == 0;
+
+            if (this.SelectsACycle)
+            {
+                return;
+            }
+
+            int mask = Mask(this.selector.Old);
+
+            if ((mask & 1) != 0 && this.firstUser.Fired)
+            {
+                this.Fire(this.firstUser.Value);
+            }
+
+            if ((mask & 2) != 0)
+            {
+                if (this.secondUser.Fired)
+                {
+                    this.second.Take(this.secondUser.Value);
+                }
+            }
+            else if (this.Fired)
+            {
+                this.second.Take(this.Value + 1);
+            }
+
+            if ((mask & 1) == 0 && this.second.Fired)
+            {
+                this.Fire(this.second.Value + 1);
+            }
+        }
+
+        internal override string Describe() =>
+            $"{this.Name} = switchS pair by {this.selector.Name}, users {this.firstUser.Name} {this.secondUser.Name}";
+    }
+
+    // A switch of streams and a switch of cells. The switch of streams follows its user, or the
+    // updates of the switch of cells. The switch of cells follows its user, or the hold of the switch
+    // of streams. The switch of streams changes its selection at the end of the transaction, and the
+    // switch of cells in the transaction. Thus, a transaction that moves the switch of cells to the
+    // hold throws if the switch of streams follows the switch of cells at its start or end.
+    private sealed class SwitchSAndSwitchCNode : SwitchPairNode
+    {
+        private readonly CellNode selector;
+        private readonly StreamNode streamUser;
+        private readonly CellNode cellUser;
+        private readonly PairCellNode second;
+        private int held;
+        private int heldBefore;
+
+        internal SwitchSAndSwitchCNode(
+            string name,
+            string secondName,
+            CellNode selector,
+            StreamNode streamUser,
+            CellNode cellUser,
+            int initial)
+            : base(name)
+        {
+            this.selector = selector;
+            this.streamUser = streamUser;
+            this.cellUser = cellUser;
+            this.held = initial;
+            Cell<int> selectorCell = selector.Cell;
+            Stream<int> streamUserStream = streamUser.Stream;
+            Cell<int> cellUserCell = cellUser.Cell;
+
+            // SF1002 reports a cycle here. The pair has a cycle only where the switch of cells
+            // follows the hold while the switch of streams follows the switch of cells.
+#pragma warning disable SF1002 // The analyzer does not follow the selections of a switch.
+            (Cell<int> cellSwitchCell, Stream<int> streamSwitchStream) = Cell.Loop<int>()
+                .WithCaptures(cellLoop =>
+                {
+                    // The public Updates. See UpdatesNode.
+                    Stream<int> updatesStream = cellLoop.UpdatesImpl;
+
+                    Stream<int> newStreamSwitchStream = selectorCell
+                        .Map(v => (Mask(v) & 1) != 0 ? streamUserStream : updatesStream)
+                        .SwitchS();
+
+                    Cell<int> heldCell = newStreamSwitchStream.Hold(initial);
+
+                    Cell<int> newCellSwitchCell = selectorCell
+                        .Map(v => (Mask(v) & 2) != 0 ? cellUserCell : heldCell)
+                        .SwitchC();
+
+                    return (newCellSwitchCell, newStreamSwitchStream);
+                });
+#pragma warning restore SF1002 // The analyzer does not follow the selections of a switch.
+
+            this.Stream = streamSwitchStream;
+
+            this.second = new PairCellNode(
+                name: secondName,
+                cell: cellSwitchCell,
+                pair: this,
+                initial: (Mask(selector.Value) & 2) != 0 ? cellUser.Value : initial);
+
+            // Each switch stays linked, thus a selection of a cycle throws in its transaction.
+            this.KeepListeners.Add(streamSwitchStream.Listen(static _ => { }));
+            this.KeepListeners.Add(cellSwitchCell.Listen(static _ => { }));
+        }
+
+        internal override Node Second => this.second;
+
+        internal override void Begin()
+        {
+            base.Begin();
+            this.heldBefore = this.held;
+        }
+
+        internal override void RollBack()
+        {
+            base.RollBack();
+            this.held = this.heldBefore;
+        }
+
+        internal override void Compute()
+        {
+            int mask = Mask(this.selector.Value);
+            bool streamFollowsUser = (Mask(this.selector.Old) & 1) != 0;
+            bool cellFollowsUser = (mask & 2) != 0;
+            this.SelectsACycle = !cellFollowsUser && (!streamFollowsUser || (mask & 1) == 0);
+
+            if (this.SelectsACycle)
+            {
+                return;
+            }
+
+            if (streamFollowsUser)
+            {
+                if (this.streamUser.Fired)
+                {
+                    this.Fire(this.streamUser.Value);
+                    this.held = this.Value;
+                }
+
+                this.second.Take(
+                    fired: this.selector.Fired || (cellFollowsUser ? this.cellUser.Fired : this.Fired),
+                    value: cellFollowsUser ? this.cellUser.Value : this.held);
+
+                return;
+            }
+
+            this.second.Take(fired: this.selector.Fired || this.cellUser.Fired, value: this.cellUser.Value);
+
+            if (this.second.Fired)
+            {
+                this.Fire(this.second.Value);
+                this.held = this.Value;
+            }
+        }
+
+        internal override string Describe() =>
+            $"{this.Name} = switchS with switchC by {this.selector.Name}, users {this.streamUser.Name} {this.cellUser.Name}";
+    }
+
+    // The second switch of a pair of switches of streams. The pair computes it.
+    private sealed class PairStreamNode : StreamNode
+    {
+        private readonly SwitchPairNode pair;
+
+        internal PairStreamNode(string name, Stream<int> stream, SwitchPairNode pair)
+            : base(name)
+        {
+            this.pair = pair;
+            this.Stream = stream;
+        }
+
+        internal void Take(int value) => this.Fire(value);
+
+        internal override void Compute()
+        {
+        }
+
+        internal override string Describe() => $"{this.Name} = second switch of the pair {this.pair.Name}";
+    }
+
+    // The switch of cells of a pair. The pair computes it.
+    private sealed class PairCellNode : CellNode
+    {
+        private readonly SwitchPairNode pair;
+
+        internal PairCellNode(string name, Cell<int> cell, SwitchPairNode pair, int initial)
+            : base(name)
+        {
+            this.pair = pair;
+            this.Cell = cell;
+            this.Init(initial);
+        }
+
+        internal void Take(bool fired, int value) => this.Set(fired: fired, value: value);
+
+        internal override void Compute()
+        {
+        }
+
+        internal override string Describe() => $"{this.Name} = switch of cells of the pair {this.pair.Name}";
+    }
+
     // The updates of a cell fire one time in each transaction that changes the cell, with the
-    // value at the end of the transaction.
+    // value at the end of the transaction. UpdatesImpl gives the public Updates, which coalesces.
+    // In this project, Updates() gives the internal updates of the behavior, which do not.
     private sealed class UpdatesNode : StreamNode
     {
         private readonly CellNode cell;
@@ -984,7 +1382,7 @@ public sealed class StreamFuzzTests
             : base(name)
         {
             this.cell = cell;
-            this.Stream = cell.Cell.Updates();
+            this.Stream = cell.Cell.UpdatesImpl;
         }
 
         internal override void Compute()

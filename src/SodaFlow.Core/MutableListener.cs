@@ -40,6 +40,19 @@ internal sealed class MutableListener : IListenerInternal
         previousListener?.Dispose();
     }
 
+    internal bool Holds(IListenerInternal listener) => ReferenceEquals(objA: this.listener, objB: listener);
+
+    // Stops the listener and holds no listener after it. A switch stops its previous selection before
+    // the link of the new one, when the new link of a different switch made a cycle through it. See
+    // ICycleBreak.
+    internal void Release()
+    {
+        IListenerInternal? previousListener = this.listener;
+        this.listener = null;
+        this.weakMutableListener.WeakListener = null;
+        previousListener?.Dispose();
+    }
+
     private sealed class WeakMutableListener : IListenerWithWeakReference
     {
         public IListenerWithWeakReference? WeakListener;
