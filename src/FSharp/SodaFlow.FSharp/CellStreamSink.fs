@@ -2,9 +2,9 @@
 ///     Creating cell stream sinks - stream sinks that a caller can hold to make a cell.
 /// </summary>
 /// <remarks>
-///     A hold of a plain stream sink into a cell is not possible. A cell must have a value from the
-///     moment of its construction, and a stream sink has no value before the first send. A cell
-///     stream sink is for a hold, and it gives the initial value at that moment.
+///     A cell stream sink keeps the last value when it gets more than one <c>StreamSink.send</c> in
+///     one transaction, as a cell sink does. A plain stream sink throws an exception at the second
+///     send. A hold of the two kinds of sink is the same, and gives the initial value of the cell.
 /// </remarks>
 module SodaFlow.FSharp.CellStreamSink
 
@@ -13,7 +13,8 @@ open System.Runtime.CompilerServices
 open SodaFlow
 
 /// <summary>
-/// Creates a cell stream sink. A second <c>StreamSink.send</c> in one transaction throws an exception.
+/// Creates a cell stream sink. It keeps the last value of more than one <c>StreamSink.send</c> in
+/// one transaction.
 /// </summary>
 /// <typeparam name="'a">The type of the values the cell stream sink fires.</typeparam>
 /// <returns>A new cell stream sink.</returns>

@@ -9296,6 +9296,15 @@ internal sealed partial class LoopReadAnalyzerTests
             ["B151LambdaThatCallsItselfInTwoLoopsThenASample"] = ["SF1003", "SF1004"],
             ["B151LambdaThatCallsItselfInOneLoopThenASample"] = ["SF1003", "SF1004"],
             ["B151LambdaThatRunsItselfForEachChildAndFileThenASample"] = ["SF1004"],
-            ["B151LambdaThatRunsItselfForEachChildThenASample"] = ["SF1004"]
+            ["B151LambdaThatRunsItselfForEachChildThenASample"] = ["SF1004"],
+            ["B134OrElseStreamsWithASelectorThatGivesTheLoop"] = ["SF1002"],
+            ["B134MergeStreamsWithASelectorThatGivesTheLoop"] = ["SF1002"],
+            ["B134OrElseStreamsOfRowsThatHoldTheLoop"] = ["SF1002"],
+            ["B134MergeStreamsOfTheLoopItself"] = ["SF1002"],
+            ["B134OrElseStreamsInAForwardReferenceWithASelectorThatGivesTheLoop"] = ["SF1002"],
+            ["B134SwitchInAForwardReferenceThatGivesTheLoop"] = ["SF1002"],
+            ["B134OrElseStreamsThatFiresAStreamOfTheLoop"] = ["SF1002"],
+            ["B134OrElseStreamsThatFiresACellOfTheLoop"] = ["SF1002"],
+            ["B134MergeStreamsThatFiresACellOfTheLoop"] = ["SF1002"]
         };
 }

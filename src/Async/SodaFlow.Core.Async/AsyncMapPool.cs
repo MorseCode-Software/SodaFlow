@@ -93,6 +93,43 @@ internal sealed class AsyncMapPool
         this.post(this.runOne);
     }
 
+    /// <summary>
+    ///     Gives work that runs after the release of a transaction to the pool, as an
+    ///     end, where this thread is at the depth limit of the core.
+    /// </summary>
+    /// <remarks>
+    ///     At the limit, a new transaction on this thread throws. Thus, work that can
+    ///     open a transaction, such as a send, a sample, or the start of an operation,
+    ///     goes to a thread of the pool, where the depth is zero. Below the limit, the
+    ///     caller runs the work on this thread, and this method makes no object.
+    /// </remarks>
+    /// <typeparam name="TState">The type of the state of the work.</typeparam>
+    /// <param name="state">The state that <paramref name="work" /> gets.</param>
+    /// <param name="work">The work, with no transaction open.</param>
+    /// <param name="onFailure">
+    ///     Gets a throw from <paramref name="work" /> on the pool, where the throw
+    ///     has no caller. It must not throw.
+    /// </param>
+    /// <returns>True where the pool got the work. The caller then does not run it.</returns>
+    internal static bool RunsOnThePoolAtTheLimit<TState>(
+        TState state,
+        Action<TState> work,
+        Action<TState, Exception> onFailure)
+    {
+        if (!TransactionInternal.IsAtTheAfterReleaseDepthLimit())
+        {
+            return false;
+        }
+
+        RunEndOnThePool(state: state, work: work, onFailure: onFailure);
+
+        return true;
+    }
+
+    // A method of its own, thus only the path at the limit makes the closures.
+    private static void RunEndOnThePool<TState>(TState state, Action<TState> work, Action<TState, Exception> onFailure) =>
+        Shared.RunEnd(work: () => work(state), onFailure: failure => onFailure(arg1: state, arg2: failure));
+
     private static void RunAlone(WorkUnit unit)
     {
         try

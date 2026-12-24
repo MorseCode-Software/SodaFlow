@@ -95,6 +95,32 @@ public sealed class MapAsyncFailedEndTests
         await Assert.That(pipeline.Unhandled.Count).IsEqualTo(1);
     }
 
+    // The release of a post sends 2. At depth 31, its admission is on this thread, and the retry
+    // after the release of that admission runs at the depth limit of the core. There, the retry
+    // cannot open a transaction, thus it goes to the thread pool. At 30, the retry is on this thread.
+    [Test]
+    [Arguments(30)]
+    [Arguments(31)]
+    public async Task AnAdmissionFromAReleaseAtEachDepthTriesAFailedEndAgain(int depth)
+    {
+        using Pipeline pipeline = new(AsyncConcurrencyStrategyFactory.Queue<int>());
+
+        pipeline.FailTheEndOfOne();
+
+        pipeline.Failing = false;
+
+        StreamSink<int> sourceStreamSink = pipeline.SourceStreamSink;
+
+        RunInAReleaseAtDepth(depth: depth, action: () => sourceStreamSink.Send(2));
+
+        TestUtil.WaitUntil(() => pipeline.Operation.HasStarted(2));
+
+        int[] values = [.. pipeline.Status.Items.Sample().Select(static i => i.Value)];
+
+        await Assert.That(values).IsEquivalentTo([2]);
+        await Assert.That(pipeline.Unhandled.Count).IsEqualTo(1);
+    }
+
     [Test]
     public async Task TheEndOfAnOtherItemTriesAFailedEndAgain()
     {
@@ -196,6 +222,66 @@ public sealed class MapAsyncFailedEndTests
         await Assert.That(pipeline.Unhandled.Count).IsEqualTo(1);
         await Assert.That(pipeline.Unhandled.Single()).IsTypeOf<AggregateException>();
         await Assert.That(pipeline.Status.Items.Sample().Count).IsEqualTo(1);
+    }
+
+    // The core counts the after-release runs on one thread, and refuses a new transaction at the
+    // limit. A post whose action throws runs its release after the lock is free. A release that
+    // posts again thus goes one level deeper. This runs the action in the release at the depth
+    // that the test gives, on this thread. The release of a transaction that the action opens runs
+    // one level deeper again.
+    private static void RunInAReleaseAtDepth(int depth, Action action)
+    {
+        InvalidOperationException deeper = new("The test fails this post to go one level deeper.");
+        Exception? actionFailure = null;
+        bool ran = false;
+
+        try
+        {
+            TransactionInternal.PostImpl(action: () => throw deeper, onFailure: _ => Release(1));
+        }
+        catch (Exception)
+        {
+            // Each post of the chain fails, thus its throw comes out here.
+        }
+
+        if (!ran)
+        {
+            throw new InvalidOperationException($"The chain did not come to depth {depth}.");
+        }
+
+        if (actionFailure is not null)
+        {
+            throw new InvalidOperationException(message: "The action failed.", innerException: actionFailure);
+        }
+
+        return;
+
+        void Release(int level)
+        {
+            if (level < depth)
+            {
+                TransactionInternal.PostImpl(action: () => throw deeper, onFailure: _ => Release(level + 1));
+
+                return;
+            }
+
+            // The release must be at the depth that the test gives.
+            if (TransactionInternal.IsAtTheAfterReleaseDepthLimit() != depth >= TransactionInternal.AfterReleaseDepthLimit)
+            {
+                return;
+            }
+
+            ran = true;
+
+            try
+            {
+                action();
+            }
+            catch (Exception e)
+            {
+                actionFailure = e;
+            }
+        }
     }
 
     // A pipeline with a listener on Items. That listener throws, while Failing is true, for each

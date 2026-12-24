@@ -65529,6 +65529,79 @@ public static class Shapes
         public Action Remove { get; } = remove;
     }
 
+    // S15851. B134. A control. The collection comes from the loop, and each stream does not. A new collection takes effect at the commit, thus the merge has no link to the loop.
+    public static Cell<int> B134OrElseStreamsOfALinkedCell() =>
+        Stream.Loop<int>().WithoutCaptures(l => l.Accum<int, IReadOnlyList<B134Row>>([new B134Row(S)], (_, rows) => [.. rows]).OrElseStreams(row => row.Edits)).Hold(0);
+
+    // S15852. B134. A control. The same with MergeStreams.
+    public static Cell<int> B134MergeStreamsOfALinkedCell() =>
+        Stream.Loop<int>().WithoutCaptures(l => l.Accum<int, IReadOnlyList<B134Row>>([new B134Row(S)], (_, rows) => [.. rows]).MergeStreams(row => row.Edits).Map(all => all.Count)).Hold(0);
+
+    // S15853. B134. A control. The switch that the two operators replace.
+    public static Cell<int> B134SwitchOfAnOrElseOfALinkedCell() =>
+        Stream.Loop<int>().WithoutCaptures(l => l.Accum<int, IReadOnlyList<B134Row>>([new B134Row(S)], (_, rows) => [.. rows]).Map(rows => rows.Select(row => row.Edits).OrElse()).SwitchS()).Hold(0);
+
+    // S15854. B134. The selector gives a stream of the loop, thus the merge closes the loop with itself.
+    public static Cell<int> B134OrElseStreamsWithASelectorThatGivesTheLoop() =>
+        Stream.Loop<int>().WithoutCaptures(l => Cell.Constant<IReadOnlyList<int>>([1]).OrElseStreams(_ => l.Map(v => v + 1))).Hold(0);
+
+    // S15855. B134. The same with MergeStreams.
+    public static Cell<int> B134MergeStreamsWithASelectorThatGivesTheLoop() =>
+        Stream.Loop<int>().WithoutCaptures(l => Cell.Constant<IReadOnlyList<int>>([1]).MergeStreams(_ => l.Map(v => v + 1)).Map(all => all.Count)).Hold(0);
+
+    // S15856. B134. Each object of the collection holds a stream of the loop, and the selector gives that stream.
+    public static Cell<int> B134OrElseStreamsOfRowsThatHoldTheLoop() =>
+        Stream.Loop<int>().WithoutCaptures(l => Cell.Constant<IReadOnlyList<B134Row>>([new B134Row(l.Map(v => v + 1))]).OrElseStreams(row => row.Edits)).Hold(0);
+
+    // S15857. B134. The collection holds the loop, and the selector is a method by its name.
+    public static Cell<int> B134MergeStreamsOfTheLoopItself() =>
+        Stream.Loop<int>().WithoutCaptures(l => Cell.Constant<IReadOnlyList<Stream<int>>>([l]).MergeStreams(B134Same).Map(all => all.Count)).Hold(0);
+
+    // S15858. B134. A control. The selector is a method by its name, and gives a stream with no link.
+    public static Cell<int> B134OrElseStreamsWithAMethodThatGivesAPlainStream() =>
+        Stream.Loop<int>().WithoutCaptures(l => l.Accum<int, IReadOnlyList<B134Row>>([new B134Row(S)], (_, rows) => [.. rows]).OrElseStreams(B134EditsOf)).Hold(0);
+
+    // S15859. B134. A control. The selector gives a snapshot of a cell of the loop. A snapshot has no link to its cell.
+    public static Cell<int> B134OrElseStreamsWithASelectorThatSamplesTheLoopAtAFiring() =>
+        Stream.Loop<int>().WithoutCaptures(l => { Cell<int> total = l.Hold(0); return Cell.Constant<IReadOnlyList<int>>([1]).OrElseStreams(_ => S.Snapshot(total, (v, t) => v + t)); }).Hold(0);
+
+    // S15860. B134. A control. The object reads its own stream back through the reference, and the stream comes from rows that the stream changes.
+    public static Cell<int> B134OrElseStreamsInAForwardReference() =>
+        ForwardReference<DvLinksEvents>.WithoutCaptures(r => new DvLinksEvents(r.Map(x => x.E).SwitchS().Accum<int, IReadOnlyList<B134Row>>([new B134Row(S)], (_, rows) => [.. rows]).OrElseStreams(row => row.Edits))).E.Hold(0);
+
+    // S15861. B134. The same reference, but the selector gives the stream that the object reads back.
+    public static Cell<int> B134OrElseStreamsInAForwardReferenceWithASelectorThatGivesTheLoop() =>
+        ForwardReference<DvLinksEvents>.WithoutCaptures(r => { Stream<int> back = r.Map(x => x.E).SwitchS(); return new DvLinksEvents(Cell.Constant<IReadOnlyList<int>>([1]).OrElseStreams(_ => back.Map(v => v + 1))); }).E.Hold(0);
+
+    // S15862. B134. The same with the switch that OrElseStreams replaces.
+    public static Cell<int> B134SwitchInAForwardReferenceThatGivesTheLoop() =>
+        ForwardReference<DvLinksEvents>.WithoutCaptures(r => { Stream<int> back = r.Map(x => x.E).SwitchS(); return new DvLinksEvents(Cell.Constant<IReadOnlyList<int>>([1]).Map(items => items.Select(_ => back.Map(v => v + 1)).OrElse()).SwitchS()); }).E.Hold(0);
+
+    // S15863. B134. The merge fires a stream of the loop, and a switch of a hold of it closes the loop.
+    public static Cell<int> B134OrElseStreamsThatFiresAStreamOfTheLoop() =>
+        Stream.Loop<int>().WithoutCaptures(l => Cell.Constant<IReadOnlyList<int>>([1]).OrElseStreams(_ => S.MapTo(l.Map(v => v + 1))).Hold(l).SwitchS()).Hold(0);
+
+    // S15864. B134. A control. The first stream of the object is a merge that gives its second stream, which has no link to the first.
+    public static Cell<int> B134OrElseStreamsInAForwardReferenceThatGivesADifferentStreamOfTheObject() =>
+        ForwardReference<Ab127Streams>.WithoutCaptures(r => { Stream<int> other = r.Map(x => x.F).SwitchS(); return new Ab127Streams(Cell.Constant<IReadOnlyList<int>>([1]).OrElseStreams(_ => other.Map(v => v + 1)), S.Map(v => v + 1)); }).E.Hold(0);
+
+    // S15865. B134. The merge fires a cell of the loop, and a switch of its hold closes the loop with that cell.
+    public static Cell<int> B134OrElseStreamsThatFiresACellOfTheLoop() =>
+        Cell.Loop<int>().WithoutCaptures(l => { StreamSink<int> a = Stream.CreateSink<int>(); Cell<Cell<int>> h = Cell.Constant<IReadOnlyList<int>>([1]).OrElseStreams(_ => a.Map(_ => l.Map(v => v))).Hold(Plain); a.Send(1); return h.SwitchC(); });
+
+    // S15866. B134. The same with MergeStreams, which fires a collection of the cells.
+    public static Cell<int> B134MergeStreamsThatFiresACellOfTheLoop() =>
+        Cell.Loop<int>().WithoutCaptures(l => { StreamSink<int> a = Stream.CreateSink<int>(); Cell<Cell<int>> h = Cell.Constant<IReadOnlyList<int>>([1]).MergeStreams(_ => a.Map(_ => l.Map(v => v))).Map(all => all.First()).Hold(Plain); a.Send(1); return h.SwitchC(); });
+
+    public sealed class B134Row(Stream<int> edits)
+    {
+        public Stream<int> Edits { get; } = edits;
+    }
+
+    private static Stream<int> B134EditsOf(B134Row row) => row.Edits;
+
+    private static Stream<int> B134Same(Stream<int> stream) => stream;
+
     public sealed partial class B103Parts
     {
         public partial B103Parts(Cell<int> share);

@@ -170,8 +170,12 @@ public sealed class LazySample<T> : ISampleAction, IAfterFailure
     // sample, or a lift of samples runs the function. The transaction is the one that forces the
     // sample. A sample made from another sample forces that sample in it. Thus, no level of a
     // chain of samples has to find the transaction again.
-    private readonly Func<TransactionInternal, T>? compute;
-    private readonly ISampleSource<T>? source;
+    //
+    // Capture sets the two to null. A sample with a value reads neither of them again. A cell that
+    // starts from the sample keeps the sample for its life. Thus, without this, the cell keeps the
+    // behavior or the function, and each node that they hold.
+    private Func<TransactionInternal, T>? compute;
+    private ISampleSource<T>? source;
 
     private bool forcing;
 
@@ -244,10 +248,16 @@ public sealed class LazySample<T> : ISampleAction, IAfterFailure
     // A failure does not change a committed value, and a sample reads only committed values. Thus,
     // the value stays through a failure. A cell that a failed transaction built then starts from the
     // value at the build, as a hold of Sample does.
+    //
+    // Each read of the source and of the function tests resolved first, thus no read comes after
+    // this. Each read and this write occur in a transaction, and the lock of the transactions orders
+    // them between threads.
     private void Capture(T captured)
     {
         this.value = captured;
         this.resolved = true;
+        this.source = null;
+        this.compute = null;
     }
 
     /// <inheritdoc />

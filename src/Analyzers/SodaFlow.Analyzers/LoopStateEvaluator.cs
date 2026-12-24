@@ -2840,6 +2840,10 @@ internal sealed partial class LoopStateEvaluator
                             receiverType: receiverType,
                             receiverState: receiverState,
                             argumentStates: argumentStates))),
+                OperatorRule.MergeItemStreams => this.MergedItemStreams(
+                    invocation: invocation,
+                    method: method,
+                    receiverState: receiverState),
                 OperatorRule.DeferLazy => new LoopState(
                     pending: firstArgument.Pending,
                     linked: false,
