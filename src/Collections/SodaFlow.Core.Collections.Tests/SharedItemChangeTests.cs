@@ -102,6 +102,44 @@ public sealed class SharedItemChangeTests
     }
 
     /// <summary>
+    ///     A reader of the item changes that comes in the transaction of an edit, and
+    ///     replaces a reader of the same transaction, gets the item change one time.
+    ///     The stage is linked and has no reader when the edit comes.
+    /// </summary>
+    [Test]
+    public async Task AReaderThatReplacesAnotherInTheTransactionOfAnEditGetsTheItemChangeOneTime()
+    {
+        using Graph graph = Graph.Build(readTheChangesFirst: false, readTheEdits: false, readTheChanges: false);
+        List<ItemChange<int, ItemIdentity, ItemState>> changes = [];
+        IListener? changesListener = null;
+        ReactiveCollection<int, ItemIdentity, ItemState> sorted = graph.Sorted;
+
+        // The stage stays linked after its last reader goes, until the next change of the keys.
+        sorted.ItemChangesStream.Listen(static _ => { }).Dispose();
+
+        // Two maps rank this listener after the step of the stage. Thus, the step has the change, and
+        // made no item change for it, when the readers come.
+        using IListener adderListener =
+            sorted.KeyChangesStream.Map(static change => change)
+                .Map(static change => change)
+                .Listen(_ =>
+                {
+                    if (changesListener is null)
+                    {
+                        sorted.ItemChangesStream.Listen(static _ => { }).Dispose();
+                        changesListener = sorted.ItemChangesStream.Listen(changes.Add);
+                    }
+                });
+
+        graph.Edit(TestUtil.Score(key: 3, score: 13));
+
+        using IListener listener = changesListener ?? throw new InvalidOperationException("The edit made no listener.");
+
+        await Assert.That(changes.Count).IsEqualTo(1);
+        await Assert.That(changes[0].NewStates[3].Score).IsEqualTo(13);
+    }
+
+    /// <summary>
     ///     A transaction that fails gives the next transaction no item change of its
     ///     own. The two streams then share the item change of the next edit.
     /// </summary>

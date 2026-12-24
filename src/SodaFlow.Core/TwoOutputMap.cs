@@ -15,20 +15,25 @@ namespace SodaFlow;
 ///         the result into the two outputs itself.
 ///     </para>
 ///     <para>
-///         The function runs only when an output that takes the value has a
-///         listener. This object then keeps the value until the end of the
-///         transaction. An output that gets its first listener in that
+///         The function runs for each value, as in other operators, with one
+///         exception. While the second output has a listener and the first output
+///         has none, a value that the second output does not take goes to no
+///         output, and the function does not run for it. The map can stay in that
+///         state for the life of a fold. This object keeps such a value until the
+///         end of the transaction. A first listener of the first output in that
 ///         transaction gets the result then, as from a map whose output fired with
 ///         no listener.
 ///     </para>
 ///     <para>
 ///         The link to the source is on demand, as in
-///         <see cref="DemandStreamNode{T}" />. When the source fires and no output
-///         that takes the value has a listener, or an unlink below an output takes
-///         its last listener, this object tests the listeners of the two outputs at
-///         the end of that transaction. When neither output has a listener, it
-///         unlinks. The first listener of an output then links it again, with the
-///         firings of the source in that transaction.
+///         <see cref="DemandStreamNode{T}" />. When the source fires and neither
+///         output has a listener, this object sends the result to the two outputs,
+///         as each other operator does. It then unlinks at the end of that
+///         transaction, if neither output has a listener then. Thus, at most one
+///         run of the function is for no listener. An unlink below an output that
+///         takes its last listener also makes this object test the listeners at the
+///         end of the transaction. The first listener of an output links it again,
+///         with the firings of the source in that transaction.
 ///     </para>
 ///     <para>
 ///         Each output holds this object, and this object holds the two outputs
@@ -47,8 +52,10 @@ internal sealed class TwoOutputMap<T, TResult> : StreamAction<T>, ILastAction
     private bool isUnlinked;
     private bool lastQueued;
 
-    // The values of this transaction that went to no output, because no output that takes them had a
-    // listener. The list stays for the next transaction, and the end of each transaction clears it.
+    // The values of this transaction that went to no output, because only the second output had a
+    // listener, and it does not take them. A first listener of the first output in the transaction gets
+    // them, and the list is then empty. The list stays for the next transaction, and the end of each
+    // transaction clears it.
     private List<T>? unsent;
 
     private TwoOutputMap(IKeepListenersAlive keepListenersAlive, Func<T, TResult> f, Func<T, bool> predicate)
@@ -127,12 +134,22 @@ internal sealed class TwoOutputMap<T, TResult> : StreamAction<T>, ILastAction
         bool chosenIsListened = HasListener(this.ChosenStream);
         bool isChosen = this.predicate(value);
 
-        if (!allIsListened && !(isChosen && chosenIsListened))
+        // No output with a listener takes the value. The end of the transaction then tests the listeners.
+        if (!allIsListened && !(chosenIsListened && isChosen))
         {
-            (this.unsent ??= []).Add(value);
             this.QueueLast(transaction);
 
-            return;
+            // Only the second output has a listener, and it does not take the value. The map keeps the value
+            // for a first listener of the first output in this transaction, and does not run the function.
+            if (chosenIsListened)
+            {
+                (this.unsent ??= []).Add(value);
+
+                return;
+            }
+
+            // With no listener, the map does what each other operator does. It unlinks at the end of the
+            // transaction if no listener comes.
         }
 
         // An output with no listener also gets the result. It keeps it as a firing of this transaction,
@@ -164,7 +181,9 @@ internal sealed class TwoOutputMap<T, TResult> : StreamAction<T>, ILastAction
     }
 
     // The first listener of an output. The link of the listener runs this before it replays the firings
-    // of the output. Thus, a result that this adds as a firing goes to the listener one time.
+    // of the output. Thus, a result that this adds as a firing goes to the listener one time. The list
+    // holds no value that the second output takes, thus only the first output gets its results. The list
+    // is then empty, thus a second first listener of the first output does not add the values again.
     private void OutputListened(TransactionInternal transaction, OutputNode node)
     {
         if (this.isUnlinked)
@@ -187,26 +206,17 @@ internal sealed class TwoOutputMap<T, TResult> : StreamAction<T>, ILastAction
             return;
         }
 
-        if (this.unsent is not { Count: > 0 } values)
+        if (this.unsent is not { Count: > 0 } values || ReferenceEquals(objA: node, objB: this.ChosenStream.Node))
         {
             return;
         }
 
-        Stream<TResult> stream =
-            ReferenceEquals(objA: node, objB: this.AllStream.Node) ? this.AllStream : this.ChosenStream;
-
-        bool takesEach = ReferenceEquals(objA: stream, objB: this.AllStream);
-
-        // ReSharper disable once ForCanBeConvertedToForeach - A foreach asks for a query, which allocates.
-        for (int index = 0; index < values.Count; index++)
+        foreach (T value in values)
         {
-            T value = values[index];
-
-            if (takesEach || this.predicate(value))
-            {
-                stream.AddFiring(transaction: transaction, a: this.f(value));
-            }
+            this.AllStream.AddFiring(transaction: transaction, a: this.f(value));
         }
+
+        values.Clear();
     }
 
     // An unlink below an output took its last listener. This map then unlinks in the same transaction,

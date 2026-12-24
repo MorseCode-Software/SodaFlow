@@ -38,7 +38,8 @@ public sealed class TwoOutputMapTests
     }
 
     /// <summary>
-    ///     The function runs only for a value that an output with a listener takes.
+    ///     While only the second output has a listener, the function does not run
+    ///     for a value that the second output does not take.
     /// </summary>
     [Test]
     public async Task AValueThatNoListenedOutputTakesRunsNoFunction()
@@ -97,7 +98,10 @@ public sealed class TwoOutputMapTests
             .IsEquivalentTo(expected: [20, 60], ordering: CollectionOrdering.Matching);
 
         await Assert.That(allGoesFirst ? all : chosen).IsEmpty();
-        await Assert.That(shape.Calls).IsEqualTo(2);
+
+        // The firing with no listener also runs the function, as in each other operator. The map then
+        // unlinks.
+        await Assert.That(shape.Calls).IsEqualTo(3);
     }
 
     /// <summary>
@@ -162,6 +166,114 @@ public sealed class TwoOutputMapTests
         {
             await Assert.That(ReferenceEquals(objA: received[0], objB: others[0])).IsTrue();
         }
+    }
+
+    /// <summary>
+    ///     A callback after the map listens to an output, stops that listener, and
+    ///     listens again, in the transaction of a firing. The last listener gets the
+    ///     value one time, as from a map with one output, and the function runs one
+    ///     time. With a listener on the second output and a value that it does not
+    ///     take, the first output gets the value from the values that the map keeps.
+    /// </summary>
+    [Test]
+    [Arguments(true, false)]
+    [Arguments(false, false)]
+    [Arguments(true, true)]
+    public async Task AListenerThatReplacesAnotherInTheTransactionOfAFiringGetsTheValueOneTime(
+        bool listensToAll,
+        bool chosenIsListened)
+    {
+        using Shape shape = Shape.Build();
+        List<int> received = [];
+        Stream<Result> stream = listensToAll ? shape.Map.AllStream : shape.Map.ChosenStream;
+        Stream<Result> chosenStream = shape.Map.ChosenStream;
+        int sent = chosenIsListened ? 3 : 2;
+        IListener? listener = null;
+        IListener? chosenListener = null;
+        shape.Map.AllStream.Listen(static _ => { }).Dispose();
+        chosenStream.Listen(static _ => { }).Dispose();
+
+        if (chosenIsListened)
+        {
+            chosenListener = chosenStream.Listen(static _ => { });
+        }
+
+        // Two maps rank this listener after the map. Thus, the map has the value when the listeners come.
+        using IListener adderListener =
+            shape.SourceStreamSink.Map(static value => value)
+                .Map(static value => value)
+                .Listen(value =>
+                {
+                    if (value == sent)
+                    {
+                        stream.Listen(static _ => { }).Dispose();
+                        listener = stream.Listen(result => received.Add(result.Value));
+                    }
+                });
+
+        shape.SourceStreamSink.Send(sent);
+        listener?.Dispose();
+        chosenListener?.Dispose();
+
+        await Assert.That(received).IsEquivalentTo(expected: [sent * 10], ordering: CollectionOrdering.Matching);
+        await Assert.That(shape.Calls).IsEqualTo(1);
+    }
+
+    /// <summary>
+    ///     A callback after the map gives each output its first listener, in the
+    ///     transaction of a firing, in each sequence. Each output gets the value one
+    ///     time, the function runs one time, and the two outputs get the same result.
+    /// </summary>
+    [Test]
+    [Arguments(true)]
+    [Arguments(false)]
+    public async Task TwoFirstListenersInTheTransactionOfAFiringShareOneResult(bool allGoesFirst)
+    {
+        using Shape shape = Shape.Build();
+        List<Result> all = [];
+        List<Result> chosen = [];
+        List<IListener> listeners = [];
+        Stream<Result> allStream = shape.Map.AllStream;
+        Stream<Result> chosenStream = shape.Map.ChosenStream;
+        allStream.Listen(static _ => { }).Dispose();
+        chosenStream.Listen(static _ => { }).Dispose();
+
+        // Two maps rank this listener after the map. Thus, the map has the value when the listeners come.
+        using IListener adderListener =
+            shape.SourceStreamSink.Map(static value => value)
+                .Map(static value => value)
+                .Listen(value =>
+                {
+                    if (value != 2)
+                    {
+                        return;
+                    }
+
+                    if (allGoesFirst)
+                    {
+                        listeners.Add(allStream.Listen(all.Add));
+                    }
+
+                    listeners.Add(chosenStream.Listen(chosen.Add));
+
+                    if (!allGoesFirst)
+                    {
+                        listeners.Add(allStream.Listen(all.Add));
+                    }
+                });
+
+        shape.SourceStreamSink.Send(2);
+
+        foreach (IListener listener in listeners)
+        {
+            listener.Dispose();
+        }
+
+        await Assert.That(all.Count).IsEqualTo(1);
+        await Assert.That(chosen.Count).IsEqualTo(1);
+        await Assert.That(all[0].Value).IsEqualTo(20);
+        await Assert.That(ReferenceEquals(objA: all[0], objB: chosen[0])).IsTrue();
+        await Assert.That(shape.Calls).IsEqualTo(1);
     }
 
     /// <summary>
@@ -269,7 +381,9 @@ public sealed class TwoOutputMapTests
         await Assert.That(linksAfterTheNextFiring).IsEqualTo(1);
         await Assert.That(linksAfterTheNewListener).IsEqualTo(2);
         await Assert.That(all).IsEquivalentTo(expected: [60], ordering: CollectionOrdering.Matching);
-        await Assert.That(shape.Calls).IsEqualTo(1);
+
+        // Each send runs the function. A firing with no listener also runs it, as in each other operator.
+        await Assert.That(shape.Calls).IsEqualTo(3);
     }
 
     /// <summary>

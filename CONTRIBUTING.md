@@ -619,8 +619,9 @@ A new order rebuilds that stage and reports `IsReset`. Three cases cost less tha
   its members nor its own order moved. Both still report `IsReset` and pass on that it was only a reorder, so the same
   holds a stage further down. One step on each stage makes the item change of each change and sends it to
   `ItemChangesStream` and `ItemEditsStream`, so a fold and a reader of the same stage share it. A fold reads
-  `ItemEditsStream`, which leaves such a change out. `ItemChangesStream` still reports it, and the step makes its item
-  change only while `ItemChangesStream` has a listener, so a fold below alone does no work for it.
+  `ItemEditsStream`, which leaves such a change out. `ItemChangesStream` still reports it. While `ItemEditsStream` has a
+  listener and `ItemChangesStream` has none, the step makes no item change for it, so a fold below alone does no work
+  for it.
 
 A slice is where that stops. Reordering what is above a window changes which keys fall inside it, so the slice rebuilds
 and the stages under it rebuild too. An edit or another criteria change in the same transaction makes it an ordinary
