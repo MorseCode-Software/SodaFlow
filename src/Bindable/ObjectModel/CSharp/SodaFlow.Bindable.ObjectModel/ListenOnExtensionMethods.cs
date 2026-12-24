@@ -13,7 +13,7 @@ namespace SodaFlow.Bindable.ObjectModel;
 ///     <see cref="IBindingScheduler.Post" /> is the post function. The schedulers
 ///     of this package, and a dispatcher, run the handler with no transaction
 ///     open, in the sequence of the transactions. Thus, the handler can send to a
-///     sink. A value of a transaction that fails does not get to the scheduler.
+///     sink.
 /// </remarks>
 [PublicAPI]
 public static class ListenOnExtensionMethods

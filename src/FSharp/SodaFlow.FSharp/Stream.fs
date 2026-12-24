@@ -105,12 +105,9 @@ let listen handler (stream: Stream<_>) : IListener =
 ///
 ///     SodaFlow calls <c>post</c> in the transaction. Thus, the queue gets the values in the sequence
 ///     of the transactions, also from different threads. SodaFlow calls <c>post</c> only when the
-///     transaction commits. Thus, a value of a transaction that fails does not get to the queue. A
-///     throw from <c>post</c> does not cause the transaction to fail, because the transaction
-///     committed. The other listeners and the posted actions of the transaction run. Then the code that
-///     ended the transaction gets the exception. Where the queue runs the action with no transaction
-///     open, the handler can send to a sink. After a disposal returns on the thread that runs the
-///     queue, the handler does not run again.
+///     transaction commits. Where the queue runs the action with no transaction open, the handler
+///     can send to a sink. After a disposal returns on the thread that runs the queue, the handler
+///     does not run again.
 /// </remarks>
 [<MethodImpl(MethodImplOptions.NoInlining)>]
 let listenOn (post: Action -> unit) handler (stream: Stream<_>) : IListener =
@@ -177,12 +174,8 @@ let private awaitValueOrCancellation (token: CancellationToken) (task: Task<_>) 
 ///     the thread that fired the value gives the value. Thus, an await of this does not run a
 ///     continuation with the transaction lock.
 ///
-///     The value arrives when the transaction of the firing commits. A transaction that fails
-///     after the stream fired gives no value, and the async raises the exception of that
-///     transaction. That holds also where the transaction fails before the listener runs. A
-///     transaction that fails before the stream fires gives the stream no firing, and the async
-///     waits for the next one. The body of a transaction and each operator above the stream come
-///     before the firing.
+///     The value arrives when the transaction of the firing commits. Thus, the value is always from
+///     a transaction that committed.
 /// </remarks>
 [<MethodImpl(MethodImplOptions.NoInlining)>]
 let listenOnceAsync (stream: Stream<_>) =
@@ -1630,9 +1623,8 @@ let gate (cell: Cell<_>) (stream: Stream<_>) = stream.GateImpl cell
 /// <param name="stream">The stream to fold over.</param>
 /// <returns>A stream firing the value <paramref name="f" /> returned for each input firing.</returns>
 /// <remarks>
-///     The transaction commits the state at its end, and not immediately. Thus, a second firing in one
-///     transaction does not see the state of the first firing. A transaction that throws an exception
-///     leaves the state with no change.
+///     The transaction commits the state at its end, and not immediately. Thus, a second firing in
+///     one transaction does not see the state of the first firing.
 ///
 ///     This is the lazy version, to close a loop where the initial state is not available now.
 /// </remarks>
@@ -1651,9 +1643,8 @@ let collectLazy initialState (f: 'a -> 'TState -> struct ('b * 'TState)) (stream
 /// <param name="stream">The stream to fold over.</param>
 /// <returns>A stream firing the value <paramref name="f" /> returned for each input firing.</returns>
 /// <remarks>
-///     The transaction commits the state at its end, and not immediately. Thus, a second firing in one
-///     transaction does not see the state of the first firing. A transaction that throws an exception
-///     leaves the state with no change.
+///     The transaction commits the state at its end, and not immediately. Thus, a second firing in
+///     one transaction does not see the state of the first firing.
 ///
 ///     Use <c>accum</c> where the pipeline publishes the state itself.
 /// </remarks>

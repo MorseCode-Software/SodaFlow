@@ -156,9 +156,9 @@ the list.
 
 The timing is the switch's: a new list takes effect when its transaction commits, so a row that
 leaves still gives its firing of that transaction and a row that arrives gives none. The selector
-runs for each item of each new list, inside that transaction, so give it the stream the item
-already holds rather than building one there. It also runs for each item each time the result
-gets a listener again after it had none, and a throw there comes out of the `Listen` call.
+runs for each item of each new list, inside that transaction, so give it the stream the item already
+holds rather than building one there. It also runs for each item each time the result gets a
+listener again after it had none.
 
 `OrElseStreams` takes an `ICell<IReadOnlyList<T>>` and `MergeStreams` an
 `ICell<IReadOnlyCollection<T>>`, so a cell of `List<T>`, `ImmutableList<T>`, or `HashSet<T>` binds

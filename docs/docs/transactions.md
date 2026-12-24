@@ -71,15 +71,8 @@ Anything lifted from both cells now fires exactly once, with both new values. Th
 whenever a pair of values must never be observed half-changed — coordinates, ranges,
 credentials, a selection and its context.
 
-The atomicity holds on the way out too. If the block throws, the transaction fails: nothing it
-sent reaches the graph, every cell keeps its previous value, and the exception continues to the
-caller. A throw from a listener during propagation fails the transaction the same way. So a
-block that sends twice and then throws leaves the graph as it found it, rather than with the
-first send applied and the second lost. What the block built is kept, though: a stream, a cell, or a
-listener that it made works in the next transaction. That includes a switch: a `SwitchS`, `SwitchB`,
-or `SwitchC` that the block made follows the current value of its outer cell. A cell that it built
-with `HoldLazy` or another lazy form starts from the value at the build, as one built with `Hold`
-does. Only the block's sends are undone.
+The atomicity holds on the way out too. If the block throws, nothing it sent reaches the graph, and
+the exception continues to the caller.
 
 ### Building a graph that must be observed from its first moment
 
@@ -151,57 +144,36 @@ the program, where a value has to leave the graph for code that knows nothing ab
 ## `Post` and `OnStart`
 
 `Transaction.Post(action)` defers work until after the current transaction closes — or runs it
-immediately if there is no current transaction. Use it for side effects that must not run
-inside the propagation, such as writing to disk or sending into another sink. It does not
-release the lock, so it is not the place to wait for the UI thread: see
-[Running work outside the lock](#running-work-outside-the-lock). The action runs
-in a transaction of its own, under the same rule as a block: if it throws, nothing it sent
-reaches the graph, every cell keeps its previous value, and the exception continues to whoever
-ran the transaction that posted it.
+immediately if there is no current transaction. Use it for side effects that must not run inside the
+propagation, such as writing to disk or sending into another sink. It does not release the lock, so
+it is not the place to wait for the UI thread: see [Running work outside the
+lock](#running-work-outside-the-lock). The action runs in a transaction of its own.
 
-Posted actions run one after another, each in its own transaction, once the transaction that
-posted them has committed. One that throws does not stop the ones after it, and it does not undo
-the transaction that posted it, whose sends have already reached the graph. When the queue is
-done, a single exception is rethrown as it is, and several come out together in an
-`AggregateException`, in the order the actions were posted. The elements of `Operational.Split`
-follow the same rule: one element whose listeners throw does not stop the elements after it.
+Posted actions run one after another, each in its own transaction, once the transaction that posted
+them has committed.
 
 An action that a failed transaction drops never runs, which matters when something waits for it:
 a `TaskCompletionSource`, or a callback into another library. For that case, `Post` takes a
 second action, a release: `Transaction.Post(action, onFailure)` in C#, and
 `Transaction.postWithFailureHandler onFailure action` in F#. The release runs once, only if the
 action does not run or throws, with the exception behind the failure. It runs after the
-transaction lock is free, with no transaction open, so a send or a post from it arrives. If it
-throws, its exception comes after the one that caused it. Nothing else about it is fixed: a
-transaction on another thread can run first, and its place among the other posted actions can
-change. Use a release to free whatever waits, and not to read cells or to undo state outside the
-graph.
+transaction lock is free, with no transaction open, so a send or a post from it arrives. Nothing
+else about it is fixed: a transaction on another thread can run first, and its place among the other
+posted actions can change. Use a release to free whatever waits, and not to read cells or to undo
+state outside the graph.
 
-A posted action that fails also takes with it whatever it deferred in turn. The actions it posted
-do not run, and if one was posted with a release, the release runs with the exception that failed
-the action. A value it pushed through `Operational.Defer` or `Operational.Split` does not arrive.
-An element of `Split` whose transaction fails behaves the same way. This is the rule for any
-transaction: one that fails leaves nothing behind for later.
+Deferred work can defer more work, and that chain has to end. A value that finds its way back to its
+own source through `Operational.Defer`, `Operational.Split`, or a posted action that posts again,
+with nothing on the way to stop it, makes a new transaction for every lap. Left alone it would never
+finish, and the call that started it would never return. SodaFlow stops such a chain when it is very
+deep and throws `DeferredChainLimitException` from that call. It cannot tell a chain with no end
+from one that ends later, so a very long chain that does end is stopped as well. The limit counts
+how deep the chain goes, not how much work there is: splitting a single list, however long, is one
+lap. If you meet the exception, give the feedback an end, with a `Calm` so that an unchanged value
+stops, or a filter for the case that is finished.
 
-Deferred work can defer more work, and that chain has to end. A value that finds its way back to
-its own source through `Operational.Defer`, `Operational.Split`, or a posted action that posts
-again, with nothing on the way to stop it, makes a new transaction for every lap. Left alone it
-would never finish, and the call that started it would never return. SodaFlow stops such a chain
-when it is very deep and throws `DeferredChainLimitException` from that call. It cannot tell a
-chain with no end from one that ends later, so a very long chain that does end is stopped as well.
-The laps that ran have committed, so their values stay in the graph. Whatever was still waiting
-does not run, and a post that was waiting gets its release. The limit counts how deep the chain
-goes, not how much work there is: splitting a single list, however long, is one lap. If you meet
-the exception, give the feedback an end, with a `Calm` so that an unchanged value stops, or a
-filter for the case that is finished.
-
-Releases make a chain of their own. A release runs after the transaction lock is free, and a
-transaction that it opens runs its own releases before it returns, so a release that posts again
-every time its action fails goes one level deeper on the thread each time. Past a fixed depth, a
-new transaction or post on that thread throws `DeferredChainLimitException` before it starts, so
-that last post runs neither its action nor its release, and the exception comes out of the call
-that started the first transaction. Every release that is already waiting still runs. Give a retry
-a bound, and where you can, retry after a delay, which starts again from a timer.
+A release that posts again every time its action fails makes such a chain too. Give a retry a bound,
+and where you can, retry after a delay, which starts again from a timer.
 
 Sending into a sink from inside a listener is the classic mistake. The XML docs on `Listen` say
 it directly: neither `StreamSinkExtensionMethods.Send` nor `CellSinkExtensionMethods.Send` may

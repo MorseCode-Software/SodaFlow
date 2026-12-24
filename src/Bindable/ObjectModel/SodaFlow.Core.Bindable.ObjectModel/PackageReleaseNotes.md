@@ -1,3 +1,10 @@
+5.1.1
+
+Requires SodaFlow.Core 6.x, which ships in the same release.
+
+Changed: only the documentation of BindingScheduler.Immediate and DisposableGroup, which is shorter. The code is as in
+5.1.0. No code has to change.
+
 5.1.0
 
 Requires SodaFlow.Core 6.x, as 5.0.0 did.

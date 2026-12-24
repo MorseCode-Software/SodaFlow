@@ -105,41 +105,17 @@ lifetimes](lifetimes.md#the-mistake-that-fails-silently) describes the rule. Cod
 `IsRunning` or `Items` still holds the pipeline, so the rule does not report that.
 
 A listener can still throw while the pipeline delivers an outcome: one on `results`, on `errors`, or
-on `Items`. Delivering an outcome is a single transaction, so it fails as a whole: a listener that
-ran before the throw has seen the outcome, but no cell keeps it, and the item stays in the queue.
-The pipeline then ends the item again without delivering anything, which lets the next item start.
-After that it sends a `MapAsyncDeliveryException` on `errors`, in a transaction of its own, with the
-listener's exception as its `InnerException`. When the outcome that did not get through was itself
-an exception, from the operation or from a `factory.Construct` function, the report also carries it
-as `UndeliveredError`, because neither `errors` nor the `Execute` task received it. It is `None`
-when the outcome was a result: the property is a `Maybe<Exception>` in C# and an `exn option` in F#.
-Each language package has its own sealed `MapAsyncDeliveryException`, derived from
-`MapAsyncDeliveryExceptionBase` in the SodaFlow.Async.Core package, and a pipeline always sends the
-one from the package that built it, so test for that type. An operation's own failure never arrives
-wrapped, so a handler can tell the two apart. If the item has an `Execute` task, that task fails
-with the same exception. A custom strategy that throws in `OnCompleted` or `OnCanceled`, or that
-returns a list of items to start that the pipeline refuses, stops the delivery in the same way. The
-report then says that the strategy failed, and its `InnerException` is the strategy's exception.
-When that happens in `OnCompleted` or after it, the item's `Execute` task fails with the report. If
-the operation failed, the report carries its exception as `UndeliveredError`. An item that a
-cancellation ended still has its task canceled. If a listener on `errors` throws on that report as
-well, the pipeline still carries on, and both exceptions go to `handleException` together in an
-`AggregateException`.
+on `Items`. The pipeline then sends a `MapAsyncDeliveryException` on `errors`, with the listener's
+exception as its `InnerException`, and goes on with the next item. When the outcome that did not get
+through was itself an exception, from the operation or from a `factory.Construct` function, the
+report also carries it as `UndeliveredError`, which is a `Maybe<Exception>` in C# and an `exn option`
+in F#. A custom strategy that throws while it ends an item is reported in the same way. An
+operation's own failure never arrives wrapped, so a handler can tell the two apart.
 
-`handleException` is for exceptions that have no caller to go to and that `errors` cannot take:
-the case above, the rarer one where ending the item fails too, and a bug in the pipeline itself.
-The pipeline keeps running after each one. Log it, or fail fast if that is your policy, but do not
-throw from it: a throw there ends the process, the same as a throw from the handler you give a
-timer system. The pipeline never leaves an exception in a task that nobody observes.
-
-When ending the item fails too, `errors` still gets the report. The item, though, stays in `Items`,
-and the pipeline tries to end it again after each later transaction of the pipeline: an admission, a
-cancellation, the end of another item, or `Dispose`. An `Execute` task for the item does not wait
-for that retry. It fails at once with a `MapAsyncEndNotRecordedException`, whose `Report` is the
-report that `errors` gets, so your code can see that the item is still in `Items`. A retry publishes
-nothing, so once the failure clears, the next retry simply frees the item. `handleException` gets at
-most three exceptions for one such item, the first failure and the first two failed retries, so an
-item that never ends does not flood it. `Dispose` makes one last attempt and then drops the item.
+`handleException` is for exceptions that have no caller to go to and that `errors` cannot take, such
+as one from a listener on `errors` that throws on that report. Log it, or fail fast if that is your
+policy, but do not throw from it: a throw there ends the process, the same as a throw from the
+handler you give a timer system.
 
 The operation gets three arguments, not two: the input, a factory for its answer, and a
 cancellation token. `factory.FromValue(value)` is the answer when you have a plain value, which
@@ -312,27 +288,18 @@ fire the input stream inside the transaction that completed the previous item, s
 and `Admit` run one after the other in a single transaction. Each sees what the other did.
 
 A strategy can hear about the same end more than once. When a listener throws while the pipeline
-delivers an outcome, the transaction that called `OnCompleted` or `OnCanceled` fails, and the
-pipeline calls it again for the same item in a new transaction, publishing nothing from that second
-call. The first call's decision and its state both went with the failed transaction, so the second
-call gets exactly what the first one got. If that second transaction fails as well, the pipeline
-calls the hook again after each later transaction of the pipeline until one commits, each time
-with the state of the last transaction that did. A strategy that only reads its arguments gives
+delivers an outcome, the pipeline calls `OnCompleted` or `OnCanceled` again for the same item, with
+the same arguments and the same state as the first time. So keep the state immutable, and return a
+new one rather than change the one you were given. A strategy that only reads its arguments gives
 the same answer and needs no special handling. One that does something else in a hook, such as
 counting calls in a field of its own, should not assume each item arrives once.
 
-`Admit` is covered the same way. It runs in the input stream's transaction, before that
-transaction commits. If a listener throws later in the same transaction, the value is not admitted
-after all: the queue goes back, no operation starts, no hook is called for that value again, and
-the state `Admit` returned is discarded.
-
 `Cancel()` follows the transaction too. Every hook runs in a transaction, and a cancel asked for
-inside one takes effect when that transaction commits; a transaction that fails cancels nothing.
-Two things follow. The item's token still reads as not canceled for the rest of the hook, and it
-changes only once the transaction has released its lock, as described under [Cancellation and
-status](#cancellation-and-status). And an exception thrown by a callback registered on that token
-goes to `handleException`, because by then the transaction has finished and there is no caller left
-to throw to.
+inside one takes effect when that transaction commits. Two things follow. The item's token still
+reads as not canceled for the rest of the hook, and it changes only once the transaction has
+released its lock, as described under [Cancellation and status](#cancellation-and-status). And an
+exception thrown by a callback registered on that token goes to `handleException`, because by then
+the transaction has finished and there is no caller left to throw to.
 
 ### A strategy of your own
 
@@ -552,10 +519,8 @@ value. By default (`cancelOnDispose: true`) disposing the returned status also c
 whatever is in flight.
 
 A cancellation from either stream takes effect once the transaction that fired the stream has
-committed. If that transaction fails, nothing is canceled: a running operation keeps its token,
-and a queued item stays queued. If a callback you registered on an operation's token throws while
-the pipeline cancels it, the other items are still canceled, and the exception goes to
-`handleException`.
+committed. If a callback you registered on an operation's token throws while the pipeline cancels
+it, the exception goes to `handleException`.
 
 Taking effect has two steps. At the commit, before a transaction on any other thread can run, the
 pipeline records the cancellation. From then on a queued item does not start, and a running item
@@ -576,20 +541,15 @@ queue as it was, and the change after it.
 
 The returned status is itself reactive, which makes progress reporting straightforward: `IsRunning`
 is a `Cell<bool>`, and `Items` is a `Cell<AsyncItemsSnapshot<TInput>>` describing what is queued and
-running. A snapshot is an `IReadOnlyList<AsyncItem<TInput>>` wherever you need one; for
-performance, `foreach` over the snapshot type itself. Bind them directly to your UI. Disposing the
-status stops the pipeline, so a later send of the source starts nothing and leaves `Items` and
-`IsRunning` as they are. With `cancelOnDispose`,
-disposing also cancels what is in flight even when you dispose inside a transaction, and even if
-that transaction then fails: a disposal is not undone. Disposing from a listener callback is fine
-too; the cancel then happens straight after the transaction, before any other thread gets a turn, so
-another thread that finishes a running item cannot start a queued one after the disposal. Only when
-that transaction fails can another thread get in first. The tokens follow the same two steps as
-above, so the code that a disposal's cancellation runs is never inside your listener callback, and a
-callback on a token that throws does not make `Dispose` throw: the other items are still canceled,
-and the exception goes to `handleException`. If the transaction that `Dispose` opens fails before
-the disposal starts, for example because a start hook added with `Transaction.OnStart` throws,
-the pipeline is not disposed, and the next call to `Dispose` tries again.
+running. A snapshot is an `IReadOnlyList<AsyncItem<TInput>>` wherever you need one; for performance,
+`foreach` over the snapshot type itself. Bind them directly to your UI. Disposing the status stops
+the pipeline, so a later send of the source starts nothing and leaves `Items` and `IsRunning` as
+they are. With `cancelOnDispose`, disposing also cancels what is in flight. Disposing from a
+listener callback is fine too; the cancel then happens straight after the transaction, before any
+other thread gets a turn, so another thread that finishes a running item cannot start a queued one
+after the disposal. The tokens follow the same two steps as above, so the code that a disposal's
+cancellation runs is never inside your listener callback, and an exception from it goes to
+`handleException`.
 
 How much of the status you hold is your choice, and you make it by how many type parameters you
 keep. The declared return type is `AsyncMapStatus<TInput, TResult>`, which carries everything;
@@ -696,30 +656,21 @@ difference between it and a value that arrived on the source stream. The result 
 **The task finishes**, with one exception below. It carries the result when the operation returns
 one and the strategy publishes it; it carries the operation's exception when it throws and the
 strategy publishes that, and `errors` gets the same exception; it carries the
-`MapAsyncDeliveryException` that `errors` gets when a listener throws while the pipeline delivers
-the outcome, or when the strategy fails while it decides on the outcome; it carries a
-`MapAsyncEndNotRecordedException` when ending the item then fails too, whether or not the strategy
-published the outcome, and its `Report` is that same `MapAsyncDeliveryException`; and it is canceled
-when a cancellation stops the value, when the strategy refuses it, when the strategy declines to
-publish the outcome, or when the pipeline was already disposed.
+`MapAsyncDeliveryException` that `errors` gets when a listener or the strategy stops the delivery of
+the outcome; and it is canceled when a cancellation stops the value, when the strategy refuses it,
+when the strategy declines to publish the outcome, or when the pipeline was already disposed.
 Declining to publish means nobody wants the result anymore, which is a cancellation that arrived
-late, so the task treats it as one.
+late, so the task treats it as one. A `MapAsyncEndNotRecordedException` means that the item could
+not be taken off the queue either, so it is still in `Items`.
 
 One thing can leave it pending, and it is outside the position `Execute` is for: a custom strategy
 that parks a value in the queue forever without cancelling it. Nothing ends such an item, so nothing
 completes its task. The documented way to refuse a value — cancel it in `Admit` and do not promote
 it — does complete the task, as a cancellation, and every built-in strategy completes it.
 
-A failing transaction is handled rather than excluded. If the caller's transaction fails, the value
-is not admitted, and the task ends as canceled. It makes no difference how it fails: a throw from
-the transaction's body and a throw while it propagates end the same way. The same holds one level
-down: if you call `Execute` from a posted action and that action's own transaction fails, the
-value is not admitted and the task is canceled. When no transaction is open, `Execute` opens one to
-admit the value. If that transaction fails, for example because a listener on `Items` throws,
-`handleException` gets the exception and then the task is canceled; `Execute` itself does not
-throw. If that transaction commits and something that runs after the commit throws, such as an
-action posted with `Transaction.Post`, the value is admitted: `handleException` gets the exception,
-and the task finishes with the item as described above.
+If the transaction that admits the value fails, the task ends as canceled. When no transaction is
+open, `Execute` opens one to admit the value, and an exception from it goes to `handleException`
+rather than to the caller.
 
 There is a second overload taking a `Cell<TInput>`, for when the value to run is whatever the cell
 holds at that moment — again, from inside an operation:

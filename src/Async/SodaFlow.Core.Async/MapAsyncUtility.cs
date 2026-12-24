@@ -431,14 +431,11 @@ public sealed class AsyncMapStatus<TInput, TResult> : AsyncMapStatus<TInput>
     ///         errors stream gets the same exception.
     ///     </para>
     ///     <para>
-    ///         A listener that throws can stop the send of the outcome. The pipeline
-    ///         then ends the item in a second transaction, and the Task fails with the
-    ///         report that the errors stream gets. Where that second transaction also
-    ///         fails, the Task fails with a
-    ///         <see cref="MapAsyncEndNotRecordedExceptionBase" />, and the report is its
-    ///         inner exception. This is also true where the strategy does not publish
-    ///         the outcome. The item then stays in the queue, and the pipeline tries its
-    ///         end again after each subsequent transaction of the pipeline.
+    ///         A listener or a strategy that throws can stop the send of the outcome.
+    ///         The Task then fails with the
+    ///         <see cref="MapAsyncDeliveryExceptionBase" /> that the errors stream
+    ///         gets. A <see cref="MapAsyncEndNotRecordedExceptionBase" /> says that
+    ///         the item also stays in Items.
     ///     </para>
     ///     <para>
     ///         These conditions cancel the Task. A cancellation that stops the value
@@ -457,18 +454,9 @@ public sealed class AsyncMapStatus<TInput, TResult> : AsyncMapStatus<TInput>
     ///         thus that method ends the Task.
     ///     </para>
     ///     <para>
-    ///         A transaction that fails cancels the Task. Where a transaction is open,
-    ///         this method defers the value until that transaction ends. If that
-    ///         transaction fails, the value never enters the pipeline. A throw from
-    ///         the body of the transaction and a throw while it propagates give the
-    ///         same result. A posted action that calls
-    ///         this method, and whose own transaction fails, gives that result also.
-    ///         Where no transaction is open, this method opens one. If that
-    ///         transaction fails, this method cancels the Task, and handleException
-    ///         gets the exception. This method does not throw it. Where that
-    ///         transaction commits and a throw comes after the commit, for example
-    ///         from a posted action, the pipeline admits the value. Then
-    ///         handleException gets the exception, and the Task ends with the item.
+    ///         A transaction that fails cancels the Task. Where no transaction is
+    ///         open, this method opens one. An exception from that transaction goes to
+    ///         handleException, and this method does not throw it.
     ///     </para>
     ///     <para>
     ///         A call with a transaction open is legal. This method defers the value
@@ -553,23 +541,18 @@ public abstract class AsyncMapStatus : IDisposable
     ///     disposal also cancels the tracked items. This method does not make that
     ///     selection. When cancelOnDispose is true, a disposal cancels
     ///     each tracked item, Queued or Running, as one send on a cancelAll stream
-    ///     does. In an open transaction, the cancel occurs when that transaction
-    ///     ends, also when it fails, because the pipeline stays disposed. In a
-    ///     listener callback, the cancel occurs after the transaction, and no
-    ///     transaction on a different thread occurs between the two. If that
-    ///     transaction fails, a transaction on a different thread can occur first.
-    ///     The tokens of the items change after the transaction ends.
-    ///     Thus, the code that their callbacks run has no transaction open, and a
-    ///     throw from a callback goes to handleException and not to the caller.
-    ///     The same limits apply. A Running operation stops only if it monitors its
-    ///     CancellationToken, and the pipeline removes a Queued item at the time of
-    ///     its promotion, which is not always at the return of this call. This method
-    ///     also does not stop the output. Each operation that runs continues to its
-    ///     end and then publishes its result or its error. A second call is safe,
-    ///     because each call after the first does nothing. The transaction of a
-    ///     disposal can fail before the disposal starts, for example where a start
-    ///     hook throws. That call does not dispose the pipeline, and the next call
-    ///     tries again.
+    ///     does. In an open transaction, the cancel occurs when that transaction ends.
+    ///     In a listener callback, the cancel occurs after the transaction, and no
+    ///     transaction on a different thread occurs between the two. The tokens of the
+    ///     items change after the transaction ends. Thus, the code that their
+    ///     callbacks run has no transaction open, and a throw from a callback goes to
+    ///     handleException and not to the caller. The same limits apply. A Running
+    ///     operation stops only if it monitors its CancellationToken, and the pipeline
+    ///     removes a Queued item at the time of its promotion, which is not always at
+    ///     the return of this call. This method also does not stop the output. Each
+    ///     operation that runs continues to its end and then publishes its result or
+    ///     its error. A second call is safe, because each call after the first does
+    ///     nothing.
     /// </summary>
     // ReSharper disable once InheritdocConsiderUsage
     public void Dispose()
@@ -1140,13 +1123,13 @@ public sealed class AsyncQueuedItem<TInput>
     ///     <para>
     ///         A cancellation is an effect out of the graph. Thus, where a transaction
     ///         is open on this thread, the cancel waits for the commit of that
-    ///         transaction, and a transaction that fails cancels nothing. A strategy
-    ///         calls this from Admit, OnCompleted, or OnCanceled, and each of those
-    ///         runs in a transaction. The pipeline records the cancel after the
-    ///         commit, before a transaction on a different thread can start. From
-    ///         that transaction, the item does not start and does not publish. The
-    ///         token of the item changes after the transaction ends. Thus, the code
-    ///         that the callbacks of the token run has no transaction open.
+    ///         transaction. A strategy calls this from Admit, OnCompleted, or
+    ///         OnCanceled, and each of those runs in a transaction. The pipeline
+    ///         records the cancel after the commit, before a transaction on a
+    ///         different thread can start. From that transaction, the item does not
+    ///         start and does not publish. The token of the item changes after the
+    ///         transaction ends. Thus, the code that the callbacks of the token run
+    ///         has no transaction open.
     ///     </para>
     ///     <para>
     ///         A callback on the token can throw. After a commit, that throw has no
@@ -1862,12 +1845,7 @@ public abstract class AsyncConcurrencyStrategy<TInput, TState>
     ///     <paramref name="tracked" /> gives the same items, thus a strategy that
     ///     reads only the queue of the pipeline can keep no queue of its own.
     ///     <para>
-    ///         A listener can make the transaction of this call fail after the call.
-    ///         The pipeline then does not admit <paramref name="incoming" />, and it
-    ///         calls no method of the strategy for that value again. The state that
-    ///         this call returned goes with that transaction, and the next call gets
-    ///         the state from before it. A cancel from this call waits for the
-    ///         commit, thus a transaction that fails cancels nothing. See
+    ///         A cancel from this call waits for the commit of its transaction. See
     ///         <see cref="AsyncQueuedItem{TInput}.Cancel" />.
     ///     </para>
     /// </summary>

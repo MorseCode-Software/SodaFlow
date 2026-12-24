@@ -348,10 +348,7 @@ departure — so paging back and forth over the same rows gives back the same ob
 
 `onEvicted` runs after the transaction that evicted the row, when `Items` no longer holds the row
 and no transaction is open. It can therefore send, and each send is a transaction of its own. A
-transaction that fails evicts no row that `Items` still shows. If `onEvicted` throws, the edit that
-evicted the row stands and the rows after it are still released; the exception comes out of the
-call that made the edit. A dispose is the same: every row is released after the transaction of the
-dispose, and the exception comes out of `Dispose`.
+dispose is the same: every row is released after the transaction of the dispose.
 
 `onEvicted` is where anything a row owns gets released, and disposing the `MappedItems` releases
 everything still held, including the rows that never left and so were never evicted. A projection
@@ -360,9 +357,8 @@ dispose, the projection never runs again and `Items` goes empty in the same tran
 that is still bound to it, such as a view that outlives its view model, shows nothing that was
 released. A dispose from inside a callback, such as a listener or the `onEvicted` of another
 projection, empties `Items` in the transaction just after, and no other thread sees the released
-rows in between. Work that the first transaction posted before the dispose, such as the refresh of
-a binding, runs first and does see them. A dispose whose transaction fails also empties `Items`
-after the failure, and there a transaction on another thread can come first.
+rows in between. Work that the first transaction posted before the dispose, such as the refresh of a
+binding, runs first and does see them.
 
 F# has `map`, `mapRetaining`, which takes the bound, and `mapWith`, which takes the bound and the
 eviction callback.
@@ -453,6 +449,10 @@ function, as with exclusive or, you get an order-independent fingerprint of the 
 The requirement behind all of these is that the group be commutative. The fold applies `subtract` and
 `add` in whatever order a change enumerates its keys, so an operation whose result depends on that
 order — matrix products, say — would give answers that depend on the sequence of the edits.
+
+`Fold` does not follow the order of a view. For a value that depends on the order, such as a
+comparison of each item with the one before it, use `Lift` on the view's `KeysCell` and
+`SnapshotCell`.
 
 When the value depends only on the immutable part of each item, use `FoldByIdentity`, whose `select`
 receives the identity alone:

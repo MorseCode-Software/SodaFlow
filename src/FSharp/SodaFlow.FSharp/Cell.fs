@@ -94,9 +94,8 @@ let sample (cell: Cell<_>) = cell.SampleImpl()
 /// </summary>
 /// <param name="cell">The cell to sample.</param>
 /// <returns>
-///     A lazy sample of the committed value of the cell, which is the value that
-///     <c>sample</c> gives. Only SodaFlow reads it, one time in the transaction, and the sample
-///     keeps that value also when the transaction fails.
+///     A lazy sample of the committed value of the cell, which is the value that <c>sample</c>
+///     gives. Only SodaFlow reads it, one time in the transaction.
 /// </returns>
 /// <remarks>
 ///     This code sets the value now and calculates it after this. This is necessary for the loop
@@ -184,13 +183,9 @@ let listen handler (cell: Cell<_>) : IListener =
 ///
 ///     SodaFlow calls <c>post</c> in the transaction. Thus, the queue gets the values in the sequence
 ///     of the transactions, also from different threads. SodaFlow calls <c>post</c> only when the
-///     transaction commits. Thus, a value of a transaction that fails does not get to the queue. A
-///     throw from <c>post</c> does not cause the transaction to fail, because the transaction
-///     committed. The other listeners and the posted actions of the transaction run. Then the code that
-///     ended the transaction gets the exception. Where the queue runs the action with no transaction
-///     open, the handler can send to a sink. The handler gets the current value first, and then each
-///     update. After a disposal returns on the thread that runs the queue, the handler does not run
-///     again.
+///     transaction commits. Where the queue runs the action with no transaction open, the handler
+///     can send to a sink. The handler gets the current value first, and then each update. After a
+///     disposal returns on the thread that runs the queue, the handler does not run again.
 /// </remarks>
 [<MethodImpl(MethodImplOptions.NoInlining)>]
 let listenOn (post: Action -> unit) handler (cell: Cell<_>) : IListener =
@@ -504,14 +499,6 @@ let liftAll f (cells: seq<'Cell>) =
 /// </summary>
 /// <param name="cell">The cell holding a behavior.</param>
 /// <returns>A behavior whose value is the current value of the currently held behavior.</returns>
-/// <remarks>
-///     If the transaction that makes this switch fails, the switch selects from the committed value
-///     of <paramref name="cell" /> before a different transaction runs. Thus, the switch follows
-///     that selection in the next transaction. If that selection throws, its exception comes after
-///     the exception that failed the transaction, in one AggregateException. If
-///     <paramref name="cell" /> reads a loop that the failed transaction did not define, the switch
-///     has no selection.
-/// </remarks>
 [<MethodImpl(MethodImplOptions.NoInlining)>]
 let switchB (cell: Cell<'a>) : Behavior<'b> =
     BehaviorExtensionMethodsInternal.SwitchBImpl<'b, 'a> cell
@@ -524,14 +511,6 @@ let switchB (cell: Cell<'a>) : Behavior<'b> =
 /// <remarks>
 ///     This is how a graph changes its shape at run time. The external cell selects the internal
 ///     cell to follow.
-///     <para>
-///         If the transaction that makes this switch fails, the switch selects from the committed
-///         value of <paramref name="cell" /> before a different transaction runs. Thus, the switch
-///         follows that selection in the next transaction. If that selection throws, its exception
-///         comes after the exception that failed the transaction, in one AggregateException. If
-///         <paramref name="cell" /> reads a loop that the failed transaction did not define, the
-///         switch has no selection.
-///     </para>
 /// </remarks>
 [<MethodImpl(MethodImplOptions.NoInlining)>]
 let switchC (cell: Cell<'a>) : Cell<'b> =
@@ -545,14 +524,6 @@ let switchC (cell: Cell<'a>) : Cell<'b> =
 /// <remarks>
 ///     In the transaction where the cell changes, the result takes the firing from the stream at
 ///     the start of that transaction. It does not use the firing from the new stream.
-///     <para>
-///         If the transaction that makes this switch fails, the switch selects from the committed
-///         value of <paramref name="cell" /> before a different transaction runs. Thus, the switch
-///         follows that selection in the next transaction. If that selection throws, its exception
-///         comes after the exception that failed the transaction, in one AggregateException. If
-///         <paramref name="cell" /> reads a loop that the failed transaction did not define, the
-///         switch has no selection.
-///     </para>
 /// </remarks>
 [<MethodImpl(MethodImplOptions.NoInlining)>]
 let switchS (cell: Cell<'a>) : Stream<'b> =
@@ -579,9 +550,8 @@ let switchS (cell: Cell<'a>) : Stream<'b> =
 ///     <para>
 ///         <c>selector</c> runs for each object of each new collection, in the transaction of that
 ///         collection, as the select of a switch does. Thus, give the stream that the object holds,
-///         and do not build a stream in it. A throw fails that transaction, and the merge keeps the
-///         collection from before. The selector also runs for each object each time the merge links
-///         again after it had no listener. A throw there comes out of the call to <c>listen</c>.
+///         and do not build a stream in it. The selector also runs for each object each time the
+///         merge links again after it had no listener.
 ///     </para>
 /// </remarks>
 [<MethodImpl(MethodImplOptions.NoInlining)>]
@@ -613,9 +583,8 @@ let orElseStreams (selector: 'a -> Stream<'b>) (items: Cell<'list>) : Stream<'b>
 ///     <para>
 ///         <c>selector</c> runs for each object of each new collection, in the transaction of that
 ///         collection, as the select of a switch does. Thus, give the stream that the object holds,
-///         and do not build a stream in it. A throw fails that transaction, and the merge keeps the
-///         collection from before. The selector also runs for each object each time the merge links
-///         again after it had no listener. A throw there comes out of the call to <c>listen</c>.
+///         and do not build a stream in it. The selector also runs for each object each time the
+///         merge links again after it had no listener.
 ///     </para>
 /// </remarks>
 [<MethodImpl(MethodImplOptions.NoInlining)>]

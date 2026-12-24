@@ -252,8 +252,8 @@ public sealed class GarbageCollectionTests
 
     // The registry asks the first attached link of an operator's output if the output is alive,
     // and not a weak handle to it. That rests on an invariant that no compiler checks: the
-    // action of that link references the output. This builds each operator shape, holds the
-    // output, collects, sweeps, and sends. For a shape whose action does not reference its output,
+    // output holds the action of that link. This builds each operator shape, holds the
+    // output, collects, sweeps, and sends. For a shape whose output does not hold that action,
     // the sweep releases the output, and the shape stays silent here. See StreamNode<T>.
     [Test]
     public async Task AliveOperatorStreamsSurviveTheSweep()
@@ -263,13 +263,18 @@ public sealed class GarbageCollectionTests
         CellSink<int> cellSink = Cell.CreateSink(10);
         CellSink<Stream<int>> selectorCellSink = Cell.CreateSink<Stream<int>>(firstStreamSink);
         CellSink<Cell<int>> cellSelectorCellSink = Cell.CreateSink<Cell<int>>(cellSink);
+
+        CellSink<IReadOnlyList<Stream<int>>> rowsCellSink =
+            Cell.CreateSink<IReadOnlyList<Stream<int>>>([firstStreamSink, secondStreamSink]);
+
         List<string> seen = [];
 
         string[] tags =
         [
             "map", "filter", "choose", "snapshot", "snapshot latest", "or else", "merge of two types",
-            "or else of three", "accum", "calm", "collect", "lift", "lift of a list", "switch s", "switch c", "loop",
-            "split", "map of a cell", "lift of two sinks", "first output of a two-output map",
+            "or else of three", "accum", "calm", "collect", "lift", "lift of a list", "switch s", "switch c",
+            "or else of a list in a cell", "merge of a list in a cell", "loop", "split", "map of a cell",
+            "lift of two sinks", "first output of a two-output map",
             "second output of a two-output map"
         ];
 
@@ -302,6 +307,10 @@ public sealed class GarbageCollectionTests
                         .Listen(Mark<IReadOnlyList<int>>(seen: seen, tag: "lift of a list")),
                     selectorCellSink.SwitchS().Listen(Mark<int>(seen: seen, tag: "switch s")),
                     cellSelectorCellSink.SwitchC().Listen(Mark<int>(seen: seen, tag: "switch c")),
+                    rowsCellSink.OrElseStreams(static stream => stream)
+                        .Listen(Mark<int>(seen: seen, tag: "or else of a list in a cell")),
+                    rowsCellSink.MergeStreams(static stream => stream)
+                        .Listen(Mark<IReadOnlyCollection<int>>(seen: seen, tag: "merge of a list in a cell")),
                     Stream.Loop<int>().WithoutCaptures(_ => firstStreamSink.Map(static v => v * 3))
                         .Listen(Mark<int>(seen: seen, tag: "loop")),
                     Operational.Split<int, int[]>(firstStreamSink.Map(static v => new[] { v }))

@@ -109,8 +109,9 @@ Some examples of the split. The Reactive collections page says to put a `Filter`
 that is so is under [A change of order or criteria](#a-change-of-order-or-criteria), and the measurement is in the
 benchmarks README. The Reactive collections page says that there is no `Skip`; why is under [Take and
 Slice](#take-and-slice). The Transactions page says that a very deep chain of deferred work throws
-`DeferredChainLimitException`; the limits are under [Limits on deferred work](#limits-on-deferred-work). What a loop
-block that throws leaves is under [ForwardReference](#forwardreference), not on the Transactions page.
+`DeferredChainLimitException`; the limits are under [Limits on deferred work](#limits-on-deferred-work). What a failed
+transaction leaves is under [What a failure leaves](#what-a-failure-leaves), and what a loop block that throws leaves is
+under [ForwardReference](#forwardreference), not on the Transactions page.
 
 ## Transactions inside the library
 
@@ -234,17 +235,57 @@ posted actions do not: they run under the lock, so what they cause waits for the
 refreshes do not either, because the depth is counted for each thread, and neither does a retry after a delay, which
 starts again from a timer thread.
 
+### What a failure leaves
+
+The published pages say that a block that throws sends nothing, and stop there, by [rule
+7](#the-bar-for-published-documentation). This is the rest of the contract.
+
+- **The values.** Every cell keeps its previous value. A throw from a listener or an operator during propagation fails
+  the transaction in the same way as a throw from its body. In a nested `Run`, the throw reaches the code that opened
+  the transaction, with the same result. The state of a `Collect` does not change either.
+- **What the block built.** A stream, a cell, or a listener that the block made works in the next transaction. Only its
+  sends are undone.
+- **A switch that the block built.** It selects from the committed value of its outer cell or behavior before another
+  transaction runs, so it follows that selection in the next transaction. When that selection throws, its exception
+  comes after the one that failed the transaction, in one `AggregateException`. When the outer cell reads a loop that
+  the failed transaction did not define, the switch has no selection.
+- **A lazy sample.** It keeps its value. Thus, a cell that a failed transaction built with `HoldLazy` starts from the
+  value at the build, as a cell from `Hold` of `Sample` does. A read that throws gives the sample no value, and the next
+  read tries again. When the transaction failed for another reason, SodaFlow reads the sample after the failure, and the
+  exception of that read comes after the first one, in one `AggregateException`. A read of a loop that the failed
+  transaction did not define gives no exception.
+- **Posted actions.** A transaction that fails drops the actions it holds. An action that throws does not stop the ones
+  after it, and does not undo the transaction that posted it. When the queue is done, a single exception is thrown again
+  as it is, and several come out in one `AggregateException`, in the order of the posts. The elements of
+  `Operational.Split` follow the same rule.
+- **Work that a failed post deferred.** It goes with the post. The actions that the post itself posted do not run, and
+  the release of one of them gets the exception that failed the post. A value that it pushed through `Operational.Defer`
+  or `Operational.Split` does not arrive. An element of `Split` whose transaction fails behaves in the same way.
+- **A release that throws.** The exception that caused the release comes before the exception of the release in the
+  `AggregateException` that the caller gets. The rest of the structure of that exception is not part of the contract.
+- **`ListenOn`.** It calls its post function only at the commit, so a value of a failed transaction does not reach the
+  queue. A throw from the post function comes after the commit, so it does not fail the transaction. The other listeners
+  and the posted actions run, and then the code that ended the transaction gets the exception.
+- **`ListenOnceAsync`.** A transaction that fails after the stream fired gives the task its exception and no value. That
+  holds also where the transaction fails before the listener runs, for example where an operator below the stream
+  throws. A transaction that fails before the stream fires, in its body or in an operator above the stream, gives the
+  stream no firing, and the task waits for the next one.
+
 ### Limits on deferred work
 
 A chain of deferred work, from `Operational.Defer`, from `Operational.Split`, or from a posted action that posts again,
 stops at 100,000 laps with `DeferredChainLimitException`. The limit counts depth, not work, so a list of a million
 elements given to `Split` is one lap. The Transactions page says only that a very deep chain throws.
 
+The laps that ran before the limit have committed, so their values stay in the graph. Work that still waits does not
+run, and a post that waits gets its release.
+
 Releases, the `onFailure` actions of `Transaction.Post`, may nest 32 levels deep on one thread. At that depth, a new
-transaction or post on the thread throws `DeferredChainLimitException` before it starts. Nothing real comes close to
-that depth. `MapAsync` is the one part of SodaFlow that can go that deep, when each operation calls `Execute` before its
-first `await`, and at the limit it moves that work to the thread pool rather than throw; see [Where an operation
-starts](#where-an-operation-starts).
+transaction or post on the thread throws `DeferredChainLimitException` before it starts. That last post runs neither its
+action nor its release, the exception comes out of the call that started the first transaction, and every release that
+already waits still runs. Nothing real comes close to that depth. `MapAsync` is the one part of SodaFlow that can go
+that deep, when each operation calls `Execute` before its first `await`, and at the limit it moves that work to the
+thread pool rather than throw; see [Where an operation starts](#where-an-operation-starts).
 
 ### Transaction.OnStart
 
@@ -307,6 +348,10 @@ again yet, stops that previous link (`ICycleBreak`). When a link action throws, 
 removes each new link in the reverse sequence, then each action links again each previous link that it stopped
 (`ILinkAction.Reattach`). The previous graph had no cycle, so that link does not throw `DependencyCycleException`.
 
+The selector of `OrElseStreams` and `MergeStreams` runs in the transaction of the new list. A throw there fails that
+transaction, and the merge keeps the list from before. The selector also runs when the merge links again after it had no
+listener, and a throw there comes out of the call to `Listen`.
+
 ### ForwardReference
 
 Without a forward reference, two objects that each need the other at construction force one of them to be built
@@ -358,6 +403,21 @@ which throws. A `Send` from a handler throws because the sinks are not meant to 
 XMLDoc of the listen methods says. Earlier versions exposed parts of it: `AttachListener`, the weak view through
 `GetListenerWithWeakReference`, `MutableListener`, and `Cleanup`. SodaFlow.Core 6.0.0 removed the last of them from the
 public surface.
+
+The order in which an operator attaches its links matters, because the library asks the first one about the whole
+operator, and the compiler checks neither of these rules:
+
+- **The first attached link belongs to the operator itself.** Its action and the output stream must hold each other. The
+  cleanup thread reads that action to tell whether the stream is still alive. If the output does not hold the action,
+  the cleanup disconnects a stream that is still in use. `UnsafeAttachListener` makes the output hold it, and `Retain`
+  does so for the updates of a derived cell. If the action does not hold the output, and something else keeps the
+  action, the links of a dead output stay.
+- **An operator that manages its own links attaches the link to its outer cell first**, as `SwitchS` and `OrElseStreams`
+  do. `IDemandNode.Owner` finds the operator through it, to select again when the output links again, and to let go of a
+  link when switches change places.
+
+`AliveOperatorStreamsSurviveTheSweep` in `SodaFlow.Tests.Memory` checks, for the operators that it lists, that the
+cleanup does not disconnect an output that is in use. Add a new operator to it.
 
 ### Verifying it
 
@@ -422,6 +482,9 @@ After a disposal inside a transaction, the timer thread and the `Stop` of a cust
 transaction ends, because an alarm on that thread waits for the lock of the transaction.
 `TimerSystemImplementationBase<T>.Start` spins a background thread that waits out the interval to the next alarm.
 
+A `Cancel` of a custom `ITimerHandle` can throw when a deadline moves. The move still commits, and the exception goes to
+the handler of the timer system, not to the code that moved the deadline.
+
 `Time` is a behavior with no `Listen` and no `Updates`, which is exactly right, since there is no discrete sequence of
 moments; see [Cells and behaviors](#cells-and-behaviors).
 
@@ -460,6 +523,37 @@ When a custom strategy throws in `OnCompleted` or after it, or returns a list of
 refuses, the item's `Execute` task fails with the `MapAsyncDeliveryException`, because the pipeline cannot deliver the
 outcome: a throw leaves no decision about it, and a refused list stops the transaction that carries the decision.
 
+### When an outcome cannot be delivered
+
+The delivery of an outcome is one transaction: it sends the result or the error, and removes the item from `Items`. When
+a listener on `results`, `errors`, or `Items` throws, it fails as a whole. A listener that ran before the throw has seen
+the outcome, but no cell keeps it. The pipeline then does this:
+
+- It ends the item again in a second transaction that publishes nothing, which lets the next item start. That
+  transaction calls the hook of the strategy again, with the state from before the first call, because the state that
+  the first call returned went with its transaction.
+- It sends a `MapAsyncDeliveryException` on `errors`, in a transaction of its own, and the `Execute` task of the item
+  fails with the same exception. An item that a cancellation ended still has its task canceled.
+- When a listener on `errors` throws on that report too, the pipeline carries on, and both exceptions go to
+  `handleException` in one `AggregateException`.
+
+The second transaction can fail as well. `errors` still gets the report. The item stays in `Items`, `IsRunning` stays
+true, and the pipeline tries the end again after each later transaction of the pipeline: an admission, a cancellation,
+the end of another item, or `Dispose`. Each try gives the hook the state of the last transaction that committed. The
+`Execute` task does not wait for a retry: it fails at once with a `MapAsyncEndNotRecordedException` whose `Report` is
+the report that `errors` gets, also where the strategy did not publish the outcome. A retry publishes nothing, so when
+the failure clears, the next one only frees the item. `handleException` gets at most three exceptions for one such item,
+the first failure and the first two failed retries, so an item that never ends does not flood it. `Dispose` makes one
+last attempt and then drops the item.
+
+`Admit` runs in the transaction of the input. When that transaction fails after the call, the value is not admitted: the
+queue goes back, no operation starts, no hook runs for that value again, and the state that `Admit` returned is
+discarded.
+
+Each language package has its own sealed `MapAsyncDeliveryException` and `MapAsyncEndNotRecordedException`, because
+`UndeliveredError` is a `Maybe<Exception>` in C# and an `exn option` in F#. A pipeline always gives the ones of the
+package that built it. The pipeline never leaves an exception in a task that nobody observes.
+
 ### Where an operation starts
 
 An operation starts after the transaction that started it releases its lock, on the same thread. If the synchronous
@@ -478,12 +572,28 @@ With a transaction open, `Execute` defers the value into the post queue of that 
 fails discards the queue, so the value never arrives. `Execute` registers a cancellation for exactly that case, so the
 task ends as canceled.
 
+It makes no difference how that transaction fails: a throw from its body, a throw while it propagates, and the failure
+of a posted action that called `Execute` all end in the same way. With no transaction open, `Execute` opens one to admit
+the value. When it fails, for example because a listener on `Items` throws, `handleException` gets the exception first,
+and then the task is canceled. When it commits and something after the commit throws, such as a posted action, the value
+is admitted: `handleException` gets the exception, and the task finishes with the item.
+
 ### Cancellation and status
 
 A cancellation takes effect in two steps. At the commit, the pipeline records the cancellation, so a running item does
 not publish even when its operation has returned and its result is only waiting for the lock. The tokens are canceled
 after the lock is released, which is what makes a cancellation safe to react to. The cost is small: an operation that
 polls its token sees the cancellation just after the commit rather than at it.
+
+A cancellation from a stream, or from `Cancel()` in a hook, waits for the commit of its transaction, so a transaction
+that fails cancels nothing: a running operation keeps its token, and a queued item stays queued. A throw from the
+comparer of `cancelMatching` fails the transaction of the send in the same way. A callback on a token that throws does
+not stop the others: the other items are still canceled, and the exception goes to `handleException`.
+
+A disposal is not undone. With `cancelOnDispose`, a disposal inside a transaction cancels what is in flight also when
+that transaction then fails. Only in that case can a transaction on another thread run between the end of the
+transaction and the cancellation. When the transaction that `Dispose` opens fails before the disposal starts, for
+example because a start hook throws, the pipeline is not disposed, and the next call tries again.
 
 A `foreach` over `AsyncItemsSnapshot<TInput>` itself allocates nothing, which is why the page says to use the snapshot
 type itself, for performance. Disposing the status unlinks the pipeline from the source stream, so a later send of the
@@ -502,6 +612,21 @@ A two-way setter posts an exception from the graph to the binding scheduler rath
 setter is the binding engine, and binding engines catch what a setter throws. Avalonia turns it into a validation
 error, which the two-way refresh clears a moment later, or, for a property without data validation, discards it
 outright. Either way, the bug disappears, and the control is left showing a value that the graph never took.
+
+The exception of a write can still reach a caller:
+
+- With `BindingScheduler.Immediate`, the post runs at once, so the setter throws it.
+- A setter that runs in a handler of the scheduler posts behind that handler. The exception comes out of the call that
+  started the chain, and a handler of failed writes runs at that point.
+- A setter inside an open transaction, which happens when a nested message loop delivers the write from a callback,
+  holds its write until that transaction ends and releases its lock. The write then runs in a transaction of its own,
+  also when the open one failed. Its exception comes out of the code that opened the transaction, together with the
+  exception of that transaction, if it had one. `Execute` of a command waits in the same way.
+
+One throw does not stop the rest. The schedulers run every action of a job or a chain, and `DisposableGroup` disposes
+every object. The exception comes out after the last one, and two or more come out in one `AggregateException`, in
+order. `SynchronizationContextBindingScheduler` throws at the end of the job, `Immediate` throws out of the call that
+started the chain or opened the transaction, and `DisposableGroup` throws out of `Dispose`.
 
 A bindable that nothing is bound to still costs a little time on the UI thread at each change of its cell. That is what
 keeps every bindable at the same point as the ones on screen. For most views the cost does not matter. It matters for
@@ -695,7 +820,8 @@ for one is that it composes. What it cannot do is stop being a view whose size f
 property this design exists to avoid. Paging wants both ends of the window anyway, and that is `Slice`.
 
 A negative offset or count on the constant overloads of `Slice` is almost always an arithmetic slip in the caller, and
-clamping it silently would hide that, so those overloads throw.
+clamping it silently would hide that, so those overloads throw. The overloads of `Take` and `Slice` that take a cell
+count a negative value as zero, because a throw there would fail the transaction that moved the cell.
 
 ### Observing through a view
 
@@ -770,6 +896,12 @@ A dispose of a `MappedItems` from inside a callback empties `Items` in the trans
 not let a callback send into the transaction it runs in. That transaction runs before the lock is let go, so no other
 thread sees the released rows.
 
+A transaction that fails evicts no row that `Items` still shows. An `onEvicted` that throws runs after the commit, so
+the edit that evicted the row stands, and the rows after it are still released. The exception comes out of the call that
+made the edit. A dispose follows the same rule: every row is released, then the exception comes out of `Dispose`, and
+two or more come out in one `AggregateException`. A dispose whose transaction fails empties `Items` in a transaction
+after the failure, and a transaction on another thread can run before that one.
+
 ## SodaFlow.Functional inside the library
 
 The [Maybe, Either and Unit](docs/docs/functional.md) page gives what a user does with `SodaFlow.Functional`. This is
@@ -785,6 +917,10 @@ A lambda that reads a local variable captures it, and the compiled code makes a 
 the call runs. .NET 10 can keep some of that off the heap for a small match in fully optimized code. .NET Framework
 never does. With the local passed as the `state` and the lambdas marked `static`, the call allocates nothing. In code
 that does not run often, the allocation does not matter, and the plain overloads read better.
+
+`MatchAsync` and `BindAsync` give back the task of the function that ran, and not a wrapper. Thus, a function that
+throws before it gives a task throws from the call, and a later failure is on the task. `CompareTo` of two values uses
+`Comparer<T>.Default`, so it throws for a `T` with no order at the same point as a comparison of the bare values does.
 
 `SomeNotNull` is not what `Some` does, on purpose. It is the bridge from the older convention where `null` is the
 absence.

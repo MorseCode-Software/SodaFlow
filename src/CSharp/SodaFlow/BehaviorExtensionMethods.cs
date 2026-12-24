@@ -89,8 +89,7 @@ public static class BehaviorExtensionMethods
     /// <returns>
     ///     A lazy sample of the committed value of the behavior, which is the value
     ///     that <see cref="Sample{T}" /> gives. Only SodaFlow reads it, one time in
-    ///     the transaction, and the sample keeps that value also when the
-    ///     transaction fails.
+    ///     the transaction.
     /// </returns>
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="behavior" /> is null.
@@ -566,15 +565,6 @@ public static class BehaviorExtensionMethods
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="behavior" /> is null.
     /// </exception>
-    /// <remarks>
-    ///     If the transaction that makes this switch fails, the switch selects from
-    ///     the committed value of <paramref name="behavior" /> before a different
-    ///     transaction runs. Thus, the switch follows that selection in the next
-    ///     transaction. If that selection throws, its exception comes after the
-    ///     exception that failed the transaction, in one AggregateException. If
-    ///     <paramref name="behavior" /> reads a loop that the failed transaction
-    ///     did not define, the switch has no selection.
-    /// </remarks>
     public static Behavior<T> SwitchB<T>(this Behavior<Behavior<T>> behavior)
     {
         ThrowHelper.ThrowIfNull(argument: behavior, paramName: nameof(behavior));
@@ -591,15 +581,6 @@ public static class BehaviorExtensionMethods
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="behavior" /> is null.
     /// </exception>
-    /// <remarks>
-    ///     If the transaction that makes this switch fails, the switch selects from
-    ///     the committed value of <paramref name="behavior" /> before a different
-    ///     transaction runs. Thus, the switch follows that selection in the next
-    ///     transaction. If that selection throws, its exception comes after the
-    ///     exception that failed the transaction, in one AggregateException. If
-    ///     <paramref name="behavior" /> reads a loop that the failed transaction
-    ///     did not define, the switch has no selection.
-    /// </remarks>
     public static Cell<T> SwitchC<T>(this Behavior<Cell<T>> behavior)
     {
         ThrowHelper.ThrowIfNull(argument: behavior, paramName: nameof(behavior));
@@ -619,15 +600,6 @@ public static class BehaviorExtensionMethods
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="behavior" /> is null.
     /// </exception>
-    /// <remarks>
-    ///     If the transaction that makes this switch fails, the switch selects from
-    ///     the committed value of <paramref name="behavior" /> before a different
-    ///     transaction runs. Thus, the switch follows that selection in the next
-    ///     transaction. If that selection throws, its exception comes after the
-    ///     exception that failed the transaction, in one AggregateException. If
-    ///     <paramref name="behavior" /> reads a loop that the failed transaction
-    ///     did not define, the switch has no selection.
-    /// </remarks>
     public static Stream<T> SwitchS<T>(this Behavior<Stream<T>> behavior)
     {
         ThrowHelper.ThrowIfNull(argument: behavior, paramName: nameof(behavior));

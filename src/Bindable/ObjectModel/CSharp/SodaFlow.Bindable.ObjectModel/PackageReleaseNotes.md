@@ -1,3 +1,10 @@
+5.1.1
+
+Requires SodaFlow.Bindable.ObjectModel.Core 5.x, SodaFlow 6.x, and SodaFlow.Functional 4.x, which ship in the same
+release.
+
+Changed: only the documentation of ListenOn, which is shorter. The code is as in 5.1.0. No code has to change.
+
 5.1.0
 
 Requires SodaFlow.Bindable.ObjectModel.Core 5.x, SodaFlow 6.1.0 or later, and SodaFlow.Functional 4.x, which ship in

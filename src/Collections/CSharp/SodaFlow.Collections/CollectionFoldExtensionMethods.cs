@@ -50,6 +50,13 @@ public static class CollectionFoldExtensionMethods
     ///         code adds and subtracts in the sequence of the keys of a change.
     ///     </para>
     ///     <para>
+    ///         The fold does not follow the order of a view. A value can depend on the
+    ///         order, such as a comparison of each item with the item before it. For such
+    ///         a value, use a <c>Lift</c> of
+    ///         <see cref="ReactiveCollection{TKey,TIdentity,TState}.KeysCell" /> and
+    ///         <see cref="ReactiveCollection{TKey,TIdentity,TState}.SnapshotCell" />.
+    ///     </para>
+    ///     <para>
     ///         <typeparamref name="TAccumulate" /> is the type of the caller, thus a
     ///         group gives more than a sum. A pair of a sum and a count, with a Map
     ///         after it, gives an average.
@@ -138,7 +145,8 @@ public static class CollectionFoldExtensionMethods
     ///         A count of the items, and a count for each group of an identity, are
     ///         the usual examples. The rules of <paramref name="add" />,
     ///         <paramref name="subtract" />, and <paramref name="zero" /> are the
-    ///         rules of Fold.
+    ///         rules of Fold. This fold also does not follow the order of a view. The
+    ///         remarks of Fold say what to use for a value that depends on the order.
     ///     </para>
     ///     <para>
     ///         A slice can name a key that stays in its window as a removal and an

@@ -48,10 +48,8 @@ let isActive () =
 ///     <c>Stream.loop</c>, <c>Cell.loop</c> and <c>Behavior.loop</c>. The code must make and close
 ///     each of these in one transaction.
 ///
-///     A throw from <paramref name="f" /> fails the transaction that this call opened. No send
-///     made before the throw reaches the graph, each cell keeps its previous value, and the throw
-///     continues to the caller. In an open transaction, the throw reaches the code that opened
-///     it, with the same result.
+///     If <paramref name="f" /> throws, no send made before the throw reaches the graph, and the
+///     throw continues to the caller.
 /// </remarks>
 [<MethodImpl(MethodImplOptions.NoInlining)>]
 let run f = TransactionInternal.RunImpl(Func<_> f)
@@ -80,16 +78,14 @@ let onStart a : IDisposable =
 ///     The action runs with the transaction lock held, while the transaction closes. Thus, the rule
 ///     for a listener callback also applies: return quickly.
 ///     <para>
-///         A transaction that fails while it propagates does not run the actions that this function
-///         holds. A listener that throws is one cause of such a failure. Thus, an action here is not
-///         a promise that this library keeps in each condition. An action can give a value to code
-///         that waits. A TaskCompletionSource, or a callback of a different library, is such code.
-///         Use <c>postWithFailureHandler</c> for that action, and release the waiting code there.
+///         A transaction that fails does not run the actions that this function holds. An action
+///         can give a value to code that waits. A TaskCompletionSource, or a callback of a
+///         different library, is such code. Use <c>postWithFailureHandler</c> for that action, and
+///         release the waiting code there.
 ///     </para>
 ///     <para>
 ///         Each posted action runs in a transaction of its own, after the transaction that posts it
-///         commits. An action that throws does not stop the posted actions after it. Each throw comes
-///         out after the last posted action, in one AggregateException when there is more than one.
+///         commits.
 ///     </para>
 ///     <para>
 ///         A posted action that posts again makes a chain of deferred work. That chain must have an
@@ -130,11 +126,6 @@ let post a =
 ///         runs no release.
 ///     </para>
 ///     <para>
-///         A throw from <paramref name="onFailure" /> does not replace the exception that caused it.
-///         In the AggregateException that the caller gets, that exception comes before the throw from
-///         the release. Do not use other parts of the structure of that AggregateException.
-///     </para>
-///     <para>
 ///         <paramref name="onFailure" /> runs on the same thread after the transaction ends, with no
 ///         transaction open, before the call that opened the transaction returns. It can send and
 ///         post, and each send or post opens a transaction of its own. Do not use its position in the
@@ -145,8 +136,7 @@ let post a =
 ///     </para>
 ///     <para>
 ///         Each posted action runs in a transaction of its own, after the transaction that posts it
-///         commits. An action that throws does not stop the posted actions after it. Each throw comes
-///         out after the last posted action, in one AggregateException when there is more than one.
+///         commits.
 ///     </para>
 ///     <para>
 ///         A posted action that posts again makes a chain of deferred work. That chain must have an

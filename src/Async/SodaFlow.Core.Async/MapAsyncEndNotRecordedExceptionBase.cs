@@ -9,26 +9,17 @@ namespace SodaFlow.Async;
 /// </summary>
 /// <remarks>
 ///     <para>
-///         A listener that throws can stop the send of an outcome, and a strategy
-///         that throws can stop the end of an item. The pipeline then ends the item
-///         again, in a second transaction that sends nothing. A throw can stop that
-///         second transaction also. Then the pipeline cannot record the end. The
-///         item stays in Items, and IsRunning stays true. The pipeline tries the end
-///         again after each subsequent transaction of the pipeline. The item stays
-///         in Items until a retry commits.
+///         A throw stopped the send of the outcome, and a throw also stopped the
+///         end of the item. The item stays in Items, and IsRunning stays true,
+///         until the pipeline can end the item.
 ///     </para>
 ///     <para>
-///         The Task does not wait for a retry. It fails immediately with this
-///         exception. Thus, code that waits for the Task can see that the item
-///         stays in Items. After an end that the pipeline records, the item is not
-///         in Items. The Task then gives the result or an exception, or the pipeline
-///         cancels it.
+///         The Task does not wait for that end. Thus, code that waits for the Task
+///         can see that the item stays in Items.
 ///     </para>
 ///     <para>
 ///         <see cref="Exception.InnerException" /> is the report that the errors
-///         get, a <see cref="MapAsyncDeliveryExceptionBase" />. The exception that
-///         stopped the second transaction goes to handleException, with the first
-///         failure, in an AggregateException.
+///         get, a <see cref="MapAsyncDeliveryExceptionBase" />.
 ///     </para>
 ///     <para>
 ///         Each language package derives one sealed type from this base, with the
