@@ -13,6 +13,9 @@ was no warning. A build with warnings as errors can stop at such code.
 Fixed, by SodaFlow.Core 6.1.1: ListenOnceAsync on the stream of ITimerSystem.At, or on a Debounce, completes when a
 garbage collection runs before the alarm. On 6.1.0, its Task never completed.
 
+Corrected: the documentation of OrElse on a collection of streams said that it drops the value of the earlier stream
+when two fire in one transaction. It gives the value of the earliest stream, as it always did, and drops the others.
+
 6.1.0
 
 Requires SodaFlow.Core 6.1.0 or later and SodaFlow.Functional 4.x, which ship in the same release. Widen, OrElseStreams,
