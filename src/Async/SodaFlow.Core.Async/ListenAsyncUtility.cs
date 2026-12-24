@@ -69,7 +69,7 @@ internal static class AsyncListenUtility
                 TransactionInternal.CurrentTransaction().AfterLast(
                     commit: () =>
                         TransactionInternal.AfterReleaseImpl(() =>
-                            AsyncMapTrampoline.Report(handleException: handleException, error: error)),
+                            ReportAfterTheRelease(handleException: handleException, error: error)),
                     discard: NoAction));
 
         AsyncMapStatus<TInput, UnitInternal> status = source.MapAsyncImpl(
@@ -87,6 +87,21 @@ internal static class AsyncListenUtility
             cancelMatchingComparer: cancelMatchingComparer);
 
         return new AsyncListenStatus<TInput>(status);
+    }
+
+    // At the depth limit of the core, a send in handleException cannot open a transaction on this
+    // thread. Thus, the report then goes to the thread pool. See AsyncMapPool.
+    private static void ReportAfterTheRelease(Action<Exception> handleException, Exception error)
+    {
+        if (AsyncMapPool.RunsOnThePoolAtTheLimit(
+                state: (Handle: handleException, Error: error),
+                work: static state => AsyncMapTrampoline.Report(handleException: state.Handle, error: state.Error),
+                onFailure: static (state, failure) => AsyncMapTrampoline.Report(handleException: state.Handle, error: failure)))
+        {
+            return;
+        }
+
+        AsyncMapTrampoline.Report(handleException: handleException, error: error);
     }
 
     // The operation of the pipeline. The pipeline holds Run, and Run holds this object. Thus, the

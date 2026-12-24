@@ -3051,13 +3051,17 @@ public static class StreamExtensionMethods
     }
 
     /// <summary>
-    ///     Merges a collection of streams and drops the value of the stream earlier in
-    ///     the collection when they are simultaneous.
+    ///     Merges a collection of streams. When more than one of them fires in one
+    ///     transaction, the result gives the value of the earliest stream in the
+    ///     collection and drops the others.
     /// </summary>
-    /// <param name="streams">The collection of streams to merge.</param>
+    /// <param name="streams">
+    ///     The collection of streams to merge, in order of preference.
+    /// </param>
     /// <returns>
-    ///     A stream from a merge of the collection of streams. It drops the value of
-    ///     the stream earlier in the collection when the two are simultaneous.
+    ///     A stream that fires when a stream in the collection fires, at most one
+    ///     time in each transaction, with the value of the earliest stream that
+    ///     fires.
     /// </returns>
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="streams" /> is null.

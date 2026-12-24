@@ -1,3 +1,18 @@
+6.1.1
+
+Requires SodaFlow.Core 6.1.1 or later, which ships in the same release.
+
+Fixed: a MapAsync or ListenAsync pipeline ran some of its work after a transaction on the thread of that transaction,
+also where that thread was at the depth limit of SodaFlow.Core. A chain of about 30 operations, each of which calls
+Execute before its first await, comes to that depth. There, a new transaction throws DeferredChainLimitException. Thus,
+four things failed. The operation at the end of the chain could not sample a cell or send before its first await, and
+each Task of the chain failed. A handleException of ListenAsync that sends to a sink, which the documentation allows,
+threw, and that throw ended the process. A Dispose in a transaction that failed canceled no item, and a second Dispose
+did nothing. A callback on the token of an item that cancelAll, cancelMatching, a disposal, or SwitchLatest canceled
+could not send, and handleException got its throw. Now, at that depth, the pipeline gives the start of an operation, a
+report to handleException, the sends of such a disposal, and the cancel of the tokens to the thread pool. It already did
+this for an admission, a disposal, and the end of an item. A throw there has no caller, thus it goes to handleException.
+
 6.1.0
 
 Requires SodaFlow.Core 6.1.0, which ships in the same release.
