@@ -298,6 +298,15 @@ half-formed and completed later, through a member that must then stay settable. 
 object in one block instead. The [Feedback loops](docs/docs/loops.md) page is the authority on which loop form to
 use.
 
+A `Stream.Loop`, `Cell.Loop`, `Behavior.Loop`, or `ForwardReference` block that throws never closes its loop, and
+nothing can close it later. An operator that the block built and that reads the loop, such as a `Snapshot` of it or a
+`Gate` on it, gives no value when its input fires, and it stops. The other listeners of that input still get every
+value, and later transactions are not affected. Inside, a read of such a loop throws the exception that
+`SwitchFailure.IsLoopNotDefined` recognizes. `SendEntry.Execute` and `ReplayEntry.Execute` in `Stream.cs` catch only
+that exception. The firing then gives no value, as a switch whose outer cell reads such a loop does (see
+`SwitchFailure.SampleOuter`), and the link stops listening. Without that catch, each later firing of the input fails
+its transaction, because no code can define the loop.
+
 ## Listener lifetimes inside the library
 
 The [Listener lifetimes](docs/docs/lifetimes.md) page gives the rule a user follows. This is the machinery behind it.
