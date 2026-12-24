@@ -180,6 +180,13 @@ public sealed class GarbageCollectionTests
 
         StreamListenerManager.Sweep();
 
+        // The cleanup thread can take the dead map before the sweep above, and release it after. Thus,
+        // the check waits for that release, as TheSweepReleasesTheLinksOfAMergeThatLinkedAgain does. A
+        // link that leaks stays, and the check then fails.
+        SpinWait.SpinUntil(
+            condition: () => streamSink.Node.GetListenersCopy().Count == before,
+            timeout: TimeSpan.FromSeconds(10));
+
         await Assert.That(streamSink.Node.GetListenersCopy().Count)
             .IsEqualTo(before)
             .Because("the sweep should take the link of the map out of the source");
