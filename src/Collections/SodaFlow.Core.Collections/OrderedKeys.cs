@@ -1418,7 +1418,14 @@ file sealed class SortedKeys<TKey, TIdentity, TState, TSortKey> : OrderedKeys<TK
     /// </remarks>
     internal override OrderedKeys<TKey, TIdentity, TState> Keep(
         Func<TKey, bool> keeps,
-        CollectionSnapshot<TKey, TIdentity, TState> snapshot)
+        CollectionSnapshot<TKey, TIdentity, TState> snapshot) =>
+        this.KeepSorted(keeps);
+
+    /// <summary>
+    ///     <see cref="Keep" />, with the result as this type. This form reads no sort
+    ///     value, thus it needs no snapshot.
+    /// </summary>
+    internal SortedKeys<TKey, TIdentity, TState, TSortKey> KeepSorted(Func<TKey, bool> keeps)
     {
         List<SortedEntry<TKey, TSortKey>>? failed = null;
         PositionSet? later = null;
@@ -1856,6 +1863,23 @@ file sealed class ReversedKeys<TKey, TIdentity, TState, TSortKey> : OrderedKeys<
     internal override OrderedKeys<TKey, TIdentity, TState> Remove(TKey key)
     {
         SortedKeys<TKey, TIdentity, TState, TSortKey> source = this.Source.RemoveSorted(key);
+
+        return ReferenceEquals(objA: source, objB: this.Source)
+            ? this
+            : new ReversedKeys<TKey, TIdentity, TState, TSortKey>(source: source, order: this.order);
+    }
+
+    /// <inheritdoc />
+    /// <remarks>
+    ///     A filter keeps some of the entries of this set. The set in its own
+    ///     direction holds those entries, thus it keeps them, and this view reads
+    ///     the result from its end. No key gets a new entry or a new sort.
+    /// </remarks>
+    internal override OrderedKeys<TKey, TIdentity, TState> Keep(
+        Func<TKey, bool> keeps,
+        CollectionSnapshot<TKey, TIdentity, TState> snapshot)
+    {
+        SortedKeys<TKey, TIdentity, TState, TSortKey> source = this.Source.KeepSorted(keeps);
 
         return ReferenceEquals(objA: source, objB: this.Source)
             ? this

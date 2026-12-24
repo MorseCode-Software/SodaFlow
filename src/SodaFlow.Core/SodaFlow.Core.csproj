@@ -95,6 +95,7 @@
         <Compile Include="Transaction.cs"/>
         <Compile Include="TransactionIdSequence.cs"/>
         <Compile Include="TransactionOutcome.cs"/>
+        <Compile Include="TwoOutputMap.cs"/>
         <Compile Include="Unit.cs"/>
         <Compile Include="ValueListener.cs"/>
     </ItemGroup>

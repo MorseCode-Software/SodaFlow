@@ -1072,16 +1072,25 @@ internal static class CollectionViewUtility
     ///     This code puts them in the new order, and does not read the full upstream
     ///     and test each item again. When the order is the order that the stage holds,
     ///     which occurs for a change of order from above a stage that kept its own
-    ///     order, the members are in that order.
+    ///     order, the members are in that order. When the new order is the order of
+    ///     the members in the opposite direction, a view reads the members from their
+    ///     end, and no key gets a new entry. See ReversedKeys.
     /// </remarks>
     private static OrderedKeys<TKey, TIdentity, TState> ReorderFilter<TKey, TIdentity, TState>(
         OrderedKeys<TKey, TIdentity, TState> state,
         CollectionViewChange<TKey, TIdentity, TState> change)
         where TKey : notnull
-        where TIdentity : notnull =>
-        ReferenceEquals(objA: state.Order, objB: change.Keys.Order)
-            ? state
+        where TIdentity : notnull
+    {
+        if (ReferenceEquals(objA: state.Order, objB: change.Keys.Order))
+        {
+            return state;
+        }
+
+        return change.Keys.Order.TryReverse(keys: state, reversedKeys: out OrderedKeys<TKey, TIdentity, TState>? reversedKeys)
+            ? reversedKeys
             : FileAll(order: change.Keys.Order, keys: state, snapshot: change.After);
+    }
 
     private static StageResult<TKey, TIdentity, TState> ProcessFilterNewCriteria<TKey, TIdentity, TState>(
         Func<StageOutcome<TKey, TIdentity, TState>, StageResult<TKey, TIdentity, TState>> createResultFromStageOutcome,

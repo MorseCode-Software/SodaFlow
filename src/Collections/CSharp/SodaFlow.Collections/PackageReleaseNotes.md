@@ -1,3 +1,11 @@
+3.1.1
+
+Requires SodaFlow.Collections.Core 3.1.1 or later, which ships in the same release, SodaFlow 6.x, and SodaFlow.Functional 4.x.
+
+Changed: the package requires SodaFlow.Collections.Core 3.1.1 or later. In that version, a Filter below a sort that
+reverses its order reads its members from their end, and does not sort them again. A Fold or a FoldByIdentity below a
+view does not read a change that only reorders the view. No code has to change.
+
 3.1.0
 
 Requires SodaFlow.Collections.Core 3.x, SodaFlow 6.x, and SodaFlow.Functional 4.x, which ship in the same release.

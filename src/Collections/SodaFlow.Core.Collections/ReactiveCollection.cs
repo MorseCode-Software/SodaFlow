@@ -131,6 +131,18 @@ public abstract class ReactiveCollection<TKey, TIdentity, TState>
     public abstract Stream<ItemChange<TKey, TIdentity, TState>> ItemChangesStream { get; }
 
     /// <summary>
+    ///     The changes of <see cref="ItemChangesStream" /> that can change a member or
+    ///     a state. A fold reads this stream.
+    /// </summary>
+    /// <remarks>
+    ///     This form is <see cref="ItemChangesStream" />. A view leaves out a change
+    ///     that only reorders it, such as a sort that gets a new order. Such a
+    ///     change has no edit in its transaction, thus each member and each state
+    ///     stays the same.
+    /// </remarks>
+    internal virtual Stream<ItemChange<TKey, TIdentity, TState>> ItemEditsStream => this.ItemChangesStream;
+
+    /// <summary>
     ///     The immutable part of each item in this collection. It changes only at a
     ///     change of the members.
     /// </summary>

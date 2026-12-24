@@ -631,6 +631,31 @@ public sealed class CollectionFoldTests
         CellSink<int> limitCellSink = Cell.CreateSink(3);
         ReactiveCollection<int, ItemIdentity, ItemState> collection = Create(editsStreamSink);
 
+        // A sort that a cell reverses, and a filter below it that a cell changes. The two orders hold
+        // one selector, thus a change of direction reverses the set of the sort. The key breaks a tie
+        // in ascending order at each direction.
+        Func<ItemIdentity, ItemState, int> byScore = static (_, state) => state.Score;
+
+        KeyOrder<int, ItemIdentity, ItemState>[] directions =
+        [
+            KeyOrder<int, ItemIdentity, ItemState>.By(
+                selector: byScore,
+                sortComparer: Comparer<int>.Default,
+                keyComparer: Comparer<int>.Default,
+                isDescending: false),
+            KeyOrder<int, ItemIdentity, ItemState>.By(
+                selector: byScore,
+                sortComparer: Comparer<int>.Default,
+                keyComparer: Comparer<int>.Default,
+                isDescending: true)
+        ];
+
+        int[] thresholds = [0, 30, 50, 70];
+        CellSink<KeyOrder<int, ItemIdentity, ItemState>> orderCellSink = Cell.CreateSink(directions[0]);
+        CellSink<int> thresholdCellSink = Cell.CreateSink(50);
+        bool isDescending = false;
+        int threshold = 50;
+
         // Each view gives its changes from a different stage. The stages are the root, a filter on
         // the state, a filter on the identity, and a sort. The others are windows that an edit
         // moves, a filter below a window, and a window that a change of its limit builds again.
@@ -649,14 +674,46 @@ public sealed class CollectionFoldTests
                         collection.SortBy(static (_, state) => state.Score)
                             .Take(5)
                             .Filter(static (_, state) => state.Score >= 30)),
-                    ("take a limit", collection.SortByKey().Take(limitCellSink.AsCell()))
+                    ("take a limit", collection.SortByKey().Take(limitCellSink.AsCell())),
+                    ("reversed sort", collection.SortBy(orderCellSink.AsCell())),
+                    (
+                        "filter below a reversed sort",
+                        collection.SortBy(orderCellSink.AsCell())
+                            .Filter(
+                                criteriaCell: thresholdCellSink.AsCell(),
+                                predicate: static (least, _, state) => state.Score >= least))
                 });
+
+        // ReSharper disable UseIndexFromEndExpression - net472 has no System.Index.
+        ReactiveCollection<int, ItemIdentity, ItemState> reversedSort = views[views.Length - 2].View;
+        ReactiveCollection<int, ItemIdentity, ItemState> filterBelowReversedSort = views[views.Length - 1].View;
+        // ReSharper restore UseIndexFromEndExpression
 
         Cell<int>[] totals = Transaction.Run(() => views.Select(static view => Total(view.View)).ToArray());
         Cell<int>[] weighted = Transaction.Run(() => views.Select(static view => Weighted(view.View)).ToArray());
 
         Cell<int>[] byIdentity =
             Transaction.Run(() => views.Select(static view => WeightedByIdentity(view.View)).ToArray());
+
+        // A reader of the item changes of each view, beside its folds. It keeps the score of each
+        // key from the item changes, as a fold by hand does. The folds and the reader of a view
+        // share one item change for each edit.
+        Dictionary<int, int>[] models = new Dictionary<int, int>[views.Length];
+        IListener[] readerListeners = new IListener[views.Length];
+
+        Transaction.RunVoid(() =>
+        {
+            for (int index = 0; index < views.Length; index++)
+            {
+                Dictionary<int, int> model =
+                    views[index].View.SnapshotCell.Sample().States.Pairs.ToDictionary(
+                        keySelector: static pair => pair.Key,
+                        elementSelector: static pair => pair.Value.Score);
+
+                models[index] = model;
+                readerListeners[index] = views[index].View.ItemChangesStream.Listen(change => ApplyTo(model: model, change: change));
+            }
+        });
 
         HashSet<int> present = [];
 
@@ -714,6 +771,48 @@ public sealed class CollectionFoldTests
                 limitCellSink.Send(nextLimit);
             });
 
+            // A reverse in a transaction of its own is a reorder alone. A new predicate after it
+            // builds the filter again, or edits it, from the reversed set.
+            if (random.Next(3) == 0)
+            {
+                isDescending = !isDescending;
+                orderCellSink.Send(directions[isDescending ? 1 : 0]);
+            }
+
+            if (random.Next(4) == 0)
+            {
+                threshold = thresholds[random.Next(thresholds.Length)];
+                thresholdCellSink.Send(threshold);
+            }
+
+            CollectionSnapshot<int, ItemIdentity, ItemState> rootSnapshot =
+                Transaction.Run(() => collection.SnapshotCell.Sample());
+
+            Dictionary<int, int> scores =
+                rootSnapshot.States.Pairs.ToDictionary(
+                    keySelector: static pair => pair.Key,
+                    elementSelector: static pair => pair.Value.Score);
+
+            int[] expectedSort =
+                [
+                    .. (isDescending
+                            ? scores.OrderByDescending(static pair => pair.Value)
+                            : scores.OrderBy(static pair => pair.Value))
+                        .ThenBy(static pair => pair.Key)
+                        .Select(static pair => pair.Key)
+                ];
+
+            int least = threshold;
+            int[] expectedFilter = [.. expectedSort.Where(key => scores[key] >= least)];
+
+            await Assert.That(Transaction.Run(() => reversedSort.KeysCell.Sample().ToList()))
+                .IsEquivalentTo(expected: expectedSort, ordering: CollectionOrdering.Matching)
+                .Because($"the keys of the reversed sort at step {step}");
+
+            await Assert.That(Transaction.Run(() => filterBelowReversedSort.KeysCell.Sample().ToList()))
+                .IsEquivalentTo(expected: expectedFilter, ordering: CollectionOrdering.Matching)
+                .Because($"the keys of the filter below the reversed sort at step {step}");
+
             for (int index = 0; index < views.Length; index++)
             {
                 ReactiveCollection<int, ItemIdentity, ItemState> view = views[index].View;
@@ -741,7 +840,42 @@ public sealed class CollectionFoldTests
                 await Assert.That(Transaction.Run(byIdentity[index].Sample))
                     .IsEqualTo(expectedByIdentity)
                     .Because($"the fold of the identity of \"{views[index].Name}\" at step {step}");
+
+                Dictionary<int, int> expectedScores =
+                    snapshot.States.Pairs.ToDictionary(
+                        keySelector: static pair => pair.Key,
+                        elementSelector: static pair => pair.Value.Score);
+
+                await Assert.That(models[index])
+                    .IsEquivalentTo(expectedScores)
+                    .Because($"the reader of the item changes of \"{views[index].Name}\" at step {step}");
             }
+        }
+
+        foreach (IListener readerListener in readerListeners)
+        {
+            readerListener.Dispose();
+        }
+    }
+
+    // Applies an item change to the scores of a view. A reset names each key of the view in
+    // NewStates. A key in Removed and in NewStates stays.
+    // ReSharper disable once SuggestBaseTypeForParameter - CA1859 asks for the class, which each caller gives.
+    private static void ApplyTo(Dictionary<int, int> model, ItemChange<int, ItemIdentity, ItemState> change)
+    {
+        if (change.IsReset)
+        {
+            model.Clear();
+        }
+
+        foreach (int key in change.Removed.Where(key => !change.NewStates.ContainsKey(key)))
+        {
+            _ = model.Remove(key);
+        }
+
+        foreach (KeyValuePair<int, ItemState> pair in change.NewStates)
+        {
+            model[pair.Key] = pair.Value.Score;
         }
     }
 
