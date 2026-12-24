@@ -35,12 +35,16 @@ internal sealed class CarriedState<T, TState, TReturn>(
     : StreamAction<T>, ISampleAction, ILastAction
 {
     private readonly Func<T, TState, (bool Emit, TReturn ReturnValue, TState State)> f = f;
-    private readonly LazySample<TState> initialState = initialState;
     private readonly Stream<TReturn> outStream = outStream;
 
     // The state until the first commit is the initial sample, read at each firing. The sample
     // keeps its value, also when the transaction that forced it fails. Thus, this object keeps no
     // copy. A failure after the first commit cannot put the initial value back.
+    //
+    // The first commit sets the sample to null, because no code reads it after that commit. The
+    // initial value can be a cell or a different part of the graph. Without this, the fold keeps
+    // that part for its life.
+    private LazySample<TState>? initialState = initialState;
     private TState? committed;
     private bool committedIsSet;
     private bool hasPending;
@@ -49,8 +53,12 @@ internal sealed class CarriedState<T, TState, TReturn>(
     /// <inheritdoc />
     public override void Fire(TransactionInternal transaction, T a)
     {
-        // ReSharper disable once NullableWarningSuppressionIsUsed - committed is set when committedIsSet is true.
-        TState current = this.committedIsSet ? this.committed! : this.initialState.Force(transaction);
+        TState current = this.committedIsSet
+            // ReSharper disable once NullableWarningSuppressionIsUsed - committed is set when committedIsSet is true.
+            ? this.committed!
+            // ReSharper disable once NullableWarningSuppressionIsUsed - initialState is set until committedIsSet is true.
+            : this.initialState!.Force(transaction);
+
         (bool emit, TReturn returnValue, TState state) = this.f(arg1: a, arg2: current);
 
         if (!this.hasPending)
@@ -74,7 +82,8 @@ internal sealed class CarriedState<T, TState, TReturn>(
     {
         if (!this.committedIsSet)
         {
-            this.initialState.Force(transaction);
+            // ReSharper disable once NullableWarningSuppressionIsUsed - initialState is set until committedIsSet is true.
+            this.initialState!.Force(transaction);
         }
     }
 
@@ -88,6 +97,7 @@ internal sealed class CarriedState<T, TState, TReturn>(
         this.committed = this.pending;
         this.committedIsSet = true;
         this.hasPending = false;
+        this.initialState = null;
     }
 
     // A transaction that fails does not commit its state, and it must also clear hasPending.
