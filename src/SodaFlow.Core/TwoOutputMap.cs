@@ -24,9 +24,11 @@ namespace SodaFlow;
 ///     <para>
 ///         The link to the source is on demand, as in
 ///         <see cref="DemandStreamNode{T}" />. When the source fires and no output
-///         has a listener, this object unlinks at the end of that transaction. The
-///         first listener of an output then links it again, with the firings of
-///         the source in that transaction.
+///         that takes the value has a listener, or an unlink below an output takes
+///         its last listener, this object tests the listeners of the two outputs at
+///         the end of that transaction. When neither output has a listener, it
+///         unlinks. The first listener of an output then links it again, with the
+///         firings of the source in that transaction.
 ///     </para>
 ///     <para>
 ///         Each output holds this object, and this object holds the two outputs
@@ -44,7 +46,6 @@ internal sealed class TwoOutputMap<T, TResult> : StreamAction<T>, ILastAction
     private readonly Func<T, bool> predicate;
     private bool isUnlinked;
     private bool lastQueued;
-    private bool unlinkQueued;
 
     // The values of this transaction that went to no output, because no output that takes them had a
     // listener. The list stays for the next transaction, and the end of each transaction clears it.
@@ -66,10 +67,9 @@ internal sealed class TwoOutputMap<T, TResult> : StreamAction<T>, ILastAction
 
     void ILastAction.Commit(TransactionInternal transaction)
     {
-        bool unlinks = this.unlinkQueued;
         this.Forget();
 
-        if (unlinks && !this.isUnlinked && !HasListener(this.AllStream) && !HasListener(this.ChosenStream))
+        if (!this.isUnlinked && !HasListener(this.AllStream) && !HasListener(this.ChosenStream))
         {
             this.Unlink(transaction);
         }
@@ -132,11 +132,6 @@ internal sealed class TwoOutputMap<T, TResult> : StreamAction<T>, ILastAction
             (this.unsent ??= []).Add(value);
             this.QueueLast(transaction);
 
-            if (!chosenIsListened)
-            {
-                this.unlinkQueued = true;
-            }
-
             return;
         }
 
@@ -165,7 +160,6 @@ internal sealed class TwoOutputMap<T, TResult> : StreamAction<T>, ILastAction
     private void Forget()
     {
         this.lastQueued = false;
-        this.unlinkQueued = false;
         this.unsent?.Clear();
     }
 
@@ -217,11 +211,7 @@ internal sealed class TwoOutputMap<T, TResult> : StreamAction<T>, ILastAction
 
     // An unlink below an output took its last listener. This map then unlinks in the same transaction,
     // as a demand node does.
-    private void LastOutputListenerRemoved(TransactionInternal transaction)
-    {
-        this.unlinkQueued = true;
-        this.QueueLast(transaction);
-    }
+    private void LastOutputListenerRemoved(TransactionInternal transaction) => this.QueueLast(transaction);
 
     private void Unlink(TransactionInternal transaction)
     {

@@ -293,6 +293,39 @@ public sealed class TwoOutputMapTests
     }
 
     /// <summary>
+    ///     An unlink below one output takes its last listener, and the other output
+    ///     keeps a listener. The map stays linked, and the listener of the other
+    ///     output gets the next value.
+    /// </summary>
+    [Test]
+    [Arguments(true)]
+    [Arguments(false)]
+    public async Task AnUnlinkBelowOneOutputLeavesTheMapLinkedForTheOther(bool unlinksBelowAll)
+    {
+        using Shape shape = Shape.Build();
+        List<int> received = [];
+
+        Stream<int> belowStream =
+            (unlinksBelowAll ? shape.Map.AllStream : shape.Map.ChosenStream).Map(static result => result.Value);
+
+        Stream<Result> listenedStream = unlinksBelowAll ? shape.Map.ChosenStream : shape.Map.AllStream;
+        belowStream.Listen(static _ => { }).Dispose();
+        using IListener listener = listenedStream.Listen(result => received.Add(result.Value));
+
+        // The value is even, thus the two outputs take it, and the node below fires with no listener.
+        shape.SourceStreamSink.Send(2);
+        bool belowIsUnlinked = ((DemandStreamNode<int>)belowStream.Node).IsUnlinked;
+        int linksAfterTheUnlinkBelow = shape.SourceLinkCount;
+
+        shape.SourceStreamSink.Send(4);
+
+        await Assert.That(belowIsUnlinked).IsTrue();
+        await Assert.That(linksAfterTheUnlinkBelow).IsEqualTo(1);
+        await Assert.That(shape.SourceLinkCount).IsEqualTo(1);
+        await Assert.That(received).IsEquivalentTo(expected: [20, 40], ordering: CollectionOrdering.Matching);
+    }
+
+    /// <summary>
     ///     A node below the map links again from the top. It gets the values of the
     ///     transaction of its link and each value after it.
     /// </summary>
