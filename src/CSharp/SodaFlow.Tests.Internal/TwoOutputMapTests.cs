@@ -226,6 +226,53 @@ public sealed class TwoOutputMapTests
     }
 
     /// <summary>
+    ///     A transaction that fails at a map with no listener does not unlink the
+    ///     map. The next firing with no listener unlinks it. A listener after that
+    ///     links the map again and gets only the values that come after it.
+    /// </summary>
+    [Test]
+    public async Task AMapWithNoListenerUnlinksAtTheFiringAfterAFailedTransaction()
+    {
+        using Shape shape = Shape.Build();
+        List<int> all = [];
+        bool[] fails = [true];
+        StreamSink<int> sourceStreamSink = shape.SourceStreamSink;
+        shape.Map.AllStream.Listen(static _ => { }).Dispose();
+        shape.Map.ChosenStream.Listen(static _ => { }).Dispose();
+
+        // Two maps rank this listener after the map. Thus, the map has the value when the listener throws.
+        using IListener throwerListener =
+            shape.SourceStreamSink.Map(static value => value)
+                .Map(static value => value)
+                .Listen(_ =>
+                {
+                    if (fails[0])
+                    {
+                        throw new InvalidOperationException("The test fails this transaction.");
+                    }
+                });
+
+        await Assert.That(() => sourceStreamSink.Send(3)).Throws<Exception>();
+
+        // The links are the map and the chain of the thrower.
+        int linksAfterTheFailure = shape.SourceLinkCount;
+
+        fails[0] = false;
+        shape.SourceStreamSink.Send(5);
+        int linksAfterTheNextFiring = shape.SourceLinkCount;
+
+        using IListener newAllListener = shape.Map.AllStream.Listen(result => all.Add(result.Value));
+        shape.SourceStreamSink.Send(6);
+        int linksAfterTheNewListener = shape.SourceLinkCount;
+
+        await Assert.That(linksAfterTheFailure).IsEqualTo(2);
+        await Assert.That(linksAfterTheNextFiring).IsEqualTo(1);
+        await Assert.That(linksAfterTheNewListener).IsEqualTo(2);
+        await Assert.That(all).IsEquivalentTo(expected: [60], ordering: CollectionOrdering.Matching);
+        await Assert.That(shape.Calls).IsEqualTo(1);
+    }
+
+    /// <summary>
     ///     An unlink below an output that takes its last listener unlinks the map
     ///     in the same transaction, as a chain of demand nodes does.
     /// </summary>
