@@ -307,6 +307,44 @@ internal sealed partial class LoopStateEvaluator
     }
 
     /// <summary>
+    ///     The state of a merge of one stream from each item of the collection
+    ///     that a cell holds. It is the state of a switch of a merge of what the
+    ///     selector returns for the items.
+    /// </summary>
+    /// <remarks>
+    ///     A stream that the selector returns can read a member back, and a close
+    ///     with that member is a cycle. The cell gives the members that it reads
+    ///     back in <see cref="WithReadBack" />.
+    /// </remarks>
+    private LoopState MergedItemStreams(
+        InvocationExpressionSyntax invocation,
+        IMethodSymbol method,
+        LoopState receiverState)
+    {
+        LoopState item = receiverState.Content.AsOneOfItsElements;
+
+        // The merge listens to the stream that the selector returns. Thus, the walk reads the
+        // selector also where the values of that stream can hold no state.
+        LoopState selected =
+            invocation.ArgumentList.Arguments.Any(static argument =>
+                argument.Expression is AnonymousFunctionExpressionSyntax)
+                ? this.LambdaContent(invocation: invocation, parameterState: item)
+                : this.ResultOfANamedFunction(
+                    invocation: invocation,
+                    method: method,
+                    given: ImmutableArray.Create(item));
+
+        return new LoopState(
+                pending: false,
+                linked: selected.Linked,
+                contentPending: false,
+                contentLinked: false)
+            // MergeStreams fires a collection of the values.
+            .WithContent(method.Name == "MergeStreams" ? selected.Content.AsContainer : selected.Content)
+            .ReadingBack(selected.ReadBack);
+    }
+
+    /// <summary>
     ///     The state of a reactive collection that its factory makes. A pending
     ///     cell of initial items makes the collection pending, and a linked stream
     ///     of edits links it. The items that the code gives in a list are content

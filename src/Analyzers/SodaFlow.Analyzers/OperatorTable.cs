@@ -148,6 +148,14 @@ internal enum OperatorRule
     MergeStreams,
 
     /// <summary>
+    ///     A merge of one stream from each item of the collection that a cell
+    ///     holds. Linked when a stream that the selector returns is, as with
+    ///     <see cref="SwitchStream" />, and not when the cell is. A new collection
+    ///     takes effect at the commit.
+    /// </summary>
+    MergeItemStreams,
+
+    /// <summary>
     ///     A bindable action. It has the state of its inputs, as with
     ///     <see cref="Default" />. Its firings have the state of its sink only, and
     ///     its enablement has the state of its cell.
@@ -254,6 +262,8 @@ internal static class OperatorTable
             "Once",
             "Merge",
             "OrElse",
+            "MergeStreams",
+            "OrElseStreams",
             "Defer",
             "Split",
             "At",
@@ -288,12 +298,6 @@ internal static class OperatorTable
         ImmutableHashSet.Create(
             // A stream with no inputs.
             "Never",
-            // The merge of one stream from each object of the collection that a cell holds. The
-            // result is a stream, which has the state of the cell. The selector runs after the block:
-            // at rank zero of the transaction of the call, and at each new collection of the cell.
-            // Thus, it is in FunctionsAfterTheCall also.
-            "MergeStreams",
-            "OrElseStreams",
             // The cells and streams of a reactive collection. Their input is the collection, which is
             // not a placeholder.
             "FromAdds",
@@ -823,6 +827,9 @@ internal static class OperatorTable
             "Gate" or "Filter" or "FilterSome" or "Once" when ofStreams =>
                 OperatorRule.StreamFromReceiver,
             "Merge" or "OrElse" when ofStreams => OperatorRule.MergeStreams,
+            // The selector runs after the block: at rank zero of the transaction of the call, and at
+            // each new collection of the cell. Thus, the two are in FunctionsAfterTheCall also.
+            "MergeStreams" or "OrElseStreams" => OperatorRule.MergeItemStreams,
             "Defer" when method.ContainingType.Name == "LazySample" => OperatorRule.DeferLazy,
             "Defer" or "Split" or "Debounce" when ofStreams => OperatorRule.Later,
             "Fold" or "FoldByIdentity" => OperatorRule.FoldCollection,

@@ -1420,13 +1420,17 @@ internal sealed partial class LoopStateEvaluator
     ///     Thus, an evaluator that changes nothing reads it. The walk reads it only
     ///     for a result whose values can hold a state, as for a lambda.
     /// </remarks>
-    private LoopState ContentOfANamedFunction(InvocationExpressionSyntax invocation, ImmutableArray<LoopState> given)
-    {
-        if (this.region.SymbolOf(invocation) is not IMethodSymbol method || !this.HoldsContent(method))
-        {
-            return LoopState.None;
-        }
+    private LoopState ContentOfANamedFunction(InvocationExpressionSyntax invocation, ImmutableArray<LoopState> given) =>
+        this.region.SymbolOf(invocation) is IMethodSymbol method && this.HoldsContent(method)
+            ? this.ResultOfANamedFunction(invocation: invocation, method: method, given: given)
+            : LoopState.None;
 
+    // The same for an operator that uses the result itself, and does not only hold it.
+    private LoopState ResultOfANamedFunction(
+        InvocationExpressionSyntax invocation,
+        IMethodSymbol method,
+        ImmutableArray<LoopState> given)
+    {
         SeparatedSyntaxList<ArgumentSyntax> arguments = invocation.ArgumentList.Arguments;
         LoopState content = LoopState.None;
 
