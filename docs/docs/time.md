@@ -31,10 +31,8 @@ not move, so `UtcClockTimerSystem` is the one to wait on; convert a value from i
 
 All of them take an exception handler, because timer callbacks run outside your call stack and an
 exception there has nowhere else to go. That includes a listener of an alarm or of `Time` that
-throws: the alarm is delivered at the start of whichever transaction comes first after its time,
-and a throw there goes to the handler rather than failing that unrelated transaction. It also
-includes a `Cancel` of your own `ITimerHandle` that throws when a deadline moves: the move still
-commits, and the exception goes to the handler rather than to the code that moved the deadline.
+throws: the alarm is delivered at the start of whichever transaction comes first after its time, and
+a throw there goes to the handler rather than failing that unrelated transaction.
 
 ```csharp
 SecondsTimerSystem timers = new SecondsTimerSystem(ex => Log.Error(ex));

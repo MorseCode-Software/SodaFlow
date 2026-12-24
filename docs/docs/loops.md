@@ -124,11 +124,8 @@ takes a `LazySample<T>` where the plain form takes a value. The F# names follow 
 A `LazySample<T>` is not a `Lazy<T>`, and your code cannot force it. The library reads it once in
 the transaction that asked for it. A sample of a cell gives the committed value of the cell, which
 is the value that `Sample` gives. Thus, `HoldLazy` works as `Hold` does with `Sample`, and it also
-works while the loop is open. Every cell that starts from the sample gets that one value. The
-sample keeps it if the transaction fails, so a cell built in a failed transaction starts from the
-value at the build, as a `Hold` of `Sample` does. If the transaction failed for another reason and
-reading the sample then throws, you get that exception after the first one, in one
-`AggregateException`. These make one:
+works while the loop is open. Every cell that starts from the sample gets that one value. These make
+a lazy sample:
 
 - `SampleLazy`, from a cell.
 - `Map`, from another lazy sample.

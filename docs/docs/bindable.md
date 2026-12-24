@@ -133,17 +133,9 @@ Only failed writes go to that handler. An exception from a `PropertyChanged` or
 `CanExecuteChanged` handler comes from code the library does not own, such as a converter or
 code-behind, and goes to the application's unhandled-exception handler.
 
-In some cases, the exception reaches a caller. With `BindingScheduler.Immediate` the post runs at
-once, so a test that sets `Value` directly gets the exception from the setter, or, with a handler
-of failed writes, sees the handler run before the setter returns. A setter called from a handler
-that the scheduler is running differs: its post waits for the handler, so the exception comes out
-of the call that started the chain, as the part on the scheduler below describes, and a handler of
-failed writes runs at that point instead. And a setter called inside an open transaction, which
-happens when a nested message loop delivers the write from a callback, holds its write until that
-transaction ends and releases its lock. The write then runs in a transaction of its own, even if
-the open one failed for some other reason, and its exception comes out of the code that opened the
-transaction, together with that transaction's own exception if it had one. A command's `Execute`
-inside an open transaction waits the same way.
+With `BindingScheduler.Immediate` the post runs at once, so a test that sets `Value` directly gets
+the exception from the setter, or, with a handler of failed writes, sees the handler run before the
+setter returns.
 
 If you write your own `IBindingScheduler`, let a posted action throw. A scheduler that catches it
 and carries on hides the bug again. Two more rules: run posts in the order they were made, and run
@@ -203,8 +195,7 @@ as a single job, in the order it was posted. The UI therefore gets all of a tran
 in one turn of its message loop, with nothing else running in between. That matters to a control
 whose properties depend on each other. When a transaction changes a combo box's list and its
 selected item together, both arrive in the same job, so the control can apply them as a pair
-instead of reacting to a new list whose selection hasn't arrived yet. If one of the posted actions
-throws, the rest of the job still runs, and the exception is thrown once they have finished.
+instead of reacting to a new list whose selection hasn't arrived yet.
 
 There is no process-wide default and no fallback. `BindableFactory` throws
 `ArgumentNullException` for a null scheduler, so a missing scheduler fails at the one line that
@@ -220,9 +211,7 @@ Inside a handler it keeps the order a dispatcher gives. A notification caused by
 handler waits until the handler returns, rather than arriving before that send returns, and the
 scheduler then runs the waiting handlers one after another on the same thread, before the first
 send returns. So a chain of handlers that each send the next value runs to its end however long it
-is, and the stack does not grow; as on a dispatcher, a chain that never stops never returns. If one
-of those handlers throws, the rest still run, and the exception comes out of the call that started
-the chain once they have finished. Two or more come out together in an `AggregateException`.
+is, and the stack does not grow; as on a dispatcher, a chain that never stops never returns.
 
 ## Running a listener on the UI thread
 
@@ -274,10 +263,8 @@ The group takes any `IDisposable` of a reference type, so a `MappedItems` or a l
 model holds goes in the same place as its bindables. A struct such as a
 `CancellationTokenRegistration` goes in as `Add<IDisposable>(registration)`. The group disposes the
 objects in the order it took them, once: a second `Dispose` does nothing, and anything added after
-the dispose is disposed at once rather than leaked. If a dispose throws, the rest are still
-disposed, and the exception comes out of `Dispose` after the last one; two or more come out together
-in an `AggregateException`. That is the same rule the binding scheduler follows. See
-[Listener lifetimes](lifetimes.md) for why the subscription needs holding onto in the first place.
+the dispose is disposed at once rather than leaked. See [Listener lifetimes](lifetimes.md) for why
+the subscription needs holding onto in the first place.
 
 A bindable follows its cell from the moment it is built until it is disposed, whether or not a
 view is showing it. Every change to the cell is delivered to the UI thread, so a view that is
