@@ -4,13 +4,13 @@ using Microsoft.CodeAnalysis;
 
 namespace SodaFlow.Analyzers;
 
-// The part of the evaluator that ends the walk of a method that calls itself.
+// The part of the evaluator that ends the walk of a method or a constructor that calls itself.
 internal sealed partial class LoopStateEvaluator
 {
     /// <summary>
-    ///     A number for what a call of a method in its own code gives the body.
-    ///     Null when the walk does not read that body now, which is the usual
-    ///     case.
+    ///     A number for what a call of a method or a constructor in its own code
+    ///     gives the body. Null when the walk does not read that body now, which
+    ///     is the usual case.
     /// </summary>
     /// <remarks>
     ///     The walk reads such a call one time. A call after it with the same
@@ -23,7 +23,7 @@ internal sealed partial class LoopStateEvaluator
     private int? ShapeOfACallAgain(
         SyntaxNode body,
         IEnumerable<Binding> bindings,
-        Dictionary<ISymbol, LoopState> members) =>
+        IEnumerable<KeyValuePair<ISymbol, LoopState>> members) =>
         this.region.Walks(body)
             ? unchecked(
                 Shapes(

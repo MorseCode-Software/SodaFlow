@@ -4513,6 +4513,12 @@ internal sealed partial class LoopStateEvaluator
         // second name. The evaluator reads such a constructor while ReadsForObjects permits.
         bool noState = !this.region.HasFields && bindings.All(static binding => binding.State.IsNone);
 
+        // A constructor that makes an object of its own type calls itself, as a method that calls
+        // itself does. The walk stops at a call that gives the same values as a call that it reads
+        // now. See ShapeOfACallAgain.
+        SyntaxNode walked = declaration ?? type;
+        int? recursive = noState ? null : this.ShapeOfACallAgain(body: walked, bindings: bindings, members: []);
+
         switch (noState)
         {
             case true when !this.ReadsForObjects(bindings) && !this.ReadsForThis(definition):
@@ -4523,9 +4529,13 @@ internal sealed partial class LoopStateEvaluator
                     sets: Followed.Nothing.Sets,
                     through: Followed.Nothing.Through,
                     alwaysGives: Followed.Nothing.AlwaysGives);
-            case false when this.depth >= MaxInlineDepth || !this.region.TryEnter():
+            case false when this.depth >= MaxInlineDepth
+                            || (recursive is { } shape && this.region.WalksAgainWith(body: walked, shape: shape))
+                            || !this.region.TryEnter():
                 return null;
         }
+
+        this.region.StartsAWalkOf(body: walked, shape: recursive);
 
         Dictionary<ISymbol, LoopState> members = new(SymbolEqualityComparer.Default);
 
@@ -4632,6 +4642,7 @@ internal sealed partial class LoopStateEvaluator
         found.AddRange(inner.Frame.TakeUnread());
 
         IReadOnlyList<(QueryValue Query, IReadOnlyList<Finding> Found)> leaving = walker.RunWaitingApart();
+        this.region.EndsAWalk();
 
         return this.Leave(
             call: call,

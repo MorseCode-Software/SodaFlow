@@ -2,6 +2,9 @@
 
 Requires SodaFlow.Core 6.1.1 or later, which ships in the same release, and SodaFlow.Functional 4.x.
 
+A build can now get loop analyzer warnings that 6.1.0 did not give. Each new warning is correct: it reports a read or
+a dependency cycle that throws at run time.
+
 Fixed: the loop analyzer no longer reports SF1002, a dependency cycle, for OrElseStreams or MergeStreams on a cell in a
 loop whose selector gives streams from outside that loop. A row whose stream changes the list of rows is an example. A
 new list takes effect when its transaction commits, so there is no cycle, and the code ran correctly.
@@ -9,6 +12,27 @@ new list takes effect when its transaction commits, so there is no cycle, and th
 Fixed: the loop analyzer now reports SF1002 when the selector of OrElseStreams or MergeStreams gives a stream of the
 loop that the result closes. That is a cycle, and the code throws DependencyCycleException when it runs. Before, there
 was no warning. A build with warnings as errors can stop at such code.
+
+Fixed: after a loop that keeps a lambda, a query, or an object with a list of functions of its own, the loop analyzer
+reported SF1003 (info) in place of SF1004 or SF1005. An example is a foreach that runs
+rows.Add(new RowViewModel(name, count, () => removes.Send(name))). The analyzer made the lambda again at each read of
+the loop, so each read looked new, and it read the loop up to a thousand times. That used up its budget of 512 bodies
+for the block. Each later call of your own code then got SF1003, so a constructor after the loop that samples the
+looped cell had no warning and threw at run time. The analyzer now counts each lambda, query, and position in a list
+one time. It reads such a loop once or twice, and reports SF1004 there.
+
+Fixed: a constructor that makes an object of its own type, such as a folder view model that makes one for each child
+folder, could make the loop analyzer throw KeyNotFoundException. The build then got warning AD0001, which fails a build
+that treats warnings as errors. Where it did not throw, the analyzer read the constructor again at each level down to
+its depth limit, which cost time and memory. The analyzer already stopped a method that calls itself at the second call
+that gets the same kind of values, and it now does the same for a constructor. It reports SF1003 at that call, as it
+does for a method.
+
+Fixed: the loop analyzer took time and memory that grew about sevenfold with each object in a block that builds objects
+from the objects before them, such as ten view models that each get the looped cell and the three made before. It
+copied a state that two objects share once for each path to it. In our measurement, ten such objects took 39 seconds and
+allocated 16 GB. It now copies each shared state once: ten objects take under a second and about 100 MB, and twelve take
+about 4 seconds and 850 MB.
 
 Fixed, by SodaFlow.Core 6.1.1: ListenOnceAsync on the stream of ITimerSystem.At, or on a Debounce, completes when a
 garbage collection runs before the alarm. On 6.1.0, its Task never completed.

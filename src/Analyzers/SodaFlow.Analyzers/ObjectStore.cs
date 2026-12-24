@@ -662,6 +662,10 @@ internal sealed class ObjectStore
             : null;
 
     /// <summary>A number for what the store says about its objects, from <see cref="LoopState.Shape" />.</summary>
+    /// <remarks>
+    ///     A position of an object of a turn has the same number in each read of
+    ///     the loop. The sum has each number one time, as the sums of LoopState do.
+    /// </remarks>
     public int Shape =>
         unchecked(
             this.states.Aggregate(
@@ -669,9 +673,9 @@ internal sealed class ObjectStore
                 func: static (sum, one) => unchecked(
                     sum + ShapeNumber.Of(location: one.Key.Shape, state: one.Value.Shape)))
             + this.complete.Aggregate(seed: 0, func: static (sum, made) => unchecked(sum + made.Shape * 43))
-            + this.positions.Aggregate(
-                seed: 0,
-                func: static (sum, one) => unchecked(sum + one.Key.Shape * 47 + one.Value.Values.Length)));
+            + this.positions.Select(static one => unchecked(one.Key.Shape * 47 + one.Value.Values.Length))
+                .Distinct()
+                .Aggregate(seed: 0, func: static (sum, number) => unchecked(sum + number)));
 
     /// <summary>Counts the state of each object. See <see cref="LoopState.CountIn" />.</summary>
     /// <param name="measure">The count.</param>

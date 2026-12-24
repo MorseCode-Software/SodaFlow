@@ -51,6 +51,14 @@ internal sealed class Construction(
     // can see an order reads this array. The first such read makes it.
     private KeyValuePair<ISymbol, LoopState>[]? inOrder;
 
+    // The result of AnyOrigin after the first read, or NoOrigin when no member has an origin. A
+    // state does not change, thus the result does not change. Two threads can each make it, and
+    // each one writes the same value in one write of a reference.
+    private object? anyOrigin;
+
+    // The value of anyOrigin for an object with no member that has an origin.
+    private static readonly object NoOrigin = new();
+
     /// <summary>An object with no member that the evaluator knows.</summary>
     public static Construction Empty { get; } =
         new(
@@ -170,8 +178,16 @@ internal sealed class Construction(
     ///     The origin of one member that has an origin, for a report about the
     ///     object and not about one member.
     /// </summary>
+    /// <remarks>
+    ///     Two members can have one state, and the members of that state can too.
+    ///     Each object keeps the result. Thus, the read does not walk such a state
+    ///     one time for each path to it.
+    /// </remarks>
     public ISymbol? AnyOrigin =>
-        this.InOrder.Select(static pair => pair.Value.AnyOrigin).FirstOrDefault(static origin => origin != null);
+        (this.anyOrigin ??=
+            (object?)this.InOrder.Select(static pair => pair.Value.AnyOrigin)
+                .FirstOrDefault(static origin => origin != null)
+            ?? NoOrigin) as ISymbol;
 
     /// <summary>
     ///     The same object after an initializer sets one member. The new state

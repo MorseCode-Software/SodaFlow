@@ -951,10 +951,12 @@ Some reads that throw it does not see:
   What the analyzer knows about such a loop grows at each turn that it reads. It stops reading the
   loop when that passes 4,096 states or 64 levels (`LoopRegion.MaxSizeOfWhatALoopLeaves`), and
   keeps what the turns before found, so a read that those turns make still gets its report.
-- A method that calls itself, directly or through other methods. The analyzer reads such a call,
-  and stops at a later one that gives the method the same kind of values in its arguments and in
-  the members of its object as a call that it is still reading. There, it reports `SF1003` for a
-  value made from the placeholder, as it does at the depth limit.
+- A method or a constructor that calls itself, directly or through other methods. A constructor
+  that makes an object of its own type, as a tree of view models does for each child, calls
+  itself. The analyzer reads such a call, and stops at a later one that gives the same kind of
+  values as a call that it is still reading: in the arguments, and for a method also in the members
+  of its object. There, it reports `SF1003` for a value made from the placeholder, as it does at
+  the depth limit.
 - A virtual method called on an object that the analyzer did not see built, where your project
   overrides the method in a class that the object can be. The analyzer cannot tell which body
   runs, so a value made from the placeholder that you pass to it gets `SF1003`. A call with no

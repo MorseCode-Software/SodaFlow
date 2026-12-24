@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using Microsoft.CodeAnalysis;
 
 namespace SodaFlow.Analyzers;
@@ -325,9 +326,13 @@ internal sealed class LoopState
                     .Distinct()
                     .Aggregate(seed: shape, func: static (sum, made) => sum + made * 37);
 
-                shape = this.Functions.Aggregate(
-                    seed: shape,
-                    func: static (sum, function) => sum + function.Declaration.SpanStart * 41);
+                // Each read of a loop makes the function of each lambda again, and the query of
+                // each call. The sum has each declaration and each call one time, as for the objects.
+                shape = this.Functions.Select(static function => function.Declaration.SpanStart)
+                    .Distinct()
+                    .Aggregate(seed: shape, func: static (sum, start) => sum + start * 41);
+
+                shape += this.Queries.Select(static query => query.Call.SpanStart).Distinct().Count() * 43;
 
                 // Each read of a loop makes a new cell at each build in the loop. The sum has each
                 // build one time, as for the objects.
@@ -335,7 +340,7 @@ internal sealed class LoopState
                     .Distinct()
                     .Aggregate(seed: shape, func: static (sum, build) => sum + build * 53);
 
-                return shape + this.Queries.Length * 43 + this.readBack.Length * 47 + this.faults.Length * 59;
+                return shape + this.readBack.Length * 47 + this.faults.Length * 59;
             }
         }
     }
@@ -905,16 +910,42 @@ internal sealed class LoopState
     ///     its content, and of each of its members. The function gets null for a
     ///     part with no origin.
     /// </summary>
+    /// <remarks>
+    ///     Two parts of a state can be one state. An object that gets the same
+    ///     object in two members is an example. This method makes one new state
+    ///     for each such state, and not one for each path to it. Thus, the new
+    ///     state has the same parts in common as this state. Without that, each
+    ///     object that the code makes from objects before it doubles the work.
+    /// </remarks>
     public LoopState WithOrigins(Func<ISymbol?, ISymbol?> map) =>
+        this.WithOrigins(
+            map: map,
+            done: this.Members == null && this.content == null && this.faults.IsEmpty
+                ? null
+                : new Dictionary<LoopState, LoopState>(ByReference.Instance));
+
+    // The dictionary has the new state of each state that this change made. It is null for a state
+    // with no parts, which has no state in common with a different part.
+    private LoopState WithOrigins(Func<ISymbol?, ISymbol?> map, IDictionary<LoopState, LoopState>? done)
+    {
         // An object of the store with no state can get a state after this, and that state then
         // has the origin of the object.
-        this.IsNone && this.Objects.IsEmpty
-            ? this
-            : new LoopState(
+        if (this.IsNone && this.Objects.IsEmpty)
+        {
+            return this;
+        }
+
+        if (done != null && done.TryGetValue(key: this, value: out LoopState? made))
+        {
+            return made;
+        }
+
+        LoopState changed =
+            new(
                 pending: this.Pending,
                 linked: this.Linked,
-                members: this.Members?.Select(state => state.WithOrigins(map)),
-                content: this.content?.WithOrigins(map),
+                members: this.Members?.Select(state => state.WithOrigins(map: map, done: done)),
+                content: this.content?.WithOrigins(map: map, done: done),
                 origin: map(this.Origin),
                 functions: this.Functions,
                 queries: this.Queries,
@@ -925,7 +956,13 @@ internal sealed class LoopState
                 computed: this.computed,
                 faults: this.faults.IsEmpty
                     ? this.faults
-                    : this.faults.Select(fault => (fault.Type, fault.State.WithOrigins(map))).ToImmutableArray());
+                    : this.faults.Select(fault => (fault.Type, fault.State.WithOrigins(map: map, done: done)))
+                        .ToImmutableArray());
+
+        done?[this] = changed;
+
+        return changed;
+    }
 
     /// <summary>
     ///     The same state, for a value that can be a second object where it can be
@@ -974,4 +1011,15 @@ internal sealed class LoopState
     /// <summary>The same state, with the origin for each part that has none.</summary>
     public LoopState FromIfUnknown(ISymbol? origin) =>
         origin == null ? this : this.WithOrigins(known => known ?? origin);
+
+    // Compares two states by reference. Two states that say the same are still two parts for
+    // WithOrigins, and a state does not change after the code makes it.
+    private sealed class ByReference : IEqualityComparer<LoopState>
+    {
+        public static ByReference Instance { get; } = new();
+
+        public bool Equals(LoopState? x, LoopState? y) => ReferenceEquals(objA: x, objB: y);
+
+        public int GetHashCode(LoopState obj) => RuntimeHelpers.GetHashCode(obj);
+    }
 }
