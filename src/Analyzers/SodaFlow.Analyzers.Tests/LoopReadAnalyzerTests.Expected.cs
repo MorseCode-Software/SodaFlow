@@ -9285,6 +9285,15 @@ internal sealed partial class LoopReadAnalyzerTests
             ["B145ConstructorSamplesAfterALoopThatKeepsLambdas"] = ["SF1004"],
             ["B146ConstructorSamplesAfterATreeOfFolders"] = ["SF1003", "SF1004"],
             ["B146TreeOfFoldersWithNoReadAfterIt"] = ["SF1003"],
-            ["B146TreeOfFoldersThatSample"] = ["SF1003", "SF1004"]
+            ["B146TreeOfFoldersThatSample"] = ["SF1003", "SF1004"],
+            ["B134OrElseStreamsWithASelectorThatGivesTheLoop"] = ["SF1002"],
+            ["B134MergeStreamsWithASelectorThatGivesTheLoop"] = ["SF1002"],
+            ["B134OrElseStreamsOfRowsThatHoldTheLoop"] = ["SF1002"],
+            ["B134MergeStreamsOfTheLoopItself"] = ["SF1002"],
+            ["B134OrElseStreamsInAForwardReferenceWithASelectorThatGivesTheLoop"] = ["SF1002"],
+            ["B134SwitchInAForwardReferenceThatGivesTheLoop"] = ["SF1002"],
+            ["B134OrElseStreamsThatFiresAStreamOfTheLoop"] = ["SF1002"],
+            ["B134OrElseStreamsThatFiresACellOfTheLoop"] = ["SF1002"],
+            ["B134MergeStreamsThatFiresACellOfTheLoop"] = ["SF1002"]
         };
 }

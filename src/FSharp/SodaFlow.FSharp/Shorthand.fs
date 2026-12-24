@@ -141,7 +141,8 @@ let inline sinkS<'a> () = StreamSink.create<'a>()
 let inline sinkWithCoalesceS coalesce = StreamSink.createWithCoalesce coalesce
 
 /// <summary>
-/// Creates a cell stream sink. A second <c>StreamSink.send</c> in one transaction throws an exception.
+/// Creates a cell stream sink. It keeps the last value of more than one <c>StreamSink.send</c> in
+/// one transaction.
 /// </summary>
 /// <typeparam name="'a">The type of the values the cell stream sink fires.</typeparam>
 /// <returns>A new cell stream sink.</returns>

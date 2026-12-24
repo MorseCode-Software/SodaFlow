@@ -34,6 +34,9 @@ namespace SodaFlow.Tests.Memory;
 /// </remarks>
 public sealed class GarbageCollectionTests
 {
+    // The count of resets in the test of the folds from a lazy sample.
+    private const int FoldResets = 100;
+
     // The one value that completes the wait of the last test.
     private const int LastValue = 99;
 
@@ -321,6 +324,47 @@ public sealed class GarbageCollectionTests
         await Assert.That(count)
             .IsEqualTo(before)
             .Because("the sweep should stop the links of a collected map and lift");
+    }
+
+    // B138: a fold from AccumLazy or CollectLazy kept its lazy initial state for life. That sample
+    // kept the cell that it read, thus each fold kept the fold before it. A reset that replaced the
+    // fold left the old folds alive and linked to the source. Now only the fold that the switch
+    // selects stays linked.
+    [Test]
+    [Arguments(false, false)]
+    [Arguments(true, false)]
+    [Arguments(false, true)]
+    [Arguments(true, true)]
+    public async Task AFoldFromALazySampleThatAResetReplacesIsCollected(bool collect, bool throughAFunction)
+    {
+        StreamSink<int> streamSink = Stream.CreateSink<int>();
+        StreamSink<int> resetStreamSink = Stream.CreateSink<int>();
+        List<int> @out = [];
+
+        IListener listener = CreateFoldsThatResetsReplace(
+            stream: streamSink,
+            resetStream: resetStreamSink,
+            collect: collect,
+            throughAFunction: throughAFunction,
+            @out: @out);
+
+        for (int i = 0; i < FoldResets; i++)
+        {
+            streamSink.Send(1);
+            resetStreamSink.Send(i);
+        }
+
+        int count = await CountLinksAfterTheSweep(streamSink.Node);
+
+        await Assert.That(count).IsEqualTo(1).Because("only the fold that the switch selects should stay linked");
+
+        // Each fold starts from the value of the fold before it, thus the value counts each send.
+        streamSink.Send(1);
+
+        // ReSharper disable once UseIndexFromEndExpression - net472 has no System.Index.
+        await Assert.That(@out[@out.Count - 1]).IsEqualTo(FoldResets + 1);
+
+        listener.Dispose();
     }
 
     // A transaction that commits gives its list of links to activate to the next transaction. Each
@@ -1556,6 +1600,61 @@ public sealed class GarbageCollectionTests
         return (Map: new WeakReference(mapCell), Lift: new WeakReference(liftCell));
     }
 
+    // Each reset replaces the fold with a new one, which starts from a lazy sample of the fold
+    // before it. The sample reads that fold directly, or through a function that holds it. The
+    // switch selects the newest fold.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static IListener CreateFoldsThatResetsReplace(
+        Stream<int> stream,
+        Stream<int> resetStream,
+        bool collect,
+        bool throughAFunction,
+        ICollection<int> @out)
+    {
+        Cell<int> firstCell = Fold(stream: stream, initialState: LazySample.Defer(static () => 0), collect: collect);
+
+        return resetStream
+            .Accum(
+                initialState: firstCell,
+                f: (_, previousCell) => Fold(
+                    stream: stream,
+                    initialState: throughAFunction ? LazySample.Defer(previousCell.Sample) : previousCell.SampleLazy(),
+                    collect: collect))
+            .SwitchC()
+            .Listen(@out.Add);
+    }
+
+    private static Cell<int> Fold(Stream<int> stream, LazySample<int> initialState, bool collect) =>
+        collect
+            ? stream.CollectLazy(initialState: initialState, f: static (v, state) => (v + state, v + state))
+                .Hold(0)
+            : stream.AccumLazy(initialState: initialState, f: static (v, state) => v + state);
+
+    // The registry stops the links of a collected node in a sweep. The cleanup thread can also do
+    // the sweep a short time after this one returns. Thus, this tries again until the count stops.
+    private static async Task<int> CountLinksAfterTheSweep<T>(Node<T> node)
+    {
+        int count = node.GetListenersCopy().Count;
+
+        for (int attempt = 0; attempt < 100; attempt++)
+        {
+            Collect();
+            StreamListenerManager.Sweep();
+            await Task.Delay(millisecondsDelay: 10, cancellationToken: CancellationToken.None);
+
+            int next = node.GetListenersCopy().Count;
+
+            if (next == count && attempt > 2)
+            {
+                break;
+            }
+
+            count = next;
+        }
+
+        return count;
+    }
+
     // The map links the sink in a transaction of its own, which gives its list of links back at
     // Close.
     [MethodImpl(MethodImplOptions.NoInlining)]
@@ -1583,7 +1682,7 @@ public sealed class GarbageCollectionTests
     // continuation on the thread pool removes the registration after the task completes or
     // cancels. Thus, the stream can stay in memory for a short time after that. This collects
     // again until the stream is gone or the time is up.
-    private static async Task<bool> IsCollectedSoon(WeakReference reference)
+    internal static async Task<bool> IsCollectedSoon(WeakReference reference)
     {
         for (int attempt = 0; attempt < 100; attempt++)
         {

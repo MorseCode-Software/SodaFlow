@@ -67,8 +67,8 @@ public static class Cell
 
     /// <summary>
     ///     Makes a writable cell stream sink that uses the last value if
-    ///     <see cref="CellSinkExtensionMethods.Send{T}" /> gets more than one call in
-    ///     one transaction.
+    ///     <see cref="StreamSinkExtensionMethods.Send{T}(StreamSink{T}, T)" /> gets
+    ///     more than one call in one transaction.
     ///     A caller holds this stream sink into a <see cref="Cell{T}" /> with
     ///     <see cref="StreamExtensionMethods.Hold{T}(Stream{T}, T)" />.
     /// </summary>

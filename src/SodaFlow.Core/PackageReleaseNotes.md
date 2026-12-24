@@ -1,3 +1,20 @@
+6.1.1
+
+Fixed: a cell from AccumLazy, or a stream from CollectLazy, kept its initial LazySample for its life, and the sample
+kept the cell, behavior, or function that it read. A fold that started from a sample of the fold before it kept that
+fold, so each fold that a switch replaced stayed in memory and linked to its source. Now the fold lets the sample go
+after its first commit, and a sample lets its source go when it has its value.
+
+Fixed: a wait for one firing of an alarm completes when a garbage collection runs before the alarm. On 6.1.0, the
+collection took the wait, so the Task of ListenOnceAsync on the stream of ITimerSystem.At, or on a Debounce, never
+completed, and no exception said so. A timer that is set now holds each wait on its alarm, as it did on 6.0.0.
+
+Fixed: such a wait also lives while no timer is set, as long as the program holds a source of the deadline cell, or of
+the stream that Debounce takes. On 6.1.0 and on 6.0.0, a collection before the deadline had a time took the wait.
+
+A stream of At or Debounce that no code uses, and that no code waits on, still leaves memory with its timers, as from
+6.1.0.
+
 6.1.0
 
 New: IBehavior<T>, ICell<T>, and IStream<T>, covariant interfaces that Behavior<T>, Cell<T>, and Stream<T> implement. A
