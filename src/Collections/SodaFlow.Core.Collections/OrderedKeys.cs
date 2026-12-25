@@ -167,10 +167,33 @@ internal sealed class SortedEntry<TKey, TSortKey>
 
     /// <summary>
     ///     The number of the arrival of the key, for an order that puts keys with
-    ///     equal sort values in the sequence of their arrival. Zero for each other
-    ///     order. A probe of <see cref="SortedRuns" /> has a different value.
+    ///     equal sort values in the sequence of their arrival. Each other order
+    ///     gives <see cref="SortedEntry.NoArrival" />, and gives the number only
+    ///     to the entries of a tie. See
+    ///     <see cref="SortedEntryComparer{TKey,TSortKey}" />. A probe of
+    ///     <see cref="SortedRuns" /> has <see cref="long.MinValue" /> or
+    ///     <see cref="long.MaxValue" />.
     /// </summary>
     internal long Arrival { get; }
+
+    /// <summary>True when this entry holds the arrival number of its key.</summary>
+    internal bool HoldsArrival => this.Arrival >= 0;
+}
+
+/// <summary>The values of <see cref="SortedEntry{TKey,TSortKey}.Arrival" /> that are not numbers of an arrival.</summary>
+file static class SortedEntry
+{
+    /// <summary>The arrival of an entry that does not hold the number of its key.</summary>
+    internal const long NoArrival = -1;
+
+    /// <summary>
+    ///     The arrival of an entry of a tie whose key the snapshot does not hold. Such
+    ///     a key leaves the set in the same change.
+    /// </summary>
+    internal const long LeavingArrival = long.MaxValue - 1;
+
+    /// <summary>True when an arrival is that of a probe of <see cref="SortedRuns" />.</summary>
+    internal static bool IsProbe(long arrival) => arrival is long.MinValue or long.MaxValue;
 }
 
 /// <summary>
@@ -262,13 +285,38 @@ internal sealed class SortedEntryComparer<TKey, TSortKey> : IComparer<SortedEntr
         // The key, or the arrival of the key, is the last level. Thus, the order is total and this
         // code never puts two entries with equal sort values together. The arrival is ascending in
         // each direction of the sort values, as the key is.
-        //
-        // An order that compares keys gives each entry an arrival of zero. Only a probe of
-        // SortedRuns has a different arrival there. That arrival puts the probe at one end of the
-        // run of its sort value.
-        return this.TiesByArrival || left.Arrival != right.Arrival
-            ? left.Arrival.CompareTo(right.Arrival)
-            : this.KeyComparer.Compare(x: left.Key, y: right.Key);
+        long leftArrival = left.Arrival;
+        long rightArrival = right.Arrival;
+
+        if (this.TiesByArrival)
+        {
+            return leftArrival.CompareTo(rightArrival);
+        }
+
+        // An order that compares keys gives each entry no arrival. Thus, the usual comparison here
+        // costs what it cost before ties had arrivals: one test of the two arrivals, and the key
+        // comparer.
+        if (leftArrival == rightArrival)
+        {
+            return this.KeyComparer.Compare(x: left.Key, y: right.Key);
+        }
+
+        // The arrival of a probe of SortedRuns puts the probe at one end of the run of its sort value.
+        if (SortedEntry.IsProbe(leftArrival) || SortedEntry.IsProbe(rightArrival))
+        {
+            return leftArrival.CompareTo(rightArrival);
+        }
+
+        // A key comparer can rank two different keys equal, such as a comparer that ignores case.
+        // The entries of such a tie hold their arrival numbers, and the arrivals put them in the
+        // sequence of their arrival, as a stable sort does. An entry with no arrival ranks equal to
+        // each entry of its tie. The set then does not take it, and ProjectedKeyOrder.FileTie gives
+        // it its arrival. Thus, a tie of two or more entries in a set holds each arrival.
+        int byKey = this.KeyComparer.Compare(x: left.Key, y: right.Key);
+
+        return byKey != 0 || !left.HoldsArrival || !right.HoldsArrival
+            ? byKey
+            : leftArrival.CompareTo(rightArrival);
     }
 }
 
@@ -744,22 +792,92 @@ internal abstract class ProjectedKeyOrder<TKey, TIdentity, TState, TSortKey>(
 
     /// <summary>
     ///     The arrival number of <paramref name="key" />, for an order that reads it.
-    ///     See <see cref="ArrivalTieBreak{TKey}" />. Zero for each other order, which
-    ///     makes no read for it.
+    ///     See <see cref="ArrivalTieBreak{TKey}" />. Each other order makes no read
+    ///     for it, and gets <see cref="SortedEntry.NoArrival" />.
     /// </summary>
     /// <param name="key">A key that the snapshot holds.</param>
     /// <param name="snapshot">The snapshot that gives the arrival.</param>
-    /// <returns>The arrival number, or zero.</returns>
+    /// <returns>The arrival number, or <see cref="SortedEntry.NoArrival" />.</returns>
     /// <exception cref="InvalidOperationException">The snapshot does not hold the key.</exception>
     internal long ArrivalOf(TKey key, CollectionSnapshot<TKey, TIdentity, TState> snapshot)
     {
         if (!this.EntryComparer.TiesByArrival)
         {
-            return 0;
+            return SortedEntry.NoArrival;
         }
 
         return snapshot.TryGetArrival(key: key, arrival: out long arrival) ? arrival : throw KeyNotInSnapshot(key);
     }
+
+    /// <summary>
+    ///     Files an entry that the set did not take. The key comparer ranks the key of
+    ///     the entry equal to the key of an entry of the set, and the two keys are
+    ///     different keys. Each entry of the tie then gets its arrival number.
+    /// </summary>
+    /// <remarks>
+    ///     <para>
+    ///         Only a tie pays for the lookups of the arrival numbers. An order with
+    ///         the default comparer of the key type has no tie, thus it reads no
+    ///         arrival.
+    ///     </para>
+    ///     <para>
+    ///         A tie of two or more entries in a set holds each arrival. Thus, an
+    ///         entry that ranks equal to this one, with its arrival, is the one
+    ///         entry of its tie, and it has no arrival. This code files that entry
+    ///         again with its arrival.
+    ///     </para>
+    /// </remarks>
+    /// <param name="ordering">The set, which did not take the entry.</param>
+    /// <param name="map">The map of the entries of the set by key.</param>
+    /// <param name="entry">The entry.</param>
+    /// <param name="snapshot">The snapshot that gives the arrivals.</param>
+    /// <returns>The entry that the set holds for the key. The caller puts it in the map.</returns>
+    /// <exception cref="InvalidOperationException">The set does not take the entry with its arrival.</exception>
+    internal SortedEntry<TKey, TSortKey> FileTie(
+        ImmutableSortedSet<SortedEntry<TKey, TSortKey>>.Builder ordering,
+        ImmutableDictionary<TKey, SortedEntry<TKey, TSortKey>>.Builder map,
+        SortedEntry<TKey, TSortKey> entry,
+        CollectionSnapshot<TKey, TIdentity, TState> snapshot)
+    {
+        SortedEntry<TKey, TSortKey> filed = entry.HoldsArrival ? entry : WithArrival(entry: entry, snapshot: snapshot);
+
+        if (!ReferenceEquals(objA: filed, objB: entry) && ordering.Add(filed))
+        {
+            return filed;
+        }
+
+        if (!ordering.TryGetValue(equalValue: filed, actualValue: out SortedEntry<TKey, TSortKey> tied) || tied.HoldsArrival)
+        {
+            throw new InvalidOperationException(
+                $"The key {filed.Key} ties with an entry that holds its arrival, so this set was not built by "
+                + "this library.");
+        }
+
+        ordering.Remove(tied);
+        SortedEntry<TKey, TSortKey> refiled = WithArrival(entry: tied, snapshot: snapshot);
+
+        if (!ordering.Add(refiled) || !ordering.Add(filed))
+        {
+            throw new InvalidOperationException(
+                $"The keys {tied.Key} and {filed.Key} tie, and the set does not take them with their arrivals, "
+                + "so this set was not built by this library.");
+        }
+
+        map[refiled.Key] = refiled;
+
+        return filed;
+    }
+
+    /// <summary>The entry with the arrival number of its key.</summary>
+    private static SortedEntry<TKey, TSortKey> WithArrival(
+        SortedEntry<TKey, TSortKey> entry,
+        CollectionSnapshot<TKey, TIdentity, TState> snapshot) =>
+        new(
+            key: entry.Key,
+            sortValue: entry.SortValue,
+            arrival: snapshot.TryGetArrival(key: entry.Key, arrival: out long arrival)
+                ? arrival
+                : SortedEntry.LeavingArrival);
 
     /// <summary>
     ///     True when each entry of a set in this order holds the arrival number of
@@ -820,7 +938,11 @@ internal abstract class ProjectedKeyOrder<TKey, TIdentity, TState, TSortKey>(
             {
                 SortedEntry<TKey, TSortKey> entry = this.EntryOf(key: key, snapshot: snapshot);
 
-                entries.Add(entry);
+                if (!entries.Add(entry))
+                {
+                    entry = this.FileTie(ordering: entries, map: byKey, entry: entry, snapshot: snapshot);
+                }
+
                 byKey[key] = entry;
             }
         }
@@ -1583,7 +1705,11 @@ file sealed class SortedKeys<TKey, TIdentity, TState, TSortKey> : OrderedKeys<TK
             // ProjectedKeyOrder.Project.
             SortedEntry<TKey, TSortKey> entry = this.order.EntryOf(key: key, snapshot: snapshot);
 
-            ordering.Add(entry);
+            if (!ordering.Add(entry))
+            {
+                entry = this.order.FileTie(ordering: ordering, map: map, entry: entry, snapshot: snapshot);
+            }
+
             map[key] = entry;
         }
 
@@ -1615,10 +1741,15 @@ file sealed class SortedKeys<TKey, TIdentity, TState, TSortKey> : OrderedKeys<TK
             SortedEntry<TKey, TSortKey> added =
                 new(key: key, sortValue: sortValue, arrival: this.order.ArrivalOf(key: key, snapshot: snapshot));
 
-            return new SortedKeys<TKey, TIdentity, TState, TSortKey>(
-                order: this.order,
-                entries: this.entries.Add(added),
-                byKey: this.byKey.Add(key: key, value: added));
+            ImmutableSortedSet<SortedEntry<TKey, TSortKey>> withAdded = this.entries.Add(added);
+
+            // The set gives itself back when it does not take the entry. That is a tie. See FileTie.
+            return ReferenceEquals(objA: withAdded, objB: this.entries)
+                ? this.WithTie(entries: this.entries, byKey: this.byKey, entry: added, snapshot: snapshot)
+                : new SortedKeys<TKey, TIdentity, TState, TSortKey>(
+                    order: this.order,
+                    entries: withAdded,
+                    byKey: this.byKey.Add(key: key, value: added));
         }
 
         // A value that the comparer finds equal puts the key at the same position. Each read of a
@@ -1633,11 +1764,36 @@ file sealed class SortedKeys<TKey, TIdentity, TState, TSortKey> : OrderedKeys<TK
         // a key that an edit replaced before it adds that key again. That add makes a new entry
         // above, with the new arrival.
         SortedEntry<TKey, TSortKey> entry = new(key: key, sortValue: sortValue, arrival: filed.Arrival);
+        ImmutableSortedSet<SortedEntry<TKey, TSortKey>> withoutFiled = this.entries.Remove(filed);
+        ImmutableSortedSet<SortedEntry<TKey, TSortKey>> withEntry = withoutFiled.Add(entry);
+
+        return ReferenceEquals(objA: withEntry, objB: withoutFiled)
+            ? this.WithTie(entries: withoutFiled, byKey: this.byKey, entry: entry, snapshot: snapshot)
+            : new SortedKeys<TKey, TIdentity, TState, TSortKey>(
+                order: this.order,
+                entries: withEntry,
+                byKey: this.byKey.SetItem(key: key, value: entry));
+    }
+
+    /// <summary>
+    ///     The set with an entry that <paramref name="entries" /> did not take,
+    ///     because it ties with an entry there. See
+    ///     <see cref="ProjectedKeyOrder{TKey,TIdentity,TState,TSortKey}.FileTie" />.
+    /// </summary>
+    private SortedKeys<TKey, TIdentity, TState, TSortKey> WithTie(
+        ImmutableSortedSet<SortedEntry<TKey, TSortKey>> entries,
+        ImmutableDictionary<TKey, SortedEntry<TKey, TSortKey>> byKey,
+        SortedEntry<TKey, TSortKey> entry,
+        CollectionSnapshot<TKey, TIdentity, TState> snapshot)
+    {
+        ImmutableSortedSet<SortedEntry<TKey, TSortKey>>.Builder ordering = entries.ToBuilder();
+        ImmutableDictionary<TKey, SortedEntry<TKey, TSortKey>>.Builder map = byKey.ToBuilder();
+        map[entry.Key] = this.order.FileTie(ordering: ordering, map: map, entry: entry, snapshot: snapshot);
 
         return new SortedKeys<TKey, TIdentity, TState, TSortKey>(
             order: this.order,
-            entries: this.entries.Remove(filed).Add(entry),
-            byKey: this.byKey.SetItem(key: key, value: entry));
+            entries: ordering.ToImmutable(),
+            byKey: map.ToImmutable());
     }
 
     /// <summary><see cref="Remove" />, with the result as this type.</summary>
