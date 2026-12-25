@@ -205,16 +205,16 @@
       },
       "SodaFlow.Core": {
         "type": "Transitive",
-        "resolved": "6.1.0",
-        "contentHash": "c6CKQ2z6Ldk1uVUAhKvycaBiPDqDWv+QJne88VLOLiexfjduoyBucKzYmrhkbGpC+r86cPUHqyMHJhPgpxSkew=="
+        "resolved": "6.1.1",
+        "contentHash": "GnD0aCv4Zv3H91zLT0f1UV6Cn6eggVX/BQHpibI2cjsp4CVqJe4hb7PvE5hWxeK56YN348vWQg0o24aRh5UXKg=="
       },
       "SodaFlow.FSharp": {
         "type": "Transitive",
-        "resolved": "6.1.0",
-        "contentHash": "t3oTiHzIyqce0hbtFseKX+/hggr3hvEcN5A44Bp0nC4UJ0lxqXSHhG5z9SkV9eJj2gewIAy2Yuux7Apts8k6zg==",
+        "resolved": "6.1.1",
+        "contentHash": "yFu/fa4XPQ65UedfgkycHKZF7K6i3Aa2v7ca5cAqtW57yv+IHU+GLwD9SPqmiDrCcDP6y4/oR0Ppuo2uU4OnmA==",
         "dependencies": {
           "FSharp.Core": "8.0.100",
-          "SodaFlow.Core": "[6.1.0, 7.0.0-0.0)"
+          "SodaFlow.Core": "[6.1.1, 7.0.0-0.0)"
         }
       },
       "SodaFlow.FSharp.Bindable.ObjectModel": {
@@ -236,7 +236,7 @@
         "type": "Project",
         "dependencies": {
           "FSharp.Core": "[10.0.100, )",
-          "SodaFlow.FSharp": "[6.1.0, )",
+          "SodaFlow.FSharp": "[6.1.1, )",
           "SodaFlow.FSharp.Bindable.ObjectModel": "[5.0.1, )"
         }
       }
