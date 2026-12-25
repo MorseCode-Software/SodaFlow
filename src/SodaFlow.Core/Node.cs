@@ -506,7 +506,42 @@ internal class Node<T> : Node
             Volatile.Write(location: ref this.listenersSnapshot, value: null);
         }
 
-        // A demand node links its inputs again before the new target gets its rank.
+        // No lock on the ranks. Each caller holds a transaction, and a transaction holds the
+        // transaction lock. Thus, no two walks run at the same time, and no code reads a rank on
+        // a different thread. ListenersLock stays, because an unlisten can run with no
+        // transaction open.
+        try
+        {
+            EnsureBiggerThan(transaction: transaction, node: t.Node, limit: this.Rank);
+        }
+        catch (Exception e)
+        {
+            // A link that makes a cycle throws DependencyCycleException. The caller then gets no
+            // listener, thus no code removes this target. With the target in the set, the cycle is
+            // live, and one firing goes around it again and again. Thus, the target goes out here,
+            // and a link that fails leaves no link. A demand node did not link its inputs again
+            // yet. The walk puts back each rank that it increased before it throws. See
+            // EnsureDescendantsBiggerThan.
+            if (e is not DependencyCycleException
+                || !LinkAfterTheCycleBreaks(transaction: transaction, source: this, node: t.Node))
+            {
+                if (first)
+                {
+                    this.RemoveListenerCore(t);
+                }
+                else
+                {
+                    this.RemoveListener(t);
+                }
+
+                throw;
+            }
+        }
+
+        // A demand node links its inputs again after the new target has its rank. A link of an input
+        // walks through this node to the target, and that walk needs a graph where each target ranks
+        // above its node. Before, the inputs linked first, and a walk in the drain then met a target
+        // that ranked below this node. That walk did not end, or it found a false cycle (B158).
         if (first)
         {
             try
@@ -524,33 +559,6 @@ internal class Node<T> : Node
 
                 throw;
             }
-        }
-
-        // No lock on the ranks. Each caller holds a transaction, and a transaction holds the
-        // transaction lock. Thus, no two walks run at the same time, and no code reads a rank on
-        // a different thread. ListenersLock stays, because an unlisten can run with no
-        // transaction open.
-        try
-        {
-            EnsureBiggerThan(transaction: transaction, node: t.Node, limit: this.Rank);
-        }
-        catch (Exception e)
-        {
-            if (e is DependencyCycleException
-                && LinkAfterTheCycleBreaks(transaction: transaction, source: this, node: t.Node))
-            {
-                return;
-            }
-
-            // A link that makes a cycle throws DependencyCycleException. The caller then gets no
-            // listener, thus no code removes this target. With the target in the set, the cycle is
-            // live, and one firing goes around it again and again. Thus, the target goes out here,
-            // and a link that fails leaves no link. A demand node then unlinks the inputs that the
-            // first link linked again. The walk puts back each rank that it increased before it
-            // throws. See EnsureDescendantsBiggerThan.
-            this.RemoveListener(t);
-
-            throw;
         }
     }
 
