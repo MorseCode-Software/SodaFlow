@@ -54,7 +54,8 @@ internal sealed class ListenerAnalyzerTests
         typeof(CellExtensionMethods).Assembly,
         typeof(Unit).Assembly,
         typeof(AsyncMapStatus).Assembly,
-        typeof(AsyncStreamExtensions).Assembly
+        typeof(AsyncStreamExtensions).Assembly,
+        typeof(Bindable.ObjectModel.DisposableGroup).Assembly
     ];
 
     private static Task<string> ReadShapes() =>

@@ -126,7 +126,12 @@ public sealed class ListenerAnalyzer : DiagnosticAnalyzer
             return Listener;
         }
 
-        for (ITypeSymbol? type = method.ReturnType; !statuses.IsEmpty && type != null; type = type.BaseType)
+        if (statuses.IsEmpty || GivesBackWhatItTakes(method))
+        {
+            return null;
+        }
+
+        for (ITypeSymbol? type = method.ReturnType; type != null; type = type.BaseType)
         {
             if (type.OriginalDefinition is INamedTypeSymbol definition
                 && statuses.Any(status => SymbolEqualityComparer.Default.Equals(x: status, y: definition)))
@@ -137,6 +142,31 @@ public sealed class ListenerAnalyzer : DiagnosticAnalyzer
 
         return null;
     }
+
+    // True for a generic method that gives back a value of a type parameter, and that takes that value in an
+    // argument. Add of a group and Sample of a cell are such methods. The caller had the value before the
+    // call, and the argument holds it. A function that makes the value does not hold it. Thus, Transaction.Run,
+    // whose function makes the status, stays in the rule. The receiver of an extension method is an argument.
+    private static bool GivesBackWhatItTakes(IMethodSymbol method) =>
+        (method.ReducedFrom ?? method).OriginalDefinition is { ReturnType: ITypeParameterSymbol } definition
+        && TakesWhatItGives(definition);
+
+    // A method of its own, thus only a method that gives back a type parameter makes the closure.
+    private static bool TakesWhatItGives(IMethodSymbol definition) =>
+        definition.Parameters.Any(parameter => Holds(type: parameter.Type, value: definition.ReturnType));
+
+    // True when a value of the type holds a value of the type parameter. The type is that parameter, or an
+    // array of a type that holds it. It can also be a type other than a delegate, with a type argument that
+    // holds it.
+    private static bool Holds(ITypeSymbol type, ISymbol value) =>
+        type switch
+        {
+            ITypeParameterSymbol parameter => SymbolEqualityComparer.Default.Equals(x: parameter, y: value),
+            IArrayTypeSymbol array => Holds(type: array.ElementType, value: value),
+            INamedTypeSymbol { TypeKind: not TypeKind.Delegate } named =>
+                named.TypeArguments.Any(argument => Holds(type: argument, value: value)),
+            _ => false
+        };
 
     // A public method of the library. Core has internal methods with the same names, which link
     // the operators of a graph, and whose results the library keeps in its own way. Core of the
