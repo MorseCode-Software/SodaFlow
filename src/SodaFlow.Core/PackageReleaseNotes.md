@@ -1,3 +1,10 @@
+6.1.2
+
+Fixed: a send from the function of Lift, Apply, Merge, or SnapshotLatest did not throw at the call. The transaction
+committed its values, and then threw InvalidOperationException with a message about a last action. Now the send throws
+InvalidOperationException at the call, as a send in a listener or in the function of Map does, and the transaction rolls
+back. A send from the function that combines two sends to one sink still fires in the same transaction.
+
 6.1.1
 
 Fixed: a cell from AccumLazy, or a stream from CollectLazy, kept its initial LazySample for its life, and the sample

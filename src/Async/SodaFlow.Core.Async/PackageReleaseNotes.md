@@ -1,3 +1,10 @@
+6.1.2
+
+Requires SodaFlow.Core 6.1.2 or later, which ships in the same release.
+
+Fixed: a dispose of a MapAsync or ListenAsync pipeline in the function of Lift, Apply, Merge, or SnapshotLatest failed
+its transaction. Now the pipeline sends its disposal after that transaction, as after a dispose in a listener.
+
 6.1.1
 
 Requires SodaFlow.Core 6.1.1 or later, which ships in the same release.

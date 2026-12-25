@@ -312,4 +312,46 @@ public sealed class MapEvictionTests
 
         await Assert.That(mapped.Items.Sample()).IsEmpty();
     }
+
+    // A disposal in the function of a lift runs in the drain, where a send throws. Thus, the
+    // release goes in a posted action, as in a listener. Before, the release sent in the drain,
+    // and the transaction failed after its last actions.
+    [Test]
+    public async Task ADisposalInTheFunctionOfALiftRunsCallbacksThatCanSend()
+    {
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
+            Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
+
+        CellSink<int> triggerCellSink = Cell.CreateSink(0);
+        StreamSink<string> releasedStreamSink = Stream.CreateSink<string>();
+        List<string> received = [];
+        using IListener listener = releasedStreamSink.Listen(received.Add);
+
+        MappedItems<string> mapped =
+            Create(editsStream: editsStreamSink, count: 2)
+                .Map(project: static key => "row " + key, onEvicted: releasedStreamSink.Send);
+
+        _ = mapped.Items.Sample();
+
+        Cell<int> disposerCell = triggerCellSink.Lift(
+            cell2: Cell.Constant(0),
+            f: (trigger, _) =>
+            {
+                if (trigger == 1)
+                {
+                    mapped.Dispose();
+                }
+
+                return trigger;
+            });
+
+        using IListener disposerListener = disposerCell.Listen(static _ => { });
+        triggerCellSink.Send(1);
+
+        await Assert.That(received.OrderBy(static row => row))
+            .IsEquivalentTo(expected: ["row 1", "row 2"], ordering: CollectionOrdering.Matching);
+
+        await Assert.That(mapped.Items.Sample()).IsEmpty();
+        await Assert.That(triggerCellSink.Sample()).IsEqualTo(1);
+    }
 }
