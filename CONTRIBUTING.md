@@ -342,11 +342,24 @@ README](src/CSharp/SodaFlow.Benchmarks/README.md#orelsestreams-and-mergestreams)
 Switches can change places in one transaction: one switch can start to follow a second switch while the second stops
 following the first. This works for `SwitchC`, `SwitchB`, `SwitchS`, `OrElseStreams`, and `MergeStreams`. When switches
 that change places in one transaction make a real cycle, the transaction throws `DependencyCycleException`, and every
-switch keeps what it held before the transaction. Inside, each new link of a switch, `OrElseStreams`, or `MergeStreams`
-is a link action that runs in the last phase. A link that meets a previous link of another switch, which did not link
-again yet, stops that previous link (`ICycleBreak`). When a link action throws, `TransactionInternal.RunLinkActions`
-removes each new link in the reverse sequence, then each action links again each previous link that it stopped
-(`ILinkAction.Reattach`). The previous graph had no cycle, so that link does not throw `DependencyCycleException`.
+switch keeps what it held before the transaction.
+
+Inside, the two kinds of switch link at different times. A new link of `SwitchS`, `OrElseStreams`, or `MergeStreams` is
+a link action that runs in the last phase. A link that meets a previous link of another of these switches, which did not
+link its new stream yet, stops that previous link (`ICycleBreak`). When a link action throws,
+`TransactionInternal.RunLinkActions` removes each new link in the reverse sequence, then each action links again each
+previous link that it stopped (`ILinkAction.Reattach`). The previous graph had no cycle, so that link does not throw
+`DependencyCycleException`.
+
+`SwitchC` and `SwitchB` link a new selection in the drain, when the switch consumes its outer value on its own node. A
+new link in the drain that meets the previous selection of such a switch stops it in two cases. If the switch consumed
+in this transaction, its new selection replaces the previous one at the commit. If it did not consume yet, its outer
+value can still change, so the switch waits: it selects in an entry on its own node, after each arrival of its outer
+value (`SelectionAfterTheBreak`). A switch with no listener links again in the drain when another switch starts to
+follow it. Its committed outer value can select a behavior that depends on it, so it waits in the same way. A selection
+that still makes a cycle then throws, and the failure gives each switch its previous selection. A demand node that links
+again links its inputs only after the new link into it has its rank, so each walk in the drain meets targets that rank
+above their nodes (`Node.AddLink`).
 
 The selector of `OrElseStreams` and `MergeStreams` runs in the transaction of the new list. A throw there fails that
 transaction, and the merge keeps the list from before. The selector also runs when the merge links again after it had no
