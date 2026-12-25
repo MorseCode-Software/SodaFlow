@@ -32,9 +32,9 @@
             its internals through InternalsVisibleTo, and 4.0.0 would throw MethodAccessException.
             The floor is in that package's dependency range rather than anything written here.
         -->
-        <PackageReference Include="SodaFlow" Version="6.1.0"/>
-        <PackageReference Include="SodaFlow.Collections" Version="3.1.0"/>
-        <PackageReference Include="SodaFlow.Bindable.ObjectModel" Version="5.1.0"/>
+        <PackageReference Include="SodaFlow" Version="6.1.1"/>
+        <PackageReference Include="SodaFlow.Collections" Version="3.1.1"/>
+        <PackageReference Include="SodaFlow.Bindable.ObjectModel" Version="5.1.1"/>
     </ItemGroup>
 
     <ItemGroup>

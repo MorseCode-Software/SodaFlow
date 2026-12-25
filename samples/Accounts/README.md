@@ -95,7 +95,7 @@ disables the button from a copy of that cell on the binding thread, and the copy
 graph. The command reads the cell itself in the transaction that sends the deposit, so a click
 that lands while the copy is stale pays nothing. That is the check a `Gate` on the same cell would
 make, so the sample does not add one. Commands have done this since
-`SodaFlow.Bindable.ObjectModel.Core` 4.3.0, and this sample is on 5.1.0.
+`SodaFlow.Bindable.ObjectModel.Core` 4.3.0, and this sample is on 5.1.1.
 
 The header row is one piece of state — a column and a direction — and everything else follows
 from it: the order the sort holds, and the caption each header shows with its marker. Three
@@ -111,7 +111,7 @@ Like the others here, this one takes its libraries from nuget.org at a pinned ve
 an application outside this repository would:
 
 ```xml
-<PackageReference Include="SodaFlow" Version="6.1.0" />
-<PackageReference Include="SodaFlow.Collections" Version="3.1.0" />
-<PackageReference Include="SodaFlow.Bindable.ObjectModel" Version="5.1.0" />
+<PackageReference Include="SodaFlow" Version="6.1.1" />
+<PackageReference Include="SodaFlow.Collections" Version="3.1.1" />
+<PackageReference Include="SodaFlow.Bindable.ObjectModel" Version="5.1.1" />
 ```
