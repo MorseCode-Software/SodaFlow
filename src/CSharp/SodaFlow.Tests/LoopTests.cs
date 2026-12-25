@@ -751,7 +751,8 @@ public sealed class LoopTests
 
     // Runs a loop block for each value of the input. The block samples its loop too early for the
     // value Mistake.
-    private static IListener ListenToALoopBlock(Cell<int> inputCell, LoopBlockCaller caller, ICollection<int> @out)
+    // ReSharper disable once SuggestBaseTypeForParameter - CA1859 asks for the list, which the caller gives.
+    private static IListener ListenToALoopBlock(Cell<int> inputCell, LoopBlockCaller caller, List<int> @out)
     {
 #pragma warning disable SF1001 // The read before the close is the subject of this test.
         static int BuildCell(int value) =>
