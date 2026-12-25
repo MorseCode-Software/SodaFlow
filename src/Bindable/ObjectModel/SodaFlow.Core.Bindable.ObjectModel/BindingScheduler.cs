@@ -137,6 +137,8 @@ public sealed class SynchronizationContextBindingScheduler : IBindingScheduler
 
     private readonly SynchronizationContext context;
 
+    private const int FirstBatchCapacity = 4;
+
     // The four kinds of job, one delegate each for the life of this scheduler. Each kind has a callback
     // of its own, thus a batch needs no field for it.
     private readonly SendOrPostCallback runAction;
@@ -267,7 +269,8 @@ public sealed class SynchronizationContextBindingScheduler : IBindingScheduler
     {
         if (!ReferenceEquals(objA: this.batchTransaction, objB: transaction))
         {
-            this.batch = [];
+            // The first Add of an empty list gets an array of this size too, but in a slower step.
+            this.batch = new List<Action>(FirstBatchCapacity);
             this.batchIsPlain = true;
             this.batchHasWritable = false;
             this.batchTransaction = transaction;
@@ -323,11 +326,12 @@ public sealed class SynchronizationContextBindingScheduler : IBindingScheduler
         // here and not in Run, because a method with a try does not inline.
         this.runningRefreshes++;
 
-        foreach (Action action in actions)
+        // ReSharper disable once ForCanBeConvertedToForeach - A for loop makes no enumerator.
+        for (int i = 0; i < actions.Count; i++)
         {
             try
             {
-                action();
+                actions[i]();
             }
             catch (Exception e)
             {
@@ -360,18 +364,20 @@ public sealed class SynchronizationContextBindingScheduler : IBindingScheduler
         }
 
         List<ExceptionDispatchInfo>? failures = null;
-        int firstWritable = actions.FindIndex(IsWritableRefresh);
-
-        if (firstWritable < 0)
-        {
-            firstWritable = actions.Count;
-        }
+        int firstWritable = actions.Count;
 
         for (int i = 0; i < actions.Count; i++)
         {
-            if (i < firstWritable || actions[i].Target is IReadOnlyRefresh)
+            Action action = actions[i];
+
+            if (firstWritable == actions.Count && action.Target is IWritableRefresh)
             {
-                this.RunMixed(action: actions[i], failures: ref failures);
+                firstWritable = i;
+            }
+
+            if (i < firstWritable || action.Target is IReadOnlyRefresh)
+            {
+                this.RunMixed(action: action, failures: ref failures);
             }
         }
 
@@ -412,8 +418,6 @@ public sealed class SynchronizationContextBindingScheduler : IBindingScheduler
 
         throw new AggregateException(failures.Select(static failure => failure.SourceException));
     }
-
-    private static bool IsWritableRefresh(Action action) => action.Target is IWritableRefresh;
 
     private static void Run(Action action, ref List<ExceptionDispatchInfo>? failures)
     {
