@@ -1,3 +1,13 @@
+3.1.2
+
+Requires SodaFlow.Core 6.1.2 or later, which ships in the same release.
+
+Fixed: an update to a state whose Equals compares only an id now reaches each reader. Before, the store kept the old
+state, because the new one was equal to it. SnapshotCell, each view, and each new StateCell or fold then showed the old
+state, and an existing StateCell showed the new one. A filter and a sort also used the old state. An add that replaces
+an item with an equal identity had the same problem with the identity. The store now keeps each new state and each new
+identity that an edit gives. An edit that gives the same instance changes nothing, as before.
+
 3.1.1
 
 Requires SodaFlow.Core 6.1.1 or later, which ships in the same release.
