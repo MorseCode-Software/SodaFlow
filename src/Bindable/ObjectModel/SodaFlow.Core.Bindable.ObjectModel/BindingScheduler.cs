@@ -259,14 +259,8 @@ public sealed class SynchronizationContextBindingScheduler : IBindingScheduler
 
         batchScheduler.AddToBatch(action: refresh, transaction: transaction);
 
-        if (kind == RefreshKind.WritableValue)
-        {
-            batchScheduler.batchHasWritable = true;
-        }
-        else if (kind == RefreshKind.ReadOnlyValue && batchScheduler.batchHasWritable)
-        {
-            batchScheduler.batchIsPlain = false;
-        }
+        batchScheduler.batchIsPlain &= kind != RefreshKind.ReadOnlyValue || !batchScheduler.batchHasWritable;
+        batchScheduler.batchHasWritable |= kind == RefreshKind.WritableValue;
     }
 
     private void AddToBatch(Action action, TransactionInternal transaction)

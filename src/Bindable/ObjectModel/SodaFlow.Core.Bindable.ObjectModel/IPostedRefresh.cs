@@ -26,12 +26,14 @@ internal interface IPostedRefresh
 ///     refresh of each value that a view can write. See
 ///     <see cref="SynchronizationContextBindingScheduler" />.
 /// </summary>
+// ReSharper disable once InheritdocConsiderUsage - The summary says when a batch runs this refresh.
 internal interface IReadOnlyRefresh : IPostedRefresh;
 
 /// <summary>
 ///     The refresh of a value that a view can write. See
 ///     <see cref="IReadOnlyRefresh" />.
 /// </summary>
+// ReSharper disable once InheritdocConsiderUsage - The summary says which values have this refresh.
 internal interface IWritableRefresh : IPostedRefresh;
 
 /// <summary>

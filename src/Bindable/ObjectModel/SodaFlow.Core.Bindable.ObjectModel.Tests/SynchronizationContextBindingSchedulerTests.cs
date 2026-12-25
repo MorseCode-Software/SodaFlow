@@ -854,7 +854,7 @@ public sealed class SynchronizationContextBindingSchedulerTests
         QueueingContext context = new();
         SynchronizationContextBindingScheduler scheduler = new(context);
         CellSink<int> openedCellSink = Cell.CreateSink(0);
-        CellSink<string> textCellSink = Cell.CreateSink("");
+        CellSink<string> textCellSink = Cell.CreateSink(string.Empty);
 
         using ITwoWayBindableValue<string> textValue = textCellSink.ToTwoWayImpl(scheduler: scheduler);
 
@@ -863,8 +863,10 @@ public sealed class SynchronizationContextBindingSchedulerTests
                 post: scheduler.Post,
                 handler: _ =>
                 {
+                    // ReSharper disable AccessToDisposedClosure - The context runs the handler before the disposal.
                     textValue.Value = "a";
                     textValue.Value = "ab";
+                    // ReSharper restore AccessToDisposedClosure
                 });
 
         openedCellSink.Send(1);
@@ -904,7 +906,6 @@ public sealed class SynchronizationContextBindingSchedulerTests
     private sealed class Selector
     {
         private readonly IOneWayBindableValue<IReadOnlyList<string>> itemsValue;
-        private readonly bool refusesAnUnknownItem;
         private readonly ITwoWayBindableValue<string?> selectedValue;
 
         internal Selector(
@@ -914,7 +915,6 @@ public sealed class SynchronizationContextBindingSchedulerTests
         {
             this.itemsValue = itemsValue;
             this.selectedValue = selectedValue;
-            this.refusesAnUnknownItem = refusesAnUnknownItem;
             this.Selected = selectedValue.Value;
 
             itemsValue.PropertyChanged += (_, _) =>
@@ -929,7 +929,7 @@ public sealed class SynchronizationContextBindingSchedulerTests
             {
                 string? selected = this.selectedValue.Value;
 
-                if (this.refusesAnUnknownItem && !this.Holds(selected))
+                if (refusesAnUnknownItem && !this.Holds(selected))
                 {
                     this.Pick(null);
                 }
