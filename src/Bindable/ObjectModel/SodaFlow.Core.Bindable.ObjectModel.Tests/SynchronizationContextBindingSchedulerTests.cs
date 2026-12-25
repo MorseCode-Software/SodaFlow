@@ -812,6 +812,40 @@ public sealed class SynchronizationContextBindingSchedulerTests
                 ordering: CollectionOrdering.Matching);
     }
 
+    // B141: a handler of ListenOn posts in an after-last action. The batch of the bindables went to
+    // the context before it, and the handler came in an item of its own.
+    [Test]
+    [Arguments(true)]
+    [Arguments(false)]
+    public async Task ABindableAndAHandlerOfListenOnRunInOneItem(bool listensFirst)
+    {
+        QueueingContext context = new();
+        SynchronizationContextBindingScheduler scheduler = new(context);
+        CellSink<int> valueCellSink = Cell.CreateSink(0);
+        List<string> order = [];
+        IListener? handlerListener = listensFirst ? Listen() : null;
+
+        using IOneWayBindableValue<int> bindableValue = valueCellSink.ToOneWayImpl(scheduler: scheduler);
+        using IDisposable bindableListener = bindableValue.ListenForValueChanges(v => order.Add($"bindable {v}"));
+
+        handlerListener ??= Listen();
+
+        valueCellSink.Send(1);
+        int items = context.Count;
+        context.RunAll();
+        handlerListener.Dispose();
+
+        await Assert.That(items).IsEqualTo(1);
+
+        await Assert.That(order)
+            .IsEquivalentTo(expected: ["bindable 1", "handler 1"], ordering: CollectionOrdering.Matching);
+
+        return;
+
+        IListener Listen() =>
+            valueCellSink.Updates().ListenOn(post: scheduler.Post, handler: v => order.Add($"handler {v}"));
+    }
+
     // A handler can open a dialog, and the user writes values in it while the job of the handler is
     // on the stack. Such a write goes into the graph, also where the value has a refresh on its way.
     [Test]

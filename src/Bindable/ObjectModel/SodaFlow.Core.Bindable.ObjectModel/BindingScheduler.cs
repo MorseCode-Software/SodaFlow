@@ -149,8 +149,9 @@ public sealed class SynchronizationContextBindingScheduler : IBindingScheduler
     // touches it.
     private int runningRefreshes;
 
-    // One delegate for the life of this scheduler. Before, each batch made one.
+    // One delegate each for the life of this scheduler. Before, each batch made one.
     private readonly Action sendBatch;
+    private readonly Action sendBatchLast;
 
     /// <summary>
     ///     Creates an instance that posts through the given synchronization context.
@@ -167,6 +168,7 @@ public sealed class SynchronizationContextBindingScheduler : IBindingScheduler
         this.context = context ?? throw new ArgumentNullException(nameof(context));
         this.bindingThreadId = Environment.CurrentManagedThreadId;
         this.sendBatch = this.SendBatch;
+        this.sendBatchLast = this.SendBatchLast;
         this.runAction = RunAction;
         this.runRefresh = this.RunRefresh;
         this.runRefreshes = this.RunRefreshes;
@@ -288,7 +290,7 @@ public sealed class SynchronizationContextBindingScheduler : IBindingScheduler
             // the outcome is known after each last action and each discard. A Last put the send
             // before some of those, in the sequence of the listeners. The binding thread can then
             // run the batch before the transaction knows that it failed.
-            transaction.AfterLast(commit: this.sendBatch, discard: this.sendBatch);
+            transaction.AfterLast(commit: this.sendBatchLast, discard: this.sendBatch);
         }
 
         // ReSharper disable once NullableWarningSuppressionIsUsed - The code above sets the batch with its transaction.
@@ -428,6 +430,21 @@ public sealed class SynchronizationContextBindingScheduler : IBindingScheduler
         catch (Exception e)
         {
             (failures ??= []).Add(ExceptionDispatchInfo.Capture(e));
+        }
+    }
+
+    // ListenOn posts in an after-last action too, and it can be behind this one. The batch goes to
+    // the end of the queue one time, thus it takes the actions of ListenOn also. One time only,
+    // because the batch of a second scheduler does the same.
+    private void SendBatchLast()
+    {
+        if (this.batchTransaction is { HasAfterLastActions: true } transaction)
+        {
+            transaction.AfterLast(commit: this.sendBatch, discard: this.sendBatch);
+        }
+        else
+        {
+            this.SendBatch();
         }
     }
 
