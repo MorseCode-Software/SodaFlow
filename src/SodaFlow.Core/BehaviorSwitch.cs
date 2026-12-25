@@ -457,14 +457,9 @@ internal static partial class BehaviorExtensionMethodsInternal
             }
 
             // The field keeps no selection after its transaction. Thus, it does not keep a discarded
-            // selection and its behavior alive.
-            private void StopBeingTheNewest()
-            {
-                if (ReferenceEquals(objA: this.@switch.newestSelection, objB: this))
-                {
-                    this.@switch.newestSelection = null;
-                }
-            }
+            // selection and its behavior alive. The outer behavior gives one value in a transaction,
+            // thus Consume makes one selection in a transaction, and the field holds this selection.
+            private void StopBeingTheNewest() => this.@switch.newestSelection = null;
         }
     }
 }
