@@ -713,6 +713,7 @@ public sealed class LoopTests
         inputCellSink.Send(4);
 
         await Assert.That(@out).IsEquivalentTo(expected: [10, 30, 40], ordering: CollectionOrdering.Matching);
+
         await Assert.That(others.Where(static v => v != Mistake))
             .IsEquivalentTo(expected: [1, 3, 4], ordering: CollectionOrdering.Matching);
     }
@@ -750,7 +751,7 @@ public sealed class LoopTests
 
     // Runs a loop block for each value of the input. The block samples its loop too early for the
     // value Mistake.
-    private static IListener ListenToALoopBlock(Cell<int> inputCell, LoopBlockCaller caller, List<int> @out)
+    private static IListener ListenToALoopBlock(Cell<int> inputCell, LoopBlockCaller caller, ICollection<int> @out)
     {
 #pragma warning disable SF1001 // The read before the close is the subject of this test.
         static int BuildCell(int value) =>
