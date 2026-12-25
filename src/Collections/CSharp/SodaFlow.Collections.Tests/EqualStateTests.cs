@@ -72,10 +72,14 @@ public sealed class EqualStateTests
 
     /// <summary>
     ///     The per-key cells of a filter and of a sort, and the cells that a map of
-    ///     the filter makes, show the two updates of key 1.
+    ///     the filter makes, show the two updates of key 1. With a reset, the view
+    ///     compares the two sides of each change. The state of key 1 is a new
+    ///     instance, thus each cell of key 1 fires.
     /// </summary>
     [Test]
-    public async Task EachCellOfAViewShowsAnUpdateToAnEqualState()
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task EachCellOfAViewShowsAnUpdateToAnEqualState(bool withReset)
     {
         using Graph graph = new();
         Cell<Maybe<Account>> filteredStateCell = graph.Filtered.StateCell(1);
@@ -84,8 +88,8 @@ public sealed class EqualStateTests
         graph.Keep(filteredStateCell, sortedStateCell);
         graph.Keep(mappedItems.Items);
 
-        graph.AddCredit(withReset: false, credit: 100);
-        graph.AddCredit(withReset: false, credit: 100);
+        graph.AddCredit(withReset: withReset, credit: 100);
+        graph.AddCredit(withReset: withReset, credit: 100);
 
         using (Assert.Multiple())
         {
@@ -99,7 +103,8 @@ public sealed class EqualStateTests
 
     /// <summary>
     ///     An edit removes key 1 and adds it again with an equal identity that has a
-    ///     new name, and then the same for key 2. The root shows each new name.
+    ///     new name, and then the same for key 2. The root, a filter, and a sort show
+    ///     each new name.
     /// </summary>
     [Test]
     [Arguments(false)]
@@ -108,7 +113,9 @@ public sealed class EqualStateTests
     {
         using Graph graph = new();
         Cell<Maybe<Customer>> oldIdentityCell = graph.Root.IdentityCell(1);
-        graph.Keep(oldIdentityCell);
+        Cell<Maybe<Customer>> filteredIdentityCell = graph.Filtered.IdentityCell(2);
+        Cell<Maybe<Customer>> sortedIdentityCell = graph.Sorted.IdentityCell(1);
+        graph.Keep(oldIdentityCell, filteredIdentityCell, sortedIdentityCell);
 
         graph.Replace(withReset: withReset, item: Item(number: 1, name: "new", credit: FirstCredit));
         graph.Replace(withReset: withReset, item: Item(number: 2, name: "new", credit: SecondCredit));
@@ -120,6 +127,8 @@ public sealed class EqualStateTests
             await Assert.That(graph.Root.ShapeCell.Sample()[2].Name).IsEqualTo("new");
             await Assert.That(NameOf(oldIdentityCell)).IsEqualTo("new");
             await Assert.That(NameOf(newIdentityCell)).IsEqualTo("new");
+            await Assert.That(NameOf(filteredIdentityCell)).IsEqualTo("new");
+            await Assert.That(NameOf(sortedIdentityCell)).IsEqualTo("new");
         }
     }
 
