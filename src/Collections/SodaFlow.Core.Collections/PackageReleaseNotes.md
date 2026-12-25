@@ -8,6 +8,11 @@ state, and an existing StateCell showed the new one. A filter and a sort also us
 an item with an equal identity had the same problem with the identity. The store now keeps each new state and each new
 identity that an edit gives. An edit that gives the same instance changes nothing, as before.
 
+Fixed: a transaction that failed while a collection or a view sent a change to its per-key cells could make a later
+cell stop. When the change found the key of a cell that no code held, and then failed, the router kept that key in a
+list of keys to remove. A cell made later for the same key then went out of the router at the next change. It kept its
+value and got no more changes. The router now clears that list at the start of each change.
+
 3.1.1
 
 Requires SodaFlow.Core 6.1.1 or later, which ships in the same release.
