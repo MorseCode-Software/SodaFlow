@@ -35,9 +35,17 @@ public class LoopedCell<T> : Cell<T>
         [InstantHandle] Func<LoopedCell<T>, TState, Cell<T>> f)
     {
         LoopedCell<T> loop = new();
-        Cell<T> resultCell = f(arg1: loop, arg2: state);
-        loop.Loop(transaction: transaction, cell: resultCell);
-        return resultCell;
+
+        try
+        {
+            Cell<T> resultCell = f(arg1: loop, arg2: state);
+            loop.Loop(transaction: transaction, cell: resultCell);
+            return resultCell;
+        }
+        finally
+        {
+            loop.EndBlock();
+        }
     }
 
     // A cell loop as a block with captures, as above.
@@ -47,9 +55,17 @@ public class LoopedCell<T> : Cell<T>
         [InstantHandle] Func<LoopedCell<T>, TState, (Cell<T> Cell, TCaptures Captures)> f)
     {
         LoopedCell<T> loop = new();
-        (Cell<T> Cell, TCaptures Captures) result = f(arg1: loop, arg2: state);
-        loop.Loop(transaction: transaction, cell: result.Cell);
-        return result;
+
+        try
+        {
+            (Cell<T> Cell, TCaptures Captures) result = f(arg1: loop, arg2: state);
+            loop.Loop(transaction: transaction, cell: result.Cell);
+            return result;
+        }
+        finally
+        {
+            loop.EndBlock();
+        }
     }
 
     // This is LoopedBehavior.Loop again. A cell is a behavior, but a looped cell cannot also be a
@@ -60,8 +76,12 @@ public class LoopedCell<T> : Cell<T>
         this.SetLazyInitialValue(cell.SampleLazy(transaction));
     }
 
+    internal void EndBlock() => this.streamLoop.EndBlock();
+
     internal override T SampleNoTransaction() =>
         this.streamLoop.IsAssigned
             ? base.SampleNoTransaction()
-            : throw SwitchFailure.LoopNotDefined("LoopedCell was sampled before it was looped. Inside the loop, use SampleLazy, which gives the value after the loop closes.");
+            : throw SwitchFailure.LoopNotDefined(
+                message: "LoopedCell was sampled before it was looped. Inside the loop, use SampleLazy, which gives the value after the loop closes.",
+                blockCanRun: this.streamLoop.BlockCanRun);
 }

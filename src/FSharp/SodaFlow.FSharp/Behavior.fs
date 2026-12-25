@@ -60,9 +60,13 @@ let constantLazy value = BehaviorInternal.ConstantLazyImpl value
 let loop f =
     TransactionInternal.Apply(fun transaction _ ->
         let l = LoopedBehavior()
-        let struct (s, r) = f l
-        l.Loop(transaction, s)
-        struct (s, r))
+
+        try
+            let struct (s, r) = f l
+            l.Loop(transaction, s)
+            struct (s, r)
+        finally
+            l.EndBlock())
 
 /// <summary>
 ///     Builds a self-referential behavior where the caller needs only the behavior.

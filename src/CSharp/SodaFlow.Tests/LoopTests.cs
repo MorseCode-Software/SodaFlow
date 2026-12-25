@@ -147,6 +147,14 @@ public sealed class LoopTests
     [Arguments(DeadLoopOperator.AccumLazy)]
     [Arguments(DeadLoopOperator.BehaviorSnapshot)]
     [Arguments(DeadLoopOperator.Map)]
+    [Arguments(DeadLoopOperator.Lift)]
+    [Arguments(DeadLoopOperator.LiftList)]
+    [Arguments(DeadLoopOperator.Merge)]
+    [Arguments(DeadLoopOperator.MergeList)]
+    [Arguments(DeadLoopOperator.SnapshotLatest)]
+    [Arguments(DeadLoopOperator.SnapshotLatestTwo)]
+    [Arguments(DeadLoopOperator.Apply)]
+    [Arguments(DeadLoopOperator.SwitchC)]
     public async Task AnOperatorFromALoopBlockThatThrewDoesNotFailALaterSend(DeadLoopOperator kind)
     {
         StreamSink<int> streamSink = Stream.CreateSink<int>();
@@ -169,13 +177,18 @@ public sealed class LoopTests
     // The caller catches the throw of the block in the transaction, and the transaction continues.
     // A send in that transaction reaches the operator that the block linked.
     //
-    // Gate and AccumLazy are not here. Each makes a first value that reads the loop in the sample
-    // phase of this transaction, before a firing. That read fails the transaction. Tracker item
-    // B152 holds that case, because it needs a decision about the first value of such a cell.
+    // Gate, AccumLazy, and the operators that give a cell, such as Lift, are not here. Each makes a
+    // first value that reads the loop in the sample phase of this transaction, before a firing.
+    // That read fails the transaction. Tracker item B152 holds that case, because it needs a
+    // decision about the first value of such a cell.
     [Test]
     [Arguments(DeadLoopOperator.Snapshot)]
     [Arguments(DeadLoopOperator.BehaviorSnapshot)]
     [Arguments(DeadLoopOperator.Map)]
+    [Arguments(DeadLoopOperator.Merge)]
+    [Arguments(DeadLoopOperator.MergeList)]
+    [Arguments(DeadLoopOperator.SnapshotLatest)]
+    [Arguments(DeadLoopOperator.SnapshotLatestTwo)]
     public async Task AnOperatorFromALoopBlockThatThrewInTheSameTransactionDoesNotFailItsSend(DeadLoopOperator kind)
     {
         StreamSink<int> streamSink = Stream.CreateSink<int>();
@@ -206,13 +219,18 @@ public sealed class LoopTests
     // The send comes before the block in the transaction. The firing waits in the queue until the
     // close, thus the operator that the block linked also gets it.
     //
-    // Gate and AccumLazy are not here. Each makes a first value that reads the loop in the sample
-    // phase of this transaction, before a firing. That read fails the transaction. Tracker item
-    // B152 holds that case, because it needs a decision about the first value of such a cell.
+    // Gate, AccumLazy, and the operators that give a cell, such as Lift, are not here. Each makes a
+    // first value that reads the loop in the sample phase of this transaction, before a firing.
+    // That read fails the transaction. Tracker item B152 holds that case, because it needs a
+    // decision about the first value of such a cell.
     [Test]
     [Arguments(DeadLoopOperator.Snapshot)]
     [Arguments(DeadLoopOperator.BehaviorSnapshot)]
     [Arguments(DeadLoopOperator.Map)]
+    [Arguments(DeadLoopOperator.Merge)]
+    [Arguments(DeadLoopOperator.MergeList)]
+    [Arguments(DeadLoopOperator.SnapshotLatest)]
+    [Arguments(DeadLoopOperator.SnapshotLatestTwo)]
     public async Task AnOperatorFromALoopBlockThatThrewAfterASendDoesNotFailTheTransaction(DeadLoopOperator kind)
     {
         StreamSink<int> streamSink = Stream.CreateSink<int>();
@@ -247,6 +265,10 @@ public sealed class LoopTests
     [Arguments(DeadLoopOperator.Snapshot)]
     [Arguments(DeadLoopOperator.BehaviorSnapshot)]
     [Arguments(DeadLoopOperator.Map)]
+    [Arguments(DeadLoopOperator.Merge)]
+    [Arguments(DeadLoopOperator.MergeList)]
+    [Arguments(DeadLoopOperator.SnapshotLatest)]
+    [Arguments(DeadLoopOperator.SnapshotLatestTwo)]
     public async Task AnOperatorFromALoopBlockThatThrewInASelectionDoesNotFailTheReplay(DeadLoopOperator kind)
     {
         StreamSink<int> streamSink = Stream.CreateSink<int>();
@@ -656,6 +678,130 @@ public sealed class LoopTests
         }
     }
 
+    // B155: a block that samples its loop too early is a mistake of the caller. Where the block runs
+    // in the function of an operator or in a handler, the caller of Send gets the exception, the
+    // transaction rolls back, and the operator gets the next value. 6.1.1 gave no exception, and
+    // the operator stopped.
+    [Test]
+    [Arguments(LoopBlockCaller.StreamMap)]
+    [Arguments(LoopBlockCaller.CellMap)]
+    [Arguments(LoopBlockCaller.Listen)]
+    [Arguments(LoopBlockCaller.Lift)]
+    [Arguments(LoopBlockCaller.Merge)]
+    [Arguments(LoopBlockCaller.SnapshotLatest)]
+    [Arguments(LoopBlockCaller.Switch)]
+    [Arguments(LoopBlockCaller.BehaviorLoop)]
+    [Arguments(LoopBlockCaller.ForwardReference)]
+    public async Task ALoopBlockThatSamplesItsLoopTooEarlyInACallbackFailsTheSend(LoopBlockCaller caller)
+    {
+        CellSink<int> inputCellSink = Cell.CreateSink(0);
+        List<int> @out = [];
+        List<int> others = [];
+
+        using IListener otherListener = inputCellSink.Updates().Listen(others.Add);
+        using IListener listener = ListenToALoopBlock(inputCell: inputCellSink, caller: caller, @out: @out);
+
+        inputCellSink.Send(1);
+
+        await Assert.That(() => inputCellSink.Send(Mistake))
+            .ThrowsExactly<InvalidOperationException>()
+            .WithMessageContaining("was sampled before it was looped");
+
+        await Assert.That(inputCellSink.Sample()).IsEqualTo(1);
+
+        inputCellSink.Send(3);
+        inputCellSink.Send(4);
+
+        await Assert.That(@out).IsEquivalentTo(expected: [10, 30, 40], ordering: CollectionOrdering.Matching);
+        await Assert.That(others.Where(static v => v != Mistake))
+            .IsEquivalentTo(expected: [1, 3, 4], ordering: CollectionOrdering.Matching);
+    }
+
+    // A block that gives null does not throw, but the close of its loop does. The loop then also has
+    // no definition, and an operator that reads it does not fail a later send.
+    [Test]
+    public async Task AnOperatorFromALoopBlockThatGaveNullDoesNotFailALaterSend()
+    {
+        StreamSink<int> streamSink = Stream.CreateSink<int>();
+        List<int> @out = [];
+        List<object> keep = [];
+
+        using IListener listener = streamSink.Listen(@out.Add);
+
+        await Assert.That(
+                () => Cell.Loop<int>()
+                    .WithoutCaptures(loopCell =>
+                    {
+                        keep.Add(streamSink.Snapshot(cell: loopCell, f: static (v, c) => v + c).Hold(0));
+
+                        // ReSharper disable once NullableWarningSuppressionIsUsed - The null is the subject of this test.
+                        return null!;
+                    }))
+            .Throws<Exception>();
+
+        streamSink.Send(1);
+        streamSink.Send(2);
+
+        await Assert.That(@out).IsEquivalentTo(expected: [1, 2], ordering: CollectionOrdering.Matching);
+        await Assert.That(keep.Count).IsEqualTo(1);
+    }
+
+    private const int Mistake = 2;
+
+    // Runs a loop block for each value of the input. The block samples its loop too early for the
+    // value Mistake.
+    private static IListener ListenToALoopBlock(Cell<int> inputCell, LoopBlockCaller caller, List<int> @out)
+    {
+#pragma warning disable SF1001 // The read before the close is the subject of this test.
+        static int BuildCell(int value) =>
+            Cell.Loop<int>()
+                .WithoutCaptures(loopCell => Cell.Constant(value == Mistake ? loopCell.Sample() : value * 10))
+                .Sample();
+
+        static int BuildBehavior(int value) =>
+            Behavior.Loop<int>()
+                .WithoutCaptures(loopBehavior =>
+                    Behavior.Constant(value == Mistake ? loopBehavior.Sample() : value * 10))
+                .Sample();
+
+        static int BuildObject(int value) =>
+            ForwardReference<Holder>.WithoutCaptures(loop =>
+                {
+                    Cell<int> valueCell = loop.Map(static h => h.ValueCell).SwitchC();
+                    return new Holder(Cell.Constant(value == Mistake ? valueCell.Sample() : value * 10));
+                })
+                .ValueCell.Sample();
+#pragma warning restore SF1001 // The read before the close is the subject of this test.
+
+        Stream<int> updatesStream = inputCell.Updates();
+
+        return caller switch
+        {
+            LoopBlockCaller.StreamMap => updatesStream.Map(BuildCell).Listen(@out.Add),
+            LoopBlockCaller.CellMap => inputCell.Map(BuildCell).Updates().Listen(@out.Add),
+            LoopBlockCaller.Listen => updatesStream.Listen(v => @out.Add(BuildCell(v))),
+            LoopBlockCaller.Lift => inputCell.Lift(cell2: Cell.Constant(0), f: static (v, _) => BuildCell(v))
+                .Updates()
+                .Listen(@out.Add),
+            LoopBlockCaller.Merge => updatesStream.Merge(stream2: updatesStream.Map(static v => v), f: static (v, _) => BuildCell(v))
+                .Listen(@out.Add),
+            LoopBlockCaller.SnapshotLatest => updatesStream
+                .SnapshotLatest(cell: Cell.Constant(0), f: static (v, _) => BuildCell(v))
+                .Listen(@out.Add),
+            LoopBlockCaller.Switch => inputCell.Map(static v => Cell.Constant(BuildCell(v)))
+                .SwitchC()
+                .Updates()
+                .Listen(@out.Add),
+            LoopBlockCaller.BehaviorLoop => updatesStream.Map(BuildBehavior).Listen(@out.Add),
+            _ => updatesStream.Map(BuildObject).Listen(@out.Add)
+        };
+    }
+
+    private sealed class Holder(in Cell<int> valueCell)
+    {
+        public Cell<int> ValueCell { get; } = valueCell;
+    }
+
     private const string BlockFailure = "block";
 
     // Builds an operator on the stream that reads the loop, keeps it, and throws. Thus, the loop
@@ -686,7 +832,26 @@ public sealed class LoopTests
                         DeadLoopOperator.AccumLazy => stream.AccumLazy(
                             initialState: loopCell.SampleLazy(),
                             f: static (v, total) => v + total),
+                        DeadLoopOperator.Lift => stream.Hold(0).Lift(cell2: loopCell, f: static (v, c) => v + c).Updates().Hold(0),
+                        DeadLoopOperator.LiftList => new[] { stream.Hold(0), loopCell }.Lift().Updates().Hold([]),
+                        DeadLoopOperator.SnapshotLatest => stream
+                            .SnapshotLatest(cell: loopCell, f: static (v, c) => v + c)
+                            .Hold(0),
+                        DeadLoopOperator.SnapshotLatestTwo => stream
+                            .SnapshotLatest(cell1: Cell.Constant(0), cell2: loopCell, f: static (v, c, d) => v + c + d)
+                            .Hold(0),
+                        DeadLoopOperator.Apply => loopCell
+                            .Apply(stream.Map<int, Func<int, int>>(static v => c => v + c).Hold(static c => c))
+                            .Updates()
+                            .Hold(0),
+                        DeadLoopOperator.SwitchC => stream.Hold(0).Map<int, Cell<int>>(_ => loopCell).SwitchC().Updates().Hold(0),
 #pragma warning disable SF1001 // The read of the loop that has no definition is the subject of this test.
+                        DeadLoopOperator.Merge => stream
+                            .Merge(stream2: stream.Map(static v => v), f: (v, w) => v + w + loopCell.Sample())
+                            .Hold(0),
+                        DeadLoopOperator.MergeList => new[] { stream, stream.Map(static v => v) }
+                            .Merge((v, w) => v + w + loopCell.Sample())
+                            .Hold(0),
                         _ => stream.Map(v => v + loopCell.Sample()).Hold(0)
 #pragma warning restore SF1001 // The read of the loop that has no definition is the subject of this test.
                     });
@@ -702,7 +867,28 @@ public enum DeadLoopOperator
     Gate,
     AccumLazy,
     BehaviorSnapshot,
-    Map
+    Map,
+    Lift,
+    LiftList,
+    Merge,
+    MergeList,
+    SnapshotLatest,
+    SnapshotLatestTwo,
+    Apply,
+    SwitchC
+}
+
+public enum LoopBlockCaller
+{
+    StreamMap,
+    CellMap,
+    Listen,
+    Lift,
+    Merge,
+    SnapshotLatest,
+    Switch,
+    BehaviorLoop,
+    ForwardReference
 }
 
 file static class TestExtensions

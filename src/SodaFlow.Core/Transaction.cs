@@ -1495,6 +1495,20 @@ internal sealed class TransactionInternal
                 goto Start;
             }
 
+            // An entry of the drain read a loop that no code can define. The entry gives no value, and
+            // the drain continues at the next entry. SendEntry and ReplayEntry catch this for a link,
+            // and stop it. This is for each other entry, such as the function of a Lift. The entry left
+            // the queue before it ran, thus it does not run again. A send that throws stays in the
+            // send queue, and a sample that throws stays in samplesInRun. Those fail the transaction.
+            // A catch in each entry is on the path of each firing, also of one that does not throw.
+            if (this.phase == Phase.TargetsActivated
+                && this.sendQueue is not { Count: > 0 }
+                && samplesInRun == null
+                && SwitchFailure.IsLoopNotDefined(transactionException))
+            {
+                goto Start;
+            }
+
             this.Discard(transactionException);
             this.ThrowCauseThenDeferred(transactionException);
 
