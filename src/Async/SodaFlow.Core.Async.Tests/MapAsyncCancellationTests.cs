@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Concurrent;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -407,5 +408,195 @@ public sealed class MapAsyncCancellationTests
         await Assert.That(started).IsEmpty().Because("the disposal came before the admission");
         await Assert.That(status.Items.Sample().Count).IsEqualTo(0);
         await Assert.That(received).IsEmpty();
+    }
+
+    // At the second start of a transaction in the attach, a hook sends a value and then a cancellation.
+    // Before, the link to the source was the first transaction, and the listener of each cancellation came
+    // after it, in a different transaction. The value of the hook started, and no listener got its
+    // cancellation. That item then ran to its end. Now the attach is one transaction, thus it has no second
+    // start.
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task NoCancellationIsLostWhileThePipelineAttaches(bool cancelMatching)
+    {
+        StreamSink<int> sourceStreamSink = Stream.CreateSink<int>();
+        StreamSink<int> resultsStreamSink = Stream.CreateSink<int>();
+        StreamSink<Exception> errorsStreamSink = Stream.CreateSink<Exception>();
+        StreamSink<UnitInternal> cancelAllStreamSink = Stream.CreateSink<UnitInternal>();
+        StreamSink<IReadOnlyCollection<int>> cancelMatchingStreamSink = Stream.CreateSink<IReadOnlyCollection<int>>();
+        ConcurrentQueue<int> started = new();
+        ConcurrentQueue<int> received = new();
+        List<bool> running = [];
+        int thread = Environment.CurrentManagedThreadId;
+        int starts = 0;
+
+        using IListener resultsListener = resultsStreamSink.Listen(received.Enqueue);
+
+        // The hook runs for each transaction of the process, thus it acts only on this thread. No await comes
+        // before its disposal, thus no other code runs on this thread in that time.
+        IDisposable hook =
+            Transaction.OnStart(() =>
+            {
+                if (Environment.CurrentManagedThreadId != thread || ++starts != 2)
+                {
+                    return;
+                }
+
+                sourceStreamSink.Send(starts);
+                Cancel(starts);
+            });
+
+        AsyncMapStatus<int> status;
+
+        try
+        {
+            status =
+                sourceStreamSink.MapAsyncImpl(
+                    results: resultsStreamSink,
+                    errors: errorsStreamSink,
+                    handleException: TestUtil.Unexpected,
+                    createDeliveryException: TestDeliveryException.Create,
+                    createEndNotRecordedException: TestEndNotRecordedException.Create,
+                    operation: async (v, factory, token) =>
+                    {
+                        started.Enqueue(v);
+
+                        await Task.Delay(millisecondsDelay: Timeout.Infinite, cancellationToken: token)
+                            .ConfigureAwait(false);
+
+                        return factory.FromValue(v);
+                    },
+                    strategy: AsyncConcurrencyStrategyFactory.Parallel(0),
+                    inputConverter: static v => v,
+                    cancelAllStream: cancelMatching ? null : cancelAllStreamSink,
+                    cancelMatchingStream: cancelMatching ? cancelMatchingStreamSink : null);
+        }
+        finally
+        {
+            hook.Dispose();
+        }
+
+        int startsOfTheAttach = starts;
+        int[] startedInTheAttach = [.. started];
+        Cell<bool> isRunningCell = status.IsRunning;
+
+        // The item of the hook got a cancellation, thus it ends.
+        bool endedAfterTheAttach =
+            SpinWait.SpinUntil(condition: () => !isRunningCell.Sample(), millisecondsTimeout: 5_000);
+
+        // A listener of a cell of the status gets the value at the attach first.
+        using IListener runningListener = isRunningCell.Listen(running.Add);
+
+        sourceStreamSink.Send(100);
+        Cancel(100);
+        TestUtil.WaitUntil(() => !isRunningCell.Sample());
+
+        await Assert.That(endedAfterTheAttach).IsTrue().Because("the value of the hook came before a cancellation");
+        await Assert.That(startsOfTheAttach).IsEqualTo(1).Because("the attach is one transaction");
+        await Assert.That(startedInTheAttach).IsEmpty().Because("no value reached the pipeline before its link");
+
+        await Assert.That(running)
+            .IsEquivalentTo(expected: [false, true, false], ordering: CollectionOrdering.Matching);
+
+        await Assert.That(started.Skip(startedInTheAttach.Length))
+            .IsEquivalentTo(expected: [100], ordering: CollectionOrdering.Matching);
+
+        await Assert.That(received).IsEmpty();
+
+        status.Dispose();
+
+        return;
+
+        void Cancel(int value)
+        {
+            if (cancelMatching)
+            {
+                cancelMatchingStreamSink.Send([value]);
+            }
+            else
+            {
+                cancelAllStreamSink.Send(UnitInternal.Value);
+            }
+        }
+    }
+
+    // A throw at the start of a transaction of the attach fails the attach. Then nothing of the pipeline
+    // stays linked to the source. Before, the link to the source had a transaction of its own. A throw at
+    // the next transaction left that link, and each value of the source after it started an item.
+    [Test]
+    public async Task AFailedAttachLeavesNothingLinkedToTheSource()
+    {
+        StreamSink<int> sourceStreamSink = Stream.CreateSink<int>();
+        StreamSink<int> resultsStreamSink = Stream.CreateSink<int>();
+        StreamSink<Exception> errorsStreamSink = Stream.CreateSink<Exception>();
+        StreamSink<UnitInternal> cancelAllStreamSink = Stream.CreateSink<UnitInternal>();
+        ConcurrentQueue<int> started = new();
+        List<int> startedAfterAFailedAttach = [];
+        int thread = Environment.CurrentManagedThreadId;
+        int failAt = 0;
+        AsyncMapStatus<int>? status = null;
+
+        // The attach fails at the first start of a transaction, then at the second, and on until it does not
+        // fail. Each failed attach gets a send of the source.
+        while (status == null)
+        {
+            failAt++;
+
+            int starts = 0;
+            int failThisStart = failAt;
+            Exception? failure = null;
+
+            IDisposable hook =
+                Transaction.OnStart(() =>
+                {
+                    if (Environment.CurrentManagedThreadId == thread && ++starts == failThisStart)
+                    {
+                        throw new InvalidOperationException("The hook fails this start.");
+                    }
+                });
+
+            try
+            {
+                status =
+                    sourceStreamSink.MapAsyncImpl(
+                        results: resultsStreamSink,
+                        errors: errorsStreamSink,
+                        handleException: TestUtil.Unexpected,
+                        createDeliveryException: TestDeliveryException.Create,
+                        createEndNotRecordedException: TestEndNotRecordedException.Create,
+                        operation: (v, factory, _) =>
+                        {
+                            started.Enqueue(v);
+
+                            return Task.FromResult(factory.FromValue(v));
+                        },
+                        strategy: AsyncConcurrencyStrategyFactory.Parallel(0),
+                        inputConverter: static v => v,
+                        cancelAllStream: cancelAllStreamSink);
+            }
+            catch (InvalidOperationException e)
+            {
+                failure = e;
+            }
+            finally
+            {
+                hook.Dispose();
+            }
+
+            if (failure != null)
+            {
+                sourceStreamSink.Send(failAt);
+                startedAfterAFailedAttach.AddRange(started);
+            }
+        }
+
+        await Assert.That(startedAfterAFailedAttach).IsEmpty().Because("a failed attach leaves no link to the source");
+
+        await Assert.That(failAt)
+            .IsEqualTo(2)
+            .Because("the attach is one transaction, thus only its first start fails");
+
+        status.Dispose();
     }
 }

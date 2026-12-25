@@ -1,3 +1,18 @@
+6.1.2
+
+Requires SodaFlow.Core 6.1.1 or later.
+
+Fixed: a cancellation could be lost while MapAsync or ListenAsync attached to its source. The attach linked the source
+in one transaction and listened to cancelAll and cancelMatching in later ones. A second thread that sent a value and
+then a cancellation between those transactions started an item that nothing canceled, and the item ran to its end and
+published its result. The attach is now one transaction, so no other transaction can come between the link to the
+source and the listeners. A MapAsync call inside an open transaction already worked this way. The attach also opens
+fewer transactions now.
+
+Fixed: a Transaction.OnStart hook that threw while MapAsync or ListenAsync attached could leave the pipeline linked to
+the source. MapAsync threw, but each later value of the source still started an item, and nothing could stop it. A
+throw at the start of the attach now leaves nothing linked.
+
 6.1.1
 
 Requires SodaFlow.Core 6.1.1 or later, which ships in the same release.
