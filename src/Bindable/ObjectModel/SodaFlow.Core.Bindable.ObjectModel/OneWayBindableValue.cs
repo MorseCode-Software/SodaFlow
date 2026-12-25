@@ -21,7 +21,7 @@ internal static partial class BindableCoreExtensionMethods
     /// </remarks>
     // ReSharper disable once InheritdocConsiderUsage
     private sealed class OneWayBindableValue<T>
-        : BindableValueBase, IOneWayBindableValue<T>, ILastAction, IPostedRefresh
+        : BindableValueBase, IOneWayBindableValue<T>, ILastAction, IReadOnlyRefresh
     {
         private readonly IEqualityComparer<T> comparer;
 
@@ -169,7 +169,12 @@ internal static partial class BindableCoreExtensionMethods
             // also with such a scheduler. A scheduler that delivers the post after the failure runs
             // one refresh more, which finds no change.
             transaction.Last(this);
-            this.Scheduler.Post(this.refresh);
+
+            SynchronizationContextBindingScheduler.PostRefresh(
+                scheduler: this.Scheduler,
+                refresh: this.refresh,
+                transaction: transaction,
+                kind: RefreshKind.ReadOnlyValue);
         }
 
         // With no transaction open, the scheduler posts immediately, and a context can throw from
@@ -180,7 +185,11 @@ internal static partial class BindableCoreExtensionMethods
         {
             try
             {
-                this.Scheduler.Post(this.refresh);
+                SynchronizationContextBindingScheduler.PostRefresh(
+                    scheduler: this.Scheduler,
+                    refresh: this.refresh,
+                    transaction: null,
+                    kind: RefreshKind.ReadOnlyValue);
             }
             catch
             {

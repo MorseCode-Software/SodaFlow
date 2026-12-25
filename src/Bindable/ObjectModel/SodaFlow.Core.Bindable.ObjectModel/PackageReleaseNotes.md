@@ -1,3 +1,13 @@
+5.1.2
+
+Requires SodaFlow.Core 6.x, which ships in the same release.
+
+Fixed: a list box or a combo box keeps its selection when one transaction gives it a new list and a new selected item.
+Before, the control got the list first, and wrote null because the list did not hold its old item. The null went into
+the graph and replaced the new item. Avalonia also did this where the item came first. Now a value that the view can
+only read updates before a value that the view can write, in the job of one transaction. And while a control applies a
+value, its write to a different value does not reach the graph where that value has an update on its way.
+
 5.1.1
 
 Requires SodaFlow.Core 6.x, which ships in the same release.

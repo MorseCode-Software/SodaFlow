@@ -95,6 +95,12 @@ public interface IBindingScheduler
 ///         a list and its selected item, can then apply the two together.
 ///     </para>
 ///     <para>
+///         One rule changes that sequence. A value that the view can write shows its
+///         update after each value that the view can only read. Thus, a control gets
+///         its new list before its new selected item, in either sequence of the
+///         sends.
+///     </para>
+///     <para>
 ///         An action that SodaFlow posts while no transaction is open goes to the
 ///         context as an item of its own.
 ///     </para>
@@ -110,26 +116,15 @@ public interface IBindingScheduler
 // ReSharper disable once InheritdocConsiderUsage
 public sealed class SynchronizationContextBindingScheduler : IBindingScheduler
 {
-    private static readonly SendOrPostCallback Callback =
-        static state =>
-        {
-            Action? a = state as Action;
-            a?.Invoke();
-        };
-
-    private static readonly SendOrPostCallback BatchCallback =
-        static state =>
-        {
-            if (state is List<Action> actions)
-            {
-                RunAll(actions: actions);
-            }
-        };
-
     // The actions that the open transaction posted, and that transaction. Only a thread in a
-    // transaction reads or writes these two fields, and a transaction holds the lock of the full
+    // transaction reads or writes these fields, and a transaction holds the lock of the full
     // process. Thus, they are usual fields.
     private List<Action>? batch;
+
+    // True where the batch has only the refreshes of bindables, and no refresh of a read-only value
+    // comes after one of a writable value. The batch then runs in the sequence of its posts.
+    private bool batchIsPlain;
+    private bool batchHasWritable;
 
     private TransactionInternal? batchTransaction;
 
@@ -141,6 +136,18 @@ public sealed class SynchronizationContextBindingScheduler : IBindingScheduler
     private readonly int bindingThreadId;
 
     private readonly SynchronizationContext context;
+
+    // The four kinds of job, one delegate each for the life of this scheduler. Each kind has a callback
+    // of its own, thus a batch needs no field for it.
+    private readonly SendOrPostCallback runAction;
+    private readonly SendOrPostCallback runRefresh;
+    private readonly SendOrPostCallback runRefreshes;
+    private readonly SendOrPostCallback runMixedBatch;
+
+    // The refreshes of bindables on the stack of the binding thread. A handler can run a nested
+    // message loop, which can run a job inside a job, thus this is a count. Only the binding thread
+    // touches it.
+    private int runningRefreshes;
 
     // One delegate for the life of this scheduler. Before, each batch made one.
     private readonly Action sendBatch;
@@ -160,7 +167,19 @@ public sealed class SynchronizationContextBindingScheduler : IBindingScheduler
         this.context = context ?? throw new ArgumentNullException(nameof(context));
         this.bindingThreadId = Environment.CurrentManagedThreadId;
         this.sendBatch = this.SendBatch;
+        this.runAction = RunAction;
+        this.runRefresh = this.RunRefresh;
+        this.runRefreshes = this.RunRefreshes;
+        this.runMixedBatch = this.RunMixedBatch;
     }
+
+    /// <summary>
+    ///     True while the binding thread runs the refresh of a bindable. It is false
+    ///     in each other action, such as a handler of <c>ListenOn</c>: a handler can
+    ///     open a dialog, and the user writes values in it. Read this on the binding
+    ///     thread.
+    /// </summary>
+    internal bool IsRefreshing => this.runningRefreshes > 0;
 
     // ReSharper disable once InheritdocConsiderUsage
     /// <summary>
@@ -203,14 +222,58 @@ public sealed class SynchronizationContextBindingScheduler : IBindingScheduler
 
         if (transaction == null)
         {
-            this.context.Post(d: Callback, state: action);
+            this.context.Post(d: this.runAction, state: action);
 
             return;
         }
 
+        this.AddToBatch(action: action, transaction: transaction);
+        this.batchIsPlain = false;
+    }
+
+    /// <summary>
+    ///     Posts the refresh of a bindable. A scheduler from outside this package
+    ///     gets it as each other action.
+    /// </summary>
+    internal static void PostRefresh(
+        IBindingScheduler scheduler,
+        Action refresh,
+        TransactionInternal? transaction,
+        RefreshKind kind)
+    {
+        if (scheduler is not SynchronizationContextBindingScheduler batchScheduler)
+        {
+            scheduler.Post(refresh);
+
+            return;
+        }
+
+        if (transaction == null)
+        {
+            batchScheduler.context.Post(d: batchScheduler.runRefresh, state: refresh);
+
+            return;
+        }
+
+        batchScheduler.AddToBatch(action: refresh, transaction: transaction);
+
+        if (kind == RefreshKind.WritableValue)
+        {
+            batchScheduler.batchHasWritable = true;
+        }
+        else if (kind == RefreshKind.ReadOnlyValue && batchScheduler.batchHasWritable)
+        {
+            batchScheduler.batchIsPlain = false;
+        }
+    }
+
+    private void AddToBatch(Action action, TransactionInternal transaction)
+    {
         if (!ReferenceEquals(objA: this.batchTransaction, objB: transaction))
         {
             this.batch = [];
+            this.batchIsPlain = true;
+            this.batchHasWritable = false;
             this.batchTransaction = transaction;
 
             // The batch goes to the context after the transaction sends all its updates, and
@@ -232,12 +295,37 @@ public sealed class SynchronizationContextBindingScheduler : IBindingScheduler
         this.batch!.Add(action);
     }
 
+    private static void RunAction(object? state) => (state as Action)?.Invoke();
+
+    private void RunRefresh(object? state)
+    {
+        this.runningRefreshes++;
+
+        try
+        {
+            (state as Action)?.Invoke();
+        }
+        finally
+        {
+            this.runningRefreshes--;
+        }
+    }
+
     // Runs each action of one item, also after an action throws. The binding thread then gets each
     // change of the transaction. The throw leaves the item after that, as the contract on Post
     // requires.
-    private static void RunAll(List<Action> actions)
+    private void RunRefreshes(object? state)
     {
+        if (state is not List<Action> actions)
+        {
+            return;
+        }
+
         List<ExceptionDispatchInfo>? failures = null;
+
+        // The loop catches each throw, thus the count goes down on each path with no finally. The try is
+        // here and not in Run, because a method with a try does not inline.
+        this.runningRefreshes++;
 
         foreach (Action action in actions)
         {
@@ -251,11 +339,76 @@ public sealed class SynchronizationContextBindingScheduler : IBindingScheduler
             }
         }
 
-        if (failures == null)
+        this.runningRefreshes--;
+
+        if (failures != null)
+        {
+            ThrowEach(failures);
+        }
+    }
+
+    // As RunRefreshes, for a batch that also has other actions, or that has the refresh of a read-only
+    // value after one of a writable value.
+    //
+    // A control answers a new list with a write of its selected item, where the new list does not
+    // hold the item that it has. A control also refuses a selected item that its list does not hold,
+    // and writes null. Thus, the list comes first. The first pass runs the actions before the first
+    // refresh of a writable value, and each refresh of a read-only value. The second pass runs the
+    // others. Each action then finds at least the refreshes that came before it in the sequence of
+    // the posts.
+    private void RunMixedBatch(object? state)
+    {
+        if (state is not List<Action> actions)
         {
             return;
         }
 
+        List<ExceptionDispatchInfo>? failures = null;
+        int firstWritable = actions.FindIndex(IsWritableRefresh);
+
+        if (firstWritable < 0)
+        {
+            firstWritable = actions.Count;
+        }
+
+        for (int i = 0; i < actions.Count; i++)
+        {
+            if (i < firstWritable || actions[i].Target is IReadOnlyRefresh)
+            {
+                this.RunMixed(action: actions[i], failures: ref failures);
+            }
+        }
+
+        for (int i = firstWritable; i < actions.Count; i++)
+        {
+            if (actions[i].Target is not IReadOnlyRefresh)
+            {
+                this.RunMixed(action: actions[i], failures: ref failures);
+            }
+        }
+
+        if (failures != null)
+        {
+            ThrowEach(failures);
+        }
+    }
+
+    private void RunMixed(Action action, ref List<ExceptionDispatchInfo>? failures)
+    {
+        if (action.Target is not IPostedRefresh)
+        {
+            Run(action: action, failures: ref failures);
+
+            return;
+        }
+
+        this.runningRefreshes++;
+        Run(action: action, failures: ref failures);
+        this.runningRefreshes--;
+    }
+
+    private static void ThrowEach(List<ExceptionDispatchInfo> failures)
+    {
         if (failures.Count == 1)
         {
             failures[0].Throw();
@@ -264,11 +417,26 @@ public sealed class SynchronizationContextBindingScheduler : IBindingScheduler
         throw new AggregateException(failures.Select(static failure => failure.SourceException));
     }
 
+    private static bool IsWritableRefresh(Action action) => action.Target is IWritableRefresh;
+
+    private static void Run(Action action, ref List<ExceptionDispatchInfo>? failures)
+    {
+        try
+        {
+            action();
+        }
+        catch (Exception e)
+        {
+            (failures ??= []).Add(ExceptionDispatchInfo.Capture(e));
+        }
+    }
+
     // Sends the batch of the open transaction to the context. The transaction can call this two
     // times, from its last actions and from the release of its post. Only the first call sends.
     private void SendBatch()
     {
         List<Action>? actions = this.batch;
+        bool isPlain = this.batchIsPlain;
         this.batch = null;
         this.batchTransaction = null;
 
@@ -279,7 +447,7 @@ public sealed class SynchronizationContextBindingScheduler : IBindingScheduler
 
         try
         {
-            this.context.Post(d: BatchCallback, state: actions);
+            this.context.Post(d: isPlain ? this.runRefreshes : this.runMixedBatch, state: actions);
         }
         catch
         {
