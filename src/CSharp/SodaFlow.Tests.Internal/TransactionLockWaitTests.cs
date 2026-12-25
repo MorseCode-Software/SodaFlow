@@ -44,6 +44,7 @@ public sealed class TransactionLockWaitTests
         IListener? lateListener = null;
         Exception? uiFailure = null;
 
+        // ReSharper disable AccessToDisposedClosure - The test joins the thread before the disposals.
         using IListener uiListener = uiStreamSink.Listen(uiValues.Add);
 
         using IListener workListener = workStreamSink.Listen(_ =>
@@ -86,6 +87,7 @@ public sealed class TransactionLockWaitTests
             }
         });
 
+        // ReSharper restore AccessToDisposedClosure
         uiThread.Start();
         workStreamSink.Send(1);
         uiThread.Join();
@@ -108,11 +110,14 @@ public sealed class TransactionLockWaitTests
         List<int> workValues = [];
         List<int> waitingValues = [];
         using ManualResetEventSlim workerHoldsTheLock = new();
+        bool isAtTheSend = false;
         Exception? waitFailure = null;
 
+        // ReSharper disable AccessToDisposedClosure - The test joins the thread before the disposals.
         Thread waitingThread = new(() =>
         {
             workerHoldsTheLock.Wait(Limit);
+            Volatile.Write(location: ref isAtTheSend, value: true);
 
             try
             {
@@ -138,17 +143,19 @@ public sealed class TransactionLockWaitTests
             interrupted = true;
             workerHoldsTheLock.Set();
 
-            // The thread first waits for the event, and then for the lock. The interrupt must come in
-            // the second wait, thus this gives the thread time to get there.
-            Thread.Sleep(100);
+            // The thread waits for the event, sets the flag, and waits for the lock. The interrupt must
+            // come in the second wait. After the flag, that is the only wait of the thread.
             SpinWait.SpinUntil(
-                condition: () => (waitingThread.ThreadState & ThreadState.WaitSleepJoin) != 0,
+                condition: () => Volatile.Read(ref isAtTheSend)
+                    && (waitingThread.ThreadState & ThreadState.WaitSleepJoin) != 0,
                 timeout: Limit);
 
             waitingThread.Interrupt();
+
             SpinWait.SpinUntil(condition: () => Volatile.Read(ref waitFailure) != null, timeout: Limit);
         });
 
+        // ReSharper restore AccessToDisposedClosure
         using IListener workListener = workStreamSink.Map(static v => v + 1).Map(static v => v).Listen(workValues.Add);
         using IListener waitingListener = waitingStreamSink.Listen(waitingValues.Add);
 
