@@ -45,6 +45,7 @@
         <Compile Include="..\..\TestUnobservedTaskExceptions.cs" Link="TestUnobservedTaskExceptions.cs"/>
         <Compile Include="..\..\TestNullArguments.cs" Link="TestNullArguments.cs"/>
         <Compile Include="..\..\TestWrapperMethods.cs" Link="TestWrapperMethods.cs"/>
+        <Compile Include="..\SodaFlow.Tests.Internal\FuzzSupport.cs" Link="FuzzSupport.cs"/>
         <Compile Include="BehaviorTests.cs"/>
         <Compile Include="CellTests.cs"/>
         <Compile Include="CommonTests.cs"/>
@@ -74,6 +75,7 @@
         <Compile Include="StreamTests.cs"/>
         <Compile Include="StringExtensionMethodsTests.cs"/>
         <Compile Include="SwitchCLeftCellTests.cs"/>
+        <Compile Include="SwitchFuzzTests.cs"/>
         <Compile Include="SwitchRelinkTests.cs"/>
         <Compile Include="TimerTests.cs"/>
         <Compile Include="TransactionTests.cs"/>
