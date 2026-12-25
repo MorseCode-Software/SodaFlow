@@ -1,3 +1,13 @@
+6.1.2
+
+Fixed: code that runs on a thread while that thread waits for a transaction of a different thread no longer runs in a
+transaction that did not start. On a UI thread, Windows can call a window procedure in that wait. A Send there then did
+nothing until later, a Sample read with no lock, and a graph that it built could make the Send of the other thread
+throw. That code now opens a transaction of its own, as it does at each other time.
+
+Fixed: Thread.Interrupt of a thread that waits for a transaction of a different thread no longer removes values of that
+transaction. The thread that waited still gets its ThreadInterruptedException.
+
 6.1.1
 
 Fixed: a cell from AccumLazy, or a stream from CollectLazy, kept its initial LazySample for its life, and the sample
