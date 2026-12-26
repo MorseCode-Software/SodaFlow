@@ -169,6 +169,37 @@ public sealed class EqualStateTests
     }
 
     /// <summary>
+    ///     An update that gives a value type with no references and the same bytes
+    ///     writes nothing, thus the map of the snapshot keeps its storage. An update
+    ///     to other bytes writes the value, also when Equals tells that the two values
+    ///     are equal. On .NET Framework, each update of a value type writes it.
+    /// </summary>
+    [Test]
+    public async Task AnUpdateToTheSameBytesOfAValueTypeWritesNothing()
+    {
+        Guid first = Guid.NewGuid();
+
+        using (Assert.Multiple())
+        {
+            await AssertWrites(initial: 5, same: static value => value, other: static value => value + 1, sameWrites: !SkipsTheSameBytes);
+            await AssertWrites(initial: first, same: static value => new Guid(value.ToByteArray()), other: static _ => Guid.NewGuid(), sameWrites: !SkipsTheSameBytes);
+
+            await AssertWrites(
+                initial: new Balance(Id: 1, Credit: FirstCredit),
+                same: static balance => new Balance(Id: balance.Id, Credit: balance.Credit),
+                other: static balance => balance with { Credit = balance.Credit + 1 },
+                sameWrites: !SkipsTheSameBytes);
+
+            // A value type that holds a reference is never equal, thus each update writes it.
+            await AssertWrites(
+                initial: new Labeled(Id: 1, Label: "a"),
+                same: static labeled => new Labeled(Id: labeled.Id, Label: labeled.Label),
+                other: static labeled => labeled with { Label = labeled.Label + "a" },
+                sameWrites: true);
+        }
+    }
+
+    /// <summary>
     ///     A reset in the transaction of an update of key 1 does not make a cell of
     ///     key 2 fire. The state of key 2 is the same instance on the two sides.
     /// </summary>
@@ -209,6 +240,56 @@ public sealed class EqualStateTests
         await Assert.That(filteredCredits).IsEmpty();
     }
 
+    /// <summary>True when this runtime can tell a value type with no references.</summary>
+    private static bool SkipsTheSameBytes =>
+#if NET
+        true;
+#else
+        false;
+#endif
+
+    /// <summary>
+    ///     Sends an update that gives <paramref name="same" />, and then one that
+    ///     gives <paramref name="other" />. Asserts which update writes the map of the
+    ///     snapshot again, and that the snapshot shows each new value.
+    /// </summary>
+    private static async Task AssertWrites<TState>(
+        TState initial,
+        Func<TState, TState> same,
+        Func<TState, TState> other,
+        bool sameWrites)
+        where TState : notnull
+    {
+        StreamSink<CollectionEdit<int, Customer, TState>> editsStreamSink = Stream.CreateSink<CollectionEdit<int, Customer, TState>>();
+
+        ReactiveCollection<int, Customer, TState> root =
+            ReactiveCollection<int, Customer, TState>.Create(
+                keySelector: static customer => customer.Number,
+                initialItems: [new Item<Customer, TState>(identity: new Customer(Number: 1, Name: "old"), state: initial)],
+                editsStreamSink);
+
+        object storage = root.SnapshotCell.Sample().States.Pairs;
+        editsStreamSink.Send(CollectionEdit<int, Customer, TState>.Update(key: 1, transform: same));
+        object storageAfterSame = root.SnapshotCell.Sample().States.Pairs;
+
+        await Assert.That(ReferenceEquals(objA: storageAfterSame, objB: storage))
+            .IsEqualTo(!sameWrites)
+            .Because($"an update of a {typeof(TState).Name} to the same value writes {(sameWrites ? "it" : "nothing")}");
+
+        TState expected = other(initial);
+        editsStreamSink.Send(CollectionEdit<int, Customer, TState>.Update(key: 1, transform: _ => expected));
+
+        await Assert.That(ReferenceEquals(objA: root.SnapshotCell.Sample().States.Pairs, objB: storageAfterSame))
+            .IsFalse()
+            .Because($"an update of a {typeof(TState).Name} to other bytes writes it");
+
+        await Assert.That(
+                root.SnapshotCell.Sample().States.TryGetState(key: 1, state: out TState? state)
+                    ? state
+                    : throw new InvalidOperationException("The snapshot does not hold key 1."))
+            .IsEqualTo(expected);
+    }
+
     private static int Add(int accumulate, int value) => accumulate + value;
 
     private static Account StateOf(Graph graph, int key) =>
@@ -242,6 +323,15 @@ public sealed class EqualStateTests
     private sealed record Account(int Id, int Credit)
     {
         public bool Equals(Account? other) => other is not null && other.Id == this.Id;
+
+        public override int GetHashCode() => this.Id;
+    }
+
+    /// <summary>A value with a label, whose Equals compares only the id.</summary>
+    // ReSharper disable once InheritdocConsiderUsage - The summary says what this test type does, and the interface's summary does not.
+    private readonly record struct Labeled(int Id, string Label)
+    {
+        public bool Equals(Labeled other) => other.Id == this.Id;
 
         public override int GetHashCode() => this.Id;
     }
