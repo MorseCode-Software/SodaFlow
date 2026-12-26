@@ -3,8 +3,8 @@
 /// </summary>
 /// <remarks>
 ///     A stream sink puts an event from other code into the FRP graph. Use these only to connect
-///     I/O to FRP. <c>send</c> throws an exception in a listener callback, because a sink is not
-///     for the definition of a new primitive.
+///     I/O to FRP. <c>send</c> throws an exception in a listener callback or in the function of an
+///     operator, because a sink is not for the definition of a new primitive.
 /// </remarks>
 module SodaFlow.FSharp.StreamSink
 

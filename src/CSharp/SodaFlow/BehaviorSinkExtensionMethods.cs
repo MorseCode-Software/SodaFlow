@@ -9,7 +9,7 @@ namespace SodaFlow;
 /// <remarks>
 ///     A behavior sink puts a value from other code into the FRP graph. These
 ///     operations are for interfacing I/O to FRP only, and throw if called in a
-///     listener handler.
+///     listener handler or in the function of an operator.
 /// </remarks>
 [PublicAPI]
 public static class BehaviorSinkExtensionMethods
@@ -19,7 +19,8 @@ public static class BehaviorSinkExtensionMethods
     ///     this method in a handler registered with
     ///     <see cref="StreamExtensionMethods.Listen{T}(Stream{T}, Action{T})" />,
     ///     <see cref="StreamExtensionMethods.ListenOnce{T}(Stream{T}, Action{T})" />,
-    ///     or a cell equivalent. An exception will be thrown, because
+    ///     or a cell equivalent, or in the function of an operator, such as Map, Lift,
+    ///     Merge, or Snapshot. An exception will be thrown, because
     ///     sinks are for interfacing I/O to FRP only. They are not for the definition
     ///     of a new primitive.
     /// </summary>

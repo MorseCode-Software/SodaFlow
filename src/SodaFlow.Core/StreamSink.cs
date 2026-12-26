@@ -38,11 +38,6 @@ public class StreamSink<T> : Stream<T>
         TransactionInternal.Apply(
             code: static (transaction, _, state) =>
             {
-                if (transaction.InCallback > 0)
-                {
-                    throw new InvalidOperationException("Send may not be called inside a callback, such as a listener or the function of Map. To send from there, call Transaction.Post (Transaction.post in F#), which sends after this transaction, or compute the value in the graph.");
-                }
-
                 transaction.Send(new SendEntry(streamSink: state.Sink, value: state.Value));
 
                 return UnitInternal.Value;

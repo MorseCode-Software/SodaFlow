@@ -355,10 +355,10 @@ everything still held, including the rows that never left and so were never evic
 that builds bindables needs both halves of that or it leaks the ones still on screen. After the
 dispose, the projection never runs again and `Items` goes empty in the same transaction, so a list
 that is still bound to it, such as a view that outlives its view model, shows nothing that was
-released. A dispose from inside a callback, such as a listener or the `onEvicted` of another
-projection, empties `Items` in the transaction just after, and no other thread sees the released
-rows in between. Work that the first transaction posted before the dispose, such as the refresh of a
-binding, runs first and does see them.
+released. A dispose from inside a callback, such as a listener, the function of a `Lift`, or the
+`onEvicted` of another projection, empties `Items` in the transaction just after, and no other
+thread sees the released rows in between. Work that the first transaction posted before the dispose,
+such as the refresh of a binding, runs first and does see them.
 
 F# has `map`, `mapRetaining`, which takes the bound, and `mapWith`, which takes the bound and the
 eviction callback.

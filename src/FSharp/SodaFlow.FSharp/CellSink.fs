@@ -3,7 +3,8 @@
 /// </summary>
 /// <remarks>
 ///     A cell sink puts a value from other code into the FRP graph. Use these only to connect I/O
-///     to FRP. <c>send</c> throws an exception in a listener callback.
+///     to FRP. <c>send</c> throws an exception in a listener callback or in the function of an
+///     operator.
 /// </remarks>
 module SodaFlow.FSharp.CellSink
 

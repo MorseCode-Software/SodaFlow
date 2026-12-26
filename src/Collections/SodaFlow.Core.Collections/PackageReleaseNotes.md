@@ -1,3 +1,10 @@
+3.1.2
+
+Requires SodaFlow.Core 6.1.2 or later, which ships in the same release.
+
+Fixed: a dispose of the MappedItems of a Map in the function of Lift, Apply, Merge, or SnapshotLatest failed its
+transaction. Now the items go empty in the transaction just after, as after a dispose in a listener.
+
 3.1.1
 
 Requires SodaFlow.Core 6.1.1 or later, which ships in the same release.
