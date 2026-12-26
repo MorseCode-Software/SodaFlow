@@ -282,9 +282,8 @@ internal sealed class SortedEntryComparer<TKey, TSortKey> : IComparer<SortedEntr
             return result;
         }
 
-        // The key, or the arrival of the key, is the last level. Thus, the order is total and this
-        // code never puts two entries with equal sort values together. The arrival is ascending in
-        // each direction of the sort values, as the key is.
+        // The key, or the arrival of the key, is the last level. The arrival is ascending in each
+        // direction of the sort values, as the key is.
         long leftArrival = left.Arrival;
         long rightArrival = right.Arrival;
 
@@ -849,8 +848,8 @@ internal abstract class ProjectedKeyOrder<TKey, TIdentity, TState, TSortKey>(
         if (!ordering.TryGetValue(equalValue: filed, actualValue: out SortedEntry<TKey, TSortKey> tied) || tied.HoldsArrival)
         {
             throw new InvalidOperationException(
-                $"The key {filed.Key} ties with an entry that holds its arrival, so this set was not built by "
-                + "this library.");
+                $"The key {filed.Key} ties with an entry that holds its arrival. The key comparer does not give "
+                + "a consistent order, or this set was not built by this library.");
         }
 
         ordering.Remove(tied);
@@ -859,8 +858,8 @@ internal abstract class ProjectedKeyOrder<TKey, TIdentity, TState, TSortKey>(
         if (!ordering.Add(refiled) || !ordering.Add(filed))
         {
             throw new InvalidOperationException(
-                $"The keys {tied.Key} and {filed.Key} tie, and the set does not take them with their arrivals, "
-                + "so this set was not built by this library.");
+                $"The keys {tied.Key} and {filed.Key} tie, and the set does not take them with their arrivals. "
+                + "The key comparer does not give a consistent order, or this set was not built by this library.");
         }
 
         map[refiled.Key] = refiled;
@@ -1132,8 +1131,8 @@ internal sealed class SortKeyOrder<TKey, TIdentity, TState, TSortKey>
     /// </param>
     /// <param name="sortComparer">Compares two projected sort values.</param>
     /// <param name="keyComparer">
-    ///     Compares two keys with equal sort values, thus the
-    ///     order is total.
+    ///     Compares two keys with equal sort values. Two keys that this comparer
+    ///     ranks equal stay in the sequence of their arrival.
     /// </param>
     /// <param name="isDescending">True when the sort uses the opposite direction.</param>
     /// <remarks>
@@ -1178,8 +1177,8 @@ internal sealed class SortKeyOrder<TKey, TIdentity, TState, TSortKey>
     /// </param>
     /// <param name="sortComparer">Compares two projected sort values.</param>
     /// <param name="keyComparer">
-    ///     Compares two keys with equal sort values, thus the
-    ///     order is total.
+    ///     Compares two keys with equal sort values. Two keys that this comparer
+    ///     ranks equal stay in the sequence of their arrival.
     /// </param>
     /// <param name="isDescending">True when the sort uses the opposite direction.</param>
     /// <remarks>
@@ -2106,12 +2105,13 @@ file sealed class ReversedKeys<TKey, TIdentity, TState, TSortKey> : OrderedKeys<
 ///     </para>
 ///     <para>
 ///         The probe has an arrival of <see cref="long.MinValue" /> or
-///         <see cref="long.MaxValue" />, and
-///         <see cref="SortedEntryComparer{TKey,TSortKey}" /> compares two different
-///         arrivals before two keys. An arrival number of a key is zero or more,
-///         and less than <see cref="long.MaxValue" />, because the snapshot checks
-///         its increment for an overflow. An entry of an order that compares keys
-///         has an arrival of zero. Thus, no entry of the set is equal to a probe.
+///         <see cref="long.MaxValue" />. When one of two arrivals is that of a
+///         probe, <see cref="SortedEntryComparer{TKey,TSortKey}" /> compares the
+///         arrivals, and not the keys. An entry of the set has an arrival number
+///         of zero or more, <see cref="SortedEntry.NoArrival" />, or
+///         <see cref="SortedEntry.LeavingArrival" />. The snapshot checks the
+///         increment of an arrival number for an overflow. Thus, no entry of the
+///         set has the arrival of a probe, and no entry is equal to a probe.
 ///     </para>
 ///     <para>
 ///         Most runs have one entry. Thus, the search reads the two neighbors

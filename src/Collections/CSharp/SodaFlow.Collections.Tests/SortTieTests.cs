@@ -199,6 +199,42 @@ public sealed class SortTieTests
     }
 
     /// <summary>
+    ///     One edit moves README into the run of readme, and takes readme out of the
+    ///     filter above the sort. When the sort moves README first, readme is still
+    ///     in its set, and the snapshot of the filter does not hold readme. Each
+    ///     order of the two updates keeps each key that stays.
+    /// </summary>
+    [Test]
+    [Arguments(true)]
+    [Arguments(false)]
+    public async Task AKeyOfATieThatLeavesInTheSameEditDoesNotStopTheSort(bool movesFirst)
+    {
+        using Graph graph = new("readme", "README", "license");
+        graph.Resize(key: "README", size: 2);
+
+        ReactiveCollection<string, Document, int> sorted =
+            graph.Root.Filter(static (_, size) => size != 7)
+                .SortBy(selector: static (_, size) => size, sortComparer: Comparer<int>.Default, keyComparer: IgnoreCase, isDescending: false);
+
+        graph.Keep(sorted);
+
+        // A dictionary with no removal gives its pairs in the sequence of their adds.
+        Dictionary<string, Func<int, int>> updates =
+            movesFirst
+                ? new Dictionary<string, Func<int, int>> { ["README"] = static _ => 1, ["readme"] = static _ => 7 }
+                : new Dictionary<string, Func<int, int>> { ["readme"] = static _ => 7, ["README"] = static _ => 1 };
+
+        graph.Send(new CollectionEdit<string, Document, int>(updates: updates, adds: [], removes: []));
+
+        await Assert.That(sorted.KeysCell.Sample().ToList()).IsEquivalentTo(expected: ["license", "README"], ordering: CollectionOrdering.Matching);
+
+        graph.Resize(key: "readme", size: 1);
+
+        await Assert.That(sorted.KeysCell.Sample().ToList())
+            .IsEquivalentTo(expected: ["license", "readme", "README"], ordering: CollectionOrdering.Matching);
+    }
+
+    /// <summary>
     ///     A filter and a window above the sort and below it. Each view keeps the keys
     ///     of each tie through adds, an update, and removes.
     /// </summary>
@@ -306,6 +342,8 @@ public sealed class SortTieTests
             this.editsStreamSink.Send(CollectionEdit<string, Document, int>.Add(new Item<Document, int>(identity: new Document(name), state: 1)));
 
         internal void Remove(string name) => this.editsStreamSink.Send(CollectionEdit<string, Document, int>.Remove(name));
+
+        internal void Send(CollectionEdit<string, Document, int> edit) => this.editsStreamSink.Send(edit);
 
         internal void Resize(string key, int size) =>
             this.editsStreamSink.Send(CollectionEdit<string, Document, int>.Update(key: key, transform: _ => size));

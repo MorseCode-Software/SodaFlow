@@ -227,8 +227,9 @@ equal sort values stay in the order they arrived, in both directions, the way a 
 them. So `TKey` needs no order of its own for `SortBy` either, and a key removed and added back
 goes after the others it ties with. Pass a `keyComparer` when ties should fall in key order
 instead. Two different keys that the key comparer ranks equal, such as `"Readme"` and `"README"`
-under `StringComparer.OrdinalIgnoreCase`, stay in the order they arrived. `SortByKey` with no comparer is the one call that needs the key type to have an order: for
-a key type that has none it throws at the call, and the message names the type.
+under `StringComparer.OrdinalIgnoreCase`, stay in the order they arrived. `SortByKey` with no
+comparer is the one call that needs the key type to have an order: for a key type that has none it
+throws at the call, and the message names the type.
 
 A sort that is given no comparer uses the default comparer of the type, with one exception: a
 `string` is compared by ordinal, `StringComparer.Ordinal`, whether it is the sort value or the key
@@ -304,9 +305,9 @@ under native AOT, have the selectors of an order with more than one level return
 `int`.
 
 The last tie is broken the way the first level says: by arrival when it was given no key comparer,
-or ascending by key with the comparer it was given, and then by arrival. An order is over the identity alone only if
-every level is: one level that reads the state is enough for a state edit to be able to move a
-key.
+or ascending by key with the comparer it was given, and then by arrival. An order is over the
+identity alone only if every level is: one level that reads the state is enough for a state edit to
+be able to move a key.
 
 ## Chaining views
 
