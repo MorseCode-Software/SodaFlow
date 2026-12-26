@@ -31,8 +31,12 @@ public class LoopedBehavior<T> : Behavior<T>
         this.SetLazyInitialValue(behavior.SampleLazy(transaction));
     }
 
+    internal void EndBlock() => this.streamLoop.EndBlock();
+
     internal override T SampleNoTransaction() =>
         this.streamLoop.IsAssigned
             ? base.SampleNoTransaction()
-            : throw SwitchFailure.LoopNotDefined("LoopedBehavior was sampled before it was looped. Inside the loop, use SampleLazy, which gives the value after the loop closes.");
+            : throw SwitchFailure.LoopNotDefined(
+                message: "LoopedBehavior was sampled before it was looped. Inside the loop, use SampleLazy, which gives the value after the loop closes.",
+                blockCanRun: this.streamLoop.BlockCanRun);
 }
