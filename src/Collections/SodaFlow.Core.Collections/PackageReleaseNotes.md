@@ -6,8 +6,8 @@ Fixed: an update to a state whose Equals compares only an id now reaches each re
 state, because the new one was equal to it. SnapshotCell, each view, and each new StateCell or fold then showed the old
 state, and an existing StateCell showed the new one. A filter and a sort also used the old state. An add that replaces
 an item with an equal identity had the same problem with the identity. The store now keeps each new state and each new
-identity that an edit gives. An edit that gives the same instance changes nothing, as before. On .NET 6 and later, an
-edit that gives a value type with no references and the same bytes also changes nothing.
+identity that an edit gives. An edit that gives the same instance writes nothing to the store, as before. On .NET 6
+and later, an edit that gives a value type with no references and the same bytes also writes nothing to the store.
 
 Changed: a per-key cell of a view now compares a state or an identity that is a class by its reference, and not with
 its Equals. The cell compares the two sides of a change in two cases. One case is a change that removes the key and
