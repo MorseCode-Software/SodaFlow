@@ -1,6 +1,10 @@
 6.1.2
 
-Requires SodaFlow.Core 6.1.1 or later, and SodaFlow.Functional 4.x.
+Requires SodaFlow.Core 6.1.2 or later, which ships in the same release, and SodaFlow.Functional 4.x.
+
+Fixed, a regression in 6.1.1: a Cell.Loop, Behavior.Loop, or ForwardReference block that samples its loop too early
+gives its exception again where the block runs in the function of an operator or in a handler of Listen. On 6.1.1, Send
+did not throw, and the operator or the handler got no value after that. The notes of SodaFlow.Core 6.1.2 have the rest.
 
 Fixed: the analyzer reported SF2001, "Nothing holds the status that 'Add' returns", for code such as
 this.disposables.Add(status), where disposables is a DisposableGroup and status comes from MapAsync or ListenAsync. The
