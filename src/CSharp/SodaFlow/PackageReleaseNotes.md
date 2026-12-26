@@ -11,7 +11,9 @@ this.disposables.Add(status), where disposables is a DisposableGroup and status 
 same happened for this.disposables.Add(source.ListenAsync(...)). The group holds the status, so the warning was wrong,
 and it stopped a build that treats warnings as errors. Sample of a cell that holds a status got the same false warning.
 The analyzer no longer reports a library method that gives back a value that the call passed in. Transaction.Run still
-gets the warning when nothing keeps its result, because its function makes the status and nothing else holds it.
+gets the warning when nothing keeps its result, also where its function stored the status, as in
+Transaction.Run(() => group.Add(source.ListenAsync(...))). To add a status to a group in a transaction, use
+Transaction.RunVoid(() => group.Add(...)), which gets no warning.
 
 6.1.1
 
