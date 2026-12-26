@@ -685,7 +685,7 @@ internal sealed class TransactionInternal
     }
 
     // Not inlined, thus the test in Send stays small. A send in the last phase, or after it, gets
-    // the message of that phase.
+    // the message of the last phase. That includes a send in Discard.
     [MethodImpl(MethodImplOptions.NoInlining)]
     private void ThrowRefusedSend() =>
         throw new InvalidOperationException(this.phase >= Phase.LastPhase ? LastPhaseReadsNoValue : SendInACallback);
@@ -795,15 +795,17 @@ internal sealed class TransactionInternal
     internal bool InLastPhase => this.phase == Phase.LastPhase;
 
     /// <summary>
-    ///     Throws when this transaction is in its last phase. A send, a sample action,
-    ///     and the force of a first value call this.
+    ///     Throws when this transaction is in its last phase. A sample action and the
+    ///     force of a first value call this. A send tests RefusesSend.
     /// </summary>
     /// <exception cref="InvalidOperationException">
     ///     The transaction is in its last phase.
     /// </exception>
     internal void ThrowIfInLastPhase()
     {
-        if (this.phase >= Phase.LastPhase)
+        // Not after the last phase. A discard can read a cell for the first time there. See
+        // Phase.AfterTheLastPhase.
+        if (this.phase is Phase.LastPhase or Phase.CommittingLast)
         {
             ThrowInLastPhase();
         }
@@ -2232,8 +2234,9 @@ internal sealed class TransactionInternal
         CommittingLast,
 
         // After the last phase: the late-work check, the posted actions, and the splits. Discard also
-        // sets this. A send, a sample action, and the force of a first value throw in it, as in the
-        // last phase, because no drain follows. Before, the phase went back to TargetsActivated here.
+        // sets this. A send throws in it, because no drain follows. A sample action and the force
+        // of a first value do not throw in it. The work of a discard can read a cell for the first
+        // time. Before, the phase went back to TargetsActivated here.
         AfterTheLastPhase
     }
 
