@@ -6,6 +6,13 @@ Fixed, a regression in 6.1.1: a Cell.Loop, Behavior.Loop, or ForwardReference bl
 gives its exception again where the block runs in the function of an operator or in a handler of Listen. On 6.1.1, Send
 did not throw, and the operator or the handler got no value after that. The notes of SodaFlow.Core 6.1.2 have the rest.
 
+Fixed: the analyzer reported SF2001, "Nothing holds the status that 'Add' returns", for code such as
+this.disposables.Add(status), where disposables is a DisposableGroup and status comes from MapAsync or ListenAsync. The
+same happened for this.disposables.Add(source.ListenAsync(...)). The group holds the status, so the warning was wrong,
+and it stopped a build that treats warnings as errors. Sample of a cell that holds a status got the same false warning.
+The analyzer no longer reports a library method that gives back a value that the call passed in. Transaction.Run still
+gets the warning when nothing keeps its result, because its function makes the status and nothing else holds it.
+
 6.1.1
 
 Requires SodaFlow.Core 6.1.1 or later, which ships in the same release, and SodaFlow.Functional 4.x.
