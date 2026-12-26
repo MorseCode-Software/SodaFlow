@@ -144,9 +144,17 @@ public readonly struct CellLooper<T>
         [InstantHandle] Func<LoopedCell<T>, (Cell<T> Cell, TCaptures Captures)> f)
     {
         LoopedCell<T> loop = new();
-        (Cell<T> Cell, TCaptures Captures) result = f(loop);
-        loop.Loop(transaction: transaction, cell: result.Cell);
-        return result;
+
+        try
+        {
+            (Cell<T> Cell, TCaptures Captures) result = f(loop);
+            loop.Loop(transaction: transaction, cell: result.Cell);
+            return result;
+        }
+        finally
+        {
+            loop.EndBlock();
+        }
     }
 
     /// <summary>

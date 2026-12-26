@@ -10,13 +10,68 @@ namespace SodaFlow.Tests.Internal;
 
 /// <summary>
 ///     Covers the core overloads that the published SodaFlow 6.0.0 and
-///     SodaFlow.FSharp 6.0.0 call. These wrappers accept each 6.x core. Thus, a
+///     SodaFlow.FSharp 6.0.0 call, and a loop as the published wrappers make it. These wrappers accept each 6.x core. Thus, a
 ///     6.x core must keep each overload with its signature. Each overload must
 ///     do the same work as the overload that the current wrappers call.
 /// </summary>
 #pragma warning disable CS0618 // The tests call the obsolete overloads that the published wrappers call.
 public sealed class PublishedWrapperOverloadTests
 {
+    // The wrappers of 6.0.0 to 6.1.1 make a loop, run its block, and define the loop. They do not
+    // tell the loop that its block ended. The end of the transaction gives that. Thus, a block that
+    // threw under such a wrapper does not fail a later send.
+    [Test]
+    public async Task ALoopWhoseWrapperDoesNotEndTheBlockDoesNotFailALaterSend()
+    {
+        StreamSink<int> streamSink = Stream.CreateSink<int>();
+        List<int> values = [];
+        List<object> keep = [];
+
+        using IListener listener = streamSink.Listen(values.Add);
+
+        await Assert.That(() =>
+                TransactionInternal.Apply<Cell<int>>((_, _) =>
+                {
+                    LoopedCell<int> loop = new();
+                    keep.Add(streamSink.Snapshot(cell: loop, f: static (v, c) => v + c).Hold(0));
+
+                    throw new InvalidOperationException("block");
+                }))
+            .ThrowsExactly<InvalidOperationException>()
+            .WithMessage("block");
+
+        streamSink.Send(1);
+        streamSink.Send(2);
+
+        await Assert.That(values).IsEquivalentTo(expected: [1, 2], ordering: CollectionOrdering.Matching);
+        await Assert.That(keep.Count).IsEqualTo(1);
+    }
+
+    // In the transaction of such a block, a read of the loop gives its exception to the caller. The
+    // function of the Map runs the block here, thus Send throws.
+    [Test]
+    public async Task ALoopWhoseWrapperDoesNotEndTheBlockStillReportsAReadThatIsTooEarly()
+    {
+        StreamSink<int> streamSink = Stream.CreateSink<int>();
+        List<int> values = [];
+
+        using IListener listener = streamSink
+            .Map(static v => TransactionInternal.Apply((_, _) =>
+            {
+                LoopedCell<int> loop = new();
+#pragma warning disable SF1001 // The read before the close is the subject of this test.
+                return v == 2 ? loop.Sample() : v;
+#pragma warning restore SF1001 // The read before the close is the subject of this test.
+            }))
+            .Listen(values.Add);
+
+        streamSink.Send(1);
+        await Assert.That(() => streamSink.Send(2)).ThrowsExactly<InvalidOperationException>();
+        streamSink.Send(3);
+
+        await Assert.That(values).IsEquivalentTo(expected: [1, 3], ordering: CollectionOrdering.Matching);
+    }
+
     [Test]
     public async Task OrElseImplOfASequenceKeepsTheFirstValue()
     {

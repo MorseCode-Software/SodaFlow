@@ -109,9 +109,17 @@ public readonly struct BehaviorLooper<T>
         [InstantHandle] Func<LoopedBehavior<T>, (Behavior<T> Behavior, TCaptures Captures)> f)
     {
         LoopedBehavior<T> loop = new();
-        (Behavior<T> Behavior, TCaptures Captures) result = f(loop);
-        loop.Loop(transaction: transaction, behavior: result.Behavior);
-        return result;
+
+        try
+        {
+            (Behavior<T> Behavior, TCaptures Captures) result = f(loop);
+            loop.Loop(transaction: transaction, behavior: result.Behavior);
+            return result;
+        }
+        finally
+        {
+            loop.EndBlock();
+        }
     }
 
     /// <summary>
