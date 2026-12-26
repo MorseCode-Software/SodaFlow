@@ -1,5 +1,13 @@
 6.1.2
 
+Fixed, a regression in 6.1.1: a loop block that samples its loop too early gives its exception again where the block
+runs in the function of an operator or in a handler of Listen. An example is a Map that builds a view model. On 6.1.1,
+Send did not throw, and the operator or the handler got no value after that.
+
+Fixed: after a loop block throws, a Lift, Merge, SnapshotLatest, Apply, or switch that the block built no longer makes
+each later send into its input throw. 6.1.1 fixed this for the operators with one input. The same holds after a block
+that returns null.
+
 Fixed: code that runs on a thread while that thread waits for a transaction of a different thread no longer runs in a
 transaction that did not start. On a UI thread, Windows can call a window procedure in that wait. A Send there then did
 nothing until later, a Sample read with no lock, and a graph that it built could make the Send of the other thread
