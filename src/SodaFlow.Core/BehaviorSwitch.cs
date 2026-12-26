@@ -138,11 +138,19 @@ internal static partial class BehaviorExtensionMethodsInternal
         // transaction that fails keeps the listener that linked the switch again. An outer update in
         // this transaction comes again through the outer link, and selects after this.
         //
-        // A switch waits after a break only in the drain, from the break until its entry runs. The
-        // switch has a link then, because the path of the cycle goes through its node. A node unlinks
-        // only in the last phase, or where its own link again throws. Thus, no path links the switch
-        // again while it waits, and a wait here is a bug in SodaFlow. The step throws, and does not
-        // select before the outer behavior arrives.
+        // In the drain, the committed outer value can select a behavior that depends on the switch. A
+        // switch that follows this switch can move in this transaction and make that dependency. The
+        // outer value of this transaction can still select a different behavior. Thus, the switch
+        // waits as after a break of a cycle. It selects in an entry on its own node, after each
+        // arrival of its outer behavior (B158). A real cycle then throws when the switch selects. A
+        // switch waits one time in a transaction, thus a second cycle in that transaction throws here.
+        //
+        // A switch waits only in the drain, from the break or the wait until its entry runs. A node
+        // unlinks only in the last phase, or where its own link again throws. A switch that waits
+        // after a break has a link, because the path of the cycle goes through its node. A switch
+        // that waits after a link again has a link also. Thus, no path links the switch again while
+        // it waits, and a wait here is a bug in SodaFlow. The step throws, and does not select before
+        // the outer behavior arrives.
         void IDemandOwner.Relinking(TransactionInternal transaction)
         {
             if (this.WaitsAfterTheBreak(transaction))
@@ -151,7 +159,15 @@ internal static partial class BehaviorExtensionMethodsInternal
             }
 
             this.core.Relinking();
-            this.SelectFromTheOuter(transaction);
+
+            try
+            {
+                this.SelectFromTheOuter(transaction);
+            }
+            catch (DependencyCycleException) when (transaction.InDrain && this.breakTransaction != transaction.Id)
+            {
+                this.WaitForTheOuter(transaction);
+            }
         }
 
         // Not inlined, thus the test in Relinking stays small.
@@ -298,13 +314,21 @@ internal static partial class BehaviorExtensionMethodsInternal
                 return false;
             }
 
+            this.WaitForTheOuter(transaction);
+
+            return true;
+        }
+
+        // The switch has no selection until its entry runs. After a break, the release stops the
+        // selection that the cycle goes through. After a link again, the release stops the selection
+        // that the switch kept from before its unlink, because the entry selects again.
+        private void WaitForTheOuter(TransactionInternal transaction)
+        {
             this.breakTransaction = transaction.Id;
             this.breakState = BreakState.Waiting;
             this.currentListener.Release();
             transaction.Prioritized(new SelectionAfterTheBreak(this));
             transaction.Last(this);
-
-            return true;
         }
 
         // A break stopped the selection of a switch that consumed nothing. A new selection links when
@@ -433,14 +457,9 @@ internal static partial class BehaviorExtensionMethodsInternal
             }
 
             // The field keeps no selection after its transaction. Thus, it does not keep a discarded
-            // selection and its behavior alive.
-            private void StopBeingTheNewest()
-            {
-                if (ReferenceEquals(objA: this.@switch.newestSelection, objB: this))
-                {
-                    this.@switch.newestSelection = null;
-                }
-            }
+            // selection and its behavior alive. The outer behavior gives one value in a transaction,
+            // thus Consume makes one selection in a transaction, and the field holds this selection.
+            private void StopBeingTheNewest() => this.@switch.newestSelection = null;
         }
     }
 }
