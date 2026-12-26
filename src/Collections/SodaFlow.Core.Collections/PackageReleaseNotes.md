@@ -1,3 +1,25 @@
+3.1.2
+
+Requires SodaFlow.Core 6.1.2 or later, which ships in the same release.
+
+Fixed: an update to a state whose Equals compares only an id now reaches each reader. Before, the store kept the old
+state, because the new one was equal to it. SnapshotCell, each view, and each new StateCell or fold then showed the old
+state, and an existing StateCell showed the new one. A filter and a sort also used the old state. An add that replaces
+an item with an equal identity had the same problem with the identity. The store now keeps each new state and each new
+identity that an edit gives. An edit that gives the same instance changes nothing, as before. On .NET 6 and later, an
+edit that gives a value type with no references and the same bytes also changes nothing.
+
+Changed: a per-key cell of a view now compares a state or an identity that is a class by its reference, and not with
+its Equals. The cell compares the two sides of a change in two cases. One case is a change that removes the key and
+inserts it again. The other case is an edit in the transaction of a new order, predicate, or page. Before, a cell that
+found the two sides equal in those cases kept the old value. Now, it fires for a new instance, and it does not fire for
+the same instance. For a state or an identity that is a value type, Equals still decides.
+
+Fixed: a transaction that failed while a collection or a view sent a change to its per-key cells could make a later
+cell stop. When the change found the key of a cell that no code held, and then failed, the router kept that key in a
+list of keys to remove. A cell made later for the same key then went out of the router at the next change. It kept its
+value and got no more changes. The router now clears that list at the start of each change.
+
 3.1.1
 
 Requires SodaFlow.Core 6.1.1 or later, which ships in the same release.

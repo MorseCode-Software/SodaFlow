@@ -461,12 +461,12 @@ public sealed class PerKeyRoutingTests
     }
 
     /// <summary>
-    ///     An edit removes a key and adds an equal item for it in the transaction of a
-    ///     reset. The records of the key stay equal, thus the reset does not fire its
-    ///     cells. A different record fires the state and the item.
+    ///     An edit removes a key and adds its item again in the transaction of a
+    ///     reset. The records of the key stay the same instances, thus the reset does
+    ///     not fire its cells. New records that are equal fire each cell.
     /// </summary>
     [Test]
-    public async Task AResetDoesNotFireTheCellsOfAKeyWhoseRecordsStayEqual()
+    public async Task AResetDoesNotFireTheCellsOfAKeyWhoseRecordsStayTheSame()
     {
         StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
@@ -492,27 +492,30 @@ public sealed class PerKeyRoutingTests
         using IListener stateListener = page.StateCell(10).Updates().Listen(_ => fired.Add("state"));
         using IListener itemListener = page.ItemCell(10).Updates().Listen(_ => fired.Add("item"));
 
+        Item<ItemIdentity, ItemState> sameItem =
+            collection.SnapshotCell.Sample().TryGetItem(key: 10, item: out Item<ItemIdentity, ItemState>? item)
+                ? item
+                : throw new InvalidOperationException("The snapshot does not hold key 10.");
+
         Transaction.RunVoid(() =>
         {
             orderCellSink.Send(KeyOrder<int, ItemIdentity, ItemState>.ByDescending(static (_, s) => s.Score));
-
-            editsStreamSink.Send(
-                TestUtil.Remove(10).CombineWith(TestUtil.Add(TestUtil.Item(number: 10, name: "n", score: 10))));
+            editsStreamSink.Send(TestUtil.Remove(10).CombineWith(TestUtil.Add(sameItem)));
         });
 
-        await Assert.That(fired).IsEmpty().Because("the new records of the key are equal to the records before them");
+        await Assert.That(fired).IsEmpty().Because("the new records of the key are the records before them");
 
         Transaction.RunVoid(() =>
         {
             orderCellSink.Send(KeyOrder<int, ItemIdentity, ItemState>.By(static (_, s) => s.Score));
 
             editsStreamSink.Send(
-                TestUtil.Remove(10).CombineWith(TestUtil.Add(TestUtil.Item(number: 10, name: "ten", score: 10))));
+                TestUtil.Remove(10).CombineWith(TestUtil.Add(TestUtil.Item(number: 10, name: "n", score: 10))));
         });
 
         await Assert.That(fired)
-            .IsEquivalentTo(expected: ["state", "item"], ordering: CollectionOrdering.Any)
-            .Because("the reset gives the key a different state");
+            .IsEquivalentTo(expected: ["identity", "state", "item"], ordering: CollectionOrdering.Any)
+            .Because("the reset gives the key new records, which are equal to the records before them");
     }
 
     /// <summary>

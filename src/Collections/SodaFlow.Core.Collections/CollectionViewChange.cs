@@ -431,11 +431,11 @@ public sealed class CollectionViewChange<TKey, TIdentity, TState>
         return (identity
                 && (!this.Before.IdentitiesImpl.TryGet(key: key, value: out TIdentity? identityBefore)
                     || !this.After.IdentitiesImpl.TryGet(key: key, value: out TIdentity? identityAfter)
-                    || !EqualityComparer<TIdentity>.Default.Equals(x: identityBefore, y: identityAfter)))
+                    || !IsSamePart(before: identityBefore, after: identityAfter)))
             || (state
                 && (!this.Before.StatesImpl.TryGetState(key: key, state: out TState? stateBefore)
                     || !this.After.StatesImpl.TryGetState(key: key, state: out TState? stateAfter)
-                    || !EqualityComparer<TState>.Default.Equals(x: stateBefore, y: stateAfter)));
+                    || !IsSamePart(before: stateBefore, after: stateAfter)));
     }
 
     /// <summary>
@@ -472,9 +472,9 @@ public sealed class CollectionViewChange<TKey, TIdentity, TState>
     ///     <para>
     ///         A reset names no key, thus each key on its two sides comes here. A new
     ///         order or a new page leaves most keys with equal parts, and those keys
-    ///         have no change. The default equality comparer of each part decides.
-    ///         Thus, a record or a value type compares by value, and a class with no
-    ///         override of Equals compares by reference.
+    ///         have no change. <see cref="IsSamePart{T}" /> decides. Thus, a part
+    ///         that is a class compares by reference, and a value type compares
+    ///         with its default Equals.
     ///     </para>
     ///     <para>
     ///         The test of each scope is first, and it is the largest cost for a page.
@@ -526,7 +526,7 @@ public sealed class CollectionViewChange<TKey, TIdentity, TState>
             return true;
         }
 
-        if (identity && !EqualityComparer<TIdentity>.Default.Equals(x: identityBefore, y: identityAfter))
+        if (identity && !IsSamePart(before: identityBefore, after: identityAfter))
         {
             return true;
         }
@@ -534,8 +534,32 @@ public sealed class CollectionViewChange<TKey, TIdentity, TState>
         return state
             && (!this.Before.StatesImpl.TryGetState(key: key, state: out TState? stateBefore)
                 || !this.After.StatesImpl.TryGetState(key: key, state: out TState? stateAfter)
-                || !EqualityComparer<TState>.Default.Equals(x: stateBefore, y: stateAfter));
+                || !IsSamePart(before: stateBefore, after: stateAfter));
     }
+
+    /// <summary>
+    ///     True when a part of an item is the same on the two sides of this change.
+    /// </summary>
+    /// <remarks>
+    ///     <para>
+    ///         An edit gives a new instance of a part that is a class. A part that is
+    ///         the same instance on the two sides thus has no change. A part that is
+    ///         a new instance has a change, also when its Equals tells that it is
+    ///         equal. A type whose Equals compares only an id thus gives its new
+    ///         value to a cell.
+    ///     </para>
+    ///     <para>
+    ///         A part that is a value type has no instance. A part that no edit
+    ///         touched and a part that an edit gave again are then the same to this
+    ///         code. Thus, the default Equals of the type decides. A test that tells
+    ///         each value apart makes each cell of the two sides fire at a reset that
+    ///         comes with an edit.
+    ///     </para>
+    /// </remarks>
+    private static bool IsSamePart<T>(T before, T after) =>
+        typeof(T).IsValueType
+            ? EqualityComparer<T>.Default.Equals(x: before, y: after)
+            : ReferenceEquals(objA: before, objB: after);
 
     /// <summary>The key's two parts as this change left them, or their absence.</summary>
     private MaybeInternal<TProjected> ProjectItem<TProjected>(

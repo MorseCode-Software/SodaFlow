@@ -61,6 +61,7 @@
         <Compile Include="CollectionViewTests.cs"/>
         <Compile Include="ArrivalTieBreakTests.cs"/>
         <Compile Include="DefaultComparerTests.cs"/>
+        <Compile Include="EqualStateTests.cs"/>
         <Compile Include="FailedTransactionTests.cs"/>
         <Compile Include="KeyEqualityComparerTests.cs"/>
         <Compile Include="MapEvictionTests.cs"/>

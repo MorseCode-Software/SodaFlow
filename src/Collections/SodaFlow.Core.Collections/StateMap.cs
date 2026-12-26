@@ -101,8 +101,13 @@ internal sealed class ImmutableStateMap<TKey, TState> : StateMap<TKey, TState>
 {
     private readonly ImmutableDictionary<TKey, TState> states;
 
+    // The value comparer replaces each state that an update gives, also a state that is equal to the
+    // old one. See SameInstanceComparer.
     internal ImmutableStateMap(IEqualityComparer<TKey> keyEqualityComparer)
-        : this(ImmutableDictionary<TKey, TState>.Empty.WithComparers(keyEqualityComparer))
+        : this(
+            ImmutableDictionary<TKey, TState>.Empty.WithComparers(
+                keyComparer: keyEqualityComparer,
+                valueComparer: SameInstanceComparer<TState>.Instance))
     {
     }
 
