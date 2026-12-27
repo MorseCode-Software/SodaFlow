@@ -62,8 +62,10 @@ internal sealed class DemandStreamNode<T> : StreamNode<T>, ILastAction, IDemandN
             return;
         }
 
-        this.unlinkQueued = true;
+        // The queue first, then the flag. An add that throws, as at an out-of-memory error, then
+        // leaves no flag, and the next firing with no listener tries again (B154).
         transaction.Last(this);
+        this.unlinkQueued = true;
     }
 
     // The first listener of a node that is unlinked links it to its inputs again, and each input that
@@ -210,8 +212,10 @@ internal sealed class DemandStreamNode<T> : StreamNode<T>, ILastAction, IDemandN
             && TransactionInternal.GetCurrentTransaction() == transaction
             && !this.unlinkQueued)
         {
-            this.unlinkQueued = true;
+            // The queue first, then the flag. An add that throws, as at an out-of-memory error, then
+            // leaves no flag, and the next firing with no listener tries again (B154).
             transaction.Last(this);
+            this.unlinkQueued = true;
         }
     }
 
