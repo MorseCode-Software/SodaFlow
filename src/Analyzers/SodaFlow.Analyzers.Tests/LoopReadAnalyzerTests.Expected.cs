@@ -9303,6 +9303,10 @@ internal sealed partial class LoopReadAnalyzerTests
             ["B134MergeStreamsOfTheLoopItself"] = ["SF1002"],
             ["B134OrElseStreamsInAForwardReferenceWithASelectorThatGivesTheLoop"] = ["SF1002"],
             ["B134SwitchInAForwardReferenceThatGivesTheLoop"] = ["SF1002"],
+            ["A1CellSinkCreateThatHoldsTheLoop"] = ["SF1001"],
+            ["A1CellCreateSinkThatHoldsTheLoop"] = ["SF1001"],
+            ["A1StreamSinkCreateThatGetsTheLoop"] = ["SF1002"],
+            ["A1StreamCreateSinkThatGetsTheLoop"] = ["SF1002"],
             ["B134OrElseStreamsThatFiresAStreamOfTheLoop"] = ["SF1002"],
             ["B134OrElseStreamsThatFiresACellOfTheLoop"] = ["SF1002"],
             ["B134MergeStreamsThatFiresACellOfTheLoop"] = ["SF1002"]

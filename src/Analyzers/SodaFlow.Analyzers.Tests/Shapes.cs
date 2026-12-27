@@ -65585,6 +65585,26 @@ public static class Shapes
     public static Cell<int> B134OrElseStreamsInAForwardReferenceThatGivesADifferentStreamOfTheObject() =>
         ForwardReference<Ab127Streams>.WithoutCaptures(r => { Stream<int> other = r.Map(x => x.F).SwitchS(); return new Ab127Streams(Cell.Constant<IReadOnlyList<int>>([1]).OrElseStreams(_ => other.Map(v => v + 1)), S.Map(v => v + 1)); }).E.Hold(0);
 
+    // S15881. A1. CellSink.Create makes the sink that CreateSink makes. The sink holds the loop, and the code reads it.
+    public static Cell<int> A1CellSinkCreateThatHoldsTheLoop() =>
+        Cell.Loop<int>().WithoutCaptures(l => { CellSink<Cell<int>> h = CellSink.Create<Cell<int>>(l); return Cell.Constant(h.Sample().Sample()); });
+
+    // S15882. A1. The same with CreateSink.
+    public static Cell<int> A1CellCreateSinkThatHoldsTheLoop() =>
+        Cell.Loop<int>().WithoutCaptures(l => { CellSink<Cell<int>> h = Cell.CreateSink<Cell<int>>(l); return Cell.Constant(h.Sample().Sample()); });
+
+    // S15883. A1. A send gives the sink the loop, and a switch of its hold closes the loop with itself.
+    public static Cell<int> A1StreamSinkCreateThatGetsTheLoop() =>
+        Cell.Loop<int>().WithoutCaptures(l => { StreamSink<Cell<int>> a = StreamSink.Create<Cell<int>>(); Cell<Cell<int>> h = a.Hold(Plain); a.Send(l.Map(v => v)); return h.SwitchC(); });
+
+    // S15884. A1. The same with CreateSink.
+    public static Cell<int> A1StreamCreateSinkThatGetsTheLoop() =>
+        Cell.Loop<int>().WithoutCaptures(l => { StreamSink<Cell<int>> a = Stream.CreateSink<Cell<int>>(); Cell<Cell<int>> h = a.Hold(Plain); a.Send(l.Map(v => v)); return h.SwitchC(); });
+
+    // S15885. A1. A control. The sink is plain, and the function that puts two values together does not run.
+    public static Cell<int> A1BehaviorSinkCreateThatIsPlain() =>
+        Cell.Loop<int>().WithoutCaptures(l => { BehaviorSink<int> b = BehaviorSink.Create(1, (x, y) => x + y + l.Sample()); return Cell.Constant(b.Sample()); });
+
     // S15865. B134. The merge fires a cell of the loop, and a switch of its hold closes the loop with that cell.
     public static Cell<int> B134OrElseStreamsThatFiresACellOfTheLoop() =>
         Cell.Loop<int>().WithoutCaptures(l => { StreamSink<int> a = Stream.CreateSink<int>(); Cell<Cell<int>> h = Cell.Constant<IReadOnlyList<int>>([1]).OrElseStreams(_ => a.Map(_ => l.Map(v => v))).Hold(Plain); a.Send(1); return h.SwitchC(); });

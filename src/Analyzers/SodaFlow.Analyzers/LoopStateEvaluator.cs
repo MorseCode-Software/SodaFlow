@@ -5199,11 +5199,18 @@ internal sealed partial class LoopStateEvaluator
 
     /// <summary>
     ///     The name of the operator, without the Impl or Internal suffix of the
-    ///     library's own internal entry points.
+    ///     library's own internal entry points. <c>Create</c> of
+    ///     <c>StreamSink</c>, <c>CellSink</c>, and <c>BehaviorSink</c> is
+    ///     <c>CreateSink</c>, because the two make the same sink.
     /// </summary>
     public static string OperatorName(IMethodSymbol method)
     {
         string name = method.Name;
+
+        if (name == "Create" && method.ContainingType.Name is "StreamSink" or "CellSink" or "BehaviorSink")
+        {
+            return "CreateSink";
+        }
 
         string? suffix =
             Suffixes.FirstOrDefault(candidate =>
