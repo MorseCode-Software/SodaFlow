@@ -61,6 +61,32 @@ ReactiveCollection<Guid, AccountId, AccountState> accounts =
         CollectionEdit<Guid, AccountId, AccountState>.FromUpdates(deposits));
 ```
 
+A source that sends whole items, such as a server that says "here is account 7", needs no look at
+the collection first: `FromSets` lifts it, and a `Set` of a key that is not there adds the item,
+while a `Set` of a key that is there sets its state. A source that sends the full list at each
+refresh goes through `FromSnapshots`: a `SetAll` also removes each key that the list does not name,
+and a list of the items that are already there changes nothing.
+
+```csharp
+Stream<Item<AccountId, AccountState>> accountFeed = ...;
+Stream<IReadOnlyCollection<Item<AccountId, AccountState>>> refreshes = ...;
+
+ReactiveCollection<Guid, AccountId, AccountState> accounts =
+    ReactiveCollection<Guid, AccountId, AccountState>.Create(
+        static id => id.Value,
+        initialAccounts,
+        CollectionEdit<Guid, AccountId, AccountState>.FromSets(accountFeed),
+        CollectionEdit<Guid, AccountId, AccountState>.FromSnapshots(refreshes));
+```
+
+A set compares as the store does, by instance and not by `Equals`: the same state instance changes
+nothing, and a new instance is always written, so a state whose `Equals` compares only an id still
+gets its update. The identity is compared the same way, and an identity that is a new instance
+replaces the item, which is then a new arrival. Keep the identity instance the collection has when
+the identity did not change. A key that a set names and that another edit names in the same
+transaction throws, as two adds of one key do. F# has `setEdit`, `setAllEdit`, `fromSets` and
+`fromSnapshots`.
+
 When the identity already carries its key, implement `IIdentity<TKey>` and the selector goes
 away — `ReactiveCollection.Create` on the non-generic companion takes the key from the identity
 itself:

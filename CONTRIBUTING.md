@@ -690,6 +690,28 @@ Merge order is arbitrary in SodaFlow. That is safe for the edits of a collection
 and the two cases that depend on order, two transforms for one key and two adds of one key in one transaction, throw
 rather than resolve in an undefined order.
 
+### Set and SetAll
+
+`Set` and `SetAll` resolve against the committed store in `RootCollection.Resolve`, as an update does, so a source of
+whole items needs no loop over the collection. They come after the removes, the adds and the updates of the edit. The
+items of a `SetAll` come first, then the removal of each key of the store that it does not name, then the items of each
+`Set`. A key that a set names throws if another set names it, or if it is already in the new states (an add or an
+update) or in the removals. A key that a `SetAll` removes throws if it is in the new states. Thus, a set never depends
+on the order of the merge.
+
+"The same" is the comparer of the store, `SameInstanceComparer`: one instance, or the same bytes for a value type with
+no references. It is never `Equals`, because with `Equals` a state that compares only an id loses its update. The same
+identity with the same state changes nothing, the same identity with another state is a state write at the spelling of
+the store, and another identity is a replacement, written as a removal and an add of one key in one edit are: a new
+arrival in the spelling of the new item.
+
+The sets travel in the `Adds` of the edit, as an internal `SetItems` whose enumeration gives only the adds. A field of
+their own makes every `CollectionEdit` 8 bytes larger. An edit with no sets thus costs one type test in `Resolve`
+and two in `CombineWith`, and the bytes of a plain update, add or removal did not change. `SetItems` keeps its parts in
+the order of the edits, which is the order of the streams. An add always arrives, and a set arrives when its key went
+into the added keys, so the arrival order is the order of the streams, as it is for adds. Two `SetAll` parts in one
+transaction throw when the edits are combined.
+
 ### What a stage holds
 
 Each stage of a view keeps its own snapshot current with one graph node, and each change makes one small object, which
