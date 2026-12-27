@@ -246,6 +246,7 @@ internal static class OperatorTable
             "CollectLazy",
             "ConstantLazy",
             "Constant",
+            "Now",
             "CreateSink",
             "CreateStreamSink",
             "Accum",
@@ -429,7 +430,6 @@ internal static class OperatorTable
             // which no loop gives a state. RunTimersTo of a clock of the library base runs each
             // callback that is due, and the walk follows that callback.
             "Cancel",
-            "Now",
             "RunTimersTo",
             "SetTimer",
             "Start",
@@ -817,6 +817,8 @@ internal static class OperatorTable
             "HoldLazy" or "AccumLazy" or "CollectLazy" when ofStreams => OperatorRule.HoldLazy,
             "ConstantLazy" => OperatorRule.ConstantLazy,
             "Constant" or "CreateSink" or "CreateStreamSink" => OperatorRule.Content,
+            // The clock of a timer system has a member Now also, which holds no value of the graph.
+            "Now" when ofStreams => OperatorRule.Content,
             "Accum" or "Collect" when ofStreams => OperatorRule.Fold,
             "Updates" or "Values" => OperatorRule.Updates,
             "MapTo" when ofStreams => OperatorRule.MapTo,

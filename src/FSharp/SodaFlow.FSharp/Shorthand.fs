@@ -111,6 +111,18 @@ let inline lazySample f = LazySample.defer f
 let inline neverS<'a> () = Stream.never<'a>()
 
 /// <summary>
+/// Creates a stream which fires one time, in the transaction of this call, and never again.
+/// </summary>
+/// <param name="value">The value to fire.</param>
+/// <returns>A stream that fires <paramref name="value" /> in the transaction of this call.</returns>
+/// <remarks>
+/// Shorthand for <c>Stream.now</c>. See it for the full contract.
+///
+/// It throws when no transaction is open. Call it in <c>runT</c>.
+/// </remarks>
+let inline nowS value = Stream.now value
+
+/// <summary>
 /// Creates a stream sink. A second <c>send</c> in one transaction throws an exception.
 /// </summary>
 /// <typeparam name="'a">The type of the values the stream sink fires.</typeparam>

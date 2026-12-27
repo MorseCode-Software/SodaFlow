@@ -30,6 +30,22 @@ open SodaFlow
 let never<'a> () = StreamInternal.NeverImpl<'a>()
 
 /// <summary>
+///     Creates a stream which fires one time, in the transaction of this call, and never again.
+/// </summary>
+/// <param name="value">The value to fire.</param>
+/// <returns>A stream that fires <paramref name="value" /> in the transaction of this call.</returns>
+/// <exception cref="T:System.InvalidOperationException">
+///     No transaction is open. The firing then has no transaction to occur in.
+/// </exception>
+/// <remarks>
+///     Use it for a first event, such as the command that loads the data of a view model. Call it in
+///     <c>Transaction.run</c>, and connect the result to the graph or listen to it in that
+///     transaction.
+/// </remarks>
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+let now value = StreamInternal.NowImpl value
+
+/// <summary>
 ///     Builds a stream which refers to itself, closing the loop in one transaction.
 /// </summary>
 /// <param name="f">

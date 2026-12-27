@@ -23,6 +23,7 @@ For full signatures and parameter contracts, follow through to the
 | C# | F# alias | Result |
 | --- | --- | --- |
 | `Stream.Never<T>()` | `neverS ()` | A stream that never fires. |
+| `Stream.Now(v)` | `nowS v` | A stream that fires `v` once, in the transaction of this call. It throws outside a transaction. Use it for a first event, such as the command that loads the data. |
 | `Stream.CreateSink<T>()` | `sinkS ()` | A stream you can `Send` into. |
 | `Stream.CreateSink<T>(coalesce)` | `sinkWithCoalesceS f` | As above; `coalesce` combines multiple sends in one transaction. |
 | `Cell.Constant(v)` | `constantC v` | A cell that never changes. |
