@@ -1,5 +1,6 @@
 using System;
 using JetBrains.Annotations;
+using SodaFlow.Functional;
 
 namespace SodaFlow;
 
@@ -33,6 +34,23 @@ public static class StreamSinkExtensionMethods
         ThrowHelper.ThrowIfNull(argument: streamSink, paramName: nameof(streamSink));
 
         streamSink.SendImpl(value);
+    }
+
+    /// <summary>
+    ///     Sends <see cref="Unit.Value" />, for a sink whose firings carry no value,
+    ///     such as the clicks of a button. A caller must not call this method in a
+    ///     handler of a listener, as for
+    ///     <see cref="Send{T}(StreamSink{T}, T)" />.
+    /// </summary>
+    /// <param name="streamSink">The stream sink.</param>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="streamSink" /> is null.
+    /// </exception>
+    public static void Send(this StreamSink<Unit> streamSink)
+    {
+        ThrowHelper.ThrowIfNull(argument: streamSink, paramName: nameof(streamSink));
+
+        streamSink.SendImpl(Unit.Value);
     }
 
     /// <summary>
